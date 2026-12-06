@@ -1,0 +1,15 @@
+:root {
+  --km-carbon: #0B0B0C;
+  --km-lime: #C6F432;
+  --km-stone: #E7E7E4;
+  --km-paper: #F5F5F4;
+  --km-grid: #34312F;
+}
+
+@theme inline {
+  --color-carbon: var(--km-carbon);
+  --color-lime: var(--km-lime);
+  --color-stone: var(--km-stone);
+  --color-paper: var(--km-paper);
+  --font-display: var(--font-display);
+}

@@ -1,0 +1,25 @@
+{
+  "name": "@kinemate/design",
+  "description": "Kinemate design system: brand tokens, logo and logo motion",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tokens": "./src/tokens.ts",
+    "./styles.css": "./styles.css",
+    "./assets/*": "./assets/*"
+  },
+  "scripts": {
+    "assets": "node scripts/build-assets.ts",
+    "build": "tsc --noEmit && node scripts/build-assets.ts --check"
+  },
+  "peerDependencies": {
+    "react": "^19"
+  },
+  "devDependencies": {
+    "@types/node": "^26",
+    "@types/react": "^19",
+    "typescript": "^5"
+  }
+}

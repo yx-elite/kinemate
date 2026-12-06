@@ -11,7 +11,9 @@ libraries that apps import.
 - `apps/web/`: Next.js app (screens and local helper)
 - `apps/worker/`: Python geometry worker (`kinemate-worker`), started by the web app
 - `apps/toolbox/`: Python MCP tool box (`kinemate-toolbox`), started by Claude Code
-- `packages/`: shared libraries (viewer, schema), coming soon
+- `packages/design/`: design system (`@kinemate/design`) with brand tokens, the logo and
+  its motion
+- `packages/`: other shared libraries (viewer, schema), coming soon
 - `private/`: local-only notes and test files. Gitignored. Never commit it, and never
   copy its contents into tracked files.
 
@@ -76,6 +78,18 @@ macOS and Windows: `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm build`,
   `pnpm dlx shadcn@latest add <name>`, run inside `apps/web`. Never add them all.
 - The main font goes in the `--font-sans` slot (Geist, set in `layout.tsx`). Components
   use the slot, not a font name.
+- The display font is Unbounded, in the `--font-display` slot (set in `layout.tsx`).
+  Headings use it through `--font-heading`.
+- Brand colours come from the `@kinemate/design` tokens, such as `bg-lime` or
+  `var(--km-carbon)`. Never write a brand colour as a hex literal. `/brand` shows the
+  logo, colours and motion kit.
+- Lime never sits on white. The shadcn `--primary` is carbon in light mode and lime in
+  dark mode.
+- Logo motion is CSS in `@kinemate/design`, because it must run before hydration. Use
+  Motion for all other UI animation.
+- `@kinemate/design` generates its SVG files, its `theme.css` and
+  `apps/web/src/app/icon.svg`. Never edit them by hand. Regenerate them with
+  `pnpm --filter @kinemate/design assets`.
 
 ## Branches and pull requests
 
@@ -94,9 +108,9 @@ macOS and Windows: `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm build`,
 Use [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): subject`.
 
 - **Types:** `feat`, `fix`, `docs`, `refactor`, `test`, `perf`, `chore`, `ci`.
-- **Scope (optional):** the area the change touches: `web`, `viewer`, `schema`,
-  `worker`, `toolbox`, `ci` or `deps`. Leave it out when a change spans the whole
-  repo or several areas.
+- **Scope (optional):** the area the change touches: `web`, `design`, `viewer`,
+  `schema`, `worker`, `toolbox`, `ci` or `deps`. Leave it out when a change spans the
+  whole repo or several areas.
 - **Subject:** imperative and lowercase ("add", not "added" or "Adds"), no full stop,
   72 characters at most.
 - **Breaking change:** add `!` after the type or scope, for example `feat(schema)!: ...`.

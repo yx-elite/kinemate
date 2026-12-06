@@ -190,6 +190,9 @@ importers:
       '@base-ui/react':
         specifier: ^1.9.0
         version: 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@kinemate/design':
+        specifier: workspace:*
+        version: link:../../packages/design
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -242,6 +245,22 @@ importers:
       tailwindcss:
         specifier: 4.3.5
         version: 4.3.5
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
+  packages/design:
+    dependencies:
+      react:
+        specifier: ^19
+        version: 19.3.1
+    devDependencies:
+      '@types/node':
+        specifier: ^26
+        version: 26.6.11
+      '@types/react':
+        specifier: ^19
+        version: 19.3.3
       typescript:
         specifier: ^5
         version: 5.9.3
