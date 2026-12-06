@@ -6,7 +6,8 @@ export type SvgNode = {
   children?: SvgNode[];
 };
 
-export type MarkPart = "handles" | "curve" | "startKey" | "endKey";
+const DRAW_ORDER = ["handles", "curve", "startKey", "endKey"] as const;
+export type MarkPart = (typeof DRAW_ORDER)[number];
 
 export const VIEWBOX = "0 0 100 100";
 export const CURVE_D = "M16 82 C52 82 48 18 84 18";
@@ -35,6 +36,11 @@ export function markParts(c: MarkColors): Record<MarkPart, SvgNode[]> {
       { tag: "path", attrs: { d: "M84 14 L88 18 L84 22 L80 18 Z", fill: c.hole } },
     ],
   };
+}
+
+export function markNodes(c: MarkColors): SvgNode[] {
+  const parts = markParts(c);
+  return DRAW_ORDER.flatMap((part) => parts[part]);
 }
 
 export function gridLines(c: MarkColors, strokeWidth: number): Array<[vertical: SvgNode, horizontal: SvgNode]> {

@@ -5,7 +5,12 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./tokens": "./src/tokens.ts"
+    "./tokens": "./src/tokens.ts",
+    "./assets/*": "./assets/*"
+  },
+  "scripts": {
+    "assets": "node scripts/build-assets.ts",
+    "build": "tsc --noEmit && node scripts/build-assets.ts --check"
   },
   "peerDependencies": {
     "react": "^19"
