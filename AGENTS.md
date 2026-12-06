@@ -5,10 +5,13 @@ An AI agent proposes what moves, and an engineer checks it.
 
 ## Repository layout
 
+`apps/` holds programs that run on their own, in any language. `packages/` holds
+libraries that apps import.
+
 - `apps/web/`: Next.js app (screens and local helper)
-- `packages/`: shared packages (viewer, schema), coming soon
-- `worker/`: Python geometry worker, coming soon
-- `toolbox/`: Python MCP tool box, coming soon
+- `apps/worker/`: Python geometry worker (`kinemate-worker`), started by the web app
+- `apps/toolbox/`: Python MCP tool box (`kinemate-toolbox`), started by Claude Code
+- `packages/`: shared libraries (viewer, schema), coming soon
 - `private/`: local-only notes and test files. Gitignored. Never commit it, and never
   copy its contents into tracked files.
 
@@ -24,6 +27,23 @@ Run commands from the repo root:
 - `pnpm lint`: lint every package
 - `pnpm build`: build every package
 - `pnpm --filter web add <package>`: add a dependency to the web app
+
+## Python
+
+uv only. Never use pip, venv or requirements.txt directly. The root `pyproject.toml` is a
+uv workspace with `apps/worker` and `apps/toolbox` as members. They share one `uv.lock`
+and one `.venv`. Python is pinned to 3.12 in `.python-version`, because cadquery-ocp
+needs it. Each member uses the src layout: `apps/<name>/src/kinemate_<name>/`.
+
+Run commands from the repo root:
+
+- `uv sync`: install everything
+- `uv run kinemate-worker` / `uv run kinemate-toolbox`: run a program
+- `uv add --package kinemate-worker <package>`: add a dependency to one member
+- `uv run --project <repo> kinemate-toolbox`: how an MCP client starts the tool box from
+  any folder
+- After moving a member folder, delete `uv.lock` and run `uv sync`. An old lock file
+  keeps the old paths, and `uv lock` fails on it.
 
 ## Conventions
 
