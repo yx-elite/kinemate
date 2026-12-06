@@ -8,17 +8,14 @@ from pathlib import Path
 
 import pytest
 from kinemate_test_machines import conveyor
-from kinemate_test_machines.cad import quiet
+from kinemate_test_machines.cad import new_document, quiet
 from OCP.Bnd import Bnd_Box
 from OCP.BRepBndLib import BRepBndLib
 from OCP.OCP.collections import Sequence_TDF_Label
 from OCP.Quantity import Quantity_Color, Quantity_TOC_sRGB
 from OCP.STEPCAFControl import STEPCAFControl_Reader
-from OCP.TCollection import TCollection_ExtendedString
 from OCP.TDataStd import TDataStd_Name
 from OCP.TDF import TDF_Label
-from OCP.TDocStd import TDocStd_Document
-from OCP.XCAFApp import XCAFApp_Application
 from OCP.XCAFDoc import XCAFDoc_ColorTool, XCAFDoc_ColorType, XCAFDoc_DocumentTool
 from OCP.XCAFPrs import XCAFPrs_DocumentExplorer, XCAFPrs_DocumentExplorerFlags_None
 
@@ -52,8 +49,7 @@ def _rgb(color: Quantity_Color) -> RGB:
 
 def read_machine(path: Path) -> Machine:
     quiet()
-    doc = TDocStd_Document(TCollection_ExtendedString("MDTV-XCAF"))
-    XCAFApp_Application.GetApplication_s().InitDocument(doc)
+    doc = new_document()
     reader = STEPCAFControl_Reader()
     reader.SetColorMode(True)
     reader.SetNameMode(True)

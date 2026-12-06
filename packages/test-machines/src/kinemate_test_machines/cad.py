@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import math
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -33,7 +35,8 @@ RGB = tuple[float, float, float]
 
 AXES = {"X": gp_Dir(1, 0, 0), "Y": gp_Dir(0, 1, 0), "Z": gp_Dir(0, 0, 1)}
 
-# Fixed header so the same machine always gives the same bytes.
+# A fixed date in the header, so it never changes between builds. The bytes still can:
+# OpenCascade writes the colour list in a different order each run. The content is the same.
 FIXED_TIMESTAMP = "2026-01-01T00:00:00"
 
 
@@ -41,6 +44,13 @@ def quiet() -> None:
     """Stop OpenCascade printing transfer statistics to the terminal."""
     for printer in Message.DefaultMessenger_s().Printers():
         printer.SetTraceLevel(Message_Gravity.Message_Fail)
+
+
+def new_document() -> TDocStd_Document:
+    """An empty XCAF document, the kind that holds names and colours."""
+    doc = TDocStd_Document(TCollection_ExtendedString("MDTV-XCAF"))
+    XCAFApp_Application.GetApplication_s().InitDocument(doc)
+    return doc
 
 
 def box(x0: float, y0: float, z0: float, dx: float, dy: float, dz: float) -> TopoDS_Shape:
@@ -98,9 +108,7 @@ def placement(x: float = 0, y: float = 0, z: float = 0, rotate_y_deg: float = 0)
     """Rotate about the Y axis through the origin, then move."""
     rotation = gp_Trsf()
     if rotate_y_deg:
-        rotation.SetRotation(
-            gp_Ax1(gp_Pnt(0, 0, 0), AXES["Y"]), rotate_y_deg * 3.141592653589793 / 180
-        )
+        rotation.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), AXES["Y"]), math.radians(rotate_y_deg))
     move = gp_Trsf()
     move.SetTranslation(gp_Vec(x, y, z))
     return TopLoc_Location(move.Multiplied(rotation))
@@ -113,14 +121,18 @@ class Assembly:
     doc: TDocStd_Document = field(init=False)
 
     def __post_init__(self) -> None:
-        self.doc = TDocStd_Document(TCollection_ExtendedString("MDTV-XCAF"))
-        XCAFApp_Application.GetApplication_s().InitDocument(self.doc)
+        self.doc = new_document()
         self.shapes = XCAFDoc_DocumentTool.ShapeTool_s(self.doc.Main())
         self.colors = XCAFDoc_DocumentTool.ColorTool_s(self.doc.Main())
         self._counts: dict[tuple[int, str], int] = {}
+        self._children: dict[int, list[tuple[str, TDF_Label]]] = {}
 
     def part(
-        self, name: str, shape: TopoDS_Shape, color: RGB, faces: list[tuple[TopoDS_Shape, RGB]] = ()
+        self,
+        name: str,
+        shape: TopoDS_Shape,
+        color: RGB,
+        faces: Sequence[tuple[TopoDS_Shape, RGB]] = (),
     ) -> TDF_Label:
         label = self.shapes.AddShape(shape, False)
         _name(label, name)
@@ -143,7 +155,19 @@ class Assembly:
         instance = f"{child_name}:{self._counts[key]}"
         component = self.shapes.AddComponent(parent, child, location)
         _name(component, instance)
+        self._children.setdefault(parent.Tag(), []).append((instance, child))
         return instance
+
+    def leaf_paths(self, label: TDF_Label, prefix: str = "") -> list[str]:
+        """Every part instance under `label`, as paths such as `Frame (SUB):1/Leg 870:3`."""
+        paths = []
+        for instance, child in self._children.get(label.Tag(), []):
+            path = f"{prefix}{instance}"
+            if child.Tag() in self._children:
+                paths.extend(self.leaf_paths(child, path + "/"))
+            else:
+                paths.append(path)
+        return paths
 
     def write_step(self, path: Path) -> None:
         self.shapes.UpdateAssemblies()

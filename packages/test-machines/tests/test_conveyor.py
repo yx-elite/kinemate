@@ -12,6 +12,10 @@ def _leaves(machine: Machine, part: str) -> dict:
     return {path: leaf for path, leaf in machine.leaves.items() if leaf.part == part}
 
 
+def _roller(truth: dict, station: int) -> str:
+    return next(p for p in truth["groups"][f"stop{station}"] if "Stopper Roller" in p)
+
+
 def test_tree_matches_truth(machine: Machine, truth: dict) -> None:
     grouped = [path for paths in truth["groups"].values() for path in paths]
     assert machine.root == truth["name"]
@@ -33,7 +37,7 @@ def test_stoppers_raised_and_lowered(machine: Machine, truth: dict) -> None:
     stroke = next(m["stroke"] for m in truth["motions"] if m["group"] == "stop1")
     for station in truth["stations"]:
         n = station["n"]
-        roller = next(p for p in truth["groups"][f"stop{n}"] if "Stopper Roller" in p)
+        roller = _roller(truth, n)
         x_min, _, _, x_max, top_y, _ = machine.leaves[roller].bbox
         assert (x_min + x_max) / 2 == station["stopperRollerX"]
         raised = n == conveyor.RAISED_STOPPER
@@ -42,9 +46,7 @@ def test_stoppers_raised_and_lowered(machine: Machine, truth: dict) -> None:
 
 def test_raised_stopper_holds_a_pallet(machine: Machine, truth: dict) -> None:
     station = truth["stations"][conveyor.RAISED_STOPPER - 1]
-    roller = next(
-        p for p in truth["groups"][f"stop{conveyor.RAISED_STOPPER}"] if "Stopper Roller" in p
-    )
+    roller = _roller(truth, conveyor.RAISED_STOPPER)
     roller_front = machine.leaves[roller].bbox[3]
     plates = _leaves(machine, "Pallet Plate 320").values()
     assert any(plate.bbox[0] == roller_front for plate in plates)

@@ -10,6 +10,7 @@ towards +X. Each layer's drive motor sits at the end its belt runs towards.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,7 @@ RAISED_STOPPER = 2  # the stopper modelled up; the others are modelled down
 STOPPER_STROKE = 25
 POPUP_STROKE = 80
 POPUP_FREE_TRAVEL = 10  # the carriage meets the pallet after this much travel
+POPUP_LIFT = POPUP_STROKE - POPUP_FREE_TRAVEL  # how far the pallet is lifted
 PALLET = 320
 
 ALUMINIUM = (0.78, 0.79, 0.80)
@@ -49,30 +51,7 @@ FASTENER_BLACK = (0.18, 0.18, 0.19)
 FASTENER_NAMES = ("Socket Head Screw M6x16", "Washer M6", "Hex Nut M6")
 
 
-class Builder(Assembly):
-    """Records each definition's children so instance paths can be listed."""
-
-    def __post_init__(self) -> None:
-        super().__post_init__()
-        self.children: dict[int, list[tuple[str, TDF_Label]]] = {}
-
-    def add(self, parent, child, location):  # type: ignore[override]
-        instance = super().add(parent, child, location)
-        self.children.setdefault(parent.Tag(), []).append((instance, child))
-        return instance
-
-    def leaf_paths(self, label: TDF_Label, prefix: str = "") -> list[str]:
-        paths = []
-        for instance, child in self.children.get(label.Tag(), []):
-            path = f"{prefix}{instance}"
-            if child.Tag() in self.children:
-                paths.extend(self.leaf_paths(child, path + "/"))
-            else:
-                paths.append(path)
-        return paths
-
-
-def _fasteners(asm: Builder) -> dict[str, TDF_Label]:
+def _fasteners(asm: Assembly) -> dict[str, TDF_Label]:
     screw = compound(cylinder(0, 0, 0, "Y", 5, 6), cylinder(0, -16, 0, "Y", 3, 16))
     washer = cut(cylinder(0, 0, 0, "Y", 6, 1.6), cylinder(0, -1, 0, "Y", 3.2, 4))
     hexagon = [(5.5, 0), (2.75, 4.76), (-2.75, 4.76), (-5.5, 0), (-2.75, -4.76), (2.75, -4.76)]
@@ -81,7 +60,7 @@ def _fasteners(asm: Builder) -> dict[str, TDF_Label]:
     return {name: asm.part(name, shape, FASTENER_BLACK) for name, shape in names.items()}
 
 
-def _frame(asm: Builder, fasteners: dict[str, TDF_Label]) -> TDF_Label:
+def _frame(asm: Assembly, fasteners: dict[str, TDF_Label]) -> TDF_Label:
     frame = asm.group("Frame (SUB)")
     rail = asm.part("Side Rail 3000", box(-1500, -40, -20, 3000, 80, 40), ALUMINIUM)
     for surface in (TOP, BOTTOM):
@@ -113,7 +92,7 @@ def _frame(asm: Builder, fasteners: dict[str, TDF_Label]) -> TDF_Label:
     return frame
 
 
-def _belt_module(asm: Builder) -> TDF_Label:
+def _belt_module(asm: Assembly) -> TDF_Label:
     """One layer, drawn flowing towards -X with its motor at -X.
 
     Local origin is at pulley-centre height, so the belt surface is at y = +40.
@@ -148,7 +127,7 @@ def _belt_module(asm: Builder) -> TDF_Label:
     return module
 
 
-def _stopper(asm: Builder, raised: bool) -> TDF_Label:
+def _stopper(asm: Assembly, raised: bool) -> TDF_Label:
     """Local origin: roller axis at belt-surface height, between the belts."""
     unit = asm.group("Stopper Unit (SUB)")
     bracket = asm.part("Stopper Bracket", box(-40, -160, -40, 80, 20, 80), ALUMINIUM)
@@ -163,22 +142,21 @@ def _stopper(asm: Builder, raised: bool) -> TDF_Label:
     return unit
 
 
-def _popup(asm: Builder, sensor: TDF_Label) -> TDF_Label:
+def _popup(asm: Assembly, sensor: TDF_Label) -> TDF_Label:
     """Local origin: station centre at belt-surface height. Modelled fully extended."""
     unit = asm.group("Pop-up Unit (SUB)")
     body = asm.part("Compact Cylinder 80st", cylinder(0, -230, 0, "Y", 25, 100), PNEUMATIC)
     rod = asm.part("Cylinder Rod 16", cylinder(0, 0, 0, "Y", 8, 120), STEEL)
     carriage = asm.part("Lift Carriage", box(-120, 0, -100, 240, 10, 200), ALUMINIUM)
-    top = POPUP_STROKE - POPUP_FREE_TRAVEL
     for z in (-60, 60):
         asm.add(unit, body, placement(0, 0, z))
-        asm.add(unit, rod, placement(0, top - 130, z))
-    asm.add(unit, carriage, placement(0, top - 10, 0))
-    asm.add(unit, sensor, placement(100, top - 10, 80))
+        asm.add(unit, rod, placement(0, POPUP_LIFT - 130, z))
+    asm.add(unit, carriage, placement(0, POPUP_LIFT - 10, 0))
+    asm.add(unit, sensor, placement(100, POPUP_LIFT - 10, 80))
     return unit
 
 
-def _pallet(asm: Builder) -> TDF_Label:
+def _pallet(asm: Assembly) -> TDF_Label:
     pallet = asm.group("Pallet (SUB)")
     half = PALLET / 2
     plate = asm.part("Pallet Plate 320", box(-half, 0, -half, PALLET, 20, PALLET), PALLET_WHITE)
@@ -189,7 +167,7 @@ def _pallet(asm: Builder) -> TDF_Label:
     return pallet
 
 
-def _connector(asm: Builder) -> TDF_Label:
+def _connector(asm: Assembly) -> TDF_Label:
     """Lots of tiny faces, like a real connector, to test simplification."""
     block = box(-30, 0, -20, 60, 30, 40)
     holes = [
@@ -198,9 +176,9 @@ def _connector(asm: Builder) -> TDF_Label:
     return asm.part("Connector Block 44-pin", cut(block, *holes), CONNECTOR_GREEN)
 
 
-def build() -> tuple[Builder, TDF_Label, dict[str, Any]]:
+def build() -> tuple[Assembly, TDF_Label, dict[str, Any]]:
     quiet()
-    asm = Builder()
+    asm = Assembly()
     root = asm.group(NAME)
 
     fasteners = _fasteners(asm)
@@ -223,9 +201,8 @@ def build() -> tuple[Builder, TDF_Label, dict[str, Any]]:
         asm.add(root, sensor, placement(station, TOP + 10, -RAIL_Z - 20))
 
     pallet = _pallet(asm)
-    lift = POPUP_STROKE - POPUP_FREE_TRAVEL
     pallets = [
-        ("top", STATIONS[2], TOP + lift),
+        ("top", STATIONS[2], TOP + POPUP_LIFT),
         ("top", STATIONS[1], TOP),
         ("top", STATIONS[1] + PALLET, TOP),
         ("top", 1300, TOP),
@@ -245,7 +222,7 @@ def build() -> tuple[Builder, TDF_Label, dict[str, Any]]:
 
 
 def _truth(
-    asm: Builder, root: TDF_Label, roller_x: list[float], pallets: list[dict[str, Any]]
+    asm: Assembly, root: TDF_Label, roller_x: list[float], pallets: list[dict[str, Any]]
 ) -> dict[str, Any]:
     paths = asm.leaf_paths(root)
 
@@ -313,8 +290,6 @@ def _truth(
 
 def write(out_dir: Path) -> tuple[Path, Path]:
     """Write test-conveyor.step and test-conveyor.truth.json into `out_dir`."""
-    import json
-
     out_dir.mkdir(parents=True, exist_ok=True)
     asm, _, truth = build()
     step = out_dir / "test-conveyor.step"
