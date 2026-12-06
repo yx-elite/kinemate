@@ -1,4 +1,4 @@
-import { markNodes } from "./geometry.ts";
+import { LOCKUP, markNodes } from "./geometry.ts";
 import { markColors } from "./tokens.ts";
 import { accessibleName, displayType, Frame, renderNodes, type LogoProps } from "./svg.tsx";
 
@@ -19,7 +19,7 @@ export function Lockup({ theme = "dark", markSize = 60, className, decorative }:
       style={{
         display: "inline-flex",
         alignItems: "center",
-        gap: (markSize * 16) / 60,
+        gap: markSize * LOCKUP.gap,
         color: markColors[theme].text,
         ...displayType((markSize * 40) / 60),
       }}

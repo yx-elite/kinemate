@@ -9,10 +9,14 @@ export type SvgNode = {
 const DRAW_ORDER = ["handles", "curve", "startKey", "endKey"] as const;
 export type MarkPart = (typeof DRAW_ORDER)[number];
 
-export const VIEWBOX = "0 0 100 100";
+export const MARK_UNITS = 100;
+export const VIEWBOX = `0 0 ${MARK_UNITS} ${MARK_UNITS}`;
 export const CURVE_D = "M16 82 C52 82 48 18 84 18";
 
-const GRID_STOPS = [16, 33, 50, 67, 84];
+export const GRID_STOPS = [16, 33, 50, 67, 84];
+
+/** Lockup sizes as a share of the mark's size: the gap before the word, and the word's font size. */
+export const LOCKUP = { gap: 16 / 60, fontSize: 38 / 60 } as const;
 const MIN_GRID_STROKE = 1;
 
 export function markParts(c: MarkColors): Record<MarkPart, SvgNode[]> {
