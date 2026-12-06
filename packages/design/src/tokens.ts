@@ -28,4 +28,6 @@ export const markColors = {
 type LimeFree<T> = T extends typeof lime ? never : { [K in keyof T]: LimeFree<T[K]> };
 markColors.light satisfies LimeFree<typeof markColors.light>;
 
+export const captionColor = "#A8A29E";
+
 export const displayFont = { cssVar: "--font-display", family: "Unbounded", weight: 600, tracking: "-0.02em" } as const;
