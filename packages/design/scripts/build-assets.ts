@@ -39,6 +39,7 @@ const outputs: Record<string, string> = {
     ]),
   ),
   "assets/icon.svg": icon,
+  "../../apps/web/src/app/icon.svg": icon,
 };
 
 const stale = Object.entries(outputs).filter(([file, content]) => {

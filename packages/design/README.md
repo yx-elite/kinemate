@@ -62,8 +62,9 @@ Everything else is derived from these three files.
 
 ## Generated files
 
-`scripts/build-assets.ts` writes `theme.css` and the files in `assets/` from `src/tokens.ts`
-and `src/geometry.ts`. Never edit the generated files by hand. After you change a token or
+`scripts/build-assets.ts` writes `theme.css`, the files in `assets/`, and the web app icon
+`apps/web/src/app/icon.svg` from `src/tokens.ts` and `src/geometry.ts`. Never edit the
+generated files by hand. After you change a token or
 the geometry, run this command from the repo root and commit the result:
 
 ```sh
