@@ -1,4 +1,4 @@
-import { gridLines, markNodes, markParts } from "./geometry.ts";
+import { gridLines, LOCKUP, markNodes, markParts } from "./geometry.ts";
 import type { LockupProps } from "./logo.tsx";
 import { captionColor, markColors, type MarkTheme } from "./tokens.ts";
 import { accessibleName, displayFamily, displayType, Frame, kmVars, renderNodes, type LogoProps } from "./svg.tsx";
@@ -74,7 +74,7 @@ export function BrandMoment({ theme = "dark", markSize = 60, className, decorati
           <g className="km-brand-key">{renderNodes(parts.endKey)}</g>
         </Frame>
       </div>
-      <span className="km-brand-word" style={{ ...displayType((markSize * 38) / 60), lineHeight: 1.15 }}>
+      <span className="km-brand-word" style={{ ...displayType(markSize * LOCKUP.fontSize), lineHeight: 1.15 }}>
         {WORD.map((letter, i) => (
           <span key={i} className="km-brand-letter" style={kmVars({ "--km-step": i - (WORD.length - 1) })}>
             {letter}

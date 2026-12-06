@@ -1,4 +1,4 @@
-import { markParts, toSvg, type SvgNode } from "./geometry.ts";
+import { GRID_STOPS, LOCKUP, MARK_UNITS, markParts, toSvg, type SvgNode } from "./geometry.ts";
 import { markColors, palette } from "./tokens.ts";
 import { wordmark } from "./wordmark.ts";
 
@@ -7,17 +7,18 @@ export type BannerTheme = "dark" | "light";
 const WIDTH = 1200;
 const HEIGHT = 300;
 const MARK_SCALE = 1.25;
-// The same proportions as the BrandMoment lockup: font size 38/60 and gap 16/60 of the mark.
-const FONT_SIZE = (100 * MARK_SCALE * 38) / 60;
-const GAP = (100 * MARK_SCALE * 16) / 60;
-// The mark's grid lines sit 17 units apart, starting at 16. The paper grid continues them.
-const GRID_STEP = 17 * MARK_SCALE;
+const MARK_SIZE = MARK_UNITS * MARK_SCALE;
+const FONT_SIZE = MARK_SIZE * LOCKUP.fontSize;
+const GAP = MARK_SIZE * LOCKUP.gap;
+// The paper grid continues the mark's own grid lines.
+const GRID_FIRST = GRID_STOPS[0] * MARK_SCALE;
+const GRID_STEP = (GRID_STOPS[1] - GRID_STOPS[0]) * MARK_SCALE;
 
 const wordScale = FONT_SIZE / wordmark.unitsPerEm;
-const lockupWidth = 100 * MARK_SCALE + GAP + wordmark.width * wordScale;
+const lockupWidth = MARK_SIZE + GAP + wordmark.width * wordScale;
 const markX = round((WIDTH - lockupWidth) / 2);
-const markY = round(HEIGHT / 2 - 50 * MARK_SCALE);
-const wordX = round(markX + 100 * MARK_SCALE + GAP);
+const markY = round((HEIGHT - MARK_SIZE) / 2);
+const wordX = round(markX + MARK_SIZE + GAP);
 // Centre the band between the baseline and the top of the tallest letter on the mark.
 const baseline = round(HEIGHT / 2 + (wordmark.capHeight * wordScale) / 2);
 
@@ -40,8 +41,8 @@ function round(value: number): number {
 }
 
 function paperGrid(color: string): SvgNode[] {
-  const firstX = markX + 16 * MARK_SCALE;
-  const firstY = markY + 16 * MARK_SCALE;
+  const firstX = markX + GRID_FIRST;
+  const firstY = markY + GRID_FIRST;
   const lines: SvgNode[] = [];
   const stroke = { stroke: color, strokeWidth: 1 };
   for (let x = firstX - Math.ceil(firstX / GRID_STEP) * GRID_STEP; x <= WIDTH; x += GRID_STEP) {

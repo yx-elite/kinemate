@@ -13,7 +13,7 @@ import {
   palette,
   type MarkTheme,
 } from "@kinemate/design";
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 
 export const metadata: Metadata = {
   title: "Brand · Kinemate",
@@ -30,6 +30,11 @@ const SURFACE: Record<MarkTheme, string> = {
 
 const ICON_SIZES = [88, 56, 32, 16];
 const LOADER_SIZES = [48, 32, 24, 16];
+const MOMENT_THEMES = ["dark", "lime"] as const;
+const LOADER_THEMES = [
+  { theme: "dark", caption: "Loader" },
+  { theme: "light", caption: "Loader on light" },
+] as const;
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -125,14 +130,12 @@ export default function BrandPage() {
 
       <Section title="Motion">
         <div className="grid gap-4 md:grid-cols-2">
-          <figure className="flex flex-col gap-2">
-            <BrandMoment theme="dark" className="h-48 rounded-lg" />
-            <figcaption className="text-xs text-muted-foreground">Brand moment · dark</figcaption>
-          </figure>
-          <figure className="flex flex-col gap-2">
-            <BrandMoment theme="lime" className="h-48 rounded-lg" />
-            <figcaption className="text-xs text-muted-foreground">Brand moment · lime</figcaption>
-          </figure>
+          {MOMENT_THEMES.map((theme) => (
+            <figure key={theme} className="flex flex-col gap-2">
+              <BrandMoment theme={theme} className="h-48 rounded-lg" />
+              <figcaption className="text-xs text-muted-foreground">Brand moment · {theme}</figcaption>
+            </figure>
+          ))}
           <Tile caption="Intro · graph">
             <Intro />
           </Tile>
@@ -145,20 +148,20 @@ export default function BrandPage() {
           <Tile caption="Explainer · linear vs ease">
             <Explainer />
           </Tile>
-          <Tile caption="Loader at 48 · 32 · 24 · 16 px" className="md:col-span-2">
-            <div className="flex items-center gap-8">
-              {LOADER_SIZES.map((size) => (
-                <Loader key={size} size={size} />
-              ))}
-            </div>
-          </Tile>
-          <Tile theme="light" caption="Loader on light at 48 · 32 · 24 · 16 px" className="md:col-span-2">
-            <div className="flex items-center gap-8">
-              {LOADER_SIZES.map((size) => (
-                <Loader key={size} theme="light" size={size} />
-              ))}
-            </div>
-          </Tile>
+          {LOADER_THEMES.map(({ theme, caption }) => (
+            <Tile
+              key={theme}
+              theme={theme}
+              caption={`${caption} at ${LOADER_SIZES.join(" · ")} px`}
+              className="md:col-span-2"
+            >
+              <div className="flex items-center gap-8">
+                {LOADER_SIZES.map((size) => (
+                  <Loader key={size} theme={theme} size={size} />
+                ))}
+              </div>
+            </Tile>
+          ))}
         </div>
       </Section>
     </main>
