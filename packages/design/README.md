@@ -10,7 +10,7 @@ approved designs are on [board 51 of the logo canvas](https://claude.ai/artifact
 | `@kinemate/design` | The React components below, plus everything from `tokens` |
 | `@kinemate/design/tokens` | `palette`, `markColors`, `captionColor`, `displayFont`, and the `MarkTheme` and `MarkColors` types |
 | `@kinemate/design/styles.css` | `theme.css` and `motion.css`. Import it once, after Tailwind. |
-| `@kinemate/design/assets/*` | `mark-dark.svg`, `mark-light.svg`, `mark-lime.svg` (transparent background) and `icon.svg` (app icon) |
+| `@kinemate/design/assets/*` | `mark-dark.svg`, `mark-light.svg`, `mark-lime.svg` (transparent background), `icon.svg` (app icon), and `banner-dark.svg` and `banner-light.svg` (the animated banner in the root README) |
 
 `theme.css` sets `--km-carbon`, `--km-lime`, `--km-stone`, `--km-paper` and `--km-grid` on
 `:root`. It also gives Tailwind the `carbon`, `lime`, `stone` and `paper` colours and the
@@ -56,7 +56,9 @@ Lime never sits on white. The `light` theme has no lime, and a type check in
 | --- | --- |
 | `src/tokens.ts` | Every colour and the display font |
 | `src/geometry.ts` | Every path and coordinate of the mark, as SVG data in a `0 0 100 100` viewBox |
-| `motion.css` | Every animation timing and keyframe |
+| `motion.css` | Every animation timing and keyframe, except the banners' |
+| `src/banner.ts` | The README banners, including their own animation |
+| `src/wordmark.ts` | The word "kinemate" as outlines, generated (see below) |
 
 Everything else is derived from these three files.
 
@@ -73,6 +75,25 @@ pnpm --filter @kinemate/design assets
 
 `pnpm build` type-checks the package and fails if a generated file differs from what the
 script would write.
+
+## The wordmark outline
+
+Images in a GitHub README can't load web fonts, so the banners draw "kinemate" as paths.
+`scripts/outline-wordmark.py` downloads a pinned copy of Unbounded, sets the word at weight
+600 with -0.02em tracking, and writes `src/wordmark.ts`. Run it from the repo root after
+changing the word, weight or tracking, then regenerate the assets:
+
+```sh
+uv run packages/design/scripts/outline-wordmark.py
+pnpm --filter @kinemate/design assets
+```
+
+## The banners
+
+The banners play once when the page loads: on a still paper grid, the curve draws, the end
+key pops, and the word rises in. Then they hold the finished lockup. Under
+`prefers-reduced-motion: reduce`, they show the finished lockup straight away. The light
+banner has no lime.
 
 ## Reduced motion
 

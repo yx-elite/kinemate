@@ -1,7 +1,7 @@
 import type { MarkColors } from "./tokens.ts";
 
 export type SvgNode = {
-  tag: "path" | "line" | "circle" | "rect" | "g";
+  tag: "path" | "line" | "circle" | "rect" | "g" | "defs" | "mask" | "radialGradient" | "stop";
   attrs: Record<string, string | number>;
   children?: SvgNode[];
 };
@@ -73,11 +73,12 @@ function element(node: SvgNode, depth: number): string {
   ].join("\n");
 }
 
-export function toSvg(nodes: SvgNode[], opts: { viewBox: string; title?: string }): string {
+export function toSvg(nodes: SvgNode[], opts: { viewBox: string; title?: string; style?: string }): string {
   const named = opts.title !== undefined;
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${opts.viewBox}"${named ? ' role="img"' : ""}>`,
     ...(named ? [`  <title>${opts.title}</title>`] : []),
+    ...(opts.style ? [`  <style>${opts.style.replaceAll("\n", "\n    ").trimEnd()}\n  </style>`] : []),
     ...nodes.map((node) => element(node, 1)),
     "</svg>",
     "",
