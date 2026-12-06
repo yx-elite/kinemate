@@ -1,2 +1,22 @@
 [tool.uv.workspace]
-members = ["apps/worker", "apps/toolbox"]
+members = [
+    "apps/worker",
+    "apps/toolbox",
+    "packages/test-machines",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["packages/test-machines/tests"]

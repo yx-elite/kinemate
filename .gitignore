@@ -15,6 +15,7 @@ dist/
 *.tsbuildinfo
 
 # Tests
+.cache/
 coverage/
 playwright-report/
 test-results/
