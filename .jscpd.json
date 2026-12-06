@@ -1,0 +1,30 @@
+{
+  "path": [
+    "apps",
+    "packages"
+  ],
+  "format": [
+    "typescript",
+    "tsx",
+    "javascript",
+    "css",
+    "python"
+  ],
+  "ignore": [
+    "**/node_modules/**",
+    "**/.next/**",
+    "**/assets/**",
+    "**/theme.css",
+    "**/icon.svg",
+    "**/next-env.d.ts",
+    "**/playwright-report/**",
+    "**/test-results/**"
+  ],
+  "minTokens": 50,
+  "threshold": 0,
+  "reporters": [
+    "console"
+  ],
+  "absolute": false,
+  "gitignore": true
+}
