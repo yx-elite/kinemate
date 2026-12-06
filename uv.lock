@@ -1,0 +1,19 @@
+version = 1
+revision = 5
+requires-python = ">=3.12"
+
+[manifest]
+members = [
+    "kinemate-toolbox",
+    "kinemate-worker",
+]
+
+[[package]]
+name = "kinemate-toolbox"
+version = "0.1.0"
+source = { editable = "apps/toolbox" }
+
+[[package]]
+name = "kinemate-worker"
+version = "0.1.0"
+source = { editable = "apps/worker" }

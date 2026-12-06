@@ -1,0 +1,17 @@
+[project]
+name = "kinemate-toolbox"
+version = "0.1.0"
+description = "MCP tool box that lets the AI agent explore a machine model."
+readme = "README.md"
+authors = [
+    { name = "Yi Xian", email = "111104248+yx-elite@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+kinemate-toolbox = "kinemate_toolbox:main"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
