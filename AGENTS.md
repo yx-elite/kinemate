@@ -47,6 +47,21 @@ Run commands from the repo root:
 - After moving a member folder, delete `uv.lock` and run `uv sync`. An old lock file
   keeps the old paths, and `uv lock` fails on it.
 
+## Automatic checks
+
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request, on
+macOS and Windows: `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm build`,
+`uv sync --locked`, then both Python apps. Run the same commands locally before pushing.
+
+- Versions come from files: Node from `.node-version`, pnpm from `packageManager` in
+  `package.json`, Python from `.python-version`.
+- Commit lock file changes together with the `package.json` or `pyproject.toml` change.
+  The checks fail on an out-of-date lock file.
+- Actions use major tags (`@v7`). `astral-sh/setup-uv` publishes no major tags, so it uses
+  an exact version.
+- Dependabot (`.github/dependabot.yml`) opens monthly pull requests for actions, npm and
+  uv packages. Merge them when the checks pass.
+
 ## Conventions
 
 - TypeScript everywhere. Next.js App Router lives in `apps/web/src/app`.
