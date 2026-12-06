@@ -33,6 +33,27 @@ Run commands from the repo root:
 - Code must run on macOS and Windows. Use `path.join`, and avoid shell-specific scripts.
 - Licence: Apache 2.0.
 
+## UI
+
+- shadcn/ui on Base UI (`style: base-nova`), Neutral base colour, Lucide icons, and
+  Motion (`motion/react`) for animation.
+- Add shadcn components only when a screen needs them:
+  `pnpm dlx shadcn@latest add <name>`, run inside `apps/web`. Never add them all.
+- The main font goes in the `--font-sans` slot (Geist, set in `layout.tsx`). Components
+  use the slot, not a font name.
+
+## Branches and pull requests
+
+- Small changes (fixes, docs, config) go straight to `main`.
+- Big features get their own branch and a pull request:
+  - Branch from an up-to-date `main`, named `<type>/<short-name>`, for example
+    `feat/step-import` or `fix/lock-timeout`.
+  - Write the PR title in commit-message format. It becomes the commit message when the
+    PR is squash-merged.
+  - The PR description says what changed, why, and how it was tested, with
+    screenshots for UI changes.
+  - Merge only when the automatic checks pass. Use squash merge, then delete the branch.
+
 ## Commit messages
 
 Use [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): subject`.
