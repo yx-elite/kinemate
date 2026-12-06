@@ -246,6 +246,22 @@ importers:
         specifier: ^5
         version: 5.9.3
 
+  packages/design:
+    dependencies:
+      react:
+        specifier: ^19
+        version: 19.3.1
+    devDependencies:
+      '@types/node':
+        specifier: ^20
+        version: 20.19.43
+      '@types/react':
+        specifier: ^19
+        version: 19.3.3
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
 packages:
 
   '@alloc/quick-lru@5.3.0':

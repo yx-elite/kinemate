@@ -11,7 +11,9 @@ libraries that apps import.
 - `apps/web/`: Next.js app (screens and local helper)
 - `apps/worker/`: Python geometry worker (`kinemate-worker`), started by the web app
 - `apps/toolbox/`: Python MCP tool box (`kinemate-toolbox`), started by Claude Code
-- `packages/`: shared libraries (viewer, schema), coming soon
+- `packages/design/`: design system (`@kinemate/design`) with brand tokens, the logo and
+  its motion
+- `packages/`: other shared libraries (viewer, schema), coming soon
 - `private/`: local-only notes and test files. Gitignored. Never commit it, and never
   copy its contents into tracked files.
 
@@ -79,9 +81,9 @@ Run commands from the repo root:
 Use [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): subject`.
 
 - **Types:** `feat`, `fix`, `docs`, `refactor`, `test`, `perf`, `chore`, `ci`.
-- **Scope (optional):** the area the change touches: `web`, `viewer`, `schema`,
-  `worker`, `toolbox`, `ci` or `deps`. Leave it out when a change spans the whole
-  repo or several areas.
+- **Scope (optional):** the area the change touches: `web`, `design`, `viewer`,
+  `schema`, `worker`, `toolbox`, `ci` or `deps`. Leave it out when a change spans the
+  whole repo or several areas.
 - **Subject:** imperative and lowercase ("add", not "added" or "Adds"), no full stop,
   72 characters at most.
 - **Breaking change:** add `!` after the type or scope, for example `feat(schema)!: ...`.
