@@ -1,0 +1,40 @@
+# Private notes and test files: never in this repo
+private/
+
+# Dependencies
+node_modules/
+
+# Next.js build output
+.next/
+out/
+next-env.d.ts
+
+# Builds
+build/
+dist/
+*.tsbuildinfo
+
+# Tests
+coverage/
+playwright-report/
+test-results/
+
+# Python (worker and tool box)
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Secrets and local settings
+.env*
+*.pem
+.claude/settings.local.json
+
+# Logs
+*.log
+
+# Editor and OS
+.DS_Store
+.vercel
