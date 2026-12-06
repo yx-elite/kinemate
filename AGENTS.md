@@ -114,9 +114,14 @@ far. Check results against it instead of hard-coding numbers.
     `feat/step-import` or `fix/lock-timeout`.
   - Write the PR title in commit-message format. It becomes the commit message when the
     PR is squash-merged.
-  - The PR description says what changed, why, and how it was tested, with
-    screenshots for UI changes.
+  - The PR description has the sections Why, What changed, How it was tested and Notes,
+    with screenshots for UI changes. Write each paragraph and bullet on one line:
+    GitHub shows every line break in PR text, so never hard-wrap it.
   - Merge only when the automatic checks pass. Use squash merge, then delete the branch.
+  - The squash commit: the PR title plus ` (#<number>)` as the subject, and a short body
+    that says why the change was made, following the commit message rules below. Replace
+    GitHub's default list of commit subjects. Write the body to a file and merge with
+    `gh pr merge <n> --squash --subject "<subject>" --body-file <file> --delete-branch`.
 
 ## Commit messages
 
@@ -130,7 +135,11 @@ Use [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): 
   72 characters at most.
 - **Breaking change:** add `!` after the type or scope, for example `feat(schema)!: ...`.
 - **Body (optional):** add one after a blank line when the reason isn't obvious from the
-  subject. Explain why, not how. Wrap lines at 72 characters.
+  subject. Explain why, not how. Wrap lines at 72 characters, as git, Linux, React,
+  Next.js and uv do: `git log` shows lines exactly as written.
+- **Co-author:** when an AI agent wrote part of the change, end the message with a blank
+  line and a trailer such as `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+  It must be the last paragraph, or GitHub won't show the co-author.
 - No emoji.
 
 Examples:
