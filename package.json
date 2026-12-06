@@ -1,5 +1,6 @@
 {
   "name": "kinemate",
+  "description": "AI-assisted machine animation for STEP files.",
   "private": true,
   "packageManager": "pnpm@12.26.0",
   "scripts": {

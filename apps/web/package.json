@@ -1,5 +1,6 @@
 {
   "name": "web",
+  "description": "Kinemate web app for importing, reviewing and playing machine models",
   "version": "0.1.0",
   "private": true,
   "scripts": {

@@ -1,6 +1,6 @@
 # Kinemate
 
-Kinemate turns a STEP file from any CAD program into an animated 3D machine model.
+Kinemate turns a STEP file into an animated 3D machine model.
 An AI agent proposes what moves, and an engineer checks it.
 
 ## Repository layout

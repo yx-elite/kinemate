@@ -1,7 +1,7 @@
 [project]
 name = "kinemate-worker"
 version = "0.1.0"
-description = "Geometry worker: reads STEP files and builds 3D web models."
+description = "STEP to glTF geometry worker for Kinemate"
 readme = "README.md"
 authors = [
     { name = "Yi Xian", email = "111104248+yx-elite@users.noreply.github.com" }
