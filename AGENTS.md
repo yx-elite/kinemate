@@ -13,6 +13,9 @@ libraries that apps import.
 - `apps/toolbox/`: Python MCP tool box (`kinemate-toolbox`), started by Claude Code
 - `packages/design/`: design system (`@kinemate/design`) with brand tokens, the logo and
   its motion
+- `packages/test-machines/`: Python generator for test machines
+  (`kinemate-test-machines`). Builds STEP files and their truth files from code, for
+  public tests
 - `packages/`: other shared libraries (viewer, schema), coming soon
 - `private/`: local-only notes and test files. Gitignored. Never commit it, and never
   copy its contents into tracked files.
@@ -33,9 +36,10 @@ Run commands from the repo root:
 ## Python
 
 uv only. Never use pip, venv or requirements.txt directly. The root `pyproject.toml` is a
-uv workspace with `apps/worker` and `apps/toolbox` as members. They share one `uv.lock`
-and one `.venv`. Python is pinned to 3.12 in `.python-version`, because cadquery-ocp
-needs it. Each member uses the src layout: `apps/<name>/src/kinemate_<name>/`.
+uv workspace with `apps/worker`, `apps/toolbox` and `packages/test-machines` as members.
+They share one `uv.lock` and one `.venv`. Python is pinned to 3.12 in `.python-version`,
+because cadquery-ocp needs it. Each member uses the src layout:
+`<folder>/src/kinemate_<name>/`.
 
 Run commands from the repo root:
 
@@ -44,6 +48,8 @@ Run commands from the repo root:
 - `uv add --package kinemate-worker <package>`: add a dependency to one member
 - `uv run --project <repo> kinemate-toolbox`: how an MCP client starts the tool box from
   any folder
+- `uv run ruff check`, `uv run ruff format` and `uv run pytest`: lint, format and test.
+  Settings live once in the root `pyproject.toml`.
 - After moving a member folder, delete `uv.lock` and run `uv sync`. An old lock file
   keeps the old paths, and `uv lock` fails on it.
 
@@ -51,7 +57,8 @@ Run commands from the repo root:
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request, on
 macOS and Windows: `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm build`,
-`uv sync --locked`, then both Python apps. Run the same commands locally before pushing.
+`uv sync --locked`, `ruff check`, `ruff format --check`, `pytest`, then both Python apps.
+Run the same commands locally before pushing.
 
 - Versions come from files: Node from `.node-version`, pnpm from `packageManager` in
   `package.json`, Python from `.python-version`.
@@ -61,6 +68,14 @@ macOS and Windows: `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm build`,
   an exact version.
 - Dependabot (`.github/dependabot.yml`) opens monthly pull requests for actions, npm and
   uv packages. Merge them when the checks pass.
+
+## Test machines
+
+Customer STEP files never go in this repository, so public tests use machines built from
+code. `uv run kinemate-make-test-machine conveyor` writes `test-conveyor.step` and
+`test-conveyor.truth.json` to `.cache/test-machines/`. Never commit generated files: tests
+build them on demand. The truth file is the answer key for what moves, which way and how
+far. Check results against it instead of hard-coding numbers.
 
 ## Conventions
 
@@ -109,8 +124,8 @@ Use [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): 
 
 - **Types:** `feat`, `fix`, `docs`, `refactor`, `test`, `perf`, `chore`, `ci`.
 - **Scope (optional):** the area the change touches: `web`, `design`, `viewer`,
-  `schema`, `worker`, `toolbox`, `ci` or `deps`. Leave it out when a change spans the
-  whole repo or several areas.
+  `schema`, `worker`, `toolbox`, `test-machines`, `ci` or `deps`. Leave it out when a
+  change spans the whole repo or several areas.
 - **Subject:** imperative and lowercase ("add", not "added" or "Adds"), no full stop,
   72 characters at most.
 - **Breaking change:** add `!` after the type or scope, for example `feat(schema)!: ...`.
