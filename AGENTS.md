@@ -29,8 +29,16 @@ Run commands from the repo root:
 
 - `pnpm install`: install everything
 - `pnpm dev`: start the web app
-- `pnpm lint`: lint every package
+- `pnpm lint`: lint every package, then run the copy checker (`jscpd`, set in
+  `.jscpd.json`). It fails when the same block of code appears twice. Move shared code
+  into one function instead.
 - `pnpm build`: build every package
+- `pnpm test`: unit tests (Vitest). Test files sit next to their code as `*.test.ts`
+  inside a `src/` folder.
+- `pnpm e2e`: browser tests (Playwright, in `apps/web/e2e`). Locally it builds the app
+  first. Run `pnpm --filter web exec playwright install chromium` once before the first run.
+- `pnpm e2e:local`: browser tests tagged `@local`, which need things only your Mac has,
+  such as a real STEP file or a signed-in Claude Code. CI never runs them.
 - `pnpm --filter web add <package>`: add a dependency to the web app
 
 ## Python
@@ -57,7 +65,8 @@ Run commands from the repo root:
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request, on
 macOS and Windows: `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm build`,
-`uv sync --locked`, `ruff check`, `ruff format --check`, `pytest`, then both Python apps.
+`pnpm test`, `pnpm e2e`, `uv sync --locked`, `ruff check`, `ruff format --check`,
+`pytest`, then both Python apps.
 Run the same commands locally before pushing.
 
 - Versions come from files: Node from `.node-version`, pnpm from `packageManager` in
@@ -96,8 +105,10 @@ far. Check results against it instead of hard-coding numbers.
 - The display font is Unbounded, in the `--font-display` slot (set in `layout.tsx`).
   Headings use it through `--font-heading`.
 - Brand colours come from the `@kinemate/design` tokens, such as `bg-lime` or
-  `var(--km-carbon)`. Never write a brand colour as a hex literal. `/brand` shows the
-  logo, colours and motion kit.
+  `var(--km-carbon)`. Never write a brand colour as a hex literal: a lint rule fails on
+  hex colours in `apps/web/src`. `/brand` shows the logo, colours and motion kit.
+- Screen code never touches the disk. A lint rule stops `apps/web/src` from importing
+  `node:fs`. Disk work goes through `packages/workspace`.
 - Lime never sits on white. The shadcn `--primary` is carbon in light mode and lime in
   dark mode.
 - Logo motion is CSS in `@kinemate/design`, because it must run before hydration. Use

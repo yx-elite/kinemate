@@ -40,6 +40,15 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Test
+        run: pnpm test
+
+      - name: Install browser for tests
+        run: pnpm --filter web exec playwright install chromium
+
+      - name: Browser tests
+        run: pnpm e2e
+
       - name: Install Python packages
         run: uv sync --locked
 
