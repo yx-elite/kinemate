@@ -74,8 +74,9 @@ How the lock works, with diagrams: [Builder lock](builder-lock.md).
 1. With Engineer A building Infeed, press `A` to crash Engineer A.
 2. As Engineer B, wait for the countdown to start.
 3. Press `a` to start Engineer A again. Within a few seconds, Engineer A's Infeed page says
-   "Building: you, stopped", and the bar offers **Resume building**.
-4. Select **Resume building**. Engineer A builds again at once, with no wait.
+   "Building: you, checking", with a 20-second countdown.
+4. When it ends, the chip says "Building: you, stopped". Select **Resume building**. Engineer A
+   builds again, without the 2-minute wait.
 5. As Engineer B, the countdown goes away within a few seconds, and the chip says
    "Building: Engineer A".
 

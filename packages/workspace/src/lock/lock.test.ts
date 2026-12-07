@@ -147,12 +147,14 @@ describe("watchLock", () => {
 });
 
 describe("your own lock from a session that stopped", () => {
-  it("can be taken back at once, while others still count down to take it over", async () => {
+  it("can be taken back after one beat's wait, while others still count down to take it over", async () => {
     // Your Kinemate crashed while building: the lock names you, and nothing beats.
     const crashed = await takeLock(root, "infeed");
     const other = fakeWatch();
     expect((await other.check()).kind).toBe("theirs-alive");
     const yours = fakeWatch(Date.now(), currentPerson());
+    expect(await yours.check()).toEqual({ kind: "mine-checking", lock: crashed.lock, staleAt: yours.now() + 20_000 });
+    yours.wait(20_000);
     const state = await yours.check();
     expect(state).toEqual({ kind: "mine-stopped", lock: crashed.lock, claim: 0 });
 
@@ -185,7 +187,8 @@ describe("your own lock from a session that stopped", () => {
 
     const heartbeat = startHeartbeat(crashed, FAST_BEATS);
     const yours = fakeWatch(Date.now(), currentPerson());
-    await yours.check();
+    // Not offered on first sight: it could still be beating.
+    expect((await yours.check()).kind).toBe("mine-checking");
     await nextBeats();
     yours.wait(1_000);
     expect((await yours.check()).kind).toBe("theirs-alive");

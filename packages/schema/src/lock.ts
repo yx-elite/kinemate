@@ -44,10 +44,15 @@ export const LockState = z.discriminatedUnion("kind", [
   /** You are the builder. */
   z.object({ kind: z.literal("mine"), lock: LockFile }),
   /**
-   * The lock names you on this computer, but this Kinemate doesn't hold it: your last session ended
-   * without letting go, such as in a crash. You may take it back at once, without waiting.
+   * The lock names you on this computer, but this Kinemate doesn't hold it. Until `staleAt` (ms, this
+   * computer's clock) it waits for a beat, in case another Kinemate of yours still runs.
    */
-  z.object({ kind: z.literal("mine-stopped"), lock: LockFile, claim: Claim }),
+  z.object({ kind: z.literal("mine-checking"), lock: LockFile, staleAt: z.number() }),
+  /**
+   * The lock names you on this computer, nothing beats, and nobody has claimed it: your last session
+   * ended without letting go, such as in a crash. You may take it back without the stale wait.
+   */
+  z.object({ kind: z.literal("mine-stopped"), lock: LockFile, claim: z.literal(0) }),
   /** Someone else is building, and their heartbeat is moving. */
   z.object({ kind: z.literal("theirs-alive"), lock: LockFile }),
   /**

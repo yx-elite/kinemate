@@ -73,14 +73,18 @@ function judge(lock: LockFile | BrokenLock, { claim, quietSince, change }: Seen,
   const next = claim === undefined ? 0 : claim + 1;
   const staleAt = quietSince + staleAfter;
   if (!("builder" in lock)) return stale ? { kind: "unknown-stale", lock, claim: next } : { kind: "unknown-checking", lock, staleAt };
-  // One late beat, such as on a slow network drive, doesn't count as stopped.
-  const beating = change === "beat" && quiet < 2 * beatEvery;
-  // Your name, and nobody is ending it: a session of yours that stopped, since each computer runs
-  // one Kinemate. Another Kinemate of yours that still runs shows by its beat, and stays yours to leave.
-  if (isSamePerson(lock.builder, you) && claim === undefined && !beating) return { kind: "mine-stopped", lock, claim: 0 };
+  // One late beat, such as on a slow network drive, doesn't count as stopped. A lock just found
+  // counts as alive until it has had time to beat.
+  const fresh = quiet < 2 * beatEvery;
+  const alive = fresh && change !== "claim";
+  // Your name, and nobody is ending it: a session of yours that stopped, since each computer runs one
+  // Kinemate. Another Kinemate of yours that still runs shows by its beat, so wait one beat to be sure.
+  if (isSamePerson(lock.builder, you) && claim === undefined) {
+    if (change === "first-sight" && fresh) return { kind: "mine-checking", lock, staleAt: quietSince + 2 * beatEvery };
+    if (!alive) return { kind: "mine-stopped", lock, claim: 0 };
+  }
   if (stale) return { kind: "theirs-stale", lock, claim: next };
-  // A lock just found counts as alive until it has had time to beat.
-  if (beating || (change === "first-sight" && quiet < 2 * beatEvery)) return { kind: "theirs-alive", lock };
+  if (alive) return { kind: "theirs-alive", lock };
   return { kind: "theirs-checking", lock, staleAt };
 }
 

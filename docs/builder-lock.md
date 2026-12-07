@@ -16,7 +16,8 @@ Each app judges the lock for its own person. It shows one of these on the module
 | Nobody is building | There is no `lock.json`. | **Start building** |
 | Building: you | Your app holds the lock, in this window. | Change the module. **Stop building** |
 | Building: you, in another window | Your app holds the lock, in another browser window. | **Build in this window** |
-| Building: you, stopped | The lock names you on this computer, but your app doesn't hold it. Your last session ended without letting go, such as in a crash. | **Resume building**, at once |
+| Building: you, checking | The lock names you on this computer, but your app doesn't hold it. Your app waits one beat (20 s) to make sure no other Kinemate of yours still builds. | **Resume building** when the countdown ends |
+| Building: you, stopped | Nothing beat during that wait. Your last session ended without letting go, such as in a crash. | **Resume building** |
 | Building: *name* | Someone else builds, and their heartbeat moves. | Look only |
 | Building: *name*, with a countdown | Their heartbeat stopped moving. | **Take over** when the countdown ends |
 | Building: unknown | `lock.json` is broken, so nobody can tell who builds. | **Take over** when the countdown ends |
@@ -123,18 +124,20 @@ stays, and the heartbeat stops. Others see the countdown and may take over after
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="diagrams/lock-resume.dark.svg">
-  <img src="diagrams/lock-resume.light.svg" alt="A timeline: Engineer A's app crashes while building and Engineer B starts a countdown; Engineer A opens the app again and resumes at once, so Engineer B's countdown goes away">
+  <img src="diagrams/lock-resume.light.svg" alt="A timeline: Engineer A's app crashes while building and Engineer B starts a countdown; Engineer A opens the app again, checks for 20 seconds and resumes, so Engineer B's countdown goes away">
 </picture>
 
 When you open the app again after a crash, the lock still names you. Each computer runs one
 Kinemate, so a lock with your name and your computer that your app doesn't hold can only be left
-from your own last session. You don't have to wait:
+from your own last session. You don't wait the 2 minutes others do:
 
-1. Your app shows "Building: you, stopped" and **Resume building**.
-2. **Resume building** takes the lock back at once, in the same way as a takeover: it creates
+1. Your app shows "Building: you, checking" for 20 seconds, two beats. If another Kinemate of yours
+   still builds, its heartbeat moves in that time, and you see it building like anyone else.
+2. If nothing beats, your app shows "Building: you, stopped" and **Resume building**.
+3. **Resume building** takes the lock back at once, in the same way as a takeover: it creates
    claim 0 on the old lock, then swaps in a new `lock.json`. The new lock records you in
    `takenOverFrom`.
-3. Everyone else sees a new token. Their countdown goes away, and they see you building again.
+4. Everyone else sees a new token. Their countdown goes away, and they see you building again.
 
 If someone else presses **Take over** at the same moment, both try to create claim 0. Only one
 can, so exactly one of you builds. The other is told who builds.
@@ -142,8 +145,8 @@ can, so exactly one of you builds. The other is told who builds.
 Resume is not offered when:
 
 - **Someone has already claimed the lock**, so a takeover is under way. You wait like anyone else.
-- **The heartbeat still moves.** Then another Kinemate of yours is running, such as a second copy
-  on the same computer. It is shown as "Building: *your name*", like anyone else's lock.
+- **The heartbeat moves.** Then another Kinemate of yours is running, such as a second copy on the
+  same computer. It is shown as "Building: *your name*", like anyone else's lock.
 - **The lock names you on another computer.** That Kinemate may still run, so the normal
   countdown applies.
 

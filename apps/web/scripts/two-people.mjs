@@ -21,6 +21,8 @@ const people = [
   { key: "a", user: "Engineer A", computer: "Computer A", port: 3301, folder: "engineer-a" },
   { key: "b", user: "Engineer B", computer: "Computer B", port: 3302, folder: "engineer-b" },
 ].map((person) => ({ ...person, child: undefined }));
+/** Apps asked to close gently, so their exit is expected. */
+const closing = new WeakSet();
 
 function start(person) {
   const home = path.join(data, person.folder);
@@ -33,7 +35,10 @@ function start(person) {
   });
   person.child = child;
   child.once("exit", () => {
-    if (person.child === child) person.child = undefined;
+    if (person.child !== child) return;
+    person.child = undefined;
+    // Not closed or crashed by a key, such as when its port is taken.
+    if (!child.killed && !closing.has(child)) say(`${person.user} stopped on its own. Press ${person.key} to start them again.`);
   });
   say(`${person.user} started: http://127.0.0.1:${person.port}`);
 }
@@ -43,8 +48,9 @@ function close(person) {
   const { child } = person;
   if (!child) return Promise.resolve();
   say(`${person.user}: closing…`);
+  closing.add(child);
   const exited = new Promise((resolve) => child.once("exit", resolve));
-  // Already on its way out, such as after Ctrl+C reached it too.
+  // Not connected when it is already on its way out, such as after Ctrl+C reached it too.
   if (child.connected) child.send("quit", () => undefined);
   let stuck = false;
   const timer = setTimeout(() => {

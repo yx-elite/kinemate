@@ -151,14 +151,19 @@ describe("two computers", () => {
     expect(await helper.act(infeed, "window-b", "take-over")).toMatchObject({ kind: "mine", lock: { takenOverFrom: null } });
   });
 
-  it("lets you resume building at once after your helper crashed, while the other computer still counts down", async () => {
+  it("lets you resume building within seconds after your helper crashed, while the other computer still counts down", async () => {
     // Your helper crashed while building, and you start it again: a new helper, as you.
     const crashed = await takeLock(root, "infeed");
     const time = fakeClock();
     const other = startHelper({ clock: time.clock });
     expect((await other.state(infeed, "window-b")).kind).toBe("theirs-alive");
-    const restarted = startHelper({ you: currentPerson() });
+    const restartedTime = fakeClock();
+    const restarted = startHelper({ clock: restartedTime.clock, you: currentPerson() });
 
+    // It waits one beat, in case another Kinemate of yours still builds.
+    expect((await restarted.state(infeed, "window-a")).kind).toBe("mine-checking");
+    await expect(restarted.act(infeed, "window-a", "take")).rejects.toBeInstanceOf(LockHeldError);
+    restartedTime.wait(20_000);
     expect((await restarted.state(infeed, "window-a")).kind).toBe("mine-stopped");
     const resumed = await restarted.act(infeed, "window-a", "take");
     expect(resumed).toMatchObject({ kind: "mine", lock: { builder: crashed.lock.builder, takenOverFrom: crashed.lock.builder } });

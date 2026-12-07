@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="700" height="168" viewBox="0 0 700 168" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif">
-<title>A timeline: Engineer A&#x27;s app crashes while building and Engineer B starts a countdown; Engineer A opens the app again and resumes at once, so Engineer B&#x27;s countdown goes away</title>
+<title>A timeline: Engineer A&#x27;s app crashes while building and Engineer B starts a countdown; Engineer A opens the app again, checks for 20 seconds and resumes, so Engineer B&#x27;s countdown goes away</title>
 <defs>
 <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1.5,1.5 L8.5,5 L1.5,8.5 Z" fill="#8E949B" stroke="#8E949B" stroke-width="1.5" stroke-linejoin="round"/></marker>
 </defs>
@@ -14,7 +14,7 @@
 <rect x="270" y="48" width="114" height="40" rx="9" fill="#F87171" fill-opacity="0.14" stroke="#F87171" stroke-opacity="0.5" stroke-width="1"/>
 <text x="327" y="72.5" font-size="12.5" font-weight="600" fill="#F87171" text-anchor="middle">stopped</text>
 <rect x="420" y="48" width="114" height="40" rx="9" fill="#F5A524" fill-opacity="0.14" stroke="#F5A524" stroke-opacity="0.5" stroke-width="1"/>
-<text x="477" y="72.5" font-size="12.5" font-weight="600" fill="#F5A524" text-anchor="middle">Resume building</text>
+<text x="477" y="72.5" font-size="12.5" font-weight="600" fill="#F5A524" text-anchor="middle">checks for 20 s</text>
 <rect x="570" y="48" width="114" height="40" rx="9" fill="#4ADE80" fill-opacity="0.14" stroke="#4ADE80" stroke-opacity="0.5" stroke-width="1"/>
 <text x="627" y="72.5" font-size="12.5" font-weight="600" fill="#4ADE80" text-anchor="middle">beats again</text>
 <rect x="120" y="112" width="114" height="40" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
