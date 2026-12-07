@@ -9,6 +9,7 @@ import { CopyIcon } from "@/components/icons/copy";
 import { FolderOpenIcon } from "@/components/icons/folder-open";
 import { XIcon } from "@/components/icons/x";
 import { api } from "@/lib/api";
+import { workspaceHref } from "@/lib/hrefs";
 
 type Props = {
   workspace: Pick<WorkspaceCard, "id" | "name" | "path">;
@@ -43,7 +44,7 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className }:
     }
   }
 
-  const open: Action[] = withOpen ? [{ label: "Open", icon: ArrowUpRightIcon, onSelect: () => router.push(`/workspaces/${workspace.id}`) }] : [];
+  const open: Action[] = withOpen ? [{ label: "Open", icon: ArrowUpRightIcon, onSelect: () => router.push(workspaceHref(workspace.id)) }] : [];
   return (
     <ActionMenu
       label={`More actions for ${workspace.name}`}

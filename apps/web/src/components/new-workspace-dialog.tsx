@@ -11,6 +11,7 @@ import { DialogBody } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAction } from "@/hooks/use-action";
 import { api } from "@/lib/api";
+import { workspaceHref } from "@/lib/hrefs";
 
 export function NewWorkspaceDialog({ trigger }: { trigger: ReactElement }) {
   return <AppDialog trigger={trigger} wide>{(close) => <NewWorkspaceForm close={close} />}</AppDialog>;
@@ -60,7 +61,7 @@ function NewWorkspaceForm({ close }: { close: () => void }) {
           const workspace = await api.post("workspaces", OpenedWorkspace, { parent, name });
           return () => {
             close();
-            router.push(`/workspaces/${workspace.id}`);
+            router.push(workspaceHref(workspace.id));
           };
         });
       }}

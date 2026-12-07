@@ -8,6 +8,7 @@ import { NameField } from "@/components/name-field";
 import { DialogBody } from "@/components/ui/dialog";
 import { useAction } from "@/hooks/use-action";
 import { api } from "@/lib/api";
+import { moduleHref } from "@/lib/hrefs";
 
 export function AddModuleDialog({ workspaceId, trigger }: { workspaceId: string; trigger: ReactElement }) {
   return <AppDialog trigger={trigger}>{(close) => <AddModuleForm workspaceId={workspaceId} close={close} />}</AppDialog>;
@@ -28,7 +29,7 @@ function AddModuleForm({ workspaceId, close }: { workspaceId: string; close: () 
           const added = await api.post(`workspaces/${workspaceId}/modules`, ModuleSummary, { name });
           return () => {
             close();
-            router.push(`/workspaces/${workspaceId}/modules/${encodeURIComponent(added.id)}`);
+            router.push(moduleHref(workspaceId, added.id));
           };
         });
       }}

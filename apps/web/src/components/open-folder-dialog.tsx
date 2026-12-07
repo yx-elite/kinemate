@@ -6,6 +6,7 @@ import type { ReactElement } from "react";
 import { AppDialog, DialogHeading } from "@/components/app-dialog";
 import { FolderBrowser } from "@/components/folder-browser";
 import { api } from "@/lib/api";
+import { workspaceHref } from "@/lib/hrefs";
 
 /** Opens a workspace folder that isn't on the recent list, such as one a colleague shared. */
 export function OpenFolderDialog({ trigger }: { trigger: ReactElement }) {
@@ -23,7 +24,7 @@ export function OpenFolderDialog({ trigger }: { trigger: ReactElement }) {
               const workspace = await api.post("workspaces/open", OpenedWorkspace, { path: folder });
               return () => {
                 close();
-                router.push(`/workspaces/${workspace.id}`);
+                router.push(workspaceHref(workspace.id));
               };
             }}
           />

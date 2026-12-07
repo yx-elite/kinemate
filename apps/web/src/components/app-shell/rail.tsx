@@ -3,6 +3,7 @@
 import { Mark } from "@kinemate/design";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { ReactElement } from "react";
 import { cn } from "cn";
 import { useIconHover } from "@/components/animated-icon";
 import type { AnimatedIcon } from "@/components/still-icon";
@@ -12,11 +13,14 @@ import { PanelLeftCloseIcon } from "@/components/icons/panel-left-close";
 import { PanelLeftOpenIcon } from "@/components/icons/panel-left-open";
 import { SettingsIcon } from "@/components/icons/settings";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { workspaceHref } from "@/lib/hrefs";
+import { useFold } from "./app-shell";
+import type { RailWorkspace } from "./frame-shell";
 
 const railButton =
   "grid size-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:bg-surface dark:aria-[current=page]:bg-muted aria-[current=page]:text-foreground aria-[current=page]:ring-1 aria-[current=page]:ring-border disabled:pointer-events-none disabled:opacity-35 [&_svg]:size-[17px]";
 
-function RailTip({ label, children }: { label: string; children: React.ReactElement }) {
+function RailTip({ label, children }: { label: string; children: ReactElement }) {
   return (
     <Tooltip>
       <TooltipTrigger render={children} />
@@ -38,7 +42,9 @@ function RailLink({ href, label, icon: Icon }: { href: string; label: string; ic
   );
 }
 
-export function Rail({ folded, onFold }: { folded: boolean; onFold: () => void }) {
+/** `current` is the workspace opened last, so you can always get back to it in one click. */
+export function Rail({ current }: { current: RailWorkspace | null }) {
+  const { folded, toggle } = useFold();
   const foldLabel = folded ? "Show side panel" : "Hide side panel";
   const FoldIcon = folded ? PanelLeftOpenIcon : PanelLeftCloseIcon;
   const { ref: foldRef, hover: foldHover } = useIconHover();
@@ -49,15 +55,19 @@ export function Rail({ folded, onFold }: { folded: boolean; onFold: () => void }
         <Mark theme="dark" size={26} decorative className="hidden dark:block" />
       </Link>
       <RailLink href="/" label="Home" icon={HomeIcon} />
-      <RailTip label="No workspace open">
-        <button type="button" aria-label="No workspace open" disabled className={railButton}>
-          <BoxIcon size={17} />
-        </button>
-      </RailTip>
+      {current ? (
+        <RailLink href={workspaceHref(current.id)} label={`Current workspace: ${current.name}`} icon={BoxIcon} />
+      ) : (
+        <RailTip label="No workspace open">
+          <button type="button" aria-label="No workspace open" disabled className={railButton}>
+            <BoxIcon size={17} />
+          </button>
+        </RailTip>
+      )}
       <div className="flex-1" />
       <RailLink href="/settings" label="Settings" icon={SettingsIcon} />
       <RailTip label={foldLabel}>
-        <button type="button" aria-label={foldLabel} aria-expanded={!folded} onClick={onFold} className={cn(railButton, "max-md:hidden")} {...foldHover}>
+        <button type="button" aria-label={foldLabel} aria-expanded={!folded} onClick={toggle} className={cn(railButton, "max-md:hidden")} {...foldHover}>
           <FoldIcon ref={foldRef} size={17} />
         </button>
       </RailTip>
