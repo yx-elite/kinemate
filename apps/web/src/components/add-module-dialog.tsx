@@ -4,7 +4,7 @@ import { moduleIdFor, moduleNameProblem, ModuleSummary } from "@kinemate/schema"
 import { type ReactElement, useState } from "react";
 import { AppDialog, DialogHeading, FormFooter, type GoTo } from "@/components/app-dialog";
 import { NameField } from "@/components/name-field";
-import { DialogBody } from "@/components/ui/dialog";
+import { DialogBody, DialogSheet } from "@/components/ui/dialog";
 import { useAction } from "@/hooks/use-action";
 import { api } from "@/lib/api";
 import { moduleHref } from "@/lib/hrefs";
@@ -29,26 +29,28 @@ function AddModuleForm({ workspaceId, goTo }: { workspaceId: string; goTo: GoTo 
         });
       }}
     >
-      <DialogHeading title="Add module" description="A module is one machine section, such as Infeed or Gripper. You import its STEP file on its own page." />
-      <DialogBody>
-        <NameField
-          label="Name"
-          value={name}
-          onChange={(value) => {
-            setName(value);
-            action.clearError();
-          }}
-          problem={problem ?? action.error}
-          placeholder="For example: Infeed"
-          hint={
-            folder && (
-              <>
-                Its folder: <span className="font-mono">modules/{folder}</span>
-              </>
-            )
-          }
-        />
-      </DialogBody>
+      <DialogSheet>
+        <DialogHeading title="Add module" description="A module is one machine section, such as Infeed or Gripper. You import its STEP file on its own page." />
+        <DialogBody>
+          <NameField
+            label="Name"
+            value={name}
+            onChange={(value) => {
+              setName(value);
+              action.clearError();
+            }}
+            problem={problem ?? action.error}
+            placeholder="For example: Infeed"
+            hint={
+              folder && (
+                <>
+                  Its folder: <span className="font-mono">modules/{folder}</span>
+                </>
+              )
+            }
+          />
+        </DialogBody>
+      </DialogSheet>
       <FormFooter submitLabel="Add module" disabled={!name.trim() || !!problem || action.pending} />
     </form>
   );

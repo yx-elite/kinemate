@@ -3,7 +3,7 @@
 import { AppSettings } from "@kinemate/schema";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AppDialog, DialogHeading } from "@/components/app-dialog";
+import { AppDialog } from "@/components/app-dialog";
 import { FolderBrowser } from "@/components/folder-browser";
 import { SettingsValue } from "@/components/settings/settings-card";
 import { Button } from "@/components/ui/button";
@@ -17,23 +17,22 @@ export function DefaultFolder({ folder, chosen }: { folder: string; chosen: bool
       action={
         <AppDialog wide trigger={<Button variant="raised">Change…</Button>}>
           {(close) => (
-            <>
-              <DialogHeading title="Default folder" description="New workspaces start in this folder. You can still pick another folder for each one." />
-              <FolderBrowser
-                mode="choose"
-                start={folder}
-                confirmLabel="Use this folder"
-                onCancel={close}
-                onConfirm={async (picked) => {
-                  await api.post("settings", AppSettings, { defaultFolder: picked });
-                  return () => {
-                    close();
-                    toast.success("Default folder saved");
-                    router.refresh();
-                  };
-                }}
-              />
-            </>
+            <FolderBrowser
+              title="Default folder"
+              description="New workspaces start in this folder. You can still pick another folder for each one."
+              mode="choose"
+              start={folder}
+              confirmLabel="Use this folder"
+              onCancel={close}
+              onConfirm={async (picked) => {
+                await api.post("settings", AppSettings, { defaultFolder: picked });
+                return () => {
+                  close();
+                  toast.success("Default folder saved");
+                  router.refresh();
+                };
+              }}
+            />
           )}
         </AppDialog>
       }

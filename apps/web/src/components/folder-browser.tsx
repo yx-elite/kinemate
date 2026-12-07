@@ -5,15 +5,18 @@ import { type FolderEntry, FolderListing, type Place } from "@kinemate/schema";
 import { ArrowUp, Folder, HardDrive, House } from "lucide-react";
 import { type Dispatch, type RefObject, useEffect, useReducer, useRef } from "react";
 import { cn } from "cn";
+import { DialogHeading } from "@/components/app-dialog";
 import { ErrorNote } from "@/components/error-note";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
-import { DialogBody, DialogFooter } from "@/components/ui/dialog";
+import { DialogBody, DialogFooter, DialogSheet } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAction } from "@/hooks/use-action";
 import { api } from "@/lib/api";
 
 type Props = {
+  title: string;
+  description: string;
   /** "open" picks a workspace folder. "choose" picks the folder a new workspace goes into. */
   mode: "open" | "choose";
   /** Where to start. Without it, the default folder from Settings. */
@@ -68,7 +71,7 @@ const row =
  * Kinemate's own folder browser. A web page can't see real folder paths, so the helper lists the
  * folders. You can also paste a path, such as \\server\projects.
  */
-export function FolderBrowser({ mode, start, cancelLabel = "Cancel", confirmLabel, onCancel, onConfirm }: Props) {
+export function FolderBrowser({ title, description, mode, start, cancelLabel = "Cancel", confirmLabel, onCancel, onConfirm }: Props) {
   const [{ listing, typed, selected, error: browseError }, dispatch] = useReducer(reduce, { typed: start ?? "", edited: false });
   const latest = useRef(0);
   const action = useAction();
@@ -96,54 +99,62 @@ export function FolderBrowser({ mode, start, cancelLabel = "Cancel", confirmLabe
 
   return (
     <>
-      <DialogBody>
-        <div className="card grid h-[300px] grid-cols-[160px_minmax(0,1fr)] overflow-hidden max-sm:h-[380px] max-sm:grid-cols-1 max-sm:grid-rows-[auto_minmax(0,1fr)]">
-          <nav aria-label="Places" className="flex flex-col gap-0.5 overflow-auto border-r bg-shell p-2 max-sm:flex-row max-sm:border-r-0 max-sm:border-b">
-            <PlaceGroup label="This computer" places={places.filter((place) => place.kind !== "drive")} current={listing?.path} go={go} />
-            <PlaceGroup label="Drives" places={places.filter((place) => place.kind === "drive")} current={listing?.path} go={go} />
-          </nav>
-          <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)]">
-            <form
-              className="flex gap-2 border-b p-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void go(typed);
-              }}
-            >
-              <Input
-                ref={pathBox}
-                onBlur={() => requestAnimationFrame(showPathEnd)}
-                aria-label="Folder path"
-                value={typed}
-                onChange={(event) => dispatch({ type: "typed", text: event.target.value })}
-                spellCheck={false}
-                className="h-8 font-mono text-[13px] md:text-[13px]"
-              />
-              <Button type="submit" variant="raised" size="sm">
-                Go
-              </Button>
-            </form>
-            <div role="group" aria-label="Folders" className="flex flex-col gap-0.5 overflow-auto p-2">
-              {listing?.parent && (
-                <button type="button" className={row} onClick={() => go(listing.parent ?? undefined)}>
-                  <ArrowUp className="text-muted-foreground" />
-                  Up one folder
-                </button>
-              )}
-              {listing?.folders.map((entry) => (
-                <EntryRow key={entry.path} entry={entry} mode={mode} selected={entry.path === selected} go={go} select={(folder) => dispatch({ type: "selected", folder })} confirm={confirm} />
-              ))}
-              {listing && listing.folders.length === 0 && <p className="px-2 py-3 text-[13px] text-muted-foreground">No folders in here.</p>}
+      <DialogSheet>
+        <DialogHeading title={title} description={description} />
+        <DialogBody>
+          <div className="pane grid h-[360px] grid-cols-[164px_minmax(0,1fr)] overflow-hidden max-sm:h-[380px] max-sm:grid-cols-1 max-sm:grid-rows-[auto_minmax(0,1fr)]">
+            <nav aria-label="Places" className="flex flex-col gap-0.5 overflow-auto border-r bg-shell p-2 max-sm:flex-row max-sm:border-r-0 max-sm:border-b">
+              <PlaceGroup label="This computer" places={places.filter((place) => place.kind !== "drive")} current={listing?.path} go={go} />
+              <PlaceGroup label="Drives" places={places.filter((place) => place.kind === "drive")} current={listing?.path} go={go} />
+            </nav>
+            <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)]">
+              <form
+                className="flex items-center gap-1.5 border-b p-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void go(typed);
+                }}
+              >
+                <Button
+                  type="button"
+                  variant="raised"
+                  size="icon-sm"
+                  disabled={!listing?.parent}
+                  onClick={() => go(listing?.parent ?? undefined)}
+                  aria-label="Up one folder"
+                  title="Up one folder"
+                >
+                  <ArrowUp className="size-3.5" />
+                </Button>
+                <Input
+                  ref={pathBox}
+                  onBlur={() => requestAnimationFrame(showPathEnd)}
+                  aria-label="Folder path"
+                  value={typed}
+                  onChange={(event) => dispatch({ type: "typed", text: event.target.value })}
+                  spellCheck={false}
+                  className="h-7 font-mono text-[13px] md:text-[13px]"
+                />
+                <Button type="submit" variant="raised" size="sm">
+                  Go
+                </Button>
+              </form>
+              <div role="group" aria-label="Folders" className="flex flex-col gap-0.5 overflow-auto p-2">
+                {listing?.folders.map((entry) => (
+                  <EntryRow key={entry.path} entry={entry} mode={mode} selected={entry.path === selected} go={go} select={(folder) => dispatch({ type: "selected", folder })} confirm={confirm} />
+                ))}
+                {listing && listing.folders.length === 0 && <p className="px-2 py-3 text-[13px] text-muted-foreground">No folders in here.</p>}
+              </div>
             </div>
           </div>
-        </div>
-        <ErrorNote className="break-words">{error}</ErrorNote>
-      </DialogBody>
+          <ErrorNote className="break-words">{error}</ErrorNote>
+        </DialogBody>
+      </DialogSheet>
       <DialogFooter>
-        <Button type="button" variant="raised" size="lg" onClick={onCancel}>
+        <Button type="button" variant="raised" onClick={onCancel}>
           {cancelLabel}
         </Button>
-        <Button type="button" size="lg" disabled={!target || action.pending} onClick={() => confirm()}>
+        <Button type="button" disabled={!target || action.pending} onClick={() => confirm()}>
           {confirmLabel}
         </Button>
       </DialogFooter>

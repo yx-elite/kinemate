@@ -26,12 +26,14 @@ export function NameField({ label, value, onChange, problem, placeholder, hint }
         autoComplete="off"
         spellCheck={false}
         aria-invalid={!!problem}
-        aria-describedby={`${id}-note`}
-        className="h-10 text-[15px] md:text-[15px]"
+        aria-describedby={problem || hint ? `${id}-note` : undefined}
+        className="text-sm md:text-sm"
       />
-      <p id={`${id}-note`} role={problem ? "alert" : undefined} className={problem ? "min-h-[18px] text-[13px] text-bad" : "min-h-[18px] text-[12.5px] break-all text-muted-foreground"}>
-        {problem ?? hint}
-      </p>
+      {(problem || hint) && (
+        <p id={`${id}-note`} role={problem ? "alert" : undefined} className={problem ? "text-[13px] text-bad" : "text-[12.5px] break-all text-muted-foreground"}>
+          {problem ?? hint}
+        </p>
+      )}
     </div>
   );
 }

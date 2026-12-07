@@ -53,7 +53,7 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "float fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2.5rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-auto text-sm text-popover-foreground duration-100 outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "float-tray fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2.5rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-auto text-sm text-popover-foreground duration-100 outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
         )}
         {...props}
@@ -62,11 +62,11 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            // The X sits on the title's middle line, and its glyph ends where the text does.
+            // The X sits on the title's middle line inside the top-right of the dialog sheet.
             render={
               <Button
                 variant="quiet"
-                className="absolute top-[calc(var(--spacing-card)-4px)] right-[calc(var(--spacing-card)-8px)]"
+                className="absolute top-4 right-4"
                 size="icon-sm"
               />
             }
@@ -80,22 +80,33 @@ function DialogContent({
   )
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
+/** The unified elevated top sheet inside a dialog tray (holds header + body). */
+function DialogSheet({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
-      data-slot="dialog-header"
-      className={cn("flex flex-col gap-1.5 px-card pt-card pr-14", className)}
+      data-slot="dialog-sheet"
+      className={cn("sheet overflow-hidden", className)}
       {...props}
     />
   )
 }
 
-/** The padded middle of a dialog, between the header and the footer. */
+function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="dialog-header"
+      className={cn("flex flex-col gap-1 px-4 pt-4 pr-12", className)}
+      {...props}
+    />
+  )
+}
+
+/** The padded form/content area inside DialogSheet. */
 function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-body"
-      className={cn("grid gap-stack p-card", className)}
+      className={cn("grid gap-3.5 p-4", className)}
       {...props}
     />
   )
@@ -106,7 +117,7 @@ function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="dialog-footer"
       className={cn(
-        "flex flex-col-reverse gap-2 border-t px-card py-4 sm:flex-row sm:justify-end",
+        "flex flex-col-reverse gap-2 px-2 pt-2.5 pb-1.5 sm:flex-row sm:justify-end",
         className
       )}
       {...props}
@@ -151,6 +162,7 @@ export {
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogSheet,
   DialogTitle,
   DialogTrigger,
 }
