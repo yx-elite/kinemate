@@ -43,6 +43,18 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Lock race test
+        run: pnpm test:race
+
+      - name: Lock race test on a network share
+        if: runner.os == 'Windows'
+        env:
+          KINEMATE_RACE_FOLDER: '\\localhost\kmrace'
+        run: |
+          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\kmrace" | Out-Null
+          New-SmbShare -Name kmrace -Path "$env:RUNNER_TEMP\kmrace" -FullAccess Everyone | Out-Null
+          pnpm test:race
+
       - name: Install browser for tests
         run: pnpm --filter web exec playwright install chromium
 

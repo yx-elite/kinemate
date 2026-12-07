@@ -26,11 +26,18 @@ export function workspacePaths(root: string) {
 /** Where everything in one module lives. `moduleId` is the module's folder name. */
 export function modulePaths(root: string, moduleId: string) {
   const folder = path.join(workspacePaths(root).modules, moduleId);
+  const lockBeats = path.join(folder, "lock-beats");
   return {
     root: folder,
     file: path.join(folder, "module.json"),
     source: path.join(folder, "source"),
     cache: path.join(folder, "cache"),
     versions: path.join(folder, "versions"),
+    lock: path.join(folder, "lock.json"),
+    lockBeats,
+    /** The heartbeat of the lock with this token. */
+    lockBeat: (token: string) => path.join(lockBeats, `${token}.json`),
+    /** Made by the one person allowed to end the lock with this token. */
+    lockEnding: (token: string) => path.join(lockBeats, `${token}.ending`),
   };
 }

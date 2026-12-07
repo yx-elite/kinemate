@@ -10,14 +10,19 @@ import { retryWhileBusy } from "./retry-while-busy.ts";
  * A rename is all or nothing, so a crash halfway leaves the old file whole.
  */
 export async function writeJsonSafely<S extends FileSchema>(target: string, schema: S, data: z.infer<S>): Promise<void> {
-  const checked = parseFile(target, schema, data);
+  const text = jsonText(target, schema, data);
   await mkdir(path.dirname(target), { recursive: true });
   const temp = `${target}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temp, `${JSON.stringify(checked, null, 2)}\n`, "utf8");
+    await writeFile(temp, text, "utf8");
     await retryWhileBusy(() => rename(temp, target));
   } catch (error) {
     await rm(temp, { force: true });
     throw error;
   }
+}
+
+/** `data` as the text of a Kinemate file, after checking it against its shape. */
+export function jsonText<S extends FileSchema>(target: string, schema: S, data: z.infer<S>): string {
+  return `${JSON.stringify(parseFile(target, schema, data), null, 2)}\n`;
 }

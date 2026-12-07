@@ -1,4 +1,5 @@
 import path from "node:path";
+import type { LockFile } from "@kinemate/schema";
 
 /** Every error Kinemate shows to a person. The `code` tells a screen which message to show. */
 export class KinemateError extends Error {
@@ -98,5 +99,22 @@ export class FolderNotFoundError extends KinemateError {
 export class FolderNotReadableError extends KinemateError {
   constructor(folder: string) {
     super("FOLDER_NOT_READABLE", `Kinemate isn't allowed to read ${folder}.`);
+  }
+}
+
+/** Someone else is building this module. `lock` names them. */
+export class LockHeldError extends KinemateError {
+  readonly lock: LockFile;
+
+  constructor(lock: LockFile) {
+    super("LOCK_HELD", `${lock.builder.user} on ${lock.builder.computer} is building this module.`);
+    this.lock = lock;
+  }
+}
+
+/** Someone took over this module, so you are no longer its builder. Nothing was written. */
+export class LockLostError extends KinemateError {
+  constructor() {
+    super("LOCK_LOST", "Someone took over this module, so your change was not saved.");
   }
 }

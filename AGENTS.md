@@ -40,6 +40,8 @@ Run commands from the repo root:
 - `pnpm build`: build every package
 - `pnpm test`: unit tests (Vitest). Test files sit next to their code as `*.test.ts`
   inside a `src/` folder.
+- `pnpm test:race`: the lock stress test. Separate programs race for one module's lock on a
+  real disk. Set `KINEMATE_RACE_FOLDER` to race on another folder, such as a network share.
 - `pnpm e2e`: browser tests (Playwright, in `apps/web/e2e`). Locally it builds the app
   first. Run `pnpm --filter web exec playwright install chromium` once before the first run.
 - `pnpm e2e:local`: browser tests tagged `@local`, which need things only your Mac has,

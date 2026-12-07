@@ -1,0 +1,37 @@
+import { setTimeout as sleep } from "node:timers/promises";
+import { LockFile } from "@kinemate/schema";
+import { InvalidFileError, LockLostError } from "../errors.ts";
+import { readJson } from "../fs/read-json.ts";
+import { retryWhileBusy } from "../fs/retry-while-busy.ts";
+import { modulePaths } from "../paths.ts";
+
+/** How often the builder beats, and how long a heartbeat must stand still before others may take over. */
+export type LockTiming = { beatEvery: number; staleAfter: number };
+export const LOCK_TIMING: LockTiming = { beatEvery: 10_000, staleAfter: 120_000 };
+
+/** A lock you hold. Only `takeLock` and `takeOver` make one. */
+export type HeldLock = { readonly root: string; readonly moduleId: string; readonly lock: LockFile };
+
+const HALF_WRITTEN_TRIES = 5;
+
+/** The lock in lock.json, or undefined when nobody holds it. */
+export async function readLock(file: string): Promise<LockFile | undefined> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await retryWhileBusy(() => readJson(file, LockFile));
+    } catch (error) {
+      // takeLock makes lock.json first and fills it a moment later, so it can read as empty for a moment.
+      if (!(error instanceof InvalidFileError) || attempt >= HALF_WRITTEN_TRIES) throw error;
+      await sleep(20 * attempt);
+    }
+  }
+}
+
+export async function isStillMine(held: HeldLock): Promise<boolean> {
+  return (await readLock(modulePaths(held.root, held.moduleId).lock))?.token === held.lock.token;
+}
+
+/** Call before every write into the module. Throws `LockLostError` when someone took over. */
+export async function assertStillMine(held: HeldLock): Promise<void> {
+  if (!(await isStillMine(held))) throw new LockLostError();
+}

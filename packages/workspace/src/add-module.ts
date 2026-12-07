@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { ModuleFile, type ModuleSummary, WorkspaceFile, moduleIdFor, moduleNameProblem } from "@kinemate/schema";
 import { ModuleExistsError, NotAWorkspaceError } from "./errors.ts";
-import { createNewFolder } from "./fs/create-new-folder.ts";
+import { createNewFolder } from "./fs/create-new.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { checkName } from "./names.ts";
