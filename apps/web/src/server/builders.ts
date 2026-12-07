@@ -129,25 +129,28 @@ const QUIT_WAIT = 3_000;
  */
 export function helperBuilders(): Builders {
   const store = globalThis as { [KEY]?: Builders };
-  if (!store[KEY]) {
-    store[KEY] = createBuilders();
-    freeLocksOnQuit(store[KEY]);
-  }
+  store[KEY] ??= createBuilders();
   return store[KEY];
 }
 
 /**
- * Frees the helper's locks when it is stopped (Ctrl+C), so others can build at once. Next.js ends
- * the process as soon as its own shutdown is done, which can be halfway through freeing a lock, and
- * a half-freed lock waits out the stale limit. So its exit waits until the locks are free, or QUIT_WAIT.
+ * Frees the helper's locks when it is asked to quit, so others can build at once. Next.js ends the
+ * process as soon as its own shutdown is done, which can be halfway through freeing a lock, and a
+ * half-freed lock waits out the stale limit. So its exit waits until the locks are free, or QUIT_WAIT.
  * A helper that crashes frees nothing: others take over once its heartbeat has stood still.
  */
-function freeLocksOnQuit(builders: Builders): void {
+export function freeLocksOnQuit(): void {
+  const freed = () => Promise.race([helperBuilders().releaseAll(), sleep(QUIT_WAIT)]);
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
-      const freed = Promise.race([builders.releaseAll(), sleep(QUIT_WAIT)]);
+      const done = freed();
       const exit = process.exit.bind(process);
-      process.exit = ((code) => void freed.finally(() => exit(code))) as typeof process.exit;
+      process.exit = ((code) => void done.finally(() => exit(code))) as typeof process.exit;
     });
   }
+  // The program that started the helper, such as `pnpm two-people`, can also ask over IPC. On
+  // Windows it can't send a signal: that ends the helper at once, like a crash.
+  process.on("message", (message) => {
+    if (message === "quit") void freed().then(() => process.exit(0));
+  });
 }
