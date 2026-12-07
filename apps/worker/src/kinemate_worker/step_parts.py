@@ -39,7 +39,8 @@ class Fingerprint:
 
 @dataclass(frozen=True)
 class Part:
-    """One placed copy of a part. `path` is its place in the tree, `center` its centre of volume."""
+    """One placed copy of a part. `path` is its place in the tree, unique within one file, and
+    `center` its centre of volume."""
 
     path: str
     name: str
@@ -61,6 +62,9 @@ def read_parts(path: Path) -> StepParts:
     parts: list[Part] = []
     skipped: list[str] = []
     stack: list[str] = []
+    # How often each path was seen. The finder keys parts by path, so each must be unique, even
+    # when one assembly holds two parts of the same name.
+    seen: dict[str, int] = {}
     explorer = XCAFPrs_DocumentExplorer(doc, XCAFPrs_DocumentExplorerFlags_None)
     while explorer.More():
         node = explorer.Current()
@@ -68,6 +72,9 @@ def read_parts(path: Path) -> StepParts:
         stack.append(_name(node.Label))
         if not node.IsAssembly:
             tree_path = "/".join(stack)
+            seen[tree_path] = seen.get(tree_path, 0) + 1
+            if seen[tree_path] > 1:
+                tree_path += f" #{seen[tree_path]}"
             # Each shape is measured once, however many copies the tree places.
             key = node.RefLabel.Tag()
             if key not in measured:

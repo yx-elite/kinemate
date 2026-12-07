@@ -19,6 +19,9 @@ from OCP.TDF import TDF_Label
 from .cad import Assembly, box, compound, cut, cylinder, placement, prism_xz, quiet, top_face
 
 NAME = "Test Conveyor TC-3000"
+# The cable tray along the frame, in mm. The line makes one copy longer, as a real design change.
+TRAY = "Cable Tray 100"
+TRAY_LENGTH = 2800
 
 TOP = 900  # top belt surface
 BOTTOM = 500  # bottom belt surface
@@ -177,7 +180,7 @@ def _connector(asm: Assembly) -> TDF_Label:
 
 
 def build(
-    asm: Assembly | None = None, name: str = NAME, tray_length: float = 2800
+    asm: Assembly | None = None, name: str = NAME, tray_length: float = TRAY_LENGTH
 ) -> tuple[Assembly, TDF_Label, dict[str, Any]]:
     """The conveyor, in a new assembly or in `asm`. The line renames it and edits its tray."""
     quiet()
@@ -217,7 +220,7 @@ def build(
         instance = asm.add(root, pallet, placement(x, y, 0))
         pallet_paths.append({"path": instance, "layer": layer, "x": x, "y": y})
 
-    tray = asm.part("Cable Tray 100", box(-1400, 700, 300, tray_length, 40, 100), TRAY_GREY)
+    tray = asm.part(TRAY, box(-1400, 700, 300, tray_length, 40, 100), TRAY_GREY)
     asm.add(root, tray, placement())
     asm.add(root, _connector(asm), placement(1200, 740, 350))
 

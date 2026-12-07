@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from kinemate_test_machines import line
 from kinemate_worker.find_module import Placement, find_module
-from kinemate_worker.step_parts import Part, read_parts
+from kinemate_worker.step_parts import Fingerprint, Part, read_parts
 
 
 @pytest.fixture(scope="session")
@@ -74,7 +74,14 @@ def test_never_counts_a_part_outside_the_modules(
         for placement in find_module(read_parts(files / module["file"]).parts, line_parts):
             matched.update(placement.matched.values())
     loose = {_leaf(part.path) for part in line_parts if part.path not in matched}
-    assert loose == set(truth["partsInNoModule"]) | {"Cable Tray 100"}
+    # A changed part has no twin in its module, so it is in no module either.
+    changed = {
+        name
+        for module in truth["modules"].values()
+        for copy in module["copies"]
+        for name in copy["changedParts"]
+    }
+    assert loose == set(truth["partsInNoModule"]) | changed
 
 
 def test_names_change_nothing(files: Path, truth: dict, line_parts: list[Part]) -> None:
@@ -93,3 +100,28 @@ def test_a_turned_part_keeps_its_fingerprint(line_parts: list[Part]) -> None:
     # The second conveyor is turned 90 degrees and saved in inches, yet its pulleys match.
     assert len(pulleys) == 16
     assert all(pulleys[0].fingerprint.matches(part.fingerprint) for part in pulleys)
+
+
+def test_a_symmetric_module_is_never_called_mirrored() -> None:
+    """Its mirror image fits as well as the module itself, so the plain placement must win."""
+
+    def part(n: int, x: float, y: float, z: float, size: float) -> Part:
+        fingerprint = Fingerprint(size, size, (size, size * 2, size * 3))
+        return Part(f"part {n}", "", fingerprint, np.array([x, y, z]))
+
+    # Left and right are mirror images across x = 0.
+    module = [
+        part(0, 100, 0, 0, 10),
+        part(1, -100, 0, 0, 10),
+        part(2, 50, 80, 0, 20),
+        part(3, -50, 80, 0, 20),
+        part(4, 0, 40, 60, 30),
+        part(5, 0, -40, 30, 40),
+    ]
+    shift = np.array([1000.0, 0, 500])
+    line_parts = [replace(p, path=f"line {p.path}", center=p.center + shift) for p in module]
+
+    [placement] = find_module(module, line_parts)
+    assert not placement.mirrored
+    np.testing.assert_allclose(placement.rotation, np.eye(3), atol=1e-9)
+    np.testing.assert_allclose(placement.shift, shift, atol=1e-9)
