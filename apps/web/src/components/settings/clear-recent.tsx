@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { ErrorNote } from "@/components/error-note";
 import { SettingsValue } from "@/components/settings/settings-card";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/hooks/use-action";
@@ -35,11 +36,7 @@ export function ClearRecent({ count }: { count: number }) {
         <p>{count === 0 ? "Empty" : `${count} ${count === 1 ? "workspace" : "workspaces"}`}</p>
         <p className="text-[13px] text-muted-foreground">Clearing the list never deletes a folder.</p>
       </SettingsValue>
-      {action.error && (
-        <p role="alert" className="text-[13px] text-bad">
-          {action.error}
-        </p>
-      )}
+      <ErrorNote>{action.error}</ErrorNote>
     </div>
   );
 }

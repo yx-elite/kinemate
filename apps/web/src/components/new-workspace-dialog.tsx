@@ -1,9 +1,8 @@
 "use client";
 
 import { FolderListing, nameProblem, OpenedWorkspace } from "@kinemate/schema";
-import { useRouter } from "next/navigation";
 import { type ReactElement, useEffect, useId, useState } from "react";
-import { AppDialog, DialogHeading, FormFooter } from "@/components/app-dialog";
+import { AppDialog, DialogHeading, FormFooter, type GoTo } from "@/components/app-dialog";
 import { FolderBrowser } from "@/components/folder-browser";
 import { NameField } from "@/components/name-field";
 import { Button } from "@/components/ui/button";
@@ -14,11 +13,10 @@ import { api } from "@/lib/api";
 import { workspaceHref } from "@/lib/hrefs";
 
 export function NewWorkspaceDialog({ trigger }: { trigger: ReactElement }) {
-  return <AppDialog trigger={trigger} wide>{(close) => <NewWorkspaceForm close={close} />}</AppDialog>;
+  return <AppDialog trigger={trigger} wide>{(_, goTo) => <NewWorkspaceForm goTo={goTo} />}</AppDialog>;
 }
 
-function NewWorkspaceForm({ close }: { close: () => void }) {
-  const router = useRouter();
+function NewWorkspaceForm({ goTo }: { goTo: GoTo }) {
   const folderLabel = useId();
   const [name, setName] = useState("");
   const [parent, setParent] = useState<string>();
@@ -59,10 +57,7 @@ function NewWorkspaceForm({ close }: { close: () => void }) {
         event.preventDefault();
         action.run(async () => {
           const workspace = await api.post("workspaces", OpenedWorkspace, { parent, name });
-          return () => {
-            close();
-            router.push(workspaceHref(workspace.id));
-          };
+          return goTo(workspaceHref(workspace.id));
         });
       }}
     >

@@ -5,6 +5,7 @@ import { type FolderEntry, FolderListing, type Place } from "@kinemate/schema";
 import { ArrowUp, Folder, HardDrive, House } from "lucide-react";
 import { type Dispatch, type RefObject, useEffect, useReducer, useRef } from "react";
 import { cn } from "cn";
+import { ErrorNote } from "@/components/error-note";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { DialogBody, DialogFooter } from "@/components/ui/dialog";
@@ -136,11 +137,7 @@ export function FolderBrowser({ mode, start, cancelLabel = "Cancel", confirmLabe
             </div>
           </div>
         </div>
-        {error && (
-          <p role="alert" className="text-[13px] break-words text-bad">
-            {error}
-          </p>
-        )}
+        <ErrorNote className="break-words">{error}</ErrorNote>
       </DialogBody>
       <DialogFooter>
         <Button type="button" variant="raised" size="lg" onClick={onCancel}>

@@ -3,6 +3,7 @@
 import { AppSettings, type Theme } from "@kinemate/schema";
 import { Monitor } from "lucide-react";
 import { useState } from "react";
+import { ErrorNote } from "@/components/error-note";
 import { MoonIcon } from "@/components/icons/moon";
 import { SunIcon } from "@/components/icons/sun";
 import { type Choice, Segmented } from "@/components/segmented";
@@ -36,11 +37,7 @@ export function ThemePicker({ saved }: { saved: Theme }) {
   return (
     <div className="flex flex-col items-start gap-2">
       <Segmented label="Theme" value={theme} onChange={choose} choices={THEMES} />
-      {error && (
-        <p role="alert" className="text-[13px] text-bad">
-          {error}
-        </p>
-      )}
+      <ErrorNote>{error}</ErrorNote>
     </div>
   );
 }

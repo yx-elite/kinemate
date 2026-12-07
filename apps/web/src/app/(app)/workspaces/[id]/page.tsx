@@ -2,7 +2,6 @@ import { catchKinemateError, displayPath, KinemateError, openWorkspaceById } fro
 import { Frame } from "@/components/app-shell/frame";
 import { Missing } from "@/components/page/missing";
 import { PageBody, PageHeader } from "@/components/page/page-header";
-import { BackPanel } from "@/components/panels/back-panel";
 import { WorkspacePanel } from "@/components/panels/workspace-panel";
 import { ModuleRows, NoModules } from "@/components/workspace/module-rows";
 import { AddModuleButton } from "@/components/workspace/workspace-actions";
@@ -12,15 +11,7 @@ export default async function WorkspacePage({ params }: PageProps<"/workspaces/[
   const { id } = await params;
   // Opening the page counts as opening the workspace, so it moves to the top of the recent list.
   const workspace = await catchKinemateError(openWorkspaceById(id));
-  if (workspace instanceof KinemateError) {
-    return (
-      <Frame panel={<BackPanel />} crumbs={[{ label: "Workspaces", href: "/" }, { label: "Can't open" }]}>
-        <PageBody>
-          <Missing title="Kinemate can't open this workspace" message={workspace.message} />
-        </PageBody>
-      </Frame>
-    );
-  }
+  if (workspace instanceof KinemateError) return <Missing title="Kinemate can't open this workspace" message={workspace.message} />;
 
   const { name, path, modules, broken } = workspace;
   return (

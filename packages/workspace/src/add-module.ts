@@ -1,10 +1,10 @@
 import { mkdir } from "node:fs/promises";
-import { ModuleFile, type ModuleSummary, WorkspaceFile, moduleIdFor } from "@kinemate/schema";
+import { ModuleFile, type ModuleSummary, WorkspaceFile, moduleIdFor, moduleNameProblem } from "@kinemate/schema";
 import { ModuleExistsError, NotAWorkspaceError } from "./errors.ts";
 import { createNewFolder } from "./fs/create-new-folder.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
-import { checkModuleName } from "./names.ts";
+import { checkName } from "./names.ts";
 import { currentPerson } from "./person.ts";
 import { modulePaths, workspacePaths } from "./paths.ts";
 
@@ -13,7 +13,7 @@ import { modulePaths, workspacePaths } from "./paths.ts";
  * the same name at the same moment, exactly one wins and the other gets `ModuleExistsError`.
  */
 export async function addModule(root: string, name: string): Promise<ModuleSummary> {
-  const cleanName = checkModuleName(name);
+  const cleanName = checkName(name, moduleNameProblem);
   const workspace = workspacePaths(root);
   // Never make folders for a workspace whose folder is gone.
   if (!(await readJson(workspace.file, WorkspaceFile))) throw new NotAWorkspaceError(root);

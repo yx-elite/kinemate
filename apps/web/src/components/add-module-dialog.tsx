@@ -1,9 +1,8 @@
 "use client";
 
 import { moduleIdFor, moduleNameProblem, ModuleSummary } from "@kinemate/schema";
-import { useRouter } from "next/navigation";
 import { type ReactElement, useState } from "react";
-import { AppDialog, DialogHeading, FormFooter } from "@/components/app-dialog";
+import { AppDialog, DialogHeading, FormFooter, type GoTo } from "@/components/app-dialog";
 import { NameField } from "@/components/name-field";
 import { DialogBody } from "@/components/ui/dialog";
 import { useAction } from "@/hooks/use-action";
@@ -11,11 +10,10 @@ import { api } from "@/lib/api";
 import { moduleHref } from "@/lib/hrefs";
 
 export function AddModuleDialog({ workspaceId, trigger }: { workspaceId: string; trigger: ReactElement }) {
-  return <AppDialog trigger={trigger}>{(close) => <AddModuleForm workspaceId={workspaceId} close={close} />}</AppDialog>;
+  return <AppDialog trigger={trigger}>{(_, goTo) => <AddModuleForm workspaceId={workspaceId} goTo={goTo} />}</AppDialog>;
 }
 
-function AddModuleForm({ workspaceId, close }: { workspaceId: string; close: () => void }) {
-  const router = useRouter();
+function AddModuleForm({ workspaceId, goTo }: { workspaceId: string; goTo: GoTo }) {
   const [name, setName] = useState("");
   const action = useAction();
   const problem = name.trim() ? moduleNameProblem(name) : null;
@@ -27,10 +25,7 @@ function AddModuleForm({ workspaceId, close }: { workspaceId: string; close: () 
         event.preventDefault();
         action.run(async () => {
           const added = await api.post(`workspaces/${workspaceId}/modules`, ModuleSummary, { name });
-          return () => {
-            close();
-            router.push(moduleHref(workspaceId, added.id));
-          };
+          return goTo(moduleHref(workspaceId, added.id));
         });
       }}
     >

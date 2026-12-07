@@ -1,16 +1,26 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
-/** A dialog opened by `trigger`. `children` gets a `close` function, for when the work is done. */
-export function AppDialog({ trigger, wide, children }: { trigger: ReactElement; wide?: boolean; children: (close: () => void) => ReactNode }) {
+/** Makes a function that closes the dialog and goes to `href`. */
+export type GoTo = (href: string) => () => void;
+
+/** A dialog opened by `trigger`. `children` gets `close`, for when the work is done, and `goTo`, for when it ends on another page. */
+export function AppDialog({ trigger, wide, children }: { trigger: ReactElement; wide?: boolean; children: (close: () => void, goTo: GoTo) => ReactNode }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  const goTo: GoTo = (href) => () => {
+    close();
+    router.push(href);
+  };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={trigger} />
-      <DialogContent className={wide ? "sm:max-w-[640px]" : "sm:max-w-[520px]"}>{children(() => setOpen(false))}</DialogContent>
+      <DialogContent className={wide ? "sm:max-w-[640px]" : "sm:max-w-[520px]"}>{children(close, goTo)}</DialogContent>
     </Dialog>
   );
 }

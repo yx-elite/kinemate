@@ -312,7 +312,6 @@
   background-color: var(--km-hover);
 }
 
-
 /* A small label chip, such as "Soon" or "Workspace". */
 @utility tag {
   display: inline-flex;
