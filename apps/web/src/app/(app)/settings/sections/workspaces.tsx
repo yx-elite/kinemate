@@ -9,11 +9,11 @@ export async function WorkspacesSection() {
   if (settings instanceof KinemateError) return <SettingsProblem message={settings.message} />;
   const folder = await defaultFolder();
   return (
-    <SettingsCard>
-      <SettingsRow label="Default folder">
+    <SettingsCard title="Folders & recent">
+      <SettingsRow label="Default folder" description="Where new workspaces start.">
         <DefaultFolder folder={folder} chosen={settings.defaultFolder === folder} />
       </SettingsRow>
-      <SettingsRow label="Recent list">
+      <SettingsRow label="Recent list" description="Clearing the list never deletes a folder.">
         <ClearRecent count={settings.recentWorkspaces.length} />
       </SettingsRow>
     </SettingsCard>

@@ -1,26 +1,25 @@
 import type { BrokenModule, ModuleSummary } from "@kinemate/schema";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { CardHeader } from "@/components/card-header";
+import { SectionCard } from "@/components/section-card";
 import { StatusDot } from "@/components/status-dot";
 import { moduleHref } from "@/lib/hrefs";
 import { AddModuleButton } from "./workspace-actions";
 
-const cells = "grid grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-4 px-card max-sm:grid-cols-[minmax(0,1fr)_16px]";
+const cells = "grid grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-4 px-4 max-sm:grid-cols-[minmax(0,1fr)_16px]";
 
 /** The modules of a workspace, one row each. A module whose module.json can't be read gets a row too. */
 export function ModuleRows({ workspaceId, modules, broken }: { workspaceId: string; modules: ModuleSummary[]; broken: BrokenModule[] }) {
   return (
-    <section aria-labelledby="modules-title" className="card overflow-hidden">
-      <CardHeader
-        id="modules-title"
-        title={
-          <>
-            Modules <span className="ml-1 font-mono text-xs font-normal text-muted-foreground">{modules.length + broken.length}</span>
-          </>
-        }
-      />
-      <ul className="divide-y">
+    <SectionCard
+      titleId="modules-title"
+      title={
+        <>
+          Modules <span className="ml-1 font-mono text-xs font-normal text-muted-foreground">{modules.length + broken.length}</span>
+        </>
+      }
+    >
+      <ul className="divide-y divide-border/50">
         {modules.map((module) => (
           <li key={module.id}>
             <Link href={moduleHref(workspaceId, module.id)} className={`${cells} py-3 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring`}>
@@ -48,7 +47,7 @@ export function ModuleRows({ workspaceId, modules, broken }: { workspaceId: stri
           </li>
         ))}
       </ul>
-    </section>
+    </SectionCard>
   );
 }
 

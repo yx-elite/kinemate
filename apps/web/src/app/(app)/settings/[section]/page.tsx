@@ -26,8 +26,8 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
       const settings = await tryLoadSettings();
       if (settings instanceof KinemateError) return <SettingsProblem message={settings.message} />;
       return (
-        <SettingsCard>
-          <SettingsRow label="Theme">
+        <SettingsCard title="Display">
+          <SettingsRow label="Theme" description="Choose light, dark, or match your computer.">
             <ThemePicker saved={settings.theme} />
           </SettingsRow>
         </SettingsCard>
@@ -37,7 +37,7 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
   about: {
     description: "This copy of Kinemate.",
     content: async () => (
-      <SettingsCard>
+      <SettingsCard title="Application">
         <SettingsRow label="Version">{packageJson.version}</SettingsRow>
         <SettingsRow label="Licence">Apache 2.0</SettingsRow>
         <SettingsRow label="Source code">

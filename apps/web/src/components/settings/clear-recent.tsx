@@ -34,7 +34,6 @@ export function ClearRecent({ count }: { count: number }) {
         }
       >
         <p>{count === 0 ? "Empty" : `${count} ${count === 1 ? "workspace" : "workspaces"}`}</p>
-        <p className="text-[13px] text-muted-foreground">Clearing the list never deletes a folder.</p>
       </SettingsValue>
       <ErrorNote>{action.error}</ErrorNote>
     </div>
