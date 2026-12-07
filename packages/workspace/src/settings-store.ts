@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import { AppSettings, DEFAULT_SETTINGS, type SettingsChange } from "@kinemate/schema";
-import { KinemateError } from "./errors.ts";
+import { catchKinemateError, type KinemateError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 
@@ -22,17 +22,17 @@ export async function loadSettings(): Promise<AppSettings> {
 }
 
 /** Like `loadSettings`, but a broken or newer file comes back as the error, so a screen can explain it. */
-export async function tryLoadSettings(): Promise<AppSettings | KinemateError> {
-  try {
-    return await loadSettings();
-  } catch (error) {
-    if (error instanceof KinemateError) return error;
-    throw error;
-  }
+export function tryLoadSettings(): Promise<AppSettings | KinemateError> {
+  return catchKinemateError(loadSettings());
 }
 
-export async function saveSettings(change: SettingsChange): Promise<AppSettings> {
-  const next = { ...(await loadSettings()), ...change };
+/** Reads the settings, changes them with `change`, and saves the result. */
+export async function updateSettings(change: (settings: AppSettings) => AppSettings): Promise<AppSettings> {
+  const next = change(await loadSettings());
   await writeJsonSafely(settingsPath(), AppSettings, next);
   return next;
+}
+
+export function saveSettings(change: SettingsChange): Promise<AppSettings> {
+  return updateSettings((settings) => ({ ...settings, ...change }));
 }

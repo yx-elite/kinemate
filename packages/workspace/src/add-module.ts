@@ -1,0 +1,30 @@
+import { mkdir } from "node:fs/promises";
+import { ModuleFile, type ModuleSummary, WorkspaceFile, moduleIdFor } from "@kinemate/schema";
+import { ModuleExistsError, NotAWorkspaceError } from "./errors.ts";
+import { createNewFolder } from "./fs/create-new-folder.ts";
+import { readJson } from "./fs/read-json.ts";
+import { writeJsonSafely } from "./fs/write-json-safely.ts";
+import { checkModuleName } from "./names.ts";
+import { currentPerson } from "./person.ts";
+import { modulePaths, workspacePaths } from "./paths.ts";
+
+/**
+ * Makes `modules/<id>/` in the workspace at `root` and writes its module.json. When two people add
+ * the same name at the same moment, exactly one wins and the other gets `ModuleExistsError`.
+ */
+export async function addModule(root: string, name: string): Promise<ModuleSummary> {
+  const cleanName = checkModuleName(name);
+  const workspace = workspacePaths(root);
+  // Never make folders for a workspace whose folder is gone.
+  if (!(await readJson(workspace.file, WorkspaceFile))) throw new NotAWorkspaceError(root);
+
+  const id = moduleIdFor(cleanName);
+  const paths = modulePaths(root, id);
+  await mkdir(workspace.modules, { recursive: true });
+  await createNewFolder(paths.root, () => new ModuleExistsError(cleanName));
+
+  const file: ModuleFile = { format: 1, id, name: cleanName, kind: "module", createdAt: new Date().toISOString(), createdBy: currentPerson() };
+  await writeJsonSafely(paths.file, ModuleFile, file);
+  await Promise.all([mkdir(paths.source), mkdir(paths.cache), mkdir(paths.versions)]);
+  return { id, name: cleanName };
+}
