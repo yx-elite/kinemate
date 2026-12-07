@@ -7,7 +7,7 @@ export { writeJsonSafely } from "./fs/write-json-safely.ts";
 export { defaultFolder, listFolders } from "./list-folders.ts";
 export { displayPath } from "./location.ts";
 export { startHeartbeat, type Heartbeat } from "./lock/heartbeat.ts";
-export { assertStillMine, type HeldLock } from "./lock/lock.ts";
+export { assertStillMine, type HeldLock, type LockTiming } from "./lock/lock.ts";
 export { releaseLock, takeLock, takeOver } from "./lock/take-lock.ts";
 export { watchLock, type LockWatch } from "./lock/watch-lock.ts";
 export { openWorkspace, openWorkspaceById } from "./open-workspace.ts";

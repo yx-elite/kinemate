@@ -150,7 +150,8 @@ far. Check results against it instead of hard-coding numbers.
       The current or chosen one (`aria-current`, `aria-pressed`, `data-checked`) rises to
       the raised look.
     - `field`: inputs.
-    - `track`: the sunken holder around a `Segmented` choice.
+    - `track`: the sunken holder around a `Segmented` choice, and the thin read-only
+      banner.
     - `card`: cards and settings groups. Add `card-link` when the whole card is a link.
     - `slot`: an empty place waiting for something, drawn with a dashed edge.
     - `float`: menus, dialogs, toasts and the phone drawer. Solid, with a long soft shadow.

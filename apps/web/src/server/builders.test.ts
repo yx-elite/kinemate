@@ -1,0 +1,139 @@
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { LockHeldError, ModuleNotFoundError, takeLock } from "@kinemate/workspace";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { type Builders, createBuilders, type ModuleRef } from "./builders";
+
+const TWO_MINUTES = 120_000;
+// Beats every 5 ms, so a pause of 30 ms holds a few beats.
+const FAST_BEATS = { beatEvery: 5, staleAfter: TWO_MINUTES };
+const nextBeats = () => sleep(30);
+
+let root: string;
+let infeed: ModuleRef;
+let helpers: Builders[];
+
+beforeEach(async () => {
+  root = await mkdtemp(path.join(os.tmpdir(), "km-builders-"));
+  await Promise.all(["infeed", "gripper"].map((id) => mkdir(path.join(root, "modules", id), { recursive: true })));
+  infeed = { root, moduleId: "infeed" };
+  helpers = [];
+});
+
+afterEach(async () => {
+  await Promise.all(helpers.map((helper) => helper.releaseAll()));
+  await rm(root, { recursive: true, force: true });
+});
+
+/** One helper process: one computer. Two of them in one test act as two computers on one workspace. */
+function startHelper({ clock, beatEvery = FAST_BEATS.beatEvery }: { clock?: () => number; beatEvery?: number } = {}) {
+  const helper = createBuilders({ clock, timing: { ...FAST_BEATS, beatEvery } });
+  helpers.push(helper);
+  return helper;
+}
+
+/** A clock that only moves when the test says so. */
+function fakeClock() {
+  let now = Date.now();
+  return { clock: () => now, wait: (ms: number) => (now += ms) };
+}
+
+describe("windows of one helper", () => {
+  it("lets one window build, and tells the others you build in another window", async () => {
+    const helper = startHelper();
+    const mine = await helper.act(infeed, "window-a", "take");
+    expect(mine.kind).toBe("mine");
+
+    const other = await helper.state(infeed, "window-b");
+    expect(other).toEqual({ kind: "mine-other-window", lock: mine.kind === "mine" && mine.lock });
+    expect((await helper.state(infeed, "window-a")).kind).toBe("mine");
+  });
+
+  it("moves building to another window of yours without a new lock", async () => {
+    const helper = startHelper();
+    const first = await helper.act(infeed, "window-a", "take");
+    const moved = await helper.act(infeed, "window-b", "take");
+
+    expect(moved).toEqual({ kind: "mine", lock: first.kind === "mine" && first.lock });
+    expect((await helper.state(infeed, "window-a")).kind).toBe("mine-other-window");
+  });
+
+  it("never lets a window that isn't building stop building", async () => {
+    const helper = startHelper();
+    await helper.act(infeed, "window-a", "take");
+
+    expect((await helper.act(infeed, "window-b", "stop")).kind).toBe("mine-other-window");
+    expect((await helper.state(infeed, "window-a")).kind).toBe("mine");
+  });
+});
+
+describe("two computers", () => {
+  it("refuses the second computer while the first builds, and lets it build after a stop", async () => {
+    const first = startHelper();
+    const second = startHelper();
+    const building = await first.act(infeed, "window-a", "take");
+
+    expect((await second.state(infeed, "window-b")).kind).toMatch(/^theirs-/);
+    const refused = await second.act(infeed, "window-b", "take").catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(LockHeldError);
+    expect((refused as LockHeldError).lock).toEqual(building.kind === "mine" && building.lock);
+
+    expect((await first.act(infeed, "window-a", "stop")).kind).toBe("free");
+    expect((await second.act(infeed, "window-b", "take")).kind).toBe("mine");
+  });
+
+  it("takes over only after the builder's heartbeat stood still for two minutes, and only when asked", async () => {
+    // A builder whose helper crashed: it holds the lock, and nothing beats.
+    const crashed = await takeLock(root, "infeed");
+    const time = fakeClock();
+    const helper = startHelper({ clock: time.clock });
+
+    expect(await helper.state(infeed, "window-b")).toMatchObject({ kind: "theirs-checking", staleAt: time.clock() + TWO_MINUTES });
+    time.wait(TWO_MINUTES - 1);
+    await expect(helper.act(infeed, "window-b", "take-over")).rejects.toBeInstanceOf(LockHeldError);
+
+    time.wait(1);
+    expect((await helper.state(infeed, "window-b")).kind).toBe("theirs-stale");
+    await expect(helper.act(infeed, "window-b", "take")).rejects.toBeInstanceOf(LockHeldError);
+    const taken = await helper.act(infeed, "window-b", "take-over");
+    expect(taken).toMatchObject({ kind: "mine", lock: { takenOverFrom: crashed.lock.builder } });
+  });
+
+  it("stops counting itself the builder once someone took over, and can't free their lock", async () => {
+    // This helper beats once and then stays quiet, like a computer that went to sleep.
+    const sleepy = startHelper({ beatEvery: 3_600_000 });
+    await sleepy.act(infeed, "window-a", "take");
+    await nextBeats();
+    const time = fakeClock();
+    const other = startHelper({ clock: time.clock });
+    await other.state(infeed, "window-b");
+    time.wait(TWO_MINUTES);
+    expect((await other.act(infeed, "window-b", "take-over")).kind).toBe("mine");
+
+    expect((await sleepy.state(infeed, "window-a")).kind).toMatch(/^theirs-/);
+    await expect(sleepy.act(infeed, "window-a", "take")).rejects.toBeInstanceOf(LockHeldError);
+    await sleepy.act(infeed, "window-a", "stop");
+    expect((await other.state(infeed, "window-b")).kind).toBe("mine");
+  });
+
+  it("frees every module it builds when the helper quits", async () => {
+    const quitting = startHelper();
+    const gripper = { root, moduleId: "gripper" };
+    await quitting.act(infeed, "window-a", "take");
+    await quitting.act(gripper, "window-a", "take");
+    await quitting.releaseAll();
+
+    const other = startHelper();
+    expect((await other.act(infeed, "window-b", "take")).kind).toBe("mine");
+    expect((await other.act(gripper, "window-b", "take")).kind).toBe("mine");
+  });
+});
+
+it("refuses a module id that would reach outside the workspace", async () => {
+  const helper = startHelper();
+  for (const moduleId of ["..", "../outside", "a/b", ""]) {
+    await expect(helper.act({ root, moduleId }, "window-a", "take")).rejects.toBeInstanceOf(ModuleNotFoundError);
+  }
+});
