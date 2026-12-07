@@ -53,7 +53,7 @@ describe("startHeartbeat on a slow disk", () => {
     const heartbeat = startHeartbeat(old);
     // The first beat has checked that the lock is still its own, and now waits on the disk.
     await sleep(20);
-    const taken = await takeOver(root, "infeed", { kind: "theirs-stale", lock: old.lock });
+    const taken = await takeOver(root, "infeed", { kind: "theirs-stale", lock: old.lock, claim: 0 });
 
     let now = Date.now();
     const watch = watchLock(root, "infeed", { clock: () => now });
@@ -61,6 +61,6 @@ describe("startHeartbeat on a slow disk", () => {
     // Waits for the late beat to land.
     await heartbeat.stop();
     now += 120_000;
-    expect(await watch.check()).toEqual({ kind: "theirs-stale", lock: taken.lock });
+    expect(await watch.check()).toEqual({ kind: "theirs-stale", lock: taken.lock, claim: 0 });
   });
 });

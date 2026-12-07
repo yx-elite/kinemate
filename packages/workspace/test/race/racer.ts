@@ -1,12 +1,15 @@
 // One program in the lock race. race.ts starts several of these, sends each one jobs, and reads
 // back what it saw. Each program stands for another person on another computer.
+import { mkdir } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { LockFile } from "@kinemate/schema";
 import { LockHeldError } from "../../src/errors.ts";
+import { createNewFile } from "../../src/fs/create-new.ts";
 import { startHeartbeat } from "../../src/lock/heartbeat.ts";
 import { assertStillMine, type HeldLock, type LockTiming } from "../../src/lock/lock.ts";
 import { releaseLock, takeLock, takeOver } from "../../src/lock/take-lock.ts";
 import { watchLock } from "../../src/lock/watch-lock.ts";
+import { modulePaths } from "../../src/paths.ts";
 
 type Target = { root: string; moduleId: string };
 
@@ -17,13 +20,18 @@ export type Job =
   | (Target & { kind: "storm"; stale: LockFile; startAt: number })
   /** Take the lock and keep its heartbeat going until this program is killed. */
   | (Target & { kind: "build"; timing: LockTiming })
-  /** Watch the lock, and take it over once it is stale. */
-  | (Target & { kind: "take-over"; timing: LockTiming });
+  /** Watch the lock, take it over once it is stale, and build briefly. */
+  | (Target & { kind: "take-over"; timing: LockTiming })
+  /** Take the lock, then exit right after claiming its end, like a crash halfway through a release. */
+  | (Target & { kind: "crash-mid-end" })
+  /** Exit right after making lock.json, before filling it in, like a crash halfway through takeLock. */
+  | (Target & { kind: "crash-mid-take" });
 
 /** `holds` are the [from, to) times, on this computer's clock, when this program was the builder. */
 export type Tally = { holds: [number, number][]; tookOver: number; blocked: number; errors: string[] };
 
-export type TakeOverReport = { blockedWhileAlive: boolean; won: boolean; at: number; takenOverFrom: string | null };
+/** `blocked`: the lock was held when this program started. `holds` as in Tally. */
+export type TakeOverReport = { blocked: boolean; won: boolean; at: number; takenOverFrom: string | null; holds: [number, number][]; errors: string[] };
 
 const HOLD_MS = 3;
 const POLL_MS = 100;
@@ -47,7 +55,7 @@ async function run(job: Job): Promise<Tally | TakeOverReport | "holding"> {
       const tally = newTally();
       // Spread over 8 ms, so some takeovers come after the winner let go and someone took the lock fresh.
       await sleepUntil(job.startAt + Math.random() * 8);
-      await tryToBuild(tally, () => takeOver(job.root, job.moduleId, { kind: "theirs-stale", lock: job.stale }));
+      await tryToBuild(tally, () => takeOver(job.root, job.moduleId, { kind: "theirs-stale", lock: job.stale, claim: 0 }));
       for (let attempt = 0; attempt < 3; attempt++) await tryToBuild(tally, () => takeLock(job.root, job.moduleId));
       return tally;
     }
@@ -56,6 +64,17 @@ async function run(job: Job): Promise<Tally | TakeOverReport | "holding"> {
       return "holding";
     case "take-over":
       return watchAndTakeOver(job);
+    case "crash-mid-end": {
+      const held = await takeLock(job.root, job.moduleId);
+      await createNewFile(modulePaths(job.root, job.moduleId).lockEnding(held.lock.token, 0), "");
+      return process.exit(1);
+    }
+    case "crash-mid-take": {
+      const paths = modulePaths(job.root, job.moduleId);
+      await mkdir(paths.lockBeats, { recursive: true });
+      await createNewFile(paths.lock, "");
+      return process.exit(1);
+    }
   }
 }
 
@@ -82,32 +101,37 @@ async function tryToBuild(tally: Tally, take: () => Promise<HeldLock>): Promise<
 }
 
 async function watchAndTakeOver({ root, moduleId, timing }: Target & { timing: LockTiming }): Promise<TakeOverReport> {
-  // The builder is alive now, so this must fail, and its error names the lock to wait for.
-  const builder = await takeLock(root, moduleId).then(
+  // The lock is held now, so this must fail, and its error names the lock to wait for.
+  const holder = await takeLock(root, moduleId).then(
     () => undefined,
     (error: unknown) => (error instanceof LockHeldError ? error.lock : undefined),
   );
-  const report = (held?: HeldLock): TakeOverReport => ({
-    blockedWhileAlive: builder !== undefined,
-    won: held !== undefined,
-    at: Date.now(),
-    takenOverFrom: held?.lock.takenOverFrom?.user ?? null,
-  });
+  const tally = newTally();
+  const won: { at?: number; held?: HeldLock } = {};
   const watch = watchLock(root, moduleId, { timing });
   for (;;) {
     const state = await watch.check();
-    // Someone else replaced the builder's lock first.
-    if (state.kind === "free" || state.lock.token !== builder?.token) return report();
-    if (state.kind === "theirs-stale") {
-      return report(
-        await takeOver(root, moduleId, state).catch((error: unknown) => {
-          if (error instanceof LockHeldError) return undefined;
-          throw error;
-        }),
-      );
+    // Someone else replaced the lock first.
+    if (state.kind === "free" || state.lock.token !== holder?.token) break;
+    if (state.kind === "theirs-stale" || state.kind === "unknown-stale") {
+      // Builds briefly like any racer, so two winners would show as two builders at once.
+      await tryToBuild(tally, async () => {
+        won.held = await takeOver(root, moduleId, state);
+        won.at = Date.now();
+        return won.held;
+      });
+      break;
     }
     await sleep(POLL_MS);
   }
+  return {
+    blocked: holder !== undefined,
+    won: won.held !== undefined,
+    at: won.at ?? Date.now(),
+    takenOverFrom: won.held?.lock.takenOverFrom?.user ?? null,
+    holds: tally.holds,
+    errors: tally.errors,
+  };
 }
 
 function sleepUntil(time: number): Promise<void> {

@@ -12,10 +12,23 @@ export const LockFile = z.object({
   builder: Person,
   /** When building started, on the builder's clock. Only for people to read, never to judge staleness. */
   since: z.iso.datetime(),
-  /** Who had the lock before a takeover. Null when the lock was free. */
+  /** Who had the lock before a takeover. Null when the lock was free, or nobody could read who had it. */
   takenOverFrom: Person.nullable(),
 });
 export type LockFile = z.infer<typeof LockFile>;
+
+/**
+ * A lock.json that stays unreadable, such as one left empty by a crash: someone holds the lock, but
+ * nobody can tell who. Its token is always the same, so it is ended and taken over like any lock.
+ */
+export const BrokenLock = z.object({ token: z.literal("broken") });
+export type BrokenLock = z.infer<typeof BrokenLock>;
+
+/**
+ * Whoever ends a lock first makes a claim on it with a number, and only one person can make each
+ * number. A taker may make the next number only once the last claim stood still for the stale limit.
+ */
+const Claim = z.number().int().nonnegative();
 
 /**
  * <module>/lock-beats/<token>.json: the builder rewrites it with the next number every few seconds.
@@ -32,9 +45,19 @@ export const LockState = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("mine"), lock: LockFile }),
   /** Someone else is building, and their heartbeat is moving. */
   z.object({ kind: z.literal("theirs-alive"), lock: LockFile }),
-  /** Someone else holds it, and their heartbeat hasn't moved lately. At `staleAt` (ms, this computer's clock) it turns stale. */
+  /**
+   * Someone else holds it, and neither their heartbeat nor a claim on it has moved lately. At `staleAt`
+   * (ms, this computer's clock) it turns stale.
+   */
   z.object({ kind: z.literal("theirs-checking"), lock: LockFile, staleAt: z.number() }),
-  /** Their heartbeat stopped for the whole stale limit. You may take over. */
-  z.object({ kind: z.literal("theirs-stale"), lock: LockFile }),
+  /** Their heartbeat and claims stood still for the whole stale limit. You may take over. */
+  z.object({ kind: z.literal("theirs-stale"), lock: LockFile, claim: Claim }),
+  /** lock.json can't be read, so someone unknown holds it. At `staleAt` it turns stale. */
+  z.object({ kind: z.literal("unknown-checking"), lock: BrokenLock, staleAt: z.number() }),
+  /** lock.json stayed unreadable for the whole stale limit. You may take over. */
+  z.object({ kind: z.literal("unknown-stale"), lock: BrokenLock, claim: Claim }),
 ]);
 export type LockState = z.infer<typeof LockState>;
+
+/** A lock you may take over. */
+export type StaleLock = Extract<LockState, { kind: "theirs-stale" | "unknown-stale" }>;

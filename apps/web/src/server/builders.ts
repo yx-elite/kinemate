@@ -79,7 +79,7 @@ export function createBuilders(options: { clock?: () => number; timing?: LockTim
     }
     let held: HeldLock;
     if (state.kind === "free") held = await takeLock(module.root, module.moduleId);
-    else if (state.kind === "theirs-stale" && takeOverStale) held = await takeOver(module.root, module.moduleId, state);
+    else if ((state.kind === "theirs-stale" || state.kind === "unknown-stale") && takeOverStale) held = await takeOver(module.root, module.moduleId, state);
     else throw new LockHeldError(state.lock);
     entry.building = { held, window, heartbeat: startHeartbeat(held, options.timing) };
   }
@@ -132,7 +132,7 @@ export function helperBuilders(): Builders {
 /**
  * Frees the helper's locks when it is stopped (Ctrl+C), so others can build at once. Next.js ends
  * the process as soon as its own shutdown is done, which can be halfway through freeing a lock, and
- * a half-freed lock can't be taken over. So its exit waits until the locks are free, or QUIT_WAIT.
+ * a half-freed lock waits out the stale limit. So its exit waits until the locks are free, or QUIT_WAIT.
  * A helper that crashes frees nothing: others take over once its heartbeat has stood still.
  */
 function freeLocksOnQuit(builders: Builders): void {

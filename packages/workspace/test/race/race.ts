@@ -26,9 +26,13 @@ try {
   const race = await raceForLock();
   const storm = await takeOverStorm();
   const crash = await crashAndTakeOver();
-  const result = { platform: `${os.platform()} ${os.release()}`, node: process.version, folder: base, race, storm, crash };
+  const deadClaim = await leftoverAndTakeOver("crash-mid-end");
+  const emptyLock = await leftoverAndTakeOver("crash-mid-take");
+  const platform = `${os.platform()} ${os.release()}`;
+  const result = { platform, node: process.version, folder: base, race, storm, crash, dead_claim: deadClaim, empty_lock: emptyLock };
   console.log(`RESULT ${JSON.stringify(result, null, 2)}`);
 
+  // The builder's last beat can come up to one beat before it crashes.
   const lowest = CRASH_TIMING.staleAfter - CRASH_TIMING.beatEvery - 100;
   const problems = [
     race.two_builders_at_once > 0 && "race: two builders at once",
@@ -36,10 +40,11 @@ try {
     storm.rounds_with_one_takeover !== STORM_ROUNDS && "storm: a round without exactly one takeover",
     storm.two_builders_at_once > 0 && "storm: two builders at once",
     storm.errors.length > 0 && "storm: unexpected errors",
-    !crash.second_user_blocked_while_first_alive && "crash: taken while the builder was alive",
-    crash.winners !== 1 && "crash: not exactly one takeover",
-    (crash.takeover_ms_after_crash < lowest || crash.takeover_ms_after_crash > CRASH_TIMING.staleAfter + 2_000) &&
-      "crash: takeover outside the stale limit",
+    !crash.blocked_until_crash && "crash: taken while the builder was alive",
+    ...takeOverProblems("crash", crash, lowest),
+    // The takers start after the crash, so they see what it left for the whole stale limit.
+    ...takeOverProblems("dead claim", deadClaim, CRASH_TIMING.staleAfter),
+    ...takeOverProblems("empty lock", emptyLock, CRASH_TIMING.staleAfter),
   ].filter(Boolean);
   console.log(problems.length ? `FAIL\n${problems.join("\n")}` : "PASS");
   process.exitCode = problems.length ? 1 : 0;
@@ -92,21 +97,52 @@ async function crashAndTakeOver() {
   const [builder] = await startRacers(1);
   await ask(builder, { kind: "build", root: base, moduleId: MODULE, timing: CRASH_TIMING });
   const takers = await startRacers(3);
-  const reports = Promise.all(takers.map((taker) => ask<TakeOverReport>(taker, { kind: "take-over", root: base, moduleId: MODULE, timing: CRASH_TIMING })));
+  const reports = askToTakeOver(takers);
   await sleep(ALIVE_MS);
   const crashedAt = Date.now();
   builder.kill("SIGKILL");
+  return summarize(takers, reports, crashedAt);
+}
+
+/** A program crashes halfway through ending or taking the lock, and leaves a claim or an empty lock.json. */
+async function leftoverAndTakeOver(kind: "crash-mid-end" | "crash-mid-take") {
+  const [crasher] = await startRacers(1);
+  const exited = new Promise((resolve) => crasher.once("exit", resolve));
+  crasher.send({ kind, root: base, moduleId: MODULE } satisfies Job);
+  await exited;
+  const crashedAt = Date.now();
+  const takers = await startRacers(3);
+  return summarize(takers, askToTakeOver(takers), crashedAt);
+}
+
+function askToTakeOver(takers: ChildProcess[]): Promise<TakeOverReport[]> {
+  return Promise.all(takers.map((taker) => ask<TakeOverReport>(taker, { kind: "take-over", root: base, moduleId: MODULE, timing: CRASH_TIMING })));
+}
+
+async function summarize(takers: ChildProcess[], reports: Promise<TakeOverReport[]>, crashedAt: number) {
   const timeout = sleep(30_000, undefined, { ref: false }).then(() => Promise.reject(new Error("Nobody took over within 30 s.")));
   const done = await Promise.race([reports, timeout]);
   stop(takers);
   const winner = done.find((report) => report.won);
   return {
     stale_limit_ms: CRASH_TIMING.staleAfter,
-    second_user_blocked_while_first_alive: done.every((report) => report.blockedWhileAlive && report.at >= crashedAt),
+    blocked_until_crash: done.every((report) => report.blocked && report.at >= crashedAt),
     winners: done.filter((report) => report.won).length,
     takeover_ms_after_crash: winner ? winner.at - crashedAt : Number.NaN,
     taken_over_from: winner?.takenOverFrom ?? null,
+    two_builders_at_once: overlaps(done),
+    errors: done.flatMap((report) => report.errors),
   };
+}
+
+function takeOverProblems(name: string, result: Awaited<ReturnType<typeof summarize>>, lowest: number) {
+  const ms = result.takeover_ms_after_crash;
+  return [
+    result.winners !== 1 && `${name}: not exactly one takeover`,
+    result.two_builders_at_once > 0 && `${name}: two builders at once`,
+    result.errors.length > 0 && `${name}: unexpected errors`,
+    (ms < lowest || ms > CRASH_TIMING.staleAfter + 2_000) && `${name}: takeover outside the stale limit`,
+  ];
 }
 
 async function startRacers(count: number): Promise<ChildProcess[]> {
@@ -142,7 +178,7 @@ function stop(racers: ChildProcess[]): void {
 }
 
 /** How many times one racer became the builder while another still was. */
-function overlaps(tallies: Tally[]): number {
+function overlaps(tallies: Pick<Tally, "holds">[]): number {
   const holds = tallies.flatMap((tally) => tally.holds).sort((a, b) => a[0] - b[0]);
   let count = 0;
   let end = -Infinity;

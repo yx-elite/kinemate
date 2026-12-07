@@ -37,7 +37,14 @@ export function modulePaths(root: string, moduleId: string) {
     lockBeats,
     /** The heartbeat of the lock with this token. */
     lockBeat: (token: string) => path.join(lockBeats, `${token}.json`),
-    /** Made by the one person allowed to end the lock with this token. */
-    lockEnding: (token: string) => path.join(lockBeats, `${token}.ending`),
+    /** Claim number `claim` to end the lock with this token. Only one person can make each one. */
+    lockEnding: (token: string, claim: number) => path.join(lockBeats, `${token}${ENDING}${claim}`),
+    /** The claim number of `name`, a file in lock-beats/, or undefined when it is no claim on this token. */
+    lockEndingClaim: (token: string, name: string) => {
+      const claim = name.startsWith(`${token}${ENDING}`) ? name.slice(token.length + ENDING.length) : "";
+      return /^\d+$/.test(claim) ? Number(claim) : undefined;
+    },
   };
 }
+
+const ENDING = ".ending.";

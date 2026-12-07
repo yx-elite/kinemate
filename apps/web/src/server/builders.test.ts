@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -116,6 +116,34 @@ describe("two computers", () => {
     await expect(sleepy.act(infeed, "window-a", "take")).rejects.toBeInstanceOf(LockHeldError);
     await sleepy.act(infeed, "window-a", "stop");
     expect((await other.state(infeed, "window-b")).kind).toBe("mine");
+  });
+
+  it("stops building when a dead taker's claim blocks the release, and lets the next taker in once it stood still", async () => {
+    const first = startHelper();
+    const building = await first.act(infeed, "window-a", "take");
+    if (building.kind !== "mine") throw new Error(`expected to build, got ${building.kind}`);
+    // A taker on another computer claimed this lock and died before it ended it.
+    await writeFile(path.join(root, "modules", "infeed", "lock-beats", `${building.lock.token}.ending.0`), "");
+
+    expect((await first.act(infeed, "window-a", "stop")).kind).toBe("theirs-checking");
+    const time = fakeClock();
+    const second = startHelper({ clock: time.clock });
+    expect((await second.state(infeed, "window-b")).kind).toBe("theirs-checking");
+    time.wait(TWO_MINUTES);
+    expect((await second.act(infeed, "window-b", "take-over")).kind).toBe("mine");
+  });
+
+  it("shows an empty lock.json as someone unknown building, and takes it over after two minutes", async () => {
+    // A helper crashed after making lock.json, before filling it in.
+    await writeFile(path.join(root, "modules", "infeed", "lock.json"), "");
+    const time = fakeClock();
+    const helper = startHelper({ clock: time.clock });
+
+    expect(await helper.state(infeed, "window-b")).toEqual({ kind: "unknown-checking", lock: { token: "broken" }, staleAt: time.clock() + TWO_MINUTES });
+    await expect(helper.act(infeed, "window-b", "take")).rejects.toBeInstanceOf(LockHeldError);
+    time.wait(TWO_MINUTES);
+    expect((await helper.state(infeed, "window-b")).kind).toBe("unknown-stale");
+    expect(await helper.act(infeed, "window-b", "take-over")).toMatchObject({ kind: "mine", lock: { takenOverFrom: null } });
   });
 
   it("frees every module it builds when the helper quits", async () => {

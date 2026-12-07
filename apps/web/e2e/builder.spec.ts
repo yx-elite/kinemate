@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { secondHelper, testWorkspaces } from "../playwright.config";
@@ -28,7 +28,8 @@ async function ask(helper: string, route: string, data: object) {
 }
 
 const moduleUrl = () => `/workspaces/${workspace.id}/modules/infeed`;
-const readLockFile = async () => JSON.parse(await readFile(path.join(workspace.path, "modules", "infeed", "lock.json"), "utf8"));
+const lockFile = () => path.join(workspace.path, "modules", "infeed", "lock.json");
+const readLockFile = async () => JSON.parse(await readFile(lockFile(), "utf8"));
 const main = (page: Page) => page.getByRole("main");
 const chip = (page: Page) => main(page).getByRole("button", { name: /^(Building:|Nobody is building)/ });
 const banner = (page: Page) => main(page).getByRole("status").filter({ hasText: "You can look, but not change." });
@@ -92,4 +93,12 @@ test("one computer, two windows: only one window builds, and building moves with
   await expect(banner(second)).toBeHidden();
   await expect(chip(first)).toHaveAccessibleName("Building: you, in another window", soon);
   expect(await readLockFile()).toEqual(lock);
+});
+
+test("a lock.json left empty by a crash shows an unknown builder, and a countdown to take over", async ({ page }) => {
+  await writeFile(lockFile(), "");
+  await page.goto(moduleUrl());
+  await expect(chip(page)).toHaveAccessibleName(/^Building: unknown [12]:\d\d$/);
+  await expect(banner(page)).toContainText("Someone is building this module.");
+  await expect(banner(page).getByRole("button", { name: /^Take over in [12]:\d\d$/ })).toBeDisabled();
 });

@@ -64,7 +64,7 @@ export function BuilderProvider({ workspaceId, moduleId, children }: { workspace
     };
   }, []);
 
-  const staleAt = state?.kind === "theirs-checking" ? state.staleAt : undefined;
+  const staleAt = state?.kind === "theirs-checking" || state?.kind === "unknown-checking" ? state.staleAt : undefined;
   const secondsLeft = useSecondsUntil(staleAt);
   // When the countdown ends, ask at once instead of waiting for the next turn.
   useEffect(() => {
@@ -134,15 +134,34 @@ export type LockView = {
 const AppWindowIcon = still(AppWindow);
 
 export function describeLock(state: WindowLockState, secondsLeft = 0): LockView {
-  if (state.kind === "free") {
-    return {
-      dot: "empty",
-      chip: "Nobody is building",
-      title: "Nobody is building",
-      detail: "Start building to make changes. Others can still look.",
-      reason: "Nobody is building this module.",
-      step: { action: "take", label: "Start building", icon: SquarePenIcon },
-    };
+  switch (state.kind) {
+    case "free":
+      return {
+        dot: "empty",
+        chip: "Nobody is building",
+        title: "Nobody is building",
+        detail: "Start building to make changes. Others can still look.",
+        reason: "Nobody is building this module.",
+        step: { action: "take", label: "Start building", icon: SquarePenIcon },
+      };
+    case "unknown-checking":
+      return {
+        dot: "busy",
+        chip: "Building: unknown",
+        title: "Someone is building",
+        detail: "Kinemate can't read who, because the lock file is damaged. If it stays like this, you can take over when the timer ends.",
+        reason: "Someone is building this module.",
+        step: { action: "take-over", label: "Take over", icon: HandGrabIcon, wait: countdown(secondsLeft) },
+      };
+    case "unknown-stale":
+      return {
+        dot: "bad",
+        chip: "Building: unknown",
+        title: "Nobody can tell who is building",
+        detail: "The lock file stayed damaged, so you can take over.",
+        reason: "Nobody can tell who is building. You can take over.",
+        step: { action: "take-over", label: "Take over", icon: HandGrabIcon },
+      };
   }
   const since = new Date(state.lock.since).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const { user, computer } = state.lock.builder;
