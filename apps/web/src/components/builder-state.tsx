@@ -62,7 +62,7 @@ export function BuilderProvider({ workspaceId, moduleId, children }: { workspace
     };
   }, []);
 
-  const staleAt = state?.kind === "theirs-checking" || state?.kind === "unknown-checking" ? state.staleAt : undefined;
+  const staleAt = state?.kind === "theirs-checking" || state?.kind === "unknown-checking" || state?.kind === "mine-checking" ? state.staleAt : undefined;
   const secondsLeft = useSecondsUntil(staleAt);
   // When the countdown ends, ask at once instead of waiting for the next turn.
   useEffect(() => {
@@ -181,6 +181,24 @@ function describeLock(state: WindowLockState, secondsLeft = 0): LockView {
         detail: "Only one window can make changes. Move building here to make them in this window.",
         reason: "You are building in another window.",
         step: { action: "take", label: "Build in this window", icon: AppWindowIcon },
+      };
+    case "mine-checking":
+      return {
+        dot: "busy",
+        chip: "Building: you, checking",
+        title: "Checking your last session",
+        detail: `Your name is on this lock, on ${computer}, but this Kinemate doesn't hold it. Kinemate is making sure no other Kinemate of yours still builds.`,
+        reason: "Kinemate is checking your last session.",
+        step: { action: "take", label: "Resume building", icon: SquarePenIcon, wait: countdown(secondsLeft) },
+      };
+    case "mine-stopped":
+      return {
+        dot: "bad",
+        chip: "Building: you, stopped",
+        title: "Your last session stopped",
+        detail: `Kinemate on ${computer} closed before you stopped building. Resume to carry on. Otherwise others can take over about 2 minutes after it closed.`,
+        reason: "Your last session stopped while you were building.",
+        step: { action: "take", label: "Resume building", icon: SquarePenIcon },
       };
     case "theirs-alive":
       return { dot: "busy", chip: `Building: ${user}`, title: `${user} is building`, detail: `On ${computer}, since ${since}.`, reason: `${user} is building this module.` };

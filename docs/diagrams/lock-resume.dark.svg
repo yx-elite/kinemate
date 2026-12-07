@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="168" viewBox="0 0 700 168" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif">
+<title>A timeline: Engineer A&#x27;s app crashes while building and Engineer B starts a countdown; Engineer A opens the app again, checks for 20 seconds and resumes, so Engineer B&#x27;s countdown goes away</title>
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1.5,1.5 L8.5,5 L1.5,8.5 Z" fill="#8E949B" stroke="#8E949B" stroke-width="1.5" stroke-linejoin="round"/></marker>
+</defs>
+<path d="M238,68 L266,68" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M238,132 L266,132" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M388,68 L416,68" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M388,132 L416,132" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M538,68 L566,68" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M538,132 L566,132" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<rect x="120" y="48" width="114" height="40" rx="9" fill="#4ADE80" fill-opacity="0.14" stroke="#4ADE80" stroke-opacity="0.5" stroke-width="1"/>
+<text x="177" y="72.5" font-size="12.5" font-weight="600" fill="#4ADE80" text-anchor="middle">beats every 10 s</text>
+<rect x="270" y="48" width="114" height="40" rx="9" fill="#F87171" fill-opacity="0.14" stroke="#F87171" stroke-opacity="0.5" stroke-width="1"/>
+<text x="327" y="72.5" font-size="12.5" font-weight="600" fill="#F87171" text-anchor="middle">stopped</text>
+<rect x="420" y="48" width="114" height="40" rx="9" fill="#F5A524" fill-opacity="0.14" stroke="#F5A524" stroke-opacity="0.5" stroke-width="1"/>
+<text x="477" y="72.5" font-size="12.5" font-weight="600" fill="#F5A524" text-anchor="middle">checks for 20 s</text>
+<rect x="570" y="48" width="114" height="40" rx="9" fill="#4ADE80" fill-opacity="0.14" stroke="#4ADE80" stroke-opacity="0.5" stroke-width="1"/>
+<text x="627" y="72.5" font-size="12.5" font-weight="600" fill="#4ADE80" text-anchor="middle">beats again</text>
+<rect x="120" y="112" width="114" height="40" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
+<text x="177" y="136.32" font-size="12" font-weight="500" fill="#EDEDED" text-anchor="middle">sees A building</text>
+<rect x="270" y="112" width="114" height="40" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
+<text x="327" y="136.32" font-size="12" font-weight="500" fill="#EDEDED" text-anchor="middle">still sees A</text>
+<rect x="420" y="112" width="114" height="40" rx="9" fill="#F5A524" fill-opacity="0.14" stroke="#F5A524" stroke-opacity="0.5" stroke-width="1"/>
+<text x="477" y="136.5" font-size="12.5" font-weight="600" fill="#F5A524" text-anchor="middle">countdown</text>
+<rect x="570" y="112" width="114" height="40" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
+<text x="627" y="136.32" font-size="12" font-weight="500" fill="#EDEDED" text-anchor="middle">sees A building</text>
+<text x="177" y="30" font-size="12" font-weight="600" fill="#EDEDED" text-anchor="middle">Building</text>
+<text x="327" y="30" font-size="12" font-weight="600" fill="#EDEDED" text-anchor="middle">A&#x27;s app crashes</text>
+<text x="477" y="30" font-size="12" font-weight="600" fill="#EDEDED" text-anchor="middle">A opens it again</text>
+<text x="627" y="30" font-size="12" font-weight="600" fill="#EDEDED" text-anchor="middle">A resumes</text>
+<text x="16" y="73" font-size="13" font-weight="600" fill="#EDEDED" text-anchor="start">Engineer A</text>
+<text x="16" y="137" font-size="13" font-weight="600" fill="#EDEDED" text-anchor="start">Engineer B</text>
+</svg>

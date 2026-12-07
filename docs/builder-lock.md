@@ -5,6 +5,70 @@ files in the module folder, which everyone reaches through a shared drive. This 
 those files work. To try it by hand, see [Manual testing](manual-testing.md).
 
 The code lives in `packages/workspace/src/lock/`. Timings come from `LOCK_TIMING` in `lock.ts`.
+The helper that runs one person's app keeps its locks in `apps/web/src/server/builders.ts`.
+
+## What each person sees
+
+Each app judges the lock for its own person. It shows one of these on the module page:
+
+| Chip | When | What you can do |
+|---|---|---|
+| Nobody is building | There is no `lock.json`. | **Start building** |
+| Building: you | Your app holds the lock, in this window. | Change the module. **Stop building** |
+| Building: you, in another window | Your app holds the lock, in another browser window. | **Build in this window** |
+| Building: you, checking | The lock names you on this computer, but your app doesn't hold it. Your app waits one beat (20 s) to make sure no other Kinemate of yours still builds. | **Resume building** when the countdown ends |
+| Building: you, stopped | Nothing beat during that wait. Your last session ended without letting go, such as in a crash. | **Resume building** |
+| Building: *name* | Someone else builds, and their heartbeat moves. | Look only |
+| Building: *name*, with a countdown | Their heartbeat stopped moving. | **Take over** when the countdown ends |
+| Building: unknown | `lock.json` is broken, so nobody can tell who builds. | **Take over** when the countdown ends |
+
+Only one app can hold a lock. Every way to get one (start, resume, take over) goes through a file
+that only one app can create, so two people never both build.
+
+## How an app decides
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/lock-decide.dark.svg">
+  <img src="diagrams/lock-decide.light.svg" alt="A flowchart of how each app decides what to show for a module's lock, asking six questions in order: is there a lock.json, does your app hold it, can it be read, is it yours on this computer with no claim, did it beat in the last 20 seconds, and has it been quiet for 2 minutes">
+</picture>
+
+Every 3 seconds, each open module page asks its own app about the lock. The app reads the files
+and asks these questions in order. The first answer that fits decides what the page shows.
+
+1. **Is there a `lock.json`?** No: "Nobody is building". Anyone can **Start building**.
+2. **Does your app hold it?** Yes: "Building: you". Only one browser window builds. Other windows
+   of yours show "in another window" and can move building to themselves.
+3. **Can `lock.json` be read?** No: someone holds it, but nobody can tell who. "Building:
+   unknown", with a 2-minute countdown to **Take over**.
+4. **Does it name you, on this computer, and has nobody claimed it?** Yes: it is left from your
+   own app. The app watches it for 20 seconds ("you, checking").
+   - If it beats in that time, another Kinemate of yours still runs. Go on to question 5.
+   - If not, "you, stopped" with **Resume building**.
+5. **Did its heartbeat change in the last 20 seconds?** Yes: "Building: *name*". Look only. A
+   lock the app has only just found counts as beating, so a live builder is never shown as
+   stopped by mistake.
+6. **Has it been quiet for 2 minutes?** Quiet means neither its heartbeat nor its claims changed.
+   No: a countdown to **Take over**. Yes: **Take over** turns on.
+
+"Quiet" is always timed on your own computer's clock, from when your app first saw it quiet. The
+other computer's clock never counts.
+
+## Every situation
+
+| What happens | The builder sees | Everyone else sees |
+|---|---|---|
+| Two people press **Start building** at the same moment | One gets "Building: you". The other is told who builds. | "Building: *winner*" |
+| The builder selects **Stop building** | "Nobody is building" | "Nobody is building" within a few seconds |
+| The builder closes the app | (app closed) | "Nobody is building" within a few seconds |
+| The builder closes only the browser tab | Still building, in the app | "Building: *name*" |
+| The builder's app crashes, or the computer loses power | (app gone) | "Building: *name*", then after 20 s a countdown, then **Take over** at 2 min |
+| The computer sleeps, and wakes before 2 minutes | "Building: you" again | The countdown goes away when the heartbeat moves |
+| The computer sleeps past 2 minutes, and someone took over | "Building: *new builder*". Any change it tries fails, so nothing is overwritten. | "Building: *new builder*" |
+| The builder opens the app again after a crash | "you, checking" for 20 s, then **Resume building** | The countdown goes away once they resume |
+| The builder resumes as someone else takes over | Exactly one of them builds. The other is told who. | "Building: *winner*" |
+| The builder's network drive is slow, and one beat is late | "Building: you" | Still "Building: *name*". One late beat is not a stop. |
+| A crash leaves `lock.json` empty | (app gone) | "Building: unknown", then **Take over** at 2 min |
+| A crash leaves a claim behind, halfway through a takeover | (app gone) | A countdown again, and **Take over** 2 min after the claim stopped changing |
 
 ## The files
 
@@ -89,7 +153,49 @@ To take over, an app:
 The old builder's next write fails with `LockLostError`, because every write first checks that
 `lock.json` still holds its token (`assertStillMine`).
 
-## After a crash
+## Closing the app, or a crash
+
+**Closing the app** (Ctrl+C, or the app is asked to quit) frees every lock it holds before it
+ends. Others see "Nobody is building" within a few seconds, with no countdown. The app waits up to
+3 seconds for this, such as on a slow network drive.
+
+Closing the browser tab doesn't close the app. You keep building until you select **Stop
+building** or close the app.
+
+**A crash** (the app is killed, the computer loses power or sleeps) frees nothing. `lock.json`
+stays, and the heartbeat stops. Others see the countdown and may take over after 2 minutes.
+
+## Coming back after a crash
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/lock-resume.dark.svg">
+  <img src="diagrams/lock-resume.light.svg" alt="A timeline: Engineer A's app crashes while building and Engineer B starts a countdown; Engineer A opens the app again, checks for 20 seconds and resumes, so Engineer B's countdown goes away">
+</picture>
+
+When you open the app again after a crash, the lock still names you. Each computer runs one
+Kinemate, so a lock with your name and your computer that your app doesn't hold can only be left
+from your own last session. You don't wait the 2 minutes others do:
+
+1. Your app shows "Building: you, checking" for 20 seconds, two beats. If another Kinemate of yours
+   still builds, its heartbeat moves in that time, and you see it building like anyone else.
+2. If nothing beats, your app shows "Building: you, stopped" and **Resume building**.
+3. **Resume building** takes the lock back at once, in the same way as a takeover: it creates
+   claim 0 on the old lock, then swaps in a new `lock.json`. The new lock records you in
+   `takenOverFrom`.
+4. Everyone else sees a new token. Their countdown goes away, and they see you building again.
+
+If someone else presses **Take over** at the same moment, both try to create claim 0. Only one
+can, so exactly one of you builds. The other is told who builds.
+
+Resume is not offered when:
+
+- **Someone has already claimed the lock**, so a takeover is under way. You wait like anyone else.
+- **The heartbeat moves.** Then another Kinemate of yours is running, such as a second copy on the
+  same computer. It is shown as "Building: *your name*", like anyone else's lock.
+- **The lock names you on another computer.** That Kinemate may still run, so the normal
+  countdown applies.
+
+## After a crash in the middle of a step
 
 A crash can leave files behind. The same rule applies to all of them: anything that stays the
 same for 2 minutes counts as gone.
@@ -101,4 +207,5 @@ same for 2 minutes counts as gone.
   looks the same inside, so others tell one from the next by when the file last changed.
 
 `pnpm test:race` checks all of this with real processes on a real disk. CI also runs it on a
-Windows network share.
+Windows network share. To try each case by hand, including a crash and a resume, see
+[Manual testing](manual-testing.md).

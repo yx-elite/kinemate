@@ -43,6 +43,16 @@ export const LockState = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("free") }),
   /** You are the builder. */
   z.object({ kind: z.literal("mine"), lock: LockFile }),
+  /**
+   * The lock names you on this computer, but this Kinemate doesn't hold it. Until `staleAt` (ms, this
+   * computer's clock) it waits for a beat, in case another Kinemate of yours still runs.
+   */
+  z.object({ kind: z.literal("mine-checking"), lock: LockFile, staleAt: z.number() }),
+  /**
+   * The lock names you on this computer, nothing beats, and nobody has claimed it: your last session
+   * ended without letting go, such as in a crash. You may take it back without the stale wait.
+   */
+  z.object({ kind: z.literal("mine-stopped"), lock: LockFile, claim: z.literal(0) }),
   /** Someone else is building, and their heartbeat is moving. */
   z.object({ kind: z.literal("theirs-alive"), lock: LockFile }),
   /**
@@ -59,5 +69,5 @@ export const LockState = z.discriminatedUnion("kind", [
 ]);
 export type LockState = z.infer<typeof LockState>;
 
-/** A lock you may take over. */
-export type StaleLock = Extract<LockState, { kind: "theirs-stale" | "unknown-stale" }>;
+/** A lock its builder left, which you may take over: theirs gone stale, or your own from a session that stopped. */
+export type LeftLock = Extract<LockState, { kind: "theirs-stale" | "unknown-stale" | "mine-stopped" }>;

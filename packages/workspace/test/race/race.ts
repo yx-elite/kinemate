@@ -147,8 +147,12 @@ function takeOverProblems(name: string, result: Awaited<ReturnType<typeof summar
 
 async function startRacers(count: number): Promise<ChildProcess[]> {
   return Promise.all(
-    Array.from({ length: count }, async () => {
-      const racer = fork(path.join(import.meta.dirname, "racer.ts"), { stdio: ["ignore", "inherit", "inherit", "ipc"] });
+    Array.from({ length: count }, async (_, index) => {
+      const racer = fork(path.join(import.meta.dirname, "racer.ts"), {
+        stdio: ["ignore", "inherit", "inherit", "ipc"],
+        // Each racer is another person, so none of them sees a lock of another as its own.
+        env: { ...process.env, KINEMATE_USER: `Racer ${index + 1}` },
+      });
       running.push(racer);
       await answer(racer);
       return racer;

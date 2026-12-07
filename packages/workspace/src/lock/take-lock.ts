@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, rm, unlink } from "node:fs/promises";
-import { LockFile, type Person, type StaleLock } from "@kinemate/schema";
+import { type LeftLock, LockFile, type Person } from "@kinemate/schema";
 import { LockHeldError, ModuleNotFoundError } from "../errors.ts";
 import { createNewFile } from "../fs/create-new.ts";
 import { retryWhileBusy } from "../fs/retry-while-busy.ts";
@@ -11,11 +11,14 @@ import { BROKEN_LOCK, claimsOn, type HeldLock, readLock } from "./lock.ts";
 
 type ModulePaths = ReturnType<typeof modulePaths>;
 
-/** Makes you the builder of a module. Fails with `LockHeldError`, which names the builder, while someone holds it. */
-export async function takeLock(root: string, moduleId: string): Promise<HeldLock> {
+/**
+ * Makes `you` the builder of a module. Fails with `LockHeldError`, which names the builder, while
+ * someone holds it.
+ */
+export async function takeLock(root: string, moduleId: string, you = currentPerson()): Promise<HeldLock> {
   const paths = modulePaths(root, moduleId);
   await makeBeatsFolder(paths);
-  const lock = newLock(null);
+  const lock = newLock(you, null);
   const text = jsonText(paths.lock, LockFile, lock);
   // Goes round again only when the builder let go between our try and our read.
   for (;;) {
@@ -26,16 +29,16 @@ export async function takeLock(root: string, moduleId: string): Promise<HeldLock
 }
 
 /**
- * Takes over a lock that went stale, and records whose it was. Fails with `LockHeldError` when
+ * Takes over a lock its builder left, and records whose it was. Fails with `LockHeldError` when
  * someone else got there first. If the lock is free by then, it simply takes it.
  */
-export async function takeOver(root: string, moduleId: string, stale: StaleLock): Promise<HeldLock> {
+export async function takeOver(root: string, moduleId: string, left: LeftLock, you = currentPerson()): Promise<HeldLock> {
   const paths = modulePaths(root, moduleId);
   await makeBeatsFolder(paths);
-  const lock = newLock(stale.kind === "theirs-stale" ? stale.lock.builder : null);
-  // One rename swaps the stale lock for ours, so the module never looks free in between.
-  if (await endLock(paths, stale.lock.token, stale.claim, () => writeJsonSafely(paths.lock, LockFile, lock))) return { root, moduleId, lock };
-  return takeLock(root, moduleId);
+  const lock = newLock(you, left.kind === "unknown-stale" ? null : left.lock.builder);
+  // One rename swaps the left lock for ours, so the module never looks free in between.
+  if (await endLock(paths, left.lock.token, left.claim, () => writeJsonSafely(paths.lock, LockFile, lock))) return { root, moduleId, lock };
+  return takeLock(root, moduleId, you);
 }
 
 /**
@@ -47,8 +50,8 @@ export async function releaseLock(held: HeldLock): Promise<void> {
   await endLock(paths, held.lock.token, 0, () => retryWhileBusy(() => unlink(paths.lock)));
 }
 
-function newLock(takenOverFrom: Person | null): LockFile {
-  return { format: 1, token: randomUUID(), builder: currentPerson(), since: new Date().toISOString(), takenOverFrom };
+function newLock(builder: Person, takenOverFrom: Person | null): LockFile {
+  return { format: 1, token: randomUUID(), builder, since: new Date().toISOString(), takenOverFrom };
 }
 
 /**
@@ -61,7 +64,8 @@ function newLock(takenOverFrom: Person | null): LockFile {
  * then, it keeps it until `end` runs: nobody can make a fresh lock, because takeLock only makes a
  * lock.json that is missing, and nobody else can end it without a claim of their own. A watcher
  * allows the next claim only once the last one has stood still for the whole stale limit, the same
- * rule as for heartbeats: a program that stops that long is gone. Claims on a lock still in
+ * rule as for heartbeats: a program that stops that long is gone. Taking back your own stopped lock
+ * makes claim 0, so it goes ahead only while nobody has claimed that lock yet. Claims on a lock still in
  * lock.json are never removed, so no claim is made twice, and a release, which makes claim 0, never
  * ends a lock that someone has claimed. A late caller, whose lock already ended, reads another token
  * or none and stops. Every broken lock.json has the token "broken", so a later one can look like one

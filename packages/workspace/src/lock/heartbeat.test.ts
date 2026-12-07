@@ -56,7 +56,7 @@ describe("startHeartbeat on a slow disk", () => {
     const taken = await takeOver(root, "infeed", { kind: "theirs-stale", lock: old.lock, claim: 0 });
 
     let now = Date.now();
-    const watch = watchLock(root, "infeed", { clock: () => now });
+    const watch = watchLock(root, "infeed", { clock: () => now, you: { user: "Engineer B", computer: "Computer B" } });
     await watch.check();
     // Waits for the late beat to land.
     await heartbeat.stop();

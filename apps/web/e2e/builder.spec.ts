@@ -102,3 +102,24 @@ test("a lock.json left empty by a crash shows an unknown builder, and a countdow
   await expect(banner(page)).toContainText("Someone is building this module.");
   await expect(banner(page).getByRole("button", { name: /^Take over in [12]:\d\d$/ })).toBeDisabled();
 });
+
+test("after Engineer A's Kinemate crashed, Engineer A resumes building within seconds, without the 2-minute wait", async ({ browser, baseURL }) => {
+  // What a crash leaves: a lock naming Engineer A on Computer A, and no heartbeat.
+  const crashed = { format: 1, token: crypto.randomUUID(), builder: { user: "Engineer A", computer: "Computer A" }, since: new Date().toISOString(), takenOverFrom: null };
+  await writeFile(lockFile(), JSON.stringify(crashed));
+  const engineerA = await openOn(browser, baseURL!);
+  const engineerB = await openOn(browser, secondHelper);
+
+  // First one beat's wait, in case another Kinemate of Engineer A's still builds.
+  await expect(chip(engineerA)).toHaveAccessibleName(/^Building: you, checking 0:\d\d$/);
+  await expect(banner(engineerA).getByRole("button", { name: /^Resume building in 0:\d\d$/ })).toBeDisabled();
+  await expect(chip(engineerA)).toHaveAccessibleName("Building: you, stopped", { timeout: 30_000 });
+  await expect(banner(engineerA)).toContainText("Your last session stopped while you were building.");
+  await expect(chip(engineerB)).toHaveAccessibleName(/^Building: Engineer A/);
+
+  await banner(engineerA).getByRole("button", { name: "Resume building" }).click();
+  await expect(chip(engineerA)).toHaveAccessibleName("Building: you");
+  await expect(banner(engineerA)).toBeHidden();
+  expect(await readLockFile()).toMatchObject({ builder: crashed.builder, takenOverFrom: crashed.builder });
+  await expect(chip(engineerB)).toHaveAccessibleName("Building: Engineer A");
+});

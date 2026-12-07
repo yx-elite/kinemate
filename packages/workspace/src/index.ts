@@ -10,6 +10,7 @@ export { startHeartbeat, type Heartbeat } from "./lock/heartbeat.ts";
 export { assertStillMine, type HeldLock, type LockTiming } from "./lock/lock.ts";
 export { releaseLock, takeLock, takeOver } from "./lock/take-lock.ts";
 export { watchLock, type LockWatch } from "./lock/watch-lock.ts";
+export { currentPerson } from "./person.ts";
 export { openWorkspace, openWorkspaceById } from "./open-workspace.ts";
 export { clearRecent, findWorkspacePath, listRecent, removeRecent } from "./recent.ts";
 export { loadSettings, saveSettings, settingsPath, tryLoadSettings } from "./settings-store.ts";
