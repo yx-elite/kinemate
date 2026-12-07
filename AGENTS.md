@@ -44,6 +44,8 @@ Run commands from the repo root:
   real disk. Set `KINEMATE_RACE_FOLDER` to race on another folder, such as a network share.
 - `pnpm e2e`: browser tests (Playwright, in `apps/web/e2e`). Locally it builds the app
   first. Run `pnpm --filter web exec playwright install chromium` once before the first run.
+- `pnpm two-people`: runs the last build twice, as two people on two pretend computers,
+  for testing teamwork by hand. See `docs/manual-testing.md`.
 - `pnpm e2e:local`: browser tests tagged `@local`, which need things only your Mac has,
   such as a real STEP file or a signed-in Claude Code. CI never runs them.
 - `pnpm --filter web add <package>`: add a dependency to the web app

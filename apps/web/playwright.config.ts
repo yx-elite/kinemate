@@ -26,7 +26,7 @@ export default defineConfig({
     {
       command: process.env.CI ? `pnpm start --port ${port}` : `pnpm build && pnpm start --port ${port}`,
       url: `http://127.0.0.1:${port}`,
-      env: { KINEMATE_HOME: testHome, KINEMATE_USER: "Ada", KINEMATE_COMPUTER: "Computer A" },
+      env: { KINEMATE_HOME: testHome, KINEMATE_USER: "Engineer A", KINEMATE_COMPUTER: "Computer A" },
       // Never reuse a server: one started without KINEMATE_HOME would write your real settings.
       reuseExistingServer: false,
       timeout: 180_000,
@@ -34,7 +34,7 @@ export default defineConfig({
     {
       command: `pnpm start --port ${secondPort}`,
       url: secondHelper,
-      env: { KINEMATE_HOME: secondHome, KINEMATE_USER: "Ben", KINEMATE_COMPUTER: "Computer B" },
+      env: { KINEMATE_HOME: secondHome, KINEMATE_USER: "Engineer B", KINEMATE_COMPUTER: "Computer B" },
       reuseExistingServer: false,
       timeout: 60_000,
     },

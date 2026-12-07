@@ -3,7 +3,7 @@ import path from "node:path";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { secondHelper, testWorkspaces } from "../playwright.config";
 
-// The first helper runs as Ada on Computer A, the second as Ben on Computer B (playwright.config.ts).
+// The first helper runs as Engineer A on Computer A, the second as Engineer B on Computer B (playwright.config.ts).
 let workspace: { id: string; path: string };
 
 test.beforeEach(async ({ baseURL }, testInfo) => {
@@ -47,30 +47,30 @@ async function chooseInChip(page: Page, action: string) {
   await page.getByRole("menuitem", { name: action }).click();
 }
 
-test("two computers: while Ada builds, Ben sees her name and can't change the module", async ({ browser, baseURL }) => {
-  const ada = await openOn(browser, baseURL!);
-  const ben = await openOn(browser, secondHelper);
-  await expect(chip(ada)).toHaveAccessibleName("Nobody is building");
-  await chooseInChip(ada, "Start building");
-  await expect(chip(ada)).toHaveAccessibleName("Building: you");
-  await expect(banner(ada)).toBeHidden();
+test("two computers: while Engineer A builds, Engineer B sees their name and can't change the module", async ({ browser, baseURL }) => {
+  const engineerA = await openOn(browser, baseURL!);
+  const engineerB = await openOn(browser, secondHelper);
+  await expect(chip(engineerA)).toHaveAccessibleName("Nobody is building");
+  await chooseInChip(engineerA, "Start building");
+  await expect(chip(engineerA)).toHaveAccessibleName("Building: you");
+  await expect(banner(engineerA)).toBeHidden();
 
-  await expect(chip(ben)).toHaveAccessibleName(/^Building: Ada/, soon);
-  await expect(banner(ben)).toContainText("Ada is building this module.");
-  await expect(main(ben).getByRole("button", { name: "Import STEP" })).toBeDisabled();
-  await chip(ben).click();
-  await expect(ben.getByRole("menu")).toContainText("On Computer A");
-  await expect(ben.getByRole("menuitem", { name: "Start building" })).toHaveCount(0);
-  await ben.keyboard.press("Escape");
+  await expect(chip(engineerB)).toHaveAccessibleName(/^Building: Engineer A/, soon);
+  await expect(banner(engineerB)).toContainText("Engineer A is building this module.");
+  await expect(main(engineerB).getByRole("button", { name: "Import STEP" })).toBeDisabled();
+  await chip(engineerB).click();
+  await expect(engineerB.getByRole("menu")).toContainText("On Computer A");
+  await expect(engineerB.getByRole("menuitem", { name: "Start building" })).toHaveCount(0);
+  await engineerB.keyboard.press("Escape");
   const refused = await post(secondHelper, `workspaces/${workspace.id}/modules/infeed/lock`, { window: crypto.randomUUID(), action: "take" });
   expect(refused.status).toBe(409);
-  expect((await refused.json()).error.message).toContain("Ada on Computer A is building");
+  expect((await refused.json()).error.message).toContain("Engineer A on Computer A is building");
 
-  await chooseInChip(ada, "Stop building");
-  await expect(chip(ben)).toHaveAccessibleName("Nobody is building", soon);
-  await banner(ben).getByRole("button", { name: "Start building" }).click();
-  await expect(chip(ben)).toHaveAccessibleName("Building: you");
-  await expect(chip(ada)).toHaveAccessibleName(/^Building: Ben/, soon);
+  await chooseInChip(engineerA, "Stop building");
+  await expect(chip(engineerB)).toHaveAccessibleName("Nobody is building", soon);
+  await banner(engineerB).getByRole("button", { name: "Start building" }).click();
+  await expect(chip(engineerB)).toHaveAccessibleName("Building: you");
+  await expect(chip(engineerA)).toHaveAccessibleName(/^Building: Engineer B/, soon);
 });
 
 test("one computer, two windows: only one window builds, and building moves without a takeover", async ({ context }) => {
