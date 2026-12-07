@@ -16,8 +16,8 @@ libraries that apps import.
 - `packages/test-machines/`: Python generator for test machines
   (`kinemate-test-machines`). Builds STEP files and their truth files from code, for
   public tests
-- `packages/schema/`: the shape of every file Kinemate saves (`@kinemate/schema`), checked
-  with Zod
+- `packages/schema/`: the shape of every file Kinemate saves and of every answer the helper
+  sends to the screens, plus the rule for names (`@kinemate/schema`), checked with Zod
 - `packages/workspace/`: everything that reads or writes Kinemate files on disk
   (`@kinemate/workspace`): safe writes, checked reads, the settings store, and
   `KinemateError`
@@ -121,7 +121,7 @@ far. Check results against it instead of hard-coding numbers.
   `var(--km-carbon)`. Never write a brand colour as a hex literal: a lint rule fails on
   hex colours in `apps/web/src`. `/brand` shows the logo, colours and motion kit.
 - Screen code never touches the disk. A lint rule stops `apps/web/src` from importing
-  `node:fs`. Disk work goes through
+  `node:fs`. Disk work goes through `@kinemate/workspace`.
 - Every colour comes from `@kinemate/design`. `uiColors` in `src/tokens.ts` holds the
   surface and text colours for light and dark, and `theme.css` is generated from it.
   `globals.css` only points shadcn's names (such as `--border`) at `--km-*` tokens. A test
@@ -132,13 +132,51 @@ far. Check results against it instead of hard-coding numbers.
   - Cool greys only (a touch more blue than red). Never mix in warm greys.
   - One accent. Lime is the only bright colour. No blue or purple. Status uses `ok`,
     `busy` and `bad`, only on small dots and short text.
-  - Borders, not shadows. Thin lines separate things. Shadows only for things that float:
-    menus, dialogs, tooltips.
-  - One corner scale: controls `rounded-lg` (8 px), cards `rounded-xl` (16 px), the shell
-    `rounded-2xl` (18 px).
-  - Focus ring: carbon in light mode, lime in dark mode (`--ring`).
-  - Frosted glass: the `glass` class in `globals.css`, only on layers that float over moving
-    or scrolling content, such as the sticky top bar. Never on cards or panels.
+  - The look is set once, as recipes (Tailwind `@utility`) in `globals.css`. Screens use
+    the recipe names, never one-off corner, ring, shadow or blur classes. A lint rule fails
+    on `rounded-*` (except `rounded-full` for dots), `shadow-*`, `ring-*`, `border-dashed`
+    and `backdrop-*` in `apps/web/src`. Only the `/brand` page is left out.
+  - Edges: in light mode a hairline ring and a short contact shadow, like paper on a desk.
+    In dark mode a faint light ring and a light top edge, because shadows don't show on
+    dark. Both live in the `--edge` and `--shadow-*` variables, set once per theme. Thin
+    `border` lines still split rows inside a card.
+  - Recipes and where they go:
+    - `primary`: the main action, `<Button>`.
+    - `raised`: every other button, `<Button variant="raised">`.
+    - `item`: things with no fill until you point at them: panel and folder rows, rail
+      buttons, menu items, segments and quiet icon buttons (`<Button variant="quiet">`).
+      The current or chosen one (`aria-current`, `aria-pressed`, `data-checked`) rises to
+      the raised look.
+    - `field`: inputs.
+    - `track`: the sunken holder around a `Segmented` choice.
+    - `card`: cards and settings groups. Add `card-link` when the whole card is a link.
+    - `slot`: an empty place waiting for something, drawn with a dashed edge.
+    - `float`: menus, dialogs, toasts and the phone drawer. Solid, with a long soft shadow.
+    - `tip`: tooltips.
+    - `glass`: the sticky top bar only. Over a still or dimmed page, glass just looks grey.
+    - `shell`: the frame around the panel and the page.
+    - `tile`: the small square behind a panel row's icon. Every row gets the same tile; the
+      current page is shown by its raised row, not by colour.
+    - `tag`: small chips such as "Soon", through `<Tag>`.
+    - `stage`: the grid behind a 3D preview.
+  - One corner scale: tags and tiles 6 px (`--radius-md`), controls 8 px (`--radius-lg`),
+    the track 11 px (8 px plus its 3 px padding), cards and floats 16 px (`--radius-xl`),
+    the shell 18 px (`--radius-2xl`). No pills.
+  - One spacing scale, set in `@theme` in `globals.css`:
+    - `gutter`: the page side padding, 16 px on a phone and 32 px from 768 px up
+      (`px-gutter`). The page column `pageColumn` in `page-header.tsx` uses it.
+    - `card`: 20 px inside cards and dialogs (`p-card`, `px-card`).
+    - `stack`: 16 px between cards (`gap-stack`).
+    - `section`: 24 px under a page header (`mb-section`).
+    - `band`: 56 px, the height of the top bar, panel title and card header (`h-band`).
+  - Control heights: 32 px (`size="sm"`), 36 px (default) and 40 px (`size="lg"`).
+  - The same control is the same component: a one-of-few choice is `<Segmented>`, a card's
+    title bar is `<CardHeader>`, a chip is `<Tag>`.
+  - Optical alignment: line up the icon or the text, not the hit box. A quiet icon button
+    at an edge pulls out by its padding (`-ml-2`, `-mr-2`), so its icon sits on the edge.
+    A button with a leading icon has 2 px less padding on that side.
+  - Focus: a 2 px outline, carbon in light mode and lime in dark mode (`--ring`). It is an
+    outline, so it never fights the recipe shadows.
   - Disabled buttons turn grey. Never fade lime, because faded lime looks olive.
 - Lime rules:
   - Lime covers less than 5% of a screen. Never a large background, except brand moments.
@@ -146,7 +184,8 @@ far. Check results against it instead of hard-coding numbers.
     decoration.
   - Lime sits on carbon or dark surfaces only. Never on white.
   - No glow, gradient or neon effect around lime.
-  - The shadcn `--primary` is carbon in light mode and lime in dark mode.
+  - The shadcn `--primary` is carbon in light mode and lime in dark mode. In dark mode the
+    main button stays flat: no shine and no shadow.
 - Logo motion is CSS in `@kinemate/design`, because it must run before hydration. Use
   Motion for all other UI animation.
 - `@kinemate/design` generates its SVG files, its `theme.css` and

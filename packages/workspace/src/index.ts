@@ -1,5 +1,12 @@
+export { addModule } from "./add-module.ts";
+export { createWorkspace } from "./create-workspace.ts";
 export * from "./errors.ts";
 export { readJson, type FileSchema } from "./fs/read-json.ts";
 export { retryWhileBusy, type RetryOptions } from "./fs/retry-while-busy.ts";
 export { writeJsonSafely } from "./fs/write-json-safely.ts";
+export { defaultFolder, listFolders } from "./list-folders.ts";
+export { displayPath } from "./location.ts";
+export { openWorkspace, openWorkspaceById } from "./open-workspace.ts";
+export { clearRecent, findWorkspacePath, listRecent, removeRecent } from "./recent.ts";
 export { loadSettings, saveSettings, settingsPath, tryLoadSettings } from "./settings-store.ts";
+export { listRecentCards, summarizeWorkspace } from "./workspace-summary.ts";

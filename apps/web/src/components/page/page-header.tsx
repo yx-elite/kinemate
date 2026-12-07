@@ -1,19 +1,23 @@
 import type { ReactNode } from "react";
 
-/** The title block at the top of every page. */
+/** The column every page and the top bar share, so the breadcrumbs, title and cards start on one line. */
+export const pageColumn = "mx-auto w-full max-w-5xl px-gutter";
+
+/** The title block at the top of every page. The buttons stay on the right until there is no room. */
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4 pb-6">
-      <div className="flex flex-col gap-1.5">
+    <div className="mb-section flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+      <div className="flex min-w-[min(100%,18rem)] flex-1 flex-col gap-1.5">
         <h1 className="font-heading text-[clamp(22px,2.2vw,28px)] leading-tight font-semibold tracking-tight">{title}</h1>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
+        {description && <p className="text-sm break-words text-muted-foreground">{description}</p>}
       </div>
-      {actions}
+      {/* On a phone the buttons share the row, so they end on the same edge as the cards. */}
+      {actions && <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:*:flex-1">{actions}</div>}
     </div>
   );
 }
 
 /** The padded area every page sits in. */
 export function PageBody({ children }: { children: ReactNode }) {
-  return <div className="mx-auto w-full max-w-5xl px-[max(2.4vw,16px)] pt-4 pb-12">{children}</div>;
+  return <div className={`${pageColumn} pt-4 pb-12`}>{children}</div>;
 }

@@ -1,0 +1,175 @@
+import { access, mkdir, rm } from "node:fs/promises";
+import path from "node:path";
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { testWorkspaces } from "../playwright.config";
+
+type Made = { id: string; name: string; path: string };
+
+let parent: string;
+
+// Each test starts with an empty recent list and its own folder for new workspaces.
+test.beforeEach(async ({ request, baseURL }, testInfo) => {
+  parent = path.join(testWorkspaces, testInfo.title.replace(/\W+/g, "-").slice(0, 60));
+  await rm(parent, { recursive: true, force: true });
+  await mkdir(parent, { recursive: true });
+  await send(request, baseURL!, "DELETE", "workspaces/recent");
+  await send(request, baseURL!, "POST", "settings", { defaultFolder: parent });
+});
+
+test.afterEach(async ({ request, baseURL }) => {
+  await send(request, baseURL!, "POST", "settings", { defaultFolder: null });
+});
+
+async function send(request: APIRequestContext, baseURL: string, method: "POST" | "DELETE", route: string, data?: object) {
+  const response = await request.fetch(`/api/${route}`, { method, data, headers: { origin: baseURL } });
+  expect(response.ok(), await response.text()).toBe(true);
+  return response.json();
+}
+
+const makeWorkspace = (request: APIRequestContext, baseURL: string, name: string): Promise<Made> =>
+  send(request, baseURL, "POST", "workspaces", { parent, name });
+
+const onDisk = (target: string) => access(target).then(() => true, () => false);
+const main = (page: Page) => page.getByRole("main");
+const dialog = (page: Page) => page.getByRole("dialog");
+
+test("a new workspace is still there after a restart, and opens from the list", async ({ page, browser }) => {
+  await page.goto("/");
+  await expect(main(page).getByText("No workspaces yet")).toBeVisible();
+
+  await main(page).getByRole("button", { name: "New workspace" }).click();
+  await dialog(page).getByLabel("Name").fill("Test Line");
+  await expect(dialog(page).getByText(path.join(parent, "Test Line.kinemate"))).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Create workspace" }).click();
+
+  await expect(page).toHaveURL(/\/workspaces\/[0-9a-f-]{36}$/);
+  await expect(main(page).getByRole("heading", { name: "Test Line" })).toBeVisible();
+  expect(await onDisk(path.join(parent, "Test Line.kinemate", "workspace.json"))).toBe(true);
+
+  // The helper keeps nothing in memory, so a fresh browser on the same settings file is a restart.
+  const fresh = await browser.newPage();
+  await fresh.goto("/");
+  await fresh.getByRole("link", { name: "Open Test Line" }).click();
+  await expect(fresh).toHaveURL(page.url());
+  await expect(main(fresh).getByRole("heading", { name: "Test Line" })).toBeVisible();
+  await expect(fresh.getByRole("navigation", { name: "Breadcrumb" })).toHaveText(/Workspaces.*Test Line.*Overview/);
+  await fresh.close();
+});
+
+test("a module is added from its dialog, and the same name twice is refused", async ({ page, request, baseURL }) => {
+  const workspace = await makeWorkspace(request, baseURL!, "Packer");
+  await page.goto(`/workspaces/${workspace.id}`);
+  await expect(main(page).getByText("No modules yet")).toBeVisible();
+
+  await main(page).getByRole("button", { name: "Add module" }).click();
+  await dialog(page).getByLabel("Name").fill("Infeed");
+  await expect(dialog(page).getByText("modules/infeed")).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Add module" }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/workspaces/${workspace.id}/modules/infeed$`));
+  await expect(main(page).getByRole("heading", { name: "Infeed" })).toBeVisible();
+  await expect(main(page).getByRole("button", { name: "Import STEP" })).toBeDisabled();
+  expect(await onDisk(path.join(workspace.path, "modules", "infeed", "module.json"))).toBe(true);
+
+  await page.getByRole("complementary", { name: "Side panel" }).getByRole("link", { name: "Packer" }).click();
+  await expect(main(page).getByRole("link", { name: /Infeed.*No STEP yet/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "Add module" }).first().click();
+  await dialog(page).getByLabel("Name").fill("INFEED");
+  await dialog(page).getByRole("button", { name: "Add module" }).click();
+  await expect(dialog(page).getByRole("alert")).toContainText("already has a module");
+  await expect(dialog(page)).toBeVisible();
+});
+
+test("opening a pasted folder puts that workspace once, at the top of the list", async ({ page, request, baseURL }) => {
+  const line = await makeWorkspace(request, baseURL!, "Test Line");
+  await makeWorkspace(request, baseURL!, "Other job");
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /^Open / }).first()).toHaveAccessibleName("Open Other job");
+
+  await main(page).getByRole("button", { name: "Open folder…" }).click();
+  const pathBox = dialog(page).getByLabel("Folder path");
+  await pathBox.fill(path.join(parent, "Not here"));
+  await pathBox.press("Enter");
+  await expect(dialog(page).getByRole("alert")).toContainText("Not here");
+
+  await pathBox.fill(line.path);
+  await pathBox.press("Enter");
+  await expect(pathBox).toHaveValue(line.path);
+  await dialog(page).getByRole("button", { name: "Open workspace" }).click();
+  await expect(page).toHaveURL(new RegExp(`/workspaces/${line.id}$`));
+
+  await page.getByRole("link", { name: "All workspaces" }).click();
+  const cards = page.getByRole("link", { name: /^Open / });
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first()).toHaveAccessibleName("Open Test Line");
+});
+
+test("removing a workspace from the list keeps its folder", async ({ page, request, baseURL }) => {
+  const workspace = await makeWorkspace(request, baseURL!, "Old job");
+  await page.goto("/");
+  await page.getByRole("button", { name: "More actions for Old job" }).click();
+  await page.getByRole("menuitem", { name: "Remove from list" }).click();
+
+  await expect(main(page).getByText("No workspaces yet")).toBeVisible();
+  await expect(page.getByText("Old job is off your list")).toBeVisible();
+  expect(await onDisk(path.join(workspace.path, "workspace.json"))).toBe(true);
+});
+
+test("the card menu works with the keyboard only", async ({ page, context, request, baseURL }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const workspace = await makeWorkspace(request, baseURL!, "Keyboard job");
+  await page.goto("/");
+  const more = page.getByRole("button", { name: "More actions for Keyboard job" });
+  for (let i = 0; i < 30 && !(await more.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+  await expect(more).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Open" })).toBeFocused();
+  const copy = page.getByRole("menuitem", { name: "Copy path" });
+  for (let i = 0; i < 3 && !(await copy.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("ArrowDown");
+  await expect(copy).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Path copied")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(workspace.path);
+
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Open" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/workspaces/${workspace.id}$`));
+});
+
+test("Settings sets the default folder and clears the recent list", async ({ page, request, baseURL }) => {
+  const workspace = await makeWorkspace(request, baseURL!, "Settings job");
+  const elsewhere = path.join(parent, "Elsewhere");
+  await mkdir(elsewhere);
+  await page.goto("/settings/workspaces");
+
+  await page.getByRole("button", { name: "Change…" }).click();
+  await dialog(page).getByLabel("Folder path").fill(elsewhere);
+  await dialog(page).getByLabel("Folder path").press("Enter");
+  await expect(dialog(page).getByText("No folders in here.")).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Use this folder" }).click();
+  await expect(main(page).getByText(elsewhere, { exact: true })).toBeVisible();
+
+  await main(page).getByRole("button", { name: "Clear recent list" }).click();
+  await expect(main(page).getByText("Empty", { exact: true })).toBeVisible();
+  await page.goto("/");
+  await expect(main(page).getByText("No workspaces yet")).toBeVisible();
+  expect(await onDisk(path.join(workspace.path, "workspace.json"))).toBe(true);
+
+  await main(page).getByRole("button", { name: "New workspace" }).click();
+  await expect(dialog(page).getByLabel("Folder")).toHaveValue(elsewhere);
+});
+
+test("a workspace whose folder is gone says so instead of crashing", async ({ page, request, baseURL }) => {
+  const workspace = await makeWorkspace(request, baseURL!, "Gone job");
+  await rm(workspace.path, { recursive: true });
+  await page.goto("/");
+  await expect(main(page).getByText("No workspaces yet")).toBeVisible();
+
+  await page.goto(`/workspaces/${workspace.id}`);
+  await expect(main(page).getByRole("alert")).toContainText("can't open this workspace");
+  await expect(main(page).getByRole("alert")).toContainText("Gone job.kinemate");
+});

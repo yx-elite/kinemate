@@ -1,21 +1,34 @@
 import { KinemateError, settingsPath, tryLoadSettings } from "@kinemate/workspace";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { Frame } from "@/components/app-shell/frame";
 import { SETTINGS_SECTIONS, type SettingsSlug } from "@/components/app-shell/nav";
 import { PageBody, PageHeader } from "@/components/page/page-header";
+import { SettingsPanel } from "@/components/panels/settings-panel";
 import { SettingsCard, SettingsProblem, SettingsRow } from "@/components/settings/settings-card";
 import { ThemePicker } from "@/components/settings/theme-picker";
 import packageJson from "../../../../../package.json";
+import { WorkspacesSection } from "../sections/workspaces";
 
 type Section = { description: string; content: () => Promise<ReactNode> };
 
 const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
+  workspaces: {
+    description: "Where new workspaces go, and the list of workspaces you opened.",
+    content: WorkspacesSection,
+  },
   appearance: {
     description: "How Kinemate looks on this computer.",
     content: async () => {
       const settings = await tryLoadSettings();
       if (settings instanceof KinemateError) return <SettingsProblem message={settings.message} />;
-      return <ThemePicker saved={settings.theme} />;
+      return (
+        <SettingsCard>
+          <SettingsRow label="Theme">
+            <ThemePicker saved={settings.theme} />
+          </SettingsRow>
+        </SettingsCard>
+      );
     },
   },
   about: {
@@ -38,9 +51,11 @@ export default async function SettingsSectionPage({ params }: PageProps<"/settin
   const page = SECTIONS[section as SettingsSlug];
   if (!meta || !page) notFound();
   return (
-    <PageBody>
-      <PageHeader title={meta.label} description={page.description} />
-      {await page.content()}
-    </PageBody>
+    <Frame panel={<SettingsPanel current={meta.slug} />} crumbs={[{ label: "Settings", href: "/settings" }, { label: meta.label }]}>
+      <PageBody>
+        <PageHeader title={meta.label} description={page.description} />
+        {await page.content()}
+      </PageBody>
+    </Frame>
   );
 }

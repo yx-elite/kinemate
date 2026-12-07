@@ -1,3 +1,5 @@
+import path from "node:path";
+
 /** Every error Kinemate shows to a person. The `code` tells a screen which message to show. */
 export class KinemateError extends Error {
   readonly code: string;
@@ -30,5 +32,71 @@ export class NewerFormatError extends KinemateError {
 export class BusyError extends KinemateError {
   constructor(cause: unknown) {
     super("FILE_BUSY", "Another program is still using the file. Close it and try again.", { cause });
+  }
+}
+
+/** Hands back a KinemateError instead of throwing it, so a screen can explain it. Other errors still throw. */
+export async function catchKinemateError<T>(work: Promise<T>): Promise<T | KinemateError> {
+  try {
+    return await work;
+  } catch (error) {
+    if (error instanceof KinemateError) return error;
+    throw error;
+  }
+}
+
+/** A typed name can't be a folder name on every computer. Nothing was made. */
+export class InvalidNameError extends KinemateError {
+  constructor(problem: string) {
+    super("INVALID_NAME", problem);
+  }
+}
+
+/** The folder for a new workspace already exists. It was not touched. */
+export class WorkspaceExistsError extends KinemateError {
+  constructor(folder: string) {
+    super("WORKSPACE_EXISTS", `"${path.basename(folder)}" already exists in this folder. Choose another name or another folder.`);
+  }
+}
+
+/** The workspace already has a module with this name. Upper and lower case count as the same. */
+export class ModuleExistsError extends KinemateError {
+  constructor(name: string) {
+    super("MODULE_EXISTS", `This workspace already has a module called "${name}". Upper and lower case count as the same.`);
+  }
+}
+
+/** The folder has no workspace.json. */
+export class NotAWorkspaceError extends KinemateError {
+  constructor(folder: string) {
+    super("NOT_A_WORKSPACE", `${folder} is not a Kinemate workspace: it has no workspace.json.`);
+  }
+}
+
+/** No workspace on the recent list has this id. */
+export class WorkspaceNotFoundError extends KinemateError {
+  constructor() {
+    super("WORKSPACE_NOT_FOUND", "This workspace is not on your recent list. Open its folder again to see it.");
+  }
+}
+
+/** The workspace has no module with this id. */
+export class ModuleNotFoundError extends KinemateError {
+  constructor() {
+    super("MODULE_NOT_FOUND", "This workspace has no such module. Someone may have moved or removed its folder.");
+  }
+}
+
+/** The folder doesn't exist, or it is a file. */
+export class FolderNotFoundError extends KinemateError {
+  constructor(folder: string) {
+    super("FOLDER_NOT_FOUND", `${folder} doesn't exist, or it isn't a folder.`);
+  }
+}
+
+/** The computer doesn't let Kinemate read the folder. */
+export class FolderNotReadableError extends KinemateError {
+  constructor(folder: string) {
+    super("FOLDER_NOT_READABLE", `Kinemate isn't allowed to read ${folder}.`);
   }
 }

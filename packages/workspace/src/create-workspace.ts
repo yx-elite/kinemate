@@ -1,0 +1,36 @@
+import { randomUUID } from "node:crypto";
+import { mkdir } from "node:fs/promises";
+import { nameProblem, type OpenedWorkspace, WorkspaceFile } from "@kinemate/schema";
+import { WorkspaceExistsError } from "./errors.ts";
+import { createNewFolder } from "./fs/create-new-folder.ts";
+import { writeJsonSafely } from "./fs/write-json-safely.ts";
+import { resolveTypedPath } from "./location.ts";
+import { checkName } from "./names.ts";
+import { currentPerson } from "./person.ts";
+import { addRecent } from "./recent.ts";
+import { workspaceFolder, workspacePaths } from "./paths.ts";
+
+/**
+ * Makes `<name>.kinemate` inside `parent`, writes its workspace.json and puts it on the recent list.
+ * Fails with `WorkspaceExistsError` when the folder exists, and leaves that folder as it was.
+ */
+export async function createWorkspace(parent: string, name: string): Promise<OpenedWorkspace> {
+  const cleanName = checkName(name, nameProblem);
+  const paths = workspacePaths(workspaceFolder(resolveTypedPath(parent), cleanName));
+  await createNewFolder(paths.root, () => new WorkspaceExistsError(paths.root));
+
+  // workspace.json comes first: from then on the folder opens as a workspace, even if Kinemate
+  // stops before the folders below are made. Adding a module makes `modules/` when it's missing.
+  const file: WorkspaceFile = {
+    format: 1,
+    id: randomUUID(),
+    name: cleanName,
+    units: "mm",
+    createdAt: new Date().toISOString(),
+    createdBy: currentPerson(),
+  };
+  await writeJsonSafely(paths.file, WorkspaceFile, file);
+  await Promise.all([mkdir(paths.modules), mkdir(paths.exports)]);
+  await addRecent(file.id, paths.root);
+  return { id: file.id, name: file.name, path: paths.root, modules: [], broken: [] };
+}

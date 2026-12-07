@@ -9,13 +9,17 @@ export const Provider = z.discriminatedUnion("kind", [
 ]);
 export type Provider = z.infer<typeof Provider>;
 
+/** One workspace on the recent list. The id lets `/workspaces/[id]` find its folder. */
+export const RecentWorkspace = z.object({ id: z.uuid(), path: z.string(), lastOpenedAt: z.iso.datetime() });
+export type RecentWorkspace = z.infer<typeof RecentWorkspace>;
+
 /** Your own settings, in settings.json. Never inside a workspace. */
 export const AppSettings = z.object({
   format: z.literal(1),
   provider: Provider.nullable(),
   defaultFolder: z.string().nullable(),
   theme: Theme,
-  recentWorkspaces: z.array(z.object({ path: z.string(), lastOpenedAt: z.iso.datetime() })),
+  recentWorkspaces: z.array(RecentWorkspace),
 });
 export type AppSettings = z.infer<typeof AppSettings>;
 
