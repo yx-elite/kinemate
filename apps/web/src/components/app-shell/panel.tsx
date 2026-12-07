@@ -14,10 +14,10 @@ export const panelRow =
 
 /** The panel's column. Every panel starts with this. */
 export function PanelBody({ children }: { children: ReactNode }) {
-  return <div className="flex h-full w-[248px] flex-col gap-0.5 overflow-y-auto px-2 pb-3">{children}</div>;
+  return <div className="flex h-full w-full min-w-[200px] flex-col gap-0.5 overflow-y-auto px-2 pb-3">{children}</div>;
 }
 
-/** The panel's name. Without a back link above it, it sits in the top band, on the breadcrumbs' line. */
+/** The panel's name. Without a back link above it, it sits in the 56 px top band. */
 export function PanelTitle({ children, action }: { children: string; action?: ReactNode }) {
   return (
     <div className="flex h-band shrink-0 items-center justify-between gap-2 px-2 [[data-panel-back]~&]:-mt-3 [[data-panel-back]~&]:h-9">
@@ -29,7 +29,7 @@ export function PanelTitle({ children, action }: { children: string; action?: Re
   );
 }
 
-/** The quiet link back to the screen one level up. It sits in the top band, on the breadcrumbs' line. */
+/** The quiet link back to the screen one level up. It sits in the 56 px top band. */
 export function PanelBack({ href, children }: { href: string; children: string }) {
   const { ref, hover } = useIconHover();
   return (

@@ -13,7 +13,7 @@ export function Missing({ title, message }: { title: string; message: string }) 
           <PanelBack href="/">All workspaces</PanelBack>
         </PanelBody>
       }
-      crumbs={[{ label: "Workspaces", href: "/" }, { label: "Can't open" }]}
+      title="Can't open"
     >
       <PageBody>
         <section role="alert" className="card flex flex-col items-start gap-4 p-card">

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** The column every page and the top bar share, so the breadcrumbs, title and cards start on one line. */
+/** The column every page and the mobile top bar share, so the title and cards start on one line. */
 export const pageColumn = "mx-auto w-full max-w-5xl px-gutter";
 
 /** The title block at the top of every page. The buttons stay on the right until there is no room. */
@@ -19,5 +19,5 @@ export function PageHeader({ title, description, actions }: { title: string; des
 
 /** The padded area every page sits in. */
 export function PageBody({ children }: { children: ReactNode }) {
-  return <div className={`${pageColumn} pt-4 pb-12`}>{children}</div>;
+  return <div className={`${pageColumn} pt-4 pb-12 md:pt-14`}>{children}</div>;
 }
