@@ -90,7 +90,7 @@ describe("two computers", () => {
     const time = fakeClock();
     const helper = startHelper({ clock: time.clock });
 
-    expect(await helper.state(infeed, "window-b")).toMatchObject({ kind: "theirs-checking", staleAt: time.clock() + TWO_MINUTES });
+    expect((await helper.state(infeed, "window-b")).kind).toBe("theirs-alive");
     time.wait(TWO_MINUTES - 1);
     await expect(helper.act(infeed, "window-b", "take-over")).rejects.toBeInstanceOf(LockHeldError);
 
@@ -125,10 +125,10 @@ describe("two computers", () => {
     // A taker on another computer claimed this lock and died before it ended it.
     await writeFile(path.join(root, "modules", "infeed", "lock-beats", `${building.lock.token}.ending.0`), "");
 
-    expect((await first.act(infeed, "window-a", "stop")).kind).toBe("theirs-checking");
+    expect((await first.act(infeed, "window-a", "stop")).kind).toBe("theirs-alive");
     const time = fakeClock();
     const second = startHelper({ clock: time.clock });
-    expect((await second.state(infeed, "window-b")).kind).toBe("theirs-checking");
+    expect((await second.state(infeed, "window-b")).kind).toBe("theirs-alive");
     time.wait(TWO_MINUTES);
     expect((await second.act(infeed, "window-b", "take-over")).kind).toBe("mine");
   });
@@ -146,12 +146,14 @@ describe("two computers", () => {
     expect(await helper.act(infeed, "window-b", "take-over")).toMatchObject({ kind: "mine", lock: { takenOverFrom: null } });
   });
 
-  it("frees every module it builds when the helper quits", async () => {
+  it("frees every module it builds when the helper quits, before it answers a screen that asks meanwhile", async () => {
     const quitting = startHelper();
     const gripper = { root, moduleId: "gripper" };
     await quitting.act(infeed, "window-a", "take");
     await quitting.act(gripper, "window-a", "take");
-    await quitting.releaseAll();
+    const quit = quitting.releaseAll();
+    expect((await quitting.state(infeed, "window-a")).kind).toBe("free");
+    await quit;
 
     const other = startHelper();
     expect((await other.act(infeed, "window-b", "take")).kind).toBe("mine");

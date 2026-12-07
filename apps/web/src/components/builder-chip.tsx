@@ -2,22 +2,22 @@
 
 import { ChevronDown } from "lucide-react";
 import { ActionMenu } from "@/components/action-menu";
-import { describeLock, useBuilder } from "@/components/builder-state";
+import { useBuilder } from "@/components/builder-state";
 import { StatusDot } from "@/components/status-dot";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 
 /** Who builds this module, in the page header. Its menu says more, and holds the one thing you can do now. */
 export function BuilderChip() {
-  const { state, secondsLeft, act } = useBuilder();
-  if (!state) {
+  const { view, act } = useBuilder();
+  if (!view) {
     return (
       <Button variant="raised" size="sm" disabled>
         <StatusDot state="empty">Checking who builds…</StatusDot>
       </Button>
     );
   }
-  const { dot, chip, title, detail, step } = describeLock(state, secondsLeft);
+  const { dot, chip, title, detail, step } = view;
   return (
     <ActionMenu
       label={chip}

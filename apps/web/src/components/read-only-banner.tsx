@@ -3,14 +3,13 @@
 import { Eye } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useIconHover } from "@/components/animated-icon";
-import { describeLock, type LockStep, useBuilder } from "@/components/builder-state";
+import { type LockStep, useBuilder } from "@/components/builder-state";
 import { Button } from "@/components/ui/button";
 
 /** The thin strip over a module that this window can't change. It says why, and what you can do about it. */
 export function ReadOnlyBanner() {
-  const { state, canEdit, secondsLeft } = useBuilder();
   // Until the helper answers, the window can't change anything, so the banner shows from the start.
-  const view = state && describeLock(state, secondsLeft);
+  const { view, canEdit } = useBuilder();
   return (
     <AnimatePresence initial={false}>
       {!canEdit && (

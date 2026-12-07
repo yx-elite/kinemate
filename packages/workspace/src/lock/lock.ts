@@ -16,7 +16,7 @@ export type HeldLock = { readonly root: string; readonly moduleId: string; reado
 const HALF_WRITTEN_TRIES = 5;
 export const BROKEN_LOCK: BrokenLock = { token: "broken" };
 
-/** The lock in lock.json, or undefined when nobody holds it. */
+/** The lock in lock.json, `BROKEN_LOCK` when lock.json stays unreadable, or undefined when nobody holds it. */
 export async function readLock(file: string): Promise<LockFile | BrokenLock | undefined> {
   for (let attempt = 1; ; attempt++) {
     try {

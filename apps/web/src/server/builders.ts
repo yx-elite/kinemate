@@ -46,6 +46,10 @@ export function createBuilders(options: { clock?: () => number; timing?: LockTim
     const key = JSON.stringify([root, moduleId]);
     const entry = entries.get(key) ?? { watch: watchLock(root, moduleId, options), queue: Promise.resolve() };
     entries.set(key, entry);
+    return queued(entry, work);
+  }
+
+  function queued<T>(entry: Entry, work: (entry: Entry) => Promise<T>): Promise<T> {
     const result = entry.queue.then(() => work(entry));
     entry.queue = result.catch(() => undefined);
     return result;
@@ -58,11 +62,10 @@ export function createBuilders(options: { clock?: () => number; timing?: LockTim
     return state;
   }
 
-  async function forget(entry: Entry): Promise<Building | undefined> {
+  async function forget(entry: Entry): Promise<void> {
     const { building } = entry;
     entry.building = undefined;
     await building?.heartbeat.stop();
-    return building;
   }
 
   async function view(entry: Entry, window: string): Promise<WindowLockState> {
@@ -85,9 +88,10 @@ export function createBuilders(options: { clock?: () => number; timing?: LockTim
   }
 
   async function stop(entry: Entry, window?: string): Promise<void> {
-    if (!entry.building || (window && entry.building.window !== window)) return;
-    const building = await forget(entry);
-    if (building) await releaseLock(building.held);
+    const { building } = entry;
+    if (!building || (window && building.window !== window)) return;
+    await forget(entry);
+    await releaseLock(building.held);
   }
 
   const ACTIONS: Record<LockAction, (entry: Entry, module: ModuleRef, window: string) => Promise<void>> = {
@@ -108,7 +112,7 @@ export function createBuilders(options: { clock?: () => number; timing?: LockTim
       }),
 
     /** Stops every heartbeat and frees every lock this helper holds. For when the helper quits. */
-    releaseAll: () => Promise.allSettled([...entries.values()].map((entry) => entry.queue.then(() => stop(entry)))),
+    releaseAll: () => Promise.allSettled([...entries.values()].map((entry) => queued(entry, stop))),
   };
 }
 

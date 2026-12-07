@@ -28,7 +28,7 @@ export type Job =
   | (Target & { kind: "crash-mid-take" });
 
 /** `holds` are the [from, to) times, on this computer's clock, when this program was the builder. */
-export type Tally = { holds: [number, number][]; tookOver: number; blocked: number; errors: string[] };
+export type Tally = { holds: [number, number][]; tookOver: number; errors: string[] };
 
 /** `blocked`: the lock was held when this program started. `holds` as in Tally. */
 export type TakeOverReport = { blocked: boolean; won: boolean; at: number; takenOverFrom: string | null; holds: [number, number][]; errors: string[] };
@@ -79,7 +79,7 @@ async function run(job: Job): Promise<Tally | TakeOverReport | "holding"> {
 }
 
 function newTally(): Tally {
-  return { holds: [], tookOver: 0, blocked: 0, errors: [] };
+  return { holds: [], tookOver: 0, errors: [] };
 }
 
 /** Takes the lock with `take`, then checks it is still ours before and after a short "write". */
@@ -94,8 +94,7 @@ async function tryToBuild(tally: Tally, take: () => Promise<HeldLock>): Promise<
     await assertStillMine(held);
     tally.holds.push([from, Date.now()]);
   } catch (error) {
-    if (error instanceof LockHeldError) tally.blocked++;
-    else tally.errors.push(describe(error));
+    if (!(error instanceof LockHeldError)) tally.errors.push(describe(error));
   }
   if (held) await releaseLock(held).catch((error: unknown) => tally.errors.push(describe(error)));
 }

@@ -17,11 +17,9 @@ const ASK_EVERY = 3_000;
 
 type Builder = {
   /** Undefined until the helper first answers. */
-  state?: WindowLockState;
+  view?: LockView;
   /** True only in the window that builds. Edit controls work only then. */
   canEdit: boolean;
-  /** Seconds until a quiet builder's lock may be taken over. Only while Kinemate checks their heartbeat. */
-  secondsLeft?: number;
   /** True while an action runs. */
   busy: boolean;
   act: (action: LockAction) => void;
@@ -82,7 +80,8 @@ export function BuilderProvider({ workspaceId, moduleId, children }: { workspace
     });
   }
 
-  return <BuilderContext value={{ state, canEdit: state?.kind === "mine", secondsLeft, busy, act }}>{children}</BuilderContext>;
+  const view = state && describeLock(state, secondsLeft);
+  return <BuilderContext value={{ view, canEdit: state?.kind === "mine", busy, act }}>{children}</BuilderContext>;
 }
 
 export function useBuilder(): Builder {
@@ -121,7 +120,7 @@ function useSecondsUntil(until: number | undefined): number | undefined {
 export type LockStep = { action: LockAction; label: string; icon: AnimatedIcon; wait?: string };
 
 /** How the screen shows one lock state: the chip, its menu and the read-only banner all read this. */
-export type LockView = {
+type LockView = {
   dot: DotState;
   chip: string;
   title: string;
@@ -133,7 +132,7 @@ export type LockView = {
 
 const AppWindowIcon = still(AppWindow);
 
-export function describeLock(state: WindowLockState, secondsLeft = 0): LockView {
+function describeLock(state: WindowLockState, secondsLeft = 0): LockView {
   switch (state.kind) {
     case "free":
       return {

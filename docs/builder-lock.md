@@ -45,7 +45,8 @@ The builder's app:
 Every other app:
 
 1. Every 3 seconds, reads `lock.json`, then the heartbeat file of that token.
-2. Remembers the last `beat` value and when it last changed, timed on its own clock.
+2. Remembers the last `beat` value and when it last changed, timed on its own clock. A lock it
+   sees for the first time counts as one that just beat.
 
 ## Why a counter, not a time
 
@@ -96,7 +97,8 @@ same for 2 minutes counts as gone.
 - **A claim left by a crashed app.** Others treat a claim as part of what they watch. Once it has
   stood still for 2 minutes and the heartbeat is quiet, the next app uses the next claim number.
 - **An empty or broken `lock.json`.** It counts as a lock held by an unknown person. The screen
-  shows "Building: unknown" with the same countdown and **Take over**.
+  shows "Building: unknown" with the same countdown and **Take over**. Every broken `lock.json`
+  looks the same inside, so others tell one from the next by when the file last changed.
 
 `pnpm test:race` checks all of this with real processes on a real disk. CI also runs it on a
 Windows network share.
