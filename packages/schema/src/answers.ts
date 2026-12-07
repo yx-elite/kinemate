@@ -1,0 +1,54 @@
+import { z } from "zod";
+
+// What the helper sends back to the screens. The screens check every answer against these shapes.
+
+/** A module as the screens list it. `id` is its folder name. */
+export const ModuleSummary = z.object({ id: z.string(), name: z.string() });
+export type ModuleSummary = z.infer<typeof ModuleSummary>;
+
+/** A module folder whose module.json can't be read. It is listed, never fatal. */
+export const BrokenModule = z.object({ folder: z.string(), problem: z.string() });
+export type BrokenModule = z.infer<typeof BrokenModule>;
+
+/** An open workspace with its modules. */
+export const OpenedWorkspace = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  path: z.string(),
+  modules: z.array(ModuleSummary),
+  broken: z.array(BrokenModule),
+});
+export type OpenedWorkspace = z.infer<typeof OpenedWorkspace>;
+
+/** One workspace card on the home screen. */
+export const WorkspaceCard = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  path: z.string(),
+  /** The folder that holds the workspace, written for people, such as "~/Documents". */
+  folder: z.string(),
+  network: z.boolean(),
+  modules: z.number().int(),
+  /** Set when workspace.json can't be read. */
+  problem: z.string().nullable(),
+});
+export type WorkspaceCard = z.infer<typeof WorkspaceCard>;
+
+/** A starting place in the folder browser, such as Documents or a drive. */
+export const Place = z.object({ label: z.string(), path: z.string(), kind: z.enum(["home", "folder", "drive"]) });
+export type Place = z.infer<typeof Place>;
+
+/** One folder in the folder browser. `workspace` is true for folders that end in .kinemate. */
+export const FolderEntry = z.object({ name: z.string(), path: z.string(), workspace: z.boolean() });
+export type FolderEntry = z.infer<typeof FolderEntry>;
+
+/** The folders inside one folder, for the folder browser. */
+export const FolderListing = z.object({
+  path: z.string(),
+  /** Null at the top of a drive. */
+  parent: z.string().nullable(),
+  workspace: z.boolean(),
+  folders: z.array(FolderEntry),
+  places: z.array(Place),
+});
+export type FolderListing = z.infer<typeof FolderListing>;

@@ -1,6 +1,6 @@
 {
   "name": "@kinemate/schema",
-  "description": "The shape of every file Kinemate saves",
+  "description": "The shape of every file Kinemate saves and every answer the helper sends",
   "version": "0.1.0",
   "private": true,
   "type": "module",

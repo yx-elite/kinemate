@@ -16,8 +16,8 @@ libraries that apps import.
 - `packages/test-machines/`: Python generator for test machines
   (`kinemate-test-machines`). Builds STEP files and their truth files from code, for
   public tests
-- `packages/schema/`: the shape of every file Kinemate saves (`@kinemate/schema`), checked
-  with Zod
+- `packages/schema/`: the shape of every file Kinemate saves and of every answer the helper
+  sends to the screens, plus the rule for names (`@kinemate/schema`), checked with Zod
 - `packages/workspace/`: everything that reads or writes Kinemate files on disk
   (`@kinemate/workspace`): safe writes, checked reads, the settings store, and
   `KinemateError`
