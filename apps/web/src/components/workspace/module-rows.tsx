@@ -27,8 +27,8 @@ export function ModuleRows({ workspaceId, modules, broken }: { workspaceId: stri
                 <span className="truncate text-sm font-medium">{module.name}</span>
                 <span className="truncate font-mono text-xs text-muted-foreground">modules/{module.id}</span>
               </span>
-              <StatusDot state="empty" className="text-[13px] text-muted-foreground max-sm:hidden">
-                No STEP yet
+              <StatusDot state={module.latestRevision ? "ok" : "empty"} className="text-[13px] text-muted-foreground max-sm:hidden">
+                {module.latestRevision ? `STEP ${module.latestRevision}` : "No STEP yet"}
               </StatusDot>
               <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
             </Link>

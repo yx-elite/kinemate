@@ -119,3 +119,17 @@ export class LockLostError extends KinemateError {
     super("LOCK_LOST", "Someone took over this module, so your change was not saved.");
   }
 }
+
+/** The file doesn't start the way every STEP file does. Nothing was saved. */
+export class NotAStepFileError extends KinemateError {
+  constructor(fileName: string) {
+    super("NOT_A_STEP_FILE", `"${fileName}" is not a STEP file. Export the model from your design program as STEP (.step or .stp).`);
+  }
+}
+
+/** The person cancelled an import, or closed the window during it. Nothing was saved. */
+export class ImportCancelledError extends KinemateError {
+  constructor() {
+    super("IMPORT_CANCELLED", "The import was cancelled. Nothing was saved.");
+  }
+}

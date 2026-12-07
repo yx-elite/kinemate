@@ -39,7 +39,7 @@ describe("openWorkspace", () => {
     await mkdir(path.join(created.path, "modules", "empty"));
 
     const opened = await openWorkspace(created.path);
-    expect(opened.modules).toEqual([{ id: "infeed", name: "Infeed" }]);
+    expect(opened.modules).toEqual([{ id: "infeed", name: "Infeed", latestRevision: null }]);
     expect(opened.broken.map((module) => module.folder).sort()).toEqual(["broken", "empty"]);
   });
 

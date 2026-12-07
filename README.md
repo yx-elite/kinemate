@@ -28,7 +28,7 @@
 - [x] App frame, Settings and light and dark themes
 - [x] Workspaces and modules, shared through a team drive
 - [x] One builder at a time: each module has its own lock, with take over after a crash
-- [ ] STEP import
+- [x] STEP import: each file is kept as a revision (rev01, rev02 and so on), and the same file is never saved twice
 - [ ] Saved versions
 - [ ] AI motion proposals and the 3D viewer
 

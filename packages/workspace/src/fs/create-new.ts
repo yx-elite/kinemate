@@ -8,8 +8,13 @@ import { retryWhileBusy } from "./retry-while-busy.ts";
  * people try at the same moment, exactly one wins and the other gets `exists()`.
  */
 export async function createNewFolder(folder: string, exists: () => KinemateError): Promise<void> {
+  if (!(await tryCreateFolder(folder))) throw exists();
+}
+
+/** Makes one folder, only if nothing has its name yet. Returns false when it already exists. */
+export function tryCreateFolder(folder: string): Promise<boolean> {
   // Not recursive: an existing folder must fail, never be reused.
-  if (!(await created(folder, () => mkdir(folder)))) throw exists();
+  return created(folder, () => mkdir(folder));
 }
 
 /**

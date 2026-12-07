@@ -26,5 +26,5 @@ export async function addModule(root: string, name: string): Promise<ModuleSumma
   const file: ModuleFile = { format: 1, id, name: cleanName, kind: "module", createdAt: new Date().toISOString(), createdBy: currentPerson() };
   await writeJsonSafely(paths.file, ModuleFile, file);
   await Promise.all([mkdir(paths.source), mkdir(paths.cache), mkdir(paths.versions)]);
-  return { id, name: cleanName };
+  return { id, name: cleanName, latestRevision: null };
 }
