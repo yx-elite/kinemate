@@ -3,31 +3,37 @@ import { z } from "zod";
 
 export type ApiErrorBody = { error: { code: string; message: string } };
 
-type Route<I> = {
+type Route<I, P> = {
+  /** The shape of the input: the query string for GET, the JSON body for everything else. */
   input?: z.ZodType<I>;
-  handler: (input: I) => Promise<unknown>;
+  /** `params` holds the route's dynamic parts, such as `{ id }` for `[id]`. */
+  handler: (input: I, params: P) => Promise<unknown>;
 };
 
 /**
  * The one wrapper for every helper route. It refuses changes sent by other websites, checks the
  * input against its shape, runs the handler, and turns errors into an answer screens understand.
  */
-export function defineRoute<I = undefined>({ input, handler }: Route<I>) {
-  return async (request: Request): Promise<Response> => {
+export function defineRoute<I = undefined, P = object>({ input, handler }: Route<I, P>) {
+  return async (request: Request, context: { params: Promise<P> }): Promise<Response> => {
     try {
       if (request.method !== "GET" && !sameOrigin(request)) {
         return fail(403, "FORBIDDEN", "Only Kinemate itself can make changes.");
       }
       let data = undefined as I;
       if (input) {
-        const parsed = input.safeParse(await request.json().catch(() => undefined));
+        const raw =
+          request.method === "GET"
+            ? Object.fromEntries(new URL(request.url).searchParams)
+            : await request.json().catch(() => undefined);
+        const parsed = input.safeParse(raw);
         if (!parsed.success) {
           const issue = parsed.error.issues[0];
           return fail(400, "BAD_REQUEST", `${issue.path.join(".") || "body"}: ${issue.message}`);
         }
         data = parsed.data;
       }
-      return Response.json((await handler(data)) ?? null);
+      return Response.json((await handler(data, await context.params)) ?? null);
     } catch (error) {
       if (error instanceof KinemateError) return fail(409, error.code, error.message);
       console.error(error);

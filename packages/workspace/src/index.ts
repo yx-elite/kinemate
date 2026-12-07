@@ -12,4 +12,4 @@ export { currentPerson } from "./person.ts";
 export { modulePaths, workspacePaths } from "./paths.ts";
 export { addRecent, clearRecent, findWorkspacePath, listRecent, removeRecent } from "./recent.ts";
 export { loadSettings, saveSettings, settingsPath, tryLoadSettings, updateSettings } from "./settings-store.ts";
-export { summarizeWorkspace } from "./workspace-summary.ts";
+export { listRecentCards, summarizeWorkspace } from "./workspace-summary.ts";

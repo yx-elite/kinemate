@@ -1,0 +1,37 @@
+"use client";
+
+import { type ReactNode, useId } from "react";
+import { Input } from "@/components/ui/input";
+
+/** A labelled name box, with the problem (if any) written under it. */
+export function NameField({ label, value, onChange, problem, placeholder, hint }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  problem?: string | null;
+  placeholder: string;
+  hint?: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="grid gap-1.5">
+      <label htmlFor={id} className="text-[13px] font-medium">
+        {label}
+      </label>
+      <Input
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        autoComplete="off"
+        spellCheck={false}
+        aria-invalid={!!problem}
+        aria-describedby={`${id}-note`}
+        className="h-10 bg-shell px-3 text-[15px] md:text-[15px]"
+      />
+      <p id={`${id}-note`} role={problem ? "alert" : undefined} className={problem ? "min-h-[18px] text-[13px] text-bad" : "min-h-[18px] text-[12.5px] break-all text-muted-foreground"}>
+        {problem ?? hint}
+      </p>
+    </div>
+  );
+}

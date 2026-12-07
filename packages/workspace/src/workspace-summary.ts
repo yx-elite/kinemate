@@ -5,6 +5,7 @@ import { readJson } from "./fs/read-json.ts";
 import { listModules } from "./list-modules.ts";
 import { displayPath, isNetworkPath } from "./location.ts";
 import { WORKSPACE_SUFFIX, workspacePaths } from "./paths.ts";
+import { listRecent } from "./recent.ts";
 
 /** Everything one home screen card shows. A broken workspace.json gives a card with `problem` set. */
 export async function summarizeWorkspace({ id, path: root }: RecentWorkspace): Promise<WorkspaceCard> {
@@ -14,4 +15,9 @@ export async function summarizeWorkspace({ id, path: root }: RecentWorkspace): P
   if (read instanceof KinemateError) return { ...card, name: fallbackName, modules: 0, problem: read.message };
   const [file, { modules }] = read;
   return { ...card, name: file?.name ?? fallbackName, modules: modules.length, problem: null };
+}
+
+/** A card for every workspace on the recent list, newest first. */
+export async function listRecentCards(): Promise<WorkspaceCard[]> {
+  return Promise.all((await listRecent()).map(summarizeWorkspace));
 }

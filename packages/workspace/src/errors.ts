@@ -1,3 +1,5 @@
+import path from "node:path";
+
 /** Every error Kinemate shows to a person. The `code` tells a screen which message to show. */
 export class KinemateError extends Error {
   readonly code: string;
@@ -53,7 +55,7 @@ export class InvalidNameError extends KinemateError {
 /** The folder for a new workspace already exists. It was not touched. */
 export class WorkspaceExistsError extends KinemateError {
   constructor(folder: string) {
-    super("WORKSPACE_EXISTS", `${folder} already exists. Choose another name or another folder.`);
+    super("WORKSPACE_EXISTS", `"${path.basename(folder)}" already exists in this folder. Choose another name or another folder.`);
   }
 }
 
