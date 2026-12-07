@@ -239,6 +239,16 @@ source = { editable = "apps/toolbox" }
 name = "kinemate-worker"
 version = "0.1.0"
 source = { editable = "apps/worker" }
+dependencies = [
+    { name = "cadquery-ocp" },
+    { name = "numpy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cadquery-ocp", specifier = ">=8.0.1,<8.1" },
+    { name = "numpy", specifier = ">=2.5.5" },
+]
 
 [[package]]
 name = "kiwisolver"
