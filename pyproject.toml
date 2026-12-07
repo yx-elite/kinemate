@@ -19,4 +19,4 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.pytest.ini_options]
-testpaths = ["packages/test-machines/tests"]
+testpaths = ["packages/test-machines/tests", "apps/worker/tests"]

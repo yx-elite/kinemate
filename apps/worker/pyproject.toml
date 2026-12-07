@@ -1,16 +1,20 @@
 [project]
 name = "kinemate-worker"
 version = "0.1.0"
-description = "STEP to glTF geometry worker for Kinemate"
+description = "Reads STEP files for Kinemate: parts, shape fingerprints and, later, the glTF model"
 readme = "README.md"
 authors = [
     { name = "Yi Xian", email = "111104248+yx-elite@users.noreply.github.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "cadquery-ocp>=8.0.1,<8.1",
+    "numpy>=2.5.5",
+]
 
 [project.scripts]
 kinemate-worker = "kinemate_worker:main"
+kinemate-find-module = "kinemate_worker.find_module:main"
 
 [build-system]
 requires = ["uv_build>=0.13.13,<0.14.0"]

@@ -46,7 +46,7 @@
 | Folder | What it is |
 | --- | --- |
 | [`apps/web`](apps/web) | Next.js web app: the screens, and the local helper that runs the worker |
-| [`apps/worker`](apps/worker) | Python geometry worker: STEP in, glTF out, built on OpenCascade |
+| [`apps/worker`](apps/worker) | Python geometry worker, built on OpenCascade: reads STEP parts and finds a module inside a line. Later, STEP in and glTF out |
 | [`apps/toolbox`](apps/toolbox) | Python MCP server that lets an AI agent explore a machine model |
 | [`packages/schema`](packages/schema) | The shape of every file Kinemate saves, checked with Zod |
 | [`packages/workspace`](packages/workspace) | Everything that reads or writes Kinemate files on disk, including the builder lock |
