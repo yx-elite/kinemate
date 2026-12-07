@@ -47,6 +47,7 @@ class Shapes:
     def __init__(self, parts: Sequence[Part]) -> None:
         self.parts = sorted(parts, key=lambda part: part.fingerprint.volume)
         self._volumes = [part.fingerprint.volume for part in self.parts]
+        self.by_path = {part.path: part for part in parts}
         self._cells: dict[tuple[int, int, int], list[Part]] = {}
         for part in parts:
             self._cells.setdefault(_cell(part.center), []).append(part)
@@ -90,8 +91,10 @@ def find_module(module: Sequence[Part], line: Sequence[Part]) -> list[Placement]
 
 def _best_placement(module: Sequence[Part], shapes: Shapes, taken: set[str]) -> Placement | None:
     best: Placement | None = None
-    for rotation, shift in _guesses(module, shapes, taken):
-        placement = _score(module, shapes, taken, rotation, shift)
+    # On a tie, the first guess wins, and each plain guess comes before its mirror image. So a
+    # symmetric module, which fits both ways, is never reported as mirrored.
+    for rotation, shift, mirrored in _guesses(module, shapes, taken):
+        placement = _score(module, shapes, taken, rotation, shift, mirrored)
         if best is None or len(placement.matched) > len(best.matched):
             best = placement
     return best
@@ -99,11 +102,12 @@ def _best_placement(module: Sequence[Part], shapes: Shapes, taken: set[str]) -> 
 
 def _guesses(
     module: Sequence[Part], shapes: Shapes, taken: set[str]
-) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+) -> Iterator[tuple[np.ndarray, np.ndarray, bool]]:
     """Placements that put three anchor parts of the module on three same-shaped line parts.
 
     Many sets of three are tried, because the copy in the line may be edited: a part that moved
-    gives a wrong guess, and the guess that puts the most parts in place wins.
+    gives a wrong guess, and the guess that puts the most parts in place wins. Three points can't
+    tell a placement from its mirror image, so each set gives both.
     """
     choices = {part.path: [o for o in shapes.like(part) if o.path not in taken] for part in module}
     # Rare shapes give few guesses. Big ones are less likely to be a bolt that appears everywhere.
@@ -120,9 +124,10 @@ def _guesses(
                 for lc in choices[c.path]:
                     fits = abs(np.linalg.norm(la.center - lc.center) - ac) <= NEAR_MM
                     if fits and abs(np.linalg.norm(lb.center - lc.center) - bc) <= NEAR_MM:
-                        yield _fit(
-                            [a.center, b.center, c.center], [la.center, lb.center, lc.center]
-                        )
+                        sources = [a.center, b.center, c.center]
+                        targets = [la.center, lb.center, lc.center]
+                        for mirrored in (False, True):
+                            yield (*_fit(sources, targets, mirrored), mirrored)
 
 
 def _trios(parts: Sequence[Part], min_area: float) -> Iterator[tuple[Part, Part, Part]]:
@@ -134,7 +139,12 @@ def _trios(parts: Sequence[Part], min_area: float) -> Iterator[tuple[Part, Part,
 
 
 def _score(
-    module: Sequence[Part], shapes: Shapes, taken: set[str], rotation: np.ndarray, shift: np.ndarray
+    module: Sequence[Part],
+    shapes: Shapes,
+    taken: set[str],
+    rotation: np.ndarray,
+    shift: np.ndarray,
+    mirrored: bool,
 ) -> Placement:
     matched: dict[str, str] = {}
     used = set(taken)
@@ -145,22 +155,25 @@ def _score(
             used.add(other.path)
     # Fit again on every matched part, which is more exact than three.
     if len(matched) >= 3:
-        by_path = {part.path: part for part in shapes.parts}
-        sources = [part.center for part in module if part.path in matched]
-        targets = [by_path[matched[part.path]].center for part in module if part.path in matched]
-        rotation, shift = _fit(sources, targets)
+        placed = [part for part in module if part.path in matched]
+        sources = [part.center for part in placed]
+        targets = [shapes.by_path[matched[part.path]].center for part in placed]
+        rotation, shift = _fit(sources, targets, mirrored)
     unmatched = [part.path for part in module if part.path not in matched]
-    return Placement(rotation, shift, bool(np.linalg.det(rotation) < 0), matched, unmatched)
+    return Placement(rotation, shift, mirrored, matched, unmatched)
 
 
 def _fit(
-    sources: Sequence[np.ndarray], targets: Sequence[np.ndarray]
+    sources: Sequence[np.ndarray], targets: Sequence[np.ndarray], mirrored: bool
 ) -> tuple[np.ndarray, np.ndarray]:
-    """The rotation (or mirror) and shift that best move `sources` onto `targets` (Kabsch)."""
+    """The turn, or the mirror when `mirrored`, and the shift that best move `sources` onto
+    `targets` (Kabsch)."""
     source, target = np.array(sources), np.array(targets)
     source_mid, target_mid = source.mean(axis=0), target.mean(axis=0)
     u, _, vt = np.linalg.svd((source - source_mid).T @ (target - target_mid))
-    rotation = (u @ vt).T
+    # Flip the last axis when needed, so the result is a turn, or a mirror image when asked.
+    turn = 1.0 if np.linalg.det(vt.T @ u.T) >= 0 else -1.0
+    rotation = vt.T @ np.diag([1.0, 1.0, -turn if mirrored else turn]) @ u.T
     return rotation, target_mid - rotation @ source_mid
 
 

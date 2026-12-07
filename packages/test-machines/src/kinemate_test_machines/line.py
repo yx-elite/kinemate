@@ -42,8 +42,13 @@ STATION_PARTS: list[tuple[str, TopoDS_Shape, tuple[float, float, float]]] = [
 
 # Where each module copy sits in the line. Rotation turns about Y, then the copy is moved.
 CONVEYORS = [
-    {"name": "Infeed Belt", "shift": (0, 0, 0), "turn": 0, "trayLength": 2800},
-    {"name": "Outfeed Belt rev B", "shift": (2600, 0, 2400), "turn": 90, "trayLength": 2850},
+    {"name": "Infeed Belt", "shift": (0, 0, 0), "turn": 0, "trayLength": conveyor.TRAY_LENGTH},
+    {
+        "name": "Outfeed Belt rev B",
+        "shift": (2600, 0, 2400),
+        "turn": 90,
+        "trayLength": conveyor.TRAY_LENGTH + 50,
+    },
 ]
 STATIONS = [
     {"name": "Loader RH", "shift": (2200, 0, 0), "mirrored": False},
@@ -94,7 +99,9 @@ def truth() -> dict[str, Any]:
                         "shift": list(copy["shift"]),
                         "turnY": copy["turn"],
                         "mirrored": False,
-                        "changedParts": ["Cable Tray 100"] if copy["trayLength"] != 2800 else [],
+                        "changedParts": (
+                            [conveyor.TRAY] if copy["trayLength"] != conveyor.TRAY_LENGTH else []
+                        ),
                     }
                     for copy in CONVEYORS
                 ],
