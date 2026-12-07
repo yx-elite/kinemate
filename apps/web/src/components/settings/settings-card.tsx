@@ -1,14 +1,22 @@
 import type { ReactNode } from "react";
+import { SectionCard } from "@/components/section-card";
 
-/** A card of label and value rows, split by thin lines. */
-export function SettingsCard({ children }: { children: ReactNode }) {
-  return <dl className="card divide-y overflow-hidden">{children}</dl>;
+/** A titled tray of label and value rows inside an elevated sheet, split by thin lines. */
+export function SettingsCard({ title, description, actions, children }: { title?: ReactNode; description?: string; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <SectionCard title={title} description={description} actions={actions}>
+      <dl className="divide-y divide-border/50">{children}</dl>
+    </SectionCard>
+  );
 }
 
-export function SettingsRow({ label, children }: { label: string; children: ReactNode }) {
+export function SettingsRow({ label, description, children }: { label: string; description?: string; children: ReactNode }) {
   return (
-    <div className="grid min-h-band items-center gap-2 px-card py-3 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
+    <div className="grid min-h-band items-center gap-2 px-4 py-3.5 sm:grid-cols-[200px_minmax(0,1fr)] sm:gap-6">
+      <div className="flex flex-col gap-0.5">
+        <dt className="text-sm font-medium text-foreground">{label}</dt>
+        {description && <p className="text-[13px] text-muted-foreground">{description}</p>}
+      </div>
       <dd className="min-w-0 text-sm break-words">{children}</dd>
     </div>
   );

@@ -5,7 +5,6 @@ import { PageBody, PageHeader } from "@/components/page/page-header";
 import { WorkspacePanel } from "@/components/panels/workspace-panel";
 import { ModuleRows, NoModules } from "@/components/workspace/module-rows";
 import { AddModuleButton } from "@/components/workspace/workspace-actions";
-import { workspaceHref } from "@/lib/hrefs";
 
 export default async function WorkspacePage({ params }: PageProps<"/workspaces/[id]">) {
   const { id } = await params;
@@ -17,7 +16,7 @@ export default async function WorkspacePage({ params }: PageProps<"/workspaces/[
   return (
     <Frame
       panel={<WorkspacePanel workspace={{ id, name, path }} modules={modules} current="overview" />}
-      crumbs={[{ label: "Workspaces", href: "/" }, { label: name, href: workspaceHref(id) }, { label: "Overview" }]}
+      title={name}
       current={{ id, name }}
     >
       <PageBody>

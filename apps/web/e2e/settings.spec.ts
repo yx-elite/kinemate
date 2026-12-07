@@ -34,7 +34,7 @@ test("the rail and panel lead to Settings and back home", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(page).toHaveURL(/\/settings\/appearance$/);
-  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveText(/Settings.*Appearance/);
+  await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
 
   await page.getByRole("link", { name: "About" }).click();
   await expect(page.getByText("Apache 2.0")).toBeVisible();

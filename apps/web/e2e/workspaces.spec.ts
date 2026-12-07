@@ -52,7 +52,6 @@ test("a new workspace is still there after a restart, and opens from the list", 
   await fresh.getByRole("link", { name: "Open Test Line" }).click();
   await expect(fresh).toHaveURL(page.url());
   await expect(main(fresh).getByRole("heading", { name: "Test Line" })).toBeVisible();
-  await expect(fresh.getByRole("navigation", { name: "Breadcrumb" })).toHaveText(/Workspaces.*Test Line.*Overview/);
   await fresh.close();
 });
 

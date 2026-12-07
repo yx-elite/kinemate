@@ -15,7 +15,7 @@ export default async function HomePage() {
   const description = list.length === 0 ? "Start with your first machine." : network > 0 ? `${count}, ${network} on a network drive` : count;
 
   return (
-    <Frame panel={<HomePanel recent={list.slice(0, 5).map(({ id, name, network }) => ({ id, name, network }))} atHome />} crumbs={[{ label: "Home" }]} current={list[0] ? { id: list[0].id, name: list[0].name } : null}>
+    <Frame panel={<HomePanel recent={list.slice(0, 5).map(({ id, name, network }) => ({ id, name, network }))} atHome />} title="Home" current={list[0] ? { id: list[0].id, name: list[0].name } : null}>
       <PageBody>
         <PageHeader title="Workspaces" description={description} actions={list.length > 0 && <HomeActions />} />
         {cards instanceof KinemateError ? <SettingsProblem message={cards.message} /> : list.length > 0 ? <WorkspaceGrid cards={list} /> : <NoWorkspaces />}

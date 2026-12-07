@@ -7,7 +7,6 @@ import { Missing } from "@/components/page/missing";
 import { PageBody, PageHeader } from "@/components/page/page-header";
 import { ModulePanel } from "@/components/panels/module-panel";
 import { ReadOnlyBanner } from "@/components/read-only-banner";
-import { moduleHref, workspaceHref } from "@/lib/hrefs";
 
 export default async function ModulePage({ params }: PageProps<"/workspaces/[id]/modules/[module]">) {
   const { id, module: moduleParam } = await params;
@@ -22,7 +21,7 @@ export default async function ModulePage({ params }: PageProps<"/workspaces/[id]
   return (
     <Frame
       panel={<ModulePanel workspace={{ id, name: workspace.name }} module={found} />}
-      crumbs={[{ label: "Workspaces", href: "/" }, { label: workspace.name, href: workspaceHref(id) }, { label: found.name, href: moduleHref(id, found.id) }, { label: "Overview" }]}
+      title={found.name}
       current={{ id, name: workspace.name }}
     >
       <PageBody>

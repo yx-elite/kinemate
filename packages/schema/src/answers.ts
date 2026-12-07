@@ -67,3 +67,19 @@ export type WindowLockState = z.infer<typeof WindowLockState>;
 /** What a window asks the helper to do with a module's lock. `take` also moves building from another window of yours. */
 export const LockAction = z.enum(["take", "take-over", "stop"]);
 export type LockAction = z.infer<typeof LockAction>;
+
+/** One known workspace and its modules, for the quick-search palette. */
+export const SearchWorkspace = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  folder: z.string(),
+  network: z.boolean(),
+  modules: z.array(ModuleSummary),
+});
+export type SearchWorkspace = z.infer<typeof SearchWorkspace>;
+
+/** Everything the quick-search palette indexes from known workspaces. */
+export const SearchIndex = z.object({
+  workspaces: z.array(SearchWorkspace),
+});
+export type SearchIndex = z.infer<typeof SearchIndex>;

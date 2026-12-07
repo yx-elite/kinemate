@@ -3,7 +3,7 @@
 import { Mark } from "@kinemate/design";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactElement } from "react";
+import { type ReactElement, useSyncExternalStore } from "react";
 import { cn } from "cn";
 import { useIconHover } from "@/components/animated-icon";
 import type { AnimatedIcon } from "@/components/still-icon";
@@ -12,6 +12,7 @@ import { GithubMark } from "@/components/icons/github-mark";
 import { HomeIcon } from "@/components/icons/home";
 import { PanelLeftCloseIcon } from "@/components/icons/panel-left-close";
 import { PanelLeftOpenIcon } from "@/components/icons/panel-left-open";
+import { SearchIcon } from "@/components/icons/search";
 import { SettingsIcon } from "@/components/icons/settings";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { workspaceHref } from "@/lib/hrefs";
@@ -44,12 +45,17 @@ function RailLink({ href, label, icon: Icon }: { href: string; label: string; ic
   );
 }
 
+const subscribeEmpty = () => () => {};
+const isApple = () => /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
 /** `current` is the workspace opened last, so you can always get back to it in one click. */
 export function Rail({ current }: { current: RailWorkspace | null }) {
-  const { folded, toggle } = useFold();
+  const { folded, toggle, openSearch } = useFold();
+  const mac = useSyncExternalStore(subscribeEmpty, isApple, () => true);
   const foldLabel = folded ? "Show side panel" : "Hide side panel";
   const FoldIcon = folded ? PanelLeftOpenIcon : PanelLeftCloseIcon;
   const { ref: foldRef, hover: foldHover } = useIconHover();
+  const { ref: searchRef, hover: searchHover } = useIconHover();
   return (
     // The logo sits in the same 56 px band as the top bar and the panel title, and the first
     // button lines up with the panel's first row. On a phone the rail is a row along the top.
@@ -68,6 +74,11 @@ export function Rail({ current }: { current: RailWorkspace | null }) {
           </button>
         </RailTip>
       )}
+      <RailTip label={mac ? "Search (⌘K)" : "Search (Ctrl+K)"}>
+        <button type="button" aria-label="Search" onClick={openSearch} className={railButton} {...searchHover}>
+          <SearchIcon ref={searchRef} size={17} />
+        </button>
+      </RailTip>
       <div className="flex-1" />
       <RailTip label="Kinemate on GitHub">
         <a href={REPO_URL} target="_blank" rel="noreferrer" aria-label="Kinemate on GitHub" className={railButton}>

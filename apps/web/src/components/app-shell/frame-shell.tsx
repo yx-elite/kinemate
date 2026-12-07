@@ -2,38 +2,116 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { usePathname } from "next/navigation";
-import { type ReactNode, useState } from "react";
-import { useFold } from "./app-shell";
+import { type PointerEvent, type ReactNode, useRef, useState } from "react";
+import { PANEL_DEFAULT, PANEL_MAX, PANEL_MIN, useFold } from "./app-shell";
 import { Rail } from "./rail";
 import { TopBar } from "./top-bar";
 
-export type Crumb = { label: string; href?: string };
 export type RailWorkspace = { id: string; name: string };
 
-const PANEL_WIDTH = 248;
-
-export function FrameShell({ panel, crumbs, current, children }: { panel: ReactNode; crumbs: Crumb[]; current: RailWorkspace | null; children: ReactNode }) {
-  const { folded } = useFold();
+export function FrameShell({ panel, title, current, children }: { panel: ReactNode; title: string; current: RailWorkspace | null; children: ReactNode }) {
+  const { folded, width, setWidth, resetWidth } = useFold();
   const pathname = usePathname();
   // The drawer belongs to the page it was opened on, so moving to another page closes it.
   const [drawerPage, setDrawerPage] = useState<string | null>(null);
   const drawerOpen = drawerPage === pathname;
 
+  const [dragging, setDragging] = useState(false);
+  const [hoverY, setHoverY] = useState<number | null>(null);
+  const dragStart = useRef<{ x: number; width: number } | null>(null);
+
+  const updateHoverY = (event: PointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setHoverY(event.clientY - rect.top);
+  };
+
+  const onResizeStart = (event: PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragStart.current = { x: event.clientX, width };
+    updateHoverY(event);
+    setDragging(true);
+  };
+
+  const onResizeMove = (event: PointerEvent<HTMLDivElement>) => {
+    updateHoverY(event);
+    if (!dragStart.current) return;
+    setWidth(dragStart.current.width + (event.clientX - dragStart.current.x));
+  };
+
+  const onResizeEnd = (event: PointerEvent<HTMLDivElement>) => {
+    if (!dragStart.current) return;
+    dragStart.current = null;
+    setDragging(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const active = dragging || hoverY !== null;
+  const edgeHighlight =
+    active && hoverY !== null
+      ? {
+          backgroundImage: `linear-gradient(to bottom, transparent ${hoverY - 100}px, color-mix(in oklab, var(--km-ink) ${dragging ? 85 : 50}%, transparent) ${hoverY}px, transparent ${hoverY + 100}px)`,
+        }
+      : undefined;
+
   return (
     <>
-      <div className="grid h-dvh grid-cols-[52px_minmax(0,1fr)] py-2.5 pr-2.5 max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] max-md:p-0">
+      <div className={`grid h-dvh grid-cols-[52px_minmax(0,1fr)] py-2.5 pr-2.5 max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] max-md:p-0 ${dragging ? "select-none" : ""}`}>
         <Rail current={current} />
         <div className="shell flex min-h-0 overflow-hidden">
           <motion.aside
             aria-label="Side panel"
             initial={false}
-            animate={{ width: folded ? 0 : PANEL_WIDTH }}
+            animate={{ width: folded ? 0 : width }}
+            transition={dragging ? { duration: 0 } : undefined}
             className="shrink-0 overflow-hidden border-r bg-panel max-md:hidden"
           >
             {panel}
           </motion.aside>
+          {!folded && (
+            <div className="relative z-20 w-0 shrink-0 max-md:hidden">
+              <div
+                role="separator"
+                tabIndex={0}
+                aria-orientation="vertical"
+                aria-label="Resize side panel"
+                aria-valuemin={PANEL_MIN}
+                aria-valuemax={PANEL_MAX}
+                aria-valuenow={width}
+                title="Drag to resize · Double-click to reset"
+                onPointerDown={onResizeStart}
+                onPointerMove={onResizeMove}
+                onPointerUp={onResizeEnd}
+                onPointerCancel={onResizeEnd}
+                onPointerLeave={() => {
+                  if (!dragging) setHoverY(null);
+                }}
+                onDoubleClick={resetWidth}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowLeft") {
+                    event.preventDefault();
+                    setWidth(width - 16);
+                  } else if (event.key === "ArrowRight") {
+                    event.preventDefault();
+                    setWidth(width + 16);
+                  } else if (event.key === "Home") {
+                    event.preventDefault();
+                    resetWidth();
+                  }
+                }}
+                className="focus-ring absolute inset-y-0 -left-1.5 w-3 cursor-col-resize"
+              >
+                <div
+                  style={edgeHighlight}
+                  className={`pointer-events-none absolute inset-y-0 left-1 w-[2px] transition-opacity duration-150 ${active ? "opacity-100" : "opacity-0"}`}
+                />
+              </div>
+            </div>
+          )}
           <main className="relative min-w-0 flex-1 overflow-auto">
-            <TopBar crumbs={crumbs} onMenu={() => setDrawerPage(pathname)} />
+            <TopBar title={title} onMenu={() => setDrawerPage(pathname)} />
             {children}
           </main>
         </div>
@@ -45,10 +123,10 @@ export function FrameShell({ panel, crumbs, current, children }: { panel: ReactN
             <button type="button" aria-label="Close panel" className="absolute inset-0 bg-carbon/40" onClick={() => setDrawerPage(null)} />
             <motion.aside
               aria-label="Side panel"
-              initial={{ x: -PANEL_WIDTH - 16 }}
+              initial={{ x: -PANEL_DEFAULT - 16 }}
               animate={{ x: 0 }}
-              exit={{ x: -PANEL_WIDTH - 16 }}
-              className="float absolute inset-y-2 left-2 overflow-hidden bg-panel"
+              exit={{ x: -PANEL_DEFAULT - 16 }}
+              className="float absolute inset-y-2 left-2 w-[248px] overflow-hidden bg-panel"
             >
               {panel}
             </motion.aside>
