@@ -3,8 +3,8 @@ import { LockFile, LockState } from "./lock.ts";
 
 // What the helper sends back to the screens. The screens check every answer against these shapes.
 
-/** A module as the screens list it. `id` is its folder name. */
-export const ModuleSummary = z.object({ id: z.string(), name: z.string() });
+/** A module as the screens list it. `id` is its folder name. `latestRevision` is its newest STEP file, such as "rev02". */
+export const ModuleSummary = z.object({ id: z.string(), name: z.string(), latestRevision: z.string().nullable() });
 export type ModuleSummary = z.infer<typeof ModuleSummary>;
 
 /** A module folder whose module.json can't be read. It is listed, never fatal. */

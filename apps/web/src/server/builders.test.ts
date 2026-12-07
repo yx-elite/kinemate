@@ -1,11 +1,13 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Person } from "@kinemate/schema";
-import { currentPerson, LockHeldError, ModuleNotFoundError, takeLock } from "@kinemate/workspace";
+import { currentPerson, ImportCancelledError, listRevisions, LockHeldError, takeLock } from "@kinemate/workspace";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type Builders, createBuilders, type ModuleRef } from "./builders";
+import { type Builders, createBuilders, NotBuildingError } from "./builders";
+import type { ModuleRef } from "./module-ref";
 
 const TWO_MINUTES = 120_000;
 // Beats every 5 ms, so a pause of 30 ms holds a few beats.
@@ -18,7 +20,7 @@ let helpers: Builders[];
 
 beforeEach(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "km-builders-"));
-  await Promise.all(["infeed", "gripper"].map((id) => mkdir(path.join(root, "modules", id), { recursive: true })));
+  await Promise.all(["infeed", "gripper"].map((id) => mkdir(path.join(root, "modules", id, "source"), { recursive: true })));
   infeed = { root, moduleId: "infeed" };
   helpers = [];
 });
@@ -190,9 +192,38 @@ describe("two computers", () => {
   });
 });
 
-it("refuses a module id that would reach outside the workspace", async () => {
-  const helper = startHelper();
-  for (const moduleId of ["..", "../outside", "a/b", ""]) {
-    await expect(helper.act({ root, moduleId }, "window-a", "take")).rejects.toBeInstanceOf(ModuleNotFoundError);
-  }
+describe("importing a STEP file", () => {
+  // A request that stays open.
+  const open = new AbortController().signal;
+  const step = (seed: string) => ({ name: `${seed}.stp`, body: Readable.from([Buffer.from(`ISO-10303-21;\nHEADER; /* ${seed} */\n`)]) });
+
+  it("imports only for the window that builds", async () => {
+    const helper = startHelper();
+    await expect(helper.importStep(infeed, "window-a", step("a"), open)).rejects.toBeInstanceOf(NotBuildingError);
+    await helper.act(infeed, "window-a", "take");
+    await expect(helper.importStep(infeed, "window-b", step("a"), open)).rejects.toBeInstanceOf(NotBuildingError);
+    await expect(helper.importStep(infeed, "window-a", step("a"), open)).resolves.toMatchObject({ kind: "imported", revision: { id: "rev01" } });
+    expect((await listRevisions(root, "infeed")).map((revision) => revision.id)).toEqual(["rev01"]);
+  });
+
+  it("cancels an upload still running when you stop building", async () => {
+    const helper = startHelper();
+    await helper.act(infeed, "window-a", "take");
+    let stopped: Promise<unknown> | undefined;
+    async function* slowUpload() {
+      yield Buffer.from("ISO-10303-21;\nHEADER;\n");
+      stopped = helper.act(infeed, "window-a", "stop");
+      await stopped;
+      yield Buffer.from("DATA;\n");
+    }
+    await expect(helper.importStep(infeed, "window-a", { name: "a.stp", body: slowUpload() }, open)).rejects.toBeInstanceOf(ImportCancelledError);
+    expect(await listRevisions(root, "infeed")).toEqual([]);
+  });
+
+  it("deletes what a crashed import left when you start building", async () => {
+    const source = path.join(root, "modules", "infeed", "source");
+    await mkdir(path.join(source, ".importing-crashed"));
+    await startHelper().act(infeed, "window-a", "take");
+    expect(await readdir(source)).toEqual([]);
+  });
 });

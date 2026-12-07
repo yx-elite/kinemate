@@ -4,17 +4,19 @@ import { z } from "zod";
 export type ApiErrorBody = { error: { code: string; message: string } };
 
 type Route<I, P> = {
-  /** The shape of the input: the query string for GET, the JSON body for everything else. */
+  /** The shape of the input: the query string for GET and file uploads, the JSON body for everything else. */
   input?: z.ZodType<I>;
+  /** The body is a file, such as a STEP upload. The handler streams it from `request.body` itself. */
+  fileBody?: boolean;
   /** `params` holds the route's dynamic parts, such as `{ id }` for `[id]`. */
-  handler: (input: I, params: P) => Promise<unknown>;
+  handler: (input: I, params: P, request: Request) => Promise<unknown>;
 };
 
 /**
  * The one wrapper for every helper route. It refuses changes sent by other websites, checks the
  * input against its shape, runs the handler, and turns errors into an answer screens understand.
  */
-export function defineRoute<I = undefined, P = object>({ input, handler }: Route<I, P>) {
+export function defineRoute<I = undefined, P = object>({ input, fileBody = false, handler }: Route<I, P>) {
   return async (request: Request, context: { params: Promise<P> }): Promise<Response> => {
     try {
       if (request.method !== "GET" && !sameOrigin(request)) {
@@ -23,7 +25,7 @@ export function defineRoute<I = undefined, P = object>({ input, handler }: Route
       let data = undefined as I;
       if (input) {
         const raw =
-          request.method === "GET"
+          request.method === "GET" || fileBody
             ? Object.fromEntries(new URL(request.url).searchParams)
             : await request.json().catch(() => undefined);
         const parsed = input.safeParse(raw);
@@ -33,7 +35,7 @@ export function defineRoute<I = undefined, P = object>({ input, handler }: Route
         }
         data = parsed.data;
       }
-      return Response.json((await handler(data, await context.params)) ?? null);
+      return Response.json((await handler(data, await context.params, request)) ?? null);
     } catch (error) {
       if (error instanceof KinemateError) return fail(409, error.code, error.message);
       console.error(error);

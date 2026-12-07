@@ -1,0 +1,26 @@
+import { z } from "zod";
+import { Person } from "./person.ts";
+
+/**
+ * <workspace>/modules/<module>/source/revNN/revision.json, written once, when a STEP file is
+ * imported. The file itself sits next to it as model.step.
+ */
+export const RevisionFile = z.object({
+  format: z.literal(1),
+  /** The name the file had on the computer it came from, such as "Conveyor_Rev02.stp". */
+  fileName: z.string().min(1),
+  bytes: z.number().int().nonnegative(),
+  /** The SHA-256 of the whole file, in lowercase hex. Two files with the same one are the same file. */
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  importedAt: z.iso.datetime(),
+  importedBy: Person,
+});
+export type RevisionFile = z.infer<typeof RevisionFile>;
+
+/** A revision as the screens list it. `id` is its folder name, such as "rev01". */
+export const Revision = RevisionFile.omit({ format: true }).extend({ id: z.string() });
+export type Revision = z.infer<typeof Revision>;
+
+/** What an import did: saved a new revision, or found the same file already saved. */
+export const ImportResult = z.object({ kind: z.enum(["imported", "same"]), revision: Revision });
+export type ImportResult = z.infer<typeof ImportResult>;

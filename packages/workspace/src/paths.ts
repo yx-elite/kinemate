@@ -33,6 +33,12 @@ export function modulePaths(root: string, moduleId: string) {
     source: path.join(folder, "source"),
     cache: path.join(folder, "cache"),
     versions: path.join(folder, "versions"),
+    /** One imported STEP file: `id` is its folder name, such as "rev01". */
+    revision: (id: string) => ({
+      folder: path.join(folder, "source", id),
+      model: path.join(folder, "source", id, "model.step"),
+      file: path.join(folder, "source", id, "revision.json"),
+    }),
     lock: path.join(folder, "lock.json"),
     lockBeats,
     /** The heartbeat of the lock with this token. */

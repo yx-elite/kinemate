@@ -1,7 +1,7 @@
-import { readdir } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { type BrokenLock, LockFile } from "@kinemate/schema";
 import { InvalidFileError, LockLostError } from "../errors.ts";
+import { readFolder } from "../fs/read-folder.ts";
 import { readJson } from "../fs/read-json.ts";
 import { retryWhileBusy } from "../fs/retry-while-busy.ts";
 import { modulePaths } from "../paths.ts";
@@ -33,11 +33,8 @@ export async function readLock(file: string): Promise<LockFile | BrokenLock | un
 
 /** The numbers of the claims made to end the lock with `token`. */
 export async function claimsOn(paths: ReturnType<typeof modulePaths>, token: string): Promise<number[]> {
-  const names = await retryWhileBusy(() => readdir(paths.lockBeats)).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return [];
-    throw error;
-  });
-  return names.flatMap((name) => paths.lockEndingClaim(token, name) ?? []);
+  const entries = await readFolder(paths.lockBeats);
+  return entries.flatMap((entry) => paths.lockEndingClaim(token, entry.name) ?? []);
 }
 
 export async function isStillMine(held: HeldLock): Promise<boolean> {

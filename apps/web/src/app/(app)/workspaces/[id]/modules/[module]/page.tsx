@@ -33,7 +33,7 @@ export default async function ModulePage({ params }: PageProps<"/workspaces/[id]
           />
           <ReadOnlyBanner />
           <BuilderOnly>
-            <ModuleOverview />
+            <ModuleOverview workspaceId={id} moduleId={found.id} />
           </BuilderOnly>
         </BuilderProvider>
       </PageBody>

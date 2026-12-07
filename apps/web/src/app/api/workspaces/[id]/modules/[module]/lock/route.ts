@@ -1,13 +1,8 @@
 import { LockAction } from "@kinemate/schema";
-import { findWorkspacePath } from "@kinemate/workspace";
 import { z } from "zod";
-import { helperBuilders, type ModuleRef } from "@/server/builders";
+import { helperBuilders } from "@/server/builders";
 import { defineRoute } from "@/server/define-route";
-
-type Params = { id: string; module: string };
-
-/** Each browser window sends its own id, so only one window builds. */
-const WindowId = z.uuid();
+import { type ModuleParams as Params, moduleOf, WindowId } from "@/server/module-ref";
 
 /** How the module's lock looks to one window. Screens ask every few seconds. */
 export const GET = defineRoute({
@@ -20,8 +15,3 @@ export const POST = defineRoute({
   input: z.object({ window: WindowId, action: LockAction }),
   handler: async ({ window, action }, params: Params) => helperBuilders().act(await moduleOf(params), window, action),
 });
-
-async function moduleOf({ id, module }: Params): Promise<ModuleRef> {
-  // Module ids never hold "%", so decoding twice does no harm.
-  return { root: await findWorkspacePath(id), moduleId: decodeURIComponent(module) };
-}

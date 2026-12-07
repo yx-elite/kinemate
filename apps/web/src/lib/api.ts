@@ -19,10 +19,34 @@ async function call<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): 
   return schema.parse(body);
 }
 
+/**
+ * Sends `file` as the whole request body and reports how much has gone, from 0 to 1. Only
+ * XMLHttpRequest reports upload progress, so this one call doesn't use fetch. Aborting `signal`
+ * cancels the upload, and the helper then saves nothing.
+ */
+function upload<T>(path: string, schema: z.ZodType<T>, file: Blob, { onProgress, signal }: { onProgress: (done: number) => void; signal: AbortSignal }): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", `/api/${path}`);
+    request.setRequestHeader("content-type", "application/octet-stream");
+    request.responseType = "json";
+    request.upload.onprogress = (event) => event.lengthComputable && onProgress(event.loaded / event.total);
+    request.onload = () => {
+      if (request.status >= 200 && request.status < 300) resolve(schema.parse(request.response));
+      else reject(new ApiError((request.response as ApiErrorBody | null)?.error ?? { code: "INTERNAL", message: "Kinemate didn't answer." }));
+    };
+    request.onerror = () => reject(new ApiError({ code: "NETWORK", message: "Kinemate stopped answering during the upload." }));
+    request.onabort = () => reject(new DOMException("The upload was cancelled.", "AbortError"));
+    signal.addEventListener("abort", () => request.abort(), { once: true });
+    request.send(file);
+  });
+}
+
 /** The one way screens call the helper. Every answer is checked against its shape. */
 export const api = {
   get: <T>(path: string, schema: z.ZodType<T>) => call(path, schema),
   post: <T>(path: string, schema: z.ZodType<T>, body: unknown) =>
     call(path, schema, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   delete: (path: string) => call(path, z.null(), { method: "DELETE" }),
+  upload,
 };

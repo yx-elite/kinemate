@@ -1,12 +1,15 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { type LockAction, type LockState, nameProblem, type Person, type WindowLockState } from "@kinemate/schema";
+import { type LockAction, type LockState, type Person, type WindowLockState } from "@kinemate/schema";
 import {
+  cleanLeftovers,
   type Heartbeat,
   type HeldLock,
+  type IncomingFile,
+  importStep,
+  KinemateError,
   LockHeldError,
   type LockTiming,
   type LockWatch,
-  ModuleNotFoundError,
   currentPerson,
   releaseLock,
   startHeartbeat,
@@ -14,12 +17,20 @@ import {
   takeOver,
   watchLock,
 } from "@kinemate/workspace";
+import type { ModuleRef } from "@/server/module-ref";
 
-/** A module in a workspace folder. `moduleId` is its folder name. */
-export type ModuleRef = { root: string; moduleId: string };
+/**
+ * A lock this helper holds, and the one browser window that builds with it. `imports` cancels the
+ * uploads still running when building ends.
+ */
+type Building = { held: HeldLock; heartbeat: Heartbeat; window: string; imports: AbortController };
 
-/** A lock this helper holds, and the one browser window that builds with it. */
-type Building = { held: HeldLock; heartbeat: Heartbeat; window: string };
+/** Only the window that builds a module can change it. Nothing was written. */
+export class NotBuildingError extends KinemateError {
+  constructor() {
+    super("NOT_BUILDING", "Start building this module in this window to change it.");
+  }
+}
 
 type Entry = {
   /** Judges other people's heartbeats. It remembers what it saw, so each module keeps one. */
@@ -35,15 +46,13 @@ export type Builders = ReturnType<typeof createBuilders>;
  * The module locks of one helper process: what it holds, their heartbeats, and which browser window
  * builds. Each computer runs one helper, so a window of this helper is a window of this person.
  *
- * Writes into a module come in later parts. Each one runs through this registry, only for the
- * window that builds, and calls `assertStillMine(building.held)` right before it writes.
+ * Every write into a module runs through this registry, only for the window that builds, and
+ * calls `assertStillMine(building.held)` right before it writes.
  */
 export function createBuilders({ you = currentPerson(), ...options }: { clock?: () => number; timing?: LockTiming; you?: Person } = {}) {
   const entries = new Map<string, Entry>();
 
   function inOrder<T>({ root, moduleId }: ModuleRef, work: (entry: Entry) => Promise<T>): Promise<T> {
-    // The id comes from a web address. A name with a slash or a leading dot could reach outside the workspace.
-    if (nameProblem(moduleId)) return Promise.reject(new ModuleNotFoundError());
     const key = JSON.stringify([root, moduleId]);
     const entry = entries.get(key) ?? { watch: watchLock(root, moduleId, { ...options, you }), queue: Promise.resolve() };
     entries.set(key, entry);
@@ -66,6 +75,7 @@ export function createBuilders({ you = currentPerson(), ...options }: { clock?: 
   async function forget(entry: Entry): Promise<void> {
     const { building } = entry;
     entry.building = undefined;
+    building?.imports.abort();
     await building?.heartbeat.stop();
   }
 
@@ -87,7 +97,18 @@ export function createBuilders({ you = currentPerson(), ...options }: { clock?: 
     else if (state.kind === "mine-stopped") held = await takeOver(module.root, module.moduleId, state, you);
     else if ((state.kind === "theirs-stale" || state.kind === "unknown-stale") && takeOverStale) held = await takeOver(module.root, module.moduleId, state, you);
     else throw new LockHeldError(state.lock);
-    entry.building = { held, window, heartbeat: startHeartbeat(held, options.timing) };
+    entry.building = { held, window, heartbeat: startHeartbeat(held, options.timing), imports: new AbortController() };
+    // Only the builder imports, and this helper cancelled its own imports when it last stopped, so
+    // whatever an import left in the module is a leftover. Leftovers do no harm, so failing to
+    // delete them never stops you building.
+    await cleanLeftovers(held).catch((error: unknown) => console.error("Kinemate couldn't delete leftover imports:", error));
+  }
+
+  /** What `window` builds with. Fails with `NotBuildingError` when another window, or nobody here, builds. */
+  async function buildingIn(entry: Entry, window: string): Promise<Building> {
+    await check(entry);
+    if (entry.building?.window !== window) throw new NotBuildingError();
+    return entry.building;
   }
 
   async function stop(entry: Entry, window?: string): Promise<void> {
@@ -113,6 +134,16 @@ export function createBuilders({ you = currentPerson(), ...options }: { clock?: 
         await ACTIONS[action](entry, module, window);
         return view(entry, window);
       }),
+
+    /**
+     * Saves a STEP file into the module, for the window that builds. The upload runs outside the
+     * module's queue, so a long one never holds up the lock. `importStep` checks the lock again
+     * right before it saves. Closing the request, or building ending here, cancels it.
+     */
+    importStep: async (module: ModuleRef, window: string, file: IncomingFile, signal: AbortSignal) => {
+      const { held, imports } = await inOrder(module, (entry) => buildingIn(entry, window));
+      return importStep(held, file, AbortSignal.any([signal, imports.signal]));
+    },
 
     /** Stops every heartbeat and frees every lock this helper holds. For when the helper quits. */
     releaseAll: () => Promise.allSettled([...entries.values()].map((entry) => queued(entry, stop))),

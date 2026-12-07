@@ -205,6 +205,12 @@ same for 2 minutes counts as gone.
 - **An empty or broken `lock.json`.** It counts as a lock held by an unknown person. The screen
   shows "Building: unknown" with the same countdown and **Take over**. Every broken `lock.json`
   looks the same inside, so others tell one from the next by when the file last changed.
+- **A STEP import that was cancelled or crashed.** An import writes into a temporary folder,
+  `source/.importing-<id>/`, and becomes `source/revNN/` only at the end, with `revision.json`
+  written last. A folder without `revision.json` is not a revision. Only the builder imports, so
+  when you start building, nobody else can be importing: the app deletes these leftovers then.
+- **An import while someone takes over.** The import checks the lock right before it saves,
+  like every write. It fails with `LockLostError` and saves nothing.
 
 `pnpm test:race` checks all of this with real processes on a real disk. CI also runs it on a
 Windows network share. To try each case by hand, including a crash and a resume, see

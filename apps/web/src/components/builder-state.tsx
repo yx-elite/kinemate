@@ -9,7 +9,9 @@ import { LockOpenIcon } from "@/components/icons/lock-open";
 import { SquarePenIcon } from "@/components/icons/square-pen";
 import type { DotState } from "@/components/status-dot";
 import { type AnimatedIcon, still } from "@/components/still-icon";
+import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api } from "@/lib/api";
+import { moduleApi } from "@/lib/hrefs";
 import { windowId } from "@/lib/window-id";
 
 /** How often a screen asks for the lock, so changes made elsewhere show within a few seconds. */
@@ -29,7 +31,7 @@ const BuilderContext = createContext<Builder | null>(null);
 
 /** Keeps one module's lock up to date for this window, and lets its screen parts change it. */
 export function BuilderProvider({ workspaceId, moduleId, children }: { workspaceId: string; moduleId: string; children: ReactNode }) {
-  const path = `workspaces/${workspaceId}/modules/${encodeURIComponent(moduleId)}/lock`;
+  const path = moduleApi(workspaceId, moduleId, "lock");
   const [state, setState] = useState<WindowLockState>();
   const [busy, startTransition] = useTransition();
   // Answers can arrive out of order. Only an answer to a newer question replaces the one shown.
@@ -47,20 +49,10 @@ export function BuilderProvider({ workspaceId, moduleId, children }: { workspace
   // A failed read keeps the state shown. The next one tries again.
   const read = () => ask(() => api.get(`${path}?window=${windowId()}`, WindowLockState)).catch(() => undefined);
 
+  useReadWhileShown(() => void read(), ASK_EVERY);
   const readIfShown = useEffectEvent(() => {
     if (!document.hidden) void read();
   });
-
-  useEffect(() => {
-    readIfShown();
-    const timer = setInterval(() => readIfShown(), ASK_EVERY);
-    const onShow = () => readIfShown();
-    document.addEventListener("visibilitychange", onShow);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onShow);
-    };
-  }, []);
 
   const staleAt = state?.kind === "theirs-checking" || state?.kind === "unknown-checking" || state?.kind === "mine-checking" ? state.staleAt : undefined;
   const secondsLeft = useSecondsUntil(staleAt);

@@ -1,0 +1,162 @@
+import { createHash } from "node:crypto";
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { ImportCancelledError, LockLostError, ModuleNotFoundError, NotAStepFileError } from "./errors.ts";
+import { createNextNumberedFolder } from "./fs/create-next-numbered-folder.ts";
+import { type HeldLock } from "./lock/lock.ts";
+import { releaseLock, takeLock } from "./lock/take-lock.ts";
+import { modulePaths } from "./paths.ts";
+import { cleanLeftovers, importStep, latestRevision, listRevisions } from "./revisions.ts";
+import { tempFolder, tree } from "./test-helpers.ts";
+
+let root: string;
+let held: HeldLock;
+const source = () => modulePaths(root, "infeed").source;
+
+beforeEach(async () => {
+  root = await tempFolder("revisions");
+  await mkdir(source(), { recursive: true });
+  held = await takeLock(root, "infeed");
+});
+
+/** A small STEP file. Different `seed`s give different files. */
+const stepText = (seed: string) => Buffer.from(`ISO-10303-21;\r\nHEADER;\r\n/* ${seed} */\r\nENDSEC;\r\nEND-ISO-10303-21;\r\n`);
+
+/** `bytes` arriving in pieces of `size`, as an upload does. `beforePiece(i)` runs before piece i. */
+async function* pieces(bytes: Buffer, size = 7, beforePiece?: (index: number) => Promise<void>) {
+  for (let index = 0; index * size < bytes.length; index++) {
+    await beforePiece?.(index);
+    yield bytes.subarray(index * size, (index + 1) * size);
+  }
+}
+
+const incoming = (bytes: Buffer, name = "Conveyor_Rev02.stp") => ({ name, body: pieces(bytes) });
+const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+
+describe("importStep", () => {
+  it("saves the file as rev01/model.step, with its name, size and SHA-256 in revision.json", async () => {
+    const bytes = stepText("a");
+    const result = await importStep(held, incoming(bytes));
+
+    expect(result.kind).toBe("imported");
+    expect(await tree(source())).toEqual(["rev01/", "rev01/model.step", "rev01/revision.json"]);
+    expect(await readFile(path.join(source(), "rev01", "model.step"))).toEqual(bytes);
+    const saved = JSON.parse(await readFile(path.join(source(), "rev01", "revision.json"), "utf8"));
+    expect(saved).toMatchObject({ format: 1, fileName: "Conveyor_Rev02.stp", bytes: bytes.length, sha256: sha256(bytes), importedBy: held.lock.builder });
+    expect(result.revision).toEqual({ id: "rev01", ...saved, format: undefined });
+  });
+
+  it("accepts a STEP file that starts with a byte order mark", async () => {
+    await expect(importStep(held, incoming(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), stepText("bom")])))).resolves.toMatchObject({ kind: "imported" });
+  });
+
+  it.each([
+    ["a text file", Buffer.from("Hello, this is not a model.\n")],
+    ["an empty file", Buffer.alloc(0)],
+    ["a file shorter than the header", Buffer.from("ISO-1")],
+  ])("refuses %s and saves nothing", async (_, bytes) => {
+    await expect(importStep(held, incoming(bytes, "notes.stp"))).rejects.toBeInstanceOf(NotAStepFileError);
+    expect(await tree(source())).toEqual([]);
+  });
+
+  it('says "same file" for a file saved before, and saves no new revision', async () => {
+    await importStep(held, incoming(stepText("a"), "first name.stp"));
+    const again = await importStep(held, incoming(stepText("a"), "renamed.step"));
+
+    expect(again).toMatchObject({ kind: "same", revision: { id: "rev01", fileName: "first name.stp" } });
+    expect((await listRevisions(root, "infeed")).map((revision) => revision.id)).toEqual(["rev01"]);
+  });
+
+  it("refuses when you are no longer the builder, and saves nothing", async () => {
+    await releaseLock(held);
+    await takeLock(root, "infeed", { user: "Engineer B", computer: "Computer B" });
+    await expect(importStep(held, incoming(stepText("a")))).rejects.toBeInstanceOf(LockLostError);
+    expect(await tree(source())).toEqual([]);
+  });
+
+  it("fails, saving nothing, when someone takes over halfway through", async () => {
+    const takeOverAtPiece = async (index: number) => {
+      if (index !== 3) return;
+      await releaseLock(held);
+      await takeLock(root, "infeed", { user: "Engineer B", computer: "Computer B" });
+    };
+    const body = pieces(stepText("a"), 7, takeOverAtPiece);
+    await expect(importStep(held, { name: "a.stp", body })).rejects.toBeInstanceOf(LockLostError);
+    expect(await tree(source())).toEqual([]);
+  });
+
+  it("leaves nothing when cancelled halfway", async () => {
+    const cancel = new AbortController();
+    const body = pieces(stepText("a"), 7, async (index) => {
+      if (index === 3) cancel.abort();
+    });
+    await expect(importStep(held, { name: "a.stp", body }, cancel.signal)).rejects.toBeInstanceOf(ImportCancelledError);
+    expect(await tree(source())).toEqual([]);
+  });
+
+  it("never brings back a module someone removed", async () => {
+    await rm(modulePaths(root, "infeed").root, { recursive: true, force: true });
+    await expect(importStep(held, incoming(stepText("a")))).rejects.toBeInstanceOf(ModuleNotFoundError);
+    expect(await tree(root)).toEqual(["modules/"]);
+  });
+
+  it("gives two imports at the same moment rev01 and rev02", async () => {
+    const results = await Promise.all([importStep(held, incoming(stepText("a"))), importStep(held, incoming(stepText("b")))]);
+    expect(results.map((result) => result.revision.id).sort()).toEqual(["rev01", "rev02"]);
+  });
+});
+
+describe("listRevisions", () => {
+  it("lists the newest first, and leaves out an unfinished import", async () => {
+    for (const seed of ["a", "b", "c"]) await importStep(held, incoming(stepText(seed)));
+    await mkdir(path.join(source(), "rev04"));
+    expect((await listRevisions(root, "infeed")).map((revision) => revision.id)).toEqual(["rev03", "rev02", "rev01"]);
+  });
+
+  it("is empty for a module with no source folder", async () => {
+    expect(await listRevisions(root, "gripper")).toEqual([]);
+    expect(await latestRevision(root, "gripper")).toBeNull();
+  });
+
+  it("names the newest finished revision as the latest", async () => {
+    for (const seed of ["a", "b"]) await importStep(held, incoming(stepText(seed)));
+    await mkdir(path.join(source(), "rev03"));
+    expect(await latestRevision(root, "infeed")).toBe("rev02");
+  });
+});
+
+describe("cleanLeftovers", () => {
+  it("deletes what a crashed import left, and keeps every finished revision", async () => {
+    await importStep(held, incoming(stepText("a")));
+    await mkdir(path.join(source(), ".importing-crashed"));
+    await writeFile(path.join(source(), ".importing-crashed", "model.step"), stepText("half"));
+    await mkdir(path.join(source(), "rev02"));
+
+    await cleanLeftovers(held);
+    expect(await tree(source())).toEqual(["rev01/", "rev01/model.step", "rev01/revision.json"]);
+  });
+
+  // Windows has no folder permissions to take away like this, and root may read anything.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("never deletes a revision it can't check", async () => {
+    await importStep(held, incoming(stepText("a")));
+    await chmod(path.join(source(), "rev01"), 0o000);
+    try {
+      await expect(cleanLeftovers(held)).rejects.toThrow();
+    } finally {
+      await chmod(path.join(source(), "rev01"), 0o755);
+    }
+    expect(await tree(source())).toEqual(["rev01/", "rev01/model.step", "rev01/revision.json"]);
+  });
+});
+
+describe("createNextNumberedFolder", () => {
+  it("follows rev99 with rev100, and gives 20 callers at once 20 different numbers", async () => {
+    const parent = await tempFolder("numbered");
+    await mkdir(path.join(parent, "rev99"));
+    const names = await Promise.all(Array.from({ length: 20 }, () => createNextNumberedFolder(parent, { prefix: "rev", width: 2 })));
+    expect(new Set(names).size).toBe(20);
+    expect(names).toContain("rev100");
+    expect(names).not.toContain("rev99");
+  });
+});

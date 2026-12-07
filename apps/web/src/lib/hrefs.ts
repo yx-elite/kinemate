@@ -1,3 +1,6 @@
 /** Where each screen lives. Module ids can hold letters such as "ü", so they are encoded. */
 export const workspaceHref = (id: string) => `/workspaces/${id}`;
 export const moduleHref = (workspaceId: string, moduleId: string) => `${workspaceHref(workspaceId)}/modules/${encodeURIComponent(moduleId)}`;
+
+/** The helper route for one module, for `api`, such as "workspaces/<id>/modules/infeed/lock". */
+export const moduleApi = (workspaceId: string, moduleId: string, route: "lock" | "revisions") => `${moduleHref(workspaceId, moduleId).slice(1)}/${route}`;

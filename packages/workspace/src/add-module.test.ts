@@ -18,7 +18,7 @@ const modulesIn = (workspace: string) => readdir(path.join(workspace, "modules")
 describe("addModule", () => {
   it("makes exactly module.json, source/, cache/ and versions/", async () => {
     const added = await addModule(root, "Infeed");
-    expect(added).toEqual({ id: "infeed", name: "Infeed" });
+    expect(added).toEqual({ id: "infeed", name: "Infeed", latestRevision: null });
 
     const folder = path.join(root, "modules", "infeed");
     expect(await tree(folder)).toEqual(["cache/", "module.json", "source/", "versions/"]);
