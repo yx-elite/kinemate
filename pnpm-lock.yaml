@@ -200,6 +200,12 @@ importers:
       '@kinemate/design':
         specifier: workspace:*
         version: link:../../packages/design
+      '@kinemate/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@kinemate/workspace':
+        specifier: workspace:*
+        version: link:../../packages/workspace
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -227,6 +233,9 @@ importers:
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@playwright/test':
         specifier: ^1.65.2
@@ -273,6 +282,35 @@ importers:
         version: 19.3.3
       typescript:
         specifier: ^5
+        version: 5.9.3
+
+  packages/schema:
+    dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  packages/workspace:
+    dependencies:
+      '@kinemate/schema':
+        specifier: workspace:*
+        version: link:../schema
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: ^5.9.3
         version: 5.9.3
 
 packages:
