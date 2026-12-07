@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="576" viewBox="0 0 700 576" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif">
+<title>A flowchart of how each app decides what to show for a module&#x27;s lock, asking six questions in order: is there a lock.json, does your app hold it, can it be read, is it yours on this computer with no claim, did it beat in the last 20 seconds, and has it been quiet for 2 minutes</title>
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1.5,1.5 L8.5,5 L1.5,8.5 Z" fill="#8E949B" stroke="#8E949B" stroke-width="1.5" stroke-linejoin="round"/></marker>
+</defs>
+<path d="M292,36 L408,36" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="350" y="26" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="middle">no</text>
+<path d="M152,60 L152,96" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="160" y="82" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="start">yes</text>
+<path d="M292,120 L408,120" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="350" y="110" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="middle">yes</text>
+<path d="M152,144 L152,180" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="160" y="166" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="start">no</text>
+<path d="M292,204 L408,204" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="350" y="194" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="middle">no</text>
+<path d="M152,228 L152,264" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="160" y="250" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="start">yes</text>
+<path d="M292,288 L408,288" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="350" y="278" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="middle">yes</text>
+<path d="M152,312 L152,348" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="160" y="334" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="start">no</text>
+<path d="M292,372 L408,372" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="350" y="362" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="middle">yes</text>
+<path d="M152,396 L152,432" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="160" y="418" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="start">no</text>
+<path d="M292,456 L408,456" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="350" y="446" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="middle">yes</text>
+<path d="M152,480 L152,516" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="160" y="502" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="start">no</text>
+<rect x="16" y="16" width="272" height="40" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
+<text x="152" y="40.32" font-size="12" font-weight="500" fill="#EDEDED" text-anchor="middle">Is there a lock.json?</text>
+<rect x="412" y="16" width="272" height="40" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
+<text x="548" y="40.32" font-size="12" font-weight="500" fill="#EDEDED" text-anchor="middle">Nobody is building</text>
+<rect x="16" y="100" width="272" height="40" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
+<text x="152" y="124.32" font-size="12" font-weight="500" fill="#EDEDED" text-anchor="middle">Does your app hold it?</text>
+<rect x="412" y="100" width="272" height="40" rx="9" fill="#4ADE80" fill-opacity="0.14" stroke="#4ADE80" stroke-opacity="0.5" stroke-width="1"/>
+<text x="548" y="124.5" font-size="12.5" font-weight="600" fill="#4ADE80" text-anchor="middle">Building: you</text>
+<rect x="16" y="184" width="272" height="40" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
+<text x="152" y="208.32" font-size="12" font-weight="500" fill="#EDEDED" text-anchor="middle">Can lock.json be read?</text>
+<rect x="412" y="184" width="272" height="40" rx="9" fill="#F5A524" fill-opacity="0.14" stroke="#F5A524" stroke-opacity="0.5" stroke-width="1"/>
+<text x="548" y="208.5" font-size="12.5" font-weight="600" fill="#F5A524" text-anchor="middle">Building: unknown</text>
+<rect x="16" y="268" width="272" height="40" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
+<text x="152" y="292.32" font-size="12" font-weight="500" fill="#EDEDED" text-anchor="middle">Yours, this computer, no claim?</text>
+<rect x="412" y="268" width="272" height="40" rx="9" fill="#F5A524" fill-opacity="0.14" stroke="#F5A524" stroke-opacity="0.5" stroke-width="1"/>
+<text x="548" y="292.5" font-size="12.5" font-weight="600" fill="#F5A524" text-anchor="middle">you, checking → Resume</text>
+<rect x="16" y="352" width="272" height="40" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
+<text x="152" y="376.32" font-size="12" font-weight="500" fill="#EDEDED" text-anchor="middle">Did it beat in the last 20 s?</text>
+<rect x="412" y="352" width="272" height="40" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
+<text x="548" y="376.32" font-size="12" font-weight="500" fill="#EDEDED" text-anchor="middle">Building: name</text>
+<rect x="16" y="436" width="272" height="40" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
+<text x="152" y="460.32" font-size="12" font-weight="500" fill="#EDEDED" text-anchor="middle">Quiet for 2 minutes?</text>
+<rect x="412" y="436" width="272" height="40" rx="9" fill="#7AA116" fill-opacity="0.14" stroke="#8FBF2A" stroke-opacity="0.5" stroke-width="1"/>
+<text x="548" y="460.5" font-size="12.5" font-weight="600" fill="#8FBF2A" text-anchor="middle">Take over</text>
+<rect x="16" y="520" width="272" height="40" rx="9" fill="#F5A524" fill-opacity="0.14" stroke="#F5A524" stroke-opacity="0.5" stroke-width="1"/>
+<text x="152" y="544.5" font-size="12.5" font-weight="600" fill="#F5A524" text-anchor="middle">Countdown to Take over</text>
+</svg>
