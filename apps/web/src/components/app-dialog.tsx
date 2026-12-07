@@ -28,7 +28,7 @@ export function DialogHeading({ title, description }: { title: string; descripti
 export function FormFooter({ submitLabel, disabled }: { submitLabel: string; disabled: boolean }) {
   return (
     <DialogFooter>
-      <DialogClose render={<Button type="button" variant="outline" size="lg" />}>Cancel</DialogClose>
+      <DialogClose render={<Button type="button" variant="raised" size="lg" />}>Cancel</DialogClose>
       <Button type="submit" size="lg" disabled={disabled}>
         {submitLabel}
       </Button>

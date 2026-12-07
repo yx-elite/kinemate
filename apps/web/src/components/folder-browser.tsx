@@ -5,6 +5,7 @@ import { type FolderEntry, FolderListing, type Place } from "@kinemate/schema";
 import { ArrowUp, Folder, HardDrive, House } from "lucide-react";
 import { type Dispatch, type RefObject, useEffect, useReducer, useRef } from "react";
 import { cn } from "cn";
+import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { DialogBody, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -60,7 +61,7 @@ async function browse(folder: string | undefined, dispatch: Dispatch<Event>, lat
 }
 
 const row =
-  "flex w-full items-center gap-2 rounded-lg px-2 py-[7px] text-left text-[13px] transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-45 aria-pressed:bg-foreground/10 aria-[current=true]:bg-surface aria-[current=true]:ring-1 aria-[current=true]:ring-border dark:aria-[current=true]:bg-muted [&_svg]:size-4 [&_svg]:shrink-0";
+  "item flex h-8 w-full shrink-0 items-center gap-2 px-2 text-left text-[13px] transition-[background-color,box-shadow] disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0";
 
 /**
  * Kinemate's own folder browser. A web page can't see real folder paths, so the helper lists the
@@ -95,14 +96,14 @@ export function FolderBrowser({ mode, start, cancelLabel = "Cancel", confirmLabe
   return (
     <>
       <DialogBody>
-        <div className="grid h-[300px] grid-cols-[150px_minmax(0,1fr)] overflow-hidden rounded-xl border max-sm:h-[380px] max-sm:grid-cols-1 max-sm:grid-rows-[auto_minmax(0,1fr)]">
+        <div className="card grid h-[300px] grid-cols-[160px_minmax(0,1fr)] overflow-hidden max-sm:h-[380px] max-sm:grid-cols-1 max-sm:grid-rows-[auto_minmax(0,1fr)]">
           <nav aria-label="Places" className="flex flex-col gap-0.5 overflow-auto border-r bg-shell p-2 max-sm:flex-row max-sm:border-r-0 max-sm:border-b">
             <PlaceGroup label="This computer" places={places.filter((place) => place.kind !== "drive")} current={listing?.path} go={go} />
             <PlaceGroup label="Drives" places={places.filter((place) => place.kind === "drive")} current={listing?.path} go={go} />
           </nav>
           <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)]">
             <form
-              className="flex gap-1.5 border-b p-2"
+              className="flex gap-2 border-b p-2"
               onSubmit={(event) => {
                 event.preventDefault();
                 void go(typed);
@@ -115,13 +116,13 @@ export function FolderBrowser({ mode, start, cancelLabel = "Cancel", confirmLabe
                 value={typed}
                 onChange={(event) => dispatch({ type: "typed", text: event.target.value })}
                 spellCheck={false}
-                className="h-8 bg-shell font-mono text-[13px] md:text-[13px]"
+                className="h-8 font-mono text-[13px] md:text-[13px]"
               />
-              <Button type="submit" variant="outline" className="h-8">
+              <Button type="submit" variant="raised" size="sm">
                 Go
               </Button>
             </form>
-            <div role="group" aria-label="Folders" className="overflow-auto p-1.5">
+            <div role="group" aria-label="Folders" className="flex flex-col gap-0.5 overflow-auto p-2">
               {listing?.parent && (
                 <button type="button" className={row} onClick={() => go(listing.parent ?? undefined)}>
                   <ArrowUp className="text-muted-foreground" />
@@ -142,7 +143,7 @@ export function FolderBrowser({ mode, start, cancelLabel = "Cancel", confirmLabe
         )}
       </DialogBody>
       <DialogFooter>
-        <Button type="button" variant="outline" size="lg" onClick={onCancel}>
+        <Button type="button" variant="raised" size="lg" onClick={onCancel}>
           {cancelLabel}
         </Button>
         <Button type="button" size="lg" disabled={!target || action.pending} onClick={() => confirm()}>
@@ -159,7 +160,7 @@ function PlaceGroup({ label, places, current, go }: { label: string; places: Pla
   if (places.length === 0) return null;
   return (
     <>
-      <small className="px-2 pt-2 pb-0.5 text-[11px] text-muted-foreground max-sm:hidden">{label}</small>
+      <small className="px-2 pt-2 pb-1 text-[11px] text-muted-foreground first:pt-0.5 max-sm:hidden">{label}</small>
       {places.map((place) => {
         const Icon = PLACE_ICONS[place.kind];
         return (
@@ -202,7 +203,7 @@ function EntryRow({ entry, mode, selected, go, select, confirm }: {
       <Mark theme="light" size={16} decorative className="shrink-0 dark:hidden" />
       <Mark theme="dark" size={16} decorative className="hidden shrink-0 dark:block" />
       <span className="truncate">{entry.name.replace(/\.kinemate$/i, "")}</span>
-      <span className="ml-auto shrink-0 rounded-md bg-muted px-1.5 font-mono text-[11px]">Workspace</span>
+      <Tag className="ml-auto">Workspace</Tag>
     </button>
   );
 }

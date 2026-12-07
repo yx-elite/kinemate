@@ -28,7 +28,7 @@ export function HomePanel({ recent, atHome = false }: { recent: RecentRow[]; atH
             const Where = workspace.network ? Server : Monitor;
             return (
               <Link key={workspace.id} href={workspaceHref(workspace.id)} className={panelRow}>
-                <span className="grid size-[26px] shrink-0 place-items-center text-muted-foreground">
+                <span className="grid size-6 shrink-0 place-items-center text-muted-foreground">
                   <Where aria-hidden className="size-3.5" />
                 </span>
                 <span className="truncate">{workspace.name}</span>

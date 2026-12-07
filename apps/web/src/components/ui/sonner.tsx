@@ -27,15 +27,14 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       style={
         {
-          "--normal-bg": "var(--popover)",
           "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius-xl)",
+          "--normal-border": "transparent",
         } as React.CSSProperties
       }
+      // A toast floats, so it takes the float recipe over sonner's own fill, edge and shadow.
       toastOptions={{
         classNames: {
-          toast: "cn-toast",
+          toast: "cn-toast float!",
         },
       }}
       {...props}

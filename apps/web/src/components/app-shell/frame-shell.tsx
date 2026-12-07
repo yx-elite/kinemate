@@ -23,7 +23,7 @@ export function FrameShell({ panel, crumbs, current, children }: { panel: ReactN
     <>
       <div className="grid h-dvh grid-cols-[52px_minmax(0,1fr)] py-2.5 pr-2.5 max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] max-md:p-0">
         <Rail current={current} />
-        <div className="flex min-h-0 overflow-hidden rounded-2xl border bg-shell max-md:rounded-none max-md:border-0">
+        <div className="shell flex min-h-0 overflow-hidden">
           <motion.aside
             aria-label="Side panel"
             initial={false}
@@ -45,10 +45,10 @@ export function FrameShell({ panel, crumbs, current, children }: { panel: ReactN
             <button type="button" aria-label="Close panel" className="absolute inset-0 bg-carbon/40" onClick={() => setDrawerPage(null)} />
             <motion.aside
               aria-label="Side panel"
-              initial={{ x: -PANEL_WIDTH }}
+              initial={{ x: -PANEL_WIDTH - 16 }}
               animate={{ x: 0 }}
-              exit={{ x: -PANEL_WIDTH }}
-              className="absolute inset-y-0 left-0 border-r bg-panel"
+              exit={{ x: -PANEL_WIDTH - 16 }}
+              className="float absolute inset-y-2 left-2 overflow-hidden bg-panel"
             >
               {panel}
             </motion.aside>

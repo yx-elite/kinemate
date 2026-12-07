@@ -83,8 +83,8 @@ function NewWorkspaceForm({ close }: { close: () => void }) {
             Folder
           </span>
           <div className="flex gap-2">
-            <Input readOnly value={parent ?? ""} placeholder="Finding your default folder…" aria-labelledby={folderLabel} className="h-10 bg-shell px-3 font-mono text-[13px] md:text-[13px]" />
-            <Button type="button" variant="outline" className="h-10" disabled={parent === undefined} onClick={() => setBrowsing(true)}>
+            <Input readOnly value={parent ?? ""} placeholder="Finding your default folder…" aria-labelledby={folderLabel} className="h-10 font-mono text-[13px] md:text-[13px]" />
+            <Button type="button" variant="raised" size="lg" disabled={parent === undefined} onClick={() => setBrowsing(true)}>
               Change
             </Button>
           </div>

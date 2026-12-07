@@ -27,7 +27,7 @@ export function NameField({ label, value, onChange, problem, placeholder, hint }
         spellCheck={false}
         aria-invalid={!!problem}
         aria-describedby={`${id}-note`}
-        className="h-10 bg-shell px-3 text-[15px] md:text-[15px]"
+        className="h-10 text-[15px] md:text-[15px]"
       />
       <p id={`${id}-note`} role={problem ? "alert" : undefined} className={problem ? "min-h-[18px] text-[13px] text-bad" : "min-h-[18px] text-[12.5px] break-all text-muted-foreground"}>
         {problem ?? hint}

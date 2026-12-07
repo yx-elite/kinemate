@@ -6,7 +6,7 @@ const DOTS = {
   busy: "bg-busy",
   bad: "bg-bad",
   // Hollow: nothing there yet, such as a module with no STEP file.
-  empty: "ring-[1.5px] ring-muted-foreground ring-inset",
+  empty: "border-[1.5px] border-muted-foreground",
 } as const;
 
 export type DotState = keyof typeof DOTS;

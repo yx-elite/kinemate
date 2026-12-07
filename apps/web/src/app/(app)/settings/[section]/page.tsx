@@ -22,7 +22,13 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
     content: async () => {
       const settings = await tryLoadSettings();
       if (settings instanceof KinemateError) return <SettingsProblem message={settings.message} />;
-      return <ThemePicker saved={settings.theme} />;
+      return (
+        <SettingsCard>
+          <SettingsRow label="Theme">
+            <ThemePicker saved={settings.theme} />
+          </SettingsRow>
+        </SettingsCard>
+      );
     },
   },
   about: {

@@ -26,9 +26,10 @@ export default async function HomePage() {
 
 function NoWorkspaces() {
   return (
-    <section className="flex flex-col items-center gap-4 rounded-xl border border-dashed px-6 py-16 text-center">
-      <div className="grid size-28 place-items-center rounded-xl bg-carbon">
-        <Idle theme="dark" size={56} decorative />
+    <section className="slot flex flex-col items-center gap-4 px-card py-16 text-center">
+      <div className="card grid size-28 place-items-center overflow-hidden bg-(--fill-stage)">
+        <Idle theme="light" size={92} decorative className="dark:hidden" />
+        <Idle theme="dark" size={92} decorative className="hidden dark:block" />
       </div>
       <div className="flex flex-col gap-1.5">
         <h2 className="font-heading text-lg font-semibold tracking-tight">No workspaces yet</h2>
@@ -36,7 +37,9 @@ function NoWorkspaces() {
           A workspace is one folder for one machine. It holds the machine&apos;s modules, their STEP files and saved versions. Make one, or open a folder a colleague shared.
         </p>
       </div>
-      <HomeActions />
+      <div className="flex flex-wrap justify-center gap-2">
+        <HomeActions />
+      </div>
     </section>
   );
 }

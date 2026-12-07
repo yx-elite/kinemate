@@ -37,6 +37,79 @@
   --ring: var(--km-primary);
 }
 
+/*
+ * Edges and depth, set once for each theme. Every recipe below reads these.
+ * Light: a hairline ring and a short contact shadow, like paper on a desk.
+ * Dark: shadows don't show on dark, so a faint light ring and a light top edge do the work.
+ */
+:root {
+  --edge: color-mix(in oklab, var(--km-carbon) 9%, transparent);
+  --edge-strong: color-mix(in oklab, var(--km-carbon) 15%, transparent);
+  --fill-raised: var(--km-surface);
+  --fill-raised-hover: color-mix(in oklab, var(--km-surface) 55%, var(--km-hover));
+  --shadow-raised:
+    0 0 0 1px var(--edge), 0 1px 2px -1px color-mix(in oklab, var(--km-carbon) 16%, transparent),
+    0 2px 4px -2px color-mix(in oklab, var(--km-carbon) 6%, transparent);
+  --fill-primary-hover: color-mix(in oklab, var(--km-carbon) 86%, var(--km-paper));
+  --sheen-primary: linear-gradient(color-mix(in oklab, var(--km-paper) 10%, transparent), transparent);
+  --shadow-primary:
+    0 0 0 1px var(--km-carbon), inset 0 1px 0 color-mix(in oklab, var(--km-paper) 16%, transparent),
+    0 1px 2px -1px color-mix(in oklab, var(--km-carbon) 40%, transparent),
+    0 2px 4px -2px color-mix(in oklab, var(--km-carbon) 18%, transparent);
+  --fill-field: var(--km-surface);
+  --shadow-field: 0 0 0 1px var(--edge-strong), 0 1px 2px -1px color-mix(in oklab, var(--km-carbon) 10%, transparent);
+  --fill-track: var(--km-hover);
+  --shadow-track: inset 0 0 0 1px var(--edge), inset 0 1px 2px color-mix(in oklab, var(--km-carbon) 5%, transparent);
+  --shadow-card:
+    0 0 0 1px var(--edge), 0 1px 2px color-mix(in oklab, var(--km-carbon) 4%, transparent),
+    0 4px 12px -4px color-mix(in oklab, var(--km-carbon) 6%, transparent);
+  --shadow-card-hover:
+    0 0 0 1px var(--edge-strong), 0 2px 4px color-mix(in oklab, var(--km-carbon) 5%, transparent),
+    0 12px 24px -8px color-mix(in oklab, var(--km-carbon) 12%, transparent);
+  --shadow-float:
+    0 0 0 1px var(--edge), 0 1px 1px -0.5px color-mix(in oklab, var(--km-carbon) 6%, transparent),
+    0 3px 3px -1.5px color-mix(in oklab, var(--km-carbon) 6%, transparent),
+    0 6px 6px -3px color-mix(in oklab, var(--km-carbon) 6%, transparent),
+    0 12px 12px -6px color-mix(in oklab, var(--km-carbon) 6%, transparent),
+    0 24px 24px -12px color-mix(in oklab, var(--km-carbon) 6%, transparent);
+  --fill-stage: var(--km-hover);
+  --line-stage: color-mix(in oklab, var(--km-carbon) 6%, transparent);
+
+  @variant dark {
+    --edge: color-mix(in oklab, var(--km-paper) 9%, transparent);
+    --edge-strong: color-mix(in oklab, var(--km-paper) 16%, transparent);
+    --fill-raised: color-mix(in oklab, var(--km-paper) 7%, transparent);
+    --fill-raised-hover: color-mix(in oklab, var(--km-paper) 11%, transparent);
+    --shadow-raised:
+      0 0 0 1px var(--edge), inset 0 1px 0 color-mix(in oklab, var(--km-paper) 6%, transparent),
+      0 1px 2px color-mix(in oklab, var(--km-carbon) 50%, transparent);
+    /* Lime stays flat: no shine, no shadow, no glow. */
+    --fill-primary-hover: color-mix(in oklab, var(--km-lime) 85%, var(--km-paper));
+    --sheen-primary: none;
+    --shadow-primary: none;
+    --fill-field: color-mix(in oklab, var(--km-carbon) 35%, transparent);
+    --shadow-field: 0 0 0 1px var(--edge-strong);
+    --fill-track: color-mix(in oklab, var(--km-carbon) 35%, transparent);
+    --shadow-track: inset 0 0 0 1px var(--edge);
+    --shadow-card: 0 0 0 1px var(--edge), inset 0 1px 0 color-mix(in oklab, var(--km-paper) 4%, transparent);
+    --shadow-card-hover: 0 0 0 1px var(--edge-strong), inset 0 1px 0 color-mix(in oklab, var(--km-paper) 6%, transparent);
+    --shadow-float:
+      0 0 0 1px var(--edge), inset 0 1px 0 color-mix(in oklab, var(--km-paper) 6%, transparent),
+      0 8px 24px -4px color-mix(in oklab, var(--km-carbon) 60%, transparent),
+      0 24px 48px -12px color-mix(in oklab, var(--km-carbon) 50%, transparent);
+    --fill-stage: var(--km-carbon);
+    --line-stage: color-mix(in oklab, var(--km-paper) 9%, transparent);
+  }
+}
+
+/* The page side padding: 16 px on a phone, 32 px from tablet up. */
+:root {
+  --gutter: 16px;
+  @media (width >= 48rem) {
+    --gutter: 32px;
+  }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -66,20 +139,204 @@
   --font-sans: var(--font-sans);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-display);
-  /* One corner scale: controls 8 px, cards 16 px, the shell 18 px. */
-  --radius-sm: 4px;
+  /* One corner scale: tags and tiles 6 px, controls 8 px, cards and floats 16 px, the shell 18 px. */
   --radius-md: 6px;
   --radius-lg: 8px;
   --radius-xl: 16px;
   --radius-2xl: 18px;
+  /* One spacing scale, used as px-gutter, p-card, gap-stack, mb-section and h-band. */
+  --spacing-gutter: var(--gutter);
+  --spacing-card: 20px;
+  --spacing-stack: 16px;
+  --spacing-section: 24px;
+  --spacing-band: 56px;
 }
 
-/* Frosted glass, only for layers that float over moving or scrolling content.
-   A see-through fill, a blur, and a thin light top edge that catches the eye like real glass. */
+/* Keyboard focus on any recipe: a ring just outside the edge, carbon in light and lime in dark. */
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* A control that sits on the page and can be pressed: crisp, solid, lifted a hair. */
+@utility raised {
+  @apply focus-ring;
+  border-radius: var(--radius-lg);
+  background-color: var(--fill-raised);
+  box-shadow: var(--shadow-raised);
+  color: var(--km-ink);
+  &:hover,
+  &[aria-haspopup][aria-expanded="true"] {
+    background-color: var(--fill-raised-hover);
+  }
+  &:disabled,
+  &[data-disabled] {
+    background-color: var(--km-hover);
+    box-shadow: none;
+    color: var(--km-muted);
+  }
+}
+
+/* The main action: carbon with a light top edge in light mode, flat lime in dark mode. */
+@utility primary {
+  @apply focus-ring;
+  border-radius: var(--radius-lg);
+  background-color: var(--km-primary);
+  background-image: var(--sheen-primary);
+  box-shadow: var(--shadow-primary);
+  color: var(--km-on-primary);
+  &:hover {
+    background-color: var(--fill-primary-hover);
+  }
+  &:disabled,
+  &[data-disabled] {
+    background-color: var(--km-hover);
+    background-image: none;
+    box-shadow: none;
+    color: var(--km-muted);
+  }
+}
+
+/* A quiet item with no fill until you point at it: rows, rail buttons, menu items, icon buttons.
+   The current or chosen item rises to the raised look. */
+@utility item {
+  border-radius: var(--radius-lg);
+  &:hover,
+  &[aria-haspopup][aria-expanded="true"],
+  &[data-highlighted] {
+    background-color: var(--km-hover);
+  }
+  /* A highlighted menu item already shows where the keyboard is, so it needs no ring as well. */
+  &:focus-visible:not([data-highlighted]) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  &[aria-current="page"],
+  &[aria-current="true"],
+  &[aria-pressed="true"],
+  &[data-checked] {
+    background-color: var(--fill-raised);
+    box-shadow: var(--shadow-raised);
+    color: var(--km-ink);
+  }
+}
+
+/* A box you type in: solid fill and a slightly stronger ring than a button, so it reads as a hole. */
+@utility field {
+  border-radius: var(--radius-lg);
+  background-color: var(--fill-field);
+  box-shadow: var(--shadow-field);
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 0;
+  }
+  &[aria-invalid="true"] {
+    outline: 2px solid var(--km-bad);
+    outline-offset: 0;
+  }
+}
+
+/* The sunken track that holds a set of choices. Its items use `item`, so the chosen one is raised. */
+@utility track {
+  border-radius: calc(var(--radius-lg) + 3px);
+  padding: 3px;
+  background-color: var(--fill-track);
+  box-shadow: var(--shadow-track);
+}
+
+/* A card on the page: solid surface, hairline ring, short shadow. */
+@utility card {
+  border-radius: var(--radius-xl);
+  background-color: var(--km-surface);
+  box-shadow: var(--shadow-card);
+}
+
+/* A whole card you can click: it lifts a little more on hover. */
+@utility card-link {
+  transition: box-shadow 0.2s;
+  &:hover {
+    box-shadow: var(--shadow-card-hover);
+  }
+}
+
+/* A place where something will go: a dashed outline, no fill. */
+@utility slot {
+  border-radius: var(--radius-xl);
+  border: 1px dashed var(--edge-strong);
+}
+
+/* Anything that floats above the page: menus, dialogs, toasts and the phone drawer.
+   Solid, so text stays crisp, and lifted by a long soft shadow. */
+@utility float {
+  border-radius: var(--radius-xl);
+  background-color: var(--km-surface);
+  box-shadow: var(--shadow-float);
+}
+
+/* Frosted glass, only for the sticky top bar: the one layer the page scrolls under.
+   Over a still or dimmed page glass only turns grey, so nothing else uses it. */
 @utility glass {
   background-color: color-mix(in oklab, var(--km-shell) 72%, transparent);
   backdrop-filter: blur(16px) saturate(1.6);
-  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--km-paper) 8%, transparent);
+}
+
+/* A tooltip: a small dark label that floats. */
+@utility tip {
+  border-radius: var(--radius-lg);
+  background-color: var(--km-ink);
+  color: var(--km-shell);
+  box-shadow: var(--shadow-float);
+}
+
+/* The rounded frame around the panel and the page. On a phone it fills the screen edge to edge. */
+@utility shell {
+  border-radius: var(--radius-2xl);
+  background-color: var(--km-shell);
+  box-shadow: 0 0 0 1px var(--edge);
+  @media (width < 48rem) {
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+/* The small square behind a row's icon. Every row gets the same tile; the raised row marks the current page. */
+@utility tile {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-md);
+  background-color: var(--km-hover);
+}
+
+
+/* A small label chip, such as "Soon" or "Workspace". */
+@utility tag {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 18px;
+  padding-inline: 6px;
+  border-radius: var(--radius-md);
+  background-color: var(--km-hover);
+  box-shadow: 0 0 0 1px var(--edge);
+  color: var(--km-muted);
+  font-family: var(--font-geist-mono);
+  font-size: 10.5px;
+}
+
+/* The 3D stage behind a preview: a fine grid that fades at the edges. Paper in light, carbon in dark. */
+@utility stage {
+  background-color: var(--fill-stage);
+  background-image:
+    radial-gradient(closest-side, transparent 40%, var(--fill-stage)),
+    linear-gradient(var(--line-stage) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line-stage) 1px, transparent 1px);
+  background-size: 100% 100%, 24px 24px, 24px 24px;
+  background-position: center;
 }
 
 @layer base {

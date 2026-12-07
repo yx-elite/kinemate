@@ -2,9 +2,8 @@
 
 import { Ellipsis } from "lucide-react";
 import { Fragment } from "react";
-import { cn } from "cn";
 import { useIconHover } from "@/components/animated-icon";
-import { SoonTag } from "@/components/soon-tag";
+import { Tag } from "@/components/tag";
 import type { AnimatedIcon } from "@/components/still-icon";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -21,7 +20,7 @@ export type Action = {
 export function ActionMenu({ label, groups, className }: { label: string; groups: Action[][]; className?: string }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" size="icon-sm" aria-label={label} className={cn("bg-surface", className)} />}>
+      <DropdownMenuTrigger render={<Button variant="quiet" size="icon-sm" aria-label={label} className={className} />}>
         <Ellipsis />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto min-w-56">
@@ -44,7 +43,7 @@ function ActionItem({ action: { label, icon: Icon, onSelect, soon } }: { action:
     <DropdownMenuItem disabled={!!soon} onClick={onSelect} {...hover}>
       <Icon ref={ref} size={16} />
       {label}
-      {soon && <SoonTag className="ml-auto">{soon}</SoonTag>}
+      {soon && <Tag className="ml-auto">{soon}</Tag>}
     </DropdownMenuItem>
   );
 }

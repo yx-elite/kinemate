@@ -18,7 +18,7 @@ import { useFold } from "./app-shell";
 import type { RailWorkspace } from "./frame-shell";
 
 const railButton =
-  "grid size-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:bg-surface dark:aria-[current=page]:bg-muted aria-[current=page]:text-foreground aria-[current=page]:ring-1 aria-[current=page]:ring-border disabled:pointer-events-none disabled:opacity-35 [&_svg]:size-[17px]";
+  "item grid size-9 shrink-0 place-items-center text-muted-foreground transition-[color,background-color,box-shadow] hover:text-foreground aria-[current=page]:text-foreground disabled:pointer-events-none disabled:opacity-35 [&_svg]:size-[17px]";
 
 function RailTip({ label, children }: { label: string; children: ReactElement }) {
   return (
@@ -49,8 +49,10 @@ export function Rail({ current }: { current: RailWorkspace | null }) {
   const FoldIcon = folded ? PanelLeftOpenIcon : PanelLeftCloseIcon;
   const { ref: foldRef, hover: foldHover } = useIconHover();
   return (
-    <nav aria-label="Main" className="flex flex-col items-center gap-1.5 py-2 max-md:flex-row max-md:gap-1 max-md:border-b max-md:px-3 max-md:py-1.5">
-      <Link href="/" aria-label="Kinemate home" className="mt-1 mb-3.5 max-md:my-0 max-md:mr-2">
+    // The logo sits in the same 56 px band as the top bar and the panel title, and the first
+    // button lines up with the panel's first row. On a phone the rail is a row along the top.
+    <nav aria-label="Main" className="flex flex-col items-center gap-0.5 pb-2.5 max-md:h-12 max-md:flex-row max-md:gap-1 max-md:border-b max-md:pr-1.5 max-md:pl-gutter">
+      <Link href="/" aria-label="Kinemate home" className="grid h-band shrink-0 place-items-center max-md:mr-2 max-md:h-auto">
         <Mark theme="light" size={26} decorative className="dark:hidden" />
         <Mark theme="dark" size={26} decorative className="hidden dark:block" />
       </Link>
