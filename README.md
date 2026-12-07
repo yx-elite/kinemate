@@ -20,7 +20,16 @@
 <br>
 
 > [!NOTE]
-> Kinemate is in early development. The foundations are in place, and the STEP import, motion proposals and viewer are being built now. Nothing here is ready for production use yet.
+> Kinemate is in early development. Nothing here is ready for production use yet.
+
+## Progress
+
+- [x] App frame, Settings and light and dark themes
+- [x] Workspaces and modules, shared through a team drive
+- [x] One builder at a time: each module has its own lock, with take over after a crash
+- [ ] STEP import
+- [ ] Saved versions
+- [ ] AI motion proposals and the 3D viewer
 
 ## How it works
 
@@ -38,6 +47,8 @@
 | [`apps/web`](apps/web) | Next.js web app: the screens, and the local helper that runs the worker |
 | [`apps/worker`](apps/worker) | Python geometry worker: STEP in, glTF out, built on OpenCascade |
 | [`apps/toolbox`](apps/toolbox) | Python MCP server that lets an AI agent explore a machine model |
+| [`packages/schema`](packages/schema) | The shape of every file Kinemate saves, checked with Zod |
+| [`packages/workspace`](packages/workspace) | Everything that reads or writes Kinemate files on disk, including the builder lock |
 | [`packages/design`](packages/design) | Design system: brand tokens, the logo and its motion |
 | [`packages/test-machines`](packages/test-machines) | Machines built from code, with answer keys, for public tests |
 
@@ -53,7 +64,7 @@ uv sync
 pnpm dev
 ```
 
-Then open <http://localhost:3000>.
+Then open <http://127.0.0.1:3000>.
 
 ## Development
 
@@ -62,10 +73,15 @@ These are the same checks that CI runs on macOS and Windows:
 ```sh
 pnpm lint
 pnpm build
+pnpm test        # unit tests
+pnpm test:race   # lock stress test with real processes
+pnpm e2e         # browser tests
 uv run ruff check
 uv run ruff format --check
 uv run pytest
 ```
+
+Before the first `pnpm e2e`, install the test browser once with `pnpm --filter web exec playwright install chromium`.
 
 To build a test machine and its answer key:
 
@@ -74,6 +90,11 @@ uv run kinemate-make-test-machine conveyor
 ```
 
 The STEP file and its truth file are written to `.cache/test-machines/`.
+
+## Documentation
+
+- [Builder lock](docs/builder-lock.md): how one person builds a module at a time, and how take over works after a crash.
+- [Manual testing](docs/manual-testing.md): checks to run by hand, such as two people on one computer with `pnpm two-people`.
 
 ## Licence
 
