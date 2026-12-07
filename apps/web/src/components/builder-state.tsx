@@ -1,0 +1,211 @@
+"use client";
+
+import { type LockAction, WindowLockState } from "@kinemate/schema";
+import { AppWindow } from "lucide-react";
+import { createContext, type ReactNode, use, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { HandGrabIcon } from "@/components/icons/hand-grab";
+import { LockOpenIcon } from "@/components/icons/lock-open";
+import { SquarePenIcon } from "@/components/icons/square-pen";
+import type { DotState } from "@/components/status-dot";
+import { type AnimatedIcon, still } from "@/components/still-icon";
+import { api } from "@/lib/api";
+import { windowId } from "@/lib/window-id";
+
+/** How often a screen asks for the lock, so changes made elsewhere show within a few seconds. */
+const ASK_EVERY = 3_000;
+
+type Builder = {
+  /** Undefined until the helper first answers. */
+  view?: LockView;
+  /** True only in the window that builds. Edit controls work only then. */
+  canEdit: boolean;
+  /** True while an action runs. */
+  busy: boolean;
+  act: (action: LockAction) => void;
+};
+
+const BuilderContext = createContext<Builder | null>(null);
+
+/** Keeps one module's lock up to date for this window, and lets its screen parts change it. */
+export function BuilderProvider({ workspaceId, moduleId, children }: { workspaceId: string; moduleId: string; children: ReactNode }) {
+  const path = `workspaces/${workspaceId}/modules/${encodeURIComponent(moduleId)}/lock`;
+  const [state, setState] = useState<WindowLockState>();
+  const [busy, startTransition] = useTransition();
+  // Answers can arrive out of order. Only an answer to a newer question replaces the one shown.
+  const order = useRef({ sent: 0, shown: 0 });
+
+  async function ask(send: () => Promise<WindowLockState>) {
+    const question = ++order.current.sent;
+    const answer = await send();
+    if (question > order.current.shown) {
+      order.current.shown = question;
+      setState(answer);
+    }
+  }
+
+  // A failed read keeps the state shown. The next one tries again.
+  const read = () => ask(() => api.get(`${path}?window=${windowId()}`, WindowLockState)).catch(() => undefined);
+
+  const readIfShown = useEffectEvent(() => {
+    if (!document.hidden) void read();
+  });
+
+  useEffect(() => {
+    readIfShown();
+    const timer = setInterval(() => readIfShown(), ASK_EVERY);
+    const onShow = () => readIfShown();
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onShow);
+    };
+  }, []);
+
+  const staleAt = state?.kind === "theirs-checking" || state?.kind === "unknown-checking" ? state.staleAt : undefined;
+  const secondsLeft = useSecondsUntil(staleAt);
+  // When the countdown ends, ask at once instead of waiting for the next turn.
+  useEffect(() => {
+    if (secondsLeft === 0) readIfShown();
+  }, [secondsLeft]);
+
+  function act(action: LockAction) {
+    startTransition(async () => {
+      try {
+        await ask(() => api.post(path, WindowLockState, { window: windowId(), action }));
+      } catch (failure) {
+        toast.error((failure as Error).message);
+        await read();
+      }
+    });
+  }
+
+  const view = state && describeLock(state, secondsLeft);
+  return <BuilderContext value={{ view, canEdit: state?.kind === "mine", busy, act }}>{children}</BuilderContext>;
+}
+
+export function useBuilder(): Builder {
+  const builder = use(BuilderContext);
+  if (!builder) throw new Error("useBuilder needs a BuilderProvider around it.");
+  return builder;
+}
+
+/** Holds a module's edit controls. In every window that isn't building, the browser greys them all out. */
+export function BuilderOnly({ children }: { children: ReactNode }) {
+  const { canEdit } = useBuilder();
+  return (
+    <fieldset disabled={!canEdit} className="min-w-0">
+      {children}
+    </fieldset>
+  );
+}
+
+/** Whole seconds until `until` (ms on this computer's clock), counted down once a second. */
+function useSecondsUntil(until: number | undefined): number | undefined {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (until === undefined) return;
+    const tick = () => setNow(Date.now());
+    const first = setTimeout(tick, 0);
+    const timer = setInterval(tick, 1000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [until]);
+  return until === undefined ? undefined : Math.max(0, Math.ceil((until - now) / 1000));
+}
+
+/** The next thing this window can do about the lock. `wait`, such as a countdown, greys it out until it ends. */
+export type LockStep = { action: LockAction; label: string; icon: AnimatedIcon; wait?: string };
+
+/** How the screen shows one lock state: the chip, its menu and the read-only banner all read this. */
+type LockView = {
+  dot: DotState;
+  chip: string;
+  title: string;
+  detail: string;
+  /** Why this window can't change the module. Absent while it builds. */
+  reason?: string;
+  step?: LockStep;
+};
+
+const AppWindowIcon = still(AppWindow);
+
+function describeLock(state: WindowLockState, secondsLeft = 0): LockView {
+  switch (state.kind) {
+    case "free":
+      return {
+        dot: "empty",
+        chip: "Nobody is building",
+        title: "Nobody is building",
+        detail: "Start building to make changes. Others can still look.",
+        reason: "Nobody is building this module.",
+        step: { action: "take", label: "Start building", icon: SquarePenIcon },
+      };
+    case "unknown-checking":
+      return {
+        dot: "busy",
+        chip: "Building: unknown",
+        title: "Someone is building",
+        detail: "Kinemate can't read who, because the lock file is damaged. If it stays like this, you can take over when the timer ends.",
+        reason: "Someone is building this module.",
+        step: { action: "take-over", label: "Take over", icon: HandGrabIcon, wait: countdown(secondsLeft) },
+      };
+    case "unknown-stale":
+      return {
+        dot: "bad",
+        chip: "Building: unknown",
+        title: "Nobody can tell who is building",
+        detail: "The lock file stayed damaged, so you can take over.",
+        reason: "Nobody can tell who is building. You can take over.",
+        step: { action: "take-over", label: "Take over", icon: HandGrabIcon },
+      };
+  }
+  const since = new Date(state.lock.since).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const { user, computer } = state.lock.builder;
+  switch (state.kind) {
+    case "mine":
+      return {
+        dot: "ok",
+        chip: "Building: you",
+        title: "You are building",
+        detail: `Since ${since}. Others can look, but not change.`,
+        step: { action: "stop", label: "Stop building", icon: LockOpenIcon },
+      };
+    case "mine-other-window":
+      return {
+        dot: "ok",
+        chip: "Building: you, in another window",
+        title: "You are building in another window",
+        detail: "Only one window can make changes. Move building here to make them in this window.",
+        reason: "You are building in another window.",
+        step: { action: "take", label: "Build in this window", icon: AppWindowIcon },
+      };
+    case "theirs-alive":
+      return { dot: "busy", chip: `Building: ${user}`, title: `${user} is building`, detail: `On ${computer}, since ${since}.`, reason: `${user} is building this module.` };
+    case "theirs-checking":
+      return {
+        dot: "busy",
+        chip: `Building: ${user}`,
+        title: `${user} is building`,
+        detail: `On ${computer}. Kinemate is checking that their Kinemate still runs. If it stays quiet, you can take over when the timer ends.`,
+        reason: `${user} is building this module.`,
+        step: { action: "take-over", label: "Take over", icon: HandGrabIcon, wait: countdown(secondsLeft) },
+      };
+    case "theirs-stale":
+      return {
+        dot: "bad",
+        chip: `Building: ${user}`,
+        title: `${user} stopped answering`,
+        detail: `On ${computer}. Their Kinemate stopped answering, so you can take over.`,
+        reason: `${user} stopped answering. You can take over.`,
+        step: { action: "take-over", label: "Take over", icon: HandGrabIcon },
+      };
+  }
+}
+
+/** Such as "1:05". */
+function countdown(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LockFile, LockState } from "./lock.ts";
 
 // What the helper sends back to the screens. The screens check every answer against these shapes.
 
@@ -52,3 +53,17 @@ export const FolderListing = z.object({
   places: z.array(Place),
 });
 export type FolderListing = z.infer<typeof FolderListing>;
+
+/**
+ * A module's lock as one browser window sees it. Only one window can build, so `mine` means "you,
+ * in this window", and `mine-other-window` means you are building in another window of this computer.
+ */
+export const WindowLockState = z.discriminatedUnion("kind", [
+  ...LockState.options,
+  z.object({ kind: z.literal("mine-other-window"), lock: LockFile }),
+]);
+export type WindowLockState = z.infer<typeof WindowLockState>;
+
+/** What a window asks the helper to do with a module's lock. `take` also moves building from another window of yours. */
+export const LockAction = z.enum(["take", "take-over", "stop"]);
+export type LockAction = z.infer<typeof LockAction>;

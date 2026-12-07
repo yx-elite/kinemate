@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { nameProblem, type OpenedWorkspace, WorkspaceFile } from "@kinemate/schema";
 import { WorkspaceExistsError } from "./errors.ts";
-import { createNewFolder } from "./fs/create-new-folder.ts";
+import { createNewFolder } from "./fs/create-new.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { resolveTypedPath } from "./location.ts";
 import { checkName } from "./names.ts";

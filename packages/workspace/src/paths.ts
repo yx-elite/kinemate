@@ -26,11 +26,25 @@ export function workspacePaths(root: string) {
 /** Where everything in one module lives. `moduleId` is the module's folder name. */
 export function modulePaths(root: string, moduleId: string) {
   const folder = path.join(workspacePaths(root).modules, moduleId);
+  const lockBeats = path.join(folder, "lock-beats");
   return {
     root: folder,
     file: path.join(folder, "module.json"),
     source: path.join(folder, "source"),
     cache: path.join(folder, "cache"),
     versions: path.join(folder, "versions"),
+    lock: path.join(folder, "lock.json"),
+    lockBeats,
+    /** The heartbeat of the lock with this token. */
+    lockBeat: (token: string) => path.join(lockBeats, `${token}.json`),
+    /** Claim number `claim` to end the lock with this token. Only one person can make each one. */
+    lockEnding: (token: string, claim: number) => path.join(lockBeats, `${token}${ENDING}${claim}`),
+    /** The claim number of `name`, a file in lock-beats/, or undefined when it is no claim on this token. */
+    lockEndingClaim: (token: string, name: string) => {
+      const claim = name.startsWith(`${token}${ENDING}`) ? name.slice(token.length + ENDING.length) : "";
+      return /^\d+$/.test(claim) ? Number(claim) : undefined;
+    },
   };
 }
+
+const ENDING = ".ending.";

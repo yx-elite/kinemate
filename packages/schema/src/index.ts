@@ -1,4 +1,5 @@
 export * from "./answers.ts";
+export * from "./lock.ts";
 export * from "./module.ts";
 export * from "./names.ts";
 export * from "./person.ts";

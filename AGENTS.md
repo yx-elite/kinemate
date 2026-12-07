@@ -40,8 +40,12 @@ Run commands from the repo root:
 - `pnpm build`: build every package
 - `pnpm test`: unit tests (Vitest). Test files sit next to their code as `*.test.ts`
   inside a `src/` folder.
+- `pnpm test:race`: the lock stress test. Separate programs race for one module's lock on a
+  real disk. Set `KINEMATE_RACE_FOLDER` to race on another folder, such as a network share.
 - `pnpm e2e`: browser tests (Playwright, in `apps/web/e2e`). Locally it builds the app
   first. Run `pnpm --filter web exec playwright install chromium` once before the first run.
+- `pnpm two-people`: runs the last build twice, as two people on two pretend computers,
+  for testing teamwork by hand. See `docs/manual-testing.md`.
 - `pnpm e2e:local`: browser tests tagged `@local`, which need things only your Mac has,
   such as a real STEP file or a signed-in Claude Code. CI never runs them.
 - `pnpm --filter web add <package>`: add a dependency to the web app
@@ -148,7 +152,8 @@ far. Check results against it instead of hard-coding numbers.
       The current or chosen one (`aria-current`, `aria-pressed`, `data-checked`) rises to
       the raised look.
     - `field`: inputs.
-    - `track`: the sunken holder around a `Segmented` choice.
+    - `track`: the sunken holder around a `Segmented` choice, and the thin read-only
+      banner.
     - `card`: cards and settings groups. Add `card-link` when the whole card is a link.
     - `slot`: an empty place waiting for something, drawn with a dashed edge.
     - `float`: menus, dialogs, toasts and the phone drawer. Solid, with a long soft shadow.

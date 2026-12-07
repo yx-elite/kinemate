@@ -9,6 +9,8 @@
     "build": "pnpm -r build",
     "lint": "pnpm -r lint && jscpd",
     "test": "vitest run",
+    "two-people": "pnpm --filter web two-people",
+    "test:race": "pnpm --filter @kinemate/workspace test:race",
     "e2e": "pnpm --filter web e2e",
     "e2e:local": "pnpm --filter web e2e:local"
   },

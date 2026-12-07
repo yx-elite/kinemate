@@ -1,0 +1,323 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { setTimeout as sleep } from "node:timers/promises";
+import type { LockFile, LockState, StaleLock } from "@kinemate/schema";
+import { beforeEach, describe, expect, it } from "vitest";
+import { LockHeldError, LockLostError, ModuleNotFoundError } from "../errors.ts";
+import { exists } from "../fs/exists.ts";
+import { modulePaths } from "../paths.ts";
+import { currentPerson } from "../person.ts";
+import { tempFolder } from "../test-helpers.ts";
+import { startHeartbeat } from "./heartbeat.ts";
+import { assertStillMine, LOCK_TIMING } from "./lock.ts";
+import { releaseLock, takeLock, takeOver } from "./take-lock.ts";
+import { watchLock } from "./watch-lock.ts";
+
+const TWO_MINUTES = 120_000;
+// The test heartbeat beats every 5 ms, so a pause of 30 ms holds a few beats.
+const FAST_BEATS = { ...LOCK_TIMING, beatEvery: 5 };
+const nextBeats = () => sleep(30);
+
+let root: string;
+beforeEach(async () => {
+  root = await tempFolder("lock");
+  await Promise.all(["infeed", "gripper"].map((id) => mkdir(modulePaths(root, id).root, { recursive: true })));
+});
+
+/** A watcher on a clock that only moves when the test says so. */
+function fakeWatch(start = Date.now()) {
+  let now = start;
+  const watch = watchLock(root, "infeed", { clock: () => now });
+  return { check: watch.check, wait: (ms: number) => (now += ms), start, now: () => now };
+}
+
+const staleState = (lock: LockFile, claim = 0) => ({ kind: "theirs-stale", lock, claim }) as const;
+const BROKEN = { token: "broken" };
+
+/** `state`, which must be one you may take over. */
+function stale(state: LockState): StaleLock {
+  if (state.kind !== "theirs-stale" && state.kind !== "unknown-stale") throw new Error(`expected a stale lock, got ${state.kind}`);
+  return state;
+}
+
+/** Watches the lock from now on until it has stood still for the stale limit. */
+async function watchUntilStale(watch = fakeWatch()): Promise<StaleLock> {
+  await watch.check();
+  watch.wait(TWO_MINUTES);
+  return stale(await watch.check());
+}
+
+/** What a taker leaves when it dies right after claiming the lock: claim number `claim`, and nothing else. */
+const leaveClaim = (lock: LockFile, claim: number) => writeFile(modulePaths(root, "infeed").lockEnding(lock.token, claim), "");
+const claimFiles = async () => (await readdir(modulePaths(root, "infeed").lockBeats)).filter((name) => name.includes(".ending"));
+const writeLockFile = (text: string) => writeFile(modulePaths(root, "infeed").lock, text);
+
+/** Two takers take over `state` at once. Exactly one wins, and the other is told someone holds it. */
+async function expectOneWinner(state: StaleLock) {
+  const results = await Promise.allSettled([takeOver(root, "infeed", state), takeOver(root, "infeed", state)]);
+  const winners = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+  const losers = results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
+  expect(winners).toHaveLength(1);
+  expect(losers[0]).toBeInstanceOf(LockHeldError);
+  await expect(assertStillMine(winners[0])).resolves.toBeUndefined();
+  return winners[0];
+}
+
+describe("takeLock and releaseLock", () => {
+  it("refuses a second builder while the first one is building, and names the first", async () => {
+    const builder = await takeLock(root, "infeed");
+    const heartbeat = startHeartbeat(builder, FAST_BEATS);
+    const error = await takeLock(root, "infeed").catch((caught: unknown) => caught);
+    await heartbeat.stop();
+    expect(error).toBeInstanceOf(LockHeldError);
+    expect((error as LockHeldError).lock).toEqual(builder.lock);
+    expect(builder.lock.builder).toEqual(currentPerson());
+  });
+
+  it("lets someone else build after a release", async () => {
+    const first = await takeLock(root, "infeed");
+    await releaseLock(first);
+    const second = await takeLock(root, "infeed");
+    await expect(assertStillMine(second)).resolves.toBeUndefined();
+    await expect(assertStillMine(first)).rejects.toBeInstanceOf(LockLostError);
+  });
+
+  it("never lets building the Infeed block the Gripper", async () => {
+    const infeed = await takeLock(root, "infeed");
+    const gripper = await takeLock(root, "gripper");
+    await expect(assertStillMine(infeed)).resolves.toBeUndefined();
+    await expect(assertStillMine(gripper)).resolves.toBeUndefined();
+  });
+
+  it("refuses a module that is gone, and makes no folder for it", async () => {
+    await expect(takeLock(root, "labeller")).rejects.toBeInstanceOf(ModuleNotFoundError);
+    expect(await exists(modulePaths(root, "labeller").root)).toBe(false);
+  });
+});
+
+describe("watchLock", () => {
+  it("says free, mine for the builder, and theirs for everyone else", async () => {
+    const watch = fakeWatch();
+    expect(await watch.check()).toEqual({ kind: "free" });
+    const builder = await takeLock(root, "infeed");
+    expect(await watch.check(builder)).toEqual({ kind: "mine", lock: builder.lock });
+    expect(await watch.check()).toEqual({ kind: "theirs-alive", lock: builder.lock });
+  });
+
+  it("calls a heartbeat stale 2 minutes after it stops, and not one second before", async () => {
+    const builder = await takeLock(root, "infeed");
+    const heartbeat = startHeartbeat(builder, FAST_BEATS);
+    const watch = fakeWatch();
+    await watch.check();
+    await nextBeats();
+    watch.wait(10_000);
+    expect((await watch.check()).kind).toBe("theirs-alive");
+
+    // The builder's program stops. This check still sees its last beats, so the limit counts from here.
+    await nextBeats();
+    await heartbeat.stop();
+    watch.wait(10_000);
+    expect((await watch.check()).kind).toBe("theirs-alive");
+    watch.wait(TWO_MINUTES - 1_000);
+    expect((await watch.check()).kind).toBe("theirs-checking");
+    watch.wait(1_000);
+    expect(await watch.check()).toEqual(staleState(builder.lock));
+  });
+
+  it.each([
+    ["ahead of", 5 * 60_000],
+    ["behind", -5 * 60_000],
+  ])("never calls a live builder stale when the watcher's clock is 5 minutes %s the builder's", async (_, skew) => {
+    const builder = await takeLock(root, "infeed");
+    const heartbeat = startHeartbeat(builder, FAST_BEATS);
+    const watch = fakeWatch(Date.now() + skew);
+    const kinds = [(await watch.check()).kind];
+    // Longer than the stale limit, one check every 10 seconds.
+    for (let check = 0; check < 15; check++) {
+      await nextBeats();
+      watch.wait(10_000);
+      kinds.push((await watch.check()).kind);
+    }
+    await heartbeat.stop();
+    expect(kinds).toEqual(Array(16).fill("theirs-alive"));
+  });
+});
+
+describe("takeOver", () => {
+  it("takes over a stale lock, and the old builder can no longer write or keep the new lock alive", async () => {
+    // The old builder's program freezes: no heartbeat.
+    const old = await takeLock(root, "infeed");
+    const taken = await takeOver(root, "infeed", await watchUntilStale());
+    expect(taken.lock.takenOverFrom).toEqual(old.lock.builder);
+    await expect(assertStillMine(old)).rejects.toBeInstanceOf(LockLostError);
+    await expect(assertStillMine(taken)).resolves.toBeUndefined();
+
+    // The old program wakes up and beats again. The new lock has no heartbeat of its own, so a
+    // watcher must still see it go stale: the old beats never count for it.
+    const lockText = await readFile(modulePaths(root, "infeed").lock, "utf8");
+    const zombie = startHeartbeat(old, FAST_BEATS);
+    const other = fakeWatch();
+    await other.check();
+    await nextBeats();
+    other.wait(TWO_MINUTES);
+    expect(await other.check()).toEqual(staleState(taken.lock));
+    expect(await readFile(modulePaths(root, "infeed").lock, "utf8")).toBe(lockText);
+    await zombie.stop();
+  });
+
+  it("lets exactly one of two people win when both take over the same stale lock at once", async () => {
+    for (let round = 0; round < 20; round++) {
+      const old = await takeLock(root, "infeed");
+      await releaseLock(await expectOneWinner(staleState(old.lock)));
+    }
+  });
+
+  it("never replaces a fresh lock that someone made after the stale one", async () => {
+    const old = await takeLock(root, "infeed");
+    const first = await takeOver(root, "infeed", staleState(old.lock));
+    const late = () => takeOver(root, "infeed", staleState(old.lock));
+    await expect(late()).rejects.toMatchObject({ code: "LOCK_HELD", lock: first.lock });
+
+    await releaseLock(first);
+    const fresh = await takeLock(root, "infeed");
+    await expect(late()).rejects.toMatchObject({ code: "LOCK_HELD", lock: fresh.lock });
+    await expect(assertStillMine(fresh)).resolves.toBeUndefined();
+  });
+
+  it("never lets a release delete the lock of someone taking over at the same moment", async () => {
+    // Starting the release 0 to 4 ms after the takeover meets the takeover at each of its steps.
+    for (let round = 0; round < 20; round++) {
+      const old = await takeLock(root, "infeed");
+      const release = sleep(round % 5).then(() => releaseLock(old));
+      const [taken] = await Promise.allSettled([takeOver(root, "infeed", staleState(old.lock)), release]);
+      await expect(assertStillMine(old)).rejects.toBeInstanceOf(LockLostError);
+      // The taker either won, or saw the old lock just before it went and was refused.
+      if (taken.status === "rejected") {
+        expect(taken.reason).toBeInstanceOf(LockHeldError);
+        continue;
+      }
+      await expect(assertStillMine(taken.value)).resolves.toBeUndefined();
+      await releaseLock(taken.value);
+    }
+  });
+});
+
+describe("a claim left by a taker that died", () => {
+  it("waits the stale limit from when it first sees the claim, then lets the next claim in and clears every claim", async () => {
+    const old = await takeLock(root, "infeed");
+    const watch = fakeWatch();
+    expect(await watchUntilStale(watch)).toEqual(staleState(old.lock));
+
+    await leaveClaim(old.lock, 0);
+    expect(await watch.check()).toEqual({ kind: "theirs-checking", lock: old.lock, staleAt: watch.now() + TWO_MINUTES });
+    watch.wait(TWO_MINUTES - 1);
+    expect((await watch.check()).kind).toBe("theirs-checking");
+    watch.wait(1);
+    const state = await watch.check();
+    expect(state).toEqual(staleState(old.lock, 1));
+
+    const taken = await takeOver(root, "infeed", stale(state));
+    expect(taken.lock.takenOverFrom).toEqual(old.lock.builder);
+    await expect(assertStillMine(taken)).resolves.toBeUndefined();
+    expect(await claimFiles()).toEqual([]);
+  });
+
+  it("never lets anyone past a claim younger than the stale limit", async () => {
+    const old = await takeLock(root, "infeed");
+    const watch = fakeWatch();
+    const before = await watchUntilStale(watch);
+
+    // Someone else made claim 0 a moment ago, and is still ending the lock.
+    await leaveClaim(old.lock, 0);
+    await watch.check();
+    watch.wait(TWO_MINUTES - 1);
+    expect((await watch.check()).kind).toBe("theirs-checking");
+    await expect(takeOver(root, "infeed", before)).rejects.toMatchObject({ code: "LOCK_HELD", lock: old.lock });
+    await expect(takeLock(root, "infeed")).rejects.toMatchObject({ code: "LOCK_HELD", lock: old.lock });
+  });
+
+  it("lets exactly one of two takers past a dead claim at once", async () => {
+    for (let round = 0; round < 20; round++) {
+      const old = await takeLock(root, "infeed");
+      await leaveClaim(old.lock, 0);
+      await releaseLock(await expectOneWinner(staleState(old.lock, 1)));
+      expect(await claimFiles()).toEqual([]);
+    }
+  });
+
+  it("never lets a release end a lock someone has claimed: the lock goes stale instead", async () => {
+    const holder = await takeLock(root, "infeed");
+    await leaveClaim(holder.lock, 0);
+    await releaseLock(holder);
+    await expect(takeLock(root, "infeed")).rejects.toMatchObject({ code: "LOCK_HELD", lock: holder.lock });
+
+    const taken = await takeOver(root, "infeed", await watchUntilStale());
+    await expect(assertStillMine(taken)).resolves.toBeUndefined();
+  });
+});
+
+describe("a broken lock.json", () => {
+  it.each([
+    ["an empty", ""],
+    ["a garbled", '{ "format": 1, "tok'],
+  ])("counts %s lock.json as someone unknown building, until the stale limit lets you take over", async (_, text) => {
+    await writeLockFile(text);
+    const watch = fakeWatch();
+    expect(await watch.check()).toEqual({ kind: "unknown-checking", lock: BROKEN, staleAt: watch.start + TWO_MINUTES });
+    await expect(takeLock(root, "infeed")).rejects.toMatchObject({ code: "LOCK_HELD", lock: BROKEN });
+    watch.wait(TWO_MINUTES - 1);
+    expect((await watch.check()).kind).toBe("unknown-checking");
+    watch.wait(1);
+    const state = await watch.check();
+    expect(state).toEqual({ kind: "unknown-stale", lock: BROKEN, claim: 0 });
+
+    const taken = await takeOver(root, "infeed", stale(state));
+    expect(taken.lock.takenOverFrom).toBeNull();
+    await expect(assertStillMine(taken)).resolves.toBeUndefined();
+  });
+
+  it("starts the stale limit again whenever lock.json turns readable or breaks anew", async () => {
+    await writeLockFile("");
+    const watch = fakeWatch();
+    await watch.check();
+    watch.wait(TWO_MINUTES - 1);
+
+    // The program that made lock.json fills it in after all.
+    const filled: LockFile = { format: 1, token: randomUUID(), builder: currentPerson(), since: new Date().toISOString(), takenOverFrom: null };
+    await writeLockFile(JSON.stringify(filled));
+    expect(await watch.check()).toEqual({ kind: "theirs-alive", lock: filled });
+    watch.wait(1);
+    expect((await watch.check()).kind).toBe("theirs-alive");
+
+    await writeLockFile("");
+    expect(await watch.check()).toEqual({ kind: "unknown-checking", lock: BROKEN, staleAt: watch.now() + TWO_MINUTES });
+  });
+
+  it("never counts the time it saw an old broken lock.json toward a new one", async () => {
+    const file = modulePaths(root, "infeed").lock;
+    const hour = 3_600_000;
+    await writeLockFile("");
+    await utimes(file, new Date(Date.now() - hour), new Date(Date.now() - hour));
+    const watch = fakeWatch();
+    await watch.check();
+    // Nobody looks for an hour. Its maker fills lock.json in after all and lets go, then someone else's breaks.
+    watch.wait(hour);
+    await rm(file);
+    await writeLockFile("");
+    expect(await watch.check()).toEqual({ kind: "unknown-checking", lock: BROKEN, staleAt: watch.now() + TWO_MINUTES });
+  });
+
+  it("never lets a late taker of one broken lock.json end a later one", async () => {
+    await writeLockFile("");
+    const late = await watchUntilStale();
+    await releaseLock(await takeOver(root, "infeed", late));
+
+    // Someone is making lock.json again, and it reads as empty for now.
+    await writeLockFile("");
+    await expect(takeOver(root, "infeed", late)).rejects.toMatchObject({ code: "LOCK_HELD", lock: BROKEN });
+
+    // A new broken lock.json goes stale like any other, then lets a taker in.
+    const taken = await takeOver(root, "infeed", await watchUntilStale());
+    await expect(assertStillMine(taken)).resolves.toBeUndefined();
+  });
+});

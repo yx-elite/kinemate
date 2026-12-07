@@ -1,0 +1,97 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, rm, unlink } from "node:fs/promises";
+import { LockFile, type Person, type StaleLock } from "@kinemate/schema";
+import { LockHeldError, ModuleNotFoundError } from "../errors.ts";
+import { createNewFile } from "../fs/create-new.ts";
+import { retryWhileBusy } from "../fs/retry-while-busy.ts";
+import { jsonText, writeJsonSafely } from "../fs/write-json-safely.ts";
+import { modulePaths } from "../paths.ts";
+import { currentPerson } from "../person.ts";
+import { BROKEN_LOCK, claimsOn, type HeldLock, readLock } from "./lock.ts";
+
+type ModulePaths = ReturnType<typeof modulePaths>;
+
+/** Makes you the builder of a module. Fails with `LockHeldError`, which names the builder, while someone holds it. */
+export async function takeLock(root: string, moduleId: string): Promise<HeldLock> {
+  const paths = modulePaths(root, moduleId);
+  await makeBeatsFolder(paths);
+  const lock = newLock(null);
+  const text = jsonText(paths.lock, LockFile, lock);
+  // Goes round again only when the builder let go between our try and our read.
+  for (;;) {
+    if (await createNewFile(paths.lock, text)) return { root, moduleId, lock };
+    const holder = await readLock(paths.lock);
+    if (holder) throw new LockHeldError(holder);
+  }
+}
+
+/**
+ * Takes over a lock that went stale, and records whose it was. Fails with `LockHeldError` when
+ * someone else got there first. If the lock is free by then, it simply takes it.
+ */
+export async function takeOver(root: string, moduleId: string, stale: StaleLock): Promise<HeldLock> {
+  const paths = modulePaths(root, moduleId);
+  await makeBeatsFolder(paths);
+  const lock = newLock(stale.kind === "theirs-stale" ? stale.lock.builder : null);
+  // One rename swaps the stale lock for ours, so the module never looks free in between.
+  if (await endLock(paths, stale.lock.token, stale.claim, () => writeJsonSafely(paths.lock, LockFile, lock))) return { root, moduleId, lock };
+  return takeLock(root, moduleId);
+}
+
+/**
+ * Stops building. Does nothing when someone took over already, or has claimed the lock to take it
+ * over: then the lock goes stale like any quiet lock. Stop the heartbeat first.
+ */
+export async function releaseLock(held: HeldLock): Promise<void> {
+  const paths = modulePaths(held.root, held.moduleId);
+  await endLock(paths, held.lock.token, 0, () => retryWhileBusy(() => unlink(paths.lock)));
+}
+
+function newLock(takenOverFrom: Person | null): LockFile {
+  return { format: 1, token: randomUUID(), builder: currentPerson(), since: new Date().toISOString(), takenOverFrom };
+}
+
+/**
+ * Makes claim `claim` on the lock with `token`, then runs `end` to replace or remove that lock, if
+ * lock.json still holds it. Returns false, having ended nothing, when that lock has ended already or
+ * someone else made that claim.
+ *
+ * Why `end` never hits a newer lock: only one caller can make each claim file,
+ * `<token>.ending.<claim>`, and it reads lock.json after making it. If lock.json still holds `token`
+ * then, it keeps it until `end` runs: nobody can make a fresh lock, because takeLock only makes a
+ * lock.json that is missing, and nobody else can end it without a claim of their own. A watcher
+ * allows the next claim only once the last one has stood still for the whole stale limit, the same
+ * rule as for heartbeats: a program that stops that long is gone. Claims on a lock still in
+ * lock.json are never removed, so no claim is made twice, and a release, which makes claim 0, never
+ * ends a lock that someone has claimed. A late caller, whose lock already ended, reads another token
+ * or none and stops. Every broken lock.json has the token "broken", so a later one can look like one
+ * that ended. Its claims are never removed either, so a late caller finds its claim already made.
+ */
+async function endLock(paths: ModulePaths, token: string, claim: number, end: () => Promise<void>): Promise<boolean> {
+  if (!(await createNewFile(paths.lockEnding(token, claim), ""))) return false;
+  // If this throws, the claim stays, as if this program had died: the lock goes stale and is taken over.
+  const ended = (await readLock(paths.lock))?.token === token;
+  if (ended) await end();
+  // A real token never comes back, so once its lock is gone, its claims and heartbeat are rubbish.
+  if (token !== BROKEN_LOCK.token) await removeLeftovers(paths, token);
+  return ended;
+}
+
+/** lock-beats/ exists before any lock.json, so every lock has a place for its heartbeat and its ending. */
+async function makeBeatsFolder(paths: ModulePaths): Promise<void> {
+  try {
+    // Not recursive: never make folders for a module that is gone.
+    await mkdir(paths.lockBeats);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") throw new ModuleNotFoundError();
+    if (code !== "EEXIST") throw error;
+  }
+}
+
+/** Leftover files here are harmless, so failing to delete them never fails the caller. */
+async function removeLeftovers(paths: ModulePaths, token: string): Promise<void> {
+  const claims = await claimsOn(paths, token).catch(() => []);
+  const files = [paths.lockBeat(token), ...claims.map((claim) => paths.lockEnding(token, claim))];
+  await Promise.all(files.map((file) => retryWhileBusy(() => rm(file, { force: true })).catch(() => undefined)));
+}
