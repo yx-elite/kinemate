@@ -5,9 +5,9 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from . import conveyor
+from . import conveyor, line
 
-MACHINES = {"conveyor": conveyor.write}
+MACHINES = {"conveyor": conveyor.write, "line": line.write}
 
 
 def main() -> None:

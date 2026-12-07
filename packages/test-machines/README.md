@@ -8,6 +8,7 @@ truth file says exactly what moves, which way and how far.
 
 ```bash
 uv run kinemate-make-test-machine conveyor
+uv run kinemate-make-test-machine line
 ```
 
 This writes two files to `.cache/test-machines/` (gitignored):
@@ -34,3 +35,25 @@ name is invented.
 
 Builds have the same content every time, but not the same bytes: OpenCascade writes its
 colour records in a different order on each run. Tests compare what a STEP reader sees.
+
+## The line
+
+A line that holds two modules, for testing how Kinemate finds a module inside a line.
+`uv run kinemate-make-test-machine line` writes:
+
+- `test-line-conveyor.step`: the conveyor above, as its own module.
+- `test-line-station.step`: a small pick-and-place station, as its own module. Its arm reaches
+  to one side only, so it differs from its mirror image.
+- `test-line.step`: the line, written in inches. It holds a floor beam, the conveyor twice and
+  the station twice.
+- `test-line.truth.json`: where each copy sits, and what differs.
+
+What the line tests:
+
+- **Renamed.** Every sub-assembly has another name in the line, such as `Infeed Belt`.
+- **Turned.** The second conveyor is turned 90 degrees.
+- **Changed.** The second conveyor's cable tray is 50 mm longer.
+- **Mirrored.** The second station is a mirror image, built from mirrored solids, as design
+  programs save a mirrored part.
+- **Other units.** The line is in inches and the modules in millimetres.
+- **Parts in no module.** The floor beam belongs to neither module.

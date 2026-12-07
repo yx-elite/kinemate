@@ -169,10 +169,11 @@ class Assembly:
                 paths.append(path)
         return paths
 
-    def write_step(self, path: Path) -> None:
+    def write_step(self, path: Path, unit: str = "MM") -> None:
+        """Write a STEP file. `unit` is the length unit inside it, such as "MM" or "INCH"."""
         self.shapes.UpdateAssemblies()
         Interface_Static.SetCVal_s("write.step.schema", "AP214IS")
-        Interface_Static.SetCVal_s("write.step.unit", "MM")
+        Interface_Static.SetCVal_s("write.step.unit", unit)
         writer = STEPCAFControl_Writer()
         writer.SetColorMode(True)
         writer.SetNameMode(True)

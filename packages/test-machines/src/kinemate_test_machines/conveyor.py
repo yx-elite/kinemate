@@ -176,10 +176,13 @@ def _connector(asm: Assembly) -> TDF_Label:
     return asm.part("Connector Block 44-pin", cut(block, *holes), CONNECTOR_GREEN)
 
 
-def build() -> tuple[Assembly, TDF_Label, dict[str, Any]]:
+def build(
+    asm: Assembly | None = None, name: str = NAME, tray_length: float = 2800
+) -> tuple[Assembly, TDF_Label, dict[str, Any]]:
+    """The conveyor, in a new assembly or in `asm`. The line renames it and edits its tray."""
     quiet()
-    asm = Assembly()
-    root = asm.group(NAME)
+    asm = asm or Assembly()
+    root = asm.group(name)
 
     fasteners = _fasteners(asm)
     asm.add(root, _frame(asm, fasteners), placement())
@@ -214,7 +217,7 @@ def build() -> tuple[Assembly, TDF_Label, dict[str, Any]]:
         instance = asm.add(root, pallet, placement(x, y, 0))
         pallet_paths.append({"path": instance, "layer": layer, "x": x, "y": y})
 
-    tray = asm.part("Cable Tray 100", box(-1400, 700, 300, 2800, 40, 100), TRAY_GREY)
+    tray = asm.part("Cable Tray 100", box(-1400, 700, 300, tray_length, 40, 100), TRAY_GREY)
     asm.add(root, tray, placement())
     asm.add(root, _connector(asm), placement(1200, 740, 350))
 
