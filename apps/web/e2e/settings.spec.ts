@@ -1,0 +1,72 @@
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+import { testHome } from "../playwright.config";
+
+test.afterEach(async ({ request, baseURL }) => {
+  await request.post("/api/settings", { data: { theme: "system" }, headers: { origin: baseURL! } });
+});
+
+test("the chosen theme is still there after a reload", async ({ page }) => {
+  await page.goto("/settings/appearance");
+  const saved = page.waitForResponse((r) => r.url().endsWith("/api/settings") && r.request().method() === "POST");
+  await page.getByText("Dark", { exact: true }).click();
+  expect((await saved).ok()).toBe(true);
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.getByRole("radio", { name: "Dark" })).toBeChecked();
+});
+
+test("the theme can be changed with the keyboard only", async ({ page }) => {
+  await page.goto("/settings/appearance");
+  const system = page.getByRole("radio", { name: "Same as system" });
+  for (let i = 0; i < 20 && !(await system.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press("Tab");
+  }
+  await expect(system).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("radio", { name: "Dark" })).toBeChecked();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});
+
+test("the rail and panel lead to Settings and back home", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/settings\/appearance$/);
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveText(/Settings.*Appearance/);
+
+  await page.getByRole("link", { name: "About" }).click();
+  await expect(page.getByText("Apache 2.0")).toBeVisible();
+
+  await page.getByRole("link", { name: "Home" }).first().click();
+  await expect(page.getByRole("heading", { name: "Workspaces", exact: true })).toBeVisible();
+});
+
+test("another website cannot change settings", async ({ request }) => {
+  const response = await request.post("/api/settings", { data: { theme: "dark" }, headers: { origin: "https://evil.example" } });
+  expect(response.status()).toBe(403);
+  expect((await response.json()).error.code).toBe("FORBIDDEN");
+
+  const sandboxed = await request.post("/api/settings", { data: { theme: "dark" }, headers: { origin: "null" } });
+  expect(sandboxed.status()).toBe(403);
+});
+
+test("a broken settings file is explained, not a crash", async ({ page }) => {
+  const file = path.join(testHome, "settings.json");
+  await mkdir(testHome, { recursive: true });
+  await writeFile(file, "{ broken");
+  try {
+    await page.goto("/settings/appearance");
+    const problem = page.getByRole("alert").filter({ hasText: "cannot read your settings file" });
+    await expect(problem).toContainText("settings.json");
+  } finally {
+    await rm(file, { force: true });
+  }
+});
+
+test("a wrong setting is refused with the field named", async ({ request, baseURL }) => {
+  const response = await request.post("/api/settings", { data: { theme: "purple" }, headers: { origin: baseURL! } });
+  expect(response.status()).toBe(400);
+  expect((await response.json()).error.message).toContain("theme");
+});

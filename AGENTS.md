@@ -16,7 +16,12 @@ libraries that apps import.
 - `packages/test-machines/`: Python generator for test machines
   (`kinemate-test-machines`). Builds STEP files and their truth files from code, for
   public tests
-- `packages/`: other shared libraries (viewer, schema), coming soon
+- `packages/schema/`: the shape of every file Kinemate saves (`@kinemate/schema`), checked
+  with Zod
+- `packages/workspace/`: everything that reads or writes Kinemate files on disk
+  (`@kinemate/workspace`): safe writes, checked reads, the settings store, and
+  `KinemateError`
+- `packages/`: other shared libraries (viewer), coming soon
 - `private/`: local-only notes and test files. Gitignored. Never commit it, and never
   copy its contents into tracked files.
 
@@ -92,12 +97,20 @@ far. Check results against it instead of hard-coding numbers.
 - The `@/` import alias works only inside `apps/web`. Shared packages are imported by name.
 - Next.js is version 16. Read `apps/web/AGENTS.md` before writing Next.js code.
 - Code must run on macOS and Windows. Use `path.join`, and avoid shell-specific scripts.
+- The app listens on `127.0.0.1` only. Helper routes use `defineRoute`, which refuses
+  changes sent from other websites. Screens call them through `api` in `src/lib/api.ts`.
 - Licence: Apache 2.0.
 
 ## UI
 
-- shadcn/ui on Base UI (`style: base-nova`), Neutral base colour, Lucide icons, and
+- shadcn/ui on Base UI (`style: base-nova`), Lucide icons, and
   Motion (`motion/react`) for animation.
+- Animated icons come from lucide-animated: run
+  `pnpm dlx shadcn@latest add "https://lucide-animated.com/r/<name>.json"` inside `apps/web`,
+  then move the file from `components/ui` to `components/icons` and change its `cn` import
+  to `"cn"`. Play them from the whole row with `useIconHover` in
+  `components/animated-icon.tsx`. A Lucide icon with no animated version goes through
+  `still()` in `components/still-icon.tsx`.
 - Add shadcn components only when a screen needs them:
   `pnpm dlx shadcn@latest add <name>`, run inside `apps/web`. Never add them all.
 - The main font goes in the `--font-sans` slot (Geist, set in `layout.tsx`). Components
@@ -108,9 +121,32 @@ far. Check results against it instead of hard-coding numbers.
   `var(--km-carbon)`. Never write a brand colour as a hex literal: a lint rule fails on
   hex colours in `apps/web/src`. `/brand` shows the logo, colours and motion kit.
 - Screen code never touches the disk. A lint rule stops `apps/web/src` from importing
-  `node:fs`. Disk work goes through `packages/workspace`.
-- Lime never sits on white. The shadcn `--primary` is carbon in light mode and lime in
-  dark mode.
+  `node:fs`. Disk work goes through
+- Every colour comes from `@kinemate/design`. `uiColors` in `src/tokens.ts` holds the
+  surface and text colours for light and dark, and `theme.css` is generated from it.
+  `globals.css` only points shadcn's names (such as `--border`) at `--km-*` tokens. A test
+  fails if it contains a colour value.
+- Themes: `data-theme` on `<html>` is `light`, `dark` or `system`. Use the `dark:` variant
+  or the tokens. Never add a `.dark` class.
+- Look and feel:
+  - Cool greys only (a touch more blue than red). Never mix in warm greys.
+  - One accent. Lime is the only bright colour. No blue or purple. Status uses `ok`,
+    `busy` and `bad`, only on small dots and short text.
+  - Borders, not shadows. Thin lines separate things. Shadows only for things that float:
+    menus, dialogs, tooltips.
+  - One corner scale: controls `rounded-lg` (8 px), cards `rounded-xl` (16 px), the shell
+    `rounded-2xl` (18 px).
+  - Focus ring: carbon in light mode, lime in dark mode (`--ring`).
+  - Frosted glass: the `glass` class in `globals.css`, only on layers that float over moving
+    or scrolling content, such as the sticky top bar. Never on cards or panels.
+  - Disabled buttons turn grey. Never fade lime, because faded lime looks olive.
+- Lime rules:
+  - Lime covers less than 5% of a screen. Never a large background, except brand moments.
+  - Lime means "live": motion, the current item, "working", the main action. Never
+    decoration.
+  - Lime sits on carbon or dark surfaces only. Never on white.
+  - No glow, gradient or neon effect around lime.
+  - The shadcn `--primary` is carbon in light mode and lime in dark mode.
 - Logo motion is CSS in `@kinemate/design`, because it must run before hydration. Use
   Motion for all other UI animation.
 - `@kinemate/design` generates its SVG files, its `theme.css` and

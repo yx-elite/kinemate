@@ -1,17 +1,5 @@
 {
-  "compilerOptions": {
-    "target": "ES2022",
-    "lib": ["dom", "esnext"],
-    "strict": true,
-    "noEmit": true,
-    "module": "esnext",
-    "moduleResolution": "bundler",
-    "jsx": "react-jsx",
-    "allowImportingTsExtensions": true,
-    "verbatimModuleSyntax": true,
-    "erasableSyntaxOnly": true,
-    "isolatedModules": true,
-    "skipLibCheck": true
-  },
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "lib": ["dom", "esnext"], "jsx": "react-jsx" },
   "include": ["src", "scripts"]
 }

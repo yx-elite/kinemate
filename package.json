@@ -2,6 +2,7 @@
   "name": "kinemate",
   "description": "AI-assisted machine animation for STEP files.",
   "private": true,
+  "type": "module",
   "packageManager": "pnpm@12.26.0",
   "scripts": {
     "dev": "pnpm --filter web dev",

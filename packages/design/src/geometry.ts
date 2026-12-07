@@ -60,8 +60,12 @@ export function gridLines(c: MarkColors, strokeWidth: number): Array<[vertical: 
 
 const CASE_SENSITIVE_ATTRS = new Set(["pathLength", "viewBox"]);
 
+export function kebabCase(name: string): string {
+  return name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+}
+
 function attrName(name: string): string {
-  return CASE_SENSITIVE_ATTRS.has(name) ? name : name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+  return CASE_SENSITIVE_ATTRS.has(name) ? name : kebabCase(name);
 }
 
 function element(node: SvgNode, depth: number): string {
