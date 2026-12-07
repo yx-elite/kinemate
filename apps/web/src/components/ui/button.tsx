@@ -14,10 +14,10 @@ const buttonVariants = cva(
         quiet: "item text-muted-foreground hover:text-foreground aria-expanded:text-foreground",
       },
       size: {
-        sm: "h-8 gap-1.5 px-3 text-[13px] has-[>svg:first-child,>div:first-child]:pl-2.5",
-        default: "h-9 gap-2 px-3.5 text-sm has-[>svg:first-child,>div:first-child]:pl-3",
-        lg: "h-10 gap-2 px-4 text-sm has-[>svg:first-child,>div:first-child]:pl-3.5",
-        "icon-sm": "size-8",
+        sm: "h-7 gap-1.5 px-2.5 text-[13px] has-[>svg:first-child,>div:first-child]:pl-2",
+        default: "h-8 gap-1.5 px-3 text-[13px] has-[>svg:first-child,>div:first-child]:pl-2.5",
+        lg: "h-9 gap-2 px-3.5 text-sm has-[>svg:first-child,>div:first-child]:pl-3",
+        "icon-sm": "size-7",
       },
     },
     defaultVariants: {

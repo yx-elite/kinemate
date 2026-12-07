@@ -37,7 +37,7 @@ export function ActionMenu({ label, groups, className, trigger, header }: Props)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={opener} />
-      <DropdownMenuContent align="end" className="w-auto min-w-56">
+      <DropdownMenuContent align="end" className="w-auto min-w-48">
         {header}
         {groups.map((group, index) => (
           <Fragment key={group[0]?.label ?? index}>
@@ -56,7 +56,7 @@ function ActionItem({ action: { label, icon: Icon, onSelect, soon } }: { action:
   const { ref, hover } = useIconHover();
   return (
     <DropdownMenuItem disabled={!!soon} onClick={onSelect} {...hover}>
-      <Icon ref={ref} size={16} />
+      <Icon ref={ref} size={15} />
       {label}
       {soon && <Tag className="ml-auto">{soon}</Tag>}
     </DropdownMenuItem>

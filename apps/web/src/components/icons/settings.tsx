@@ -66,13 +66,13 @@ const SettingsIcon = forwardRef<SettingsIconHandle, SettingsIconProps>(
           strokeLinecap="round"
           strokeLinejoin="round"
           strokeWidth="2"
-          transition={{ type: "spring", stiffness: 50, damping: 10 }}
+          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
           variants={{
             normal: {
               rotate: 0,
             },
             animate: {
-              rotate: 180,
+              rotate: 60,
             },
           }}
           viewBox="0 0 24 24"

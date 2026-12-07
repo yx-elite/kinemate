@@ -47,25 +47,38 @@
   --edge-strong: color-mix(in oklab, var(--km-carbon) 15%, transparent);
   --fill-raised: var(--km-surface);
   --fill-raised-hover: color-mix(in oklab, var(--km-surface) 55%, var(--km-hover));
+  --sheen-raised: linear-gradient(to bottom, var(--km-surface), color-mix(in oklab, var(--km-hover) 62%, var(--km-surface)));
   --shadow-raised:
-    0 0 0 1px var(--edge), 0 1px 2px -1px color-mix(in oklab, var(--km-carbon) 16%, transparent),
-    0 2px 4px -2px color-mix(in oklab, var(--km-carbon) 6%, transparent);
+    0 0 0 1px color-mix(in oklab, var(--km-carbon) 8%, transparent),
+    inset 0 1px 0 var(--km-surface),
+    0 1px 2px color-mix(in oklab, var(--km-carbon) 10%, transparent),
+    0 2px 6px -1px color-mix(in oklab, var(--km-carbon) 8%, transparent);
   --fill-primary-hover: color-mix(in oklab, var(--km-carbon) 86%, var(--km-paper));
   --sheen-primary: linear-gradient(color-mix(in oklab, var(--km-paper) 10%, transparent), transparent);
   --shadow-primary:
-    0 0 0 1px var(--km-carbon), inset 0 1px 0 color-mix(in oklab, var(--km-paper) 16%, transparent),
-    0 1px 2px -1px color-mix(in oklab, var(--km-carbon) 40%, transparent),
-    0 2px 4px -2px color-mix(in oklab, var(--km-carbon) 18%, transparent);
+    inset 0 1px 0 color-mix(in oklab, var(--km-paper) 16%, transparent),
+    0 1px 2px color-mix(in oklab, var(--km-carbon) 28%, transparent),
+    0 4px 10px -2px color-mix(in oklab, var(--km-carbon) 22%, transparent),
+    0 8px 16px -6px color-mix(in oklab, var(--km-carbon) 14%, transparent);
   --fill-field: var(--km-surface);
   --shadow-field: 0 0 0 1px var(--edge-strong), 0 1px 2px -1px color-mix(in oklab, var(--km-carbon) 10%, transparent);
+  --shadow-field-focus:
+    0 0 0 1px color-mix(in oklab, var(--km-carbon) 55%, transparent),
+    0 0 0 3px color-mix(in oklab, var(--km-carbon) 10%, transparent);
   --fill-track: var(--km-hover);
   --shadow-track: inset 0 0 0 1px var(--edge), inset 0 1px 2px color-mix(in oklab, var(--km-carbon) 5%, transparent);
+  --fill-tray: color-mix(in oklab, var(--km-hover) 85%, var(--km-shell));
+  --tray-inset: 5px;
+  --shadow-tray: inset 0 1px 3px color-mix(in oklab, var(--km-carbon) 6%, transparent);
+  --fill-sheet: var(--km-surface);
   --shadow-card:
-    0 0 0 1px var(--edge), 0 1px 2px color-mix(in oklab, var(--km-carbon) 4%, transparent),
-    0 4px 12px -4px color-mix(in oklab, var(--km-carbon) 6%, transparent);
+    0 1px 2px color-mix(in oklab, var(--km-carbon) 6%, transparent),
+    0 4px 12px -2px color-mix(in oklab, var(--km-carbon) 7%, transparent),
+    0 12px 24px -8px color-mix(in oklab, var(--km-carbon) 5%, transparent);
   --shadow-card-hover:
-    0 0 0 1px var(--edge-strong), 0 2px 4px color-mix(in oklab, var(--km-carbon) 5%, transparent),
-    0 12px 24px -8px color-mix(in oklab, var(--km-carbon) 12%, transparent);
+    0 2px 4px color-mix(in oklab, var(--km-carbon) 7%, transparent),
+    0 8px 20px -4px color-mix(in oklab, var(--km-carbon) 11%, transparent),
+    0 20px 36px -12px color-mix(in oklab, var(--km-carbon) 8%, transparent);
   --shadow-float:
     0 0 0 1px var(--edge), 0 1px 1px -0.5px color-mix(in oklab, var(--km-carbon) 6%, transparent),
     0 3px 3px -1.5px color-mix(in oklab, var(--km-carbon) 6%, transparent),
@@ -78,27 +91,47 @@
   @variant dark {
     --edge: color-mix(in oklab, var(--km-paper) 9%, transparent);
     --edge-strong: color-mix(in oklab, var(--km-paper) 16%, transparent);
-    --fill-raised: color-mix(in oklab, var(--km-paper) 7%, transparent);
-    --fill-raised-hover: color-mix(in oklab, var(--km-paper) 11%, transparent);
+    --fill-raised: color-mix(in oklab, var(--km-paper) 13%, var(--km-surface));
+    --fill-raised-hover: color-mix(in oklab, var(--km-paper) 19%, var(--km-surface));
+    --sheen-raised: linear-gradient(to bottom, color-mix(in oklab, var(--km-paper) 5%, transparent), transparent);
     --shadow-raised:
-      0 0 0 1px var(--edge), inset 0 1px 0 color-mix(in oklab, var(--km-paper) 6%, transparent),
-      0 1px 2px color-mix(in oklab, var(--km-carbon) 50%, transparent);
-    /* Lime stays flat: no shine, no shadow, no glow. */
+      inset 0 1px 0 color-mix(in oklab, var(--km-paper) 14%, transparent),
+      0 1px 2px color-mix(in oklab, var(--km-carbon) 65%, transparent),
+      0 4px 10px -2px color-mix(in oklab, var(--km-carbon) 55%, transparent);
     --fill-primary-hover: color-mix(in oklab, var(--km-lime) 85%, var(--km-paper));
-    --sheen-primary: none;
-    --shadow-primary: none;
+    --sheen-primary: linear-gradient(color-mix(in oklab, var(--km-paper) 18%, transparent), transparent);
+    --shadow-primary:
+      inset 0 1px 0 color-mix(in oklab, var(--km-paper) 45%, transparent),
+      inset 0 -1px 0 color-mix(in oklab, var(--km-carbon) 18%, transparent),
+      0 1px 2px color-mix(in oklab, var(--km-carbon) 65%, transparent),
+      0 4px 12px -2px color-mix(in oklab, var(--km-carbon) 60%, transparent);
     --fill-field: color-mix(in oklab, var(--km-carbon) 35%, transparent);
     --shadow-field: 0 0 0 1px var(--edge-strong);
+    --shadow-field-focus:
+      0 0 0 1px color-mix(in oklab, var(--km-paper) 55%, transparent),
+      0 0 0 3px color-mix(in oklab, var(--km-paper) 12%, transparent);
     --fill-track: color-mix(in oklab, var(--km-carbon) 35%, transparent);
     --shadow-track: inset 0 0 0 1px var(--edge);
-    --shadow-card: 0 0 0 1px var(--edge), inset 0 1px 0 color-mix(in oklab, var(--km-paper) 4%, transparent);
-    --shadow-card-hover: 0 0 0 1px var(--edge-strong), inset 0 1px 0 color-mix(in oklab, var(--km-paper) 6%, transparent);
+    --fill-tray: var(--km-surface);
+    --shadow-tray:
+      inset 0 1px 0 color-mix(in oklab, var(--km-paper) 9%, transparent),
+      0 4px 16px -2px color-mix(in oklab, var(--km-carbon) 70%, transparent),
+      0 12px 32px -8px color-mix(in oklab, var(--km-carbon) 60%, transparent);
+    --fill-sheet: color-mix(in oklab, var(--km-hover) 48%, var(--km-surface));
+    --shadow-card:
+      inset 0 1px 0 color-mix(in oklab, var(--km-paper) 8%, transparent),
+      0 2px 6px -1px color-mix(in oklab, var(--km-carbon) 70%, transparent),
+      0 8px 20px -4px color-mix(in oklab, var(--km-carbon) 60%, transparent);
+    --shadow-card-hover:
+      inset 0 1px 0 color-mix(in oklab, var(--km-paper) 12%, transparent),
+      0 4px 10px -2px color-mix(in oklab, var(--km-carbon) 80%, transparent),
+      0 14px 28px -6px color-mix(in oklab, var(--km-carbon) 70%, transparent);
     --shadow-float:
       0 0 0 1px var(--edge), inset 0 1px 0 color-mix(in oklab, var(--km-paper) 6%, transparent),
       0 8px 24px -4px color-mix(in oklab, var(--km-carbon) 60%, transparent),
       0 24px 48px -12px color-mix(in oklab, var(--km-carbon) 50%, transparent);
-    --fill-stage: var(--km-carbon);
-    --line-stage: color-mix(in oklab, var(--km-paper) 9%, transparent);
+    --fill-stage: color-mix(in oklab, var(--km-surface) 45%, var(--km-carbon));
+    --line-stage: color-mix(in oklab, var(--km-paper) 12%, transparent);
   }
 }
 
@@ -160,28 +193,35 @@
   }
 }
 
-/* A control that sits on the page and can be pressed: crisp, solid, lifted a hair. */
-@utility raised {
-  @apply focus-ring;
-  border-radius: var(--radius-lg);
-  background-color: var(--fill-raised);
-  box-shadow: var(--shadow-raised);
-  color: var(--km-ink);
-  &:hover,
-  &[aria-haspopup][aria-expanded="true"] {
-    background-color: var(--fill-raised-hover);
-  }
+/* Disabled buttons turn flat cool-grey so lime never fades to olive. */
+@utility control-disabled {
   &:disabled,
   &[data-disabled] {
     background-color: var(--km-hover);
+    background-image: none;
     box-shadow: none;
     color: var(--km-muted);
   }
 }
 
-/* The main action: carbon with a light top edge in light mode, flat lime in dark mode. */
+/* A control that sits on the page and can be pressed: crisp, solid, lifted a hair. */
+@utility raised {
+  @apply focus-ring control-disabled;
+  border-radius: var(--radius-lg);
+  background-color: var(--fill-raised);
+  background-image: var(--sheen-raised);
+  box-shadow: var(--shadow-raised);
+  color: var(--km-ink);
+  &:hover,
+  &[aria-haspopup][aria-expanded="true"] {
+    background-color: var(--fill-raised-hover);
+    background-image: none;
+  }
+}
+
+/* The main action: carbon with a light top edge in light mode, tactile lime in dark mode. */
 @utility primary {
-  @apply focus-ring;
+  @apply focus-ring control-disabled;
   border-radius: var(--radius-lg);
   background-color: var(--km-primary);
   background-image: var(--sheen-primary);
@@ -189,13 +229,6 @@
   color: var(--km-on-primary);
   &:hover {
     background-color: var(--fill-primary-hover);
-  }
-  &:disabled,
-  &[data-disabled] {
-    background-color: var(--km-hover);
-    background-image: none;
-    box-shadow: none;
-    color: var(--km-muted);
   }
 }
 
@@ -229,12 +262,14 @@
   background-color: var(--fill-field);
   box-shadow: var(--shadow-field);
   &:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 0;
+    outline: none;
+    box-shadow: var(--shadow-field-focus);
   }
   &[aria-invalid="true"] {
-    outline: 2px solid var(--km-bad);
-    outline-offset: 0;
+    outline: none;
+    box-shadow:
+      0 0 0 1px var(--km-bad),
+      0 0 0 3px color-mix(in oklab, var(--km-bad) 16%, transparent);
   }
 }
 
@@ -253,6 +288,28 @@
   box-shadow: var(--shadow-card);
 }
 
+/* An outer tray that frames a titled section and holds an inset sheet, Clerk-style. */
+@utility tray {
+  border-radius: var(--radius-xl);
+  padding: var(--tray-inset);
+  background-color: var(--fill-tray);
+  box-shadow: var(--shadow-tray);
+}
+
+/* The elevated inner surface inside a tray. Concentric corners match the tray's inset padding. */
+@utility sheet {
+  border-radius: calc(var(--radius-xl) - var(--tray-inset));
+  background-color: var(--fill-sheet);
+  box-shadow: var(--shadow-card);
+}
+
+/* A clean, flat framed box inside a sheet (such as the folder browser). */
+@utility pane {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--edge);
+  background-color: var(--km-surface);
+}
+
 /* A whole card you can click: it lifts a little more on hover. */
 @utility card-link {
   transition: box-shadow 0.2s;
@@ -267,11 +324,17 @@
   border: 1px dashed var(--edge-strong);
 }
 
-/* Anything that floats above the page: menus, dialogs, toasts and the phone drawer.
+/* Anything that floats above the page: menus, toasts and the phone drawer.
    Solid, so text stays crisp, and lifted by a long soft shadow. */
 @utility float {
   border-radius: var(--radius-xl);
   background-color: var(--km-surface);
+  box-shadow: var(--shadow-float);
+}
+
+/* A floating tray for dialogs: tinted outer shell lifted by a long soft shadow. */
+@utility float-tray {
+  @apply tray;
   box-shadow: var(--shadow-float);
 }
 
@@ -327,20 +390,57 @@
   font-size: 10.5px;
 }
 
+/* An accent chip for live counts, such as a workspace's module count. */
+@utility tag-accent {
+  @apply tag;
+  background-color: var(--km-primary);
+  box-shadow: none;
+  color: var(--km-on-primary);
+}
+
 /* The 3D stage behind a preview: a fine grid that fades at the edges. Paper in light, carbon in dark. */
 @utility stage {
   background-color: var(--fill-stage);
   background-image:
-    radial-gradient(closest-side, transparent 40%, var(--fill-stage)),
+    radial-gradient(closest-side at 50% 42%, transparent 40%, var(--fill-stage)),
     linear-gradient(var(--line-stage) 1px, transparent 1px),
     linear-gradient(90deg, var(--line-stage) 1px, transparent 1px);
   background-size: 100% 100%, 24px 24px, 24px 24px;
-  background-position: center;
+  background-position: center 42%;
+}
+
+/* Soft vertical veil that blends the bottom of a 3D stage seamlessly into its inner sheet. */
+@utility stage-fade {
+  background-image: linear-gradient(
+    to bottom,
+    transparent 68%,
+    color-mix(in oklab, var(--fill-sheet) 72%, transparent) 88%,
+    var(--fill-sheet) 100%
+  );
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: var(--edge-strong) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background-color: var(--edge-strong);
+    background-clip: content-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--km-muted);
   }
   html {
     @apply bg-app font-sans text-foreground;
