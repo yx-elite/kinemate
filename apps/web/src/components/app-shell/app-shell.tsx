@@ -2,25 +2,59 @@
 
 import { MotionConfig } from "motion/react";
 import { createContext, type ReactNode, use, useState } from "react";
+import { CommandSearch } from "@/components/command-search";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 const ease = [0.37, 0, 0.63, 1] as const;
 
-type Fold = { folded: boolean; toggle: () => void };
-const FoldContext = createContext<Fold>({ folded: false, toggle: () => {} });
+export const PANEL_DEFAULT = 248;
+export const PANEL_MIN = 200;
+export const PANEL_MAX = 360;
 
-/** Whether the side panel is folded away. It stays the same while you move between pages. */
+type PanelState = {
+  folded: boolean;
+  toggle: () => void;
+  width: number;
+  setWidth: (width: number) => void;
+  resetWidth: () => void;
+  openSearch: () => void;
+};
+
+const clampWidth = (width: number) => Math.min(PANEL_MAX, Math.max(PANEL_MIN, Math.round(width)));
+
+const FoldContext = createContext<PanelState>({
+  folded: false,
+  toggle: () => {},
+  width: PANEL_DEFAULT,
+  setWidth: () => {},
+  resetWidth: () => {},
+  openSearch: () => {},
+});
+
+/** Side panel fold and width state. Persists while you move between pages. */
 export const useFold = () => use(FoldContext);
 
-/** What every app screen shares. Each page draws its own `Frame`, with its own panel and breadcrumbs. */
+/** What every app screen shares. Each page draws its own `Frame`, with its own panel. */
 export function AppShell({ children }: { children: ReactNode }) {
   const [folded, setFolded] = useState(false);
+  const [width, setRawWidth] = useState(PANEL_DEFAULT);
+  const [searchOpen, setSearchOpen] = useState(false);
   return (
-    <FoldContext value={{ folded, toggle: () => setFolded(!folded) }}>
+    <FoldContext
+      value={{
+        folded,
+        toggle: () => setFolded((prev) => !prev),
+        width,
+        setWidth: (next) => setRawWidth(clampWidth(next)),
+        resetWidth: () => setRawWidth(PANEL_DEFAULT),
+        openSearch: () => setSearchOpen(true),
+      }}
+    >
       <MotionConfig reducedMotion="user" transition={{ duration: 0.25, ease }}>
         <TooltipProvider delay={400}>
           {children}
+          <CommandSearch open={searchOpen} onOpenChange={setSearchOpen} />
           <Toaster position="bottom-right" />
         </TooltipProvider>
       </MotionConfig>
