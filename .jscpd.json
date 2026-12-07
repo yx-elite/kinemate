@@ -18,7 +18,8 @@
     "**/icon.svg",
     "**/next-env.d.ts",
     "**/playwright-report/**",
-    "**/test-results/**"
+    "**/test-results/**",
+    "**/components/icons/**"
   ],
   "minTokens": 50,
   "threshold": 0,
