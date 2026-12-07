@@ -7,6 +7,9 @@ import { PageBody, PageHeader } from "@/components/page/page-header";
 import { SettingsPanel } from "@/components/panels/settings-panel";
 import { SettingsCard, SettingsProblem, SettingsRow } from "@/components/settings/settings-card";
 import { ThemePicker } from "@/components/settings/theme-picker";
+import { ArrowUpRight } from "lucide-react";
+import { GithubMark } from "@/components/icons/github-mark";
+import { REPO_URL } from "@/lib/links";
 import packageJson from "../../../../../package.json";
 import { WorkspacesSection } from "../sections/workspaces";
 
@@ -37,6 +40,15 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
       <SettingsCard>
         <SettingsRow label="Version">{packageJson.version}</SettingsRow>
         <SettingsRow label="Licence">Apache 2.0</SettingsRow>
+        <SettingsRow label="Source code">
+          <ExternalLink href={REPO_URL}>
+            <GithubMark />
+            yx-elite/kinemate
+          </ExternalLink>
+        </SettingsRow>
+        <SettingsRow label="Report a problem">
+          <ExternalLink href={`${REPO_URL}/issues/new`}>Open an issue on GitHub</ExternalLink>
+        </SettingsRow>
         <SettingsRow label="Settings file">
           <code className="font-mono text-[13px]">{settingsPath()}</code>
         </SettingsRow>
@@ -57,5 +69,14 @@ export default async function SettingsSectionPage({ params }: PageProps<"/settin
         {await page.content()}
       </PageBody>
     </Frame>
+  );
+}
+
+function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 underline-offset-4 hover:underline">
+      {children}
+      <ArrowUpRight aria-hidden className="size-3.5 text-muted-foreground" />
+    </a>
   );
 }

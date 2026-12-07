@@ -8,12 +8,14 @@ import { cn } from "cn";
 import { useIconHover } from "@/components/animated-icon";
 import type { AnimatedIcon } from "@/components/still-icon";
 import { BoxIcon } from "@/components/icons/box";
+import { GithubMark } from "@/components/icons/github-mark";
 import { HomeIcon } from "@/components/icons/home";
 import { PanelLeftCloseIcon } from "@/components/icons/panel-left-close";
 import { PanelLeftOpenIcon } from "@/components/icons/panel-left-open";
 import { SettingsIcon } from "@/components/icons/settings";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { workspaceHref } from "@/lib/hrefs";
+import { REPO_URL } from "@/lib/links";
 import { useFold } from "./app-shell";
 import type { RailWorkspace } from "./frame-shell";
 
@@ -67,6 +69,11 @@ export function Rail({ current }: { current: RailWorkspace | null }) {
         </RailTip>
       )}
       <div className="flex-1" />
+      <RailTip label="Kinemate on GitHub">
+        <a href={REPO_URL} target="_blank" rel="noreferrer" aria-label="Kinemate on GitHub" className={railButton}>
+          <GithubMark size={16} />
+        </a>
+      </RailTip>
       <RailLink href="/settings" label="Settings" icon={SettingsIcon} />
       <RailTip label={foldLabel}>
         <button type="button" aria-label={foldLabel} aria-expanded={!folded} onClick={toggle} className={cn(railButton, "max-md:hidden")} {...foldHover}>

@@ -14,6 +14,7 @@
 
 <p align="center">
   <a href="https://github.com/yx-elite/kinemate/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/yx-elite/kinemate/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/yx-elite/kinemate/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/yx-elite/kinemate?style=flat"></a>
   <a href="LICENSE"><img alt="Licence: Apache 2.0" src="https://img.shields.io/badge/licence-Apache_2.0-blue"></a>
 </p>
 
@@ -99,3 +100,5 @@ The STEP file and its truth file are written to `.cache/test-machines/`.
 ## Licence
 
 Kinemate is licensed under the [Apache License 2.0](LICENSE).
+
+If Kinemate helps you, a ⭐ on [GitHub](https://github.com/yx-elite/kinemate) helps others find it.
