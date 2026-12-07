@@ -1,18 +1,37 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { bannerSvg } from "../src/banner.ts";
-import { markNodes, toSvg, VIEWBOX } from "../src/geometry.ts";
-import { displayFont, markColors, palette } from "../src/tokens.ts";
+import { kebabCase, markNodes, toSvg, VIEWBOX } from "../src/geometry.ts";
+import { displayFont, markColors, palette, uiColors, type UiColors } from "../src/tokens.ts";
 
 const COMMAND = "pnpm --filter @kinemate/design assets";
 const BRAND_COLORS = ["carbon", "lime", "stone", "paper"] as const;
 const packageDir = path.join(import.meta.dirname, "..");
 
+function uiVars(colors: UiColors, indent: string): string[] {
+  return Object.entries(colors).map(([name, value]) => `${indent}--km-${kebabCase(name)}: ${value};`);
+}
+
+// Dark applies when chosen, or when the system is dark and light was not chosen.
 function themeCss(): string {
   return [
     ":root {",
     ...BRAND_COLORS.map((name) => `  --km-${name}: ${palette[name]};`),
     `  --km-grid: ${markColors.dark.grid.color};`,
+    ...uiVars(uiColors.light, "  "),
+    "  color-scheme: light;",
+    "}",
+    "",
+    ":root[data-theme=\"dark\"] {",
+    ...uiVars(uiColors.dark, "  "),
+    "  color-scheme: dark;",
+    "}",
+    "",
+    "@media (prefers-color-scheme: dark) {",
+    "  :root:not([data-theme=\"light\"]) {",
+    ...uiVars(uiColors.dark, "    "),
+    "    color-scheme: dark;",
+    "  }",
     "}",
     "",
     "@theme inline {",
