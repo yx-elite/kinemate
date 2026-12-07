@@ -5,6 +5,24 @@ files in the module folder, which everyone reaches through a shared drive. This 
 those files work. To try it by hand, see [Manual testing](manual-testing.md).
 
 The code lives in `packages/workspace/src/lock/`. Timings come from `LOCK_TIMING` in `lock.ts`.
+The helper that runs one person's app keeps its locks in `apps/web/src/server/builders.ts`.
+
+## What each person sees
+
+Each app judges the lock for its own person. It shows one of these on the module page:
+
+| Chip | When | What you can do |
+|---|---|---|
+| Nobody is building | There is no `lock.json`. | **Start building** |
+| Building: you | Your app holds the lock, in this window. | Change the module. **Stop building** |
+| Building: you, in another window | Your app holds the lock, in another browser window. | **Build in this window** |
+| Building: you, stopped | The lock names you on this computer, but your app doesn't hold it. Your last session ended without letting go, such as in a crash. | **Resume building**, at once |
+| Building: *name* | Someone else builds, and their heartbeat moves. | Look only |
+| Building: *name*, with a countdown | Their heartbeat stopped moving. | **Take over** when the countdown ends |
+| Building: unknown | `lock.json` is broken, so nobody can tell who builds. | **Take over** when the countdown ends |
+
+Only one app can hold a lock. Every way to get one (start, resume, take over) goes through a file
+that only one app can create, so two people never both build.
 
 ## The files
 
@@ -89,7 +107,47 @@ To take over, an app:
 The old builder's next write fails with `LockLostError`, because every write first checks that
 `lock.json` still holds its token (`assertStillMine`).
 
-## After a crash
+## Closing the app, or a crash
+
+**Closing the app** (Ctrl+C, or the app is asked to quit) frees every lock it holds before it
+ends. Others see "Nobody is building" within a few seconds, with no countdown. The app waits up to
+3 seconds for this, such as on a slow network drive.
+
+Closing the browser tab doesn't close the app. You keep building until you select **Stop
+building** or close the app.
+
+**A crash** (the app is killed, the computer loses power or sleeps) frees nothing. `lock.json`
+stays, and the heartbeat stops. Others see the countdown and may take over after 2 minutes.
+
+## Coming back after a crash
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/lock-resume.dark.svg">
+  <img src="diagrams/lock-resume.light.svg" alt="A timeline: Engineer A's app crashes while building and Engineer B starts a countdown; Engineer A opens the app again and resumes at once, so Engineer B's countdown goes away">
+</picture>
+
+When you open the app again after a crash, the lock still names you. Each computer runs one
+Kinemate, so a lock with your name and your computer that your app doesn't hold can only be left
+from your own last session. You don't have to wait:
+
+1. Your app shows "Building: you, stopped" and **Resume building**.
+2. **Resume building** takes the lock back at once, in the same way as a takeover: it creates
+   claim 0 on the old lock, then swaps in a new `lock.json`. The new lock records you in
+   `takenOverFrom`.
+3. Everyone else sees a new token. Their countdown goes away, and they see you building again.
+
+If someone else presses **Take over** at the same moment, both try to create claim 0. Only one
+can, so exactly one of you builds. The other is told who builds.
+
+Resume is not offered when:
+
+- **Someone has already claimed the lock**, so a takeover is under way. You wait like anyone else.
+- **The heartbeat still moves.** Then another Kinemate of yours is running, such as a second copy
+  on the same computer. It is shown as "Building: *your name*", like anyone else's lock.
+- **The lock names you on another computer.** That Kinemate may still run, so the normal
+  countdown applies.
+
+## After a crash in the middle of a step
 
 A crash can leave files behind. The same rule applies to all of them: anything that stays the
 same for 2 minutes counts as gone.
@@ -101,4 +159,5 @@ same for 2 minutes counts as gone.
   looks the same inside, so others tell one from the next by when the file last changed.
 
 `pnpm test:race` checks all of this with real processes on a real disk. CI also runs it on a
-Windows network share.
+Windows network share. To try each case by hand, including a crash and a resume, see
+[Manual testing](manual-testing.md).

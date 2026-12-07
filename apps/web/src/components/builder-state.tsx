@@ -182,6 +182,15 @@ function describeLock(state: WindowLockState, secondsLeft = 0): LockView {
         reason: "You are building in another window.",
         step: { action: "take", label: "Build in this window", icon: AppWindowIcon },
       };
+    case "mine-stopped":
+      return {
+        dot: "bad",
+        chip: "Building: you, stopped",
+        title: "Your last session stopped",
+        detail: `Kinemate on ${computer} closed before you stopped building. Resume to carry on. Otherwise others can take over about 2 minutes after it closed.`,
+        reason: "Your last session stopped while you were building.",
+        step: { action: "take", label: "Resume building", icon: SquarePenIcon },
+      };
     case "theirs-alive":
       return { dot: "busy", chip: `Building: ${user}`, title: `${user} is building`, detail: `On ${computer}, since ${since}.`, reason: `${user} is building this module.` };
     case "theirs-checking":

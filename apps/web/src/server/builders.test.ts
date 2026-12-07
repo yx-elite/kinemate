@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { LockHeldError, ModuleNotFoundError, takeLock } from "@kinemate/workspace";
+import type { Person } from "@kinemate/schema";
+import { currentPerson, LockHeldError, ModuleNotFoundError, takeLock } from "@kinemate/workspace";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Builders, createBuilders, type ModuleRef } from "./builders";
 
@@ -27,9 +28,13 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-/** One helper process: one computer. Two of them in one test act as two computers on one workspace. */
-function startHelper({ clock, beatEvery = FAST_BEATS.beatEvery }: { clock?: () => number; beatEvery?: number } = {}) {
-  const helper = createBuilders({ clock, timing: { ...FAST_BEATS, beatEvery } });
+/**
+ * One helper process: one person on one computer. Two of them in one test act as two people on one
+ * workspace. Locks taken with `takeLock` directly name `currentPerson()`, someone else again.
+ */
+function startHelper({ clock, beatEvery = FAST_BEATS.beatEvery, you }: { clock?: () => number; beatEvery?: number; you?: Person } = {}) {
+  const person = you ?? { user: `Engineer ${helpers.length + 1}`, computer: `Computer ${helpers.length + 1}` };
+  const helper = createBuilders({ clock, timing: { ...FAST_BEATS, beatEvery }, you: person });
   helpers.push(helper);
   return helper;
 }
@@ -144,6 +149,25 @@ describe("two computers", () => {
     time.wait(TWO_MINUTES);
     expect((await helper.state(infeed, "window-b")).kind).toBe("unknown-stale");
     expect(await helper.act(infeed, "window-b", "take-over")).toMatchObject({ kind: "mine", lock: { takenOverFrom: null } });
+  });
+
+  it("lets you resume building at once after your helper crashed, while the other computer still counts down", async () => {
+    // Your helper crashed while building, and you start it again: a new helper, as you.
+    const crashed = await takeLock(root, "infeed");
+    const time = fakeClock();
+    const other = startHelper({ clock: time.clock });
+    expect((await other.state(infeed, "window-b")).kind).toBe("theirs-alive");
+    const restarted = startHelper({ you: currentPerson() });
+
+    expect((await restarted.state(infeed, "window-a")).kind).toBe("mine-stopped");
+    const resumed = await restarted.act(infeed, "window-a", "take");
+    expect(resumed).toMatchObject({ kind: "mine", lock: { builder: crashed.lock.builder, takenOverFrom: crashed.lock.builder } });
+
+    // The other computer's countdown would have ended now. It sees the new, live lock instead.
+    await nextBeats();
+    time.wait(TWO_MINUTES);
+    expect((await other.state(infeed, "window-b")).kind).toBe("theirs-alive");
+    await expect(other.act(infeed, "window-b", "take-over")).rejects.toBeInstanceOf(LockHeldError);
   });
 
   it("frees every module it builds when the helper quits, before it answers a screen that asks meanwhile", async () => {

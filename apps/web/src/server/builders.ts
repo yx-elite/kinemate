@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { type LockAction, type LockState, nameProblem, type WindowLockState } from "@kinemate/schema";
+import { type LockAction, type LockState, nameProblem, type Person, type WindowLockState } from "@kinemate/schema";
 import {
   type Heartbeat,
   type HeldLock,
@@ -7,6 +7,7 @@ import {
   type LockTiming,
   type LockWatch,
   ModuleNotFoundError,
+  currentPerson,
   releaseLock,
   startHeartbeat,
   takeLock,
@@ -37,14 +38,14 @@ export type Builders = ReturnType<typeof createBuilders>;
  * Writes into a module come in later parts. Each one runs through this registry, only for the
  * window that builds, and calls `assertStillMine(building.held)` right before it writes.
  */
-export function createBuilders(options: { clock?: () => number; timing?: LockTiming } = {}) {
+export function createBuilders({ you = currentPerson(), ...options }: { clock?: () => number; timing?: LockTiming; you?: Person } = {}) {
   const entries = new Map<string, Entry>();
 
   function inOrder<T>({ root, moduleId }: ModuleRef, work: (entry: Entry) => Promise<T>): Promise<T> {
     // The id comes from a web address. A name with a slash or a leading dot could reach outside the workspace.
     if (nameProblem(moduleId)) return Promise.reject(new ModuleNotFoundError());
     const key = JSON.stringify([root, moduleId]);
-    const entry = entries.get(key) ?? { watch: watchLock(root, moduleId, options), queue: Promise.resolve() };
+    const entry = entries.get(key) ?? { watch: watchLock(root, moduleId, { ...options, you }), queue: Promise.resolve() };
     entries.set(key, entry);
     return queued(entry, work);
   }
@@ -81,8 +82,10 @@ export function createBuilders(options: { clock?: () => number; timing?: LockTim
       return;
     }
     let held: HeldLock;
-    if (state.kind === "free") held = await takeLock(module.root, module.moduleId);
-    else if ((state.kind === "theirs-stale" || state.kind === "unknown-stale") && takeOverStale) held = await takeOver(module.root, module.moduleId, state);
+    if (state.kind === "free") held = await takeLock(module.root, module.moduleId, you);
+    // Your own lock from a session that stopped comes back at once, as building again.
+    else if (state.kind === "mine-stopped") held = await takeOver(module.root, module.moduleId, state, you);
+    else if ((state.kind === "theirs-stale" || state.kind === "unknown-stale") && takeOverStale) held = await takeOver(module.root, module.moduleId, state, you);
     else throw new LockHeldError(state.lock);
     entry.building = { held, window, heartbeat: startHeartbeat(held, options.timing) };
   }
