@@ -90,7 +90,7 @@ function Card({ card }: { card: WorkspaceCard }) {
             <h3 className="truncate text-[15px] leading-snug font-semibold">{card.name}</h3>
             {/* Above the link that covers the card, so it opens the menu instead of the workspace.
                 Pulled out by its padding, so the dots end where the text does. */}
-            <WorkspaceMenu workspace={card} withOpen className="relative z-[2] -my-1.5 -mr-2 shrink-0" />
+            <WorkspaceMenu workspace={card} withOpen className="relative z-[2] -my-1.5 -mr-1.5 shrink-0" />
           </div>
           <p className="flex items-center gap-1.5 text-[13px] leading-snug text-muted-foreground">
             <Where aria-label={card.network ? "Network drive" : "This computer"} className="size-3.5 shrink-0 transition-colors group-hover:text-foreground" />

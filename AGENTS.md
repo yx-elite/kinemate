@@ -135,7 +135,8 @@ far. Check results against it instead of hard-coding numbers.
 - Look and feel:
   - Cool greys only (a touch more blue than red). Never mix in warm greys.
   - One accent. Lime is the only bright colour. No blue or purple. Status uses `ok`,
-    `busy` and `bad`, only on small dots and short text.
+    `busy` and `bad`, only on small dots and short text. The one exception is the
+    `destructive` button.
   - The look is set once, as recipes (Tailwind `@utility`) in `globals.css`. Screens use
     the recipe names, never one-off corner, ring, shadow or blur classes. A lint rule fails
     on `rounded-*` (except `rounded-full` for dots), `shadow-*`, `ring-*`, `border-dashed`
@@ -147,6 +148,10 @@ far. Check results against it instead of hard-coding numbers.
   - Recipes and where they go:
     - `primary`: the main action, `<Button>`.
     - `raised`: every other button, `<Button variant="raised">`.
+    - `destructive`: the button that confirms a delete, in the dialog that asks first
+      (`<FormFooter destructive>`). Solid red, with the main button's shape and light. The
+      step before it, such as a trash icon on a row, is a quiet grey icon button whose icon
+      turns red only while you point at it or its dialog is open.
     - `item`: things with no fill until you point at them: panel and folder rows, rail
       buttons, menu items, segments and quiet icon buttons (`<Button variant="quiet">`).
       The current or chosen one (`aria-current`, `aria-pressed`, `data-checked`) rises to
@@ -177,8 +182,10 @@ far. Check results against it instead of hard-coding numbers.
   - Control heights: 32 px (`size="sm"`), 36 px (default) and 40 px (`size="lg"`).
   - The same control is the same component: a one-of-few choice is `<Segmented>`, a card's
     title bar is `<CardHeader>`, a chip is `<Tag>`.
-  - Optical alignment: line up the icon or the text, not the hit box. A quiet icon button
-    at an edge pulls out by its padding (`-ml-2`, `-mr-2`), so its icon sits on the edge.
+  - Optical alignment: line up the icon or the text, not the hit box. A quiet button at an
+    edge pulls out by exactly its padding, so its icon or text sits on the edge: `-mr-1.5`
+    (6 px) for a 28 px icon button (`size="icon-sm"`), `-mr-2.5` (10 px) on the right of a
+    `size="sm"` text button. Measure it: its icon's edge must match the edges above it.
     A button with a leading icon has 2 px less padding on that side.
   - Focus: a 2 px outline, carbon in light mode and lime in dark mode (`--ring`). It is an
     outline, so it never fights the recipe shadows.

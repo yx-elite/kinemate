@@ -47,6 +47,7 @@ export const api = {
   get: <T>(path: string, schema: z.ZodType<T>) => call(path, schema),
   post: <T>(path: string, schema: z.ZodType<T>, body: unknown) =>
     call(path, schema, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
-  delete: (path: string) => call(path, z.null(), { method: "DELETE" }),
+  delete: (path: string, body?: unknown) =>
+    call(path, z.null(), body === undefined ? { method: "DELETE" } : { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   upload,
 };

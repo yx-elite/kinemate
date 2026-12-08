@@ -11,9 +11,10 @@ export type Numbering = { prefix: string; width: number };
 /**
  * Numbered folders in `parent` that each hold one record file, such as source/rev01/revision.json.
  * The record is written last, so a folder without one is unfinished: a crash came between making
- * the folder and writing its record.
+ * the folder and writing its record. When records can be deleted, a deleted one is renamed to
+ * `deleted(name)`, and its folder stays, so its number is never used again.
  */
-export type NumberedRecords = Numbering & { parent: string; record: (name: string) => string };
+export type NumberedRecords = Numbering & { parent: string; record: (name: string) => string; deleted?: (name: string) => string };
 
 /** A record as the screens list it: its folder name as `id`, without the file's `format`. */
 export type Listed<S extends FileSchema> = Omit<z.infer<S>, "format"> & { id: string };
@@ -55,7 +56,7 @@ export async function listRecords<S extends FileSchema>(records: NumberedRecords
 /** The newest finished record, such as "rev02", or null when there is none. */
 export async function newestRecord(records: NumberedRecords): Promise<string | null> {
   for (const { name } of numbered(await namesIn(records.parent), records)) {
-    if (await isFinished(records, name)) return name;
+    if (await exists(records.record(name))) return name;
   }
   return null;
 }
@@ -64,7 +65,8 @@ export async function newestRecord(records: NumberedRecords): Promise<string | n
 export async function removeUnfinished(records: NumberedRecords): Promise<void> {
   const names = numbered(await namesIn(records.parent), records).map(({ name }) => name);
   // Only a record that is surely missing makes a folder unfinished. A drive that is slow to answer must never cost a record.
-  const unfinished = await Promise.all(names.map(async (name) => ((await isFinished(records, name)) ? [] : [name])));
+  const isKept = async (name: string) => (await exists(records.record(name))) || (records.deleted !== undefined && (await exists(records.deleted(name))));
+  const unfinished = await Promise.all(names.map(async (name) => ((await isKept(name)) ? [] : [name])));
   await Promise.all(unfinished.flat().map((name) => rm(path.join(records.parent, name), { recursive: true, force: true })));
 }
 
@@ -74,10 +76,10 @@ export function withId<T extends { format: unknown }>(id: string, { format: _, .
 
 export const namesIn = async (folder: string) => (await readFolder(folder)).map((entry) => entry.name);
 
-/** True when the folder `name` has its record. Fails, instead of guessing, when the disk can't say. */
-async function isFinished(records: NumberedRecords, name: string): Promise<boolean> {
+/** True when `file` exists. Fails, instead of guessing, when the disk can't say. */
+async function exists(file: string): Promise<boolean> {
   try {
-    await stat(records.record(name));
+    await stat(file);
     return true;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;

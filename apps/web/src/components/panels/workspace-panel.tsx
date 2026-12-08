@@ -21,7 +21,7 @@ export function WorkspacePanel({ workspace, modules, current }: Props) {
   return (
     <PanelBody>
       <PanelBack href="/">All workspaces</PanelBack>
-      <PanelTitle action={<WorkspaceMenu workspace={workspace} leaveOnRemove className="-mr-2 shrink-0" />}>{workspace.name}</PanelTitle>
+      <PanelTitle action={<WorkspaceMenu workspace={workspace} leaveOnRemove className="-mr-1.5 shrink-0" />}>{workspace.name}</PanelTitle>
       <PanelLink href={workspaceHref(workspace.id)} icon={LayoutGridIcon} label="Overview" current={current === "overview"} />
       <PanelLabel>Modules</PanelLabel>
       {modules.map((module) => (

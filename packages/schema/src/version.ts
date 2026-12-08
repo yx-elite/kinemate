@@ -17,3 +17,7 @@ export type VersionFile = z.infer<typeof VersionFile>;
 /** A version as the screens list it. `id` is its folder name, such as "v001". */
 export const Version = VersionFile.omit({ format: true }).extend({ id: z.string() });
 export type Version = z.infer<typeof Version>;
+
+/** What a save did: saved a new version, or found nothing changed since the newest one. */
+export const SaveResult = z.object({ kind: z.enum(["saved", "same"]), version: Version });
+export type SaveResult = z.infer<typeof SaveResult>;

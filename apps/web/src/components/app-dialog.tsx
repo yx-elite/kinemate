@@ -48,12 +48,12 @@ export function DialogHeading({ title, description }: { title: string; descripti
   );
 }
 
-/** Cancel and the main button, for a dialog that is a form. */
-export function FormFooter({ submitLabel, disabled }: { submitLabel: string; disabled: boolean }) {
+/** Cancel and the main button, for a dialog that is a form. `destructive` makes it the red delete button. */
+export function FormFooter({ submitLabel, disabled, destructive }: { submitLabel: string; disabled: boolean; destructive?: boolean }) {
   return (
     <DialogFooter>
       <DialogClose render={<Button type="button" variant="raised" />}>Cancel</DialogClose>
-      <Button type="submit" disabled={disabled}>
+      <Button type="submit" variant={destructive ? "destructive" : "default"} disabled={disabled}>
         {submitLabel}
       </Button>
     </DialogFooter>

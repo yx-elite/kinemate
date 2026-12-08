@@ -134,6 +134,13 @@ export class ImportCancelledError extends KinemateError {
   }
 }
 
+/** The module has no version with this id. Someone may have deleted it already. */
+export class VersionNotFoundError extends KinemateError {
+  constructor(id: string) {
+    super("VERSION_NOT_FOUND", `There is no version ${id}. Someone may have deleted it already.`);
+  }
+}
+
 /** A version is made from a STEP file, and the module has none yet. Nothing was saved. */
 export class NoSourceRevisionError extends KinemateError {
   constructor() {

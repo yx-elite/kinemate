@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { choose, freshLine, openAndBuild } from "./helpers";
@@ -7,37 +7,72 @@ const line = freshLine("versions");
 
 const versionsCard = (page: Page) => page.getByRole("region", { name: "Versions" });
 const saveButton = (page: Page) => versionsCard(page).getByRole("button", { name: "Save version" });
+const rows = (page: Page) => versionsCard(page).getByRole("list", { name: "Saved versions" }).getByRole("listitem");
+const versionsFolder = () => path.join(line.workspace.path, "modules", "infeed", "versions");
 
-test("saves two versions, both made from rev01, and lists the newest first", async ({ page }) => {
-  await openAndBuild(page, line.workspace.id);
+/** Imports a small STEP file. Different `seed`s give different files. */
+async function importStep(page: Page, seed: string, revision: string) {
+  const file = path.join(line.parent, `${seed}.stp`);
+  await writeFile(file, `ISO-10303-21;\r\nHEADER;\r\n/* ${seed} */\r\nENDSEC;\r\nEND-ISO-10303-21;\r\n`);
+  await choose(page, file);
+  await expect(page.getByText(`Imported as ${revision}`)).toBeVisible();
+}
+
+async function save(page: Page, message: string) {
   await saveButton(page).click();
-  await expect(page.getByText("Import a STEP file before you save a version.")).toBeVisible();
+  await expect(page.getByText(message)).toBeVisible();
+}
+
+test("saves a version only when something changed, and lists the newest first", async ({ page }) => {
+  await openAndBuild(page, line.workspace.id);
+  await save(page, "Import a STEP file before you save a version.");
   await expect(versionsCard(page)).toContainText("No saved versions yet.");
 
-  const file = path.join(line.parent, "Conveyor.stp");
-  await writeFile(file, "ISO-10303-21;\r\nHEADER;\r\nENDSEC;\r\nEND-ISO-10303-21;\r\n");
-  await choose(page, file);
-  await expect(page.getByText("Imported as rev01")).toBeVisible();
+  await importStep(page, "a", "rev01");
+  await save(page, "Saved as v001");
+  await save(page, "Nothing changed since v001. Nothing was saved.");
+  await expect(rows(page)).toHaveCount(1);
 
-  await saveButton(page).click();
-  await expect(page.getByText("Saved as v001")).toBeVisible();
-  await saveButton(page).click();
-  await expect(page.getByText("Saved as v002")).toBeVisible();
+  await importStep(page, "b", "rev02");
+  await save(page, "Saved as v002");
+  await expect(rows(page)).toHaveCount(2);
+  await expect(rows(page).first()).toContainText("v002");
+  await expect(rows(page).first()).toContainText("Made from rev02");
+  await expect(rows(page).first()).toContainText("Latest");
 
-  const rows = versionsCard(page).getByRole("list", { name: "Saved versions" }).getByRole("listitem");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.first()).toContainText("v002");
-  await expect(rows.first()).toContainText("Latest");
-  await expect(rows.nth(1)).toContainText("Made from rev01");
-
-  for (const id of ["v001", "v002"]) {
-    const saved = JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "versions", id, "version.json"), "utf8"));
-    expect(saved).toMatchObject({ format: 1, revision: "rev01", savedBy: { user: "Engineer A" } });
-  }
+  const saved = JSON.parse(await readFile(path.join(versionsFolder(), "v001", "version.json"), "utf8"));
+  expect(saved).toMatchObject({ format: 1, revision: "rev01", savedBy: { user: "Engineer A" } });
 });
 
-test("turns Save version off while you aren't building", async ({ page }) => {
-  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed`);
-  await expect(versionsCard(page)).toContainText("No saved versions yet.");
+test("deletes a version after asking, and never uses its number again", async ({ page }) => {
+  await openAndBuild(page, line.workspace.id);
+  await importStep(page, "a", "rev01");
+  await save(page, "Saved as v001");
+  await importStep(page, "b", "rev02");
+  await save(page, "Saved as v002");
+
+  await versionsCard(page).getByRole("button", { name: "Delete v002" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete v002?" });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(rows(page)).toHaveCount(2);
+
+  await versionsCard(page).getByRole("button", { name: "Delete v002" }).click();
+  await dialog.getByRole("button", { name: "Delete version" }).click();
+  await expect(page.getByText("Deleted v002")).toBeVisible();
+  await expect(rows(page)).toHaveCount(1);
+  expect(await readdir(path.join(versionsFolder(), "v002"))).toEqual(["deleted.json"]);
+
+  // The newest kept version, v001, was made from rev01, so saving now is new again.
+  await save(page, "Saved as v003");
+});
+
+test("turns Save version and delete off while you aren't building", async ({ page }) => {
+  await openAndBuild(page, line.workspace.id);
+  await importStep(page, "a", "rev01");
+  await save(page, "Saved as v001");
+  await page.getByRole("main").getByRole("button", { name: /^Building:/ }).click();
+  await page.getByRole("menuitem", { name: "Stop building" }).click();
+
   await expect(saveButton(page)).toBeDisabled();
+  await expect(versionsCard(page).getByRole("button", { name: "Delete v001" })).toBeDisabled();
 });

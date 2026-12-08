@@ -100,7 +100,7 @@ function ImportProgress({ importing: { name, sent, cancel } }: { importing: Impo
           <span className="truncate text-sm font-medium">{name}</span>
           <span className="text-xs text-muted-foreground tabular-nums">{sent < 1 ? `Uploading, ${percent} %` : "Saving…"}</span>
         </span>
-        <ActionButton icon={XIcon} variant="quiet" size="sm" className="-mr-2" onClick={() => cancel.abort()} disabled={sent >= 1}>
+        <ActionButton icon={XIcon} variant="quiet" size="sm" className="-mr-2.5" onClick={() => cancel.abort()} disabled={sent >= 1}>
           Cancel
         </ActionButton>
       </div>

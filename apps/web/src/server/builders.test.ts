@@ -229,13 +229,16 @@ describe("importing a STEP file", () => {
   });
 });
 
-describe("saving a version", () => {
-  it("saves only for the window that builds", async () => {
+describe("saving and deleting a version", () => {
+  it("saves and deletes only for the window that builds", async () => {
     const helper = startHelper();
     await helper.act(infeed, "window-a", "take");
     await helper.importStep(infeed, "window-a", { name: "a.stp", body: Readable.from([Buffer.from("ISO-10303-21;\n")]) }, new AbortController().signal);
     await expect(helper.saveVersion(infeed, "window-b")).rejects.toBeInstanceOf(NotBuildingError);
-    await expect(helper.saveVersion(infeed, "window-a")).resolves.toMatchObject({ id: "v001", revision: "rev01" });
+    await expect(helper.saveVersion(infeed, "window-a")).resolves.toMatchObject({ kind: "saved", version: { id: "v001", revision: "rev01" } });
+    await expect(helper.deleteVersion(infeed, "window-b", "v001")).rejects.toBeInstanceOf(NotBuildingError);
     expect((await listVersions(root, "infeed")).map((version) => version.id)).toEqual(["v001"]);
+    await helper.deleteVersion(infeed, "window-a", "v001");
+    expect(await listVersions(root, "infeed")).toEqual([]);
   });
 });

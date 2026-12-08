@@ -219,6 +219,23 @@
   }
 }
 
+/*
+ * The button that confirms a delete, in the dialog that asks first: the main button's shape and
+ * light, in solid red. The text takes the main button's text colour: white in light mode, carbon in
+ * dark mode. Pointing at it darkens the red a little.
+ */
+@utility destructive {
+  @apply focus-ring control-disabled;
+  border-radius: var(--radius-lg);
+  background-color: var(--km-bad);
+  background-image: var(--sheen-primary);
+  box-shadow: var(--shadow-primary);
+  color: var(--km-on-primary);
+  &:hover {
+    background-color: color-mix(in oklab, var(--km-bad) 88%, var(--km-carbon));
+  }
+}
+
 /* The main action: carbon with a light top edge in light mode, tactile lime in dark mode. */
 @utility primary {
   @apply focus-ring control-disabled;

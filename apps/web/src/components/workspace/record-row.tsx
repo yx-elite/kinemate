@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Tag } from "@/components/tag";
 
 const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -5,8 +6,8 @@ const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle
 /** "Engineer A · 8 Dec 2026, 09:45": who made a record, and when. */
 export const madeBy = (user: string, at: string) => `${user} · ${WHEN.format(new Date(at))}`;
 
-/** One revision or version in a list: its number, a title, a detail line, and a tag on the newest. */
-export function RecordRow({ id, title, detail, latest }: { id: string; title: string; detail: string; latest: boolean }) {
+/** One revision or version in a list: its number, a title, a detail line, a tag on the newest, and an optional button. */
+export function RecordRow({ id, title, detail, latest, action }: { id: string; title: string; detail: string; latest: boolean; action?: ReactNode }) {
   return (
     <li className="flex items-center gap-4 px-4 py-3">
       <span className="w-12 shrink-0 font-mono text-xs text-muted-foreground">{id}</span>
@@ -17,6 +18,7 @@ export function RecordRow({ id, title, detail, latest }: { id: string; title: st
         <span className="truncate text-xs text-muted-foreground">{detail}</span>
       </span>
       {latest && <Tag>Latest</Tag>}
+      {action}
     </li>
   );
 }
