@@ -27,7 +27,7 @@ export type Job =
   /** Exit right after making lock.json, before filling it in, like a crash halfway through takeLock. */
   | (Target & { kind: "crash-mid-take" });
 
-/** `holds` are the [from, to) times, on this computer's clock, when this program was the builder. */
+/** `holds` are the [from, to) times, in `steadyNow` milliseconds, when this program was the builder. */
 export type Tally = { holds: [number, number][]; tookOver: number; errors: string[] };
 
 /** `blocked`: the lock was held when this program started. `holds` as in Tally. */
@@ -93,12 +93,12 @@ async function buildBriefly(tally: Tally, take: () => Promise<HeldLock>): Promis
   let held: HeldLock | undefined;
   try {
     held = await take();
-    const from = Date.now();
+    const from = steadyNow();
     if (held.lock.takenOverFrom) tally.tookOver++;
     await assertStillMine(held);
     await sleep(HOLD_MS);
     await assertStillMine(held);
-    tally.holds.push([from, Date.now()]);
+    tally.holds.push([from, steadyNow()]);
   } catch (error) {
     if (!(error instanceof LockHeldError)) tally.errors.push(describe(error));
   }
@@ -138,6 +138,15 @@ async function watchAndTakeOver({ root, moduleId, timing }: Target & { timing: L
     holds: tally.holds,
     errors: tally.errors,
   };
+}
+
+/**
+ * One clock for every racer on this computer. Date.now() is each program's own copy of the clock, and
+ * on Windows two copies can differ by a millisecond or more: a quick handover then looks like two
+ * builders at once.
+ */
+function steadyNow(): number {
+  return Number(process.hrtime.bigint()) / 1e6;
 }
 
 function sleepUntil(time: number): Promise<void> {
