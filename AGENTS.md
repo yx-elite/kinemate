@@ -150,7 +150,8 @@ far. Check results against it instead of hard-coding numbers.
     - `raised`: every other button, `<Button variant="raised">`.
     - `destructive`: the button that confirms a delete, in the dialog that asks first
       (`<FormFooter destructive>`). Solid red, with the main button's shape and light. The
-      step before it, such as a trash icon on a row, stays a quiet grey icon button.
+      step before it, such as a trash icon on a row, is a quiet grey icon button whose icon
+      turns red only while you point at it or its dialog is open.
     - `item`: things with no fill until you point at them: panel and folder rows, rail
       buttons, menu items, segments and quiet icon buttons (`<Button variant="quiet">`).
       The current or chosen one (`aria-current`, `aria-pressed`, `data-checked`) rises to

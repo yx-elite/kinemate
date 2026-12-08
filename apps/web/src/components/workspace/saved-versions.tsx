@@ -81,7 +81,7 @@ function DeleteVersion({ path, version, onDeleted }: { path: string; version: Ve
   return (
     <AppDialog
       trigger={
-        <Button variant="quiet" size="icon-sm" aria-label={`Delete ${version.id}`} className="-mr-1.5">
+        <Button variant="quiet" size="icon-sm" aria-label={`Delete ${version.id}`} className="-mr-1.5 hover:text-bad aria-expanded:text-bad">
           <Trash2 />
         </Button>
       }
