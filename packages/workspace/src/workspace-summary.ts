@@ -53,7 +53,9 @@ export async function listRecentCards(): Promise<WorkspaceCard[]> {
 /** Who builds which module, in every workspace on the recent list, by workspace id. */
 export async function listRecentBuilders(lockOf: LockOf): Promise<CardBuilders> {
   const builders = (await listRecent()).map(async (entry) => {
-    const { modules } = await readWorkspaceOverview(entry);
+    // Only the modules: the card title and folder come with the page, so workspace.json isn't read every few seconds.
+    const listed = await catchKinemateError(listModules(entry.path));
+    const modules = listed instanceof KinemateError ? [] : listed.modules;
     const each = await Promise.all(modules.map(async (module) => cardBuilder(module, await lockOf({ root: entry.path, moduleId: module.id }))));
     return [entry.id, each.flat()] as const;
   });

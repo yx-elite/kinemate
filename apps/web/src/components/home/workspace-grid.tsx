@@ -35,7 +35,7 @@ export function WorkspaceGrid({ cards }: { cards: WorkspaceCard[] }) {
   const [filterId, setFilterId] = useState<FilterId>("all");
   const [builders, setBuilders] = useState<CardBuilders>({});
   // A failed read keeps the builders shown. The next one tries again.
-  useReadWhileShown(() => void api.get("workspaces", CardBuilders).then(setBuilders, () => undefined), ASK_EVERY);
+  useReadWhileShown(() => api.get("workspaces", CardBuilders).then(setBuilders, () => undefined), ASK_EVERY);
   const filter = FILTERS.find((candidate) => candidate.value === filterId) ?? FILTERS[0];
   const shown = cards.filter(filter.keep);
 
@@ -150,14 +150,16 @@ function BuilderFaces({ workspaceId, builders }: { workspaceId: string; builders
   const rows = builders.toSorted((a, b) => Number(b.state === "not-responding") - Number(a.state === "not-responding"));
   const people = [...new Map(rows.map((row) => [row.person?.user, row.person])).values()];
   const stale = rows.filter((row) => row.state === "not-responding").length;
-  const active = rows.length - stale;
-  const summary = [active > 0 && `${active} active`, stale > 0 && `${stale} not responding`].filter(Boolean).join(" · ");
+  const counts = [
+    { text: `${rows.length - stale} active`, bad: false, show: stale < rows.length },
+    { text: `${stale} not responding`, bad: true, show: stale > 0 },
+  ].filter((count) => count.show);
   const faces = people.slice(0, MAX_FACES).map((person) => <PersonAvatar key={person?.user ?? "?"} person={person} alt={person?.user} className="size-6" />);
   if (people.length > MAX_FACES) faces.push(<CountFace key="+" count={people.length - MAX_FACES} />);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       {/* Above the link that covers the card, so pointing, tabbing or tapping here opens the list. */}
-      <PopoverTrigger openOnHover delay={150} aria-label={summary} render={<button type="button" className="relative z-[2] -m-1 flex cursor-default p-1" />}>
+      <PopoverTrigger openOnHover delay={150} aria-label={counts.map((count) => count.text).join(" · ")} render={<button type="button" className="relative z-[2] -m-1 flex cursor-default p-1" />}>
         {faces.map((face, i) => (
           <motion.span
             key={face.key}
@@ -173,9 +175,12 @@ function BuilderFaces({ workspaceId, builders }: { workspaceId: string; builders
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-80">
         <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">
-          {active > 0 && `${active} active`}
-          {active > 0 && stale > 0 && " · "}
-          {stale > 0 && <span className="text-bad">{stale} not responding</span>}
+          {counts.map((count, i) => (
+            <span key={count.text} className={cn(count.bad && "text-bad")}>
+              {i > 0 && " · "}
+              {count.text}
+            </span>
+          ))}
         </p>
         <ul aria-label="Building now" className="grid grid-cols-[auto_minmax(0,auto)_minmax(0,1fr)]">
           {rows.slice(0, MAX_ROWS).map((row) => (

@@ -19,6 +19,8 @@ describe("isOnNetwork", () => {
   });
 });
 
-it("counts ~/Documents as this computer", async () => {
-  expect(await isNetworkPath(path.join(os.homedir(), "Documents"))).toBe(false);
+describe("isNetworkPath", () => {
+  it("counts ~/Documents as this computer", async () => {
+    expect(await isNetworkPath(path.join(os.homedir(), "Documents"))).toBe(false);
+  });
 });
