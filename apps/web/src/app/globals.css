@@ -472,3 +472,10 @@
     @apply bg-app font-sans text-foreground;
   }
 }
+
+/* Theme switch uses a single 180 ms GPU snapshot crossfade instead of out-of-sync CSS colour fades. */
+html[data-theme-transition]::view-transition-old(root),
+html[data-theme-transition]::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}

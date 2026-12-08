@@ -11,9 +11,9 @@ import { SHORTCUTS, useShortcut } from "@/lib/shortcuts";
 
 const ease = [0.37, 0, 0.63, 1] as const;
 
-export const PANEL_DEFAULT = 248;
+export const PANEL_DEFAULT = 288;
 export const PANEL_MIN = 200;
-export const PANEL_MAX = 360;
+export const PANEL_MAX = 420;
 
 type PanelState = {
   folded: boolean;

@@ -214,6 +214,22 @@ far. Check results against it instead of hard-coding numbers.
     main button stays flat: no shine and no shadow.
 - Logo motion is CSS in `@kinemate/design`, because it must run before hydration. Use
   Motion for all other UI animation.
+- Motion rules (frequency dictates motion; always respect `prefers-reduced-motion`):
+  - Everyday page-to-page navigation (Home, workspaces, Settings) is instant. Never add
+    full-page slide or fade transitions between regular routes.
+  - Tabs and `<Segmented>` choices swap content instantly; only the active indicator or
+    button state transitions.
+  - Context and popover menus (`ActionMenu`, `ProfileMenu`, AI menu) use static icons.
+    Keep animated icons (`lucide-animated` + `useIconHover`) on outer chrome (rail,
+    sidebar, standalone buttons, card actions).
+  - One-time milestone transitions (such as finishing `/welcome` onboarding into the main
+    app shell) get a brief, cohesive handoff (`markWelcomeHandoff` /
+    `consumeWelcomeHandoff` in `components/reveal.tsx`).
+  - Theme switching (light/dark) uses the View Transitions API (`applyTheme` in
+    `components/settings/theme-picker.tsx`) for a single 180 ms GPU snapshot crossfade.
+    Never put CSS `transition: background-color` on surfaces for theme changes.
+  - Prefer compositor-only properties (`transform`, `opacity`, `clip-path`). Never
+    animate layout properties like `margin` or `padding` on hover.
 - `@kinemate/design` generates its SVG files, its `theme.css` and
   `apps/web/src/app/icon.svg`. Never edit them by hand. Regenerate them with
   `pnpm --filter @kinemate/design assets`.

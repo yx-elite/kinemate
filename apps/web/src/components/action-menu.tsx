@@ -2,16 +2,14 @@
 
 import { Ellipsis } from "lucide-react";
 import Link from "next/link";
-import { Fragment, type ReactElement, type ReactNode } from "react";
-import { useIconHover } from "@/components/animated-icon";
+import { type ComponentType, Fragment, type ReactElement, type ReactNode } from "react";
 import { Tag } from "@/components/tag";
-import type { AnimatedIcon } from "@/components/still-icon";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 export type Action = {
   label: string;
-  icon: AnimatedIcon;
+  icon: ComponentType<{ size?: number; className?: string }>;
   onSelect?: () => void;
   /** Where the action goes. A full web address opens in a new tab. */
   href?: string;
@@ -57,12 +55,11 @@ export function ActionMenu({ label, groups, className, trigger, header }: Props)
   );
 }
 
-/** One row of a menu: an icon, a label, and maybe a tag or a quiet hint on the right. */
+/** One row of a menu: a static icon, a label, and maybe a tag or a quiet hint on the right. */
 export function ActionItem({ action: { label, icon: Icon, onSelect, href, hint, soon } }: { action: Action }) {
-  const { ref, hover } = useIconHover();
   const content = (
     <>
-      <Icon ref={ref} size={15} />
+      <Icon size={15} className="pointer-events-none" />
       {label}
       {soon && <Tag className="ml-auto">{soon}</Tag>}
       {hint && <span className="ml-auto pl-6 text-xs text-muted-foreground">{hint}</span>}
@@ -70,14 +67,14 @@ export function ActionItem({ action: { label, icon: Icon, onSelect, href, hint, 
   );
   if (href === undefined) {
     return (
-      <DropdownMenuItem disabled={!!soon} onClick={onSelect} {...hover}>
+      <DropdownMenuItem disabled={!!soon} onClick={onSelect}>
         {content}
       </DropdownMenuItem>
     );
   }
   const link = href.startsWith("http") ? <a href={href} target="_blank" rel="noreferrer" /> : <Link href={href} />;
   return (
-    <DropdownMenuLinkItem render={link} onClick={onSelect} {...hover}>
+    <DropdownMenuLinkItem render={link} onClick={onSelect}>
       {content}
     </DropdownMenuLinkItem>
   );

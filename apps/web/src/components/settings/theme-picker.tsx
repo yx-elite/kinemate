@@ -16,6 +16,35 @@ const THEMES: Choice<Theme>[] = [
   { value: "system", label: "Same as system", icon: still(Monitor) },
 ];
 
+/** What the theme actually looks like right now, resolving "system" against the OS preference. */
+function resolvedAppearance(theme: Theme): "light" | "dark" {
+  if (theme !== "system") return theme;
+  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+/** Applies the theme, using a short GPU snapshot crossfade when supported and motion is allowed. */
+function applyTheme(next: Theme) {
+  const root = document.documentElement;
+  const current = (root.dataset.theme as Theme | undefined) ?? "system";
+  const canAnimate =
+    typeof document.startViewTransition === "function" &&
+    !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+    resolvedAppearance(current) !== resolvedAppearance(next);
+
+  if (!canAnimate) {
+    root.dataset.theme = next;
+    return;
+  }
+
+  root.dataset.themeTransition = "";
+  const transition = document.startViewTransition(() => {
+    root.dataset.theme = next;
+  });
+  transition.finished.finally(() => {
+    delete root.dataset.themeTransition;
+  });
+}
+
 /** The theme you chose, and `choose`, which shows a new one at once and saves it. A failed save puts the old one back. */
 export function useThemeChoice(saved: Theme) {
   const [theme, setTheme] = useState(saved);
@@ -25,7 +54,7 @@ export function useThemeChoice(saved: Theme) {
     const before = theme;
     setTheme(next);
     setError(undefined);
-    document.documentElement.dataset.theme = next;
+    applyTheme(next);
     try {
       await api.post("settings", AppSettings, { theme: next });
     } catch (failure) {

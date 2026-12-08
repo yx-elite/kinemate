@@ -1,12 +1,10 @@
 "use client";
 
 import { type ProviderKind, ProviderStatus } from "@kinemate/schema";
+import { RefreshCw, Settings } from "lucide-react";
 import Link from "next/link";
 import { createContext, type ReactElement, type ReactNode, use, useState } from "react";
-import { useIconHover } from "@/components/animated-icon";
 import { ClaudeIcon } from "@/components/icons/claude";
-import { RefreshCWIcon } from "@/components/icons/refresh-cw";
-import { SettingsIcon } from "@/components/icons/settings";
 import { SparklesIcon } from "@/components/icons/sparkles";
 import { DOTS, type DotState } from "@/components/status-dot";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -143,20 +141,18 @@ function MenuBody({ status, close }: { status: ProviderStatus | null; close: () 
 const ROW = "item flex h-7 w-full items-center gap-2 px-2 text-left text-[13px]";
 
 function TestAgainRow({ running, onClick }: { running: boolean; onClick: () => void }) {
-  const { ref, hover } = useIconHover();
   return (
-    <button type="button" className={ROW} disabled={running} onClick={onClick} {...hover}>
-      <Swap id={running ? "spinner" : "icon"}>{running ? <Spinner label="Testing" /> : <RefreshCWIcon ref={ref} size={15} />}</Swap>
+    <button type="button" className={ROW} disabled={running} onClick={onClick}>
+      <Swap id={running ? "spinner" : "icon"}>{running ? <Spinner label="Testing" /> : <RefreshCw size={15} />}</Swap>
       {running ? "Testing…" : "Test again"}
     </button>
   );
 }
 
 function SettingsLink({ label, close }: { label: string; close: () => void }) {
-  const { ref, hover } = useIconHover();
   return (
-    <Link href="/settings/ai" onClick={close} className={ROW} {...hover}>
-      <SettingsIcon ref={ref} size={15} />
+    <Link href="/settings/ai" onClick={close} className={ROW}>
+      <Settings size={15} />
       {label}
     </Link>
   );
