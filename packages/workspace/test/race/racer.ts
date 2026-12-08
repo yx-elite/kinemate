@@ -20,7 +20,7 @@ export type Job =
   | (Target & { kind: "storm"; stale: LockFile; startAt: number })
   /** Take the lock and keep its heartbeat going until this program is killed. */
   | (Target & { kind: "build"; timing: LockTiming })
-  /** Watch the lock, take it over once it is stale, and build briefly. */
+  /** Watch the lock, take it over once it is stale, build briefly, and keep the lock. */
   | (Target & { kind: "take-over"; timing: LockTiming })
   /** Take the lock, then exit right after claiming its end, like a crash halfway through a release. */
   | (Target & { kind: "crash-mid-end" })
@@ -82,8 +82,14 @@ function newTally(): Tally {
   return { holds: [], tookOver: 0, errors: [] };
 }
 
-/** Takes the lock with `take`, then checks it is still ours before and after a short "write". */
+/** Builds briefly, then gives the lock back, so the next racer can take it. */
 async function tryToBuild(tally: Tally, take: () => Promise<HeldLock>): Promise<void> {
+  const held = await buildBriefly(tally, take);
+  if (held) await releaseLock(held).catch((error: unknown) => tally.errors.push(describe(error)));
+}
+
+/** Takes the lock with `take`, then checks it is still ours before and after a short "write". Returns the lock, still held. */
+async function buildBriefly(tally: Tally, take: () => Promise<HeldLock>): Promise<HeldLock | undefined> {
   let held: HeldLock | undefined;
   try {
     held = await take();
@@ -96,7 +102,7 @@ async function tryToBuild(tally: Tally, take: () => Promise<HeldLock>): Promise<
   } catch (error) {
     if (!(error instanceof LockHeldError)) tally.errors.push(describe(error));
   }
-  if (held) await releaseLock(held).catch((error: unknown) => tally.errors.push(describe(error)));
+  return held;
 }
 
 async function watchAndTakeOver({ root, moduleId, timing }: Target & { timing: LockTiming }): Promise<TakeOverReport> {
@@ -113,8 +119,9 @@ async function watchAndTakeOver({ root, moduleId, timing }: Target & { timing: L
     // Someone else replaced the lock first.
     if (state.kind === "free" || state.lock.token !== holder?.token) break;
     if (state.kind === "theirs-stale" || state.kind === "unknown-stale") {
-      // Builds briefly like any racer, so two winners would show as two builders at once.
-      await tryToBuild(tally, async () => {
+      // Builds briefly like any racer, so two winners would show as two builders at once. Keeps the
+      // lock, as a real builder would: a taker that comes late must find it held, not free.
+      await buildBriefly(tally, async () => {
         won.held = await takeOver(root, moduleId, state);
         won.at = Date.now();
         return won.held;

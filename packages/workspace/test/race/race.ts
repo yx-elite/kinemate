@@ -22,12 +22,13 @@ const ALIVE_MS = 4_000;
 const base = await mkdtemp(path.join(process.env.KINEMATE_RACE_FOLDER || os.tmpdir(), "km-race-"));
 const running: ChildProcess[] = [];
 try {
-  await mkdir(modulePaths(base, MODULE).root, { recursive: true });
+  await newModule(MODULE);
   const race = await raceForLock();
   const storm = await takeOverStorm();
-  const crash = await crashAndTakeOver();
-  const deadClaim = await leftoverAndTakeOver("crash-mid-end");
-  const emptyLock = await leftoverAndTakeOver("crash-mid-take");
+  // Each takeover gets its own module, because its winner keeps the lock.
+  const crash = await crashAndTakeOver(await newModule("crash"));
+  const deadClaim = await leftoverAndTakeOver(await newModule("dead-claim"), "crash-mid-end");
+  const emptyLock = await leftoverAndTakeOver(await newModule("empty-lock"), "crash-mid-take");
   const platform = `${os.platform()} ${os.release()}`;
   const result = { platform, node: process.version, folder: base, race, storm, crash, dead_claim: deadClaim, empty_lock: emptyLock };
   console.log(`RESULT ${JSON.stringify(result, null, 2)}`);
@@ -93,11 +94,11 @@ async function takeOverStorm() {
 }
 
 /** A builder holds the lock and beats, then crashes. Three others wait to take over. */
-async function crashAndTakeOver() {
+async function crashAndTakeOver(moduleId: string) {
   const [builder] = await startRacers(1);
-  await ask(builder, { kind: "build", root: base, moduleId: MODULE, timing: CRASH_TIMING });
+  await ask(builder, { kind: "build", root: base, moduleId, timing: CRASH_TIMING });
   const takers = await startRacers(3);
-  const reports = askToTakeOver(takers);
+  const reports = askToTakeOver(takers, moduleId);
   await sleep(ALIVE_MS);
   const crashedAt = Date.now();
   builder.kill("SIGKILL");
@@ -105,18 +106,18 @@ async function crashAndTakeOver() {
 }
 
 /** A program crashes halfway through ending or taking the lock, and leaves a claim or an empty lock.json. */
-async function leftoverAndTakeOver(kind: "crash-mid-end" | "crash-mid-take") {
+async function leftoverAndTakeOver(moduleId: string, kind: "crash-mid-end" | "crash-mid-take") {
   const [crasher] = await startRacers(1);
   const exited = new Promise((resolve) => crasher.once("exit", resolve));
-  crasher.send({ kind, root: base, moduleId: MODULE } satisfies Job);
+  crasher.send({ kind, root: base, moduleId } satisfies Job);
   await exited;
   const crashedAt = Date.now();
   const takers = await startRacers(3);
-  return summarize(takers, askToTakeOver(takers), crashedAt);
+  return summarize(takers, askToTakeOver(takers, moduleId), crashedAt);
 }
 
-function askToTakeOver(takers: ChildProcess[]): Promise<TakeOverReport[]> {
-  return Promise.all(takers.map((taker) => ask<TakeOverReport>(taker, { kind: "take-over", root: base, moduleId: MODULE, timing: CRASH_TIMING })));
+function askToTakeOver(takers: ChildProcess[], moduleId: string): Promise<TakeOverReport[]> {
+  return Promise.all(takers.map((taker) => ask<TakeOverReport>(taker, { kind: "take-over", root: base, moduleId, timing: CRASH_TIMING })));
 }
 
 async function summarize(takers: ChildProcess[], reports: Promise<TakeOverReport[]>, crashedAt: number) {
@@ -143,6 +144,11 @@ function takeOverProblems(name: string, result: Awaited<ReturnType<typeof summar
     result.errors.length > 0 && `${name}: unexpected errors`,
     (ms < lowest || ms > CRASH_TIMING.staleAfter + 2_000) && `${name}: takeover outside the stale limit`,
   ];
+}
+
+async function newModule(moduleId: string): Promise<string> {
+  await mkdir(modulePaths(base, moduleId).root, { recursive: true });
+  return moduleId;
 }
 
 async function startRacers(count: number): Promise<ChildProcess[]> {
