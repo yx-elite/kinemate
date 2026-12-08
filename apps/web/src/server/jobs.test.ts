@@ -64,6 +64,7 @@ describe("the job queue", () => {
         seconds: null,
         elsewhere: null,
         error: { code: "CRASHED", message: "It stopped.", log: ["last line"] },
+        pieces: null,
       },
     ]);
 
@@ -154,6 +155,27 @@ describe("the job queue", () => {
     const fromStep = await secondsLeft();
     expect(fromStep).toBe(estimateStep("read", bytes, 0)!.secondsLeft);
     expect(fromCopy).toBeLessThan(fromStep!);
+  });
+
+  it("shows which piece runs, and estimates from the piece's size", async () => {
+    let now = 0;
+    const jobs = createJobs({ clock: () => now });
+    const piece = 100_000_000;
+    jobs.add(moduleRef("infeed"), {
+      kind: "process",
+      revision: "rev01",
+      bytes: 2_000_000_000,
+      pieces: { needs: 19e9, has: 16e9, piece: null },
+      work: (_, onMessage) => {
+        onMessage({ type: "piece", done: 2, total: 12, bytes: piece });
+        onMessage({ type: "step", step: "read" });
+        return new Promise(() => {});
+      },
+    });
+    now = 1000;
+    const shown = (await jobs.list(moduleRef("infeed")))[0];
+    expect(shown.pieces).toEqual({ needs: 19e9, has: 16e9, piece: { done: 2, total: 12 } });
+    expect(shown.secondsLeft).toBeCloseTo(estimateStep("read", piece, 1)!.secondsLeft);
   });
 
   const engineerA = { user: "Engineer A", computer: "Computer A" };

@@ -130,6 +130,18 @@ export const ModuleJob = z.object({
   seconds: z.number().nonnegative().nullable(),
   elsewhere: Person.nullable(),
   error: z.object({ code: z.string(), message: z.string(), log: z.array(z.string()) }).nullable(),
+  /**
+   * Set when the file is too big for this computer's memory, so it is read piece by piece: about
+   * how much memory a whole read needs and how much this computer has, in bytes, and which piece
+   * runs once the file is cut: `done` pieces are read, of `total`.
+   */
+  pieces: z
+    .object({
+      needs: z.number().nonnegative(),
+      has: z.number().nonnegative(),
+      piece: z.object({ done: z.int().nonnegative(), total: z.int().positive() }).nullable(),
+    })
+    .nullable(),
 });
 export type ModuleJob = z.infer<typeof ModuleJob>;
 

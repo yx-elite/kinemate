@@ -4,17 +4,17 @@ import { startProgram, stopProgram } from "@kinemate/programs";
 import { WorkerMessage, type WorkerErrorCode, type WorkerRequest } from "@kinemate/schema";
 import { findWorker, WorkerMissingError, type WorkerProgram } from "./find-worker.ts";
 
-/**
- * Why a job failed: the worker's own reason, or one the helper saw. TOO_BIG: the file needs more
- * memory than this computer has, so the worker never started.
- */
-export type JobFailure = WorkerErrorCode | "CRASHED" | "BROKEN_MESSAGE" | "WORKER_MISSING" | "TOO_BIG";
+/** Why a job failed: the worker's own reason, or one the helper saw. */
+export type JobFailure = WorkerErrorCode | "CRASHED" | "BROKEN_MESSAGE" | "WORKER_MISSING";
 
 /** How a job ended. A failure keeps the last lines of worker.log, for **Details**. */
 export type JobEnd = { state: "done"; peakMemory: number } | { state: "failed"; code: JobFailure; message: string; log: string[] } | { state: "cancelled" };
 
-/** The messages that tell a job's progress. `done` and `error` end it, so they never get here. */
-export type ProgressMessage = Exclude<WorkerMessage, { type: "done" } | { type: "error" }>;
+/**
+ * The messages that tell a job's progress. `done` and `error` end it, so they never get here. The
+ * helper adds `piece` when it starts reading piece `done` of `total`, whose cut-out is `bytes` big.
+ */
+export type ProgressMessage = Exclude<WorkerMessage, { type: "done" } | { type: "error" }> | { type: "piece"; done: number; total: number; bytes: number };
 
 /** What a person reads when processing stopped for a reason they can't act on. */
 export const CRASHED = "Processing stopped unexpectedly. Try again, or send the details to the Kinemate team.";

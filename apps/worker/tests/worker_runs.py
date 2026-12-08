@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from kinemate_test_machines import conveyor, line
+from schemas import check_shape
 
 
 def make_conveyor(folder: Path) -> tuple[Path, dict[str, Any]]:
@@ -40,3 +41,24 @@ def run_worker(folder: Path, request: dict[str, Any]) -> tuple[int, list[dict[st
             check=False,
         )
     return done.returncode, [json.loads(line) for line in done.stdout.splitlines()]
+
+
+def process(
+    step: Path, job: Path, reopen: Path | None = None, parts: dict[str, str] | None = None
+) -> tuple[int, list[dict[str, Any]], dict[str, Any] | None]:
+    """Runs the process job on a STEP file. Gives the exit code, the messages and parts.json."""
+    request: dict[str, Any] = {
+        "format": 1,
+        "job": "process",
+        "step": str(step),
+        "out": str(job),
+        "sha256": "0" * 64,
+        "recipe": 1,
+        "reopen": str(reopen or job / "reopen.xbf"),
+    }
+    if parts is not None:
+        request["parts"] = parts
+    check_shape("WorkerRequest", request)
+    code, messages = run_worker(job, request)
+    found = job / "parts.json"
+    return code, messages, json.loads(found.read_text(encoding="utf-8")) if found.exists() else None

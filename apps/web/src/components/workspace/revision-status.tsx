@@ -6,7 +6,7 @@ import { AppDialog, DialogHeading } from "@/components/app-dialog";
 import { StatusDot } from "@/components/status-dot";
 import { fileSize } from "@/lib/file-size";
 import { isLive } from "./use-module-jobs";
-import { jobTitle, STEP_WORDS, stepDetail } from "./processing-card";
+import { jobTitle, piecesLine, STEP_WORDS, stepDetail } from "./processing-card";
 
 /**
  * One line under a revision: how far processing is, what it made, or why it stopped. The builder
@@ -38,7 +38,7 @@ export function RevisionStatus({
   if (job && isLive(job)) {
     const step = job.step ? STEP_WORDS[job.step] : job.state === "waiting" ? "Waiting its turn" : "Starting";
     const detail = stepDetail(job);
-    const text = job.elsewhere ? `${jobTitle(job)} · ${step}` : ["Processing", step, detail].filter(Boolean).join(" · ");
+    const text = job.elsewhere ? `${jobTitle(job)} · ${step}` : [piecesLine(job) ?? "Processing", step, detail].filter(Boolean).join(" · ");
     return (
       <Line dot={<StatusDot state="busy">{text}</StatusDot>}>{!job.elsewhere && button("Cancel", () => onCancel(job.id))}</Line>
     );

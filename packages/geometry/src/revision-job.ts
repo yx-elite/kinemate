@@ -1,7 +1,7 @@
-import { rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { isFile } from "@kinemate/programs";
-import { CACHE_RECIPE, type JobKind, ModelFile, PartsFile, type Step, TreeFile, type Warning, type WorkerRequest } from "@kinemate/schema";
+import { CACHE_RECIPE, type JobKind, ModelFile, PartsFile, PiecesFile, type Step, TreeFile, type Warning, type WorkerRequest } from "@kinemate/schema";
 import {
   currentPerson,
   type HeldLock,
@@ -12,6 +12,7 @@ import {
   modulePaths,
   publishCache,
   publishModel,
+  readCache,
   readJson,
   readRevision,
   removeUnfinishedSaves,
@@ -20,12 +21,18 @@ import {
   writeJsonSafely,
 } from "@kinemate/workspace";
 import { findPacker, type WorkerProgram } from "./find-worker.ts";
-import { gigabytes, planProcessing } from "./memory.ts";
+import { joinPartLists } from "./join-part-lists.ts";
+import { type ProcessingPlan, planProcessing } from "./memory.ts";
 import { Packed, PACKED_FILE } from "./pack/packed.ts";
 import { type JobEnd, type ProgressMessage, runJob } from "./run-job.ts";
 
 type Options = { signal?: AbortSignal; onMessage?: (message: ProgressMessage) => void };
 type Run = (request: WorkerRequest, program?: () => Promise<WorkerProgram>) => Promise<JobEnd>;
+/** What every job of one revision reads, and what its results must name. */
+type MadeFrom = { format: 1; step: string; sha256: string; recipe: number };
+/** The part list and the raw GLBs the worker made, before the pack program packs them. */
+type Read = { state: "read"; parts: PartsFile; raws: string[]; peakMemory: number };
+type Failed = Exclude<JobEnd, { state: "done" }>;
 
 /**
  * Runs job `kind` on revision `revisionId` and saves its result in the revision's cache, for the
@@ -37,19 +44,13 @@ type Run = (request: WorkerRequest, program?: () => Promise<WorkerProgram>) => P
  * job runs, its job.json in the revision's cache beats, so teammates see it. Both folders are
  * deleted when the job ends.
  *
- * A file too big for this computer's memory fails at once, before the worker starts. Fails with
- * `StepChangedError` when the workspace's copy isn't the file that was imported, and with
+ * A file too big for this computer's memory is read piece by piece (see `readInPieces`). Fails
+ * with `StepChangedError` when the workspace's copy isn't the file that was imported, and with
  * `LockLostError` when someone took over before the result was saved.
  */
 export async function runRevisionJob(held: HeldLock, revisionId: string, kind: JobKind, options: Options = {}): Promise<JobEnd> {
   const revision = await readRevision(held.root, held.moduleId, revisionId);
   if (!revision) throw new RevisionNotFoundError();
-  if (kind === "process") {
-    const plan = planProcessing(revision.bytes);
-    // Piece by piece comes in a later part. Until then a file this big isn't read at all, so it never fills the memory.
-    if (plan.mode === "pieces") return { state: "failed", code: "TOO_BIG", message: `This file needs about ${gigabytes(plan.needs)} of memory and this computer has ${gigabytes(plan.has)}.`, log: [] };
-  }
-  const local = localPaths(revision.sha256);
   const folder = await makeLocalJobFolder();
   try {
     const shared = await makeJobFolder(held, revisionId);
@@ -76,7 +77,7 @@ export async function runRevisionJob(held: HeldLock, revisionId: string, kind: J
         if (options.signal?.aborted) return { state: "cancelled" };
         throw error;
       }
-      const madeFrom = { format: 1, step, sha256: revision.sha256, recipe: CACHE_RECIPE } as const;
+      const madeFrom: MadeFrom = { format: 1, step, sha256: revision.sha256, recipe: CACHE_RECIPE };
       if (kind === "scan") {
         const end = await run({ ...madeFrom, job: "scan", out: path.join(folder, "tree.json") });
         if (end.state !== "done") return end;
@@ -85,7 +86,11 @@ export async function runRevisionJob(held: HeldLock, revisionId: string, kind: J
         await publishCache(held, revisionId, "tree", tree);
         return end;
       }
-      return await processRevision(held, revisionId, folder, run, { ...madeFrom, reopen: local.reopen, seconds: clock.seconds });
+      await removeUnfinishedSaves(revision.sha256);
+      const plan = planProcessing(revision.bytes);
+      if (plan.mode === "whole") return await processRevision(held, revisionId, folder, run, plan, clock.seconds, await readWhole(folder, run, madeFrom));
+      const read = await readInPieces(held, revisionId, folder, run, madeFrom, plan, options.onMessage);
+      return await processRevision(held, revisionId, folder, run, plan, clock.seconds, read);
     } finally {
       await beat.stop();
       await rm(shared, { recursive: true, force: true });
@@ -95,49 +100,94 @@ export async function runRevisionJob(held: HeldLock, revisionId: string, kind: J
   }
 }
 
+/** The whole file in one go: the worker reads the STEP, or its fast reopen copy. */
+async function readWhole(folder: string, run: Run, madeFrom: MadeFrom): Promise<Read | Failed> {
+  const end = await processWithCopy(run, { ...madeFrom, job: "process", out: folder, reopen: localPaths(madeFrom.sha256).reopen });
+  if (end.state !== "done") return end;
+  const parts = await readJson(path.join(folder, "parts.json"), PartsFile);
+  if (!parts) return wroteNothing("parts.json");
+  return { state: "read", parts, raws: [path.join(folder, "raw.glb")], peakMemory: end.peakMemory };
+}
+
 /**
- * The "process" job: the worker reads the STEP and writes the part list and the raw GLB, then the
- * pack program packs the GLB into the 3D files. model.json goes in last, and the part list and the
- * model folder are each published in one step.
+ * Piece by piece, for a file too big for this computer's memory: the worker cuts it into pieces
+ * that each fit, then reads them one after another, each with a fast reopen copy of its own. Their
+ * part lists are joined here, and their raw GLBs by the pack program. `onMessage` hears which
+ * piece runs.
  */
-async function processRevision(
+async function readInPieces(
   held: HeldLock,
   revisionId: string,
   folder: string,
   run: Run,
-  { seconds, ...madeFrom }: { format: 1; step: string; sha256: string; recipe: number; reopen: string; seconds: () => Record<string, number> },
-): Promise<JobEnd> {
-  await removeUnfinishedSaves(madeFrom.sha256);
-  const request = { ...madeFrom, job: "process", out: folder } as const;
-  const reopens = await isFile(madeFrom.reopen);
-  let worker = await run(request);
-  // The worker passes over a broken reopen copy, but a copy damaged on disk can still crash
-  // OpenCascade. It is only a copy, so it goes, and the worker reads the STEP once more.
-  if (reopens && worker.state === "failed" && worker.code === "CRASHED") {
-    await rm(madeFrom.reopen, { force: true });
-    worker = await run(request);
-  }
-  if (worker.state !== "done") return worker;
-  const parts = await readJson(path.join(folder, "parts.json"), PartsFile);
-  if (!parts) return wroteNothing("parts.json");
+  madeFrom: MadeFrom,
+  plan: ProcessingPlan,
+  onMessage: Options["onMessage"],
+): Promise<Read | Failed> {
+  const local = localPaths(madeFrom.sha256);
+  const list = path.join(folder, "pieces.json");
+  const cut = await run({ ...madeFrom, job: "cut", out: list, pieces: local.pieces, most: plan.most });
+  if (cut.state !== "done") return cut;
+  const { pieces } = (await readJson(list, PiecesFile)) ?? { pieces: [] };
+  const tree = await readCache(held.root, held.moduleId, revisionId, "tree");
+  if (!pieces.length || !tree) return wroteNothing(pieces.length ? "tree.json" : "pieces.json");
 
+  const parts: PartsFile[] = [];
+  const raws: string[] = [];
+  let peakMemory = cut.peakMemory;
+  for (const [number, piece] of pieces.entries()) {
+    onMessage?.({ type: "piece", done: number, total: pieces.length, bytes: piece.bytes });
+    const out = path.join(folder, "pieces", String(number));
+    await mkdir(out, { recursive: true });
+    const reopen = local.pieceReopen(piece.key);
+    const end = await processWithCopy(run, { ...madeFrom, job: "process", step: piece.step, out, reopen, parts: piece.parts });
+    if (end.state !== "done") return end;
+    const found = await readJson(path.join(out, "parts.json"), PartsFile);
+    if (!found) return wroteNothing("parts.json");
+    parts.push(found);
+    raws.push(path.join(out, "raw.glb"));
+    peakMemory = Math.max(peakMemory, end.peakMemory);
+  }
+  return { state: "read", parts: joinPartLists(parts, tree), raws, peakMemory };
+}
+
+/**
+ * Runs the worker's "process" job. The worker passes over a broken reopen copy, but a copy damaged
+ * on disk can still crash OpenCascade. It is only a copy, so after such a crash it goes, and the
+ * worker reads the STEP once more.
+ */
+async function processWithCopy(run: Run, request: Extract<WorkerRequest, { job: "process" }>): Promise<JobEnd> {
+  const reopens = await isFile(request.reopen);
+  const end = await run(request);
+  if (!reopens || end.state !== "failed" || end.code !== "CRASHED") return end;
+  await rm(request.reopen, { force: true });
+  return run(request);
+}
+
+/**
+ * The end of "process": the pack program packs the raw GLBs into the 3D files. model.json goes in
+ * last, and the part list and the model folder are each published in one step.
+ */
+async function processRevision(held: HeldLock, revisionId: string, folder: string, run: Run, plan: ProcessingPlan, seconds: () => Record<string, number>, read: Read | Failed): Promise<JobEnd> {
+  if (read.state !== "read") return read;
   const model = path.join(folder, "model");
-  const pack = await run({ format: 1, job: "pack", raw: path.join(folder, "raw.glb"), out: model }, findPacker);
+  const pack = await run({ format: 1, job: "pack", raws: read.raws, out: model }, findPacker);
   if (pack.state !== "done") return pack;
   const packed = await readJson(path.join(folder, PACKED_FILE), Packed);
   if (!packed) return wroteNothing(PACKED_FILE, "The pack program");
 
+  const { parts } = read;
   const file: ModelFile = {
     format: 1,
-    sha256: madeFrom.sha256,
-    recipe: madeFrom.recipe,
+    sha256: parts.sha256,
+    recipe: parts.recipe,
     madeAt: new Date().toISOString(),
     madeBy: currentPerson(),
-    mode: "whole",
+    mode: plan.mode,
     files: packed.files,
     counts: { parts: packed.parts, shapes: Object.keys(parts.shapes).length, triangles: packed.triangles, farTriangles: packed.farTriangles },
     seconds: seconds(),
-    peakMemory: Math.max(worker.peakMemory, pack.peakMemory),
+    peakMemory: Math.max(read.peakMemory, pack.peakMemory),
     warnings: skippedWarning(parts.skipped),
   };
   await writeJsonSafely(path.join(model, "model.json"), ModelFile, file);
@@ -174,6 +224,6 @@ function skippedWarning(skipped: PartsFile["skipped"]): Warning[] {
 }
 
 /** `program`, the worker or the pack program, said it was done, but its result `file` is missing or doesn't fit its shape. */
-function wroteNothing(file: string, program = "The worker"): JobEnd {
+function wroteNothing(file: string, program = "The worker"): Failed {
   return { state: "failed", code: "CRASHED", message: `${program} said it was done, but wrote no ${file}.`, log: [] };
 }

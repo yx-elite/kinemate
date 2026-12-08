@@ -87,8 +87,18 @@ def check_step(head: bytes) -> None:
         raise JobError("NOT_STEP", "This file is not a STEP file.")
 
 
+@dataclass(frozen=True)
+class Usage:
+    """One placed copy: its record number and name, the definition it sits in, and its own."""
+
+    number: int
+    name: str
+    relating: int
+    related: int
+
+
 @dataclass
-class _Records:
+class Records:
     """The records the tree needs, each by its number."""
 
     # Product: its name.
@@ -97,15 +107,29 @@ class _Records:
     formations: dict[int, int]
     # Definition: its formation, in file order.
     definitions: dict[int, int]
-    # Each placed copy, in file order: its name, the definition it sits in, and its definition.
-    usages: list[tuple[str, int, int]]
+    # Each placed copy, in file order.
+    usages: list[Usage]
     # Each definition, or placed copy, that has a shape.
     shaped: set[int]
 
 
+@dataclass(frozen=True)
+class Node:
+    """A node of the tree, as tree.json holds it, and the placed copies that lead to it from the
+    top, by their record numbers."""
+
+    node: dict[str, Any]
+    chain: tuple[int, ...]
+
+
 def scan(path: Path) -> list[dict[str, Any]]:
     """Every node of the tree, parents first, in the shape of TreeNode in tree.json."""
-    records = _Records({}, {}, {}, [], set())
+    return [found.node for found in tree(read_records(path))]
+
+
+def read_records(path: Path) -> Records:
+    """The records that make the tree."""
+    records = Records({}, {}, {}, [], set())
     for number, kind, values in _records(path):
         if kind == "product":
             records.products[number] = _shown_name(values[1], values[0])
@@ -117,45 +141,47 @@ def scan(path: Path) -> list[dict[str, Any]]:
             records.shaped.add(_reference(values[2]))
         else:
             relating, related = _reference(values[3]), _reference(values[4])
-            records.usages.append((_shown_name(values[1], values[0]), relating, related))
+            records.usages.append(
+                Usage(number, _shown_name(values[1], values[0]), relating, related)
+            )
     if not records.definitions:
         raise JobError("READ_FAILED", "This STEP file lists no parts.")
-    return _tree(records)
+    return records
 
 
-def _tree(records: _Records) -> list[dict[str, Any]]:
-    children: dict[int, list[tuple[str, int]]] = {}
+def tree(records: Records) -> list[Node]:
+    """Every node of the tree, parents first, with the path OpenCascade gives it."""
+    children: dict[int, list[Usage]] = {}
     placed: set[int] = set()
-    for name, relating, related in records.usages:
-        if related in records.definitions:
-            children.setdefault(relating, []).append((name, related))
-            placed.add(related)
+    for usage in records.usages:
+        if usage.related in records.definitions:
+            children.setdefault(usage.relating, []).append(usage)
+            placed.add(usage.related)
 
     def product_name(definition: int) -> str:
         product = records.formations.get(records.definitions[definition])
         return records.products.get(product, "") if product is not None else ""
 
     paths = TreePaths()
-    nodes: list[dict[str, Any]] = []
+    nodes: list[Node] = []
     # The top assemblies are the definitions that sit in nothing, in file order. One that places
     # nothing and has no shape, such as a linked drawing, shows nothing, so it is left out.
     tops = [
         d for d in records.definitions if d not in placed and (d in children or d in records.shaped)
     ]
-    stack = [(d, product_name(d), None, frozenset([d])) for d in reversed(tops)]
+    stack = [(d, product_name(d), None, frozenset([d]), ()) for d in reversed(tops)]
     while stack:
-        definition, name, parent, above = stack.pop()
+        definition, name, parent, above, chain = stack.pop()
         path = paths.path(parent, name)
         inside = children.get(definition, [])
         kind = "assembly" if inside else "part"
-        nodes.append(
-            {"path": path, "name": name, "parent": parent, "design": f"#{definition}", "kind": kind}
-        )
+        node = {"path": path, "name": name, "parent": parent, "design": f"#{definition}"}
+        nodes.append(Node({**node, "kind": kind}, chain))
         # A broken file could hold an assembly inside itself. That copy is left out.
         stack.extend(
-            (child, child_name, path, above | {child})
-            for child_name, child in reversed(inside)
-            if child not in above
+            (usage.related, usage.name, path, above | {usage.related}, (*chain, usage.number))
+            for usage in reversed(inside)
+            if usage.related not in above
         )
     return nodes
 

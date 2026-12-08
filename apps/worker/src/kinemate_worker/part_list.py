@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -88,16 +88,22 @@ class Designs:
     placed: list[TreeNode]
     first: dict[int, TreeNode]
     shapes: dict[int, TopoDS_Shape]
+    # Each placed part's path in `doc`, and the path it has in the part list.
+    names: dict[str, str]
 
 
-def designs(doc: TDocStd_Document) -> Designs:
+def designs(doc: TDocStd_Document, only: dict[str, str] | None = None) -> Designs:
+    """The placed parts of `doc` and their shapes. With `only`, just the parts it names, each
+    renamed to the path it gives: a piece's parts, by their paths in the whole file."""
     shape_tool = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
-    placed = [node for node in walk(doc) if not node.is_assembly]
+    nodes = [node for node in walk(doc) if not node.is_assembly]
+    names = only if only is not None else {node.path: node.path for node in nodes}
+    placed = [replace(node, path=names[node.path]) for node in nodes if node.path in names]
     first: dict[int, TreeNode] = {}
     for node in placed:
         first.setdefault(node.node.RefLabel.Tag(), node)
     shapes = {key: shape_tool.GetShape_s(node.node.RefLabel) for key, node in first.items()}
-    return Designs(doc, placed, first, shapes)
+    return Designs(doc, placed, first, shapes, names)
 
 
 def part_list(

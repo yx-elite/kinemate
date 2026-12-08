@@ -7,7 +7,7 @@ import { localCacheFolder, localJobsFolder } from "./paths.ts";
 /** What this computer's local cache holds: where it is, how many STEP files it has copies of, and its size. */
 export type LocalCopies = { folder: string; steps: number; bytes: number };
 
-/** The local cache: copies of STEP files, their fast reopen copies, and what crashed imports left. */
+/** The local cache: copies of STEP files, their fast reopen copies, the pieces of big files, and what crashed imports left. */
 export async function localCopies(): Promise<LocalCopies> {
   const folder = localCacheFolder();
   const entries = await readdir(folder, { recursive: true, withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {

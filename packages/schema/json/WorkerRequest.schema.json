@@ -90,6 +90,15 @@
         "reopen": {
           "type": "string",
           "minLength": 1
+        },
+        "parts": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -110,13 +119,67 @@
           "type": "number",
           "const": 1
         },
+        "step": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "recipe": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "job": {
+          "type": "string",
+          "const": "cut"
+        },
+        "out": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pieces": {
+          "type": "string",
+          "minLength": 1
+        },
+        "most": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "format",
+        "step",
+        "sha256",
+        "recipe",
+        "job",
+        "out",
+        "pieces",
+        "most"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "number",
+          "const": 1
+        },
         "job": {
           "type": "string",
           "const": "pack"
         },
-        "raw": {
-          "type": "string",
-          "minLength": 1
+        "raws": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "out": {
           "type": "string",
@@ -126,7 +189,7 @@
       "required": [
         "format",
         "job",
-        "raw",
+        "raws",
         "out"
       ],
       "additionalProperties": false

@@ -34,9 +34,9 @@ _JSON = 0x4E4F534A
 NO_COLOUR = (0.6, 0.61, 0.63)
 
 
-def write_raw_glb(doc: TDocStd_Document, paths: set[str], out: Path) -> None:
-    """Writes the GLB of a meshed document to `out`. Only the parts in `paths`, the ones with a
-    solid shape, get their path."""
+def write_raw_glb(doc: TDocStd_Document, paths: dict[str, str], out: Path) -> None:
+    """Writes the GLB of a meshed document to `out`. Only the parts named in `paths`, the ones
+    with a solid shape, get a path: the one `paths` gives for their path in `doc`."""
     writer = RWGltf_CafWriter(TCollection_AsciiString(str(out)), True)
     units = writer.ChangeCoordinateSystemConverter()
     units.SetInputLengthUnit(METRES_PER_MM)
@@ -66,7 +66,7 @@ def write_raw_glb(doc: TDocStd_Document, paths: set[str], out: Path) -> None:
         ):
             raise RuntimeError("The glTF writer wrote its nodes in another order than walk().")
         if not node.is_assembly and node.path in paths:
-            nodes[node.index]["extras"] = {"part": node.path}
+            nodes[node.index]["extras"] = {"part": paths[node.path]}
     _write(out, gltf, rest)
 
 

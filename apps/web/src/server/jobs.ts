@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { CRASHED, estimateStep, type JobEnd, type ProgressMessage, runRevisionJob } from "@kinemate/geometry";
+import { CRASHED, estimateStep, type JobEnd, planProcessing, type ProgressMessage, runRevisionJob } from "@kinemate/geometry";
 import { type JobKind, type ModuleJob, type Person, shownName } from "@kinemate/schema";
 import { currentPerson, type HeldLock, type JobWatch, KinemateError, readCache, readRevision, watchJobs } from "@kinemate/workspace";
 import type { ModuleRef } from "./module-ref";
@@ -36,11 +36,11 @@ type Ended = JobEnd | { state: "failed"; code: string; message: string; log: str
 const LASTING: ReadonlySet<string> = new Set<Extract<JobEnd, { state: "failed" }>["code"] | "STEP_CHANGED">(["NOT_STEP", "READ_FAILED", "NO_SOLIDS", "TOO_BIG", "STEP_CHANGED"]);
 
 /**
- * A job in the queue. `bytes` is the size of its STEP file, and `reopen` says the running "read"
- * opens the fast reopen copy, both for the estimate. `started` and `stepStarted` are times on this
- * computer's clock, in ms.
+ * A job in the queue. `bytes` is the size of the STEP file it reads now, the whole file or a
+ * piece, and `reopen` says the running "read" opens the fast reopen copy, both for the estimate.
+ * `started` and `stepStarted` are times on this computer's clock, in ms.
  */
-type Job = Pick<ModuleJob, "id" | "kind" | "revision" | "state" | "step" | "count" | "error"> & {
+type Job = Pick<ModuleJob, "id" | "kind" | "revision" | "state" | "step" | "count" | "error" | "pieces"> & {
   module: string;
   bytes: number;
   work: JobWork;
@@ -95,13 +95,13 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
   const sameJob = (module: ModuleRef, kind: JobKind, revision: string) => jobs.find((other) => other.module === keyOf(module) && other.kind === kind && other.revision === revision);
 
   /** Queues a job, unless the same one is waiting or running. A failed one is tried again. Gives its id. */
-  function add(module: ModuleRef, job: { kind: JobKind; revision: string; bytes?: number; work: JobWork }): string {
+  function add(module: ModuleRef, job: { kind: JobKind; revision: string; bytes?: number; pieces?: ModuleJob["pieces"]; work: JobWork }): string {
     const key = keyOf(module);
     const same = sameJob(module, job.kind, job.revision);
     if (same && same.state !== "failed") return same.id;
     if (same) remove(same);
     const id = randomUUID();
-    jobs.push({ ...job, bytes: job.bytes ?? 0, id, module: key, state: "waiting", step: null, count: null, error: null, stop: new AbortController() });
+    jobs.push({ ...job, bytes: job.bytes ?? 0, pieces: job.pieces ?? null, id, module: key, state: "waiting", step: null, count: null, error: null, stop: new AbortController() });
     startWhatFits();
     return id;
   }
@@ -144,6 +144,7 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
       seconds: null,
       elsewhere: job.person,
       error: stopped ? { code: "STOPPED_ELSEWHERE", message: `Processing stopped on ${shownName(job.person)}'s computer.`, log: [] } : null,
+      pieces: null,
     }));
   }
 
@@ -164,9 +165,11 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
         return;
       }
       if (byItself && failed?.error && LASTING.has(failed.error.code)) return;
-      const bytes = (await readRevision(held.root, held.moduleId, revisionId))?.bytes;
+      const bytes = (await readRevision(held.root, held.moduleId, revisionId))?.bytes ?? 0;
       const work: JobWork = (signal, onMessage) => runRevisionJob(held, revisionId, kind, { signal, onMessage });
-      add(held, { kind, revision: revisionId, bytes, work });
+      const plan = planProcessing(bytes);
+      const pieces = kind === "process" && plan.mode === "pieces" ? { needs: plan.needs, has: plan.has, piece: null } : null;
+      add(held, { kind, revision: revisionId, bytes, pieces, work });
     },
 
     /** The module's jobs on this computer, in the order they were asked for, then those other computers run. */
@@ -205,15 +208,18 @@ function showProgress(job: Job, message: ProgressMessage, now: number) {
     job.count = null;
   } else if (message.type === "count") {
     job.count = { done: message.done, total: message.total };
+  } else if (message.type === "piece" && job.pieces) {
+    job.pieces = { ...job.pieces, piece: { done: message.done, total: message.total } };
+    job.bytes = message.bytes;
   }
 }
 
 /** A job as the screens show it: real counts where the worker counts, and an estimate where it can't. */
-function shown({ id, kind, revision, state, step, count, error, bytes, started, stepStarted, reopen }: Job, now: number): ModuleJob {
+function shown({ id, kind, revision, state, step, count, error, bytes, started, stepStarted, reopen, pieces }: Job, now: number): ModuleJob {
   const estimate = step && stepStarted !== undefined ? estimateStep(step, bytes, (now - stepStarted) / 1000, { reopen }) : undefined;
   const progress = count && count.total > 0 ? count.done / count.total : (estimate?.progress ?? null);
   const seconds = started === undefined || state !== "running" ? null : (now - started) / 1000;
-  return { id, kind, revision, state, step, count, progress, secondsLeft: estimate?.secondsLeft ?? null, seconds, elsewhere: null, error };
+  return { id, kind, revision, state, step, count, progress, secondsLeft: estimate?.secondsLeft ?? null, seconds, elsewhere: null, error, pieces };
 }
 
 /** A job that threw, such as after a takeover, fails with the reason a person can read. */

@@ -16,35 +16,17 @@ from kinemate_worker.part_list import measure
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
 from OCP.TopoDS import TopoDS_Shape
 from schemas import check_shape
-from worker_runs import make_conveyor, make_line, run_worker
+from worker_runs import make_conveyor, make_line, process
 
 # Exact shapes, not triangles, so places match to a hundredth of a millimetre.
 NEAR_MM = 0.01
-
-
-def _process(
-    step: Path, job: Path, reopen: Path | None = None
-) -> tuple[int, list[dict[str, Any]], dict[str, Any] | None]:
-    request = {
-        "format": 1,
-        "job": "process",
-        "step": str(step),
-        "out": str(job),
-        "sha256": "0" * 64,
-        "recipe": 1,
-        "reopen": str(reopen or job / "reopen.xbf"),
-    }
-    check_shape("WorkerRequest", request)
-    code, messages = run_worker(job, request)
-    parts = job / "parts.json"
-    return code, messages, json.loads(parts.read_text(encoding="utf-8")) if parts.exists() else None
 
 
 @pytest.fixture(scope="module")
 def conveyor(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict, list[dict], dict, dict]:
     folder = tmp_path_factory.mktemp("conveyor")
     step, truth = make_conveyor(folder)
-    code, messages, parts = _process(step, folder / "job")
+    code, messages, parts = process(step, folder / "job")
     assert code == 0, messages
     assert parts is not None
     glb = (folder / "job" / "raw.glb").read_bytes()
@@ -134,8 +116,8 @@ def test_the_line_in_inches_gives_a_part_list_in_mm(tmp_path: Path) -> None:
     folder = make_line(tmp_path)
     truth = json.loads((folder / "test-line.truth.json").read_text(encoding="utf-8"))
     module = truth["modules"]["conveyor"]
-    _, _, conveyor_parts = _process(folder / module["file"], tmp_path / "conveyor-job")
-    code, _, line_parts = _process(folder / "test-line.step", tmp_path / "line-job")
+    _, _, conveyor_parts = process(folder / module["file"], tmp_path / "conveyor-job")
+    code, _, line_parts = process(folder / "test-line.step", tmp_path / "line-job")
     assert code == 0
     assert conveyor_parts is not None and line_parts is not None
     assert line_parts["units"] == "mm"
@@ -181,7 +163,7 @@ def test_making_triangles_passes_over_a_part_with_no_shape() -> None:
 def test_a_file_that_is_not_step_says_why(tmp_path: Path) -> None:
     text = tmp_path / "notes.step"
     text.write_text("hello", encoding="utf-8")
-    code, messages, parts = _process(text, tmp_path / "job")
+    code, messages, parts = process(text, tmp_path / "job")
     assert code == 1
     assert messages[-1] == {"type": "error", "code": "NOT_STEP", "message": messages[-1]["message"]}
     assert parts is None
@@ -198,9 +180,9 @@ def reopened(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     folder = tmp_path_factory.mktemp("reopened")
     step, truth = make_conveyor(folder)
     copy = folder / "copies" / "reopen.xbf"
-    _, _, first = _process(step, folder / "first", copy)
+    _, _, first = process(step, folder / "first", copy)
     saved = copy.read_bytes()
-    code, messages, again = _process(step, folder / "again", copy)
+    code, messages, again = process(step, folder / "again", copy)
     assert code == 0, messages
     return {
         "step": step,
@@ -251,7 +233,7 @@ def test_a_broken_reopen_copy_falls_back_to_the_step_and_is_made_again(
     copy = tmp_path / "reopen.xbf"
     saved: bytes = reopened["saved"]
     copy.write_bytes(saved[: len(saved) // 2] if damage == "cut short" else b"not a copy")
-    code, messages, parts = _process(reopened["step"], tmp_path / "job", copy)
+    code, messages, parts = process(reopened["step"], tmp_path / "job", copy)
     assert code == 0, messages
     assert "shapes" in _steps(messages)
     assert [message for message in messages if message.get("step") == "read"] == [

@@ -68,6 +68,7 @@
           "type": "string",
           "enum": [
             "scan",
+            "cut",
             "read",
             "shapes",
             "triangles",
