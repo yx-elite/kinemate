@@ -17,7 +17,7 @@ for minutes, and OpenCascade can crash. So the worker never runs inside the web 
 ## How the helper starts it
 
 1. The helper makes a job folder on this computer's own disk, in the local cache's `jobs` folder
-   (see [Local copies](workspace-files.md#local-copies-of-step-files)), and writes `request.json`
+   (see [Local copies](workspace-files.md#local-copies)), and writes `request.json`
    into it: the job, and full paths to the files it needs. Paths never travel as command
    arguments, so long Windows paths and spaces are never a problem.
 2. It runs the Python of the uv environment, `.venv/bin/python` on macOS or
@@ -53,7 +53,7 @@ date.
 |---|---|
 | `hello` | Answers `done` at once. For testing the plumbing. |
 | `scan` | Reads the parts tree from the STEP text, without OpenCascade, and writes `tree.json` to `out`. Fails with `NOT_STEP` for a file that isn't STEP. |
-| `process` | Reads the STEP with OpenCascade and writes `parts.json` and `raw.glb` into the folder `out`. Its steps are `read`, `shapes`, `triangles`, `parts` and `model`. Fails with `NOT_STEP`, `READ_FAILED`, or `NO_SOLIDS` when no part has a solid shape. |
+| `process` | Reads the STEP with OpenCascade and writes `parts.json` and `raw.glb` into the folder `out`. Its steps are `read`, `shapes`, `triangles`, `parts` and `model`. `reopen` is the fast reopen copy: when that file is there, the worker opens it instead of the STEP and skips `shapes`; when it isn't, or can't be opened, the worker reads the STEP and saves it there. Fails with `NOT_STEP`, `READ_FAILED`, or `NO_SOLIDS` when no part has a solid shape. |
 | `pack` | Not a Python job: the pack program in Node does it (see below). Packs `raw` into `model.glb` and `model-far.glb` in the folder `out`. |
 
 **Messages** (`WorkerMessage`), one JSON object per line on standard output:
@@ -70,7 +70,8 @@ are each one long OpenCascade call, the helper estimates it from the file size
 (`packages/geometry/src/estimate.ts`). Send `count` messages from any step that loops in Python,
 at most a few times a second.
 
-A worker that ends without `done` or `error` crashed. A line that isn't a `WorkerMessage` is a
+A worker that ends without `done` or `error` crashed. After a `process` job crashed, the helper
+deletes its reopen copy, in case a damaged copy was the cause. A line that isn't a `WorkerMessage` is a
 worker bug: the helper logs it and the job fails.
 
 Nothing else may reach standard output. OpenCascade prints from C++ straight to it, so the worker
@@ -126,7 +127,8 @@ into `step`, such as:
 
 ```json
 {"format": 1, "job": "process", "step": "/full/path/model.step", "out": "/full/path/job",
- "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "recipe": 1}
+ "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "recipe": 1,
+ "reopen": "/full/path/reopen-r1.xbf"}
 ```
 
 ## Where the code lives
@@ -137,7 +139,7 @@ into `step`, such as:
 | `messages.py` | `say()` sends one message. `JobError` ends a job with a known reason. |
 | `shapes.py` | `shape_problem()` checks data against the JSON Schema copies of the shared shapes. |
 | `peak_memory.py` | The worker's own peak memory. |
-| `step_doc.py` | `read_step()`: the one place that opens a STEP file with OpenCascade. It says when each of its two long calls starts. `walk()` goes through its parts tree. A test fails if any other file uses OpenCascade's STEP reader. |
+| `step_doc.py` | `read_step()`: the one place that opens a STEP file with OpenCascade. It says when each of its two long calls starts. `save_copy()` and `open_copy()` save and open the fast reopen copy, in OpenCascade's binary format (`BinXCAF`). `walk()` goes through its parts tree. A test fails if any other file uses OpenCascade's STEP reader. |
 | `tree_paths.py` | The one rule for a part's path in the tree. |
 | `scan.py` | The `scan` job: the parts tree from the STEP text, named exactly as OpenCascade names it. |
 | `process.py` | The `process` job: reads the STEP with OpenCascade, makes triangles, and writes the part list and the raw GLB. |
@@ -168,5 +170,6 @@ into `step`, such as:
 The tests in `packages/geometry`, and the second helper in the browser tests, point
 `KINEMATE_WORKER` at a stand-in worker,
 `packages/geometry/test/stand-in-worker/stand-in-worker.mjs`, which can finish, fail, crash or hang
-on purpose. It knows the `hello`, `scan` and `process` jobs. A `stand-in: <mode>` comment in the STEP file, or a `stand-in-mode` file in the job
+on purpose. It knows the `hello`, `scan` and `process` jobs, and saves and opens a pretend reopen
+copy like the worker. A `stand-in: <mode>` comment in the STEP file, or a `stand-in-mode` file in the job
 folder, picks what it does. The first helper in the browser tests runs the real worker.

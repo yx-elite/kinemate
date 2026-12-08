@@ -22,7 +22,9 @@ from worker_runs import make_conveyor, make_line, run_worker
 NEAR_MM = 0.01
 
 
-def _process(step: Path, job: Path) -> tuple[int, list[dict[str, Any]], dict[str, Any] | None]:
+def _process(
+    step: Path, job: Path, reopen: Path | None = None
+) -> tuple[int, list[dict[str, Any]], dict[str, Any] | None]:
     request = {
         "format": 1,
         "job": "process",
@@ -30,6 +32,7 @@ def _process(step: Path, job: Path) -> tuple[int, list[dict[str, Any]], dict[str
         "out": str(job),
         "sha256": "0" * 64,
         "recipe": 1,
+        "reopen": str(reopen or job / "reopen.xbf"),
     }
     check_shape("WorkerRequest", request)
     code, messages = run_worker(job, request)
@@ -182,3 +185,73 @@ def test_a_file_that_is_not_step_says_why(tmp_path: Path) -> None:
     assert code == 1
     assert messages[-1] == {"type": "error", "code": "NOT_STEP", "message": messages[-1]["message"]}
     assert parts is None
+
+
+def _steps(messages: list[dict[str, Any]]) -> list[str]:
+    return [message["step"] for message in messages if message["type"] == "step"]
+
+
+@pytest.fixture(scope="module")
+def reopened(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+    """The test conveyor processed twice: from the STEP, which saves the reopen copy, then from
+    the copy."""
+    folder = tmp_path_factory.mktemp("reopened")
+    step, truth = make_conveyor(folder)
+    copy = folder / "copies" / "reopen.xbf"
+    _, _, first = _process(step, folder / "first", copy)
+    saved = copy.read_bytes()
+    code, messages, again = _process(step, folder / "again", copy)
+    assert code == 0, messages
+    return {
+        "step": step,
+        "truth": truth,
+        "copy": copy,
+        "saved": saved,
+        "first": (first, _split((folder / "first" / "raw.glb").read_bytes())[0]),
+        "again": (again, _split((folder / "again" / "raw.glb").read_bytes())[0], messages),
+    }
+
+
+def test_the_reopen_copy_gives_the_same_parts_names_colours_and_tree_as_the_step(
+    reopened: dict[str, Any],
+) -> None:
+    first, first_gltf = reopened["first"]
+    again, again_gltf, messages = reopened["again"]
+    truth = reopened["truth"]
+    # The shapes are built already, so that step is skipped.
+    assert _steps(messages) == ["read", "triangles", "parts", "model"]
+    assert len(again["parts"]) == truth["counts"]["leafInstances"] - len(again["skipped"])
+    assert len(again["shapes"]) == truth["counts"]["uniqueParts"]
+    assert [part["path"] for part in again["parts"]] == [part["path"] for part in first["parts"]]
+    assert again["skipped"] == first["skipped"]
+    for key, shape in first["shapes"].items():
+        found = again["shapes"][key]
+        assert (found["name"], found["colour"], found["triangles"]) == (
+            shape["name"],
+            shape["colour"],
+            shape["triangles"],
+        )
+        assert found["volume"] == pytest.approx(shape["volume"], rel=1e-9)
+    for before, after in zip(first["parts"], again["parts"], strict=True):
+        assert np.allclose(before["transform"], after["transform"], atol=1e-9)
+    named = [(node.get("name"), node.get("extras")) for node in first_gltf["nodes"]]
+    assert [(node.get("name"), node.get("extras")) for node in again_gltf["nodes"]] == named
+    materials = [m["pbrMetallicRoughness"]["baseColorFactor"] for m in first_gltf["materials"]]
+    assert [
+        m["pbrMetallicRoughness"]["baseColorFactor"] for m in again_gltf["materials"]
+    ] == materials
+
+
+@pytest.mark.parametrize("damage", ["cut short", "not opencascade"])
+def test_a_broken_reopen_copy_falls_back_to_the_step_and_is_made_again(
+    reopened: dict[str, Any], tmp_path: Path, damage: str
+) -> None:
+    copy = tmp_path / "reopen.xbf"
+    saved: bytes = reopened["saved"]
+    copy.write_bytes(saved[: len(saved) // 2] if damage == "cut short" else b"not a copy")
+    code, messages, parts = _process(reopened["step"], tmp_path / "job", copy)
+    assert code == 0, messages
+    assert "shapes" in _steps(messages)
+    assert parts is not None and len(parts["parts"]) > 0
+    assert copy.stat().st_size == len(saved)
+    assert not [name for name in copy.parent.iterdir() if name.name.startswith(".saving-")]

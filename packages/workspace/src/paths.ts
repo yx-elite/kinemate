@@ -105,10 +105,22 @@ export function localCacheFolder(): string {
  */
 export const localJobsFolder = () => path.join(localCacheFolder(), "jobs");
 
+/**
+ * How the worker reads a STEP file into shapes. Raise it when that changes, such as new read
+ * settings or a new OpenCascade, so no fast reopen copy made the old way is ever opened. Making the
+ * 3D files differently doesn't change it: that is the cache recipe, and the copy still saves time.
+ */
+const READ_RECIPE = 1;
+
 /** The local files of one STEP file, by its SHA-256. The same file imported twice shares them. */
 export function localPaths(sha256: string) {
   const folder = path.join(localCacheFolder(), "steps", sha256);
-  return { folder, step: path.join(folder, "model.step") };
+  return {
+    folder,
+    step: path.join(folder, "model.step"),
+    /** The fast reopen copy: OpenCascade's own binary copy of the shapes, names, colours and tree. */
+    reopen: path.join(folder, `reopen-r${READ_RECIPE}.xbf`),
+  };
 }
 
 export type ModulePaths = ReturnType<typeof modulePaths>;

@@ -5,6 +5,10 @@ Reading takes two long OpenCascade calls that can't report how far they are, so 
 when each starts ("read", then "shapes"). The helper shows an estimate for them. Making triangles
 and measuring the shapes loop in Python, so those steps send real counts. The helper then packs
 raw.glb into the 3D files the browser opens.
+
+After reading the STEP, the job saves the fast reopen copy, `request["reopen"]`. When that copy is
+already there, the job opens it instead of the STEP, in about a tenth of the time, and skips
+"shapes": they are already built. A missing or broken copy falls back to the STEP.
 """
 
 from __future__ import annotations
@@ -12,28 +16,41 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from OCP.TDocStd import TDocStd_Document
+
 from .export_glb import write_raw_glb
 from .mesh import mesh_shapes
 from .messages import JobError, say, write_json
 from .part_list import designs, part_list
 from .scan import check_step
-from .step_doc import read_step
+from .step_doc import open_copy, read_step, save_copy
 
 
 def _count(done: int, total: int) -> None:
     say({"type": "count", "done": done, "total": total})
 
 
-def process_job(request: dict[str, Any]) -> None:
-    """Writes parts.json and raw.glb into the folder `request["out"]`."""
-    step = Path(request["step"])
-    out = Path(request["out"])
+def _read(step: Path) -> TDocStd_Document:
     with step.open("rb") as file:
         check_step(file.read(64))
     try:
-        doc = read_step(step, lambda name: say({"type": "step", "step": name}))
+        # After a broken copy this says "read" a second time, which changes nothing on screen.
+        return read_step(step, lambda name: say({"type": "step", "step": name}))
     except ValueError as error:
         raise JobError("READ_FAILED", "OpenCascade couldn't read this STEP file.") from error
+
+
+def process_job(request: dict[str, Any]) -> None:
+    """Writes parts.json and raw.glb into the folder `request["out"]`."""
+    out = Path(request["out"])
+    reopen = Path(request["reopen"])
+    doc = None
+    if reopen.is_file():
+        say({"type": "step", "step": "read"})
+        doc = open_copy(reopen)
+    if doc is None:
+        doc = _read(Path(request["step"]))
+        save_copy(doc, reopen)
 
     found = designs(doc)
     say({"type": "step", "step": "triangles"})

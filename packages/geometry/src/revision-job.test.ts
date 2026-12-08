@@ -2,8 +2,9 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
+import { existsSync } from "node:fs";
 import { isFile } from "@kinemate/programs";
-import { type HeldLock, importStep, LockLostError, modulePaths, readCache, releaseLock, takeLock } from "@kinemate/workspace";
+import { type HeldLock, importStep, LockLostError, localPaths, modulePaths, readCache, readRevision, releaseLock, takeLock } from "@kinemate/workspace";
 import { planProcessing } from "./memory.ts";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { runRevisionJob } from "./revision-job.ts";
@@ -21,8 +22,10 @@ beforeEach(async () => {
   process.env.KINEMATE_HOME = path.join(root, "home");
   await mkdir(modulePaths(root, "infeed").source, { recursive: true });
   held = await takeLock(root, "infeed");
-  await importStep(held, { name: "a.step", body: Readable.from([Buffer.from("ISO-10303-21;\nHEADER;\nENDSEC;\n")]) });
+  await importStep(held, stepFile("a.step"));
 });
+
+const stepFile = (name: string, comment = "") => ({ name, body: Readable.from([Buffer.from(`ISO-10303-21;\n${comment}HEADER;\nENDSEC;\n`)]) });
 afterEach(() => rm(root, { recursive: true, force: true }));
 
 const leftInCache = (revision = "rev01") => readdir(modulePaths(root, "infeed").revisionCache(revision).folder).catch(() => []);
@@ -111,4 +114,36 @@ test("a file too big for this computer's memory fails before the worker starts",
   } finally {
     delete process.env.KINEMATE_MEMORY_GB;
   }
+});
+
+/** The steps of the revision's last process job, from its model.json. Its cache is deleted, so it can run again. */
+async function processSteps(revisionId: string): Promise<string[]> {
+  await expect(runRevisionJob(held, revisionId, "process")).resolves.toMatchObject({ state: "done" });
+  const steps = Object.keys((await readCache(root, "infeed", revisionId, "model"))?.seconds ?? {});
+  await rm(modulePaths(root, "infeed").revisionCache(revisionId).folder, { recursive: true });
+  return steps;
+}
+
+const reopenCopy = async (revisionId: string) => localPaths((await readRevision(root, "infeed", revisionId))!.sha256).reopen;
+
+test("process saves a reopen copy, and the next process of the same file opens it instead of building shapes", async () => {
+  expect(await processSteps("rev01")).toContain("shapes");
+  expect(existsSync(await reopenCopy("rev01"))).toBe(true);
+  expect(await processSteps("rev01")).not.toContain("shapes");
+});
+
+test("another file never opens this file's reopen copy", async () => {
+  await processSteps("rev01");
+  await importStep(held, stepFile("b.step", "/* another file */\n"));
+  expect(await reopenCopy("rev02")).not.toBe(await reopenCopy("rev01"));
+  expect(await processSteps("rev02")).toContain("shapes");
+});
+
+test("a process job that crashed deletes the reopen copy, so the next one reads the STEP", async () => {
+  await importStep(held, stepFile("crash.step", "/* stand-in: crash */\n"));
+  const copy = await reopenCopy("rev02");
+  await mkdir(path.dirname(copy), { recursive: true });
+  await writeFile(copy, "a damaged copy");
+  await expect(runRevisionJob(held, "rev02", "process")).resolves.toMatchObject({ state: "failed", code: "CRASHED" });
+  expect(existsSync(copy)).toBe(false);
 });

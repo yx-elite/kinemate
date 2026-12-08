@@ -1,21 +1,30 @@
-"""The one place that opens a STEP file with OpenCascade, and walks its parts tree."""
+"""The one place that opens a STEP file with OpenCascade, saves and opens its fast reopen copy,
+and walks its parts tree."""
 
 from __future__ import annotations
 
+import os
+import sys
+import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from OCP.BinXCAFDrivers import (
+    BinXCAFDrivers,
+    BinXCAFDrivers_DocumentRetrievalDriver,
+)
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.Message import Message, Message_Gravity
 from OCP.OCP.collections import Sequence_TDF_Label
+from OCP.PCDM import PCDM_ReaderStatus, PCDM_StoreStatus
 from OCP.STEPCAFControl import STEPCAFControl_Reader
 from OCP.TCollection import TCollection_ExtendedString
 from OCP.TDataStd import TDataStd_Name
 from OCP.TDF import TDF_Label
 from OCP.TDocStd import TDocStd_Document
 from OCP.XCAFApp import XCAFApp_Application
-from OCP.XCAFDoc import XCAFDoc_ShapeTool
+from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
 from OCP.XCAFPrs import (
     XCAFPrs_DocumentExplorer,
     XCAFPrs_DocumentExplorerFlags_None,
@@ -32,8 +41,8 @@ def read_step(path: Path, on_step: Callable[[str], None] = lambda _: None) -> TD
     building the shapes. `on_step` hears "read" and "shapes" as each one starts."""
     for printer in Message.DefaultMessenger_s().Printers():
         printer.SetTraceLevel(Message_Gravity.Message_Fail)
-    doc = TDocStd_Document(TCollection_ExtendedString("MDTV-XCAF"))
-    XCAFApp_Application.GetApplication_s().InitDocument(doc)
+    # In OpenCascade's binary format, so save_copy can write it as it is.
+    doc = _application().NewDocument(_FORMAT, TDocStd_Document(_FORMAT))[0]
     reader = STEPCAFControl_Reader()
     reader.SetNameMode(True)
     reader.SetColorMode(True)
@@ -44,6 +53,60 @@ def read_step(path: Path, on_step: Callable[[str], None] = lambda _: None) -> TD
     if not reader.Transfer(doc):
         raise ValueError(f"could not build the shapes of the STEP file {path}")
     return doc
+
+
+# OpenCascade's own binary format for a document: shapes, names, colours and tree, already built.
+_FORMAT = TCollection_ExtendedString("BinXCAF")
+# How a file in that format starts.
+_MAGIC = b"BINFILE"
+
+
+def _application() -> XCAFApp_Application:
+    application = XCAFApp_Application.GetApplication_s()
+    BinXCAFDrivers.DefineFormat_s(application)
+    return application
+
+
+def save_copy(doc: TDocStd_Document, path: Path) -> None:
+    """Saves the fast reopen copy of a document `read_step` made, in one step: a reader sees all
+    of it or none of it. The copy only saves time, so a failure, such as a full disk, is only
+    logged."""
+    temp = path.with_name(f".saving-{uuid.uuid4().hex}{path.suffix}")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        status = _application().SaveAs(doc, TCollection_ExtendedString(str(temp)))
+        if status != PCDM_StoreStatus.PCDM_SS_OK:
+            raise OSError(f"OpenCascade said {status.name}")
+        os.replace(temp, path)
+    except Exception as error:
+        print(f"Kinemate couldn't save the fast reopen copy {path}: {error}", file=sys.stderr)
+        temp.unlink(missing_ok=True)
+
+
+def open_copy(path: Path) -> TDocStd_Document | None:
+    """The document saved by `save_copy`, or None when the copy is broken."""
+    # OpenCascade crashes on a file that isn't its binary format at all, so check that first.
+    with path.open("rb") as file:
+        if file.read(len(_MAGIC)) != _MAGIC:
+            print(f"Kinemate couldn't open the fast reopen copy {path}.", file=sys.stderr)
+            return None
+    doc = TDocStd_Document(_FORMAT)
+    reader = BinXCAFDrivers_DocumentRetrievalDriver()
+    try:
+        reader.Read(TCollection_ExtendedString(str(path)), doc, _application())
+    except Exception as error:
+        print(f"Kinemate couldn't open the fast reopen copy {path}: {error}", file=sys.stderr)
+        return None
+    if reader.GetStatus() != PCDM_ReaderStatus.PCDM_RS_OK or not _has_shapes(doc):
+        print(f"Kinemate couldn't open the fast reopen copy {path}.", file=sys.stderr)
+        return None
+    return doc
+
+
+def _has_shapes(doc: TDocStd_Document) -> bool:
+    roots = Sequence_TDF_Label()
+    XCAFDoc_DocumentTool.ShapeTool_s(doc.Main()).GetFreeShapes(roots)
+    return roots.Length() > 0
 
 
 # OpenCascade names a copy that has no name of its own "=>[" and the label it points to.
