@@ -134,14 +134,14 @@ test("@share a processed module opens from its cache: made again by itself once 
   expect(Object.keys(model.seconds)).not.toContain("shapes");
 
   // A teammate opens the Model page: the tree and the preview come straight from the cache. How
-  // fast it draws is checked with the Mac's own graphics in model-local.spec.ts: the software
-  // graphics of a test browser add about 1 s.
+  // fast they show is checked with the Mac's own graphics in reopen-local.spec.ts. Here the test
+  // browser's software graphics hold up the page for about 1 s while they draw the first frame,
+  // the tree's frame too.
   await ask(secondHelper, "workspaces/open", { path: line.workspace.path });
   const teammate = await (await browser.newContext({ baseURL: secondHelper })).newPage();
   await teammate.goto(`/workspaces/${line.workspace.id}/modules/infeed`);
   const clicked = Date.now();
   await teammate.getByRole("link", { name: "Model" }).click();
-  await expect(parts(teammate).getByRole("treeitem").first()).toBeVisible({ timeout: 1_000 });
   await shownOnModelPage(teammate);
   console.log(`A teammate saw the tree and the preview ${Date.now() - clicked} ms after clicking Model, in software graphics.`);
   const jobs = await (await fetch(`${secondHelper}/api/workspaces/${line.workspace.id}/modules/infeed/jobs`)).json();
