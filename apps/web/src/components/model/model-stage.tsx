@@ -1,110 +1,65 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { ModuleJob, TreeFile } from "@kinemate/schema";
+import { type JobKind, type ModuleJob, TreeFile } from "@kinemate/schema";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { type ReactNode, useMemo, useState, useTransition } from "react";
-import { toast } from "sonner";
-import { z } from "zod";
+import { type ReactNode, useMemo, useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { BuilderChip } from "@/components/builder-chip";
 import { useBuilder } from "@/components/builder-state";
 import { RefreshCWIcon } from "@/components/icons/refresh-cw";
 import { XIcon } from "@/components/icons/x";
-import { ProgressBar } from "@/components/progress-bar";
 import { Tag } from "@/components/tag";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogOverlay, DialogPortal, DialogTrigger } from "@/components/ui/dialog";
-import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { usePhone } from "@/hooks/use-phone";
 import { api } from "@/lib/api";
 import { moduleApi, moduleHref } from "@/lib/hrefs";
-import { windowId } from "@/lib/window-id";
+import { ProcessingCard, STEP_WORDS } from "@/components/workspace/processing-card";
+import { isLive, useModuleJobs } from "@/components/workspace/use-module-jobs";
 import { PartsTree, partCount } from "./parts-tree";
 
 /**
- * While a job runs the screen asks four times a second: a scan often ends in under a second, and
- * its tree should show at once. The answer comes from the helper's memory, so asking is cheap.
- * Otherwise less often.
- */
-const ASK_WHILE_RUNNING = 250;
-const ASK_OTHERWISE = 3_000;
-
-/** What a job is doing, in words. */
-const JOB_WORDS: Record<ModuleJob["kind"], string> = { scan: "Reading the parts tree" };
-
-/**
  * The Model page: the 3D stage fills everything right of the panel, and the controls float on it.
- * The parts tree floats on the left, or opens as a drawer on a phone. The stage stays empty until
- * the 3D file exists.
+ * The parts tree floats on the left, or opens as a drawer on a phone. The processing card floats at
+ * the bottom while a job runs. The stage stays empty until the 3D file exists.
  */
 export function ModelStage({ workspaceId, moduleId, revision }: { workspaceId: string; moduleId: string; revision: string | null }) {
   const { canEdit } = useBuilder();
-  const [jobs, setJobs] = useState<ModuleJob[]>([]);
   const [read, setRead] = useState<{ revision: string; tree: TreeFile | null }>();
-  const [busy, startTransition] = useTransition();
   const tree = read && read.revision === revision ? read.tree : undefined;
-  const job = jobs.find((candidate) => candidate.revision === revision);
-  const working = job?.state === "running" || job?.state === "waiting";
-  const jobsPath = moduleApi(workspaceId, moduleId, "jobs");
 
-  // Each read asks for the jobs, then for the tree while it is still missing and nothing here is
+  // After each read of the jobs, read the tree while it is still missing and nothing here is
   // making it. That covers a scan that ends between two reads, and a teammate's screen, which
-  // never sees the builder's jobs. A failed read keeps what is shown. The next one tries again.
-  const readJobs = async () => {
-    try {
-      const list = await api.get(jobsPath, z.array(ModuleJob));
-      setJobs(list);
-      const mine = list.find((candidate) => candidate.revision === revision);
-      if (!revision || tree || mine?.state === "running" || mine?.state === "waiting") return;
-      setRead({ revision, tree: await api.get(moduleApi(workspaceId, moduleId, `revisions/${revision}/tree`), TreeFile.nullable()) });
-    } catch {}
-  };
-  useReadWhileShown(readJobs, working ? ASK_WHILE_RUNNING : ASK_OTHERWISE);
-
-  const act = (work: () => Promise<unknown>) =>
-    startTransition(async () => {
-      try {
-        await work();
-      } catch (failure) {
-        toast.error((failure as Error).message);
-      }
-      await readJobs();
-    });
-  const scan = () => act(() => api.post(jobsPath, z.array(ModuleJob), { window: windowId(), revision }));
-  const cancel = (id: string) => act(() => api.delete(jobsPath, { window: windowId(), job: id }));
+  // never sees the builder's jobs.
+  const { jobs, busy, start, cancel } = useModuleJobs(workspaceId, moduleId, async (list) => {
+    const scanning = list.some((candidate) => candidate.revision === revision && candidate.kind === "scan" && isLive(candidate));
+    if (!revision || tree || scanning) return;
+    setRead({ revision, tree: await api.get(moduleApi(workspaceId, moduleId, `revisions/${revision}/tree`), TreeFile.nullable()) });
+  });
+  const ofRevision = jobs.filter((candidate) => candidate.revision === revision);
+  const job = ofRevision.find(isLive) ?? ofRevision.find((candidate) => candidate.state === "failed");
+  const parts = useMemo(() => (tree ? partCount(tree.nodes) : undefined), [tree]);
 
   return (
     <div className="stage absolute inset-0 overflow-hidden max-md:top-band">
-      <Waiting>{waitingText({ revision, tree, job, canEdit, busy, scan, overview: moduleHref(workspaceId, moduleId) })}</Waiting>
+      <Waiting>{waitingText({ revision, tree, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId) })}</Waiting>
       {tree && revision && <TreePlace nodes={tree.nodes} revision={revision} />}
       <div className="absolute top-3 right-3">
         <BuilderChip />
       </div>
       <AnimatePresence>
-        {working && job && (
-          <motion.section
+        {job && isLive(job) && (
+          <motion.div
             key={job.id}
-            aria-label="Processing"
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
-            className="float absolute inset-x-3 bottom-3 flex flex-col gap-3 p-4 md:left-1/2 md:w-96 md:-translate-x-1/2"
+            className="float absolute inset-x-3 bottom-3 md:left-1/2 md:w-96 md:-translate-x-1/2 max-md:bottom-16"
           >
-            <div className="flex items-center justify-between gap-4">
-              <span className="flex min-w-0 flex-col">
-                <span className="truncate text-sm font-medium">{JOB_WORDS[job.kind]}</span>
-                <span className="text-xs text-muted-foreground">{job.state === "waiting" ? `${job.revision} · Waiting its turn` : job.revision}</span>
-              </span>
-              {canEdit && (
-                <ActionButton icon={XIcon} variant="quiet" size="sm" className="-mr-2.5" disabled={busy} onClick={() => cancel(job.id)}>
-                  Cancel
-                </ActionButton>
-              )}
-            </div>
-            <ProgressBar label={JOB_WORDS[job.kind]} value={job.count && job.count.total > 0 ? job.count.done / job.count.total : undefined} />
-          </motion.section>
+            <ProcessingCard job={job} parts={parts} canCancel={canEdit} busy={busy} onCancel={() => cancel(job.id)} />
+          </motion.div>
         )}
       </AnimatePresence>
     </div>
@@ -117,12 +72,12 @@ type WaitingInput = {
   job: ModuleJob | undefined;
   canEdit: boolean;
   busy: boolean;
-  scan: () => void;
+  start: (kind: JobKind, revision: string) => void;
   overview: string;
 };
 
 /** What the empty stage says, and the one thing you can do about it. */
-function waitingText({ revision, tree, job, canEdit, busy, scan, overview }: WaitingInput): { title: string; detail: string; action?: ReactNode } {
+function waitingText({ revision, tree, job, canEdit, busy, start, overview }: WaitingInput): { title: string; detail: string; action?: ReactNode } {
   if (!revision) {
     return {
       title: "No STEP file yet",
@@ -134,19 +89,23 @@ function waitingText({ revision, tree, job, canEdit, busy, scan, overview }: Wai
       ),
     };
   }
-  const tryAgain = (label: string) =>
+  const button = (label: string, kind: JobKind) =>
     canEdit && (
-      <ActionButton icon={RefreshCWIcon} variant="raised" size="sm" disabled={busy} onClick={scan}>
+      <ActionButton icon={RefreshCWIcon} variant="raised" size="sm" disabled={busy} onClick={() => start(kind, revision)}>
         {label}
       </ActionButton>
     );
-  if (job?.state === "failed") return { title: "Kinemate couldn't read the parts tree", detail: job.error?.message ?? "", action: tryAgain("Try again") };
-  if (job) return { title: "3D model on its way", detail: `${JOB_WORDS[job.kind]}…` };
-  if (tree === null) {
+  if (job?.state === "failed") {
+    const title = job.kind === "scan" ? "Kinemate couldn't read the parts tree" : "Processing stopped";
+    return { title, detail: job.error?.message ?? "", action: !job.elsewhere || job.error?.code === "STOPPED_ELSEWHERE" ? button("Try again", job.kind) : undefined };
+  }
+  if (tree === null && !job) {
     return canEdit
-      ? { title: "3D model on its way", detail: `The parts tree of ${revision} hasn't been read yet.`, action: tryAgain("Read the parts tree") }
+      ? { title: "3D model on its way", detail: `The parts tree of ${revision} hasn't been read yet.`, action: button("Read the parts tree", "scan") }
       : { title: "3D model on its way", detail: `The parts tree of ${revision} shows once the builder's Kinemate has read it.` };
   }
+  if (job?.step) return { title: "3D model on its way", detail: STEP_WORDS[job.step] };
+  if (job) return { title: "3D model on its way", detail: job.state === "waiting" ? "Waiting its turn" : "" };
   return { title: "3D model on its way", detail: tree ? "The parts tree is ready. The 3D preview comes in a later update." : "" };
 }
 

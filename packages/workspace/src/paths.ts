@@ -52,6 +52,11 @@ export function modulePaths(root: string, moduleId: string) {
         tree: path.join(recipe, "tree.json"),
         parts: path.join(recipe, "parts.json"),
         model: path.join(recipe, "model", "model.json"),
+        /**
+         * A job that runs, so teammates see it. It holds only job.json: the job's own files stay on
+         * the builder's computer. Its folder starts with a dot, so nothing mistakes it for a result.
+         */
+        job: (jobId: string) => path.join(recipe, `${JOB_PREFIX}${jobId}`),
       };
     },
     /** One saved version: `id` is its folder name, such as "v001". */
@@ -76,6 +81,8 @@ export function modulePaths(root: string, moduleId: string) {
 }
 
 const ENDING = ".ending.";
+/** Job folders start with this. */
+export const JOB_PREFIX = ".job-";
 
 /**
  * Files kept on this computer's own disk, never in the workspace: big files only this computer's

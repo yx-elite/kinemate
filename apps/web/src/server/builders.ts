@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { type LockAction, type LockState, type Person, type WindowLockState } from "@kinemate/schema";
+import { type JobKind, type LockAction, type LockState, type Person, type WindowLockState } from "@kinemate/schema";
 import {
   cleanLeftovers,
   type Heartbeat,
@@ -56,7 +56,7 @@ export function createBuilders({
   you,
   jobs = helperJobs(),
   ...options
-}: { clock?: () => number; timing?: LockTiming; you?: Person; jobs?: Pick<Jobs, "scan" | "cancel" | "cancelModule"> } = {}) {
+}: { clock?: () => number; timing?: LockTiming; you?: Person; jobs?: Pick<Jobs, "start" | "cancel" | "cancelModule"> } = {}) {
   const entries = new Map<string, Entry>();
   /** Who a new lock names, read at each take, so a changed profile shows from the next build. Tests pass `you`. */
   const yourself = async () => you ?? (await currentPersonWithProfile());
@@ -154,21 +154,26 @@ export function createBuilders({
      * Saves a STEP file into the module, for the window that builds. The upload runs outside the
      * module's queue, so a long one never holds up the lock. `importStep` checks the lock again
      * right before it saves. Closing the request, or building ending here, cancels it. Once it is
-     * saved, the scan for its parts tree is queued, so the tree shows within seconds.
+     * saved, the scan for its parts tree is queued, so the tree shows within seconds, and then its
+     * processing.
      */
     importStep: async (module: ModuleRef, window: string, file: IncomingFile, signal: AbortSignal) => {
       const { held, imports } = await inOrder(module, (entry) => buildingIn(entry, window));
       const result = await importStep(held, file, AbortSignal.any([signal, imports.signal]));
-      // In the queue, so a stop asked for meanwhile goes first, and its lock starts no scan. The file
-      // is saved either way. A tree that fails to start can be asked for again.
+      // In the queue, so a stop asked for meanwhile goes first, and its lock starts no job. The file
+      // is saved either way. A job that fails to start can be asked for again.
       await inOrder(module, async (entry) => {
-        if (entry.building?.held === held) await jobs.scan(held, result.revision.id);
-      }).catch((error: unknown) => console.error("Kinemate couldn't start the parts tree:", error));
+        if (entry.building?.held !== held) return;
+        for (const kind of ["scan", "process"] as const) {
+          await jobs.start(held, result.revision.id, kind).catch((error: unknown) => console.error(`Kinemate couldn't start the ${kind} job:`, error));
+        }
+      });
       return result;
     },
 
-    /** Makes the parts tree of revision `id`, for the window that builds, unless it has one or one is on its way. */
-    scan: (module: ModuleRef, window: string, id: string) => inOrder(module, async (entry) => jobs.scan((await buildingIn(entry, window)).held, id)),
+    /** Runs job `kind` on revision `id`, for the window that builds, unless its result is saved or it is on its way. */
+    startJob: (module: ModuleRef, window: string, id: string, kind: JobKind) =>
+      inOrder(module, async (entry) => jobs.start((await buildingIn(entry, window)).held, id, kind)),
 
     /** Stops job `id` of the module, for the window that builds, and waits until its worker has ended. */
     cancelJob: (module: ModuleRef, window: string, id: string) =>

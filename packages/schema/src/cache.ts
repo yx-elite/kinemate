@@ -123,12 +123,18 @@ export type ModelFile = z.infer<typeof ModelFile>;
 export const Step = z.enum(["scan", "read", "shapes", "parts", "triangles", "model", "far"]);
 export type Step = z.infer<typeof Step>;
 
+/** What a job makes. "scan" makes the parts tree, and "process" the part list from the full read. */
+export const JobKind = z.enum(["scan", "process"]);
+export type JobKind = z.infer<typeof JobKind>;
+
 /** cache/revNN/rN/.job-<id>/job.json: a job that runs, so teammates on other computers see it. */
 export const JobFile = z.object({
   format: z.literal(1),
   person: Person,
+  kind: JobKind,
   startedAt: z.iso.datetime({ offset: true }),
-  step: Step,
+  /** Null until the worker says which step runs. */
+  step: Step.nullable(),
   /** Goes up every 5 s while the job lives. Teammates compare only this number, never clocks. */
   beat: z.int().nonnegative(),
 });

@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { mkdir } from "node:fs/promises";
 import { CACHE_RECIPE, ModelFile, PartsFile, RevisionFile, TreeFile } from "@kinemate/schema";
 import type { z } from "zod";
 import { readJson } from "./fs/read-json.ts";
@@ -31,6 +33,18 @@ export async function publishCache<K extends CacheKind>(held: HeldLock, revision
   const { shape, file } = CACHE_FILES[kind];
   await assertStillMine(held);
   await writeJsonSafely(modulePaths(held.root, held.moduleId).revisionCache(revisionId)[file], shape, data);
+}
+
+/**
+ * A new, empty job folder in the revision's cache, for the builder, where the job's job.json beats
+ * so teammates see it. Nothing else goes there: the worker runs in `makeLocalJobFolder()`. The job
+ * deletes it when it ends.
+ */
+export async function makeJobFolder(held: HeldLock, revisionId: string): Promise<string> {
+  await assertStillMine(held);
+  const folder = modulePaths(held.root, held.moduleId).revisionCache(revisionId).job(randomUUID());
+  await mkdir(folder, { recursive: true });
+  return folder;
 }
 
 /** The revision's revision.json, or undefined when it doesn't exist. */

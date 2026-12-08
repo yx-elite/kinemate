@@ -5,7 +5,8 @@ import { WorkerMessage, type WorkerErrorCode, type WorkerRequest } from "@kinema
 import { findWorker, WorkerMissingError } from "./find-worker.ts";
 
 /** Why a job failed: the worker's own reason, or one the helper saw. */
-export type JobFailure = WorkerErrorCode | "CRASHED" | "BROKEN_MESSAGE" | "WORKER_MISSING";
+/** TOO_BIG: the file needs more memory than this computer has, so the worker never started. */
+export type JobFailure = WorkerErrorCode | "CRASHED" | "BROKEN_MESSAGE" | "WORKER_MISSING" | "TOO_BIG";
 
 /** How a job ended. A failure keeps the last lines of worker.log, for **Details**. */
 export type JobEnd = { state: "done"; peakMemory: number } | { state: "failed"; code: JobFailure; message: string; log: string[] } | { state: "cancelled" };

@@ -1,5 +1,5 @@
 export { addModule } from "./add-module.ts";
-export { type CacheKind, publishCache, readCache, readRevision } from "./cache.ts";
+export { type CacheKind, makeJobFolder, publishCache, readCache, readRevision } from "./cache.ts";
 export { createWorkspace } from "./create-workspace.ts";
 export * from "./errors.ts";
 export { readJson, type FileSchema } from "./fs/read-json.ts";
@@ -12,6 +12,7 @@ export { startHeartbeat, type Heartbeat } from "./lock/heartbeat.ts";
 export { assertStillMine, type HeldLock, type LockTiming } from "./lock/lock.ts";
 export { releaseLock, takeLock, takeOver } from "./lock/take-lock.ts";
 export { watchLock, type LockWatch } from "./lock/watch-lock.ts";
+export { JOB_BEAT_EVERY, type JobBeat, type JobWatch, type OtherJob, startJobBeat, watchJobs } from "./job-file.ts";
 export { openWorkspace, openWorkspaceById } from "./open-workspace.ts";
 export { localPaths, modulePaths } from "./paths.ts";
 export { currentPerson, currentPersonWithProfile, currentProfile } from "./person.ts";

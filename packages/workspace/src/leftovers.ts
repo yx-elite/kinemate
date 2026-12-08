@@ -1,14 +1,35 @@
+import { rm } from "node:fs/promises";
+import path from "node:path";
+import { CACHE_RECIPE } from "@kinemate/schema";
+import { readFolder } from "./fs/read-folder.ts";
 import { removeUnfinished } from "./fs/numbered-folders.ts";
 import type { HeldLock } from "./lock/lock.ts";
-import { modulePaths } from "./paths.ts";
+import { JOB_PREFIX, type ModulePaths, modulePaths } from "./paths.ts";
 import { removeImportLeftovers } from "./revisions.ts";
 import { versionsIn } from "./versions.ts";
 
 /**
- * Deletes what cancelled or crashed imports and saves left in a module. Only the builder imports and
- * saves, so call it right after you become the builder: then nobody else can still be writing.
+ * Deletes what cancelled or crashed imports, saves and jobs left in a module, and cache files made
+ * by an older recipe. Only the builder writes into a module, so call it right after you become the
+ * builder: then nobody else can still be writing.
  */
 export async function cleanLeftovers(held: HeldLock): Promise<void> {
   const paths = modulePaths(held.root, held.moduleId);
-  await Promise.all([removeImportLeftovers(paths), removeUnfinished(versionsIn(paths))]);
+  await Promise.all([removeImportLeftovers(paths), removeUnfinished(versionsIn(paths)), removeCacheLeftovers(paths)]);
+}
+
+/** Job folders, and recipe folders older than this Kinemate's. A newer recipe's folder stays, for a newer Kinemate. */
+async function removeCacheLeftovers(paths: ModulePaths): Promise<void> {
+  for (const revision of await readFolder(paths.cache)) {
+    if (!revision.isDirectory()) continue;
+    const folder = path.join(paths.cache, revision.name);
+    for (const entry of await readFolder(folder)) {
+      const recipe = /^r(\d+)$/.exec(entry.name);
+      if (entry.isDirectory() && recipe && Number(recipe[1]) < CACHE_RECIPE) await rm(path.join(folder, entry.name), { recursive: true, force: true });
+    }
+    const current = paths.revisionCache(revision.name).folder;
+    for (const entry of await readFolder(current)) {
+      if (entry.isDirectory() && entry.name.startsWith(JOB_PREFIX)) await rm(path.join(current, entry.name), { recursive: true, force: true });
+    }
+  }
 }

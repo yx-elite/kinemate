@@ -54,21 +54,107 @@ On screen, in the browser, the tree shows 0.06 s (conveyor sample) and 0.12 s (b
 the import ends, and 0.26 s and 1.4 s after you choose the file. `pnpm e2e:local` measures this
 again on a computer that has the sample files.
 
-## Processing card and Cancel
+## Processing: the part list
 
-While a job runs, the Model page shows a processing card with its step and progress. The builder
-can cancel it. Cancel ends the worker and every program it started. A failed job shows what went
-wrong and a **Try again** button.
+Right after the scan, the builder's computer starts the `process` job. It reads the STEP file in
+full with OpenCascade and writes the part list, `cache/rev01/r1/parts.json`: every placed part
+that has a solid shape, with its path from the tree, where it sits and its box, and each different
+shape measured once (volume, area, moments and colour). All lengths are in mm, even for a STEP
+file written in inches. Parts with no volume, such as surfaces or sketches, are left out and listed
+under `skipped`. The AI reads the part list in a later milestone. The 3D file comes next.
 
-Jobs wait in two lanes. Quick jobs, such as the scan, run at once. Heavy jobs, such as the full
-read that comes later, run one at a time, so two big files never fill the computer's memory
-together.
+It runs in three steps:
+
+| Step | On screen | What it does | Progress |
+|---|---|---|---|
+| `read` | Reading the file | OpenCascade reads the STEP text | An estimate |
+| `shapes` | Building shapes | OpenCascade builds every shape | An estimate |
+| `parts` | Making the part list | Kinemate measures each different shape | A real count, such as "412 of 991 shapes" |
+
+OpenCascade reads in one long call that can't report back, and Python can't run anything else
+meanwhile. So for the first two steps the helper shows an estimate from the file size and the
+measured speed: about 45 MB of STEP text per second for reading, and 8 MB per second for building
+shapes. The bar moves with the time and stops at 95 % until the step really ends, and the text
+always says "about". A slower computer just says "almost done" for longer.
+
+### How long and how much memory
+
+Measured on a Mac with an Apple M4 and 16 GB with warm files, the middle of 3 runs. The time
+includes starting Python. Peak memory is the worker's own, measured the honest way (see
+[worker.md](worker.md)); it equals `/usr/bin/time -l` on the same run.
+
+| File | Size | Placed parts | Different shapes | Read | Build shapes | Part list | Whole job | Peak memory |
+|---|---|---|---|---|---|---|---|---|
+| Conveyor sample | 54 MB | 409 | 74 | 1.1 s | 6.0 s | 3.0 s | 10.6 s | 0.64 GB |
+| Full machine | 220 MB | 9,292 | 525 | 4.8 s | 31.1 s | 11.6 s | 48.0 s | 2.06 GB |
+| Big sample | 546 MB | 4,090 | 740 | 13.1 s | 67.2 s | 30.9 s | 112.7 s | 3.84 GB |
+
+In the browser, `pnpm e2e:local` checks that the screen never stands still for more than 2 s
+from the import to the end. Measured: at most 1.0 s (middle of 3 runs). At the halfway point of
+the big sample's `shapes` step the estimate said 68 s, and the step took 64 s.
+
+Measuring the shapes takes a quarter of the time. The exact volume and area need OpenCascade to
+integrate over every curved surface.
+
+### The memory rule
+
+Before a heavy job starts, the helper checks that the file fits in this computer's memory:
+
+> whole file if `8 × STEP size + 1 GB` is at most 80 % of this computer's memory
+
+80 % leaves room for the system, the browser and the helper. It uses the computer's total memory,
+not its free memory, which changes every second. On a 16 GB computer the largest whole file is
+about 1.47 GB; on 32 GB about 3.1 GB, and on 64 GB about 6.3 GB.
+
+How the numbers were checked, with meshing to 0.6 mm added on top of the part list (as the 3D file
+will need):
+
+| File | Peak, part list only | Peak with meshing | The rule says |
+|---|---|---|---|
+| Conveyor sample, 54 MB | 0.64 GB | 0.90 GB | 1.4 GB |
+| Big sample, 546 MB | 3.6 to 4.1 GB | 4.0 to 4.4 GB | 5.1 GB |
+
+Meshing adds nothing to the big sample's peak, which comes while OpenCascade builds the shapes.
+The rule leaves at least a tenth to spare. The peak changes by about 10 % from run to run. A file the rule says won't fit isn't read at all: the job
+fails at once with "This file needs about 18 GB of memory and this computer has 16 GB". Reading it
+piece by piece comes in a later update. Tests set `KINEMATE_MEMORY_GB` to pretend the computer is
+small. The numbers live in one place, `packages/geometry/src/memory.ts`.
+
+## The processing card, Cancel and errors
+
+While a job runs, the Overview shows a processing card above the source files, and the Model page
+shows the same card floating at the bottom of the stage. It lists the steps, ticks the done ones,
+and shows the bar, the count or the time left under the one that runs. Each revision row also says
+how far its processing is, in one line: "Processing · Building shapes · about 1 min left", "Ready ·
+409 parts", the error, or "Not processed".
+
+- **Cancel** asks nothing. It ends the worker and every program it started, deletes the job's
+  folders, and the row says "Not processed", with **Process**.
+- **A crash** keeps the worker's last 20 log lines. The row shows "Processing stopped unexpectedly"
+  with **Details**, which shows them, and **Try again**.
+- **Stop building** cancels the module's jobs, because only the builder processes.
+- **Someone took over**: the old job saves nothing. It checks the lock right before it saves.
+
+Jobs wait in two lanes. Quick jobs, such as the scan, run at once. Heavy jobs, such as `process`,
+run one at a time, so two big files never fill the computer's memory together. Older revisions are
+processed only when you press **Process** on their row.
+
+### What teammates see
+
+A job runs on the builder's own disk, where teammates can't see it. So each job also writes a
+`job.json` into a `.job-<id>/` folder in the revision's cache: who runs it, which step runs, and a
+beat number that the builder's helper raises every 5 s. Nothing else of the job goes there. Teammates then see "Engineer A's computer is processing rev02 · Building shapes", with
+no Cancel and no time left. If the beat stands still for 2 minutes, they see "Processing stopped on
+Engineer A's computer". Like the lock, this compares only the beat number, never the clocks of two
+computers.
 
 ## Where results are kept
 
 | What | Where |
 |---|---|
 | The parts tree | `<module>/cache/revNN/r1/tree.json` in the workspace |
+| The part list | `<module>/cache/revNN/r1/parts.json` in the workspace |
+| A running job's `job.json`, for teammates | `<module>/cache/revNN/r1/.job-<id>/`, removed when the job ends |
 | A running job's request, log and result | The local cache's `jobs` folder on the builder's computer, removed when the job ends |
 | This computer's copy of each STEP file | The local cache, by the file's SHA-256 |
 

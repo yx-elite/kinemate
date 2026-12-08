@@ -1,0 +1,83 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { CACHE_RECIPE, JobFile } from "@kinemate/schema";
+import { beforeEach, describe, expect, it } from "vitest";
+import { makeJobFolder } from "./cache.ts";
+import { startJobBeat, watchJobs } from "./job-file.ts";
+import { cleanLeftovers } from "./leftovers.ts";
+import { type HeldLock } from "./lock/lock.ts";
+import { takeLock } from "./lock/take-lock.ts";
+import { modulePaths } from "./paths.ts";
+import { tempFolder, tree } from "./test-helpers.ts";
+
+const TWO_MINUTES = 120_000;
+
+let root: string;
+let held: HeldLock;
+beforeEach(async () => {
+  root = await tempFolder("jobs");
+  await mkdir(modulePaths(root, "infeed").root, { recursive: true });
+  held = await takeLock(root, "infeed");
+});
+
+const readJob = async (folder: string) => JobFile.parse(JSON.parse(await readFile(path.join(folder, "job.json"), "utf8")));
+
+describe("startJobBeat", () => {
+  it("writes who runs the job and its step, and raises the beat until it stops", async () => {
+    const folder = await makeJobFolder(held, "rev01");
+    const beat = startJobBeat(held, folder, "process", 5);
+    beat.step("read");
+    await sleep(40);
+    await beat.stop();
+    const job = await readJob(folder);
+    expect(job).toMatchObject({ person: held.lock.builder, kind: "process", step: "read" });
+    expect(job.beat).toBeGreaterThan(1);
+    await sleep(20);
+    expect((await readJob(folder)).beat).toBe(job.beat);
+  });
+});
+
+describe("watchJobs", () => {
+  /** A job.json as another computer writes it, with its own clock's `startedAt`. */
+  async function otherJob(beat: number, startedAt = new Date()) {
+    const folder = modulePaths(root, "infeed").revisionCache("rev01").job("other");
+    await mkdir(folder, { recursive: true });
+    const job: JobFile = { format: 1, person: { user: "Engineer A", computer: "Computer A" }, kind: "process", startedAt: startedAt.toISOString(), step: "shapes", beat };
+    await writeFile(path.join(folder, "job.json"), JSON.stringify(job));
+  }
+
+  it("says a job stopped once its beat stood still for two minutes, and not before", async () => {
+    let now = 0;
+    const watch = watchJobs(root, "infeed", { clock: () => now });
+    await otherJob(1);
+    expect(await watch.check()).toEqual([{ id: "rev01/.job-other", revision: "rev01", job: expect.objectContaining({ step: "shapes" }), stopped: false }]);
+    now = TWO_MINUTES - 1;
+    expect((await watch.check())[0].stopped).toBe(false);
+    now = TWO_MINUTES;
+    expect((await watch.check())[0].stopped).toBe(true);
+    await otherJob(2);
+    expect((await watch.check())[0].stopped).toBe(false);
+  });
+
+  it("never looks at the other computer's clock", async () => {
+    let now = 0;
+    const watch = watchJobs(root, "infeed", { clock: () => now });
+    await otherJob(1, new Date(Date.now() + 5 * 60_000));
+    expect((await watch.check())[0].stopped).toBe(false);
+    now = TWO_MINUTES - 1;
+    expect((await watch.check())[0].stopped).toBe(false);
+  });
+});
+
+describe("cleanLeftovers in the cache", () => {
+  it("deletes job folders and older recipes, and keeps results and newer recipes", async () => {
+    const cache = modulePaths(root, "infeed").revisionCache("rev01");
+    await makeJobFolder(held, "rev01");
+    await writeFile(cache.tree, "{}");
+    const revision = path.dirname(cache.folder);
+    for (const recipe of [CACHE_RECIPE - 1, CACHE_RECIPE + 1]) await mkdir(path.join(revision, `r${recipe}`, ".job-x"), { recursive: true });
+    await cleanLeftovers(held);
+    expect(await tree(revision)).toEqual([`r${CACHE_RECIPE}/`, `r${CACHE_RECIPE}/tree.json`, `r${CACHE_RECIPE + 1}/`, `r${CACHE_RECIPE + 1}/.job-x/`]);
+  });
+});

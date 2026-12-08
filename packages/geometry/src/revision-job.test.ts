@@ -4,8 +4,9 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { isFile } from "@kinemate/programs";
 import { type HeldLock, importStep, LockLostError, modulePaths, readCache, releaseLock, takeLock } from "@kinemate/workspace";
+import { planProcessing } from "./memory.ts";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
-import { scanRevision } from "./scan-revision.ts";
+import { runRevisionJob } from "./revision-job.ts";
 
 let root: string;
 let held: HeldLock;
@@ -29,7 +30,7 @@ const leftInCache = () => readdir(modulePaths(root, "infeed").revisionCache("rev
 const named = async (folder: string, name: string) => (await readdir(folder, { recursive: true })).filter((entry) => path.basename(entry) === name);
 
 test("saves the tree the worker made, and leaves no job folder", async () => {
-  await expect(scanRevision(held, "rev01")).resolves.toMatchObject({ state: "done" });
+  await expect(runRevisionJob(held, "rev01", "scan")).resolves.toMatchObject({ state: "done" });
   const tree = await readCache(root, "infeed", "rev01", "tree");
   expect(tree?.nodes.map((node) => node.path)).toEqual(["Stand-in"]);
   expect(await leftInCache()).toEqual(["tree.json"]);
@@ -41,23 +42,26 @@ test("runs the worker in a folder on this computer's own disk, so nobody can cha
   process.env.STAND_IN_PIDS = pids;
   try {
     const cancel = new AbortController();
-    const scan = scanRevision(held, "rev02", { signal: cancel.signal });
+    const scan = runRevisionJob(held, "rev02", "scan", { signal: cancel.signal });
     await expect.poll(() => isFile(pids)).toBe(true);
     const workspace = modulePaths(root, "infeed").root;
     const local = path.join(root, "home");
     expect([...(await named(workspace, "request.json")), ...(await named(workspace, "worker.log"))]).toEqual([]);
     expect(await named(local, "request.json")).toHaveLength(1);
+    // Teammates still see the job, through its job.json alone.
+    await expect.poll(() => named(workspace, "job.json")).toHaveLength(1);
 
     cancel.abort();
     await expect(scan).resolves.toEqual({ state: "cancelled" });
     expect(await named(local, "request.json")).toEqual([]);
+    expect(await named(workspace, "job.json")).toEqual([]);
   } finally {
     delete process.env.STAND_IN_PIDS;
   }
 });
 
 test("saves nothing when someone took over", async () => {
-  const scan = scanRevision(held, "rev01");
+  const scan = runRevisionJob(held, "rev01", "scan");
   await releaseLock(held);
   await expect(scan).rejects.toBeInstanceOf(LockLostError);
   expect(await readCache(root, "infeed", "rev01", "tree")).toBeNull();
@@ -66,6 +70,32 @@ test("saves nothing when someone took over", async () => {
 test("a failed scan saves nothing and leaves no job folder", async () => {
   await rm(modulePaths(root, "infeed").revision("rev01").model);
   await rm(path.join(root, "home"), { recursive: true });
-  await expect(scanRevision(held, "rev01")).resolves.toMatchObject({ state: "failed", code: "CRASHED" });
+  await expect(runRevisionJob(held, "rev01", "scan")).resolves.toMatchObject({ state: "failed", code: "CRASHED" });
   expect(await leftInCache()).toEqual([]);
+});
+
+test("process saves the part list the worker made, and leaves no job folder", async () => {
+  await expect(runRevisionJob(held, "rev01", "process")).resolves.toMatchObject({ state: "done" });
+  const parts = await readCache(root, "infeed", "rev01", "parts");
+  expect(parts?.parts.map((part) => part.path)).toEqual(["Stand-in"]);
+  expect(await leftInCache()).toEqual(["parts.json"]);
+});
+
+test("someone takes over halfway: the old job publishes nothing", async () => {
+  const job = runRevisionJob(held, "rev01", "process");
+  await releaseLock(held);
+  await expect(job).rejects.toBeInstanceOf(LockLostError);
+  expect(await readCache(root, "infeed", "rev01", "parts")).toBeNull();
+  expect(await leftInCache()).toEqual([]);
+});
+
+test("a file too big for this computer's memory fails before the worker starts", async () => {
+  process.env.KINEMATE_MEMORY_GB = "0.5";
+  try {
+    expect(planProcessing(100).mode).toBe("pieces");
+    await expect(runRevisionJob(held, "rev01", "process")).resolves.toMatchObject({ state: "failed", code: "TOO_BIG", message: expect.stringContaining("memory") });
+    expect(await leftInCache()).toEqual([]);
+  } finally {
+    delete process.env.KINEMATE_MEMORY_GB;
+  }
 });

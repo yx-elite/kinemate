@@ -2,12 +2,13 @@
 // request. It reads its mode from a "stand-in-mode" file in the job folder, or else from a
 // "stand-in: <mode>" comment near the start of the STEP file it is asked to scan:
 //
-// - ok: answers right. A scan writes a tree of one part.
+// - ok: answers right. A scan writes a tree of one part, and "process" a part list of one part.
 // - crash: ends at once with an error, without "done".
 // - error: says the STEP file can't be read.
 // - broken: sends a line that isn't a message, then waits.
-// - hang: starts a program of its own, then waits until it is stopped. It writes both program
-//   ids to STAND_IN_PIDS, or else pids.json in the job folder, so a test can check both end.
+// - hang: starts a program of its own, says the job's first step, then waits until it is stopped.
+//   It writes both program ids to STAND_IN_PIDS, or else pids.json in the job folder, so a test
+//   can check both end.
 import { spawn } from "node:child_process";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -26,14 +27,28 @@ function mode() {
   }
 }
 
+/** What each job writes, and the file it goes in. */
+function result() {
+  const madeFrom = { format: 1, sha256: request.sha256, recipe: request.recipe };
+  if (request.job === "scan") {
+    const node = { path: "Stand-in", name: "Stand-in", parent: null, design: "#1", kind: "part" };
+    return [request.out, { ...madeFrom, scannedAt: new Date().toISOString(), nodes: [node] }];
+  }
+  const box = [[0, 0, 0], [10, 10, 10]];
+  const shape = { name: "Stand-in", volume: 1000, area: 600, moments: [1, 1, 1], box, triangles: 0, colour: null };
+  const part = { path: "Stand-in", shape: "s1", transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], box, center: [5, 5, 5] };
+  return [path.join(request.out, "parts.json"), { ...madeFrom, units: "mm", shapes: { s1: shape }, parts: [part], skipped: [] }];
+}
+
+const firstStep = request.job === "process" ? "read" : "scan";
+
 switch (mode()) {
   case "ok":
-    if (request.job === "scan") {
-      say({ type: "step", step: "scan" });
-      const node = { path: "Stand-in", name: "Stand-in", parent: null, design: "#1", kind: "part" };
-      const tree = { format: 1, sha256: request.sha256, recipe: request.recipe, scannedAt: new Date().toISOString(), nodes: [node] };
-      writeFileSync(`${request.out}.tmp`, JSON.stringify(tree));
-      renameSync(`${request.out}.tmp`, request.out);
+    if (request.job !== "hello") {
+      for (const step of request.job === "process" ? ["read", "shapes", "parts"] : ["scan"]) say({ type: "step", step });
+      const [file, data] = result();
+      writeFileSync(`${file}.tmp`, JSON.stringify(data));
+      renameSync(`${file}.tmp`, file);
     }
     say({ type: "done", peakMemory: process.memoryUsage().rss });
     break;
@@ -46,14 +61,14 @@ switch (mode()) {
     process.exit(1);
     break;
   case "broken":
-    say({ type: "step", step: "scan" });
+    say({ type: "step", step: firstStep });
     process.stdout.write("this is not a message\n");
     wait();
     break;
   case "hang": {
     const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
     writeFileSync(process.env.STAND_IN_PIDS || path.join(folder, "pids.json"), JSON.stringify([process.pid, child.pid]));
-    say({ type: "step", step: "scan" });
+    say({ type: "step", step: firstStep });
     wait();
     break;
   }
