@@ -34,7 +34,7 @@ export function ProviderStatusProvider({ children }: { children: ReactNode }) {
       // Keep the last answer. The next look at the page asks again.
     }
   }
-  useReadWhileShown(() => void refresh());
+  useReadWhileShown(refresh);
   return <StatusContext value={{ status, refresh }}>{children}</StatusContext>;
 }
 

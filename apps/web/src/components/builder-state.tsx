@@ -49,7 +49,7 @@ export function BuilderProvider({ workspaceId, moduleId, children }: { workspace
   // A failed read keeps the state shown. The next one tries again.
   const read = () => ask(() => api.get(`${path}?window=${windowId()}`, WindowLockState)).catch(() => undefined);
 
-  useReadWhileShown(() => void read(), ASK_EVERY);
+  useReadWhileShown(read, ASK_EVERY);
   const readIfShown = useEffectEvent(() => {
     if (!document.hidden) void read();
   });
