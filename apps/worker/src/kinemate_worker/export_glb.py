@@ -1,0 +1,85 @@
+"""The raw 3D web file (GLB): every part's triangles, as OpenCascade's glTF writer makes them.
+
+The writer keeps the document's tree: one node per sub-assembly and part, in the same order as
+`walk`, and the faces of each part merged into one piece per colour. It names nodes by the STEP's
+names, which repeat, so each placed part also gets `extras.part`, its path in the tree. A part
+built from unnamed copies draws them as nodes below it. The pack step in packages/geometry
+compresses the file and shares repeated parts.
+
+Lengths are in metres, as glTF wants, and the axes are as in the CAD file.
+"""
+
+from __future__ import annotations
+
+import json
+import struct
+from pathlib import Path
+
+from OCP.Message import Message_ProgressRange
+from OCP.OCP.collections import IndexedDataMap_TCollection_AsciiString_TCollection_AsciiString
+from OCP.Quantity import Quantity_Color, Quantity_TOC_sRGB
+from OCP.RWGltf import RWGltf_CafWriter, RWGltf_WriterTrsfFormat_Mat4
+from OCP.RWMesh import RWMesh_CoordinateSystem_glTF, RWMesh_NameFormat_Instance
+from OCP.TCollection import TCollection_AsciiString
+from OCP.TDocStd import TDocStd_Document
+from OCP.XCAFPrs import XCAFPrs_Style
+
+from .step_doc import label_name, walk
+
+# OpenCascade reads every STEP file in mm.
+METRES_PER_MM = 0.001
+_JSON = 0x4E4F534A
+# A part with no colour in the STEP file shows in a cool light grey, as CAD programs show it,
+# instead of the writer's white.
+NO_COLOUR = (0.6, 0.61, 0.63)
+
+
+def write_raw_glb(doc: TDocStd_Document, paths: set[str], out: Path) -> None:
+    """Writes the GLB of a meshed document to `out`. Only the parts in `paths`, the ones with a
+    solid shape, get their path."""
+    writer = RWGltf_CafWriter(TCollection_AsciiString(str(out)), True)
+    units = writer.ChangeCoordinateSystemConverter()
+    units.SetInputLengthUnit(METRES_PER_MM)
+    units.SetOutputLengthUnit(1.0)
+    # The same system on both sides, so the axes stay as in the CAD file.
+    units.SetInputCoordinateSystem(RWMesh_CoordinateSystem_glTF)
+    units.SetOutputCoordinateSystem(RWMesh_CoordinateSystem_glTF)
+    writer.SetMergeFaces(True)
+    writer.SetParallel(True)
+    writer.SetTransformationFormat(RWGltf_WriterTrsfFormat_Mat4)
+    writer.SetNodeNameFormat(RWMesh_NameFormat_Instance)
+    plain = XCAFPrs_Style()
+    plain.SetColorSurf(Quantity_Color(*NO_COLOUR, Quantity_TOC_sRGB))
+    writer.SetDefaultStyle(plain)
+    info = IndexedDataMap_TCollection_AsciiString_TCollection_AsciiString()
+    if not writer.Perform(doc, info, Message_ProgressRange()):
+        raise RuntimeError(f"OpenCascade could not write {out}")
+
+    glb = out.read_bytes()
+    gltf, rest = _split(glb)
+    nodes = gltf["nodes"]
+    for node in walk(doc):
+        # The writer walks the document as `walk` does. If that ever changes, stop here rather
+        # than give parts the wrong paths.
+        if node.index >= len(nodes) or nodes[node.index].get("name", "") != label_name(
+            node.node.Label
+        ):
+            raise RuntimeError("The glTF writer wrote its nodes in another order than walk().")
+        if not node.is_assembly and node.path in paths:
+            nodes[node.index]["extras"] = {"part": node.path}
+    out.write_bytes(_join(gltf, rest))
+
+
+def _split(glb: bytes) -> tuple[dict, bytes]:
+    """The JSON part of a GLB, and every chunk after it."""
+    length, kind = struct.unpack_from("<II", glb, 12)
+    if kind != _JSON:
+        raise RuntimeError("The GLB does not start with its JSON.")
+    return json.loads(glb[20 : 20 + length]), glb[20 + length :]
+
+
+def _join(gltf: dict, rest: bytes) -> bytes:
+    text = json.dumps(gltf, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    text += b" " * (-len(text) % 4)
+    body = struct.pack("<II", len(text), _JSON) + text + rest
+    return struct.pack("<III", 0x46546C67, 2, 12 + len(body)) + body

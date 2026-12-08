@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .part_list import part_list
+from .part_list import designs, part_list
 from .step_doc import read_step
 
 # Two exports never write a shape to the last digit, so fingerprints match within this share.
@@ -48,7 +48,7 @@ class StepParts:
 
 
 def read_parts(path: Path) -> StepParts:
-    found = part_list(read_step(path), lambda _done, _total: None)
+    found = part_list(designs(read_step(path)), lambda _done, _total: None, exact=True)
     fingerprints = {
         key: Fingerprint(shape["volume"], shape["area"], tuple(shape["moments"]))
         for key, shape in found["shapes"].items()

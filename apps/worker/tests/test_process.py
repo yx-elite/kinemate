@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import struct
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
+from kinemate_test_machines.conveyor import COVER_GREY, MOTOR_BLUE
+from kinemate_worker.mesh import mesh_shapes
 from kinemate_worker.part_list import measure
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
 from schemas import check_shape
@@ -33,23 +36,30 @@ def _process(step: Path, job: Path) -> tuple[int, list[dict[str, Any]], dict[str
 
 
 @pytest.fixture(scope="module")
-def conveyor(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict, list[dict], dict]:
+def conveyor(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict, list[dict], dict, dict]:
     folder = tmp_path_factory.mktemp("conveyor")
     step, truth = make_conveyor(folder)
     code, messages, parts = _process(step, folder / "job")
     assert code == 0, messages
     assert parts is not None
-    return truth, messages, parts
+    return truth, messages, parts, _gltf(folder / "job" / "raw.glb")
+
+
+def _gltf(glb: Path) -> dict[str, Any]:
+    """The JSON part of a GLB file."""
+    data = glb.read_bytes()
+    (length,) = struct.unpack_from("<I", data, 12)
+    return json.loads(data[20 : 20 + length])
 
 
 def test_says_each_step_then_done_in_messages_that_fit_their_shape(
-    conveyor: tuple[dict, list[dict], dict],
+    conveyor: tuple[dict, list[dict], dict, dict],
 ) -> None:
-    _, messages, parts = conveyor
+    _, messages, parts, _ = conveyor
     for message in messages:
         check_shape("WorkerMessage", message)
     steps = [message["step"] for message in messages if message["type"] == "step"]
-    assert steps == ["read", "shapes", "parts"]
+    assert steps == ["read", "shapes", "triangles", "parts", "model"]
     counts = [message for message in messages if message["type"] == "count"]
     assert counts[-1] == {
         "type": "count",
@@ -61,18 +71,18 @@ def test_says_each_step_then_done_in_messages_that_fit_their_shape(
 
 
 def test_lists_every_placed_part_and_each_shape_once(
-    conveyor: tuple[dict, list[dict], dict],
+    conveyor: tuple[dict, list[dict], dict, dict],
 ) -> None:
-    truth, _, parts = conveyor
+    truth, _, parts, _ = conveyor
     assert len(parts["parts"]) == truth["counts"]["leafInstances"] - len(parts["skipped"])
     assert len(parts["shapes"]) == truth["counts"]["uniqueParts"]
     assert len({part["path"] for part in parts["parts"]}) == len(parts["parts"])
 
 
 def test_each_pallet_sits_where_the_truth_file_says(
-    conveyor: tuple[dict, list[dict], dict],
+    conveyor: tuple[dict, list[dict], dict, dict],
 ) -> None:
-    truth, _, parts = conveyor
+    truth, _, parts, _ = conveyor
     by_path = {part["path"]: part for part in parts["parts"]}
     top = truth["name"]
     for pallet in truth["pallets"]:
@@ -83,6 +93,40 @@ def test_each_pallet_sits_where_the_truth_file_says(
         low, high = np.array(plate["box"])
         assert low[1] == pytest.approx(pallet["y"], abs=NEAR_MM)
         assert np.all(low <= plate["center"]) and np.all(plate["center"] <= high)
+
+
+def test_the_raw_glb_holds_each_part_with_a_solid_shape_once(
+    conveyor: tuple[dict, list[dict], dict, dict],
+) -> None:
+    _, _, parts, gltf = conveyor
+    marked = [node["extras"]["part"] for node in gltf["nodes"] if "part" in node.get("extras", {})]
+    assert sorted(marked) == sorted(part["path"] for part in parts["parts"])
+
+
+def test_the_motor_cover_keeps_its_own_colour(
+    conveyor: tuple[dict, list[dict], dict, dict],
+) -> None:
+    _, _, _, gltf = conveyor
+    motors = [mesh for mesh in gltf["meshes"] if mesh.get("name", "").startswith("Gear Motor 90W")]
+    assert motors
+    for motor in motors:
+        colours = {
+            tuple(
+                gltf["materials"][piece["material"]]["pbrMetallicRoughness"]["baseColorFactor"][:3]
+            )
+            for piece in motor["primitives"]
+        }
+        # glTF keeps colours in linear light, the STEP file in sRGB.
+        expected = {
+            tuple(_linear(value) for value in colour) for colour in (MOTOR_BLUE, COVER_GREY)
+        }
+        assert len(colours) == 2
+        for found in colours:
+            assert any(np.allclose(found, colour, atol=0.01) for colour in expected), found
+
+
+def _linear(srgb: float) -> float:
+    return srgb / 12.92 if srgb <= 0.04045 else ((srgb + 0.055) / 1.055) ** 2.4
 
 
 def test_the_line_in_inches_gives_a_part_list_in_mm(tmp_path: Path) -> None:
@@ -112,9 +156,12 @@ def test_the_line_in_inches_gives_a_part_list_in_mm(tmp_path: Path) -> None:
         ), part["path"]
 
 
-def test_a_solid_turned_inside_out_measures_like_the_solid() -> None:
+@pytest.mark.parametrize("exact", [True, False])
+def test_a_solid_turned_inside_out_measures_like_the_solid(exact: bool) -> None:
     box = BRepPrimAPI_MakeBox(10.0, 20.0, 30.0).Shape()
-    solid, inside_out = measure(box), measure(box.Reversed())
+    if not exact:
+        mesh_shapes([box], lambda done, total: None)
+    solid, inside_out = measure(box, exact), measure(box.Reversed(), exact)
     assert solid is not None and inside_out is not None
     assert inside_out.volume == pytest.approx(6000.0)
     assert inside_out.area == pytest.approx(solid.area)

@@ -15,8 +15,8 @@
             "scan",
             "read",
             "shapes",
-            "parts",
             "triangles",
+            "parts",
             "model",
             "far"
           ]

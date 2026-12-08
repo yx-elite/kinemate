@@ -52,12 +52,14 @@ _UNNAMED = "=>["
 
 @dataclass(frozen=True)
 class TreeNode:
-    """One sub-assembly or part placed in the tree, with its path and its parent's path."""
+    """One sub-assembly or part placed in the tree, with its path and its parent's path. `index`
+    is its place in OpenCascade's walk through the document, unnamed copies included."""
 
     path: str
     parent: str | None
     node: XCAFPrs_DocumentNode
     is_assembly: bool
+    index: int
 
 
 def walk(doc: TDocStd_Document) -> Iterator[TreeNode]:
@@ -71,6 +73,7 @@ def walk(doc: TDocStd_Document) -> Iterator[TreeNode]:
     stack: list[str] = []
     folded_at: int | None = None
     explorer = XCAFPrs_DocumentExplorer(doc, XCAFPrs_DocumentExplorerFlags_None)
+    index = 0
     while explorer.More():
         node = explorer.Current()
         depth = explorer.CurrentDepth()
@@ -83,8 +86,9 @@ def walk(doc: TDocStd_Document) -> Iterator[TreeNode]:
             is_assembly = node.IsAssembly and not _only_unnamed_copies(node.RefLabel)
             if node.IsAssembly and not is_assembly:
                 folded_at = depth
-            yield TreeNode(path, parent, node, is_assembly)
+            yield TreeNode(path, parent, node, is_assembly, index)
         explorer.Next()
+        index += 1
 
 
 def _only_unnamed_copies(label: TDF_Label) -> bool:

@@ -97,6 +97,34 @@
         "out"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "number",
+          "const": 1
+        },
+        "job": {
+          "type": "string",
+          "const": "pack"
+        },
+        "raw": {
+          "type": "string",
+          "minLength": 1
+        },
+        "out": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "format",
+        "job",
+        "raw",
+        "out"
+      ],
+      "additionalProperties": false
     }
   ]
 }
