@@ -81,7 +81,7 @@ export function SourceFiles({ workspaceId, moduleId }: { workspaceId: string; mo
               key={revision.id}
               id={revision.id}
               title={revision.fileName}
-              detail={`${SIZE.format(revision.bytes / 1_000_000)} · ${madeBy(revision.importedBy.user, revision.importedAt)}`}
+              detail={`${SIZE.format(revision.bytes / 1_000_000)} · ${madeBy(revision.importedBy, revision.importedAt)}`}
               latest={index === 0}
             />
           ))}

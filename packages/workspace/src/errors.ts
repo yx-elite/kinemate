@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { BrokenLock, LockFile } from "@kinemate/schema";
+import { type BrokenLock, type LockFile, shownName } from "@kinemate/schema";
 
 /** Every error Kinemate shows to a person. The `code` tells a screen which message to show. */
 export class KinemateError extends Error {
@@ -107,7 +107,7 @@ export class LockHeldError extends KinemateError {
   readonly lock: LockFile | BrokenLock;
 
   constructor(lock: LockFile | BrokenLock) {
-    const who = "builder" in lock ? `${lock.builder.user} on ${lock.builder.computer}` : "Someone";
+    const who = "builder" in lock ? `${shownName(lock.builder)} on ${lock.builder.computer}` : "Someone";
     super("LOCK_HELD", `${who} is building this module.`);
     this.lock = lock;
   }

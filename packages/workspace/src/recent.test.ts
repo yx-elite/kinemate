@@ -8,6 +8,7 @@ import { LOCK_TIMING } from "./lock/lock.ts";
 import { takeLock } from "./lock/take-lock.ts";
 import { type LockWatch, watchLock } from "./lock/watch-lock.ts";
 import { openWorkspace } from "./open-workspace.ts";
+import { saveSettings } from "./settings-store.ts";
 import { clearRecent, findWorkspacePath, listRecent, removeRecent } from "./recent.ts";
 import { tempFolder, useTempHome } from "./test-helpers.ts";
 import { type LockOf, listRecentBuilders, summarizeWorkspace } from "./workspace-summary.ts";
@@ -114,5 +115,17 @@ describe("listRecentBuilders", () => {
     await expectBuilders("building");
     now += LOCK_TIMING.staleAfter;
     await expectBuilders("not-responding");
+  });
+
+  it("shows your profile as it is now on your own lock, not the one saved when you started", async () => {
+    const a = await createWorkspace(parent, "Line A");
+    const conveyor = await addModule(a.path, "Conveyor");
+    const you = { user: "Engineer A", computer: "Computer A" };
+    await takeLock(a.path, conveyor.id, you);
+    const profile = { name: "Aisha", picture: { seed: "new-face", colour: 3 } };
+    await saveSettings({ profile });
+    const lockOf: LockOf = ({ root, moduleId }) => watchLock(root, moduleId, { you }).check();
+    const [builder] = (await listRecentBuilders(lockOf))[a.id] ?? [];
+    expect(builder?.person).toMatchObject(profile);
   });
 });

@@ -4,7 +4,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Person } from "@kinemate/schema";
-import { currentPerson, ImportCancelledError, listRevisions, listVersions, LockHeldError, takeLock } from "@kinemate/workspace";
+import { currentPerson, ImportCancelledError, listRevisions, listVersions, LockHeldError, saveSettings, takeLock } from "@kinemate/workspace";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Builders, createBuilders, NotBuildingError } from "./builders";
 import type { ModuleRef } from "./module-ref";
@@ -240,5 +240,28 @@ describe("saving and deleting a version", () => {
     expect((await listVersions(root, "infeed")).map((version) => version.id)).toEqual(["v001"]);
     await helper.deleteVersion(infeed, "window-a", "v001");
     expect(await listVersions(root, "infeed")).toEqual([]);
+  });
+});
+
+describe("your profile", () => {
+  it("names you with your saved name and picture in the lock, the revision and the version, and a change shows from the next build", async () => {
+    // Inside `root`, so it goes with it after the test.
+    process.env.KINEMATE_HOME = path.join(root, "home");
+    const first = { name: "Ana Lim", picture: { seed: "a1b2c3d4", colour: 3 } };
+    await saveSettings({ profile: first });
+    const helper = createBuilders({ timing: FAST_BEATS });
+    helpers.push(helper);
+
+    const taken = await helper.act(infeed, "window-a", "take");
+    expect(taken).toMatchObject({ kind: "mine", lock: { builder: { ...currentPerson(), ...first } } });
+    await helper.importStep(infeed, "window-a", { name: "a.stp", body: Readable.from([Buffer.from("ISO-10303-21;\n")]) }, new AbortController().signal);
+    await helper.saveVersion(infeed, "window-a");
+    expect((await listRevisions(root, "infeed"))[0].importedBy).toEqual({ ...currentPerson(), ...first });
+    expect((await listVersions(root, "infeed"))[0].savedBy).toEqual({ ...currentPerson(), ...first });
+
+    const second = { name: "Ana", picture: { seed: "e5f6a7b8", colour: 6 } };
+    await saveSettings({ profile: second });
+    await helper.act(infeed, "window-a", "stop");
+    expect(await helper.act(infeed, "window-a", "take")).toMatchObject({ kind: "mine", lock: { builder: { ...currentPerson(), ...second } } });
   });
 });

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { LeftLock, LockFile, LockState } from "@kinemate/schema";
+import type { LeftLock, LockFile, LockState, Person } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { LockHeldError, LockLostError, ModuleNotFoundError } from "../errors.ts";
 import { exists } from "../fs/exists.ts";
@@ -28,7 +28,7 @@ beforeEach(async () => {
 const SOMEONE_ELSE = { user: "Engineer B", computer: "Computer B" };
 
 /** A watcher on a clock that only moves when the test says so. It watches as someone else, unless told it is you. */
-function fakeWatch(start = Date.now(), you = SOMEONE_ELSE) {
+function fakeWatch(start = Date.now(), you: Person = SOMEONE_ELSE) {
   let now = start;
   const watch = watchLock(root, "infeed", { clock: () => now, you });
   return { check: watch.check, wait: (ms: number) => (now += ms), start, now: () => now };
@@ -198,6 +198,12 @@ describe("your own lock from a session that stopped", () => {
     // Once it stops beating, it is a session that stopped.
     yours.wait(20_000);
     expect((await yours.check()).kind).toBe("mine-stopped");
+  });
+
+  it("still counts a lock as yours after you changed your name or picture", async () => {
+    await takeLock(root, "infeed", { ...currentPerson(), name: "Old name", picture: { seed: "old", colour: 1 } });
+    const yours = fakeWatch(Date.now(), { ...currentPerson(), name: "New name", picture: { seed: "new", colour: 5 } });
+    expect((await yours.check()).kind).toBe("mine-checking");
   });
 
   it("never counts a lock of yours from another computer: that one waits the full stale limit", async () => {

@@ -43,17 +43,37 @@ function DropdownMenuContent({
   )
 }
 
+const itemClass =
+  "item relative flex h-7 cursor-default items-center gap-2 px-2 text-[13px] outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5"
+
 function DropdownMenuItem({ className, ...props }: MenuPrimitive.Item.Props) {
   return (
     <MenuPrimitive.Item
       data-slot="dropdown-menu-item"
-      className={cn(
-        "item relative flex h-7 cursor-default items-center gap-2 px-2 text-[13px] outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
-        className
-      )}
+      className={cn(itemClass, className)}
       {...props}
     />
   )
+}
+
+/** A menu row that goes to a page. It closes the menu, like a plain item. */
+function DropdownMenuLinkItem({ className, ...props }: MenuPrimitive.LinkItem.Props) {
+  return (
+    <MenuPrimitive.LinkItem
+      data-slot="dropdown-menu-link-item"
+      closeOnClick
+      className={cn(itemClass, className)}
+      {...props}
+    />
+  )
+}
+
+function DropdownMenuRadioGroup({ ...props }: MenuPrimitive.RadioGroup.Props) {
+  return <MenuPrimitive.RadioGroup data-slot="dropdown-menu-radio-group" {...props} />
+}
+
+function DropdownMenuRadioItem({ ...props }: MenuPrimitive.RadioItem.Props) {
+  return <MenuPrimitive.RadioItem data-slot="dropdown-menu-radio-item" {...props} />
 }
 
 function DropdownMenuSeparator({
@@ -74,5 +94,8 @@ export {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLinkItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
 }

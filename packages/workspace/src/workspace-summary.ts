@@ -1,10 +1,11 @@
 import path from "node:path";
-import { type CardBuilder, type CardBuilders, type LockState, type RecentWorkspace, type SearchWorkspace, type WorkspaceCard, WorkspaceFile } from "@kinemate/schema";
+import { type CardBuilder, type CardBuilders, type LockState, type Profile, type RecentWorkspace, type SearchWorkspace, type WorkspaceCard, WorkspaceFile } from "@kinemate/schema";
 import { catchKinemateError, KinemateError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { listModules } from "./list-modules.ts";
 import { displayPath, isNetworkPath } from "./location.ts";
 import { WORKSPACE_SUFFIX, workspacePaths } from "./paths.ts";
+import { currentProfile } from "./person.ts";
 import { listRecent } from "./recent.ts";
 
 async function readWorkspaceOverview({ id, path: root }: RecentWorkspace) {
@@ -33,10 +34,13 @@ const CARD_STATE: Record<Exclude<LockState["kind"], "free">, CardBuilder["state"
   "unknown-stale": "not-responding",
 };
 
-function cardBuilder(module: { id: string; name: string }, lock: LockState): CardBuilder[] {
+function cardBuilder(module: { id: string; name: string }, lock: LockState, profile: Profile | undefined): CardBuilder[] {
   if (lock.kind === "free") return [];
-  const person = "builder" in lock.lock ? lock.lock.builder : null;
-  return [{ moduleId: module.id, module: module.name, person, mine: lock.kind.startsWith("mine"), state: CARD_STATE[lock.kind] }];
+  const mine = lock.kind.startsWith("mine");
+  const builder = "builder" in lock.lock ? lock.lock.builder : null;
+  // Your own lock keeps the profile you had when you started building. Show the one you have now, like the rail does.
+  const person = mine && builder ? { user: builder.user, computer: builder.computer, ...profile } : builder;
+  return [{ moduleId: module.id, module: module.name, person, mine, state: CARD_STATE[lock.kind] }];
 }
 
 /** Everything one home screen card shows. A broken workspace.json gives a card with `problem` set. */
@@ -52,11 +56,12 @@ export async function listRecentCards(): Promise<WorkspaceCard[]> {
 
 /** Who builds which module, in every workspace on the recent list, by workspace id. */
 export async function listRecentBuilders(lockOf: LockOf): Promise<CardBuilders> {
+  const profile = await currentProfile();
   const builders = (await listRecent()).map(async (entry) => {
     // Only the modules: the card title and folder come with the page, so workspace.json isn't read every few seconds.
     const listed = await catchKinemateError(listModules(entry.path));
     const modules = listed instanceof KinemateError ? [] : listed.modules;
-    const each = await Promise.all(modules.map(async (module) => cardBuilder(module, await lockOf({ root: entry.path, moduleId: module.id }))));
+    const each = await Promise.all(modules.map(async (module) => cardBuilder(module, await lockOf({ root: entry.path, moduleId: module.id }), profile)));
     return [entry.id, each.flat()] as const;
   });
   return Object.fromEntries(await Promise.all(builders));

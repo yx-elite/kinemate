@@ -4,12 +4,13 @@ import { AnimatePresence, motion } from "motion/react";
 import { usePathname } from "next/navigation";
 import { type PointerEvent, type ReactNode, useRef, useState } from "react";
 import { PANEL_DEFAULT, PANEL_MAX, PANEL_MIN, useFold } from "./app-shell";
+import type { You } from "./profile-menu";
 import { Rail } from "./rail";
 import { TopBar } from "./top-bar";
 
 export type RailWorkspace = { id: string; name: string };
 
-export function FrameShell({ panel, title, current, children }: { panel: ReactNode; title: string; current: RailWorkspace | null; children: ReactNode }) {
+export function FrameShell({ panel, title, current, you, children }: { panel: ReactNode; title: string; current: RailWorkspace | null; you: You; children: ReactNode }) {
   const { folded, width, setWidth, resetWidth } = useFold();
   const pathname = usePathname();
   // The drawer belongs to the page it was opened on, so moving to another page closes it.
@@ -59,7 +60,7 @@ export function FrameShell({ panel, title, current, children }: { panel: ReactNo
   return (
     <>
       <div className={`grid h-dvh grid-cols-[52px_minmax(0,1fr)] py-2.5 pr-2.5 max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] max-md:p-0 ${dragging ? "select-none" : ""}`}>
-        <Rail current={current} />
+        <Rail current={current} you={you} />
         <div className="shell flex min-h-0 overflow-hidden">
           <motion.aside
             aria-label="Side panel"

@@ -6,7 +6,7 @@ import { createNewFolder } from "./fs/create-new.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { resolveTypedPath } from "./location.ts";
 import { checkName } from "./names.ts";
-import { currentPerson } from "./person.ts";
+import { currentPersonWithProfile } from "./person.ts";
 import { addRecent } from "./recent.ts";
 import { workspaceFolder, workspacePaths } from "./paths.ts";
 
@@ -27,7 +27,7 @@ export async function createWorkspace(parent: string, name: string): Promise<Ope
     name: cleanName,
     units: "mm",
     createdAt: new Date().toISOString(),
-    createdBy: currentPerson(),
+    createdBy: await currentPersonWithProfile(),
   };
   await writeJsonSafely(paths.file, WorkspaceFile, file);
   await Promise.all([mkdir(paths.modules), mkdir(paths.exports)]);

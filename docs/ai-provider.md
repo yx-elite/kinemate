@@ -16,7 +16,10 @@ The shapes it hands to screens (`CheckResult`, `ProviderStatus`) live in
 
 ## The screens
 
-**The welcome page** (`/welcome`). On first start, Home sends you here. It shows two choices: **Use
+**The welcome page** (`/welcome`). On first start, Home sends you here. The brand moment, the mark
+and the word "kinemate", plays large in the middle. The word then fades and the mark moves up
+above the heading; with less motion turned on, the page opens without it.
+Step 1 of 2 asks how teammates see you. Step 2, the AI step, has **Back** and shows two choices: **Use
 Claude Code** (recommended) and **Use an API key**. Choosing Claude Code starts the three ticks at
 once. Choosing an API key shows a field for the key. The screen checks that the key starts with
 `sk-ant-` before it sends anything. Then **Check key** starts the ticks.
@@ -26,7 +29,7 @@ or a command you can copy. **Try again** runs the ticks again from that one. **C
 only when all three passed. **Set up later** goes home without the AI. Either way, the welcome page
 doesn't come back.
 
-**The AI button.** A button in the rail, above Settings, shows the AI's status with a small dot.
+**The AI button.** A button in the rail, above your picture, shows the AI's status with a small dot.
 The dot is green when the AI is ready, red when there is a problem, and missing when no AI is
 chosen. When the AI is ready, the button shows the Claude mark; otherwise it shows sparkles.
 Clicking it opens the AI menu. At the top is who the AI is: the email you signed in to Claude Code

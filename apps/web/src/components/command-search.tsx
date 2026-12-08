@@ -9,6 +9,7 @@ import { Tag } from "@/components/tag";
 import { Dialog, DialogContent, DialogDescription, DialogSheet, DialogTitle } from "@/components/ui/dialog";
 import { api } from "@/lib/api";
 import { moduleHref, workspaceHref } from "@/lib/hrefs";
+import { SHORTCUTS, useShortcut } from "@/lib/shortcuts";
 
 type SearchGroup = "Workspaces" | "Modules" | "Settings";
 
@@ -80,17 +81,7 @@ export function CommandSearch({ open, onOpenChange }: { open: boolean; onOpenCha
     onOpenChange(next);
   };
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault();
-        if (!open) setSession((prev) => prev + 1);
-        onOpenChange(!open);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onOpenChange]);
+  useShortcut(SHORTCUTS.search, () => handleOpenChange(!open));
 
   useEffect(() => {
     if (!open) return;

@@ -16,6 +16,10 @@ type Props<V extends string> = {
   className?: string;
 };
 
+/** One raised-when-chosen part of a segmented choice. Smaller copies, such as in a menu, change its height and padding. */
+export const segment =
+  "item flex h-[30px] min-w-0 cursor-pointer items-center justify-center gap-2 px-3 text-[13px] font-medium text-muted-foreground transition-[color,background-color,box-shadow] select-none hover:text-foreground data-checked:text-foreground";
+
 /**
  * One choice out of a few, side by side in a sunken track, with the chosen one raised.
  * It is a radio group, so the arrow keys move the choice. 36 px tall, like a default button.
@@ -35,7 +39,7 @@ function Segment({ value, label, icon: Icon, count }: Choice<string>) {
   return (
     <Radio.Root
       value={value}
-      className="item flex h-[30px] min-w-0 cursor-pointer items-center justify-center gap-2 px-3 text-[13px] font-medium text-muted-foreground transition-[color,background-color,box-shadow] select-none hover:text-foreground data-checked:text-foreground"
+      className={segment}
       {...hover}
     >
       {Icon && <Icon ref={ref} size={15} />}

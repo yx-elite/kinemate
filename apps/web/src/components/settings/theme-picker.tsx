@@ -16,7 +16,8 @@ const THEMES: Choice<Theme>[] = [
   { value: "system", label: "Same as system", icon: still(Monitor) },
 ];
 
-export function ThemePicker({ saved }: { saved: Theme }) {
+/** The theme you chose, and `choose`, which shows a new one at once and saves it. A failed save puts the old one back. */
+export function useThemeChoice(saved: Theme) {
   const [theme, setTheme] = useState(saved);
   const [error, setError] = useState<string>();
 
@@ -34,6 +35,11 @@ export function ThemePicker({ saved }: { saved: Theme }) {
     }
   }
 
+  return { theme, choose, error };
+}
+
+export function ThemePicker({ saved }: { saved: Theme }) {
+  const { theme, choose, error } = useThemeChoice(saved);
   return (
     <div className="flex flex-col items-start gap-2">
       <Segmented label="Theme" value={theme} onChange={choose} choices={THEMES} />

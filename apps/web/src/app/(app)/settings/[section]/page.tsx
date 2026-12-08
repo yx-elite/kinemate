@@ -10,13 +10,18 @@ import { ThemePicker } from "@/components/settings/theme-picker";
 import { ArrowUpRight } from "lucide-react";
 import { GithubMark } from "@/components/icons/github-mark";
 import { REPO_URL } from "@/lib/links";
-import packageJson from "../../../../../package.json";
+import { REPORT_PROBLEM_URL, VERSION } from "@/server/about";
 import { AiProviderSection } from "../sections/ai-provider";
+import { ProfileSection } from "../sections/profile";
 import { WorkspacesSection } from "../sections/workspaces";
 
 type Section = { description: string; content: () => Promise<ReactNode> };
 
 const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
+  profile: {
+    description: "How teammates see you in the workspaces you share.",
+    content: ProfileSection,
+  },
   ai: {
     description: "How Kinemate talks to the AI, and whether it works.",
     content: AiProviderSection,
@@ -43,7 +48,7 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
     description: "This copy of Kinemate.",
     content: async () => (
       <SettingsCard title="Application" description="Version, licence, and where settings are stored.">
-        <SettingsRow label="Version">{packageJson.version}</SettingsRow>
+        <SettingsRow label="Version">{VERSION}</SettingsRow>
         <SettingsRow label="Licence">Apache 2.0</SettingsRow>
         <SettingsRow label="Source code">
           <ExternalLink href={REPO_URL}>
@@ -52,7 +57,7 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
           </ExternalLink>
         </SettingsRow>
         <SettingsRow label="Report a problem">
-          <ExternalLink href={`${REPO_URL}/issues/new`}>Open an issue on GitHub</ExternalLink>
+          <ExternalLink href={REPORT_PROBLEM_URL}>Open an issue on GitHub</ExternalLink>
         </SettingsRow>
         <SettingsRow label="Settings file">
           <code className="pane inline-block max-w-full px-2.5 py-1.5 font-mono text-[13px] break-all">{settingsPath()}</code>

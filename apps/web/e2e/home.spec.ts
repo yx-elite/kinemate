@@ -3,6 +3,7 @@ import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { secondHelper, testWorkspaces } from "../playwright.config";
 import { ask, makeLine } from "./helpers";
+import { changeSettings } from "./provider";
 
 const folder = path.join(testWorkspaces, "home");
 const card = (page: Page, name: string) => page.getByRole("main").getByRole("listitem").filter({ has: page.getByRole("link", { name: `Open ${name}` }) });
@@ -48,4 +49,30 @@ test("home with 20 workspaces loads, with who builds what, in under 300 ms", asy
   const loaded = await page.evaluate(() => Math.max(...performance.getEntriesByType("resource").filter((entry) => entry.name.endsWith("/api/workspaces")).map((entry) => (entry as PerformanceResourceTiming).responseEnd)));
   console.log(`Home with 20 workspaces and their builders loaded in ${Math.round(loaded)} ms`);
   expect(loaded).toBeLessThan(300);
+});
+
+test("a teammate sees the name and picture you chose in Settings on the module you build", async ({ page, baseURL }) => {
+  const workspace = await makeLine(baseURL!, folder);
+  await page.goto("/settings/profile");
+  await page.getByLabel("Display name").fill("Ana Lim");
+  await page.getByRole("radio", { name: "Lilac" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Profile saved")).toBeVisible();
+
+  const lock = { route: `workspaces/${workspace.id}/modules/infeed/lock`, window: crypto.randomUUID() };
+  try {
+    await ask(baseURL!, lock.route, { window: lock.window, action: "take" });
+    // The teammate's home lists only this workspace, so other files' workspaces named Line don't count.
+    await fetch(`${secondHelper}/api/workspaces/recent`, { method: "DELETE", headers: { origin: secondHelper } });
+    await ask(secondHelper, "workspaces/open", { path: workspace.path });
+    await page.goto(secondHelper);
+    const summary = card(page, "Line").getByRole("button", { name: "1 active" });
+    await expect(summary.getByRole("img", { name: "Ana Lim" })).toBeVisible();
+    await card(page, "Line").hover();
+    await summary.hover();
+    await expect(page.getByRole("list", { name: "Building now" }).getByRole("link")).toHaveText(/Ana Lim\s*Infeed/);
+  } finally {
+    await ask(baseURL!, lock.route, { window: lock.window, action: "stop" });
+    await changeSettings({ profile: undefined });
+  }
 });

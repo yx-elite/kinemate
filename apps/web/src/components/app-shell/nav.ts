@@ -1,4 +1,4 @@
-import { Info, Share2, Video } from "lucide-react";
+import { CircleUser, Info, Share2, Video } from "lucide-react";
 import { type AnimatedIcon, still } from "@/components/still-icon";
 import { BoxIcon } from "@/components/icons/box";
 import { FolderOpenIcon } from "@/components/icons/folder-open";
@@ -10,6 +10,7 @@ import { SparklesIcon } from "@/components/icons/sparkles";
 import { SunIcon } from "@/components/icons/sun";
 
 export const SETTINGS_SECTIONS = [
+  { slug: "profile", label: "Profile", icon: still(CircleUser) },
   { slug: "ai", label: "AI settings", icon: SparklesIcon },
   { slug: "workspaces", label: "Workspaces", icon: FolderOpenIcon },
   { slug: "appearance", label: "Appearance", icon: SunIcon },

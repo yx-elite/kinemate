@@ -1,7 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
-import { browserOpened, fakeFinishesSignIn, fakeSays, freshAi, readSettings, savedTestKey } from "./provider";
+import { browserOpened, changeSettings, fakeFinishesSignIn, fakeSays, freshAi, readSettings, savedTestKey } from "./provider";
 
 freshAi({ firstStart: true });
+
+// Less motion skips the opening, so the tests never wait for it. The last test plays it.
+test.use({ reducedMotion: "reduce" });
 
 const KEY = "sk-ant-api03-browser-test-secret-part";
 
@@ -9,10 +12,23 @@ const ticks = (page: Page) => page.getByRole("list", { name: "Checks" }).getByRo
 const passedTicks = (page: Page) => page.getByRole("list", { name: "Checks" }).locator('[data-state="passed"]');
 const claudeCode = (page: Page) => page.getByRole("radio", { name: "Use Claude Code" });
 const apiKey = (page: Page) => page.getByRole("radio", { name: "Use an API key" });
+const face = (page: Page) => page.getByRole("img", { name: "Your picture" });
+const profileStep = (page: Page) => page.getByRole("region", { name: "How teammates see you" });
+
+// The profile tests save a name. Later tests and files start without one.
+test.afterEach(() => changeSettings({ profile: undefined }));
+
+/** Opens the welcome page and skips the profile step, to reach the AI step. */
+async function openAiStep(page: Page) {
+  await page.goto("/welcome");
+  await page.getByRole("button", { name: "Skip" }).click();
+  // The profile step fades out as the AI step comes in, so wait until only the AI step is left.
+  await expect(profileStep(page)).toBeHidden();
+}
 
 /** Chooses the API key way on the welcome page, and checks `key`. */
 async function checkKey(page: Page, key: string) {
-  await page.goto("/welcome");
+  await openAiStep(page);
   await apiKey(page).click();
   await page.getByLabel("Your API key").fill(key);
   await page.getByRole("button", { name: "Check key" }).click();
@@ -21,22 +37,49 @@ async function checkKey(page: Page, key: string) {
 /** Chooses Claude Code while the fake is signed out, and gives the failed "You are signed in" tick. */
 async function signedOut(page: Page) {
   await fakeSays("signed-out");
-  await page.goto("/welcome");
+  await openAiStep(page);
   await claudeCode(page).click();
   const signedIn = ticks(page).filter({ hasText: "You are signed in" });
   await expect(signedIn).toHaveAttribute("data-state", "failed");
   return signedIn;
 }
 
-test("first start goes to the welcome page", async ({ page }) => {
+test("first start goes to the welcome page, which asks how teammates see you first", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/welcome$/);
   await expect(page.getByRole("heading", { name: "Welcome to Kinemate" })).toBeVisible();
+  await expect(profileStep(page)).toBeVisible();
+  await expect(page.getByLabel("Display name")).toHaveValue("Engineer A");
+  await page.getByRole("button", { name: "Skip" }).click();
+  await expect(profileStep(page)).toBeHidden();
   await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
+  expect((await readSettings()).profile).toBeUndefined();
+});
+
+test("Shuffle draws a new face, and Continue saves the name and picture, then asks about the AI", async ({ page }) => {
+  await page.goto("/welcome");
+  const before = await face(page).getAttribute("src");
+  await page.getByRole("button", { name: "Shuffle" }).click();
+  // The old face fades out as the new one comes in, so wait until only the new one is left.
+  await expect.poll(async () => (await face(page).evaluateAll((faces) => faces.map((img) => img.getAttribute("src")))).map((src) => src === before)).toEqual([false]);
+  await page.getByRole("radio", { name: "Lilac" }).click();
+  await page.getByLabel("Display name").fill("Ana Lim");
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  await expect(profileStep(page)).toBeHidden();
+  await expect(claudeCode(page)).toBeVisible();
+  expect((await readSettings()).profile).toEqual({ name: "Ana Lim", picture: { seed: expect.any(String), colour: 6 } });
+});
+
+test("Continue with nothing changed saves no name and no picture, so files keep following your user name", async ({ page }) => {
+  await page.goto("/welcome");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(claudeCode(page)).toBeVisible();
+  expect((await readSettings()).profile).toEqual({});
 });
 
 test("Claude Code mode shows three ticks and lands home", async ({ page }) => {
-  await page.goto("/welcome");
+  await openAiStep(page);
   await claudeCode(page).click();
   await expect(passedTicks(page)).toHaveCount(3);
   await expect(ticks(page).filter({ hasText: "Claude Code is installed" })).toContainText("Claude Code 2.1.337");
@@ -128,7 +171,7 @@ test("a working API key goes only to the keychain, never to settings.json or the
 });
 
 test("Set up later goes home, and the welcome page doesn't come back", async ({ page }) => {
-  await page.goto("/welcome");
+  await openAiStep(page);
   await page.getByRole("button", { name: "Set up later" }).click();
   await expect(page).toHaveURL(/\/$/);
   await page.goto("/");
@@ -139,6 +182,12 @@ test("Set up later goes home, and the welcome page doesn't come back", async ({ 
 
 test("the welcome page works with the keyboard only", async ({ page }) => {
   await page.goto("/welcome");
+  const skip = page.getByRole("button", { name: "Skip" });
+  for (let i = 0; i < 20 && !(await skip.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press("Tab");
+  }
+  await page.keyboard.press("Enter");
+  await expect(profileStep(page)).toBeHidden();
   await page.keyboard.press("Tab");
   await expect(claudeCode(page)).toBeFocused();
 
@@ -157,4 +206,34 @@ test("the welcome page works with the keyboard only", async ({ page }) => {
   await expect(next).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/$/);
+});
+
+test("Back returns to your profile with what you chose, and the step count follows", async ({ page }) => {
+  await page.goto("/welcome");
+  await expect(page.getByText("Step 1 of 2")).toBeVisible();
+  await page.getByLabel("Display name").fill("Ana Lim");
+  await page.getByRole("button", { name: "Skip" }).click();
+  await expect(profileStep(page)).toBeHidden();
+  await expect(page.getByText("Step 2 of 2")).toBeVisible();
+  await expect(claudeCode(page)).toBeVisible();
+
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(claudeCode(page)).toBeHidden();
+  await expect(page.getByText("Step 1 of 2")).toBeVisible();
+  await expect(page.getByLabel("Display name")).toHaveValue("Ana Lim");
+  await expect(page.getByRole("button", { name: "Back" })).toHaveCount(0);
+});
+
+test.describe("with motion", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("the brand moment plays in the middle first, then the heading and the card come in", async ({ page }) => {
+    await page.goto("/welcome", { waitUntil: "domcontentloaded" });
+    const heading = page.getByRole("heading", { name: "Welcome to Kinemate" });
+    const opacity = () => heading.evaluate((el) => getComputedStyle(el.parentElement!).opacity);
+    // The mark and the word play for about 4 s, and the mark glides for 0.7 s before the heading fades in.
+    expect(Number(await opacity())).toBeLessThan(1);
+    await expect.poll(opacity, { timeout: 8_000 }).toBe("1");
+    await expect(profileStep(page)).toBeVisible();
+  });
 });

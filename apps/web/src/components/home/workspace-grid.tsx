@@ -1,7 +1,7 @@
 "use client";
 
 import { Mark } from "@kinemate/design";
-import { type CardBuilder, CardBuilders, type WorkspaceCard } from "@kinemate/schema";
+import { type CardBuilder, CardBuilders, shownName, type WorkspaceCard } from "@kinemate/schema";
 import { Monitor, Server } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
@@ -154,7 +154,7 @@ function BuilderFaces({ workspaceId, builders }: { workspaceId: string; builders
     { text: `${rows.length - stale} active`, bad: false, show: stale < rows.length },
     { text: `${stale} not responding`, bad: true, show: stale > 0 },
   ].filter((count) => count.show);
-  const faces = people.slice(0, MAX_FACES).map((person) => <PersonAvatar key={person?.user ?? "?"} person={person} alt={person?.user} className="size-6" />);
+  const faces = people.slice(0, MAX_FACES).map((person) => <PersonAvatar key={person?.user ?? "?"} person={person} alt={person ? shownName(person) : undefined} className="size-6" />);
   if (people.length > MAX_FACES) faces.push(<CountFace key="+" count={people.length - MAX_FACES} />);
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -204,7 +204,7 @@ function CountFace({ count }: { count: number }) {
 
 /** One person on one module, as a link to it. A stopped builder gets a red name and a red dot on their face. A long name stops at 8rem, so the modules line up; both are cut with "…" and shown whole on hover. */
 function BuilderRow({ workspaceId, row: { moduleId, module, person, mine, state } }: { workspaceId: string; row: CardBuilder }) {
-  const name = mine ? "You" : (person?.user ?? "Someone");
+  const name = mine ? "You" : person ? shownName(person) : "Someone";
   const stale = state === "not-responding";
   return (
     <li className="col-span-full grid grid-cols-subgrid">
