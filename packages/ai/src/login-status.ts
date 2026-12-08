@@ -2,7 +2,7 @@ import type { CheckResult } from "@kinemate/schema";
 import { z } from "zod";
 import { cleanEnvironment } from "./environment.ts";
 import { passed, problem } from "./problems.ts";
-import { runProgram } from "./run-program.ts";
+import { runProgram } from "@kinemate/programs";
 
 /**
  * The only three things Kinemate reads from `claude auth status --json`. Zod drops every other

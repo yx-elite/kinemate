@@ -24,7 +24,11 @@ const diskImports = ["fs", "node:fs", "fs/promises", "node:fs/promises"].map((na
   name,
   message: "Screen code never touches the disk. Use packages/workspace.",
 }));
-const aiImport = { name: "@kinemate/ai", message: "Screens never use @kinemate/ai. Ask the helper through /api/provider." };
+const helperImports = [
+  { name: "@kinemate/ai", message: "Screens never use @kinemate/ai. Ask the helper through /api/provider." },
+  { name: "@kinemate/geometry", message: "Screens never start the worker. Ask the helper through the jobs routes." },
+  { name: "@kinemate/programs", message: "Screens never start programs. Only the helper does." },
+];
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -36,15 +40,16 @@ const eslintConfig = defineConfig([
       "no-restricted-imports": [
         "error",
         {
-          paths: [...diskImports, aiImport],
+          paths: [...diskImports, ...helperImports],
         },
       ],
       "no-restricted-syntax": ["error", ...hexRules, ...recipeRules],
     },
   },
   {
-    // Only the helper's routes start programs and read the keychain.
-    files: ["src/app/api/**/*.ts"],
+    // Only the helper, its routes and src/server, starts programs and reads the keychain.
+    files: ["src/app/api/**/*.ts", "src/server/**/*.ts"],
+    ignores: ["src/**/*.test.ts"],
     rules: { "no-restricted-imports": ["error", { paths: diskImports }] },
   },
   {
