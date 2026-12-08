@@ -101,6 +101,7 @@ Kinemate has no AI account of its own. It uses your own Claude Code, with your o
 
 - [AI provider](docs/ai-provider.md): the checks for Claude Code and API keys, exactly what Kinemate runs on your computer, and what it never keeps.
 - [Builder lock](docs/builder-lock.md): how one person builds a module at a time, and how take over works after a crash.
+- [Workspace files](docs/workspace-files.md): what is inside a workspace folder, where your settings live, and what teammates can see about you.
 - [Manual testing](docs/manual-testing.md): checks to run by hand, such as two people on one computer with `pnpm two-people`.
 
 ## Licence

@@ -20,7 +20,7 @@ libraries that apps import.
   sends to the screens, plus the rule for names (`@kinemate/schema`), checked with Zod
 - `packages/workspace/`: everything that reads or writes Kinemate files on disk
   (`@kinemate/workspace`): safe writes, checked reads, the settings store, and
-  `KinemateError`
+  `KinemateError`. See `docs/workspace-files.md`
 - `packages/ai/`: the AI provider (`@kinemate/ai`): finds your Claude Code, runs the setup
   checks and keeps an API key in the keychain. See `docs/ai-provider.md`
 - `packages/`: other shared libraries (viewer), coming soon

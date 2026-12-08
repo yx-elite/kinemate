@@ -1,0 +1,114 @@
+# Workspace files
+
+Kinemate keeps two kinds of files:
+
+- **A workspace** is a folder you can share, such as one on a network drive. Everyone who opens it
+  sees the same machines.
+- **Your settings** stay on your own computer. Teammates never see them.
+
+Every file is plain JSON, so you can open it in any text editor. Each one starts with
+`"format": 1`. A later Kinemate that changes a file's shape raises that number, so it can still
+read the older files.
+
+The exact shape of each file is in `packages/schema`, checked with Zod. Only
+`packages/workspace` reads or writes them.
+
+## A workspace folder
+
+A workspace is a folder whose name ends in `.kinemate`, such as `Line A.kinemate`.
+
+```
+Line A.kinemate/
+├── workspace.json
+├── exports/
+└── modules/
+    └── infeed/
+        ├── module.json
+        ├── lock.json
+        ├── lock-beats/
+        ├── source/
+        │   ├── rev01/
+        │   │   ├── model.step
+        │   │   └── revision.json
+        │   └── rev02/
+        ├── versions/
+        │   ├── v001/
+        │   │   └── version.json
+        │   └── v002/
+        └── cache/
+```
+
+| File or folder | What it holds | When it is written |
+|---|---|---|
+| `workspace.json` | A random id, the name, the units (always mm), and who made it and when. The id stays the same when the folder is copied or moved. | Once, when the workspace is made |
+| `exports/` | Files made for use outside Kinemate. Empty for now. | Later milestones |
+| `modules/<id>/` | One machine part that one person builds at a time, such as an infeed. The folder name is the module's id. | When the module is added |
+| `module.json` | The id, the name as it was typed, and who made it and when. | Once, when the module is added |
+| `lock.json` | Who is building this module right now, and since when. Missing when nobody is. | Each time someone starts building |
+| `lock-beats/` | The heartbeat that shows the builder is still there. | Every few seconds while someone builds |
+| `source/revNN/model.step` | One imported STEP file, copied byte for byte. | Once, when the file is imported |
+| `source/revNN/revision.json` | The file's original name, its size, its SHA-256, and who imported it and when. The same file is never saved twice. | Once, with the STEP file |
+| `versions/vNNN/version.json` | A saved version: which revision it was made from, and who saved it and when. Later milestones add the motion here. | Once, when you save a version |
+| `versions/vNNN/deleted.json` | A deleted version. The folder stays, so its number is never used again. | When you delete a version |
+| `cache/` | Results the computer can make again from the source files. Safe to delete. | Later milestones |
+
+Most files are written once and never changed. A new import or a new version gets a new folder
+instead. That way two computers never write the same file at the same time, which matters on a
+network drive.
+
+How the lock and its heartbeat work is in [builder-lock.md](builder-lock.md).
+
+## Your settings
+
+Your settings live in one file on your own computer:
+
+| System | Where |
+|---|---|
+| macOS | `~/Library/Application Support/Kinemate/settings.json` |
+| Windows | `%APPDATA%\Kinemate\settings.json` |
+| Linux | `~/.config/Kinemate/settings.json` |
+
+It holds:
+
+- `theme`: light, dark or the same as your computer.
+- `provider`: how Kinemate talks to the AI, your own Claude Code or an API key. See
+  [ai-provider.md](ai-provider.md).
+- `defaultFolder`: where new workspaces go.
+- `recentWorkspaces`: the workspaces on your home page, up to 20, with where each folder is and
+  when you last opened it.
+- `welcomed`: true once you have finished the welcome page.
+- `profile`: the display name and picture you chose. Left out until you choose one.
+
+**Your API key is never in this file.** It stays in your computer's keychain: Keychain on macOS,
+Credential Manager on Windows.
+
+Tests set `KINEMATE_HOME` to keep their settings in another folder.
+
+## What teammates can see about you
+
+Anyone who can open a workspace folder can read its files. Files that name you hold:
+
+| Field | Example | Where it comes from |
+|---|---|---|
+| `user` | `ana` | Your login name on this computer |
+| `computer` | `ENG-PC-07` | This computer's name |
+| `name` | `Ana Lim` | Your display name, if you chose one |
+| `picture` | `{ "seed": "a1b2c3d4", "colour": 3 }` | The face you chose, if you changed it |
+
+These four fields appear in:
+
+- `workspace.json` and `module.json`, as `createdBy`;
+- `revision.json`, as `importedBy`;
+- `version.json`, as `savedBy`;
+- `lock.json`, as `builder`.
+
+Only `user` and `computer` decide who someone is. Changing your name or picture never makes your
+own lock look like someone else's.
+
+The picture is not an image. It is a short seed and a colour number, and each computer draws the
+same face from them. No photo leaves your computer.
+
+A file keeps the name and picture you had when it was written. A new name shows on your next lock,
+import or version. Older files keep the old one.
+
+Kinemate never writes your email, your folders or your settings into a workspace.
