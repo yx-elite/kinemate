@@ -20,6 +20,8 @@ export const AppSettings = z.object({
   defaultFolder: z.string().nullable(),
   theme: Theme,
   recentWorkspaces: z.array(RecentWorkspace),
+  /** True once you chose how to talk to the AI, or chose "Set up later". Older files leave it out. */
+  welcomed: z.boolean().default(false),
 });
 export type AppSettings = z.infer<typeof AppSettings>;
 
@@ -29,6 +31,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultFolder: null,
   theme: "system",
   recentWorkspaces: [],
+  welcomed: false,
 };
 
 /** The settings a screen may change. */
