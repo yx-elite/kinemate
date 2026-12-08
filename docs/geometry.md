@@ -255,6 +255,29 @@ can't be opened, such as one cut short, is skipped: the worker reads the STEP fi
 saves a new copy. If a damaged copy ever makes the worker crash, Kinemate deletes it, so **Try
 again** reads the STEP file.
 
+## Opening a processed module
+
+Opening a processed module never starts the worker. The Model page reads the parts tree and the 3D
+model straight from the workspace's `cache/`, on the builder's computer and on every teammate's.
+The browser tests check that a teammate's helper starts no job.
+
+How fast, from clicking **Model** to the tree and the drawn preview on screen. Measured by
+`pnpm e2e:local` on a Mac with an Apple M4 and its own graphics, with warm files and a new browser
+each time, the middle of 3 runs:
+
+| File | Opens in | Goal |
+|---|---|---|
+| Test conveyor | 0.21 s | under 1 s |
+| Big sample, 546 MB | 0.35 s | under 2 s |
+
+The browser tests that run on every push use software graphics, which take about 1 s more to draw
+the first picture. People never use those, so the speed is checked with the Mac's own graphics.
+
+**It fixes itself.** When you start building a module, Kinemate looks at its newest revision. If
+its parts tree or its 3D model is missing, it processes it again, without a click. So a crash, a
+deleted `cache/` folder or a newer recipe all end the same way. Older revisions wait until you
+press **Process** on their row.
+
 ## Where results are kept
 
 | What | Where |

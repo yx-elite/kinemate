@@ -229,6 +229,17 @@ describe("importing a STEP file", () => {
     expect(asked).toEqual(["scan infeed rev01", "process infeed rev01", "cancel infeed"]);
   });
 
+  it("processes the newest revision when you start building, so a deleted or crashed cache comes back by itself", async () => {
+    const helper = startHelper();
+    await helper.act(infeed, "window-a", "take");
+    await helper.importStep(infeed, "window-a", step("a"), open);
+    await helper.importStep(infeed, "window-a", step("b"), open);
+    await helper.act(infeed, "window-a", "stop");
+    asked = [];
+    await helper.act(infeed, "window-a", "take");
+    expect(asked).toEqual(["scan infeed rev02", "process infeed rev02"]);
+  });
+
   it("processes only for the window that builds, before any worker starts", async () => {
     const helper = startHelper();
     await expect(helper.startJob(infeed, "window-a", "rev01", "process")).rejects.toBeInstanceOf(NotBuildingError);

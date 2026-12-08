@@ -18,7 +18,7 @@ export { localPaths, modulePaths } from "./paths.ts";
 export { currentPerson, currentPersonWithProfile, currentProfile } from "./person.ts";
 export { clearRecent, findWorkspacePath, listRecent, removeRecent } from "./recent.ts";
 export { cleanLeftovers } from "./leftovers.ts";
-export { importStep, type IncomingFile, listRevisions } from "./revisions.ts";
+export { importStep, type IncomingFile, latestRevision, listRevisions } from "./revisions.ts";
 export { loadSettings, saveProvider, saveSettings, settingsPath, skipWelcome, tryLoadSettings } from "./settings-store.ts";
 export { deleteVersion, listVersions, saveVersion } from "./versions.ts";
 export { listRecentBuilders, listRecentCards, listSearchWorkspaces, summarizeWorkspace } from "./workspace-summary.ts";

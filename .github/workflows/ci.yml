@@ -74,6 +74,14 @@ jobs:
       - name: Browser tests
         run: pnpm e2e
 
+      # Processing writes into the workspace, so it is tested once more on the share from the lock
+      # race test: a second helper must open what the first one made there.
+      - name: Browser tests on a network share
+        if: runner.os == 'Windows'
+        env:
+          KINEMATE_E2E_WORKSPACES: '\\localhost\kmrace\e2e-workspaces'
+        run: pnpm e2e --grep "@share"
+
       - name: Run Python apps
         run: |
           uv run kinemate-worker --help

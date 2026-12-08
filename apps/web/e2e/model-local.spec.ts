@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { testWorkspaces } from "../playwright.config";
 import { ModelFile, ModuleJob } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { choose, makeLine, openAndBuild, preview, sourceCard } from "./helpers";
+import { importFresh, middle, preview, sourceCard } from "./helpers";
 
 // Real STEP files that only your Mac has. CI never runs these (`pnpm e2e:local`).
 const samples = [
@@ -13,17 +13,7 @@ const samples = [
   { name: "546 MB sample", file: path.resolve("..", "..", "private", "prototype", "samples", "kinemate-sample-10x.stp") },
 ];
 const RUNS = 3;
-const middle = (times: number[]) => [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)];
 
-/** Imports `file` into a fresh workspace, because the same file is never imported twice, and says when the import ended. */
-async function importFresh(page: Page, baseURL: string, parent: string, file: string) {
-  const workspace = await makeLine(baseURL, parent);
-  await openAndBuild(page, workspace.id);
-  const chosen = Date.now();
-  await choose(page, file);
-  await expect(page.getByText("Imported as rev01")).toBeVisible({ timeout: 150_000 });
-  return { workspace, chosen, imported: Date.now() };
-}
 
 for (const sample of samples) {
   test(`@local the parts tree of the ${sample.name} shows within seconds of its import`, async ({ page, baseURL }) => {

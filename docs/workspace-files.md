@@ -69,10 +69,11 @@ instead. That way two computers never write the same file at the same time, whic
 network drive.
 
 Only the builder writes into `cache/`, and only while still holding the lock. Teammates read the
-results. A job runs in a folder on the builder's own disk (see
-[Local copies](#local-copies)): only its `job.json` and its checked result reach
-`cache/`. When you start building, Kinemate deletes job and `.publishing-` folders left by a
-crash, and recipe folders older than its own. A newer recipe's folder stays, for a newer Kinemate on your team.
+results. A job runs in a folder on the builder's own disk (see [Local copies](#local-copies)):
+only its `job.json` and its checked result reach `cache/`. When you start building, Kinemate
+deletes job and `.publishing-` folders left by a crash, and recipe folders older than its own. A
+newer recipe's folder stays, for a newer Kinemate on your team. Then, if the newest revision has no
+finished results, it processes it again by itself.
 
 How the lock and its heartbeat work is in [builder-lock.md](builder-lock.md).
 
