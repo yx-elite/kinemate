@@ -72,7 +72,7 @@ export function BuilderProvider({ workspaceId, moduleId, children }: { workspace
     });
   }
 
-  const view = state && describeLock(state, secondsLeft);
+  const view = state && { ...describeLock(state, secondsLeft), kind: state.kind };
   return <BuilderContext value={{ view, canEdit: state?.kind === "mine", busy, act }}>{children}</BuilderContext>;
 }
 
@@ -113,6 +113,7 @@ export type LockStep = { action: LockAction; label: string; icon: AnimatedIcon; 
 
 /** How the screen shows one lock state: the chip, its menu and the read-only banner all read this. */
 type LockView = {
+  kind: WindowLockState["kind"];
   dot: DotState;
   chip: string;
   title: string;
@@ -124,7 +125,7 @@ type LockView = {
 
 const AppWindowIcon = still(AppWindow);
 
-function describeLock(state: WindowLockState, secondsLeft = 0): LockView {
+function describeLock(state: WindowLockState, secondsLeft = 0): Omit<LockView, "kind"> {
   switch (state.kind) {
     case "free":
       return {
