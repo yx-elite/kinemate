@@ -11,6 +11,7 @@ import {
   type LockTiming,
   type LockWatch,
   currentPerson,
+  deleteVersion,
   releaseLock,
   saveVersion,
   startHeartbeat,
@@ -148,6 +149,9 @@ export function createBuilders({ you = currentPerson(), ...options }: { clock?: 
 
     /** Saves the module as its next version, for the window that builds. It is quick, so it waits its turn in the module's queue. */
     saveVersion: (module: ModuleRef, window: string) => inOrder(module, async (entry) => saveVersion((await buildingIn(entry, window)).held)),
+
+    /** Deletes version `id`, for the window that builds. */
+    deleteVersion: (module: ModuleRef, window: string, id: string) => inOrder(module, async (entry) => deleteVersion((await buildingIn(entry, window)).held, id)),
 
     /** Stops every heartbeat and frees every lock this helper holds. For when the helper quits. */
     releaseAll: () => Promise.allSettled([...entries.values()].map((entry) => queued(entry, stop))),

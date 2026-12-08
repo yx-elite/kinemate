@@ -10,7 +10,7 @@ export function TopBar({ title, onMenu }: { title: string; onMenu: () => void })
     <header className="glass sticky top-0 z-10 md:hidden">
       <div className={`${pageColumn} flex h-band items-center gap-2`}>
         {/* Pulled out by its padding, so the icon starts on the page's left edge. */}
-        <Button variant="quiet" size="icon-sm" aria-label="Open panel" onClick={onMenu} className="-ml-2">
+        <Button variant="quiet" size="icon-sm" aria-label="Open panel" onClick={onMenu} className="-ml-1.5">
           <Menu />
         </Button>
         <span className="truncate text-[13px] font-medium text-foreground">{title}</span>

@@ -43,6 +43,8 @@ export function modulePaths(root: string, moduleId: string) {
     version: (id: string) => ({
       folder: path.join(folder, "versions", id),
       file: path.join(folder, "versions", id, "version.json"),
+      /** A deleted version's version.json, renamed. Its folder stays, so its number is never used again. */
+      deleted: path.join(folder, "versions", id, "deleted.json"),
     }),
     lock: path.join(folder, "lock.json"),
     lockBeats,

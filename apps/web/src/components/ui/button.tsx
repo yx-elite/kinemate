@@ -11,6 +11,7 @@ const buttonVariants = cva(
       variant: {
         default: "primary",
         raised: "raised",
+        destructive: "destructive",
         quiet: "item text-muted-foreground hover:text-foreground aria-expanded:text-foreground",
       },
       size: {

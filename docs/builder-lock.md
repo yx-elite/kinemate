@@ -211,7 +211,9 @@ same for 2 minutes counts as gone.
   when you start building, nobody else can be importing: the app deletes these leftovers then.
 - **A version save that crashed.** A save makes `versions/vNNN/`, then writes `version.json`
   into it. A crash in between leaves a folder without `version.json`, which is not a version.
-  Only the builder saves, so the app deletes these leftovers when you start building too.
+  Only the builder saves, so the app deletes these leftovers when you start building too. A
+  deleted version is different: deleting renames its `version.json` to `deleted.json` in one step,
+  and the folder stays, so its number is never used again. Cleanup leaves it alone.
 - **An import while someone takes over.** The import checks the lock right before it saves,
   like every write. It fails with `LockLostError` and saves nothing.
 
