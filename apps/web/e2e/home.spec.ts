@@ -24,7 +24,7 @@ test("a module someone else builds shows as a face on its workspace card, opens 
   await page.goto("/");
   const summary = card(page, "Line").getByRole("button", { name: "1 active" });
   await expect(summary.getByRole("img", { name: "Engineer B" })).toBeVisible();
-  // Pointing at the card first slides "Open" in, which moves the faces aside.
+  // Pointing at the card with one builder slides "Open" in beside the face.
   await card(page, "Line").hover();
   await summary.hover();
   const row = page.getByRole("list", { name: "Building now" }).getByRole("link");

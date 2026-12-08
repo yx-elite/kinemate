@@ -17,6 +17,7 @@ import { DOTS, StatusDot } from "@/components/status-dot";
 import { Tag } from "@/components/tag";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { WorkspaceMenu } from "@/components/workspace-menu";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api } from "@/lib/api";
@@ -64,10 +65,10 @@ export function WorkspaceGrid({ cards }: { cards: WorkspaceCard[] }) {
 }
 
 function Card({ card, builders }: { card: WorkspaceCard; builders: CardBuilder[] }) {
-  const Where = card.network ? Server : Monitor;
   const [hovered, setHovered] = useState(false);
   const { ref: arrowRef, hover: arrowHover } = useIconHover();
   const moduleCount = `${card.modules} ${card.modules === 1 ? "module" : "modules"}`;
+  const stacked = new Set(builders.map((builder) => builder.person?.user)).size > 1;
 
   return (
     <motion.article
@@ -96,18 +97,15 @@ function Card({ card, builders }: { card: WorkspaceCard; builders: CardBuilder[]
           </motion.div>
           <div aria-hidden className="stage-fade pointer-events-none absolute inset-0" />
         </div>
-        <div className="relative -mt-2 flex flex-1 flex-col gap-1 px-3.5 pb-3.5">
+        <div className="relative -mt-1.5 flex flex-1 flex-col px-3.5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="truncate text-[15px] leading-snug font-semibold">{card.name}</h3>
             {/* Above the link that covers the card, so it opens the menu instead of the workspace.
                 Pulled out by its padding, so the dots end where the text does. */}
             <WorkspaceMenu workspace={card} withOpen className="relative z-[2] -my-1.5 -mr-1.5 shrink-0" />
           </div>
-          <p className="flex items-center gap-1.5 text-[13px] leading-snug text-muted-foreground">
-            <Where aria-label={card.network ? "Network drive" : "This computer"} className="size-3.5 shrink-0 transition-colors group-hover:text-foreground" />
-            <span className="truncate">{card.folder}</span>
-          </p>
-          <div className="mt-auto flex h-9.5 items-center justify-between gap-2 border-t pt-2.5 text-[13px]">
+          <FolderPath folder={card.folder} network={card.network} href={workspaceHref(card.id)} />
+          <div className="mt-auto flex h-11 items-center justify-between gap-2 border-t text-[13px]">
             {card.problem ? (
               <StatusDot state="bad" className="max-w-full text-bad">
                 <span className="truncate" title={card.problem}>
@@ -117,15 +115,17 @@ function Card({ card, builders }: { card: WorkspaceCard; builders: CardBuilder[]
             ) : (
               <Tag className="h-5 shrink-0 px-2 font-sans text-[11.5px] font-medium">{moduleCount}</Tag>
             )}
-            {/* At rest the faces hold the corner. Pointing at the card slides "Open" in and moves the faces aside. */}
+            {/* When multiple people are stacked, the faces own the corner and fan out on hover. With 0 or 1 person, hovering slides "Open" in. */}
             <span className="flex shrink-0 items-center">
-              <BuilderFaces workspaceId={card.id} builders={builders} />
-              <motion.span aria-hidden initial={false} animate={hovered ? { width: "auto", opacity: 1, y: 0 } : { width: 0, opacity: 0, y: 4 }} transition={FLUID} className="overflow-hidden">
-                <span className="inline-flex items-center gap-1 pl-2.5 text-xs font-medium whitespace-nowrap text-foreground">
-                  Open
-                  <ArrowUpRightIcon ref={arrowRef} size={13} />
-                </span>
-              </motion.span>
+              <BuilderFaces workspaceId={card.id} builders={builders} cardHovered={stacked && hovered} />
+              {!stacked && (
+                <motion.span aria-hidden initial={false} animate={hovered ? { width: "auto", opacity: 1, y: 0 } : { width: 0, opacity: 0, y: 4 }} transition={FLUID} className="overflow-hidden">
+                  <span className="inline-flex items-center gap-1 pl-2.5 text-xs font-medium whitespace-nowrap text-foreground">
+                    Open
+                    <ArrowUpRightIcon ref={arrowRef} size={13} />
+                  </span>
+                </motion.span>
+              )}
             </span>
           </div>
         </div>
@@ -134,15 +134,48 @@ function Card({ card, builders }: { card: WorkspaceCard; builders: CardBuilder[]
   );
 }
 
-/** At most this many faces on the card and rows in the list. The rest are counted. */
+/** Splits a folder path before its final separator so long paths truncate in the middle while keeping the start and folder name visible. */
+function splitFolderPath(folder: string): [string, string] | null {
+  const trimmed = folder.replace(/[\\/]+$/, "");
+  const lastSep = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  if (lastSep <= 0) return null;
+  return [trimmed.slice(0, lastSep), trimmed.slice(lastSep)];
+}
+
+/** Single-line folder path with middle truncation and a full-path tooltip, keeping every card the same height. */
+function FolderPath({ folder, network, href }: { folder: string; network: boolean; href: string }) {
+  const Where = network ? Server : Monitor;
+  const parts = splitFolderPath(folder);
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<Link href={href} tabIndex={-1} className="relative z-[2] mt-1.5 mb-3.5 flex min-w-0 items-center gap-1.5 text-xs leading-normal text-muted-foreground" />}>
+        <Where aria-label={network ? "Network drive" : "This computer"} className="size-3.5 shrink-0 transition-colors group-hover:text-foreground" />
+        {parts ? (
+          <span className="flex min-w-0 flex-1">
+            <span className="truncate">{parts[0]}</span>
+            <span className="max-w-[60%] shrink-0 truncate">{parts[1]}</span>
+          </span>
+        ) : (
+          <span className="truncate">{folder}</span>
+        )}
+      </TooltipTrigger>
+      <TooltipContent side="bottom" align="start" className="max-w-sm break-all">
+        {folder}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** At most this many faces on the card; the rest are counted in "+N". */
 const MAX_FACES = 3;
-const MAX_ROWS = 5;
+const FACE_SIZE = "size-6.5";
+const FACE_SPREAD = 10;
 
-/** Each face steps aside and up one after another when the list opens, with a slight overshoot. */
-const POP = { type: "spring", stiffness: 520, damping: 22 } as const;
+/** Smooth, compositor-only spring for fanning stacked faces out and back. */
+const FAN = { type: "spring", stiffness: 420, damping: 30, mass: 0.8 } as const;
 
-/** A stack of faces, one per person on the card. Pointing at it, tabbing to it or tapping it lists who builds which module. */
-function BuilderFaces({ workspaceId, builders }: { workspaceId: string; builders: CardBuilder[] }) {
+/** A stack of faces, one per person on the card. Hovering the card fans them out once smoothly; pointing at, tabbing to or tapping the stack lists everyone who is building. */
+function BuilderFaces({ workspaceId, builders, cardHovered }: { workspaceId: string; builders: CardBuilder[]; cardHovered: boolean }) {
   const [open, setOpen] = useState(false);
   const still = useReducedMotion();
   if (builders.length === 0) return null;
@@ -154,8 +187,9 @@ function BuilderFaces({ workspaceId, builders }: { workspaceId: string; builders
     { text: `${rows.length - stale} active`, bad: false, show: stale < rows.length },
     { text: `${stale} not responding`, bad: true, show: stale > 0 },
   ].filter((count) => count.show);
-  const faces = people.slice(0, MAX_FACES).map((person) => <PersonAvatar key={person?.user ?? "?"} person={person} alt={person ? shownName(person) : undefined} className="size-6" />);
+  const faces = people.slice(0, MAX_FACES).map((person) => <PersonAvatar key={person?.user ?? "?"} person={person} alt={person ? shownName(person) : undefined} className={FACE_SIZE} />);
   if (people.length > MAX_FACES) faces.push(<CountFace key="+" count={people.length - MAX_FACES} />);
+  const fanned = faces.length > 1 && (cardHovered || open);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       {/* Above the link that covers the card, so pointing, tabbing or tapping here opens the list. */}
@@ -164,10 +198,10 @@ function BuilderFaces({ workspaceId, builders }: { workspaceId: string; builders
           <motion.span
             key={face.key}
             initial={false}
-            animate={open ? { marginLeft: i === 0 ? 0 : 3, y: -3, scale: 1.1 } : { marginLeft: i === 0 ? 0 : -7, y: 0, scale: 1 }}
-            transition={still ? { duration: 0 } : { ...POP, delay: open ? i * 0.045 : 0 }}
-            style={{ zIndex: faces.length - i }}
-            className="relative flex rounded-full border-2 border-(--fill-sheet)"
+            animate={{ x: fanned ? -(faces.length - 1 - i) * FACE_SPREAD : 0 }}
+            transition={still ? { duration: 0 } : FAN}
+            style={{ zIndex: i + 1 }}
+            className={cn("relative flex rounded-full border-2 border-(--fill-sheet)", i > 0 && "-ml-2.5")}
           >
             {face}
           </motion.span>
@@ -182,12 +216,11 @@ function BuilderFaces({ workspaceId, builders }: { workspaceId: string; builders
             </span>
           ))}
         </p>
-        <ul aria-label="Building now" className="grid grid-cols-[auto_minmax(0,auto)_minmax(0,1fr)]">
-          {rows.slice(0, MAX_ROWS).map((row) => (
+        <ul aria-label="Building now" className="grid max-h-44 auto-rows-max grid-cols-[auto_minmax(0,auto)_minmax(0,1fr)] overflow-y-auto">
+          {rows.map((row) => (
             <BuilderRow key={row.moduleId} workspaceId={workspaceId} row={row} />
           ))}
         </ul>
-        {rows.length > MAX_ROWS && <p className="flex h-7 items-center px-2 text-xs text-muted-foreground">+{rows.length - MAX_ROWS} more</p>}
       </PopoverContent>
     </Popover>
   );
@@ -196,8 +229,8 @@ function BuilderFaces({ workspaceId, builders }: { workspaceId: string; builders
 /** The "+N" circle after the faces, for the people who don't fit. */
 function CountFace({ count }: { count: number }) {
   return (
-    <Avatar className="size-6">
-      <AvatarFallback className="text-[10px] font-semibold">+{count}</AvatarFallback>
+    <Avatar className={FACE_SIZE}>
+      <AvatarFallback className="bg-(--fill-raised) text-[11px] font-semibold text-foreground">+{count}</AvatarFallback>
     </Avatar>
   );
 }
