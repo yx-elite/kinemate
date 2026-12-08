@@ -12,6 +12,7 @@ import {
   type LockWatch,
   currentPerson,
   releaseLock,
+  saveVersion,
   startHeartbeat,
   takeLock,
   takeOver,
@@ -98,10 +99,10 @@ export function createBuilders({ you = currentPerson(), ...options }: { clock?: 
     else if ((state.kind === "theirs-stale" || state.kind === "unknown-stale") && takeOverStale) held = await takeOver(module.root, module.moduleId, state, you);
     else throw new LockHeldError(state.lock);
     entry.building = { held, window, heartbeat: startHeartbeat(held, options.timing), imports: new AbortController() };
-    // Only the builder imports, and this helper cancelled its own imports when it last stopped, so
-    // whatever an import left in the module is a leftover. Leftovers do no harm, so failing to
-    // delete them never stops you building.
-    await cleanLeftovers(held).catch((error: unknown) => console.error("Kinemate couldn't delete leftover imports:", error));
+    // Only the builder imports and saves, and this helper cancelled its own imports when it last
+    // stopped, so whatever an import or a save left in the module is a leftover. Leftovers do no
+    // harm, so failing to delete them never stops you building.
+    await cleanLeftovers(held).catch((error: unknown) => console.error("Kinemate couldn't delete leftovers:", error));
   }
 
   /** What `window` builds with. Fails with `NotBuildingError` when another window, or nobody here, builds. */
@@ -144,6 +145,9 @@ export function createBuilders({ you = currentPerson(), ...options }: { clock?: 
       const { held, imports } = await inOrder(module, (entry) => buildingIn(entry, window));
       return importStep(held, file, AbortSignal.any([signal, imports.signal]));
     },
+
+    /** Saves the module as its next version, for the window that builds. It is quick, so it waits its turn in the module's queue. */
+    saveVersion: (module: ModuleRef, window: string) => inOrder(module, async (entry) => saveVersion((await buildingIn(entry, window)).held)),
 
     /** Stops every heartbeat and frees every lock this helper holds. For when the helper quits. */
     releaseAll: () => Promise.allSettled([...entries.values()].map((entry) => queued(entry, stop))),

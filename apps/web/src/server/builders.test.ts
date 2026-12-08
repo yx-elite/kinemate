@@ -4,7 +4,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Person } from "@kinemate/schema";
-import { currentPerson, ImportCancelledError, listRevisions, LockHeldError, takeLock } from "@kinemate/workspace";
+import { currentPerson, ImportCancelledError, listRevisions, listVersions, LockHeldError, takeLock } from "@kinemate/workspace";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Builders, createBuilders, NotBuildingError } from "./builders";
 import type { ModuleRef } from "./module-ref";
@@ -20,7 +20,8 @@ let helpers: Builders[];
 
 beforeEach(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "km-builders-"));
-  await Promise.all(["infeed", "gripper"].map((id) => mkdir(path.join(root, "modules", id, "source"), { recursive: true })));
+  const folders = ["infeed", "gripper"].flatMap((id) => ["source", "versions"].map((folder) => path.join(root, "modules", id, folder)));
+  await Promise.all(folders.map((folder) => mkdir(folder, { recursive: true })));
   infeed = { root, moduleId: "infeed" };
   helpers = [];
 });
@@ -225,5 +226,16 @@ describe("importing a STEP file", () => {
     await mkdir(path.join(source, ".importing-crashed"));
     await startHelper().act(infeed, "window-a", "take");
     expect(await readdir(source)).toEqual([]);
+  });
+});
+
+describe("saving a version", () => {
+  it("saves only for the window that builds", async () => {
+    const helper = startHelper();
+    await helper.act(infeed, "window-a", "take");
+    await helper.importStep(infeed, "window-a", { name: "a.stp", body: Readable.from([Buffer.from("ISO-10303-21;\n")]) }, new AbortController().signal);
+    await expect(helper.saveVersion(infeed, "window-b")).rejects.toBeInstanceOf(NotBuildingError);
+    await expect(helper.saveVersion(infeed, "window-a")).resolves.toMatchObject({ id: "v001", revision: "rev01" });
+    expect((await listVersions(root, "infeed")).map((version) => version.id)).toEqual(["v001"]);
   });
 });

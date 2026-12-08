@@ -30,3 +30,6 @@ export async function tree(root: string): Promise<string[]> {
     })
     .sort();
 }
+
+/** A small STEP file. Different `seed`s give different files. */
+export const stepText = (seed: string) => Buffer.from(`ISO-10303-21;\r\nHEADER;\r\n/* ${seed} */\r\nENDSEC;\r\nEND-ISO-10303-21;\r\n`);

@@ -9,11 +9,11 @@ import { ActionButton } from "@/components/action-button";
 import { UploadIcon } from "@/components/icons/upload";
 import { XIcon } from "@/components/icons/x";
 import { SectionCard } from "@/components/section-card";
-import { Tag } from "@/components/tag";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api, ApiError } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { windowId } from "@/lib/window-id";
+import { madeBy, RecordRow } from "./record-row";
 
 /** An import on its way: the file, how much has gone (0 to 1), and how to cancel it. */
 type Importing = { name: string; sent: number; cancel: AbortController };
@@ -77,7 +77,13 @@ export function SourceFiles({ workspaceId, moduleId }: { workspaceId: string; mo
       {revisions && revisions.length > 0 && (
         <ul aria-label="Revisions" className="divide-y divide-border/50">
           {revisions.map((revision, index) => (
-            <RevisionRow key={revision.id} revision={revision} latest={index === 0} />
+            <RecordRow
+              key={revision.id}
+              id={revision.id}
+              title={revision.fileName}
+              detail={`${SIZE.format(revision.bytes / 1_000_000)} · ${madeBy(revision.importedBy.user, revision.importedAt)}`}
+              latest={index === 0}
+            />
           ))}
         </ul>
       )}
@@ -106,21 +112,3 @@ function ImportProgress({ importing: { name, sent, cancel } }: { importing: Impo
 }
 
 const SIZE = new Intl.NumberFormat(undefined, { style: "unit", unit: "megabyte", maximumFractionDigits: 1 });
-const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-
-function RevisionRow({ revision, latest }: { revision: Revision; latest: boolean }) {
-  return (
-    <li className="flex items-center gap-4 px-4 py-3">
-      <span className="w-12 shrink-0 font-mono text-xs text-muted-foreground">{revision.id}</span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm font-medium" title={revision.fileName}>
-          {revision.fileName}
-        </span>
-        <span className="truncate text-xs text-muted-foreground">
-          {SIZE.format(revision.bytes / 1_000_000)} · {revision.importedBy.user} · {WHEN.format(new Date(revision.importedAt))}
-        </span>
-      </span>
-      {latest && <Tag>Latest</Tag>}
-    </li>
-  );
-}

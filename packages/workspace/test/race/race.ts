@@ -2,7 +2,7 @@
 // Run it with `pnpm test:race`. Set KINEMATE_RACE_FOLDER to race somewhere else, such as a network
 // share (\\server\share). It prints a RESULT line and exits with 1 when the lock failed.
 import { type ChildProcess, fork } from "node:child_process";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -14,6 +14,7 @@ const MODULE = "infeed";
 const RACERS = 4;
 const ATTEMPTS = 300;
 const STORM_ROUNDS = 50;
+const NUMBERED_EACH = 20;
 // A short stale limit, so the crash test takes seconds instead of minutes.
 const CRASH_TIMING = { beatEvery: 500, staleAfter: 3_000 };
 // Longer than the stale limit: only the heartbeat keeps the builder's lock.
@@ -25,12 +26,13 @@ try {
   await newModule(MODULE);
   const race = await raceForLock();
   const storm = await takeOverStorm();
+  const numbering = await numberFolders();
   // Each takeover gets its own module, because its winner keeps the lock.
   const crash = await crashAndTakeOver(await newModule("crash"));
   const deadClaim = await leftoverAndTakeOver(await newModule("dead-claim"), "crash-mid-end");
   const emptyLock = await leftoverAndTakeOver(await newModule("empty-lock"), "crash-mid-take");
   const platform = `${os.platform()} ${os.release()}`;
-  const result = { platform, node: process.version, folder: base, race, storm, crash, dead_claim: deadClaim, empty_lock: emptyLock };
+  const result = { platform, node: process.version, folder: base, race, storm, numbering, crash, dead_claim: deadClaim, empty_lock: emptyLock };
   console.log(`RESULT ${JSON.stringify(result, null, 2)}`);
 
   // The builder's last beat can come up to one beat before it crashes.
@@ -41,6 +43,7 @@ try {
     storm.rounds_with_one_takeover !== STORM_ROUNDS && "storm: a round without exactly one takeover",
     storm.two_builders_at_once > 0 && "storm: two builders at once",
     storm.errors.length > 0 && "storm: unexpected errors",
+    (numbering.different_numbers !== numbering.on_disk || numbering.on_disk !== RACERS * NUMBERED_EACH) && "numbering: two folders got the same number",
     !crash.blocked_until_crash && "crash: taken while the builder was alive",
     ...takeOverProblems("crash", crash, lowest),
     // The takers start watching after the crash, so they see what it left for the whole stale limit.
@@ -91,6 +94,18 @@ async function takeOverStorm() {
     two_builders_at_once: overlaps(tallies),
     errors: tallies.flatMap((tally) => tally.errors),
   };
+}
+
+/** Every racer makes version folders at the same moment, as saving versions does. Each must get its own number. */
+async function numberFolders() {
+  const moduleId = await newModule("numbering");
+  const { versions } = modulePaths(base, moduleId);
+  await mkdir(versions);
+  const racers = await startRacers(RACERS);
+  const startAt = Date.now() + 20;
+  const names = await Promise.all(racers.map((racer) => ask<string[]>(racer, { kind: "number", root: base, moduleId, count: NUMBERED_EACH, startAt })));
+  stop(racers);
+  return { processes: RACERS, folders_each: NUMBERED_EACH, different_numbers: new Set(names.flat()).size, on_disk: (await readdir(versions)).length };
 }
 
 /** A builder holds the lock and beats, then crashes. Three others wait to take over. */

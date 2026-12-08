@@ -5,11 +5,9 @@ import { LockHeldError, ModuleNotFoundError } from "../errors.ts";
 import { createNewFile } from "../fs/create-new.ts";
 import { retryWhileBusy } from "../fs/retry-while-busy.ts";
 import { jsonText, writeJsonSafely } from "../fs/write-json-safely.ts";
-import { modulePaths } from "../paths.ts";
+import { type ModulePaths, modulePaths } from "../paths.ts";
 import { currentPerson } from "../person.ts";
 import { BROKEN_LOCK, claimsOn, type HeldLock, readLock } from "./lock.ts";
-
-type ModulePaths = ReturnType<typeof modulePaths>;
 
 /**
  * Makes `you` the builder of a module. Fails with `LockHeldError`, which names the builder, while
