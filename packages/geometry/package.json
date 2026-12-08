@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./read-model": "./src/pack/read-model.ts"
+    "./read-model": "./src/pack/read-model.ts",
+    "./memory": "./src/memory.ts"
   },
   "scripts": {
     "build": "tsc --noEmit"
