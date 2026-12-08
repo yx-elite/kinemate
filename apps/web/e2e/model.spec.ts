@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { secondHelper, standInPids, testMachines } from "../playwright.config";
 import { drawnCopies, readModel, worldBox } from "@kinemate/geometry/read-model";
 import { PartsFile } from "@kinemate/schema";
@@ -9,11 +9,12 @@ import { ask, choose, drawnModel, freshLine, openAndBuild, preview, sourceCard }
 
 const line = freshLine("model");
 const conveyor = path.join(testMachines, "test-conveyor.step");
+const longLine = path.join(testMachines, "test-line.step");
 const parts = (page: Page) => page.getByRole("region", { name: "Parts tree" });
 
 test.beforeAll(() => {
   // Built from code with its answer key, so no customer file is needed.
-  execFileSync("uv", ["run", "kinemate-make-test-machine", "conveyor", "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
+  for (const machine of ["conveyor", "line"]) execFileSync("uv", ["run", "kinemate-make-test-machine", machine, "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
 });
 
 test("shows the parts tree of an imported STEP file within 10 s, with every part of the truth file", async ({ page }) => {
@@ -53,16 +54,19 @@ test("shows the parts tree of an imported STEP file within 10 s, with every part
   await page.getByRole("link", { name: "Overview" }).click();
   await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toHaveText(new RegExp(`^Ready · ${truth.counts.leafInstances} parts · 3D file [\\d.]+ MB$`), { timeout: 60_000 });
 
-  // The preview shows the whole model, framed in the middle of the space the parts tree leaves free.
-  await page.getByRole("link", { name: "Model" }).click();
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
-  const stage = (await preview(page).boundingBox())!;
-  const card = (await parts(page).boundingBox())!;
-  const free = (card.x + card.width - stage.x) / stage.width;
-  const drawn = await drawnModel(page);
-  expect(drawn.cover).toBeGreaterThan(0.05);
-  expect(Math.abs(drawn.middle[0] - (free + 1) / 2)).toBeLessThan(0.1);
-  expect(Math.abs(drawn.middle[1] - 0.5)).toBeLessThan(0.15);
+  // The preview frames the whole model in the space the parts tree leaves free, at the desk and
+  // on a phone, where the tree is a drawer.
+  await openFramed(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(parts(page)).toBeHidden();
+  await expectFramed(page, [page.getByRole("button", { name: /^Parts/ }), builderChip(page)]);
+});
+
+test("a long machine seen at an angle fills the free space, not just its box", async ({ page }) => {
+  await openAndBuild(page, line.workspace.id);
+  await choose(page, longLine);
+  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toBeVisible({ timeout: 60_000 });
+  await openFramed(page);
 });
 
 test("the 3D file draws every part of the part list once, in its place, sharing repeated parts", async ({ page }) => {
@@ -183,6 +187,40 @@ test("a teammate sees the processing on the builder's computer, with no Cancel",
   await builder.getByRole("menuitem", { name: "Stop building" }).click();
   await expect(processing).toBeHidden({ timeout: 10_000 });
 });
+
+const builderChip = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Building:/ });
+
+/** Opens the Model page once the module's 3D file is made, and checks the desk framing. */
+async function openFramed(page: Page) {
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expectFramed(page, [parts(page), builderChip(page)]);
+}
+
+/**
+ * The drawn model fills most of the free space of the stage, sits in its middle and stays clear of
+ * every floating control. The free space is the stage right of the parts tree card, or the whole
+ * stage when the tree is a drawer.
+ */
+async function expectFramed(page: Page, controls: Locator[]) {
+  // After a resize the model is framed again on the next frame, so measure until it settles.
+  await expect(async () => {
+    const stage = (await preview(page).boundingBox())!;
+    const tree = (await parts(page).isVisible()) ? (await parts(page).boundingBox())! : null;
+    const free = { left: tree ? tree.x + tree.width : stage.x, right: stage.x + stage.width, top: stage.y, bottom: stage.y + stage.height };
+    const drawn = (await drawnModel(page))!;
+    const filled = Math.max((drawn.right - drawn.left) / (free.right - free.left), (drawn.bottom - drawn.top) / (free.bottom - free.top));
+    expect(filled).toBeGreaterThan(0.8);
+    expect(filled).toBeLessThan(0.95);
+    expect(Math.abs((drawn.left + drawn.right - free.left - free.right) / 2 / (free.right - free.left))).toBeLessThan(0.03);
+    expect(Math.abs((drawn.top + drawn.bottom - free.top - free.bottom) / 2 / (free.bottom - free.top))).toBeLessThan(0.1);
+    for (const control of controls) {
+      const box = (await control.boundingBox())!;
+      const apart = box.x >= drawn.right || box.x + box.width <= drawn.left || box.y >= drawn.bottom || box.y + box.height <= drawn.top;
+      expect(apart, `the model is drawn under ${await control.textContent()}`).toBe(true);
+    }
+  }).toPass({ timeout: 20_000 });
+}
 
 function running(pid: number): boolean {
   try {

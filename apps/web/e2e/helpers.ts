@@ -52,18 +52,27 @@ export async function openAndBuild(page: Page, workspaceId: string) {
 export const preview = (page: Page) => page.getByRole("img", { name: /^3D preview of/ });
 
 /**
- * Where the preview draws the model: the pixels that change when its canvas is hidden. Gives the
- * share of the preview they cover, and their middle as a share of its width and height, so a test
- * can tell an empty or misplaced model from a framed one.
+ * The box around what the preview draws, in pixels of the page: the pixels that change when its
+ * canvas is hidden. The cards floating on the stage are hidden for both pictures, so only the
+ * model and its shadow count. Empty when nothing is drawn.
  */
-export async function drawnModel(page: Page): Promise<{ cover: number; middle: [number, number] }> {
+export async function drawnModel(page: Page): Promise<{ left: number; top: number; right: number; bottom: number } | null> {
   const box = preview(page);
+  const where = (await box.boundingBox())!;
   const shot = async () => (await box.screenshot({ animations: "disabled" })).toString("base64");
+  const show = (shown: boolean) =>
+    box.evaluate((element, shown) => {
+      const layer = element.parentElement!;
+      for (const other of layer.parentElement!.children) if (other !== layer) (other as HTMLElement).style.visibility = shown ? "" : "hidden";
+    }, shown);
+  const canvas = (shown: boolean) => box.locator("canvas").evaluate((element, shown) => (element.style.visibility = shown ? "" : "hidden"), shown);
+  await show(false);
   const withModel = await shot();
-  await box.locator("canvas").evaluate((canvas) => (canvas.style.visibility = "hidden"));
+  await canvas(false);
   const without = await shot();
-  await box.locator("canvas").evaluate((canvas) => (canvas.style.visibility = ""));
-  return page.evaluate(
+  await canvas(true);
+  await show(true);
+  const drawn = await page.evaluate(
     async ([a, b]) => {
       const pixels = async (png: string) => {
         const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
@@ -73,20 +82,18 @@ export async function drawnModel(page: Page): Promise<{ cover: number; middle: [
         return context.getImageData(0, 0, image.width, image.height);
       };
       const [shown, hidden] = await Promise.all([pixels(a), pixels(b)]);
-      let count = 0;
-      let x = 0;
-      let y = 0;
+      let [left, top, right, bottom] = [Infinity, Infinity, -1, -1];
       for (let i = 0; i < shown.data.length; i += 4) {
         const change = Math.abs(shown.data[i] - hidden.data[i]) + Math.abs(shown.data[i + 1] - hidden.data[i + 1]) + Math.abs(shown.data[i + 2] - hidden.data[i + 2]);
         if (change > 24) {
-          count++;
-          x += (i / 4) % shown.width;
-          y += Math.floor(i / 4 / shown.width);
+          const x = (i / 4) % shown.width;
+          const y = Math.floor(i / 4 / shown.width);
+          [left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x + 1), Math.max(bottom, y + 1)];
         }
       }
-      const all = shown.width * shown.height;
-      return { cover: count / all, middle: [count ? x / count / shown.width : 0, count ? y / count / shown.height : 0] as [number, number] };
+      return right < 0 ? null : { left: left / shown.width, top: top / shown.height, right: right / shown.width, bottom: bottom / shown.height };
     },
     [withModel, without],
   );
+  return drawn && { left: where.x + drawn.left * where.width, top: where.y + drawn.top * where.height, right: where.x + drawn.right * where.width, bottom: where.y + drawn.bottom * where.height };
 }

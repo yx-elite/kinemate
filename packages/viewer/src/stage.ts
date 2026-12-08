@@ -3,7 +3,9 @@ import {
   Box3,
   DirectionalLight,
   HemisphereLight,
+  InstancedMesh,
   type Material,
+  Matrix4,
   Mesh,
   type Object3D,
   PCFShadowMap,
@@ -28,14 +30,67 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 /** Where the camera starts, as a direction from the model's centre: front right, a little above. */
 const CAMERA_FROM = new Vector3(2250, 1580, 3100).normalize();
 const FIELD_OF_VIEW = 35;
-/** The model fills this share of the window when it first shows. */
-const FILL = 0.92;
+/**
+ * The model's parts fill this share of the free width or height, whichever binds, when it first
+ * shows. The rest is the margin that keeps it clear of the floating cards.
+ */
+const FILL = 0.88;
 /** Neutral white lights, and a cool grey from below, so the model's own colours stay true. */
 const KEY = { colour: 0xffffff, strength: 1.3, from: new Vector3(1, 2.4, 1.4) };
 const FILL_LIGHT = { colour: 0xe4ebf5, strength: 0.5, from: new Vector3(-1.6, 0.75, -1.1) };
 const SKY = { colour: 0xffffff, ground: 0x9aa0a6, strength: 0.35 };
 /** The shadow shows a little stronger on a dark page, where a light one disappears. */
 const SHADOW = { light: 0.28, dark: 0.5 };
+
+/**
+ * How far to move the camera across so the corners' picture is centred: the farthest corner on
+ * one side of the view looks as far out as the farthest corner on the other. Found by halving,
+ * because each corner's place on screen moves steadily as the camera moves.
+ */
+function middle(points: Corner[], distance: number): number {
+  const lopsided = (shift: number) => {
+    let [most, least] = [-Infinity, Infinity];
+    for (const [across, toward] of points) {
+      const seen = (across - shift) / (distance - toward);
+      [most, least] = [Math.max(most, seen), Math.min(least, seen)];
+    }
+    return most + least;
+  };
+  let [low, high] = [Infinity, -Infinity];
+  for (const [across] of points) [low, high] = [Math.min(low, across), Math.max(high, across)];
+  for (let step = 0; step < 40; step++) {
+    const shift = (low + high) / 2;
+    if (lopsided(shift) > 0) low = shift;
+    else high = shift;
+  }
+  return (low + high) / 2;
+}
+
+/** A corner seen from the camera's side: how far across the view, and how far toward the camera. */
+type Corner = readonly [across: number, toward: number];
+
+/**
+ * The corners of every part's own box, each copy of a shared part too, in the scene. They hug the
+ * model far closer than one box around it all, which leaves its corners empty on a long machine
+ * seen at an angle.
+ */
+function partCorners(object: Object3D): Vector3[] {
+  object.updateWorldMatrix(true, true);
+  const corners: Vector3[] = [];
+  const place = new Matrix4();
+  object.traverse((mesh) => {
+    if (!(mesh instanceof Mesh)) return;
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    const { min, max } = mesh.geometry.boundingBox!;
+    const copies = mesh instanceof InstancedMesh ? mesh.count : 1;
+    for (let copy = 0; copy < copies; copy++) {
+      if (mesh instanceof InstancedMesh) mesh.getMatrixAt(copy, place).premultiply(mesh.matrixWorld);
+      else place.copy(mesh.matrixWorld);
+      for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) corners.push(new Vector3(x, y, z).applyMatrix4(place));
+    }
+  });
+  return corners;
+}
 
 export type Stage = { load(src: string): Promise<{ drawings: number }>; setDark(dark: boolean): void; setCovered(left: number): void; dispose(): void };
 
@@ -129,32 +184,45 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
 
     camera.near = radius / 200;
     camera.far = radius * 40;
-    const distance = fitDistance(box, centre);
-    camera.position.copy(centre).addScaledVector(CAMERA_FROM, distance);
+    const { distance, shift } = fit(partCorners(object), centre);
+    controls.target.copy(centre).add(shift);
+    camera.position.copy(controls.target).addScaledVector(CAMERA_FROM, distance);
     camera.updateProjectionMatrix();
-    controls.target.copy(centre);
     controls.minDistance = radius * 0.05;
     controls.maxDistance = distance * 4;
     controls.update();
     dirty = true;
   }
 
-  /** How far the camera must stand back for every corner of `box` to show, with a margin. */
-  function fitDistance(box: Box3, centre: Vector3): number {
+  /**
+   * Where the camera stands to frame the model's `corners` in the free space: how far back along
+   * `CAMERA_FROM`, and how far the point it looks at moves sideways and up from `centre`. Seen in
+   * perspective, the model's near end looks bigger than its far end, so looking at its centre
+   * would leave the picture lopsided. Moving the camera across, not turning it, centres the
+   * picture and keeps the starting angle.
+   */
+  function fit(corners: Vector3[], centre: Vector3): { distance: number; shift: Vector3 } {
     const back = CAMERA_FROM;
     const right = new Vector3(0, 1, 0).cross(back).normalize();
     const up = back.clone().cross(right);
+    const offsets = corners.map((corner) => corner.clone().sub(centre));
+    const seen = (axis: Vector3) => offsets.map((offset): Corner => [offset.dot(axis), offset.dot(back)]);
     const tanUp = Math.tan(((FIELD_OF_VIEW / 2) * Math.PI) / 180) * FILL;
-    const tanSide = tanUp * open;
+    const sides = [
+      { points: seen(right), tan: tanUp * open },
+      { points: seen(up), tan: tanUp },
+    ];
+    // Corners a and b both show at distance d, with the camera moved across freely, when
+    // (a - b) / tan <= 2d - toward(a) - toward(b), from the edges of the view cone. The worst a
+    // and the worst b can be found apart.
     let distance = 0;
-    for (const x of [box.min.x, box.max.x])
-      for (const y of [box.min.y, box.max.y])
-        for (const z of [box.min.z, box.max.z]) {
-          const corner = new Vector3(x, y, z).sub(centre);
-          const toward = corner.dot(back);
-          distance = Math.max(distance, toward + Math.abs(corner.dot(right)) / tanSide, toward + Math.abs(corner.dot(up)) / tanUp);
-        }
-    return distance;
+    for (const { points, tan } of sides) {
+      let [oneWay, otherWay] = [-Infinity, -Infinity];
+      for (const [across, toward] of points) [oneWay, otherWay] = [Math.max(oneWay, across / tan + toward), Math.max(otherWay, toward - across / tan)];
+      distance = Math.max(distance, (oneWay + otherWay) / 2);
+    }
+    const [sideways, upward] = sides.map(({ points }) => middle(points, distance));
+    return { distance, shift: right.multiplyScalar(sideways).addScaledVector(up, upward) };
   }
 
   return {
