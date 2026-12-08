@@ -14,16 +14,17 @@ import { PanelLeftCloseIcon } from "@/components/icons/panel-left-close";
 import { PanelLeftOpenIcon } from "@/components/icons/panel-left-open";
 import { SearchIcon } from "@/components/icons/search";
 import { SettingsIcon } from "@/components/icons/settings";
+import { AiRailButton } from "@/components/provider/ai-rail-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { workspaceHref } from "@/lib/hrefs";
 import { REPO_URL } from "@/lib/links";
 import { useFold } from "./app-shell";
 import type { RailWorkspace } from "./frame-shell";
 
-const railButton =
+export const railButton =
   "item grid size-9 shrink-0 place-items-center text-muted-foreground transition-[color,background-color,box-shadow] hover:text-foreground aria-[current=page]:text-foreground disabled:pointer-events-none disabled:opacity-35 [&_svg]:size-[17px]";
 
-function RailTip({ label, children }: { label: string; children: ReactElement }) {
+export function RailTip({ label, children }: { label: string; children: ReactElement }) {
   return (
     <Tooltip>
       <TooltipTrigger render={children} />
@@ -85,6 +86,7 @@ export function Rail({ current }: { current: RailWorkspace | null }) {
           <GithubMark size={16} />
         </a>
       </RailTip>
+      <AiRailButton />
       <RailLink href="/settings" label="Settings" icon={SettingsIcon} />
       <RailTip label={foldLabel}>
         <button type="button" aria-label={foldLabel} aria-expanded={!folded} onClick={toggle} className={cn(railButton, "max-md:hidden")} {...foldHover}>

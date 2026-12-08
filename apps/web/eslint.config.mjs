@@ -20,6 +20,12 @@ const recipeRules = [
   { selector: `TemplateElement[value.raw=${oneOffClass}]`, message: oneOffMessage },
 ];
 
+const diskImports = ["fs", "node:fs", "fs/promises", "node:fs/promises"].map((name) => ({
+  name,
+  message: "Screen code never touches the disk. Use packages/workspace.",
+}));
+const aiImport = { name: "@kinemate/ai", message: "Screens never use @kinemate/ai. Ask the helper through /api/provider." };
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -30,14 +36,16 @@ const eslintConfig = defineConfig([
       "no-restricted-imports": [
         "error",
         {
-          paths: ["fs", "node:fs", "fs/promises", "node:fs/promises"].map((name) => ({
-            name,
-            message: "Screen code never touches the disk. Use packages/workspace.",
-          })),
+          paths: [...diskImports, aiImport],
         },
       ],
       "no-restricted-syntax": ["error", ...hexRules, ...recipeRules],
     },
+  },
+  {
+    // Only the helper's routes start programs and read the keychain.
+    files: ["src/app/api/**/*.ts"],
+    rules: { "no-restricted-imports": ["error", { paths: diskImports }] },
   },
   {
     // The brand page shows the logo kit on its own boards, outside the app's look.

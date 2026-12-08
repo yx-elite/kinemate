@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { testHome } from "../playwright.config";
@@ -54,14 +54,14 @@ test("another website cannot change settings", async ({ request }) => {
 
 test("a broken settings file is explained, not a crash", async ({ page }) => {
   const file = path.join(testHome, "settings.json");
-  await mkdir(testHome, { recursive: true });
+  const before = await readFile(file, "utf8");
   await writeFile(file, "{ broken");
   try {
     await page.goto("/settings/appearance");
     const problem = page.getByRole("alert").filter({ hasText: "cannot read your settings file" });
     await expect(problem).toContainText("settings.json");
   } finally {
-    await rm(file, { force: true });
+    await writeFile(file, before);
   }
 });
 

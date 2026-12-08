@@ -11,11 +11,16 @@ import { ArrowUpRight } from "lucide-react";
 import { GithubMark } from "@/components/icons/github-mark";
 import { REPO_URL } from "@/lib/links";
 import packageJson from "../../../../../package.json";
+import { AiProviderSection } from "../sections/ai-provider";
 import { WorkspacesSection } from "../sections/workspaces";
 
 type Section = { description: string; content: () => Promise<ReactNode> };
 
 const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
+  ai: {
+    description: "How Kinemate talks to the AI, and whether it works.",
+    content: AiProviderSection,
+  },
   workspaces: {
     description: "Where new workspaces go, and the list of workspaces you opened.",
     content: WorkspacesSection,
@@ -26,8 +31,8 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
       const settings = await tryLoadSettings();
       if (settings instanceof KinemateError) return <SettingsProblem message={settings.message} />;
       return (
-        <SettingsCard title="Display">
-          <SettingsRow label="Theme" description="Choose light, dark, or match your computer.">
+        <SettingsCard title="Display" description="Choose light, dark, or match your computer.">
+          <SettingsRow label="Theme" description="Applies right away on this computer.">
             <ThemePicker saved={settings.theme} />
           </SettingsRow>
         </SettingsCard>
@@ -37,7 +42,7 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
   about: {
     description: "This copy of Kinemate.",
     content: async () => (
-      <SettingsCard title="Application">
+      <SettingsCard title="Application" description="Version, licence, and where settings are stored.">
         <SettingsRow label="Version">{packageJson.version}</SettingsRow>
         <SettingsRow label="Licence">Apache 2.0</SettingsRow>
         <SettingsRow label="Source code">
@@ -50,7 +55,7 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
           <ExternalLink href={`${REPO_URL}/issues/new`}>Open an issue on GitHub</ExternalLink>
         </SettingsRow>
         <SettingsRow label="Settings file">
-          <code className="font-mono text-[13px]">{settingsPath()}</code>
+          <code className="pane inline-block max-w-full px-2.5 py-1.5 font-mono text-[13px] break-all">{settingsPath()}</code>
         </SettingsRow>
       </SettingsCard>
     ),
