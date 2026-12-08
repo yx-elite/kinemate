@@ -1,18 +1,26 @@
 "use client";
 
 import { Mark } from "@kinemate/design";
-import type { WorkspaceCard } from "@kinemate/schema";
+import { type CardBuilder, CardBuilders, type WorkspaceCard } from "@kinemate/schema";
 import { Monitor, Server } from "lucide-react";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useState } from "react";
+import { cn } from "cn";
 import { useIconHover } from "@/components/animated-icon";
+import { ASK_EVERY } from "@/components/builder-state";
 import { ArrowUpRightIcon } from "@/components/icons/arrow-up-right";
+import { PersonAvatar } from "@/components/person-avatar";
+import { FLUID } from "@/components/reveal";
 import { Segmented } from "@/components/segmented";
-import { StatusDot } from "@/components/status-dot";
+import { DOTS, StatusDot } from "@/components/status-dot";
 import { Tag } from "@/components/tag";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { WorkspaceMenu } from "@/components/workspace-menu";
-import { workspaceHref } from "@/lib/hrefs";
+import { useReadWhileShown } from "@/hooks/use-read-while-shown";
+import { api } from "@/lib/api";
+import { moduleHref, workspaceHref } from "@/lib/hrefs";
 
 const FILTERS = [
   { value: "all", label: "All", keep: () => true, none: "" },
@@ -22,9 +30,12 @@ const FILTERS = [
 
 type FilterId = (typeof FILTERS)[number]["value"];
 
-/** The workspace cards, with a choice of where each workspace lives. */
+/** The workspace cards, with a choice of where each workspace lives. Who builds what stays up to date. */
 export function WorkspaceGrid({ cards }: { cards: WorkspaceCard[] }) {
   const [filterId, setFilterId] = useState<FilterId>("all");
+  const [builders, setBuilders] = useState<CardBuilders>({});
+  // A failed read keeps the builders shown. The next one tries again.
+  useReadWhileShown(() => void api.get("workspaces", CardBuilders).then(setBuilders, () => undefined), ASK_EVERY);
   const filter = FILTERS.find((candidate) => candidate.value === filterId) ?? FILTERS[0];
   const shown = cards.filter(filter.keep);
 
@@ -40,8 +51,8 @@ export function WorkspaceGrid({ cards }: { cards: WorkspaceCard[] }) {
       {shown.length > 0 ? (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))] gap-stack">
           {shown.map((card) => (
-            <li key={card.id}>
-              <Card card={card} />
+            <li key={card.id} className="flex">
+              <Card card={card} builders={builders[card.id] ?? []} />
             </li>
           ))}
         </ul>
@@ -52,7 +63,7 @@ export function WorkspaceGrid({ cards }: { cards: WorkspaceCard[] }) {
   );
 }
 
-function Card({ card }: { card: WorkspaceCard }) {
+function Card({ card, builders }: { card: WorkspaceCard; builders: CardBuilder[] }) {
   const Where = card.network ? Server : Monitor;
   const [hovered, setHovered] = useState(false);
   const { ref: arrowRef, hover: arrowHover } = useIconHover();
@@ -70,10 +81,10 @@ function Card({ card }: { card: WorkspaceCard }) {
         setHovered(false);
         arrowHover.onMouseLeave(e);
       }}
-      className="tray card-link group relative has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring"
+      className="tray card-link group relative flex w-full flex-col has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring"
     >
       <Link href={workspaceHref(card.id)} aria-label={`Open ${card.name}`} className="absolute inset-0 z-[1] outline-none" />
-      <div className="sheet overflow-hidden">
+      <div className="sheet flex flex-1 flex-col overflow-hidden">
         {/* Milestone 3 puts a real picture of the model on this stage. */}
         <div className="stage relative grid aspect-[16/9] place-items-center pb-5">
           <motion.div
@@ -85,7 +96,7 @@ function Card({ card }: { card: WorkspaceCard }) {
           </motion.div>
           <div aria-hidden className="stage-fade pointer-events-none absolute inset-0" />
         </div>
-        <div className="relative -mt-2 flex flex-col gap-1 px-3.5 pb-3.5">
+        <div className="relative -mt-2 flex flex-1 flex-col gap-1 px-3.5 pb-3.5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="truncate text-[15px] leading-snug font-semibold">{card.name}</h3>
             {/* Above the link that covers the card, so it opens the menu instead of the workspace.
@@ -96,7 +107,7 @@ function Card({ card }: { card: WorkspaceCard }) {
             <Where aria-label={card.network ? "Network drive" : "This computer"} className="size-3.5 shrink-0 transition-colors group-hover:text-foreground" />
             <span className="truncate">{card.folder}</span>
           </p>
-          <div className="mt-2.5 flex items-center justify-between gap-2 text-[13px]">
+          <div className="mt-auto flex h-9.5 items-center justify-between gap-2 border-t pt-2.5 text-[13px]">
             {card.problem ? (
               <StatusDot state="bad" className="max-w-full text-bad">
                 <span className="truncate" title={card.problem}>
@@ -104,17 +115,107 @@ function Card({ card }: { card: WorkspaceCard }) {
                 </span>
               </StatusDot>
             ) : (
-              <Tag tone={card.modules > 0 ? "accent" : "default"} className="h-5 px-2 font-sans text-[11.5px] font-medium">
-                {moduleCount}
-              </Tag>
+              <Tag className="h-5 shrink-0 px-2 font-sans text-[11.5px] font-medium">{moduleCount}</Tag>
             )}
-            <span aria-hidden className="inline-flex items-center gap-1 text-xs font-medium text-foreground opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-              Open
-              <ArrowUpRightIcon ref={arrowRef} size={13} />
+            {/* At rest the faces hold the corner. Pointing at the card slides "Open" in and moves the faces aside. */}
+            <span className="flex shrink-0 items-center">
+              <BuilderFaces workspaceId={card.id} builders={builders} />
+              <motion.span aria-hidden initial={false} animate={hovered ? { width: "auto", opacity: 1, y: 0 } : { width: 0, opacity: 0, y: 4 }} transition={FLUID} className="overflow-hidden">
+                <span className="inline-flex items-center gap-1 pl-2.5 text-xs font-medium whitespace-nowrap text-foreground">
+                  Open
+                  <ArrowUpRightIcon ref={arrowRef} size={13} />
+                </span>
+              </motion.span>
             </span>
           </div>
         </div>
       </div>
     </motion.article>
+  );
+}
+
+/** At most this many faces on the card and rows in the list. The rest are counted. */
+const MAX_FACES = 3;
+const MAX_ROWS = 5;
+
+/** Each face steps aside and up one after another when the list opens, with a slight overshoot. */
+const POP = { type: "spring", stiffness: 520, damping: 22 } as const;
+
+/** A stack of faces, one per person on the card. Pointing at it, tabbing to it or tapping it lists who builds which module. */
+function BuilderFaces({ workspaceId, builders }: { workspaceId: string; builders: CardBuilder[] }) {
+  const [open, setOpen] = useState(false);
+  const still = useReducedMotion();
+  if (builders.length === 0) return null;
+  // A builder who stopped matters most, so they come first.
+  const rows = builders.toSorted((a, b) => Number(b.state === "not-responding") - Number(a.state === "not-responding"));
+  const people = [...new Map(rows.map((row) => [row.person?.user, row.person])).values()];
+  const stale = rows.filter((row) => row.state === "not-responding").length;
+  const active = rows.length - stale;
+  const summary = [active > 0 && `${active} active`, stale > 0 && `${stale} not responding`].filter(Boolean).join(" · ");
+  const faces = people.slice(0, MAX_FACES).map((person) => <PersonAvatar key={person?.user ?? "?"} person={person} alt={person?.user} className="size-6" />);
+  if (people.length > MAX_FACES) faces.push(<CountFace key="+" count={people.length - MAX_FACES} />);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      {/* Above the link that covers the card, so pointing, tabbing or tapping here opens the list. */}
+      <PopoverTrigger openOnHover delay={150} aria-label={summary} render={<button type="button" className="relative z-[2] -m-1 flex cursor-default p-1" />}>
+        {faces.map((face, i) => (
+          <motion.span
+            key={face.key}
+            initial={false}
+            animate={open ? { marginLeft: i === 0 ? 0 : 3, y: -3, scale: 1.1 } : { marginLeft: i === 0 ? 0 : -7, y: 0, scale: 1 }}
+            transition={still ? { duration: 0 } : { ...POP, delay: open ? i * 0.045 : 0 }}
+            style={{ zIndex: faces.length - i }}
+            className="relative flex rounded-full border-2 border-(--fill-sheet)"
+          >
+            {face}
+          </motion.span>
+        ))}
+      </PopoverTrigger>
+      <PopoverContent side="top" align="end" className="w-80">
+        <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">
+          {active > 0 && `${active} active`}
+          {active > 0 && stale > 0 && " · "}
+          {stale > 0 && <span className="text-bad">{stale} not responding</span>}
+        </p>
+        <ul aria-label="Building now" className="grid grid-cols-[auto_minmax(0,auto)_minmax(0,1fr)]">
+          {rows.slice(0, MAX_ROWS).map((row) => (
+            <BuilderRow key={row.moduleId} workspaceId={workspaceId} row={row} />
+          ))}
+        </ul>
+        {rows.length > MAX_ROWS && <p className="flex h-7 items-center px-2 text-xs text-muted-foreground">+{rows.length - MAX_ROWS} more</p>}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** The "+N" circle after the faces, for the people who don't fit. */
+function CountFace({ count }: { count: number }) {
+  return (
+    <Avatar className="size-6">
+      <AvatarFallback className="text-[10px] font-semibold">+{count}</AvatarFallback>
+    </Avatar>
+  );
+}
+
+/** One person on one module, as a link to it. A stopped builder gets a red name and a red dot on their face. A long name stops at 8rem, so the modules line up; both are cut with "…" and shown whole on hover. */
+function BuilderRow({ workspaceId, row: { moduleId, module, person, mine, state } }: { workspaceId: string; row: CardBuilder }) {
+  const name = mine ? "You" : (person?.user ?? "Someone");
+  const stale = state === "not-responding";
+  return (
+    <li className="col-span-full grid grid-cols-subgrid">
+      <Link href={moduleHref(workspaceId, moduleId)} className="item col-span-full grid h-7 grid-cols-subgrid items-center gap-x-2.5 px-2">
+        <span className="relative flex">
+          <PersonAvatar person={person} className="size-5" />
+          {stale && <span className={cn("absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-(--km-surface)", DOTS.bad)} />}
+        </span>
+        <span className={cn("max-w-32 truncate font-medium", stale && "text-bad")} title={name}>
+          {name}
+        </span>
+        <span className="min-w-0 truncate text-muted-foreground" title={module}>
+          {module}
+        </span>
+        {stale && <span className="sr-only">, not responding</span>}
+      </Link>
+    </li>
   );
 }

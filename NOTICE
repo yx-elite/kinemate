@@ -1,6 +1,15 @@
 Kinemate
 Licensed under the Apache License, Version 2.0.
 
+Kinemate includes the software and artwork below.
+
+DiceBear (MIT License, Copyright (c) 2024 Florian Körner)
+  - Draws the default profile pictures on this computer
+    (apps/web/src/components/person-avatar.tsx).
+
+Notionists artwork (CC0 1.0, by Zoish)
+  - The faces in the default profile pictures.
+
 Kinemate's own code follows ideas from the projects below. No code was copied from them.
 
 Orca (MIT License, Copyright (c) 2026 Lovecast Inc.)

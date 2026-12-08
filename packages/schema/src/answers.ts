@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { LockFile, LockState } from "./lock.ts";
+import { Person } from "./person.ts";
 
 // What the helper sends back to the screens. The screens check every answer against these shapes.
 
@@ -20,6 +21,24 @@ export const OpenedWorkspace = z.object({
   broken: z.array(BrokenModule),
 });
 export type OpenedWorkspace = z.infer<typeof OpenedWorkspace>;
+
+/**
+ * Someone building one module, as a home card lists them. `moduleId` is the module's folder name, for
+ * its link. `person` is null while lock.json can't be read, and `mine` is true when it names you on this
+ * computer. `not-responding` comes only from watching the heartbeat stand still, never from one read.
+ */
+export const CardBuilder = z.object({
+  moduleId: z.string(),
+  module: z.string(),
+  person: Person.nullable(),
+  mine: z.boolean(),
+  state: z.enum(["building", "not-responding"]),
+});
+export type CardBuilder = z.infer<typeof CardBuilder>;
+
+/** The builders on each home card, by workspace id. Home asks for them every few seconds. */
+export const CardBuilders = z.record(z.string(), z.array(CardBuilder));
+export type CardBuilders = z.infer<typeof CardBuilders>;
 
 /** One workspace card on the home screen. */
 export const WorkspaceCard = z.object({

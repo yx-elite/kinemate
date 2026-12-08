@@ -4,10 +4,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { addModule } from "./add-module.ts";
 import { createWorkspace } from "./create-workspace.ts";
 import { WorkspaceNotFoundError } from "./errors.ts";
+import { LOCK_TIMING } from "./lock/lock.ts";
+import { takeLock } from "./lock/take-lock.ts";
+import { type LockWatch, watchLock } from "./lock/watch-lock.ts";
 import { openWorkspace } from "./open-workspace.ts";
 import { clearRecent, findWorkspacePath, listRecent, removeRecent } from "./recent.ts";
 import { tempFolder, useTempHome } from "./test-helpers.ts";
-import { summarizeWorkspace } from "./workspace-summary.ts";
+import { type LockOf, listRecentBuilders, summarizeWorkspace } from "./workspace-summary.ts";
 
 useTempHome();
 let parent: string;
@@ -79,5 +82,37 @@ describe("summarizeWorkspace", () => {
     const card = await summarizeWorkspace(entry);
     expect(card).toMatchObject({ name: "Line A", modules: 0 });
     expect(card.problem).toContain("workspace.json");
+  });
+});
+
+describe("listRecentBuilders", () => {
+  it("lists who builds which module, yours too, and one whose heartbeat stood still as not responding", async () => {
+    const a = await createWorkspace(parent, "Line A");
+    const conveyor = await addModule(a.path, "Conveyor");
+    const gripper = await addModule(a.path, "Gripper");
+    await addModule(a.path, "Feeder");
+    const ali = { user: "Ali", computer: "Computer B" };
+    const you = { user: "Engineer A", computer: "Computer A" };
+    await takeLock(a.path, conveyor.id, ali);
+    await takeLock(a.path, gripper.id, you);
+    let now = Date.now();
+    const watches: Record<string, LockWatch> = {};
+    const lockOf: LockOf = ({ root, moduleId }) => (watches[moduleId] ??= watchLock(root, moduleId, { clock: () => now, you })).check();
+    // The free Feeder is left out.
+    const expectBuilders = async (state: string) => {
+      const builders = await listRecentBuilders(lockOf);
+      expect(Object.keys(builders)).toEqual([a.id]);
+      expect(builders[a.id]).toHaveLength(2);
+      expect(builders[a.id]).toEqual(
+        expect.arrayContaining([
+          { moduleId: conveyor.id, module: "Conveyor", person: ali, mine: false, state },
+          { moduleId: gripper.id, module: "Gripper", person: you, mine: true, state },
+        ]),
+      );
+    };
+
+    await expectBuilders("building");
+    now += LOCK_TIMING.staleAfter;
+    await expectBuilders("not-responding");
   });
 });

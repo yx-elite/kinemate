@@ -14,6 +14,8 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@dicebear/core": "9.4.3",
+    "@dicebear/notionists": "9.4.3",
     "@kinemate/ai": "workspace:*",
     "@kinemate/design": "workspace:*",
     "@kinemate/schema": "workspace:*",

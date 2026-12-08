@@ -15,7 +15,7 @@ import { moduleApi } from "@/lib/hrefs";
 import { windowId } from "@/lib/window-id";
 
 /** How often a screen asks for the lock, so changes made elsewhere show within a few seconds. */
-const ASK_EVERY = 3_000;
+export const ASK_EVERY = 3_000;
 
 type Builder = {
   /** Undefined until the helper first answers. */
