@@ -1,5 +1,6 @@
-import { catchKinemateError, KinemateError, listRecent, summarizeWorkspace } from "@kinemate/workspace";
+import { catchKinemateError, currentPersonWithProfile, KinemateError, listRecent, summarizeWorkspace } from "@kinemate/workspace";
 import type { ReactNode } from "react";
+import { REPORT_PROBLEM_URL, VERSION } from "@/server/about";
 import { FrameShell, type RailWorkspace } from "./frame-shell";
 
 type Props = {
@@ -18,7 +19,12 @@ type Props = {
  */
 export async function Frame({ panel, title, current, children }: Props) {
   return (
-    <FrameShell panel={panel} title={title} current={current === undefined ? await lastOpened() : current}>
+    <FrameShell
+      panel={panel}
+      title={title}
+      current={current === undefined ? await lastOpened() : current}
+      you={{ person: await currentPersonWithProfile(), version: VERSION, issueUrl: REPORT_PROBLEM_URL }}
+    >
       {children}
     </FrameShell>
   );

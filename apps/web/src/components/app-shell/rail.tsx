@@ -3,23 +3,22 @@
 import { Mark } from "@kinemate/design";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type ReactElement, useSyncExternalStore } from "react";
+import type { ReactElement } from "react";
 import { cn } from "cn";
 import { useIconHover } from "@/components/animated-icon";
 import type { AnimatedIcon } from "@/components/still-icon";
 import { BoxIcon } from "@/components/icons/box";
-import { GithubMark } from "@/components/icons/github-mark";
 import { HomeIcon } from "@/components/icons/home";
 import { PanelLeftCloseIcon } from "@/components/icons/panel-left-close";
 import { PanelLeftOpenIcon } from "@/components/icons/panel-left-open";
 import { SearchIcon } from "@/components/icons/search";
-import { SettingsIcon } from "@/components/icons/settings";
 import { AiRailButton } from "@/components/provider/ai-rail-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { workspaceHref } from "@/lib/hrefs";
-import { REPO_URL } from "@/lib/links";
+import { keysOf, SHORTCUTS, useMac } from "@/lib/shortcuts";
 import { useFold } from "./app-shell";
 import type { RailWorkspace } from "./frame-shell";
+import { ProfileMenu, type You } from "./profile-menu";
 
 export const railButton =
   "item grid size-9 shrink-0 place-items-center text-muted-foreground transition-[color,background-color,box-shadow] hover:text-foreground aria-[current=page]:text-foreground disabled:pointer-events-none disabled:opacity-35 [&_svg]:size-[17px]";
@@ -46,13 +45,10 @@ function RailLink({ href, label, icon: Icon }: { href: string; label: string; ic
   );
 }
 
-const subscribeEmpty = () => () => {};
-const isApple = () => /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent);
-
-/** `current` is the workspace opened last, so you can always get back to it in one click. */
-export function Rail({ current }: { current: RailWorkspace | null }) {
+/** `current` is the workspace opened last, so you can always get back to it in one click. `you` opens your menu at the bottom. */
+export function Rail({ current, you }: { current: RailWorkspace | null; you: You }) {
   const { folded, toggle, openSearch } = useFold();
-  const mac = useSyncExternalStore(subscribeEmpty, isApple, () => true);
+  const mac = useMac();
   const foldLabel = folded ? "Show side panel" : "Hide side panel";
   const FoldIcon = folded ? PanelLeftOpenIcon : PanelLeftCloseIcon;
   const { ref: foldRef, hover: foldHover } = useIconHover();
@@ -75,19 +71,14 @@ export function Rail({ current }: { current: RailWorkspace | null }) {
           </button>
         </RailTip>
       )}
-      <RailTip label={mac ? "Search (⌘K)" : "Search (Ctrl+K)"}>
+      <RailTip label={`Search (${keysOf(SHORTCUTS.search, mac)})`}>
         <button type="button" aria-label="Search" onClick={openSearch} className={railButton} {...searchHover}>
           <SearchIcon ref={searchRef} size={17} />
         </button>
       </RailTip>
       <div className="flex-1" />
-      <RailTip label="Kinemate on GitHub">
-        <a href={REPO_URL} target="_blank" rel="noreferrer" aria-label="Kinemate on GitHub" className={railButton}>
-          <GithubMark size={16} />
-        </a>
-      </RailTip>
       <AiRailButton />
-      <RailLink href="/settings" label="Settings" icon={SettingsIcon} />
+      <ProfileMenu you={you} />
       <RailTip label={foldLabel}>
         <button type="button" aria-label={foldLabel} aria-expanded={!folded} onClick={toggle} className={cn(railButton, "max-md:hidden")} {...foldHover}>
           <FoldIcon ref={foldRef} size={17} />

@@ -1,11 +1,13 @@
 "use client";
 
 import { MotionConfig } from "motion/react";
+import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, use, useState } from "react";
 import { CommandSearch } from "@/components/command-search";
 import { ProviderStatusProvider } from "@/components/provider/ai-status";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { SHORTCUTS, useShortcut } from "@/lib/shortcuts";
 
 const ease = [0.37, 0, 0.63, 1] as const;
 
@@ -41,6 +43,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [folded, setFolded] = useState(false);
   const [width, setRawWidth] = useState(PANEL_DEFAULT);
   const [searchOpen, setSearchOpen] = useState(false);
+  const router = useRouter();
+  useShortcut(SHORTCUTS.settings, () => router.push("/settings"));
   return (
     <FoldContext
       value={{

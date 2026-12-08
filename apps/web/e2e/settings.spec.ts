@@ -30,9 +30,10 @@ test("the theme can be changed with the keyboard only", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
-test("the rail and panel lead to Settings and back home", async ({ page }) => {
+test("your menu and the panel lead to Settings and back home", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Your profile and settings" }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
   await expect(page).toHaveURL(/\/settings\/appearance$/);
   await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
 
