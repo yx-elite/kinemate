@@ -1,13 +1,10 @@
 "use client";
 
 import type { WorkspaceCard } from "@kinemate/schema";
+import { ArrowUpRight, Copy, FolderOpen, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { type Action, ActionMenu } from "@/components/action-menu";
-import { ArrowUpRightIcon } from "@/components/icons/arrow-up-right";
-import { CopyIcon } from "@/components/icons/copy";
-import { FolderOpenIcon } from "@/components/icons/folder-open";
-import { XIcon } from "@/components/icons/x";
 import { api } from "@/lib/api";
 import { workspaceHref } from "@/lib/hrefs";
 
@@ -44,14 +41,14 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className }:
     }
   }
 
-  const open: Action[] = withOpen ? [{ label: "Open", icon: ArrowUpRightIcon, onSelect: () => router.push(workspaceHref(workspace.id)) }] : [];
+  const open: Action[] = withOpen ? [{ label: "Open", icon: ArrowUpRight, onSelect: () => router.push(workspaceHref(workspace.id)) }] : [];
   return (
     <ActionMenu
       label={`More actions for ${workspace.name}`}
       className={className}
       groups={[
-        [...open, { label: revealLabel(), icon: FolderOpenIcon, soon: "Soon" }, { label: "Copy path", icon: CopyIcon, onSelect: copyPath }],
-        [{ label: "Remove from list", icon: XIcon, onSelect: remove }],
+        [...open, { label: revealLabel(), icon: FolderOpen, soon: "Soon" }, { label: "Copy path", icon: Copy, onSelect: copyPath }],
+        [{ label: "Remove from list", icon: X, onSelect: remove }],
       ]}
     />
   );

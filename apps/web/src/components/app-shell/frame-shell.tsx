@@ -1,8 +1,9 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useAnimate, useReducedMotion } from "motion/react";
 import { usePathname } from "next/navigation";
-import { type PointerEvent, type ReactNode, useRef, useState } from "react";
+import { type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { consumeWelcomeHandoff } from "@/components/reveal";
 import { PANEL_DEFAULT, PANEL_MAX, PANEL_MIN, useFold } from "./app-shell";
 import type { You } from "./profile-menu";
 import { Rail } from "./rail";
@@ -57,9 +58,28 @@ export function FrameShell({ panel, title, current, you, children }: { panel: Re
         }
       : undefined;
 
+  const [frameScope, animateFrame] = useAnimate<HTMLDivElement>();
+  const reduceMotion = useReducedMotion();
+  const handoff = useRef<boolean | null>(null);
+
+  // Plays once when arriving from /welcome; everyday page-to-page navigation stays instant.
+  // The ref preserves the consumed flag across React StrictMode's dev double-invoke so the shell never stalls at opacity 0.
+  useLayoutEffect(() => {
+    if (reduceMotion) return;
+    if (handoff.current === null) handoff.current = consumeWelcomeHandoff();
+    if (!handoff.current) return;
+    const element = frameScope.current;
+    const controls = animateFrame(element, { opacity: [0, 1], scale: [0.985, 1] }, { duration: 0.36, ease: [0.22, 1, 0.36, 1] });
+    return () => {
+      controls.stop();
+      element.style.opacity = "";
+      element.style.transform = "";
+    };
+  }, [animateFrame, frameScope, reduceMotion]);
+
   return (
     <>
-      <div className={`grid h-dvh grid-cols-[52px_minmax(0,1fr)] py-2.5 pr-2.5 max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] max-md:p-0 ${dragging ? "select-none" : ""}`}>
+      <div ref={frameScope} className={`grid h-dvh grid-cols-[52px_minmax(0,1fr)] py-2.5 pr-2.5 max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] max-md:p-0 ${dragging ? "select-none" : ""}`}>
         <Rail current={current} you={you} />
         <div className="shell flex min-h-0 overflow-hidden">
           <motion.aside
@@ -127,7 +147,7 @@ export function FrameShell({ panel, title, current, you, children }: { panel: Re
               initial={{ x: -PANEL_DEFAULT - 16 }}
               animate={{ x: 0 }}
               exit={{ x: -PANEL_DEFAULT - 16 }}
-              className="float absolute inset-y-2 left-2 w-[248px] overflow-hidden bg-panel"
+              className="float absolute inset-y-2 left-2 w-[288px] overflow-hidden bg-panel"
             >
               <div className="h-full w-full min-w-[200px]">{panel}</div>
             </motion.aside>

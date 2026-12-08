@@ -1,19 +1,16 @@
 "use client";
 
 import { DEFAULT_SETTINGS, type Person, shownName, Theme } from "@kinemate/schema";
-import { BookOpen, Bug, CircleUser, Info, Keyboard } from "lucide-react";
+import { BookOpen, Bug, CircleUser, Info, Keyboard, Settings, Sun } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { cn } from "cn";
 import { ActionItem } from "@/components/action-menu";
 import { DialogHeading } from "@/components/app-dialog";
 import { ErrorNote } from "@/components/error-note";
-import { SettingsIcon } from "@/components/icons/settings";
-import { SunIcon } from "@/components/icons/sun";
 import { PersonAvatar } from "@/components/person-avatar";
 import { segment } from "@/components/segmented";
 import { useThemeChoice } from "@/components/settings/theme-picker";
-import { still } from "@/components/still-icon";
 import { Tag } from "@/components/tag";
 import { Dialog, DialogBody, DialogContent, DialogSheet } from "@/components/ui/dialog";
 import {
@@ -31,12 +28,6 @@ import { RailTip, railButton } from "./rail";
 
 /** You as the rail shows you, with this copy's version and its new-issue link. The helper fills it in. */
 export type You = { person: Person; version: string; issueUrl: string };
-
-const ProfileIcon = still(CircleUser);
-const KeyboardIcon = still(Keyboard);
-const DocsIcon = still(BookOpen);
-const BugIcon = still(Bug);
-const InfoIcon = still(Info);
 
 const LABEL = "Your profile and settings";
 
@@ -69,15 +60,15 @@ export function ProfileMenu({ you: { person, version, issueUrl } }: { you: You }
             </div>
           </div>
           <DropdownMenuSeparator />
-          <ActionItem action={{ label: "Edit profile", icon: ProfileIcon, href: "/settings/profile" }} />
-          <ActionItem action={{ label: "Settings", icon: SettingsIcon, href: "/settings", hint: keysOf(SHORTCUTS.settings, mac) }} />
+          <ActionItem action={{ label: "Edit profile", icon: CircleUser, href: "/settings/profile" }} />
+          <ActionItem action={{ label: "Settings", icon: Settings, href: "/settings", hint: keysOf(SHORTCUTS.settings, mac) }} />
           <ThemeRow />
           <DropdownMenuSeparator />
-          <ActionItem action={{ label: "Keyboard shortcuts", icon: KeyboardIcon, onSelect: () => setShortcutsOpen(true) }} />
-          <ActionItem action={{ label: "Help and docs", icon: DocsIcon, href: DOCS_URL }} />
-          <ActionItem action={{ label: "Report a problem", icon: BugIcon, href: issueUrl }} />
+          <ActionItem action={{ label: "Keyboard shortcuts", icon: Keyboard, onSelect: () => setShortcutsOpen(true) }} />
+          <ActionItem action={{ label: "Help and docs", icon: BookOpen, href: DOCS_URL }} />
+          <ActionItem action={{ label: "Report a problem", icon: Bug, href: issueUrl }} />
           <DropdownMenuSeparator />
-          <ActionItem action={{ label: "About Kinemate", icon: InfoIcon, href: "/settings/about", hint: `v${version}` }} />
+          <ActionItem action={{ label: "About Kinemate", icon: Info, href: "/settings/about", hint: `v${version}` }} />
         </DropdownMenuContent>
       </DropdownMenu>
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} mac={mac} />
@@ -97,7 +88,7 @@ function ThemeRow() {
   return (
     <>
       <div className="flex h-8 items-center gap-2 px-2 text-[13px]">
-        <SunIcon size={15} />
+        <Sun size={15} />
         Theme
         <DropdownMenuRadioGroup aria-label="Theme" value={theme} onValueChange={(next) => void choose(next as Theme)} className="track ml-auto flex gap-0.5">
           {THEME_CHOICES.map(({ value, label }) => (

@@ -9,7 +9,7 @@ import { z } from "zod";
 import { cn } from "cn";
 import { ErrorNote } from "@/components/error-note";
 import { type ProfileDraft, ProfileFields, useProfileDraft } from "@/components/profile-fields";
-import { FLUID, Slide, Swap } from "@/components/reveal";
+import { FLUID, markWelcomeHandoff, Slide, Swap } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/hooks/use-action";
 import { api } from "@/lib/api";
@@ -30,8 +30,27 @@ const DESCRIPTIONS: Record<StepName, string> = {
  * Then how Kinemate talks to the AI. "Set up later" goes home without choosing.
  */
 export function Welcome({ user, profile }: { user: string; profile?: Profile }) {
+  const router = useRouter();
   const [{ step, direction }, setStep] = useState<{ step: StepName; direction: 1 | -1 }>({ step: "profile", direction: 1 });
+  const [leaving, setLeaving] = useState(false);
   const go = (next: StepName) => setStep({ step: next, direction: STEPS.indexOf(next) > STEPS.indexOf(step) ? 1 : -1 });
+  const finish = () => {
+    if (leaving) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      router.push("/");
+      return;
+    }
+    markWelcomeHandoff();
+    setLeaving(true);
+  };
+  useEffect(() => {
+    if (step === "ai") router.prefetch("/");
+  }, [step, router]);
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = setTimeout(() => router.push("/"), 260);
+    return () => clearTimeout(timer);
+  }, [leaving, router]);
   // Kept here, so Back shows the name and face you chose a moment ago.
   const draft = useProfileDraft(user, profile);
   const slot = useRef<HTMLDivElement>(null);
@@ -41,7 +60,12 @@ export function Welcome({ user, profile }: { user: string; profile?: Profile }) 
       {/* The page takes the app's own inside colour, so the lifted card stands out from it. */}
       <div className="flex flex-1 flex-col bg-shell">
         {/* More space below than above, so the page sits a little above the middle, where it looks centred. */}
-        <main className="mx-auto flex w-full max-w-[680px] flex-1 flex-col justify-center px-gutter pt-10 pb-[calc(2.5rem+8vh)] md:pt-12 md:pb-[calc(3rem+12vh)]">
+        <motion.main
+          initial={false}
+          animate={leaving ? { opacity: 0, scale: 0.98, y: -10 } : { opacity: 1, scale: 1, y: 0 }}
+          transition={FLUID}
+          className="mx-auto flex w-full max-w-[680px] flex-1 flex-col justify-center px-gutter pt-10 pb-[calc(2.5rem+8vh)] md:pt-12 md:pb-[calc(3rem+12vh)]"
+        >
           <header className="mb-8 flex flex-col items-center gap-3 text-center">
             <div ref={slot} className="size-11">
               {shown && <BrandMark size={MARK_SIZE} />}
@@ -58,11 +82,11 @@ export function Welcome({ user, profile }: { user: string; profile?: Profile }) 
             {/* The card stays while its steps slide through it, and clips them as they go. */}
             <div className="float-tray overflow-hidden">
               <Slide id={step} direction={direction}>
-                {step === "profile" ? <ProfileStep draft={draft} onDone={() => go("ai")} /> : <AiStep onBack={() => go("profile")} />}
+                {step === "profile" ? <ProfileStep draft={draft} onDone={() => go("ai")} /> : <AiStep onBack={() => go("profile")} onFinish={finish} />}
               </Slide>
             </div>
           </motion.div>
-        </main>
+        </motion.main>
       </div>
       {!shown && <Flyer slot={slot} onLanded={land} />}
     </MotionConfig>
@@ -197,8 +221,7 @@ function ProfileStep({ draft, onDone }: { draft: ProfileDraft; onDone: () => voi
 }
 
 /** The AI choice and its ticks. Continue turns on once every tick has passed. */
-function AiStep({ onBack }: { onBack: () => void }) {
-  const router = useRouter();
+function AiStep({ onBack, onFinish }: { onBack: () => void; onFinish: () => void }) {
   const later = useAction();
   return (
     <ProviderSetup>
@@ -213,10 +236,10 @@ function AiStep({ onBack }: { onBack: () => void }) {
             onClick: () =>
               later.run(async () => {
                 await api.post("provider/later", z.null(), {});
-                return () => router.push("/");
+                return onFinish;
               }),
           }}
-          next={{ label: "Continue", disabled: !passed, onClick: () => router.push("/") }}
+          next={{ label: "Continue", disabled: !passed, onClick: onFinish }}
         />
       )}
     </ProviderSetup>

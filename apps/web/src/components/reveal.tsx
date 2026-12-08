@@ -7,6 +7,28 @@ import { cn } from "cn";
 /** Fast at first, then settling softly: how things open, close and swap in Kinemate. */
 export const FLUID = { duration: 0.3, ease: [0.22, 1, 0.36, 1] } as const;
 
+const WELCOME_HANDOFF = "kinemate:welcome-handoff";
+
+/** Marks that the user is finishing onboarding so the main shell can play its one-time arrival transition. */
+export function markWelcomeHandoff() {
+  try {
+    sessionStorage.setItem(WELCOME_HANDOFF, "1");
+  } catch {
+    // Private browsing or blocked storage simply skips the arrival transition.
+  }
+}
+
+/** Reads and clears the one-time onboarding handoff flag. */
+export function consumeWelcomeHandoff(): boolean {
+  try {
+    if (sessionStorage.getItem(WELCOME_HANDOFF) !== "1") return false;
+    sessionStorage.removeItem(WELCOME_HANDOFF);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Opens and closes its content smoothly: the height grows or shrinks while it fades. */
 export function Reveal({ show, children, className }: { show: boolean; children: ReactNode; className?: string }) {
   return (
