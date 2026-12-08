@@ -3,7 +3,7 @@
 import { createAvatar } from "@dicebear/core";
 import * as notionists from "@dicebear/notionists";
 import { avatarPastels } from "@kinemate/design";
-import type { Person } from "@kinemate/schema";
+import { type Person, type Picture, shownName } from "@kinemate/schema";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 const pastels = avatarPastels.map((colour) => colour.slice(1));
@@ -15,24 +15,29 @@ function hash(text: string) {
   return sum;
 }
 
-/** The picture for someone with no photo, drawn here from their user name and never fetched. Changing the style is this one edit. */
-function defaultPicture(seed: string) {
-  const first = hash(seed) % pastels.length;
+/** Someone's face: the one they chose, else one drawn from their user name. */
+export function pictureOf(person: Pick<Person, "user" | "picture">): Picture {
+  return person.picture ?? { seed: person.user, colour: hash(person.user) % pastels.length };
+}
+
+/** Draws a face here, never fetched. Changing the style is this one edit. */
+function draw({ seed, colour }: Picture) {
   return createAvatar(notionists, {
     seed,
     // Two neighbouring pastels, so each person's background is soft and their own.
-    backgroundColor: [pastels[first], pastels[(first + 1) % pastels.length]],
+    backgroundColor: [pastels[colour], pastels[(colour + 1) % pastels.length]],
     backgroundType: ["gradientLinear"],
     backgroundRotation: [135],
   }).toDataUri();
 }
 
-const pictures = new Map<string, string>();
+const drawn = new Map<string, string>();
 
-function pictureOf(seed: string) {
-  let picture = pictures.get(seed);
-  if (!picture) pictures.set(seed, (picture = defaultPicture(seed)));
-  return picture;
+function drawOnce(picture: Picture) {
+  const key = `${picture.colour}:${picture.seed}`;
+  let uri = drawn.get(key);
+  if (!uri) drawn.set(key, (uri = draw(picture)));
+  return uri;
 }
 
 /** "Muhammad Hafiz" gives "MH", "ali" gives "A". */
@@ -46,11 +51,11 @@ function initials(name: string) {
 }
 
 /** Someone's round face. `person` is null when nobody can tell who it is. `alt` names the face when no name stands beside it. */
-export function PersonAvatar({ person, alt = "", className }: { person: Person | null; alt?: string; className?: string }) {
+export function PersonAvatar({ person, alt = "", className }: { person: Pick<Person, "user" | "name" | "picture"> | null; alt?: string; className?: string }) {
   return (
     <Avatar className={className}>
-      {person && <AvatarImage src={pictureOf(person.user)} alt={alt} />}
-      <AvatarFallback className="text-[10px] font-medium">{person ? initials(person.user) : "?"}</AvatarFallback>
+      {person && <AvatarImage src={drawOnce(pictureOf(person))} alt={alt} />}
+      <AvatarFallback className="text-[10px] font-medium">{person ? initials(shownName(person)) : "?"}</AvatarFallback>
     </Avatar>
   );
 }

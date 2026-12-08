@@ -1,6 +1,6 @@
 "use client";
 
-import { type LockAction, WindowLockState } from "@kinemate/schema";
+import { type LockAction, shownName, WindowLockState } from "@kinemate/schema";
 import { AppWindow } from "lucide-react";
 import { createContext, type ReactNode, use, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -155,7 +155,8 @@ function describeLock(state: WindowLockState, secondsLeft = 0): LockView {
       };
   }
   const since = new Date(state.lock.since).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  const { user, computer } = state.lock.builder;
+  const { computer } = state.lock.builder;
+  const user = shownName(state.lock.builder);
   switch (state.kind) {
     case "mine":
       return {

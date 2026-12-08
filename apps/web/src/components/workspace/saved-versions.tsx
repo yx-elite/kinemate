@@ -1,6 +1,6 @@
 "use client";
 
-import { SaveResult, Version } from "@kinemate/schema";
+import { SaveResult, shownName, Version } from "@kinemate/schema";
 import { Save, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -65,7 +65,7 @@ export function SavedVersions({ workspaceId, moduleId }: { workspaceId: string; 
               key={version.id}
               id={version.id}
               title={`Made from ${version.revision}`}
-              detail={madeBy(version.savedBy.user, version.savedAt)}
+              detail={madeBy(version.savedBy, version.savedAt)}
               latest={index === 0}
               action={<DeleteVersion path={`${path}/${version.id}`} version={version} onDeleted={() => void read()} />}
             />
@@ -116,7 +116,7 @@ function ConfirmDelete({ path, version, done }: { path: string; version: Version
       }}
     >
       <DialogSheet>
-        <DialogHeading title={`Delete ${version.id}?`} description={`Made from ${version.revision}, saved by ${version.savedBy.user}.`} />
+        <DialogHeading title={`Delete ${version.id}?`} description={`Made from ${version.revision}, saved by ${shownName(version.savedBy)}.`} />
         <DialogBody>
           <p className="text-sm">It is gone for everyone who opens this workspace, and its number is never used again.</p>
           <ErrorNote>{action.error}</ErrorNote>
