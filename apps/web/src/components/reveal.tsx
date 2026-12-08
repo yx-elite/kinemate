@@ -1,7 +1,7 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
-import type { ReactNode } from "react";
+import { AnimatePresence, motion, useAnimate, useReducedMotion } from "motion/react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { cn } from "cn";
 
 /** Fast at first, then settling softly: how things open, close and swap in Kinemate. */
@@ -45,5 +45,52 @@ export function Swap({ id, children, className, scale = 0.8 }: { id: string; chi
         {children}
       </motion.span>
     </AnimatePresence>
+  );
+}
+
+const SLIDE = {
+  enter: (direction: number) => ({ x: direction * 48, opacity: 0 }),
+  center: { x: 0, opacity: 1 },
+  exit: (direction: number) => ({ x: direction * -48, opacity: 0 }),
+};
+
+/**
+ * Moves from one step to the next in the same place: the old step slides out sideways and fades
+ * while the new one slides in, and the box grows or shrinks to fit. `direction` 1 goes forward
+ * (the old step leaves to the left), -1 goes back. A new `id` starts a slide. The box does not
+ * clip, so put it inside something that does.
+ */
+export function Slide({ id, direction, children }: { id: string; direction: 1 | -1; children: ReactNode }) {
+  const [box, animate] = useAnimate<HTMLDivElement>();
+  const reduce = useReducedMotion();
+  const height = useRef(0);
+  const shown = useRef(id);
+
+  // The height as drawn, so a slide can start from it. It also follows a step that grows by itself.
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => (height.current = entry.borderBoxSize[0].blockSize));
+    observer.observe(box.current);
+    return () => observer.disconnect();
+  }, [box]);
+
+  // Runs before the new step is drawn: hold the old height, then ease to the new one.
+  useLayoutEffect(() => {
+    if (shown.current === id) return;
+    shown.current = id;
+    const element = box.current;
+    const to = element.offsetHeight;
+    void animate(element, { height: [height.current, to] }, reduce ? { duration: 0 } : FLUID).then(() => {
+      element.style.height = "";
+    });
+  }, [id, box, animate, reduce]);
+
+  return (
+    <div ref={box} className="relative">
+      <AnimatePresence initial={false} mode="popLayout" custom={direction}>
+        <motion.div key={id} custom={direction} variants={SLIDE} initial="enter" animate="center" exit="exit" transition={FLUID}>
+          {children}
+        </motion.div>
+      </AnimatePresence>
+    </div>
   );
 }

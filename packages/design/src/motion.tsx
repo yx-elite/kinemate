@@ -1,6 +1,6 @@
 import { gridLines, LOCKUP, markNodes, markParts } from "./geometry.ts";
 import type { LockupProps } from "./logo.tsx";
-import { captionColor, markColors, type MarkTheme } from "./tokens.ts";
+import { captionColor, markColors } from "./tokens.ts";
 import { accessibleName, displayFamily, displayType, Frame, kmVars, renderNodes, type LogoProps } from "./svg.tsx";
 
 export function Loader({ theme = "dark", size = 48, className, decorative }: LogoProps) {
@@ -45,9 +45,10 @@ export function Idle({ theme = "dark", size = 120, className, decorative }: Logo
 
 const WORD = [..."kinemate"];
 
-export type BrandMomentProps = Omit<LockupProps, "theme"> & { theme?: Exclude<MarkTheme, "light"> };
+/** `bare` leaves out the card (its colour and padding), so the moment plays on the page's own colour. */
+export type BrandMomentProps = LockupProps & { bare?: boolean };
 
-export function BrandMoment({ theme = "dark", markSize = 60, className, decorative }: BrandMomentProps) {
+export function BrandMoment({ theme = "dark", markSize = 60, className, decorative, bare }: BrandMomentProps) {
   const colors = markColors[theme];
   const parts = markParts(colors);
   return (
@@ -58,10 +59,8 @@ export function BrandMoment({ theme = "dark", markSize = 60, className, decorati
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        padding: markSize / 2,
-        overflow: "hidden",
-        background: colors.background,
         color: colors.text,
+        ...(!bare && { padding: markSize / 2, overflow: "hidden", background: colors.background }),
       }}
       {...accessibleName("Kinemate", decorative)}
     >
