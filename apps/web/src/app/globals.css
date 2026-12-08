@@ -169,14 +169,17 @@
   --color-ok: var(--km-ok);
   --color-busy: var(--km-busy);
   --color-bad: var(--km-bad);
+  --color-ok-dot: var(--km-ok-dot);
+  --color-busy-dot: var(--km-busy-dot);
+  --color-bad-dot: var(--km-bad-dot);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-display);
-  /* One corner scale: tags and tiles 6 px, controls 8 px, cards and floats 16 px, the shell 18 px. */
+  /* One corner scale: tags and tiles 6 px, controls 8 px, menus 12 px, cards and floats 20 px, the shell 24 px. */
   --radius-md: 6px;
   --radius-lg: 8px;
-  --radius-xl: 16px;
-  --radius-2xl: 18px;
+  --radius-xl: 20px;
+  --radius-2xl: 24px;
   /* One spacing scale, used as px-gutter, p-card, gap-stack, mb-section and h-band. */
   --spacing-gutter: var(--gutter);
   --spacing-card: 20px;
@@ -347,6 +350,12 @@
   border-radius: var(--radius-xl);
   background-color: var(--km-surface);
   box-shadow: var(--shadow-float);
+}
+
+/* Menus and popovers, such as "..." and the AI menu: float with a tighter corner. Its 8 px rows sit 4 px in, so the corners stay parallel. */
+@utility menu {
+  @apply float;
+  border-radius: calc(var(--radius-lg) + 4px);
 }
 
 /* A floating tray for dialogs: tinted outer shell lifted by a long soft shadow. */

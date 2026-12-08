@@ -17,16 +17,16 @@ export function SectionCard({ title, description, actions, titleId, ariaLabel, c
   return (
     <section aria-labelledby={titleId} aria-label={titleId ? undefined : ariaLabel} className="tray">
       {(title || actions) && (
-        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5">
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
           <div className="flex min-w-0 flex-col gap-0.5">
             {title && (
-              <h2 id={titleId} className="text-sm font-semibold">
+              <h2 id={titleId} className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
                 {title}
               </h2>
             )}
-            {description && <p className="text-xs text-muted-foreground">{description}</p>}
+            {description && <p className="text-[13px] leading-5 text-muted-foreground">{description}</p>}
           </div>
-          {actions && <div className="flex items-center gap-2">{actions}</div>}
+          {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </div>
       )}
       {children && <div className="sheet overflow-hidden">{children}</div>}
