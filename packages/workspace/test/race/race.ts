@@ -43,7 +43,7 @@ try {
     storm.errors.length > 0 && "storm: unexpected errors",
     !crash.blocked_until_crash && "crash: taken while the builder was alive",
     ...takeOverProblems("crash", crash, lowest),
-    // The takers start after the crash, so they see what it left for the whole stale limit.
+    // The takers start watching after the crash, so they see what it left for the whole stale limit.
     ...takeOverProblems("dead claim", deadClaim, CRASH_TIMING.staleAfter),
     ...takeOverProblems("empty lock", emptyLock, CRASH_TIMING.staleAfter),
   ].filter(Boolean);
@@ -111,25 +111,28 @@ async function leftoverAndTakeOver(moduleId: string, kind: "crash-mid-end" | "cr
   const exited = new Promise((resolve) => crasher.once("exit", resolve));
   crasher.send({ kind, root: base, moduleId } satisfies Job);
   await exited;
-  const crashedAt = Date.now();
   const takers = await startRacers(3);
-  return summarize(takers, askToTakeOver(takers, moduleId), crashedAt);
+  // The takers count the stale limit from when they start watching, and starting a program can take
+  // a second or more on a busy computer.
+  const watchingFrom = Date.now();
+  return summarize(takers, askToTakeOver(takers, moduleId), watchingFrom);
 }
 
 function askToTakeOver(takers: ChildProcess[], moduleId: string): Promise<TakeOverReport[]> {
   return Promise.all(takers.map((taker) => ask<TakeOverReport>(taker, { kind: "take-over", root: base, moduleId, timing: CRASH_TIMING })));
 }
 
-async function summarize(takers: ChildProcess[], reports: Promise<TakeOverReport[]>, crashedAt: number) {
+/** `since`: the crash, or when the takers started watching if they started after it. */
+async function summarize(takers: ChildProcess[], reports: Promise<TakeOverReport[]>, since: number) {
   const timeout = sleep(30_000, undefined, { ref: false }).then(() => Promise.reject(new Error("Nobody took over within 30 s.")));
   const done = await Promise.race([reports, timeout]);
   stop(takers);
   const winner = done.find((report) => report.won);
   return {
     stale_limit_ms: CRASH_TIMING.staleAfter,
-    blocked_until_crash: done.every((report) => report.blocked && report.at >= crashedAt),
+    blocked_until_crash: done.every((report) => report.blocked && report.at >= since),
     winners: done.filter((report) => report.won).length,
-    takeover_ms_after_crash: winner ? winner.at - crashedAt : Number.NaN,
+    takeover_ms: winner ? winner.at - since : Number.NaN,
     taken_over_from: winner?.takenOverFrom ?? null,
     two_builders_at_once: overlaps(done),
     errors: done.flatMap((report) => report.errors),
@@ -137,7 +140,7 @@ async function summarize(takers: ChildProcess[], reports: Promise<TakeOverReport
 }
 
 function takeOverProblems(name: string, result: Awaited<ReturnType<typeof summarize>>, lowest: number) {
-  const ms = result.takeover_ms_after_crash;
+  const ms = result.takeover_ms;
   return [
     result.winners !== 1 && `${name}: not exactly one takeover`,
     result.two_builders_at_once > 0 && `${name}: two builders at once`,
