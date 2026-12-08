@@ -1,7 +1,7 @@
 # The geometry worker
 
 For contributors. How the web app runs the Python geometry worker, how they talk, and how to add a
-step.
+step. What processing does for people is in [geometry.md](geometry.md).
 
 ## Why a separate program
 
@@ -41,6 +41,7 @@ date.
 | Job | What it does |
 |---|---|
 | `hello` | Answers `done` at once. For testing the plumbing. |
+| `scan` | Reads the parts tree from the STEP text, without OpenCascade, and writes `tree.json` to `out`. Fails with `NOT_STEP` for a file that isn't STEP. |
 
 **Messages** (`WorkerMessage`), one JSON object per line on standard output:
 
@@ -82,6 +83,7 @@ It prints `{"type":"done","peakMemory":...}`.
 | `peak_memory.py` | The worker's own peak memory. |
 | `step_doc.py` | `read_step()`: the one place that opens a STEP file with OpenCascade. `walk()` goes through its parts tree. A test fails if any other file uses OpenCascade's STEP reader. |
 | `tree_paths.py` | The one rule for a part's path in the tree. |
+| `scan.py` | The `scan` job: the parts tree from the STEP text, named exactly as OpenCascade names it. |
 | `step_parts.py`, `find_module.py` | `kinemate-find-module`: finds a module inside a line by its part shapes. |
 
 ## Add a job or a step
@@ -100,3 +102,9 @@ It prints `{"type":"done","peakMemory":...}`.
 
 `uv run pytest apps/worker` runs the worker tests. They build the test machines from
 `packages/test-machines`, so no customer file is ever needed.
+
+The tests in `packages/geometry`, and the second helper in the browser tests, point
+`KINEMATE_WORKER` at a stand-in worker,
+`packages/geometry/test/stand-in-worker/stand-in-worker.mjs`, which can finish, fail, crash or hang
+on purpose. A `stand-in: <mode>` comment in the STEP file, or a `stand-in-mode` file in the job
+folder, picks what it does. The first helper in the browser tests runs the real worker.

@@ -11,13 +11,14 @@ from typing import Any
 
 from .messages import JobError, keep_output_for_messages, say
 from .peak_memory import peak_memory
+from .scan import scan_job
 
 
 def _hello(_: dict[str, Any]) -> None:
     """Does nothing, for checking the plumbing."""
 
 
-JOBS: dict[str, Callable[[dict[str, Any]], None]] = {"hello": _hello}
+JOBS: dict[str, Callable[[dict[str, Any]], None]] = {"hello": _hello, "scan": scan_job}
 
 
 def main(argv: list[str] | None = None) -> int:
