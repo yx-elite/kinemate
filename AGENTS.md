@@ -23,6 +23,8 @@ libraries that apps import.
   `KinemateError`. See `docs/workspace-files.md`
 - `packages/ai/`: the AI provider (`@kinemate/ai`): finds your Claude Code, runs the setup
   checks and keeps an API key in the keychain. See `docs/ai-provider.md`
+- `packages/programs/`: starting other programs (`@kinemate/programs`): `runProgram`,
+  `startProgram` (output line by line) and `stopProgram` (ends a program and all its children)
 - `packages/`: other shared libraries (viewer), coming soon
 - `private/`: local-only notes and test files. Gitignored. Never commit it, and never
   copy its contents into tracked files.
@@ -69,6 +71,11 @@ Run commands from the repo root:
   any folder
 - `uv run ruff check`, `uv run ruff format` and `uv run pytest`: lint, format and test.
   Settings live once in the root `pyproject.toml`.
+- `uv run python -m kinemate_worker <job folder>`: run one worker job by hand. The job folder
+  holds `request.json`. See `docs/worker.md`.
+- Worker messages and cache files have one shape, in `packages/schema` (Zod). Python checks
+  against JSON Schema copies in `packages/schema/json/`. After changing a shape, run
+  `pnpm --filter @kinemate/schema json`; a test fails when the copies are out of date.
 - After moving a member folder, delete `uv.lock` and run `uv sync`. An old lock file
   keeps the old paths, and `uv lock` fails on it.
 
@@ -103,8 +110,8 @@ far. Check results against it instead of hard-coding numbers.
 - The `@/` import alias works only inside `apps/web`. Shared packages are imported by name.
 - Next.js is version 16. Read `apps/web/AGENTS.md` before writing Next.js code.
 - Code must run on macOS and Windows. Use `path.join`, and avoid shell-specific scripts.
-- Screens never import `@kinemate/ai`. Only the helper (route handlers) uses it, because it
-  starts programs and reads the keychain.
+- Screens never import `@kinemate/ai` or `@kinemate/programs`. Only the helper (route handlers
+  and `src/server`) uses them, because they start programs and read the keychain.
 - `@anthropic-ai/claude-agent-sdk` and its peers are pinned exactly. Kinemate always runs the
   person's own Claude Code, so `pnpm-workspace.yaml` blocks the copies the SDK would install.
   After updating the SDK, record the real test question again (see `docs/ai-provider.md`).

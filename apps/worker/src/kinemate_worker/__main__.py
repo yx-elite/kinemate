@@ -1,0 +1,43 @@
+"""Runs one job: `python -m kinemate_worker <job folder>`. See docs/worker.md."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from .messages import JobError, keep_output_for_messages, say
+from .peak_memory import peak_memory
+
+
+def _hello(_: dict[str, Any]) -> None:
+    """Does nothing, for checking the plumbing."""
+
+
+JOBS: dict[str, Callable[[dict[str, Any]], None]] = {"hello": _hello}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="kinemate-worker",
+        description="Run the job in a job folder's request.json, answering in JSON lines.",
+    )
+    parser.add_argument("folder", type=Path, help="the job folder that holds request.json")
+    args = parser.parse_args(argv)
+    keep_output_for_messages()
+    # The helper wrote it and checked it against WorkerRequest.
+    request = json.loads((args.folder / "request.json").read_text(encoding="utf-8"))
+    try:
+        JOBS[request["job"]](request)
+    except JobError as error:
+        say({"type": "error", "code": error.code, "message": error.message})
+        return 1
+    say({"type": "done", "peakMemory": peak_memory()})
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
