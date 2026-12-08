@@ -26,6 +26,16 @@ export async function findWorker(): Promise<WorkerProgram> {
   return { program: python, args: ["-m", "kinemate_worker"] };
 }
 
+/**
+ * The pack program, which turns the worker's raw GLB into the files the browser opens. It is
+ * TypeScript that Node runs as it is, with the Node that runs this helper.
+ */
+export async function findPacker(): Promise<WorkerProgram> {
+  const folder = await kinemateFolder(process.cwd());
+  if (!folder) throw new WorkerMissingError();
+  return { program: process.execPath, args: [path.join(folder, "packages", "geometry", "src", "pack", "main.ts")] };
+}
+
 /** The Kinemate folder that holds `from`: the first one up that holds the worker's code. */
 async function kinemateFolder(from: string): Promise<string | undefined> {
   for (let folder = path.resolve(from); ; folder = path.dirname(folder)) {

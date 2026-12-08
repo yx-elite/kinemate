@@ -39,7 +39,11 @@ Line A.kinemate/
             └── rev01/
                 └── r1/
                     ├── tree.json
-                    └── parts.json
+                    ├── parts.json
+                    └── model/
+                        ├── model.glb
+                        ├── model-far.glb
+                        └── model.json
 ```
 
 | File or folder | What it holds | When it is written |
@@ -57,6 +61,7 @@ Line A.kinemate/
 | `cache/` | Results the computer can make again from the source files. Safe to delete. The parts tree and the part list are written on one line, without spaces, because a part list can be tens of MB. | When a STEP file is processed |
 | `cache/revNN/rN/tree.json` | The parts tree of one revision: every part's path, name and design. It also holds the STEP file's SHA-256 and the recipe number `rN`, so a stale result is never used. See [geometry.md](geometry.md). | Right after the import, by the builder's computer |
 | `cache/revNN/rN/parts.json` | The part list: every placed part that has a solid shape, with its path, where it sits and its box, and each different shape measured once (volume, area, moments, colour). All in mm, whatever unit the STEP file uses. Parts with no volume, such as surfaces, are listed under `skipped`. It names the STEP's SHA-256 and the recipe, like `tree.json`. | When the builder's computer has read the STEP file in full |
+| `cache/revNN/rN/model/` | The 3D files the browser opens: `model.glb`, the full model, and `model-far.glb`, a simpler copy with the same parts in the same order for parts far from the camera. Every drawn copy carries its path from the tree. `model.json` is written last and says what the files hold: their sizes, the counts, how long each step took, the peak memory and any warnings. The folder is made in the job's folder on the builder's own disk, copied into a `.publishing-<id>/` folder beside it, and renamed into place in one step, so a reader sees all of it or none of it. | When the builder's computer has finished processing |
 | `cache/revNN/rN/.job-<id>/` | A job that is still running. It holds only `job.json`, which says who runs it, which step runs, and a `beat` number that goes up every 5 s while its builder holds the lock. Teammates' Kinemate reads it to show "Engineer A's computer is processing rev02", and says it stopped once the beat has stood still for 2 minutes. Removed when the job ends. | While a job runs |
 
 Most files are written once and never changed. A new import or a new version gets a new folder
@@ -66,8 +71,8 @@ network drive.
 Only the builder writes into `cache/`, and only while still holding the lock. Teammates read the
 results. A job runs in a folder on the builder's own disk (see
 [Local copies](#local-copies-of-step-files)): only its `job.json` and its checked result reach
-`cache/`. When you start building, Kinemate deletes job folders left by a crash, and recipe folders
-older than its own. A newer recipe's folder stays, for a newer Kinemate on your team.
+`cache/`. When you start building, Kinemate deletes job and `.publishing-` folders left by a
+crash, and recipe folders older than its own. A newer recipe's folder stays, for a newer Kinemate on your team.
 
 How the lock and its heartbeat work is in [builder-lock.md](builder-lock.md).
 

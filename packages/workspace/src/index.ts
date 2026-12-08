@@ -1,5 +1,5 @@
 export { addModule } from "./add-module.ts";
-export { type CacheKind, makeJobFolder, publishCache, readCache, readPartCounts, readRevision } from "./cache.ts";
+export { type CacheKind, makeJobFolder, MODEL_FILES, type ModelFileName, openModelFile, publishCache, publishModel, readCache, readPartCounts, readRevision } from "./cache.ts";
 export { createWorkspace } from "./create-workspace.ts";
 export * from "./errors.ts";
 export { readJson, type FileSchema } from "./fs/read-json.ts";

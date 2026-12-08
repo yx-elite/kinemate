@@ -117,17 +117,18 @@ describe("watchJobs", () => {
 });
 
 describe("cleanLeftovers in the cache", () => {
-  /** A revision's cache with a result, a job folder, and an older and a newer recipe. Gives the revision's folder. */
+  /** A revision's cache with a result, a job folder, a half-published folder, and an older and a newer recipe. Gives the revision's folder. */
   async function leftovers(): Promise<string> {
     const cache = modulePaths(root, "infeed").revisionCache("rev01");
     await makeJobFolder(held, "rev01");
+    await mkdir(path.join(cache.folder, ".publishing-x"));
     await writeFile(cache.tree, "{}");
     const revision = path.dirname(cache.folder);
     for (const recipe of [CACHE_RECIPE - 1, CACHE_RECIPE + 1]) await mkdir(path.join(revision, `r${recipe}`, ".job-x"), { recursive: true });
     return revision;
   }
 
-  it("deletes job folders and older recipes, and keeps results and newer recipes", async () => {
+  it("deletes job folders, half-published folders and older recipes, and keeps results and newer recipes", async () => {
     const revision = await leftovers();
     await cleanLeftovers(held);
     expect(await tree(revision)).toEqual([`r${CACHE_RECIPE}/`, `r${CACHE_RECIPE}/tree.json`, `r${CACHE_RECIPE + 1}/`, `r${CACHE_RECIPE + 1}/.job-x/`]);

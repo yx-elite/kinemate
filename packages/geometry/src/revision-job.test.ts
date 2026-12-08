@@ -67,11 +67,15 @@ test("a failed scan saves nothing and leaves no job folder", async () => {
   expect(await leftInCache()).toEqual([]);
 });
 
-test("process saves the part list the worker made, and leaves no job folder", async () => {
+test("process saves the part list and the packed 3D files, and leaves no job folder", async () => {
   await expect(runRevisionJob(held, "rev01", "process")).resolves.toMatchObject({ state: "done" });
   const parts = await readCache(root, "infeed", "rev01", "parts");
   expect(parts?.parts.map((part) => part.path)).toEqual(["Stand-in"]);
-  expect(await leftInCache()).toEqual(["parts.json"]);
+  const model = await readCache(root, "infeed", "rev01", "model");
+  expect(model).toMatchObject({ mode: "whole", counts: { parts: 1, shapes: 1, triangles: 12 }, warnings: [] });
+  expect(Object.keys(model?.seconds ?? {})).toEqual(expect.arrayContaining(["read", "model", "far"]));
+  expect(await leftInCache()).toEqual(["model", "parts.json"]);
+  expect((await readdir(modulePaths(root, "infeed").revisionCache("rev01").modelFolder)).sort()).toEqual(["model-far.glb", "model.glb", "model.json"]);
 });
 
 test.each([
@@ -94,6 +98,7 @@ test.each([
     delete process.env.STAND_IN_GO;
   }
   expect(await readCache(root, "infeed", "rev02", cache)).toBeNull();
+  expect(await readCache(root, "infeed", "rev02", "model")).toBeNull();
   expect(await leftInCache("rev02")).toEqual([]);
 });
 

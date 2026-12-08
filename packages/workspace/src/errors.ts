@@ -154,3 +154,10 @@ export class RevisionNotFoundError extends KinemateError {
     super("REVISION_NOT_FOUND", "This module has no such STEP file.");
   }
 }
+
+/** The 3D files of this revision aren't made yet. */
+export class ModelNotReadyError extends KinemateError {
+  constructor() {
+    super("MODEL_NOT_READY", "The 3D model of this STEP file isn't ready yet.");
+  }
+}

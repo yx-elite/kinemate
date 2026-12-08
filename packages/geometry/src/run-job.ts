@@ -2,7 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { startProgram, stopProgram } from "@kinemate/programs";
 import { WorkerMessage, type WorkerErrorCode, type WorkerRequest } from "@kinemate/schema";
-import { findWorker, WorkerMissingError } from "./find-worker.ts";
+import { findWorker, WorkerMissingError, type WorkerProgram } from "./find-worker.ts";
 
 /**
  * Why a job failed: the worker's own reason, or one the helper saw. TOO_BIG: the file needs more
@@ -22,14 +22,14 @@ export const CRASHED = "Processing stopped unexpectedly. Try again, or send the 
 const LOG_LINES = 20;
 
 /**
- * Runs one job in `folder`: writes request.json, starts the worker, and checks every line it sends
- * against `WorkerMessage`. Progress goes to `onMessage`. Aborting `signal` stops the worker and
+ * Runs one job in `folder`: writes request.json, starts the worker, or `program` when given, and
+ * checks every line it sends against `WorkerMessage`. Progress goes to `onMessage`. Aborting `signal` stops the worker and
  * every program it started, and the job ends "cancelled". A worker that ends without `done`
  * crashed. A line that isn't a message is a worker bug: the worker is stopped and the job fails.
  */
 export async function runJob(
   request: WorkerRequest,
-  { folder, signal, onMessage }: { folder: string; signal?: AbortSignal; onMessage?: (message: ProgressMessage) => void },
+  { folder, signal, onMessage, program = findWorker }: { folder: string; signal?: AbortSignal; onMessage?: (message: ProgressMessage) => void; program?: () => Promise<WorkerProgram> },
 ): Promise<JobEnd> {
   const log = path.join(folder, "worker.log");
   await writeFile(path.join(folder, "request.json"), JSON.stringify(request), "utf8");
@@ -37,7 +37,7 @@ export async function runJob(
 
   let started;
   try {
-    const worker = await findWorker();
+    const worker = await program();
     // PYTHONUTF8: part names such as "Förderband" travel the same on Windows and macOS.
     started = await startProgram(worker.program, [...worker.args, folder], { env: { ...process.env, PYTHONUTF8: "1" }, errorLog: log });
   } catch (error) {

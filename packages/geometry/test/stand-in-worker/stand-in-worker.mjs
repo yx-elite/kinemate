@@ -2,7 +2,8 @@
 // request. It reads its mode from a "stand-in-mode" file in the job folder, or else from a
 // "stand-in: <mode>" comment near the start of the STEP file it is asked to scan:
 //
-// - ok: answers right. A scan writes a tree of one part, and "process" a part list of one part.
+// - ok: answers right. A scan writes a tree of one part, and "process" a part list of one part
+//   and a raw GLB with one 10 mm cube.
 // - crash: ends at once with an error, without "done".
 // - error: says the STEP file can't be read.
 // - broken: sends a line that isn't a message, then waits.
@@ -14,6 +15,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { Document, NodeIO } from "@gltf-transform/core";
 
 const folder = process.argv[2];
 const request = JSON.parse(readFileSync(path.join(folder, "request.json"), "utf8"));
@@ -37,12 +39,27 @@ function result() {
     return [request.out, { ...madeFrom, scannedAt: new Date().toISOString(), nodes: [node] }];
   }
   const box = [[0, 0, 0], [10, 10, 10]];
-  const shape = { name: "Stand-in", volume: 1000, area: 600, moments: [1, 1, 1], box, triangles: 0, colour: null };
+  const shape = { name: "Stand-in", volume: 1000, area: 600, moments: [1, 1, 1], box, triangles: 12, colour: null };
   const part = { path: "Stand-in", shape: "s1", transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], box, center: [5, 5, 5] };
   return [path.join(request.out, "parts.json"), { ...madeFrom, units: "mm", shapes: { s1: shape }, parts: [part], skipped: [] }];
 }
 
 const firstStep = request.job === "process" ? "read" : "scan";
+
+/** The raw GLB of "process": one 10 mm cube, placed as the part "Stand-in", in metres. */
+async function writeRawGlb() {
+  const doc = new Document();
+  const buffer = doc.createBuffer();
+  const corners = [0, 0, 0, 0.01, 0, 0, 0.01, 0.01, 0, 0, 0.01, 0, 0, 0, 0.01, 0.01, 0, 0.01, 0.01, 0.01, 0.01, 0, 0.01, 0.01];
+  const faces = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 3, 6, 2, 3, 7, 6, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5];
+  const primitive = doc
+    .createPrimitive()
+    .setAttribute("POSITION", doc.createAccessor().setType("VEC3").setArray(new Float32Array(corners)).setBuffer(buffer))
+    .setIndices(doc.createAccessor().setType("SCALAR").setArray(new Uint16Array(faces)).setBuffer(buffer));
+  const part = doc.createNode("Stand-in").setMesh(doc.createMesh().addPrimitive(primitive)).setExtras({ part: "Stand-in" });
+  doc.createScene().addChild(doc.createNode("Top").addChild(part));
+  writeFileSync(path.join(request.out, "raw.glb"), await new NodeIO().writeBinary(doc));
+}
 
 let chosen = mode();
 if (chosen === "hold") {
@@ -54,10 +71,11 @@ if (chosen === "hold") {
 switch (chosen) {
   case "ok":
     if (request.job !== "hello") {
-      for (const step of request.job === "process" ? ["read", "shapes", "parts"] : ["scan"]) say({ type: "step", step });
+      for (const step of request.job === "process" ? ["read", "shapes", "triangles", "parts", "model"] : ["scan"]) say({ type: "step", step });
       const [file, data] = result();
       writeFileSync(`${file}.tmp`, JSON.stringify(data));
       renameSync(`${file}.tmp`, file);
+      if (request.job === "process") await writeRawGlb();
     }
     say({ type: "done", peakMemory: process.memoryUsage().rss });
     break;
