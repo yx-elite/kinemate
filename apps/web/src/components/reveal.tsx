@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { cn } from "cn";
 
 /** Fast at first, then settling softly: how things open, close and swap in Kinemate. */
-const FLUID = { duration: 0.3, ease: [0.22, 1, 0.36, 1] } as const;
+export const FLUID = { duration: 0.3, ease: [0.22, 1, 0.36, 1] } as const;
 
 /** Opens and closes its content smoothly: the height grows or shrinks while it fades. */
 export function Reveal({ show, children, className }: { show: boolean; children: ReactNode; className?: string }) {

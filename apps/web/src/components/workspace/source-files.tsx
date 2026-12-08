@@ -28,7 +28,7 @@ export function SourceFiles({ workspaceId, moduleId }: { workspaceId: string; mo
   // A failed read keeps the list shown. The next one tries again.
   const read = () => api.get(path, z.array(Revision)).then(setRevisions, () => undefined);
   // Someone on another computer may import too, so read again whenever this tab comes back.
-  useReadWhileShown(() => void read());
+  useReadWhileShown(read);
 
   async function importFile(file: File) {
     const cancel = new AbortController();

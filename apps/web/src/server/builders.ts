@@ -130,6 +130,9 @@ export function createBuilders({ you = currentPerson(), ...options }: { clock?: 
     /** The lock as `window` sees it. */
     state: (module: ModuleRef, window: string) => inOrder(module, (entry) => view(entry, window)),
 
+    /** The lock as this helper sees it, for screens that only show who builds, such as home. */
+    check: (module: ModuleRef) => inOrder(module, check),
+
     /** Does `action` for `window`, then says how the lock looks to it. Fails with `LockHeldError` while someone else builds. */
     act: (module: ModuleRef, window: string, action: LockAction) =>
       inOrder(module, async (entry) => {

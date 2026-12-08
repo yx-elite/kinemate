@@ -17,4 +17,4 @@ export { cleanLeftovers } from "./leftovers.ts";
 export { importStep, type IncomingFile, listRevisions } from "./revisions.ts";
 export { loadSettings, saveProvider, saveSettings, settingsPath, skipWelcome, tryLoadSettings } from "./settings-store.ts";
 export { deleteVersion, listVersions, saveVersion } from "./versions.ts";
-export { listRecentCards, listSearchWorkspaces, summarizeWorkspace } from "./workspace-summary.ts";
+export { listRecentBuilders, listRecentCards, listSearchWorkspaces, summarizeWorkspace } from "./workspace-summary.ts";

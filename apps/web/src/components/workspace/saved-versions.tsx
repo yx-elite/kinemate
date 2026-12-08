@@ -30,7 +30,7 @@ export function SavedVersions({ workspaceId, moduleId }: { workspaceId: string; 
   // A failed read keeps the list shown. The next one tries again.
   const read = () => api.get(path, z.array(Version)).then(setVersions, () => undefined);
   // Someone on another computer may save too, so read again whenever this tab comes back.
-  useReadWhileShown(() => void read());
+  useReadWhileShown(read);
 
   async function save() {
     setSaving(true);

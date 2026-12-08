@@ -15,7 +15,7 @@ import { moduleApi } from "@/lib/hrefs";
 import { windowId } from "@/lib/window-id";
 
 /** How often a screen asks for the lock, so changes made elsewhere show within a few seconds. */
-const ASK_EVERY = 3_000;
+export const ASK_EVERY = 3_000;
 
 type Builder = {
   /** Undefined until the helper first answers. */
@@ -49,7 +49,7 @@ export function BuilderProvider({ workspaceId, moduleId, children }: { workspace
   // A failed read keeps the state shown. The next one tries again.
   const read = () => ask(() => api.get(`${path}?window=${windowId()}`, WindowLockState)).catch(() => undefined);
 
-  useReadWhileShown(() => void read(), ASK_EVERY);
+  useReadWhileShown(read, ASK_EVERY);
   const readIfShown = useEffectEvent(() => {
     if (!document.hidden) void read();
   });

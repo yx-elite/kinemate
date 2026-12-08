@@ -25,6 +25,21 @@ Each app judges the lock for its own person. It shows one of these on the module
 Only one app can hold a lock. Every way to get one (start, resume, take over) goes through a file
 that only one app can create, so two people never both build.
 
+### On the home page
+
+Each workspace card shows the people building in it as round faces, up to three and then "+N".
+Pointing at the faces lists each person with the module they build, and each row opens that
+module. Someone whose heartbeat stopped is listed first, with a red name and dot: the same
+"stopped" judgement the module page makes before it offers **Take over**.
+
+The home page asks the helper every 3 seconds (`GET /api/workspaces`). The helper reads every
+module's `lock.json` through the same watcher the module page uses, so both pages always agree.
+
+A face is drawn on each computer from the user name in `lock.json`, so everyone sees the same face
+and nothing is downloaded. The drawing style is
+[DiceBear Notionists](https://www.dicebear.com/styles/notionists/) on a pastel background; the code
+is in `apps/web/src/components/person-avatar.tsx`.
+
 ## How an app decides
 
 <picture>

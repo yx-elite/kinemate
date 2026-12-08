@@ -102,4 +102,7 @@ export const uiColors = {
 
 uiColors.light satisfies LimeFree<typeof uiColors.light>;
 
+/** The pastel people palette: backgrounds for the default profile pictures. Lime is never one of them. */
+export const avatarPastels = ["#FFD6D6", "#FFE2C4", "#FFF0B8", "#D6F5DF", "#CDEFF0", "#D4E6FF", "#E4DCFF", "#FFD9EE"] as const;
+
 export const displayFont = { cssVar: "--font-display", family: "Unbounded", weight: 600, tracking: "-0.02em" } as const;
