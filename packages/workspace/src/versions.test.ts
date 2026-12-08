@@ -8,7 +8,7 @@ import { type HeldLock } from "./lock/lock.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
 import { modulePaths } from "./paths.ts";
 import { importStep } from "./revisions.ts";
-import { stepText, tempFolder, tree } from "./test-helpers.ts";
+import { stepText, tempFolder, tree, useTempHome } from "./test-helpers.ts";
 import { deleteVersion, listVersions, saveVersion } from "./versions.ts";
 
 let root: string;
@@ -32,6 +32,9 @@ beforeEach(async () => {
   await Promise.all([mkdir(paths.source, { recursive: true }), mkdir(paths.versions, { recursive: true })]);
   held = await takeLock(root, "infeed");
 });
+
+// Imports also keep a local copy, which must never land in your real cache folder.
+useTempHome();
 
 describe("saveVersion", () => {
   it("saves v001/version.json, made from the newest STEP file, by the builder", async () => {

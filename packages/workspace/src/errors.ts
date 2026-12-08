@@ -147,3 +147,10 @@ export class NoSourceRevisionError extends KinemateError {
     super("NO_SOURCE_REVISION", "Import a STEP file before you save a version.");
   }
 }
+
+/** The module has no revision with this id. */
+export class RevisionNotFoundError extends KinemateError {
+  constructor() {
+    super("REVISION_NOT_FOUND", "This module has no such STEP file.");
+  }
+}
