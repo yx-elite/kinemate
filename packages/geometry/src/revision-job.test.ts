@@ -82,9 +82,10 @@ test("process saves the part list the worker made, and leaves no job folder", as
 });
 
 test("someone takes over halfway: the old job publishes nothing", async () => {
-  const job = runRevisionJob(held, "rev01", "process");
+  // Wait for the failure before taking the lock: the job can fail while releaseLock still runs.
+  const failed = expect(runRevisionJob(held, "rev01", "process")).rejects.toBeInstanceOf(LockLostError);
   await releaseLock(held);
-  await expect(job).rejects.toBeInstanceOf(LockLostError);
+  await failed;
   expect(await readCache(root, "infeed", "rev01", "parts")).toBeNull();
   expect(await leftInCache()).toEqual([]);
 });
