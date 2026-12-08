@@ -1,12 +1,12 @@
 "use client";
 
 import { ImportResult, Revision } from "@kinemate/schema";
-import { motion } from "motion/react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ActionButton } from "@/components/action-button";
 import { UploadIcon } from "@/components/icons/upload";
+import { ProgressBar } from "@/components/progress-bar";
 import { XIcon } from "@/components/icons/x";
 import { SectionCard } from "@/components/section-card";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
@@ -104,9 +104,7 @@ function ImportProgress({ importing: { name, sent, cancel } }: { importing: Impo
           Cancel
         </ActionButton>
       </div>
-      <div role="progressbar" aria-label={`Importing ${name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-1 overflow-hidden bg-muted">
-        <motion.div className="h-full origin-left bg-primary" initial={{ scaleX: 0 }} animate={{ scaleX: sent }} transition={{ duration: 0.2, ease: "linear" }} />
-      </div>
+      <ProgressBar label={`Importing ${name}`} value={sent} />
     </div>
   );
 }

@@ -1,0 +1,22 @@
+{
+  "name": "@kinemate/geometry",
+  "description": "Runs the geometry worker: finds it, runs one job, and turns its messages into a job's end",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kinemate/programs": "workspace:*",
+    "@kinemate/schema": "workspace:*",
+    "@kinemate/workspace": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^5.9.3"
+  }
+}

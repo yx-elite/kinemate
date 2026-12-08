@@ -17,6 +17,13 @@ const nextBeats = () => sleep(30);
 let root: string;
 let infeed: ModuleRef;
 let helpers: Builders[];
+/** What the helpers asked of the job queue, instead of running real jobs. */
+let asked: string[];
+const jobs = {
+  scan: async (held: { moduleId: string }, revision: string) => void asked.push(`scan ${held.moduleId} ${revision}`),
+  cancel: async () => {},
+  cancelModule: async (module: ModuleRef) => void asked.push(`cancel ${module.moduleId}`),
+};
 
 beforeEach(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "km-builders-"));
@@ -24,6 +31,9 @@ beforeEach(async () => {
   await Promise.all(folders.map((folder) => mkdir(folder, { recursive: true })));
   infeed = { root, moduleId: "infeed" };
   helpers = [];
+  asked = [];
+  // Imports keep a local copy. Inside `root`, so it goes with it after the test.
+  process.env.KINEMATE_HOME = path.join(root, "home");
 });
 
 afterEach(async () => {
@@ -37,7 +47,7 @@ afterEach(async () => {
  */
 function startHelper({ clock, beatEvery = FAST_BEATS.beatEvery, you }: { clock?: () => number; beatEvery?: number; you?: Person } = {}) {
   const person = you ?? { user: `Engineer ${helpers.length + 1}`, computer: `Computer ${helpers.length + 1}` };
-  const helper = createBuilders({ clock, timing: { ...FAST_BEATS, beatEvery }, you: person });
+  const helper = createBuilders({ clock, timing: { ...FAST_BEATS, beatEvery }, you: person, jobs });
   helpers.push(helper);
   return helper;
 }
@@ -207,6 +217,15 @@ describe("importing a STEP file", () => {
     expect((await listRevisions(root, "infeed")).map((revision) => revision.id)).toEqual(["rev01"]);
   });
 
+  it("asks for the parts tree once the file is saved, and stops the module's jobs when you stop building", async () => {
+    const helper = startHelper();
+    await helper.act(infeed, "window-a", "take");
+    await helper.importStep(infeed, "window-a", step("a"), open);
+    expect(asked).toEqual(["scan infeed rev01"]);
+    await helper.act(infeed, "window-a", "stop");
+    expect(asked).toEqual(["scan infeed rev01", "cancel infeed"]);
+  });
+
   it("cancels an upload still running when you stop building", async () => {
     const helper = startHelper();
     await helper.act(infeed, "window-a", "take");
@@ -245,11 +264,9 @@ describe("saving and deleting a version", () => {
 
 describe("your profile", () => {
   it("names you with your saved name and picture in the lock, the revision and the version, and a change shows from the next build", async () => {
-    // Inside `root`, so it goes with it after the test.
-    process.env.KINEMATE_HOME = path.join(root, "home");
     const first = { name: "Ana Lim", picture: { seed: "a1b2c3d4", colour: 3 } };
     await saveSettings({ profile: first });
-    const helper = createBuilders({ timing: FAST_BEATS });
+    const helper = createBuilders({ timing: FAST_BEATS, jobs });
     helpers.push(helper);
 
     const taken = await helper.act(infeed, "window-a", "take");

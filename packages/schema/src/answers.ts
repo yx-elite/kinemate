@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Step } from "./cache.ts";
 import { LockFile, LockState } from "./lock.ts";
 import { Person } from "./person.ts";
 
@@ -102,3 +103,24 @@ export const SearchIndex = z.object({
   workspaces: z.array(SearchWorkspace),
 });
 export type SearchIndex = z.infer<typeof SearchIndex>;
+
+/** What a job makes. "scan" makes the parts tree. */
+export const JobKind = z.enum(["scan"]);
+export type JobKind = z.infer<typeof JobKind>;
+
+/**
+ * A job of one module, as its screens show it. A finished job leaves the list: its result is in the
+ * cache. A failed one stays, with its reason and the worker's last log lines, until it runs again.
+ */
+export const ModuleJob = z.object({
+  id: z.string(),
+  kind: JobKind,
+  revision: z.string(),
+  state: z.enum(["waiting", "running", "failed"]),
+  /** The step that runs, once the worker has said. */
+  step: Step.nullable(),
+  /** Real progress inside the step, when the worker can count. */
+  count: z.object({ done: z.int().nonnegative(), total: z.int().nonnegative() }).nullable(),
+  error: z.object({ code: z.string(), message: z.string(), log: z.array(z.string()) }).nullable(),
+});
+export type ModuleJob = z.infer<typeof ModuleJob>;

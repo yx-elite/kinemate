@@ -30,7 +30,9 @@
 - [x] One builder at a time: each module has its own lock, with take over after a crash
 - [x] STEP import: each file is kept as a revision (rev01, rev02 and so on), and the same file is never saved twice
 - [x] Saved versions: a fixed point you can go back to (v001, v002 and so on), made from a STEP revision
-- [ ] AI motion proposals and the 3D viewer
+- [x] Parts tree: within seconds of an import, the Model page shows every part of the STEP file, with copies grouped
+- [ ] The 3D model of a STEP file
+- [ ] AI motion proposals
 
 ## How it works
 
@@ -51,6 +53,7 @@
 | [`packages/schema`](packages/schema) | The shape of every file Kinemate saves and every worker message, checked with Zod, with JSON Schema copies for Python |
 | [`packages/workspace`](packages/workspace) | Everything that reads or writes Kinemate files on disk, including the builder lock |
 | [`packages/ai`](packages/ai) | Finds your Claude Code, checks it can answer, and keeps an API key in the keychain |
+| [`packages/geometry`](packages/geometry) | Runs geometry jobs in the worker, one at a time where they are heavy, and saves their results in the workspace cache |
 | [`packages/programs`](packages/programs) | Starts other programs, reads their output line by line, and stops them with all their children |
 | [`packages/design`](packages/design) | Design system: brand tokens, the logo and its motion |
 | [`packages/test-machines`](packages/test-machines) | Machines built from code, with answer keys, for public tests |
@@ -106,6 +109,7 @@ Kinemate has no AI account of its own. It uses your own Claude Code, with your o
 - [AI provider](docs/ai-provider.md): the checks for Claude Code and API keys, exactly what Kinemate runs on your computer, and what it never keeps.
 - [Builder lock](docs/builder-lock.md): how one person builds a module at a time, and how take over works after a crash.
 - [Workspace files](docs/workspace-files.md): what is inside a workspace folder, where your settings live, and what teammates can see about you.
+- [Geometry](docs/geometry.md): what Kinemate does with a STEP file after the import, how long it takes, and where the results are kept.
 - [Geometry worker](docs/worker.md): for contributors, how the web app runs the Python worker, the messages they send each other, and how to add a step.
 - [Manual testing](docs/manual-testing.md): checks to run by hand, such as two people on one computer with `pnpm two-people`.
 

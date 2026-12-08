@@ -11,6 +11,9 @@ export type ModuleParams = { id: string; module: string };
 /** Each browser window sends its own id, so only one window builds. */
 export const WindowId = z.uuid();
 
+/** A revision's folder name, such as "rev01". Nothing else reaches a path. */
+export const RevisionId = z.string().regex(/^rev\d{2,}$/);
+
 /** The module a route is about. */
 export async function moduleOf({ id, module }: ModuleParams): Promise<ModuleRef> {
   // Module ids never hold "%", so decoding twice does no harm.

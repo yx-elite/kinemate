@@ -1,42 +1,22 @@
-import { catchKinemateError, KinemateError, ModuleNotFoundError, openWorkspaceById } from "@kinemate/workspace";
-import { Frame } from "@/components/app-shell/frame";
 import { BuilderChip } from "@/components/builder-chip";
-import { BuilderOnly, BuilderProvider } from "@/components/builder-state";
-import { ModuleOverview } from "@/components/workspace/module-overview";
-import { Missing } from "@/components/page/missing";
+import { BuilderOnly } from "@/components/builder-state";
 import { PageBody, PageHeader } from "@/components/page/page-header";
-import { ModulePanel } from "@/components/panels/module-panel";
 import { ReadOnlyBanner } from "@/components/read-only-banner";
+import { ModuleOverview } from "@/components/workspace/module-overview";
+import { ModuleFrame } from "./module-frame";
 
-export default async function ModulePage({ params }: PageProps<"/workspaces/[id]/modules/[module]">) {
-  const { id, module: moduleParam } = await params;
-  // Module ids never hold "%", so decoding twice does no harm.
-  const moduleId = decodeURIComponent(moduleParam);
-  const workspace = await catchKinemateError(openWorkspaceById(id));
-  const found = workspace instanceof KinemateError ? undefined : workspace.modules.find((candidate) => candidate.id === moduleId);
-  if (workspace instanceof KinemateError || !found) {
-    return <Missing title="Kinemate can't open this module" message={(workspace instanceof KinemateError ? workspace : new ModuleNotFoundError()).message} />;
-  }
-
+export default function ModulePage({ params }: PageProps<"/workspaces/[id]/modules/[module]">) {
   return (
-    <Frame
-      panel={<ModulePanel workspace={{ id, name: workspace.name }} module={found} />}
-      title={found.name}
-      current={{ id, name: workspace.name }}
-    >
-      <PageBody>
-        <BuilderProvider key={`${id}/${found.id}`} workspaceId={id} moduleId={found.id}>
-          <PageHeader
-            title={found.name}
-            description={`A module of ${workspace.name}. Its folder is modules/${found.id}.`}
-            actions={<BuilderChip />}
-          />
+    <ModuleFrame params={params} current="overview" title={({ module }) => module.name}>
+      {({ workspace, module }) => (
+        <PageBody>
+          <PageHeader title={module.name} description={`A module of ${workspace.name}. Its folder is modules/${module.id}.`} actions={<BuilderChip />} />
           <ReadOnlyBanner />
           <BuilderOnly>
-            <ModuleOverview workspaceId={id} moduleId={found.id} />
+            <ModuleOverview workspaceId={workspace.id} moduleId={module.id} />
           </BuilderOnly>
-        </BuilderProvider>
-      </PageBody>
-    </Frame>
+        </PageBody>
+      )}
+    </ModuleFrame>
   );
 }

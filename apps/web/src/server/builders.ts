@@ -19,6 +19,7 @@ import {
   takeOver,
   watchLock,
 } from "@kinemate/workspace";
+import { helperJobs, type Jobs } from "./jobs";
 import type { ModuleRef } from "@/server/module-ref";
 
 /**
@@ -51,7 +52,11 @@ export type Builders = ReturnType<typeof createBuilders>;
  * Every write into a module runs through this registry, only for the window that builds, and
  * calls `assertStillMine(building.held)` right before it writes.
  */
-export function createBuilders({ you, ...options }: { clock?: () => number; timing?: LockTiming; you?: Person } = {}) {
+export function createBuilders({
+  you,
+  jobs = helperJobs(),
+  ...options
+}: { clock?: () => number; timing?: LockTiming; you?: Person; jobs?: Pick<Jobs, "scan" | "cancel" | "cancelModule"> } = {}) {
   const entries = new Map<string, Entry>();
   /** Who a new lock names, read at each take, so a changed profile shows from the next build. Tests pass `you`. */
   const yourself = async () => you ?? (await currentPersonWithProfile());
@@ -80,6 +85,8 @@ export function createBuilders({ you, ...options }: { clock?: () => number; timi
     const { building } = entry;
     entry.building = undefined;
     building?.imports.abort();
+    // Only the builder processes, so its jobs stop with it.
+    if (building) await jobs.cancelModule(building.held);
     await building?.heartbeat.stop();
   }
 
@@ -146,12 +153,26 @@ export function createBuilders({ you, ...options }: { clock?: () => number; timi
     /**
      * Saves a STEP file into the module, for the window that builds. The upload runs outside the
      * module's queue, so a long one never holds up the lock. `importStep` checks the lock again
-     * right before it saves. Closing the request, or building ending here, cancels it.
+     * right before it saves. Closing the request, or building ending here, cancels it. Once it is
+     * saved, the scan for its parts tree is queued, so the tree shows within seconds.
      */
     importStep: async (module: ModuleRef, window: string, file: IncomingFile, signal: AbortSignal) => {
       const { held, imports } = await inOrder(module, (entry) => buildingIn(entry, window));
-      return importStep(held, file, AbortSignal.any([signal, imports.signal]));
+      const result = await importStep(held, file, AbortSignal.any([signal, imports.signal]));
+      // The file is saved either way. A tree that fails to start can be asked for again.
+      await jobs.scan(held, result.revision.id).catch((error: unknown) => console.error("Kinemate couldn't start the parts tree:", error));
+      return result;
     },
+
+    /** Makes the parts tree of revision `id`, for the window that builds, unless it has one or one is on its way. */
+    scan: (module: ModuleRef, window: string, id: string) => inOrder(module, async (entry) => jobs.scan((await buildingIn(entry, window)).held, id)),
+
+    /** Stops job `id` of the module, for the window that builds, and waits until its worker has ended. */
+    cancelJob: (module: ModuleRef, window: string, id: string) =>
+      inOrder(module, async (entry) => {
+        await buildingIn(entry, window);
+        await jobs.cancel(module, id);
+      }),
 
     /** Saves the module as its next version, for the window that builds. It is quick, so it waits its turn in the module's queue. */
     saveVersion: (module: ModuleRef, window: string) => inOrder(module, async (entry) => saveVersion((await buildingIn(entry, window)).held)),
@@ -185,7 +206,8 @@ export function helperBuilders(): Builders {
  * A helper that crashes frees nothing: others take over once its heartbeat has stood still.
  */
 export function freeLocksOnQuit(): void {
-  const freed = () => Promise.race([helperBuilders().releaseAll(), sleep(QUIT_WAIT)]);
+  // Workers stop first, so none writes into a module after its lock is free.
+  const freed = () => Promise.race([helperJobs().stopAll().then(() => helperBuilders().releaseAll()), sleep(QUIT_WAIT)]);
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
       const done = freed();

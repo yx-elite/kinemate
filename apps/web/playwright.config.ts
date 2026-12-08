@@ -18,6 +18,12 @@ export const fakeSignedIn = path.resolve(".cache", "e2e-fake-claude-signed-in");
 export const fakeBrowserRecord = path.resolve(".cache", "e2e-fake-browser.txt");
 const fakeClaude = path.resolve("..", "..", "packages", "ai", "test", "fake-claude.mjs");
 const fakeBrowser = path.resolve("..", "..", "packages", "ai", "test", "fake-browser.mjs");
+// The second helper runs the stand-in worker, which can hang on purpose. It writes the ids of its
+// programs here, so a test can check that Cancel ended them all.
+export const standInPids = path.resolve(".cache", "e2e-stand-in-pids.json");
+const standInWorker = path.resolve("..", "..", "packages", "geometry", "test", "stand-in-worker", "stand-in-worker.mjs");
+// Test machines built from code, for the tests that need a real STEP file.
+export const testMachines = path.resolve(".cache", "e2e-test-machines");
 // API keys saved by the tests go under this keychain name, never under yours.
 export const testKeychain = "Kinemate browser tests";
 
@@ -55,7 +61,7 @@ export default defineConfig({
     {
       command: `pnpm start --port ${secondPort}`,
       url: secondHelper,
-      env: { KINEMATE_HOME: secondHome, KINEMATE_USER: "Engineer B", KINEMATE_COMPUTER: "Computer B" },
+      env: { KINEMATE_HOME: secondHome, KINEMATE_USER: "Engineer B", KINEMATE_COMPUTER: "Computer B", KINEMATE_WORKER: standInWorker, STAND_IN_PIDS: standInPids },
       reuseExistingServer: false,
       timeout: 60_000,
     },
