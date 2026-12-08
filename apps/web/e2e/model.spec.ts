@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
-import { secondHelper, standInPids, testMachines } from "../playwright.config";
+import { secondHelper, secondHome, standInPids, testMachines } from "../playwright.config";
 import { drawnCopies, editGlb, readModel, worldBox } from "@kinemate/geometry/read-model";
 import { ModelFile, PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
@@ -54,7 +54,7 @@ test("shows the parts tree of an imported STEP file within 10 s, with every part
   // Processing went on in the background, and the part list holds every part of the truth file.
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole("link", { name: "Overview" }).click();
-  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toHaveText(new RegExp(`^Ready · ${truth.counts.leafInstances} parts · 3D file [\\d.]+ MB$`), { timeout: 60_000 });
+  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toHaveText(new RegExp(`^Ready · ${truth.counts.leafInstances} parts · 3D file [\\d.]+ (kB|MB)$`), { timeout: 60_000 });
 
   // The preview frames the whole model in the space the parts tree leaves free, at the desk and
   // on a phone, where the tree is a drawer.
@@ -291,6 +291,18 @@ test("a teammate sees the processing on the builder's computer, with no Cancel",
   await builder.getByRole("main").getByRole("button", { name: /^Building:/ }).click();
   await builder.getByRole("menuitem", { name: "Stop building" }).click();
   await expect(processing).toBeHidden({ timeout: 10_000 });
+});
+
+test("Settings shows how much disk the local copies use, and clears them", async ({ browser }) => {
+  const page = await importOnSecond(browser, "ok");
+  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toBeVisible({ timeout: 30_000 });
+  await page.goto("/settings/workspaces");
+  const row = page.getByRole("definition").filter({ hasText: path.join(secondHome, "cache") });
+  await expect(row).toContainText(/\d+ STEP files? · [\d.,]+ (kB|MB|GB)/);
+  await page.getByRole("button", { name: "Clear local copies" }).click();
+  await expect(page.getByText("Local copies cleared")).toBeVisible();
+  await expect(row).toContainText("Empty");
+  await expect(page.getByRole("button", { name: "Clear local copies" })).toBeDisabled();
 });
 
 const builderChip = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Building:/ });

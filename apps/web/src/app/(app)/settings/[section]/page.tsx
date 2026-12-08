@@ -27,7 +27,7 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
     content: AiProviderSection,
   },
   workspaces: {
-    description: "Where new workspaces go, and the list of workspaces you opened.",
+    description: "Where new workspaces go, the workspaces you opened, and the copies on this computer.",
     content: WorkspacesSection,
   },
   appearance: {

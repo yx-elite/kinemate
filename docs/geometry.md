@@ -249,8 +249,8 @@ a fingerprint of every byte, and a revision's STEP file never changes. So the co
 opened for the file it was made from. The `r1` is the read recipe: a newer Kinemate that reads
 STEP files differently, such as with a newer OpenCascade, raises it and never opens an older copy.
 
-**Safe to delete.** It is only a copy. Delete it any time, and the next processing reads the STEP
-file and saves a new one. A copy that
+**Safe to delete.** It is only a copy. **Settings → Workspaces → Clear local copies** deletes it
+with the STEP copies, and the next processing reads the STEP file and saves a new one. A copy that
 can't be opened, such as one cut short, is skipped: the worker reads the STEP file instead and
 saves a new copy. If a damaged copy ever makes the worker crash, Kinemate deletes it, so **Try
 again** reads the STEP file.

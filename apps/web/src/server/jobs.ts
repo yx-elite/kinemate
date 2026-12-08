@@ -175,6 +175,9 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
       await Promise.all(ofModule(module).map(cancel));
     },
 
+    /** True while a job of this helper runs or waits. */
+    busy: () => jobs.some((job) => job.state !== "failed"),
+
     /** Stops every job. For when the helper quits. */
     stopAll: async () => {
       await Promise.all([...jobs].map(cancel));
