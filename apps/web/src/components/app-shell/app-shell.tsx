@@ -3,6 +3,7 @@
 import { MotionConfig } from "motion/react";
 import { createContext, type ReactNode, use, useState } from "react";
 import { CommandSearch } from "@/components/command-search";
+import { ProviderStatusProvider } from "@/components/provider/ai-status";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -53,9 +54,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     >
       <MotionConfig reducedMotion="user" transition={{ duration: 0.25, ease }}>
         <TooltipProvider delay={400}>
-          {children}
-          <CommandSearch open={searchOpen} onOpenChange={setSearchOpen} />
-          <Toaster position="bottom-right" />
+          <ProviderStatusProvider>
+            {children}
+            <CommandSearch open={searchOpen} onOpenChange={setSearchOpen} />
+            <Toaster position="bottom-right" />
+          </ProviderStatusProvider>
         </TooltipProvider>
       </MotionConfig>
     </FoldContext>

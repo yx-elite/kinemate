@@ -49,9 +49,14 @@ export type UiColors = {
   muted: string;
   primary: string;
   onPrimary: string;
+  /** Status text and icons: dark enough to read as small text. */
   ok: string;
   busy: string;
   bad: string;
+  /** Status dots: brighter, because a dot is too small to read as dark. */
+  okDot: string;
+  busyDot: string;
+  badDot: string;
 };
 
 export const uiColors = {
@@ -67,9 +72,12 @@ export const uiColors = {
     muted: "#5F626A",
     primary: carbon,
     onPrimary: paper,
-    ok: "#4D7C0F",
-    busy: "#B45309",
-    bad: "#DC2626",
+    ok: "#218358",
+    busy: "#AB6400",
+    bad: "#CE2C31",
+    okDot: "#30A46C",
+    busyDot: "#F5A524",
+    badDot: "#E5484D",
   },
   dark: {
     bg: "#232428",
@@ -86,6 +94,9 @@ export const uiColors = {
     ok: lime,
     busy: "#F59E0B",
     bad: "#F87171",
+    okDot: lime,
+    busyDot: "#F5A524",
+    badDot: "#E5484D",
   },
 } as const satisfies Record<UiMode, UiColors>;
 

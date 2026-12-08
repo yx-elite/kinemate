@@ -1,6 +1,6 @@
 import os from "node:os";
 import path from "node:path";
-import { AppSettings, DEFAULT_SETTINGS, type SettingsChange } from "@kinemate/schema";
+import { AppSettings, DEFAULT_SETTINGS, type Provider, type SettingsChange } from "@kinemate/schema";
 import { catchKinemateError, type KinemateError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
@@ -35,4 +35,14 @@ export async function updateSettings(change: (settings: AppSettings) => AppSetti
 
 export function saveSettings(change: SettingsChange): Promise<AppSettings> {
   return updateSettings((settings) => ({ ...settings, ...change }));
+}
+
+/** Saves how Kinemate talks to the AI. `null` means not chosen. Either way, the welcome page is done. */
+export function saveProvider(provider: Provider | null): Promise<AppSettings> {
+  return updateSettings((settings) => ({ ...settings, provider, welcomed: true }));
+}
+
+/** "Set up later": the welcome page is done, and the AI stays not chosen. */
+export function skipWelcome(): Promise<AppSettings> {
+  return updateSettings((settings) => ({ ...settings, welcomed: true }));
 }

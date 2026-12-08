@@ -68,7 +68,7 @@ export function FrameShell({ panel, title, current, children }: { panel: ReactNo
             transition={dragging ? { duration: 0 } : undefined}
             className="shrink-0 overflow-hidden border-r bg-panel max-md:hidden"
           >
-            {panel}
+            <div className="h-full w-full min-w-[200px]">{panel}</div>
           </motion.aside>
           {!folded && (
             <div className="relative z-20 w-0 shrink-0 max-md:hidden">
@@ -128,7 +128,7 @@ export function FrameShell({ panel, title, current, children }: { panel: ReactNo
               exit={{ x: -PANEL_DEFAULT - 16 }}
               className="float absolute inset-y-2 left-2 w-[248px] overflow-hidden bg-panel"
             >
-              {panel}
+              <div className="h-full w-full min-w-[200px]">{panel}</div>
             </motion.aside>
           </motion.div>
         )}

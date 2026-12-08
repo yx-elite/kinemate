@@ -1,0 +1,14 @@
+Kinemate
+Licensed under the Apache License, Version 2.0.
+
+Kinemate's own code follows ideas from the projects below. No code was copied from them.
+
+Orca (MIT License, Copyright (c) 2026 Lovecast Inc.)
+  - Reading the text of an npm or pnpm `claude.cmd` launcher on Windows to find the real
+    Claude Code program (packages/ai/src/windows-launcher.ts).
+  - Removing leftover Claude Code session settings from the environment, with names matched
+    whatever their case on Windows (packages/ai/src/environment.ts).
+
+T3 Code (MIT License, Copyright (c) 2026 T3 Tools Inc.)
+  - Looking next to a `claude.cmd` launcher for `claude.exe`, then `cli.js`
+    (packages/ai/src/windows-launcher.ts).

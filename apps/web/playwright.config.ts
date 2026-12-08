@@ -10,10 +10,21 @@ export const secondHome = path.resolve(".cache", "e2e-home-second");
 export const secondHelper = `http://127.0.0.1:${secondPort}`;
 // Workspaces made by the tests go here.
 export const testWorkspaces = path.resolve(".cache", "e2e-workspaces");
+// The helper runs the fake Claude Code. Tests write its answer, such as "signed-out", to this file.
+export const fakeClaudeCase = path.resolve(".cache", "e2e-fake-claude-case");
+// Tests write this file when the person "finished signing in in the browser".
+export const fakeSignedIn = path.resolve(".cache", "e2e-fake-claude-signed-in");
+// The fake Claude Code opens sign-in pages with a fake browser, which writes them here.
+export const fakeBrowserRecord = path.resolve(".cache", "e2e-fake-browser.txt");
+const fakeClaude = path.resolve("..", "..", "packages", "ai", "test", "fake-claude.mjs");
+const fakeBrowser = path.resolve("..", "..", "packages", "ai", "test", "fake-browser.mjs");
+// API keys saved by the tests go under this keychain name, never under yours.
+export const testKeychain = "Kinemate browser tests";
 
 export default defineConfig({
   testDir: "e2e",
   globalSetup: "./e2e/global-setup.ts",
+  globalTeardown: "./e2e/global-teardown.ts",
   forbidOnly: !!process.env.CI,
   // All tests share one server and one settings file, so they take turns.
   workers: 1,
@@ -26,7 +37,17 @@ export default defineConfig({
     {
       command: process.env.CI ? `pnpm start --port ${port}` : `pnpm build && pnpm start --port ${port}`,
       url: `http://127.0.0.1:${port}`,
-      env: { KINEMATE_HOME: testHome, KINEMATE_USER: "Engineer A", KINEMATE_COMPUTER: "Computer A" },
+      env: {
+        KINEMATE_HOME: testHome,
+        KINEMATE_USER: "Engineer A",
+        KINEMATE_COMPUTER: "Computer A",
+        KINEMATE_CLAUDE_PATH: fakeClaude,
+        FAKE_CLAUDE_CASE_FILE: fakeClaudeCase,
+        FAKE_CLAUDE_SIGNED_IN: fakeSignedIn,
+        BROWSER: fakeBrowser,
+        FAKE_BROWSER_RECORD: fakeBrowserRecord,
+        KINEMATE_KEYCHAIN_SERVICE: testKeychain,
+      },
       // Never reuse a server: one started without KINEMATE_HOME would write your real settings.
       reuseExistingServer: false,
       timeout: 180_000,

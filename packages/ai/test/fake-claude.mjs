@@ -1,0 +1,200 @@
+#!/usr/bin/env node
+// A stand-in for `claude`, for tests. It answers like Claude Code 2.1.337 does through the
+// Agent SDK: the message shapes are copied from real runs. Set by the test:
+//   FAKE_CLAUDE_CASE    ok (the default), signed-out, sign-in-fails, sign-out-fails, key-rejected,
+//                       usage-limit, billing, too-old, hang
+//   FAKE_CLAUDE_CASE_FILE  a file that holds the case. It wins over FAKE_CLAUDE_CASE when it exists.
+//                       Browser tests use it to change the case while the helper keeps running.
+//   FAKE_CLAUDE_RECORD  a file. Each start adds one line: its arguments, environment, folder and pid.
+//   FAKE_CLAUDE_RESETS_AT  when the usage limit resets, in seconds since 1970. Two hours away if unset.
+//   FAKE_CLAUDE_SIGNED_IN  a file that says "in" or "out". A test writes "in" when the person
+//                       "finished signing in in the browser", and `auth logout` writes "out". While
+//                       it exists, it wins over the case: "in" is signed in, "out" is signed out.
+//   BROWSER             the program `auth login` opens the sign-in page with, as real Claude Code does.
+//                       Tests set it to a recorder. A `.js` or `.mjs` file runs with Node.
+//
+// `auth login` prints what real Claude Code 2.1.337 prints, opens BROWSER, then waits. It ends
+// with code 0 once FAKE_CLAUDE_SIGNED_IN says "in". With sign-in-fails it ends with code 1 at once.
+// `auth logout` writes "out" and ends with code 0, or with code 1 for sign-out-fails. With hang it waits.
+import { spawn } from "node:child_process";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { createInterface } from "node:readline";
+
+const SIGNED_OUT = ["signed-out", "sign-in-fails"];
+/** The address real Claude Code prints, with made-up values. It holds no secret. */
+const SIGN_IN_PAGE =
+  "https://claude.ai/oauth/authorize?code=true&client_id=fake-client&response_type=code" +
+  "&redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback&scope=user%3Aprofile&state=fake-state";
+const chosen = caseFromFile() || process.env.FAKE_CLAUDE_CASE || "ok";
+const answer = { in: SIGNED_OUT.includes(chosen) ? "ok" : chosen, out: "signed-out" }[signInFile()] ?? chosen;
+const args = process.argv.slice(2);
+
+if (process.env.FAKE_CLAUDE_RECORD) {
+  const start = { args, env: process.env, cwd: process.cwd(), pid: process.pid, script: process.argv[1] };
+  appendFileSync(process.env.FAKE_CLAUDE_RECORD, `${JSON.stringify(start)}\n`);
+}
+
+if (args[0] === "--version") {
+  console.log("2.1.337 (Claude Code)");
+} else if (args[0] === "auth" && args[1] === "status") {
+  // Real Claude Code also prints your email and organisation. Tests check Kinemate drops them.
+  const signedIn = !SIGNED_OUT.includes(answer);
+  const status = signedIn
+    ? {
+        loggedIn: true,
+        authMethod: "claude.ai",
+        apiProvider: "firstParty",
+        email: "fake.person@example.org",
+        orgId: "7d1f0c3e-5a7b-4c2d-9e8f-123456789abc",
+        orgName: "Fake Machines Ltd",
+        subscriptionType: "max",
+      }
+    : { loggedIn: false, authMethod: "none", apiProvider: "firstParty" };
+  console.log(JSON.stringify(status, null, 2));
+  process.exitCode = signedIn ? 0 : 1;
+} else if (args[0] === "auth" && args[1] === "login") {
+  signIn();
+} else if (args[0] === "auth" && args[1] === "logout") {
+  signOut();
+} else {
+  converse();
+}
+
+function signIn() {
+  process.stdout.write(`Opening browser to sign in…\nIf the browser didn't open, visit:\n${SIGN_IN_PAGE}\nPaste code here if prompted > `);
+  openBrowser(SIGN_IN_PAGE);
+  if (answer === "sign-in-fails") {
+    process.stderr.write("Login failed: the sign-in was refused.\n");
+    process.exit(1);
+  }
+  setInterval(() => signInFile() === "in" && process.exit(0), 50);
+}
+
+function signOut() {
+  if (answer === "hang") return void setInterval(() => {}, 60_000);
+  if (answer === "sign-out-fails") {
+    process.stderr.write("Logout failed: the sign-out was refused.\n");
+    process.exit(1);
+  }
+  if (process.env.FAKE_CLAUDE_SIGNED_IN) writeFileSync(process.env.FAKE_CLAUDE_SIGNED_IN, "out");
+  console.log("Successfully logged out from your Anthropic account.");
+}
+
+function openBrowser(page) {
+  const browser = process.env.BROWSER;
+  if (!browser) return;
+  const [file, args] = /\.[cm]?js$/i.test(browser) ? [process.execPath, [browser, page]] : [browser, [page]];
+  spawn(file, args, { stdio: "ignore", windowsHide: true }).unref();
+}
+
+/** "in", "out", or "" when no test has written the file yet. */
+function signInFile() {
+  try {
+    return process.env.FAKE_CLAUDE_SIGNED_IN ? readFileSync(process.env.FAKE_CLAUDE_SIGNED_IN, "utf8").trim() : "";
+  } catch {
+    return "";
+  }
+}
+
+/** The SDK's side: one `initialize` request, then one user message, then stdin closes. */
+function converse() {
+  const session = randomUUID();
+  const write = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
+  const send = (message) => write({ ...message, uuid: randomUUID(), session_id: session });
+  const lines = createInterface({ input: process.stdin });
+  lines.on("line", (line) => {
+    const message = JSON.parse(line);
+    if (message.type === "control_request") {
+      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
+    }
+    if (message.type === "user") reply(send);
+  });
+  lines.on("close", () => {
+    if (answer !== "hang") process.exit(0);
+  });
+}
+
+function reply(send) {
+  send({
+    type: "system",
+    subtype: "init",
+    cwd: process.cwd(),
+    tools: [],
+    mcp_servers: [],
+    model: "claude-haiku-5-5",
+    permissionMode: "default",
+    apiKeySource: process.env.ANTHROPIC_API_KEY ? "ANTHROPIC_API_KEY" : "none",
+    claude_code_version: "2.1.337",
+  });
+  if (answer === "hang") {
+    setInterval(() => {}, 60_000);
+    return;
+  }
+  if (answer === "ok") {
+    send(assistant("ready"));
+    send(rateLimit("allowed"));
+    send(result({ is_error: false, result: "ready", total_cost_usd: 0.0001316 }));
+    return;
+  }
+  const failure = FAILURES[answer];
+  if (failure.rateLimit) send(rateLimit("rejected"));
+  send({ ...assistant(failure.text, "<synthetic>"), error: failure.error });
+  send(result({ is_error: true, result: failure.text, total_cost_usd: 0 }));
+}
+
+/**
+ * The typed error and words for each failure. The typed errors come from the Agent SDK's types.
+ * The words for signed-out and key-rejected are copied from real runs of Claude Code 2.1.337.
+ */
+const FAILURES = {
+  "signed-out": { error: "authentication_failed", text: "Not logged in · Please run /login" },
+  "key-rejected": { error: "authentication_failed", text: "Invalid API key · Fix external API key" },
+  "usage-limit": { error: "rate_limit", text: "You've hit your limit", rateLimit: true },
+  billing: { error: "billing_error", text: "Credit balance is too low" },
+  "too-old": {
+    error: "invalid_request",
+    text: "API Error: claude-haiku-5-5 does not support this model; version 2.2.0 or newer is required",
+  },
+};
+
+function rateLimit(status) {
+  return { type: "rate_limit_event", rate_limit_info: { status, resetsAt: inTwoHours(), rateLimitType: "five_hour" } };
+}
+
+function assistant(text, model = "claude-haiku-5-5") {
+  return {
+    type: "assistant",
+    message: { id: "msg_fake", type: "message", role: "assistant", model, content: [{ type: "text", text }], stop_reason: null },
+    parent_tool_use_id: null,
+  };
+}
+
+function result(fields) {
+  return {
+    type: "result",
+    subtype: "success",
+    duration_ms: 900,
+    duration_api_ms: 600,
+    num_turns: 1,
+    stop_reason: "end_turn",
+    usage: {},
+    modelUsage: {},
+    permission_denials: [],
+    ...fields,
+  };
+}
+
+/** Seconds since 1970, as Claude Code sends `resetsAt`. */
+function inTwoHours() {
+  return Number(process.env.FAKE_CLAUDE_RESETS_AT) || Math.floor(Date.now() / 1000) + 7200;
+}
+
+function caseFromFile() {
+  const file = process.env.FAKE_CLAUDE_CASE_FILE;
+  try {
+    return file ? readFileSync(file, "utf8").trim() : "";
+  } catch {
+    return "";
+  }
+}

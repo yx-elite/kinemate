@@ -15,9 +15,12 @@
   --km-muted: #5F626A;
   --km-primary: #0B0B0C;
   --km-on-primary: #F5F5F4;
-  --km-ok: #4D7C0F;
-  --km-busy: #B45309;
-  --km-bad: #DC2626;
+  --km-ok: #218358;
+  --km-busy: #AB6400;
+  --km-bad: #CE2C31;
+  --km-ok-dot: #30A46C;
+  --km-busy-dot: #F5A524;
+  --km-bad-dot: #E5484D;
   color-scheme: light;
 }
 
@@ -36,6 +39,9 @@
   --km-ok: #C6F432;
   --km-busy: #F59E0B;
   --km-bad: #F87171;
+  --km-ok-dot: #C6F432;
+  --km-busy-dot: #F5A524;
+  --km-bad-dot: #E5484D;
   color-scheme: dark;
 }
 
@@ -55,6 +61,9 @@
     --km-ok: #C6F432;
     --km-busy: #F59E0B;
     --km-bad: #F87171;
+    --km-ok-dot: #C6F432;
+    --km-busy-dot: #F5A524;
+    --km-bad-dot: #E5484D;
     color-scheme: dark;
   }
 }

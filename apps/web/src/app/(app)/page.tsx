@@ -1,5 +1,6 @@
 import { Idle } from "@kinemate/design";
-import { catchKinemateError, KinemateError, listRecentCards } from "@kinemate/workspace";
+import { catchKinemateError, KinemateError, listRecentCards, tryLoadSettings } from "@kinemate/workspace";
+import { redirect } from "next/navigation";
 import { Frame } from "@/components/app-shell/frame";
 import { HomeActions } from "@/components/home/home-actions";
 import { WorkspaceGrid } from "@/components/home/workspace-grid";
@@ -8,6 +9,9 @@ import { HomePanel } from "@/components/panels/home-panel";
 import { SettingsProblem } from "@/components/settings/settings-card";
 
 export default async function HomePage() {
+  // On first start, choose how Kinemate talks to the AI. A broken settings file is explained here instead.
+  const settings = await tryLoadSettings();
+  if (!(settings instanceof KinemateError) && !settings.provider && !settings.welcomed) redirect("/welcome");
   const cards = await catchKinemateError(listRecentCards());
   const list = cards instanceof KinemateError ? [] : cards;
   const network = list.filter((card) => card.network).length;

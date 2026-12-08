@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { cn } from "cn";
 
-const DOTS = {
-  ok: "bg-ok",
-  busy: "bg-busy",
-  bad: "bg-bad",
+/** The fill for each dot state. The AI rail and menu reuse it for their own dots. */
+export const DOTS = {
+  ok: "bg-ok-dot",
+  busy: "bg-busy-dot",
+  bad: "bg-bad-dot",
   // Hollow: nothing there yet, such as a module with no STEP file.
   empty: "border-[1.5px] border-muted-foreground",
 } as const;

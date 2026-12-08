@@ -29,7 +29,7 @@ export function BuilderChip() {
         </Button>
       }
       header={
-        <div className="flex max-w-72 flex-col gap-1 px-2.5 py-2">
+        <div className="flex max-w-72 flex-col gap-1 px-2 py-1.5">
           <p className="text-sm font-medium">{title}</p>
           <p className="text-[13px] text-muted-foreground">{detail}</p>
         </div>

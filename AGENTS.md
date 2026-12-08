@@ -21,6 +21,8 @@ libraries that apps import.
 - `packages/workspace/`: everything that reads or writes Kinemate files on disk
   (`@kinemate/workspace`): safe writes, checked reads, the settings store, and
   `KinemateError`
+- `packages/ai/`: the AI provider (`@kinemate/ai`): finds your Claude Code, runs the setup
+  checks and keeps an API key in the keychain. See `docs/ai-provider.md`
 - `packages/`: other shared libraries (viewer), coming soon
 - `private/`: local-only notes and test files. Gitignored. Never commit it, and never
   copy its contents into tracked files.
@@ -101,6 +103,11 @@ far. Check results against it instead of hard-coding numbers.
 - The `@/` import alias works only inside `apps/web`. Shared packages are imported by name.
 - Next.js is version 16. Read `apps/web/AGENTS.md` before writing Next.js code.
 - Code must run on macOS and Windows. Use `path.join`, and avoid shell-specific scripts.
+- Screens never import `@kinemate/ai`. Only the helper (route handlers) uses it, because it
+  starts programs and reads the keychain.
+- `@anthropic-ai/claude-agent-sdk` and its peers are pinned exactly. Kinemate always runs the
+  person's own Claude Code, so `pnpm-workspace.yaml` blocks the copies the SDK would install.
+  After updating the SDK, record the real test question again (see `docs/ai-provider.md`).
 - The app listens on `127.0.0.1` only. Helper routes use `defineRoute`, which refuses
   changes sent from other websites. Screens call them through `api` in `src/lib/api.ts`.
 - Licence: Apache 2.0.
@@ -161,7 +168,9 @@ far. Check results against it instead of hard-coding numbers.
       banner.
     - `card`: cards and settings groups. Add `card-link` when the whole card is a link.
     - `slot`: an empty place waiting for something, drawn with a dashed edge.
-    - `float`: menus, dialogs, toasts and the phone drawer. Solid, with a long soft shadow.
+    - `float`: dialogs, toasts and the phone drawer. Solid, with a long soft shadow.
+    - `menu`: menus and popovers, such as "..." and the AI menu. The `float` look with a
+      tighter corner and compact 28 px rows.
     - `tip`: tooltips.
     - `glass`: the sticky top bar only. Over a still or dimmed page, glass just looks grey.
     - `shell`: the frame around the panel and the page.
@@ -170,8 +179,9 @@ far. Check results against it instead of hard-coding numbers.
     - `tag`: small chips such as "Soon", through `<Tag>`.
     - `stage`: the grid behind a 3D preview.
   - One corner scale: tags and tiles 6 px (`--radius-md`), controls 8 px (`--radius-lg`),
-    the track 11 px (8 px plus its 3 px padding), cards and floats 16 px (`--radius-xl`),
-    the shell 18 px (`--radius-2xl`). No pills.
+    the track 11 px (8 px plus its 3 px padding), menus 12 px (8 px plus their 4 px
+    padding), cards and floats 20 px (`--radius-xl`), the shell 24 px (`--radius-2xl`).
+    No pills.
   - One spacing scale, set in `@theme` in `globals.css`:
     - `gutter`: the page side padding, 16 px on a phone and 32 px from 768 px up
       (`px-gutter`). The page column `pageColumn` in `page-header.tsx` uses it.

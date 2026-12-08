@@ -10,10 +10,10 @@ import { SparklesIcon } from "@/components/icons/sparkles";
 import { SunIcon } from "@/components/icons/sun";
 
 export const SETTINGS_SECTIONS = [
-  { slug: "ai", label: "AI provider", icon: SparklesIcon, ready: false },
-  { slug: "workspaces", label: "Workspaces", icon: FolderOpenIcon, ready: true },
-  { slug: "appearance", label: "Appearance", icon: SunIcon, ready: true },
-  { slug: "about", label: "About", icon: still(Info), ready: true },
+  { slug: "ai", label: "AI settings", icon: SparklesIcon },
+  { slug: "workspaces", label: "Workspaces", icon: FolderOpenIcon },
+  { slug: "appearance", label: "Appearance", icon: SunIcon },
+  { slug: "about", label: "About", icon: still(Info) },
 ] as const;
 
 export type SettingsSlug = (typeof SETTINGS_SECTIONS)[number]["slug"];

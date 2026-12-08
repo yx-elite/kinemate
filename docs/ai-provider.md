@@ -1,0 +1,300 @@
+# AI provider
+
+Kinemate uses AI to suggest how a machine moves. It doesn't have its own AI account. It talks to
+the AI in one of two ways, and you choose which:
+
+- **Use Claude Code** (recommended): your own Claude Code, with your own sign-in and plan.
+- **Use an API key**: your own Anthropic API key, kept in the computer's keychain.
+
+Before any chat exists, Kinemate checks that the way you chose really works. This page explains
+the checks, exactly what Kinemate runs on your computer, and what it never keeps. It is written
+for engineers and reviewers.
+
+The code lives in `packages/ai` (`@kinemate/ai`). Only the local helper uses it, never a screen.
+The shapes it hands to screens (`CheckResult`, `ProviderStatus`) live in
+`packages/schema/src/provider.ts`.
+
+## The screens
+
+**The welcome page** (`/welcome`). On first start, Home sends you here. It shows two choices: **Use
+Claude Code** (recommended) and **Use an API key**. Choosing Claude Code starts the three ticks at
+once. Choosing an API key shows a field for the key. The screen checks that the key starts with
+`sk-ant-` before it sends anything. Then **Check key** starts the ticks.
+
+The ticks run one by one. A tick that fails says what went wrong and the one thing to do: a link,
+or a command you can copy. **Try again** runs the ticks again from that one. **Continue** turns on
+only when all three passed. **Set up later** goes home without the AI. Either way, the welcome page
+doesn't come back.
+
+**The AI button.** A button in the rail, above Settings, shows the AI's status with a small dot.
+The dot is green when the AI is ready, red when there is a problem, and missing when no AI is
+chosen. When the AI is ready, the button shows the Claude mark; otherwise it shows sparkles.
+Clicking it opens the AI menu. At the top is who the AI is: the email you signed in to Claude Code
+with, and the status. Below are **Test again** (runs the three ticks) and **AI settings**. When
+there is a problem, the menu shows its fix at once, such as **Sign in**. The status is the quiet
+status below, so opening a page never asks the AI anything.
+
+**Settings → AI settings.** One card with three rows:
+
+- **Provider**: the way you chose, and **Change…**, which opens the same choice and ticks as the
+  welcome page. The new way is saved only when all its ticks pass.
+- **Status**: the quiet status, and **Test again**. In API key mode, Test again uses the saved key,
+  so you never type it again. In Claude Code mode the row also has **Sign out** while you are
+  signed in, and the **Sign in** button while you are not.
+- **API key** (API key mode only): "Saved in your keychain", and **Remove key**. It asks first. Then
+  it deletes the key from the keychain, and the AI goes back to "not set up".
+
+**How the screens talk to the helper.** Screens never use `@kinemate/ai` (a lint rule checks
+this). They call these helper routes:
+
+| Route | What it does |
+|---|---|
+| `GET /api/provider` | The quiet status |
+| `POST /api/provider/check` | Runs one tick: `{ mode, step, apiKey? }`. When the last tick passes, saves the choice |
+| `POST /api/provider/later` | "Set up later" |
+| `DELETE /api/provider/key` | Removes the saved key, and sets the AI back to not chosen |
+| `POST /api/provider/sign-in` | Starts signing in (below), and answers at once |
+| `GET /api/provider/sign-in?wait` | The sign-in as it is now. While it waits, the answer holds on up to 25 s for news |
+| `DELETE /api/provider/sign-in` | Cancels the sign-in |
+| `POST /api/provider/sign-out` | Signs Claude Code out (below), and answers with a fresh "You are signed in" tick |
+
+`settings.json` keeps `provider` (`{ "kind": "claude-code" }`, `{ "kind": "api-key" }` or `null`)
+and `welcomed`, which is `true` once you chose a way or chose "Set up later". Older files without
+`welcomed` read as `false`.
+
+**See the welcome page again**, for testing: quit Kinemate, open `settings.json` (Settings → About
+shows where it is), set `"provider": null` and `"welcomed": false`, and start Kinemate again. Or
+on a Mac, start it with a new, empty settings folder, so your own settings stay as they are:
+
+```sh
+KINEMATE_HOME="$(mktemp -d)" pnpm dev
+```
+
+## The three checks
+
+Each check is one tick on the screen. The screen asks for one tick at a time, so they appear one
+by one. The order is set once, in `CHECK_STEPS`.
+
+**Use Claude Code**
+
+| Tick | How | Costs anything? |
+|---|---|---|
+| Claude Code is installed | Find `claude`, then run `claude --version` | No |
+| You are signed in | Run `claude auth status --json`, and read `loggedIn` and `email` | No |
+| Test question answered | Ask one sealed question (below) | A tiny part of your plan |
+
+**Use an API key**
+
+| Tick | How | Costs anything? |
+|---|---|---|
+| Claude Code is installed | The same as above. Kinemate passes the key to Claude Code, so it is still needed | No |
+| The key works | Ask the same sealed question, with only this key | About US $0.0001 |
+| The key is saved | Save it in the keychain, then read it back to be sure | No |
+
+The key is saved only right after it answered the test question. A key that fails is never
+saved, even if something asks to save it straight away.
+
+There is also a **quiet status** for the AI button. It only checks "installed" and "signed in"
+(or "a key is saved"), never asks the AI anything, and remembers its answer for 60 seconds. Any
+tick clears that memory, so the button never shows an old answer after you test again.
+
+## What Kinemate runs on your computer
+
+Kinemate starts your own Claude Code. It never uses a copy of its own: the copies that the Agent
+SDK normally installs are blocked in `pnpm-workspace.yaml`.
+
+| When | Command | Time limit |
+|---|---|---|
+| Installed | `claude --version` | 10 s |
+| Signed in | `claude auth status --json` | 10 s |
+| Test question | `claude` through the Agent SDK, with the flags below | 30 s |
+| Sign in (you click **Sign in**) | `claude auth login --claudeai` | 5 min |
+| Sign out (you click **Sign out**, then confirm) | `claude auth logout` | 15 s |
+| Finding Claude Code, once per helper start (Mac and Linux only) | Your login shell, `$SHELL -ilc`, to print its search path | 5 s |
+
+Every program starts without a shell (except the login shell question, which *is* a shell), so no
+text is ever read as a command.
+
+### The sealed test question
+
+The question is: "Reply with the single word: ready." The Agent SDK (pinned to exactly
+`0.3.337`) starts Claude Code with these flags:
+
+```
+claude --output-format stream-json --verbose --input-format stream-json
+       --thinking=disabled --effort=low --max-turns=1 --max-budget-usd=0.05 --model=haiku
+       --permission-prompt-tool=stdio --tools= --setting-sources=
+       --strict-mcp-config --no-session-persistence
+```
+
+| Setting | What it does |
+|---|---|
+| `--setting-sources=` | Ignores your personal Claude Code settings |
+| `--tools=` | No file, terminal or web tools |
+| `--strict-mcp-config`, with no servers | No MCP servers at all |
+| `--no-session-persistence` | Leaves nothing in your Claude Code history |
+| `--model=haiku` | The cheapest Claude model (today Claude Haiku 5.5) |
+| `--effort=low`, `--thinking=disabled` | The least work: no thinking before the one-word answer |
+| `--max-turns=1`, `--max-budget-usd=0.05` | It can never run long or cost much |
+| `--permission-prompt-tool=stdio` | Any tool request comes back to Kinemate, which always says no |
+
+It also runs in a new, empty temporary folder, so it can't see your files. The folder is deleted
+afterwards, even when the question fails or hangs. After 30 seconds Kinemate stops Claude Code.
+
+A real run on a Mac with Claude Code 2.1.337 took about 1.1 seconds inside Claude Code and cost
+US $0.00013.
+
+### The environment
+
+The Agent SDK replaces Claude Code's environment completely, so Kinemate passes a full copy of
+yours, cleaned. Everything else stays, such as `PATH`, `HOME` and `CLAUDE_CONFIG_DIR`.
+
+| Mode | Removed | Added |
+|---|---|---|
+| Both | `CLAUDECODE`, `CLAUDE_AGENT_SDK_VERSION`, `CLAUDE_PID`, `CLAUDE_EFFORT`, and every `CLAUDE_CODE_*` name except the ones you set on purpose (below). Kinemate may itself be started from a Claude Code terminal, and these would confuse the Claude Code it starts | |
+| Claude Code | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, so a stray key in your shell never bills you by surprise | |
+| API key | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` and the cloud switches, so the check proves this key and nothing else | `ANTHROPIC_API_KEY` = the key |
+
+In Claude Code mode these `CLAUDE_CODE_*` names are kept, because you set them yourself:
+`CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`,
+`CLAUDE_CODE_USE_FOUNDRY` and `CLAUDE_CODE_GIT_BASH_PATH`. API key mode keeps only
+`CLAUDE_CODE_GIT_BASH_PATH`. On Windows, names match whatever their case.
+
+## Signing in and out
+
+**Sign in.** When Claude Code is installed but you are not signed in, the "You are signed in" tick
+shows a **Sign in** button. It shows wherever that tick does: the welcome page, Settings and the AI
+menu. Settings also shows it on the status row.
+
+1. Kinemate runs `claude auth login --claudeai` in your own Claude Code. It uses the same cleaned
+   environment as Claude Code mode, no shell, and nothing to type.
+2. Claude Code opens your browser at Claude's own sign-in page. You sign in there.
+3. Claude Code notices, saves the sign-in itself, and ends. Kinemate checks "You are signed in"
+   again, and the ticks go on to the test question by themselves.
+
+Kinemate never reads what Claude Code prints, and nothing is logged or saved. Claude Code also
+prints a backup link, but that link leads to a sign-in that asks you to paste a code back into
+Claude Code, which only works in a terminal. So if your browser didn't open, use the terminal way
+below.
+
+Only one sign-in runs at a time. **Cancel** stops it. After 5 minutes Kinemate stops it by
+itself. Either way it ends Claude Code and offers **Sign in** again. If a sign-in fails, the
+screen shows Claude Code's own words.
+
+If you prefer a terminal, the tick still shows the command: `claude auth login`.
+
+**Sign out.** Settings → AI settings has **Sign out** while you are signed in with Claude Code. It
+runs `claude auth logout`. Kinemate uses your own Claude Code login, so **this signs Claude Code out
+on the whole computer**: in your terminal and in every other app that uses Claude Code. That is
+why it always asks first. Afterwards the status shows **Sign in**, so one click signs you in again.
+
+## What Kinemate never keeps
+
+- **Your organisation and account ids.** `claude auth status --json` prints them, but Kinemate
+  reads only `loggedIn`, `authMethod` and `email`. The rest is dropped as the answer is read, so
+  it never enters a Kinemate object, a log or a screen.
+- **Your email, on disk.** The AI menu shows the email you signed in with, so you can see which
+  account Kinemate uses. It lives only in the helper's memory and the screen's status. It is never
+  written to `settings.json`, a workspace or a log, and the "You are signed in" tick never shows it.
+- **Your Claude login.** Claude Code does the sign-in, in your browser, even when you click **Sign
+  in** in Kinemate. Kinemate never sees or stores the login token.
+- **Your API key anywhere but the keychain.** It is never in `settings.json`, a log or an answer
+  to the browser. While checking, Kinemate keeps only a fingerprint (a SHA-256 hash) in memory, to
+  know which key just passed.
+
+## Where the key lives
+
+In the computer's own keychain, through `@napi-rs/keyring`:
+
+- Mac: the Keychain, service `Kinemate`, account `anthropic-api-key`.
+- Windows: the Credential Manager, under the same names.
+
+The key is stored as UTF-8 bytes. Kinemate reads it back as bytes too, because that read fails
+loudly when the keychain is locked or broken. A broken keychain then shows as a keychain
+problem, and never as "no key saved". The first time, your Mac may ask you to let Kinemate use the
+keychain.
+
+## How Kinemate finds Claude Code
+
+It stops at the first place that works:
+
+1. `KINEMATE_CLAUDE_PATH`, if set. Tests use it to point at a fake. People never need it.
+2. The helper's own search path (`PATH`).
+3. Your terminal's search path. A helper started from a browser or the Dock may have a shorter
+   `PATH` than your terminal, so on Mac and Linux Kinemate asks your login shell once.
+4. The folders that Claude Code's installers use: `~/.local/bin`, `~/.claude/local`,
+   `/opt/homebrew/bin`, `/usr/local/bin`, and npm, pnpm and Bun folders. On Windows:
+   `%USERPROFILE%\.local\bin`, `%APPDATA%\npm`, `%LOCALAPPDATA%\pnpm`, and WinGet's `Links` and
+   `Packages` folders.
+
+On Windows, npm and pnpm install a `claude.cmd` launcher. A `.cmd` file can't start without a
+shell, so Kinemate finds the real program behind it: first in npm's usual place next to the
+launcher (`node_modules\@anthropic-ai\claude-code\bin\claude.exe`, then `...\cli.js`), then by
+reading the paths written inside the launcher. If the launcher points nowhere, Claude Code counts
+as missing. A `.js` program runs with Node, and an `.exe` runs on its own.
+
+## Problems and their fixes
+
+Kinemate reads the Agent SDK's typed errors, not Claude Code's wording, so an update to the
+wording doesn't break it.
+
+| What Claude Code says | Problem | What the screen says | Fix |
+|---|---|---|---|
+| Can't be found, or `--version` fails | `missing` | Kinemate can't find Claude Code on this computer. | Install Claude Code (link) |
+| `loggedIn: false` | `signed-out` | Claude Code is installed, but you are not signed in. | **Sign in** button, or run `claude auth login` |
+| Error `authentication_failed`, in Claude Code mode | `signed-out` | The same | The same |
+| Error `authentication_failed`, in API key mode | `key-rejected` | This key was rejected. | Get a new key (link) |
+| Error `billing_error` | `billing` | Your API account has no credit. | Add credit (link) |
+| A `rate_limit_event` with status `rejected`, or error `rate_limit` | `usage-limit` | You reached your Claude usage limit. It resets at 3:00 PM. | None. Wait for the time shown |
+| "does not support this model; version X or newer is required" | `too-old` | Update Claude Code to version X or newer. | Run `claude update` |
+| The keychain refuses to save or read | `keychain` | The keychain didn't let Kinemate save or read your key. | None |
+| Any other error, or no answer in 30 s | `failed` | Claude Code's own words | None |
+
+## How it is tested
+
+- **A fake Claude Code** (`packages/ai/test/fake-claude.mjs`) answers `--version`,
+  `auth status --json`, `auth login`, `auth logout` and the test question, in each case above.
+  Its `auth login` prints what the real one prints and "opens" the page with `BROWSER`, which tests
+  set to a fake browser that only writes the page down. It ends signed in once the test writes a
+  file, as if you had finished in the browser. Its messages are copied from
+  real runs. It writes down its arguments and environment, so tests can check the sealed flags,
+  the cleaned environment and that the key goes only where it should. Its sign-in answer includes
+  a fake email and organisation. The tests check the organisation never comes out the other side,
+  and the email comes out only in the AI status.
+- **Browser tests** start the helper with the fake (`KINEMATE_CLAUDE_PATH`) and a test-only
+  keychain name (`KINEMATE_KEYCHAIN_SERVICE`). The helper keeps running between tests, so a test
+  picks what the fake says by writing it to a file: the fake reads `FAKE_CLAUDE_CASE_FILE` each
+  time it starts. The tests cover the welcome page (by mouse and by keyboard only), the AI menu and
+  Settings, and check that a key never reaches `settings.json` or anything the page receives.
+- **One recorded real run** (`packages/ai/test/recordings/test-question-ok.jsonl`). A unit test
+  plays it back through the same reading code and expects a tick. The recorder keeps only the
+  fields Kinemate reads (`keepWhatKinemateReads`), so ids, folders, account details, skill names
+  and usage numbers are never saved, and a test checks the saved file. To
+  record it again, for example after updating the Agent SDK, run this on your own computer. It
+  asks your real Claude Code once:
+
+  ```sh
+  KINEMATE_RECORD_CLAUDE=1 pnpm exec vitest run packages/ai/src/record-claude.test.ts
+  ```
+
+  Look at the file by eye before you commit it.
+- **The keychain tests** use the real keychain, under a service name made for each test, and
+  remove what they saved.
+- **Windows launchers.** Tests write npm-style and pnpm-style `claude.cmd` launchers and start
+  the fake through them. This runs on every computer, because it only reads the launcher's text.
+
+## How it compares
+
+Kinemate follows two open-source apps that also start your own Claude Code (both MIT licensed,
+see `NOTICE`): Orca and T3 Code.
+
+| | Orca | T3 Code | Kinemate |
+|---|---|---|---|
+| Agent SDK version | Pinned exactly | A range | Pinned exactly |
+| The SDK's own copy of Claude Code | Removed | Removed | Removed |
+| Windows `claude.cmd` | Reads the launcher's text | Looks next to the launcher | Both |
+| Signed-in check | Exit code only | `--json`, reads `loggedIn` | `--json`, reads `loggedIn` and `authMethod` |
+| Your email | Saved | Saved | Shown, never saved |
+| Stray `ANTHROPIC_API_KEY` in Claude Code mode | Removed for checks | Kept | Removed |
+| Your Claude Code settings and tools | Loaded (coding apps) | Loaded (coding apps) | Turned off |
+| Where its own secrets go | Electron's safe storage | A file only you can read | The keychain |

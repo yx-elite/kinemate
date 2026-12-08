@@ -22,6 +22,7 @@ type PaletteItem = {
 };
 
 const SETTING_META: Record<string, { meta: string; keywords: string }> = {
+  ai: { meta: "Provider · account · status", keywords: "ai provider claude code api key keychain account email sign in sign out test settings" },
   workspaces: { meta: "Default folder · recent list", keywords: "default folder recent list settings" },
   appearance: { meta: "Theme · light or dark", keywords: "theme dark light system mode settings" },
   about: { meta: "Version · licence · settings file", keywords: "version licence apache settings file about" },
@@ -35,7 +36,7 @@ const GROUP_ICONS = {
   Settings,
 } as const;
 
-const SETTING_ITEMS: PaletteItem[] = SETTINGS_SECTIONS.filter((section) => section.ready).map(({ slug, label }) => ({
+const SETTING_ITEMS: PaletteItem[] = SETTINGS_SECTIONS.map(({ slug, label }) => ({
   id: `setting:${slug}`,
   group: "Settings",
   label,
@@ -221,8 +222,8 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
                         <span className="tile">
                           <Icon aria-hidden className="size-3.5 text-muted-foreground" />
                         </span>
-                        <span className="truncate font-medium">{item.label}</span>
-                        <span className="ml-auto truncate text-xs text-muted-foreground">{item.meta}</span>
+                        <span className="max-w-1/2 shrink-0 truncate font-medium">{item.label}</span>
+                        <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground" dir="rtl">&lrm;{item.meta}</span>
                       </button>
                     );
                   })}

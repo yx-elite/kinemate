@@ -37,7 +37,7 @@ export function ActionMenu({ label, groups, className, trigger, header }: Props)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={opener} />
-      <DropdownMenuContent align="end" className="w-auto min-w-48">
+      <DropdownMenuContent align="end" className="w-auto min-w-44">
         {header}
         {groups.map((group, index) => (
           <Fragment key={group[0]?.label ?? index}>

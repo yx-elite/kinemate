@@ -1,0 +1,89 @@
+import { z } from "zod";
+
+/** How Kinemate talks to the AI. Matches `provider.kind` in settings.json. */
+export const ProviderKind = z.enum(["claude-code", "api-key"]);
+export type ProviderKind = z.infer<typeof ProviderKind>;
+
+/** One tick on the setup screen. */
+export const CheckStep = z.enum(["installed", "signed-in", "test-question", "key-works", "key-saved"]);
+export type CheckStep = z.infer<typeof CheckStep>;
+
+/** The three ticks for each way of talking to the AI, in the order they run. */
+export const CHECK_STEPS = {
+  "claude-code": ["installed", "signed-in", "test-question"],
+  "api-key": ["installed", "key-works", "key-saved"],
+} as const satisfies Record<ProviderKind, readonly CheckStep[]>;
+
+/** A screen asks for one tick. `apiKey` is the key typed on the screen, for API key mode only. */
+export const CheckRequest = z
+  .object({ mode: ProviderKind, step: CheckStep, apiKey: z.string().min(1).max(500).optional() })
+  .refine(({ mode, step }) => (CHECK_STEPS[mode] as readonly CheckStep[]).includes(step), {
+    message: "This tick isn't part of this way of talking to the AI.",
+    path: ["step"],
+  });
+export type CheckRequest = z.infer<typeof CheckRequest>;
+
+/** What went wrong, so a screen can show the right fix. */
+export const ProblemKind = z.enum([
+  "missing", // Claude Code isn't installed, or Kinemate can't find it
+  "signed-out", // Claude Code is installed, but no one is signed in
+  "key-rejected", // the API key was refused
+  "usage-limit", // the plan's limit is reached; the message says when it resets, if known
+  "billing", // the API account has no credit
+  "too-old", // Claude Code must be updated
+  "keychain", // the keychain refused to save or read
+  "failed", // anything else, in Claude Code's own words
+]);
+export type ProblemKind = z.infer<typeof ProblemKind>;
+
+/**
+ * The one thing to do next: sign in with one click, open a page, or run a command in a terminal.
+ * Signing in also names the command, as a second way for people who prefer a terminal.
+ */
+export const Fix = z.union([
+  z.object({ label: z.string(), action: z.literal("sign-in"), command: z.string() }),
+  z.object({ label: z.string(), href: z.url() }),
+  z.object({ label: z.string(), command: z.string() }),
+]);
+export type Fix = z.infer<typeof Fix>;
+
+/** One tick's result. `detail` is a short note for a tick, such as "Claude Code 2.1.337". */
+export const CheckPassed = z.object({ step: CheckStep, ok: z.literal(true), detail: z.string() });
+export type CheckPassed = z.infer<typeof CheckPassed>;
+
+export const CheckProblem = z.object({
+  step: CheckStep,
+  ok: z.literal(false),
+  problem: ProblemKind,
+  message: z.string(),
+  fix: Fix.nullable(),
+});
+export type CheckProblem = z.infer<typeof CheckProblem>;
+
+export const CheckResult = z.discriminatedUnion("ok", [CheckPassed, CheckProblem]);
+export type CheckResult = z.infer<typeof CheckResult>;
+
+/** The quiet status for the AI button. Finding it never asks the AI anything. */
+export const ProviderStatus = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("not-chosen") }),
+  // `account` is the email you signed in to Claude Code with. It is shown, never saved.
+  z.object({ state: z.literal("ready"), kind: ProviderKind, version: z.string(), account: z.string().optional() }),
+  z.object({ state: z.literal("problem"), kind: ProviderKind, check: CheckProblem }),
+]);
+export type ProviderStatus = z.infer<typeof ProviderStatus>;
+
+/** How a sign-in ended. */
+export const SignInEnd = z.enum(["signed-in", "cancelled", "timed-out", "failed"]);
+export type SignInEnd = z.infer<typeof SignInEnd>;
+
+/**
+ * The sign-in that Kinemate starts in your own Claude Code. Claude Code opens your browser at
+ * Claude's sign-in page. When it ends, `check` is a fresh "You are signed in" tick, and
+ * `message` is Claude Code's own words when it failed.
+ */
+export const SignInState = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("idle") }),
+  z.object({ state: z.literal("waiting") }),
+  z.object({ state: z.literal("done"), ended: SignInEnd, message: z.string().nullable(), check: CheckResult }),
+]);
+export type SignInState = z.infer<typeof SignInState>;
