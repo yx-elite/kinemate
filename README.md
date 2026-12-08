@@ -50,6 +50,7 @@
 | [`apps/toolbox`](apps/toolbox) | Python MCP server that lets an AI agent explore a machine model |
 | [`packages/schema`](packages/schema) | The shape of every file Kinemate saves, checked with Zod |
 | [`packages/workspace`](packages/workspace) | Everything that reads or writes Kinemate files on disk, including the builder lock |
+| [`packages/ai`](packages/ai) | Finds your Claude Code, checks it can answer, and keeps an API key in the keychain |
 | [`packages/design`](packages/design) | Design system: brand tokens, the logo and its motion |
 | [`packages/test-machines`](packages/test-machines) | Machines built from code, with answer keys, for public tests |
 
@@ -92,8 +93,13 @@ uv run kinemate-make-test-machine conveyor
 
 The STEP file and its truth file are written to `.cache/test-machines/`.
 
+## AI provider
+
+Kinemate has no AI account of its own. It uses your own Claude Code, with your own sign-in, or your own Anthropic API key, kept in the computer's keychain. Before any chat, it runs three checks: is Claude Code installed, are you signed in (or does the key work), and does a tiny sealed test question get an answer. The test question can't see your files, tools or settings, and leaves nothing in your Claude Code history. Kinemate never saves your email or your login: the AI menu only shows which account you are signed in with. On first start, a welcome page asks which way you want and shows the checks as ticks. After that, the AI button shows whether the AI works, and Settings → AI settings lets you change it. See [AI provider](docs/ai-provider.md).
+
 ## Documentation
 
+- [AI provider](docs/ai-provider.md): the checks for Claude Code and API keys, exactly what Kinemate runs on your computer, and what it never keeps.
 - [Builder lock](docs/builder-lock.md): how one person builds a module at a time, and how take over works after a crash.
 - [Manual testing](docs/manual-testing.md): checks to run by hand, such as two people on one computer with `pnpm two-people`.
 
