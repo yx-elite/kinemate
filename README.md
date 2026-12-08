@@ -106,6 +106,6 @@ Kinemate has no AI account of its own. It uses your own Claude Code, with your o
 
 ## Licence
 
-Kinemate is licensed under the [Apache License 2.0](LICENSE).
+Kinemate is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for third-party attributions.
 
 If Kinemate helps you, a ⭐ on [GitHub](https://github.com/yx-elite/kinemate) helps others find it.
