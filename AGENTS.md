@@ -88,8 +88,8 @@ Run commands from the repo root:
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request, on
 macOS and Windows: `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm build`,
-`pnpm test`, `pnpm e2e`, `uv sync --locked`, `ruff check`, `ruff format --check`,
-`pytest`, then both Python apps.
+`pnpm test`, `uv sync --locked`, `ruff check`, `ruff format --check`, `pytest`,
+`pnpm e2e`, then both Python apps.
 Run the same commands locally before pushing.
 
 - Versions come from files: Node from `.node-version`, pnpm from `packageManager` in

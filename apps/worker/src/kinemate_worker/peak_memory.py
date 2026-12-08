@@ -57,10 +57,18 @@ class _ProcessMemoryCounters(ctypes.Structure):
 
 
 def _windows() -> int:
+    from ctypes import wintypes
+
+    # Typed, because ctypes reads an untyped answer as a 32-bit int. The handle of this program
+    # is -1, which would then come back as 0xFFFFFFFF, and Windows rejects that handle.
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    psapi = ctypes.WinDLL("psapi", use_last_error=True)  # type: ignore[attr-defined]
+    get_info = psapi.GetProcessMemoryInfo
+    get_info.argtypes = [wintypes.HANDLE, ctypes.POINTER(_ProcessMemoryCounters), wintypes.DWORD]
+    get_info.restype = wintypes.BOOL
     counters = _ProcessMemoryCounters()
     counters.cb = ctypes.sizeof(counters)
-    windll = ctypes.windll  # type: ignore[attr-defined]
-    process = windll.kernel32.GetCurrentProcess()
-    if not windll.psapi.GetProcessMemoryInfo(process, ctypes.byref(counters), counters.cb):
-        raise ctypes.WinError()
+    if not get_info(kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
+        raise ctypes.WinError(ctypes.get_last_error())  # type: ignore[attr-defined]
     return int(counters.PeakPagefileUsage)
