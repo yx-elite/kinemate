@@ -11,6 +11,7 @@ from typing import Any
 
 from .messages import JobError, keep_output_for_messages, say
 from .peak_memory import peak_memory
+from .process import process_job
 from .scan import scan_job
 from .shapes import shape_problem
 
@@ -19,7 +20,11 @@ def _hello(_: dict[str, Any]) -> None:
     """Does nothing, for checking the plumbing."""
 
 
-JOBS: dict[str, Callable[[dict[str, Any]], None]] = {"hello": _hello, "scan": scan_job}
+JOBS: dict[str, Callable[[dict[str, Any]], None]] = {
+    "hello": _hello,
+    "scan": scan_job,
+    "process": process_job,
+}
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 import os
 import sys
+import uuid
+from pathlib import Path
 from typing import Any, TextIO
 
 _out: TextIO = sys.stdout
@@ -36,3 +38,11 @@ class JobError(Exception):
         super().__init__(message)
         self.code = code
         self.message = message
+
+
+def write_json(out: Path, data: Any) -> None:
+    """Writes a result file in one step: a reader sees all of it or none of it."""
+    # A new name each time, so a file already at the temporary name is never written through.
+    temp = out.with_name(f"{out.name}.{uuid.uuid4().hex}.tmp")
+    temp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    os.replace(temp, out)

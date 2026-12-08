@@ -116,8 +116,11 @@ export const ModelFile = z.object({
 });
 export type ModelFile = z.infer<typeof ModelFile>;
 
-/** The steps of processing, in order. Each shows as one line on the processing card. */
-export const Step = z.enum(["scan", "read", "shapes", "triangles", "model", "far"]);
+/**
+ * The steps of the jobs, in order. Each shows as one line on the processing card. "read" and
+ * "shapes" are two long OpenCascade calls that can't count, so the screen shows an estimate for them.
+ */
+export const Step = z.enum(["scan", "read", "shapes", "parts", "triangles", "model", "far"]);
 export type Step = z.infer<typeof Step>;
 
 /** cache/revNN/rN/.job-<id>/job.json: a job that runs, so teammates on other computers see it. */
