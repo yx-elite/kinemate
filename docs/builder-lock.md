@@ -35,10 +35,15 @@ module. Someone whose heartbeat stopped is listed first, with a red name and dot
 The home page asks the helper every 3 seconds (`GET /api/workspaces`). The helper reads every
 module's `lock.json` through the same watcher the module page uses, so both pages always agree.
 
-A face is drawn on each computer from the user name in `lock.json`, so everyone sees the same face
-and nothing is downloaded. The drawing style is
-[DiceBear Notionists](https://www.dicebear.com/styles/notionists/) on a pastel background; the code
-is in `apps/web/src/components/person-avatar.tsx`.
+Each person can choose a display name and a picture, on the first-start page or in Settings →
+Profile. Both are saved in your own `settings.json`, and copied into every file that names you,
+such as `lock.json`. Only the choice is saved: a `seed` for the face and a `colour` from 0 to 7,
+never an image. Each computer draws the face from that choice, so everyone sees the same face and
+nothing is downloaded. A file without a name shows the user name, and one without a picture gets a
+face drawn from the user name. A changed profile shows from your next **Start building**.
+
+The drawing style is [DiceBear Notionists](https://www.dicebear.com/styles/notionists/) on two
+neighbouring pastels; the code is in `apps/web/src/components/person-avatar.tsx`.
 
 ## How an app decides
 
@@ -95,7 +100,9 @@ other computer's clock never counts.
     <token>.ending.<n>         a claim, only while a lock is ending
 ```
 
-- **`lock.json`** names the builder (user and computer), when they started, and a `token`. The
+- **`lock.json`** names the builder (user and computer, and their display `name` and `picture` if
+  they chose them), when they started, and a `token`. Only the user and computer decide whether a
+  lock is yours, so changing your name never loses your lock. The
   token is a new random id each time someone starts building. The file is written once and never
   changed.
 - **`lock-beats/<token>.json`** is the heartbeat: `{ "format": 1, "beat": 42 }`. It has a counter

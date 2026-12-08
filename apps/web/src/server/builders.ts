@@ -10,7 +10,7 @@ import {
   LockHeldError,
   type LockTiming,
   type LockWatch,
-  currentPerson,
+  currentPersonWithProfile,
   deleteVersion,
   releaseLock,
   saveVersion,
@@ -51,8 +51,10 @@ export type Builders = ReturnType<typeof createBuilders>;
  * Every write into a module runs through this registry, only for the window that builds, and
  * calls `assertStillMine(building.held)` right before it writes.
  */
-export function createBuilders({ you = currentPerson(), ...options }: { clock?: () => number; timing?: LockTiming; you?: Person } = {}) {
+export function createBuilders({ you, ...options }: { clock?: () => number; timing?: LockTiming; you?: Person } = {}) {
   const entries = new Map<string, Entry>();
+  /** Who a new lock names, read at each take, so a changed profile shows from the next build. Tests pass `you`. */
+  const yourself = async () => you ?? (await currentPersonWithProfile());
 
   function inOrder<T>({ root, moduleId }: ModuleRef, work: (entry: Entry) => Promise<T>): Promise<T> {
     const key = JSON.stringify([root, moduleId]);
@@ -93,11 +95,12 @@ export function createBuilders({ you = currentPerson(), ...options }: { clock?: 
       entry.building.window = window;
       return;
     }
+    const person = await yourself();
     let held: HeldLock;
-    if (state.kind === "free") held = await takeLock(module.root, module.moduleId, you);
+    if (state.kind === "free") held = await takeLock(module.root, module.moduleId, person);
     // Your own lock from a session that stopped comes back at once, as building again.
-    else if (state.kind === "mine-stopped") held = await takeOver(module.root, module.moduleId, state, you);
-    else if ((state.kind === "theirs-stale" || state.kind === "unknown-stale") && takeOverStale) held = await takeOver(module.root, module.moduleId, state, you);
+    else if (state.kind === "mine-stopped") held = await takeOver(module.root, module.moduleId, state, person);
+    else if ((state.kind === "theirs-stale" || state.kind === "unknown-stale") && takeOverStale) held = await takeOver(module.root, module.moduleId, state, person);
     else throw new LockHeldError(state.lock);
     entry.building = { held, window, heartbeat: startHeartbeat(held, options.timing), imports: new AbortController() };
     // Only the builder imports and saves, and this helper cancelled its own imports when it last

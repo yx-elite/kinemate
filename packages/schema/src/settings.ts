@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Profile } from "./person.ts";
 
 export const Theme = z.enum(["light", "dark", "system"]);
 export type Theme = z.infer<typeof Theme>;
@@ -22,6 +23,8 @@ export const AppSettings = z.object({
   recentWorkspaces: z.array(RecentWorkspace),
   /** True once you chose how to talk to the AI, or chose "Set up later". Older files leave it out. */
   welcomed: z.boolean().default(false),
+  /** How teammates see you. Older files leave it out. */
+  profile: Profile.optional(),
 });
 export type AppSettings = z.infer<typeof AppSettings>;
 
@@ -35,5 +38,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
 };
 
 /** The settings a screen may change. */
-export const SettingsChange = AppSettings.pick({ theme: true, defaultFolder: true }).partial();
+export const SettingsChange = AppSettings.pick({ theme: true, defaultFolder: true, profile: true }).partial();
 export type SettingsChange = z.infer<typeof SettingsChange>;

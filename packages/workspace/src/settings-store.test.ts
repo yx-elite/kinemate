@@ -43,4 +43,12 @@ describe("settings store", () => {
     await skipWelcome();
     expect(await loadSettings()).toMatchObject({ provider: null, welcomed: true });
   });
+
+  it("keeps your profile, and an old file without one has none", async () => {
+    expect((await loadSettings()).profile).toBeUndefined();
+    const profile = { name: "Ana Lim", picture: { seed: "a1b2c3d4", colour: 3 } };
+    await saveSettings({ profile });
+    await saveSettings({ theme: "dark" });
+    expect(await loadSettings()).toMatchObject({ profile, theme: "dark" });
+  });
 });
