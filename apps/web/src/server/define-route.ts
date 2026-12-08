@@ -8,7 +8,7 @@ type Route<I, P> = {
   input?: z.ZodType<I>;
   /** The body is a file, such as a STEP upload. The handler streams it from `request.body` itself. */
   fileBody?: boolean;
-  /** `params` holds the route's dynamic parts, such as `{ id }` for `[id]`. */
+  /** `params` holds the route's dynamic parts, such as `{ id }` for `[id]`. A `Response`, such as a file, goes out as it is; anything else as JSON. */
   handler: (input: I, params: P, request: Request) => Promise<unknown>;
 };
 
@@ -37,7 +37,8 @@ export function defineRoute<I = undefined, P = object>({ input, fileBody = false
         }
         data = parsed.data;
       }
-      return Response.json((await handler(data, await context.params, request)) ?? null);
+      const answer = await handler(data, await context.params, request);
+      return answer instanceof Response ? answer : Response.json(answer ?? null);
     } catch (error) {
       if (error instanceof KinemateError) return fail(409, error.code, error.message);
       console.error(error);

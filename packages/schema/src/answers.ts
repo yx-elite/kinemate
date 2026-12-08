@@ -133,8 +133,10 @@ export const ModuleJob = z.object({
 });
 export type ModuleJob = z.infer<typeof ModuleJob>;
 
-/** What a revision row says about its results: the part list's counts once it is made. */
+/** What a revision row says about its results: the part list's counts and the 3D file's size, once each is made. */
 export const RevisionRow = Revision.extend({
   parts: z.object({ placed: z.int().nonnegative(), skipped: z.int().nonnegative() }).nullable(),
+  /** Bytes of model.glb. */
+  model: z.object({ bytes: z.int().nonnegative() }).nullable(),
 });
 export type RevisionRow = z.infer<typeof RevisionRow>;

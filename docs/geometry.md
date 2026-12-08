@@ -17,7 +17,7 @@ first, with a quick scan of the text, and shows it before anything else.
 3. **Save.** The tree goes into `cache/rev01/r1/tree.json` in the workspace. Teammates read it
    from there, so their computers never scan the same file again.
 4. **Show.** The Model page shows the tree as a card on the left of the 3D stage. On a phone it is
-   a drawer. The stage says the 3D model is on its way.
+   a drawer. The stage says the 3D model is on its way, until processing has made it.
 
 Only the builder runs jobs, and only while holding the lock. A teammate who opens the Model page
 sees the tree as soon as the builder's scan has saved it.
@@ -54,22 +54,27 @@ On screen, in the browser, the tree shows 0.06 s (conveyor sample) and 0.12 s (b
 the import ends, and 0.26 s and 1.4 s after you choose the file. `pnpm e2e:local` measures this
 again on a computer that has the sample files.
 
-## Processing: the part list
+## Processing: the part list and the 3D model
 
 Right after the scan, the builder's computer starts the `process` job. It reads the STEP file in
 full with OpenCascade and writes the part list, `cache/rev01/r1/parts.json`: every placed part
 that has a solid shape, with its path from the tree, where it sits and its box, and each different
 shape measured once (volume, area, moments and colour). All lengths are in mm, even for a STEP
 file written in inches. Parts with no volume, such as surfaces or sketches, are left out and listed
-under `skipped`. The AI reads the part list in a later milestone. The 3D file comes next.
+under `skipped`. The AI reads the part list in a later milestone. Then it makes the 3D model,
+which the Model page shows.
 
-It runs in three steps:
+It runs in six steps. The first five run in the Python worker, the last two in Node (see
+[The pack program](worker.md#the-pack-program)):
 
 | Step | On screen | What it does | Progress |
 |---|---|---|---|
 | `read` | Reading the file | OpenCascade reads the STEP text | An estimate |
 | `shapes` | Building shapes | OpenCascade builds every shape | An estimate |
+| `triangles` | Making triangles | OpenCascade turns each different shape into triangles, within 0.6 mm | A real count, in 20 batches |
 | `parts` | Making the part list | Kinemate measures each different shape | A real count, such as "412 of 991 shapes" |
+| `model` | Making the 3D model | The worker writes a raw GLB, then the pack program compresses it and shares repeated parts | An estimate |
+| `far` | Making the far view | The pack program makes a lighter copy for far away | An estimate |
 
 OpenCascade reads in one long call that can't report back, and Python can't run anything else
 meanwhile. So for the first two steps the helper shows an estimate from the file size and the
@@ -79,22 +84,64 @@ always says "about". A slower computer just says "almost done" for longer.
 
 ### How long and how much memory
 
-Measured on a Mac with an Apple M4 and 16 GB with warm files, the middle of 3 runs. The time
-includes starting Python. Peak memory is the worker's own, measured the honest way (see
-[worker.md](worker.md)); it equals `/usr/bin/time -l` on the same run.
+Measured on a Mac with an Apple M4 and 16 GB with warm files, the middle of 3 runs, by
+`pnpm e2e:local`. Each step's seconds come from `model.json`. "To the preview" runs from the end of
+the import until the browser has drawn the model. Peak memory is the worker's own, measured the
+honest way (see [worker.md](worker.md)); it equals `/usr/bin/time -l` on the same run.
 
-| File | Size | Placed parts | Different shapes | Read | Build shapes | Part list | Whole job | Peak memory |
-|---|---|---|---|---|---|---|---|---|
-| Conveyor sample | 54 MB | 409 | 74 | 1.1 s | 6.0 s | 3.0 s | 10.6 s | 0.64 GB |
-| Full machine | 220 MB | 9,292 | 525 | 4.8 s | 31.1 s | 11.6 s | 48.0 s | 2.06 GB |
-| Big sample | 546 MB | 4,090 | 740 | 13.1 s | 67.2 s | 30.9 s | 112.7 s | 3.84 GB |
+| File | Size | Placed parts | Read | Build shapes | Triangles | Part list | 3D model | Far view | To the preview | Peak memory |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Conveyor sample | 54 MB | 409 | 1.1 s | 6.2 s | 1.2 s | 0.2 s | 0.8 s | 0.3 s | 11.2 s | 1.12 GB |
+| Full machine | 220 MB | 9,292 | 4.7 s | 32.1 s | 4.4 s | 0.7 s | 4.2 s | 1.3 s | 46 s | 2.42 GB |
+| Big sample | 546 MB | 4,090 | 12.1 s | 62.2 s | 11.8 s | 1.5 s | 5.2 s | 0.4 s | 101 s | 4.45 GB |
+
+Building the shapes inside OpenCascade is more than half of every run, and Kinemate can't speed it
+up from outside. The rest of "to the preview" is starting Python and Node, the scan, and loading
+the file in the browser (about 0.15 s for the conveyor). The browser tests draw with a software
+graphics card, which needs about 12 s more for the full machine's 12.5 million triangles; the
+46 s is with the Mac's own graphics.
 
 In the browser, `pnpm e2e:local` checks that the screen never stands still for more than 2 s
 from the import to the end. Measured: at most 1.0 s (middle of 3 runs). At the halfway point of
 the big sample's `shapes` step the estimate said 68 s, and the step took 64 s.
 
-Measuring the shapes takes a quarter of the time. The exact volume and area need OpenCascade to
-integrate over every curved surface.
+### Measuring from the triangles
+
+The part list measures each shape from its triangles, which the 3D model needs anyway. The exact
+volume and area need OpenCascade to integrate over every curved surface, which took a quarter of
+the whole job. On the conveyor sample, measuring from the triangles took 0.07 s instead of 2.9 s.
+Half the shapes land within 0.1 % of the exact numbers, and 95 % within 1.3 %. The worst was 2.4 %
+in volume (a small, very curved part) and 6 % in one moment. That is close enough to tell a pallet
+from a roller. The `find-module` check, which needs exact numbers, still measures exactly.
+
+### The 3D model
+
+The worker meshes each different shape once and writes `raw.glb` with OpenCascade's glTF writer:
+one node per placed part, in the tree's order, with its STEP colour. Parts with no colour get a
+plain grey. Every placed part with a solid gets its path in `extras.part`, and the worker checks
+that each node's name matches the tree, or the job fails.
+
+The pack program then makes two files:
+
+- `model.glb`: the model to look at. Identical meshes are stored once and compressed with
+  meshoptimizer. Copies of one design, such as six pallets, are drawn together in one draw call
+  (`EXT_mesh_gpu_instancing`), and the node lists the path of each copy in `extras.paths`, in
+  order. So every drawn copy still knows which part it is, for picking parts later.
+- `model-far.glb`: the same model, simplified to stay within 3 mm. It has the same nodes and paths
+  in the same order. It is ready for a later update that shows it from far away.
+
+The Model page shows `model.glb` on the stage: turn it by dragging, zoom with the wheel or a pinch,
+nothing else yet. It fits the model into the free space beside the tree card. Both themes use the
+same light, with a soft shadow on the floor.
+
+| File | `model.glb` | Draw calls | Triangles | `model-far.glb` | Far triangles |
+|---|---|---|---|---|---|
+| Conveyor sample, 54 MB | 4.07 MB | 128 | 1.26 million | 1.30 MB | 0.24 million |
+| Full machine, 220 MB | 17.1 MB | 675 | 12.5 million | 7.06 MB | 2.47 million |
+| Big sample, 546 MB | 4.83 MB | 131 | 12.6 million | 2.06 MB | 2.42 million |
+
+The big sample is the conveyor sample ten times over, so sharing draws its ten copies of each part
+together: the file is hardly bigger than the conveyor's.
 
 ### The memory rule
 
@@ -106,17 +153,18 @@ Before a heavy job starts, the helper checks that the file fits in this computer
 not its free memory, which changes every second. On a 16 GB computer the largest whole file is
 about 1.47 GB; on 32 GB about 3.1 GB, and on 64 GB about 6.3 GB.
 
-How the numbers were checked, with meshing to 0.6 mm added on top of the part list (as the 3D file
-will need):
+How the numbers were checked, with the whole `process` job, triangles and 3D model included. Both
+columns count a GB as a billion bytes:
 
-| File | Peak, part list only | Peak with meshing | The rule says |
-|---|---|---|---|
-| Conveyor sample, 54 MB | 0.64 GB | 0.90 GB | 1.4 GB |
-| Big sample, 546 MB | 3.6 to 4.1 GB | 4.0 to 4.4 GB | 5.1 GB |
+| File | Peak | The rule says |
+|---|---|---|
+| Conveyor sample, 54 MB | 1.12 GB | 1.50 GB |
+| Full machine, 220 MB | 2.42 GB | 2.83 GB |
+| Big sample, 546 MB | 4.45 GB | 5.44 GB |
 
-Meshing adds nothing to the big sample's peak, which comes while OpenCascade builds the shapes.
-The rule leaves at least a tenth to spare. The peak changes by about 10 % from run to run. A file the rule says won't fit isn't read at all: the job
-fails at once with "This file needs about 18 GB of memory and this computer has 16 GB". Reading it
+The pack program uses far less than the worker (0.34 GB for the conveyor). The rule leaves at
+least 14 % to spare. The peak changes by about 10 % from run to run. A file the rule says won't fit
+isn't read at all: the job fails at once with "This file needs about 18 GB of memory and this computer has 16 GB". Reading it
 piece by piece comes in a later update. Tests set `KINEMATE_MEMORY_GB` to pretend the computer is
 small. The numbers live in one place, `packages/geometry/src/memory.ts`.
 
@@ -155,6 +203,7 @@ computers.
 |---|---|
 | The parts tree | `<module>/cache/revNN/r1/tree.json` in the workspace |
 | The part list | `<module>/cache/revNN/r1/parts.json` in the workspace |
+| The 3D model | `<module>/cache/revNN/r1/model/`: `model.glb`, `model-far.glb` and `model.json` with the counts, in the workspace |
 | A running job's `job.json`, for teammates | `<module>/cache/revNN/r1/.job-<id>/`, removed when the job ends |
 | A running job's request, log and result | The local cache's `jobs` folder on the builder's computer, removed when the job ends |
 | This computer's copy of each STEP file | The local cache, by the file's SHA-256 |

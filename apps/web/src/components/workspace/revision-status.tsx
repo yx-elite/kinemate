@@ -42,9 +42,11 @@ export function RevisionStatus({
       <Line dot={<StatusDot state="busy">{text}</StatusDot>}>{!job.elsewhere && button("Cancel", () => onCancel(job.id))}</Line>
     );
   }
-  if (revision.parts) {
+  if (revision.parts && revision.model) {
     const { placed, skipped } = revision.parts;
-    const text = [`Ready · ${placed.toLocaleString()} parts`, skipped > 0 && `${skipped.toLocaleString()} with no solid shape left out`].filter(Boolean).join(" · ");
+    const text = [`Ready · ${placed.toLocaleString()} parts`, `3D file ${megabytes(revision.model.bytes)}`, skipped > 0 && `${skipped.toLocaleString()} with no solid shape left out`]
+      .filter(Boolean)
+      .join(" · ");
     return <Line dot={<StatusDot state="ok">{text}</StatusDot>} />;
   }
   if (job?.state === "failed" && job.error) {
@@ -74,6 +76,9 @@ export function RevisionStatus({
   }
   return <Line dot={<StatusDot state="empty">Not processed</StatusDot>}>{button("Process", () => onStart("process"))}</Line>;
 }
+
+/** "4.1 MB": a file's size for people. */
+const megabytes = (bytes: number) => `${(bytes / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`;
 
 function Line({ dot, children }: { dot: React.ReactNode; children?: React.ReactNode }) {
   return (

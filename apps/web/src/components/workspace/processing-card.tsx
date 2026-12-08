@@ -9,7 +9,7 @@ import { StatusDot } from "@/components/status-dot";
 import { cn } from "cn";
 
 /** The steps of each job, in order, as the card lists them. */
-const STEPS: Record<JobKind, Step[]> = { scan: ["scan"], process: ["read", "shapes", "parts"] };
+const STEPS: Record<JobKind, Step[]> = { scan: ["scan"], process: ["read", "shapes", "triangles", "parts", "model", "far"] };
 
 /** Each step in words. */
 export const STEP_WORDS: Record<Step, string> = {

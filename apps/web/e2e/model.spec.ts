@@ -3,7 +3,9 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { secondHelper, standInPids, testMachines } from "../playwright.config";
-import { ask, choose, freshLine, openAndBuild, sourceCard } from "./helpers";
+import { drawnCopies, readModel, worldBox } from "@kinemate/geometry/read-model";
+import { PartsFile } from "@kinemate/schema";
+import { ask, choose, drawnModel, freshLine, openAndBuild, preview, sourceCard } from "./helpers";
 
 const line = freshLine("model");
 const conveyor = path.join(testMachines, "test-conveyor.step");
@@ -36,7 +38,6 @@ test("shows the parts tree of an imported STEP file within 10 s, with every part
   await tree.getByRole("button", { name: /^Belt Module \(SUB\) ×2/ }).click();
   await tree.getByRole("button", { name: "Belt Module (SUB):1" }).click();
   for (const name of truth.specialNames as string[]) await expect(tree.getByText(`${name}:1`, { exact: true })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("status")).toContainText("3D model on its way");
 
   // On a phone the tree is a drawer, which Escape closes.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -50,7 +51,60 @@ test("shows the parts tree of an imported STEP file within 10 s, with every part
   // Processing went on in the background, and the part list holds every part of the truth file.
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole("link", { name: "Overview" }).click();
-  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toHaveText(`Ready · ${truth.counts.leafInstances} parts`, { timeout: 30_000 });
+  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toHaveText(new RegExp(`^Ready · ${truth.counts.leafInstances} parts · 3D file [\\d.]+ MB$`), { timeout: 60_000 });
+
+  // The preview shows the whole model, framed in the middle of the space the parts tree leaves free.
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  const stage = (await preview(page).boundingBox())!;
+  const card = (await parts(page).boundingBox())!;
+  const free = (card.x + card.width - stage.x) / stage.width;
+  const drawn = await drawnModel(page);
+  expect(drawn.cover).toBeGreaterThan(0.05);
+  expect(Math.abs(drawn.middle[0] - (free + 1) / 2)).toBeLessThan(0.1);
+  expect(Math.abs(drawn.middle[1] - 0.5)).toBeLessThan(0.15);
+});
+
+test("the 3D file draws every part of the part list once, in its place, sharing repeated parts", async ({ page }) => {
+  const truth = JSON.parse(await readFile(path.join(testMachines, "test-conveyor.truth.json"), "utf8"));
+  await openAndBuild(page, line.workspace.id);
+  await choose(page, conveyor);
+  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toBeVisible({ timeout: 60_000 });
+
+  const cache = path.join(line.workspace.path, "modules", "infeed", "cache", "rev01", "r1");
+  const parts = PartsFile.parse(JSON.parse(await readFile(path.join(cache, "parts.json"), "utf8")));
+  const file = await page.request.get(`/api/workspaces/${line.workspace.id}/modules/infeed/revisions/rev01/model/model.glb`);
+  expect(file.ok()).toBe(true);
+  const copies = drawnCopies(await readModel(await file.body()));
+  expect(copies.map((copy) => copy.path).sort()).toEqual(parts.parts.map((part) => part.path).sort());
+
+  // Within 1 mm: the triangles are within 0.6 mm of the real surface.
+  for (const pallet of truth.pallets as { path: string; x: number; y: number }[]) {
+    const plate = copies.find((copy) => copy.path === `${truth.name}/${pallet.path}/Pallet Plate 320:1`)!;
+    const [low, high] = worldBox(plate).map((corner) => corner.map((metres) => metres * 1000));
+    expect(Math.abs(low[1] - pallet.y)).toBeLessThan(1);
+    expect(Math.abs((low[0] + high[0]) / 2 - pallet.x)).toBeLessThan(1);
+    expect(Math.abs((low[2] + high[2]) / 2)).toBeLessThan(1);
+  }
+
+  // The far-away version: the same copies in the same order, each within 3 mm of the full one.
+  const far = drawnCopies(await readModel(await readFile(path.join(cache, "model", "model-far.glb"))));
+  expect(far.map((copy) => copy.path)).toEqual(copies.map((copy) => copy.path));
+  for (const [i, copy] of far.entries()) {
+    const near = worldBox(copies[i]).flat();
+    worldBox(copy)
+      .flat()
+      .forEach((metres, axis) => expect(Math.abs(metres - near[axis])).toBeLessThan(0.003));
+  }
+
+  // One drawing per different shape and colour, never one per copy.
+  const meshes = new Set(copies.map((copy) => copy.mesh));
+  expect(meshes.size).toBe(truth.counts.uniqueParts);
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  const pieces = [...meshes].reduce((sum, mesh) => sum + mesh.listPrimitives().length, 0);
+  await expect(preview(page)).toHaveAttribute("data-drawings", String(pieces));
+  expect(pieces).toBeLessThan(copies.length / 5);
 });
 
 test("a module with no STEP file says where to import one", async ({ page }) => {

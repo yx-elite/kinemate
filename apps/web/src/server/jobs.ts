@@ -17,7 +17,7 @@ type Lane = keyof typeof LANES;
  */
 const KINDS = {
   scan: { lane: "quick", cache: "tree", after: null },
-  process: { lane: "heavy", cache: "parts", after: "scan" },
+  process: { lane: "heavy", cache: "model", after: "scan" },
 } as const satisfies Record<JobKind, { lane: Lane; cache: string; after: JobKind | null }>;
 /** How often the helper looks for other computers' jobs on the disk, in ms. */
 const LOOK_ELSEWHERE_EVERY = 1_000;
@@ -143,8 +143,8 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
 
     /**
      * Runs job `kind` on revision `revisionId`, unless its result is already saved or the same job
-     * is on its way: "scan" makes the parts tree, "process" the part list. A failure of the job
-     * whose result is saved by now goes, so Try again on it never does nothing.
+     * is on its way: "scan" makes the parts tree, "process" the part list and the 3D files. A failure
+     * of the job whose result is saved by now goes, so Try again on it never does nothing.
      */
     async start(held: HeldLock, revisionId: string, kind: JobKind): Promise<void> {
       if (await readCache(held.root, held.moduleId, revisionId, KINDS[kind].cache)) {

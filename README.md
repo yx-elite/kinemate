@@ -53,8 +53,9 @@
 | [`packages/schema`](packages/schema) | The shape of every file Kinemate saves and every worker message, checked with Zod, with JSON Schema copies for Python |
 | [`packages/workspace`](packages/workspace) | Everything that reads or writes Kinemate files on disk, including the builder lock |
 | [`packages/ai`](packages/ai) | Finds your Claude Code, checks it can answer, and keeps an API key in the keychain |
-| [`packages/geometry`](packages/geometry) | Runs geometry jobs in the worker, one at a time where they are heavy, and saves their results in the workspace cache |
+| [`packages/geometry`](packages/geometry) | Runs geometry jobs in the worker, one at a time where they are heavy, packs the 3D files, and saves the results in the workspace cache |
 | [`packages/programs`](packages/programs) | Starts other programs, reads their output line by line, and stops them with all their children |
+| [`packages/viewer`](packages/viewer) | The 3D view in the browser. For now a plain preview you can turn and zoom |
 | [`packages/design`](packages/design) | Design system: brand tokens, the logo and its motion |
 | [`packages/test-machines`](packages/test-machines) | Machines built from code, with answer keys, for public tests |
 

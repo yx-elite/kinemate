@@ -27,7 +27,8 @@ libraries that apps import.
   `startProgram` (output line by line) and `stopProgram` (ends a program and all its children)
 - `packages/geometry/`: geometry jobs (`@kinemate/geometry`): finds the worker, runs one job
   in a job folder and saves its result in the workspace cache. See `docs/geometry.md`
-- `packages/`: other shared libraries (viewer), coming soon
+- `packages/viewer/`: the 3D view in the browser (`@kinemate/viewer`), with three.js. For now
+  `<ModelPreview>`, a plain preview you can turn and zoom. It never touches the disk
 - `private/`: local-only notes and test files. Gitignored. Never commit it, and never
   copy its contents into tracked files.
 
