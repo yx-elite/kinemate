@@ -10,7 +10,7 @@ type SectionCardProps = {
 };
 
 /**
- * A titled section framed by an outer tray with an elevated inner sheet, Clerk-style.
+ * A titled section framed by an outer tray with an elevated inner sheet.
  * Keeps header text and sheet rows aligned on the same 21 px inset (5 px tray + 16 px padding).
  */
 export function SectionCard({ title, description, actions, titleId, ariaLabel, children }: SectionCardProps) {

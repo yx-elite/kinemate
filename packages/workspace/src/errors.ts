@@ -133,3 +133,10 @@ export class ImportCancelledError extends KinemateError {
     super("IMPORT_CANCELLED", "The import was cancelled. Nothing was saved.");
   }
 }
+
+/** A version is made from a STEP file, and the module has none yet. Nothing was saved. */
+export class NoSourceRevisionError extends KinemateError {
+  constructor() {
+    super("NO_SOURCE_REVISION", "Import a STEP file before you save a version.");
+  }
+}

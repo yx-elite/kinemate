@@ -209,8 +209,14 @@ same for 2 minutes counts as gone.
   `source/.importing-<id>/`, and becomes `source/revNN/` only at the end, with `revision.json`
   written last. A folder without `revision.json` is not a revision. Only the builder imports, so
   when you start building, nobody else can be importing: the app deletes these leftovers then.
+- **A version save that crashed.** A save makes `versions/vNNN/`, then writes `version.json`
+  into it. A crash in between leaves a folder without `version.json`, which is not a version.
+  Only the builder saves, so the app deletes these leftovers when you start building too.
 - **An import while someone takes over.** The import checks the lock right before it saves,
   like every write. It fails with `LockLostError` and saves nothing.
+
+Two saves or imports at the same moment always get different numbers, such as `v001` and `v002`:
+making a folder is all or nothing, so only one of them can make each one.
 
 `pnpm test:race` checks all of this with real processes on a real disk. CI also runs it on a
 Windows network share. To try each case by hand, including a crash and a resume, see

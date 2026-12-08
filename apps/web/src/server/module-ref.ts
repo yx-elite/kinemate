@@ -1,6 +1,7 @@
 import { nameProblem } from "@kinemate/schema";
 import { findWorkspacePath, ModuleNotFoundError } from "@kinemate/workspace";
 import { z } from "zod";
+import { defineRoute } from "./define-route";
 
 /** A module in a workspace folder. `moduleId` is its folder name. */
 export type ModuleRef = { root: string; moduleId: string };
@@ -17,4 +18,14 @@ export async function moduleOf({ id, module }: ModuleParams): Promise<ModuleRef>
   // The id comes from a web address. A name with a slash or a leading dot could reach outside the workspace.
   if (nameProblem(moduleId)) throw new ModuleNotFoundError();
   return { root: await findWorkspacePath(id), moduleId };
+}
+
+/** A GET route that lists something in a module, such as its revisions. Anyone can look. */
+export function moduleListRoute(list: (root: string, moduleId: string) => Promise<unknown>) {
+  return defineRoute({
+    handler: async (_, params: ModuleParams) => {
+      const { root, moduleId } = await moduleOf(params);
+      return list(root, moduleId);
+    },
+  });
 }

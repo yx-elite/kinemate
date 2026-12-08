@@ -288,7 +288,7 @@
   box-shadow: var(--shadow-card);
 }
 
-/* An outer tray that frames a titled section and holds an inset sheet, Clerk-style. */
+/* An outer tray that frames a titled section and holds an inset sheet. */
 @utility tray {
   border-radius: var(--radius-xl);
   padding: var(--tray-inset);

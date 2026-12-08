@@ -3,12 +3,12 @@ import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ImportCancelledError, LockLostError, ModuleNotFoundError, NotAStepFileError } from "./errors.ts";
-import { createNextNumberedFolder } from "./fs/create-next-numbered-folder.ts";
 import { type HeldLock } from "./lock/lock.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
 import { modulePaths } from "./paths.ts";
-import { cleanLeftovers, importStep, latestRevision, listRevisions } from "./revisions.ts";
-import { tempFolder, tree } from "./test-helpers.ts";
+import { cleanLeftovers } from "./leftovers.ts";
+import { importStep, latestRevision, listRevisions } from "./revisions.ts";
+import { stepText, tempFolder, tree } from "./test-helpers.ts";
 
 let root: string;
 let held: HeldLock;
@@ -19,9 +19,6 @@ beforeEach(async () => {
   await mkdir(source(), { recursive: true });
   held = await takeLock(root, "infeed");
 });
-
-/** A small STEP file. Different `seed`s give different files. */
-const stepText = (seed: string) => Buffer.from(`ISO-10303-21;\r\nHEADER;\r\n/* ${seed} */\r\nENDSEC;\r\nEND-ISO-10303-21;\r\n`);
 
 /** `bytes` arriving in pieces of `size`, as an upload does. `beforePiece(i)` runs before piece i. */
 async function* pieces(bytes: Buffer, size = 7, beforePiece?: (index: number) => Promise<void>) {
@@ -147,16 +144,5 @@ describe("cleanLeftovers", () => {
       await chmod(path.join(source(), "rev01"), 0o755);
     }
     expect(await tree(source())).toEqual(["rev01/", "rev01/model.step", "rev01/revision.json"]);
-  });
-});
-
-describe("createNextNumberedFolder", () => {
-  it("follows rev99 with rev100, and gives 20 callers at once 20 different numbers", async () => {
-    const parent = await tempFolder("numbered");
-    await mkdir(path.join(parent, "rev99"));
-    const names = await Promise.all(Array.from({ length: 20 }, () => createNextNumberedFolder(parent, { prefix: "rev", width: 2 })));
-    expect(new Set(names).size).toBe(20);
-    expect(names).toContain("rev100");
-    expect(names).not.toContain("rev99");
   });
 });

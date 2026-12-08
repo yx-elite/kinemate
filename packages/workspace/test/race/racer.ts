@@ -5,11 +5,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { LockFile } from "@kinemate/schema";
 import { LockHeldError } from "../../src/errors.ts";
 import { createNewFile } from "../../src/fs/create-new.ts";
+import { createNextNumberedFolder } from "../../src/fs/numbered-folders.ts";
 import { startHeartbeat } from "../../src/lock/heartbeat.ts";
 import { assertStillMine, type HeldLock, type LockTiming } from "../../src/lock/lock.ts";
 import { releaseLock, takeLock, takeOver } from "../../src/lock/take-lock.ts";
 import { watchLock } from "../../src/lock/watch-lock.ts";
 import { modulePaths } from "../../src/paths.ts";
+import { versionsIn } from "../../src/versions.ts";
 
 type Target = { root: string; moduleId: string };
 
@@ -25,7 +27,9 @@ export type Job =
   /** Take the lock, then exit right after claiming its end, like a crash halfway through a release. */
   | (Target & { kind: "crash-mid-end" })
   /** Exit right after making lock.json, before filling it in, like a crash halfway through takeLock. */
-  | (Target & { kind: "crash-mid-take" });
+  | (Target & { kind: "crash-mid-take" })
+  /** Make `count` version folders at once, starting at `startAt`, and say which numbers they got. */
+  | (Target & { kind: "number"; count: number; startAt: number });
 
 /** `holds` are the [from, to) times, in `steadyNow` milliseconds, when this program was the builder. */
 export type Tally = { holds: [number, number][]; tookOver: number; errors: string[] };
@@ -40,7 +44,7 @@ process.on("message", async (job: Job) => process.send?.(await run(job)));
 process.on("disconnect", () => process.exit(0));
 process.send?.("ready");
 
-async function run(job: Job): Promise<Tally | TakeOverReport | "holding"> {
+async function run(job: Job): Promise<Tally | TakeOverReport | "holding" | string[]> {
   switch (job.kind) {
     case "race": {
       const tally = newTally();
@@ -68,6 +72,10 @@ async function run(job: Job): Promise<Tally | TakeOverReport | "holding"> {
       const held = await takeLock(job.root, job.moduleId);
       await createNewFile(modulePaths(job.root, job.moduleId).lockEnding(held.lock.token, 0), "");
       return process.exit(1);
+    }
+    case "number": {
+      await sleepUntil(job.startAt);
+      return Promise.all(Array.from({ length: job.count }, () => createNextNumberedFolder(versionsIn(modulePaths(job.root, job.moduleId)))));
     }
     case "crash-mid-take": {
       const paths = modulePaths(job.root, job.moduleId);

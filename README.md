@@ -29,7 +29,7 @@
 - [x] Workspaces and modules, shared through a team drive
 - [x] One builder at a time: each module has its own lock, with take over after a crash
 - [x] STEP import: each file is kept as a revision (rev01, rev02 and so on), and the same file is never saved twice
-- [ ] Saved versions
+- [x] Saved versions: a fixed point you can go back to (v001, v002 and so on), made from a STEP revision
 - [ ] AI motion proposals and the 3D viewer
 
 ## How it works

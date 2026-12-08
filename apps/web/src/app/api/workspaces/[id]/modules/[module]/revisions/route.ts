@@ -4,15 +4,10 @@ import { listRevisions } from "@kinemate/workspace";
 import { z } from "zod";
 import { helperBuilders } from "@/server/builders";
 import { defineRoute } from "@/server/define-route";
-import { type ModuleParams as Params, moduleOf, WindowId } from "@/server/module-ref";
+import { type ModuleParams as Params, moduleListRoute, moduleOf, WindowId } from "@/server/module-ref";
 
-/** The module's imported STEP files, newest first. Anyone can look. */
-export const GET = defineRoute({
-  handler: async (_, params: Params) => {
-    const { root, moduleId } = await moduleOf(params);
-    return listRevisions(root, moduleId);
-  },
-});
+/** The module's imported STEP files, newest first. */
+export const GET = moduleListRoute(listRevisions);
 
 /**
  * Imports the STEP file in the body as the next revision, for the window that builds. The body is

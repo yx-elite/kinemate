@@ -39,6 +39,11 @@ export function modulePaths(root: string, moduleId: string) {
       model: path.join(folder, "source", id, "model.step"),
       file: path.join(folder, "source", id, "revision.json"),
     }),
+    /** One saved version: `id` is its folder name, such as "v001". */
+    version: (id: string) => ({
+      folder: path.join(folder, "versions", id),
+      file: path.join(folder, "versions", id, "version.json"),
+    }),
     lock: path.join(folder, "lock.json"),
     lockBeats,
     /** The heartbeat of the lock with this token. */
@@ -54,3 +59,5 @@ export function modulePaths(root: string, moduleId: string) {
 }
 
 const ENDING = ".ending.";
+
+export type ModulePaths = ReturnType<typeof modulePaths>;

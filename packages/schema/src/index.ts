@@ -5,4 +5,5 @@ export * from "./names.ts";
 export * from "./person.ts";
 export * from "./revision.ts";
 export * from "./settings.ts";
+export * from "./version.ts";
 export * from "./workspace.ts";
