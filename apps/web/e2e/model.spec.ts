@@ -191,8 +191,13 @@ test("the parts card folds to its title: a reload keeps it folded, and the model
   await page.getByRole("button", { name: "Show the parts" }).click();
   await expect(parts(page).getByRole("list")).toBeVisible();
   await expectFramed(page, [parts(page)]);
+});
 
-  // A camera you moved stays put when the card folds. Reset view frames the model again.
+test("a camera you moved stays put when the parts card folds, and Reset view frames the model again", async ({ browser }) => {
+  const page = await readyOnSecond(browser);
+  await page.getByRole("link", { name: "Model" }).click();
+  // The model is framed beside the parts card once the card shows, so measure after that.
+  await expect(parts(page).getByRole("list")).toBeVisible();
   const { framed, turned } = await turnModel(page);
   await page.getByRole("button", { name: "Fold the parts" }).click();
   await expect(parts(page).getByRole("list")).toBeHidden();
@@ -396,7 +401,8 @@ async function turnModel(page: Page): Promise<{ framed: Drawn; turned: Drawn }> 
   const [x, y] = [stage.x + stage.width * 0.6, stage.y + stage.height * 0.4];
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x + 60, y + 120, { steps: 12 });
+  // Few steps: without a graphics chip every step waits for a slow drawn frame.
+  await page.mouse.move(x + 60, y + 120, { steps: 2 });
   await page.mouse.up();
   const turned = await stillModel(page);
   expect(drift(turned, framed)).toBeGreaterThan(10);
