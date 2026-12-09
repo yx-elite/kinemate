@@ -175,11 +175,11 @@
   --font-sans: var(--font-sans);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-display);
-  /* One corner scale: tags and tiles 6 px, controls 8 px, menus 12 px, cards and floats 20 px, the shell 24 px. */
+  /* One corner scale: tags and tiles 6 px, controls 8 px, menus 12 px, cards and floats 20 px, the shell 16 px. */
   --radius-md: 6px;
   --radius-lg: 8px;
   --radius-xl: 20px;
-  --radius-2xl: 24px;
+  --radius-2xl: 16px;
   /* One spacing scale, used as px-gutter, p-card, gap-stack, mb-section and h-band. */
   --spacing-gutter: var(--gutter);
   --spacing-card: 20px;

@@ -20,7 +20,7 @@ export function PanelBody({ children }: { children: ReactNode }) {
 /** The panel's name. Without a back link above it, it sits in the 56 px top band. */
 export function PanelTitle({ children, action }: { children: string; action?: ReactNode }) {
   return (
-    <div className="flex h-band shrink-0 items-center justify-between gap-2 px-2 [[data-panel-back]~&]:-mt-3 [[data-panel-back]~&]:h-9">
+    <div className="flex h-band shrink-0 items-center justify-between gap-2 px-2 [[data-panel-back]~&]:-mt-3 [[data-panel-back]~&]:mb-3 [[data-panel-back]~&]:h-9">
       <h2 title={children} className="truncate font-heading text-[17px] leading-6 font-semibold tracking-tight">
         {children}
       </h2>
