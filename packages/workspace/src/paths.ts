@@ -52,8 +52,6 @@ export function modulePaths(root: string, moduleId: string) {
         tree: path.join(recipe, "tree.json"),
         parts: path.join(recipe, "parts.json"),
         model: path.join(recipe, "model", "model.json"),
-        /** A job that runs. Its folder starts with a dot, so nothing mistakes it for a result. */
-        job: (jobId: string) => path.join(recipe, `${JOB_PREFIX}${jobId}`),
       };
     },
     /** One saved version: `id` is its folder name, such as "v001". */
@@ -78,8 +76,6 @@ export function modulePaths(root: string, moduleId: string) {
 }
 
 const ENDING = ".ending.";
-/** Job folders start with this. */
-export const JOB_PREFIX = ".job-";
 
 /**
  * Files kept on this computer's own disk, never in the workspace: big files only this computer's
@@ -92,6 +88,13 @@ export function localCacheFolder(): string {
   if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Caches", "Kinemate");
   return path.join(process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), ".cache"), "Kinemate");
 }
+
+/**
+ * Where this computer's jobs keep their files while they run: one folder each, with the request,
+ * the worker's log and what it made. They stay off the workspace, so nobody else can change what a
+ * job reads or writes, or read its log.
+ */
+export const localJobsFolder = () => path.join(localCacheFolder(), "jobs");
 
 /** The local files of one STEP file, by its SHA-256. The same file imported twice shares them. */
 export function localPaths(sha256: string) {

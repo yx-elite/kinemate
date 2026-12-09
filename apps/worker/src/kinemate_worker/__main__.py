@@ -12,6 +12,7 @@ from typing import Any
 from .messages import JobError, keep_output_for_messages, say
 from .peak_memory import peak_memory
 from .scan import scan_job
+from .shapes import shape_problem
 
 
 def _hello(_: dict[str, Any]) -> None:
@@ -29,8 +30,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("folder", type=Path, help="the job folder that holds request.json")
     args = parser.parse_args(argv)
     keep_output_for_messages()
-    # The helper wrote it and checked it against WorkerRequest.
     request = json.loads((args.folder / "request.json").read_text(encoding="utf-8"))
+    problem = shape_problem("WorkerRequest", request)
+    if problem:
+        # Only the helper writes request.json, so this is a bug. It ends without "done", and the
+        # helper keeps this line in worker.log for Details.
+        raise SystemExit(f"request.json doesn't fit WorkerRequest: {problem}")
     try:
         JOBS[request["job"]](request)
     except JobError as error:

@@ -16,15 +16,26 @@ for minutes, and OpenCascade can crash. So the worker never runs inside the web 
 
 ## How the helper starts it
 
-1. The helper makes a job folder and writes `request.json` into it: the job, and full paths to
-   the files it needs. Paths never travel as command arguments, so long Windows paths and spaces
-   are never a problem.
+1. The helper makes a job folder on this computer's own disk, in the local cache's `jobs` folder
+   (see [Local copies](workspace-files.md#local-copies-of-step-files)), and writes `request.json`
+   into it: the job, and full paths to the files it needs. Paths never travel as command
+   arguments, so long Windows paths and spaces are never a problem.
 2. It runs the Python of the uv environment, `.venv/bin/python` on macOS or
    `.venv\Scripts\python.exe` on Windows, as `python -m kinemate_worker <job folder>`.
 3. It sets `PYTHONUTF8=1`, so part names such as "Förderband" or "输送带" travel the same on
    both systems.
 4. It reads the worker's standard output line by line. Standard error goes straight into
    `worker.log` in the job folder.
+5. When the job is done, the helper reads the worker's result, checks it against its shape, and
+   saves it into the workspace cache in one rename. Then it deletes the job folder.
+
+The job folder never sits in the workspace. Teammates can write there, so they could change the
+request before the worker reads it, or plant a link where the worker writes. `worker.log` also
+shows paths on your computer. A job folder that a crash left behind is deleted when the helper
+starts again.
+
+The worker checks `request.json` against `WorkerRequest` before it does anything. A request that
+doesn't fit is a helper bug: the worker ends without `done`, and the reason is in `worker.log`.
 
 A missing `.venv` means the worker isn't installed. The screens then say to run `uv sync` in the
 Kinemate folder.
@@ -77,8 +88,9 @@ It prints `{"type":"done","peakMemory":...}`.
 
 | File | What it does |
 |---|---|
-| `__main__.py` | Reads `request.json` and runs the job. |
+| `__main__.py` | Reads `request.json`, checks it, and runs the job. |
 | `messages.py` | `say()` sends one message. `JobError` ends a job with a known reason. |
+| `shapes.py` | `shape_problem()` checks data against the JSON Schema copies of the shared shapes. |
 | `peak_memory.py` | The worker's own peak memory. |
 | `step_doc.py` | `read_step()`: the one place that opens a STEP file with OpenCascade. `walk()` goes through its parts tree. A test fails if any other file uses OpenCascade's STEP reader. |
 | `tree_paths.py` | The one rule for a part's path in the tree. |

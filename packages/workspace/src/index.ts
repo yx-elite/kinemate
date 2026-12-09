@@ -1,11 +1,12 @@
 export { addModule } from "./add-module.ts";
-export { type CacheKind, makeJobFolder, publishCache, readCache, readRevision, removeJobFolder } from "./cache.ts";
+export { type CacheKind, publishCache, readCache, readRevision } from "./cache.ts";
 export { createWorkspace } from "./create-workspace.ts";
 export * from "./errors.ts";
 export { readJson, type FileSchema } from "./fs/read-json.ts";
 export { retryWhileBusy, type RetryOptions } from "./fs/retry-while-busy.ts";
 export { writeJsonSafely } from "./fs/write-json-safely.ts";
 export { defaultFolder, listFolders } from "./list-folders.ts";
+export { makeLocalJobFolder, removeLocalJobFolders } from "./local-jobs.ts";
 export { displayPath } from "./location.ts";
 export { startHeartbeat, type Heartbeat } from "./lock/heartbeat.ts";
 export { assertStillMine, type HeldLock, type LockTiming } from "./lock/lock.ts";

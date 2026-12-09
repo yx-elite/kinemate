@@ -69,7 +69,7 @@ together.
 | What | Where |
 |---|---|
 | The parts tree | `<module>/cache/revNN/r1/tree.json` in the workspace |
-| A running job | `<module>/cache/revNN/r1/.job-<id>/`, removed when the job ends |
+| A running job's request, log and result | The local cache's `jobs` folder on the builder's computer, removed when the job ends |
 | This computer's copy of each STEP file | The local cache, by the file's SHA-256 |
 
 `r1` is the recipe number. A newer Kinemate that makes the files differently writes into `r2`

@@ -55,14 +55,14 @@ Line A.kinemate/
 | `versions/vNNN/deleted.json` | A deleted version. The folder stays, so its number is never used again. | When you delete a version |
 | `cache/` | Results the computer can make again from the source files. Safe to delete. | When a STEP file is processed |
 | `cache/revNN/rN/tree.json` | The parts tree of one revision: every part's path, name and design. It also holds the STEP file's SHA-256 and the recipe number `rN`, so a stale result is never used. See [geometry.md](geometry.md). | Right after the import, by the builder's computer |
-| `cache/revNN/rN/.job-<id>/` | A job that is still running, with its request and its log. Removed when the job ends. A folder left behind by a crash is safe to delete. | While a job runs |
 
 Most files are written once and never changed. A new import or a new version gets a new folder
 instead. That way two computers never write the same file at the same time, which matters on a
 network drive.
 
 Only the builder writes into `cache/`, and only while still holding the lock. Teammates read the
-results.
+results. A job runs in a folder on the builder's own disk, never here (see
+[Local copies](#local-copies-of-step-files)). Only its checked result reaches `cache/`.
 
 How the lock and its heartbeat work is in [builder-lock.md](builder-lock.md).
 
@@ -77,6 +77,11 @@ reads that copy when it can.
 | macOS | `~/Library/Caches/Kinemate/steps/<SHA-256>/model.step` |
 | Windows | `%LOCALAPPDATA%\Kinemate\Cache\steps\<SHA-256>\model.step` |
 | Linux | `~/.cache/Kinemate/steps/<SHA-256>/model.step` |
+
+Beside `steps/`, the `jobs/` folder holds one folder for each job that runs on this computer: its
+request, the worker's log and what the worker made. The job deletes its folder when it ends, and
+the helper deletes any that a crash left when it starts again. Teammates can change files in the
+workspace, so a job's files never go there.
 
 Everything here can be made again, so it is safe to delete. A failed local copy never fails the
 import: the worker then reads the workspace copy. Tests set `KINEMATE_HOME`, which puts these

@@ -278,12 +278,14 @@ version = "0.1.0"
 source = { editable = "apps/worker" }
 dependencies = [
     { name = "cadquery-ocp" },
+    { name = "jsonschema" },
     { name = "numpy" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "cadquery-ocp", specifier = ">=8.0.1,<8.1" },
+    { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "numpy", specifier = ">=2.5.5" },
 ]
 

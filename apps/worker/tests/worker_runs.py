@@ -25,16 +25,18 @@ def make_line(folder: Path) -> Path:
 
 
 def run_worker(folder: Path, request: dict[str, Any]) -> tuple[int, list[dict[str, Any]]]:
-    """Runs `python -m kinemate_worker` on a job folder, as the helper does. Gives its exit code
-    and its messages."""
+    """Runs `python -m kinemate_worker` on a job folder, as the helper does: its standard error goes
+    into worker.log in the folder. Gives its exit code and its messages."""
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "request.json").write_text(json.dumps(request), encoding="utf-8")
-    done = subprocess.run(
-        [sys.executable, "-m", "kinemate_worker", str(folder)],
-        capture_output=True,
-        env={**os.environ, "PYTHONUTF8": "1"},
-        text=True,
-        encoding="utf-8",
-        check=False,
-    )
+    with (folder / "worker.log").open("w", encoding="utf-8") as log:
+        done = subprocess.run(
+            [sys.executable, "-m", "kinemate_worker", str(folder)],
+            stdout=subprocess.PIPE,
+            stderr=log,
+            env={**os.environ, "PYTHONUTF8": "1"},
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
     return done.returncode, [json.loads(line) for line in done.stdout.splitlines()]

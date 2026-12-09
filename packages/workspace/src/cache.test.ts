@@ -3,11 +3,12 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { CACHE_RECIPE, type TreeFile } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
-import { makeJobFolder, publishCache, readCache, removeJobFolder } from "./cache.ts";
+import { publishCache, readCache } from "./cache.ts";
 import { LockLostError } from "./errors.ts";
+import { makeLocalJobFolder, removeLocalJobFolders } from "./local-jobs.ts";
 import { type HeldLock } from "./lock/lock.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
-import { modulePaths } from "./paths.ts";
+import { localCacheFolder, modulePaths } from "./paths.ts";
 import { importStep } from "./revisions.ts";
 import { stepText, tempFolder, tree, useTempHome } from "./test-helpers.ts";
 
@@ -64,13 +65,16 @@ describe("publishCache", () => {
   });
 });
 
-describe("job folders", () => {
-  it("live in the recipe folder, start with a dot, and go away after the job", async () => {
-    const folder = await makeJobFolder(held, "rev01");
-    const cache = modulePaths(root, "infeed").cache;
-    expect(await tree(cache)).toEqual(["rev01/", `rev01/r${CACHE_RECIPE}/`, `rev01/r${CACHE_RECIPE}/${path.basename(folder)}/`]);
-    expect(path.basename(folder)).toMatch(/^\.job-/);
-    await removeJobFolder(folder);
-    expect(await tree(cache)).toEqual(["rev01/", `rev01/r${CACHE_RECIPE}/`]);
+describe("local job folders", () => {
+  it("live on this computer's own disk, one each, and the helper's next start deletes the ones a crash left", async () => {
+    const [first, second] = await Promise.all([makeLocalJobFolder(), makeLocalJobFolder()]);
+    expect(first).not.toBe(second);
+    expect(path.relative(localCacheFolder(), first)).not.toMatch(/^\.\./);
+    await writeFile(path.join(first, "request.json"), "{}");
+
+    await removeLocalJobFolders();
+    expect(await tree(localCacheFolder())).not.toContain("jobs/");
+    // The next job still gets its folder.
+    await expect(makeLocalJobFolder()).resolves.toBeTruthy();
   });
 });

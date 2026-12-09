@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
+import { isFile } from "@kinemate/programs";
 import { type HeldLock, importStep, LockLostError, modulePaths, readCache, releaseLock, takeLock } from "@kinemate/workspace";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { scanRevision } from "./scan-revision.ts";
@@ -23,13 +24,36 @@ beforeEach(async () => {
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
 
-const leftInCache = () => readdir(modulePaths(root, "infeed").revisionCache("rev01").folder);
+const leftInCache = () => readdir(modulePaths(root, "infeed").revisionCache("rev01").folder).catch(() => []);
+/** The files called `name` anywhere in `folder`. */
+const named = async (folder: string, name: string) => (await readdir(folder, { recursive: true })).filter((entry) => path.basename(entry) === name);
 
 test("saves the tree the worker made, and leaves no job folder", async () => {
   await expect(scanRevision(held, "rev01")).resolves.toMatchObject({ state: "done" });
   const tree = await readCache(root, "infeed", "rev01", "tree");
   expect(tree?.nodes.map((node) => node.path)).toEqual(["Stand-in"]);
   expect(await leftInCache()).toEqual(["tree.json"]);
+});
+
+test("runs the worker in a folder on this computer's own disk, so nobody can change its request or read its log", async () => {
+  await importStep(held, { name: "hangs.step", body: Readable.from([Buffer.from("ISO-10303-21;\nHEADER;\n/* stand-in: hang */\nENDSEC;\n")]) });
+  const pids = path.join(root, "pids.json");
+  process.env.STAND_IN_PIDS = pids;
+  try {
+    const cancel = new AbortController();
+    const scan = scanRevision(held, "rev02", { signal: cancel.signal });
+    await expect.poll(() => isFile(pids)).toBe(true);
+    const workspace = modulePaths(root, "infeed").root;
+    const local = path.join(root, "home");
+    expect([...(await named(workspace, "request.json")), ...(await named(workspace, "worker.log"))]).toEqual([]);
+    expect(await named(local, "request.json")).toHaveLength(1);
+
+    cancel.abort();
+    await expect(scan).resolves.toEqual({ state: "cancelled" });
+    expect(await named(local, "request.json")).toEqual([]);
+  } finally {
+    delete process.env.STAND_IN_PIDS;
+  }
 });
 
 test("saves nothing when someone took over", async () => {

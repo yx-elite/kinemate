@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 
+import pytest
 from schemas import check_shape
 from worker_runs import make_conveyor, run_worker
 
@@ -54,6 +55,33 @@ def test_scan_of_a_file_that_is_not_step_says_why(tmp_path: Path) -> None:
     assert messages[-1]["type"] == "error"
     assert messages[-1]["code"] == "NOT_STEP"
     check_shape("WorkerMessage", messages[-1])
+
+
+def test_a_request_that_does_not_fit_its_shape_runs_nothing(tmp_path: Path) -> None:
+    step, _ = make_conveyor(tmp_path)
+    out = tmp_path / "job" / "tree.json"
+    request = {"format": 1, "job": "scan", "step": str(step), "out": str(out), "recipe": 1}
+    code, messages = run_worker(tmp_path / "job", {**request, "sha256": "not a sha-256"})
+    assert code != 0
+    assert messages == []
+    assert not out.exists()
+    assert "WorkerRequest" in (tmp_path / "job" / "worker.log").read_text(encoding="utf-8")
+
+
+def test_scan_never_writes_through_a_link_planted_beside_its_result(tmp_path: Path) -> None:
+    step, _ = make_conveyor(tmp_path)
+    job = tmp_path / "job"
+    job.mkdir()
+    victim = tmp_path / "important.docx"
+    victim.write_text("the builder's own document", encoding="utf-8")
+    try:
+        (job / "tree.json.tmp").symlink_to(victim)
+    except OSError:
+        pytest.skip("this computer doesn't let tests make symbolic links")
+    request = {"format": 1, "job": "scan", "step": str(step), "out": str(job / "tree.json")}
+    code, _ = run_worker(job, {**request, "sha256": "0" * 64, "recipe": 1})
+    assert code == 0
+    assert victim.read_text(encoding="utf-8") == "the builder's own document"
 
 
 def test_only_step_doc_opens_step_files_with_opencascade() -> None:

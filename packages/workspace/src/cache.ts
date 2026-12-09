@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, rm } from "node:fs/promises";
 import { CACHE_RECIPE, ModelFile, PartsFile, RevisionFile, TreeFile } from "@kinemate/schema";
 import type { z } from "zod";
 import { readJson } from "./fs/read-json.ts";
@@ -38,16 +36,4 @@ export async function publishCache<K extends CacheKind>(held: HeldLock, revision
 /** The revision's revision.json, or undefined when it doesn't exist. */
 export function readRevision(root: string, moduleId: string, revisionId: string): Promise<RevisionFile | undefined> {
   return readJson(modulePaths(root, moduleId).revision(revisionId).file, RevisionFile);
-}
-
-/** A new, empty job folder in the revision's cache, for the builder. The job deletes it when it ends. */
-export async function makeJobFolder(held: HeldLock, revisionId: string): Promise<string> {
-  await assertStillMine(held);
-  const folder = modulePaths(held.root, held.moduleId).revisionCache(revisionId).job(randomUUID());
-  await mkdir(folder, { recursive: true });
-  return folder;
-}
-
-export function removeJobFolder(folder: string): Promise<void> {
-  return rm(folder, { recursive: true, force: true });
 }

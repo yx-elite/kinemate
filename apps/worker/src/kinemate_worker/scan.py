@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -75,7 +76,8 @@ def scan_job(request: dict[str, Any]) -> None:
         "nodes": nodes,
     }
     out = Path(request["out"])
-    temp = out.with_name(out.name + ".tmp")
+    # A new name each time, so a file already at the temporary name is never written through.
+    temp = out.with_name(f"{out.name}.{uuid.uuid4().hex}.tmp")
     temp.write_text(json.dumps(tree, ensure_ascii=False), encoding="utf-8")
     os.replace(temp, out)
 
