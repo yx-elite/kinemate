@@ -12,7 +12,6 @@ import {
   modulePaths,
   publishCache,
   publishModel,
-  readCache,
   readJson,
   readRevision,
   removeUnfinishedSaves,
@@ -89,7 +88,7 @@ export async function runRevisionJob(held: HeldLock, revisionId: string, kind: J
       await removeUnfinishedSaves(revision.sha256);
       const plan = planProcessing(revision.bytes);
       if (plan.mode === "whole") return await processRevision(held, revisionId, folder, run, plan, clock.seconds, await readWhole(folder, run, madeFrom));
-      const read = await readInPieces(held, revisionId, folder, run, madeFrom, plan, options.onMessage);
+      const read = await readInPieces(folder, run, madeFrom, plan, options.onMessage);
       return await processRevision(held, revisionId, folder, run, plan, clock.seconds, read);
     } finally {
       await beat.stop();
@@ -112,25 +111,17 @@ async function readWhole(folder: string, run: Run, madeFrom: MadeFrom): Promise<
 /**
  * Piece by piece, for a file too big for this computer's memory: the worker cuts it into pieces
  * that each fit, then reads them one after another, each with a fast reopen copy of its own. Their
- * part lists are joined here, and their raw GLBs by the pack program. `onMessage` hears which
- * piece runs.
+ * part lists are joined here, in the order of the parts tree the cut job wrote, and their raw GLBs
+ * by the pack program. `onMessage` hears which piece runs.
  */
-async function readInPieces(
-  held: HeldLock,
-  revisionId: string,
-  folder: string,
-  run: Run,
-  madeFrom: MadeFrom,
-  plan: ProcessingPlan,
-  onMessage: Options["onMessage"],
-): Promise<Read | Failed> {
+async function readInPieces(folder: string, run: Run, madeFrom: MadeFrom, plan: ProcessingPlan, onMessage: Options["onMessage"]): Promise<Read | Failed> {
   const local = localPaths(madeFrom.sha256);
   const list = path.join(folder, "pieces.json");
   const cut = await run({ ...madeFrom, job: "cut", out: list, pieces: local.pieces, most: plan.most });
   if (cut.state !== "done") return cut;
-  const { pieces } = (await readJson(list, PiecesFile)) ?? { pieces: [] };
-  const tree = await readCache(held.root, held.moduleId, revisionId, "tree");
-  if (!pieces.length || !tree) return wroteNothing(pieces.length ? "tree.json" : "pieces.json");
+  const piecesFile = await readJson(list, PiecesFile);
+  if (!piecesFile) return wroteNothing("pieces.json");
+  const { pieces, nodes } = piecesFile;
 
   const parts: PartsFile[] = [];
   const raws: string[] = [];
@@ -148,7 +139,7 @@ async function readInPieces(
     raws.push(path.join(out, "raw.glb"));
     peakMemory = Math.max(peakMemory, end.peakMemory);
   }
-  return { state: "read", parts: joinPartLists(parts, tree), raws, peakMemory };
+  return { state: "read", parts: joinPartLists(parts, nodes), raws, peakMemory };
 }
 
 /**

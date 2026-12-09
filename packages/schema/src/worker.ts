@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { madeFrom, Step } from "./cache.ts";
+import { madeFrom, Step, TreeNode } from "./cache.ts";
 
 // How the helper and the geometry worker talk. The helper writes request.json into a job folder
 // and starts the worker with that folder. The worker answers with one WorkerMessage per line on
@@ -73,6 +73,10 @@ export const Piece = z.object({
 });
 export type Piece = z.infer<typeof Piece>;
 
-/** What the "cut" job writes: the pieces, in the order they are read. */
-export const PiecesFile = z.object({ format: z.literal(1), ...madeFrom, pieces: z.array(Piece).min(1) });
+/**
+ * What the "cut" job writes: the pieces, in the order they are read, and the whole file's parts
+ * tree, as tree.json holds it. The helper joins the pieces' part lists in the order of that tree,
+ * so piece by piece never waits for the scan.
+ */
+export const PiecesFile = z.object({ format: z.literal(1), ...madeFrom, pieces: z.array(Piece).min(1), nodes: z.array(TreeNode) });
 export type PiecesFile = z.infer<typeof PiecesFile>;

@@ -137,27 +137,28 @@ def piece_parts(
 
 def cut_job(request: dict[str, Any]) -> None:
     """The "cut" job: writes a cut-out for each piece into the folder `request["pieces"]`, and the
-    list of pieces to `request["out"]`."""
+    list of pieces to `request["out"]`, with the whole file's parts tree."""
     say({"type": "step", "step": "cut"})
     step = Path(request["step"])
     folder = Path(request["pieces"])
     folder.mkdir(parents=True, exist_ok=True)
+    records = read_records(step)
+    whole = tree(records)
     # Cancel can stop the worker before it deletes the index, so the helper deletes any ".index-"
     # folder it finds before the next job (removeUnfinishedSaves in packages/workspace).
     with tempfile.TemporaryDirectory(
         dir=folder, prefix=".index-", ignore_cleanup_errors=True
     ) as temp:
-        pieces = _cut_pieces(step, folder, Path(temp), int(request["most"]))
-    write_json(
-        Path(request["out"]),
-        {"format": 1, "sha256": request["sha256"], "recipe": request["recipe"], "pieces": pieces},
-    )
+        pieces = _cut_pieces(step, records, whole, folder, Path(temp), int(request["most"]))
+    made_from = {"sha256": request["sha256"], "recipe": request["recipe"]}
+    nodes = [node.node for node in whole]
+    write_json(Path(request["out"]), {"format": 1, **made_from, "pieces": pieces, "nodes": nodes})
 
 
-def _cut_pieces(step: Path, folder: Path, temp: Path, most: int) -> list[dict[str, Any]]:
-    records = read_records(step)
+def _cut_pieces(
+    step: Path, records: Records, whole: list[Node], folder: Path, temp: Path, most: int
+) -> list[dict[str, Any]]:
     links = find_links(build_index(step, temp), records)
-    whole = tree(records)
     pieces = plan(links, records, most)
     out = []
     for done, piece in enumerate(pieces, start=1):

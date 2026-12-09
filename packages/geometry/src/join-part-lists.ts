@@ -1,4 +1,4 @@
-import type { PartsFile, TreeFile } from "@kinemate/schema";
+import type { PartsFile, TreeNode } from "@kinemate/schema";
 
 /**
  * Joins the part lists of a file read piece by piece into one, as a whole read would have made
@@ -6,8 +6,8 @@ import type { PartsFile, TreeFile } from "@kinemate/schema";
  * shapes by its own document, so here each shape is named by its design in the tree instead, and a
  * design read in two pieces is listed once.
  */
-export function joinPartLists(pieces: PartsFile[], tree: TreeFile): PartsFile {
-  const node = new Map(tree.nodes.map((found, at) => [found.path, { design: found.design, at }]));
+export function joinPartLists(pieces: PartsFile[], tree: TreeNode[]): PartsFile {
+  const node = new Map(tree.map((found, at) => [found.path, { design: found.design, at }]));
   const shapes: PartsFile["shapes"] = {};
   const parts: PartsFile["parts"] = [];
   pieces.forEach((piece, number) => {

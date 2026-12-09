@@ -131,11 +131,10 @@ test.each([
   expect(await leftInCache("rev02")).toEqual([]);
 });
 
-test("a file too big for this computer's memory is read piece by piece and joined into one model", async () => {
+test("a file too big for this computer's memory is read piece by piece and joined into one model, without waiting for the parts tree", async () => {
   process.env.KINEMATE_MEMORY_GB = "0.5";
   try {
     expect(planProcessing(100).mode).toBe("pieces");
-    await runRevisionJob(held, "rev01", "scan");
     const pieces: unknown[] = [];
     const job = runRevisionJob(held, "rev01", "process", { onMessage: (message) => message.type === "piece" && pieces.push(message) });
     await expect(job).resolves.toMatchObject({ state: "done" });
@@ -143,12 +142,16 @@ test("a file too big for this computer's memory is read piece by piece and joine
       { type: "piece", done: 0, total: 2, bytes: 100 },
       { type: "piece", done: 1, total: 2, bytes: 100 },
     ]);
+    // In the order of the cut job's tree, each shape named by its design there.
     const parts = await readCache(root, "infeed", "rev01", "parts");
-    expect(parts?.parts.map((part) => part.path)).toEqual(["Stand-in/Piece 1", "Stand-in/Piece 2"]);
+    expect(parts?.parts.map((part) => [part.path, part.shape])).toEqual([
+      ["Stand-in/Piece 1", "#2"],
+      ["Stand-in/Piece 2", "#3"],
+    ]);
     const model = await readCache(root, "infeed", "rev01", "model");
     expect(model).toMatchObject({ mode: "pieces", counts: { parts: 2, triangles: 24 } });
     expect(Object.keys(model?.seconds ?? {})).toEqual(expect.arrayContaining(["cut", "read", "model", "far"]));
-    expect(await leftInCache()).toEqual(["model", "parts.json", "tree.json"]);
+    expect(await leftInCache()).toEqual(["model", "parts.json"]);
     const sha256 = (await readRevision(root, "infeed", "rev01"))!.sha256;
     const local = await readdir(localPaths(sha256).pieces);
     expect(local.filter((name) => name.endsWith(".xbf"))).toHaveLength(2);

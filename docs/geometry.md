@@ -197,7 +197,8 @@ is the same part list and the same 3D model as a whole read, with `"mode": "piec
    drawn once. Its path is the one it has in the whole file, even where the cut-out names it
    differently, such as "Box" instead of "Box #2".
 3. **Join.** The helper joins the part lists, in the order of the parts tree, and the pack program
-   joins the raw GLBs into one model (see [The pack program](worker.md#the-pack-program)).
+   joins the raw GLBs into one model (see [The pack program](worker.md#the-pack-program)). The cut
+   job writes that tree itself, the same one the scan makes, so the join never waits for the scan.
 
 How the cut-out knows what to keep: a STEP file is a list of numbered records that point to each
 other. A sub-assembly's cut-out keeps its products and placed copies, and everything they point to,

@@ -50,7 +50,9 @@ function result() {
       writeFileSync(step, readFileSync(request.step));
       return { key: `${number}`.repeat(20), step, bytes: 100, parts: { "Stand-in": `Stand-in/Piece ${number}` } };
     });
-    return [request.out, { ...madeFrom, pieces }];
+    const top = { path: "Stand-in", name: "Stand-in", parent: null, design: "#1", kind: "assembly" };
+    const piece = (number) => ({ path: `Stand-in/Piece ${number}`, name: `Piece ${number}`, parent: "Stand-in", design: `#${number + 1}`, kind: "part" });
+    return [request.out, { ...madeFrom, pieces, nodes: [top, piece(1), piece(2)] }];
   }
   const box = [[0, 0, 0], [10, 10, 10]];
   const shape = { name: "Stand-in", volume: 1000, area: 600, moments: [1, 1, 1], box, triangles: 12, colour: null };

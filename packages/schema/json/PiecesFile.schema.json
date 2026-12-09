@@ -53,13 +53,54 @@
         ],
         "additionalProperties": false
       }
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "design": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "assembly",
+              "part"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "name",
+          "parent",
+          "design",
+          "kind"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [
     "format",
     "sha256",
     "recipe",
-    "pieces"
+    "pieces",
+    "nodes"
   ],
   "additionalProperties": false
 }

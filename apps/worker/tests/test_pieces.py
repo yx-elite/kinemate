@@ -13,7 +13,7 @@ from kinemate_worker import pieces as piece_by_piece
 from kinemate_worker.cut import find_links
 from kinemate_worker.export_glb import _split
 from kinemate_worker.pieces import Branch, anchors, cut_job, piece_parts, plan
-from kinemate_worker.scan import Records, Usage, read_records, tree
+from kinemate_worker.scan import Records, Usage, read_records, scan, tree
 from kinemate_worker.step_index import build_index
 from schemas import check_shape
 from worker_runs import cut, make_line, process
@@ -50,7 +50,7 @@ def line(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     }
 
 
-def test_the_cut_job_counts_its_pieces_and_writes_a_list_that_fits_its_shape(
+def test_the_cut_job_counts_its_pieces_and_writes_a_list_with_the_tree_that_fits_its_shape(
     line: dict[str, Any],
 ) -> None:
     pieces = line["pieces"]
@@ -63,6 +63,8 @@ def test_the_cut_job_counts_its_pieces_and_writes_a_list_that_fits_its_shape(
     assert counts == [(done, total) for done in range(1, total + 1)]
     for piece in pieces["pieces"]:
         assert Path(piece["step"]).stat().st_size == piece["bytes"] <= MOST
+    # The helper joins the pieces' part lists in the order of this tree, without the scan's.
+    assert pieces["nodes"] == scan(line["step"])
 
 
 def test_piece_by_piece_gives_the_same_parts_in_the_same_places_as_a_whole_read(
