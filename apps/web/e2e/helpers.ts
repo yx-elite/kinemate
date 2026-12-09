@@ -64,8 +64,9 @@ export const preview = (page: Page) => page.getByRole("img", { name: /^3D previe
 
 /**
  * The box around what the preview draws, in pixels of the page: the pixels that change when its
- * canvas is hidden. The cards floating on the stage are hidden for both pictures, so only the
- * model and its shadow count. Empty when nothing is drawn.
+ * canvas is hidden. The cards floating on the stage and the side panel lying over it are hidden
+ * for both pictures, so only the model and its shadow count, even where they cover it. Empty when
+ * nothing is drawn.
  */
 export async function drawnModel(page: Page): Promise<{ left: number; top: number; right: number; bottom: number } | null> {
   const box = preview(page);
@@ -74,7 +75,8 @@ export async function drawnModel(page: Page): Promise<{ left: number; top: numbe
   const show = (shown: boolean) =>
     box.evaluate((element, shown) => {
       const layer = element.parentElement!;
-      for (const other of layer.parentElement!.children) if (other !== layer) (other as HTMLElement).style.visibility = shown ? "" : "hidden";
+      const over = [...layer.parentElement!.children].filter((other) => other !== layer);
+      for (const other of [...over, ...document.querySelectorAll('aside[aria-label="Side panel"]')]) (other as HTMLElement).style.visibility = shown ? "" : "hidden";
     }, shown);
   const canvas = (shown: boolean) => box.locator("canvas").evaluate((element, shown) => (element.style.visibility = shown ? "" : "hidden"), shown);
   await show(false);

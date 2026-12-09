@@ -201,11 +201,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const draw = (now: number) => {
     frame = requestAnimationFrame(draw);
     // The seconds since the last frame, so the slow turn takes as long on every screen. A tab that
-    // was hidden for a while comes back with one small step, not a jump.
-    const seconds = Math.min((now - before) / 1000, 0.1);
+    // was hidden for a while comes back with one small turn, not a jump. The glide beside a card
+    // takes the real time, so it ends on time on a slow computer too.
+    const seconds = (now - before) / 1000;
     before = now;
     follow(seconds);
-    if (controls.update(seconds) || dirty) {
+    if (controls.update(Math.min(seconds, 0.1)) || dirty) {
       renderer.render(scene, camera);
       dirty = false;
     }

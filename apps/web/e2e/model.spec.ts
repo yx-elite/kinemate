@@ -158,6 +158,8 @@ test("the Model page is a stage: the side panel is shut, opens over the model, a
   await expect(pages.getByRole("link", { name: "Model" })).toHaveAttribute("aria-current", "page");
 
   // The open panel lies over the stage: the page bar gives way to it, and the model stays put.
+  // The model is framed beside the parts card once the card shows, so measure after that.
+  await expect(parts(page).getByRole("list")).toBeVisible();
   const before = await stillModel(page);
   await page.getByRole("button", { name: "Show side panel" }).first().click();
   await expect(panel.getByRole("link", { name: "Overview" })).toBeVisible();
