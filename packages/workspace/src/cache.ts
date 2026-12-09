@@ -85,15 +85,21 @@ export const MODEL_FILES = ["model.glb", "model-far.glb"] as const;
 export type ModelFileName = (typeof MODEL_FILES)[number];
 
 /**
- * One of revision `revisionId`'s 3D files, as a stream for the browser, with its size. Null until
- * it is made, or when its model.json doesn't match the revision.
+ * One of revision `revisionId`'s 3D files, as a stream for the browser, with its size and when its
+ * model was made. Null until it is made, or when its model.json doesn't match the revision.
  */
-export async function openModelFile(root: string, moduleId: string, revisionId: string, name: ModelFileName): Promise<{ stream: ReadableStream<Uint8Array>; bytes: number } | null> {
-  if (!(await readCache(root, moduleId, revisionId, "model"))) return null;
+export async function openModelFile(
+  root: string,
+  moduleId: string,
+  revisionId: string,
+  name: ModelFileName,
+): Promise<{ stream: ReadableStream<Uint8Array>; bytes: number; madeAt: string } | null> {
+  const model = await readCache(root, moduleId, revisionId, "model");
+  if (!model) return null;
   const file = path.join(modulePaths(root, moduleId).revisionCache(revisionId).modelFolder, name);
   const found = await stat(file).catch(() => null);
   if (!found?.isFile()) return null;
-  return { stream: Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>, bytes: found.size };
+  return { stream: Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>, bytes: found.size, madeAt: model.madeAt };
 }
 
 /**

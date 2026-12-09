@@ -66,6 +66,7 @@ function sameOrigin(request: Request): boolean {
   return origin !== null && URL.canParse(origin) && new URL(origin).host === request.headers.get("host");
 }
 
-function fail(status: number, code: string, message: string): Response {
+/** An error answer screens understand, for a route that answers with a status of its own, such as 404. */
+export function fail(status: number, code: string, message: string): Response {
   return Response.json({ error: { code, message } } satisfies ApiErrorBody, { status });
 }

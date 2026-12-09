@@ -4,7 +4,7 @@ import path from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { secondHelper, standInPids, testMachines } from "../playwright.config";
 import { drawnCopies, editGlb, readModel, worldBox } from "@kinemate/geometry/read-model";
-import { PartsFile } from "@kinemate/schema";
+import { ModelFile, PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
 import { ask, choose, drawnModel, freshLine, openAndBuild, preview, sourceCard } from "./helpers";
 
@@ -200,6 +200,21 @@ test("the preview loads nothing that a changed model file points at elsewhere", 
   await page.getByRole("link", { name: "Model" }).click();
   await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
   expect(outside).toEqual([]);
+});
+
+test("a 3D file that isn't there is not found, and the one the page asks for stays in the browser", async ({ browser }) => {
+  const page = await readyOnSecond(browser);
+  const files = `/api/workspaces/${line.workspace.id}/modules/infeed/revisions/rev01/model`;
+  expect((await page.request.get(`${files}/model.json`)).status()).toBe(404);
+  expect((await page.request.get(files.replace("rev01", "rev09") + "/model.glb")).status()).toBe(404);
+
+  // The page names the model it shows by when it was made, so that address always means the same file.
+  const { madeAt } = ModelFile.parse(await (await page.request.get(files)).json());
+  const named = await page.request.get(`${files}/model.glb?made=${encodeURIComponent(madeAt)}`);
+  expect(named.headers()["cache-control"]).toContain("immutable");
+  const unnamed = await page.request.get(`${files}/model.glb?made=2000-01-01T00:00:00.000Z`);
+  expect(unnamed.ok()).toBe(true);
+  expect(unnamed.headers()["cache-control"]).toBe("no-cache");
 });
 
 test("a teammate sees the processing on the builder's computer, with no Cancel", async ({ browser, page }) => {
