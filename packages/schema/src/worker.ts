@@ -65,7 +65,7 @@ export type WorkerMessage = z.infer<typeof WorkerMessage>;
 
 /** One piece of a big file: its cut-out, about how big it is, and its parts, each with its path in the whole file. */
 export const Piece = z.object({
-  /** Names the piece's files on this computer's disk. The same branches give the same key. */
+  /** Names the piece's files on this computer's disk. The same branches, cut the same way, give the same key. */
   key: z.string().regex(/^[0-9a-f]+$/),
   step: z.string().min(1),
   bytes: z.int().nonnegative(),

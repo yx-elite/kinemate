@@ -27,6 +27,10 @@ from .messages import JobError, say, write_json
 from .scan import Node, Records, read_records, tree
 from .step_index import build_index
 
+# How a cut-out is made from what its piece keeps (cut.py). It goes into each piece's key, so raise
+# it when that changes: no cut-out made the old way, or fast reopen copy of one, is used again.
+CUT_RECIPE = 1
+
 
 @dataclass(frozen=True)
 class Branch:
@@ -158,7 +162,8 @@ def _cut_pieces(step: Path, folder: Path, temp: Path, most: int) -> list[dict[st
     out = []
     for done, piece in enumerate(pieces, start=1):
         definitions, usages = anchors(records, piece.branches)
-        key = hashlib.sha256(json.dumps([sorted(definitions), sorted(usages)]).encode()).hexdigest()
+        fingerprint = [CUT_RECIPE, sorted(definitions), sorted(usages)]
+        key = hashlib.sha256(json.dumps(fingerprint).encode()).hexdigest()
         file = folder / f"{key[:20]}.step"
         size = (
             file.stat().st_size

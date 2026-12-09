@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
 from kinemate_worker import cut as cutter
+from kinemate_worker import pieces as piece_by_piece
 from kinemate_worker.cut import find_links
 from kinemate_worker.export_glb import _split
-from kinemate_worker.pieces import Branch, anchors, piece_parts, plan
+from kinemate_worker.pieces import Branch, anchors, cut_job, piece_parts, plan
 from kinemate_worker.scan import Records, Usage, read_records, tree
 from kinemate_worker.step_index import build_index
 from schemas import check_shape
@@ -119,6 +121,23 @@ def test_a_part_too_big_for_any_piece_says_so(line: dict[str, Any], tmp_path: Pa
     assert code == 1
     assert messages[-1]["type"] == "error" and messages[-1]["code"] == "TOO_BIG"
     assert pieces is None
+
+
+def test_a_new_cut_recipe_never_reuses_a_cut_out_made_the_old_way(
+    line: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def cut_out_keys(job: str) -> list[str]:
+        out = tmp_path / f"{job}.json"
+        request = {"step": str(line["step"]), "sha256": "0" * 64, "recipe": 1, "most": MOST}
+        cut_job({**request, "pieces": str(tmp_path / "pieces"), "out": str(out)})
+        return [piece["key"] for piece in json.loads(out.read_text(encoding="utf-8"))["pieces"]]
+
+    old = cut_out_keys("old")
+    monkeypatch.setattr(piece_by_piece, "CUT_RECIPE", piece_by_piece.CUT_RECIPE + 1)
+    new = cut_out_keys("new")
+    assert len(new) == len(old)
+    assert set(new).isdisjoint(old)
+    assert all((tmp_path / "pieces" / f"{key}.step").is_file() for key in new)
 
 
 def test_a_cut_out_that_fails_to_write_leaves_nothing_behind(
