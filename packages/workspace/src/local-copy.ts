@@ -103,10 +103,18 @@ export async function localStep(workspaceStep: string, sha256: string, signal?: 
   return target;
 }
 
-/** Moves a finished copy to `localPaths(sha256).step`. When that file is already there, it is the same file. */
+/**
+ * Moves a finished copy to `localPaths(sha256).step`. When that file is already there, it is the same
+ * file, so it stays. Two jobs can copy the same file at once: on Windows the later rename then fails
+ * while a worker reads the first copy, which is just as good.
+ */
 async function moveIntoPlace(temp: string, sha256: string): Promise<void> {
   const target = localPaths(sha256);
   await mkdir(target.folder, { recursive: true });
-  if (await exists(target.step)) await rm(temp, { force: true });
-  else await retryWhileBusy(() => rename(temp, target.step));
+  try {
+    if (!(await exists(target.step))) return await retryWhileBusy(() => rename(temp, target.step));
+  } catch (error) {
+    if (!(await exists(target.step))) throw error;
+  }
+  await rm(temp, { force: true });
 }

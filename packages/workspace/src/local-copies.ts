@@ -21,8 +21,8 @@ export async function localCopies(): Promise<LocalCopies> {
 }
 
 /**
- * Deletes everything in the local cache. It can all be made again: the worker reads the workspace's
- * copy of a STEP file instead, and the next processing makes a new reopen copy. A file in use, such
+ * Deletes everything in the local cache. It can all be made again: the next job copies the STEP
+ * file in from the workspace again and checks it, and the next processing makes a new reopen copy. A file in use, such
  * as an import still streaming in on Windows, stays. So do the jobs' folders: a job deletes its
  * own, and one can start while this runs.
  */
