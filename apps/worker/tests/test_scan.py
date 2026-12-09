@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from kinemate_worker import scan as scan_module
 from kinemate_worker.scan import scan
 from kinemate_worker.step_doc import read_step, walk
 from kinemate_worker.step_parts import read_parts
+from kinemate_worker.tree_paths import TreePaths
 from worker_runs import make_conveyor, make_line
 
 
@@ -22,6 +24,27 @@ def line(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return make_line(tmp_path_factory.mktemp("line")) / "test-line.step"
 
 
+# A product with no shape, such as a linked drawing. It sits in nothing, like a top assembly.
+DOCUMENT = (
+    "#9000001=PRODUCT_DEFINITION_CONTEXT('digital document',#9000004,'');\n"
+    "#9000002=PRODUCT('DOC-1','Assembly drawing','',(#9000005));\n"
+    "#9000003=PRODUCT_DEFINITION_FORMATION('A','',#9000002);\n"
+    "#9000006=PRODUCT_DEFINITION('digital','',#9000003,#9000001);\n"
+    "#9000004=APPLICATION_CONTEXT('document');\n"
+    "#9000005=PRODUCT_CONTEXT('',#9000004,'');\n"
+)
+
+
+@pytest.fixture(scope="module")
+def conveyor_with_a_drawing(conveyor: tuple[Path, dict]) -> Path:
+    step, _ = conveyor
+    text = step.read_text(encoding="utf-8")
+    at = text.rindex("ENDSEC;")
+    path = step.with_name("with-a-drawing.step")
+    path.write_text(text[:at] + DOCUMENT + text[at:], encoding="utf-8")
+    return path
+
+
 def _tree(nodes: list[dict]) -> list[tuple[str, str | None, str]]:
     return [(node["path"], node["parent"], node["kind"]) for node in nodes]
 
@@ -31,10 +54,10 @@ def _opencascade_tree(step: Path) -> list[tuple[str, str | None, str]]:
     return [(node.path, node.parent, kinds[node.is_assembly]) for node in walk(read_step(step))]
 
 
-@pytest.mark.parametrize("machine", ["conveyor", "line"])
+@pytest.mark.parametrize("machine", ["conveyor", "line", "conveyor_with_a_drawing"])
 def test_paths_equal_opencascade_one_for_one(request: pytest.FixtureRequest, machine: str) -> None:
     found = request.getfixturevalue(machine)
-    step = found[0] if machine == "conveyor" else found
+    step = found[0] if isinstance(found, tuple) else found
     assert _tree(scan(step)) == _opencascade_tree(step)
 
 
@@ -118,3 +141,40 @@ def test_reads_the_step_ways_of_writing_text(tmp_path: Path) -> None:
     step.write_bytes(f"ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n{body}\nENDSEC;\n".encode())
     nodes = scan(step)
     assert [node["name"] for node in nodes] == ["top", *names.values()]
+
+
+def test_a_record_that_never_closes_is_given_up_at_once(tmp_path: Path) -> None:
+    """Such as a record cut off at the end of a piece, or one with a value the scan doesn't know.
+    The time to give up grows with its length, never doubles with each value in it."""
+    refs = ",".join(f"#{1_000_000 + n}" for n in range(30))
+    records = [
+        "#1=PRODUCT_DEFINITION_CONTEXT('part definition',#2,'design');",
+        "#3=PRODUCT('top','top','',(#2));",
+        "#4=PRODUCT_DEFINITION_FORMATION('',$,#3);",
+        "#5=PRODUCT_DEFINITION('design','',#4,#1);",
+        "#6=PRODUCT_DEFINITION_SHAPE('','',#5);",
+        f"#7=PRODUCT('odd','odd','',({refs},X));",
+        f"#8=PRODUCT('cut','cut','',(#{'1' * 40}",
+    ]
+    step = tmp_path / "cut.step"
+    step.write_text(
+        "ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n" + "\n".join(records), encoding="utf-8"
+    )
+    started = time.perf_counter()
+    assert [node["name"] for node in scan(step)] == ["top"]
+    assert time.perf_counter() - started < 1
+
+
+def test_many_siblings_with_one_name_get_their_paths_quickly() -> None:
+    paths = TreePaths()
+    started = time.perf_counter()
+    named = [paths.path("Rack", "Bolt") for _ in range(20_000)]
+    assert time.perf_counter() - started < 1
+    assert named[:3] == ["Rack/Bolt", "Rack/Bolt #2", "Rack/Bolt #3"]
+    assert len(set(named)) == len(named)
+
+
+def test_a_name_that_already_ends_in_a_copy_number_is_never_given_twice() -> None:
+    paths = TreePaths()
+    names = ["A", "A #2", "A", "A", "A #3"]
+    assert [paths.path(None, name) for name in names] == ["A", "A #2", "A #3", "A #4", "A #3 #2"]

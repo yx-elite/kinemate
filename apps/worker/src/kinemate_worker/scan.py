@@ -2,12 +2,14 @@
 the tree, without OpenCascade.
 
 A STEP file is a list of records, such as `#12=PRODUCT('Leg 870','Leg 870','',(#8));`. The tree
-needs four kinds:
+needs these kinds:
 
 - PRODUCT: a part or sub-assembly design, with its name.
 - PRODUCT_DEFINITION_FORMATION and PRODUCT_DEFINITION: link a definition to its product.
 - NEXT_ASSEMBLY_USAGE_OCCURRENCE: places one copy of a definition inside another, with the
   copy's own name, such as "Leg 870:3".
+- PRODUCT_DEFINITION_SHAPE: says a definition has a shape. OpenCascade leaves out a definition
+  that sits in nothing, places nothing and has no shape, such as a linked drawing.
 
 The file is read in 16 MB pieces, so a 2 GB file never sits in memory. Names follow OpenCascade's
 rules exactly, so a part has the same path here as after the full read (see `TreePaths`).
@@ -43,6 +45,7 @@ _KINDS = {
     b"PRODUCT_DEFINITION": "definition",
     b"PRODUCT_DEFINITION_WITH_ASSOCIATED_DOCUMENTS": "definition",
     b"NEXT_ASSEMBLY_USAGE_OCCURRENCE": "usage",
+    b"PRODUCT_DEFINITION_SHAPE": "shape",
 }
 # Longest names first, so a short name never matches the start of a longer one.
 _NAMES = b"|".join(sorted(_KINDS, key=len, reverse=True))
@@ -50,8 +53,11 @@ _RECORD = re.compile(rb"=\s*(" + _NAMES + rb")\s*\(")
 _ID_BEFORE = re.compile(rb"#(\d+)\s*$")
 
 # One value inside a record: a string, a reference, unset, an enum, a number, or a list of those.
+# Commas between the values of a list are required: with them optional, "#1234" also reads as
+# "#12" and "34", so a list that never closes took minutes to give up on.
 _SIMPLE = rb"'(?:[^']|'')*'|#\d+|\$|\*|\.[A-Za-z0-9_]+\.|[-+0-9.Ee]+"
-_VALUE = rb"(?:" + _SIMPLE + rb"|\(\s*(?:(?:" + _SIMPLE + rb")\s*(?:,\s*)?)*\))"
+_LIST = rb"\(\s*(?:(?:" + _SIMPLE + rb")(?:\s*,\s*(?:" + _SIMPLE + rb"))*)?\s*\)"
+_VALUE = rb"(?:" + _SIMPLE + rb"|" + _LIST + rb")"
 _VALUE_RE = re.compile(_VALUE)
 _ARGUMENTS = re.compile(rb"\(\s*(" + _VALUE + rb"(?:\s*,\s*" + _VALUE + rb")*)\s*\)\s*;")
 
@@ -94,11 +100,13 @@ class _Records:
     definitions: dict[int, int]
     # Each placed copy, in file order: its name, the definition it sits in, and its definition.
     usages: list[tuple[str, int, int]]
+    # Each definition, or placed copy, that has a shape.
+    shaped: set[int]
 
 
 def scan(path: Path) -> list[dict[str, Any]]:
     """Every node of the tree, parents first, in the shape of TreeNode in tree.json."""
-    records = _Records({}, {}, {}, [])
+    records = _Records({}, {}, {}, [], set())
     for number, kind, values in _records(path):
         if kind == "product":
             records.products[number] = _shown_name(values[1], values[0])
@@ -106,6 +114,8 @@ def scan(path: Path) -> list[dict[str, Any]]:
             records.formations[number] = _reference(values[2])
         elif kind == "definition":
             records.definitions[number] = _reference(values[2])
+        elif kind == "shape":
+            records.shaped.add(_reference(values[2]))
         else:
             relating, related = _reference(values[3]), _reference(values[4])
             records.usages.append((_shown_name(values[1], values[0]), relating, related))
@@ -128,8 +138,11 @@ def _tree(records: _Records) -> list[dict[str, Any]]:
 
     paths = TreePaths()
     nodes: list[dict[str, Any]] = []
-    # The top assemblies are the definitions that sit in nothing, in file order.
-    tops = [d for d in records.definitions if d not in placed]
+    # The top assemblies are the definitions that sit in nothing, in file order. One that places
+    # nothing and has no shape, such as a linked drawing, shows nothing, so it is left out.
+    tops = [
+        d for d in records.definitions if d not in placed and (d in children or d in records.shaped)
+    ]
     stack = [(d, product_name(d), None, frozenset([d])) for d in reversed(tops)]
     while stack:
         definition, name, parent, above = stack.pop()

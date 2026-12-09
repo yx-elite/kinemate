@@ -12,12 +12,16 @@ class TreePaths:
 
     def __init__(self) -> None:
         self._seen: set[str] = set()
+        # The last copy number given for each path, so 16,000 bolts with one name never count up
+        # from 2 again for each new bolt. Every number up to it is taken.
+        self._next: dict[str, int] = {}
 
     def path(self, parent: str | None, name: str) -> str:
         base = name if parent is None else f"{parent}/{name}"
-        path, copy = base, 1
+        path, copy = base, self._next.get(base, 1)
         while path in self._seen:
             copy += 1
             path = f"{base} #{copy}"
+        self._next[base] = copy
         self._seen.add(path)
         return path
