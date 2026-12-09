@@ -136,8 +136,9 @@ how far its processing is, in one line: "Processing · Building shapes · about 
 - **Someone took over**: the old job saves nothing. It checks the lock right before it saves.
 
 Jobs wait in two lanes. Quick jobs, such as the scan, run at once. Heavy jobs, such as `process`,
-run one at a time, so two big files never fill the computer's memory together. Older revisions are
-processed only when you press **Process** on their row.
+run one at a time, so two big files never fill the computer's memory together. A revision's
+`process` also waits until its scan has ended, so the parts tree shows first and the two never read
+the same file at once. Older revisions are processed only when you press **Process** on their row.
 
 ### What teammates see
 

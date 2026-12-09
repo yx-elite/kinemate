@@ -26,10 +26,10 @@ describe("the job queue", () => {
     const jobs = createJobs();
     const heavy = [controlled(), controlled()];
     const scans = [controlled(), controlled()];
-    jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", lane: "heavy", work: heavy[0].work });
-    jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev02", lane: "heavy", work: heavy[1].work });
-    jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev03", lane: "quick", work: scans[0].work });
-    jobs.add(moduleRef("gripper"), { kind: "scan", revision: "rev01", lane: "quick", work: scans[1].work });
+    jobs.add(moduleRef("infeed"), { kind: "process", revision: "rev01", work: heavy[0].work });
+    jobs.add(moduleRef("infeed"), { kind: "process", revision: "rev02", work: heavy[1].work });
+    jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev03", work: scans[0].work });
+    jobs.add(moduleRef("gripper"), { kind: "scan", revision: "rev01", work: scans[1].work });
 
     expect([heavy[0].started(), heavy[1].started(), scans[0].started(), scans[1].started()]).toEqual([true, false, true, true]);
     expect((await jobs.list(moduleRef("infeed"))).map((job) => job.state)).toEqual(["running", "waiting", "running"]);
@@ -44,8 +44,8 @@ describe("the job queue", () => {
   it("never queues the same job twice, and runs a failed one again when asked", async () => {
     const jobs = createJobs();
     const first = controlled();
-    const id = jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", lane: "quick", work: first.work });
-    expect(jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", lane: "quick", work: controlled().work })).toBe(id);
+    const id = jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", work: first.work });
+    expect(jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", work: controlled().work })).toBe(id);
 
     first.finish({ state: "failed", code: "CRASHED", message: "It stopped.", log: ["last line"] });
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -66,7 +66,7 @@ describe("the job queue", () => {
     ]);
 
     const again = controlled();
-    expect(jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", lane: "quick", work: again.work })).not.toBe(id);
+    expect(jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", work: again.work })).not.toBe(id);
     expect(again.started()).toBe(true);
   });
 
@@ -75,7 +75,6 @@ describe("the job queue", () => {
     jobs.add(moduleRef("infeed"), {
       kind: "scan",
       revision: "rev01",
-      lane: "quick",
       work: (_, onMessage) => {
         onMessage({ type: "step", step: "triangles" });
         onMessage({ type: "count", done: 412, total: 991 });
@@ -85,16 +84,30 @@ describe("the job queue", () => {
     expect((await jobs.list(moduleRef("infeed")))[0]).toMatchObject({ state: "running", step: "triangles", count: { done: 412, total: 991 } });
   });
 
+  it.each<JobEnd>([
+    { state: "done", peakMemory: 1 },
+    { state: "failed", code: "NOT_STEP", message: "This file is not a STEP file.", log: [] },
+  ])("processes a revision only once its scan has ended ($state)", async (end) => {
+    const jobs = createJobs();
+    const scan = controlled();
+    const processing = controlled();
+    jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", work: scan.work });
+    jobs.add(moduleRef("infeed"), { kind: "process", revision: "rev01", work: processing.work });
+    expect((await jobs.list(moduleRef("infeed"))).map((job) => job.state)).toEqual(["running", "waiting"]);
+
+    scan.finish(end);
+    await expect.poll(() => processing.started()).toBe(true);
+  });
+
   it("cancel stops a running job and waits for it, and drops a waiting one", async () => {
     const jobs = createJobs();
     const running = controlled();
     const waiting = controlled();
-    const first = jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", lane: "heavy", work: running.work });
-    jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev02", lane: "heavy", work: waiting.work });
+    jobs.add(moduleRef("infeed"), { kind: "process", revision: "rev01", work: running.work });
+    jobs.add(moduleRef("infeed"), { kind: "process", revision: "rev02", work: waiting.work });
     await jobs.cancelModule(moduleRef("infeed"));
     expect((await jobs.list(moduleRef("infeed")))).toEqual([]);
     expect(waiting.started()).toBe(false);
-    expect(first).toBeTruthy();
   });
 
   it("estimates a step that can't count from the time it has run, and never shows more than 95 %", async () => {
@@ -104,7 +117,6 @@ describe("the job queue", () => {
     jobs.add(moduleRef("infeed"), {
       kind: "process",
       revision: "rev01",
-      lane: "heavy",
       bytes,
       work: (_, onMessage) => {
         onMessage({ type: "step", step: "read" });

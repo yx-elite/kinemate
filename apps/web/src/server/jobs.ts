@@ -9,9 +9,16 @@ import type { ModuleRef } from "./module-ref";
  * many gigabytes, so this computer runs one at a time.
  */
 const LANES = { quick: Infinity, heavy: 1 };
-export type Lane = keyof typeof LANES;
-/** The lane of each job, and the cache file that shows it is done. */
-const KINDS = { scan: { lane: "quick", cache: "tree" }, process: { lane: "heavy", cache: "parts" } } as const satisfies Record<JobKind, { lane: Lane; cache: string }>;
+type Lane = keyof typeof LANES;
+/**
+ * The lane of each job, the cache file that shows it is done, and the job of the same revision it
+ * waits for. Processing waits for the scan, so the parts tree shows first, and the two never read
+ * one STEP file at the same time.
+ */
+const KINDS = {
+  scan: { lane: "quick", cache: "tree", after: null },
+  process: { lane: "heavy", cache: "parts", after: "scan" },
+} as const satisfies Record<JobKind, { lane: Lane; cache: string; after: JobKind | null }>;
 
 /** Runs the work of one job. Aborting `signal` must stop it, and it then ends "cancelled". */
 export type JobWork = (signal: AbortSignal, onMessage: (message: ProgressMessage) => void) => Promise<JobEnd>;
@@ -25,7 +32,6 @@ type Ended = JobEnd | { state: "failed"; code: string; message: string; log: str
  */
 type Job = Pick<ModuleJob, "id" | "kind" | "revision" | "state" | "step" | "count" | "error"> & {
   module: string;
-  lane: Lane;
   bytes: number;
   work: JobWork;
   stop: AbortController;
@@ -38,8 +44,8 @@ export type Jobs = ReturnType<typeof createJobs>;
 
 /**
  * The job queue of one helper process. Jobs start in the order they were asked for, as soon as
- * their lane has room. A finished or cancelled job leaves the list. A failed one stays, so its
- * screen can say why, until it is asked for again.
+ * their lane has room and the job they wait for has ended. A finished or cancelled job leaves the
+ * list. A failed one stays, so its screen can say why, until it is asked for again.
  */
 export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?: () => number; you?: Person } = {}) {
   const jobs: Job[] = [];
@@ -49,8 +55,10 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
 
   function startWhatFits() {
     for (const job of jobs) {
-      const running = jobs.filter((other) => other.lane === job.lane && other.state === "running").length;
-      if (job.state === "waiting" && running < LANES[job.lane]) job.ended = run(job);
+      const { lane, after } = KINDS[job.kind];
+      const running = jobs.filter((other) => KINDS[other.kind].lane === lane && other.state === "running").length;
+      const waitsFor = jobs.some((other) => other.module === job.module && other.revision === job.revision && other.kind === after && other.state !== "failed");
+      if (job.state === "waiting" && running < LANES[lane] && !waitsFor) job.ended = run(job);
     }
   }
 
@@ -73,13 +81,13 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
   }
 
   /** Queues a job, unless the same one is waiting or running. A failed one is tried again. Gives its id. */
-  function add(module: ModuleRef, job: { kind: JobKind; revision: string; lane: Lane; bytes?: number; work: JobWork }): string {
+  function add(module: ModuleRef, job: { kind: JobKind; revision: string; bytes?: number; work: JobWork }): string {
     const key = keyOf(module);
     const same = jobs.find((other) => other.module === key && other.kind === job.kind && other.revision === job.revision);
     if (same && same.state !== "failed") return same.id;
     if (same) remove(same);
     const id = randomUUID();
-    jobs.push({ bytes: 0, ...job, id, module: key, state: "waiting", step: null, count: null, error: null, stop: new AbortController() });
+    jobs.push({ ...job, bytes: job.bytes ?? 0, id, module: key, state: "waiting", step: null, count: null, error: null, stop: new AbortController() });
     startWhatFits();
     return id;
   }
@@ -124,7 +132,7 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
       if (await readCache(held.root, held.moduleId, revisionId, KINDS[kind].cache)) return;
       const bytes = (await readRevision(held.root, held.moduleId, revisionId))?.bytes;
       const work: JobWork = (signal, onMessage) => runRevisionJob(held, revisionId, kind, { signal, onMessage });
-      add(held, { kind, revision: revisionId, lane: KINDS[kind].lane, bytes, work });
+      add(held, { kind, revision: revisionId, bytes, work });
     },
 
     /** The module's jobs on this computer, in the order they were asked for, then those other computers run. */
