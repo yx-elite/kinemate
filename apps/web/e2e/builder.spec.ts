@@ -18,7 +18,8 @@ const moduleUrl = () => `/workspaces/${workspace.id}/modules/infeed`;
 const lockFile = () => path.join(workspace.path, "modules", "infeed", "lock.json");
 const readLockFile = async () => JSON.parse(await readFile(lockFile(), "utf8"));
 const main = (page: Page) => page.getByRole("main");
-const chip = (page: Page) => main(page).getByRole("button", { name: /^(Building:|Nobody is building)/ });
+const chip = (page: Page) => main(page).getByRole("button", { name: /^Building:/ });
+const startBuilding = (page: Page) => main(page).getByRole("button", { name: "Start building" });
 const banner = (page: Page) => main(page).getByRole("status").filter({ hasText: "You can look, but not change." });
 // Another window or computer shows a change on its next ask, a few seconds later.
 const soon = { timeout: 10_000 };
@@ -37,8 +38,9 @@ async function chooseInChip(page: Page, action: string) {
 test("two computers: while Engineer A builds, Engineer B sees their name and can't change the module", async ({ browser, baseURL }) => {
   const engineerA = await openOn(browser, baseURL!);
   const engineerB = await openOn(browser, secondHelper);
-  await expect(chip(engineerA)).toHaveAccessibleName("Nobody is building");
-  await chooseInChip(engineerA, "Start building");
+  await expect(startBuilding(engineerA)).toBeVisible();
+  await expect(banner(engineerA)).toBeHidden();
+  await startBuilding(engineerA).click();
   await expect(chip(engineerA)).toHaveAccessibleName("Building: you");
   await expect(banner(engineerA)).toBeHidden();
 
@@ -54,8 +56,9 @@ test("two computers: while Engineer A builds, Engineer B sees their name and can
   expect((await refused.json()).error.message).toContain("Engineer A on Computer A is building");
 
   await chooseInChip(engineerA, "Stop building");
-  await expect(chip(engineerB)).toHaveAccessibleName("Nobody is building", soon);
-  await banner(engineerB).getByRole("button", { name: "Start building" }).click();
+  await expect(startBuilding(engineerB)).toBeVisible(soon);
+  await expect(banner(engineerB)).toBeHidden();
+  await startBuilding(engineerB).click();
   await expect(chip(engineerB)).toHaveAccessibleName("Building: you");
   await expect(chip(engineerA)).toHaveAccessibleName(/^Building: Engineer B/, soon);
 });
@@ -66,7 +69,7 @@ test("one computer, two windows: only one window builds, and building moves with
   const second = await context.newPage();
   await second.goto(moduleUrl());
 
-  await chooseInChip(first, "Start building");
+  await startBuilding(first).click();
   await expect(chip(first)).toHaveAccessibleName("Building: you");
   const lock = await readLockFile();
 

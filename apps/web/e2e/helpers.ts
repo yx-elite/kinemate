@@ -44,7 +44,7 @@ export const choose = (page: Page, file: string) => sourceCard(page).locator('in
 /** Opens the Infeed module of the workspace and starts building it. */
 export async function openAndBuild(page: Page, workspaceId: string) {
   await page.goto(`/workspaces/${workspaceId}/modules/infeed`);
-  await page.getByRole("main").getByRole("status").filter({ hasText: "You can look, but not change." }).getByRole("button", { name: "Start building" }).click();
+  await page.getByRole("main").getByRole("button", { name: "Start building" }).click();
   await expect(sourceCard(page).getByRole("button", { name: "Import STEP" })).toBeEnabled();
 }
 

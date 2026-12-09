@@ -1,15 +1,16 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
+import { ActionButton } from "@/components/action-button";
 import { ActionMenu } from "@/components/action-menu";
 import { useBuilder } from "@/components/builder-state";
 import { StatusDot } from "@/components/status-dot";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 
-/** Who builds this module, in the page header. Its menu says more, and holds the one thing you can do now. */
+/** Who builds this module, in the page header. When nobody builds, it offers one direct primary button; otherwise a status chip with details and actions. */
 export function BuilderChip() {
-  const { view, act } = useBuilder();
+  const { view, busy, act } = useBuilder();
   if (!view) {
     return (
       <Button variant="raised" size="sm" disabled>
@@ -17,7 +18,14 @@ export function BuilderChip() {
       </Button>
     );
   }
-  const { dot, chip, title, detail, step } = view;
+  const { kind, dot, chip, title, detail, step } = view;
+  if (kind === "free" && step) {
+    return (
+      <ActionButton size="sm" icon={step.icon} disabled={busy} onClick={() => act(step.action)}>
+        {step.label}
+      </ActionButton>
+    );
+  }
   return (
     <ActionMenu
       label={chip}

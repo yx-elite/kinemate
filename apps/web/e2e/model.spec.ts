@@ -125,7 +125,7 @@ test("@share a processed module opens from its cache: made again by itself once 
   await page.getByRole("menuitem", { name: "Stop building" }).click();
   const paths = modulePaths(line.workspace.path, "infeed");
   await rm(paths.cache, { recursive: true });
-  await page.getByRole("main").getByRole("status").filter({ hasText: "You can look, but not change." }).getByRole("button", { name: "Start building" }).click();
+  await page.getByRole("main").getByRole("button", { name: "Start building" }).click();
   const made = path.join(paths.revisionCache("rev01").modelFolder, "model.json");
   await expect.poll(() => existsSync(made), { timeout: 60_000 }).toBe(true);
   await expect(ready).toBeVisible();

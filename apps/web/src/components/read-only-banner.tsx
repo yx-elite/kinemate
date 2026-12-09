@@ -6,12 +6,12 @@ import { useIconHover } from "@/components/animated-icon";
 import { type LockStep, useBuilder } from "@/components/builder-state";
 import { Button } from "@/components/ui/button";
 
-/** The thin strip over a module that this window can't change. It says why, and what you can do about it. */
+/** The thin strip over a module when another person or session holds the lock. Hidden when free (the header offers Start building directly). */
 export function ReadOnlyBanner() {
-  // Until the helper answers, the window can't change anything, so the banner shows from the start.
   const { view, canEdit } = useBuilder();
+  const show = Boolean(view && !canEdit && view.kind !== "free");
   return (
-    <Reveal show={!canEdit}>
+    <Reveal show={show}>
       {/* On a phone the button goes under the text, across the whole strip. */}
       <div role="status" className="track mb-stack flex items-center gap-[3px] max-sm:flex-col max-sm:items-stretch">
         <p className="flex flex-1 items-center gap-2.5 px-2.5 py-1.5 text-[13px]">
