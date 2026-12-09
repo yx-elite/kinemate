@@ -7,11 +7,12 @@ import { retryWhileBusy } from "./retry-while-busy.ts";
 
 /**
  * Checks `data` against its shape, writes it to a temporary file, then renames it over `target`.
- * A rename is all or nothing, so a crash halfway leaves the old file whole.
+ * A rename is all or nothing, so a crash halfway leaves the old file whole. The folder is made when
+ * it is missing, unless `makeFolder` is false: then a missing folder fails the write.
  */
-export async function writeJsonSafely<S extends FileSchema>(target: string, schema: S, data: z.infer<S>): Promise<void> {
+export async function writeJsonSafely<S extends FileSchema>(target: string, schema: S, data: z.infer<S>, { makeFolder = true } = {}): Promise<void> {
   const text = jsonText(target, schema, data);
-  await mkdir(path.dirname(target), { recursive: true });
+  if (makeFolder) await mkdir(path.dirname(target), { recursive: true });
   const temp = `${target}.${randomUUID()}.tmp`;
   try {
     await writeFile(temp, text, "utf8");

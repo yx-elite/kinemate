@@ -1,16 +1,16 @@
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { JobFile, type JobKind, type Step } from "@kinemate/schema";
 import { readFolder } from "./fs/read-folder.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
+import { beatWhileMine } from "./lock/heartbeat.ts";
 import { type HeldLock, LOCK_TIMING } from "./lock/lock.ts";
 import { JOB_PREFIX, modulePaths } from "./paths.ts";
 
 /** How often a job's helper raises its beat. */
-export const JOB_BEAT_EVERY = 5_000;
+const JOB_BEAT_EVERY = 5_000;
 
-export type JobBeat = {
+type JobBeat = {
   /** Writes the step that runs now into job.json. */
   step(step: Step): void;
   /** Stops beating. The job folder is deleted after this. */
@@ -19,45 +19,26 @@ export type JobBeat = {
 
 /**
  * Writes job.json into the job's `folder` now and raises its beat every `beatEvery` ms, in the
- * background, so teammates on other computers see the job and know it lives. A missed write is
- * fine: teammates wait two minutes before they say it stopped.
+ * background, so teammates on other computers see the job and know it lives. Like the lock's
+ * heartbeat, it writes only while the lock is yours, and a folder deleted meanwhile, such as by
+ * the builder who took over, stays deleted. A missed write is fine: teammates wait two minutes
+ * before they say it stopped.
  */
 export function startJobBeat(held: HeldLock, folder: string, kind: JobKind, beatEvery = JOB_BEAT_EVERY): JobBeat {
   const file = path.join(folder, "job.json");
   const job: JobFile = { format: 1, person: held.lock.builder, kind, startedAt: new Date().toISOString(), step: null, beat: 0 };
-  const stopped = new AbortController();
-  let writing = Promise.resolve();
-  const write = () => {
-    writing = writing.then(() => writeJsonSafely(file, JobFile, job).catch(() => undefined));
-    return writing;
-  };
-  const running = (async () => {
-    for (;;) {
-      await write();
-      try {
-        // ref: false, so a beat never keeps the program running by itself.
-        await sleep(beatEvery, undefined, { signal: stopped.signal, ref: false });
-      } catch {
-        return;
-      }
-      job.beat++;
-    }
-  })();
+  const beat = beatWhileMine(held, beatEvery, (count) => writeJsonSafely(file, JobFile, { ...job, beat: count }, { makeFolder: false }));
   return {
     step(step) {
       job.step = step;
-      void write();
+      beat.now();
     },
-    async stop() {
-      stopped.abort();
-      await running;
-      await writing;
-    },
+    stop: beat.stop,
   };
 }
 
 /** A job that another computer runs, as job.json shows it. `id` is its folder name. */
-export type OtherJob = { id: string; revision: string; job: JobFile; stopped: boolean };
+type OtherJob ={ id: string; revision: string; job: JobFile; stopped: boolean };
 
 /**
  * Watches the running jobs of one module that other computers write, through their job.json.

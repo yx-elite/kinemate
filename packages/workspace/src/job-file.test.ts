@@ -4,10 +4,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { CACHE_RECIPE, JobFile } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { makeJobFolder } from "./cache.ts";
+import { exists } from "./fs/exists.ts";
 import { startJobBeat, watchJobs } from "./job-file.ts";
 import { cleanLeftovers } from "./leftovers.ts";
 import { type HeldLock } from "./lock/lock.ts";
-import { takeLock } from "./lock/take-lock.ts";
+import { takeLock, takeOver } from "./lock/take-lock.ts";
 import { modulePaths } from "./paths.ts";
 import { tempFolder, tree } from "./test-helpers.ts";
 
@@ -35,6 +36,35 @@ describe("startJobBeat", () => {
     expect(job.beat).toBeGreaterThan(1);
     await sleep(20);
     expect((await readJob(folder)).beat).toBe(job.beat);
+  });
+
+  /** A job beating every 5 ms, once its job.json is written. */
+  async function beating() {
+    const folder = await makeJobFolder(held, "rev01");
+    const beat = startJobBeat(held, folder, "process", 5);
+    await expect.poll(() => exists(path.join(folder, "job.json"))).toBe(true);
+    return { folder, beat };
+  }
+  const takenOver = () => takeOver(root, "infeed", { kind: "theirs-stale", lock: held.lock, claim: 0 });
+
+  it("stops beating once someone took over, so the old job never looks alive", async () => {
+    const { folder, beat } = await beating();
+    await takenOver();
+    // A beat already on its way may still land.
+    await sleep(30);
+    const last = (await readJob(folder)).beat;
+    await sleep(40);
+    expect((await readJob(folder)).beat).toBe(last);
+    await beat.stop();
+  });
+
+  it("never makes the job folder again once the builder who took over deleted it", async () => {
+    const { folder, beat } = await beating();
+    await cleanLeftovers(await takenOver());
+    beat.step("shapes");
+    await sleep(40);
+    await beat.stop();
+    expect(await exists(folder)).toBe(false);
   });
 });
 

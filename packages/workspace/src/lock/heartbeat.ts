@@ -13,27 +13,42 @@ export type Heartbeat = { stop(): Promise<void> };
  */
 export function startHeartbeat(held: HeldLock, { beatEvery }: LockTiming = LOCK_TIMING): Heartbeat {
   const file = modulePaths(held.root, held.moduleId).lockBeat(held.lock.token);
+  return beatWhileMine(held, beatEvery, (beat) => writeJsonSafely(file, HeartbeatFile, { format: 1, beat }), () => rm(file, { force: true }));
+}
+
+/** A beat in the background. `now` beats at once instead of at the next beat. */
+export type Beat = Heartbeat & { now(): void };
+
+/**
+ * Calls `write` with the beat's number now and every `every` ms, in the background, and checks
+ * before each one that the lock is still yours. Once it isn't, it calls `lost` and stops by itself,
+ * so a beat never writes into a module after a takeover.
+ */
+export function beatWhileMine(held: HeldLock, every: number, write: (beat: number) => Promise<void>, lost = async () => {}): Beat {
   const stopped = new AbortController();
+  let woken = new AbortController();
   const running = (async () => {
     for (let beat = 0; ; beat++) {
       try {
         if (!(await isStillMine(held))) {
-          await rm(file, { force: true });
+          await lost();
           return;
         }
-        await writeJsonSafely(file, HeartbeatFile, { format: 1, beat });
+        await write(beat);
       } catch {
         // A missed beat is fine: others wait the whole stale limit, and the next beat comes soon.
       }
       try {
-        // ref: false, so a heartbeat never keeps the program running by itself.
-        await sleep(beatEvery, undefined, { signal: stopped.signal, ref: false });
+        // ref: false, so a beat never keeps the program running by itself.
+        await sleep(every, undefined, { signal: AbortSignal.any([stopped.signal, woken.signal]), ref: false });
       } catch {
-        return;
+        if (stopped.signal.aborted) return;
+        woken = new AbortController();
       }
     }
   })();
   return {
+    now: () => woken.abort(),
     async stop() {
       stopped.abort();
       await running;
