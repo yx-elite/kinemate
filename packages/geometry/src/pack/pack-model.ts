@@ -97,7 +97,10 @@ function share(doc: Document) {
   for (const node of scene.listChildren()) {
     const mesh = node.getMesh();
     const [x, y, z] = node.getScale();
-    if (mesh && x * y * z > 0) byMesh.set(mesh, [...(byMesh.get(mesh) ?? []), node]);
+    if (!mesh || !(x * y * z > 0)) continue;
+    const nodes = byMesh.get(mesh);
+    if (nodes) nodes.push(node);
+    else byMesh.set(mesh, [node]);
   }
   const extension = doc.createExtension(EXTMeshGPUInstancing);
   const buffer = doc.getRoot().listBuffers()[0];
