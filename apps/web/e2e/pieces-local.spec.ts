@@ -5,6 +5,7 @@ import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { testWorkspaces } from "../playwright.config";
 import { ModelFile, TreeFile } from "@kinemate/schema";
+import { modulePaths } from "@kinemate/workspace";
 import { importFresh, preview } from "./helpers";
 
 // A real STEP file too big for a 16 GB Mac. CI never runs this (`pnpm e2e:local`).
@@ -48,9 +49,9 @@ test("@local a file too big for this Mac goes piece by piece, with every part", 
     await page.waitForTimeout(1_000);
     await shoot(page, "model");
 
-    const cache = path.join(workspace.path, "modules", "infeed", "cache", "rev01", "r1");
-    const model = ModelFile.parse(JSON.parse(await readFile(path.join(cache, "model", "model.json"), "utf8")));
-    const tree = TreeFile.parse(JSON.parse(await readFile(path.join(cache, "tree.json"), "utf8")));
+    const cache = modulePaths(workspace.path, "infeed").revisionCache("rev01");
+    const model = ModelFile.parse(JSON.parse(await readFile(cache.model, "utf8")));
+    const tree = TreeFile.parse(JSON.parse(await readFile(cache.tree, "utf8")));
     const steps = Object.entries(model.seconds).map(([step, seconds]) => `${step} ${seconds.toFixed(1)} s`);
     console.log(`40x sample: done ${took} ms after the import ended; ${model.counts.parts} parts, ${model.counts.triangles} triangles; peak ${(model.peakMemory / 1e9).toFixed(2)} GB; ${steps.join(", ")}.`);
     expect(model.mode).toBe("pieces");

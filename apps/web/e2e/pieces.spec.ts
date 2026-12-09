@@ -7,6 +7,7 @@ import { drawnCopies, readModel, worldBox } from "@kinemate/geometry/read-model"
 import { MAY_USE, NEEDS_BASE, NEEDS_PER_STEP_BYTE } from "@kinemate/geometry/memory";
 import { stopProgram, startProgram, type StartedProgram } from "@kinemate/programs";
 import { ModelFile } from "@kinemate/schema";
+import { modulePaths } from "@kinemate/workspace";
 import { choose, drawnModel, makeLine, openAndBuild, preview, sourceCard } from "./helpers";
 
 // A third helper with the real worker, on a pretend computer too small for the test conveyor, so
@@ -41,7 +42,7 @@ test.afterAll(async () => {
   await rm(parent, { recursive: true, force: true });
 });
 
-/** Imports the test conveyor into a new workspace on `helper`, waits until it is ready and returns the module's cache folder and its drawn box on the Model page. */
+/** Imports the test conveyor into a new workspace on `helper`, waits until it is ready and returns the revision's cache paths and its drawn box on the Model page. */
 async function importConveyor(browser: Browser, helper: string, folder: string, whilePiecing?: (page: Page) => Promise<void>) {
   const workspace = await makeLine(helper, path.join(parent, folder));
   const page = await (await browser.newContext({ baseURL: helper, viewport: { width: 1280, height: 800 } })).newPage();
@@ -56,7 +57,7 @@ async function importConveyor(browser: Browser, helper: string, folder: string, 
   await page.getByRole("link", { name: "Model" }).click();
   await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
   await page.waitForTimeout(500);
-  const cache = path.join(workspace.path, "modules", "infeed", "cache", "rev01", "r1");
+  const cache = modulePaths(workspace.path, "infeed").revisionCache("rev01");
   const glb = await page.request.get(`${helper}/api/workspaces/${workspace.id}/modules/infeed/revisions/rev01/model/model.glb`);
   return { cache, copies: drawnCopies(await readModel(await glb.body())), drawn: (await drawnModel(page))! };
 }
@@ -71,7 +72,7 @@ test("a file too big for this computer goes piece by piece by itself, and looks 
     await expect(processing).toContainText(/This file needs about \d+ GB of memory and this computer has \d+ GB\./);
   });
 
-  const model = ModelFile.parse(JSON.parse(await readFile(path.join(pieces.cache, "model", "model.json"), "utf8")));
+  const model = ModelFile.parse(JSON.parse(await readFile(pieces.cache.model, "utf8")));
   expect(model.mode).toBe("pieces");
   // The cut-outs stay in this computer's local cache, one STEP file per piece.
   const steps = path.join(smallHome, "cache", "steps");

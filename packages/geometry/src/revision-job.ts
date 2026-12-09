@@ -28,7 +28,7 @@ import { type JobEnd, type ProgressMessage, runJob } from "./run-job.ts";
 type Options = { signal?: AbortSignal; onMessage?: (message: ProgressMessage) => void };
 type Run = (request: WorkerRequest, program?: () => Promise<WorkerProgram>) => Promise<JobEnd>;
 /** What every job of one revision reads, and what its results must name. */
-type MadeFrom = { format: 1; step: string; sha256: string; recipe: number };
+type MadeFrom = Pick<Extract<WorkerRequest, { job: "scan" }>, "format" | "step" | "sha256" | "recipe">;
 /** The part list and the raw GLBs the worker made, before the pack program packs them. */
 type Read = { state: "read"; parts: PartsFile; raws: string[]; peakMemory: number };
 type Failed = Exclude<JobEnd, { state: "done" }>;
