@@ -13,12 +13,14 @@ type Route<I, P> = {
 };
 
 /**
- * The one wrapper for every helper route. It refuses changes sent by other websites, checks the
- * input against its shape, runs the handler, and turns errors into an answer screens understand.
+ * The one wrapper for every helper route. It refuses requests sent to another address and changes
+ * sent by other websites, checks the input against its shape, runs the handler, and turns errors
+ * into an answer screens understand.
  */
 export function defineRoute<I = undefined, P = object>({ input, fileBody = false, handler }: Route<I, P>) {
   return async (request: Request, context: { params: Promise<P> }): Promise<Response> => {
     try {
+      if (!toThisApp(request)) return fail(403, "FORBIDDEN", "Kinemate answers only at its own address.");
       if (request.method !== "GET" && !sameOrigin(request)) {
         return fail(403, "FORBIDDEN", "Only Kinemate itself can make changes.");
       }
@@ -42,6 +44,19 @@ export function defineRoute<I = undefined, P = object>({ input, fileBody = false
       return fail(500, "INTERNAL", "Something went wrong in Kinemate. Check the terminal for details.");
     }
   };
+}
+
+/**
+ * A web page can point its own name at 127.0.0.1 (DNS rebinding) to read the helper's answers. Its
+ * requests still carry that name in Host, so only this app's own address passes. Next sets PORT to
+ * the port the app listens on. KINEMATE_ALLOWED_HOSTS adds names you chose, split by commas, such as
+ * the address a tunnel to your own device gives the app.
+ */
+function toThisApp(request: Request): boolean {
+  const host = request.headers.get("host");
+  const allowed = [`127.0.0.1:${process.env.PORT}`, `localhost:${process.env.PORT}`];
+  allowed.push(...(process.env.KINEMATE_ALLOWED_HOSTS ?? "").split(",").map((name) => name.trim()));
+  return host !== null && host !== "" && allowed.includes(host);
 }
 
 function sameOrigin(request: Request): boolean {

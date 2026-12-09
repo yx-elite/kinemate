@@ -38,15 +38,25 @@ test("a module someone else builds shows as a face on its workspace card, opens 
   await expect(summary).toBeHidden({ timeout: 10_000 });
 });
 
-test("home with 20 workspaces loads, with who builds what, in under 300 ms", async ({ page, baseURL }) => {
-  for (let i = 0; i < 20; i++) await makeLine(baseURL!, path.join(folder, `line-${i}`));
+/** Opens home with 20 workspaces. Returns how long the second load took to learn who builds what, in ms. */
+async function loadHomeWith20(page: Page, baseURL: string): Promise<number> {
+  for (let i = 0; i < 20; i++) await makeLine(baseURL, path.join(folder, `line-${i}`));
   // The first load also warms up the server, so only the second one counts.
   await page.goto("/");
   const builders = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/workspaces");
   await page.goto("/");
-  await builders;
+  expect((await builders).ok()).toBe(true);
   await expect(page.getByRole("main").getByRole("link", { name: "Open Line" })).toHaveCount(20);
-  const loaded = await page.evaluate(() => Math.max(...performance.getEntriesByType("resource").filter((entry) => entry.name.endsWith("/api/workspaces")).map((entry) => (entry as PerformanceResourceTiming).responseEnd)));
+  return page.evaluate(() => Math.max(...performance.getEntriesByType("resource").filter((entry) => entry.name.endsWith("/api/workspaces")).map((entry) => (entry as PerformanceResourceTiming).responseEnd)));
+}
+
+test("home with 20 workspaces shows every card and learns who builds what", async ({ page, baseURL }) => {
+  await loadHomeWith20(page, baseURL!);
+});
+
+// A time limit on a shared CI runner measures the runner, so the limit is checked on your computer only.
+test("home with 20 workspaces loads, with who builds what, in under 300 ms", { tag: "@local" }, async ({ page, baseURL }) => {
+  const loaded = await loadHomeWith20(page, baseURL!);
   console.log(`Home with 20 workspaces and their builders loaded in ${Math.round(loaded)} ms`);
   expect(loaded).toBeLessThan(300);
 });

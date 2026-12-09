@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 /**
  * Turns a path a person typed or pasted into a full path. It trims the text, expands a leading ~,
@@ -31,12 +32,20 @@ export function isOnNetwork(target: string, networkDrives: ReadonlySet<string>):
   return drive !== undefined && networkDrives.has(drive.toUpperCase());
 }
 
-let mappedDrives: Promise<Set<string>> | undefined;
+let mappedDrives: ReadonlySet<string> = new Set();
+let asked: Promise<unknown> | undefined;
 
-/** `isOnNetwork`, with the drive letters Windows maps to network shares. Windows is asked once per process. */
+/**
+ * `isOnNetwork`, with the drive letters Windows maps to network shares. Windows is asked once per
+ * process. PowerShell can take seconds to answer, so callers wait for it at most a second. Until it
+ * answers, no drive letter counts as a network drive.
+ */
 export async function isNetworkPath(target: string): Promise<boolean> {
-  mappedDrives ??= process.platform === "win32" ? askWindowsForNetworkDrives() : Promise.resolve(new Set());
-  return isOnNetwork(target, await mappedDrives);
+  if (process.platform === "win32") {
+    asked ??= Promise.race([askWindowsForNetworkDrives().then((drives) => (mappedDrives = drives)), sleep(1_000, undefined, { ref: false })]);
+    await asked;
+  }
+  return isOnNetwork(target, mappedDrives);
 }
 
 /** The letters of the mapped network drives, such as "Z". None when Windows can't say. */

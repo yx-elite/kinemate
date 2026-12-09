@@ -1,6 +1,6 @@
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { isNetworkPath, isOnNetwork } from "./location.ts";
 
 describe("isOnNetwork", () => {
@@ -22,5 +22,29 @@ describe("isOnNetwork", () => {
 describe("isNetworkPath", () => {
   it("counts ~/Documents as this computer", async () => {
     expect(await isNetworkPath(path.join(os.homedir(), "Documents"))).toBe(false);
+  });
+});
+
+describe("isNetworkPath on Windows", () => {
+  const platform = process.platform;
+  afterEach(() => {
+    Object.defineProperty(process, "platform", { value: platform });
+    vi.doUnmock("node:child_process");
+  });
+
+  it("answers without waiting seconds for PowerShell, asks it once, and uses its answer once it comes", async () => {
+    Object.defineProperty(process, "platform", { value: "win32" });
+    let answer: ((error: Error | null, stdout: string) => void) | undefined;
+    const execFile = vi.fn((_file: string, _args: string[], _options: object, callback: typeof answer) => void (answer = callback));
+    vi.doMock("node:child_process", () => ({ execFile }));
+    vi.resetModules();
+    const { isNetworkPath } = await import("./location.ts");
+
+    // PowerShell hasn't answered yet, so Z: isn't known to be a network drive.
+    expect(await isNetworkPath("Z:\\Lines\\Line.kinemate")).toBe(false);
+    answer?.(null, "Z:\r\n");
+    expect(await isNetworkPath("Z:\\Lines\\Line.kinemate")).toBe(true);
+    expect(await isNetworkPath("C:\\Users\\Ali\\Line.kinemate")).toBe(false);
+    expect(execFile).toHaveBeenCalledOnce();
   });
 });

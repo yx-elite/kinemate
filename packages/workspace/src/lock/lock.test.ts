@@ -1,22 +1,34 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { LeftLock, LockFile, LockState, Person } from "@kinemate/schema";
+import { HeartbeatFile, type LeftLock, type LockFile, type LockState, type Person } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { LockHeldError, LockLostError, ModuleNotFoundError } from "../errors.ts";
 import { exists } from "../fs/exists.ts";
+import { readJson } from "../fs/read-json.ts";
+import { retryWhileBusy } from "../fs/retry-while-busy.ts";
 import { modulePaths } from "../paths.ts";
 import { currentPerson } from "../person.ts";
 import { tempFolder } from "../test-helpers.ts";
 import { startHeartbeat } from "./heartbeat.ts";
-import { assertStillMine, LOCK_TIMING } from "./lock.ts";
+import { assertStillMine, type HeldLock, LOCK_TIMING } from "./lock.ts";
 import { releaseLock, takeLock, takeOver } from "./take-lock.ts";
 import { watchLock } from "./watch-lock.ts";
 
 const TWO_MINUTES = 120_000;
-// The test heartbeat beats every 5 ms, so a pause of 30 ms holds a few beats.
 const FAST_BEATS = { ...LOCK_TIMING, beatEvery: 5 };
-const nextBeats = () => sleep(30);
+
+/**
+ * Waits until the heartbeat of `held` beats again. A beat can take far longer than 5 ms, such as on
+ * a busy computer or while Windows refuses to replace a file someone is reading, so never wait a
+ * fixed time instead.
+ */
+async function nextBeat(held: HeldLock) {
+  const file = modulePaths(held.root, held.moduleId).lockBeat(held.lock.token);
+  const beat = async () => (await retryWhileBusy(() => readJson(file, HeartbeatFile)))?.beat;
+  const last = await beat();
+  while ((await beat()) === last) await sleep(5);
+}
 
 let root: string;
 beforeEach(async () => {
@@ -112,12 +124,12 @@ describe("watchLock", () => {
     const heartbeat = startHeartbeat(builder, FAST_BEATS);
     const watch = fakeWatch();
     await watch.check();
-    await nextBeats();
+    await nextBeat(builder);
     watch.wait(10_000);
     expect((await watch.check()).kind).toBe("theirs-alive");
 
     // The builder's program stops. This check still sees its last beats, so the limit counts from here.
-    await nextBeats();
+    await nextBeat(builder);
     await heartbeat.stop();
     watch.wait(10_000);
     expect((await watch.check()).kind).toBe("theirs-alive");
@@ -137,7 +149,7 @@ describe("watchLock", () => {
     const kinds = [(await watch.check()).kind];
     // Longer than the stale limit, one check every 10 seconds.
     for (let check = 0; check < 15; check++) {
-      await nextBeats();
+      await nextBeat(builder);
       watch.wait(10_000);
       kinds.push((await watch.check()).kind);
     }
@@ -189,7 +201,7 @@ describe("your own lock from a session that stopped", () => {
     const yours = fakeWatch(Date.now(), currentPerson());
     // Not offered on first sight: it could still be beating.
     expect((await yours.check()).kind).toBe("mine-checking");
-    await nextBeats();
+    await nextBeat(crashed);
     yours.wait(1_000);
     expect((await yours.check()).kind).toBe("theirs-alive");
     await heartbeat.stop();
@@ -230,11 +242,11 @@ describe("takeOver", () => {
     const zombie = startHeartbeat(old, FAST_BEATS);
     const other = fakeWatch();
     await other.check();
-    await nextBeats();
+    // Stopping waits for the beat it has started, so the old program has had its go.
+    await zombie.stop();
     other.wait(TWO_MINUTES);
     expect(await other.check()).toEqual(staleState(taken.lock));
     expect(await readFile(modulePaths(root, "infeed").lock, "utf8")).toBe(lockText);
-    await zombie.stop();
   });
 
   it("lets exactly one of two people win when both take over the same stale lock at once", async () => {
