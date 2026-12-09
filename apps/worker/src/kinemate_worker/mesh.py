@@ -25,7 +25,9 @@ BATCHES = 20
 
 
 def mesh_shapes(shapes: Sequence[TopoDS_Shape], on_count: Callable[[int, int], None]) -> None:
-    """Makes the triangles of every shape. `on_count` hears how many shapes are done."""
+    """Makes the triangles of every shape. `on_count` hears how many shapes are done. A part with
+    no shape at all has nothing to mesh, and OpenCascade crashes on it, so it is passed over."""
+    shapes = [shape for shape in shapes if not shape.IsNull()]
     size = max(1, -(-len(shapes) // BATCHES))
     for start in range(0, len(shapes), size):
         batch = TopoDS_Compound()

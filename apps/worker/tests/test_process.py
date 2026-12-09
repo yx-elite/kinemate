@@ -10,9 +10,10 @@ from typing import Any
 import numpy as np
 import pytest
 from kinemate_test_machines.conveyor import COVER_GREY, MOTOR_BLUE
-from kinemate_worker.mesh import mesh_shapes
+from kinemate_worker.mesh import mesh_shapes, triangle_count
 from kinemate_worker.part_list import measure
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+from OCP.TopoDS import TopoDS_Shape
 from schemas import check_shape
 from worker_runs import make_conveyor, make_line, run_worker
 
@@ -167,6 +168,14 @@ def test_a_solid_turned_inside_out_measures_like_the_solid(exact: bool) -> None:
     assert inside_out.area == pytest.approx(solid.area)
     assert inside_out.moments == pytest.approx(solid.moments)
     assert np.allclose(inside_out.center, [5.0, 10.0, 15.0])
+
+
+def test_making_triangles_passes_over_a_part_with_no_shape() -> None:
+    box = BRepPrimAPI_MakeBox(10.0, 20.0, 30.0).Shape()
+    counts: list[tuple[int, int]] = []
+    mesh_shapes([TopoDS_Shape(), box], lambda done, total: counts.append((done, total)))
+    assert triangle_count(box) > 0
+    assert counts[-1] == (1, 1)
 
 
 def test_a_file_that_is_not_step_says_why(tmp_path: Path) -> None:
