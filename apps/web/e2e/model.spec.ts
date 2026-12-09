@@ -76,8 +76,8 @@ test("the 3D file draws every part of the part list once, in its place, sharing 
   await choose(page, conveyor);
   await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toBeVisible({ timeout: 60_000 });
 
-  const cache = path.join(line.workspace.path, "modules", "infeed", "cache", "rev01", "r1");
-  const parts = PartsFile.parse(JSON.parse(await readFile(path.join(cache, "parts.json"), "utf8")));
+  const cache = modulePaths(line.workspace.path, "infeed").revisionCache("rev01");
+  const parts = PartsFile.parse(JSON.parse(await readFile(cache.parts, "utf8")));
   const file = await page.request.get(`/api/workspaces/${line.workspace.id}/modules/infeed/revisions/rev01/model/model.glb`);
   expect(file.ok()).toBe(true);
   const copies = drawnCopies(await readModel(await file.body()));
@@ -93,7 +93,7 @@ test("the 3D file draws every part of the part list once, in its place, sharing 
   }
 
   // The far-away version: the same copies in the same order, each within 3 mm of the full one.
-  const far = drawnCopies(await readModel(await readFile(path.join(cache, "model", "model-far.glb"))));
+  const far = drawnCopies(await readModel(await readFile(path.join(cache.modelFolder, "model-far.glb"))));
   expect(far.map((copy) => copy.path)).toEqual(copies.map((copy) => copy.path));
   for (const [i, copy] of far.entries()) {
     const near = worldBox(copies[i]).flat();
