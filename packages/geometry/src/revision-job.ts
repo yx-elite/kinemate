@@ -43,13 +43,16 @@ type Failed = Exclude<JobEnd, { state: "done" }>;
  * job runs, its job.json in the revision's cache beats, so teammates see it. Both folders are
  * deleted when the job ends.
  *
- * A file too big for this computer's memory is read piece by piece (see `readInPieces`). Fails
- * with `StepChangedError` when the workspace's copy isn't the file that was imported, and with
+ * A file too big for this computer's memory is read piece by piece (see `readInPieces`). "process"
+ * first tells `onMessage` which it does, and why, in a `plan` message. Fails with
+ * `StepChangedError` when the workspace's copy isn't the file that was imported, and with
  * `LockLostError` when someone took over before the result was saved.
  */
 export async function runRevisionJob(held: HeldLock, revisionId: string, kind: JobKind, options: Options = {}): Promise<JobEnd> {
   const revision = await readRevision(held.root, held.moduleId, revisionId);
   if (!revision) throw new RevisionNotFoundError();
+  const plan = planProcessing(revision.bytes);
+  if (kind === "process") options.onMessage?.({ type: "plan", ...plan });
   const folder = await makeLocalJobFolder();
   try {
     const shared = await makeJobFolder(held, revisionId);
@@ -86,7 +89,6 @@ export async function runRevisionJob(held: HeldLock, revisionId: string, kind: J
         return end;
       }
       await removeUnfinishedSaves(revision.sha256);
-      const plan = planProcessing(revision.bytes);
       if (plan.mode === "whole") return await processRevision(held, revisionId, folder, run, plan, clock.seconds, await readWhole(folder, run, madeFrom));
       const read = await readInPieces(folder, run, madeFrom, plan, options.onMessage);
       return await processRevision(held, revisionId, folder, run, plan, clock.seconds, read);

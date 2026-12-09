@@ -3,6 +3,7 @@ import path from "node:path";
 import { startProgram, stopProgram } from "@kinemate/programs";
 import { WorkerMessage, type WorkerErrorCode, type WorkerRequest } from "@kinemate/schema";
 import { findWorker, WorkerMissingError, type WorkerProgram } from "./find-worker.ts";
+import type { ProcessingPlan } from "./memory.ts";
 
 /** Why a job failed: the worker's own reason, or one the helper saw. */
 export type JobFailure = WorkerErrorCode | "CRASHED" | "BROKEN_MESSAGE" | "WORKER_MISSING";
@@ -12,9 +13,13 @@ export type JobEnd = { state: "done"; peakMemory: number } | { state: "failed"; 
 
 /**
  * The messages that tell a job's progress. `done` and `error` end it, so they never get here. The
- * helper adds `piece` when it starts reading piece `done` of `total`, whose cut-out is `bytes` big.
+ * helper adds two for "process": `plan` first, whole file or piece by piece and why, and `piece`
+ * when it starts reading piece `done` of `total`, whose cut-out is `bytes` big.
  */
-export type ProgressMessage = Exclude<WorkerMessage, { type: "done" } | { type: "error" }> | { type: "piece"; done: number; total: number; bytes: number };
+export type ProgressMessage =
+  | Exclude<WorkerMessage, { type: "done" } | { type: "error" }>
+  | ({ type: "plan" } & ProcessingPlan)
+  | { type: "piece"; done: number; total: number; bytes: number };
 
 /** What a person reads when processing stopped for a reason they can't act on. */
 export const CRASHED = "Processing stopped unexpectedly. Try again, or send the details to the Kinemate team.";

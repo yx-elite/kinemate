@@ -157,7 +157,7 @@ describe("the job queue", () => {
     expect(fromCopy).toBeLessThan(fromStep!);
   });
 
-  it("shows which piece runs, and estimates from the piece's size", async () => {
+  it("shows that the job goes piece by piece and which piece runs, and estimates from the piece's size", async () => {
     let now = 0;
     const jobs = createJobs({ clock: () => now });
     const piece = 100_000_000;
@@ -165,8 +165,8 @@ describe("the job queue", () => {
       kind: "process",
       revision: "rev01",
       bytes: 2_000_000_000,
-      pieces: { needs: 19e9, has: 16e9, piece: null },
       work: (_, onMessage) => {
+        onMessage({ type: "plan", mode: "pieces", needs: 19e9, has: 16e9, most: 1.4e9 });
         onMessage({ type: "piece", done: 2, total: 12, bytes: piece });
         onMessage({ type: "step", step: "read" });
         return new Promise(() => {});

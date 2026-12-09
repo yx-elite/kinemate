@@ -136,9 +136,11 @@ test("a file too big for this computer's memory is read piece by piece and joine
   try {
     expect(planProcessing(100).mode).toBe("pieces");
     const pieces: unknown[] = [];
-    const job = runRevisionJob(held, "rev01", "process", { onMessage: (message) => message.type === "piece" && pieces.push(message) });
+    const job = runRevisionJob(held, "rev01", "process", { onMessage: (message) => ["plan", "piece"].includes(message.type) && pieces.push(message) });
     await expect(job).resolves.toMatchObject({ state: "done" });
+    // First what it decided and why, so the card can say so, then each piece as it starts.
     expect(pieces).toEqual([
+      { type: "plan", ...planProcessing((await readRevision(root, "infeed", "rev01"))!.bytes) },
       { type: "piece", done: 0, total: 2, bytes: 100 },
       { type: "piece", done: 1, total: 2, bytes: 100 },
     ]);
