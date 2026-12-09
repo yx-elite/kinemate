@@ -97,20 +97,20 @@ Kinemate/                      the folder above
 │       └── reopen-r1.xbf      the fast reopen copy
 ├── jobs/
 │   └── job-<id>/              a job that runs on this computer
-└── .copying-<id>              an import that is still streaming in
+└── .copying-<id>              a STEP file that is still being copied in
 ```
 
 | File | What it holds | When it is written |
 |---|---|---|
-| `steps/<SHA-256>/model.step` | A byte-for-byte copy of an imported STEP file. The worker reads it instead of the workspace's copy, so it never waits on a network drive. | During the import, at the same time as the workspace copy, at no extra wait |
+| `steps/<SHA-256>/model.step` | A byte-for-byte copy of an imported STEP file. The worker only ever reads this copy, never the workspace's, so it never waits on a network drive. | During the import, at the same time as the workspace copy, at no extra wait. For a file this computer didn't import, such as a teammate's, before its first job: copied from the workspace and kept only if its SHA-256 matches the revision |
 | `steps/<SHA-256>/reopen-r1.xbf` | The fast reopen copy: OpenCascade's own binary copy of the shapes, names, colours and tree of that STEP file. See [geometry.md](geometry.md#the-fast-reopen-copy). | The first time this computer processes the file |
 | `jobs/job-<id>/` | One job that runs on this computer: its request, the worker's log and what the worker made. Teammates can change files in the workspace, so a job's files never go there. The job deletes its folder when it ends, and the helper deletes any that a crash left when it starts again. | While a job runs |
-| `.copying-<id>` | An import on its way. It becomes `steps/<SHA-256>/model.step` when the import ends. A crash can leave one behind. | During an import |
+| `.copying-<id>` | A copy on its way, from an import or from the workspace. It becomes `steps/<SHA-256>/model.step` when it is complete and checked. A crash can leave one behind. | During an import, or before a job on a file this computer didn't import |
 
 Everything here can be made again, so it is safe to delete:
 
-- Without `model.step`, the worker reads the workspace's copy. A failed local copy never fails the
-  import.
+- Without `model.step`, the next job copies the workspace's copy in again and checks it first. A
+  failed local copy never fails the import.
 - Without `reopen-r1.xbf`, the next processing reads the STEP file and saves a new one.
 
 **Settings → Workspaces → Local copies** shows how much disk they use, with **Clear local copies**.
@@ -119,7 +119,10 @@ while processing runs on this computer, because the worker may be reading the fi
 
 **Always in step with the revision.** A revision's STEP file never changes, and these files are
 found by its SHA-256, a fingerprint of every byte. So a copy can only ever be opened for the file
-it was made from. The `r1` in `reopen-r1.xbf` is the read recipe: a newer Kinemate that reads STEP
+it was made from. Teammates can change files in the workspace, so a STEP file copied from there is
+checked against its revision's SHA-256 first. When it doesn't match, or it is gone, the job fails
+with "This STEP file is missing from the workspace, or someone changed it after the import", and
+nothing of it is kept on this computer. The `r1` in `reopen-r1.xbf` is the read recipe: a newer Kinemate that reads STEP
 files differently, such as with a newer OpenCascade, raises it, so it never opens an older copy.
 
 Tests set `KINEMATE_HOME`, which puts these files in its `cache` folder.

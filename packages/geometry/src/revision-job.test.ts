@@ -1,10 +1,10 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { existsSync } from "node:fs";
 import { isFile } from "@kinemate/programs";
-import { type HeldLock, importStep, LockLostError, localPaths, modulePaths, readCache, readRevision, releaseLock, takeLock } from "@kinemate/workspace";
+import { type HeldLock, importStep, LockLostError, localPaths, modulePaths, readCache, readRevision, releaseLock, StepChangedError, takeLock } from "@kinemate/workspace";
 import { planProcessing } from "./memory.ts";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { runRevisionJob } from "./revision-job.ts";
@@ -64,9 +64,35 @@ test("runs the worker in a folder on this computer's own disk, so nobody can cha
 });
 
 test("a failed scan saves nothing and leaves no job folder", async () => {
-  await rm(modulePaths(root, "infeed").revision("rev01").model);
-  await rm(path.join(root, "home"), { recursive: true });
-  await expect(runRevisionJob(held, "rev01", "scan")).resolves.toMatchObject({ state: "failed", code: "CRASHED" });
+  await importStep(held, stepFile("crash.step", "/* stand-in: crash */\n"));
+  await expect(runRevisionJob(held, "rev02", "scan")).resolves.toMatchObject({ state: "failed", code: "CRASHED" });
+  expect(await leftInCache("rev02")).toEqual([]);
+});
+
+/** This computer's files of rev01, deleted, as on a computer that didn't import it. */
+async function noLocalCopy() {
+  const local = localPaths((await readRevision(root, "infeed", "rev01"))!.sha256);
+  await rm(local.folder, { recursive: true });
+  return local;
+}
+
+test("a job on a file this computer didn't import copies it from the workspace first", async () => {
+  const local = await noLocalCopy();
+  await expect(runRevisionJob(held, "rev01", "scan")).resolves.toMatchObject({ state: "done" });
+  expect(await readFile(local.step)).toEqual(await readFile(modulePaths(root, "infeed").revision("rev01").model));
+});
+
+test.each([
+  ["scan", "changed"],
+  ["process", "changed"],
+  ["process", "missing"],
+] as const)("a %s refuses a workspace copy that is %s since the import, and keeps nothing on this computer", async (kind, damage) => {
+  const local = await noLocalCopy();
+  const model = modulePaths(root, "infeed").revision("rev01").model;
+  if (damage === "missing") await rm(model);
+  else await writeFile(model, "ISO-10303-21;\n/* changed by someone */\nHEADER;\nENDSEC;\n");
+  await expect(runRevisionJob(held, "rev01", kind)).rejects.toBeInstanceOf(StepChangedError);
+  expect([existsSync(local.step), existsSync(local.reopen)]).toEqual([false, false]);
   expect(await leftInCache()).toEqual([]);
 });
 

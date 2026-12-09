@@ -245,8 +245,9 @@ names, colours, paths and 3D file as a job from the STEP, on the test conveyor. 
 sample, the whole worker job takes 2.8 s from the copy instead of 9.2 s.
 
 **Always in step with the revision.** The copy sits in a folder named by the STEP file's SHA-256,
-a fingerprint of every byte, and a revision's STEP file never changes. So the copy can only be
-opened for the file it was made from. The `r1` is the read recipe: a newer Kinemate that reads
+a fingerprint of every byte, and a revision's STEP file never changes. The worker reads only this
+computer's copy of the STEP file, and one copied from the workspace is checked against that
+SHA-256 first. So the copy can only be made from, and opened for, the file it is named after. The `r1` is the read recipe: a newer Kinemate that reads
 STEP files differently, such as with a newer OpenCascade, raises it and never opens an older copy.
 
 **Safe to delete.** It is only a copy. **Settings → Workspaces → Clear local copies** deletes it

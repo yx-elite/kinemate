@@ -19,7 +19,10 @@ for minutes, and OpenCascade can crash. So the worker never runs inside the web 
 1. The helper makes a job folder on this computer's own disk, in the local cache's `jobs` folder
    (see [Local copies](workspace-files.md#local-copies)), and writes `request.json`
    into it: the job, and full paths to the files it needs. Paths never travel as command
-   arguments, so long Windows paths and spaces are never a problem.
+   arguments, so long Windows paths and spaces are never a problem. `step` is always this
+   computer's own copy of the STEP file. A file this computer didn't import is copied from the
+   workspace first, and checked against its revision's SHA-256 (`localStep` in
+   `packages/workspace`).
 2. It runs the Python of the uv environment, `.venv/bin/python` on macOS or
    `.venv\Scripts\python.exe` on Windows, as `python -m kinemate_worker <job folder>`.
 3. It sets `PYTHONUTF8=1`, so part names such as "Förderband" or "输送带" travel the same on
