@@ -147,8 +147,18 @@ export type ModuleJob = z.infer<typeof ModuleJob>;
 
 /** What a revision row says about its results: the part list's counts and the 3D file's size, once each is made. */
 export const RevisionRow = Revision.extend({
-  parts: z.object({ placed: z.int().nonnegative(), skipped: z.int().nonnegative() }).nullable(),
-  /** Bytes of model.glb. */
-  model: z.object({ bytes: z.int().nonnegative() }).nullable(),
+  /** `size` is how long, wide and high the machine is along X, Y and Z, in mm. Null when no part is placed. */
+  parts: z.object({ placed: z.int().nonnegative(), skipped: z.int().nonnegative(), size: z.tuple([z.number(), z.number(), z.number()]).nullable() }).nullable(),
+  /** `bytes` and `farBytes` are the sizes of model.glb and model-far.glb. */
+  model: z
+    .object({
+      bytes: z.int().nonnegative(),
+      farBytes: z.int().nonnegative(),
+      triangles: z.int().nonnegative(),
+      farTriangles: z.int().nonnegative(),
+      madeAt: z.iso.datetime({ offset: true }),
+      madeBy: Person,
+    })
+    .nullable(),
 });
 export type RevisionRow = z.infer<typeof RevisionRow>;

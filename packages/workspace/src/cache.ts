@@ -43,11 +43,28 @@ export async function publishCache<K extends CacheKind>(held: HeldLock, revision
   await writeJsonSafely(modulePaths(held.root, held.moduleId).revisionCache(revisionId)[file], shape, data, { compact: true });
 }
 
-/** How many parts a revision's part list places, and how many it leaves out. */
-export type PartCounts = { placed: number; skipped: number };
+/**
+ * How many parts a revision's part list places, how many it leaves out, and how long, wide and high
+ * the machine is along X, Y and Z, in mm: the box around every placed part. Null when none is placed.
+ */
+export type PartCounts = { placed: number; skipped: number; size: [number, number, number] | null };
 
 /** The counts of each part list read so far, by its path, with the size and time of the file they came from. */
 const counted = new Map<string, { bytes: number; changed: number; counts: PartCounts | null }>();
+
+/** The size of the box around every placed part, or null when none is placed. */
+function sizeOf({ parts }: PartsFile): PartCounts["size"] {
+  if (parts.length === 0) return null;
+  const low = [Infinity, Infinity, Infinity];
+  const high = [-Infinity, -Infinity, -Infinity];
+  for (const { box } of parts) {
+    for (const axis of [0, 1, 2] as const) {
+      low[axis] = Math.min(low[axis], box[0][axis]);
+      high[axis] = Math.max(high[axis], box[1][axis]);
+    }
+  }
+  return [high[0] - low[0], high[1] - low[1], high[2] - low[2]];
+}
 
 /**
  * The counts of revision `revisionId`'s part list, or null until it is made. A part list can be
@@ -60,7 +77,7 @@ export async function readPartCounts(root: string, moduleId: string, revisionId:
   const known = counted.get(file);
   if (known?.bytes === found.size && known.changed === found.mtimeMs) return known.counts;
   const parts = await readCache(root, moduleId, revisionId, "parts");
-  const counts = parts && { placed: parts.parts.length, skipped: parts.skipped.length };
+  const counts = parts && { placed: parts.parts.length, skipped: parts.skipped.length, size: sizeOf(parts) };
   counted.set(file, { bytes: found.size, changed: found.mtimeMs, counts });
   return counts;
 }
