@@ -199,7 +199,7 @@ far. Check results against it instead of hard-coding numbers.
     - `stage`: the grid behind a 3D preview.
   - One corner scale: tags and tiles 6 px (`--radius-md`), controls 8 px (`--radius-lg`),
     the track 11 px (8 px plus its 3 px padding), menus 12 px (8 px plus their 4 px
-    padding), cards and floats 20 px (`--radius-xl`), the shell 24 px (`--radius-2xl`).
+    padding), cards and floats 20 px (`--radius-xl`), the shell 16 px (`--radius-2xl`).
     No pills.
   - One spacing scale, set in `@theme` in `globals.css`:
     - `gutter`: the page side padding, 16 px on a phone and 32 px from 768 px up
