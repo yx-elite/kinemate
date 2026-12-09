@@ -286,9 +286,9 @@ Use [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): 
 - **Body (optional):** add one after a blank line when the reason isn't obvious from the
   subject. Explain why, not how. Wrap lines at 72 characters, as git, Linux, React,
   Next.js and uv do: `git log` shows lines exactly as written.
-- **Co-author:** when an AI agent wrote part of the change, end the message with a blank
-  line and a trailer such as `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
-  It must be the last paragraph, or GitHub won't show the co-author.
+- **No AI lines:** never add `Co-Authored-By`, "Generated with" or other AI lines to
+  commits, squash messages or pull requests. Outside contributors say which AI tool helped
+  in the AI disclosure part of the pull request template instead.
 - No emoji.
 
 Examples:
