@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 import pytest
 from kinemate_test_machines.conveyor import COVER_GREY, MOTOR_BLUE
+from kinemate_worker.export_glb import _split
 from kinemate_worker.mesh import mesh_shapes, triangle_count
 from kinemate_worker.part_list import measure
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
@@ -43,14 +44,10 @@ def conveyor(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict, list[dict]
     code, messages, parts = _process(step, folder / "job")
     assert code == 0, messages
     assert parts is not None
-    return truth, messages, parts, _gltf(folder / "job" / "raw.glb")
-
-
-def _gltf(glb: Path) -> dict[str, Any]:
-    """The JSON part of a GLB file."""
-    data = glb.read_bytes()
-    (length,) = struct.unpack_from("<I", data, 12)
-    return json.loads(data[20 : 20 + length])
+    glb = (folder / "job" / "raw.glb").read_bytes()
+    # The header says how long the whole file is.
+    assert struct.unpack_from("<I", glb, 8)[0] == len(glb)
+    return truth, messages, parts, _split(glb)[0]
 
 
 def test_says_each_step_then_done_in_messages_that_fit_their_shape(

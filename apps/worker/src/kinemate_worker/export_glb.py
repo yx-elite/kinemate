@@ -67,19 +67,24 @@ def write_raw_glb(doc: TDocStd_Document, paths: set[str], out: Path) -> None:
             raise RuntimeError("The glTF writer wrote its nodes in another order than walk().")
         if not node.is_assembly and node.path in paths:
             nodes[node.index]["extras"] = {"part": node.path}
-    out.write_bytes(_join(gltf, rest))
+    _write(out, gltf, rest)
 
 
-def _split(glb: bytes) -> tuple[dict, bytes]:
-    """The JSON part of a GLB, and every chunk after it."""
+def _split(glb: bytes) -> tuple[dict, memoryview]:
+    """The JSON part of a GLB, and every chunk after it, as a view into `glb`, not a copy."""
     length, kind = struct.unpack_from("<II", glb, 12)
     if kind != _JSON:
         raise RuntimeError("The GLB does not start with its JSON.")
-    return json.loads(glb[20 : 20 + length]), glb[20 + length :]
+    return json.loads(glb[20 : 20 + length]), memoryview(glb)[20 + length :]
 
 
-def _join(gltf: dict, rest: bytes) -> bytes:
+def _write(out: Path, gltf: dict, rest: memoryview) -> None:
+    """Writes the GLB of `gltf` and the chunks `rest` piece by piece, so the triangles, most of the
+    file, are never copied in memory."""
     text = json.dumps(gltf, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     text += b" " * (-len(text) % 4)
-    body = struct.pack("<II", len(text), _JSON) + text + rest
-    return struct.pack("<III", 0x46546C67, 2, 12 + len(body)) + body
+    with out.open("wb") as file:
+        file.write(struct.pack("<III", 0x46546C67, 2, 20 + len(text) + len(rest)))
+        file.write(struct.pack("<II", len(text), _JSON))
+        file.write(text)
+        file.write(rest)
