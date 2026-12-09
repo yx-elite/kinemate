@@ -113,9 +113,11 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
 
   const scene = new Scene();
   const environment = new PMREMGenerator(renderer);
-  scene.environment = environment.fromScene(new RoomEnvironment(), 0.04).texture;
+  const room = new RoomEnvironment();
+  scene.environment = environment.fromScene(room, 0.04).texture;
   scene.environmentIntensity = 0.5;
   environment.dispose();
+  room.dispose();
   scene.add(new HemisphereLight(SKY.colour, SKY.ground, SKY.strength));
   const key = new DirectionalLight(KEY.colour, KEY.strength);
   key.castShadow = true;
@@ -136,6 +138,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   controls.maxPolarAngle = Math.PI * 0.495;
 
   let model: Object3D | undefined;
+  /** Goes up with each load, and when the stage goes, so only the newest load ever shows. */
+  let loads = 0;
   let dirty = true;
   let frame = 0;
   const draw = () => {
@@ -232,8 +236,16 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       // a web address in a file a teammate changed, never does: the loader gets an empty picture.
       const inside = new LoadingManager().setURLModifier((url) => (url === src || url.startsWith("blob:") || url.startsWith("data:") ? url : "data:,"));
       const loader = new GLTFLoader(inside).setMeshoptDecoder(MeshoptDecoder);
+      const ticket = ++loads;
       const gltf = await loader.loadAsync(src);
-      if (model) scene.remove(model);
+      if (ticket !== loads) {
+        release(gltf.scene);
+        throw new Error("A newer model, or none, took this one's place while it loaded.");
+      }
+      if (model) {
+        scene.remove(model);
+        release(model);
+      }
       model = gltf.scene;
       // Each mesh, shared or not, is one draw call for the graphics chip.
       let drawings = 0;
@@ -258,18 +270,27 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       dirty = true;
     },
     dispose() {
+      loads++;
       cancelAnimationFrame(frame);
       watch.disconnect();
       controls.dispose();
-      scene.traverse((object) => {
-        if (object instanceof Mesh) {
-          object.geometry.dispose();
-          for (const material of [object.material].flat() as Material[]) material.dispose();
-        }
-      });
+      release(scene);
       scene.environment?.dispose();
+      key.shadow.dispose();
       renderer.dispose();
+      // Browsers keep only a few graphics contexts. Hand this one back now, not when it is collected.
+      renderer.forceContextLoss();
       renderer.domElement.remove();
     },
   };
+}
+
+/** Frees what the meshes in `object` hold on the graphics chip: their triangles, copies and materials. */
+function release(object: Object3D) {
+  object.traverse((mesh) => {
+    if (!(mesh instanceof Mesh)) return;
+    mesh.geometry.dispose();
+    for (const material of [mesh.material].flat() as Material[]) material.dispose();
+    if (mesh instanceof InstancedMesh) mesh.dispose();
+  });
 }
