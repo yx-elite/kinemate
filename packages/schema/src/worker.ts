@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { madeFrom, Step } from "./cache.ts";
+import { madeFrom, Step, TreeNode } from "./cache.ts";
 
 // How the helper and the geometry worker talk. The helper writes request.json into a job folder
 // and starts the worker with that folder. The worker answers with one WorkerMessage per line on
@@ -19,14 +19,30 @@ export const WorkerRequest = z.discriminatedUnion("job", [
    * `reopen` is the fast reopen copy on this computer's disk: opened instead of the STEP when it is
    * there, and saved after reading the STEP when it isn't.
    */
-  z.object({ ...stepJob, job: z.literal("process"), out: z.string().min(1), reopen: z.string().min(1) }),
-  /** Packs the raw GLB `raw` into model.glb and model-far.glb in the folder `out`. The pack program in Node does this job, not the Python worker. */
-  z.object({ format: z.literal(1), job: z.literal("pack"), raw: z.string().min(1), out: z.string().min(1) }),
+  z.object({
+    ...stepJob,
+    job: z.literal("process"),
+    out: z.string().min(1),
+    reopen: z.string().min(1),
+    /** For a piece of a big file: its own parts, each with its path in the whole file. Every other part is left out. */
+    parts: z.record(z.string(), z.string()).optional(),
+  }),
+  /**
+   * Chooses the pieces of a STEP file too big for this computer's memory, each with a cut-out of at
+   * most `most` bytes, writes the cut-outs into the folder `pieces`, and the list of pieces to `out`.
+   */
+  z.object({ ...stepJob, job: z.literal("cut"), out: z.string().min(1), pieces: z.string().min(1), most: z.int().positive() }),
+  /**
+   * Packs the raw GLBs `raws` into model.glb and model-far.glb in the folder `out`: one GLB for a
+   * whole file, one for each piece. The pack program in Node does this job, not the Python worker.
+   */
+  z.object({ format: z.literal(1), job: z.literal("pack"), raws: z.array(z.string().min(1)).min(1), out: z.string().min(1) }),
 ]);
 export type WorkerRequest = z.infer<typeof WorkerRequest>;
 
 /** Why a job failed, when the worker knows. A crash has no code: the worker ends without `done`. */
-export const WorkerErrorCode = z.enum(["NOT_STEP", "NO_SOLIDS", "READ_FAILED"]);
+/** TOO_BIG: even one part alone needs more memory than this computer has. */
+export const WorkerErrorCode = z.enum(["NOT_STEP", "NO_SOLIDS", "READ_FAILED", "TOO_BIG"]);
 export type WorkerErrorCode = z.infer<typeof WorkerErrorCode>;
 
 /** Real progress inside a step, such as 412 of 991 shapes. */
@@ -46,3 +62,21 @@ export const WorkerMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("error"), code: WorkerErrorCode, message: z.string() }),
 ]);
 export type WorkerMessage = z.infer<typeof WorkerMessage>;
+
+/** One piece of a big file: its cut-out, about how big it is, and its parts, each with its path in the whole file. */
+export const Piece = z.object({
+  /** Names the piece's files on this computer's disk. The same branches, cut the same way, give the same key. */
+  key: z.string().regex(/^[0-9a-f]+$/),
+  step: z.string().min(1),
+  bytes: z.int().nonnegative(),
+  parts: z.record(z.string(), z.string()),
+});
+export type Piece = z.infer<typeof Piece>;
+
+/**
+ * What the "cut" job writes: the pieces, in the order they are read, and the whole file's parts
+ * tree, as tree.json holds it. The helper joins the pieces' part lists in the order of that tree,
+ * so piece by piece never waits for the scan.
+ */
+export const PiecesFile = z.object({ format: z.literal(1), ...madeFrom, pieces: z.array(Piece).min(1), nodes: z.array(TreeNode) });
+export type PiecesFile = z.infer<typeof PiecesFile>;

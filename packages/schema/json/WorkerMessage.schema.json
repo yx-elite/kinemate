@@ -13,6 +13,7 @@
           "type": "string",
           "enum": [
             "scan",
+            "cut",
             "read",
             "shapes",
             "triangles",
@@ -87,7 +88,8 @@
           "enum": [
             "NOT_STEP",
             "NO_SOLIDS",
-            "READ_FAILED"
+            "READ_FAILED",
+            "TOO_BIG"
           ]
         },
         "message": {

@@ -66,10 +66,12 @@ which the Model page shows.
 
 It runs in six steps. The Python worker runs the first four and starts `model` by writing a raw
 GLB. The pack program in Node finishes `model` and runs `far` (see
-[The pack program](worker.md#the-pack-program)):
+[The pack program](worker.md#the-pack-program)). A file too big to read whole has one more step
+first, `cut`:
 
 | Step | On screen | What it does | Progress |
 |---|---|---|---|
+| `cut` | Cutting into pieces | Only for a file too big to read whole: cuts it into pieces (see [Piece by piece](#piece-by-piece)) | A real count of pieces |
 | `read` | Reading the file | OpenCascade reads the STEP text | An estimate |
 | `shapes` | Building shapes | OpenCascade builds every shape | An estimate |
 | `triangles` | Making triangles | OpenCascade turns each different shape into triangles, within 0.6 mm | A real count, in 20 batches |
@@ -170,9 +172,52 @@ columns count a GB as a billion bytes:
 
 The pack program uses far less than the worker (0.34 GB for the conveyor). The rule leaves at
 least 14 % to spare. The peak changes by about 10 % from run to run. A file the rule says won't fit
-isn't read at all: the job fails at once with "This file needs about 18 GB of memory and this computer has 16 GB". Reading it
-piece by piece comes in a later update. Tests set `KINEMATE_MEMORY_GB` to pretend the computer is
-small. The numbers live in one place, `packages/geometry/src/memory.ts`.
+is read [piece by piece](#piece-by-piece), by itself. Tests set `KINEMATE_MEMORY_GB` to pretend
+the computer is small. The numbers live in one place, `packages/geometry/src/memory.ts`.
+
+### Piece by piece
+
+A file too big for this computer is cut into pieces that each fit, and the pieces are read one
+after another. Nothing asks first: the processing card says "Piece by piece · 3 of 12" and why, in
+one line, such as "This file needs about 19 GB of memory and this computer has 16 GB." The result
+is the same part list and the same 3D model as a whole read, with `"mode": "pieces"` in
+`model.json`.
+
+1. **Cut** (`cut`, "Cutting into pieces"). The worker reads the STEP text, without OpenCascade,
+   and plans the pieces. A piece holds whole sub-assemblies. Each piece may hold as many bytes of
+   STEP as the largest file that fits whole, by the memory rule: about 1.47 GB on 16 GB. A
+   sub-assembly too big for one piece is split one level deeper, into its own sub-assemblies, as
+   often as needed. Then the sub-assemblies are packed into as few pieces as fit, about evenly.
+   Each piece is written as its own small STEP file, a cut-out, into this computer's local cache
+   (see [workspace-files.md](workspace-files.md#local-copies)). A part too big to fit alone fails
+   with "The part … alone needs more memory than this computer has."
+2. **Read each piece** (`read` to `model`, as for a whole file). Each piece gets its own fast
+   reopen copy. A cut-out keeps everything its parts need, so a part is drawn from the same
+   records as in the whole file. A part shared by two pieces belongs to just one, so every part is
+   drawn once. Its path is the one it has in the whole file, even where the cut-out names it
+   differently, such as "Box" instead of "Box #2".
+3. **Join.** The helper joins the part lists, in the order of the parts tree, and the pack program
+   joins the raw GLBs into one model (see [The pack program](worker.md#the-pack-program)). The cut
+   job writes that tree itself, the same one the scan makes, so the join never waits for the scan.
+
+How the cut-out knows what to keep: a STEP file is a list of numbered records that point to each
+other. A sub-assembly's cut-out keeps its products and placed copies, and everything they point to,
+such as shapes and units. Some records point the other way, at a part, such as its colour or the
+link to its solid. Each such record, and what only it leads to, is kept when what it points to is
+kept. Lists that name every coloured face of the file keep only the faces of the cut-out. The index
+of records lives in files on disk, not in memory (`step_index.py`).
+
+What the 2.25 GB sample measured, on the Mac with an Apple M4 and 16 GB, by
+`apps/web/e2e/pieces-local.spec.ts`:
+
+| File | Size | Needs whole | Pieces | Placed parts | Cut | Read | Build shapes | Triangles | Part list | 3D model | Far view | To the preview | Peak memory |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Biggest sample | 2.25 GB | about 18 GB | 2, of 1.11 and 1.14 GB | 16,360 | 28.2 s | 56.5 s | 258.7 s | 48.9 s | 6.3 s | 18.1 s | 0.5 s | 444 s | 7.91 GB |
+
+Each step's seconds add up both pieces. The peak is the highest of all the jobs, and stays well
+under the 12.8 GB that 80 % of 16 GB allows. The cut job alone takes about 25 s and 0.71 GB on
+this file: its index and its marks live in files on disk, so its memory hardly grows with the
+file. A second run of the same file opens each piece's fast reopen copy and skips building shapes.
 
 ## The processing card, Cancel and errors
 

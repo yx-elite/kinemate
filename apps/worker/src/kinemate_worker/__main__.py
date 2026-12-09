@@ -11,6 +11,7 @@ from typing import Any
 
 from .messages import JobError, keep_output_for_messages, say
 from .peak_memory import peak_memory
+from .pieces import cut_job
 from .process import process_job
 from .scan import scan_job
 from .shapes import shape_problem
@@ -24,6 +25,7 @@ JOBS: dict[str, Callable[[dict[str, Any]], None]] = {
     "hello": _hello,
     "scan": scan_job,
     "process": process_job,
+    "cut": cut_job,
 }
 
 

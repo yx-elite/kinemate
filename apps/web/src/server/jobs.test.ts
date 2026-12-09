@@ -64,6 +64,7 @@ describe("the job queue", () => {
         seconds: null,
         elsewhere: null,
         error: { code: "CRASHED", message: "It stopped.", log: ["last line"] },
+        pieces: null,
       },
     ]);
 
@@ -156,6 +157,27 @@ describe("the job queue", () => {
     expect(fromCopy).toBeLessThan(fromStep!);
   });
 
+  it("shows that the job goes piece by piece and which piece runs, and estimates from the piece's size", async () => {
+    let now = 0;
+    const jobs = createJobs({ clock: () => now });
+    const piece = 100_000_000;
+    jobs.add(moduleRef("infeed"), {
+      kind: "process",
+      revision: "rev01",
+      bytes: 2_000_000_000,
+      work: (_, onMessage) => {
+        onMessage({ type: "plan", mode: "pieces", needs: 19e9, has: 16e9, most: 1.4e9 });
+        onMessage({ type: "piece", done: 2, total: 12, bytes: piece });
+        onMessage({ type: "step", step: "read" });
+        return new Promise(() => {});
+      },
+    });
+    now = 1000;
+    const shown = (await jobs.list(moduleRef("infeed")))[0];
+    expect(shown.pieces).toEqual({ needs: 19e9, has: 16e9, piece: { done: 2, total: 12 } });
+    expect(shown.secondsLeft).toBeCloseTo(estimateStep("read", piece, 1)!.secondsLeft);
+  });
+
   const engineerA = { user: "Engineer A", computer: "Computer A" };
   const engineerB = { user: "Engineer B", computer: "Computer B" };
 
@@ -200,9 +222,9 @@ describe("the job queue", () => {
     vi.stubEnv("KINEMATE_WORKER", path.join(root, "no-worker"));
     const jobs = createJobs();
     jobs.add(held, { kind: "process", revision: revision.id, work: async () => ({ state: "failed", code, message: "It failed.", log: [] }) });
-    /** The one job of the module, once it has ended. */
+    /** The one job of the module, once it has ended. A real job first copies the STEP in and checks it, which can take seconds on Windows. */
     const ended = async () => {
-      await expect.poll(async () => (await jobs.list(held)).map((job) => job.state)).toEqual(["failed"]);
+      await expect.poll(async () => (await jobs.list(held)).map((job) => job.state), { timeout: 15_000 }).toEqual(["failed"]);
       return (await jobs.list(held))[0];
     };
     const failed = await ended();

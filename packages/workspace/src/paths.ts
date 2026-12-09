@@ -122,6 +122,10 @@ export function localPaths(sha256: string) {
     step: path.join(folder, "model.step"),
     /** The fast reopen copy: OpenCascade's own binary copy of the shapes, names, colours and tree. */
     reopen: path.join(folder, `reopen-r${READ_RECIPE}.xbf`),
+    /** Piece by piece: the cut-out of each piece, its fast reopen copy, and the cut job's index while it runs. */
+    pieces: path.join(folder, "pieces"),
+    /** The fast reopen copy of the piece with this key. */
+    pieceReopen: (key: string) => path.join(folder, "pieces", `${key}-reopen-r${READ_RECIPE}.xbf`),
   };
 }
 

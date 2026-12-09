@@ -2,7 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Document, Logger, type mat4, type Mesh, NodeIO, type Primitive } from "@gltf-transform/core";
 import { EXTMeshGPUInstancing } from "@gltf-transform/extensions";
-import { cloneDocument, dedup, meshopt, prune, simplifyPrimitive, weld } from "@gltf-transform/functions";
+import { cloneDocument, dedup, mergeDocuments, meshopt, prune, simplifyPrimitive, unpartition, weld } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import type { Packed } from "./packed.ts";
 import { PACKED_EXTENSIONS } from "./read-model.ts";
@@ -18,10 +18,14 @@ const PAINT = { metal: 0, rough: 0.6 };
 type Copy = { mesh: Mesh; matrix: mat4; path: string };
 
 /**
- * Packs the raw GLB the worker wrote into the two files the browser opens, in the order the
+ * Packs the raw GLBs the worker wrote into the two files the browser opens, in the order the
  * feasibility test found safe: stores identical pieces once, compresses, then shares repeated
  * parts. `model.glb` is the full model and `model-far.glb` a simpler copy, with the same parts in
  * the same order, for parts far from the camera.
+ *
+ * `raws` holds one GLB for a file read whole, and one per piece for a file read piece by piece.
+ * They are joined one at a time, storing identical pieces once after each, so a copy read in two
+ * pieces is still stored once and memory holds at most one raw GLB beside the joined model.
  *
  * Every drawing carries `extras.paths`: the tree path of each copy it draws, in order. A shared
  * drawing (EXT_mesh_gpu_instancing) draws one copy per path. `onStep` hears "far" when the
@@ -30,17 +34,23 @@ type Copy = { mesh: Mesh; matrix: mat4; path: string };
  * The raw GLB must hold everything it draws. One that points at other files is refused, so no
  * other file on this computer ever ends up in a model that teammates can open.
  */
-export async function packModel(raw: string, out: string, onStep: (step: "far") => void = () => {}): Promise<Packed> {
+export async function packModel(raws: string[], out: string, onStep: (step: "far") => void = () => {}): Promise<Packed> {
   await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
   // Quiet: the pack program's output is for its messages alone.
   const io = new NodeIO()
     .setLogger(new Logger(Logger.Verbosity.SILENT))
     .registerExtensions(PACKED_EXTENSIONS)
     .registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });
-  const doc = await io.readBinary(await readFile(raw));
-  flattenParts(doc);
-  for (const material of doc.getRoot().listMaterials()) material.setMetallicFactor(PAINT.metal).setRoughnessFactor(PAINT.rough);
-  await doc.transform(prune(), dedup());
+  const doc = await readRaw(io, raws[0]);
+  for (const raw of raws.slice(1)) {
+    mergeDocuments(doc, await readRaw(io, raw));
+    const [scene, ...others] = doc.getRoot().listScenes();
+    for (const other of others) {
+      for (const node of other.listChildren()) scene.addChild(node);
+      other.dispose();
+    }
+    await doc.transform(unpartition(), prune(), dedup());
+  }
 
   const far = cloneDocument(doc).setLogger(doc.getLogger());
   await finish(doc);
@@ -54,6 +64,15 @@ export async function packModel(raw: string, out: string, onStep: (step: "far") 
   await Promise.all([writeFile(path.join(out, "model.glb"), model), writeFile(path.join(out, "model-far.glb"), farModel)]);
   const counts = drawn(doc);
   return { format: 1, files: { model: model.byteLength, far: farModel.byteLength }, ...counts, farTriangles: drawn(far).triangles };
+}
+
+/** One raw GLB, as a flat list of drawn copies in plain paint, with identical pieces stored once. */
+async function readRaw(io: NodeIO, raw: string): Promise<Document> {
+  const doc = await io.readBinary(await readFile(raw));
+  flattenParts(doc);
+  for (const material of doc.getRoot().listMaterials()) material.setMetallicFactor(PAINT.metal).setRoughnessFactor(PAINT.rough);
+  await doc.transform(prune(), dedup());
+  return doc;
 }
 
 /**

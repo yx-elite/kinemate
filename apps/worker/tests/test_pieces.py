@@ -1,0 +1,213 @@
+"""Piece by piece gives the same part list as reading the whole file at once."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+from kinemate_worker import cut as cutter
+from kinemate_worker import pieces as piece_by_piece
+from kinemate_worker.cut import find_links
+from kinemate_worker.export_glb import _split
+from kinemate_worker.pieces import Branch, anchors, cut_job, piece_parts, plan
+from kinemate_worker.scan import Records, Usage, read_records, scan, tree
+from kinemate_worker.step_index import build_index
+from schemas import check_shape
+from worker_runs import cut, make_line, process
+
+NEAR_MM = 0.01
+# Small enough that the line's modules don't fit whole, so they are split one level deeper.
+MOST = 450_000
+
+
+@pytest.fixture(scope="module")
+def line(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+    """The test line, read whole, and read piece by piece."""
+    folder = tmp_path_factory.mktemp("line")
+    step = make_line(folder) / "test-line.step"
+    code, messages, whole = process(step, folder / "whole")
+    assert code == 0, messages
+    code, cut_messages, pieces = cut(step, folder / "cut", MOST)
+    assert code == 0, cut_messages
+    assert pieces is not None
+    read = []
+    for number, piece in enumerate(pieces["pieces"]):
+        code, messages, parts = process(
+            Path(piece["step"]), folder / f"piece-{number}", parts=piece["parts"]
+        )
+        assert code == 0, messages
+        read.append(parts)
+    return {
+        "step": step,
+        "folder": folder,
+        "whole": whole,
+        "pieces": pieces,
+        "read": read,
+        "messages": cut_messages,
+    }
+
+
+def test_the_cut_job_counts_its_pieces_and_writes_a_list_with_the_tree_that_fits_its_shape(
+    line: dict[str, Any],
+) -> None:
+    pieces = line["pieces"]
+    check_shape("PiecesFile", pieces)
+    for message in line["messages"]:
+        check_shape("WorkerMessage", message)
+    counts = [(m["done"], m["total"]) for m in line["messages"] if m["type"] == "count"]
+    total = len(pieces["pieces"])
+    assert total > 2
+    assert counts == [(done, total) for done in range(1, total + 1)]
+    for piece in pieces["pieces"]:
+        assert Path(piece["step"]).stat().st_size == piece["bytes"] <= MOST
+    # The helper joins the pieces' part lists in the order of this tree, without the scan's.
+    assert pieces["nodes"] == scan(line["step"])
+
+
+def test_piece_by_piece_gives_the_same_parts_in_the_same_places_as_a_whole_read(
+    line: dict[str, Any],
+) -> None:
+    whole = line["whole"]
+    joined = [part for parts in line["read"] for part in parts["parts"]]
+    assert sorted(part["path"] for part in joined) == sorted(
+        part["path"] for part in whole["parts"]
+    )
+    skipped = [entry for parts in line["read"] for entry in parts["skipped"]]
+    assert sorted(entry["path"] for entry in skipped) == sorted(
+        entry["path"] for entry in whole["skipped"]
+    )
+    by_path = {part["path"]: part for part in whole["parts"]}
+    for parts in line["read"]:
+        for part in parts["parts"]:
+            same = by_path[part["path"]]
+            assert np.allclose(part["transform"], same["transform"], atol=NEAR_MM)
+            assert np.allclose(part["box"], same["box"], atol=NEAR_MM)
+            mine, theirs = parts["shapes"][part["shape"]], whole["shapes"][same["shape"]]
+            assert (mine["name"], mine["colour"]) == (theirs["name"], theirs["colour"])
+            assert mine["volume"] == pytest.approx(theirs["volume"], rel=1e-6)
+
+
+def test_each_piece_draws_only_its_own_parts_in_its_raw_glb(line: dict[str, Any]) -> None:
+    pieces = line["pieces"]["pieces"]
+    owned = [set(piece["parts"].values()) for piece in pieces]
+    assert sum(len(own) for own in owned) == len(set().union(*owned))
+    for number, parts in enumerate(line["read"]):
+        gltf, _ = _split((line["folder"] / f"piece-{number}" / "raw.glb").read_bytes())
+        drawn = [
+            node["extras"]["part"] for node in gltf["nodes"] if "part" in node.get("extras", {})
+        ]
+        assert sorted(drawn) == sorted(part["path"] for part in parts["parts"])
+        assert set(drawn) <= owned[number]
+
+
+def test_a_branch_too_big_is_split_one_level_deeper(line: dict[str, Any], tmp_path: Path) -> None:
+    step = line["step"]
+    records = read_records(step)
+    links = find_links(build_index(step, tmp_path / "index"), records)
+    whole_file = plan(links, records, step.stat().st_size * 2)
+    assert [len(piece.branches) for piece in whole_file] == [1]
+    assert whole_file[0].branches[0].designs == tuple(records.tops)
+    split = plan(links, records, MOST)
+    depths = {len(branch.designs) for piece in split for branch in piece.branches}
+    # The line's top holds the modules; each module holds parts. Too big at the top, so deeper.
+    assert min(depths) >= 2
+    assert max(depths) >= 3
+    assert all(piece.size <= MOST for piece in split)
+
+
+def test_a_part_too_big_for_any_piece_says_so(line: dict[str, Any], tmp_path: Path) -> None:
+    code, messages, pieces = cut(line["step"], tmp_path / "job", 1_000)
+    assert code == 1
+    assert messages[-1]["type"] == "error" and messages[-1]["code"] == "TOO_BIG"
+    assert pieces is None
+
+
+def test_a_new_cut_recipe_never_reuses_a_cut_out_made_the_old_way(
+    line: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def cut_out_keys(job: str) -> list[str]:
+        out = tmp_path / f"{job}.json"
+        request = {"step": str(line["step"]), "sha256": "0" * 64, "recipe": 1, "most": MOST}
+        cut_job({**request, "pieces": str(tmp_path / "pieces"), "out": str(out)})
+        return [piece["key"] for piece in json.loads(out.read_text(encoding="utf-8"))["pieces"]]
+
+    old = cut_out_keys("old")
+    monkeypatch.setattr(piece_by_piece, "CUT_RECIPE", piece_by_piece.CUT_RECIPE + 1)
+    new = cut_out_keys("new")
+    assert len(new) == len(old)
+    assert set(new).isdisjoint(old)
+    assert all((tmp_path / "pieces" / f"{key}.step").is_file() for key in new)
+
+
+def test_a_cut_out_that_fails_to_write_leaves_nothing_behind(
+    line: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    step = line["step"]
+    records = read_records(step)
+    links = find_links(build_index(step, tmp_path / "index"), records)
+    found = cutter.cut(links, *anchors(records, (Branch((records.tops[0],)),)))
+    out = tmp_path / "pieces"
+    out.mkdir()
+
+    def disk_full(*_: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(cutter, "_copy", disk_full)
+    with pytest.raises(OSError):
+        cutter.write_cut(links, found, out / "piece.step")
+    assert list(out.iterdir()) == []
+
+
+def _parts(records: Records, *branches: Branch) -> dict[str, str]:
+    """The parts of the piece that holds these branches."""
+    return piece_parts(records, tree(records), *anchors(records, branches))
+
+
+def test_a_part_renamed_in_its_cut_out_keeps_its_path_in_the_whole_file() -> None:
+    # Two copies named "Box": the whole file calls the second one "Box #2", but its cut-out holds
+    # only that copy, so there it is plain "Box".
+    records = Records(
+        products={10: "Top", 11: "Left", 12: "Right"},
+        formations={20: 10, 21: 11, 22: 12},
+        definitions={1: 20, 2: 21, 3: 22},
+        usages=[Usage(100, "Box", 1, 2), Usage(101, "Box", 1, 3)],
+        shaped={2, 3},
+    )
+    assert _parts(records, Branch((1, 3))) == {"Top/Box": "Top/Box #2"}
+    assert _parts(records, Branch((1, 2))) == {"Top/Box": "Top/Box"}
+
+
+def test_each_of_two_loose_top_parts_keeps_its_own_path() -> None:
+    # Two parts with no assembly around them, so both are tops.
+    records = Records(
+        products={10: "P1", 11: "P2"},
+        formations={20: 10, 21: 11},
+        definitions={1: 20, 2: 21},
+        usages=[],
+        shaped={1, 2},
+    )
+    assert _parts(records, Branch((1,))) == {"P1": "P1"}
+    assert _parts(records, Branch((2,))) == {"P2": "P2"}
+    assert _parts(records, Branch((1,)), Branch((2,))) == {"P1": "P1", "P2": "P2"}
+
+
+def test_a_design_outside_the_piece_never_renames_or_drops_its_parts() -> None:
+    # The top "Line" holds A and B. B holds a part also called "Line", which comes first in the
+    # file. The piece that keeps A holds no B, so its cut-out has one "Line": the top.
+    records = Records(
+        products={1: "Line", 2: "A", 3: "B", 4: "Leg"},
+        formations={11: 1, 12: 2, 13: 3, 14: 4, 15: 1},
+        definitions={29: 15, 30: 11, 31: 12, 32: 13, 34: 14},
+        usages=[
+            Usage(100, "A:1", 30, 31),
+            Usage(101, "B:1", 30, 32),
+            Usage(102, "Line:1", 32, 29),
+            Usage(103, "Leg:1", 31, 34),
+        ],
+        shaped={29, 34},
+    )
+    assert _parts(records, Branch((30, 31))) == {"Line/A:1/Leg:1": "Line/A:1/Leg:1"}
+    assert _parts(records, Branch((30, 32))) == {"Line/B:1/Line:1": "Line/B:1/Line:1"}

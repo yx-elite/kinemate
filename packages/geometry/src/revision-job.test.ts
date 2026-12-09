@@ -131,12 +131,34 @@ test.each([
   expect(await leftInCache("rev02")).toEqual([]);
 });
 
-test("a file too big for this computer's memory fails before the worker starts", async () => {
+test("a file too big for this computer's memory is read piece by piece and joined into one model, without waiting for the parts tree", async () => {
   process.env.KINEMATE_MEMORY_GB = "0.5";
   try {
     expect(planProcessing(100).mode).toBe("pieces");
-    await expect(runRevisionJob(held, "rev01", "process")).resolves.toMatchObject({ state: "failed", code: "TOO_BIG", message: expect.stringContaining("memory") });
-    expect(await leftInCache()).toEqual([]);
+    const pieces: unknown[] = [];
+    const job = runRevisionJob(held, "rev01", "process", { onMessage: (message) => ["plan", "piece"].includes(message.type) && pieces.push(message) });
+    await expect(job).resolves.toMatchObject({ state: "done" });
+    // First what it decided and why, so the card can say so, then each piece as it starts.
+    expect(pieces).toEqual([
+      { type: "plan", ...planProcessing((await readRevision(root, "infeed", "rev01"))!.bytes) },
+      { type: "piece", done: 0, total: 2, bytes: 100 },
+      { type: "piece", done: 1, total: 2, bytes: 100 },
+    ]);
+    // In the order of the cut job's tree, each shape named by its design there.
+    const parts = await readCache(root, "infeed", "rev01", "parts");
+    expect(parts?.parts.map((part) => [part.path, part.shape])).toEqual([
+      ["Stand-in/Piece 1", "#2"],
+      ["Stand-in/Piece 2", "#3"],
+    ]);
+    const model = await readCache(root, "infeed", "rev01", "model");
+    expect(model).toMatchObject({ mode: "pieces", counts: { parts: 2, triangles: 24 } });
+    expect(Object.keys(model?.seconds ?? {})).toEqual(expect.arrayContaining(["cut", "read", "model", "far"]));
+    expect(await leftInCache()).toEqual(["model", "parts.json"]);
+    const sha256 = (await readRevision(root, "infeed", "rev01"))!.sha256;
+    const local = await readdir(localPaths(sha256).pieces);
+    expect(local.filter((name) => name.endsWith(".xbf"))).toHaveLength(2);
+    // Each piece's scratch files went with the job's folder.
+    expect(await named(path.join(root, "home"), "raw.glb")).toEqual([]);
   } finally {
     delete process.env.KINEMATE_MEMORY_GB;
   }
@@ -172,6 +194,15 @@ test("processing deletes a half-saved reopen copy that a cancelled job left", as
   await processSteps("rev01");
   expect(existsSync(left)).toBe(false);
   expect(existsSync(await reopenCopy("rev01"))).toBe(true);
+});
+
+test("processing deletes what a cancelled piece by piece job left: the cut's index, a cut-out and a piece's reopen copy", async () => {
+  const { pieces } = localPaths((await readRevision(root, "infeed", "rev01"))!.sha256);
+  const [index, ...files] = [".index-0123abcd", ".cutting-0123abcd.step", ".saving-0123abcd.xbf"].map((name) => path.join(pieces, name));
+  await mkdir(path.join(index, "lookup.bin"), { recursive: true });
+  for (const file of files) await writeFile(file, "half written");
+  await processSteps("rev01");
+  expect([index, ...files].filter((left) => existsSync(left))).toEqual([]);
 });
 
 /** Imports a STEP file that tells the stand-in how to behave, with a damaged reopen copy. Gives the copy. */

@@ -119,8 +119,9 @@ export type ModelFile = z.infer<typeof ModelFile>;
 /**
  * The steps of the jobs, in order. Each shows as one line on the processing card. "read" and
  * "shapes" are two long OpenCascade calls that can't count, so the screen shows an estimate for them.
+ * "cut" cuts a file too big for this computer into pieces, which are then read one at a time.
  */
-export const Step = z.enum(["scan", "read", "shapes", "triangles", "parts", "model", "far"]);
+export const Step = z.enum(["scan", "cut", "read", "shapes", "triangles", "parts", "model", "far"]);
 export type Step = z.infer<typeof Step>;
 
 /** What a job makes. "scan" makes the parts tree, and "process" the part list from the full read. */

@@ -123,10 +123,10 @@ test("@share a processed module opens from its cache: made again by itself once 
   // click. The shapes come from this computer's reopen copy, so they aren't built again.
   await builderChip(page).click();
   await page.getByRole("menuitem", { name: "Stop building" }).click();
-  const cache = path.join(line.workspace.path, "modules", "infeed", "cache");
-  await rm(cache, { recursive: true });
+  const paths = modulePaths(line.workspace.path, "infeed");
+  await rm(paths.cache, { recursive: true });
   await page.getByRole("main").getByRole("status").filter({ hasText: "You can look, but not change." }).getByRole("button", { name: "Start building" }).click();
-  const made = path.join(cache, "rev01", "r1", "model", "model.json");
+  const made = path.join(paths.revisionCache("rev01").modelFolder, "model.json");
   await expect.poll(() => existsSync(made), { timeout: 60_000 }).toBe(true);
   await expect(ready).toBeVisible();
   const model = ModelFile.parse(JSON.parse(await readFile(made, "utf8")));

@@ -36,11 +36,11 @@ type Ended = JobEnd | { state: "failed"; code: string; message: string; log: str
 const LASTING: ReadonlySet<string> = new Set<Extract<JobEnd, { state: "failed" }>["code"] | "STEP_CHANGED">(["NOT_STEP", "READ_FAILED", "NO_SOLIDS", "TOO_BIG", "STEP_CHANGED"]);
 
 /**
- * A job in the queue. `bytes` is the size of its STEP file, and `reopen` says the running "read"
- * opens the fast reopen copy, both for the estimate. `started` and `stepStarted` are times on this
- * computer's clock, in ms.
+ * A job in the queue. `bytes` is the size of the STEP file it reads now, the whole file or a
+ * piece, and `reopen` says the running "read" opens the fast reopen copy, both for the estimate.
+ * `started` and `stepStarted` are times on this computer's clock, in ms.
  */
-type Job = Pick<ModuleJob, "id" | "kind" | "revision" | "state" | "step" | "count" | "error"> & {
+type Job = Pick<ModuleJob, "id" | "kind" | "revision" | "state" | "step" | "count" | "error" | "pieces"> & {
   module: string;
   bytes: number;
   work: JobWork;
@@ -101,7 +101,7 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
     if (same && same.state !== "failed") return same.id;
     if (same) remove(same);
     const id = randomUUID();
-    jobs.push({ ...job, bytes: job.bytes ?? 0, id, module: key, state: "waiting", step: null, count: null, error: null, stop: new AbortController() });
+    jobs.push({ ...job, bytes: job.bytes ?? 0, pieces: null, id, module: key, state: "waiting", step: null, count: null, error: null, stop: new AbortController() });
     startWhatFits();
     return id;
   }
@@ -144,6 +144,7 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
       seconds: null,
       elsewhere: job.person,
       error: stopped ? { code: "STOPPED_ELSEWHERE", message: `Processing stopped on ${shownName(job.person)}'s computer.`, log: [] } : null,
+      pieces: null,
     }));
   }
 
@@ -205,15 +206,20 @@ function showProgress(job: Job, message: ProgressMessage, now: number) {
     job.count = null;
   } else if (message.type === "count") {
     job.count = { done: message.done, total: message.total };
+  } else if (message.type === "plan") {
+    job.pieces = message.mode === "pieces" ? { needs: message.needs, has: message.has, piece: null } : null;
+  } else if (message.type === "piece" && job.pieces) {
+    job.pieces = { ...job.pieces, piece: { done: message.done, total: message.total } };
+    job.bytes = message.bytes;
   }
 }
 
 /** A job as the screens show it: real counts where the worker counts, and an estimate where it can't. */
-function shown({ id, kind, revision, state, step, count, error, bytes, started, stepStarted, reopen }: Job, now: number): ModuleJob {
+function shown({ id, kind, revision, state, step, count, error, bytes, started, stepStarted, reopen, pieces }: Job, now: number): ModuleJob {
   const estimate = step && stepStarted !== undefined ? estimateStep(step, bytes, (now - stepStarted) / 1000, { reopen }) : undefined;
   const progress = count && count.total > 0 ? count.done / count.total : (estimate?.progress ?? null);
   const seconds = started === undefined || state !== "running" ? null : (now - started) / 1000;
-  return { id, kind, revision, state, step, count, progress, secondsLeft: estimate?.secondsLeft ?? null, seconds, elsewhere: null, error };
+  return { id, kind, revision, state, step, count, progress, secondsLeft: estimate?.secondsLeft ?? null, seconds, elsewhere: null, error, pieces };
 }
 
 /** A job that threw, such as after a takeover, fails with the reason a person can read. */

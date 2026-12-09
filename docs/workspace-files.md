@@ -95,7 +95,13 @@ Kinemate/                      the folder above
 │   └── <SHA-256>/             one folder per STEP file, named by its SHA-256
 │       ├── model.step         a copy of the STEP file
 │       ├── reopen-r1.xbf      the fast reopen copy
-│       └── .saving-<id>.xbf   a fast reopen copy that is still being saved
+│       ├── .saving-<id>.xbf   a fast reopen copy that is still being saved
+│       └── pieces/            only for a file too big to read whole
+│           ├── <key>.step     the cut-out of one piece
+│           ├── <key>-reopen-r1.xbf   its fast reopen copy
+│           ├── .index-<id>/   the cut job's record index, while it runs
+│           ├── .cutting-<id>.step    a cut-out that is still being written
+│           └── .saving-<id>.xbf      a piece's fast reopen copy that is still being saved
 ├── jobs/
 │   └── job-<id>/              a job that runs on this computer
 └── .copying-<id>              a STEP file that is still being copied in
@@ -106,7 +112,10 @@ Kinemate/                      the folder above
 | `steps/<SHA-256>/model.step` | A byte-for-byte copy of an imported STEP file. The worker only ever reads this copy, never the workspace's, so it never waits on a network drive. | During the import, at the same time as the workspace copy, at no extra wait. For a file this computer didn't import, such as a teammate's, before its first job: copied from the workspace and kept only if its SHA-256 matches the revision |
 | `steps/<SHA-256>/reopen-r1.xbf` | The fast reopen copy: OpenCascade's own binary copy of the shapes, names, colours and tree of that STEP file. See [geometry.md](geometry.md#the-fast-reopen-copy). | The first time this computer processes the file |
 | `steps/<SHA-256>/.saving-<id>.xbf` | A fast reopen copy on its way. It becomes `reopen-r1.xbf` in one rename. **Cancel** stops the worker before it can delete it, so the next processing of the same file deletes any it finds. | While the worker saves the fast reopen copy |
-| `jobs/job-<id>/` | One job that runs on this computer: its request, the worker's log and what the worker made. Teammates can change files in the workspace, so a job's files never go there. The job deletes its folder when it ends, and the helper deletes any that a crash left when it starts again. | While a job runs |
+| `steps/<SHA-256>/pieces/<key>.step` | For a file too big for this computer's memory: the cut-out of one piece, a smaller STEP file that holds only some of its sub-assemblies. The key is a fingerprint of what the piece holds and of how cut-outs are made (`CUT_RECIPE` in the worker), so a piece that comes out the same next time is cut only once, and a newer way of cutting never opens an old cut-out. See [geometry.md](geometry.md#piece-by-piece). | The first time this computer processes the file piece by piece |
+| `steps/<SHA-256>/pieces/<key>-reopen-r1.xbf` | The fast reopen copy of one piece. | When that piece is first read |
+| `steps/<SHA-256>/pieces/.index-<id>/`, `.cutting-<id>.step` and `.saving-<id>.xbf` | What the cut job and the piece reads are still writing: the cut job's record index, a cut-out on its way to `<key>.step` and a fast reopen copy on its way to `<key>-reopen-r1.xbf`. **Cancel** stops the worker before it can delete them, so the next processing of the same file deletes any it finds. | While a cut job runs, or a piece is read |
+| `jobs/job-<id>/` | One job that runs on this computer: its request, the worker's log and what the worker made, such as each piece's part list and raw GLB. Teammates can change files in the workspace, so a job's files never go there. The job deletes its folder when it ends, and the helper deletes any that a crash left when it starts again. | While a job runs |
 | `.copying-<id>` | A copy on its way, from an import or from the workspace. It becomes `steps/<SHA-256>/model.step` when it is complete and checked. A crash can leave one behind. | During an import, or before a job on a file this computer didn't import |
 
 Everything here can be made again, so it is safe to delete:
@@ -114,6 +123,7 @@ Everything here can be made again, so it is safe to delete:
 - Without `model.step`, the next job copies the workspace's copy in again and checks it first. A
   failed local copy never fails the import.
 - Without `reopen-r1.xbf`, the next processing reads the STEP file and saves a new one.
+- Without `pieces/`, the next processing cuts the file again.
 
 **Settings → Workspaces → Local copies** shows how much disk they use, with **Clear local copies**.
 It deletes everything in the folder but `jobs/`, including what a crashed import left. While

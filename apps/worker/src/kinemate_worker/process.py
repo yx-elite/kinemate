@@ -6,6 +6,9 @@ when each starts ("read", then "shapes"). The helper shows an estimate for them.
 and measuring the shapes loop in Python, so those steps send real counts. The helper then packs
 raw.glb into the 3D files the browser opens.
 
+A piece of a big file (see `pieces.py`) comes with `request["parts"]`: its own parts, each with
+its path in the whole file. The job leaves out every other part and names its parts by those paths.
+
 After reading the STEP, the job saves the fast reopen copy, `request["reopen"]`. When that copy is
 already there, the job opens it instead of the STEP, in about a tenth of the time, and skips
 "shapes": they are already built. A missing or broken copy falls back to the STEP.
@@ -53,7 +56,7 @@ def process_job(request: dict[str, Any]) -> None:
         doc = _read(Path(request["step"]))
         save_copy(doc, reopen)
 
-    found = designs(doc)
+    found = designs(doc, request.get("parts"))
     say({"type": "step", "step": "triangles"})
     mesh_shapes(list(found.shapes.values()), _count)
     say({"type": "step", "step": "parts"})
@@ -63,4 +66,6 @@ def process_job(request: dict[str, Any]) -> None:
     made_from = {"sha256": request["sha256"], "recipe": request["recipe"]}
     write_json(out / "parts.json", {"format": 1, **made_from, **parts})
     say({"type": "step", "step": "model"})
-    write_raw_glb(doc, {part["path"] for part in parts["parts"]}, out / "raw.glb")
+    solid = {part["path"] for part in parts["parts"]}
+    names = {own: path for own, path in found.names.items() if path in solid}
+    write_raw_glb(doc, names, out / "raw.glb")

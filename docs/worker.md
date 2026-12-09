@@ -56,8 +56,9 @@ date.
 |---|---|
 | `hello` | Answers `done` at once. For testing the plumbing. |
 | `scan` | Reads the parts tree from the STEP text, without OpenCascade, and writes `tree.json` to `out`. Fails with `NOT_STEP` for a file that isn't STEP. |
-| `process` | Reads the STEP with OpenCascade and writes `parts.json` and `raw.glb` into the folder `out`. Its steps are `read`, `shapes`, `triangles`, `parts` and `model`. `reopen` is the fast reopen copy: when that file is there, the worker opens it instead of the STEP and skips `shapes`; when it isn't, or can't be opened, the worker reads the STEP and saves it there. Fails with `NOT_STEP`, `READ_FAILED`, or `NO_SOLIDS` when no part has a solid shape. |
-| `pack` | Not a Python job: the pack program in Node does it (see below). Packs `raw` into `model.glb` and `model-far.glb` in the folder `out`. |
+| `process` | Reads the STEP with OpenCascade and writes `parts.json` and `raw.glb` into the folder `out`. Its steps are `read`, `shapes`, `triangles`, `parts` and `model`. `reopen` is the fast reopen copy: when that file is there, the worker opens it instead of the STEP and skips `shapes`; when it isn't, or can't be opened, the worker reads the STEP and saves it there. `parts`, given only for a piece, keeps just the parts it names and gives each its path in the whole file. Fails with `NOT_STEP`, `READ_FAILED`, or `NO_SOLIDS` when no part has a solid shape. |
+| `cut` | For a file too big to read whole (see [geometry.md](geometry.md#piece-by-piece)). Cuts the STEP into pieces that each hold at most `most` bytes, writes each cut-out into the folder `pieces`, and the list of pieces with the whole file's parts tree (`PiecesFile`) to `out`. Its step is `cut`, with a count per piece. Fails with `TOO_BIG` when one part alone is too big. |
+| `pack` | Not a Python job: the pack program in Node does it (see below). Packs the raw GLBs in `raws`, one per piece or just one, into `model.glb` and `model-far.glb` in the folder `out`. |
 
 **Messages** (`WorkerMessage`), one JSON object per line on standard output:
 
@@ -106,13 +107,16 @@ What it does, in this order (the order the feasibility test found safe):
    with no volume, are left out. STEP colours become plain paint: the worker's file leaves them
    fully metal, glTF's default.
 2. Stores identical meshes once (`dedup`).
-3. Compresses (`meshopt`, with quantized positions).
-4. Shares repeated parts: every copy of one mesh is drawn by one node with
+3. For a file read piece by piece, does steps 1 and 2 for each piece's raw GLB and joins them into
+   one, one piece at a time, so only one piece is loaded besides the join so far. Meshes the
+   pieces share are stored once again after each join.
+4. Compresses (`meshopt`, with quantized positions).
+5. Shares repeated parts: every copy of one mesh is drawn by one node with
    `EXT_mesh_gpu_instancing`. Kinemate does this itself, because glTF-Transform's `instance`
    drops each copy's name (checked with 4.5.1: one unnamed node is left). The node's
    `extras.paths` lists the path of each copy, in the order of its instances. A mirrored copy
    stays on its own node, because three.js would draw a shared mirrored copy inside out.
-5. Makes `model-far.glb` the same way from a simplified copy: each piece stays within 3 mm of
+6. Makes `model-far.glb` the same way from a simplified copy: each mesh stays within 3 mm of
    the real model, and never loses more than a tenth of its size, so small parts never vanish.
 
 `@kinemate/geometry/read-model` reads a packed file back, for tests: every drawn copy with its
@@ -150,6 +154,9 @@ into `step`, such as:
 | `mesh.py` | Triangles for each different shape, made once, within 0.6 mm of the real surface. |
 | `part_list.py` | The part list: each different shape measured once, from its triangles, and every placed copy. |
 | `export_glb.py` | The raw GLB, from OpenCascade's glTF writer, with each part's path in `extras.part`. |
+| `step_index.py` | An index of every record of a STEP file and the records it points to, kept in files on disk, not in memory. |
+| `cut.py` | Which records a set of sub-assemblies needs, and writes them as a smaller STEP file: a cut-out. |
+| `pieces.py` | The `cut` job: plans the pieces, so each fits in memory, and cuts them out. |
 | `step_parts.py`, `find_module.py` | `kinemate-find-module`: finds a module inside a line by its part shapes, from the part list. |
 
 ## Add a job or a step
@@ -174,6 +181,6 @@ into `step`, such as:
 The tests in `packages/geometry`, and the second helper in the browser tests, point
 `KINEMATE_WORKER` at a stand-in worker,
 `packages/geometry/test/stand-in-worker/stand-in-worker.mjs`, which can finish, fail, crash or hang
-on purpose. It knows the `hello`, `scan` and `process` jobs, and saves and opens a pretend reopen
+on purpose. It knows the `hello`, `scan`, `cut` and `process` jobs (its `cut` makes two pieces of the whole file), and saves and opens a pretend reopen
 copy like the worker. A `stand-in: <mode>` comment in the STEP file, or a `stand-in-mode` file in the job
 folder, picks what it does. The first helper in the browser tests runs the real worker.

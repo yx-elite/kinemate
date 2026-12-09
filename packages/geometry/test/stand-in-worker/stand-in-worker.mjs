@@ -4,7 +4,8 @@
 //
 // - ok: answers right. A scan writes a tree of one part, and "process" a part list of one part
 //   and a raw GLB with one 10 mm cube. Like the worker, "process" skips the step "shapes" when its
-//   reopen copy is there, and saves one otherwise.
+//   reopen copy is there, and saves one otherwise. "cut" cuts the file into two pieces, whose one
+//   part each is "Stand-in/Piece 1" and "Stand-in/Piece 2" in the whole file.
 // - crash: ends at once with an error, without "done".
 // - copycrash: "process" crashes while its reopen copy is there, as a damaged copy can crash
 //   OpenCascade, and answers right without one.
@@ -42,18 +43,31 @@ function result() {
     const node = { path: "Stand-in", name: "Stand-in", parent: null, design: "#1", kind: "part" };
     return [request.out, { ...madeFrom, scannedAt: new Date().toISOString(), nodes: [node] }];
   }
+  if (request.job === "cut") {
+    mkdirSync(request.pieces, { recursive: true });
+    const pieces = [1, 2].map((number) => {
+      const step = path.join(request.pieces, `piece${number}.step`);
+      writeFileSync(step, readFileSync(request.step));
+      return { key: `${number}`.repeat(20), step, bytes: 100, parts: { "Stand-in": `Stand-in/Piece ${number}` } };
+    });
+    const top = { path: "Stand-in", name: "Stand-in", parent: null, design: "#1", kind: "assembly" };
+    const piece = (number) => ({ path: `Stand-in/Piece ${number}`, name: `Piece ${number}`, parent: "Stand-in", design: `#${number + 1}`, kind: "part" });
+    return [request.out, { ...madeFrom, pieces, nodes: [top, piece(1), piece(2)] }];
+  }
   const box = [[0, 0, 0], [10, 10, 10]];
   const shape = { name: "Stand-in", volume: 1000, area: 600, moments: [1, 1, 1], box, triangles: 12, colour: null };
-  const part = { path: "Stand-in", shape: "s1", transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], box, center: [5, 5, 5] };
+  const part = { path: partPath, shape: "s1", transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], box, center: [5, 5, 5] };
   return [path.join(request.out, "parts.json"), { ...madeFrom, units: "mm", shapes: { s1: shape }, parts: [part], skipped: [] }];
 }
 
-const firstStep = request.job === "process" ? "read" : "scan";
+const firstStep = { process: "read", cut: "cut" }[request.job] ?? "scan";
+/** The part's path: its path in the whole file, for a piece. */
+const partPath = request.parts?.["Stand-in"] ?? "Stand-in";
 
 /** The raw GLB of "process": one 10 mm cube, placed as the part "Stand-in", in metres. */
 async function writeRawGlb() {
   const doc = new Document();
-  const part = doc.createNode("Stand-in").setMesh(cube(doc)).setExtras({ part: "Stand-in" });
+  const part = doc.createNode("Stand-in").setMesh(cube(doc)).setExtras({ part: partPath });
   doc.createScene().addChild(doc.createNode("Top").addChild(part));
   writeFileSync(path.join(request.out, "raw.glb"), await new NodeIO().writeBinary(doc));
 }
@@ -70,7 +84,7 @@ switch (chosen) {
   case "ok":
     if (request.job !== "hello") {
       const reopened = request.job === "process" && existsSync(request.reopen);
-      const steps = request.job === "process" ? ["read", "shapes", "triangles", "parts", "model"] : ["scan"];
+      const steps = request.job === "process" ? ["read", "shapes", "triangles", "parts", "model"] : [firstStep];
       for (const step of steps) {
         if (reopened && step === "read") say({ type: "step", step, reopen: true });
         else if (!(reopened && step === "shapes")) say({ type: "step", step });
@@ -78,6 +92,7 @@ switch (chosen) {
       const [file, data] = result();
       writeFileSync(`${file}.tmp`, JSON.stringify(data));
       renameSync(`${file}.tmp`, file);
+      if (request.job === "cut") for (const done of [1, 2]) say({ type: "count", done, total: 2 });
       if (request.job === "process") {
         await writeRawGlb();
         mkdirSync(path.dirname(request.reopen), { recursive: true });

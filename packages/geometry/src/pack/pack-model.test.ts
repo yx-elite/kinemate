@@ -33,22 +33,24 @@ let packed: Awaited<ReturnType<typeof packModel>>;
 beforeAll(async () => {
   folder = await mkdtemp(path.join(os.tmpdir(), "km-pack-"));
   await writeFile(path.join(folder, "raw.glb"), await new NodeIO().writeBinary(rawModel()));
-  packed = await packModel(path.join(folder, "raw.glb"), folder);
+  packed = await packModel([path.join(folder, "raw.glb")], folder);
   [model, far] = await Promise.all(["model.glb", "model-far.glb"].map(async (file) => readModel(await readFile(path.join(folder, file)))));
 });
 afterAll(() => rm(folder, { recursive: true, force: true }));
 
-function rawModel(): Document {
+/** The raw model, or only the parts `keep` says yes to, as one piece of a file read piece by piece. */
+function rawModel(keep: (part: string) => boolean = () => true): Document {
   const doc = new Document();
   const top = doc.createNode("Line");
   doc.createScene().addChild(top);
   // The writer gives every copy its own mesh: the pack step finds that they are the same.
-  for (const [part, { at, turn, scale, parent }] of Object.entries(PLACES)) {
+  for (const [part, { at, turn, scale, parent }] of Object.entries(PLACES).filter(([part]) => keep(part))) {
     const node = doc.createNode().setMesh(cube(doc)).setTranslation(at).setExtras({ part });
     if (turn) node.setRotation(turn);
     if (scale) node.setScale(scale);
     top.addChild(parent ? doc.createNode("Frame").setTranslation(parent).addChild(node) : node);
   }
+  if (!keep("Line/Wall plug:1")) return doc;
   const pieces = doc.createNode("Wall plug").setExtras({ part: "Line/Wall plug:1" });
   for (const at of PIECES) pieces.addChild(doc.createNode("=>[0:1:1:9]").setMesh(cube(doc)).setTranslation(at));
   top.addChild(pieces).addChild(doc.createNode("Sketch").setMesh(cube(doc)).setTranslation([9, 9, 9]));
@@ -102,7 +104,7 @@ test("a raw GLB that points at another file on this computer is refused, so that
   await writeFile(raw, await pointingAt(secret));
   const out = path.join(folder, "pointing");
   await mkdir(out);
-  await expect(packModel(raw, out)).rejects.toThrow(/external/);
+  await expect(packModel([raw], out)).rejects.toThrow(/external/);
   expect(await readdir(out)).toEqual([]);
 });
 
@@ -131,4 +133,22 @@ test("the far-away version has the same copies in the same order, and never more
   expect(drawnCopies(far).map((copy) => copy.path)).toEqual(drawnCopies(model).map((copy) => copy.path));
   expect(packed.farTriangles).toBeLessThanOrEqual(packed.triangles);
   expect(packed.triangles).toBe(12 * (Object.keys(PLACES).length + PIECES.length));
+});
+
+test("the raw GLBs of pieces join into the same model as one raw GLB of the whole file", async () => {
+  const pieces = await mkdtemp(path.join(os.tmpdir(), "km-pack-pieces-"));
+  try {
+    const half = (part: string) => part.includes("Frame") || part.includes("Wall plug");
+    const raws = [path.join(pieces, "1.glb"), path.join(pieces, "2.glb")];
+    await writeFile(raws[0], await new NodeIO().writeBinary(rawModel(half)));
+    await writeFile(raws[1], await new NodeIO().writeBinary(rawModel((part) => !half(part))));
+    const joined = await packModel(raws, pieces);
+    const doc = await readModel(await readFile(path.join(pieces, "model.glb")));
+    expect(joined).toMatchObject({ parts: packed.parts, triangles: packed.triangles });
+    expect(drawnCopies(doc).map((copy) => copy.path).sort()).toEqual(drawnCopies(model).map((copy) => copy.path).sort());
+    for (const part of Object.keys(PLACES)) expect(storedCorner(doc, part)).toEqual(storedCorner(model, part));
+    expect(doc.getRoot().listMeshes()).toHaveLength(1);
+  } finally {
+    await rm(pieces, { recursive: true, force: true });
+  }
 });
