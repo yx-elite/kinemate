@@ -8,6 +8,8 @@ from typing import Any
 
 import numpy as np
 import pytest
+from kinemate_worker.part_list import measure
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
 from schemas import check_shape
 from worker_runs import make_conveyor, make_line, run_worker
 
@@ -108,6 +110,16 @@ def test_the_line_in_inches_gives_a_part_list_in_mm(tmp_path: Path) -> None:
             abs(found - volume) <= 1e-6 * volume and np.linalg.norm(at - center) <= NEAR_MM
             for found, at in placed
         ), part["path"]
+
+
+def test_a_solid_turned_inside_out_measures_like_the_solid() -> None:
+    box = BRepPrimAPI_MakeBox(10.0, 20.0, 30.0).Shape()
+    solid, inside_out = measure(box), measure(box.Reversed())
+    assert solid is not None and inside_out is not None
+    assert inside_out.volume == pytest.approx(6000.0)
+    assert inside_out.area == pytest.approx(solid.area)
+    assert inside_out.moments == pytest.approx(solid.moments)
+    assert np.allclose(inside_out.center, [5.0, 10.0, 15.0])
 
 
 def test_a_file_that_is_not_step_says_why(tmp_path: Path) -> None:

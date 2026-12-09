@@ -47,7 +47,9 @@ def measure(shape: TopoDS_Shape) -> Measured | None:
     """The shape's exact volume, area, moments, centre and box. None when it has no volume."""
     volume = GProp_GProps()
     BRepGProp.VolumeProperties_s(shape, volume)
-    if volume.Mass() <= NO_VOLUME:
+    # A solid turned inside out, as some programs write one, measures below zero. It is still solid.
+    mass = abs(volume.Mass())
+    if mass <= NO_VOLUME:
         return None
     surface = GProp_GProps()
     BRepGProp.SurfaceProperties_s(shape, surface)
@@ -59,9 +61,9 @@ def measure(shape: TopoDS_Shape) -> Measured | None:
     BRepBndLib.Add_s(shape, box, False)
     low, high = box.CornerMin(), box.CornerMax()
     return Measured(
-        volume.Mass(),
+        mass,
         surface.Mass(),
-        tuple(sorted(moments)),
+        tuple(sorted(abs(moment) for moment in moments)),
         np.array([center.X(), center.Y(), center.Z()]),
         (np.array([low.X(), low.Y(), low.Z()]), np.array([high.X(), high.Y(), high.Z()])),
     )
