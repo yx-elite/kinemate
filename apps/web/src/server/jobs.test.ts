@@ -222,9 +222,9 @@ describe("the job queue", () => {
     vi.stubEnv("KINEMATE_WORKER", path.join(root, "no-worker"));
     const jobs = createJobs();
     jobs.add(held, { kind: "process", revision: revision.id, work: async () => ({ state: "failed", code, message: "It failed.", log: [] }) });
-    /** The one job of the module, once it has ended. */
+    /** The one job of the module, once it has ended. A real job first copies the STEP in and checks it, which can take seconds on Windows. */
     const ended = async () => {
-      await expect.poll(async () => (await jobs.list(held)).map((job) => job.state)).toEqual(["failed"]);
+      await expect.poll(async () => (await jobs.list(held)).map((job) => job.state), { timeout: 15_000 }).toEqual(["failed"]);
       return (await jobs.list(held))[0];
     };
     const failed = await ended();
