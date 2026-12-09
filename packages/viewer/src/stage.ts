@@ -122,8 +122,12 @@ export type Stage = {
   setDark(dark: boolean): void;
   /** Frames the whole model again from the starting side, after you turned, moved or zoomed it. */
   resetView(): void;
-  /** Turns the model slowly around its upright axis, by itself, while `on`. */
-  setTurning(on: boolean): void;
+  /**
+   * Turns the model slowly around its upright axis, by itself, while `on`. Says whether it turns:
+   * never for a person who asked for less motion, and never where the browser draws 3D without a
+   * graphics chip, because drawing every frame there keeps the whole processor busy.
+   */
+  setTurning(on: boolean): boolean;
   /**
    * Says how many pixels of the box's left side lie under a card. The model is framed in the free
    * part beside it, and glides there when the card changes. Once you moved the camera yourself it
@@ -188,6 +192,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let covered = 0;
   let left = 0;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const canTurn = !still && !drawsWithoutChip(renderer.getContext());
   /** Goes up with each load, and when the stage goes, so only the newest load ever shows. */
   let loads = 0;
   let dirty = true;
@@ -360,10 +365,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     },
     resetView: aim,
     setTurning(on) {
-      controls.autoRotate = on;
-      if (!on || roomToTurn) return;
-      roomToTurn = true;
-      if (shape && !yours) frameModel();
+      controls.autoRotate = on && canTurn;
+      if (controls.autoRotate && !roomToTurn) {
+        roomToTurn = true;
+        if (shape && !yours) frameModel();
+      }
+      return controls.autoRotate;
     },
     setCovered(next) {
       covered = Math.max(0, next);
@@ -387,6 +394,15 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       renderer.domElement.remove();
     },
   };
+}
+
+/** Software drawers that stand in when there is no graphics chip, such as in a virtual machine or over remote desktop. */
+const NO_CHIP = /swiftshader|llvmpipe|softpipe|software|basic render/i;
+
+/** Whether the browser draws 3D on the processor, because it has no graphics chip to use. */
+function drawsWithoutChip(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  return NO_CHIP.test(`${gl.getParameter(gl.RENDERER)} ${info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ""}`);
 }
 
 /** Frees what the meshes in `object` hold on the graphics chip: their triangles, copies and materials. */

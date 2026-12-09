@@ -16,7 +16,8 @@ export type PreviewHandle = { resetView: () => void };
  * once ready, `data-drawings`: how many draw calls the model takes. `covered` is how many pixels of
  * the box's left side lie under a floating card: the model is framed in the free part beside it.
  * Other things that open over the box cover the model and never move it. While `turning`, the
- * model turns slowly by itself, for a preview nobody is handling.
+ * model turns slowly by itself, for a preview nobody is handling, and `data-turning` says so. It
+ * stays still for a person who asked for less motion, and on a computer without a graphics chip.
  */
 export function ModelPreview({
   src,
@@ -42,6 +43,7 @@ export function ModelPreview({
   const [shown, setShown] = useState<{ src: string; state: PreviewState; drawings?: number }>({ src, state: "loading" });
   const state = shown.src === src ? shown.state : "loading";
   const darkAtStart = useRef(dark);
+  const [turns, setTurns] = useState(false);
 
   useEffect(() => {
     const made = createStage(box.current!, darkAtStart.current);
@@ -54,7 +56,7 @@ export function ModelPreview({
 
   useImperativeHandle(ref, () => ({ resetView: () => stage.current?.resetView() }));
   useEffect(() => stage.current?.setDark(dark), [dark]);
-  useEffect(() => stage.current?.setTurning(turning), [turning]);
+  useEffect(() => setTurns(stage.current?.setTurning(turning) ?? false), [turning]);
   useEffect(() => stage.current?.setCovered(covered), [covered]);
 
   useEffect(() => {
@@ -70,5 +72,5 @@ export function ModelPreview({
 
   useEffect(() => onState?.(state), [state, onState]);
 
-  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} className={className} />;
+  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-turning={turns} className={className} />;
 }

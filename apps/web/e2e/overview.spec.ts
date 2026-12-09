@@ -37,9 +37,25 @@ test("the Overview shows the processed machine turning, its numbers, and opens i
   const size = [0, 1, 2].map((axis) => Math.round(Math.max(...parts.map((part) => part.box[1][axis]!)) - Math.min(...parts.map((part) => part.box[0][axis]!))).toLocaleString());
   await expect(facts.getByText(size.join(" × "), { exact: true })).toBeVisible();
 
-  // It turns by itself: the picture changes while nobody touches it.
-  const first = await preview(page).screenshot();
-  await expect.poll(async () => (await preview(page).screenshot()).equals(first), { timeout: 10_000 }).toBe(false);
+  // It turns by itself: the picture changes while nobody touches it. Where the browser draws 3D
+  // without a graphics chip, as on the CI machines, it stays still, so drawing never keeps the
+  // processor busy.
+  if ((await preview(page).getAttribute("data-turning")) === "true") {
+    const first = await preview(page).screenshot();
+    await expect.poll(async () => (await preview(page).screenshot()).equals(first), { timeout: 10_000 }).toBe(false);
+  } else {
+    // Once it has faded in, two pictures a second apart are the same.
+    let before = await preview(page).screenshot();
+    await expect
+      .poll(async () => {
+        await page.waitForTimeout(1_000);
+        const now = await preview(page).screenshot();
+        const same = now.equals(before);
+        before = now;
+        return same;
+      }, { timeout: 10_000 })
+      .toBe(true);
+  }
 
   await page.getByRole("link", { name: "Open rev01 in 3D" }).click();
   await expect(page).toHaveURL(/\/modules\/infeed\/model$/);
