@@ -1,0 +1,29 @@
+{
+  "name": "@kinemate/geometry",
+  "description": "Runs the geometry worker and the pack program: finds them, runs one job, and turns its messages into a job's end",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./read-model": "./src/pack/read-model.ts",
+    "./memory": "./src/memory.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "@kinemate/programs": "workspace:*",
+    "@kinemate/schema": "workspace:*",
+    "@kinemate/workspace": "workspace:*",
+    "meshoptimizer": "1.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^5.9.3"
+  }
+}

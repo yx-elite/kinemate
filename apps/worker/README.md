@@ -1,6 +1,8 @@
 # kinemate-worker
 
-Reads STEP files for Kinemate, with OpenCascade. Later it also writes the glTF model.
+Reads STEP files for Kinemate, with OpenCascade. The web app runs it for each job: the parts
+tree, then the part list and the raw 3D file (GLB), which the pack program in `packages/geometry`
+turns into the model the browser shows. See [docs/worker.md](../../docs/worker.md).
 
 ## Find a module inside a line
 

@@ -5,16 +5,16 @@ import { catchKinemateError, type KinemateError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 
-/** Where settings.json lives. Tests set KINEMATE_HOME to use another folder. */
+/** Where settings.json lives. Tests set KINEMATE_HOME to use another folder. An empty variable counts as not set. */
 export function settingsPath(): string {
   return path.join(settingsFolder(), "settings.json");
 }
 
 function settingsFolder(): string {
   if (process.env.KINEMATE_HOME) return process.env.KINEMATE_HOME;
-  if (process.platform === "win32") return path.join(process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming"), "Kinemate");
+  if (process.platform === "win32") return path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "Kinemate");
   if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Application Support", "Kinemate");
-  return path.join(process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), ".config"), "Kinemate");
+  return path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "Kinemate");
 }
 
 export async function loadSettings(): Promise<AppSettings> {

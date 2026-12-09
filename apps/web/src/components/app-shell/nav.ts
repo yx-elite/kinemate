@@ -1,27 +1,37 @@
-import { CircleUser, Info, Share2, Video } from "lucide-react";
+import { Share2, Video } from "lucide-react";
 import { type AnimatedIcon, still } from "@/components/still-icon";
 import { BoxIcon } from "@/components/icons/box";
 import { FolderOpenIcon } from "@/components/icons/folder-open";
 import { GitCompareIcon } from "@/components/icons/git-compare";
 import { HistoryIcon } from "@/components/icons/history";
+import { InfoIcon } from "@/components/icons/info";
+import { LayoutGridIcon } from "@/components/icons/layout-grid";
 import { PaletteIcon } from "@/components/icons/palette";
 import { PlayIcon } from "@/components/icons/play";
 import { SparklesIcon } from "@/components/icons/sparkles";
 import { SunIcon } from "@/components/icons/sun";
+import { UserIcon } from "@/components/icons/user";
 
 export const SETTINGS_SECTIONS = [
-  { slug: "profile", label: "Profile", icon: still(CircleUser) },
+  { slug: "profile", label: "Profile", icon: UserIcon },
   { slug: "ai", label: "AI settings", icon: SparklesIcon },
   { slug: "workspaces", label: "Workspaces", icon: FolderOpenIcon },
   { slug: "appearance", label: "Appearance", icon: SunIcon },
-  { slug: "about", label: "About", icon: still(Info) },
+  { slug: "about", label: "About", icon: InfoIcon },
 ] as const;
 
 export type SettingsSlug = (typeof SETTINGS_SECTIONS)[number]["slug"];
 
-/** The module pages after Overview, each with the milestone that builds it. */
+/** The module pages you can open, in panel order. */
+export const MODULE_PAGES = [
+  { page: "overview", label: "Overview", icon: LayoutGridIcon },
+  { page: "model", label: "Model", icon: BoxIcon },
+] as const;
+
+export type ModulePage = (typeof MODULE_PAGES)[number]["page"];
+
+/** The module pages still to come, each with the milestone that builds it. */
 export const LATER_MODULE_PAGES: { label: string; icon: AnimatedIcon; milestone: string }[] = [
-  { label: "Model", icon: BoxIcon, milestone: "M2–3" },
   { label: "Motion", icon: SparklesIcon, milestone: "M4–5" },
   { label: "Play", icon: PlayIcon, milestone: "M5" },
   { label: "Look", icon: PaletteIcon, milestone: "M3" },

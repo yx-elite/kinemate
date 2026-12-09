@@ -1,6 +1,5 @@
 "use client";
 
-import { Mark } from "@kinemate/design";
 import { type CardBuilder, CardBuilders, shownName, type WorkspaceCard } from "@kinemate/schema";
 import { Monitor, Server } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -9,6 +8,7 @@ import { useState } from "react";
 import { cn } from "cn";
 import { useIconHover } from "@/components/animated-icon";
 import { ASK_EVERY } from "@/components/builder-state";
+import { WorkspaceCover } from "@/components/home/workspace-cover";
 import { ArrowUpRightIcon } from "@/components/icons/arrow-up-right";
 import { PersonAvatar } from "@/components/person-avatar";
 import { FLUID } from "@/components/reveal";
@@ -86,18 +86,8 @@ function Card({ card, builders }: { card: WorkspaceCard; builders: CardBuilder[]
     >
       <Link href={workspaceHref(card.id)} aria-label={`Open ${card.name}`} className="absolute inset-0 z-[1] outline-none" />
       <div className="sheet flex flex-1 flex-col overflow-hidden">
-        {/* Milestone 3 puts a real picture of the model on this stage. */}
-        <div className="stage relative grid aspect-[16/9] place-items-center pb-5">
-          <motion.div
-            animate={hovered ? { scale: 1.09, y: -2, rotate: -3 } : { scale: 1, y: 0, rotate: 0 }}
-            transition={{ type: "spring", stiffness: 360, damping: 22 }}
-          >
-            <Mark theme="light" size={44} decorative className="dark:hidden" />
-            <Mark theme="dark" size={44} decorative className="hidden dark:block" />
-          </motion.div>
-          <div aria-hidden className="stage-fade pointer-events-none absolute inset-0" />
-        </div>
-        <div className="relative -mt-1.5 flex flex-1 flex-col px-3.5">
+        <WorkspaceCover id={card.id} moving={hovered} />
+        <div className="relative flex flex-1 flex-col px-3.5 pt-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="truncate text-[15px] leading-snug font-semibold">{card.name}</h3>
             {/* Above the link that covers the card, so it opens the menu instead of the workspace.

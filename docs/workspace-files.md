@@ -36,6 +36,14 @@ Line A.kinemate/
         │   │   └── version.json
         │   └── v002/
         └── cache/
+            └── rev01/
+                └── r1/
+                    ├── tree.json
+                    ├── parts.json
+                    └── model/
+                        ├── model.glb
+                        ├── model-far.glb
+                        └── model.json
 ```
 
 | File or folder | What it holds | When it is written |
@@ -50,13 +58,87 @@ Line A.kinemate/
 | `source/revNN/revision.json` | The file's original name, its size, its SHA-256, and who imported it and when. The same file is never saved twice. | Once, with the STEP file |
 | `versions/vNNN/version.json` | A saved version: which revision it was made from, and who saved it and when. Later milestones add the motion here. | Once, when you save a version |
 | `versions/vNNN/deleted.json` | A deleted version. The folder stays, so its number is never used again. | When you delete a version |
-| `cache/` | Results the computer can make again from the source files. Safe to delete. | Later milestones |
+| `cache/` | Results the computer can make again from the source files. Safe to delete. The parts tree and the part list are written on one line, without spaces, because a part list can be tens of MB. | When a STEP file is processed |
+| `cache/revNN/rN/tree.json` | The parts tree of one revision: every part's path, name and design. It also holds the STEP file's SHA-256 and the recipe number `rN`, so a stale result is never used. See [geometry.md](geometry.md). | Right after the import, by the builder's computer |
+| `cache/revNN/rN/parts.json` | The part list: every placed part that has a solid shape, with its path, where it sits and its box, and each different shape measured once (volume, area, moments, colour). All in mm, whatever unit the STEP file uses. Parts with no volume, such as surfaces, are listed under `skipped`. It names the STEP's SHA-256 and the recipe, like `tree.json`. | When the builder's computer has read the STEP file in full |
+| `cache/revNN/rN/model/` | The 3D files the browser opens: `model.glb`, the full model, and `model-far.glb`, a simpler copy with the same parts in the same order for parts far from the camera. Every drawn copy carries its path from the tree. `model.json` is written last and says what the files hold: their sizes, the counts, how long each step took, the peak memory and any warnings. The folder is made in the job's folder on the builder's own disk, copied into a `.publishing-<id>/` folder beside it, and renamed into place in one step, so a reader sees all of it or none of it. A `model/` folder whose `model.json` doesn't match the revision, such as one copied by hand, is deleted first and made again. | When the builder's computer has finished processing |
+| `cache/revNN/rN/.job-<id>/` | A job that is still running. It holds only `job.json`, which says who runs it, which step runs, and a `beat` number that goes up every 5 s while its builder holds the lock. Teammates' Kinemate reads it to show "Engineer A's computer is processing rev02", and says it stopped once the beat has stood still for 2 minutes. Removed when the job ends. | While a job runs |
 
 Most files are written once and never changed. A new import or a new version gets a new folder
 instead. That way two computers never write the same file at the same time, which matters on a
 network drive.
 
+Only the builder writes into `cache/`, and only while still holding the lock. Teammates read the
+results. A job runs in a folder on the builder's own disk (see [Local copies](#local-copies)):
+only its `job.json` and its checked result reach `cache/`. When you start building, Kinemate
+deletes job and `.publishing-` folders left by a crash, and recipe folders older than its own. A
+newer recipe's folder stays, for a newer Kinemate on your team. Then, if the newest revision has no
+finished results, it processes it again by itself.
+
 How the lock and its heartbeat work is in [builder-lock.md](builder-lock.md).
+
+## Local copies
+
+Some files are big and only this computer's worker reads them. They stay on this computer's own
+disk, never in the workspace, so teammates never see them and a network drive never slows them
+down.
+
+| System | Where |
+|---|---|
+| macOS | `~/Library/Caches/Kinemate/` |
+| Windows | `%LOCALAPPDATA%\Kinemate\Cache\` |
+| Linux | `~/.cache/Kinemate/` |
+
+```
+Kinemate/                      the folder above
+├── steps/
+│   └── <SHA-256>/             one folder per STEP file, named by its SHA-256
+│       ├── model.step         a copy of the STEP file
+│       ├── reopen-r1.xbf      the fast reopen copy
+│       ├── .saving-<id>.xbf   a fast reopen copy that is still being saved
+│       └── pieces/            only for a file too big to read whole
+│           ├── <key>.step     the cut-out of one piece
+│           ├── <key>-reopen-r1.xbf   its fast reopen copy
+│           ├── .index-<id>/   the cut job's record index, while it runs
+│           ├── .cutting-<id>.step    a cut-out that is still being written
+│           └── .saving-<id>.xbf      a piece's fast reopen copy that is still being saved
+├── jobs/
+│   └── job-<id>/              a job that runs on this computer
+└── .copying-<id>              a STEP file that is still being copied in
+```
+
+| File | What it holds | When it is written |
+|---|---|---|
+| `steps/<SHA-256>/model.step` | A byte-for-byte copy of an imported STEP file. The worker only ever reads this copy, never the workspace's, so it never waits on a network drive. | During the import, at the same time as the workspace copy, at no extra wait. For a file this computer didn't import, such as a teammate's, before its first job: copied from the workspace and kept only if its SHA-256 matches the revision |
+| `steps/<SHA-256>/reopen-r1.xbf` | The fast reopen copy: OpenCascade's own binary copy of the shapes, names, colours and tree of that STEP file. See [geometry.md](geometry.md#the-fast-reopen-copy). | The first time this computer processes the file |
+| `steps/<SHA-256>/.saving-<id>.xbf` | A fast reopen copy on its way. It becomes `reopen-r1.xbf` in one rename. **Cancel** stops the worker before it can delete it, so the next processing of the same file deletes any it finds. | While the worker saves the fast reopen copy |
+| `steps/<SHA-256>/pieces/<key>.step` | For a file too big for this computer's memory: the cut-out of one piece, a smaller STEP file that holds only some of its sub-assemblies. The key is a fingerprint of what the piece holds and of how cut-outs are made (`CUT_RECIPE` in the worker), so a piece that comes out the same next time is cut only once, and a newer way of cutting never opens an old cut-out. See [geometry.md](geometry.md#piece-by-piece). | The first time this computer processes the file piece by piece |
+| `steps/<SHA-256>/pieces/<key>-reopen-r1.xbf` | The fast reopen copy of one piece. | When that piece is first read |
+| `steps/<SHA-256>/pieces/.index-<id>/`, `.cutting-<id>.step` and `.saving-<id>.xbf` | What the cut job and the piece reads are still writing: the cut job's record index, a cut-out on its way to `<key>.step` and a fast reopen copy on its way to `<key>-reopen-r1.xbf`. **Cancel** stops the worker before it can delete them, so the next processing of the same file deletes any it finds. | While a cut job runs, or a piece is read |
+| `jobs/job-<id>/` | One job that runs on this computer: its request, the worker's log and what the worker made, such as each piece's part list and raw GLB. Teammates can change files in the workspace, so a job's files never go there. The job deletes its folder when it ends, and the helper deletes any that a crash left when it starts again. | While a job runs |
+| `.copying-<id>` | A copy on its way, from an import or from the workspace. It becomes `steps/<SHA-256>/model.step` when it is complete and checked. A crash can leave one behind. | During an import, or before a job on a file this computer didn't import |
+
+Everything here can be made again, so it is safe to delete:
+
+- Without `model.step`, the next job copies the workspace's copy in again and checks it first. A
+  failed local copy never fails the import.
+- Without `reopen-r1.xbf`, the next processing reads the STEP file and saves a new one.
+- Without `pieces/`, the next processing cuts the file again.
+
+**Settings → Workspaces → Local copies** shows how much disk they use, with **Clear local copies**.
+It deletes everything in the folder but `jobs/`, including what a crashed import left. While
+processing runs on this computer it deletes nothing, because the worker may be reading the files,
+and says "Processing is running on this computer. Clear the local copies when it ends."
+
+**Always in step with the revision.** A revision's STEP file never changes, and these files are
+found by its SHA-256, a fingerprint of every byte. So a copy can only ever be opened for the file
+it was made from. Teammates can change files in the workspace, so a STEP file copied from there is
+checked against its revision's SHA-256 first. When it doesn't match, or it is gone, the job fails
+with "This STEP file is missing from the workspace, or someone changed it after the import", and
+nothing of it is kept on this computer. The `r1` in `reopen-r1.xbf` is the read recipe: a newer Kinemate that reads STEP
+files differently, such as with a newer OpenCascade, raises it, so it never opens an older copy.
+
+Tests set `KINEMATE_HOME`, which puts these files in its `cache` folder.
 
 ## Your settings
 

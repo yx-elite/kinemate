@@ -5,15 +5,9 @@ import * as notionists from "@dicebear/notionists";
 import { avatarPastels } from "@kinemate/design";
 import { type Person, type Picture, shownName } from "@kinemate/schema";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { hash } from "@/lib/hash";
 
 const pastels = avatarPastels.map((colour) => colour.slice(1));
-
-/** The same number for the same name on every computer and every visit. */
-function hash(text: string) {
-  let sum = 0;
-  for (const char of text) sum = (Math.imul(sum, 31) + char.codePointAt(0)!) >>> 0;
-  return sum;
-}
 
 /** Someone's face: the one they chose, else one drawn from their user name. */
 export function pictureOf(person: Pick<Person, "user" | "picture">): Picture {

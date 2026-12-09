@@ -52,6 +52,9 @@ CONNECTOR_GREEN = (0.20, 0.55, 0.32)
 FASTENER_BLACK = (0.18, 0.18, 0.19)
 
 FASTENER_NAMES = ("Socket Head Screw M6x16", "Washer M6", "Hex Nut M6")
+# Names a careless STEP reader breaks: letters outside English, and the record end ";".
+WIDE_NAME = "Flow Arrow Label é 中"
+SEMICOLON_NAME = "Connector Block; 44-pin"
 
 
 def _fasteners(asm: Assembly) -> dict[str, TDF_Label]:
@@ -125,18 +128,25 @@ def _belt_module(asm: Assembly) -> TDF_Label:
         (x0 + 60, 335), (x0 - 20, 335), (x0 - 20, 320), (x0 - 70, 350),
         (x0 - 20, 380), (x0 - 20, 365), (x0 + 60, 365),
     ]  # fmt: skip
-    arrow = asm.part("Flow Arrow Label", prism_xz(outline, 80, 2), ARROW_YELLOW)
+    arrow = asm.part(WIDE_NAME, prism_xz(outline, 80, 2), ARROW_YELLOW)
     asm.add(module, arrow, placement())
     return module
 
 
-def _stopper(asm: Assembly, raised: bool) -> TDF_Label:
+def _stopper_parts(asm: Assembly) -> tuple[TDF_Label, ...]:
+    """The bracket, body, rod and roller. Both stopper units use these same parts, as in CAD."""
+    return (
+        asm.part("Stopper Bracket", box(-40, -160, -40, 80, 20, 80), ALUMINIUM),
+        asm.part("Stopper Body", cylinder(0, -140, 0, "Y", 22, 100), PNEUMATIC),
+        asm.part("Stopper Rod", cylinder(0, -95, 0, "Y", 8, 80), STEEL),
+        asm.part("Stopper Roller", cylinder(0, 0, -15, "Z", 15, 30), BELT_BLACK),
+    )
+
+
+def _stopper(asm: Assembly, parts: tuple[TDF_Label, ...], raised: bool) -> TDF_Label:
     """Local origin: roller axis at belt-surface height, between the belts."""
     unit = asm.group("Stopper Unit (SUB)")
-    bracket = asm.part("Stopper Bracket", box(-40, -160, -40, 80, 20, 80), ALUMINIUM)
-    body = asm.part("Stopper Body", cylinder(0, -140, 0, "Y", 22, 100), PNEUMATIC)
-    rod = asm.part("Stopper Rod", cylinder(0, -95, 0, "Y", 8, 80), STEEL)
-    roller = asm.part("Stopper Roller", cylinder(0, 0, -15, "Z", 15, 30), BELT_BLACK)
+    bracket, body, rod, roller = parts
     lift = STOPPER_STROKE if raised else 0
     asm.add(unit, bracket, placement())
     asm.add(unit, body, placement())
@@ -176,7 +186,7 @@ def _connector(asm: Assembly) -> TDF_Label:
     holes = [
         cylinder(-25 + 5 * i, 20, -12 + 8 * j, "Y", 1.2, 11) for i in range(11) for j in range(4)
     ]
-    return asm.part("Connector Block 44-pin", cut(block, *holes), CONNECTOR_GREEN)
+    return asm.part(SEMICOLON_NAME, cut(block, *holes), CONNECTOR_GREEN)
 
 
 def build(
@@ -194,7 +204,8 @@ def build(
     asm.add(root, module, placement(0, TOP - PULLEY_R, 0))
     asm.add(root, module, placement(0, BOTTOM - PULLEY_R, 0, rotate_y_deg=180))
 
-    lowered, raised = _stopper(asm, raised=False), _stopper(asm, raised=True)
+    stopper = _stopper_parts(asm)
+    lowered, raised = _stopper(asm, stopper, raised=False), _stopper(asm, stopper, raised=True)
     roller_x = []
     for n, station in enumerate(STATIONS, start=1):
         x = station - PALLET / 2 - 15
@@ -290,6 +301,7 @@ def _truth(
         "motions": motions,
         "pallets": pallets,
         "fasteners": [p for p in paths if leaf(p) in FASTENER_NAMES],
+        "specialNames": [WIDE_NAME, SEMICOLON_NAME],
         "counts": {"leafInstances": len(paths), "uniqueParts": len({leaf(p) for p in paths})},
     }
 

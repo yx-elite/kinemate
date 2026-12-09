@@ -1,6 +1,9 @@
 import { z } from "zod";
+import { JobKind, Step } from "./cache.ts";
 import { LockFile, LockState } from "./lock.ts";
 import { Person } from "./person.ts";
+import { Revision } from "./revision.ts";
+import { Count } from "./worker.ts";
 
 // What the helper sends back to the screens. The screens check every answer against these shapes.
 
@@ -102,3 +105,50 @@ export const SearchIndex = z.object({
   workspaces: z.array(SearchWorkspace),
 });
 export type SearchIndex = z.infer<typeof SearchIndex>;
+
+/**
+ * A job of one module, as its screens show it. A finished job leaves the list: its result is in the
+ * cache. A failed one stays, with its reason and the worker's last log lines, until it runs again.
+ *
+ * A job another computer runs has `elsewhere`: who runs it. Its screens know only its step, from its
+ * job.json, and it fails with STOPPED_ELSEWHERE once its beat has stood still for two minutes.
+ */
+export const ModuleJob = z.object({
+  id: z.string(),
+  kind: JobKind,
+  revision: z.string(),
+  state: z.enum(["waiting", "running", "failed"]),
+  /** The step that runs, once the worker has said. */
+  step: Step.nullable(),
+  /** Real progress inside the step, when the worker can count. */
+  count: Count.nullable(),
+  /** How far the step is, 0 to 1: from the count, or else estimated from the time it has run. Null when unknown. */
+  progress: z.number().min(0).max(1).nullable(),
+  /** About how many seconds the step has left, for a step that can't count. */
+  secondsLeft: z.number().nonnegative().nullable(),
+  /** Seconds since the job started running here. */
+  seconds: z.number().nonnegative().nullable(),
+  elsewhere: Person.nullable(),
+  error: z.object({ code: z.string(), message: z.string(), log: z.array(z.string()) }).nullable(),
+  /**
+   * Set when the file is too big for this computer's memory, so it is read piece by piece: about
+   * how much memory a whole read needs and how much this computer has, in bytes, and which piece
+   * runs once the file is cut: `done` pieces are read, of `total`.
+   */
+  pieces: z
+    .object({
+      needs: z.number().nonnegative(),
+      has: z.number().nonnegative(),
+      piece: z.object({ done: z.int().nonnegative(), total: z.int().positive() }).nullable(),
+    })
+    .nullable(),
+});
+export type ModuleJob = z.infer<typeof ModuleJob>;
+
+/** What a revision row says about its results: the part list's counts and the 3D file's size, once each is made. */
+export const RevisionRow = Revision.extend({
+  parts: z.object({ placed: z.int().nonnegative(), skipped: z.int().nonnegative() }).nullable(),
+  /** Bytes of model.glb. */
+  model: z.object({ bytes: z.int().nonnegative() }).nullable(),
+});
+export type RevisionRow = z.infer<typeof RevisionRow>;

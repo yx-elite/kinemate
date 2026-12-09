@@ -8,6 +8,7 @@ import { MoonIcon } from "@/components/icons/moon";
 import { SunIcon } from "@/components/icons/sun";
 import { type Choice, Segmented } from "@/components/segmented";
 import { still } from "@/components/still-icon";
+import { resolvedAppearance } from "@/hooks/use-dark";
 import { api } from "@/lib/api";
 
 const THEMES: Choice<Theme>[] = [
@@ -15,12 +16,6 @@ const THEMES: Choice<Theme>[] = [
   { value: "dark", label: "Dark", icon: MoonIcon },
   { value: "system", label: "Same as system", icon: still(Monitor) },
 ];
-
-/** What the theme actually looks like right now, resolving "system" against the OS preference. */
-function resolvedAppearance(theme: Theme): "light" | "dark" {
-  if (theme !== "system") return theme;
-  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
 
 /** Applies the theme, using a short GPU snapshot crossfade when supported and motion is allowed. */
 function applyTheme(next: Theme) {

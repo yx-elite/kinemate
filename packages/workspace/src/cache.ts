@@ -1,0 +1,120 @@
+import { randomUUID } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { mkdir, rm, stat } from "node:fs/promises";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { CACHE_RECIPE, ModelFile, PartsFile, RevisionFile, TreeFile } from "@kinemate/schema";
+import type { z } from "zod";
+import { publishFolder } from "./fs/publish-folder.ts";
+import { readJson } from "./fs/read-json.ts";
+import { writeJsonSafely } from "./fs/write-json-safely.ts";
+import { assertStillMine, type HeldLock } from "./lock/lock.ts";
+import { modulePaths } from "./paths.ts";
+
+/** The files in a revision's cache folder, each with its shape. */
+const CACHE_FILES = {
+  tree: { shape: TreeFile, file: "tree" },
+  parts: { shape: PartsFile, file: "parts" },
+  model: { shape: ModelFile, file: "model" },
+} as const;
+export type CacheKind = keyof typeof CACHE_FILES;
+type CacheShape<K extends CacheKind> = z.infer<(typeof CACHE_FILES)[K]["shape"]>;
+
+/**
+ * Reads one cache file of revision `revisionId`. Null when it is missing, or when it was made from
+ * another STEP file or by another recipe, such as after someone copied folders by hand. Then it is
+ * made again.
+ */
+export async function readCache<K extends CacheKind>(root: string, moduleId: string, revisionId: string, kind: K): Promise<CacheShape<K> | null> {
+  const { shape, file } = CACHE_FILES[kind];
+  const [revision, found] = await Promise.all([readRevision(root, moduleId, revisionId), readJson(modulePaths(root, moduleId).revisionCache(revisionId)[file], shape)]);
+  const current = revision && found && found.sha256 === revision.sha256 && found.recipe === CACHE_RECIPE;
+  return current ? (found as CacheShape<K>) : null;
+}
+
+/**
+ * Saves a cache file of revision `revisionId`, for the builder, in one step. It is written without
+ * spaces, because a part list can be tens of MB and only Kinemate reads it. Fails with
+ * `LockLostError` after a takeover.
+ */
+export async function publishCache<K extends CacheKind>(held: HeldLock, revisionId: string, kind: K, data: CacheShape<K>): Promise<void> {
+  const { shape, file } = CACHE_FILES[kind];
+  await assertStillMine(held);
+  await writeJsonSafely(modulePaths(held.root, held.moduleId).revisionCache(revisionId)[file], shape, data, { compact: true });
+}
+
+/** How many parts a revision's part list places, and how many it leaves out. */
+export type PartCounts = { placed: number; skipped: number };
+
+/** The counts of each part list read so far, by its path, with the size and time of the file they came from. */
+const counted = new Map<string, { bytes: number; changed: number; counts: PartCounts | null }>();
+
+/**
+ * The counts of revision `revisionId`'s part list, or null until it is made. A part list can be
+ * tens of MB and screens ask often, so the file is read again only once its size or time changed.
+ */
+export async function readPartCounts(root: string, moduleId: string, revisionId: string): Promise<PartCounts | null> {
+  const file = modulePaths(root, moduleId).revisionCache(revisionId).parts;
+  const found = await stat(file).catch(() => undefined);
+  if (!found) return null;
+  const known = counted.get(file);
+  if (known?.bytes === found.size && known.changed === found.mtimeMs) return known.counts;
+  const parts = await readCache(root, moduleId, revisionId, "parts");
+  const counts = parts && { placed: parts.parts.length, skipped: parts.skipped.length };
+  counted.set(file, { bytes: found.size, changed: found.mtimeMs, counts });
+  return counts;
+}
+
+/**
+ * Publishes the finished 3D files in `folder`, for the builder, as the revision's model folder in
+ * one step. Its model.json must be written last. A model folder that doesn't match the revision,
+ * such as one copied by hand, goes first: `readCache` ignores it, so it would block every new one.
+ * False when another job published a matching one first. Fails with `LockLostError` after a
+ * takeover.
+ */
+export async function publishModel(held: HeldLock, revisionId: string, folder: string): Promise<boolean> {
+  await assertStillMine(held);
+  const target = modulePaths(held.root, held.moduleId).revisionCache(revisionId).modelFolder;
+  // Only the builder writes here, so nothing publishes between this check and the publish.
+  if (!(await readCache(held.root, held.moduleId, revisionId, "model"))) await rm(target, { recursive: true, force: true });
+  return publishFolder(folder, target);
+}
+
+/** The 3D files of a revision: the full model, and the simpler one for parts far from the camera. */
+export const MODEL_FILES = ["model.glb", "model-far.glb"] as const;
+export type ModelFileName = (typeof MODEL_FILES)[number];
+
+/**
+ * One of revision `revisionId`'s 3D files, as a stream for the browser, with its size and when its
+ * model was made. Null until it is made, or when its model.json doesn't match the revision.
+ */
+export async function openModelFile(
+  root: string,
+  moduleId: string,
+  revisionId: string,
+  name: ModelFileName,
+): Promise<{ stream: ReadableStream<Uint8Array>; bytes: number; madeAt: string } | null> {
+  const model = await readCache(root, moduleId, revisionId, "model");
+  if (!model) return null;
+  const file = path.join(modulePaths(root, moduleId).revisionCache(revisionId).modelFolder, name);
+  const found = await stat(file).catch(() => null);
+  if (!found?.isFile()) return null;
+  return { stream: Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>, bytes: found.size, madeAt: model.madeAt };
+}
+
+/**
+ * A new, empty job folder in the revision's cache, for the builder, where the job's job.json beats
+ * so teammates see it. Nothing else goes there: the worker runs in `makeLocalJobFolder()`. The job
+ * deletes it when it ends.
+ */
+export async function makeJobFolder(held: HeldLock, revisionId: string): Promise<string> {
+  await assertStillMine(held);
+  const folder = modulePaths(held.root, held.moduleId).revisionCache(revisionId).job(randomUUID());
+  await mkdir(folder, { recursive: true });
+  return folder;
+}
+
+/** The revision's revision.json, or undefined when it doesn't exist. */
+export function readRevision(root: string, moduleId: string, revisionId: string): Promise<RevisionFile | undefined> {
+  return readJson(modulePaths(root, moduleId).revision(revisionId).file, RevisionFile);
+}

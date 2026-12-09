@@ -1,0 +1,17 @@
+{
+  "name": "@kinemate/programs",
+  "description": "Starts other programs, reads their output line by line, and stops them with all their children",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^5.9.3"
+  }
+}

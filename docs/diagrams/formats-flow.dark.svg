@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="868" viewBox="0 0 700 868" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif">
+<title>How Kinemate turns one STEP file into eight files in four formats: a scan of the STEP text writes tree.json for the parts tree in the browser; processing reads model.step in full with OpenCascade and saves the fast reopen copy reopen-r1.xbf; its shapes are measured into parts.json for the AI tool box and made into triangles in raw.glb; the pack step turns raw.glb into the model folder with model.glb, model-far.glb and model.json, which the 3D view in the browser opens</title>
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1.5,1.5 L8.5,5 L1.5,8.5 Z" fill="#8E949B" stroke="#8E949B" stroke-width="1.5" stroke-linejoin="round"/></marker>
+</defs>
+<rect x="444" y="394" width="192" height="290" rx="12" fill="#A1A1A6" fill-opacity="0.04" stroke="#A1A1A6" stroke-opacity="0.8" stroke-width="1.25" stroke-dasharray="5 4"/>
+<text x="458" y="420" font-size="13" font-weight="600" fill="#A1A1A6" text-anchor="start">model/</text>
+<path d="M252,90 L252,104 Q252,114 242,114 L106,114 Q96,114 96,124 L96,138" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="174" y="104" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="middle">scan the text</text>
+<path d="M252,90 L252,104 Q252,114 262,114 L398,114 Q408,114 408,124 L408,138" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="330" y="104" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="middle">read in full</text>
+<path d="M408,216 L408,230 Q408,240 398,240 L286,240 Q276,240 276,250 L276,264" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="342" y="230" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="middle">measure</text>
+<path d="M408,216 L408,230 Q408,240 418,240 L530,240 Q540,240 540,250 L540,264" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="474" y="230" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="middle">make triangles</text>
+<path d="M540,342 L540,390" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<text x="548" y="370" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="start">pack</text>
+<path d="M96,216 L96,736" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M276,342 L276,736" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<path d="M540,688 L540,736" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
+<rect x="172" y="16" width="160" height="70" rx="9" fill="#60A5FA" fill-opacity="0.14" stroke="#60A5FA" stroke-opacity="0.5" stroke-width="1"/>
+
+<rect x="16" y="142" width="160" height="70" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
+
+<rect x="328" y="142" width="160" height="70" rx="9" fill="#60A5FA" fill-opacity="0.14" stroke="#60A5FA" stroke-opacity="0.5" stroke-width="1"/>
+
+<rect x="196" y="268" width="160" height="70" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
+
+<rect x="460" y="268" width="160" height="70" rx="9" fill="#4ADE80" fill-opacity="0.14" stroke="#4ADE80" stroke-opacity="0.5" stroke-width="1"/>
+
+<rect x="460" y="434" width="160" height="70" rx="9" fill="#4ADE80" fill-opacity="0.14" stroke="#4ADE80" stroke-opacity="0.5" stroke-width="1"/>
+
+<rect x="460" y="516" width="160" height="70" rx="9" fill="#4ADE80" fill-opacity="0.14" stroke="#4ADE80" stroke-opacity="0.5" stroke-width="1"/>
+
+<rect x="460" y="598" width="160" height="70" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
+
+<rect x="16" y="740" width="160" height="70" rx="9" fill="none" stroke="#2E2E33" stroke-width="1.25" stroke-dasharray="4 4" stroke-linecap="round"/>
+
+<rect x="196" y="740" width="160" height="70" rx="9" fill="none" stroke="#2E2E33" stroke-width="1.25" stroke-dasharray="4 4" stroke-linecap="round"/>
+
+<rect x="460" y="740" width="160" height="70" rx="9" fill="none" stroke="#2E2E33" stroke-width="1.25" stroke-dasharray="4 4" stroke-linecap="round"/>
+
+<rect x="16" y="838" width="14" height="14" rx="9" fill="#60A5FA" fill-opacity="0.14" stroke="#60A5FA" stroke-opacity="0.5" stroke-width="1"/>
+
+<rect x="196.15" y="838" width="14" height="14" rx="9" fill="#4ADE80" fill-opacity="0.14" stroke="#4ADE80" stroke-opacity="0.5" stroke-width="1"/>
+
+<rect x="319.99" y="838" width="14" height="14" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
+
+<rect x="455.77" y="838" width="14" height="14" rx="9" fill="none" stroke="#2E2E33" stroke-width="1.25" stroke-dasharray="4 4" stroke-linecap="round"/>
+
+<text x="252" y="36" font-size="10.5" font-weight="700" letter-spacing="0.84" fill="#60A5FA" text-anchor="middle">STEP</text>
+<text x="252" y="55" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">model.step</text>
+<text x="252" y="71" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">the file you import</text>
+<text x="96" y="162" font-size="10.5" font-weight="700" letter-spacing="0.84" fill="#A1A1A6" text-anchor="middle">JSON</text>
+<text x="96" y="181" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">tree.json</text>
+<text x="96" y="197" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">every part&#x27;s path and name</text>
+<text x="408" y="162" font-size="10.5" font-weight="700" letter-spacing="0.84" fill="#60A5FA" text-anchor="middle">XBF</text>
+<text x="408" y="181" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">reopen-r1.xbf</text>
+<text x="408" y="197" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">OpenCascade&#x27;s fast copy</text>
+<text x="276" y="288" font-size="10.5" font-weight="700" letter-spacing="0.84" fill="#A1A1A6" text-anchor="middle">JSON</text>
+<text x="276" y="307" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">parts.json</text>
+<text x="276" y="323" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">every part, measured in mm</text>
+<text x="540" y="288" font-size="10.5" font-weight="700" letter-spacing="0.84" fill="#4ADE80" text-anchor="middle">GLB</text>
+<text x="540" y="307" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">raw.glb</text>
+<text x="540" y="323" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">one mesh for every part</text>
+<text x="540" y="454" font-size="10.5" font-weight="700" letter-spacing="0.84" fill="#4ADE80" text-anchor="middle">GLB</text>
+<text x="540" y="473" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">model.glb</text>
+<text x="540" y="489" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">shared and compressed</text>
+<text x="540" y="536" font-size="10.5" font-weight="700" letter-spacing="0.84" fill="#4ADE80" text-anchor="middle">GLB</text>
+<text x="540" y="555" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">model-far.glb</text>
+<text x="540" y="571" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">simplified to within 3 mm</text>
+<text x="540" y="618" font-size="10.5" font-weight="700" letter-spacing="0.84" fill="#A1A1A6" text-anchor="middle">JSON</text>
+<text x="540" y="637" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">model.json</text>
+<text x="540" y="653" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">sizes, counts and timings</text>
+<text x="96" y="772" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">Parts tree</text>
+<text x="96" y="788" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">in the browser</text>
+<text x="276" y="772" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">AI tool box</text>
+<text x="276" y="788" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">proposes what moves</text>
+<text x="540" y="772" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">3D view</text>
+<text x="540" y="788" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">in the browser</text>
+<text x="38" y="849" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="start">Exact shapes: STEP, XBF</text>
+<text x="218.15" y="849" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="start">Triangles: GLB</text>
+<text x="341.99" y="849" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="start">Plain data: JSON</text>
+<text x="477.77" y="849" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="start">Where it is used</text>
+</svg>

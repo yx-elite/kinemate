@@ -1,4 +1,5 @@
 export * from "./answers.ts";
+export * from "./cache.ts";
 export * from "./lock.ts";
 export * from "./module.ts";
 export * from "./names.ts";
@@ -7,4 +8,5 @@ export * from "./provider.ts";
 export * from "./revision.ts";
 export * from "./settings.ts";
 export * from "./version.ts";
+export * from "./worker.ts";
 export * from "./workspace.ts";

@@ -30,7 +30,9 @@
 - [x] One builder at a time: each module has its own lock, with take over after a crash
 - [x] STEP import: each file is kept as a revision (rev01, rev02 and so on), and the same file is never saved twice
 - [x] Saved versions: a fixed point you can go back to (v001, v002 and so on), made from a STEP revision
-- [ ] AI motion proposals and the 3D viewer
+- [x] Parts tree: within seconds of an import, the Model page shows every part of the STEP file, with copies grouped
+- [x] 3D model: once a STEP file is processed, the Model page shows the machine itself, which you can turn and zoom
+- [ ] AI motion proposals
 
 ## How it works
 
@@ -45,12 +47,15 @@
 
 | Folder | What it is |
 | --- | --- |
-| [`apps/web`](apps/web) | Next.js web app: the screens, and the local helper that runs the worker |
-| [`apps/worker`](apps/worker) | Python geometry worker, built on OpenCascade: reads STEP parts and finds a module inside a line. Later, STEP in and glTF out |
+| [`apps/web`](apps/web) | Next.js web app: the screens, and the local helper that queues geometry jobs and runs them, one heavy job at a time |
+| [`apps/worker`](apps/worker) | Python geometry worker, built on OpenCascade: reads the parts tree and every part of a STEP file, writes the raw 3D file, and finds a module inside a line |
 | [`apps/toolbox`](apps/toolbox) | Python MCP server that lets an AI agent explore a machine model |
-| [`packages/schema`](packages/schema) | The shape of every file Kinemate saves, checked with Zod |
+| [`packages/schema`](packages/schema) | The shape of every file Kinemate saves and every worker message, checked with Zod, with JSON Schema copies for Python |
 | [`packages/workspace`](packages/workspace) | Everything that reads or writes Kinemate files on disk, including the builder lock |
 | [`packages/ai`](packages/ai) | Finds your Claude Code, checks it can answer, and keeps an API key in the keychain |
+| [`packages/geometry`](packages/geometry) | Runs one geometry job in the worker, packs the 3D files, and saves the results in the workspace cache |
+| [`packages/programs`](packages/programs) | Starts other programs, reads their output line by line, and stops them with all their children |
+| [`packages/viewer`](packages/viewer) | The 3D view in the browser. For now a plain preview you can turn and zoom |
 | [`packages/design`](packages/design) | Design system: brand tokens, the logo and its motion |
 | [`packages/test-machines`](packages/test-machines) | Machines built from code, with answer keys, for public tests |
 
@@ -93,6 +98,9 @@ uv run kinemate-make-test-machine conveyor
 
 The STEP file and its truth file are written to `.cache/test-machines/`.
 
+The web app starts the geometry worker itself, one program per job. To run a job by hand, see
+[Geometry worker](docs/worker.md).
+
 ## AI provider
 
 Kinemate has no AI account of its own. It uses your own Claude Code, with your own sign-in, or your own Anthropic API key, kept in the computer's keychain. Before any chat, it runs three checks: is Claude Code installed, are you signed in (or does the key work), and does a tiny sealed test question get an answer. The test question can't see your files, tools or settings, and leaves nothing in your Claude Code history. Kinemate never saves your email or your login: the AI menu only shows which account you are signed in with. On first start, a welcome page asks which way you want and shows the checks as ticks. After that, the AI button shows whether the AI works, and Settings → AI settings lets you change it. See [AI provider](docs/ai-provider.md).
@@ -102,10 +110,13 @@ Kinemate has no AI account of its own. It uses your own Claude Code, with your o
 - [AI provider](docs/ai-provider.md): the checks for Claude Code and API keys, exactly what Kinemate runs on your computer, and what it never keeps.
 - [Builder lock](docs/builder-lock.md): how one person builds a module at a time, and how take over works after a crash.
 - [Workspace files](docs/workspace-files.md): what is inside a workspace folder, where your settings live, and what teammates can see about you.
+- [Geometry](docs/geometry.md): what Kinemate does with a STEP file after the import, how long it takes, and where the results are kept.
+- [File formats](docs/formats.md): every file Kinemate makes from a STEP file, how one becomes the next, and what glTF and GLB are.
+- [Geometry worker](docs/worker.md): for contributors, how the web app runs the Python worker, the messages they send each other, and how to add a step.
 - [Manual testing](docs/manual-testing.md): checks to run by hand, such as two people on one computer with `pnpm two-people`.
 
 ## Licence
 
-Kinemate is licensed under the [Apache License 2.0](LICENSE).
+Kinemate is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for third-party attributions.
 
 If Kinemate helps you, a ⭐ on [GitHub](https://github.com/yx-elite/kinemate) helps others find it.

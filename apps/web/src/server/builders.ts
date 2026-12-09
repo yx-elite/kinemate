@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { type LockAction, type LockState, type Person, type WindowLockState } from "@kinemate/schema";
+import { type JobKind, type LockAction, type LockState, type Person, type WindowLockState } from "@kinemate/schema";
 import {
   cleanLeftovers,
   type Heartbeat,
@@ -7,6 +7,7 @@ import {
   type IncomingFile,
   importStep,
   KinemateError,
+  latestRevision,
   LockHeldError,
   type LockTiming,
   type LockWatch,
@@ -19,6 +20,7 @@ import {
   takeOver,
   watchLock,
 } from "@kinemate/workspace";
+import { helperJobs, type Jobs } from "./jobs";
 import type { ModuleRef } from "@/server/module-ref";
 
 /**
@@ -51,7 +53,11 @@ export type Builders = ReturnType<typeof createBuilders>;
  * Every write into a module runs through this registry, only for the window that builds, and
  * calls `assertStillMine(building.held)` right before it writes.
  */
-export function createBuilders({ you, ...options }: { clock?: () => number; timing?: LockTiming; you?: Person } = {}) {
+export function createBuilders({
+  you,
+  jobs = helperJobs(),
+  ...options
+}: { clock?: () => number; timing?: LockTiming; you?: Person; jobs?: Pick<Jobs, "start" | "cancel" | "cancelModule"> } = {}) {
   const entries = new Map<string, Entry>();
   /** Who a new lock names, read at each take, so a changed profile shows from the next build. Tests pass `you`. */
   const yourself = async () => you ?? (await currentPersonWithProfile());
@@ -80,6 +86,8 @@ export function createBuilders({ you, ...options }: { clock?: () => number; timi
     const { building } = entry;
     entry.building = undefined;
     building?.imports.abort();
+    // Only the builder processes, so its jobs stop with it.
+    if (building) await jobs.cancelModule(building.held);
     await building?.heartbeat.stop();
   }
 
@@ -107,6 +115,19 @@ export function createBuilders({ you, ...options }: { clock?: () => number; timi
     // stopped, so whatever an import or a save left in the module is a leftover. Leftovers do no
     // harm, so failing to delete them never stops you building.
     await cleanLeftovers(held).catch((error: unknown) => console.error("Kinemate couldn't delete leftovers:", error));
+    // Converge: a crash, a deleted cache or a newer recipe all end with the newest revision
+    // processed again, without remembering what was going on. A file that can only fail again,
+    // such as one OpenCascade can't read, keeps its failure until you press Try again.
+    const newest = await latestRevision(held.root, held.moduleId);
+    if (newest) await processRevision(held, newest);
+  }
+
+  /** Queues the scan for a revision's parts tree, then its processing, unless their results are saved. */
+  async function processRevision(held: HeldLock, revisionId: string): Promise<void> {
+    // A job that fails to start can be asked for again.
+    for (const kind of ["scan", "process"] as const) {
+      await jobs.start(held, revisionId, kind, { byItself: true }).catch((error: unknown) => console.error(`Kinemate couldn't start the ${kind} job:`, error));
+    }
   }
 
   /** What `window` builds with. Fails with `NotBuildingError` when another window, or nobody here, builds. */
@@ -146,12 +167,31 @@ export function createBuilders({ you, ...options }: { clock?: () => number; timi
     /**
      * Saves a STEP file into the module, for the window that builds. The upload runs outside the
      * module's queue, so a long one never holds up the lock. `importStep` checks the lock again
-     * right before it saves. Closing the request, or building ending here, cancels it.
+     * right before it saves. Closing the request, or building ending here, cancels it. Once it is
+     * saved, the scan for its parts tree is queued, so the tree shows within seconds, and then its
+     * processing.
      */
     importStep: async (module: ModuleRef, window: string, file: IncomingFile, signal: AbortSignal) => {
       const { held, imports } = await inOrder(module, (entry) => buildingIn(entry, window));
-      return importStep(held, file, AbortSignal.any([signal, imports.signal]));
+      const result = await importStep(held, file, AbortSignal.any([signal, imports.signal]));
+      // In the queue, so a stop asked for meanwhile goes first, and its lock starts no job. The file
+      // is saved either way.
+      await inOrder(module, async (entry) => {
+        if (entry.building?.held === held) await processRevision(held, result.revision.id);
+      });
+      return result;
     },
+
+    /** Runs job `kind` on revision `id`, for the window that builds, unless its result is saved or it is on its way. */
+    startJob: (module: ModuleRef, window: string, id: string, kind: JobKind) =>
+      inOrder(module, async (entry) => jobs.start((await buildingIn(entry, window)).held, id, kind)),
+
+    /** Stops job `id` of the module, for the window that builds, and waits until its worker has ended. */
+    cancelJob: (module: ModuleRef, window: string, id: string) =>
+      inOrder(module, async (entry) => {
+        await buildingIn(entry, window);
+        await jobs.cancel(module, id);
+      }),
 
     /** Saves the module as its next version, for the window that builds. It is quick, so it waits its turn in the module's queue. */
     saveVersion: (module: ModuleRef, window: string) => inOrder(module, async (entry) => saveVersion((await buildingIn(entry, window)).held)),
@@ -185,7 +225,8 @@ export function helperBuilders(): Builders {
  * A helper that crashes frees nothing: others take over once its heartbeat has stood still.
  */
 export function freeLocksOnQuit(): void {
-  const freed = () => Promise.race([helperBuilders().releaseAll(), sleep(QUIT_WAIT)]);
+  // Workers stop first, so none writes into a module after its lock is free.
+  const freed = () => Promise.race([helperJobs().stopAll().then(() => helperBuilders().releaseAll()), sleep(QUIT_WAIT)]);
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
       const done = freed();

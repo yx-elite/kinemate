@@ -17,6 +17,16 @@ const nextBeats = () => sleep(30);
 let root: string;
 let infeed: ModuleRef;
 let helpers: Builders[];
+/** What the helpers asked of the job queue, instead of running real jobs. "by itself" when no person asked. */
+let asked: string[];
+/** Cancelling a job waits for this, so a test can hold up the module's queue. */
+let cancelling: Promise<void>;
+const jobs = {
+  start: async (held: { moduleId: string }, revision: string, kind: string, options?: { byItself?: boolean }) =>
+    void asked.push(`${kind} ${held.moduleId} ${revision}${options?.byItself ? " by itself" : ""}`),
+  cancel: () => cancelling,
+  cancelModule: async (module: ModuleRef) => void asked.push(`cancel ${module.moduleId}`),
+};
 
 beforeEach(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "km-builders-"));
@@ -24,6 +34,10 @@ beforeEach(async () => {
   await Promise.all(folders.map((folder) => mkdir(folder, { recursive: true })));
   infeed = { root, moduleId: "infeed" };
   helpers = [];
+  asked = [];
+  cancelling = Promise.resolve();
+  // Imports keep a local copy. Inside `root`, so it goes with it after the test.
+  process.env.KINEMATE_HOME = path.join(root, "home");
 });
 
 afterEach(async () => {
@@ -37,7 +51,7 @@ afterEach(async () => {
  */
 function startHelper({ clock, beatEvery = FAST_BEATS.beatEvery, you }: { clock?: () => number; beatEvery?: number; you?: Person } = {}) {
   const person = you ?? { user: `Engineer ${helpers.length + 1}`, computer: `Computer ${helpers.length + 1}` };
-  const helper = createBuilders({ clock, timing: { ...FAST_BEATS, beatEvery }, you: person });
+  const helper = createBuilders({ clock, timing: { ...FAST_BEATS, beatEvery }, you: person, jobs });
   helpers.push(helper);
   return helper;
 }
@@ -207,6 +221,73 @@ describe("importing a STEP file", () => {
     expect((await listRevisions(root, "infeed")).map((revision) => revision.id)).toEqual(["rev01"]);
   });
 
+  it("asks for the parts tree and then the processing once the file is saved, and stops the module's jobs when you stop building", async () => {
+    const helper = startHelper();
+    await helper.act(infeed, "window-a", "take");
+    await helper.importStep(infeed, "window-a", step("a"), open);
+    expect(asked).toEqual(["scan infeed rev01 by itself", "process infeed rev01 by itself"]);
+    await helper.act(infeed, "window-a", "stop");
+    expect(asked).toEqual(["scan infeed rev01 by itself", "process infeed rev01 by itself", "cancel infeed"]);
+  });
+
+  it("processes the newest revision when you start building, so a deleted or crashed cache comes back by itself", async () => {
+    const helper = startHelper();
+    await helper.act(infeed, "window-a", "take");
+    await helper.importStep(infeed, "window-a", step("a"), open);
+    await helper.importStep(infeed, "window-a", step("b"), open);
+    await helper.act(infeed, "window-a", "stop");
+    asked = [];
+    await helper.act(infeed, "window-a", "take");
+    expect(asked).toEqual(["scan infeed rev02 by itself", "process infeed rev02 by itself"]);
+  });
+
+  it("processes only for the window that builds, before any worker starts", async () => {
+    const helper = startHelper();
+    await expect(helper.startJob(infeed, "window-a", "rev01", "process")).rejects.toBeInstanceOf(NotBuildingError);
+    await helper.act(infeed, "window-a", "take");
+    await expect(helper.startJob(infeed, "window-b", "rev01", "process")).rejects.toBeInstanceOf(NotBuildingError);
+    expect(asked).toEqual([]);
+  });
+
+  it("stops the old builder's jobs when someone takes over, and lets the new builder process", async () => {
+    // The first builder's heartbeat stands still, as on a computer that went to sleep.
+    const first = startHelper({ beatEvery: TWO_MINUTES * 10 });
+    await first.act(infeed, "window-a", "take");
+    await nextBeats();
+    const time = fakeClock();
+    const second = startHelper({ clock: time.clock });
+    await second.state(infeed, "window-b");
+    time.wait(TWO_MINUTES);
+    expect((await second.act(infeed, "window-b", "take-over")).kind).toBe("mine");
+
+    expect((await first.state(infeed, "window-a")).kind).not.toBe("mine");
+    await second.startJob(infeed, "window-b", "rev01", "process");
+    expect(asked).toEqual(["cancel infeed", "process infeed rev01"]);
+  });
+
+  it("starts no job when you stopped building while the file was saved", async () => {
+    const helper = startHelper();
+    await helper.act(infeed, "window-a", "take");
+    let save!: () => void;
+    const saving = new Promise<void>((resolve) => (save = resolve));
+    async function* heldUpload() {
+      await saving;
+      yield Buffer.from("ISO-10303-21;\n");
+    }
+    const imported = helper.importStep(infeed, "window-a", { name: "a.stp", body: heldUpload() }, open);
+    // A cancel holds up the module's queue, so the stop waits behind it while the file is saved.
+    let cancelled!: () => void;
+    cancelling = new Promise((resolve) => (cancelled = resolve));
+    const cancel = helper.cancelJob(infeed, "window-a", "some-job");
+    const stopped = helper.act(infeed, "window-a", "stop");
+    save();
+    await expect.poll(async () => (await listRevisions(root, "infeed")).length).toBe(1);
+    cancelled();
+
+    await Promise.all([cancel, stopped, imported]);
+    expect(asked).toEqual(["cancel infeed"]);
+  });
+
   it("cancels an upload still running when you stop building", async () => {
     const helper = startHelper();
     await helper.act(infeed, "window-a", "take");
@@ -245,11 +326,9 @@ describe("saving and deleting a version", () => {
 
 describe("your profile", () => {
   it("names you with your saved name and picture in the lock, the revision and the version, and a change shows from the next build", async () => {
-    // Inside `root`, so it goes with it after the test.
-    process.env.KINEMATE_HOME = path.join(root, "home");
     const first = { name: "Ana Lim", picture: { seed: "a1b2c3d4", colour: 3 } };
     await saveSettings({ profile: first });
-    const helper = createBuilders({ timing: FAST_BEATS });
+    const helper = createBuilders({ timing: FAST_BEATS, jobs });
     helpers.push(helper);
 
     const taken = await helper.act(infeed, "window-a", "take");

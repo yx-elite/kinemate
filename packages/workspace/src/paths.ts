@@ -1,4 +1,6 @@
+import os from "node:os";
 import path from "node:path";
+import { CACHE_RECIPE } from "@kinemate/schema";
 
 /** Every workspace folder ends in this, such as "Line A.kinemate". */
 export const WORKSPACE_SUFFIX = ".kinemate";
@@ -39,6 +41,26 @@ export function modulePaths(root: string, moduleId: string) {
       model: path.join(folder, "source", id, "model.step"),
       file: path.join(folder, "source", id, "revision.json"),
     }),
+    /**
+     * What this Kinemate makes from revision `id`, such as "rev01". Each recipe has its own folder,
+     * so two Kinemate versions on one team never mix their files.
+     */
+    revisionCache: (id: string) => {
+      const recipe = path.join(folder, "cache", id, `r${CACHE_RECIPE}`);
+      return {
+        folder: recipe,
+        tree: path.join(recipe, "tree.json"),
+        parts: path.join(recipe, "parts.json"),
+        model: path.join(recipe, "model", "model.json"),
+        /** The 3D files, published together as one folder. */
+        modelFolder: path.join(recipe, "model"),
+        /**
+         * A job that runs, so teammates see it. It holds only job.json: the job's own files stay on
+         * the builder's computer. Its folder starts with a dot, so nothing mistakes it for a result.
+         */
+        job: (jobId: string) => path.join(recipe, `${JOB_PREFIX}${jobId}`),
+      };
+    },
     /** One saved version: `id` is its folder name, such as "v001". */
     version: (id: string) => ({
       folder: path.join(folder, "versions", id),
@@ -61,5 +83,50 @@ export function modulePaths(root: string, moduleId: string) {
 }
 
 const ENDING = ".ending.";
+/** Job folders start with this. */
+export const JOB_PREFIX = ".job-";
+
+/**
+ * Files kept on this computer's own disk, never in the workspace: big files only this computer's
+ * worker reads, such as a copy of each imported STEP. Everything here can be made again, so it is
+ * safe to delete. Tests set KINEMATE_HOME to keep it in another folder. A variable set but empty
+ * counts as not set, so the cache never lands in whatever folder the helper started in.
+ */
+export function localCacheFolder(): string {
+  if (process.env.KINEMATE_HOME) return path.join(process.env.KINEMATE_HOME, "cache");
+  if (process.platform === "win32") return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Kinemate", "Cache");
+  if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Caches", "Kinemate");
+  return path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "Kinemate");
+}
+
+/**
+ * Where this computer's jobs keep their files while they run: one folder each, with the request,
+ * the worker's log and what it made. They stay off the workspace, so nobody else can change what a
+ * job reads or writes, or read its log.
+ */
+export const localJobsFolder = () => path.join(localCacheFolder(), "jobs");
+
+/**
+ * How the worker reads a STEP file into shapes: `read_step` in apps/worker's step_doc.py. Raise it
+ * when that changes, such as new read settings or a new OpenCascade, so no fast reopen copy made
+ * the old way is ever opened. Making the 3D files differently doesn't change it: that is the cache
+ * recipe, and the copy still saves time.
+ */
+const READ_RECIPE = 1;
+
+/** The local files of one STEP file, by its SHA-256. The same file imported twice shares them. */
+export function localPaths(sha256: string) {
+  const folder = path.join(localCacheFolder(), "steps", sha256);
+  return {
+    folder,
+    step: path.join(folder, "model.step"),
+    /** The fast reopen copy: OpenCascade's own binary copy of the shapes, names, colours and tree. */
+    reopen: path.join(folder, `reopen-r${READ_RECIPE}.xbf`),
+    /** Piece by piece: the cut-out of each piece, its fast reopen copy, and the cut job's index while it runs. */
+    pieces: path.join(folder, "pieces"),
+    /** The fast reopen copy of the piece with this key. */
+    pieceReopen: (key: string) => path.join(folder, "pieces", `${key}-reopen-r${READ_RECIPE}.xbf`),
+  };
+}
 
 export type ModulePaths = ReturnType<typeof modulePaths>;

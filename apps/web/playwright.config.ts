@@ -8,8 +8,8 @@ export const testHome = path.resolve(".cache", "e2e-home");
 // A second helper with its own settings and its own person acts as another computer.
 export const secondHome = path.resolve(".cache", "e2e-home-second");
 export const secondHelper = `http://127.0.0.1:${secondPort}`;
-// Workspaces made by the tests go here.
-export const testWorkspaces = path.resolve(".cache", "e2e-workspaces");
+// Workspaces made by the tests go here. CI points it at a network share for the tests tagged @share.
+export const testWorkspaces = process.env.KINEMATE_E2E_WORKSPACES ?? path.resolve(".cache", "e2e-workspaces");
 // The helper runs the fake Claude Code. Tests write its answer, such as "signed-out", to this file.
 export const fakeClaudeCase = path.resolve(".cache", "e2e-fake-claude-case");
 // Tests write this file when the person "finished signing in in the browser".
@@ -18,6 +18,12 @@ export const fakeSignedIn = path.resolve(".cache", "e2e-fake-claude-signed-in");
 export const fakeBrowserRecord = path.resolve(".cache", "e2e-fake-browser.txt");
 const fakeClaude = path.resolve("..", "..", "packages", "ai", "test", "fake-claude.mjs");
 const fakeBrowser = path.resolve("..", "..", "packages", "ai", "test", "fake-browser.mjs");
+// The second helper runs the stand-in worker, which can hang on purpose. It writes the ids of its
+// programs here, so a test can check that Cancel ended them all.
+export const standInPids = path.resolve(".cache", "e2e-stand-in-pids.json");
+const standInWorker = path.resolve("..", "..", "packages", "geometry", "test", "stand-in-worker", "stand-in-worker.mjs");
+// Test machines built from code, for the tests that need a real STEP file.
+export const testMachines = path.resolve(".cache", "e2e-test-machines");
 // API keys saved by the tests go under this keychain name, never under yours.
 export const testKeychain = "Kinemate browser tests";
 
@@ -55,7 +61,7 @@ export default defineConfig({
     {
       command: `pnpm start --port ${secondPort}`,
       url: secondHelper,
-      env: { KINEMATE_HOME: secondHome, KINEMATE_USER: "Engineer B", KINEMATE_COMPUTER: "Computer B" },
+      env: { KINEMATE_HOME: secondHome, KINEMATE_USER: "Engineer B", KINEMATE_COMPUTER: "Computer B", KINEMATE_WORKER: standInWorker, STAND_IN_PIDS: standInPids },
       reuseExistingServer: false,
       timeout: 60_000,
     },

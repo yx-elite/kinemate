@@ -2,8 +2,7 @@ import { readdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { cleanEnvironment } from "./environment.ts";
-import { isFile } from "./is-file.ts";
-import { runProgram } from "./run-program.ts";
+import { isFile, runProgram } from "@kinemate/programs";
 import { resolveWindowsLauncher } from "./windows-launcher.ts";
 
 /** The parts of a computer the search looks at. Tests pass a pretend one. */

@@ -1,2 +1,9 @@
+"""Kinemate's geometry worker. The helper runs it as `python -m kinemate_worker <job folder>`."""
+
+
 def main() -> None:
-    print("Hello from kinemate-worker!")
+    import sys
+
+    from .__main__ import main as run
+
+    sys.exit(run())

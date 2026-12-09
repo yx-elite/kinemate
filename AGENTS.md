@@ -23,7 +23,12 @@ libraries that apps import.
   `KinemateError`. See `docs/workspace-files.md`
 - `packages/ai/`: the AI provider (`@kinemate/ai`): finds your Claude Code, runs the setup
   checks and keeps an API key in the keychain. See `docs/ai-provider.md`
-- `packages/`: other shared libraries (viewer), coming soon
+- `packages/programs/`: starting other programs (`@kinemate/programs`): `runProgram`,
+  `startProgram` (output line by line) and `stopProgram` (ends a program and all its children)
+- `packages/geometry/`: geometry jobs (`@kinemate/geometry`): finds the worker, runs one job
+  in a job folder and saves its result in the workspace cache. See `docs/geometry.md`
+- `packages/viewer/`: the 3D view in the browser (`@kinemate/viewer`), with three.js. For now
+  `<ModelPreview>`, a plain preview you can turn and zoom. It never touches the disk
 - `private/`: local-only notes and test files. Gitignored. Never commit it, and never
   copy its contents into tracked files.
 
@@ -69,6 +74,14 @@ Run commands from the repo root:
   any folder
 - `uv run ruff check`, `uv run ruff format` and `uv run pytest`: lint, format and test.
   Settings live once in the root `pyproject.toml`.
+- `uv run python -m kinemate_worker <job folder>`: run one worker job by hand. The job folder
+  holds `request.json`. See `docs/worker.md`.
+- The web app finds the worker's Python in `.venv` by walking up from its own folder.
+  `KINEMATE_WORKER` points it at another program instead; the browser tests use a stand-in
+  worker this way (`packages/geometry/test/stand-in-worker`).
+- Worker messages and cache files have one shape, in `packages/schema` (Zod). Python checks
+  against JSON Schema copies in `packages/schema/json/`. After changing a shape, run
+  `pnpm --filter @kinemate/schema json`; a test fails when the copies are out of date.
 - After moving a member folder, delete `uv.lock` and run `uv sync`. An old lock file
   keeps the old paths, and `uv lock` fails on it.
 
@@ -76,8 +89,8 @@ Run commands from the repo root:
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request, on
 macOS and Windows: `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm build`,
-`pnpm test`, `pnpm e2e`, `uv sync --locked`, `ruff check`, `ruff format --check`,
-`pytest`, then both Python apps.
+`pnpm test`, `uv sync --locked`, `ruff check`, `ruff format --check`, `pytest`,
+`pnpm e2e`, then both Python apps.
 Run the same commands locally before pushing.
 
 - Versions come from files: Node from `.node-version`, pnpm from `packageManager` in
@@ -103,13 +116,16 @@ far. Check results against it instead of hard-coding numbers.
 - The `@/` import alias works only inside `apps/web`. Shared packages are imported by name.
 - Next.js is version 16. Read `apps/web/AGENTS.md` before writing Next.js code.
 - Code must run on macOS and Windows. Use `path.join`, and avoid shell-specific scripts.
-- Screens never import `@kinemate/ai`. Only the helper (route handlers) uses it, because it
-  starts programs and reads the keychain.
+- Screens never import `@kinemate/ai`, `@kinemate/geometry` or `@kinemate/programs`. Only the helper (route handlers
+  and `src/server`) uses them, because they start programs and read the keychain.
 - `@anthropic-ai/claude-agent-sdk` and its peers are pinned exactly. Kinemate always runs the
   person's own Claude Code, so `pnpm-workspace.yaml` blocks the copies the SDK would install.
   After updating the SDK, record the real test question again (see `docs/ai-provider.md`).
 - The app listens on `127.0.0.1` only. Helper routes use `defineRoute`, which refuses
-  changes sent from other websites. Screens call them through `api` in `src/lib/api.ts`.
+  requests sent to any address but `127.0.0.1` or `localhost`, and changes sent from other
+  websites. Screens call them through `api` in `src/lib/api.ts`. To open the app through
+  another name you trust, such as a tunnel to your phone, list it in
+  `KINEMATE_ALLOWED_HOSTS` in `apps/web/.env.local` (names split by commas).
 - Licence: Apache 2.0.
 
 ## UI
@@ -144,6 +160,11 @@ far. Check results against it instead of hard-coding numbers.
   - One accent. Lime is the only bright colour. No blue or purple. Status uses `ok`,
     `busy` and `bad`, only on small dots and short text. The one exception is the
     `destructive` button.
+  - Workspace covers are the one place for soft pastels: `WorkspaceCover` in
+    `components/home/workspace-cover.tsx` draws a grainy mesh gradient from one of the
+    `coverFamilies` in `@kinemate/design`. The family and where its colours sit come from the
+    workspace id. It is the same in both themes, only dimmed in dark mode. Never use the
+    cover pastels for buttons, text or status.
   - The look is set once, as recipes (Tailwind `@utility`) in `globals.css`. Screens use
     the recipe names, never one-off corner, ring, shadow or blur classes. A lint rule fails
     on `rounded-*` (except `rounded-full` for dots), `shadow-*`, `ring-*`, `border-dashed`
@@ -184,7 +205,7 @@ far. Check results against it instead of hard-coding numbers.
     - `stage`: the grid behind a 3D preview.
   - One corner scale: tags and tiles 6 px (`--radius-md`), controls 8 px (`--radius-lg`),
     the track 11 px (8 px plus its 3 px padding), menus 12 px (8 px plus their 4 px
-    padding), cards and floats 20 px (`--radius-xl`), the shell 24 px (`--radius-2xl`).
+    padding), cards and floats 20 px (`--radius-xl`), the shell 16 px (`--radius-2xl`).
     No pills.
   - One spacing scale, set in `@theme` in `globals.css`:
     - `gutter`: the page side padding, 16 px on a phone and 32 px from 768 px up
@@ -265,9 +286,9 @@ Use [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): 
 - **Body (optional):** add one after a blank line when the reason isn't obvious from the
   subject. Explain why, not how. Wrap lines at 72 characters, as git, Linux, React,
   Next.js and uv do: `git log` shows lines exactly as written.
-- **Co-author:** when an AI agent wrote part of the change, end the message with a blank
-  line and a trailer such as `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
-  It must be the last paragraph, or GitHub won't show the co-author.
+- **No AI lines:** never add `Co-Authored-By`, "Generated with" or other AI lines to
+  commits, squash messages or pull requests. Outside contributors say which AI tool helped
+  in the AI disclosure part of the pull request template instead.
 - No emoji.
 
 Examples:

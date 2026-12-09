@@ -1,13 +1,22 @@
 import { Readable } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
-import { listRevisions } from "@kinemate/workspace";
+import type { RevisionRow } from "@kinemate/schema";
+import { listRevisions, readCache, readPartCounts } from "@kinemate/workspace";
 import { z } from "zod";
 import { helperBuilders } from "@/server/builders";
 import { defineRoute } from "@/server/define-route";
 import { type ModuleParams as Params, moduleListRoute, moduleOf, WindowId } from "@/server/module-ref";
 
-/** The module's imported STEP files, newest first. */
-export const GET = moduleListRoute(listRevisions);
+/** The module's imported STEP files, newest first, each with its part list's counts and 3D file's size once they are made. */
+export const GET = moduleListRoute(async (root, moduleId): Promise<RevisionRow[]> => {
+  const revisions = await listRevisions(root, moduleId);
+  return Promise.all(
+    revisions.map(async (revision) => {
+      const [parts, model] = await Promise.all([readPartCounts(root, moduleId, revision.id), readCache(root, moduleId, revision.id, "model")]);
+      return { ...revision, parts, model: model && { bytes: model.files.model } };
+    }),
+  );
+});
 
 /**
  * Imports the STEP file in the body as the next revision, for the window that builds. The body is
