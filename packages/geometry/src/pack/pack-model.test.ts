@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -112,6 +113,17 @@ test("a raw GLB that points at another file on this computer is refused, so that
   await mkdir(out);
   await expect(packModel(raw, out)).rejects.toThrow(/external/);
   expect(await readdir(out)).toEqual([]);
+});
+
+test("the pack program refuses a request that isn't a pack request, and writes nothing", async () => {
+  const job = path.join(folder, "scan-job");
+  await mkdir(job);
+  const scan = { format: 1, job: "scan", step: path.join(folder, "a.step"), out: job, sha256: "0".repeat(64), recipe: 1 };
+  await writeFile(path.join(job, "request.json"), JSON.stringify({ ...scan, raw: path.join(folder, "raw.glb") }));
+  const ran = spawnSync(process.execPath, [path.join(import.meta.dirname, "main.ts"), job], { encoding: "utf8" });
+  expect(ran.status).not.toBe(0);
+  expect(ran.stdout).not.toContain('"done"');
+  expect(await readdir(job)).toEqual(["request.json"]);
 });
 
 /** The raw model painted with an image from the file `image`, as only a changed raw GLB would be: the worker never writes images. */
