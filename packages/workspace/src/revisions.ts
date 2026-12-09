@@ -8,6 +8,7 @@ import { ImportCancelledError, ModuleNotFoundError, NotAStepFileError } from "./
 import { createNextNumberedFolder, listRecords, type NumberedRecords, namesIn, newestRecord, removeUnfinished, withId } from "./fs/numbered-folders.ts";
 import { retryWhileBusy } from "./fs/retry-while-busy.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
+import { LocalCopy } from "./local-copy.ts";
 import { assertStillMine, type HeldLock } from "./lock/lock.ts";
 import { type ModulePaths, modulePaths } from "./paths.ts";
 
@@ -24,8 +25,9 @@ export type IncomingFile = { name: string; body: AsyncIterable<Uint8Array> };
 
 /**
  * Saves a STEP file into the module as the next revision: source/revNN/model.step and
- * revision.json. The file is streamed to disk, so a 2 GB file never sits in memory. When an earlier
- * revision holds the same file, it saves nothing and says which one.
+ * revision.json. The file is streamed to disk, so a 2 GB file never sits in memory. On the way it also
+ * writes a copy to this computer's own disk (`localPaths`), for the worker. When an earlier revision
+ * holds the same file, it saves nothing in the workspace and says which one.
  *
  * Fails with `NotAStepFileError`, `LockLostError` or `ImportCancelledError`, and then nothing is
  * saved. A crash leaves only a temporary folder, which `removeImportLeftovers` deletes.
@@ -35,13 +37,15 @@ export async function importStep(held: HeldLock, file: IncomingFile, signal?: Ab
   const temp = path.join(paths.source, `${IMPORTING}${randomUUID()}`);
   // The revision folder this import made. A failure deletes it again.
   let made: string | undefined;
+  const local = new LocalCopy();
   try {
     // Not recursive: a module removed by someone else must not come back as an empty folder.
     await mkdir(temp).catch((error: NodeJS.ErrnoException) => {
       throw error.code === "ENOENT" ? new ModuleNotFoundError() : error;
     });
     const tempModel = path.join(temp, "model.step");
-    const { bytes, sha256 } = await copyChecked(file, tempModel, signal);
+    const { bytes, sha256 } = await copyChecked(file, tempModel, local, signal);
+    await local.finish(sha256);
 
     const same = (await listRevisions(held.root, held.moduleId)).find((revision) => revision.sha256 === sha256);
     if (same) return { kind: "same", revision: same };
@@ -55,6 +59,7 @@ export async function importStep(held: HeldLock, file: IncomingFile, signal?: Ab
     await writeJsonSafely(revision.file, RevisionFile, saved);
     return { kind: "imported", revision: withId(made, saved) };
   } catch (error) {
+    await local.discard();
     if (made) await rm(paths.revision(made).folder, { recursive: true, force: true });
     throw signal?.aborted ? new ImportCancelledError() : error;
   } finally {
@@ -79,7 +84,7 @@ export async function removeImportLeftovers(paths: ModulePaths): Promise<void> {
 }
 
 /** Writes `file` to `target` and returns its size and SHA-256. Fails with `NotAStepFileError` as soon as the start is wrong. */
-async function copyChecked(file: IncomingFile, target: string, signal?: AbortSignal): Promise<{ bytes: number; sha256: string }> {
+async function copyChecked(file: IncomingFile, target: string, local: LocalCopy, signal?: AbortSignal): Promise<{ bytes: number; sha256: string }> {
   const hash = createHash("sha256");
   let bytes = 0;
   let start = Buffer.alloc(0);
@@ -95,6 +100,7 @@ async function copyChecked(file: IncomingFile, target: string, signal?: AbortSig
       }
       hash.update(chunk);
       bytes += chunk.length;
+      await local.write(chunk);
       yield chunk;
     }
   };

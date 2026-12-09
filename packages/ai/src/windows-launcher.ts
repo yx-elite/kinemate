@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { isFile } from "./is-file.ts";
+import { isFile } from "@kinemate/programs";
 
 /** Where npm puts Claude Code's real program, next to its launcher. Tried in this order. */
 const NEXT_TO_LAUNCHER = [

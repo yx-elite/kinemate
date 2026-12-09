@@ -1,5 +1,4 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { once } from "node:events";
+import { spawn } from "node:child_process";
 
 type ProgramOutput = { code: number | null; stdout: string; stderr: string; timedOut: boolean };
 
@@ -39,12 +38,4 @@ export function runProgram(
       resolve({ code, stdout, stderr, timedOut });
     });
   });
-}
-
-/** Ends the program if it still runs, and waits until it has. */
-export async function stopped(child: ChildProcess | undefined): Promise<void> {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return;
-  const exited = once(child, "exit");
-  child.kill();
-  await exited;
 }

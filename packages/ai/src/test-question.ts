@@ -7,7 +7,7 @@ import type { ProviderKind } from "@kinemate/schema";
 import { cleanEnvironment } from "./environment.ts";
 import { errorText } from "./problems.ts";
 import { readTestQuestion, type TestOutcome } from "./read-errors.ts";
-import { stopped } from "./run-program.ts";
+import { stopProgram } from "@kinemate/programs";
 
 export const TEST_QUESTION = "Reply with the single word: ready.";
 const TEST_QUESTION_TIME_LIMIT_MS = 30_000;
@@ -83,7 +83,7 @@ export async function holdTestConversation(
     clearTimeout(timer);
     conversation.seconds = (performance.now() - started) / 1000;
     // Windows can't delete a folder while a program still runs in it.
-    await stopped(child);
+    await stopProgram(child);
     await rm(folder, { recursive: true, force: true });
   }
   return conversation;

@@ -1,4 +1,6 @@
+import os from "node:os";
 import path from "node:path";
+import { CACHE_RECIPE } from "@kinemate/schema";
 
 /** Every workspace folder ends in this, such as "Line A.kinemate". */
 export const WORKSPACE_SUFFIX = ".kinemate";
@@ -39,6 +41,19 @@ export function modulePaths(root: string, moduleId: string) {
       model: path.join(folder, "source", id, "model.step"),
       file: path.join(folder, "source", id, "revision.json"),
     }),
+    /**
+     * What this Kinemate makes from revision `id`, such as "rev01". Each recipe has its own folder,
+     * so two Kinemate versions on one team never mix their files.
+     */
+    revisionCache: (id: string) => {
+      const recipe = path.join(folder, "cache", id, `r${CACHE_RECIPE}`);
+      return {
+        folder: recipe,
+        tree: path.join(recipe, "tree.json"),
+        parts: path.join(recipe, "parts.json"),
+        model: path.join(recipe, "model", "model.json"),
+      };
+    },
     /** One saved version: `id` is its folder name, such as "v001". */
     version: (id: string) => ({
       folder: path.join(folder, "versions", id),
@@ -61,5 +76,30 @@ export function modulePaths(root: string, moduleId: string) {
 }
 
 const ENDING = ".ending.";
+
+/**
+ * Files kept on this computer's own disk, never in the workspace: big files only this computer's
+ * worker reads, such as a copy of each imported STEP. Everything here can be made again, so it is
+ * safe to delete. Tests set KINEMATE_HOME to keep it in another folder.
+ */
+export function localCacheFolder(): string {
+  if (process.env.KINEMATE_HOME) return path.join(process.env.KINEMATE_HOME, "cache");
+  if (process.platform === "win32") return path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local"), "Kinemate", "Cache");
+  if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Caches", "Kinemate");
+  return path.join(process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), ".cache"), "Kinemate");
+}
+
+/**
+ * Where this computer's jobs keep their files while they run: one folder each, with the request,
+ * the worker's log and what it made. They stay off the workspace, so nobody else can change what a
+ * job reads or writes, or read its log.
+ */
+export const localJobsFolder = () => path.join(localCacheFolder(), "jobs");
+
+/** The local files of one STEP file, by its SHA-256. The same file imported twice shares them. */
+export function localPaths(sha256: string) {
+  const folder = path.join(localCacheFolder(), "steps", sha256);
+  return { folder, step: path.join(folder, "model.step") };
+}
 
 export type ModulePaths = ReturnType<typeof modulePaths>;

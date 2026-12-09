@@ -4,7 +4,7 @@ import { cleanEnvironment } from "./environment.ts";
 import { findClaudeCode } from "./find-claude-code.ts";
 import { signedInCheck } from "./login-status.ts";
 import { errorText, problem } from "./problems.ts";
-import { commandFor, runProgram, stopped } from "./run-program.ts";
+import { commandFor, runProgram, stopProgram } from "@kinemate/programs";
 import { forgetQuietStatus } from "./status.ts";
 
 /** After this long, Kinemate stops waiting and ends Claude Code. */
@@ -118,7 +118,7 @@ async function begin(timeLimitMs: number): Promise<void> {
 
 async function stop(run: Running, reason: "cancelled" | "timed-out"): Promise<void> {
   run.stop ??= reason;
-  await stopped(run.child);
+  await stopProgram(run.child);
   await run.ended;
 }
 

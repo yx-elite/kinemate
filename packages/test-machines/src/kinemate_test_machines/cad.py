@@ -126,6 +126,8 @@ class Assembly:
         self.colors = XCAFDoc_DocumentTool.ColorTool_s(self.doc.Main())
         self._counts: dict[tuple[int, str], int] = {}
         self._children: dict[int, list[tuple[str, TDF_Label]]] = {}
+        # Names outside ASCII, by the stand-in name the document holds until the file is written.
+        self._wide_names: dict[str, str] = {}
 
     def part(
         self,
@@ -135,7 +137,7 @@ class Assembly:
         faces: Sequence[tuple[TopoDS_Shape, RGB]] = (),
     ) -> TDF_Label:
         label = self.shapes.AddShape(shape, False)
-        _name(label, name)
+        self._name(label, name)
         self._color(label, color)
         for face, face_color in faces:
             sub = self.shapes.AddSubShape(label, face)
@@ -144,17 +146,19 @@ class Assembly:
 
     def group(self, name: str) -> TDF_Label:
         label = self.shapes.NewShape()
-        _name(label, name)
+        self._name(label, name)
         return label
 
     def add(self, parent: TDF_Label, child: TDF_Label, location: TopLoc_Location) -> str:
         """Place one instance of `child` in `parent`, named Inventor style: `Name:n`."""
-        child_name = _get_name(child)
+        stand_in = _get_name(child)
+        child_name = self._wide_names.get(stand_in, stand_in)
         key = (parent.Tag(), child_name)
         self._counts[key] = self._counts.get(key, 0) + 1
-        instance = f"{child_name}:{self._counts[key]}"
+        number = self._counts[key]
         component = self.shapes.AddComponent(parent, child, location)
-        _name(component, instance)
+        _name(component, f"{stand_in}:{number}")
+        instance = f"{child_name}:{number}"
         self._children.setdefault(parent.Tag(), []).append((instance, child))
         return instance
 
@@ -189,7 +193,20 @@ class Assembly:
             count=1,
             flags=re.DOTALL,
         )
+        for stand_in, name in self._wide_names.items():
+            # The writer may break a long line inside a name, so allow a line break anywhere.
+            pattern = "\n?".join(re.escape(char) for char in stand_in)
+            text = re.sub(pattern, lambda _, name=name: _step_text(name), text)
         path.write_text(text, encoding="ascii", newline="\n")
+
+    def _name(self, label: TDF_Label, name: str) -> None:
+        """OpenCascade's STEP writer garbles names outside ASCII. So the document holds a stand-in
+        until the file is written, and `write_step` puts the name in the standard STEP way."""
+        if not name.isascii():
+            stand_in = f"~{len(self._wide_names)}~"
+            self._wide_names[stand_in] = name
+            name = stand_in
+        _name(label, name)
 
     def _color(self, label: TDF_Label, rgb: RGB) -> None:
         self.colors.SetColor(
@@ -199,6 +216,18 @@ class Assembly:
 
 def _name(label: TDF_Label, name: str) -> None:
     TDataStd_Name.Set_s(label, TCollection_ExtendedString(name))
+
+
+def _step_text(name: str) -> str:
+    """`name` as STEP writes it inside quotes: other letters as \\X2\\ codes, as CAD programs do."""
+    out = []
+    for run in re.findall(r"[\x00-\x7f]+|[^\x00-\x7f]+", name):
+        if run.isascii():
+            out.append(run.replace("\\", "\\\\").replace("'", "''"))
+        else:
+            hex_text = run.encode("utf-16-be").hex().upper()
+            out.append(f"\\X2\\{hex_text}\\X0\\")
+    return "".join(out)
 
 
 def _get_name(label: TDF_Label) -> str:

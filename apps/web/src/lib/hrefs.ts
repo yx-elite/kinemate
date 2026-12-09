@@ -3,4 +3,5 @@ export const workspaceHref = (id: string) => `/workspaces/${id}`;
 export const moduleHref = (workspaceId: string, moduleId: string) => `${workspaceHref(workspaceId)}/modules/${encodeURIComponent(moduleId)}`;
 
 /** The helper route for one module, for `api`, such as "workspaces/<id>/modules/infeed/lock". */
-export const moduleApi = (workspaceId: string, moduleId: string, route: "lock" | "revisions" | "versions") => `${moduleHref(workspaceId, moduleId).slice(1)}/${route}`;
+export const moduleApi = (workspaceId: string, moduleId: string, route: "lock" | "revisions" | "versions" | "jobs" | `revisions/${string}/tree`) => `${moduleHref(workspaceId, moduleId).slice(1)}/${route}`;
+export const modelHref = (workspaceId: string, moduleId: string) => `${moduleHref(workspaceId, moduleId)}/model`;

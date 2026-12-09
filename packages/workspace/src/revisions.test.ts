@@ -5,10 +5,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { ImportCancelledError, LockLostError, ModuleNotFoundError, NotAStepFileError } from "./errors.ts";
 import { type HeldLock } from "./lock/lock.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
-import { modulePaths } from "./paths.ts";
+import { localCacheFolder, localPaths, modulePaths } from "./paths.ts";
 import { cleanLeftovers } from "./leftovers.ts";
 import { importStep, latestRevision, listRevisions } from "./revisions.ts";
-import { stepText, tempFolder, tree } from "./test-helpers.ts";
+import { stepText, tempFolder, tree, useTempHome } from "./test-helpers.ts";
+
+// Imports also keep a local copy, which must never land in your real cache folder.
+useTempHome();
 
 let root: string;
 let held: HeldLock;
@@ -42,6 +45,20 @@ describe("importStep", () => {
     const saved = JSON.parse(await readFile(path.join(source(), "rev01", "revision.json"), "utf8"));
     expect(saved).toMatchObject({ format: 1, fileName: "Conveyor_Rev02.stp", bytes: bytes.length, sha256: sha256(bytes), importedBy: held.lock.builder });
     expect(result.revision).toEqual({ id: "rev01", ...saved, format: undefined });
+  });
+
+  it("keeps a local copy, named by the same SHA-256 as the revision", async () => {
+    const bytes = stepText("local");
+    const { revision } = await importStep(held, incoming(bytes));
+
+    const copy = await readFile(localPaths(revision.sha256).step);
+    expect(sha256(copy)).toBe(revision.sha256);
+    expect(await tree(localCacheFolder())).toEqual(["steps/", `steps/${revision.sha256}/`, `steps/${revision.sha256}/model.step`]);
+  });
+
+  it("keeps no local copy of a file that is not a STEP file", async () => {
+    await expect(importStep(held, incoming(Buffer.from("not a step file at all")))).rejects.toThrow(NotAStepFileError);
+    expect(await tree(localCacheFolder())).toEqual([]);
   });
 
   it("accepts a STEP file that starts with a byte order mark", async () => {

@@ -1,0 +1,38 @@
+"""How the worker talks to the helper: one JSON message per line on standard output.
+
+Nothing else may reach standard output. OpenCascade prints from C++ straight to it, so
+`keep_output_for_messages` moves everything else to standard error, which the helper keeps in
+worker.log, and keeps the real output for `say` alone.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from typing import Any, TextIO
+
+_out: TextIO = sys.stdout
+
+
+def keep_output_for_messages() -> None:
+    global _out
+    sys.stdout.flush()
+    _out = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
+    os.dup2(2, 1)
+    sys.stdout = sys.stderr
+
+
+def say(message: dict[str, Any]) -> None:
+    """Sends one message, such as {"type": "step", "step": "scan"}, and flushes it at once."""
+    _out.write(json.dumps(message, separators=(",", ":")) + "\n")
+    _out.flush()
+
+
+class JobError(Exception):
+    """A job failed for a reason the worker knows. `code` is one of WorkerErrorCode."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message

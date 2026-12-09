@@ -209,6 +209,9 @@ importers:
       '@kinemate/design':
         specifier: workspace:*
         version: link:../../packages/design
+      '@kinemate/geometry':
+        specifier: workspace:*
+        version: link:../../packages/geometry
       '@kinemate/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -291,6 +294,9 @@ importers:
       '@anthropic-ai/sdk':
         specifier: 1.17.0
         version: 1.17.0(zod@4.6.7)
+      '@kinemate/programs':
+        specifier: workspace:*
+        version: link:../programs
       '@kinemate/schema':
         specifier: workspace:*
         version: link:../schema
@@ -325,6 +331,34 @@ importers:
         version: 19.3.3
       typescript:
         specifier: ^5
+        version: 5.9.3
+
+  packages/geometry:
+    dependencies:
+      '@kinemate/programs':
+        specifier: workspace:*
+        version: link:../programs
+      '@kinemate/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@kinemate/workspace':
+        specifier: workspace:*
+        version: link:../workspace
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  packages/programs:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: ^5.9.3
         version: 5.9.3
 
   packages/schema:

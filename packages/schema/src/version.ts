@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Person } from "./person.ts";
+import { RevisionId } from "./revision.ts";
 
 /**
  * <workspace>/modules/<module>/versions/vNNN/version.json, written once, when you save a version.
@@ -8,7 +9,7 @@ import { Person } from "./person.ts";
 export const VersionFile = z.object({
   format: z.literal(1),
   /** The STEP file it was made from, such as "rev02". */
-  revision: z.string().regex(/^rev\d+$/),
+  revision: RevisionId,
   savedAt: z.iso.datetime(),
   savedBy: Person,
 });

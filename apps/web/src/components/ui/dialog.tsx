@@ -162,6 +162,8 @@ export {
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogOverlay,
+  DialogPortal,
   DialogSheet,
   DialogTitle,
   DialogTrigger,

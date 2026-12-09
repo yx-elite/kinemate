@@ -1,8 +1,9 @@
-import { mkdtemp, readdir, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, truncate, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { AppSettings, DEFAULT_SETTINGS } from "@kinemate/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { InvalidFileError } from "../errors.ts";
 
 const fsFailures = vi.hoisted(() => ({ rename: null as NodeJS.ErrnoException | null }));
 vi.mock("node:fs/promises", async (original) => {
@@ -74,5 +75,17 @@ describe("readJson", () => {
     const file = await tempFile();
     await writeFile(file, "{ not json");
     await expect(readJson(file, AppSettings)).rejects.toMatchObject({ code: "INVALID_FILE" });
+  });
+
+  it("refuses a file far too big to be a Kinemate file, such as one a teammate wrote to fill your memory", async () => {
+    const file = await tempFile();
+    await writeFile(file, "");
+    // Longer than any text JavaScript can hold. The disk keeps no data for it.
+    await truncate(file, 600 * 2 ** 20);
+    try {
+      await expect(readJson(file, AppSettings)).rejects.toBeInstanceOf(InvalidFileError);
+    } finally {
+      await rm(file);
+    }
   });
 });

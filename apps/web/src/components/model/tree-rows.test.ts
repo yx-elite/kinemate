@@ -1,0 +1,30 @@
+import type { TreeNode } from "@kinemate/schema";
+import { expect, test } from "vitest";
+import { indexTree, startOpen, visibleRows } from "./tree-rows";
+
+const node = (path: string, design: string, kind: TreeNode["kind"] = "part"): TreeNode => {
+  const at = path.lastIndexOf("/");
+  return { path, name: path.slice(at + 1), parent: at < 0 ? null : path.slice(0, at), design, kind };
+};
+
+const nodes = [
+  node("Line", "#1", "assembly"),
+  node("Line/Frame:1", "#2", "assembly"),
+  node("Line/Frame:1/Leg 870:1", "#3"),
+  node("Line/Frame:1/Leg 870:2", "#3"),
+  node("Line/Frame:1/Rail:1", "#4"),
+  node("Line/Motor:1", "#5"),
+];
+const index = indexTree(nodes);
+const shown = (open: Set<string>) => visibleRows(index, open).map((row) => `${"  ".repeat(row.depth)}${row.label}${row.copies > 1 ? ` ×${row.copies}` : ""}`);
+
+test("starts with the top assembly open and the rest folded", () => {
+  expect(shown(startOpen(index))).toEqual(["Line", "  Frame:1", "  Motor:1"]);
+});
+
+test("gathers copies of one design into one row that opens to each copy", () => {
+  const open = new Set([...startOpen(index), "Line/Frame:1"]);
+  expect(shown(open)).toEqual(["Line", "  Frame:1", "    Leg 870 ×2", "    Rail:1", "  Motor:1"]);
+  const copies = visibleRows(index, open).find((row) => row.copies === 2)!;
+  expect(shown(new Set([...open, copies.key]))).toEqual(["Line", "  Frame:1", "    Leg 870 ×2", "      Leg 870:1", "      Leg 870:2", "    Rail:1", "  Motor:1"]);
+});

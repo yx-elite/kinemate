@@ -9,6 +9,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "cadquery-ocp>=8.0.1,<8.1",
+    "jsonschema>=4.26.0",
     "numpy>=2.5.5",
 ]
 
