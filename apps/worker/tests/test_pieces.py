@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 import pytest
 from kinemate_worker.cut import find_links
-from kinemate_worker.pieces import Branch, DesignTree, Piece, piece_parts, plan
+from kinemate_worker.pieces import Branch, Piece, piece_parts, plan
 from kinemate_worker.scan import Records, Usage, read_records, tree
 from kinemate_worker.step_index import build_index
 from schemas import check_shape
@@ -109,11 +109,10 @@ def test_a_branch_too_big_is_split_one_level_deeper(line: dict[str, Any], tmp_pa
     step = line["step"]
     records = read_records(step)
     links = find_links(build_index(step, tmp_path / "index"), records)
-    designs = DesignTree(records)
-    whole_file = plan(links, designs, step.stat().st_size * 2)
+    whole_file = plan(links, records, step.stat().st_size * 2)
     assert [len(piece.branches) for piece in whole_file] == [1]
-    assert whole_file[0].branches[0].designs == tuple(designs.tops)
-    split = plan(links, designs, MOST)
+    assert whole_file[0].branches[0].designs == tuple(records.tops)
+    split = plan(links, records, MOST)
     depths = {len(branch.designs) for piece in split for branch in piece.branches}
     # The line's top holds the modules; each module holds parts. Too big at the top, so deeper.
     assert min(depths) >= 2
@@ -138,9 +137,8 @@ def test_a_part_renamed_in_its_cut_out_keeps_its_path_in_the_whole_file() -> Non
         usages=[Usage(100, "Box", 1, 2), Usage(101, "Box", 1, 3)],
         shaped={2, 3},
     )
-    designs = DesignTree(records)
     whole = tree(records)
-    assert piece_parts(designs, whole, Piece((Branch((1, 3)),), 0), {101}) == {
+    assert piece_parts(records, whole, Piece((Branch((1, 3)),), 0), {101}) == {
         "Top/Box": "Top/Box #2"
     }
-    assert piece_parts(designs, whole, Piece((Branch((1, 2)),), 0), {100}) == {"Top/Box": "Top/Box"}
+    assert piece_parts(records, whole, Piece((Branch((1, 2)),), 0), {100}) == {"Top/Box": "Top/Box"}

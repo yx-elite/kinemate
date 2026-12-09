@@ -24,7 +24,7 @@ from typing import Any
 
 from .cut import Links, core, cut, find_links, runs, write_cut
 from .messages import JobError, say, write_json
-from .scan import Node, Records, Usage, read_records, tree
+from .scan import Node, Records, read_records, tree
 from .step_index import build_index
 
 
@@ -42,67 +42,47 @@ class Piece:
     size: int
 
 
-class DesignTree:
-    """Which designs are placed inside which, from the scan's records."""
-
-    def __init__(self, records: Records) -> None:
-        self.records = records
-        self.inside: dict[int, list[Usage]] = {}
-        placed = set()
-        for usage in records.usages:
-            if usage.related in records.definitions:
-                self.inside.setdefault(usage.relating, []).append(usage)
-                placed.add(usage.related)
-        self.tops = [d for d in records.definitions if d not in placed]
-        self.usage = {usage.number: usage for usage in records.usages}
-
-    def anchors(self, branches: tuple[Branch, ...]) -> tuple[set[int], set[int]]:
-        """The definitions and placed copies the branches keep: the copies along each chain, and
-        everything inside its last design."""
-        definitions: set[int] = set()
-        usages: set[int] = set()
-        for branch in branches:
-            definitions.update(branch.designs)
-            for outer, inner in zip(branch.designs, branch.designs[1:], strict=False):
-                usages.update(u.number for u in self.inside.get(outer, []) if u.related == inner)
-            todo = [branch.designs[-1]]
-            while todo:
-                for usage in self.inside.get(todo.pop(), []):
-                    usages.add(usage.number)
-                    if usage.related not in definitions:
-                        definitions.add(usage.related)
-                        todo.append(usage.related)
-        return definitions, usages
-
-    def split(self, branch: Branch) -> list[Branch]:
-        """The branches one level deeper: each different design inside, in file order."""
-        inner = dict.fromkeys(u.related for u in self.inside.get(branch.designs[-1], []))
-        return [Branch((*branch.designs, design)) for design in inner]
-
-    def designs_of(self, chain: tuple[int, ...]) -> tuple[int, ...]:
-        """The designs along a chain of placed copies, from the top."""
-        if not chain:
-            return ()
-        first = self.usage[chain[0]].relating
-        return (first, *(self.usage[number].related for number in chain))
+def anchors(records: Records, branches: tuple[Branch, ...]) -> tuple[set[int], set[int]]:
+    """The definitions and placed copies the branches keep: the copies along each chain, and
+    everything inside its last design."""
+    definitions: set[int] = set()
+    usages: set[int] = set()
+    for branch in branches:
+        definitions.update(branch.designs)
+        for outer, inner in zip(branch.designs, branch.designs[1:], strict=False):
+            usages.update(u.number for u in records.children.get(outer, []) if u.related == inner)
+        todo = [branch.designs[-1]]
+        while todo:
+            for usage in records.children.get(todo.pop(), []):
+                usages.add(usage.number)
+                if usage.related not in definitions:
+                    definitions.add(usage.related)
+                    todo.append(usage.related)
+    return definitions, usages
 
 
-def plan(links: Links, designs: DesignTree, most: int) -> list[Piece]:
+def split(records: Records, branch: Branch) -> list[Branch]:
+    """The branches one level deeper: each different design inside, in file order."""
+    inner = dict.fromkeys(u.related for u in records.children.get(branch.designs[-1], []))
+    return [Branch((*branch.designs, design)) for design in inner]
+
+
+def plan(links: Links, records: Records, most: int) -> list[Piece]:
     """The pieces, each with a cut-out of at most `most` bytes."""
     index = links.index
     # The lists, such as every colour in the file, go into every piece.
     extra = links.listed
-    todo = [Branch((top,)) for top in designs.tops]
+    todo = [Branch((top,)) for top in records.tops]
     sized: list[tuple[Branch, int]] = []
     while todo:
         branch = todo.pop(0)
-        size = index.bytes_in_runs(*runs(core(links, *designs.anchors((branch,)))))
+        size = index.bytes_in_runs(*runs(core(links, *anchors(records, (branch,)))))
         if size + extra <= most:
             sized.append((branch, size))
-        elif deeper := designs.split(branch):
+        elif deeper := split(records, branch):
             todo[0:0] = deeper
         else:
-            name = _product_name(designs.records, branch.designs[-1])
+            name = records.product_name(branch.designs[-1])
             raise JobError(
                 "TOO_BIG", f"The part “{name}” alone needs more memory than this computer has."
             )
@@ -130,19 +110,20 @@ def _share_out(sized: list[tuple[Branch, int]], room: int, extra: int) -> list[P
     return [Piece((branch,), size + extra) for branch, size in sized]
 
 
-def _product_name(records: Records, definition: int) -> str:
-    product = records.formations.get(records.definitions.get(definition, -1), -1)
-    return records.products.get(product, "")
-
-
 def piece_parts(
-    designs: DesignTree, whole: list[Node], piece: Piece, kept: set[int]
+    records: Records, whole: list[Node], piece: Piece, kept: set[int]
 ) -> dict[str, str]:
     """The parts of a piece: each one's path in its cut-out, and its path in the whole file. `kept`
     are the placed copies its cut-out keeps."""
     own = {branch.designs for branch in piece.branches}
     path_of = {node.chain: node.node["path"] for node in whole}
-    records = designs.records
+    usage = {usage.number: usage for usage in records.usages}
+
+    def designs_of(chain: tuple[int, ...]) -> tuple[int, ...]:
+        if not chain:
+            return (records.tops[0],)
+        return (usage[chain[0]].relating, *(usage[number].related for number in chain))
+
     inside = Records(
         records.products,
         records.formations,
@@ -154,7 +135,7 @@ def piece_parts(
     for node in tree(inside):
         if node.node["kind"] != "part" or node.chain not in path_of:
             continue
-        chain_designs = designs.designs_of(node.chain) or (designs.tops[0],)
+        chain_designs = designs_of(node.chain)
         if any(chain_designs[:length] in own for length in range(1, len(chain_designs) + 1)):
             parts[node.node["path"]] = path_of[node.chain]
     return parts
@@ -180,12 +161,11 @@ def cut_job(request: dict[str, Any]) -> None:
 def _cut_pieces(step: Path, folder: Path, temp: Path, most: int) -> list[dict[str, Any]]:
     records = read_records(step)
     links = find_links(build_index(step, temp), records)
-    designs = DesignTree(records)
     whole = tree(records)
-    pieces = plan(links, designs, most)
+    pieces = plan(links, records, most)
     out = []
     for done, piece in enumerate(pieces, start=1):
-        definitions, usages = designs.anchors(piece.branches)
+        definitions, usages = anchors(records, piece.branches)
         key = hashlib.sha256(json.dumps([sorted(definitions), sorted(usages)]).encode()).hexdigest()
         file = folder / f"{key[:20]}.step"
         size = (
@@ -193,7 +173,7 @@ def _cut_pieces(step: Path, folder: Path, temp: Path, most: int) -> list[dict[st
             if file.is_file()
             else write_cut(links, cut(links, definitions, usages), file)
         )
-        parts = piece_parts(designs, whole, piece, usages)
+        parts = piece_parts(records, whole, piece, usages)
         out.append({"key": key[:20], "step": str(file), "bytes": size, "parts": parts})
         say({"type": "count", "done": done, "total": len(pieces)})
     return out

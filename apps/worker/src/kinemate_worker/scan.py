@@ -21,6 +21,7 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -112,6 +113,32 @@ class Records:
     # Each definition, or placed copy, that has a shape.
     shaped: set[int]
 
+    @cached_property
+    def children(self) -> dict[int, list[Usage]]:
+        """The copies placed inside each definition, in file order. A copy of a definition the file
+        doesn't hold is left out."""
+        children: dict[int, list[Usage]] = {}
+        for usage in self.usages:
+            if usage.related in self.definitions:
+                children.setdefault(usage.relating, []).append(usage)
+        return children
+
+    @cached_property
+    def tops(self) -> list[int]:
+        """The top assemblies: the definitions that sit in nothing, in file order. One that places
+        nothing and has no shape, such as a linked drawing, shows nothing, so it is left out."""
+        placed = {usage.related for inside in self.children.values() for usage in inside}
+        return [
+            d
+            for d in self.definitions
+            if d not in placed and (d in self.children or d in self.shaped)
+        ]
+
+    def product_name(self, definition: int) -> str:
+        """The name of the product a definition makes."""
+        product = self.formations.get(self.definitions.get(definition, -1), -1)
+        return self.products.get(product, "")
+
 
 @dataclass(frozen=True)
 class Node:
@@ -151,29 +178,13 @@ def read_records(path: Path) -> Records:
 
 def tree(records: Records) -> list[Node]:
     """Every node of the tree, parents first, with the path OpenCascade gives it."""
-    children: dict[int, list[Usage]] = {}
-    placed: set[int] = set()
-    for usage in records.usages:
-        if usage.related in records.definitions:
-            children.setdefault(usage.relating, []).append(usage)
-            placed.add(usage.related)
-
-    def product_name(definition: int) -> str:
-        product = records.formations.get(records.definitions[definition])
-        return records.products.get(product, "") if product is not None else ""
-
     paths = TreePaths()
     nodes: list[Node] = []
-    # The top assemblies are the definitions that sit in nothing, in file order. One that places
-    # nothing and has no shape, such as a linked drawing, shows nothing, so it is left out.
-    tops = [
-        d for d in records.definitions if d not in placed and (d in children or d in records.shaped)
-    ]
-    stack = [(d, product_name(d), None, frozenset([d]), ()) for d in reversed(tops)]
+    stack = [(d, records.product_name(d), None, frozenset([d]), ()) for d in reversed(records.tops)]
     while stack:
         definition, name, parent, above, chain = stack.pop()
         path = paths.path(parent, name)
-        inside = children.get(definition, [])
+        inside = records.children.get(definition, [])
         kind = "assembly" if inside else "part"
         node = {"path": path, "name": name, "parent": parent, "design": f"#{definition}"}
         nodes.append(Node({**node, "kind": kind}, chain))
