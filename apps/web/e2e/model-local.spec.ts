@@ -30,7 +30,7 @@ for (const sample of samples) {
         await expect(page.getByText("Imported as rev01")).toBeVisible({ timeout: 150_000 });
         const imported = Date.now();
         await page.getByRole("link", { name: "Model" }).click();
-        await expect(page.getByRole("region", { name: "Parts tree" }).getByRole("treeitem").first()).toBeVisible({ timeout: 10_000 });
+        await expect(page.getByRole("region", { name: "Parts tree" }).getByRole("listitem").first()).toBeVisible({ timeout: 10_000 });
         fromImport.push(Date.now() - imported);
         fromChoose.push(Date.now() - chosen);
       }

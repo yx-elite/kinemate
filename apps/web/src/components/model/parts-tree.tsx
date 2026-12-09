@@ -17,6 +17,9 @@ export const partCount = (nodes: TreeNode[]) => nodes.filter((node) => node.kind
 /**
  * The parts tree, folded below the top assembly at first. The 2 GB file has 16,680 parts, so the
  * list draws only the rows you can see. It fills its parent's height and scrolls inside it.
+ *
+ * To screen readers it is a list, whose rows say their depth and place. A row that opens holds a
+ * button that says whether it is open. Tab moves between those buttons.
  */
 export function PartsTree({ nodes, label }: { nodes: TreeNode[]; label: string }) {
   const index = useMemo(() => indexTree(nodes), [nodes]);
@@ -32,17 +35,18 @@ export function PartsTree({ nodes, label }: { nodes: TreeNode[]; label: string }
     });
 
   return (
-    <div ref={ref} role="tree" aria-label={label} className="min-h-0 flex-auto overflow-y-auto px-2 pb-2">
-      <div className="relative" style={{ height: rows.length * ROW }}>
+    <div ref={ref} className="min-h-0 flex-auto overflow-y-auto px-2 pb-2">
+      <div role="list" aria-label={label} className="relative" style={{ height: rows.length * ROW }}>
         {rows.slice(first, last).map((row, at) => (
-          <Row key={row.key} row={row} top={(first + at) * ROW} onToggle={() => toggle(row)} />
+          <Row key={row.key} row={row} at={first + at} count={rows.length} onToggle={() => toggle(row)} />
         ))}
       </div>
     </div>
   );
 }
 
-function Row({ row, top, onToggle }: { row: TreeRow; top: number; onToggle: () => void }) {
+/** Row number `at` of `count`. Only the rows in view are drawn, so each says its place. */
+function Row({ row, at, count, onToggle }: { row: TreeRow; at: number; count: number; onToggle: () => void }) {
   const Icon = row.kind === "assembly" ? Boxes : Box;
   const content = (
     <>
@@ -52,15 +56,19 @@ function Row({ row, top, onToggle }: { row: TreeRow; top: number; onToggle: () =
       {row.copies > 1 && <Tag className="ml-auto">×{row.copies}</Tag>}
     </>
   );
-  const style = { top, height: ROW, paddingLeft: 4 + row.depth * 14 };
-  const shared = "absolute inset-x-0 flex items-center gap-1.5 pr-2 text-left text-[13px]";
-  return row.canOpen ? (
-    <button type="button" role="treeitem" aria-selected={false} aria-level={row.depth + 1} aria-expanded={row.open} title={row.label} onClick={onToggle} className={`item ${shared}`} style={style}>
-      {content}
-    </button>
-  ) : (
-    <div role="treeitem" aria-selected={false} aria-level={row.depth + 1} title={row.label} className={shared} style={style}>
-      {content}
+  const indent = { paddingLeft: 4 + row.depth * 14 };
+  const shared = "flex size-full items-center gap-1.5 pr-2 text-left text-[13px]";
+  return (
+    <div role="listitem" aria-level={row.depth + 1} aria-posinset={at + 1} aria-setsize={count} title={row.label} className="absolute inset-x-0" style={{ top: at * ROW, height: ROW }}>
+      {row.canOpen ? (
+        <button type="button" aria-expanded={row.open} onClick={onToggle} className={`item ${shared}`} style={indent}>
+          {content}
+        </button>
+      ) : (
+        <div className={shared} style={indent}>
+          {content}
+        </div>
+      )}
     </div>
   );
 }
