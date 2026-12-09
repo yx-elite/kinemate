@@ -86,6 +86,10 @@
         "out": {
           "type": "string",
           "minLength": 1
+        },
+        "reopen": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": [
@@ -94,7 +98,8 @@
         "sha256",
         "recipe",
         "job",
-        "out"
+        "out",
+        "reopen"
       ],
       "additionalProperties": false
     },

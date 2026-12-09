@@ -6,6 +6,7 @@ import {
   currentPerson,
   type HeldLock,
   localPaths,
+  localStep,
   makeJobFolder,
   makeLocalJobFolder,
   modulePaths,
@@ -13,6 +14,7 @@ import {
   publishModel,
   readJson,
   readRevision,
+  removeUnfinishedSaves,
   RevisionNotFoundError,
   startJobBeat,
   writeJsonSafely,
@@ -28,12 +30,15 @@ type Run = (request: WorkerRequest, program?: () => Promise<WorkerProgram>) => P
 /**
  * Runs job `kind` on revision `revisionId` and saves its result in the revision's cache, for the
  * builder: "scan" saves the parts tree, and "process" the part list and the 3D files. The worker
- * reads this computer's local copy of the STEP when there is one, so it never waits on a network
- * drive, and the workspace's copy otherwise. The job runs in a folder on this computer's own disk,
- * and only the checked results reach the workspace. While the job runs, its job.json in the
- * revision's cache beats, so teammates see it. Both folders are deleted when the job ends.
+ * reads this computer's own copy of the STEP, so it never waits on a network drive. A file this
+ * computer didn't import is copied in first, and checked against the revision (`localStep`).
+ * "process" opens the fast reopen copy instead, when this computer has one. The job runs in a
+ * folder on this computer's own disk, and only the checked results reach the workspace. While the
+ * job runs, its job.json in the revision's cache beats, so teammates see it. Both folders are
+ * deleted when the job ends.
  *
  * A file too big for this computer's memory fails at once, before the worker starts. Fails with
+ * `StepChangedError` when the workspace's copy isn't the file that was imported, and with
  * `LockLostError` when someone took over before the result was saved.
  */
 export async function runRevisionJob(held: HeldLock, revisionId: string, kind: JobKind, options: Options = {}): Promise<JobEnd> {
@@ -44,10 +49,7 @@ export async function runRevisionJob(held: HeldLock, revisionId: string, kind: J
     // Piece by piece comes in a later part. Until then a file this big isn't read at all, so it never fills the memory.
     if (plan.mode === "pieces") return { state: "failed", code: "TOO_BIG", message: `This file needs about ${gigabytes(plan.needs)} of memory and this computer has ${gigabytes(plan.has)}.`, log: [] };
   }
-  const local = localPaths(revision.sha256).step;
-  const step = (await isFile(local)) ? local : modulePaths(held.root, held.moduleId).revision(revisionId).model;
-  const madeFrom = { format: 1, step, sha256: revision.sha256, recipe: CACHE_RECIPE } as const;
-
+  const local = localPaths(revision.sha256);
   const folder = await makeLocalJobFolder();
   try {
     const shared = await makeJobFolder(held, revisionId);
@@ -67,6 +69,14 @@ export async function runRevisionJob(held: HeldLock, revisionId: string, kind: J
         },
       });
     try {
+      let step: string;
+      try {
+        step = await localStep(modulePaths(held.root, held.moduleId).revision(revisionId).model, revision.sha256, options.signal);
+      } catch (error) {
+        if (options.signal?.aborted) return { state: "cancelled" };
+        throw error;
+      }
+      const madeFrom = { format: 1, step, sha256: revision.sha256, recipe: CACHE_RECIPE } as const;
       if (kind === "scan") {
         const end = await run({ ...madeFrom, job: "scan", out: path.join(folder, "tree.json") });
         if (end.state !== "done") return end;
@@ -75,7 +85,7 @@ export async function runRevisionJob(held: HeldLock, revisionId: string, kind: J
         await publishCache(held, revisionId, "tree", tree);
         return end;
       }
-      return await processRevision(held, revisionId, folder, run, { ...madeFrom, seconds: clock.seconds });
+      return await processRevision(held, revisionId, folder, run, { ...madeFrom, reopen: local.reopen, seconds: clock.seconds });
     } finally {
       await beat.stop();
       await rm(shared, { recursive: true, force: true });
@@ -95,9 +105,18 @@ async function processRevision(
   revisionId: string,
   folder: string,
   run: Run,
-  { seconds, ...madeFrom }: { format: 1; step: string; sha256: string; recipe: number; seconds: () => Record<string, number> },
+  { seconds, ...madeFrom }: { format: 1; step: string; sha256: string; recipe: number; reopen: string; seconds: () => Record<string, number> },
 ): Promise<JobEnd> {
-  const worker = await run({ ...madeFrom, job: "process", out: folder });
+  await removeUnfinishedSaves(madeFrom.sha256);
+  const request = { ...madeFrom, job: "process", out: folder } as const;
+  const reopens = await isFile(madeFrom.reopen);
+  let worker = await run(request);
+  // The worker passes over a broken reopen copy, but a copy damaged on disk can still crash
+  // OpenCascade. It is only a copy, so it goes, and the worker reads the STEP once more.
+  if (reopens && worker.state === "failed" && worker.code === "CRASHED") {
+    await rm(madeFrom.reopen, { force: true });
+    worker = await run(request);
+  }
   if (worker.state !== "done") return worker;
   const parts = await readJson(path.join(folder, "parts.json"), PartsFile);
   if (!parts) return wroteNothing("parts.json");

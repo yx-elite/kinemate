@@ -4,6 +4,7 @@ import type { JobKind, ModuleJob, RevisionRow } from "@kinemate/schema";
 import { Button } from "@/components/ui/button";
 import { AppDialog, DialogHeading } from "@/components/app-dialog";
 import { StatusDot } from "@/components/status-dot";
+import { fileSize } from "@/lib/file-size";
 import { isLive } from "./use-module-jobs";
 import { jobTitle, STEP_WORDS, stepDetail } from "./processing-card";
 
@@ -44,7 +45,7 @@ export function RevisionStatus({
   }
   if (revision.parts && revision.model) {
     const { placed, skipped } = revision.parts;
-    const text = [`Ready · ${placed.toLocaleString()} parts`, `3D file ${megabytes(revision.model.bytes)}`, skipped > 0 && `${skipped.toLocaleString()} with no solid shape left out`]
+    const text = [`Ready · ${placed.toLocaleString()} parts`, `3D file ${fileSize(revision.model.bytes)}`, skipped > 0 && `${skipped.toLocaleString()} with no solid shape left out`]
       .filter(Boolean)
       .join(" · ");
     return <Line dot={<StatusDot state="ok">{text}</StatusDot>} />;
@@ -76,9 +77,6 @@ export function RevisionStatus({
   }
   return <Line dot={<StatusDot state="empty">Not processed</StatusDot>}>{button("Process", () => onStart("process"))}</Line>;
 }
-
-/** "4.1 MB": a file's size for people. */
-const megabytes = (bytes: number) => `${(bytes / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`;
 
 function Line({ dot, children }: { dot: React.ReactNode; children?: React.ReactNode }) {
   return (

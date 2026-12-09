@@ -7,6 +7,7 @@ import {
   type IncomingFile,
   importStep,
   KinemateError,
+  latestRevision,
   LockHeldError,
   type LockTiming,
   type LockWatch,
@@ -114,6 +115,19 @@ export function createBuilders({
     // stopped, so whatever an import or a save left in the module is a leftover. Leftovers do no
     // harm, so failing to delete them never stops you building.
     await cleanLeftovers(held).catch((error: unknown) => console.error("Kinemate couldn't delete leftovers:", error));
+    // Converge: a crash, a deleted cache or a newer recipe all end with the newest revision
+    // processed again, without remembering what was going on. A file that can only fail again,
+    // such as one OpenCascade can't read, keeps its failure until you press Try again.
+    const newest = await latestRevision(held.root, held.moduleId);
+    if (newest) await processRevision(held, newest);
+  }
+
+  /** Queues the scan for a revision's parts tree, then its processing, unless their results are saved. */
+  async function processRevision(held: HeldLock, revisionId: string): Promise<void> {
+    // A job that fails to start can be asked for again.
+    for (const kind of ["scan", "process"] as const) {
+      await jobs.start(held, revisionId, kind, { byItself: true }).catch((error: unknown) => console.error(`Kinemate couldn't start the ${kind} job:`, error));
+    }
   }
 
   /** What `window` builds with. Fails with `NotBuildingError` when another window, or nobody here, builds. */
@@ -161,12 +175,9 @@ export function createBuilders({
       const { held, imports } = await inOrder(module, (entry) => buildingIn(entry, window));
       const result = await importStep(held, file, AbortSignal.any([signal, imports.signal]));
       // In the queue, so a stop asked for meanwhile goes first, and its lock starts no job. The file
-      // is saved either way. A job that fails to start can be asked for again.
+      // is saved either way.
       await inOrder(module, async (entry) => {
-        if (entry.building?.held !== held) return;
-        for (const kind of ["scan", "process"] as const) {
-          await jobs.start(held, result.revision.id, kind).catch((error: unknown) => console.error(`Kinemate couldn't start the ${kind} job:`, error));
-        }
+        if (entry.building?.held === held) await processRevision(held, result.revision.id);
       });
       return result;
     },

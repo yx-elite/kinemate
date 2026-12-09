@@ -154,3 +154,13 @@ export class RevisionNotFoundError extends KinemateError {
     super("REVISION_NOT_FOUND", "This module has no such STEP file.");
   }
 }
+
+/**
+ * The workspace's copy of a revision's STEP file is gone, or isn't the file that was imported: its
+ * SHA-256 differs. Kinemate doesn't read it, so nothing made from it is saved under that SHA-256.
+ */
+export class StepChangedError extends KinemateError {
+  constructor() {
+    super("STEP_CHANGED", "This STEP file is missing from the workspace, or someone changed it after the import. Import the file again.");
+  }
+}

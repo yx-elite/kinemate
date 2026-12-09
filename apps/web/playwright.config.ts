@@ -8,8 +8,8 @@ export const testHome = path.resolve(".cache", "e2e-home");
 // A second helper with its own settings and its own person acts as another computer.
 export const secondHome = path.resolve(".cache", "e2e-home-second");
 export const secondHelper = `http://127.0.0.1:${secondPort}`;
-// Workspaces made by the tests go here.
-export const testWorkspaces = path.resolve(".cache", "e2e-workspaces");
+// Workspaces made by the tests go here. CI points it at a network share for the tests tagged @share.
+export const testWorkspaces = process.env.KINEMATE_E2E_WORKSPACES ?? path.resolve(".cache", "e2e-workspaces");
 // The helper runs the fake Claude Code. Tests write its answer, such as "signed-out", to this file.
 export const fakeClaudeCase = path.resolve(".cache", "e2e-fake-claude-case");
 // Tests write this file when the person "finished signing in in the browser".

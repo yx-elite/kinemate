@@ -10,7 +10,7 @@ every sub-assembly and part, is written plainly in the file's text. So Kinemate 
 first, with a quick scan of the text, and shows it before anything else.
 
 1. **Import.** The STEP file is copied into the workspace as a new revision, such as `rev01`. At
-   the same time this computer keeps its own copy (see [Local copies](workspace-files.md#local-copies-of-step-files)).
+   the same time this computer keeps its own copy (see [Local copies](workspace-files.md#local-copies)).
 2. **Scan.** Right after the import, the builder's computer runs the `scan` job. It reads the file
    in 16 MB pieces and keeps only the records that make the tree. Memory stays small, even for a
    2 GB file.
@@ -77,10 +77,14 @@ GLB. The pack program in Node finishes `model` and runs `far` (see
 | `model` | Making the 3D model | The worker writes a raw GLB, then the pack program compresses it and shares repeated parts | A moving bar, with no count or time |
 | `far` | Making the far view | The pack program makes a lighter copy for far away | A moving bar, with no count or time |
 
+When this computer has processed the same STEP file before, `read` opens the
+[fast reopen copy](#the-fast-reopen-copy) instead, and `shapes` is skipped.
+
 OpenCascade reads in one long call that can't report back, and Python can't run anything else
 meanwhile. So for the first two steps the helper shows an estimate from the file size and the
 measured speed: about 45 MB of STEP text per second for reading, and 8 MB per second for building
-shapes. The bar moves with the time and stops at 95 % until the step really ends, and the text
+shapes. Opening the fast reopen copy instead goes at about 84 MB of STEP text per second, and the
+worker says so, so that estimate ends on time too. The bar moves with the time and stops at 95 % until the step really ends, and the text
 always says "about". A slower computer just says "almost done" for longer.
 
 ### How long and how much memory
@@ -182,7 +186,8 @@ how far its processing is, in one line: "Processing · Building shapes · about 
   folders, and the row says "Not processed", with **Process**.
 - **A crash** keeps the worker's last 20 log lines. The row shows "Processing stopped unexpectedly"
   with **Details**, which shows them, and **Try again**.
-- **Stop building** cancels the module's jobs, because only the builder processes.
+- **Stop building** cancels the module's jobs, because only the builder processes. A row that
+  failed still says why.
 - **Someone took over**: the old job saves nothing. It checks the lock right before it saves.
 
 Jobs wait in two lanes. Quick jobs, such as the scan, run at once. Heavy jobs, such as `process`,
@@ -199,6 +204,86 @@ no Cancel and no time left. If the beat stands still for 2 minutes, they see "Pr
 Engineer A's computer". Like the lock, this compares only the beat number, never the clocks of two
 computers.
 
+## The fast reopen copy
+
+Building the shapes is the slowest step of processing, and its result is always the same for the
+same STEP file. So after the worker reads a STEP file with OpenCascade, it also saves
+**OpenCascade's own binary copy** of what it read: every shape already built, with its name, its
+colours and its place in the parts tree. The file is `reopen-r1.xbf` (XBF is OpenCascade's binary
+document format).
+
+**Where it lives.** On this computer's own disk, next to the local copy of the STEP file, never in
+the workspace:
+
+| System | Where |
+|---|---|
+| macOS | `~/Library/Caches/Kinemate/steps/<SHA-256>/reopen-r1.xbf` |
+| Windows | `%LOCALAPPDATA%\Kinemate\Cache\steps\<SHA-256>\reopen-r1.xbf` |
+
+It is as big as the shapes, and only this computer's worker reads it, so teammates never get it.
+
+**When it is made.** The first time this computer processes a STEP file, right after building its
+shapes. Saving it takes a fraction of a second. If saving fails, such as on a full disk, processing
+goes on without it.
+
+**When it is used.** Every time this computer processes the same STEP file again: after a crash or
+**Cancel**, after the cache was deleted, or when a newer Kinemate makes the 3D files a new way. The
+worker then opens the copy instead of reading the STEP, and the step "Building shapes" is skipped:
+the shapes are already built. Later milestones use it to measure parts, take close-up pictures and
+check design changes.
+
+**How big and how fast.** Measured on a Mac with an Apple M4 and 16 GB, warm files, each in a
+new worker program, the middle of 3 runs:
+
+| File | STEP | Copy size | Shapes from the STEP | Shapes from the copy | Peak memory, STEP vs copy | Saving the copy |
+|---|---|---|---|---|---|---|
+| Conveyor sample | 54 MB | 22.3 MB | 7.0 s | 0.62 s | 0.67 GB vs 0.21 GB | 0.17 s |
+| Full machine | 220 MB | 94.3 MB | 34.4 s | 2.5 s | 2.21 GB vs 0.48 GB | 0.84 s |
+| Big sample | 546 MB | 223.4 MB | 70.6 s | 6.5 s | 4.44 GB vs 1.01 GB | 2.0 s |
+
+"Shapes from the STEP" is reading the text and building the shapes; "from the copy" is opening the
+copy. Both end with the same shapes. A test checks that a job from the copy gives the same parts,
+names, colours, paths and 3D file as a job from the STEP, on the test conveyor. On the conveyor
+sample, the whole worker job takes 2.8 s from the copy instead of 9.2 s.
+
+**Always in step with the revision.** The copy sits in a folder named by the STEP file's SHA-256,
+a fingerprint of every byte, and a revision's STEP file never changes. The worker reads only this
+computer's copy of the STEP file, and one copied from the workspace is checked against that
+SHA-256 first. So the copy can only be made from, and opened for, the file it is named after. The `r1` is the read recipe: a newer Kinemate that reads
+STEP files differently, such as with a newer OpenCascade, raises it and never opens an older copy.
+
+**Safe to delete.** It is only a copy. **Settings → Workspaces → Clear local copies** deletes it
+with the STEP copies, and the next processing reads the STEP file and saves a new one. A copy that
+can't be opened, such as one cut short, is skipped: the worker reads the STEP file instead and
+saves a new copy. If a damaged copy ever makes the worker crash, Kinemate deletes it and reads
+the STEP file once more, without a click.
+
+## Opening a processed module
+
+Opening a processed module never starts the worker. The Model page reads the parts tree and the 3D
+model straight from the workspace's `cache/`, on the builder's computer and on every teammate's.
+The browser tests check that a teammate's helper starts no job.
+
+How fast, from clicking **Model** to the tree and the drawn preview on screen. Measured by
+`pnpm e2e:local` on a Mac with an Apple M4 and its own graphics, with warm files and a new browser
+each time, the middle of 3 runs:
+
+| File | Opens in | Goal |
+|---|---|---|
+| Test conveyor | 0.21 s | under 1 s |
+| Big sample, 546 MB | 0.35 s | under 2 s |
+
+The browser tests that run on every push use software graphics, which take about 1 s more to draw
+the first picture. People never use those, so the speed is checked with the Mac's own graphics.
+
+**It fixes itself.** When you start building a module, Kinemate looks at its newest revision. If
+its parts tree or its 3D model is missing, it processes it again, without a click. So a crash, a
+deleted `cache/` folder or a newer recipe all end the same way. Older revisions wait until you
+press **Process** on their row. A failure that would only come back, because the file isn't STEP,
+OpenCascade can't read it or finds no solid in it, it needs more memory than this computer has, or
+the workspace's copy changed, stays on the row instead. It runs again only when you press **Try
+again**.
+
 ## Where results are kept
 
 | What | Where |
@@ -208,7 +293,7 @@ computers.
 | The 3D model | `<module>/cache/revNN/r1/model/`: `model.glb`, `model-far.glb` and `model.json` with the counts, in the workspace |
 | A running job's `job.json`, for teammates | `<module>/cache/revNN/r1/.job-<id>/`, removed when the job ends |
 | A running job's request, log and result | The local cache's `jobs` folder on the builder's computer, removed when the job ends |
-| This computer's copy of each STEP file | The local cache, by the file's SHA-256 |
+| This computer's copy of each STEP file, and its fast reopen copy | The local cache, by the file's SHA-256 (see [Local copies](workspace-files.md#local-copies)) |
 
 `r1` is the recipe number. A newer Kinemate that makes the files differently writes into `r2`
 beside it, so two Kinemate versions on one team never mix their files. Every cache file also names

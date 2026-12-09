@@ -3,8 +3,11 @@
 // "stand-in: <mode>" comment near the start of the STEP file it is asked to scan:
 //
 // - ok: answers right. A scan writes a tree of one part, and "process" a part list of one part
-//   and a raw GLB with one 10 mm cube.
+//   and a raw GLB with one 10 mm cube. Like the worker, "process" skips the step "shapes" when its
+//   reopen copy is there, and saves one otherwise.
 // - crash: ends at once with an error, without "done".
+// - copycrash: "process" crashes while its reopen copy is there, as a damaged copy can crash
+//   OpenCascade, and answers right without one.
 // - error: says the STEP file can't be read.
 // - broken: sends a line that isn't a message, then waits.
 // - hang: starts a program of its own, says the job's first step, then waits until it is stopped.
@@ -12,7 +15,7 @@
 //   can check both end.
 // - hold: says the job's first step, waits until the file STAND_IN_GO exists, then answers right.
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Document, NodeIO } from "@gltf-transform/core";
@@ -56,6 +59,7 @@ async function writeRawGlb() {
 }
 
 let chosen = mode();
+if (chosen === "copycrash") chosen = request.job === "process" && existsSync(request.reopen) ? "crash" : "ok";
 if (chosen === "hold") {
   say({ type: "step", step: firstStep });
   while (!existsSync(process.env.STAND_IN_GO)) await sleep(20);
@@ -65,11 +69,20 @@ if (chosen === "hold") {
 switch (chosen) {
   case "ok":
     if (request.job !== "hello") {
-      for (const step of request.job === "process" ? ["read", "shapes", "triangles", "parts", "model"] : ["scan"]) say({ type: "step", step });
+      const reopened = request.job === "process" && existsSync(request.reopen);
+      const steps = request.job === "process" ? ["read", "shapes", "triangles", "parts", "model"] : ["scan"];
+      for (const step of steps) {
+        if (reopened && step === "read") say({ type: "step", step, reopen: true });
+        else if (!(reopened && step === "shapes")) say({ type: "step", step });
+      }
       const [file, data] = result();
       writeFileSync(`${file}.tmp`, JSON.stringify(data));
       renameSync(`${file}.tmp`, file);
-      if (request.job === "process") await writeRawGlb();
+      if (request.job === "process") {
+        await writeRawGlb();
+        mkdirSync(path.dirname(request.reopen), { recursive: true });
+        if (!reopened) writeFileSync(request.reopen, "stand-in reopen copy");
+      }
     }
     say({ type: "done", peakMemory: process.memoryUsage().rss });
     break;

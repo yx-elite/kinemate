@@ -134,6 +134,28 @@ describe("the job queue", () => {
     expect(await at(expected * 3)).toMatchObject({ progress: 0.95, secondsLeft: 0 });
   });
 
+  it("estimates reading the fast reopen copy at its own speed, and the STEP text again after a broken copy", async () => {
+    const jobs = createJobs({ clock: () => 0 });
+    const bytes = 500_000_000;
+    let say: (reopen: boolean) => void = () => {};
+    jobs.add(moduleRef("infeed"), {
+      kind: "process",
+      revision: "rev01",
+      bytes,
+      work: (_, onMessage) => {
+        say = (reopen) => onMessage(reopen ? { type: "step", step: "read", reopen } : { type: "step", step: "read" });
+        return new Promise(() => {});
+      },
+    });
+    const secondsLeft = async () => (await jobs.list(moduleRef("infeed")))[0].secondsLeft;
+    say(true);
+    const fromCopy = await secondsLeft();
+    say(false);
+    const fromStep = await secondsLeft();
+    expect(fromStep).toBe(estimateStep("read", bytes, 0)!.secondsLeft);
+    expect(fromCopy).toBeLessThan(fromStep!);
+  });
+
   const engineerA = { user: "Engineer A", computer: "Computer A" };
   const engineerB = { user: "Engineer B", computer: "Computer B" };
 
@@ -168,11 +190,35 @@ describe("the job queue", () => {
     expect(await step()).toBe("parts");
   });
 
+  it.each([
+    ["keeps", "READ_FAILED", false],
+    ["keeps", "TOO_BIG", false],
+    ["runs again", "CRASHED", true],
+  ] as const)("when you build again, it %s a %s failure, and runs it again when you ask", async (_, code, again) => {
+    const { root, held, revision } = await oneImport();
+    // Jobs that run for real end at once: the worker isn't there.
+    vi.stubEnv("KINEMATE_WORKER", path.join(root, "no-worker"));
+    const jobs = createJobs();
+    jobs.add(held, { kind: "process", revision: revision.id, work: async () => ({ state: "failed", code, message: "It failed.", log: [] }) });
+    /** The one job of the module, once it has ended. */
+    const ended = async () => {
+      await expect.poll(async () => (await jobs.list(held)).map((job) => job.state)).toEqual(["failed"]);
+      return (await jobs.list(held))[0];
+    };
+    const failed = await ended();
+
+    // Stop building, then start again: Kinemate asks for the newest revision by itself.
+    await jobs.cancelModule(held);
+    await jobs.start(held, revision.id, "process", { byItself: true });
+    expect((await ended()).id === failed.id).toBe(!again);
+
+    // Try again.
+    await jobs.start(held, revision.id, "process");
+    expect((await ended()).id).not.toBe(failed.id);
+  });
+
   it("clears a failed job when it is asked for again and its result is saved by now", async () => {
-    const root = await tempWorkspace();
-    await mkdir(modulePaths(root, "infeed").source, { recursive: true });
-    const held = await takeLock(root, "infeed");
-    const { revision } = await importStep(held, { name: "a.step", body: Readable.from([Buffer.from("ISO-10303-21;\nHEADER;\nENDSEC;\n")]) });
+    const { held, revision } = await oneImport();
     const jobs = createJobs();
     const scan = controlled();
     jobs.add(held, { kind: "scan", revision: revision.id, work: scan.work });
@@ -185,6 +231,15 @@ describe("the job queue", () => {
     expect(await jobs.list(held)).toEqual([]);
   });
 });
+
+/** A workspace for one test, with one STEP file imported into its module "infeed" by the builder `held`. */
+async function oneImport() {
+  const root = await tempWorkspace();
+  await mkdir(modulePaths(root, "infeed").source, { recursive: true });
+  const held = await takeLock(root, "infeed");
+  const { revision } = await importStep(held, { name: "a.step", body: Readable.from([Buffer.from("ISO-10303-21;\nHEADER;\nENDSEC;\n")]) });
+  return { root, held, revision };
+}
 
 /** A new workspace folder for one test, deleted after it. Imports keep their local copies inside it. */
 async function tempWorkspace(): Promise<string> {

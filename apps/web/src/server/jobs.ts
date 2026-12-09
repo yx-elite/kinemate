@@ -29,8 +29,16 @@ export type JobWork = (signal: AbortSignal, onMessage: (message: ProgressMessage
 type Ended = JobEnd | { state: "failed"; code: string; message: string; log: string[] };
 
 /**
- * A job in the queue. `bytes` is the size of its STEP file, for the estimate. `started` and
- * `stepStarted` are times on this computer's clock, in ms.
+ * Failures that come back the same on every try, until the file or this computer changes: the file
+ * isn't STEP, OpenCascade can't read it or finds no solid in it, it needs more memory than this
+ * computer has, or the workspace's copy isn't the imported file.
+ */
+const LASTING: ReadonlySet<string> = new Set<Extract<JobEnd, { state: "failed" }>["code"] | "STEP_CHANGED">(["NOT_STEP", "READ_FAILED", "NO_SOLIDS", "TOO_BIG", "STEP_CHANGED"]);
+
+/**
+ * A job in the queue. `bytes` is the size of its STEP file, and `reopen` says the running "read"
+ * opens the fast reopen copy, both for the estimate. `started` and `stepStarted` are times on this
+ * computer's clock, in ms.
  */
 type Job = Pick<ModuleJob, "id" | "kind" | "revision" | "state" | "step" | "count" | "error"> & {
   module: string;
@@ -39,6 +47,7 @@ type Job = Pick<ModuleJob, "id" | "kind" | "revision" | "state" | "step" | "coun
   stop: AbortController;
   started?: number;
   stepStarted?: number;
+  reopen?: boolean;
   ended?: Promise<void>;
 };
 
@@ -145,13 +154,16 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
      * Runs job `kind` on revision `revisionId`, unless its result is already saved or the same job
      * is on its way: "scan" makes the parts tree, "process" the part list and the 3D files. A failure
      * of the job whose result is saved by now goes, so Try again on it never does nothing.
+     * `byItself`: Kinemate asks, not a person, such as when you start building. A failure that would
+     * only come back then stays, until a person presses Try again.
      */
-    async start(held: HeldLock, revisionId: string, kind: JobKind): Promise<void> {
+    async start(held: HeldLock, revisionId: string, kind: JobKind, { byItself = false } = {}): Promise<void> {
+      const failed = sameJob(held, kind, revisionId);
       if (await readCache(held.root, held.moduleId, revisionId, KINDS[kind].cache)) {
-        const failed = sameJob(held, kind, revisionId);
         if (failed?.state === "failed") remove(failed);
         return;
       }
+      if (byItself && failed?.error && LASTING.has(failed.error.code)) return;
       const bytes = (await readRevision(held.root, held.moduleId, revisionId))?.bytes;
       const work: JobWork = (signal, onMessage) => runRevisionJob(held, revisionId, kind, { signal, onMessage });
       add(held, { kind, revision: revisionId, bytes, work });
@@ -170,10 +182,13 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
       if (job) await cancel(job);
     },
 
-    /** Stops every job of the module, such as when you stop building it. */
+    /** Stops every job of the module, such as when you stop building it. A failed one stays, so its row still says why. */
     cancelModule: async (module: ModuleRef) => {
-      await Promise.all(ofModule(module).map(cancel));
+      await Promise.all(ofModule(module).filter((job) => job.state !== "failed").map(cancel));
     },
+
+    /** True while a job of this helper runs or waits. */
+    busy: () => jobs.some((job) => job.state !== "failed"),
 
     /** Stops every job. For when the helper quits. */
     stopAll: async () => {
@@ -186,6 +201,7 @@ function showProgress(job: Job, message: ProgressMessage, now: number) {
   if (message.type === "step") {
     job.step = message.step;
     job.stepStarted = now;
+    job.reopen = message.reopen;
     job.count = null;
   } else if (message.type === "count") {
     job.count = { done: message.done, total: message.total };
@@ -193,8 +209,8 @@ function showProgress(job: Job, message: ProgressMessage, now: number) {
 }
 
 /** A job as the screens show it: real counts where the worker counts, and an estimate where it can't. */
-function shown({ id, kind, revision, state, step, count, error, bytes, started, stepStarted }: Job, now: number): ModuleJob {
-  const estimate = step && stepStarted !== undefined ? estimateStep(step, bytes, (now - stepStarted) / 1000) : undefined;
+function shown({ id, kind, revision, state, step, count, error, bytes, started, stepStarted, reopen }: Job, now: number): ModuleJob {
+  const estimate = step && stepStarted !== undefined ? estimateStep(step, bytes, (now - stepStarted) / 1000, { reopen }) : undefined;
   const progress = count && count.total > 0 ? count.done / count.total : (estimate?.progress ?? null);
   const seconds = started === undefined || state !== "running" ? null : (now - started) / 1000;
   return { id, kind, revision, state, step, count, progress, secondsLeft: estimate?.secondsLeft ?? null, seconds, elsewhere: null, error };

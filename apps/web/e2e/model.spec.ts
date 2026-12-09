@@ -1,12 +1,13 @@
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
-import { secondHelper, standInPids, testMachines } from "../playwright.config";
+import { secondHelper, secondHome, standInPids, testMachines } from "../playwright.config";
 import { drawnCopies, editGlb, readModel, worldBox } from "@kinemate/geometry/read-model";
 import { ModelFile, PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { ask, choose, drawnModel, freshLine, openAndBuild, preview, sourceCard } from "./helpers";
+import { ask, choose, drawnModel, freshLine, openAndBuild, preview, shownOnModelPage, sourceCard } from "./helpers";
 
 const line = freshLine("model");
 const conveyor = path.join(testMachines, "test-conveyor.step");
@@ -53,7 +54,7 @@ test("shows the parts tree of an imported STEP file within 10 s, with every part
   // Processing went on in the background, and the part list holds every part of the truth file.
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole("link", { name: "Overview" }).click();
-  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toHaveText(new RegExp(`^Ready · ${truth.counts.leafInstances} parts · 3D file [\\d.]+ MB$`), { timeout: 60_000 });
+  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toHaveText(new RegExp(`^Ready · ${truth.counts.leafInstances} parts · 3D file [\\d.]+ (kB|MB)$`), { timeout: 60_000 });
 
   // The preview frames the whole model in the space the parts tree leaves free, at the desk and
   // on a phone, where the tree is a drawer.
@@ -110,6 +111,41 @@ test("the 3D file draws every part of the part list once, in its place, sharing 
   const pieces = [...meshes].reduce((sum, mesh) => sum + mesh.listPrimitives().length, 0);
   await expect(preview(page)).toHaveAttribute("data-drawings", String(pieces));
   expect(pieces).toBeLessThan(copies.length / 5);
+});
+
+test("@share a processed module opens from its cache: made again by itself once deleted, and opened by a teammate without a worker", async ({ browser, page }) => {
+  await openAndBuild(page, line.workspace.id);
+  await choose(page, conveyor);
+  const ready = sourceCard(page).getByRole("status").filter({ hasText: "Ready" });
+  await expect(ready).toBeVisible({ timeout: 60_000 });
+
+  // With the cache deleted, starting to build processes the newest revision again without a
+  // click. The shapes come from this computer's reopen copy, so they aren't built again.
+  await builderChip(page).click();
+  await page.getByRole("menuitem", { name: "Stop building" }).click();
+  const cache = path.join(line.workspace.path, "modules", "infeed", "cache");
+  await rm(cache, { recursive: true });
+  await page.getByRole("main").getByRole("status").filter({ hasText: "You can look, but not change." }).getByRole("button", { name: "Start building" }).click();
+  const made = path.join(cache, "rev01", "r1", "model", "model.json");
+  await expect.poll(() => existsSync(made), { timeout: 60_000 }).toBe(true);
+  await expect(ready).toBeVisible();
+  const model = ModelFile.parse(JSON.parse(await readFile(made, "utf8")));
+  expect(Object.keys(model.seconds)).toEqual(expect.arrayContaining(["read", "triangles", "model"]));
+  expect(Object.keys(model.seconds)).not.toContain("shapes");
+
+  // A teammate opens the Model page: the tree and the preview come straight from the cache. How
+  // fast they show is checked with the Mac's own graphics in reopen-local.spec.ts. Here the test
+  // browser's software graphics hold up the page for about 1 s while they draw the first frame,
+  // the tree's frame too.
+  await ask(secondHelper, "workspaces/open", { path: line.workspace.path });
+  const teammate = await (await browser.newContext({ baseURL: secondHelper })).newPage();
+  await teammate.goto(`/workspaces/${line.workspace.id}/modules/infeed`);
+  const clicked = Date.now();
+  await teammate.getByRole("link", { name: "Model" }).click();
+  await shownOnModelPage(teammate);
+  console.log(`A teammate saw the tree and the preview ${Date.now() - clicked} ms after clicking Model, in software graphics.`);
+  const jobs = await (await fetch(`${secondHelper}/api/workspaces/${line.workspace.id}/modules/infeed/jobs`)).json();
+  expect(jobs).toEqual([]);
 });
 
 test("a module with no STEP file says where to import one", async ({ page }) => {
@@ -255,6 +291,18 @@ test("a teammate sees the processing on the builder's computer, with no Cancel",
   await builder.getByRole("main").getByRole("button", { name: /^Building:/ }).click();
   await builder.getByRole("menuitem", { name: "Stop building" }).click();
   await expect(processing).toBeHidden({ timeout: 10_000 });
+});
+
+test("Settings shows how much disk the local copies use, and clears them", async ({ browser }) => {
+  const page = await importOnSecond(browser, "ok");
+  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toBeVisible({ timeout: 30_000 });
+  await page.goto("/settings/workspaces");
+  const row = page.getByRole("definition").filter({ hasText: path.join(secondHome, "cache") });
+  await expect(row).toContainText(/\d+ STEP files? · [\d.,]+ (kB|MB|GB)/);
+  await page.getByRole("button", { name: "Clear local copies" }).click();
+  await expect(page.getByText("Local copies cleared")).toBeVisible();
+  await expect(row).toContainText("Empty");
+  await expect(page.getByRole("button", { name: "Clear local copies" })).toBeDisabled();
 });
 
 const builderChip = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Building:/ });

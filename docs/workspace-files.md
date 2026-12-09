@@ -69,33 +69,66 @@ instead. That way two computers never write the same file at the same time, whic
 network drive.
 
 Only the builder writes into `cache/`, and only while still holding the lock. Teammates read the
-results. A job runs in a folder on the builder's own disk (see
-[Local copies](#local-copies-of-step-files)): only its `job.json` and its checked result reach
-`cache/`. When you start building, Kinemate deletes job and `.publishing-` folders left by a
-crash, and recipe folders older than its own. A newer recipe's folder stays, for a newer Kinemate on your team.
+results. A job runs in a folder on the builder's own disk (see [Local copies](#local-copies)):
+only its `job.json` and its checked result reach `cache/`. When you start building, Kinemate
+deletes job and `.publishing-` folders left by a crash, and recipe folders older than its own. A
+newer recipe's folder stays, for a newer Kinemate on your team. Then, if the newest revision has no
+finished results, it processes it again by itself.
 
 How the lock and its heartbeat work is in [builder-lock.md](builder-lock.md).
 
-## Local copies of STEP files
+## Local copies
 
-A STEP file can be hundreds of megabytes, and a network drive reads it slowly. So the computer that
-imports a file also keeps its own copy, written at the same time as the workspace copy. The worker
-reads that copy when it can.
+Some files are big and only this computer's worker reads them. They stay on this computer's own
+disk, never in the workspace, so teammates never see them and a network drive never slows them
+down.
 
 | System | Where |
 |---|---|
-| macOS | `~/Library/Caches/Kinemate/steps/<SHA-256>/model.step` |
-| Windows | `%LOCALAPPDATA%\Kinemate\Cache\steps\<SHA-256>\model.step` |
-| Linux | `~/.cache/Kinemate/steps/<SHA-256>/model.step` |
+| macOS | `~/Library/Caches/Kinemate/` |
+| Windows | `%LOCALAPPDATA%\Kinemate\Cache\` |
+| Linux | `~/.cache/Kinemate/` |
 
-Beside `steps/`, the `jobs/` folder holds one folder for each job that runs on this computer: its
-request, the worker's log and what the worker made. The job deletes its folder when it ends, and
-the helper deletes any that a crash left when it starts again. Teammates can change files in the
-workspace, so a job's files never go there.
+```
+Kinemate/                      the folder above
+├── steps/
+│   └── <SHA-256>/             one folder per STEP file, named by its SHA-256
+│       ├── model.step         a copy of the STEP file
+│       ├── reopen-r1.xbf      the fast reopen copy
+│       └── .saving-<id>.xbf   a fast reopen copy that is still being saved
+├── jobs/
+│   └── job-<id>/              a job that runs on this computer
+└── .copying-<id>              a STEP file that is still being copied in
+```
 
-Everything here can be made again, so it is safe to delete. A failed local copy never fails the
-import: the worker then reads the workspace copy. Tests set `KINEMATE_HOME`, which puts these
-files in its `cache` folder.
+| File | What it holds | When it is written |
+|---|---|---|
+| `steps/<SHA-256>/model.step` | A byte-for-byte copy of an imported STEP file. The worker only ever reads this copy, never the workspace's, so it never waits on a network drive. | During the import, at the same time as the workspace copy, at no extra wait. For a file this computer didn't import, such as a teammate's, before its first job: copied from the workspace and kept only if its SHA-256 matches the revision |
+| `steps/<SHA-256>/reopen-r1.xbf` | The fast reopen copy: OpenCascade's own binary copy of the shapes, names, colours and tree of that STEP file. See [geometry.md](geometry.md#the-fast-reopen-copy). | The first time this computer processes the file |
+| `steps/<SHA-256>/.saving-<id>.xbf` | A fast reopen copy on its way. It becomes `reopen-r1.xbf` in one rename. **Cancel** stops the worker before it can delete it, so the next processing of the same file deletes any it finds. | While the worker saves the fast reopen copy |
+| `jobs/job-<id>/` | One job that runs on this computer: its request, the worker's log and what the worker made. Teammates can change files in the workspace, so a job's files never go there. The job deletes its folder when it ends, and the helper deletes any that a crash left when it starts again. | While a job runs |
+| `.copying-<id>` | A copy on its way, from an import or from the workspace. It becomes `steps/<SHA-256>/model.step` when it is complete and checked. A crash can leave one behind. | During an import, or before a job on a file this computer didn't import |
+
+Everything here can be made again, so it is safe to delete:
+
+- Without `model.step`, the next job copies the workspace's copy in again and checks it first. A
+  failed local copy never fails the import.
+- Without `reopen-r1.xbf`, the next processing reads the STEP file and saves a new one.
+
+**Settings → Workspaces → Local copies** shows how much disk they use, with **Clear local copies**.
+It deletes everything in the folder but `jobs/`, including what a crashed import left. While
+processing runs on this computer it deletes nothing, because the worker may be reading the files,
+and says "Processing is running on this computer. Clear the local copies when it ends."
+
+**Always in step with the revision.** A revision's STEP file never changes, and these files are
+found by its SHA-256, a fingerprint of every byte. So a copy can only ever be opened for the file
+it was made from. Teammates can change files in the workspace, so a STEP file copied from there is
+checked against its revision's SHA-256 first. When it doesn't match, or it is gone, the job fails
+with "This STEP file is missing from the workspace, or someone changed it after the import", and
+nothing of it is kept on this computer. The `r1` in `reopen-r1.xbf` is the read recipe: a newer Kinemate that reads STEP
+files differently, such as with a newer OpenCascade, raises it, so it never opens an older copy.
+
+Tests set `KINEMATE_HOME`, which puts these files in its `cache` folder.
 
 ## Your settings
 

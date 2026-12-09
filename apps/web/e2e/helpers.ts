@@ -48,6 +48,14 @@ export async function openAndBuild(page: Page, workspaceId: string) {
   await expect(sourceCard(page).getByRole("button", { name: "Import STEP" })).toBeEnabled();
 }
 
+/**
+ * Waits until the Model page shows the parts tree and the drawn 3D preview. It checks on every
+ * frame, so a time measured around it is not rounded up to the next check.
+ */
+export async function shownOnModelPage(page: Page) {
+  await page.waitForFunction(() => document.querySelector('[role="listitem"][aria-level]') && document.querySelector('[role="img"][data-state="ready"]'), null, { polling: "raf", timeout: 30_000 });
+}
+
 /** The 3D preview on the Model page. */
 export const preview = (page: Page) => page.getByRole("img", { name: /^3D preview of/ });
 
@@ -96,4 +104,17 @@ export async function drawnModel(page: Page): Promise<{ left: number; top: numbe
     [withModel, without],
   );
   return drawn && { left: where.x + drawn.left * where.width, top: where.y + drawn.top * where.height, right: where.x + drawn.right * where.width, bottom: where.y + drawn.bottom * where.height };
+}
+
+/** The middle value of some measured times. */
+export const middle = (times: number[]) => [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)];
+
+/** Imports `file` into a fresh workspace, because the same file is never imported twice, and says when the import ended. */
+export async function importFresh(page: Page, baseURL: string, parent: string, file: string) {
+  const workspace = await makeLine(baseURL, parent);
+  await openAndBuild(page, workspace.id);
+  const chosen = Date.now();
+  await choose(page, file);
+  await expect(page.getByText("Imported as rev01")).toBeVisible({ timeout: 150_000 });
+  return { workspace, chosen, imported: Date.now() };
 }

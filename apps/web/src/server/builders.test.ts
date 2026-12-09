@@ -17,12 +17,13 @@ const nextBeats = () => sleep(30);
 let root: string;
 let infeed: ModuleRef;
 let helpers: Builders[];
-/** What the helpers asked of the job queue, instead of running real jobs. */
+/** What the helpers asked of the job queue, instead of running real jobs. "by itself" when no person asked. */
 let asked: string[];
 /** Cancelling a job waits for this, so a test can hold up the module's queue. */
 let cancelling: Promise<void>;
 const jobs = {
-  start: async (held: { moduleId: string }, revision: string, kind: string) => void asked.push(`${kind} ${held.moduleId} ${revision}`),
+  start: async (held: { moduleId: string }, revision: string, kind: string, options?: { byItself?: boolean }) =>
+    void asked.push(`${kind} ${held.moduleId} ${revision}${options?.byItself ? " by itself" : ""}`),
   cancel: () => cancelling,
   cancelModule: async (module: ModuleRef) => void asked.push(`cancel ${module.moduleId}`),
 };
@@ -224,9 +225,20 @@ describe("importing a STEP file", () => {
     const helper = startHelper();
     await helper.act(infeed, "window-a", "take");
     await helper.importStep(infeed, "window-a", step("a"), open);
-    expect(asked).toEqual(["scan infeed rev01", "process infeed rev01"]);
+    expect(asked).toEqual(["scan infeed rev01 by itself", "process infeed rev01 by itself"]);
     await helper.act(infeed, "window-a", "stop");
-    expect(asked).toEqual(["scan infeed rev01", "process infeed rev01", "cancel infeed"]);
+    expect(asked).toEqual(["scan infeed rev01 by itself", "process infeed rev01 by itself", "cancel infeed"]);
+  });
+
+  it("processes the newest revision when you start building, so a deleted or crashed cache comes back by itself", async () => {
+    const helper = startHelper();
+    await helper.act(infeed, "window-a", "take");
+    await helper.importStep(infeed, "window-a", step("a"), open);
+    await helper.importStep(infeed, "window-a", step("b"), open);
+    await helper.act(infeed, "window-a", "stop");
+    asked = [];
+    await helper.act(infeed, "window-a", "take");
+    expect(asked).toEqual(["scan infeed rev02 by itself", "process infeed rev02 by itself"]);
   });
 
   it("processes only for the window that builds, before any worker starts", async () => {

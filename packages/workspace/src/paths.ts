@@ -89,13 +89,14 @@ export const JOB_PREFIX = ".job-";
 /**
  * Files kept on this computer's own disk, never in the workspace: big files only this computer's
  * worker reads, such as a copy of each imported STEP. Everything here can be made again, so it is
- * safe to delete. Tests set KINEMATE_HOME to keep it in another folder.
+ * safe to delete. Tests set KINEMATE_HOME to keep it in another folder. A variable set but empty
+ * counts as not set, so the cache never lands in whatever folder the helper started in.
  */
 export function localCacheFolder(): string {
   if (process.env.KINEMATE_HOME) return path.join(process.env.KINEMATE_HOME, "cache");
-  if (process.platform === "win32") return path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local"), "Kinemate", "Cache");
+  if (process.platform === "win32") return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Kinemate", "Cache");
   if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Caches", "Kinemate");
-  return path.join(process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), ".cache"), "Kinemate");
+  return path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "Kinemate");
 }
 
 /**
@@ -105,10 +106,23 @@ export function localCacheFolder(): string {
  */
 export const localJobsFolder = () => path.join(localCacheFolder(), "jobs");
 
+/**
+ * How the worker reads a STEP file into shapes: `read_step` in apps/worker's step_doc.py. Raise it
+ * when that changes, such as new read settings or a new OpenCascade, so no fast reopen copy made
+ * the old way is ever opened. Making the 3D files differently doesn't change it: that is the cache
+ * recipe, and the copy still saves time.
+ */
+const READ_RECIPE = 1;
+
 /** The local files of one STEP file, by its SHA-256. The same file imported twice shares them. */
 export function localPaths(sha256: string) {
   const folder = path.join(localCacheFolder(), "steps", sha256);
-  return { folder, step: path.join(folder, "model.step") };
+  return {
+    folder,
+    step: path.join(folder, "model.step"),
+    /** The fast reopen copy: OpenCascade's own binary copy of the shapes, names, colours and tree. */
+    reopen: path.join(folder, `reopen-r${READ_RECIPE}.xbf`),
+  };
 }
 
 export type ModulePaths = ReturnType<typeof modulePaths>;

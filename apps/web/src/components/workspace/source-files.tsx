@@ -12,6 +12,7 @@ import { SectionCard } from "@/components/section-card";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api, ApiError } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
+import { fileSize } from "@/lib/file-size";
 import { windowId } from "@/lib/window-id";
 import { useBuilder } from "@/components/builder-state";
 import { ProcessingCard } from "./processing-card";
@@ -100,7 +101,7 @@ export function SourceFiles({ workspaceId, moduleId }: { workspaceId: string; mo
               key={revision.id}
               id={revision.id}
               title={revision.fileName}
-              detail={`${SIZE.format(revision.bytes / 1_000_000)} · ${madeBy(revision.importedBy, revision.importedAt)}`}
+              detail={`${fileSize(revision.bytes)} · ${madeBy(revision.importedBy, revision.importedAt)}`}
               latest={index === 0}
               below={
                 <RevisionStatus
@@ -138,4 +139,3 @@ function ImportProgress({ importing: { name, sent, cancel } }: { importing: Impo
   );
 }
 
-const SIZE = new Intl.NumberFormat(undefined, { style: "unit", unit: "megabyte", maximumFractionDigits: 1 });
