@@ -123,12 +123,12 @@ def part_list(
     skipped: list[dict[str, str]] = []
     for node in found.placed:
         key = node.node.RefLabel.Tag()
-        shape = measured[key]
-        if shape is None:
+        measures = measured[key]
+        if measures is None:
             no_shape = found.shapes[key].IsNull()
             skipped.append({"path": node.path, "why": "no-shape" if no_shape else "no-volume"})
         else:
-            parts.append(_part(node.path, _key(key), shape, node.node.Location))
+            parts.append(_part(node.path, _key(key), measures, node.node.Location))
     return {"units": "mm", "shapes": shapes, "parts": parts, "skipped": skipped}
 
 
