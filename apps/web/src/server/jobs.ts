@@ -80,10 +80,13 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
     if (at >= 0) jobs.splice(at, 1);
   }
 
+  /** The job `kind` of the module's revision `revision` in the queue, if any. */
+  const sameJob = (module: ModuleRef, kind: JobKind, revision: string) => jobs.find((other) => other.module === keyOf(module) && other.kind === kind && other.revision === revision);
+
   /** Queues a job, unless the same one is waiting or running. A failed one is tried again. Gives its id. */
   function add(module: ModuleRef, job: { kind: JobKind; revision: string; bytes?: number; work: JobWork }): string {
     const key = keyOf(module);
-    const same = jobs.find((other) => other.module === key && other.kind === job.kind && other.revision === job.revision);
+    const same = sameJob(module, job.kind, job.revision);
     if (same && same.state !== "failed") return same.id;
     if (same) remove(same);
     const id = randomUUID();
@@ -126,10 +129,15 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
 
     /**
      * Runs job `kind` on revision `revisionId`, unless its result is already saved or the same job
-     * is on its way: "scan" makes the parts tree, "process" the part list.
+     * is on its way: "scan" makes the parts tree, "process" the part list. A failure of the job
+     * whose result is saved by now goes, so Try again on it never does nothing.
      */
     async start(held: HeldLock, revisionId: string, kind: JobKind): Promise<void> {
-      if (await readCache(held.root, held.moduleId, revisionId, KINDS[kind].cache)) return;
+      if (await readCache(held.root, held.moduleId, revisionId, KINDS[kind].cache)) {
+        const failed = sameJob(held, kind, revisionId);
+        if (failed?.state === "failed") remove(failed);
+        return;
+      }
       const bytes = (await readRevision(held.root, held.moduleId, revisionId))?.bytes;
       const work: JobWork = (signal, onMessage) => runRevisionJob(held, revisionId, kind, { signal, onMessage });
       add(held, { kind, revision: revisionId, bytes, work });

@@ -7,15 +7,10 @@ import { StatusDot } from "@/components/status-dot";
 import { isLive } from "./use-module-jobs";
 import { jobTitle, STEP_WORDS, stepDetail } from "./processing-card";
 
-/** What a revision row shows of its jobs: a running one first, then a failed one. */
-export function rowJob(jobs: ModuleJob[], revision: string): ModuleJob | undefined {
-  const own = jobs.filter((job) => job.revision === revision);
-  return own.find(isLive) ?? own.find((job) => job.state === "failed");
-}
-
 /**
- * One line under a revision: how far processing is, why it stopped, or what it made. The builder
- * also gets the one thing to do about it: Cancel, Try again (the job that failed) or Process.
+ * One line under a revision: how far processing is, what it made, or why it stopped. The builder
+ * also gets the one thing to do about it: Cancel, Try again (the job that failed) or Process. A
+ * failure only shows while there is no result, so an old one never hides Ready.
  */
 export function RevisionStatus({
   revision,
@@ -47,6 +42,11 @@ export function RevisionStatus({
       <Line dot={<StatusDot state="busy">{text}</StatusDot>}>{!job.elsewhere && button("Cancel", () => onCancel(job.id))}</Line>
     );
   }
+  if (revision.parts) {
+    const { placed, skipped } = revision.parts;
+    const text = [`Ready · ${placed.toLocaleString()} parts`, skipped > 0 && `${skipped.toLocaleString()} with no solid shape left out`].filter(Boolean).join(" · ");
+    return <Line dot={<StatusDot state="ok">{text}</StatusDot>} />;
+  }
   if (job?.state === "failed" && job.error) {
     const { message, log } = job.error;
     return (
@@ -71,11 +71,6 @@ export function RevisionStatus({
         {button("Try again", () => onStart(job.kind))}
       </Line>
     );
-  }
-  if (revision.parts) {
-    const { placed, skipped } = revision.parts;
-    const text = [`Ready · ${placed.toLocaleString()} parts`, skipped > 0 && `${skipped.toLocaleString()} with no solid shape left out`].filter(Boolean).join(" · ");
-    return <Line dot={<StatusDot state="ok">{text}</StatusDot>} />;
   }
   return <Line dot={<StatusDot state="empty">Not processed</StatusDot>}>{button("Process", () => onStart("process"))}</Line>;
 }

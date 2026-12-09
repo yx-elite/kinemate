@@ -17,7 +17,7 @@ import { usePhone } from "@/hooks/use-phone";
 import { api } from "@/lib/api";
 import { moduleApi, moduleHref } from "@/lib/hrefs";
 import { ProcessingCard, STEP_WORDS } from "@/components/workspace/processing-card";
-import { isLive, useModuleJobs } from "@/components/workspace/use-module-jobs";
+import { isLive, revisionJob, useModuleJobs } from "@/components/workspace/use-module-jobs";
 import { PartsTree, partCount } from "./parts-tree";
 
 /**
@@ -38,8 +38,7 @@ export function ModelStage({ workspaceId, moduleId, revision }: { workspaceId: s
     if (!revision || tree || scanning) return;
     setRead({ revision, tree: await api.get(moduleApi(workspaceId, moduleId, `revisions/${revision}/tree`), TreeFile.nullable()) });
   });
-  const ofRevision = jobs.filter((candidate) => candidate.revision === revision);
-  const job = ofRevision.find(isLive) ?? ofRevision.find((candidate) => candidate.state === "failed");
+  const job = revision ? revisionJob(jobs, revision) : undefined;
   const parts = useMemo(() => (tree ? partCount(tree.nodes) : undefined), [tree]);
 
   return (
@@ -97,7 +96,7 @@ function waitingText({ revision, tree, job, canEdit, busy, start, overview }: Wa
     );
   if (job?.state === "failed") {
     const title = job.kind === "scan" ? "Kinemate couldn't read the parts tree" : "Processing stopped";
-    return { title, detail: job.error?.message ?? "", action: !job.elsewhere || job.error?.code === "STOPPED_ELSEWHERE" ? button("Try again", job.kind) : undefined };
+    return { title, detail: job.error?.message ?? "", action: button("Try again", job.kind) };
   }
   if (tree === null && !job) {
     return canEdit

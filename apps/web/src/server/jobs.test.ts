@@ -1,9 +1,11 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { estimateStep, type JobEnd } from "@kinemate/geometry";
-import { modulePaths } from "@kinemate/workspace";
-import { describe, expect, it } from "vitest";
+import { CACHE_RECIPE } from "@kinemate/schema";
+import { importStep, modulePaths, publishCache, takeLock } from "@kinemate/workspace";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createJobs, type JobWork } from "./jobs";
 
 const moduleRef = (moduleId: string) => ({ root: "/workspace", moduleId });
@@ -133,20 +135,44 @@ describe("the job queue", () => {
   });
 
   it("shows a job another computer runs, and leaves out a job.json of this computer", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "km-jobs-"));
-    try {
-      const you = { user: "Engineer B", computer: "Computer B" };
-      for (const [id, person] of [["a", { user: "Engineer A", computer: "Computer A" }], ["b", you]] as const) {
-        const folder = modulePaths(root, "infeed").revisionCache("rev01").job(id);
-        await mkdir(folder, { recursive: true });
-        await writeFile(path.join(folder, "job.json"), JSON.stringify({ format: 1, person, kind: "process", startedAt: new Date().toISOString(), step: "shapes", beat: 3 }));
-      }
-      const jobs = createJobs({ you });
-      expect(await jobs.list({ root, moduleId: "infeed" })).toEqual([
-        expect.objectContaining({ kind: "process", revision: "rev01", state: "running", step: "shapes", elsewhere: { user: "Engineer A", computer: "Computer A" } }),
-      ]);
-    } finally {
-      await rm(root, { recursive: true, force: true });
+    const root = await tempWorkspace();
+    const you = { user: "Engineer B", computer: "Computer B" };
+    for (const [id, person] of [["a", { user: "Engineer A", computer: "Computer A" }], ["b", you]] as const) {
+      const folder = modulePaths(root, "infeed").revisionCache("rev01").job(id);
+      await mkdir(folder, { recursive: true });
+      await writeFile(path.join(folder, "job.json"), JSON.stringify({ format: 1, person, kind: "process", startedAt: new Date().toISOString(), step: "shapes", beat: 3 }));
     }
+    const jobs = createJobs({ you });
+    expect(await jobs.list({ root, moduleId: "infeed" })).toEqual([
+      expect.objectContaining({ kind: "process", revision: "rev01", state: "running", step: "shapes", elsewhere: { user: "Engineer A", computer: "Computer A" } }),
+    ]);
+  });
+
+  it("clears a failed job when it is asked for again and its result is saved by now", async () => {
+    const root = await tempWorkspace();
+    await mkdir(modulePaths(root, "infeed").source, { recursive: true });
+    const held = await takeLock(root, "infeed");
+    const { revision } = await importStep(held, { name: "a.step", body: Readable.from([Buffer.from("ISO-10303-21;\nHEADER;\nENDSEC;\n")]) });
+    const jobs = createJobs();
+    const scan = controlled();
+    jobs.add(held, { kind: "scan", revision: revision.id, work: scan.work });
+    scan.finish({ state: "failed", code: "CRASHED", message: "It stopped.", log: [] });
+    await expect.poll(async () => (await jobs.list(held)).map((job) => job.state)).toEqual(["failed"]);
+
+    // Another run saved the parts tree meanwhile.
+    await publishCache(held, revision.id, "tree", { format: 1, sha256: revision.sha256, recipe: CACHE_RECIPE, scannedAt: new Date().toISOString(), nodes: [] });
+    await jobs.start(held, revision.id, "scan");
+    expect(await jobs.list(held)).toEqual([]);
   });
 });
+
+/** A new workspace folder for one test, deleted after it. Imports keep their local copies inside it. */
+async function tempWorkspace(): Promise<string> {
+  const root = await mkdtemp(path.join(os.tmpdir(), "km-jobs-"));
+  vi.stubEnv("KINEMATE_HOME", path.join(root, "home"));
+  onTestFinished(async () => {
+    vi.unstubAllEnvs();
+    await rm(root, { recursive: true, force: true });
+  });
+  return root;
+}

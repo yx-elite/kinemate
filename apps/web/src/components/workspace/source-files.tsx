@@ -16,8 +16,8 @@ import { windowId } from "@/lib/window-id";
 import { useBuilder } from "@/components/builder-state";
 import { ProcessingCard } from "./processing-card";
 import { madeBy, RecordRow } from "./record-row";
-import { RevisionStatus, rowJob } from "./revision-status";
-import { isLive, useModuleJobs } from "./use-module-jobs";
+import { RevisionStatus } from "./revision-status";
+import { isLive, revisionJob, useModuleJobs } from "./use-module-jobs";
 
 /** An import on its way: the file, how much has gone (0 to 1), and how to cancel it. */
 type Importing = { name: string; sent: number; cancel: AbortController };
@@ -105,7 +105,7 @@ export function SourceFiles({ workspaceId, moduleId }: { workspaceId: string; mo
               below={
                 <RevisionStatus
                   revision={revision}
-                  job={rowJob(jobs, revision.id)}
+                  job={revisionJob(jobs, revision.id)}
                   canEdit={canEdit}
                   busy={busy}
                   onStart={(kind) => start(kind, revision.id)}

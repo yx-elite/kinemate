@@ -19,6 +19,12 @@ const ASK_OTHERWISE = 3_000;
 
 export const isLive = (job: ModuleJob) => job.state === "running" || job.state === "waiting";
 
+/** The job a revision shows: a running one first, then a failed one. */
+export function revisionJob(jobs: ModuleJob[], revision: string): ModuleJob | undefined {
+  const own = jobs.filter((job) => job.revision === revision);
+  return own.find(isLive) ?? own.find((job) => job.state === "failed");
+}
+
 /**
  * The module's jobs, here and on teammates' computers, read again and again while the screen
  * shows. `onRead` hears every new list, such as to read what a finished job made. A failed read
