@@ -18,7 +18,7 @@ const Vector = z.tuple([z.number(), z.number(), z.number()]);
 const Box = z.tuple([Vector, Vector]);
 
 /** Every cache file names the STEP it came from and the recipe that made it. A file that doesn't match its revision is ignored. */
-const madeFrom = { sha256: Sha256, recipe: z.int().positive() };
+export const madeFrom = { sha256: Sha256, recipe: z.int().positive() };
 
 /** One sub-assembly or part placed in the tree. */
 export const TreeNode = z.object({
@@ -116,16 +116,25 @@ export const ModelFile = z.object({
 });
 export type ModelFile = z.infer<typeof ModelFile>;
 
-/** The steps of processing, in order. Each shows as one line on the processing card. */
-export const Step = z.enum(["scan", "read", "shapes", "triangles", "model", "far"]);
+/**
+ * The steps of the jobs, in order. Each shows as one line on the processing card. "read" and
+ * "shapes" are two long OpenCascade calls that can't count, so the screen shows an estimate for them.
+ */
+export const Step = z.enum(["scan", "read", "shapes", "parts", "triangles", "model", "far"]);
 export type Step = z.infer<typeof Step>;
+
+/** What a job makes. "scan" makes the parts tree, and "process" the part list from the full read. */
+export const JobKind = z.enum(["scan", "process"]);
+export type JobKind = z.infer<typeof JobKind>;
 
 /** cache/revNN/rN/.job-<id>/job.json: a job that runs, so teammates on other computers see it. */
 export const JobFile = z.object({
   format: z.literal(1),
   person: Person,
+  kind: JobKind,
   startedAt: z.iso.datetime({ offset: true }),
-  step: Step,
+  /** Null until the worker says which step runs. */
+  step: Step.nullable(),
   /** Goes up every 5 s while the job lives. Teammates compare only this number, never clocks. */
   beat: z.int().nonnegative(),
 });

@@ -1,5 +1,11 @@
-import type { JobEnd } from "@kinemate/geometry";
-import { describe, expect, it } from "vitest";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { estimateStep, type JobEnd } from "@kinemate/geometry";
+import { CACHE_RECIPE, type Person, type Step } from "@kinemate/schema";
+import { importStep, modulePaths, publishCache, takeLock } from "@kinemate/workspace";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createJobs, type JobWork } from "./jobs";
 
 const moduleRef = (moduleId: string) => ({ root: "/workspace", moduleId });
@@ -22,62 +28,171 @@ describe("the job queue", () => {
     const jobs = createJobs();
     const heavy = [controlled(), controlled()];
     const scans = [controlled(), controlled()];
-    jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", lane: "heavy", work: heavy[0].work });
-    jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev02", lane: "heavy", work: heavy[1].work });
-    jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev03", lane: "quick", work: scans[0].work });
-    jobs.add(moduleRef("gripper"), { kind: "scan", revision: "rev01", lane: "quick", work: scans[1].work });
+    jobs.add(moduleRef("infeed"), { kind: "process", revision: "rev01", work: heavy[0].work });
+    jobs.add(moduleRef("infeed"), { kind: "process", revision: "rev02", work: heavy[1].work });
+    jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev03", work: scans[0].work });
+    jobs.add(moduleRef("gripper"), { kind: "scan", revision: "rev01", work: scans[1].work });
 
     expect([heavy[0].started(), heavy[1].started(), scans[0].started(), scans[1].started()]).toEqual([true, false, true, true]);
-    expect(jobs.list(moduleRef("infeed")).map((job) => job.state)).toEqual(["running", "waiting", "running"]);
+    expect((await jobs.list(moduleRef("infeed"))).map((job) => job.state)).toEqual(["running", "waiting", "running"]);
 
     heavy[0].finish({ state: "done", peakMemory: 1 });
     await Promise.resolve();
     await Promise.resolve();
     expect(heavy[1].started()).toBe(true);
-    expect(jobs.list(moduleRef("infeed")).map((job) => job.revision)).toEqual(["rev02", "rev03"]);
+    expect((await jobs.list(moduleRef("infeed"))).map((job) => job.revision)).toEqual(["rev02", "rev03"]);
   });
 
   it("never queues the same job twice, and runs a failed one again when asked", async () => {
     const jobs = createJobs();
     const first = controlled();
-    const id = jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", lane: "quick", work: first.work });
-    expect(jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", lane: "quick", work: controlled().work })).toBe(id);
+    const id = jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", work: first.work });
+    expect(jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", work: controlled().work })).toBe(id);
 
     first.finish({ state: "failed", code: "CRASHED", message: "It stopped.", log: ["last line"] });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(jobs.list(moduleRef("infeed"))).toEqual([
-      { id, kind: "scan", revision: "rev01", state: "failed", step: null, count: null, error: { code: "CRASHED", message: "It stopped.", log: ["last line"] } },
+    expect(await jobs.list(moduleRef("infeed"))).toEqual([
+      {
+        id,
+        kind: "scan",
+        revision: "rev01",
+        state: "failed",
+        step: null,
+        count: null,
+        progress: null,
+        secondsLeft: null,
+        seconds: null,
+        elsewhere: null,
+        error: { code: "CRASHED", message: "It stopped.", log: ["last line"] },
+      },
     ]);
 
     const again = controlled();
-    expect(jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", lane: "quick", work: again.work })).not.toBe(id);
+    expect(jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", work: again.work })).not.toBe(id);
     expect(again.started()).toBe(true);
   });
 
-  it("shows the step and the count the worker sends", () => {
+  it("shows the step and the count the worker sends", async () => {
     const jobs = createJobs();
     jobs.add(moduleRef("infeed"), {
       kind: "scan",
       revision: "rev01",
-      lane: "quick",
       work: (_, onMessage) => {
         onMessage({ type: "step", step: "triangles" });
         onMessage({ type: "count", done: 412, total: 991 });
         return new Promise(() => {});
       },
     });
-    expect(jobs.list(moduleRef("infeed"))[0]).toMatchObject({ state: "running", step: "triangles", count: { done: 412, total: 991 } });
+    expect((await jobs.list(moduleRef("infeed")))[0]).toMatchObject({ state: "running", step: "triangles", count: { done: 412, total: 991 } });
+  });
+
+  it.each<JobEnd>([
+    { state: "done", peakMemory: 1 },
+    { state: "failed", code: "NOT_STEP", message: "This file is not a STEP file.", log: [] },
+  ])("processes a revision only once its scan has ended ($state)", async (end) => {
+    const jobs = createJobs();
+    const scan = controlled();
+    const processing = controlled();
+    jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", work: scan.work });
+    jobs.add(moduleRef("infeed"), { kind: "process", revision: "rev01", work: processing.work });
+    expect((await jobs.list(moduleRef("infeed"))).map((job) => job.state)).toEqual(["running", "waiting"]);
+
+    scan.finish(end);
+    await expect.poll(() => processing.started()).toBe(true);
   });
 
   it("cancel stops a running job and waits for it, and drops a waiting one", async () => {
     const jobs = createJobs();
     const running = controlled();
     const waiting = controlled();
-    const first = jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", lane: "heavy", work: running.work });
-    jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev02", lane: "heavy", work: waiting.work });
+    jobs.add(moduleRef("infeed"), { kind: "process", revision: "rev01", work: running.work });
+    jobs.add(moduleRef("infeed"), { kind: "process", revision: "rev02", work: waiting.work });
     await jobs.cancelModule(moduleRef("infeed"));
-    expect(jobs.list(moduleRef("infeed"))).toEqual([]);
+    expect((await jobs.list(moduleRef("infeed")))).toEqual([]);
     expect(waiting.started()).toBe(false);
-    expect(first).toBeTruthy();
+  });
+
+  it("estimates a step that can't count from the time it has run, and never shows more than 95 %", async () => {
+    let now = 0;
+    const jobs = createJobs({ clock: () => now });
+    const bytes = 500_000_000;
+    jobs.add(moduleRef("infeed"), {
+      kind: "process",
+      revision: "rev01",
+      bytes,
+      work: (_, onMessage) => {
+        onMessage({ type: "step", step: "read" });
+        return new Promise(() => {});
+      },
+    });
+    const expected = estimateStep("read", bytes, 0)!.secondsLeft;
+    const at = async (seconds: number) => {
+      now = seconds * 1000;
+      return (await jobs.list(moduleRef("infeed")))[0];
+    };
+    expect(await at(expected / 2)).toMatchObject({ progress: 0.5, secondsLeft: expected / 2, seconds: expected / 2 });
+    expect(await at(expected * 3)).toMatchObject({ progress: 0.95, secondsLeft: 0 });
+  });
+
+  const engineerA = { user: "Engineer A", computer: "Computer A" };
+  const engineerB = { user: "Engineer B", computer: "Computer B" };
+
+  /** The job.json of a job that `person` runs, with id `id`. */
+  async function jobFile(root: string, id: string, person: Person, step: Step) {
+    const folder = modulePaths(root, "infeed").revisionCache("rev01").job(id);
+    await mkdir(folder, { recursive: true });
+    await writeFile(path.join(folder, "job.json"), JSON.stringify({ format: 1, person, kind: "process", startedAt: new Date().toISOString(), step, beat: 3 }));
+  }
+
+  it("shows a job another computer runs, and leaves out a job.json of this computer", async () => {
+    const root = await tempWorkspace();
+    await jobFile(root, "a", engineerA, "shapes");
+    await jobFile(root, "b", engineerB, "shapes");
+    const jobs = createJobs({ you: engineerB });
+    expect(await jobs.list({ root, moduleId: "infeed" })).toEqual([
+      expect.objectContaining({ kind: "process", revision: "rev01", state: "running", step: "shapes", elsewhere: engineerA }),
+    ]);
+  });
+
+  it("looks for other computers' jobs on the disk at most once a second", async () => {
+    const root = await tempWorkspace();
+    let now = 0;
+    const jobs = createJobs({ clock: () => now, you: engineerB });
+    const step = async () => (await jobs.list({ root, moduleId: "infeed" }))[0]?.step;
+    await jobFile(root, "a", engineerA, "shapes");
+    expect(await step()).toBe("shapes");
+    await jobFile(root, "a", engineerA, "parts");
+    now = 999;
+    expect(await step()).toBe("shapes");
+    now = 1000;
+    expect(await step()).toBe("parts");
+  });
+
+  it("clears a failed job when it is asked for again and its result is saved by now", async () => {
+    const root = await tempWorkspace();
+    await mkdir(modulePaths(root, "infeed").source, { recursive: true });
+    const held = await takeLock(root, "infeed");
+    const { revision } = await importStep(held, { name: "a.step", body: Readable.from([Buffer.from("ISO-10303-21;\nHEADER;\nENDSEC;\n")]) });
+    const jobs = createJobs();
+    const scan = controlled();
+    jobs.add(held, { kind: "scan", revision: revision.id, work: scan.work });
+    scan.finish({ state: "failed", code: "CRASHED", message: "It stopped.", log: [] });
+    await expect.poll(async () => (await jobs.list(held)).map((job) => job.state)).toEqual(["failed"]);
+
+    // Another run saved the parts tree meanwhile.
+    await publishCache(held, revision.id, "tree", { format: 1, sha256: revision.sha256, recipe: CACHE_RECIPE, scannedAt: new Date().toISOString(), nodes: [] });
+    await jobs.start(held, revision.id, "scan");
+    expect(await jobs.list(held)).toEqual([]);
   });
 });
+
+/** A new workspace folder for one test, deleted after it. Imports keep their local copies inside it. */
+async function tempWorkspace(): Promise<string> {
+  const root = await mkdtemp(path.join(os.tmpdir(), "km-jobs-"));
+  vi.stubEnv("KINEMATE_HOME", path.join(root, "home"));
+  onTestFinished(async () => {
+    vi.unstubAllEnvs();
+    await rm(root, { recursive: true, force: true });
+  });
+  return root;
+}

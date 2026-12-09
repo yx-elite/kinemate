@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { CRASHED, type JobEnd, type ProgressMessage, scanRevision } from "@kinemate/geometry";
-import type { JobKind, ModuleJob } from "@kinemate/schema";
-import { type HeldLock, KinemateError, readCache } from "@kinemate/workspace";
+import { CRASHED, estimateStep, type JobEnd, type ProgressMessage, runRevisionJob } from "@kinemate/geometry";
+import { type JobKind, type ModuleJob, type Person, shownName } from "@kinemate/schema";
+import { currentPerson, type HeldLock, type JobWatch, KinemateError, readCache, readRevision, watchJobs } from "@kinemate/workspace";
 import type { ModuleRef } from "./module-ref";
 
 /**
@@ -9,7 +9,18 @@ import type { ModuleRef } from "./module-ref";
  * many gigabytes, so this computer runs one at a time.
  */
 const LANES = { quick: Infinity, heavy: 1 };
-export type Lane = keyof typeof LANES;
+type Lane = keyof typeof LANES;
+/**
+ * The lane of each job, the cache file that shows it is done, and the job of the same revision it
+ * waits for. Processing waits for the scan, so the parts tree shows first, and the two never read
+ * one STEP file at the same time.
+ */
+const KINDS = {
+  scan: { lane: "quick", cache: "tree", after: null },
+  process: { lane: "heavy", cache: "parts", after: "scan" },
+} as const satisfies Record<JobKind, { lane: Lane; cache: string; after: JobKind | null }>;
+/** How often the helper looks for other computers' jobs on the disk, in ms. */
+const LOOK_ELSEWHERE_EVERY = 1_000;
 
 /** Runs the work of one job. Aborting `signal` must stop it, and it then ends "cancelled". */
 export type JobWork = (signal: AbortSignal, onMessage: (message: ProgressMessage) => void) => Promise<JobEnd>;
@@ -17,29 +28,46 @@ export type JobWork = (signal: AbortSignal, onMessage: (message: ProgressMessage
 /** How a job ended. A job that threw, such as after a takeover, fails with any `KinemateError` code. */
 type Ended = JobEnd | { state: "failed"; code: string; message: string; log: string[] };
 
-type Job = ModuleJob & { module: string; lane: Lane; work: JobWork; stop: AbortController; ended?: Promise<void> };
+/**
+ * A job in the queue. `bytes` is the size of its STEP file, for the estimate. `started` and
+ * `stepStarted` are times on this computer's clock, in ms.
+ */
+type Job = Pick<ModuleJob, "id" | "kind" | "revision" | "state" | "step" | "count" | "error"> & {
+  module: string;
+  bytes: number;
+  work: JobWork;
+  stop: AbortController;
+  started?: number;
+  stepStarted?: number;
+  ended?: Promise<void>;
+};
 
 export type Jobs = ReturnType<typeof createJobs>;
 
 /**
  * The job queue of one helper process. Jobs start in the order they were asked for, as soon as
- * their lane has room. A finished or cancelled job leaves the list. A failed one stays, so its
- * screen can say why, until it is asked for again.
+ * their lane has room and the job they wait for has ended. A finished or cancelled job leaves the
+ * list. A failed one stays, so its screen can say why, until it is asked for again.
  */
-export function createJobs() {
+export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?: () => number; you?: Person } = {}) {
   const jobs: Job[] = [];
+  /** Per module: the watch of other computers' jobs, which remembers each job's beat, and its last look. */
+  const watches = new Map<string, { watch: JobWatch; looked: number; found: Promise<ModuleJob[]> }>();
   const keyOf = ({ root, moduleId }: ModuleRef) => JSON.stringify([root, moduleId]);
 
   function startWhatFits() {
     for (const job of jobs) {
-      const running = jobs.filter((other) => other.lane === job.lane && other.state === "running").length;
-      if (job.state === "waiting" && running < LANES[job.lane]) job.ended = run(job);
+      const { lane, after } = KINDS[job.kind];
+      const running = jobs.filter((other) => KINDS[other.kind].lane === lane && other.state === "running").length;
+      const waitsFor = jobs.some((other) => other.module === job.module && other.revision === job.revision && other.kind === after && other.state !== "failed");
+      if (job.state === "waiting" && running < LANES[lane] && !waitsFor) job.ended = run(job);
     }
   }
 
   async function run(job: Job): Promise<void> {
     job.state = "running";
-    const end: Ended = await job.work(job.stop.signal, (message) => showProgress(job, message)).catch(failure);
+    job.started = clock();
+    const end: Ended = await job.work(job.stop.signal, (message) => showProgress(job, message, clock())).catch(failure);
     if (end.state === "failed" && !job.stop.signal.aborted) {
       job.state = "failed";
       job.error = { code: end.code, message: end.message, log: end.log };
@@ -54,14 +82,17 @@ export function createJobs() {
     if (at >= 0) jobs.splice(at, 1);
   }
 
+  /** The job `kind` of the module's revision `revision` in the queue, if any. */
+  const sameJob = (module: ModuleRef, kind: JobKind, revision: string) => jobs.find((other) => other.module === keyOf(module) && other.kind === kind && other.revision === revision);
+
   /** Queues a job, unless the same one is waiting or running. A failed one is tried again. Gives its id. */
-  function add(module: ModuleRef, job: { kind: JobKind; revision: string; lane: Lane; work: JobWork }): string {
+  function add(module: ModuleRef, job: { kind: JobKind; revision: string; bytes?: number; work: JobWork }): string {
     const key = keyOf(module);
-    const same = jobs.find((other) => other.module === key && other.kind === job.kind && other.revision === job.revision);
+    const same = sameJob(module, job.kind, job.revision);
     if (same && same.state !== "failed") return same.id;
     if (same) remove(same);
     const id = randomUUID();
-    jobs.push({ ...job, id, module: key, state: "waiting", step: null, count: null, error: null, stop: new AbortController() });
+    jobs.push({ ...job, bytes: job.bytes ?? 0, id, module: key, state: "waiting", step: null, count: null, error: null, stop: new AbortController() });
     startWhatFits();
     return id;
   }
@@ -74,18 +105,64 @@ export function createJobs() {
 
   const ofModule = (module: ModuleRef) => jobs.filter((job) => job.module === keyOf(module));
 
+  /**
+   * The jobs of the module that other computers run, from their job.json. A job of yours here is in
+   * the queue instead. Screens ask four times a second while a job runs, but this looks on the disk,
+   * which may be a slow network drive, at most once every LOOK_ELSEWHERE_EVERY.
+   */
+  function elsewhere(module: ModuleRef): Promise<ModuleJob[]> {
+    const key = keyOf(module);
+    const now = clock();
+    const known = watches.get(key);
+    if (known && now - known.looked < LOOK_ELSEWHERE_EVERY) return known.found;
+    const watch = known?.watch ?? watchJobs(module.root, module.moduleId, { clock });
+    const found = look(watch);
+    watches.set(key, { watch, looked: now, found });
+    return found;
+  }
+
+  async function look(watch: JobWatch): Promise<ModuleJob[]> {
+    const others = (await watch.check()).filter(({ job }) => job.person.user !== you.user || job.person.computer !== you.computer);
+    return others.map(({ id, revision, job, stopped }) => ({
+      id,
+      kind: job.kind,
+      revision,
+      state: stopped ? "failed" : "running",
+      step: job.step,
+      count: null,
+      progress: null,
+      secondsLeft: null,
+      seconds: null,
+      elsewhere: job.person,
+      error: stopped ? { code: "STOPPED_ELSEWHERE", message: `Processing stopped on ${shownName(job.person)}'s computer.`, log: [] } : null,
+    }));
+  }
+
   return {
     add,
 
-    /** Makes the parts tree of revision `revisionId`, unless it has one or a scan of it is on its way. */
-    async scan(held: HeldLock, revisionId: string): Promise<void> {
-      if (await readCache(held.root, held.moduleId, revisionId, "tree")) return;
-      add(held, { kind: "scan", revision: revisionId, lane: "quick", work: (signal, onMessage) => scanRevision(held, revisionId, { signal, onMessage }) });
+    /**
+     * Runs job `kind` on revision `revisionId`, unless its result is already saved or the same job
+     * is on its way: "scan" makes the parts tree, "process" the part list. A failure of the job
+     * whose result is saved by now goes, so Try again on it never does nothing.
+     */
+    async start(held: HeldLock, revisionId: string, kind: JobKind): Promise<void> {
+      if (await readCache(held.root, held.moduleId, revisionId, KINDS[kind].cache)) {
+        const failed = sameJob(held, kind, revisionId);
+        if (failed?.state === "failed") remove(failed);
+        return;
+      }
+      const bytes = (await readRevision(held.root, held.moduleId, revisionId))?.bytes;
+      const work: JobWork = (signal, onMessage) => runRevisionJob(held, revisionId, kind, { signal, onMessage });
+      add(held, { kind, revision: revisionId, bytes, work });
     },
 
-    /** The module's jobs, in the order they were asked for. */
-    list: (module: ModuleRef): ModuleJob[] =>
-      ofModule(module).map(({ id, kind, revision, state, step, count, error }) => ({ id, kind, revision, state, step, count, error })),
+    /** The module's jobs on this computer, in the order they were asked for, then those other computers run. */
+    async list(module: ModuleRef): Promise<ModuleJob[]> {
+      const now = clock();
+      const here = ofModule(module).map((job) => shown(job, now));
+      return [...here, ...(await elsewhere(module))];
+    },
 
     /** Stops job `id` of the module, and waits until its worker has ended. */
     cancel: async (module: ModuleRef, id: string) => {
@@ -105,13 +182,22 @@ export function createJobs() {
   };
 }
 
-function showProgress(job: Job, message: ProgressMessage) {
+function showProgress(job: Job, message: ProgressMessage, now: number) {
   if (message.type === "step") {
     job.step = message.step;
+    job.stepStarted = now;
     job.count = null;
   } else if (message.type === "count") {
     job.count = { done: message.done, total: message.total };
   }
+}
+
+/** A job as the screens show it: real counts where the worker counts, and an estimate where it can't. */
+function shown({ id, kind, revision, state, step, count, error, bytes, started, stepStarted }: Job, now: number): ModuleJob {
+  const estimate = step && stepStarted !== undefined ? estimateStep(step, bytes, (now - stepStarted) / 1000) : undefined;
+  const progress = count && count.total > 0 ? count.done / count.total : (estimate?.progress ?? null);
+  const seconds = started === undefined || state !== "running" ? null : (now - started) / 1000;
+  return { id, kind, revision, state, step, count, progress, secondsLeft: estimate?.secondsLeft ?? null, seconds, elsewhere: null, error };
 }
 
 /** A job that threw, such as after a takeover, fails with the reason a person can read. */

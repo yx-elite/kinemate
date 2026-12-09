@@ -15,14 +15,11 @@
             "scan",
             "read",
             "shapes",
+            "parts",
             "triangles",
             "model",
             "far"
           ]
-        },
-        "estimateSeconds": {
-          "type": "number",
-          "minimum": 0
         }
       },
       "required": [

@@ -17,17 +17,14 @@ rules exactly, so a part has the same path here as after the full read (see `Tre
 
 from __future__ import annotations
 
-import json
-import os
 import re
-import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .messages import JobError, say
+from .messages import JobError, say, write_json
 from .tree_paths import TreePaths
 
 PIECE = 16 << 20
@@ -81,11 +78,13 @@ def scan_job(request: dict[str, Any]) -> None:
         "scannedAt": datetime.now(UTC).isoformat(),
         "nodes": nodes,
     }
-    out = Path(request["out"])
-    # A new name each time, so a file already at the temporary name is never written through.
-    temp = out.with_name(f"{out.name}.{uuid.uuid4().hex}.tmp")
-    temp.write_text(json.dumps(tree, ensure_ascii=False), encoding="utf-8")
-    os.replace(temp, out)
+    write_json(Path(request["out"]), tree)
+
+
+def check_step(head: bytes) -> None:
+    """Fails with NOT_STEP unless `head`, the start of a file, starts as every STEP file does."""
+    if not head.lstrip(b"\xef\xbb\xbf").startswith(STEP_START):
+        raise JobError("NOT_STEP", "This file is not a STEP file.")
 
 
 @dataclass
@@ -165,8 +164,7 @@ def _records(path: Path) -> Iterator[tuple[int, str, list[bytes]]]:
     """Each tree record, in file order: its number, its kind and its values."""
     with path.open("rb") as file:
         text = file.read(PIECE)
-        if not text.lstrip(b"\xef\xbb\xbf").startswith(STEP_START):
-            raise JobError("NOT_STEP", "This file is not a STEP file.")
+        check_step(text)
         while True:
             more = file.read(PIECE)
             last = not more

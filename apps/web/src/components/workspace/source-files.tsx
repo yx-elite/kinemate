@@ -1,6 +1,6 @@
 "use client";
 
-import { ImportResult, Revision } from "@kinemate/schema";
+import { ImportResult, type ModuleJob, RevisionRow } from "@kinemate/schema";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -13,22 +13,38 @@ import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api, ApiError } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { windowId } from "@/lib/window-id";
+import { useBuilder } from "@/components/builder-state";
+import { ProcessingCard } from "./processing-card";
 import { madeBy, RecordRow } from "./record-row";
+import { RevisionStatus } from "./revision-status";
+import { isLive, revisionJob, useModuleJobs } from "./use-module-jobs";
 
 /** An import on its way: the file, how much has gone (0 to 1), and how to cancel it. */
 type Importing = { name: string; sent: number; cancel: AbortController };
 
-/** The module's STEP files: the Import STEP button, the import in progress, and every revision, newest first. */
+/**
+ * The module's STEP files: the Import STEP button, the import in progress, the processing card while
+ * a job runs, and every revision, newest first, each with how far its processing is.
+ */
 export function SourceFiles({ workspaceId, moduleId }: { workspaceId: string; moduleId: string }) {
   const path = moduleApi(workspaceId, moduleId, "revisions");
-  const [revisions, setRevisions] = useState<Revision[]>();
+  const { canEdit } = useBuilder();
+  const [revisions, setRevisions] = useState<RevisionRow[]>();
   const [importing, setImporting] = useState<Importing>();
   const picker = useRef<HTMLInputElement>(null);
 
   // A failed read keeps the list shown. The next one tries again.
-  const read = () => api.get(path, z.array(Revision)).then(setRevisions, () => undefined);
+  const read = () => api.get(path, z.array(RevisionRow)).then(setRevisions, () => undefined);
   // Someone on another computer may import too, so read again whenever this tab comes back.
   useReadWhileShown(read);
+  // A job that leaves the list has finished, so its revision has new results to show.
+  const seen = useRef("");
+  const { jobs, busy, start, cancel, read: readJobs } = useModuleJobs(workspaceId, moduleId, (list: ModuleJob[]) => {
+    const ids = list.map((job) => `${job.id}:${job.state}`).join();
+    if (ids !== seen.current) void read();
+    seen.current = ids;
+  });
+  const running = jobs.find(isLive);
 
   async function importFile(file: File) {
     const cancel = new AbortController();
@@ -39,7 +55,9 @@ export function SourceFiles({ workspaceId, moduleId }: { workspaceId: string; mo
       const result = await api.upload(`${path}?${query}`, ImportResult, file, { onProgress, signal: cancel.signal });
       if (result.kind === "same") toast(`Same file as ${result.revision.id}. Nothing new was saved.`);
       else toast.success(`Imported as ${result.revision.id}`);
+      // The import queued the scan and the processing, so show them at once.
       void read();
+      void readJobs();
     } catch (failure) {
       if (cancel.signal.aborted) toast("Import cancelled. Nothing was saved.");
       else toast.error(failure instanceof ApiError ? failure.message : "Kinemate couldn't import the file.");
@@ -73,6 +91,7 @@ export function SourceFiles({ workspaceId, moduleId }: { workspaceId: string; mo
       }
     >
       {importing && <ImportProgress importing={importing} />}
+      {running && <ProcessingCard job={running} canCancel={canEdit} busy={busy} onCancel={() => cancel(running.id)} className="border-b border-border/50" />}
       {revisions?.length === 0 && !importing && <p className="p-4 text-sm text-muted-foreground">No STEP file yet. Each import becomes a revision here, such as rev01.</p>}
       {revisions && revisions.length > 0 && (
         <ul aria-label="Revisions" className="divide-y divide-border/50">
@@ -83,6 +102,16 @@ export function SourceFiles({ workspaceId, moduleId }: { workspaceId: string; mo
               title={revision.fileName}
               detail={`${SIZE.format(revision.bytes / 1_000_000)} · ${madeBy(revision.importedBy, revision.importedAt)}`}
               latest={index === 0}
+              below={
+                <RevisionStatus
+                  revision={revision}
+                  job={revisionJob(jobs, revision.id)}
+                  canEdit={canEdit}
+                  busy={busy}
+                  onStart={(kind) => start(kind, revision.id)}
+                  onCancel={cancel}
+                />
+              }
             />
           ))}
         </ul>

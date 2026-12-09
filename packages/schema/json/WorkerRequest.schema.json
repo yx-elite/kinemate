@@ -27,15 +27,7 @@
           "type": "number",
           "const": 1
         },
-        "job": {
-          "type": "string",
-          "const": "scan"
-        },
         "step": {
-          "type": "string",
-          "minLength": 1
-        },
-        "out": {
           "type": "string",
           "minLength": 1
         },
@@ -47,15 +39,62 @@
           "type": "integer",
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991
+        },
+        "job": {
+          "type": "string",
+          "const": "scan"
+        },
+        "out": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": [
         "format",
-        "job",
         "step",
-        "out",
         "sha256",
-        "recipe"
+        "recipe",
+        "job",
+        "out"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "number",
+          "const": 1
+        },
+        "step": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "recipe": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "job": {
+          "type": "string",
+          "const": "process"
+        },
+        "out": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "format",
+        "step",
+        "sha256",
+        "recipe",
+        "job",
+        "out"
       ],
       "additionalProperties": false
     }

@@ -22,7 +22,7 @@ let asked: string[];
 /** Cancelling a job waits for this, so a test can hold up the module's queue. */
 let cancelling: Promise<void>;
 const jobs = {
-  scan: async (held: { moduleId: string }, revision: string) => void asked.push(`scan ${held.moduleId} ${revision}`),
+  start: async (held: { moduleId: string }, revision: string, kind: string) => void asked.push(`${kind} ${held.moduleId} ${revision}`),
   cancel: () => cancelling,
   cancelModule: async (module: ModuleRef) => void asked.push(`cancel ${module.moduleId}`),
 };
@@ -220,16 +220,40 @@ describe("importing a STEP file", () => {
     expect((await listRevisions(root, "infeed")).map((revision) => revision.id)).toEqual(["rev01"]);
   });
 
-  it("asks for the parts tree once the file is saved, and stops the module's jobs when you stop building", async () => {
+  it("asks for the parts tree and then the processing once the file is saved, and stops the module's jobs when you stop building", async () => {
     const helper = startHelper();
     await helper.act(infeed, "window-a", "take");
     await helper.importStep(infeed, "window-a", step("a"), open);
-    expect(asked).toEqual(["scan infeed rev01"]);
+    expect(asked).toEqual(["scan infeed rev01", "process infeed rev01"]);
     await helper.act(infeed, "window-a", "stop");
-    expect(asked).toEqual(["scan infeed rev01", "cancel infeed"]);
+    expect(asked).toEqual(["scan infeed rev01", "process infeed rev01", "cancel infeed"]);
   });
 
-  it("asks for no parts tree when you stopped building while the file was saved", async () => {
+  it("processes only for the window that builds, before any worker starts", async () => {
+    const helper = startHelper();
+    await expect(helper.startJob(infeed, "window-a", "rev01", "process")).rejects.toBeInstanceOf(NotBuildingError);
+    await helper.act(infeed, "window-a", "take");
+    await expect(helper.startJob(infeed, "window-b", "rev01", "process")).rejects.toBeInstanceOf(NotBuildingError);
+    expect(asked).toEqual([]);
+  });
+
+  it("stops the old builder's jobs when someone takes over, and lets the new builder process", async () => {
+    // The first builder's heartbeat stands still, as on a computer that went to sleep.
+    const first = startHelper({ beatEvery: TWO_MINUTES * 10 });
+    await first.act(infeed, "window-a", "take");
+    await nextBeats();
+    const time = fakeClock();
+    const second = startHelper({ clock: time.clock });
+    await second.state(infeed, "window-b");
+    time.wait(TWO_MINUTES);
+    expect((await second.act(infeed, "window-b", "take-over")).kind).toBe("mine");
+
+    expect((await first.state(infeed, "window-a")).kind).not.toBe("mine");
+    await second.startJob(infeed, "window-b", "rev01", "process");
+    expect(asked).toEqual(["cancel infeed", "process infeed rev01"]);
+  });
+
+  it("starts no job when you stopped building while the file was saved", async () => {
     const helper = startHelper();
     await helper.act(infeed, "window-a", "take");
     let save!: () => void;

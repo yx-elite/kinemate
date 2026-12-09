@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { Step } from "./cache.ts";
+import { JobKind, Step } from "./cache.ts";
 import { LockFile, LockState } from "./lock.ts";
 import { Person } from "./person.ts";
+import { Revision } from "./revision.ts";
 import { Count } from "./worker.ts";
 
 // What the helper sends back to the screens. The screens check every answer against these shapes.
@@ -105,13 +106,12 @@ export const SearchIndex = z.object({
 });
 export type SearchIndex = z.infer<typeof SearchIndex>;
 
-/** What a job makes. "scan" makes the parts tree. */
-export const JobKind = z.enum(["scan"]);
-export type JobKind = z.infer<typeof JobKind>;
-
 /**
  * A job of one module, as its screens show it. A finished job leaves the list: its result is in the
  * cache. A failed one stays, with its reason and the worker's last log lines, until it runs again.
+ *
+ * A job another computer runs has `elsewhere`: who runs it. Its screens know only its step, from its
+ * job.json, and it fails with STOPPED_ELSEWHERE once its beat has stood still for two minutes.
  */
 export const ModuleJob = z.object({
   id: z.string(),
@@ -122,6 +122,19 @@ export const ModuleJob = z.object({
   step: Step.nullable(),
   /** Real progress inside the step, when the worker can count. */
   count: Count.nullable(),
+  /** How far the step is, 0 to 1: from the count, or else estimated from the time it has run. Null when unknown. */
+  progress: z.number().min(0).max(1).nullable(),
+  /** About how many seconds the step has left, for a step that can't count. */
+  secondsLeft: z.number().nonnegative().nullable(),
+  /** Seconds since the job started running here. */
+  seconds: z.number().nonnegative().nullable(),
+  elsewhere: Person.nullable(),
   error: z.object({ code: z.string(), message: z.string(), log: z.array(z.string()) }).nullable(),
 });
 export type ModuleJob = z.infer<typeof ModuleJob>;
+
+/** What a revision row says about its results: the part list's counts once it is made. */
+export const RevisionRow = Revision.extend({
+  parts: z.object({ placed: z.int().nonnegative(), skipped: z.int().nonnegative() }).nullable(),
+});
+export type RevisionRow = z.infer<typeof RevisionRow>;

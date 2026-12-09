@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from OCP.IFSelect import IFSelect_RetDone
 from OCP.Message import Message, Message_Gravity
 from OCP.OCP.collections import Sequence_TDF_Label
 from OCP.STEPCAFControl import STEPCAFControl_Reader
@@ -24,8 +25,11 @@ from OCP.XCAFPrs import (
 from .tree_paths import TreePaths
 
 
-def read_step(path: Path) -> TDocStd_Document:
-    """The whole STEP file as an OpenCascade document, with names and colours."""
+def read_step(path: Path, on_step: Callable[[str], None] = lambda _: None) -> TDocStd_Document:
+    """The whole STEP file as an OpenCascade document, with names and colours, in mm.
+
+    It takes two long OpenCascade calls that can't tell how far they are: reading the text, then
+    building the shapes. `on_step` hears "read" and "shapes" as each one starts."""
     for printer in Message.DefaultMessenger_s().Printers():
         printer.SetTraceLevel(Message_Gravity.Message_Fail)
     doc = TDocStd_Document(TCollection_ExtendedString("MDTV-XCAF"))
@@ -33,8 +37,12 @@ def read_step(path: Path) -> TDocStd_Document:
     reader = STEPCAFControl_Reader()
     reader.SetNameMode(True)
     reader.SetColorMode(True)
-    if reader.ReadFile(str(path)) != 1 or not reader.Transfer(doc):
+    on_step("read")
+    if reader.ReadFile(str(path)) != IFSelect_RetDone:
         raise ValueError(f"could not read the STEP file {path}")
+    on_step("shapes")
+    if not reader.Transfer(doc):
+        raise ValueError(f"could not build the shapes of the STEP file {path}")
     return doc
 
 

@@ -53,15 +53,21 @@ date.
 |---|---|
 | `hello` | Answers `done` at once. For testing the plumbing. |
 | `scan` | Reads the parts tree from the STEP text, without OpenCascade, and writes `tree.json` to `out`. Fails with `NOT_STEP` for a file that isn't STEP. |
+| `process` | Reads the STEP with OpenCascade and writes `parts.json` into the folder `out`. Its steps are `read`, `shapes` and `parts`. Fails with `NOT_STEP`, `READ_FAILED`, or `NO_SOLIDS` when no part has a solid shape. |
 
 **Messages** (`WorkerMessage`), one JSON object per line on standard output:
 
 | Message | When |
 |---|---|
-| `{"type": "step", "step": "scan"}` | A new step starts. `estimateSeconds` is set for a step that can't count. |
+| `{"type": "step", "step": "read"}` | A new step starts. |
 | `{"type": "count", "done": 412, "total": 991}` | Real progress inside a step. |
 | `{"type": "done", "peakMemory": 88342528}` | The job finished. `peakMemory` is the worker's highest memory use, in bytes. |
 | `{"type": "error", "code": "NOT_STEP", "message": ...}` | The job failed for a reason the worker knows. |
+
+The worker never estimates time. For a step that can't count, such as `read` and `shapes`, which
+are each one long OpenCascade call, the helper estimates it from the file size
+(`packages/geometry/src/estimate.ts`). Send `count` messages from any step that loops in Python,
+at most a few times a second.
 
 A worker that ends without `done` or `error` crashed. A line that isn't a `WorkerMessage` is a
 worker bug: the helper logs it and the job fails.
@@ -82,7 +88,13 @@ echo '{"format": 1, "job": "hello"}' > job/request.json
 uv run python -m kinemate_worker job
 ```
 
-It prints `{"type":"done","peakMemory":...}`.
+It prints `{"type":"done","peakMemory":...}`. For a real job, write the full path of a STEP file
+into `step`, such as:
+
+```json
+{"format": 1, "job": "process", "step": "/full/path/model.step", "out": "/full/path/job",
+ "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "recipe": 1}
+```
 
 ## Where the code lives
 
@@ -92,15 +104,19 @@ It prints `{"type":"done","peakMemory":...}`.
 | `messages.py` | `say()` sends one message. `JobError` ends a job with a known reason. |
 | `shapes.py` | `shape_problem()` checks data against the JSON Schema copies of the shared shapes. |
 | `peak_memory.py` | The worker's own peak memory. |
-| `step_doc.py` | `read_step()`: the one place that opens a STEP file with OpenCascade. `walk()` goes through its parts tree. A test fails if any other file uses OpenCascade's STEP reader. |
+| `step_doc.py` | `read_step()`: the one place that opens a STEP file with OpenCascade. It says when each of its two long calls starts. `walk()` goes through its parts tree. A test fails if any other file uses OpenCascade's STEP reader. |
 | `tree_paths.py` | The one rule for a part's path in the tree. |
 | `scan.py` | The `scan` job: the parts tree from the STEP text, named exactly as OpenCascade names it. |
-| `step_parts.py`, `find_module.py` | `kinemate-find-module`: finds a module inside a line by its part shapes. |
+| `process.py` | The `process` job: reads the STEP with OpenCascade and writes the part list. |
+| `part_list.py` | The part list: each different shape measured once, and every placed copy. |
+| `step_parts.py`, `find_module.py` | `kinemate-find-module`: finds a module inside a line by its part shapes, from the part list. |
 
 ## Add a job or a step
 
 1. Add its request to `WorkerRequest` in `packages/schema/src/worker.ts`, and a new `Step` if it
-   shows on the processing card.
+   shows on the processing card. Give a new step its words in `STEP_WORDS`
+   (`apps/web/src/components/workspace/processing-card.tsx`), and add it to its job's list there.
+   A step that can't count gets a measured speed in `estimate.ts`.
 2. Run `pnpm --filter @kinemate/schema json`.
 3. Write the job as a function that takes the request, and add it to `JOBS` in `__main__.py`.
    Send a `step` message when a step starts and `count` messages where you can count.
@@ -117,5 +133,5 @@ It prints `{"type":"done","peakMemory":...}`.
 The tests in `packages/geometry`, and the second helper in the browser tests, point
 `KINEMATE_WORKER` at a stand-in worker,
 `packages/geometry/test/stand-in-worker/stand-in-worker.mjs`, which can finish, fail, crash or hang
-on purpose. A `stand-in: <mode>` comment in the STEP file, or a `stand-in-mode` file in the job
+on purpose. It knows the `hello`, `scan` and `process` jobs. A `stand-in: <mode>` comment in the STEP file, or a `stand-in-mode` file in the job
 folder, picks what it does. The first helper in the browser tests runs the real worker.

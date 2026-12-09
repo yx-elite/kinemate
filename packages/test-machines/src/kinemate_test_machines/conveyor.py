@@ -133,13 +133,20 @@ def _belt_module(asm: Assembly) -> TDF_Label:
     return module
 
 
-def _stopper(asm: Assembly, raised: bool) -> TDF_Label:
+def _stopper_parts(asm: Assembly) -> tuple[TDF_Label, ...]:
+    """The bracket, body, rod and roller. Both stopper units use these same parts, as in CAD."""
+    return (
+        asm.part("Stopper Bracket", box(-40, -160, -40, 80, 20, 80), ALUMINIUM),
+        asm.part("Stopper Body", cylinder(0, -140, 0, "Y", 22, 100), PNEUMATIC),
+        asm.part("Stopper Rod", cylinder(0, -95, 0, "Y", 8, 80), STEEL),
+        asm.part("Stopper Roller", cylinder(0, 0, -15, "Z", 15, 30), BELT_BLACK),
+    )
+
+
+def _stopper(asm: Assembly, parts: tuple[TDF_Label, ...], raised: bool) -> TDF_Label:
     """Local origin: roller axis at belt-surface height, between the belts."""
     unit = asm.group("Stopper Unit (SUB)")
-    bracket = asm.part("Stopper Bracket", box(-40, -160, -40, 80, 20, 80), ALUMINIUM)
-    body = asm.part("Stopper Body", cylinder(0, -140, 0, "Y", 22, 100), PNEUMATIC)
-    rod = asm.part("Stopper Rod", cylinder(0, -95, 0, "Y", 8, 80), STEEL)
-    roller = asm.part("Stopper Roller", cylinder(0, 0, -15, "Z", 15, 30), BELT_BLACK)
+    bracket, body, rod, roller = parts
     lift = STOPPER_STROKE if raised else 0
     asm.add(unit, bracket, placement())
     asm.add(unit, body, placement())
@@ -197,7 +204,8 @@ def build(
     asm.add(root, module, placement(0, TOP - PULLEY_R, 0))
     asm.add(root, module, placement(0, BOTTOM - PULLEY_R, 0, rotate_y_deg=180))
 
-    lowered, raised = _stopper(asm, raised=False), _stopper(asm, raised=True)
+    stopper = _stopper_parts(asm)
+    lowered, raised = _stopper(asm, stopper, raised=False), _stopper(asm, stopper, raised=True)
     roller_x = []
     for n, station in enumerate(STATIONS, start=1):
         x = station - PALLET / 2 - 15

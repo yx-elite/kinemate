@@ -1,19 +1,19 @@
-import { RevisionId } from "@kinemate/schema";
+import { JobKind, RevisionId } from "@kinemate/schema";
 import { z } from "zod";
 import { helperBuilders } from "@/server/builders";
 import { defineRoute } from "@/server/define-route";
 import { helperJobs } from "@/server/jobs";
 import { type ModuleParams as Params, moduleListRoute, moduleOf, WindowId } from "@/server/module-ref";
 
-/** The module's jobs on this computer. Screens ask once a second while one runs. */
-export const GET = moduleListRoute(async (root, moduleId) => helperJobs().list({ root, moduleId }));
+/** The module's jobs on this computer, then those other computers run. Screens ask often while one runs. */
+export const GET = moduleListRoute((root, moduleId) => helperJobs().list({ root, moduleId }));
 
-/** Makes the parts tree of a revision, for the window that builds, unless it has one. Answers with the jobs. */
+/** Runs a job on a revision, for the window that builds, unless its result is saved. Answers with the jobs. */
 export const POST = defineRoute({
-  input: z.object({ window: WindowId, revision: RevisionId }),
-  handler: async ({ window, revision }, params: Params) => {
+  input: z.object({ window: WindowId, revision: RevisionId, kind: JobKind }),
+  handler: async ({ window, revision, kind }, params: Params) => {
     const found = await moduleOf(params);
-    await helperBuilders().scan(found, window, revision);
+    await helperBuilders().startJob(found, window, revision, kind);
     return helperJobs().list(found);
   },
 });
