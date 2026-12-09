@@ -8,7 +8,7 @@ export { writeJsonSafely } from "./fs/write-json-safely.ts";
 export { defaultFolder, listFolders } from "./list-folders.ts";
 export { clearLocalCopies, type LocalCopies, localCopies } from "./local-copies.ts";
 export { localStep } from "./local-copy.ts";
-export { makeLocalJobFolder, removeLocalJobFolders } from "./local-jobs.ts";
+export { makeLocalJobFolder, removeLocalJobFolders, removeUnfinishedSaves } from "./local-jobs.ts";
 export { displayPath } from "./location.ts";
 export { startHeartbeat, type Heartbeat } from "./lock/heartbeat.ts";
 export { assertStillMine, type HeldLock, type LockTiming } from "./lock/lock.ts";

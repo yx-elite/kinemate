@@ -13,6 +13,7 @@ import {
   publishModel,
   readJson,
   readRevision,
+  removeUnfinishedSaves,
   RevisionNotFoundError,
   startJobBeat,
   writeJsonSafely,
@@ -105,6 +106,7 @@ async function processRevision(
   run: Run,
   { seconds, ...madeFrom }: { format: 1; step: string; sha256: string; recipe: number; reopen: string; seconds: () => Record<string, number> },
 ): Promise<JobEnd> {
+  await removeUnfinishedSaves(madeFrom.sha256);
   const worker = await run({ ...madeFrom, job: "process", out: folder });
   // The worker catches a broken reopen copy, but a copy damaged on disk can still crash OpenCascade.
   // It is only a copy, so it goes, and the next try reads the STEP.

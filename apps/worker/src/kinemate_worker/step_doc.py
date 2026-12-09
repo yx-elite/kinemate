@@ -71,6 +71,8 @@ def save_copy(doc: TDocStd_Document, path: Path) -> None:
     """Saves the fast reopen copy of a document `read_step` made, in one step: a reader sees all
     of it or none of it. The copy only saves time, so a failure, such as a full disk, is only
     logged."""
+    # Cancel can stop the worker before it deletes this, so the helper deletes any ".saving-" file
+    # it finds before the next job (removeUnfinishedSaves in packages/workspace).
     temp = path.with_name(f".saving-{uuid.uuid4().hex}{path.suffix}")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)

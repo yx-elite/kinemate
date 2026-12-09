@@ -165,6 +165,15 @@ test("another file never opens this file's reopen copy", async () => {
   expect(await processSteps("rev02")).toContain("shapes");
 });
 
+test("processing deletes a half-saved reopen copy that a cancelled job left", async () => {
+  // Cancel stops the worker at once, so it can't delete what it was saving.
+  const left = path.join(path.dirname(await reopenCopy("rev01")), ".saving-0123456789abcdef.xbf");
+  await writeFile(left, "half a copy");
+  await processSteps("rev01");
+  expect(existsSync(left)).toBe(false);
+  expect(existsSync(await reopenCopy("rev01"))).toBe(true);
+});
+
 test("a process job that crashed deletes the reopen copy, so the next one reads the STEP", async () => {
   await importStep(held, stepFile("crash.step", "/* stand-in: crash */\n"));
   const copy = await reopenCopy("rev02");
