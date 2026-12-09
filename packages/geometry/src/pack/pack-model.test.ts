@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Document, MathUtils, type mat4, NodeIO, type vec3, type vec4 } from "@gltf-transform/core";
@@ -102,6 +102,33 @@ test("repeated copies share one drawing, and a mirrored copy is drawn on its own
   expect(model.getRoot().listMeshes()).toHaveLength(1);
   expect(packed.drawings).toBe(2);
 });
+
+test("a raw GLB that points at another file on this computer is refused, so that file never ends up in the model", async () => {
+  const secret = path.join(folder, "secret.txt");
+  await writeFile(secret, "the builder's private notes");
+  const raw = path.join(folder, "pointing.glb");
+  await writeFile(raw, await pointingAt(secret));
+  const out = path.join(folder, "pointing");
+  await mkdir(out);
+  await expect(packModel(raw, out)).rejects.toThrow(/external/);
+  expect(await readdir(out)).toEqual([]);
+});
+
+/** The raw model painted with an image from the file `image`, as only a changed raw GLB would be: the worker never writes images. */
+async function pointingAt(image: string): Promise<Uint8Array> {
+  const doc = rawModel();
+  const paint = doc.createMaterial().setBaseColorTexture(doc.createTexture().setMimeType("image/png").setImage(new Uint8Array(8)));
+  for (const mesh of doc.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) primitive.setMaterial(paint);
+  const glb = Buffer.from(await new NodeIO().writeBinary(doc));
+  const length = glb.readUInt32LE(12);
+  const json = { ...JSON.parse(glb.subarray(20, 20 + length).toString()), images: [{ uri: image, mimeType: "image/png" }] };
+  const bytes = Buffer.from(JSON.stringify(json));
+  const text = Buffer.concat([bytes, Buffer.alloc(-bytes.length & 3, " ")]);
+  const rest = glb.subarray(20 + length);
+  const head = Buffer.alloc(20);
+  [0x46546c67, 2, 20 + text.length + rest.length, text.length, 0x4e4f534a].forEach((value, i) => head.writeUInt32LE(value, i * 4));
+  return Buffer.concat([head, text, rest]);
+}
 
 test("the far-away version has the same copies in the same order, and never more triangles", () => {
   expect(drawnCopies(far).map((copy) => copy.path)).toEqual(drawnCopies(model).map((copy) => copy.path));

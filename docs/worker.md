@@ -91,6 +91,9 @@ writes `packed.json` with its counts, and ends with `done`. It runs as its own p
 helper never stalls while it works. Its peak memory is the resident peak, because Node can't read
 the macOS footprint; it uses far less than the worker.
 
+The raw GLB must hold everything it draws. One that points at other files, which the worker never
+writes, is refused, so no other file on this computer can end up in the model.
+
 What it does, in this order (the order the feasibility test found safe):
 
 1. Turns the worker's tree into a flat list of drawn copies, each with the path of the part it

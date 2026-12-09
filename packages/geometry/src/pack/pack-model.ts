@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Document, Logger, type mat4, type Mesh, NodeIO, type Primitive } from "@gltf-transform/core";
 import { EXTMeshGPUInstancing, EXTMeshoptCompression, KHRMeshQuantization } from "@gltf-transform/extensions";
@@ -25,6 +25,9 @@ type Copy = { mesh: Mesh; matrix: mat4; path: string };
  * Every drawing carries `extras.paths`: the tree path of each copy it draws, in order. A shared
  * drawing (EXT_mesh_gpu_instancing) draws one copy per path. `onStep` hears "far" when the
  * far-away version starts.
+ *
+ * The raw GLB must hold everything it draws. One that points at other files is refused, so no
+ * other file on this computer ever ends up in a model that teammates can open.
  */
 export async function packModel(raw: string, out: string, onStep: (step: "far") => void = () => {}): Promise<Packed> {
   await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
@@ -33,7 +36,7 @@ export async function packModel(raw: string, out: string, onStep: (step: "far") 
     .setLogger(new Logger(Logger.Verbosity.SILENT))
     .registerExtensions([EXTMeshGPUInstancing, EXTMeshoptCompression, KHRMeshQuantization])
     .registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });
-  const doc = await io.read(raw);
+  const doc = await io.readBinary(await readFile(raw));
   flattenParts(doc);
   for (const material of doc.getRoot().listMaterials()) material.setMetallicFactor(PAINT.metal).setRoughnessFactor(PAINT.rough);
   await doc.transform(prune(), dedup());
