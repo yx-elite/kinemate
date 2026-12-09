@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { mkdir, stat } from "node:fs/promises";
 import { CACHE_RECIPE, ModelFile, PartsFile, RevisionFile, TreeFile } from "@kinemate/schema";
 import type { z } from "zod";
 import { readJson } from "./fs/read-json.ts";
@@ -28,11 +28,37 @@ export async function readCache<K extends CacheKind>(root: string, moduleId: str
   return current ? (found as CacheShape<K>) : null;
 }
 
-/** Saves a cache file of revision `revisionId`, for the builder, in one step. Fails with `LockLostError` after a takeover. */
+/**
+ * Saves a cache file of revision `revisionId`, for the builder, in one step. It is written without
+ * spaces, because a part list can be tens of MB and only Kinemate reads it. Fails with
+ * `LockLostError` after a takeover.
+ */
 export async function publishCache<K extends CacheKind>(held: HeldLock, revisionId: string, kind: K, data: CacheShape<K>): Promise<void> {
   const { shape, file } = CACHE_FILES[kind];
   await assertStillMine(held);
-  await writeJsonSafely(modulePaths(held.root, held.moduleId).revisionCache(revisionId)[file], shape, data);
+  await writeJsonSafely(modulePaths(held.root, held.moduleId).revisionCache(revisionId)[file], shape, data, { compact: true });
+}
+
+/** How many parts a revision's part list places, and how many it leaves out. */
+export type PartCounts = { placed: number; skipped: number };
+
+/** The counts of each part list read so far, by its path, with the size and time of the file they came from. */
+const counted = new Map<string, { bytes: number; changed: number; counts: PartCounts | null }>();
+
+/**
+ * The counts of revision `revisionId`'s part list, or null until it is made. A part list can be
+ * tens of MB and screens ask often, so the file is read again only once its size or time changed.
+ */
+export async function readPartCounts(root: string, moduleId: string, revisionId: string): Promise<PartCounts | null> {
+  const file = modulePaths(root, moduleId).revisionCache(revisionId).parts;
+  const found = await stat(file).catch(() => undefined);
+  if (!found) return null;
+  const known = counted.get(file);
+  if (known?.bytes === found.size && known.changed === found.mtimeMs) return known.counts;
+  const parts = await readCache(root, moduleId, revisionId, "parts");
+  const counts = parts && { placed: parts.parts.length, skipped: parts.skipped.length };
+  counted.set(file, { bytes: found.size, changed: found.mtimeMs, counts });
+  return counts;
 }
 
 /**

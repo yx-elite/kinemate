@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import type { RevisionRow } from "@kinemate/schema";
-import { listRevisions, readCache } from "@kinemate/workspace";
+import { listRevisions, readPartCounts } from "@kinemate/workspace";
 import { z } from "zod";
 import { helperBuilders } from "@/server/builders";
 import { defineRoute } from "@/server/define-route";
@@ -10,12 +10,7 @@ import { type ModuleParams as Params, moduleListRoute, moduleOf, WindowId } from
 /** The module's imported STEP files, newest first, each with its part list's counts once it is made. */
 export const GET = moduleListRoute(async (root, moduleId): Promise<RevisionRow[]> => {
   const revisions = await listRevisions(root, moduleId);
-  return Promise.all(
-    revisions.map(async (revision) => {
-      const parts = await readCache(root, moduleId, revision.id, "parts");
-      return { ...revision, parts: parts && { placed: parts.parts.length, skipped: parts.skipped.length } };
-    }),
-  );
+  return Promise.all(revisions.map(async (revision) => ({ ...revision, parts: await readPartCounts(root, moduleId, revision.id) })));
 });
 
 /**

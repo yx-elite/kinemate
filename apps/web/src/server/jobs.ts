@@ -19,6 +19,8 @@ const KINDS = {
   scan: { lane: "quick", cache: "tree", after: null },
   process: { lane: "heavy", cache: "parts", after: "scan" },
 } as const satisfies Record<JobKind, { lane: Lane; cache: string; after: JobKind | null }>;
+/** How often the helper looks for other computers' jobs on the disk, in ms. */
+const LOOK_ELSEWHERE_EVERY = 1_000;
 
 /** Runs the work of one job. Aborting `signal` must stop it, and it then ends "cancelled". */
 export type JobWork = (signal: AbortSignal, onMessage: (message: ProgressMessage) => void) => Promise<JobEnd>;
@@ -49,8 +51,8 @@ export type Jobs = ReturnType<typeof createJobs>;
  */
 export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?: () => number; you?: Person } = {}) {
   const jobs: Job[] = [];
-  /** One watch of other computers' jobs per module: it remembers each job's beat. */
-  const watches = new Map<string, JobWatch>();
+  /** Per module: the watch of other computers' jobs, which remembers each job's beat, and its last look. */
+  const watches = new Map<string, { watch: JobWatch; looked: number; found: Promise<ModuleJob[]> }>();
   const keyOf = ({ root, moduleId }: ModuleRef) => JSON.stringify([root, moduleId]);
 
   function startWhatFits() {
@@ -103,11 +105,23 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
 
   const ofModule = (module: ModuleRef) => jobs.filter((job) => job.module === keyOf(module));
 
-  /** The jobs of the module that other computers run, from their job.json. A job of yours here is in the queue instead. */
-  async function elsewhere(module: ModuleRef): Promise<ModuleJob[]> {
+  /**
+   * The jobs of the module that other computers run, from their job.json. A job of yours here is in
+   * the queue instead. Screens ask four times a second while a job runs, but this looks on the disk,
+   * which may be a slow network drive, at most once every LOOK_ELSEWHERE_EVERY.
+   */
+  function elsewhere(module: ModuleRef): Promise<ModuleJob[]> {
     const key = keyOf(module);
-    const watch = watches.get(key) ?? watchJobs(module.root, module.moduleId, { clock });
-    watches.set(key, watch);
+    const now = clock();
+    const known = watches.get(key);
+    if (known && now - known.looked < LOOK_ELSEWHERE_EVERY) return known.found;
+    const watch = known?.watch ?? watchJobs(module.root, module.moduleId, { clock });
+    const found = look(watch);
+    watches.set(key, { watch, looked: now, found });
+    return found;
+  }
+
+  async function look(watch: JobWatch): Promise<ModuleJob[]> {
     const others = (await watch.check()).filter(({ job }) => job.person.user !== you.user || job.person.computer !== you.computer);
     return others.map(({ id, revision, job, stopped }) => ({
       id,

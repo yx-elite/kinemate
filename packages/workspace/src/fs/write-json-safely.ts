@@ -8,10 +8,11 @@ import { retryWhileBusy } from "./retry-while-busy.ts";
 /**
  * Checks `data` against its shape, writes it to a temporary file, then renames it over `target`.
  * A rename is all or nothing, so a crash halfway leaves the old file whole. The folder is made when
- * it is missing, unless `makeFolder` is false: then a missing folder fails the write.
+ * it is missing, unless `makeFolder` is false: then a missing folder fails the write. `compact`
+ * leaves out the spaces and line breaks, for big files that only Kinemate reads.
  */
-export async function writeJsonSafely<S extends FileSchema>(target: string, schema: S, data: z.infer<S>, { makeFolder = true } = {}): Promise<void> {
-  const text = jsonText(target, schema, data);
+export async function writeJsonSafely<S extends FileSchema>(target: string, schema: S, data: z.infer<S>, { makeFolder = true, compact = false } = {}): Promise<void> {
+  const text = jsonText(target, schema, data, compact);
   if (makeFolder) await mkdir(path.dirname(target), { recursive: true });
   const temp = `${target}.${randomUUID()}.tmp`;
   try {
@@ -24,6 +25,6 @@ export async function writeJsonSafely<S extends FileSchema>(target: string, sche
 }
 
 /** `data` as the text of a Kinemate file, after checking it against its shape. */
-export function jsonText<S extends FileSchema>(target: string, schema: S, data: z.infer<S>): string {
-  return `${JSON.stringify(parseFile(target, schema, data), null, 2)}\n`;
+export function jsonText<S extends FileSchema>(target: string, schema: S, data: z.infer<S>, compact = false): string {
+  return `${JSON.stringify(parseFile(target, schema, data), null, compact ? undefined : 2)}\n`;
 }

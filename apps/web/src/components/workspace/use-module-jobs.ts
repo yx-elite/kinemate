@@ -11,8 +11,9 @@ import { windowId } from "@/lib/window-id";
 
 /**
  * While a job runs the screen asks four times a second: a scan often ends in under a second, and
- * its tree should show at once. The answer comes from the helper's memory, so asking is cheap.
- * Otherwise less often, which is still enough to see a teammate's job start.
+ * its tree should show at once. The helper answers from its memory, and looks on the disk for
+ * teammates' jobs at most once a second, so asking is cheap. Otherwise less often, which is still
+ * enough to see a teammate's job start.
  */
 const ASK_WHILE_RUNNING = 250;
 const ASK_OTHERWISE = 3_000;

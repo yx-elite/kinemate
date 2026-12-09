@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { estimateStep, type JobEnd } from "@kinemate/geometry";
-import { CACHE_RECIPE } from "@kinemate/schema";
+import { CACHE_RECIPE, type Person, type Step } from "@kinemate/schema";
 import { importStep, modulePaths, publishCache, takeLock } from "@kinemate/workspace";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createJobs, type JobWork } from "./jobs";
@@ -134,18 +134,38 @@ describe("the job queue", () => {
     expect(await at(expected * 3)).toMatchObject({ progress: 0.95, secondsLeft: 0 });
   });
 
+  const engineerA = { user: "Engineer A", computer: "Computer A" };
+  const engineerB = { user: "Engineer B", computer: "Computer B" };
+
+  /** The job.json of a job that `person` runs, with id `id`. */
+  async function jobFile(root: string, id: string, person: Person, step: Step) {
+    const folder = modulePaths(root, "infeed").revisionCache("rev01").job(id);
+    await mkdir(folder, { recursive: true });
+    await writeFile(path.join(folder, "job.json"), JSON.stringify({ format: 1, person, kind: "process", startedAt: new Date().toISOString(), step, beat: 3 }));
+  }
+
   it("shows a job another computer runs, and leaves out a job.json of this computer", async () => {
     const root = await tempWorkspace();
-    const you = { user: "Engineer B", computer: "Computer B" };
-    for (const [id, person] of [["a", { user: "Engineer A", computer: "Computer A" }], ["b", you]] as const) {
-      const folder = modulePaths(root, "infeed").revisionCache("rev01").job(id);
-      await mkdir(folder, { recursive: true });
-      await writeFile(path.join(folder, "job.json"), JSON.stringify({ format: 1, person, kind: "process", startedAt: new Date().toISOString(), step: "shapes", beat: 3 }));
-    }
-    const jobs = createJobs({ you });
+    await jobFile(root, "a", engineerA, "shapes");
+    await jobFile(root, "b", engineerB, "shapes");
+    const jobs = createJobs({ you: engineerB });
     expect(await jobs.list({ root, moduleId: "infeed" })).toEqual([
-      expect.objectContaining({ kind: "process", revision: "rev01", state: "running", step: "shapes", elsewhere: { user: "Engineer A", computer: "Computer A" } }),
+      expect.objectContaining({ kind: "process", revision: "rev01", state: "running", step: "shapes", elsewhere: engineerA }),
     ]);
+  });
+
+  it("looks for other computers' jobs on the disk at most once a second", async () => {
+    const root = await tempWorkspace();
+    let now = 0;
+    const jobs = createJobs({ clock: () => now, you: engineerB });
+    const step = async () => (await jobs.list({ root, moduleId: "infeed" }))[0]?.step;
+    await jobFile(root, "a", engineerA, "shapes");
+    expect(await step()).toBe("shapes");
+    await jobFile(root, "a", engineerA, "parts");
+    now = 999;
+    expect(await step()).toBe("shapes");
+    now = 1000;
+    expect(await step()).toBe("parts");
   });
 
   it("clears a failed job when it is asked for again and its result is saved by now", async () => {
