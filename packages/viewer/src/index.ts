@@ -1,1 +1,1 @@
-export { ModelPreview, type PreviewState } from "./model-preview.tsx";
+export { ModelPreview, type PreviewHandle, type PreviewState } from "./model-preview.tsx";
