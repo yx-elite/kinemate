@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { CACHE_RECIPE, ModelFile, PartsFile, RevisionFile, TreeFile } from "@kinemate/schema";
@@ -67,12 +67,17 @@ export async function readPartCounts(root: string, moduleId: string, revisionId:
 
 /**
  * Publishes the finished 3D files in `folder`, for the builder, as the revision's model folder in
- * one step. Its model.json must be written last. False when another job published them first.
- * Fails with `LockLostError` after a takeover.
+ * one step. Its model.json must be written last. A model folder that doesn't match the revision,
+ * such as one copied by hand, goes first: `readCache` ignores it, so it would block every new one.
+ * False when another job published a matching one first. Fails with `LockLostError` after a
+ * takeover.
  */
 export async function publishModel(held: HeldLock, revisionId: string, folder: string): Promise<boolean> {
   await assertStillMine(held);
-  return publishFolder(folder, modulePaths(held.root, held.moduleId).revisionCache(revisionId).modelFolder);
+  const target = modulePaths(held.root, held.moduleId).revisionCache(revisionId).modelFolder;
+  // Only the builder writes here, so nothing publishes between this check and the publish.
+  if (!(await readCache(held.root, held.moduleId, revisionId, "model"))) await rm(target, { recursive: true, force: true });
+  return publishFolder(folder, target);
 }
 
 /** The 3D files of a revision: the full model, and the simpler one for parts far from the camera. */
