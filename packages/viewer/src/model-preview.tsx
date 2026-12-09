@@ -11,7 +11,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * turn it and zoom. No selection and no settings. The box behind it shows through, so put it on
  * the page's stage. `dark` follows the page's theme. The element carries `data-state` and, once
  * ready, `data-drawings`: how many draw calls the model takes. `covered` is how many pixels on the
- * left a floating card hides: the model is framed in the rest.
+ * left a floating card hides: the model is framed in the rest, until you turn or zoom it.
  */
 export function ModelPreview({
   src,

@@ -136,6 +136,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   controls.dampingFactor = 0.08;
   controls.enablePan = false;
   controls.maxPolarAngle = Math.PI * 0.495;
+  /** Once you turn or zoom the model, the camera is yours: only a new model frames it again. */
+  let yours = false;
+  controls.addEventListener("start", () => (yours = true));
 
   let model: Object3D | undefined;
   /** Goes up with each load, and when the stage goes, so only the newest load ever shows. */
@@ -257,13 +260,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
         }
       });
       scene.add(model);
+      yours = false;
       frameModel(model);
       return { drawings };
     },
     setCovered(left) {
       covered = left;
       resize();
-      if (model) frameModel(model);
+      if (model && !yours) frameModel(model);
     },
     setDark(next) {
       floorShadow.opacity = next ? SHADOW.dark : SHADOW.light;

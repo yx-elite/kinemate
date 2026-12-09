@@ -217,6 +217,30 @@ test("a 3D file that isn't there is not found, and the one the page asks for sta
   expect(unnamed.headers()["cache-control"]).toBe("no-cache");
 });
 
+test("the model stays turned the way you turned it when the stage changes size", async ({ browser }) => {
+  const page = await readyOnSecond(browser);
+  const size = page.viewportSize()!;
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  const framed = await stillModel(page);
+
+  const stage = (await preview(page).boundingBox())!;
+  const [x, y] = [stage.x + stage.width * 0.6, stage.y + stage.height * 0.4];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y + 120, { steps: 12 });
+  await page.mouse.up();
+  const turned = await stillModel(page);
+  expect(drift(turned, framed)).toBeGreaterThan(10);
+
+  // On a phone the parts tree becomes a drawer, so the free space changes, and then changes back.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(parts(page)).toBeHidden();
+  await page.setViewportSize(size);
+  await expect(parts(page)).toBeVisible();
+  expect(drift(await stillModel(page), turned)).toBeLessThanOrEqual(2);
+});
+
 test("a teammate sees the processing on the builder's computer, with no Cancel", async ({ browser, page }) => {
   const builder = await importOnSecond(browser, "hang");
   await expect(builder.getByRole("region", { name: "Processing" })).toBeVisible();
@@ -266,6 +290,23 @@ async function expectFramed(page: Page, controls: Locator[]) {
     }
   }).toPass({ timeout: 20_000 });
 }
+
+type Drawn = NonNullable<Awaited<ReturnType<typeof drawnModel>>>;
+
+/** The box around the drawn model once it stands still, such as after the camera's glide ends. */
+async function stillModel(page: Page): Promise<Drawn> {
+  let last = await drawnModel(page);
+  for (let look = 0; look < 50; look++) {
+    await page.waitForTimeout(150);
+    const next = await drawnModel(page);
+    if (last && next && drift(last, next) < 1) return next;
+    last = next;
+  }
+  throw new Error("The model never stood still.");
+}
+
+/** How far apart two boxes are at their farthest edge, in pixels. */
+const drift = (a: Drawn, b: Drawn) => Math.max(...(["left", "top", "right", "bottom"] as const).map((edge) => Math.abs(a[edge] - b[edge])));
 
 function running(pid: number): boolean {
   try {
