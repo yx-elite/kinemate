@@ -1,7 +1,8 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { type JobKind, type ModuleJob, TreeFile } from "@kinemate/schema";
+import { type JobKind, ModelFile, type ModuleJob, TreeFile } from "@kinemate/schema";
+import { ModelPreview, type PreviewState } from "@kinemate/viewer";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { type ReactNode, useMemo, useState } from "react";
@@ -13,6 +14,7 @@ import { XIcon } from "@/components/icons/x";
 import { Tag } from "@/components/tag";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogOverlay, DialogPortal, DialogTrigger } from "@/components/ui/dialog";
+import { useDark } from "@/hooks/use-dark";
 import { usePhone } from "@/hooks/use-phone";
 import { api } from "@/lib/api";
 import { moduleApi, moduleHref } from "@/lib/hrefs";
@@ -23,27 +25,44 @@ import { PartsTree, partCount } from "./parts-tree";
 /**
  * The Model page: the 3D stage fills everything right of the panel, and the controls float on it.
  * The parts tree floats on the left, or opens as a drawer on a phone. The processing card floats at
- * the bottom while a job runs. The stage stays empty until the 3D file exists.
+ * the bottom while a job runs. The 3D preview fills the stage once processing has made its file.
  */
 export function ModelStage({ workspaceId, moduleId, revision }: { workspaceId: string; moduleId: string; revision: string | null }) {
   const { canEdit } = useBuilder();
-  const [read, setRead] = useState<{ revision: string; tree: TreeFile | null }>();
-  const tree = read && read.revision === revision ? read.tree : undefined;
+  const [tree, setTree] = useRevisionFile<TreeFile>(revision);
+  const [model, setModel] = useRevisionFile<ModelFile>(revision);
+  const [preview, setPreview] = useState<PreviewState>("loading");
+  const dark = useDark();
+  const phone = usePhone();
+  const revisionApi = (file: "tree" | "model" | "model/model.glb") => moduleApi(workspaceId, moduleId, `revisions/${revision}/${file}`);
 
-  // After each read of the jobs, read the tree while it is still missing and nothing here is
-  // making it. That covers a scan that ends between two reads, and a teammate's screen, which
-  // never sees the builder's jobs.
+  // After each read of the jobs, read the tree and the 3D model's facts while they are still
+  // missing and nothing here is making them. That covers a job that ends between two reads, and a
+  // teammate's screen, which never sees the builder's jobs.
   const { jobs, busy, start, cancel } = useModuleJobs(workspaceId, moduleId, async (list) => {
-    const scanning = list.some((candidate) => candidate.revision === revision && candidate.kind === "scan" && isLive(candidate));
-    if (!revision || tree || scanning) return;
-    setRead({ revision, tree: await api.get(moduleApi(workspaceId, moduleId, `revisions/${revision}/tree`), TreeFile.nullable()) });
+    const making = (kind: JobKind) => list.some((candidate) => candidate.revision === revision && candidate.kind === kind && isLive(candidate));
+    if (revision && !tree && !making("scan")) setTree(revision, await api.get(revisionApi("tree"), TreeFile.nullable()));
+    if (revision && !model && !making("process")) setModel(revision, await api.get(revisionApi("model"), ModelFile.nullable()));
   });
   const job = revision ? revisionJob(jobs, revision) : undefined;
   const parts = useMemo(() => (tree ? partCount(tree.nodes) : undefined), [tree]);
+  const shown = model && preview === "ready";
 
   return (
     <div className="stage absolute inset-0 overflow-hidden max-md:top-band">
-      <Waiting>{waitingText({ revision, tree, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId) })}</Waiting>
+      {model && revision && (
+        <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: shown ? 1 : 0 }} transition={{ duration: 0.4, ease: "easeOut" }}>
+          <ModelPreview
+            src={`/api/${revisionApi("model/model.glb")}?made=${encodeURIComponent(model.madeAt)}`}
+            label={`3D preview of ${revision}: drag to turn, scroll or pinch to zoom`}
+            dark={dark}
+            covered={tree && !phone ? TREE_COVERS : 0}
+            onState={setPreview}
+            className="size-full touch-none"
+          />
+        </motion.div>
+      )}
+      {!shown && <Waiting>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId) })}</Waiting>}
       {tree && revision && <TreePlace nodes={tree.nodes} revision={revision} />}
       <div className="absolute top-3 right-3">
         <BuilderChip />
@@ -65,9 +84,20 @@ export function ModelStage({ workspaceId, moduleId, revision }: { workspaceId: s
   );
 }
 
+/** Pixels the floating parts tree covers on the left of the stage, with a gap: 12 + 288 + 12. */
+const TREE_COVERS = 312;
+
+/** One file of the current revision: undefined until read, then the file, or null while it is missing. */
+function useRevisionFile<T>(revision: string | null): [T | null | undefined, (revision: string, file: T | null) => void] {
+  const [read, setRead] = useState<{ revision: string; file: T | null }>();
+  return [read && read.revision === revision ? read.file : undefined, (of, file) => setRead({ revision: of, file })];
+}
+
 type WaitingInput = {
   revision: string | null;
   tree: TreeFile | null | undefined;
+  model: ModelFile | null | undefined;
+  preview: PreviewState;
   job: ModuleJob | undefined;
   canEdit: boolean;
   busy: boolean;
@@ -76,7 +106,7 @@ type WaitingInput = {
 };
 
 /** What the empty stage says, and the one thing you can do about it. */
-function waitingText({ revision, tree, job, canEdit, busy, start, overview }: WaitingInput): { title: string; detail: string; action?: ReactNode } {
+function waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview }: WaitingInput): { title: string; detail: string; action?: ReactNode } {
   if (!revision) {
     return {
       title: "No STEP file yet",
@@ -103,9 +133,16 @@ function waitingText({ revision, tree, job, canEdit, busy, start, overview }: Wa
       ? { title: "3D model on its way", detail: `The parts tree of ${revision} hasn't been read yet.`, action: button("Read the parts tree", "scan") }
       : { title: "3D model on its way", detail: `The parts tree of ${revision} shows once the builder's Kinemate has read it.` };
   }
+  if (model && preview === "failed") return { title: "Kinemate couldn't open the 3D model", detail: "This browser couldn't show it. Reload the page to try again." };
+  if (model) return { title: "Opening the 3D model", detail: "" };
   if (job?.step) return { title: "3D model on its way", detail: STEP_WORDS[job.step] };
   if (job) return { title: "3D model on its way", detail: job.state === "waiting" ? "Waiting its turn" : "" };
-  return { title: "3D model on its way", detail: tree ? "The parts tree is ready. The 3D preview comes in a later update." : "" };
+  if (tree && model === null) {
+    return canEdit
+      ? { title: "No 3D model yet", detail: `${revision} hasn't been processed.`, action: button("Process", "process") }
+      : { title: "No 3D model yet", detail: `It shows once the builder's Kinemate has processed ${revision}.` };
+  }
+  return { title: "3D model on its way", detail: "" };
 }
 
 function Waiting({ children: { title, detail, action } }: { children: { title: string; detail: string; action?: ReactNode } }) {

@@ -1,5 +1,5 @@
-import { nameProblem } from "@kinemate/schema";
-import { findWorkspacePath, ModuleNotFoundError } from "@kinemate/workspace";
+import { nameProblem, RevisionId } from "@kinemate/schema";
+import { type CacheKind, findWorkspacePath, ModuleNotFoundError, readCache, RevisionNotFoundError } from "@kinemate/workspace";
 import { z } from "zod";
 import { defineRoute } from "./define-route";
 
@@ -10,6 +10,13 @@ export type ModuleParams = { id: string; module: string };
 
 /** Each browser window sends its own id, so only one window builds. */
 export const WindowId = z.uuid();
+
+/** The revision a route is about, such as "rev01". */
+export function revisionOf({ revision }: { revision: string }): string {
+  const found = RevisionId.safeParse(revision);
+  if (!found.success) throw new RevisionNotFoundError();
+  return found.data;
+}
 
 /** The module a route is about. */
 export async function moduleOf({ id, module }: ModuleParams): Promise<ModuleRef> {
@@ -26,6 +33,16 @@ export function moduleListRoute(list: (root: string, moduleId: string) => Promis
     handler: async (_, params: ModuleParams) => {
       const { root, moduleId } = await moduleOf(params);
       return list(root, moduleId);
+    },
+  });
+}
+
+/** A GET route that reads one cache file of a revision, such as its parts tree, or null until it is made. Anyone can look. */
+export function revisionCacheRoute(kind: CacheKind) {
+  return defineRoute({
+    handler: async (_, params: ModuleParams & { revision: string }) => {
+      const { root, moduleId } = await moduleOf(params);
+      return readCache(root, moduleId, revisionOf(params), kind);
     },
   });
 }

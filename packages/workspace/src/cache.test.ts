@@ -1,9 +1,9 @@
-import { mkdir, readFile, stat, utimes, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { CACHE_RECIPE, type PartsFile, type Shape, type TreeFile } from "@kinemate/schema";
+import { CACHE_RECIPE, type ModelFile, type PartsFile, type Shape, type TreeFile } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
-import { publishCache, readCache, readPartCounts } from "./cache.ts";
+import { publishCache, publishModel, readCache, readPartCounts } from "./cache.ts";
 import { LockLostError } from "./errors.ts";
 import { makeLocalJobFolder, removeLocalJobFolders } from "./local-jobs.ts";
 import { type HeldLock } from "./lock/lock.ts";
@@ -107,6 +107,45 @@ describe("readPartCounts", () => {
     await writeFile(file, " ".repeat((await stat(file)).size));
     await utimes(file, then, then);
     expect(await readPartCounts(root, "infeed", "rev01")).toEqual({ placed: 2, skipped: 1 });
+  });
+});
+
+describe("publishModel", () => {
+  /** A finished model folder on this computer, as the pack step leaves it, made from the STEP file `from`. */
+  async function finishedModel(from: string): Promise<string> {
+    const folder = await makeLocalJobFolder();
+    const file: ModelFile = {
+      format: 1,
+      sha256: from,
+      recipe: CACHE_RECIPE,
+      madeAt: new Date().toISOString(),
+      madeBy: { user: "Engineer A", computer: "Computer A" },
+      mode: "whole",
+      files: { model: 1, far: 1 },
+      counts: { parts: 1, shapes: 1, triangles: 12, farTriangles: 12 },
+      seconds: {},
+      peakMemory: 0,
+      warnings: [],
+    };
+    await Promise.all([writeFile(path.join(folder, "model.glb"), "g"), writeFile(path.join(folder, "model-far.glb"), "g"), writeFile(path.join(folder, "model.json"), JSON.stringify(file))]);
+    return folder;
+  }
+
+  it("replaces a model folder that doesn't match the revision, such as one copied by hand, so processing never repeats for good", async () => {
+    const stale = modulePaths(root, "infeed").revisionCache("rev01").modelFolder;
+    await publishModel(held, "rev01", await finishedModel("f".repeat(64)));
+    expect(await readCache(root, "infeed", "rev01", "model")).toBeNull();
+
+    expect(await publishModel(held, "rev01", await finishedModel(sha256))).toBe(true);
+    expect(await readCache(root, "infeed", "rev01", "model")).toMatchObject({ sha256 });
+    expect((await readdir(stale)).sort()).toEqual(["model-far.glb", "model.glb", "model.json"]);
+  });
+
+  it("keeps a model that matches the revision, when another job published it first", async () => {
+    expect(await publishModel(held, "rev01", await finishedModel(sha256))).toBe(true);
+    const first = await readCache(root, "infeed", "rev01", "model");
+    expect(await publishModel(held, "rev01", await finishedModel(sha256))).toBe(false);
+    expect(await readCache(root, "infeed", "rev01", "model")).toEqual(first);
   });
 });
 

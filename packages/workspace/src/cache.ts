@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, stat } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { mkdir, rm, stat } from "node:fs/promises";
+import path from "node:path";
+import { Readable } from "node:stream";
 import { CACHE_RECIPE, ModelFile, PartsFile, RevisionFile, TreeFile } from "@kinemate/schema";
 import type { z } from "zod";
+import { publishFolder } from "./fs/publish-folder.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { assertStillMine, type HeldLock } from "./lock/lock.ts";
@@ -59,6 +63,43 @@ export async function readPartCounts(root: string, moduleId: string, revisionId:
   const counts = parts && { placed: parts.parts.length, skipped: parts.skipped.length };
   counted.set(file, { bytes: found.size, changed: found.mtimeMs, counts });
   return counts;
+}
+
+/**
+ * Publishes the finished 3D files in `folder`, for the builder, as the revision's model folder in
+ * one step. Its model.json must be written last. A model folder that doesn't match the revision,
+ * such as one copied by hand, goes first: `readCache` ignores it, so it would block every new one.
+ * False when another job published a matching one first. Fails with `LockLostError` after a
+ * takeover.
+ */
+export async function publishModel(held: HeldLock, revisionId: string, folder: string): Promise<boolean> {
+  await assertStillMine(held);
+  const target = modulePaths(held.root, held.moduleId).revisionCache(revisionId).modelFolder;
+  // Only the builder writes here, so nothing publishes between this check and the publish.
+  if (!(await readCache(held.root, held.moduleId, revisionId, "model"))) await rm(target, { recursive: true, force: true });
+  return publishFolder(folder, target);
+}
+
+/** The 3D files of a revision: the full model, and the simpler one for parts far from the camera. */
+export const MODEL_FILES = ["model.glb", "model-far.glb"] as const;
+export type ModelFileName = (typeof MODEL_FILES)[number];
+
+/**
+ * One of revision `revisionId`'s 3D files, as a stream for the browser, with its size and when its
+ * model was made. Null until it is made, or when its model.json doesn't match the revision.
+ */
+export async function openModelFile(
+  root: string,
+  moduleId: string,
+  revisionId: string,
+  name: ModelFileName,
+): Promise<{ stream: ReadableStream<Uint8Array>; bytes: number; madeAt: string } | null> {
+  const model = await readCache(root, moduleId, revisionId, "model");
+  if (!model) return null;
+  const file = path.join(modulePaths(root, moduleId).revisionCache(revisionId).modelFolder, name);
+  const found = await stat(file).catch(() => null);
+  if (!found?.isFile()) return null;
+  return { stream: Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>, bytes: found.size, madeAt: model.madeAt };
 }
 
 /**

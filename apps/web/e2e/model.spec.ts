@@ -1,17 +1,21 @@
 import { execFileSync } from "node:child_process";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { secondHelper, standInPids, testMachines } from "../playwright.config";
-import { ask, choose, freshLine, openAndBuild, sourceCard } from "./helpers";
+import { drawnCopies, editGlb, readModel, worldBox } from "@kinemate/geometry/read-model";
+import { ModelFile, PartsFile } from "@kinemate/schema";
+import { modulePaths } from "@kinemate/workspace";
+import { ask, choose, drawnModel, freshLine, openAndBuild, preview, sourceCard } from "./helpers";
 
 const line = freshLine("model");
 const conveyor = path.join(testMachines, "test-conveyor.step");
+const longLine = path.join(testMachines, "test-line.step");
 const parts = (page: Page) => page.getByRole("region", { name: "Parts tree" });
 
 test.beforeAll(() => {
   // Built from code with its answer key, so no customer file is needed.
-  execFileSync("uv", ["run", "kinemate-make-test-machine", "conveyor", "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
+  for (const machine of ["conveyor", "line"]) execFileSync("uv", ["run", "kinemate-make-test-machine", machine, "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
 });
 
 test("shows the parts tree of an imported STEP file within 10 s, with every part of the truth file", async ({ page }) => {
@@ -36,7 +40,6 @@ test("shows the parts tree of an imported STEP file within 10 s, with every part
   await tree.getByRole("button", { name: /^Belt Module \(SUB\) ×2/ }).click();
   await tree.getByRole("button", { name: "Belt Module (SUB):1" }).click();
   for (const name of truth.specialNames as string[]) await expect(tree.getByText(`${name}:1`, { exact: true })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("status")).toContainText("3D model on its way");
 
   // On a phone the tree is a drawer, which Escape closes.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -50,7 +53,63 @@ test("shows the parts tree of an imported STEP file within 10 s, with every part
   // Processing went on in the background, and the part list holds every part of the truth file.
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole("link", { name: "Overview" }).click();
-  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toHaveText(`Ready · ${truth.counts.leafInstances} parts`, { timeout: 30_000 });
+  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toHaveText(new RegExp(`^Ready · ${truth.counts.leafInstances} parts · 3D file [\\d.]+ MB$`), { timeout: 60_000 });
+
+  // The preview frames the whole model in the space the parts tree leaves free, at the desk and
+  // on a phone, where the tree is a drawer.
+  await openFramed(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(parts(page)).toBeHidden();
+  await expectFramed(page, [page.getByRole("button", { name: /^Parts/ }), builderChip(page)]);
+});
+
+test("a long machine seen at an angle fills the free space, not just its box", async ({ page }) => {
+  await openAndBuild(page, line.workspace.id);
+  await choose(page, longLine);
+  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toBeVisible({ timeout: 60_000 });
+  await openFramed(page);
+});
+
+test("the 3D file draws every part of the part list once, in its place, sharing repeated parts", async ({ page }) => {
+  const truth = JSON.parse(await readFile(path.join(testMachines, "test-conveyor.truth.json"), "utf8"));
+  await openAndBuild(page, line.workspace.id);
+  await choose(page, conveyor);
+  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toBeVisible({ timeout: 60_000 });
+
+  const cache = modulePaths(line.workspace.path, "infeed").revisionCache("rev01");
+  const parts = PartsFile.parse(JSON.parse(await readFile(cache.parts, "utf8")));
+  const file = await page.request.get(`/api/workspaces/${line.workspace.id}/modules/infeed/revisions/rev01/model/model.glb`);
+  expect(file.ok()).toBe(true);
+  const copies = drawnCopies(await readModel(await file.body()));
+  expect(copies.map((copy) => copy.path).sort()).toEqual(parts.parts.map((part) => part.path).sort());
+
+  // Within 1 mm: the triangles are within 0.6 mm of the real surface.
+  for (const pallet of truth.pallets as { path: string; x: number; y: number }[]) {
+    const plate = copies.find((copy) => copy.path === `${truth.name}/${pallet.path}/Pallet Plate 320:1`)!;
+    const [low, high] = worldBox(plate).map((corner) => corner.map((metres) => metres * 1000));
+    expect(Math.abs(low[1] - pallet.y)).toBeLessThan(1);
+    expect(Math.abs((low[0] + high[0]) / 2 - pallet.x)).toBeLessThan(1);
+    expect(Math.abs((low[2] + high[2]) / 2)).toBeLessThan(1);
+  }
+
+  // The far-away version: the same copies in the same order, each within 3 mm of the full one.
+  const far = drawnCopies(await readModel(await readFile(path.join(cache.modelFolder, "model-far.glb"))));
+  expect(far.map((copy) => copy.path)).toEqual(copies.map((copy) => copy.path));
+  for (const [i, copy] of far.entries()) {
+    const near = worldBox(copies[i]).flat();
+    worldBox(copy)
+      .flat()
+      .forEach((metres, axis) => expect(Math.abs(metres - near[axis])).toBeLessThan(0.003));
+  }
+
+  // One drawing per different shape and colour, never one per copy.
+  const meshes = new Set(copies.map((copy) => copy.mesh));
+  expect(meshes.size).toBe(truth.counts.uniqueParts);
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  const pieces = [...meshes].reduce((sum, mesh) => sum + mesh.listPrimitives().length, 0);
+  await expect(preview(page)).toHaveAttribute("data-drawings", String(pieces));
+  expect(pieces).toBeLessThan(copies.length / 5);
 });
 
 test("a module with no STEP file says where to import one", async ({ page }) => {
@@ -114,6 +173,74 @@ test("a crash shows on the revision row, and Details shows the worker's log", as
   await expect(row.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 
+/** Imports a small STEP file on the second helper, whose stand-in worker makes a 3D model of one cube, and waits until it is ready. */
+async function readyOnSecond(browser: Browser): Promise<Page> {
+  const page = await importOnSecond(browser, "ok");
+  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toBeVisible({ timeout: 30_000 });
+  return page;
+}
+
+test("the preview loads nothing that a changed model file points at elsewhere", async ({ browser }) => {
+  const page = await readyOnSecond(browser);
+  // A teammate can change the shared model.glb, such as to point at a web address that learns who opens it.
+  const file = path.join(modulePaths(line.workspace.path, "infeed").revisionCache("rev01").modelFolder, "model.glb");
+  const changed = editGlb(await readFile(file), (json) => {
+    json.images = [{ uri: "http://outside.test/who-opened-this.png" }];
+    json.textures = [{ source: 0 }];
+    json.materials = [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }];
+    for (const mesh of json.meshes ?? []) for (const primitive of mesh.primitives) primitive.material = 0;
+  });
+  await writeFile(file, changed);
+  const outside: string[] = [];
+  await page.route("http://outside.test/**", (route) => {
+    outside.push(route.request().url());
+    return route.fulfill({ status: 404 });
+  });
+
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  expect(outside).toEqual([]);
+});
+
+test("a 3D file that isn't there is not found, and the one the page asks for stays in the browser", async ({ browser }) => {
+  const page = await readyOnSecond(browser);
+  const files = `/api/workspaces/${line.workspace.id}/modules/infeed/revisions/rev01/model`;
+  expect((await page.request.get(`${files}/model.json`)).status()).toBe(404);
+  expect((await page.request.get(files.replace("rev01", "rev09") + "/model.glb")).status()).toBe(404);
+
+  // The page names the model it shows by when it was made, so that address always means the same file.
+  const { madeAt } = ModelFile.parse(await (await page.request.get(files)).json());
+  const named = await page.request.get(`${files}/model.glb?made=${encodeURIComponent(madeAt)}`);
+  expect(named.headers()["cache-control"]).toContain("immutable");
+  const unnamed = await page.request.get(`${files}/model.glb?made=2000-01-01T00:00:00.000Z`);
+  expect(unnamed.ok()).toBe(true);
+  expect(unnamed.headers()["cache-control"]).toBe("no-cache");
+});
+
+test("the model stays turned the way you turned it when the stage changes size", async ({ browser }) => {
+  const page = await readyOnSecond(browser);
+  const size = page.viewportSize()!;
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  const framed = await stillModel(page);
+
+  const stage = (await preview(page).boundingBox())!;
+  const [x, y] = [stage.x + stage.width * 0.6, stage.y + stage.height * 0.4];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y + 120, { steps: 12 });
+  await page.mouse.up();
+  const turned = await stillModel(page);
+  expect(drift(turned, framed)).toBeGreaterThan(10);
+
+  // On a phone the parts tree becomes a drawer, so the free space changes, and then changes back.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(parts(page)).toBeHidden();
+  await page.setViewportSize(size);
+  await expect(parts(page)).toBeVisible();
+  expect(drift(await stillModel(page), turned)).toBeLessThanOrEqual(2);
+});
+
 test("a teammate sees the processing on the builder's computer, with no Cancel", async ({ browser, page }) => {
   const builder = await importOnSecond(browser, "hang");
   await expect(builder.getByRole("region", { name: "Processing" })).toBeVisible();
@@ -129,6 +256,57 @@ test("a teammate sees the processing on the builder's computer, with no Cancel",
   await builder.getByRole("menuitem", { name: "Stop building" }).click();
   await expect(processing).toBeHidden({ timeout: 10_000 });
 });
+
+const builderChip = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Building:/ });
+
+/** Opens the Model page once the module's 3D file is made, and checks the desk framing. */
+async function openFramed(page: Page) {
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expectFramed(page, [parts(page), builderChip(page)]);
+}
+
+/**
+ * The drawn model fills most of the free space of the stage, sits in its middle and stays clear of
+ * every floating control. The free space is the stage right of the parts tree card, or the whole
+ * stage when the tree is a drawer.
+ */
+async function expectFramed(page: Page, controls: Locator[]) {
+  // After a resize the model is framed again on the next frame, so measure until it settles.
+  await expect(async () => {
+    const stage = (await preview(page).boundingBox())!;
+    const tree = (await parts(page).isVisible()) ? (await parts(page).boundingBox())! : null;
+    const free = { left: tree ? tree.x + tree.width : stage.x, right: stage.x + stage.width, top: stage.y, bottom: stage.y + stage.height };
+    const drawn = (await drawnModel(page))!;
+    const filled = Math.max((drawn.right - drawn.left) / (free.right - free.left), (drawn.bottom - drawn.top) / (free.bottom - free.top));
+    expect(filled).toBeGreaterThan(0.8);
+    expect(filled).toBeLessThan(0.95);
+    expect(Math.abs((drawn.left + drawn.right - free.left - free.right) / 2 / (free.right - free.left))).toBeLessThan(0.03);
+    expect(Math.abs((drawn.top + drawn.bottom - free.top - free.bottom) / 2 / (free.bottom - free.top))).toBeLessThan(0.1);
+    for (const control of controls) {
+      const box = (await control.boundingBox())!;
+      const apart = box.x >= drawn.right || box.x + box.width <= drawn.left || box.y >= drawn.bottom || box.y + box.height <= drawn.top;
+      expect(apart, `the model is drawn under ${await control.textContent()}`).toBe(true);
+    }
+  }).toPass({ timeout: 20_000 });
+}
+
+type Drawn = NonNullable<Awaited<ReturnType<typeof drawnModel>>>;
+
+/** The box around the drawn model once it stands still, such as after the camera's glide ends. */
+async function stillModel(page: Page): Promise<Drawn> {
+  let last = await drawnModel(page);
+  for (let look = 0; look < 50; look++) {
+    await page.waitForTimeout(150);
+    const next = await drawnModel(page);
+    if (last && next && drift(last, next) < 1) return next;
+    last = next;
+  }
+  throw new Error("The model never stood still.");
+}
+
+/** How far apart two boxes are at their farthest edge, in pixels. */
+const drift = (a: Drawn, b: Drawn) => Math.max(...(["left", "top", "right", "bottom"] as const).map((edge) => Math.abs(a[edge] - b[edge])));
 
 function running(pid: number): boolean {
   try {

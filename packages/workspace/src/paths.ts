@@ -52,6 +52,8 @@ export function modulePaths(root: string, moduleId: string) {
         tree: path.join(recipe, "tree.json"),
         parts: path.join(recipe, "parts.json"),
         model: path.join(recipe, "model", "model.json"),
+        /** The 3D files, published together as one folder. */
+        modelFolder: path.join(recipe, "model"),
         /**
          * A job that runs, so teammates see it. It holds only job.json: the job's own files stay on
          * the builder's computer. Its folder starts with a dot, so nothing mistakes it for a result.

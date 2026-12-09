@@ -9,7 +9,7 @@ import { StatusDot } from "@/components/status-dot";
 import { cn } from "cn";
 
 /** The steps of each job, in order, as the card lists them. */
-const STEPS: Record<JobKind, Step[]> = { scan: ["scan"], process: ["read", "shapes", "parts"] };
+const STEPS: Record<JobKind, Step[]> = { scan: ["scan"], process: ["read", "shapes", "triangles", "parts", "model", "far"] };
 
 /** Each step in words. */
 export const STEP_WORDS: Record<Step, string> = {
@@ -18,8 +18,8 @@ export const STEP_WORDS: Record<Step, string> = {
   shapes: "Building shapes",
   parts: "Making the part list",
   triangles: "Making triangles",
-  model: "3D web file",
-  far: "Far-away version",
+  model: "Making the 3D model",
+  far: "Making the far view",
 };
 
 /** "about 1 min left", "about 20 s left" or "almost done": an estimate always says "about". */

@@ -53,7 +53,8 @@ date.
 |---|---|
 | `hello` | Answers `done` at once. For testing the plumbing. |
 | `scan` | Reads the parts tree from the STEP text, without OpenCascade, and writes `tree.json` to `out`. Fails with `NOT_STEP` for a file that isn't STEP. |
-| `process` | Reads the STEP with OpenCascade and writes `parts.json` into the folder `out`. Its steps are `read`, `shapes` and `parts`. Fails with `NOT_STEP`, `READ_FAILED`, or `NO_SOLIDS` when no part has a solid shape. |
+| `process` | Reads the STEP with OpenCascade and writes `parts.json` and `raw.glb` into the folder `out`. Its steps are `read`, `shapes`, `triangles`, `parts` and `model`. Fails with `NOT_STEP`, `READ_FAILED`, or `NO_SOLIDS` when no part has a solid shape. |
+| `pack` | Not a Python job: the pack program in Node does it (see below). Packs `raw` into `model.glb` and `model-far.glb` in the folder `out`. |
 
 **Messages** (`WorkerMessage`), one JSON object per line on standard output:
 
@@ -79,6 +80,38 @@ moves everything else to standard error first (`keep_output_for_messages` in `me
 lifetime peak footprint, the number `/usr/bin/time -l` and Activity Monitor show. The usual
 resident size undercounts it, because macOS compresses memory. On Windows it is the peak memory the
 system set aside for the program.
+
+## The pack program
+
+The last part of processing runs in Node, because the tools that compress glTF files
+(glTF-Transform and meshoptimizer) are JavaScript. After the worker ends, the helper starts
+`packages/geometry/src/pack/main.ts` with the same Node that runs the helper, in the same job
+folder, through the same `runJob`. It reads a `pack` request, says the steps `model` and `far`,
+writes `packed.json` with its counts, and ends with `done`. It runs as its own program so the
+helper never stalls while it works. Its peak memory is the resident peak, because Node can't read
+the macOS footprint; it uses far less than the worker.
+
+The raw GLB must hold everything it draws. One that points at other files, which the worker never
+writes, is refused, so no other file on this computer can end up in the model.
+
+What it does, in this order (the order the feasibility test found safe):
+
+1. Turns the worker's tree into a flat list of drawn copies, each with the path of the part it
+   belongs to (`extras.part` on the nearest node above it). Nodes with no part, such as surfaces
+   with no volume, are left out. STEP colours become plain paint: the worker's file leaves them
+   fully metal, glTF's default.
+2. Stores identical meshes once (`dedup`).
+3. Compresses (`meshopt`, with quantized positions).
+4. Shares repeated parts: every copy of one mesh is drawn by one node with
+   `EXT_mesh_gpu_instancing`. Kinemate does this itself, because glTF-Transform's `instance`
+   drops each copy's name (checked with 4.5.1: one unnamed node is left). The node's
+   `extras.paths` lists the path of each copy, in the order of its instances. A mirrored copy
+   stays on its own node, because three.js would draw a shared mirrored copy inside out.
+5. Makes `model-far.glb` the same way from a simplified copy: each piece stays within 3 mm of
+   the real model, and never loses more than a tenth of its size, so small parts never vanish.
+
+`@kinemate/geometry/read-model` reads a packed file back, for tests: every drawn copy with its
+path, where it sits and the mesh it draws.
 
 ## Run it by hand
 
@@ -107,8 +140,10 @@ into `step`, such as:
 | `step_doc.py` | `read_step()`: the one place that opens a STEP file with OpenCascade. It says when each of its two long calls starts. `walk()` goes through its parts tree. A test fails if any other file uses OpenCascade's STEP reader. |
 | `tree_paths.py` | The one rule for a part's path in the tree. |
 | `scan.py` | The `scan` job: the parts tree from the STEP text, named exactly as OpenCascade names it. |
-| `process.py` | The `process` job: reads the STEP with OpenCascade and writes the part list. |
-| `part_list.py` | The part list: each different shape measured once, and every placed copy. |
+| `process.py` | The `process` job: reads the STEP with OpenCascade, makes triangles, and writes the part list and the raw GLB. |
+| `mesh.py` | Triangles for each different shape, made once, within 0.6 mm of the real surface. |
+| `part_list.py` | The part list: each different shape measured once, from its triangles, and every placed copy. |
+| `export_glb.py` | The raw GLB, from OpenCascade's glTF writer, with each part's path in `extras.part`. |
 | `step_parts.py`, `find_module.py` | `kinemate-find-module`: finds a module inside a line by its part shapes, from the part list. |
 
 ## Add a job or a step

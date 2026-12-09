@@ -102,6 +102,12 @@ export const uiColors = {
 
 uiColors.light satisfies LimeFree<typeof uiColors.light>;
 
+/**
+ * The lights of the 3D stage, the same in both themes: neutral white, so a model's own colours
+ * stay true, a cooler fill light from the other side, and a cool grey from below.
+ */
+export const stageLights = { key: white, fill: "#E4EBF5", sky: white, ground: "#9AA0A6" } as const;
+
 /** The pastel people palette: backgrounds for the default profile pictures. Lime is never one of them. */
 export const avatarPastels = ["#FFD6D6", "#FFE2C4", "#FFF0B8", "#D6F5DF", "#CDEFF0", "#D4E6FF", "#E4DCFF", "#FFD9EE"] as const;
 

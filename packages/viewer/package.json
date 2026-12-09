@@ -1,0 +1,25 @@
+{
+  "name": "@kinemate/viewer",
+  "description": "The 3D view of a machine model in the browser. For now a plain preview you can turn and zoom",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "react": "^19"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/three": "0.187.0",
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "@kinemate/design": "workspace:*",
+    "three": "0.187.0"
+  }
+}

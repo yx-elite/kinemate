@@ -31,7 +31,7 @@
 - [x] STEP import: each file is kept as a revision (rev01, rev02 and so on), and the same file is never saved twice
 - [x] Saved versions: a fixed point you can go back to (v001, v002 and so on), made from a STEP revision
 - [x] Parts tree: within seconds of an import, the Model page shows every part of the STEP file, with copies grouped
-- [ ] The 3D model of a STEP file
+- [x] 3D model: once a STEP file is processed, the Model page shows the machine itself, which you can turn and zoom
 - [ ] AI motion proposals
 
 ## How it works
@@ -47,14 +47,15 @@
 
 | Folder | What it is |
 | --- | --- |
-| [`apps/web`](apps/web) | Next.js web app: the screens, and the local helper that runs the worker |
-| [`apps/worker`](apps/worker) | Python geometry worker, built on OpenCascade: reads STEP parts and finds a module inside a line. Later, STEP in and glTF out |
+| [`apps/web`](apps/web) | Next.js web app: the screens, and the local helper that queues geometry jobs and runs them, one heavy job at a time |
+| [`apps/worker`](apps/worker) | Python geometry worker, built on OpenCascade: reads the parts tree and every part of a STEP file, writes the raw 3D file, and finds a module inside a line |
 | [`apps/toolbox`](apps/toolbox) | Python MCP server that lets an AI agent explore a machine model |
 | [`packages/schema`](packages/schema) | The shape of every file Kinemate saves and every worker message, checked with Zod, with JSON Schema copies for Python |
 | [`packages/workspace`](packages/workspace) | Everything that reads or writes Kinemate files on disk, including the builder lock |
 | [`packages/ai`](packages/ai) | Finds your Claude Code, checks it can answer, and keeps an API key in the keychain |
-| [`packages/geometry`](packages/geometry) | Runs geometry jobs in the worker, one at a time where they are heavy, and saves their results in the workspace cache |
+| [`packages/geometry`](packages/geometry) | Runs one geometry job in the worker, packs the 3D files, and saves the results in the workspace cache |
 | [`packages/programs`](packages/programs) | Starts other programs, reads their output line by line, and stops them with all their children |
+| [`packages/viewer`](packages/viewer) | The 3D view in the browser. For now a plain preview you can turn and zoom |
 | [`packages/design`](packages/design) | Design system: brand tokens, the logo and its motion |
 | [`packages/test-machines`](packages/test-machines) | Machines built from code, with answer keys, for public tests |
 
