@@ -89,13 +89,14 @@ export const JOB_PREFIX = ".job-";
 /**
  * Files kept on this computer's own disk, never in the workspace: big files only this computer's
  * worker reads, such as a copy of each imported STEP. Everything here can be made again, so it is
- * safe to delete. Tests set KINEMATE_HOME to keep it in another folder.
+ * safe to delete. Tests set KINEMATE_HOME to keep it in another folder. A variable set but empty
+ * counts as not set, so the cache never lands in whatever folder the helper started in.
  */
 export function localCacheFolder(): string {
   if (process.env.KINEMATE_HOME) return path.join(process.env.KINEMATE_HOME, "cache");
-  if (process.platform === "win32") return path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local"), "Kinemate", "Cache");
+  if (process.platform === "win32") return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Kinemate", "Cache");
   if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Caches", "Kinemate");
-  return path.join(process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), ".cache"), "Kinemate");
+  return path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "Kinemate");
 }
 
 /**
