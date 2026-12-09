@@ -2,7 +2,23 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { CACHE_RECIPE, JobFile } from "@kinemate/schema";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// A folder that can't be deleted, such as one with a file open on another computer.
+const disk = vi.hoisted(() => ({ stuck: "" }));
+vi.mock("node:fs/promises", async (original) => {
+  const real = await original<typeof import("node:fs/promises")>();
+  return {
+    ...real,
+    rm: async (...args: Parameters<typeof real.rm>) => {
+      if (disk.stuck && String(args[0]).endsWith(disk.stuck)) throw Object.assign(new Error("busy"), { code: "EBUSY" });
+      return real.rm(...args);
+    },
+  };
+});
+afterEach(() => {
+  disk.stuck = "";
+});
 import { makeJobFolder } from "./cache.ts";
 import { exists } from "./fs/exists.ts";
 import { startJobBeat, watchJobs } from "./job-file.ts";
@@ -101,13 +117,33 @@ describe("watchJobs", () => {
 });
 
 describe("cleanLeftovers in the cache", () => {
-  it("deletes job folders and older recipes, and keeps results and newer recipes", async () => {
+  /** A revision's cache with a result, a job folder, and an older and a newer recipe. Gives the revision's folder. */
+  async function leftovers(): Promise<string> {
     const cache = modulePaths(root, "infeed").revisionCache("rev01");
     await makeJobFolder(held, "rev01");
     await writeFile(cache.tree, "{}");
     const revision = path.dirname(cache.folder);
     for (const recipe of [CACHE_RECIPE - 1, CACHE_RECIPE + 1]) await mkdir(path.join(revision, `r${recipe}`, ".job-x"), { recursive: true });
+    return revision;
+  }
+
+  it("deletes job folders and older recipes, and keeps results and newer recipes", async () => {
+    const revision = await leftovers();
     await cleanLeftovers(held);
     expect(await tree(revision)).toEqual([`r${CACHE_RECIPE}/`, `r${CACHE_RECIPE}/tree.json`, `r${CACHE_RECIPE + 1}/`, `r${CACHE_RECIPE + 1}/.job-x/`]);
+  });
+
+  it("deletes the others when one can't be deleted, then says so", async () => {
+    const revision = await leftovers();
+    disk.stuck = `r${CACHE_RECIPE - 1}`;
+    await expect(cleanLeftovers(held)).rejects.toMatchObject({ code: "EBUSY" });
+    expect(await tree(revision)).toEqual([
+      `r${CACHE_RECIPE - 1}/`,
+      `r${CACHE_RECIPE - 1}/.job-x/`,
+      `r${CACHE_RECIPE}/`,
+      `r${CACHE_RECIPE}/tree.json`,
+      `r${CACHE_RECIPE + 1}/`,
+      `r${CACHE_RECIPE + 1}/.job-x/`,
+    ]);
   });
 });

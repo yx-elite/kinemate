@@ -20,16 +20,21 @@ export async function cleanLeftovers(held: HeldLock): Promise<void> {
 
 /** Job folders, and recipe folders older than this Kinemate's. A newer recipe's folder stays, for a newer Kinemate. */
 async function removeCacheLeftovers(paths: ModulePaths): Promise<void> {
+  const leftovers: string[] = [];
   for (const revision of await readFolder(paths.cache)) {
     if (!revision.isDirectory()) continue;
     const folder = path.join(paths.cache, revision.name);
     for (const entry of await readFolder(folder)) {
       const recipe = /^r(\d+)$/.exec(entry.name);
-      if (entry.isDirectory() && recipe && Number(recipe[1]) < CACHE_RECIPE) await rm(path.join(folder, entry.name), { recursive: true, force: true });
+      if (entry.isDirectory() && recipe && Number(recipe[1]) < CACHE_RECIPE) leftovers.push(path.join(folder, entry.name));
     }
     const current = paths.revisionCache(revision.name).folder;
     for (const entry of await readFolder(current)) {
-      if (entry.isDirectory() && entry.name.startsWith(JOB_PREFIX)) await rm(path.join(current, entry.name), { recursive: true, force: true });
+      if (entry.isDirectory() && entry.name.startsWith(JOB_PREFIX)) leftovers.push(path.join(current, entry.name));
     }
   }
+  // Each one is tried, so one that can't go, such as a file another computer still has open, never keeps the rest.
+  const removed = await Promise.allSettled(leftovers.map((leftover) => rm(leftover, { recursive: true, force: true })));
+  const failed = removed.find((result) => result.status === "rejected");
+  if (failed) throw failed.reason;
 }
