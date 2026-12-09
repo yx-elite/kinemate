@@ -174,9 +174,14 @@ test("the Model page is a stage: the side panel is shut, opens over the model, a
   await page.reload();
   await expect(pages).toBeVisible();
   await expect(panel).toBeHidden();
+});
 
-  // The parts card folds down to its title, and stays folded after a reload. The model is framed
-  // in the whole stage then, and beside the card again once it opens.
+test("the parts card folds to its title: a reload keeps it folded, and the model is framed in the space left", async ({ browser }) => {
+  const page = await readyOnSecond(browser);
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+
+  // Folded, the model is framed in the whole stage, and beside the card again once it opens.
   await page.getByRole("button", { name: "Fold the parts" }).click();
   await expect(parts(page).getByRole("list")).toBeHidden();
   await expectFramed(page, []);
