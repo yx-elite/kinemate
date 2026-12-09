@@ -106,7 +106,7 @@ async function processRevision(
   const pack = await run({ format: 1, job: "pack", raw: path.join(folder, "raw.glb"), out: model }, findPacker);
   if (pack.state !== "done") return pack;
   const packed = await readJson(path.join(folder, PACKED_FILE), Packed);
-  if (!packed) return wroteNothing(PACKED_FILE);
+  if (!packed) return wroteNothing(PACKED_FILE, "The pack program");
 
   const file: ModelFile = {
     format: 1,
@@ -154,6 +154,7 @@ function skippedWarning(skipped: PartsFile["skipped"]): Warning[] {
   return [{ code: "NO_SOLID", message: `${parts} no solid shape and ${skipped.length === 1 ? "is" : "are"} left out.`, paths: skipped.map((part) => part.path) }];
 }
 
-function wroteNothing(file: string): JobEnd {
-  return { state: "failed", code: "CRASHED", message: `The worker said it was done, but wrote no ${file}.`, log: [] };
+/** `program`, the worker or the pack program, said it was done, but its result `file` is missing or doesn't fit its shape. */
+function wroteNothing(file: string, program = "The worker"): JobEnd {
+  return { state: "failed", code: "CRASHED", message: `${program} said it was done, but wrote no ${file}.`, log: [] };
 }

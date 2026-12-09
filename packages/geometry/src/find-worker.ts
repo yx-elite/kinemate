@@ -2,10 +2,13 @@ import path from "node:path";
 import { isFile } from "@kinemate/programs";
 import { KinemateError } from "@kinemate/workspace";
 
-/** The worker isn't installed: there is no Python environment in the Kinemate folder. */
+/**
+ * A program a job runs isn't there: the worker before `uv sync`, which leaves no Python environment
+ * in the Kinemate folder, or the pack program, with its own `message`.
+ */
 export class WorkerMissingError extends KinemateError {
-  constructor() {
-    super("WORKER_MISSING", "Kinemate's geometry worker isn't installed. Run `uv sync` in the Kinemate folder.");
+  constructor(message = "Kinemate's geometry worker isn't installed. Run `uv sync` in the Kinemate folder.") {
+    super("WORKER_MISSING", message);
   }
 }
 
@@ -28,12 +31,14 @@ export async function findWorker(): Promise<WorkerProgram> {
 
 /**
  * The pack program, which turns the worker's raw GLB into the files the browser opens. It is
- * TypeScript that Node runs as it is, with the Node that runs this helper.
+ * TypeScript that Node runs as it is, with the Node that runs this helper. Fails with
+ * `WorkerMissingError` when the Kinemate folder doesn't hold it.
  */
 export async function findPacker(): Promise<WorkerProgram> {
   const folder = await kinemateFolder(process.cwd());
-  if (!folder) throw new WorkerMissingError();
-  return { program: process.execPath, args: [path.join(folder, "packages", "geometry", "src", "pack", "main.ts")] };
+  const main = folder && path.join(folder, "packages", "geometry", "src", "pack", "main.ts");
+  if (!main || !(await isFile(main))) throw new WorkerMissingError("Kinemate's pack program isn't in the Kinemate folder. Get Kinemate again.");
+  return { program: process.execPath, args: [main] };
 }
 
 /** The Kinemate folder that holds `from`: the first one up that holds the worker's code. */
