@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { Step, Warning } from "./cache.ts";
+import { Step } from "./cache.ts";
+import { Sha256 } from "./revision.ts";
 
 // How the helper and the geometry worker talk. The helper writes request.json into a job folder
 // and starts the worker with that folder. The worker answers with one WorkerMessage per line on
@@ -15,7 +16,7 @@ export const WorkerRequest = z.discriminatedUnion("job", [
     job: z.literal("scan"),
     step: z.string().min(1),
     out: z.string().min(1),
-    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    sha256: Sha256,
     recipe: z.int().positive(),
   }),
 ]);
@@ -25,13 +26,15 @@ export type WorkerRequest = z.infer<typeof WorkerRequest>;
 export const WorkerErrorCode = z.enum(["NOT_STEP", "NO_SOLIDS", "READ_FAILED"]);
 export type WorkerErrorCode = z.infer<typeof WorkerErrorCode>;
 
+/** Real progress inside a step, such as 412 of 991 shapes. */
+export const Count = z.object({ done: z.int().nonnegative(), total: z.int().nonnegative() });
+export type Count = z.infer<typeof Count>;
+
 /** One line the worker prints. */
 export const WorkerMessage = z.discriminatedUnion("type", [
   /** A new step starts. `estimateSeconds` is set for steps that can't count, such as a long read. */
   z.object({ type: z.literal("step"), step: Step, estimateSeconds: z.number().nonnegative().optional() }),
-  /** Real progress inside a step, such as 412 of 991 shapes. */
-  z.object({ type: z.literal("count"), done: z.int().nonnegative(), total: z.int().nonnegative() }),
-  z.object({ type: z.literal("warning"), ...Warning.shape }),
+  z.object({ type: z.literal("count"), ...Count.shape }),
   /** The job finished. `peakMemory` is the worker's highest memory use, in bytes. */
   z.object({ type: z.literal("done"), peakMemory: z.int().nonnegative() }),
   z.object({ type: z.literal("error"), code: WorkerErrorCode, message: z.string() }),

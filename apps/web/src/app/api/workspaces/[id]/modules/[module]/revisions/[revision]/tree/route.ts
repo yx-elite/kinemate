@@ -1,6 +1,7 @@
+import { RevisionId } from "@kinemate/schema";
 import { readCache, RevisionNotFoundError } from "@kinemate/workspace";
 import { defineRoute } from "@/server/define-route";
-import { type ModuleParams, moduleOf, RevisionId } from "@/server/module-ref";
+import { type ModuleParams, moduleOf } from "@/server/module-ref";
 
 /** The parts tree of one revision, or null until its scan has made it. Anyone can look. */
 export const GET = defineRoute({

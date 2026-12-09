@@ -29,7 +29,8 @@ export const MODULE_PAGES = [
 export type ModulePage = (typeof MODULE_PAGES)[number]["page"];
 
 /** The module pages still to come, each with the milestone that builds it. */
-export const LATER_MODULE_PAGES: { label: string; icon: AnimatedIcon; milestone: string }[] = [  { label: "Motion", icon: SparklesIcon, milestone: "M4–5" },
+export const LATER_MODULE_PAGES: { label: string; icon: AnimatedIcon; milestone: string }[] = [
+  { label: "Motion", icon: SparklesIcon, milestone: "M4–5" },
   { label: "Play", icon: PlayIcon, milestone: "M5" },
   { label: "Look", icon: PaletteIcon, milestone: "M3" },
   { label: "Record video", icon: still(Video), milestone: "M8" },

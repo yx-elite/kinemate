@@ -1,8 +1,9 @@
+import { RevisionId } from "@kinemate/schema";
 import { z } from "zod";
 import { helperBuilders } from "@/server/builders";
 import { defineRoute } from "@/server/define-route";
 import { helperJobs } from "@/server/jobs";
-import { type ModuleParams as Params, moduleListRoute, moduleOf, RevisionId, WindowId } from "@/server/module-ref";
+import { type ModuleParams as Params, moduleListRoute, moduleOf, WindowId } from "@/server/module-ref";
 
 /** The module's jobs on this computer. Screens ask once a second while one runs. */
 export const GET = moduleListRoute(async (root, moduleId) => helperJobs().list({ root, moduleId }));

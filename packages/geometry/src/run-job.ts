@@ -13,7 +13,8 @@ export type JobEnd = { state: "done"; peakMemory: number } | { state: "failed"; 
 /** The messages that tell a job's progress. `done` and `error` end it, so they never get here. */
 export type ProgressMessage = Exclude<WorkerMessage, { type: "done" } | { type: "error" }>;
 
-const CRASHED = "Processing stopped unexpectedly. Try again, or send the details to the Kinemate team.";
+/** What a person reads when processing stopped for a reason they can't act on. */
+export const CRASHED = "Processing stopped unexpectedly. Try again, or send the details to the Kinemate team.";
 /** How many lines of worker.log a failure keeps. */
 const LOG_LINES = 20;
 

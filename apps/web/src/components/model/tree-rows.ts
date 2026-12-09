@@ -1,8 +1,9 @@
 import type { TreeNode } from "@kinemate/schema";
 
 /**
- * One row of the parts tree on screen. Copies of one design side by side share one row, "Leg 870
- * ×4", which opens to show each copy. A node with children opens to show them.
+ * One row of the parts tree on screen. Copies of one design in the same parent share one row, "Leg
+ * 870 ×4", where the first copy sits, and it opens to show each copy. A node with children opens to
+ * show them.
  */
 export type TreeRow = {
   key: string;
@@ -18,7 +19,7 @@ export type TreeRow = {
 /** A node's children, with copies of one design gathered, in the order the file lists them. */
 type Entry = { kind: "node"; node: TreeNode } | { kind: "copies"; key: string; nodes: TreeNode[] };
 
-export type TreeIndex = { tops: Entry[]; children: Map<string, Entry[]> };
+type TreeIndex ={ tops: Entry[]; children: Map<string, Entry[]> };
 
 /** Indexes the nodes of a tree.json once, so opening a row never walks the whole tree again. */
 export function indexTree(nodes: TreeNode[]): TreeIndex {

@@ -1,5 +1,5 @@
-import { stat } from "node:fs/promises";
 import path from "node:path";
+import { isFile } from "@kinemate/programs";
 import { KinemateError } from "@kinemate/workspace";
 
 /** The worker isn't installed: there is no Python environment in the Kinemate folder. */
@@ -32,8 +32,4 @@ async function kinemateFolder(from: string): Promise<string | undefined> {
     if (await isFile(path.join(folder, "apps", "worker", "pyproject.toml"))) return folder;
     if (path.dirname(folder) === folder) return undefined;
   }
-}
-
-async function isFile(file: string): Promise<boolean> {
-  return (await stat(file).catch(() => null))?.isFile() ?? false;
 }

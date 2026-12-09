@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Person } from "./person.ts";
+import { Sha256 } from "./revision.ts";
 
 // The files Kinemate makes from a STEP file, in <module>/cache/revNN/rN/. Each can always be made
 // again from the STEP, so the whole cache folder is safe to delete. The worker writes some of them
@@ -12,7 +13,6 @@ import { Person } from "./person.ts";
  */
 export const CACHE_RECIPE = 1;
 
-const Sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const Vector = z.tuple([z.number(), z.number(), z.number()]);
 /** The smallest and the largest corner, in mm. */
 const Box = z.tuple([Vector, Vector]);

@@ -22,9 +22,8 @@ type CacheShape<K extends CacheKind> = z.infer<(typeof CACHE_FILES)[K]["shape"]>
  * made again.
  */
 export async function readCache<K extends CacheKind>(root: string, moduleId: string, revisionId: string, kind: K): Promise<CacheShape<K> | null> {
-  const paths = modulePaths(root, moduleId);
   const { shape, file } = CACHE_FILES[kind];
-  const [revision, found] = await Promise.all([readJson(paths.revision(revisionId).file, RevisionFile), readJson(paths.revisionCache(revisionId)[file], shape)]);
+  const [revision, found] = await Promise.all([readRevision(root, moduleId, revisionId), readJson(modulePaths(root, moduleId).revisionCache(revisionId)[file], shape)]);
   const current = revision && found && found.sha256 === revision.sha256 && found.recipe === CACHE_RECIPE;
   return current ? (found as CacheShape<K>) : null;
 }

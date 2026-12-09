@@ -49,7 +49,6 @@ date.
 |---|---|
 | `{"type": "step", "step": "scan"}` | A new step starts. `estimateSeconds` is set for a step that can't count. |
 | `{"type": "count", "done": 412, "total": 991}` | Real progress inside a step. |
-| `{"type": "warning", "code": ..., "message": ..., "paths": [...]}` | Something worth knowing that didn't stop the job. |
 | `{"type": "done", "peakMemory": 88342528}` | The job finished. `peakMemory` is the worker's highest memory use, in bytes. |
 | `{"type": "error", "code": "NOT_STEP", "message": ...}` | The job failed for a reason the worker knows. |
 

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Step } from "./cache.ts";
 import { LockFile, LockState } from "./lock.ts";
 import { Person } from "./person.ts";
+import { Count } from "./worker.ts";
 
 // What the helper sends back to the screens. The screens check every answer against these shapes.
 
@@ -120,7 +121,7 @@ export const ModuleJob = z.object({
   /** The step that runs, once the worker has said. */
   step: Step.nullable(),
   /** Real progress inside the step, when the worker can count. */
-  count: z.object({ done: z.int().nonnegative(), total: z.int().nonnegative() }).nullable(),
+  count: Count.nullable(),
   error: z.object({ code: z.string(), message: z.string(), log: z.array(z.string()) }).nullable(),
 });
 export type ModuleJob = z.infer<typeof ModuleJob>;

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type JobEnd, type ProgressMessage, scanRevision } from "@kinemate/geometry";
+import { CRASHED, type JobEnd, type ProgressMessage, scanRevision } from "@kinemate/geometry";
 import type { JobKind, ModuleJob } from "@kinemate/schema";
 import { type HeldLock, KinemateError, readCache } from "@kinemate/workspace";
 import type { ModuleRef } from "./module-ref";
@@ -118,7 +118,7 @@ function showProgress(job: Job, message: ProgressMessage) {
 function failure(error: unknown): Ended {
   if (error instanceof KinemateError) return { state: "failed", code: error.code, message: error.message, log: [] };
   console.error("A Kinemate job failed:", error);
-  return { state: "failed", code: "CRASHED", message: "Processing stopped unexpectedly. Try again, or send the details to the Kinemate team.", log: [String(error)] };
+  return { state: "failed", code: "CRASHED", message: CRASHED, log: [String(error)] };
 }
 
 const KEY = Symbol.for("kinemate.jobs");

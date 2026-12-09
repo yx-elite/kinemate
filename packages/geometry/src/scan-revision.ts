@@ -1,5 +1,5 @@
-import { stat } from "node:fs/promises";
 import path from "node:path";
+import { isFile } from "@kinemate/programs";
 import { CACHE_RECIPE, TreeFile } from "@kinemate/schema";
 import { type HeldLock, localPaths, makeJobFolder, modulePaths, publishCache, readJson, readRevision, removeJobFolder, RevisionNotFoundError } from "@kinemate/workspace";
 import { type JobEnd, type ProgressMessage, runJob } from "./run-job.ts";
@@ -32,8 +32,4 @@ export async function scanRevision(
   } finally {
     await removeJobFolder(folder);
   }
-}
-
-async function isFile(file: string): Promise<boolean> {
-  return (await stat(file).catch(() => null))?.isFile() ?? false;
 }
