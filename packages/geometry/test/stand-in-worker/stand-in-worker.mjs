@@ -16,6 +16,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Document, NodeIO } from "@gltf-transform/core";
+import { cube } from "../cube.ts";
 
 const folder = process.argv[2];
 const request = JSON.parse(readFileSync(path.join(folder, "request.json"), "utf8"));
@@ -49,14 +50,7 @@ const firstStep = request.job === "process" ? "read" : "scan";
 /** The raw GLB of "process": one 10 mm cube, placed as the part "Stand-in", in metres. */
 async function writeRawGlb() {
   const doc = new Document();
-  const buffer = doc.createBuffer();
-  const corners = [0, 0, 0, 0.01, 0, 0, 0.01, 0.01, 0, 0, 0.01, 0, 0, 0, 0.01, 0.01, 0, 0.01, 0.01, 0.01, 0.01, 0, 0.01, 0.01];
-  const faces = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 3, 6, 2, 3, 7, 6, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5];
-  const primitive = doc
-    .createPrimitive()
-    .setAttribute("POSITION", doc.createAccessor().setType("VEC3").setArray(new Float32Array(corners)).setBuffer(buffer))
-    .setIndices(doc.createAccessor().setType("SCALAR").setArray(new Uint16Array(faces)).setBuffer(buffer));
-  const part = doc.createNode("Stand-in").setMesh(doc.createMesh().addPrimitive(primitive)).setExtras({ part: "Stand-in" });
+  const part = doc.createNode("Stand-in").setMesh(cube(doc)).setExtras({ part: "Stand-in" });
   doc.createScene().addChild(doc.createNode("Top").addChild(part));
   writeFileSync(path.join(request.out, "raw.glb"), await new NodeIO().writeBinary(doc));
 }

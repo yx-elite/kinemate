@@ -1,10 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Document, Logger, type mat4, type Mesh, NodeIO, type Primitive } from "@gltf-transform/core";
-import { EXTMeshGPUInstancing, EXTMeshoptCompression, KHRMeshQuantization } from "@gltf-transform/extensions";
+import { EXTMeshGPUInstancing } from "@gltf-transform/extensions";
 import { cloneDocument, dedup, meshopt, prune, simplifyPrimitive, weld } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import type { Packed } from "./packed.ts";
+import { PACKED_EXTENSIONS } from "./read-model.ts";
 
 /** The far-away version stays within this many metres of the real model, as the architecture says. */
 const FAR_ERROR = 0.003;
@@ -34,7 +35,7 @@ export async function packModel(raw: string, out: string, onStep: (step: "far") 
   // Quiet: the pack program's output is for its messages alone.
   const io = new NodeIO()
     .setLogger(new Logger(Logger.Verbosity.SILENT))
-    .registerExtensions([EXTMeshGPUInstancing, EXTMeshoptCompression, KHRMeshQuantization])
+    .registerExtensions(PACKED_EXTENSIONS)
     .registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });
   const doc = await io.readBinary(await readFile(raw));
   flattenParts(doc);
@@ -135,17 +136,15 @@ function simplify(mesh: Mesh, primitive: Primitive) {
   primitive.dispose();
 }
 
-/** How many copies the document draws, with how many drawings and triangles. */
+/** How many different parts the document draws, and how many triangles. */
 function drawn(doc: Document): Omit<Packed, "format" | "files" | "farTriangles"> {
   const parts = new Set<string>();
-  let drawings = 0;
   let triangles = 0;
   for (const node of doc.getRoot().getDefaultScene()!.listChildren()) {
     const { paths } = node.getExtras() as { paths: string[] };
     const pieces = node.getMesh()!.listPrimitives();
     for (const path of paths) parts.add(path);
-    drawings += pieces.length;
     triangles += paths.length * pieces.reduce((sum, piece) => sum + (piece.getIndices()?.getCount() ?? 0) / 3, 0);
   }
-  return { parts: parts.size, drawings, triangles };
+  return { parts: parts.size, triangles };
 }

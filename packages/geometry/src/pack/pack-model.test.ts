@@ -4,14 +4,13 @@ import os from "node:os";
 import path from "node:path";
 import { Document, MathUtils, type mat4, NodeIO, type vec3, type vec4 } from "@gltf-transform/core";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { cube } from "../../test/cube.ts";
 import { packModel } from "./pack-model.ts";
 import { drawnCopies, editGlb, multiply, place, readModel } from "./read-model.ts";
 
 // A raw GLB like the worker's: a tree of nodes in metres, with `extras.part` on each placed part.
 // Six copies of a 10 mm cube, one of them mirrored, a part drawn as two unnamed pieces, and a
 // surface that is no part, which the pack step leaves out.
-const CUBE = [0, 0, 0, 0.01, 0, 0, 0.01, 0.01, 0, 0, 0.01, 0, 0, 0, 0.01, 0.01, 0, 0.01, 0.01, 0.01, 0.01, 0, 0.01, 0.01];
-const FACES = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 3, 6, 2, 3, 7, 6, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5];
 const TURNED: vec4 = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
 const PLACES: Record<string, { at: vec3; turn?: vec4; scale?: vec3; parent?: vec3 }> = {
   "Line/Bolt:1": { at: [0, 0, 0] },
@@ -41,26 +40,18 @@ afterAll(() => rm(folder, { recursive: true, force: true }));
 
 function rawModel(): Document {
   const doc = new Document();
-  const buffer = doc.createBuffer();
-  const cube = () =>
-    doc.createMesh().addPrimitive(
-      doc
-        .createPrimitive()
-        .setAttribute("POSITION", doc.createAccessor().setType("VEC3").setArray(new Float32Array(CUBE)).setBuffer(buffer))
-        .setIndices(doc.createAccessor().setType("SCALAR").setArray(new Uint16Array(FACES)).setBuffer(buffer)),
-    );
   const top = doc.createNode("Line");
   doc.createScene().addChild(top);
   // The writer gives every copy its own mesh: the pack step finds that they are the same.
   for (const [part, { at, turn, scale, parent }] of Object.entries(PLACES)) {
-    const node = doc.createNode().setMesh(cube()).setTranslation(at).setExtras({ part });
+    const node = doc.createNode().setMesh(cube(doc)).setTranslation(at).setExtras({ part });
     if (turn) node.setRotation(turn);
     if (scale) node.setScale(scale);
     top.addChild(parent ? doc.createNode("Frame").setTranslation(parent).addChild(node) : node);
   }
   const pieces = doc.createNode("Wall plug").setExtras({ part: "Line/Wall plug:1" });
-  for (const at of PIECES) pieces.addChild(doc.createNode("=>[0:1:1:9]").setMesh(cube()).setTranslation(at));
-  top.addChild(pieces).addChild(doc.createNode("Sketch").setMesh(cube()).setTranslation([9, 9, 9]));
+  for (const at of PIECES) pieces.addChild(doc.createNode("=>[0:1:1:9]").setMesh(cube(doc)).setTranslation(at));
+  top.addChild(pieces).addChild(doc.createNode("Sketch").setMesh(cube(doc)).setTranslation([9, 9, 9]));
   return doc;
 }
 
@@ -101,7 +92,7 @@ test("repeated copies share one drawing, and a mirrored copy is drawn on its own
   expect((shared[0].getExtras() as { paths: string[] }).paths).toHaveLength(Object.keys(PLACES).length - 1 + PIECES.length);
   expect(drawings.find((node) => (node.getExtras() as { paths: string[] }).paths.includes("Line/Bolt:4 (mirrored)"))?.getExtension("EXT_mesh_gpu_instancing")).toBeNull();
   expect(model.getRoot().listMeshes()).toHaveLength(1);
-  expect(packed.drawings).toBe(2);
+  expect(drawings).toHaveLength(2);
 });
 
 test("a raw GLB that points at another file on this computer is refused, so that file never ends up in the model", async () => {

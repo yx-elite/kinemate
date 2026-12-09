@@ -5,10 +5,13 @@ import { MeshoptDecoder } from "meshoptimizer";
 /** One copy a packed model draws: its path in the tree, where it sits, and the mesh it draws. */
 export type DrawnCopy = { path: string; matrix: mat4; mesh: Mesh; shared: boolean };
 
+/** The glTF extensions a packed model uses: shared drawings, compression, and positions in fewer bytes. */
+export const PACKED_EXTENSIONS = [EXTMeshGPUInstancing, EXTMeshoptCompression, KHRMeshQuantization];
+
 /** Opens a packed model.glb or model-far.glb, for checking what it draws. */
 export async function readModel(glb: Uint8Array): Promise<Document> {
   await MeshoptDecoder.ready;
-  const io = new NodeIO().registerExtensions([EXTMeshGPUInstancing, EXTMeshoptCompression, KHRMeshQuantization]).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
+  const io = new NodeIO().registerExtensions(PACKED_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
   return io.readBinary(glb);
 }
 
