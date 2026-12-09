@@ -20,6 +20,9 @@
             "model",
             "far"
           ]
+        },
+        "reopen": {
+          "type": "boolean"
         }
       },
       "required": [

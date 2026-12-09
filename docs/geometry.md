@@ -83,7 +83,8 @@ When this computer has processed the same STEP file before, `read` opens the
 OpenCascade reads in one long call that can't report back, and Python can't run anything else
 meanwhile. So for the first two steps the helper shows an estimate from the file size and the
 measured speed: about 45 MB of STEP text per second for reading, and 8 MB per second for building
-shapes. The bar moves with the time and stops at 95 % until the step really ends, and the text
+shapes. Opening the fast reopen copy instead goes at about 84 MB of STEP text per second, and the
+worker says so, so that estimate ends on time too. The bar moves with the time and stops at 95 % until the step really ends, and the text
 always says "about". A slower computer just says "almost done" for longer.
 
 ### How long and how much memory

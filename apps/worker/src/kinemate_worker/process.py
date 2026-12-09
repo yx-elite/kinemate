@@ -34,7 +34,8 @@ def _read(step: Path) -> TDocStd_Document:
     with step.open("rb") as file:
         check_step(file.read(64))
     try:
-        # After a broken copy this says "read" a second time, which changes nothing on screen.
+        # After a broken copy this says "read" again, now for the STEP text, so the helper's
+        # estimate starts again at the speed of reading it.
         return read_step(step, lambda name: say({"type": "step", "step": name}))
     except ValueError as error:
         raise JobError("READ_FAILED", "OpenCascade couldn't read this STEP file.") from error
@@ -46,7 +47,7 @@ def process_job(request: dict[str, Any]) -> None:
     reopen = Path(request["reopen"])
     doc = None
     if reopen.is_file():
-        say({"type": "step", "step": "read"})
+        say({"type": "step", "step": "read", "reopen": True})
         doc = open_copy(reopen)
     if doc is None:
         doc = _read(Path(request["step"]))

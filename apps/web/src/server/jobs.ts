@@ -29,8 +29,9 @@ export type JobWork = (signal: AbortSignal, onMessage: (message: ProgressMessage
 type Ended = JobEnd | { state: "failed"; code: string; message: string; log: string[] };
 
 /**
- * A job in the queue. `bytes` is the size of its STEP file, for the estimate. `started` and
- * `stepStarted` are times on this computer's clock, in ms.
+ * A job in the queue. `bytes` is the size of its STEP file, and `reopen` says the running "read"
+ * opens the fast reopen copy, both for the estimate. `started` and `stepStarted` are times on this
+ * computer's clock, in ms.
  */
 type Job = Pick<ModuleJob, "id" | "kind" | "revision" | "state" | "step" | "count" | "error"> & {
   module: string;
@@ -39,6 +40,7 @@ type Job = Pick<ModuleJob, "id" | "kind" | "revision" | "state" | "step" | "coun
   stop: AbortController;
   started?: number;
   stepStarted?: number;
+  reopen?: boolean;
   ended?: Promise<void>;
 };
 
@@ -189,6 +191,7 @@ function showProgress(job: Job, message: ProgressMessage, now: number) {
   if (message.type === "step") {
     job.step = message.step;
     job.stepStarted = now;
+    job.reopen = message.reopen;
     job.count = null;
   } else if (message.type === "count") {
     job.count = { done: message.done, total: message.total };
@@ -196,8 +199,8 @@ function showProgress(job: Job, message: ProgressMessage, now: number) {
 }
 
 /** A job as the screens show it: real counts where the worker counts, and an estimate where it can't. */
-function shown({ id, kind, revision, state, step, count, error, bytes, started, stepStarted }: Job, now: number): ModuleJob {
-  const estimate = step && stepStarted !== undefined ? estimateStep(step, bytes, (now - stepStarted) / 1000) : undefined;
+function shown({ id, kind, revision, state, step, count, error, bytes, started, stepStarted, reopen }: Job, now: number): ModuleJob {
+  const estimate = step && stepStarted !== undefined ? estimateStep(step, bytes, (now - stepStarted) / 1000, { reopen }) : undefined;
   const progress = count && count.total > 0 ? count.done / count.total : (estimate?.progress ?? null);
   const seconds = started === undefined || state !== "running" ? null : (now - started) / 1000;
   return { id, kind, revision, state, step, count, progress, secondsLeft: estimate?.secondsLeft ?? null, seconds, elsewhere: null, error };

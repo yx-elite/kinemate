@@ -35,8 +35,11 @@ export type Count = z.infer<typeof Count>;
 
 /** One line the worker prints. */
 export const WorkerMessage = z.discriminatedUnion("type", [
-  /** A new step starts. */
-  z.object({ type: z.literal("step"), step: Step }),
+  /**
+   * A new step starts. `reopen`: this "read" opens the fast reopen copy instead of the STEP text,
+   * which is quicker, so the helper's estimate uses its own speed.
+   */
+  z.object({ type: z.literal("step"), step: Step, reopen: z.boolean().optional() }),
   z.object({ type: z.literal("count"), ...Count.shape }),
   /** The job finished. `peakMemory` is the worker's highest memory use, in bytes. */
   z.object({ type: z.literal("done"), peakMemory: z.int().nonnegative() }),

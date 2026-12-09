@@ -218,8 +218,10 @@ def test_the_reopen_copy_gives_the_same_parts_names_colours_and_tree_as_the_step
     first, first_gltf = reopened["first"]
     again, again_gltf, messages = reopened["again"]
     truth = reopened["truth"]
-    # The shapes are built already, so that step is skipped.
+    # The shapes are built already, so that step is skipped. The helper estimates "read" from the
+    # copy at its own speed.
     assert _steps(messages) == ["read", "triangles", "parts", "model"]
+    assert messages[0] == {"type": "step", "step": "read", "reopen": True}
     assert len(again["parts"]) == truth["counts"]["leafInstances"] - len(again["skipped"])
     assert len(again["shapes"]) == truth["counts"]["uniqueParts"]
     assert [part["path"] for part in again["parts"]] == [part["path"] for part in first["parts"]]
@@ -252,6 +254,10 @@ def test_a_broken_reopen_copy_falls_back_to_the_step_and_is_made_again(
     code, messages, parts = _process(reopened["step"], tmp_path / "job", copy)
     assert code == 0, messages
     assert "shapes" in _steps(messages)
+    assert [message for message in messages if message.get("step") == "read"] == [
+        {"type": "step", "step": "read", "reopen": True},
+        {"type": "step", "step": "read"},
+    ]
     assert parts is not None and len(parts["parts"]) > 0
     assert copy.stat().st_size == len(saved)
     assert not [name for name in copy.parent.iterdir() if name.name.startswith(".saving-")]

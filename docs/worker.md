@@ -63,7 +63,7 @@ date.
 
 | Message | When |
 |---|---|
-| `{"type": "step", "step": "read"}` | A new step starts. |
+| `{"type": "step", "step": "read"}` | A new step starts. `"reopen": true` on `read` says it opens the fast reopen copy, not the STEP text. |
 | `{"type": "count", "done": 412, "total": 991}` | Real progress inside a step. |
 | `{"type": "done", "peakMemory": 88342528}` | The job finished. `peakMemory` is the worker's highest memory use, in bytes. |
 | `{"type": "error", "code": "NOT_STEP", "message": ...}` | The job failed for a reason the worker knows. |

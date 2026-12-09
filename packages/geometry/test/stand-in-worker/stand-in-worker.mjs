@@ -71,7 +71,10 @@ switch (chosen) {
     if (request.job !== "hello") {
       const reopened = request.job === "process" && existsSync(request.reopen);
       const steps = request.job === "process" ? ["read", "shapes", "triangles", "parts", "model"] : ["scan"];
-      for (const step of steps) if (!(reopened && step === "shapes")) say({ type: "step", step });
+      for (const step of steps) {
+        if (reopened && step === "read") say({ type: "step", step, reopen: true });
+        else if (!(reopened && step === "shapes")) say({ type: "step", step });
+      }
       const [file, data] = result();
       writeFileSync(`${file}.tmp`, JSON.stringify(data));
       renameSync(`${file}.tmp`, file);

@@ -134,6 +134,28 @@ describe("the job queue", () => {
     expect(await at(expected * 3)).toMatchObject({ progress: 0.95, secondsLeft: 0 });
   });
 
+  it("estimates reading the fast reopen copy at its own speed, and the STEP text again after a broken copy", async () => {
+    const jobs = createJobs({ clock: () => 0 });
+    const bytes = 500_000_000;
+    let say: (reopen: boolean) => void = () => {};
+    jobs.add(moduleRef("infeed"), {
+      kind: "process",
+      revision: "rev01",
+      bytes,
+      work: (_, onMessage) => {
+        say = (reopen) => onMessage(reopen ? { type: "step", step: "read", reopen } : { type: "step", step: "read" });
+        return new Promise(() => {});
+      },
+    });
+    const secondsLeft = async () => (await jobs.list(moduleRef("infeed")))[0].secondsLeft;
+    say(true);
+    const fromCopy = await secondsLeft();
+    say(false);
+    const fromStep = await secondsLeft();
+    expect(fromStep).toBe(estimateStep("read", bytes, 0)!.secondsLeft);
+    expect(fromCopy).toBeLessThan(fromStep!);
+  });
+
   const engineerA = { user: "Engineer A", computer: "Computer A" };
   const engineerB = { user: "Engineer B", computer: "Computer B" };
 
