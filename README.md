@@ -111,6 +111,7 @@ Kinemate has no AI account of its own. It uses your own Claude Code, with your o
 - [Builder lock](docs/builder-lock.md): how one person builds a module at a time, and how take over works after a crash.
 - [Workspace files](docs/workspace-files.md): what is inside a workspace folder, where your settings live, and what teammates can see about you.
 - [Geometry](docs/geometry.md): what Kinemate does with a STEP file after the import, how long it takes, and where the results are kept.
+- [File formats](docs/formats.md): every file Kinemate makes from a STEP file, how one becomes the next, and what glTF and GLB are.
 - [Geometry worker](docs/worker.md): for contributors, how the web app runs the Python worker, the messages they send each other, and how to add a step.
 - [Manual testing](docs/manual-testing.md): checks to run by hand, such as two people on one computer with `pnpm two-people`.
 
