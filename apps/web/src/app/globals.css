@@ -424,6 +424,14 @@
   color: var(--km-on-primary);
 }
 
+/* A quiet accent chip for the newest record in a list, such as "Latest": a tint of the accent, with no solid fill. */
+@utility tag-soft {
+  @apply tag;
+  background-color: color-mix(in oklab, var(--km-primary) 14%, transparent);
+  box-shadow: none;
+  color: var(--km-primary);
+}
+
 /* The 3D stage behind a preview: a fine grid that fades at the edges. Paper in light, carbon in dark. */
 @utility stage {
   background-color: var(--fill-stage);

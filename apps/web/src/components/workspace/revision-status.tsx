@@ -4,12 +4,12 @@ import type { JobKind, ModuleJob, RevisionRow } from "@kinemate/schema";
 import { Button } from "@/components/ui/button";
 import { AppDialog, DialogHeading } from "@/components/app-dialog";
 import { StatusDot } from "@/components/status-dot";
-import { fileSize } from "@/lib/file-size";
 import { isLive } from "./use-module-jobs";
 import { jobTitle, piecesLine, STEP_WORDS, stepDetail } from "./processing-card";
 
 /**
- * One line under a revision: how far processing is, what it made, or why it stopped. The builder
+ * One line under a revision that isn't ready: how far processing is, or why it stopped. A
+ * processed revision gets no line. The builder
  * also gets the one thing to do about it: Cancel, Try again (the job that failed) or Process. A
  * failure only shows while there is no result, so an old one never hides Ready.
  */
@@ -44,11 +44,8 @@ export function RevisionStatus({
     );
   }
   if (revision.parts && revision.model) {
-    const { placed, skipped } = revision.parts;
-    const text = [`Ready · ${placed.toLocaleString()} parts`, `3D file ${fileSize(revision.model.bytes)}`, skipped > 0 && `${skipped.toLocaleString()} with no solid shape left out`]
-      .filter(Boolean)
-      .join(" · ");
-    return <Line dot={<StatusDot state="ok">{text}</StatusDot>} />;
+    // Ready is what you expect, so it says nothing: the preview and the cards beside the list show it.
+    return null;
   }
   if (job?.state === "failed" && job.error) {
     const { message, log } = job.error;

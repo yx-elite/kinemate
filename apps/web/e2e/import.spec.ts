@@ -28,7 +28,7 @@ test("imports a 600 MB STEP file as rev01, and the same file again saves nothing
   test.setTimeout(120_000);
   const file = await makeStepFile("Big Conveyor_Rev02.stp", 600);
   await openAndBuild(page, line.workspace.id);
-  await expect(sourceCard(page)).toContainText("No STEP file yet.");
+  await expect(sourceCard(page)).toContainText("No STEP file yet");
 
   await choose(page, file);
   await expect(page.getByText("Imported as rev01")).toBeVisible({ timeout: 60_000 });
@@ -56,5 +56,5 @@ test("refuses a file that isn't STEP, and saves nothing", async ({ page }) => {
 
   await choose(page, file);
   await expect(page.getByText('"notes.stp" is not a STEP file.')).toBeVisible();
-  await expect(sourceCard(page)).toContainText("No STEP file yet.");
+  await expect(sourceCard(page)).toContainText("No STEP file yet");
 });

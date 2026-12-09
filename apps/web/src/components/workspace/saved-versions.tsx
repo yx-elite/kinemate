@@ -17,7 +17,7 @@ import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api, ApiError } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { windowId } from "@/lib/window-id";
-import { madeBy, RecordRow } from "./record-row";
+import { madeBy, RecordList, RecordRow } from "./record-row";
 
 const SaveIcon = still(Save);
 
@@ -57,21 +57,20 @@ export function SavedVersions({ workspaceId, moduleId }: { workspaceId: string; 
         </ActionButton>
       }
     >
-      {versions?.length === 0 && <p className="p-4 text-sm text-muted-foreground">No saved versions yet. Each save gets the next number, such as v001.</p>}
-      {versions && versions.length > 0 && (
-        <ul aria-label="Saved versions" className="divide-y divide-border/50">
-          {versions.map((version, index) => (
-            <RecordRow
-              key={version.id}
-              id={version.id}
-              title={`Made from ${version.revision}`}
-              detail={madeBy(version.savedBy, version.savedAt)}
-              latest={index === 0}
-              action={<DeleteVersion path={`${path}/${version.id}`} version={version} onDeleted={() => void read()} />}
-            />
-          ))}
-        </ul>
-      )}
+      <RecordList
+        label="Saved versions"
+        items={versions}
+        empty={{ id: "v001", title: "No saved versions yet", detail: "Your first save becomes v001." }}
+        row={(version, latest) => (
+          <RecordRow
+            id={version.id}
+            title={`Made from ${version.revision}`}
+            detail={madeBy(version.savedBy, version.savedAt)}
+            latest={latest}
+            action={<DeleteVersion path={`${path}/${version.id}`} version={version} onDeleted={() => void read()} />}
+          />
+        )}
+      />
     </SectionCard>
   );
 }

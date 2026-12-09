@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import type { ReactNode } from "react";
 
 /** The column every page and the mobile top bar share, so the title and cards start on one line. */
@@ -17,7 +18,10 @@ export function PageHeader({ title, description, actions }: { title: string; des
   );
 }
 
-/** The padded area every page sits in. */
-export function PageBody({ children }: { children: ReactNode }) {
-  return <div className={`${pageColumn} pt-4 pb-12 md:pt-14`}>{children}</div>;
+/**
+ * The padded area every page sits in. Pages you read, such as lists and settings, keep the narrow
+ * column. A `wide` page is a dashboard with columns side by side, so it gets more room.
+ */
+export function PageBody({ wide, children }: { wide?: boolean; children: ReactNode }) {
+  return <div className={cn(pageColumn, wide && "max-w-7xl", "pt-4 pb-12 md:pt-14")}>{children}</div>;
 }

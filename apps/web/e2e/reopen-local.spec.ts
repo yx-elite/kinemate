@@ -4,7 +4,7 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { testMachines, testWorkspaces } from "../playwright.config";
-import { importFresh, middle, shownOnModelPage, sourceCard } from "./helpers";
+import { importFresh, middle, ready, shownOnModelPage } from "./helpers";
 
 // Opening a processed module, with the Mac's own graphics. A test browser's software graphics add
 // about 1 s to drawing the preview, which no person sees. CI never runs these (`pnpm e2e:local`).
@@ -25,7 +25,7 @@ for (const sample of reopened) {
     const times: number[] = [];
     try {
       const { workspace } = await importFresh(page, baseURL!, parent, sample.file);
-      await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toBeVisible({ timeout: 540_000 });
+      await expect(ready(page)).toBeVisible({ timeout: 540_000 });
       for (let run = 0; run < RUNS; run++) {
         // A new browser each time, so nothing comes from the browser's own cache.
         const context = await browser.newContext();

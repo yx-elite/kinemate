@@ -1,7 +1,7 @@
 "use client";
 
 import { ImportResult, type ModuleJob, RevisionRow } from "@kinemate/schema";
-import { useRef, useState } from "react";
+import { type Ref, useImperativeHandle, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ActionButton } from "@/components/action-button";
@@ -16,26 +16,41 @@ import { fileSize } from "@/lib/file-size";
 import { windowId } from "@/lib/window-id";
 import { useBuilder } from "@/components/builder-state";
 import { ProcessingCard } from "./processing-card";
-import { madeBy, RecordRow } from "./record-row";
+import { madeBy, RecordList, RecordRow } from "./record-row";
 import { RevisionStatus } from "./revision-status";
 import { isLive, revisionJob, useModuleJobs } from "./use-module-jobs";
 
 /** An import on its way: the file, how much has gone (0 to 1), and how to cancel it. */
 type Importing = { name: string; sent: number; cancel: AbortController };
 
+/** How another part of the page imports a STEP file: with a file it was given, or by opening the file picker. */
+export type StepImporter = { importFile: (file: File) => void; pick: () => void };
+
 /**
  * The module's STEP files: the Import STEP button, the import in progress, the processing card while
- * a job runs, and every revision, newest first, each with how far its processing is.
+ * a job runs, and every revision, newest first, each with how far its processing is. The page holds
+ * the revisions, because the preview beside this card shows them too.
  */
-export function SourceFiles({ workspaceId, moduleId }: { workspaceId: string; moduleId: string }) {
+export function SourceFiles({
+  workspaceId,
+  moduleId,
+  revisions,
+  onRevisions,
+  ref,
+}: {
+  workspaceId: string;
+  moduleId: string;
+  revisions: RevisionRow[] | undefined;
+  onRevisions: (revisions: RevisionRow[]) => void;
+  ref?: Ref<StepImporter>;
+}) {
   const path = moduleApi(workspaceId, moduleId, "revisions");
   const { canEdit } = useBuilder();
-  const [revisions, setRevisions] = useState<RevisionRow[]>();
   const [importing, setImporting] = useState<Importing>();
   const picker = useRef<HTMLInputElement>(null);
 
   // A failed read keeps the list shown. The next one tries again.
-  const read = () => api.get(path, z.array(RevisionRow)).then(setRevisions, () => undefined);
+  const read = () => api.get(path, z.array(RevisionRow)).then(onRevisions, () => undefined);
   // Someone on another computer may import too, so read again whenever this tab comes back.
   useReadWhileShown(read);
   // A job that leaves the list has finished, so its revision has new results to show.
@@ -48,6 +63,11 @@ export function SourceFiles({ workspaceId, moduleId }: { workspaceId: string; mo
   const running = jobs.find(isLive);
 
   async function importFile(file: File) {
+    if (importing) return;
+    if (!/\.(step|stp)$/i.test(file.name)) {
+      toast.error("That isn't a STEP file. Choose a .step or .stp file.");
+      return;
+    }
     const cancel = new AbortController();
     setImporting({ name: file.name, sent: 0, cancel });
     try {
@@ -66,6 +86,8 @@ export function SourceFiles({ workspaceId, moduleId }: { workspaceId: string; mo
       setImporting(undefined);
     }
   }
+
+  useImperativeHandle(ref, () => ({ importFile: (file) => void importFile(file), pick: () => picker.current?.click() }));
 
   return (
     <SectionCard
@@ -93,29 +115,21 @@ export function SourceFiles({ workspaceId, moduleId }: { workspaceId: string; mo
     >
       {importing && <ImportProgress importing={importing} />}
       {running && <ProcessingCard job={running} canCancel={canEdit} busy={busy} onCancel={() => cancel(running.id)} className="border-b border-border/50" />}
-      {revisions?.length === 0 && !importing && <p className="p-4 text-sm text-muted-foreground">No STEP file yet. Each import becomes a revision here, such as rev01.</p>}
-      {revisions && revisions.length > 0 && (
-        <ul aria-label="Revisions" className="divide-y divide-border/50">
-          {revisions.map((revision, index) => (
+      {!(importing && revisions?.length === 0) && (
+        <RecordList
+          label="Revisions"
+          items={revisions}
+          empty={{ id: "rev01", title: "No STEP file yet", detail: "Your first import becomes rev01." }}
+          row={(revision, latest) => (
             <RecordRow
-              key={revision.id}
               id={revision.id}
               title={revision.fileName}
               detail={`${fileSize(revision.bytes)} · ${madeBy(revision.importedBy, revision.importedAt)}`}
-              latest={index === 0}
-              below={
-                <RevisionStatus
-                  revision={revision}
-                  job={revisionJob(jobs, revision.id)}
-                  canEdit={canEdit}
-                  busy={busy}
-                  onStart={(kind) => start(kind, revision.id)}
-                  onCancel={cancel}
-                />
-              }
+              latest={latest}
+              below={<RevisionStatus revision={revision} job={revisionJob(jobs, revision.id)} canEdit={canEdit} busy={busy} onStart={(kind) => start(kind, revision.id)} onCancel={cancel} />}
             />
-          ))}
-        </ul>
+          )}
+        />
       )}
     </SectionCard>
   );

@@ -9,7 +9,7 @@ export default function ModulePage({ params }: PageProps<"/workspaces/[id]/modul
   return (
     <ModuleFrame params={params} current="overview" title={({ module }) => module.name}>
       {({ workspace, module }) => (
-        <PageBody>
+        <PageBody wide>
           <PageHeader title={module.name} description={`A module of ${workspace.name}. Its folder is modules/${module.id}.`} actions={<BuilderChip />} />
           <ReadOnlyBanner />
           <BuilderOnly>

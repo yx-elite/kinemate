@@ -38,6 +38,9 @@ export async function makeLine(helper: string, parent: string): Promise<{ id: st
 }
 
 export const sourceCard = (page: Page) => page.getByRole("region", { name: "Source files" });
+/** The Overview's preview of a processed revision: it shows once processing has made the 3D model. */
+export const ready = (page: Page) => page.getByRole("link", { name: /^Open rev\d+ in 3D$/ });
+
 /** Imports `file` through the Import STEP button's file picker. */
 export const choose = (page: Page, file: string) => sourceCard(page).locator('input[type="file"]').setInputFiles(file);
 
