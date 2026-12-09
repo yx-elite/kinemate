@@ -14,6 +14,13 @@ export type TreeRow = {
   copies: number;
   canOpen: boolean;
   open: boolean;
+  /** The row this one sits inside, or null at the top. */
+  parent: string | null;
+  /**
+   * The branch lines to draw left of the row, one for each level above it: whether the line of
+   * that level goes on below this row. The last one is the row's own: false on a last child.
+   */
+  lines: boolean[];
 };
 
 /** A node's children, with copies of one design gathered, in the order the file lists them. */
@@ -45,22 +52,24 @@ function push<K>(map: Map<K, TreeNode[]>, key: K, node: TreeNode) {
 /** The rows to show, top to bottom, with the rows in `open` opened. */
 export function visibleRows(index: TreeIndex, open: ReadonlySet<string>): TreeRow[] {
   const rows: TreeRow[] = [];
-  const add = (entries: Entry[], depth: number) => {
-    for (const entry of entries) {
+  const add = (entries: Entry[], depth: number, parent: string | null, above: boolean[]) => {
+    for (const [at, entry] of entries.entries()) {
+      // The top rows hang from nothing, so they have no line.
+      const lines = depth === 0 ? [] : [...above, at < entries.length - 1];
       if (entry.kind === "copies") {
         const [first] = entry.nodes;
         const isOpen = open.has(entry.key);
-        rows.push({ key: entry.key, depth, label: designName(first.name), kind: first.kind, copies: entry.nodes.length, canOpen: true, open: isOpen });
-        if (isOpen) add(entry.nodes.map((node) => ({ kind: "node", node })), depth + 1);
+        rows.push({ key: entry.key, depth, label: designName(first.name), kind: first.kind, copies: entry.nodes.length, canOpen: true, open: isOpen, parent, lines });
+        if (isOpen) add(entry.nodes.map((node) => ({ kind: "node", node })), depth + 1, entry.key, lines);
       } else {
         const inside = index.children.get(entry.node.path) ?? [];
         const isOpen = open.has(entry.node.path);
-        rows.push({ key: entry.node.path, depth, label: entry.node.name, kind: entry.node.kind, copies: 1, canOpen: inside.length > 0, open: isOpen });
-        if (isOpen) add(inside, depth + 1);
+        rows.push({ key: entry.node.path, depth, label: entry.node.name, kind: entry.node.kind, copies: 1, canOpen: inside.length > 0, open: isOpen, parent, lines });
+        if (isOpen) add(inside, depth + 1, entry.node.path, lines);
       }
     }
   };
-  add(index.tops, 0);
+  add(index.tops, 0, null, []);
   return rows;
 }
 

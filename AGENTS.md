@@ -195,7 +195,8 @@ far. Check results against it instead of hard-coding numbers.
     - `slot`: an empty place waiting for something, drawn with a dashed edge.
     - `float`: dialogs, toasts and the phone drawer. Solid, with a long soft shadow.
     - `menu`: menus and popovers, such as "..." and the AI menu. The `float` look with a
-      tighter corner and compact 28 px rows.
+      tighter corner and compact 28 px rows. Bars and cards that float on a 3D stage use it
+      too: their 36 px rows keep the 12 px corner from turning into a pill.
     - `tip`: tooltips.
     - `glass`: the sticky top bar only. Over a still or dimmed page, glass just looks grey.
     - `shell`: the frame around the panel and the page.
@@ -251,6 +252,11 @@ far. Check results against it instead of hard-coding numbers.
     Never put CSS `transition: background-color` on surfaces for theme changes.
   - Prefer compositor-only properties (`transform`, `opacity`, `clip-path`). Never
     animate layout properties like `margin` or `padding` on hover.
+  - Panels and cards glide with `GLIDE` in `src/lib/glide.ts`, next to a `transition-*`
+    class. On a page that starts a 3D view, move them with `transform` and opacity only: a
+    busy page makes anything else stutter. A page that changes what the one before showed,
+    such as the side panel, slides it from where it was. A reload never plays a slide.
+  - A width you drag is `useResizeEdge` in `src/hooks/use-resize-edge.ts`.
 - `@kinemate/design` generates its SVG files, its `theme.css` and
   `apps/web/src/app/icon.svg`. Never edit them by hand. Regenerate them with
   `pnpm --filter @kinemate/design assets`.

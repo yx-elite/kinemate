@@ -1,12 +1,15 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { type JobKind, ModelFile, type ModuleJob, TreeFile } from "@kinemate/schema";
-import { ModelPreview, type PreviewState } from "@kinemate/viewer";
+import { type JobKind, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, TreeFile } from "@kinemate/schema";
+import { ModelPreview, type PreviewHandle, type PreviewState } from "@kinemate/viewer";
+import { cn } from "cn";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { type ReactNode, useMemo, useState } from "react";
+import { ChevronDown, Home } from "lucide-react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
+import { useFold } from "@/components/app-shell/app-shell";
 import { BuilderChip } from "@/components/builder-chip";
 import { useBuilder } from "@/components/builder-state";
 import { RefreshCWIcon } from "@/components/icons/refresh-cw";
@@ -14,26 +17,40 @@ import { XIcon } from "@/components/icons/x";
 import { Tag } from "@/components/tag";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogOverlay, DialogPortal, DialogTrigger } from "@/components/ui/dialog";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDark } from "@/hooks/use-dark";
 import { usePhone } from "@/hooks/use-phone";
+import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { api } from "@/lib/api";
+import { GLIDE } from "@/lib/glide";
 import { moduleApi, moduleHref } from "@/lib/hrefs";
 import { ProcessingCard, STEP_WORDS } from "@/components/workspace/processing-card";
 import { isLive, revisionJob, useModuleJobs } from "@/components/workspace/use-module-jobs";
 import { PartsTree, partCount } from "./parts-tree";
+import { StageNav } from "./stage-nav";
+import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
+
+/** How far the floating cards sit from the stage's edge, in pixels: `left-3` and `top-3`. */
+const EDGE = 12;
 
 /**
- * The Model page: the 3D stage fills everything right of the panel, and the controls float on it.
- * The parts tree floats on the left, or opens as a drawer on a phone. The processing card floats at
- * the bottom while a job runs. The 3D preview fills the stage once processing has made its file.
+ * The Model page: the 3D stage fills the whole shell, and the controls float on it. A bar floats
+ * along the top, and the parts tree floats under it on the left, or opens as a drawer on a phone.
+ * The model is framed in the free part beside the open tree. The side panel and menus lie over the
+ * stage and never move it. The processing card floats at the bottom while a job runs. The 3D
+ * preview fills the stage once processing has made its file.
  */
-export function ModelStage({ workspaceId, moduleId, revision }: { workspaceId: string; moduleId: string; revision: string | null }) {
+export function ModelStage({ workspace, module }: { workspace: Pick<OpenedWorkspace, "id" | "name">; module: ModuleSummary }) {
+  const { id: workspaceId } = workspace;
+  const { id: moduleId, latestRevision: revision } = module;
+  const view = useRef<PreviewHandle>(null);
   const { canEdit } = useBuilder();
   const [tree, setTree] = useRevisionFile<TreeFile>(revision);
   const [model, setModel] = useRevisionFile<ModelFile>(revision);
   const [preview, setPreview] = useState<PreviewState>("loading");
   const dark = useDark();
   const phone = usePhone();
+  const [look, changeLook] = useTreeLook();
   const revisionApi = (file: "tree" | "model" | "model/model.glb") => moduleApi(workspaceId, moduleId, `revisions/${revision}/${file}`);
 
   // After each read of the jobs, read the tree and the 3D model's facts while they are still
@@ -54,19 +71,28 @@ export function ModelStage({ workspaceId, moduleId, revision }: { workspaceId: s
         <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: shown ? 1 : 0 }} transition={{ duration: 0.4, ease: "easeOut" }}>
           <ModelPreview
             src={`/api/${revisionApi("model/model.glb")}?made=${encodeURIComponent(model.madeAt)}`}
-            label={`3D preview of ${revision}: drag to turn, scroll or pinch to zoom`}
+            ref={view}
+            label={`3D preview of ${revision}: drag to turn, right-drag to move, scroll or pinch to zoom`}
             dark={dark}
-            covered={tree && !phone ? TREE_COVERS : 0}
+            covered={tree && !phone && !look.shut ? EDGE + look.width : 0}
             onState={setPreview}
             className="size-full touch-none"
           />
         </motion.div>
       )}
       {!shown && <Waiting>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId) })}</Waiting>}
-      {tree && revision && <TreePlace nodes={tree.nodes} revision={revision} />}
-      <div className="absolute top-3 right-3">
-        <BuilderChip />
-      </div>
+      <StageNav workspace={workspace} module={module} current="model">
+        <BuilderChip size="default" />
+      </StageNav>
+      {tree && revision && <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} />}
+      {shown && (
+        <Tooltip>
+          <TooltipTrigger render={<Button variant="raised" size="icon-sm" aria-label="Reset view" className="absolute right-3 bottom-3 size-9" onClick={() => view.current?.resetView()} />}>
+            <Home />
+          </TooltipTrigger>
+          <TooltipContent side="left">Reset view</TooltipContent>
+        </Tooltip>
+      )}
       <AnimatePresence>
         {job && isLive(job) && (
           <motion.div
@@ -83,9 +109,6 @@ export function ModelStage({ workspaceId, moduleId, revision }: { workspaceId: s
     </div>
   );
 }
-
-/** Pixels the floating parts tree covers on the left of the stage, with a gap: 12 + 288 + 12. */
-const TREE_COVERS = 312;
 
 /** One file of the current revision: undefined until read, then the file, or null while it is missing. */
 function useRevisionFile<T>(revision: string | null): [T | null | undefined, (revision: string, file: T | null) => void] {
@@ -159,23 +182,42 @@ function Waiting({ children: { title, detail, action } }: { children: { title: s
   );
 }
 
-/** The parts tree: a card floating on the left of the stage, or a drawer on a phone. */
-function TreePlace({ nodes, revision }: { nodes: TreeFile["nodes"]; revision: string }) {
-  const phone = usePhone();
+/**
+ * The parts tree: a card floating on the left of the stage, or a drawer on a phone. The card folds
+ * down to its title, and you drag its right edge to make it wider. Both are remembered.
+ */
+function TreePlace({ nodes, revision, phone, look, change }: { nodes: TreeFile["nodes"]; revision: string; phone: boolean; look: TreeLook; change: (next: Partial<TreeLook>) => void }) {
+  const { folded, width: panelWidth } = useFold();
   const parts = useMemo(() => partCount(nodes).toLocaleString(), [nodes]);
+  const { dragging, edge } = useResizeEdge({ label: "Resize the parts tree", width: look.width, least: TREE_WIDTH.least, most: TREE_WIDTH.most, onWidth: (width) => change({ width }), onReset: () => change({ width: TREE_WIDTH.start }) });
   const title = (
-    <div className="flex h-band shrink-0 items-center gap-2 px-4">
+    <>
       <h2 className="text-sm font-semibold">Parts</h2>
       <Tag>{parts}</Tag>
-      <Tag className="ml-auto">{revision}</Tag>
-    </div>
+    </>
   );
 
   if (!phone) {
     return (
-      <section aria-label="Parts tree" className="card absolute top-3 left-3 flex max-h-[calc(100%-1.5rem)] w-72 flex-col overflow-hidden">
-        {title}
-        <PartsTree nodes={nodes} label={`Parts of ${revision}`} />
+      // The open side panel lies over the stage, so the tree steps out from under it.
+      <section
+        aria-label="Parts tree"
+        style={{ width: look.width, transform: folded ? undefined : `translateX(${panelWidth}px)` }}
+        className={cn("menu absolute top-15 left-3 flex max-h-[calc(100%-4.5rem)] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden transition-transform", GLIDE, dragging && "select-none")}
+      >
+        <div className="flex h-9 shrink-0 items-center gap-2 pr-1 pl-3">
+          {title}
+          <Button variant="quiet" size="icon-sm" aria-label={look.shut ? "Show the parts" : "Fold the parts"} aria-expanded={!look.shut} className="ml-auto" onClick={() => change({ shut: !look.shut })}>
+            <ChevronDown className={cn("transition-transform", GLIDE, look.shut && "-rotate-90")} />
+          </Button>
+        </div>
+        {/* One grid row that goes from all the room to none, so the card folds smoothly at any height. Folded, the rows are gone for readers too, once the fold ends. */}
+        <div inert={look.shut} className={cn("grid min-h-0 flex-auto transition-[grid-template-rows]", GLIDE, look.shut ? "grid-rows-[0fr]" : "grid-rows-[1fr]")}>
+          <div className={cn("flex min-h-0 flex-col overflow-hidden transition-[visibility] duration-300", look.shut && "invisible")}>
+            <PartsTree nodes={nodes} label={`Parts of ${revision}`} />
+          </div>
+        </div>
+        <div {...edge} className="focus-ring absolute inset-y-3 right-0 w-2 cursor-col-resize touch-none" />
       </section>
     );
   }
@@ -192,7 +234,7 @@ function TreePlace({ nodes, revision }: { nodes: TreeFile["nodes"]; revision: st
           className="float fixed inset-x-2 bottom-2 z-50 flex max-h-[75dvh] flex-col overflow-hidden outline-none transition-transform duration-300 ease-out data-ending-style:translate-y-full data-starting-style:translate-y-full"
         >
           <div className="flex items-center pr-2.5">
-            <div className="min-w-0 flex-1">{title}</div>
+            <div className="flex h-band min-w-0 flex-1 items-center gap-2 px-4">{title}</div>
             <DialogClose render={<Button variant="quiet" size="icon-sm" aria-label="Close parts tree" />}>
               <XIcon size={16} />
             </DialogClose>

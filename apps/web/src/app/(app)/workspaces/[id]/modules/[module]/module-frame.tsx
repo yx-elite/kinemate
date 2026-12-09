@@ -12,7 +12,19 @@ type Loaded = { workspace: OpenedWorkspace; module: ModuleSummary };
 const CANT_OPEN = "Kinemate can't open this module";
 
 /** What every module page shares: the module panel and the builder state, or a message when the module can't open. */
-export async function ModuleFrame({ params, current, title, children }: { params: Promise<{ id: string; module: string }>; current: ModulePage; title: (loaded: Loaded) => string; children: (loaded: Loaded) => ReactNode }) {
+export async function ModuleFrame({
+  params,
+  current,
+  title,
+  stage,
+  children,
+}: {
+  params: Promise<{ id: string; module: string }>;
+  current: ModulePage;
+  title: (loaded: Loaded) => string;
+  stage?: boolean;
+  children: (loaded: Loaded) => ReactNode;
+}) {
   const { id, module: moduleId } = await params;
   const workspace = await catchKinemateError(openWorkspaceById(id));
   if (workspace instanceof KinemateError) return <Missing title={CANT_OPEN} message={workspace.message} />;
@@ -22,7 +34,7 @@ export async function ModuleFrame({ params, current, title, children }: { params
   const loaded = { workspace, module: found };
 
   return (
-    <Frame panel={<ModulePanel workspace={workspace} module={found} current={current} />} title={title(loaded)} current={{ id: workspace.id, name: workspace.name }}>
+    <Frame panel={<ModulePanel workspace={workspace} module={found} current={current} />} title={title(loaded)} stage={stage} current={{ id: workspace.id, name: workspace.name }}>
       <BuilderProvider key={`${workspace.id}/${found.id}`} workspaceId={workspace.id} moduleId={found.id}>
         {children(loaded)}
       </BuilderProvider>
