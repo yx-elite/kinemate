@@ -12,7 +12,7 @@ The text is read with numpy, a few megabytes at a time, so a 2 GB file takes sec
 from __future__ import annotations
 
 import mmap
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -60,6 +60,11 @@ class StepIndex:
         """The place in the file of each record number, or -1."""
         inside = (numbers >= 0) & (numbers < len(self.lookup))
         return np.where(inside, self.lookup[np.where(inside, numbers, 0)], -1)
+
+    def known_places(self, numbers: Iterable[int]) -> np.ndarray:
+        """The places in the file of the record numbers it holds. The others are left out."""
+        found = self.places(np.fromiter(numbers, dtype=np.int64))
+        return found[found >= 0]
 
     def bytes_of(self, places: np.ndarray) -> int:
         """How many bytes of text the records at `places` take."""

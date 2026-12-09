@@ -32,6 +32,7 @@ import uuid
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import BinaryIO
 
 import numpy as np
 
@@ -80,16 +81,12 @@ class Links:
     items: Owned
     listed: int
 
-    def places(self, numbers: Iterable[int]) -> np.ndarray:
-        found = self.index.places(np.fromiter(numbers, dtype=np.int64))
-        return found[found >= 0]
-
 
 def find_links(index: StepIndex, records: Records) -> Links:
     """Sorts every record of the file into its round."""
     anchor = np.zeros(index.size, dtype=bool)
-    anchor[_places(index, records.definitions)] = True
-    anchor[_places(index, (usage.number for usage in records.usages))] = True
+    anchor[index.known_places(records.definitions)] = True
+    anchor[index.known_places(usage.number for usage in records.usages)] = True
 
     # Everything that leads to an anchor, found by going over every link until nothing changes.
     leads = anchor.copy()
@@ -111,7 +108,8 @@ def find_links(index: StepIndex, records: Records) -> Links:
     seeds = np.flatnonzero(leads)
     del anchor, referenced, leads
     content = closure(index, seeds)
-    texts = {int(root): _record_text(index, int(root)) for root in roots}
+    with index.path.open("rb") as file:
+        texts = {int(root): _record_text(file, index, int(root)) for root in roots}
     lists = {root: text for root, text in texts.items() if _list_record(text)}
     shape_links = np.array([root for root in texts if root not in lists], dtype=np.int64)
     shapes, owned = _own(index, shape_links, content)
@@ -123,11 +121,6 @@ def find_links(index: StepIndex, records: Records) -> Links:
         *runs(owned)
     )
     return Links(index, content, decorations, shapes, earlier, lists, items, listed)
-
-
-def _places(index: StepIndex, numbers: Iterable[int]) -> np.ndarray:
-    found = index.places(np.fromiter(numbers, dtype=np.int64))
-    return found[found >= 0]
 
 
 def _anchors_of(
@@ -252,7 +245,7 @@ class Cut:
 def core(links: Links, definitions: Iterable[int], usages: Iterable[int]) -> np.ndarray:
     """Rounds 1 and 2 of a cut-out: the anchors with these record numbers, the decorations that
     lean only on them, what they point to, and the shape links that lean only on those."""
-    anchors = links.places([*definitions, *usages])
+    anchors = links.index.known_places([*definitions, *usages])
     on = set(anchors.tolist())
     decorations = [place for place, needs in links.decorations.items() if needs and needs <= on]
     seeds = np.concatenate([anchors, np.array(decorations, dtype=np.int64)])
@@ -270,16 +263,18 @@ def cut(links: Links, definitions: Iterable[int], usages: Iterable[int]) -> Cut:
         better = _without(text, dropped)
         if better is not None:
             rewritten[place] = better
-    items = links.places(int(n) for text in rewritten.values() for n in _REFERENCE.findall(text))
+    items = links.index.known_places(
+        int(n) for text in rewritten.values() for n in _REFERENCE.findall(text)
+    )
     kept |= closure(links.index, items, stop=links.earlier)
     kept[list(rewritten)] = True
     return Cut(kept, rewritten)
 
 
-def _record_text(index: StepIndex, place: int) -> bytes:
-    with index.path.open("rb") as file:
-        file.seek(int(index.starts[place]))
-        text = file.read(int(index.starts[place + 1] - index.starts[place]))
+def _record_text(file: BinaryIO, index: StepIndex, place: int) -> bytes:
+    """The text of the record at `place`, read from `file`, the STEP file."""
+    file.seek(int(index.starts[place]))
+    text = file.read(int(index.starts[place + 1] - index.starts[place]))
     return text[: text.rindex(b";") + 1]
 
 
