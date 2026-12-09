@@ -138,6 +138,8 @@ def cut_job(request: dict[str, Any]) -> None:
     step = Path(request["step"])
     folder = Path(request["pieces"])
     folder.mkdir(parents=True, exist_ok=True)
+    # Cancel can stop the worker before it deletes the index, so the helper deletes any ".index-"
+    # folder it finds before the next job (removeUnfinishedSaves in packages/workspace).
     with tempfile.TemporaryDirectory(
         dir=folder, prefix=".index-", ignore_cleanup_errors=True
     ) as temp:

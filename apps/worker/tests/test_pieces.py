@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from kinemate_worker import cut as cutter
 from kinemate_worker.cut import find_links
 from kinemate_worker.export_glb import _split
 from kinemate_worker.pieces import Branch, anchors, piece_parts, plan
@@ -118,6 +119,25 @@ def test_a_part_too_big_for_any_piece_says_so(line: dict[str, Any], tmp_path: Pa
     assert code == 1
     assert messages[-1]["type"] == "error" and messages[-1]["code"] == "TOO_BIG"
     assert pieces is None
+
+
+def test_a_cut_out_that_fails_to_write_leaves_nothing_behind(
+    line: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    step = line["step"]
+    records = read_records(step)
+    links = find_links(build_index(step, tmp_path / "index"), records)
+    found = cutter.cut(links, *anchors(records, (Branch((records.tops[0],)),)))
+    out = tmp_path / "pieces"
+    out.mkdir()
+
+    def disk_full(*_: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(cutter, "_copy", disk_full)
+    with pytest.raises(OSError):
+        cutter.write_cut(links, found, out / "piece.step")
+    assert list(out.iterdir()) == []
 
 
 def _parts(records: Records, *branches: Branch) -> dict[str, str]:

@@ -191,6 +191,15 @@ test("processing deletes a half-saved reopen copy that a cancelled job left", as
   expect(existsSync(await reopenCopy("rev01"))).toBe(true);
 });
 
+test("processing deletes what a cancelled piece by piece job left: the cut's index, a cut-out and a piece's reopen copy", async () => {
+  const { pieces } = localPaths((await readRevision(root, "infeed", "rev01"))!.sha256);
+  const [index, ...files] = [".index-0123abcd", ".cutting-0123abcd.step", ".saving-0123abcd.xbf"].map((name) => path.join(pieces, name));
+  await mkdir(path.join(index, "lookup.bin"), { recursive: true });
+  for (const file of files) await writeFile(file, "half written");
+  await processSteps("rev01");
+  expect([index, ...files].filter((left) => existsSync(left))).toEqual([]);
+});
+
 /** Imports a STEP file that tells the stand-in how to behave, with a damaged reopen copy. Gives the copy. */
 async function withDamagedCopy(mode: string): Promise<string> {
   await importStep(held, stepFile(`${mode}.step`, `/* stand-in: ${mode} */\n`));

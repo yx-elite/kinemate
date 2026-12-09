@@ -98,7 +98,10 @@ Kinemate/                      the folder above
 │       ├── .saving-<id>.xbf   a fast reopen copy that is still being saved
 │       └── pieces/            only for a file too big to read whole
 │           ├── <key>.step     the cut-out of one piece
-│           └── <key>-reopen-r1.xbf   its fast reopen copy
+│           ├── <key>-reopen-r1.xbf   its fast reopen copy
+│           ├── .index-<id>/   the cut job's record index, while it runs
+│           ├── .cutting-<id>.step    a cut-out that is still being written
+│           └── .saving-<id>.xbf      a piece's fast reopen copy that is still being saved
 ├── jobs/
 │   └── job-<id>/              a job that runs on this computer
 └── .copying-<id>              a STEP file that is still being copied in
@@ -111,7 +114,7 @@ Kinemate/                      the folder above
 | `steps/<SHA-256>/.saving-<id>.xbf` | A fast reopen copy on its way. It becomes `reopen-r1.xbf` in one rename. **Cancel** stops the worker before it can delete it, so the next processing of the same file deletes any it finds. | While the worker saves the fast reopen copy |
 | `steps/<SHA-256>/pieces/<key>.step` | For a file too big for this computer's memory: the cut-out of one piece, a smaller STEP file that holds only some of its sub-assemblies. The key is a fingerprint of what the piece holds, so a piece that comes out the same next time is cut only once. See [geometry.md](geometry.md#piece-by-piece). | The first time this computer processes the file piece by piece |
 | `steps/<SHA-256>/pieces/<key>-reopen-r1.xbf` | The fast reopen copy of one piece. | When that piece is first read |
-| `steps/<SHA-256>/pieces/.index-<id>/` | The cut job's record index, while it runs. A crash can leave one behind. | While a cut job runs |
+| `steps/<SHA-256>/pieces/.index-<id>/`, `.cutting-<id>.step` and `.saving-<id>.xbf` | What the cut job and the piece reads are still writing: the cut job's record index, a cut-out on its way to `<key>.step` and a fast reopen copy on its way to `<key>-reopen-r1.xbf`. **Cancel** stops the worker before it can delete them, so the next processing of the same file deletes any it finds. | While a cut job runs, or a piece is read |
 | `jobs/job-<id>/` | One job that runs on this computer: its request, the worker's log and what the worker made, such as each piece's part list and raw GLB. Teammates can change files in the workspace, so a job's files never go there. The job deletes its folder when it ends, and the helper deletes any that a crash left when it starts again. | While a job runs |
 | `.copying-<id>` | A copy on its way, from an import or from the workspace. It becomes `steps/<SHA-256>/model.step` when it is complete and checked. A crash can leave one behind. | During an import, or before a job on a file this computer didn't import |
 

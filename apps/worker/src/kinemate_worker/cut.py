@@ -309,21 +309,27 @@ def _without(text: bytes, dropped: set[int]) -> bytes | None:
 
 def write_cut(links: Links, found: Cut, out: Path) -> int:
     """Writes the cut-out to `out` in one step, so a reader sees all of it or none of it. Gives
-    its size in bytes."""
+    its size in bytes. A write that fails, such as on a full disk, leaves nothing behind. Cancel
+    stops the worker before it can delete its file, so the helper deletes any ".cutting-" file it
+    finds before the next job (removeUnfinishedSaves in packages/workspace)."""
     index = links.index
     temp = out.with_name(f".cutting-{uuid.uuid4().hex}{out.suffix}")
-    with index.path.open("rb") as source, temp.open("wb") as target:
-        target.write(index.head + b"\n")
-        firsts, ends = runs(found.kept)
-        for first, end in zip(firsts.tolist(), ends.tolist(), strict=True):
-            # A list written again sits inside a run: copy up to it, write it, and go on after it.
-            for place in sorted(p for p in found.rewritten if first <= p < end):
-                _copy(source, target, int(index.starts[first]), int(index.starts[place]))
-                target.write(found.rewritten[place] + b"\n")
-                first = place + 1
-            _copy(source, target, int(index.starts[first]), int(index.starts[end]))
-        target.write(_END)
-    os.replace(temp, out)
+    try:
+        with index.path.open("rb") as source, temp.open("wb") as target:
+            target.write(index.head + b"\n")
+            firsts, ends = runs(found.kept)
+            for first, end in zip(firsts.tolist(), ends.tolist(), strict=True):
+                # A list written again sits inside a run: copy up to it, write it, and go on.
+                for place in sorted(p for p in found.rewritten if first <= p < end):
+                    _copy(source, target, int(index.starts[first]), int(index.starts[place]))
+                    target.write(found.rewritten[place] + b"\n")
+                    first = place + 1
+                _copy(source, target, int(index.starts[first]), int(index.starts[end]))
+            target.write(_END)
+        os.replace(temp, out)
+    except BaseException:
+        temp.unlink(missing_ok=True)
+        raise
     return out.stat().st_size
 
 
