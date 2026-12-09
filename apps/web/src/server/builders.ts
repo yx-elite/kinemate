@@ -159,8 +159,11 @@ export function createBuilders({
     importStep: async (module: ModuleRef, window: string, file: IncomingFile, signal: AbortSignal) => {
       const { held, imports } = await inOrder(module, (entry) => buildingIn(entry, window));
       const result = await importStep(held, file, AbortSignal.any([signal, imports.signal]));
-      // The file is saved either way. A tree that fails to start can be asked for again.
-      await jobs.scan(held, result.revision.id).catch((error: unknown) => console.error("Kinemate couldn't start the parts tree:", error));
+      // In the queue, so a stop asked for meanwhile goes first, and its lock starts no scan. The file
+      // is saved either way. A tree that fails to start can be asked for again.
+      await inOrder(module, async (entry) => {
+        if (entry.building?.held === held) await jobs.scan(held, result.revision.id);
+      }).catch((error: unknown) => console.error("Kinemate couldn't start the parts tree:", error));
       return result;
     },
 

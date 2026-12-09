@@ -56,7 +56,13 @@ export class LocalCopy {
   /** Deletes the copy, such as when the import failed. */
   async discard(): Promise<void> {
     this.failed = true;
-    this.stream?.destroy();
+    const { stream } = this;
+    if (stream && !stream.closed) {
+      // A file that still opens shows up only once it opened, so it is deleted after it closed.
+      const closed = new Promise((resolve) => stream.once("close", resolve));
+      stream.destroy();
+      await closed;
+    }
     await rm(this.temp, { force: true });
   }
 

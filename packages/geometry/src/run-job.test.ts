@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { isFile } from "@kinemate/programs";
 import type { WorkerRequest } from "@kinemate/schema";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { type ProgressMessage, runJob } from "./run-job.ts";
@@ -65,10 +66,34 @@ test("cancelling a hung job stops the worker and the program it started", async 
   const cancel = new AbortController();
   const ended = runJob(hello, { folder, signal: cancel.signal, onMessage: () => cancel.abort() });
   await expect(ended).resolves.toEqual({ state: "cancelled" });
-  const pids: number[] = JSON.parse(await readFile(path.join(folder, "pids.json"), "utf8"));
-  for (let wait = 0; wait < 50 && pids.some(running); wait++) await sleep(100);
-  expect(pids.filter(running)).toEqual([]);
+  await expectEnded();
 });
+
+test("a cancel that comes while the worker starts still stops it", async () => {
+  await standIn("hang");
+  // Aborted after runJob first looked, but before it listened: the abort event has gone by.
+  let looks = 0;
+  const signal = { get aborted() { return looks++ > 0; }, addEventListener: () => {}, removeEventListener: () => {} } as unknown as AbortSignal;
+  await expect(runJob(hello, { folder, signal })).resolves.toEqual({ state: "cancelled" });
+  // runJob waits for the worker to end. It may end before it starts a program of its own.
+  if (await isFile(path.join(folder, "pids.json"))) await expectEnded();
+});
+
+test("a progress handler that throws still stops the worker", async () => {
+  await standIn("hang");
+  const broken = () => {
+    throw new Error("the screen broke");
+  };
+  await expect(runJob(hello, { folder, onMessage: broken })).rejects.toThrow("the screen broke");
+  await expectEnded();
+});
+
+/** The hanging stand-in and the program it started both end within 3 s. */
+async function expectEnded() {
+  const pids: number[] = JSON.parse(await readFile(path.join(folder, "pids.json"), "utf8"));
+  for (let wait = 0; wait < 30 && pids.some(running); wait++) await sleep(100);
+  expect(pids.filter(running)).toEqual([]);
+}
 
 test("a missing worker fails with the way to install it", async () => {
   process.env.KINEMATE_WORKER = path.join(folder, "missing-worker");

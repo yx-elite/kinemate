@@ -44,6 +44,8 @@ export async function runJob(
 
   const stop = () => void stopProgram(started.child);
   signal?.addEventListener("abort", stop, { once: true });
+  // The signal may have aborted while the worker started, before anything listened.
+  if (signal?.aborted) stop();
   let end: JobEnd | undefined;
   try {
     for await (const line of started.lines) {
@@ -62,6 +64,8 @@ export async function runJob(
     await started.ended;
   } finally {
     signal?.removeEventListener("abort", stop);
+    // A throw above, such as from onMessage, must not leave the worker running.
+    await stopProgram(started.child);
   }
   if (signal?.aborted) return { state: "cancelled" };
   end ??= { state: "failed", code: "CRASHED", message: CRASHED, log: [] };

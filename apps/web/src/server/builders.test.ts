@@ -19,9 +19,11 @@ let infeed: ModuleRef;
 let helpers: Builders[];
 /** What the helpers asked of the job queue, instead of running real jobs. */
 let asked: string[];
+/** Cancelling a job waits for this, so a test can hold up the module's queue. */
+let cancelling: Promise<void>;
 const jobs = {
   scan: async (held: { moduleId: string }, revision: string) => void asked.push(`scan ${held.moduleId} ${revision}`),
-  cancel: async () => {},
+  cancel: () => cancelling,
   cancelModule: async (module: ModuleRef) => void asked.push(`cancel ${module.moduleId}`),
 };
 
@@ -32,6 +34,7 @@ beforeEach(async () => {
   infeed = { root, moduleId: "infeed" };
   helpers = [];
   asked = [];
+  cancelling = Promise.resolve();
   // Imports keep a local copy. Inside `root`, so it goes with it after the test.
   process.env.KINEMATE_HOME = path.join(root, "home");
 });
@@ -224,6 +227,29 @@ describe("importing a STEP file", () => {
     expect(asked).toEqual(["scan infeed rev01"]);
     await helper.act(infeed, "window-a", "stop");
     expect(asked).toEqual(["scan infeed rev01", "cancel infeed"]);
+  });
+
+  it("asks for no parts tree when you stopped building while the file was saved", async () => {
+    const helper = startHelper();
+    await helper.act(infeed, "window-a", "take");
+    let save!: () => void;
+    const saving = new Promise<void>((resolve) => (save = resolve));
+    async function* heldUpload() {
+      await saving;
+      yield Buffer.from("ISO-10303-21;\n");
+    }
+    const imported = helper.importStep(infeed, "window-a", { name: "a.stp", body: heldUpload() }, open);
+    // A cancel holds up the module's queue, so the stop waits behind it while the file is saved.
+    let cancelled!: () => void;
+    cancelling = new Promise((resolve) => (cancelled = resolve));
+    const cancel = helper.cancelJob(infeed, "window-a", "some-job");
+    const stopped = helper.act(infeed, "window-a", "stop");
+    save();
+    await expect.poll(async () => (await listRevisions(root, "infeed")).length).toBe(1);
+    cancelled();
+
+    await Promise.all([cancel, stopped, imported]);
+    expect(asked).toEqual(["cancel infeed"]);
   });
 
   it("cancels an upload still running when you stop building", async () => {
