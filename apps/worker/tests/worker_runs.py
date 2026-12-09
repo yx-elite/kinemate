@@ -62,3 +62,24 @@ def process(
     code, messages = run_worker(job, request)
     found = job / "parts.json"
     return code, messages, json.loads(found.read_text(encoding="utf-8")) if found.exists() else None
+
+
+def cut(
+    step: Path, job: Path, most: int
+) -> tuple[int, list[dict[str, Any]], dict[str, Any] | None]:
+    """Runs the cut job on a STEP file, with cut-outs of at most `most` bytes in `job / "pieces"`.
+    Gives the exit code, the messages and pieces.json."""
+    request = {
+        "format": 1,
+        "job": "cut",
+        "step": str(step),
+        "sha256": "0" * 64,
+        "recipe": 1,
+        "most": most,
+        "pieces": str(job / "pieces"),
+        "out": str(job / "pieces.json"),
+    }
+    check_shape("WorkerRequest", request)
+    code, messages = run_worker(job, request)
+    found = job / "pieces.json"
+    return code, messages, json.loads(found.read_text(encoding="utf-8")) if found.exists() else None

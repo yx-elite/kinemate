@@ -2,39 +2,22 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
 from kinemate_worker.cut import find_links
+from kinemate_worker.export_glb import _split
 from kinemate_worker.pieces import Branch, Piece, piece_parts, plan
 from kinemate_worker.scan import Records, Usage, read_records, tree
 from kinemate_worker.step_index import build_index
 from schemas import check_shape
-from worker_runs import make_line, process, run_worker
+from worker_runs import cut, make_line, process
 
 NEAR_MM = 0.01
 # Small enough that the line's modules don't fit whole, so they are split one level deeper.
 MOST = 450_000
-
-
-def _cut(step: Path, job: Path, most: int) -> tuple[int, list[dict[str, Any]], dict | None]:
-    request = {
-        "format": 1,
-        "job": "cut",
-        "step": str(step),
-        "sha256": "0" * 64,
-        "recipe": 1,
-        "most": most,
-        "pieces": str(job / "pieces"),
-        "out": str(job / "pieces.json"),
-    }
-    check_shape("WorkerRequest", request)
-    code, messages = run_worker(job, request)
-    found = job / "pieces.json"
-    return code, messages, json.loads(found.read_text(encoding="utf-8")) if found.exists() else None
 
 
 @pytest.fixture(scope="module")
@@ -44,7 +27,7 @@ def line(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     step = make_line(folder) / "test-line.step"
     code, messages, whole = process(step, folder / "whole")
     assert code == 0, messages
-    code, cut_messages, pieces = _cut(step, folder / "cut", MOST)
+    code, cut_messages, pieces = cut(step, folder / "cut", MOST)
     assert code == 0, cut_messages
     assert pieces is not None
     read = []
@@ -54,7 +37,14 @@ def line(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
         )
         assert code == 0, messages
         read.append(parts)
-    return {"step": step, "whole": whole, "pieces": pieces, "read": read, "messages": cut_messages}
+    return {
+        "step": step,
+        "folder": folder,
+        "whole": whole,
+        "pieces": pieces,
+        "read": read,
+        "messages": cut_messages,
+    }
 
 
 def test_the_cut_job_counts_its_pieces_and_writes_a_list_that_fits_its_shape(
@@ -95,14 +85,17 @@ def test_piece_by_piece_gives_the_same_parts_in_the_same_places_as_a_whole_read(
             assert mine["volume"] == pytest.approx(theirs["volume"], rel=1e-6)
 
 
-def test_each_piece_draws_only_its_own_parts_in_its_raw_glb(
-    line: dict[str, Any], tmp_path: Path
-) -> None:
+def test_each_piece_draws_only_its_own_parts_in_its_raw_glb(line: dict[str, Any]) -> None:
     pieces = line["pieces"]["pieces"]
     owned = [set(piece["parts"].values()) for piece in pieces]
-    for number, parts in enumerate(line["read"]):
-        assert {part["path"] for part in parts["parts"]} <= owned[number]
     assert sum(len(own) for own in owned) == len(set().union(*owned))
+    for number, parts in enumerate(line["read"]):
+        gltf, _ = _split((line["folder"] / f"piece-{number}" / "raw.glb").read_bytes())
+        drawn = [
+            node["extras"]["part"] for node in gltf["nodes"] if "part" in node.get("extras", {})
+        ]
+        assert sorted(drawn) == sorted(part["path"] for part in parts["parts"])
+        assert set(drawn) <= owned[number]
 
 
 def test_a_branch_too_big_is_split_one_level_deeper(line: dict[str, Any], tmp_path: Path) -> None:
@@ -121,7 +114,7 @@ def test_a_branch_too_big_is_split_one_level_deeper(line: dict[str, Any], tmp_pa
 
 
 def test_a_part_too_big_for_any_piece_says_so(line: dict[str, Any], tmp_path: Path) -> None:
-    code, messages, pieces = _cut(line["step"], tmp_path / "job", 1_000)
+    code, messages, pieces = cut(line["step"], tmp_path / "job", 1_000)
     assert code == 1
     assert messages[-1]["type"] == "error" and messages[-1]["code"] == "TOO_BIG"
     assert pieces is None
