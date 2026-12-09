@@ -132,7 +132,8 @@ The pack program then makes two files:
 
 The Model page shows `model.glb` on the stage: turn it by dragging, zoom with the wheel or a pinch,
 nothing else yet. It fits the model into the free space beside the tree card. Both themes use the
-same light, with a soft shadow on the floor.
+same light, with a soft shadow on the floor. The preview loads `model.glb` and nothing it points
+at, so a model file someone changed can't make the browser fetch anything else.
 
 | File | `model.glb` | Draw calls | Triangles | `model-far.glb` | Far triangles |
 |---|---|---|---|---|---|

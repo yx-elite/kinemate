@@ -3,8 +3,9 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { secondHelper, standInPids, testMachines } from "../playwright.config";
-import { drawnCopies, readModel, worldBox } from "@kinemate/geometry/read-model";
+import { drawnCopies, editGlb, readModel, worldBox } from "@kinemate/geometry/read-model";
 import { PartsFile } from "@kinemate/schema";
+import { modulePaths } from "@kinemate/workspace";
 import { ask, choose, drawnModel, freshLine, openAndBuild, preview, sourceCard } from "./helpers";
 
 const line = freshLine("model");
@@ -170,6 +171,35 @@ test("a crash shows on the revision row, and Details shows the worker's log", as
   await expect(page.getByRole("dialog")).toContainText("stand-in: crashing on purpose");
   await page.keyboard.press("Escape");
   await expect(row.getByRole("button", { name: "Try again" })).toBeVisible();
+});
+
+/** Imports a small STEP file on the second helper, whose stand-in worker makes a 3D model of one cube, and waits until it is ready. */
+async function readyOnSecond(browser: Browser): Promise<Page> {
+  const page = await importOnSecond(browser, "ok");
+  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toBeVisible({ timeout: 30_000 });
+  return page;
+}
+
+test("the preview loads nothing that a changed model file points at elsewhere", async ({ browser }) => {
+  const page = await readyOnSecond(browser);
+  // A teammate can change the shared model.glb, such as to point at a web address that learns who opens it.
+  const file = path.join(modulePaths(line.workspace.path, "infeed").revisionCache("rev01").modelFolder, "model.glb");
+  const changed = editGlb(await readFile(file), (json) => {
+    json.images = [{ uri: "http://outside.test/who-opened-this.png" }];
+    json.textures = [{ source: 0 }];
+    json.materials = [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }];
+    for (const mesh of json.meshes ?? []) for (const primitive of mesh.primitives) primitive.material = 0;
+  });
+  await writeFile(file, changed);
+  const outside: string[] = [];
+  await page.route("http://outside.test/**", (route) => {
+    outside.push(route.request().url());
+    return route.fulfill({ status: 404 });
+  });
+
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  expect(outside).toEqual([]);
 });
 
 test("a teammate sees the processing on the builder's computer, with no Cancel", async ({ browser, page }) => {

@@ -4,6 +4,7 @@ import {
   DirectionalLight,
   HemisphereLight,
   InstancedMesh,
+  LoadingManager,
   type Material,
   Matrix4,
   Mesh,
@@ -227,7 +228,10 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
 
   return {
     async load(src) {
-      const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+      // The model file and the pictures packed inside it load. Anything else it points at, such as
+      // a web address in a file a teammate changed, never does: the loader gets an empty picture.
+      const inside = new LoadingManager().setURLModifier((url) => (url === src || url.startsWith("blob:") || url.startsWith("data:") ? url : "data:,"));
+      const loader = new GLTFLoader(inside).setMeshoptDecoder(MeshoptDecoder);
       const gltf = await loader.loadAsync(src);
       if (model) scene.remove(model);
       model = gltf.scene;

@@ -1,4 +1,4 @@
-import { type Document, MathUtils, type mat4, type Mesh, NodeIO, type vec3, type vec4 } from "@gltf-transform/core";
+import { type Document, type GLTF, MathUtils, type mat4, type Mesh, NodeIO, type vec3, type vec4 } from "@gltf-transform/core";
 import { EXTMeshGPUInstancing, EXTMeshoptCompression, type InstancedMesh, KHRMeshQuantization } from "@gltf-transform/extensions";
 import { MeshoptDecoder } from "meshoptimizer";
 
@@ -10,6 +10,20 @@ export async function readModel(glb: Uint8Array): Promise<Document> {
   await MeshoptDecoder.ready;
   const io = new NodeIO().registerExtensions([EXTMeshGPUInstancing, EXTMeshoptCompression, KHRMeshQuantization]).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
   return io.readBinary(glb);
+}
+
+/** A copy of the GLB `glb` with its JSON changed by `edit`, the way someone could change a file by hand, for tests. */
+export function editGlb(glb: Uint8Array, edit: (json: GLTF.IGLTF) => void): Uint8Array {
+  const bytes = Buffer.from(glb);
+  const length = bytes.readUInt32LE(12);
+  const json = JSON.parse(bytes.subarray(20, 20 + length).toString("utf8"));
+  edit(json);
+  const text = Buffer.from(JSON.stringify(json));
+  const padded = Buffer.concat([text, Buffer.alloc(-text.length & 3, " ")]);
+  const rest = bytes.subarray(20 + length);
+  const head = Buffer.alloc(20);
+  [0x46546c67, 2, 20 + padded.length + rest.length, padded.length, 0x4e4f534a].forEach((value, i) => head.writeUInt32LE(value, i * 4));
+  return Buffer.concat([head, padded, rest]);
 }
 
 /** Every copy a packed model draws, in order: a shared drawing draws one copy per path. */

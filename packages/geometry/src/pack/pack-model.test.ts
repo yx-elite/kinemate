@@ -5,7 +5,7 @@ import path from "node:path";
 import { Document, MathUtils, type mat4, NodeIO, type vec3, type vec4 } from "@gltf-transform/core";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { packModel } from "./pack-model.ts";
-import { drawnCopies, multiply, place, readModel } from "./read-model.ts";
+import { drawnCopies, editGlb, multiply, place, readModel } from "./read-model.ts";
 
 // A raw GLB like the worker's: a tree of nodes in metres, with `extras.part` on each placed part.
 // Six copies of a 10 mm cube, one of them mirrored, a part drawn as two unnamed pieces, and a
@@ -131,15 +131,9 @@ async function pointingAt(image: string): Promise<Uint8Array> {
   const doc = rawModel();
   const paint = doc.createMaterial().setBaseColorTexture(doc.createTexture().setMimeType("image/png").setImage(new Uint8Array(8)));
   for (const mesh of doc.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) primitive.setMaterial(paint);
-  const glb = Buffer.from(await new NodeIO().writeBinary(doc));
-  const length = glb.readUInt32LE(12);
-  const json = { ...JSON.parse(glb.subarray(20, 20 + length).toString()), images: [{ uri: image, mimeType: "image/png" }] };
-  const bytes = Buffer.from(JSON.stringify(json));
-  const text = Buffer.concat([bytes, Buffer.alloc(-bytes.length & 3, " ")]);
-  const rest = glb.subarray(20 + length);
-  const head = Buffer.alloc(20);
-  [0x46546c67, 2, 20 + text.length + rest.length, text.length, 0x4e4f534a].forEach((value, i) => head.writeUInt32LE(value, i * 4));
-  return Buffer.concat([head, text, rest]);
+  return editGlb(await new NodeIO().writeBinary(doc), (json) => {
+    json.images = [{ uri: image, mimeType: "image/png" }];
+  });
 }
 
 test("the far-away version has the same copies in the same order, and never more triangles", () => {
