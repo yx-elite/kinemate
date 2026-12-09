@@ -10,7 +10,8 @@
     "two-people": "node scripts/two-people.mjs",
     "lint": "eslint",
     "e2e": "playwright test --grep-invert @local",
-    "e2e:local": "playwright test --grep @local --pass-with-no-tests"
+    "e2e:local": "playwright test --grep @local --pass-with-no-tests",
+    "e2e:slow": "node scripts/e2e-slow.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

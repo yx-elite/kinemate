@@ -27,6 +27,9 @@ export const testMachines = path.resolve(".cache", "e2e-test-machines");
 // API keys saved by the tests go under this keychain name, never under yours.
 export const testKeychain = "Kinemate browser tests";
 
+// CI and `pnpm e2e:slow` build the app themselves, before the tests start.
+const built = process.env.CI || process.env.KINEMATE_E2E_BUILT;
+
 export default defineConfig({
   testDir: "e2e",
   globalSetup: "./e2e/global-setup.ts",
@@ -41,7 +44,7 @@ export default defineConfig({
   // Playwright starts these one after another, so the second one starts after the build.
   webServer: [
     {
-      command: process.env.CI ? `pnpm start --port ${port}` : `pnpm build && pnpm start --port ${port}`,
+      command: built ? `pnpm start --port ${port}` : `pnpm build && pnpm start --port ${port}`,
       url: `http://127.0.0.1:${port}`,
       env: {
         KINEMATE_HOME: testHome,

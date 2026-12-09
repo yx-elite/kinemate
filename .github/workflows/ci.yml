@@ -82,6 +82,17 @@ jobs:
           KINEMATE_E2E_WORKSPACES: '\\localhost\kmrace\e2e-workspaces'
         run: pnpm e2e --grep "@share"
 
+      # A failed browser test leaves a recording of what the page drew and did. Tests that pass on
+      # the second try leave one too. Open it with `pnpm --filter web exec playwright show-trace`.
+      - name: Keep recordings of failed browser tests
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-test-recordings-${{ matrix.os }}
+          path: apps/web/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Run Python apps
         run: |
           uv run kinemate-worker --help

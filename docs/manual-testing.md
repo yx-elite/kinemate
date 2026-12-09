@@ -38,6 +38,46 @@ frees nothing, so the other person sees a countdown. The terminal says which one
 The keys work the same on macOS and Windows. The script asks the app to quit over a private
 channel (IPC), because on Windows a signal can't ask politely: it ends the app at once.
 
+## Run the browser tests on a slow computer
+
+The CI machines are slower than a developer's computer, and they draw 3D without a graphics
+chip. A test that waits too short, or a screen that keeps the processor busy, passes on a fast
+computer and fails there. When a test runs out of time on CI, or after a change to the 3D
+view, see it on your own computer:
+
+```
+pnpm e2e:slow
+```
+
+It builds the app at full speed, then runs `pnpm e2e` while busy loops take the processor
+away: two loops for every core. Add a file name to run one file, such as
+`pnpm e2e:slow e2e/model.spec.ts`. Use the computer as little as you can while it runs.
+
+Two loops per core is a measured choice. Two tests print how long a step took, and the same
+steps were timed on a Mac with an Apple M4 (10 cores):
+
+| | Parts tree shown | A teammate sees the tree and the preview |
+|---|---|---|
+| CI, macOS and Windows | 2.0 s | 3.6 to 6.2 s |
+| `pnpm e2e` | 0.8 s | 1.8 s |
+| 1 loop per core | 1.3 s | 4.0 s |
+| **2 loops per core** | **1.8 s** | **5.8 to 7.8 s** |
+| 4 loops per core | 3.3 s | over 30 s, the test fails |
+
+The whole run then takes 4.3 minutes, and 4.2 to 5.3 minutes on CI.
+
+With two loops per core, the preview that kept turning without a graphics chip fails a test,
+as it did on CI. `pnpm e2e` passed with it.
+
+What it does not do:
+
+- The numbers above belong to that one Mac. On another computer, time the two steps again
+  and change `BUSY_PER_CORE` in `apps/web/scripts/e2e-slow.mjs` until they match CI.
+- CI machines differ from run to run, by a third or more. A test that needs 24 of its 30 s
+  here can still run out of time there. Keep tests short.
+- It does not stand in for Windows. A test that fails only there is found from its
+  recording: see "Automatic checks" in `AGENTS.md`.
+
 ## One builder at a time
 
 How the lock works, with diagrams: [Builder lock](builder-lock.md).

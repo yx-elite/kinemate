@@ -12,7 +12,8 @@
     "two-people": "pnpm --filter web two-people",
     "test:race": "pnpm --filter @kinemate/workspace test:race",
     "e2e": "pnpm --filter web e2e",
-    "e2e:local": "pnpm --filter web e2e:local"
+    "e2e:local": "pnpm --filter web e2e:local",
+    "e2e:slow": "pnpm --filter web e2e:slow"
   },
   "devDependencies": {
     "jscpd": "^5.4.3",

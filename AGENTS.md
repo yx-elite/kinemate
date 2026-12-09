@@ -55,6 +55,10 @@ Run commands from the repo root:
   for testing teamwork by hand. See `docs/manual-testing.md`.
 - `pnpm e2e:local`: browser tests tagged `@local`, which need things only your Mac has,
   such as a real STEP file or a signed-in Claude Code. CI never runs them.
+- `pnpm e2e:slow`: the same browser tests on a pretend slow computer. Busy loops take the
+  processor away, so the tests run about as fast as on the CI machines. A helper, not a
+  check: use it when a test runs out of time on CI, or after a change to the 3D view. See
+  `docs/manual-testing.md`.
 - `pnpm --filter web add <package>`: add a dependency to the web app
 
 ## Python
@@ -92,6 +96,12 @@ macOS and Windows: `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm build`,
 `pnpm test`, `uv sync --locked`, `ruff check`, `ruff format --check`, `pytest`,
 `pnpm e2e`, then both Python apps.
 Run the same commands locally before pushing.
+
+When a browser test fails only on CI, look before changing code. The run keeps a recording
+of every failed test, and of tests that passed on the second try, for 7 days:
+`gh run download <run id> --dir <folder>`, then
+`pnpm --filter web exec playwright show-trace <folder>/<test>/trace.zip`. It shows what the
+page drew at each step. Never push a fix for a cause you have not seen.
 
 - Versions come from files: Node from `.node-version`, pnpm from `packageManager` in
   `package.json`, Python from `.python-version`.
