@@ -142,8 +142,8 @@ class Records:
 
 @dataclass(frozen=True)
 class Node:
-    """A node of the tree, as tree.json holds it, and the placed copies that lead to it from the
-    top, by their record numbers."""
+    """A node of the tree, as tree.json holds it, and how it is reached, by record numbers: its top
+    definition, then the placed copies that lead from there to it."""
 
     node: dict[str, Any]
     chain: tuple[int, ...]
@@ -180,7 +180,9 @@ def tree(records: Records) -> list[Node]:
     """Every node of the tree, parents first, with the path OpenCascade gives it."""
     paths = TreePaths()
     nodes: list[Node] = []
-    stack = [(d, records.product_name(d), None, frozenset([d]), ()) for d in reversed(records.tops)]
+    stack = [
+        (d, records.product_name(d), None, frozenset([d]), (d,)) for d in reversed(records.tops)
+    ]
     while stack:
         definition, name, parent, above, chain = stack.pop()
         path = paths.path(parent, name)

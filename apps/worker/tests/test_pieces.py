@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from kinemate_worker.cut import find_links
 from kinemate_worker.export_glb import _split
-from kinemate_worker.pieces import Branch, Piece, piece_parts, plan
+from kinemate_worker.pieces import Branch, anchors, piece_parts, plan
 from kinemate_worker.scan import Records, Usage, read_records, tree
 from kinemate_worker.step_index import build_index
 from schemas import check_shape
@@ -120,6 +120,11 @@ def test_a_part_too_big_for_any_piece_says_so(line: dict[str, Any], tmp_path: Pa
     assert pieces is None
 
 
+def _parts(records: Records, *branches: Branch) -> dict[str, str]:
+    """The parts of the piece that holds these branches."""
+    return piece_parts(records, tree(records), *anchors(records, branches))
+
+
 def test_a_part_renamed_in_its_cut_out_keeps_its_path_in_the_whole_file() -> None:
     # Two copies named "Box": the whole file calls the second one "Box #2", but its cut-out holds
     # only that copy, so there it is plain "Box".
@@ -130,8 +135,38 @@ def test_a_part_renamed_in_its_cut_out_keeps_its_path_in_the_whole_file() -> Non
         usages=[Usage(100, "Box", 1, 2), Usage(101, "Box", 1, 3)],
         shaped={2, 3},
     )
-    whole = tree(records)
-    assert piece_parts(records, whole, Piece((Branch((1, 3)),), 0), {101}) == {
-        "Top/Box": "Top/Box #2"
-    }
-    assert piece_parts(records, whole, Piece((Branch((1, 2)),), 0), {100}) == {"Top/Box": "Top/Box"}
+    assert _parts(records, Branch((1, 3))) == {"Top/Box": "Top/Box #2"}
+    assert _parts(records, Branch((1, 2))) == {"Top/Box": "Top/Box"}
+
+
+def test_each_of_two_loose_top_parts_keeps_its_own_path() -> None:
+    # Two parts with no assembly around them, so both are tops.
+    records = Records(
+        products={10: "P1", 11: "P2"},
+        formations={20: 10, 21: 11},
+        definitions={1: 20, 2: 21},
+        usages=[],
+        shaped={1, 2},
+    )
+    assert _parts(records, Branch((1,))) == {"P1": "P1"}
+    assert _parts(records, Branch((2,))) == {"P2": "P2"}
+    assert _parts(records, Branch((1,)), Branch((2,))) == {"P1": "P1", "P2": "P2"}
+
+
+def test_a_design_outside_the_piece_never_renames_or_drops_its_parts() -> None:
+    # The top "Line" holds A and B. B holds a part also called "Line", which comes first in the
+    # file. The piece that keeps A holds no B, so its cut-out has one "Line": the top.
+    records = Records(
+        products={1: "Line", 2: "A", 3: "B", 4: "Leg"},
+        formations={11: 1, 12: 2, 13: 3, 14: 4, 15: 1},
+        definitions={29: 15, 30: 11, 31: 12, 32: 13, 34: 14},
+        usages=[
+            Usage(100, "A:1", 30, 31),
+            Usage(101, "B:1", 30, 32),
+            Usage(102, "Line:1", 32, 29),
+            Usage(103, "Leg:1", 31, 34),
+        ],
+        shaped={29, 34},
+    )
+    assert _parts(records, Branch((30, 31))) == {"Line/A:1/Leg:1": "Line/A:1/Leg:1"}
+    assert _parts(records, Branch((30, 32))) == {"Line/B:1/Line:1": "Line/B:1/Line:1"}

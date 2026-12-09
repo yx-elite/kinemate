@@ -111,34 +111,24 @@ def _share_out(sized: list[tuple[Branch, int]], room: int, extra: int) -> list[P
 
 
 def piece_parts(
-    records: Records, whole: list[Node], piece: Piece, kept: set[int]
+    records: Records, whole: list[Node], definitions: set[int], usages: set[int]
 ) -> dict[str, str]:
-    """The parts of a piece: each one's path in its cut-out, and its path in the whole file. `kept`
-    are the placed copies its cut-out keeps."""
-    own = {branch.designs for branch in piece.branches}
+    """The parts of a piece: each one's path in its cut-out, and its path in the whole file.
+    `definitions` and `usages` are what its cut-out keeps, so its tree is built from those alone,
+    as OpenCascade reads it from the cut-out."""
     path_of = {node.chain: node.node["path"] for node in whole}
-    usage = {usage.number: usage for usage in records.usages}
-
-    def designs_of(chain: tuple[int, ...]) -> tuple[int, ...]:
-        if not chain:
-            return (records.tops[0],)
-        return (usage[chain[0]].relating, *(usage[number].related for number in chain))
-
     inside = Records(
         records.products,
         records.formations,
-        records.definitions,
-        [usage for usage in records.usages if usage.number in kept],
+        {d: formation for d, formation in records.definitions.items() if d in definitions},
+        [usage for usage in records.usages if usage.number in usages],
         records.shaped,
     )
-    parts: dict[str, str] = {}
-    for node in tree(inside):
-        if node.node["kind"] != "part" or node.chain not in path_of:
-            continue
-        chain_designs = designs_of(node.chain)
-        if any(chain_designs[:length] in own for length in range(1, len(chain_designs) + 1)):
-            parts[node.node["path"]] = path_of[node.chain]
-    return parts
+    return {
+        node.node["path"]: path_of[node.chain]
+        for node in tree(inside)
+        if node.node["kind"] == "part"
+    }
 
 
 def cut_job(request: dict[str, Any]) -> None:
@@ -173,7 +163,7 @@ def _cut_pieces(step: Path, folder: Path, temp: Path, most: int) -> list[dict[st
             if file.is_file()
             else write_cut(links, cut(links, definitions, usages), file)
         )
-        parts = piece_parts(records, whole, piece, usages)
+        parts = piece_parts(records, whole, definitions, usages)
         out.append({"key": key[:20], "step": str(file), "bytes": size, "parts": parts})
         say({"type": "count", "done": done, "total": len(pieces)})
     return out
