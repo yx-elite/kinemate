@@ -73,9 +73,10 @@ are each one long OpenCascade call, the helper estimates it from the file size
 (`packages/geometry/src/estimate.ts`). Send `count` messages from any step that loops in Python,
 at most a few times a second.
 
-A worker that ends without `done` or `error` crashed. After a `process` job crashed, the helper
-deletes its reopen copy, in case a damaged copy was the cause. A line that isn't a `WorkerMessage` is a
-worker bug: the helper logs it and the job fails.
+A worker that ends without `done` or `error` crashed. When a `process` job crashed with its reopen
+copy there, the helper deletes the copy, in case a damaged copy was the cause, and runs the worker
+once more, which reads the STEP. A line that isn't a `WorkerMessage` is a worker bug: the helper
+logs it and the job fails.
 
 Nothing else may reach standard output. OpenCascade prints from C++ straight to it, so the worker
 moves everything else to standard error first (`keep_output_for_messages` in `messages.py`).

@@ -1,5 +1,6 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
+import { isFile } from "@kinemate/programs";
 import { CACHE_RECIPE, type JobKind, ModelFile, PartsFile, type Step, TreeFile, type Warning, type WorkerRequest } from "@kinemate/schema";
 import {
   currentPerson,
@@ -107,10 +108,15 @@ async function processRevision(
   { seconds, ...madeFrom }: { format: 1; step: string; sha256: string; recipe: number; reopen: string; seconds: () => Record<string, number> },
 ): Promise<JobEnd> {
   await removeUnfinishedSaves(madeFrom.sha256);
-  const worker = await run({ ...madeFrom, job: "process", out: folder });
-  // The worker catches a broken reopen copy, but a copy damaged on disk can still crash OpenCascade.
-  // It is only a copy, so it goes, and the next try reads the STEP.
-  if (worker.state === "failed" && worker.code === "CRASHED") await rm(madeFrom.reopen, { force: true });
+  const request = { ...madeFrom, job: "process", out: folder } as const;
+  const reopens = await isFile(madeFrom.reopen);
+  let worker = await run(request);
+  // The worker passes over a broken reopen copy, but a copy damaged on disk can still crash
+  // OpenCascade. It is only a copy, so it goes, and the worker reads the STEP once more.
+  if (reopens && worker.state === "failed" && worker.code === "CRASHED") {
+    await rm(madeFrom.reopen, { force: true });
+    worker = await run(request);
+  }
   if (worker.state !== "done") return worker;
   const parts = await readJson(path.join(folder, "parts.json"), PartsFile);
   if (!parts) return wroteNothing("parts.json");

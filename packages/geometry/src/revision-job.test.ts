@@ -174,11 +174,23 @@ test("processing deletes a half-saved reopen copy that a cancelled job left", as
   expect(existsSync(await reopenCopy("rev01"))).toBe(true);
 });
 
-test("a process job that crashed deletes the reopen copy, so the next one reads the STEP", async () => {
-  await importStep(held, stepFile("crash.step", "/* stand-in: crash */\n"));
+/** Imports a STEP file that tells the stand-in how to behave, with a damaged reopen copy. Gives the copy. */
+async function withDamagedCopy(mode: string): Promise<string> {
+  await importStep(held, stepFile(`${mode}.step`, `/* stand-in: ${mode} */\n`));
   const copy = await reopenCopy("rev02");
   await mkdir(path.dirname(copy), { recursive: true });
   await writeFile(copy, "a damaged copy");
+  return copy;
+}
+
+test("a process job that crashes on the reopen copy deletes it and reads the STEP once more", async () => {
+  const copy = await withDamagedCopy("copycrash");
+  expect(await processSteps("rev02")).toContain("shapes");
+  expect(await readFile(copy, "utf8")).toBe("stand-in reopen copy");
+});
+
+test("a process job that crashes on the STEP as well fails, and keeps no reopen copy", async () => {
+  const copy = await withDamagedCopy("crash");
   await expect(runRevisionJob(held, "rev02", "process")).resolves.toMatchObject({ state: "failed", code: "CRASHED" });
   expect(existsSync(copy)).toBe(false);
 });

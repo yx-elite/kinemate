@@ -253,8 +253,8 @@ STEP files differently, such as with a newer OpenCascade, raises it and never op
 **Safe to delete.** It is only a copy. **Settings → Workspaces → Clear local copies** deletes it
 with the STEP copies, and the next processing reads the STEP file and saves a new one. A copy that
 can't be opened, such as one cut short, is skipped: the worker reads the STEP file instead and
-saves a new copy. If a damaged copy ever makes the worker crash, Kinemate deletes it, so **Try
-again** reads the STEP file.
+saves a new copy. If a damaged copy ever makes the worker crash, Kinemate deletes it and reads
+the STEP file once more, without a click.
 
 ## Opening a processed module
 

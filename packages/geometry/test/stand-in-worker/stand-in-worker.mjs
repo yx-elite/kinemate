@@ -6,6 +6,8 @@
 //   and a raw GLB with one 10 mm cube. Like the worker, "process" skips the step "shapes" when its
 //   reopen copy is there, and saves one otherwise.
 // - crash: ends at once with an error, without "done".
+// - copycrash: "process" crashes while its reopen copy is there, as a damaged copy can crash
+//   OpenCascade, and answers right without one.
 // - error: says the STEP file can't be read.
 // - broken: sends a line that isn't a message, then waits.
 // - hang: starts a program of its own, says the job's first step, then waits until it is stopped.
@@ -57,6 +59,7 @@ async function writeRawGlb() {
 }
 
 let chosen = mode();
+if (chosen === "copycrash") chosen = request.job === "process" && existsSync(request.reopen) ? "crash" : "ok";
 if (chosen === "hold") {
   say({ type: "step", step: firstStep });
   while (!existsSync(process.env.STAND_IN_GO)) await sleep(20);
