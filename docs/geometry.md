@@ -186,7 +186,8 @@ how far its processing is, in one line: "Processing · Building shapes · about 
   folders, and the row says "Not processed", with **Process**.
 - **A crash** keeps the worker's last 20 log lines. The row shows "Processing stopped unexpectedly"
   with **Details**, which shows them, and **Try again**.
-- **Stop building** cancels the module's jobs, because only the builder processes.
+- **Stop building** cancels the module's jobs, because only the builder processes. A row that
+  failed still says why.
 - **Someone took over**: the old job saves nothing. It checks the lock right before it saves.
 
 Jobs wait in two lanes. Quick jobs, such as the scan, run at once. Heavy jobs, such as `process`,
@@ -278,7 +279,10 @@ the first picture. People never use those, so the speed is checked with the Mac'
 **It fixes itself.** When you start building a module, Kinemate looks at its newest revision. If
 its parts tree or its 3D model is missing, it processes it again, without a click. So a crash, a
 deleted `cache/` folder or a newer recipe all end the same way. Older revisions wait until you
-press **Process** on their row.
+press **Process** on their row. A failure that would only come back, because the file isn't STEP,
+OpenCascade can't read it or finds no solid in it, it needs more memory than this computer has, or
+the workspace's copy changed, stays on the row instead. It runs again only when you press **Try
+again**.
 
 ## Where results are kept
 

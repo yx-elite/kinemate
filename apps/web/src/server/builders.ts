@@ -116,7 +116,8 @@ export function createBuilders({
     // harm, so failing to delete them never stops you building.
     await cleanLeftovers(held).catch((error: unknown) => console.error("Kinemate couldn't delete leftovers:", error));
     // Converge: a crash, a deleted cache or a newer recipe all end with the newest revision
-    // processed again, without remembering what was going on.
+    // processed again, without remembering what was going on. A file that can only fail again,
+    // such as one OpenCascade can't read, keeps its failure until you press Try again.
     const newest = await latestRevision(held.root, held.moduleId);
     if (newest) await processRevision(held, newest);
   }
@@ -125,7 +126,7 @@ export function createBuilders({
   async function processRevision(held: HeldLock, revisionId: string): Promise<void> {
     // A job that fails to start can be asked for again.
     for (const kind of ["scan", "process"] as const) {
-      await jobs.start(held, revisionId, kind).catch((error: unknown) => console.error(`Kinemate couldn't start the ${kind} job:`, error));
+      await jobs.start(held, revisionId, kind, { byItself: true }).catch((error: unknown) => console.error(`Kinemate couldn't start the ${kind} job:`, error));
     }
   }
 
