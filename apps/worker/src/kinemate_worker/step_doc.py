@@ -38,7 +38,11 @@ def read_step(path: Path, on_step: Callable[[str], None] = lambda _: None) -> TD
     """The whole STEP file as an OpenCascade document, with names and colours, in mm.
 
     It takes two long OpenCascade calls that can't tell how far they are: reading the text, then
-    building the shapes. `on_step` hears "read" and "shapes" as each one starts."""
+    building the shapes. `on_step` hears "read" and "shapes" as each one starts.
+
+    A change to how this reads, such as a new setting or a new OpenCascade, changes what a fast
+    reopen copy holds: raise READ_RECIPE in packages/workspace/src/paths.ts with it, so no copy
+    made the old way is opened."""
     for printer in Message.DefaultMessenger_s().Printers():
         printer.SetTraceLevel(Message_Gravity.Message_Fail)
     # In OpenCascade's binary format, so save_copy can write it as it is.

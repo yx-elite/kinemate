@@ -107,9 +107,10 @@ export function localCacheFolder(): string {
 export const localJobsFolder = () => path.join(localCacheFolder(), "jobs");
 
 /**
- * How the worker reads a STEP file into shapes. Raise it when that changes, such as new read
- * settings or a new OpenCascade, so no fast reopen copy made the old way is ever opened. Making the
- * 3D files differently doesn't change it: that is the cache recipe, and the copy still saves time.
+ * How the worker reads a STEP file into shapes: `read_step` in apps/worker's step_doc.py. Raise it
+ * when that changes, such as new read settings or a new OpenCascade, so no fast reopen copy made
+ * the old way is ever opened. Making the 3D files differently doesn't change it: that is the cache
+ * recipe, and the copy still saves time.
  */
 const READ_RECIPE = 1;
 
