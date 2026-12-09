@@ -8,12 +8,16 @@ import { StatusDot } from "@/components/status-dot";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 
-/** Who builds this module, in the page header. When nobody builds, it offers one direct primary button; otherwise a status chip with details and actions. */
-export function BuilderChip() {
+/**
+ * Who builds this module, in the page header. When nobody builds, it offers one direct primary
+ * button; otherwise a status chip with details and actions. On a 3D stage it takes the default
+ * `size`, as tall as the bar's other controls.
+ */
+export function BuilderChip({ size = "sm" }: { size?: "sm" | "default" }) {
   const { view, busy, act } = useBuilder();
   if (!view) {
     return (
-      <Button variant="raised" size="sm" disabled>
+      <Button variant="raised" size={size} disabled>
         <StatusDot state="empty">Checking who builds…</StatusDot>
       </Button>
     );
@@ -21,7 +25,7 @@ export function BuilderChip() {
   const { kind, dot, chip, title, detail, step } = view;
   if (kind === "free" && step) {
     return (
-      <ActionButton size="sm" icon={step.icon} disabled={busy} onClick={() => act(step.action)}>
+      <ActionButton size={size} icon={step.icon} disabled={busy} onClick={() => act(step.action)}>
         {step.label}
       </ActionButton>
     );
@@ -30,7 +34,7 @@ export function BuilderChip() {
     <ActionMenu
       label={chip}
       trigger={
-        <Button variant="raised" size="sm">
+        <Button variant="raised" size={size}>
           <StatusDot state={dot}>{chip}</StatusDot>
           {step?.wait && <Tag>{step.wait}</Tag>}
           <ChevronDown className="-mr-0.5 text-muted-foreground" />

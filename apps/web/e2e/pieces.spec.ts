@@ -8,7 +8,7 @@ import { MAY_USE, NEEDS_BASE, NEEDS_PER_STEP_BYTE } from "@kinemate/geometry/mem
 import { stopProgram, startProgram, type StartedProgram } from "@kinemate/programs";
 import { ModelFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { choose, drawnModel, makeLine, openAndBuild, preview, sourceCard } from "./helpers";
+import { choose, drawnModel, makeLine, openAndBuild, preview, ready } from "./helpers";
 
 // A third helper with the real worker, on a pretend computer too small for the test conveyor, so
 // it goes piece by piece. Its memory comes from the conveyor's size, so it never needs updating.
@@ -53,7 +53,7 @@ async function importConveyor(browser: Browser, helper: string, folder: string, 
   await whilePiecing?.(page);
   await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 120_000 });
   await page.getByRole("link", { name: "Overview" }).click();
-  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toBeVisible();
+  await expect(ready(page)).toBeVisible();
   await page.getByRole("link", { name: "Model" }).click();
   await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
   await page.waitForTimeout(500);

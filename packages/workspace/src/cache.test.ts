@@ -82,18 +82,33 @@ const partsFile = (placed: number): PartsFile => {
     recipe: CACHE_RECIPE,
     units: "mm",
     shapes: { s1: { name: "Box", volume: 1000, area: 600, moments: [1, 1, 1], box, triangles: 0, colour: null } },
-    parts: Array.from({ length: placed }, (_, index) => ({ path: `Top/Box:${index + 1}`, shape: "s1", transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], box, center: [5, 5, 5] })),
+    // Each copy sits 100 mm further along X, so two copies are 110 mm long together.
+    parts: Array.from({ length: placed }, (_, index) => ({
+      path: `Top/Box:${index + 1}`,
+      shape: "s1",
+      transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 100 * index, 0, 0, 1],
+      box: [
+        [100 * index, 0, 0],
+        [100 * index + 10, 10, 10],
+      ],
+      center: [100 * index + 5, 5, 5],
+    })),
     skipped: [{ path: "Top/Sketch:1", why: "no-volume" }],
   };
 };
 
 describe("readPartCounts", () => {
-  it("counts the parts the part list places and leaves out, once it is made", async () => {
+  it("counts the parts the part list places and leaves out, and measures the machine, once it is made", async () => {
     expect(await readPartCounts(root, "infeed", "rev01")).toBeNull();
     await publishCache(held, "rev01", "parts", partsFile(2));
-    expect(await readPartCounts(root, "infeed", "rev01")).toEqual({ placed: 2, skipped: 1 });
+    expect(await readPartCounts(root, "infeed", "rev01")).toEqual({ placed: 2, skipped: 1, size: [110, 10, 10] });
     await publishCache(held, "rev01", "parts", partsFile(3));
-    expect(await readPartCounts(root, "infeed", "rev01")).toEqual({ placed: 3, skipped: 1 });
+    expect(await readPartCounts(root, "infeed", "rev01")).toEqual({ placed: 3, skipped: 1, size: [210, 10, 10] });
+  });
+
+  it("gives no size when the part list places nothing", async () => {
+    await publishCache(held, "rev01", "parts", partsFile(0));
+    expect(await readPartCounts(root, "infeed", "rev01")).toEqual({ placed: 0, skipped: 1, size: null });
   });
 
   it("reads the part list again only once its file changed", async () => {
@@ -101,12 +116,12 @@ describe("readPartCounts", () => {
     const then = new Date("2026-12-01T09:00:00Z");
     await publishCache(held, "rev01", "parts", partsFile(2));
     await utimes(file, then, then);
-    expect(await readPartCounts(root, "infeed", "rev01")).toEqual({ placed: 2, skipped: 1 });
+    expect(await readPartCounts(root, "infeed", "rev01")).toEqual({ placed: 2, skipped: 1, size: [110, 10, 10] });
 
     // The same size and time, but no longer JSON: reading it again would fail.
     await writeFile(file, " ".repeat((await stat(file)).size));
     await utimes(file, then, then);
-    expect(await readPartCounts(root, "infeed", "rev01")).toEqual({ placed: 2, skipped: 1 });
+    expect(await readPartCounts(root, "infeed", "rev01")).toEqual({ placed: 2, skipped: 1, size: [110, 10, 10] });
   });
 });
 

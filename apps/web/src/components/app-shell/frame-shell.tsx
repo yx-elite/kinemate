@@ -2,53 +2,59 @@
 
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from "motion/react";
 import { usePathname } from "next/navigation";
-import { type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { cn } from "cn";
 import { consumeWelcomeHandoff } from "@/components/reveal";
-import { PANEL_DEFAULT, PANEL_MAX, PANEL_MIN, useFold } from "./app-shell";
+import { useResizeEdge } from "@/hooks/use-resize-edge";
+import { GLIDE } from "@/lib/glide";
+import { rememberStagePanel } from "@/lib/stage-panel";
+import { FoldContext, PANEL_DEFAULT, PANEL_MAX, PANEL_MIN, useFold } from "./app-shell";
 import type { You } from "./profile-menu";
 import { Rail } from "./rail";
 import { TopBar } from "./top-bar";
 
 export type RailWorkspace = { id: string; name: string };
 
-export function FrameShell({ panel, title, current, you, children }: { panel: ReactNode; title: string; current: RailWorkspace | null; you: You; children: ReactNode }) {
-  const { folded, width, setWidth, resetWidth } = useFold();
+/** Whether the page before this one showed the side panel. Null on the first page after a load, so a reload never plays a slide. */
+let shownBefore: boolean | null = null;
+
+/**
+ * The rail, then the shell with the panel and the page. On a `stage` page, such as the 3D model, the
+ * page gets the whole shell. Coming from another page by a link, the panel slides away, and going
+ * back it slides in again. You can open it on the stage: it lies over the page instead of pushing
+ * it aside, so the 3D model never moves. A reload shows it as you left it, with no motion.
+ */
+export function FrameShell({ panel, title, current, you, stage, children }: { panel: ReactNode; title: string; current: RailWorkspace | null; you: You; stage?: { panelOpen: boolean }; children: ReactNode }) {
+  const fold = useFold();
+  const { width, setWidth, resetWidth } = fold;
+  const [before] = useState(shownBefore);
+  // A link into a stage page, such as "Open in 3D", always gives the whole stage. Only a reload
+  // brings the panel back as you left it.
+  const [laidOver, setLaidOver] = useState(before === null && (stage?.panelOpen ?? false));
+  useEffect(() => {
+    if (stage && before !== null) rememberStagePanel(false);
+  }, [stage, before]);
+  const folded = stage ? !laidOver : fold.folded;
+  useEffect(() => {
+    shownBefore = !folded;
+  }, [folded]);
+  // On a stage page, every panel button opens and closes the laid-over panel.
+  const stageFold = {
+    ...fold,
+    folded,
+    toggle: () => {
+      rememberStagePanel(!laidOver);
+      setLaidOver(!laidOver);
+    },
+  };
   const pathname = usePathname();
   // The drawer belongs to the page it was opened on, so moving to another page closes it.
   const [drawerPage, setDrawerPage] = useState<string | null>(null);
   const drawerOpen = drawerPage === pathname;
 
-  const [dragging, setDragging] = useState(false);
+  const { dragging, edge } = useResizeEdge({ label: "Resize side panel", width, least: PANEL_MIN, most: PANEL_MAX, onWidth: setWidth, onReset: resetWidth });
   const [hoverY, setHoverY] = useState<number | null>(null);
-  const dragStart = useRef<{ x: number; width: number } | null>(null);
-
-  const updateHoverY = (event: PointerEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    setHoverY(event.clientY - rect.top);
-  };
-
-  const onResizeStart = (event: PointerEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    dragStart.current = { x: event.clientX, width };
-    updateHoverY(event);
-    setDragging(true);
-  };
-
-  const onResizeMove = (event: PointerEvent<HTMLDivElement>) => {
-    updateHoverY(event);
-    if (!dragStart.current) return;
-    setWidth(dragStart.current.width + (event.clientX - dragStart.current.x));
-  };
-
-  const onResizeEnd = (event: PointerEvent<HTMLDivElement>) => {
-    if (!dragStart.current) return;
-    dragStart.current = null;
-    setDragging(false);
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-  };
+  const updateHoverY = (event: PointerEvent<HTMLDivElement>) => setHoverY(event.clientY - event.currentTarget.getBoundingClientRect().top);
 
   const active = dragging || hoverY !== null;
   const edgeHighlight =
@@ -77,50 +83,54 @@ export function FrameShell({ panel, title, current, you, children }: { panel: Re
     };
   }, [animateFrame, frameScope, reduceMotion]);
 
+  const aside = useRef<HTMLElement>(null);
+  const main = useRef<HTMLElement>(null);
+  // The page before showed the panel and this one doesn't, or the other way round: the panel
+  // glides there from where it was, and the page beside it moves along. Only `translate` moves,
+  // the same property the folded panel is hidden with, so the graphics chip does it all.
+  const [arrives] = useState(before !== null && before === folded && (stage ? "away" : !folded && "back"));
+  useLayoutEffect(() => {
+    const [panel, page] = [aside.current, main.current];
+    if (!arrives || reduceMotion || !panel || !page) return;
+    const { transitionDuration, transitionTimingFunction: easing } = getComputedStyle(panel);
+    const glide = (element: HTMLElement, from: string, to: string) => element.animate({ translate: [from, to] }, { duration: parseFloat(transitionDuration) * 1000, easing });
+    const playing = arrives === "away" ? [glide(panel, "0", "-100%")] : [glide(panel, "-100%", "0"), glide(page, `-${panel.offsetWidth}px`, "0")];
+    return () => playing.forEach((moving) => moving.cancel());
+  }, [arrives, reduceMotion]);
+
   return (
-    <>
+    <FoldContext value={stage ? stageFold : fold}>
       <div ref={frameScope} className={`grid h-dvh grid-cols-[52px_minmax(0,1fr)] py-2.5 pr-2.5 max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] max-md:p-0 ${dragging ? "select-none" : ""}`}>
         <Rail current={current} you={you} />
-        <div className="shell flex min-h-0 overflow-hidden">
-          <motion.aside
+        <div className="shell relative flex min-h-0 overflow-hidden">
+          <aside
+            ref={aside}
             aria-label="Side panel"
-            initial={false}
-            animate={{ width: folded ? 0 : width }}
-            transition={dragging ? { duration: 0 } : undefined}
-            className="shrink-0 overflow-hidden border-r bg-panel max-md:hidden"
+            // A folded panel is out of sight, so the keyboard and screen readers skip it too.
+            inert={folded}
+            aria-hidden={folded}
+            style={{ width: stage || !folded ? width : 0 }}
+            className={cn("shrink-0 overflow-hidden bg-panel max-md:hidden", GLIDE, stage ? "absolute inset-y-0 left-0 z-30 transition-transform" : "relative transition-[width]", stage && folded && "-translate-x-full", dragging && "transition-none")}
           >
-            <div className="h-full w-full min-w-[200px]">{panel}</div>
-          </motion.aside>
-          {!folded && (
+            {/* The panel keeps its width and hangs on the right edge, so it slides out whole, line and all. */}
+            <div style={{ width }} className="absolute inset-y-0 right-0 border-r">
+              {panel}
+            </div>
+          </aside>
+          {!folded && !stage && (
             <div className="relative z-20 w-0 shrink-0 max-md:hidden">
               <div
-                role="separator"
-                tabIndex={0}
-                aria-orientation="vertical"
-                aria-label="Resize side panel"
-                aria-valuemin={PANEL_MIN}
-                aria-valuemax={PANEL_MAX}
-                aria-valuenow={width}
-                title="Drag to resize · Double-click to reset"
-                onPointerDown={onResizeStart}
-                onPointerMove={onResizeMove}
-                onPointerUp={onResizeEnd}
-                onPointerCancel={onResizeEnd}
+                {...edge}
+                onPointerDown={(event) => {
+                  updateHoverY(event);
+                  edge.onPointerDown(event);
+                }}
+                onPointerMove={(event) => {
+                  updateHoverY(event);
+                  edge.onPointerMove(event);
+                }}
                 onPointerLeave={() => {
                   if (!dragging) setHoverY(null);
-                }}
-                onDoubleClick={resetWidth}
-                onKeyDown={(event) => {
-                  if (event.key === "ArrowLeft") {
-                    event.preventDefault();
-                    setWidth(width - 16);
-                  } else if (event.key === "ArrowRight") {
-                    event.preventDefault();
-                    setWidth(width + 16);
-                  } else if (event.key === "Home") {
-                    event.preventDefault();
-                    resetWidth();
-                  }
                 }}
                 className="focus-ring absolute inset-y-0 -left-1.5 w-3 cursor-col-resize"
               >
@@ -131,7 +141,7 @@ export function FrameShell({ panel, title, current, you, children }: { panel: Re
               </div>
             </div>
           )}
-          <main className="relative min-w-0 flex-1 overflow-auto">
+          <main ref={main} className="relative min-w-0 flex-1 overflow-auto">
             <TopBar title={title} onMenu={() => setDrawerPage(pathname)} />
             {children}
           </main>
@@ -154,6 +164,6 @@ export function FrameShell({ panel, title, current, you, children }: { panel: Re
           </motion.div>
         )}
       </AnimatePresence>
-    </>
+    </FoldContext>
   );
 }

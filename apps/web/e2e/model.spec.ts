@@ -7,7 +7,7 @@ import { secondHelper, secondHome, standInPids, testMachines } from "../playwrig
 import { drawnCopies, editGlb, readModel, worldBox } from "@kinemate/geometry/read-model";
 import { ModelFile, PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { ask, choose, drawnModel, freshLine, openAndBuild, preview, shownOnModelPage, sourceCard } from "./helpers";
+import { ask, choose, drawnModel, freshLine, openAndBuild, preview, ready, shownOnModelPage, sourceCard } from "./helpers";
 
 const line = freshLine("model");
 const conveyor = path.join(testMachines, "test-conveyor.step");
@@ -54,7 +54,8 @@ test("shows the parts tree of an imported STEP file within 10 s, with every part
   // Processing went on in the background, and the part list holds every part of the truth file.
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole("link", { name: "Overview" }).click();
-  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toHaveText(new RegExp(`^Ready · ${truth.counts.leafInstances} parts · 3D file [\\d.]+ (kB|MB)$`), { timeout: 60_000 });
+  await expect(ready(page)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByLabel("Model facts").getByText(truth.counts.leafInstances.toLocaleString(), { exact: true })).toBeVisible();
 
   // The preview frames the whole model in the space the parts tree leaves free, at the desk and
   // on a phone, where the tree is a drawer.
@@ -67,7 +68,7 @@ test("shows the parts tree of an imported STEP file within 10 s, with every part
 test("a long machine seen at an angle fills the free space, not just its box", async ({ page }) => {
   await openAndBuild(page, line.workspace.id);
   await choose(page, longLine);
-  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toBeVisible({ timeout: 60_000 });
+  await expect(ready(page)).toBeVisible({ timeout: 60_000 });
   await openFramed(page);
 });
 
@@ -75,7 +76,7 @@ test("the 3D file draws every part of the part list once, in its place, sharing 
   const truth = JSON.parse(await readFile(path.join(testMachines, "test-conveyor.truth.json"), "utf8"));
   await openAndBuild(page, line.workspace.id);
   await choose(page, conveyor);
-  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toBeVisible({ timeout: 60_000 });
+  await expect(ready(page)).toBeVisible({ timeout: 60_000 });
 
   const cache = modulePaths(line.workspace.path, "infeed").revisionCache("rev01");
   const parts = PartsFile.parse(JSON.parse(await readFile(cache.parts, "utf8")));
@@ -116,8 +117,7 @@ test("the 3D file draws every part of the part list once, in its place, sharing 
 test("@share a processed module opens from its cache: made again by itself once deleted, and opened by a teammate without a worker", async ({ browser, page }) => {
   await openAndBuild(page, line.workspace.id);
   await choose(page, conveyor);
-  const ready = sourceCard(page).getByRole("status").filter({ hasText: "Ready" });
-  await expect(ready).toBeVisible({ timeout: 60_000 });
+  await expect(ready(page)).toBeVisible({ timeout: 60_000 });
 
   // With the cache deleted, starting to build processes the newest revision again without a
   // click. The shapes come from this computer's reopen copy, so they aren't built again.
@@ -128,7 +128,7 @@ test("@share a processed module opens from its cache: made again by itself once 
   await page.getByRole("main").getByRole("button", { name: "Start building" }).click();
   const made = path.join(paths.revisionCache("rev01").modelFolder, "model.json");
   await expect.poll(() => existsSync(made), { timeout: 60_000 }).toBe(true);
-  await expect(ready).toBeVisible();
+  await expect(ready(page)).toBeVisible();
   const model = ModelFile.parse(JSON.parse(await readFile(made, "utf8")));
   expect(Object.keys(model.seconds)).toEqual(expect.arrayContaining(["read", "triangles", "model"]));
   expect(Object.keys(model.seconds)).not.toContain("shapes");
@@ -146,6 +146,60 @@ test("@share a processed module opens from its cache: made again by itself once 
   console.log(`A teammate saw the tree and the preview ${Date.now() - clicked} ms after clicking Model, in software graphics.`);
   const jobs = await (await fetch(`${secondHelper}/api/workspaces/${line.workspace.id}/modules/infeed/jobs`)).json();
   expect(jobs).toEqual([]);
+});
+
+test("the Model page is a stage: the side panel is shut, opens over the model, and a reload keeps your choice", async ({ browser }) => {
+  const page = await readyOnSecond(browser);
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  const panel = page.getByRole("complementary", { name: "Side panel" });
+  const pages = page.getByRole("navigation", { name: "Module pages" });
+  await expect(panel).toBeHidden();
+  await expect(pages.getByRole("link", { name: "Model" })).toHaveAttribute("aria-current", "page");
+
+  // The open panel lies over the stage: the page bar gives way to it, and the model stays put.
+  // The model is framed beside the parts card once the card shows, so measure after that.
+  await expect(parts(page).getByRole("list")).toBeVisible();
+  const before = await stillModel(page);
+  await page.getByRole("button", { name: "Show side panel" }).first().click();
+  await expect(panel.getByRole("link", { name: "Overview" })).toBeVisible();
+  await expect(pages).toBeHidden();
+  expect(drift(await stillModel(page), before)).toBeLessThanOrEqual(2);
+
+  await page.reload();
+  await expect(panel.getByRole("link", { name: "Overview" })).toBeVisible();
+  await panel.getByRole("button", { name: "Hide side panel" }).click();
+  await expect(panel).toBeHidden();
+  await expect(pages).toBeVisible();
+  await page.reload();
+  await expect(pages).toBeVisible();
+  await expect(panel).toBeHidden();
+});
+
+test("the parts card folds to its title: a reload keeps it folded, and the model is framed in the space left", async ({ browser }) => {
+  const page = await readyOnSecond(browser);
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+
+  // Folded, the model is framed in the whole stage, and beside the card again once it opens.
+  await page.getByRole("button", { name: "Fold the parts" }).click();
+  await expect(parts(page).getByRole("list")).toBeHidden();
+  await expectFramed(page, []);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Show the parts" })).toBeVisible();
+  await expect(parts(page).getByRole("list")).toBeHidden();
+  await page.getByRole("button", { name: "Show the parts" }).click();
+  await expect(parts(page).getByRole("list")).toBeVisible();
+  await expectFramed(page, [parts(page)]);
+
+  // A camera you moved stays put when the card folds. Reset view frames the model again.
+  const { framed, turned } = await turnModel(page);
+  await page.getByRole("button", { name: "Fold the parts" }).click();
+  await expect(parts(page).getByRole("list")).toBeHidden();
+  expect(drift(await stillModel(page), turned)).toBeLessThanOrEqual(2);
+  await page.getByRole("button", { name: "Show the parts" }).click();
+  await page.getByRole("button", { name: "Reset view" }).click();
+  expect(drift(await stillModel(page), framed)).toBeLessThanOrEqual(2);
 });
 
 test("a module with no STEP file says where to import one", async ({ page }) => {
@@ -212,7 +266,7 @@ test("a crash shows on the revision row, and Details shows the worker's log", as
 /** Imports a small STEP file on the second helper, whose stand-in worker makes a 3D model of one cube, and waits until it is ready. */
 async function readyOnSecond(browser: Browser): Promise<Page> {
   const page = await importOnSecond(browser, "ok");
-  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toBeVisible({ timeout: 30_000 });
+  await expect(ready(page)).toBeVisible({ timeout: 30_000 });
   return page;
 }
 
@@ -257,19 +311,9 @@ test("the model stays turned the way you turned it when the stage changes size",
   const page = await readyOnSecond(browser);
   const size = page.viewportSize()!;
   await page.getByRole("link", { name: "Model" }).click();
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
-  const framed = await stillModel(page);
+  const { turned } = await turnModel(page);
 
-  const stage = (await preview(page).boundingBox())!;
-  const [x, y] = [stage.x + stage.width * 0.6, stage.y + stage.height * 0.4];
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + 60, y + 120, { steps: 12 });
-  await page.mouse.up();
-  const turned = await stillModel(page);
-  expect(drift(turned, framed)).toBeGreaterThan(10);
-
-  // On a phone the parts tree becomes a drawer, so the free space changes, and then changes back.
+  // On a phone the stage is another shape, and then it changes back.
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(parts(page)).toBeHidden();
   await page.setViewportSize(size);
@@ -295,7 +339,7 @@ test("a teammate sees the processing on the builder's computer, with no Cancel",
 
 test("Settings shows how much disk the local copies use, and clears them", async ({ browser }) => {
   const page = await importOnSecond(browser, "ok");
-  await expect(sourceCard(page).getByRole("status").filter({ hasText: "Ready" })).toBeVisible({ timeout: 30_000 });
+  await expect(ready(page)).toBeVisible({ timeout: 30_000 });
   await page.goto("/settings/workspaces");
   const row = page.getByRole("definition").filter({ hasText: path.join(secondHome, "cache") });
   await expect(row).toContainText(/\d+ STEP files? · [\d.,]+ (kB|MB|GB)/);
@@ -316,14 +360,15 @@ async function openFramed(page: Page) {
 
 /**
  * The drawn model fills most of the free space of the stage, sits in its middle and stays clear of
- * every floating control. The free space is the stage right of the parts tree card, or the whole
- * stage when the tree is a drawer.
+ * `controls`. The free space is the stage right of the open parts tree card, or the whole stage
+ * while the card is folded or a drawer. The side panel and menus may cover the model: they never
+ * move it.
  */
 async function expectFramed(page: Page, controls: Locator[]) {
   // After a resize the model is framed again on the next frame, so measure until it settles.
   await expect(async () => {
     const stage = (await preview(page).boundingBox())!;
-    const tree = (await parts(page).isVisible()) ? (await parts(page).boundingBox())! : null;
+    const tree = (await parts(page).getByRole("list").isVisible()) ? (await parts(page).boundingBox())! : null;
     const free = { left: tree ? tree.x + tree.width : stage.x, right: stage.x + stage.width, top: stage.y, bottom: stage.y + stage.height };
     const drawn = (await drawnModel(page))!;
     const filled = Math.max((drawn.right - drawn.left) / (free.right - free.left), (drawn.bottom - drawn.top) / (free.bottom - free.top));
@@ -340,6 +385,23 @@ async function expectFramed(page: Page, controls: Locator[]) {
 }
 
 type Drawn = NonNullable<Awaited<ReturnType<typeof drawnModel>>>;
+
+/** Drags on the stage to turn the model, once it shows. Gives where it was drawn before, and after. */
+async function turnModel(page: Page): Promise<{ framed: Drawn; turned: Drawn }> {
+  // The Overview has a preview too, so wait for the Model page's own.
+  await page.waitForURL(/\/model$/);
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  const framed = await stillModel(page);
+  const stage = (await preview(page).boundingBox())!;
+  const [x, y] = [stage.x + stage.width * 0.6, stage.y + stage.height * 0.4];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y + 120, { steps: 12 });
+  await page.mouse.up();
+  const turned = await stillModel(page);
+  expect(drift(turned, framed)).toBeGreaterThan(10);
+  return { framed, turned };
+}
 
 /** The box around the drawn model once it stands still, such as after the camera's glide ends. */
 async function stillModel(page: Page): Promise<Drawn> {

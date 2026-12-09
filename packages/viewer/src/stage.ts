@@ -41,6 +41,10 @@ const FILL = 0.88;
 const KEY = { colour: stageLights.key, strength: 1.3, from: new Vector3(1, 2.4, 1.4) };
 const FILL_LIGHT = { colour: stageLights.fill, strength: 0.5, from: new Vector3(-1.6, 0.75, -1.1) };
 const SKY = { colour: stageLights.sky, ground: stageLights.ground, strength: 0.35 };
+/** How fast the view follows a card that opens, folds or changes width beside it: it covers most of the way in a fifth of a second. */
+const FOLLOW = 14;
+/** A slow turn by itself: one full turn takes 90 seconds. OrbitControls counts 1 as a turn in 60 seconds. */
+const TURN_SPEED = 60 / 90;
 /** The shadow shows a little stronger on a dark page, where a light one disappears. */
 const SHADOW = { light: 0.28, dark: 0.5 };
 
@@ -94,11 +98,48 @@ function partCorners(object: Object3D): Vector3[] {
   return corners;
 }
 
-export type Stage = { load(src: string): Promise<{ drawings: number }>; setDark(dark: boolean): void; setCovered(left: number): void; dispose(): void };
+/** How many places around a full turn the model is checked at, to frame it for turning. */
+const TURN_STEPS = 24;
+
+/**
+ * The corners of `box` at every step of a full turn around the upright line through `centre`, its
+ * middle. Half the corners are enough: the other half are the same points, half a turn on.
+ */
+function sweptCorners(box: Box3, centre: Vector3): Vector3[] {
+  const upright = new Vector3(0, 1, 0);
+  const corners: Vector3[] = [];
+  for (const x of [box.min.x, box.max.x]) {
+    for (const y of [box.min.y, box.max.y]) {
+      const fromCentre = new Vector3(x - centre.x, y - centre.y, box.max.z - centre.z);
+      for (let step = 0; step < TURN_STEPS; step++) corners.push(fromCentre.clone().applyAxisAngle(upright, (step / TURN_STEPS) * Math.PI * 2).add(centre));
+    }
+  }
+  return corners;
+}
+
+export type Stage = {
+  load(src: string): Promise<{ drawings: number }>;
+  setDark(dark: boolean): void;
+  /** Frames the whole model again from the starting side, after you turned, moved or zoomed it. */
+  resetView(): void;
+  /**
+   * Turns the model slowly around its upright axis, by itself, while `on`. Says whether it turns:
+   * never for a person who asked for less motion, and never where the browser draws 3D without a
+   * graphics chip, because drawing every frame there keeps the whole processor busy.
+   */
+  setTurning(on: boolean): boolean;
+  /**
+   * Says how many pixels of the box's left side lie under a card. The model is framed in the free
+   * part beside it, and glides there when the card changes. Once you moved the camera yourself it
+   * stays put, until `resetView`.
+   */
+  setCovered(left: number): void;
+  dispose(): void;
+};
 
 /**
  * A 3D stage in `container`: a see-through canvas, so the page's own stage shows behind the
- * model. You can turn the model and zoom, never move it or look from below the floor. It draws
+ * model. You can turn the model, move it and zoom, never look from below the floor. It draws
  * only while something changes.
  */
 export function createStage(container: HTMLElement, dark: boolean): Stage {
@@ -135,29 +176,44 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
-  controls.enablePan = false;
   controls.maxPolarAngle = Math.PI * 0.495;
-  /** Once you turn or zoom the model, the camera is yours: only a new model frames it again. */
+  controls.autoRotateSpeed = TURN_SPEED;
+  /** Once you turn, move or zoom the model, the camera is yours: only a new model or `resetView` frames it again. */
   let yours = false;
   controls.addEventListener("start", () => (yours = true));
 
+  /** Once the model has turned by itself, it is framed to fit from every side, so no turn cuts it off. */
+  let roomToTurn = false;
+
   let model: Object3D | undefined;
+  /** The model's box and the corners of its parts, found once per model: framing it again costs little. */
+  let shape: { box: Box3; corners: Vector3[] } | undefined;
+  /** Pixels of the box's left side under a card: what was asked for, and what the view shows now. */
+  let covered = 0;
+  let left = 0;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const canTurn = !still && !drawsWithoutChip(renderer.getContext());
   /** Goes up with each load, and when the stage goes, so only the newest load ever shows. */
   let loads = 0;
   let dirty = true;
   let frame = 0;
-  const draw = () => {
+  let before = performance.now();
+  const draw = (now: number) => {
     frame = requestAnimationFrame(draw);
-    if (controls.update() || dirty) {
+    // The seconds since the last frame, so the slow turn takes as long on every screen. A tab that
+    // was hidden for a while comes back with one small turn, not a jump. The glide beside a card
+    // takes the real time, so it ends on time on a slow computer too.
+    const seconds = (now - before) / 1000;
+    before = now;
+    follow(seconds);
+    if (controls.update(Math.min(seconds, 0.1)) || dirty) {
       renderer.render(scene, camera);
       dirty = false;
     }
   };
   frame = requestAnimationFrame(draw);
 
-  // Pixels on the left that a floating card covers. The model is framed in the rest, by
-  // widening the picture on the left, out of sight.
-  let covered = 0;
+  /** How wide the box is for its height. */
   let open = 1;
   const resize = () => {
     const { clientWidth: width, clientHeight: height } = container;
@@ -165,20 +221,50 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     renderer.setSize(width, height, false);
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
-    const left = covered < width / 2 ? covered : 0;
+    look();
+    refit();
+  };
+
+  /** A card that covers half the box or more leaves no room beside it, so the whole box counts as free. */
+  const besideCard = () => (covered < container.clientWidth / 2 ? covered : 0);
+
+  /**
+   * Points the camera's picture at the free part of the box, right of the card: the camera sees a
+   * frame that is `left` wider than the box, and the box shows the left of it. So the middle of the
+   * view is the middle of the free part, and a model turns around that point.
+   */
+  function look() {
+    const { clientWidth: width, clientHeight: height } = container;
+    if (!width || !height) return;
     camera.aspect = (width + left) / height;
     camera.setViewOffset(width + left, height, 0, 0, width, height);
     open = (width - left) / height;
     camera.updateProjectionMatrix();
     dirty = true;
-  };
+  }
+
+  /** A free part that changed shape needs a new fit. The model keeps the side it shows, and a camera that is yours stays put. */
+  function refit() {
+    if (shape && !yours) frameModel(camera.position.clone().sub(controls.target).normalize());
+  }
+
+  /** Moves the view a step toward the free part, unless the camera is yours. */
+  function follow(seconds: number) {
+    const wanted = besideCard();
+    if (yours || left === wanted) return;
+    const next = left + (wanted - left) * (1 - Math.exp(-seconds * FOLLOW));
+    left = still || !shape || Math.abs(wanted - next) < 0.5 ? wanted : next;
+    look();
+    refit();
+  }
+
   const watch = new ResizeObserver(resize);
   watch.observe(container);
   resize();
 
-  /** Puts the lights, the floor and the camera around the model, sized to it. */
-  function frameModel(object: Object3D) {
-    const box = new Box3().setFromObject(object);
+  /** Puts the lights, the floor and the camera around the model, sized to it. The camera looks from `from`. */
+  function frameModel(from = CAMERA_FROM) {
+    const { box, corners } = shape!;
     const centre = box.getCenter(new Vector3());
     const radius = box.getSize(new Vector3()).length() / 2 || 1;
     key.position.copy(centre).addScaledVector(KEY.from, radius);
@@ -193,9 +279,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
 
     camera.near = radius / 200;
     camera.far = radius * 40;
-    const { distance, shift } = fit(partCorners(object), centre);
+    const { distance, shift } = fit(roomToTurn ? sweptCorners(box, centre) : corners, centre, from);
     controls.target.copy(centre).add(shift);
-    camera.position.copy(controls.target).addScaledVector(CAMERA_FROM, distance);
+    camera.position.copy(controls.target).addScaledVector(from, distance);
     camera.updateProjectionMatrix();
     controls.minDistance = radius * 0.05;
     controls.maxDistance = distance * 4;
@@ -204,14 +290,13 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   }
 
   /**
-   * Where the camera stands to frame the model's `corners` in the free space: how far back along
-   * `CAMERA_FROM`, and how far the point it looks at moves sideways and up from `centre`. Seen in
+   * Where the camera stands to frame the model's `corners` in the box: how far back along
+   * `back`, and how far the point it looks at moves sideways and up from `centre`. Seen in
    * perspective, the model's near end looks bigger than its far end, so looking at its centre
    * would leave the picture lopsided. Moving the camera across, not turning it, centres the
    * picture and keeps the starting angle.
    */
-  function fit(corners: Vector3[], centre: Vector3): { distance: number; shift: Vector3 } {
-    const back = CAMERA_FROM;
+  function fit(corners: Vector3[], centre: Vector3, back: Vector3): { distance: number; shift: Vector3 } {
     const right = new Vector3(0, 1, 0).cross(back).normalize();
     const up = back.clone().cross(right);
     const offsets = corners.map((corner) => corner.clone().sub(centre));
@@ -234,6 +319,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     return { distance, shift: right.multiplyScalar(sideways).addScaledVector(up, upward) };
   }
 
+  /** Frames the whole model from the starting side, in the free part of the box as it is now. */
+  function aim() {
+    yours = false;
+    left = besideCard();
+    look();
+    if (shape) frameModel();
+  }
+
   return {
     async load(src) {
       // The model file and the pictures packed inside it load. Anything else it points at, such as
@@ -241,34 +334,48 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       const inside = new LoadingManager().setURLModifier((url) => (url === src || url.startsWith("blob:") || url.startsWith("data:") ? url : "data:,"));
       const loader = new GLTFLoader(inside).setMeshoptDecoder(MeshoptDecoder);
       const ticket = ++loads;
-      const gltf = await loader.loadAsync(src);
-      if (ticket !== loads) {
-        release(gltf.scene);
+      const newest = (made: Object3D) => {
+        if (ticket === loads) return;
+        release(made);
         throw new Error("A newer model, or none, took this one's place while it loaded.");
-      }
-      if (model) {
-        scene.remove(model);
-        release(model);
-      }
-      model = gltf.scene;
+      };
+      const { scene: made } = await loader.loadAsync(src);
+      newest(made);
       // Each mesh, shared or not, is one draw call for the graphics chip.
       let drawings = 0;
-      model.traverse((object) => {
+      made.traverse((object) => {
         if (object instanceof Mesh) {
           object.castShadow = true;
           object.receiveShadow = true;
           drawings++;
         }
       });
+      // The graphics chip builds the model's shaders beside the page, so the page never stops for
+      // them. Drawing the model before they are built would make the page wait.
+      await renderer.compileAsync(made, camera, scene);
+      newest(made);
+      if (model) {
+        scene.remove(model);
+        release(model);
+      }
+      model = made;
+      shape = { box: new Box3().setFromObject(model), corners: partCorners(model) };
       scene.add(model);
-      yours = false;
-      frameModel(model);
+      aim();
       return { drawings };
     },
-    setCovered(left) {
-      covered = left;
-      resize();
-      if (model && !yours) frameModel(model);
+    resetView: aim,
+    setTurning(on) {
+      controls.autoRotate = on && canTurn;
+      if (controls.autoRotate && !roomToTurn) {
+        roomToTurn = true;
+        if (shape && !yours) frameModel();
+      }
+      return controls.autoRotate;
+    },
+    setCovered(next) {
+      covered = Math.max(0, next);
+      dirty = true;
     },
     setDark(next) {
       floorShadow.opacity = next ? SHADOW.dark : SHADOW.light;
@@ -288,6 +395,15 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       renderer.domElement.remove();
     },
   };
+}
+
+/** Software drawers that stand in when there is no graphics chip, such as in a virtual machine or over remote desktop. */
+const NO_CHIP = /swiftshader|llvmpipe|softpipe|software|basic render/i;
+
+/** Whether the browser draws 3D on the processor, because it has no graphics chip to use. */
+function drawsWithoutChip(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  return NO_CHIP.test(`${gl.getParameter(gl.RENDERER)} ${info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ""}`);
 }
 
 /** Frees what the meshes in `object` hold on the graphics chip: their triangles, copies and materials. */

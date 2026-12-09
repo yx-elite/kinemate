@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 import { testWorkspaces } from "../playwright.config";
 import { ModelFile, ModuleJob } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { importFresh, middle, preview, sourceCard } from "./helpers";
+import { importFresh, middle, preview, ready } from "./helpers";
 
 // Real STEP files that only your Mac has. CI never runs these (`pnpm e2e:local`).
 const samples = [
@@ -49,7 +49,6 @@ for (const sample of samples) {
       for (let run = 0; run < RUNS; run++) {
         const { workspace, imported } = await importFresh(page, baseURL!, parent, sample.file);
         const processing = page.getByRole("region", { name: "Processing" });
-        const ready = sourceCard(page).getByRole("status").filter({ hasText: "Ready" });
         const jobs = `${baseURL}/api/workspaces/${workspace.id}/modules/infeed/jobs`;
 
         // What the screen shows, and each estimated step: how long it was expected to take at its halfway point, and how long it took.
@@ -58,7 +57,7 @@ for (const sample of samples) {
         let longest = 0;
         let stillAt = "";
         const steps = new Map<string, { started: number; halfway?: number; ended?: number }>();
-        while (!(await ready.isVisible())) {
+        while (!(await ready(page).isVisible())) {
           const now = Date.now();
           const text = (await processing.isVisible()) ? `${await processing.innerText()}|${await processing.getByRole("progressbar").getAttribute("aria-valuenow").catch(() => "")}` : "";
           if (text !== shown) {

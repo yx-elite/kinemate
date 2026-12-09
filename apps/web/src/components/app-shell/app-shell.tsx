@@ -26,7 +26,7 @@ type PanelState = {
 
 const clampWidth = (width: number) => Math.min(PANEL_MAX, Math.max(PANEL_MIN, Math.round(width)));
 
-const FoldContext = createContext<PanelState>({
+export const FoldContext = createContext<PanelState>({
   folded: false,
   toggle: () => {},
   width: PANEL_DEFAULT,

@@ -144,6 +144,15 @@
 }
 
 @theme inline {
+  /* A quick start and a long soft stop, for things that open, glide or draw. */
+  --ease-out-soft: cubic-bezier(0.23, 1, 0.32, 1);
+  /* Rows of a branch that just opened fade in, a moment after the rows below start to move. */
+  --animate-branch-in: branch-in 250ms ease 100ms both;
+  @keyframes branch-in {
+    from {
+      opacity: 0;
+    }
+  }
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -422,6 +431,14 @@
   background-color: var(--km-primary);
   box-shadow: none;
   color: var(--km-on-primary);
+}
+
+/* A quiet accent chip for the newest record in a list, such as "Latest": a tint of the accent, with no solid fill. */
+@utility tag-soft {
+  @apply tag;
+  background-color: color-mix(in oklab, var(--km-primary) 14%, transparent);
+  box-shadow: none;
+  color: var(--km-primary);
 }
 
 /* The 3D stage behind a preview: a fine grid that fades at the edges. Paper in light, carbon in dark. */

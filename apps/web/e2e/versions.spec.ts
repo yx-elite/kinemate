@@ -26,7 +26,7 @@ async function save(page: Page, message: string) {
 test("saves a version only when something changed, and lists the newest first", async ({ page }) => {
   await openAndBuild(page, line.workspace.id);
   await save(page, "Import a STEP file before you save a version.");
-  await expect(versionsCard(page)).toContainText("No saved versions yet.");
+  await expect(versionsCard(page)).toContainText("No saved versions yet");
 
   await importStep(page, "a", "rev01");
   await save(page, "Saved as v001");

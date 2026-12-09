@@ -28,3 +28,15 @@ test("gathers copies of one design into one row that opens to each copy", () => 
   const copies = visibleRows(index, open).find((row) => row.copies === 2)!;
   expect(shown(new Set([...open, copies.key]))).toEqual(["Line", "  Frame:1", "    Leg 870 ×2", "      Leg 870:1", "      Leg 870:2", "    Rail:1", "  Motor:1"]);
 });
+
+test("each row knows which branch lines go on below it", () => {
+  const open = new Set([...startOpen(index), "Line/Frame:1"]);
+  const lines = Object.fromEntries(visibleRows(index, open).map((row) => [row.label, row.lines]));
+  // The top row hangs from nothing. Frame has Motor below it, and Motor is the last child.
+  expect(lines["Line"]).toEqual([]);
+  expect(lines["Frame:1"]).toEqual([true]);
+  expect(lines["Motor:1"]).toEqual([false]);
+  // Inside Frame, the line of the level above still runs down to Motor.
+  expect(lines["Leg 870"]).toEqual([true, true]);
+  expect(lines["Rail:1"]).toEqual([true, false]);
+});
