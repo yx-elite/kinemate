@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -25,7 +25,7 @@ beforeEach(async () => {
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
 
-const leftInCache = () => readdir(modulePaths(root, "infeed").revisionCache("rev01").folder).catch(() => []);
+const leftInCache = (revision = "rev01") => readdir(modulePaths(root, "infeed").revisionCache(revision).folder).catch(() => []);
 /** The files called `name` anywhere in `folder`. */
 const named = async (folder: string, name: string) => (await readdir(folder, { recursive: true })).filter((entry) => path.basename(entry) === name);
 
@@ -60,13 +60,6 @@ test("runs the worker in a folder on this computer's own disk, so nobody can cha
   }
 });
 
-test("saves nothing when someone took over", async () => {
-  const scan = runRevisionJob(held, "rev01", "scan");
-  await releaseLock(held);
-  await expect(scan).rejects.toBeInstanceOf(LockLostError);
-  expect(await readCache(root, "infeed", "rev01", "tree")).toBeNull();
-});
-
 test("a failed scan saves nothing and leaves no job folder", async () => {
   await rm(modulePaths(root, "infeed").revision("rev01").model);
   await rm(path.join(root, "home"), { recursive: true });
@@ -81,13 +74,27 @@ test("process saves the part list the worker made, and leaves no job folder", as
   expect(await leftInCache()).toEqual(["parts.json"]);
 });
 
-test("someone takes over halfway: the old job publishes nothing", async () => {
-  // Wait for the failure before taking the lock: the job can fail while releaseLock still runs.
-  const failed = expect(runRevisionJob(held, "rev01", "process")).rejects.toBeInstanceOf(LockLostError);
-  await releaseLock(held);
-  await failed;
-  expect(await readCache(root, "infeed", "rev01", "parts")).toBeNull();
-  expect(await leftInCache()).toEqual([]);
+test.each([
+  ["scan", "tree"],
+  ["process", "parts"],
+] as const)("someone takes over while the worker runs the %s: the old job saves nothing", async (kind, cache) => {
+  // The worker holds after its first step, until the test lets it go on, so the lock goes while it runs.
+  await importStep(held, { name: "holds.step", body: Readable.from([Buffer.from("ISO-10303-21;\nHEADER;\n/* stand-in: hold */\nENDSEC;\n")]) });
+  const go = path.join(root, "go");
+  process.env.STAND_IN_GO = go;
+  try {
+    let working = () => {};
+    const started = new Promise<void>((resolve) => (working = resolve));
+    const failed = expect(runRevisionJob(held, "rev02", kind, { onMessage: () => working() })).rejects.toBeInstanceOf(LockLostError);
+    await started;
+    await releaseLock(held);
+    await writeFile(go, "");
+    await failed;
+  } finally {
+    delete process.env.STAND_IN_GO;
+  }
+  expect(await readCache(root, "infeed", "rev02", cache)).toBeNull();
+  expect(await leftInCache("rev02")).toEqual([]);
 });
 
 test("a file too big for this computer's memory fails before the worker starts", async () => {

@@ -9,9 +9,11 @@
 // - hang: starts a program of its own, says the job's first step, then waits until it is stopped.
 //   It writes both program ids to STAND_IN_PIDS, or else pids.json in the job folder, so a test
 //   can check both end.
+// - hold: says the job's first step, waits until the file STAND_IN_GO exists, then answers right.
 import { spawn } from "node:child_process";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 const folder = process.argv[2];
 const request = JSON.parse(readFileSync(path.join(folder, "request.json"), "utf8"));
@@ -42,7 +44,14 @@ function result() {
 
 const firstStep = request.job === "process" ? "read" : "scan";
 
-switch (mode()) {
+let chosen = mode();
+if (chosen === "hold") {
+  say({ type: "step", step: firstStep });
+  while (!existsSync(process.env.STAND_IN_GO)) await sleep(20);
+  chosen = "ok";
+}
+
+switch (chosen) {
   case "ok":
     if (request.job !== "hello") {
       for (const step of request.job === "process" ? ["read", "shapes", "parts"] : ["scan"]) say({ type: "step", step });
