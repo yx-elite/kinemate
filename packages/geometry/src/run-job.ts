@@ -4,8 +4,10 @@ import { startProgram, stopProgram } from "@kinemate/programs";
 import { WorkerMessage, type WorkerErrorCode, type WorkerRequest } from "@kinemate/schema";
 import { findWorker, WorkerMissingError } from "./find-worker.ts";
 
-/** Why a job failed: the worker's own reason, or one the helper saw. */
-/** TOO_BIG: the file needs more memory than this computer has, so the worker never started. */
+/**
+ * Why a job failed: the worker's own reason, or one the helper saw. TOO_BIG: the file needs more
+ * memory than this computer has, so the worker never started.
+ */
 export type JobFailure = WorkerErrorCode | "CRASHED" | "BROKEN_MESSAGE" | "WORKER_MISSING" | "TOO_BIG";
 
 /** How a job ended. A failure keeps the last lines of worker.log, for **Details**. */

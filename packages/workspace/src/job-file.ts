@@ -38,7 +38,7 @@ export function startJobBeat(held: HeldLock, folder: string, kind: JobKind, beat
 }
 
 /** A job that another computer runs, as job.json shows it. `id` is its folder name. */
-type OtherJob ={ id: string; revision: string; job: JobFile; stopped: boolean };
+type OtherJob = { id: string; revision: string; job: JobFile; stopped: boolean };
 
 /**
  * Watches the running jobs of one module that other computers write, through their job.json.

@@ -24,7 +24,7 @@ export function planProcessing(stepBytes: number, totalMemory: number = computer
 }
 
 /** This computer's memory, in bytes. Tests set KINEMATE_MEMORY_GB to pretend the computer is small. */
-export function computerMemory(): number {
+function computerMemory(): number {
   const pretend = Number(process.env.KINEMATE_MEMORY_GB);
   return pretend > 0 ? pretend * GB : os.totalmem();
 }

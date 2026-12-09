@@ -1,27 +1,21 @@
 import { z } from "zod";
-import { Step } from "./cache.ts";
-import { Sha256 } from "./revision.ts";
+import { madeFrom, Step } from "./cache.ts";
 
 // How the helper and the geometry worker talk. The helper writes request.json into a job folder
 // and starts the worker with that folder. The worker answers with one WorkerMessage per line on
 // its standard output. See docs/worker.md.
 
-/** What a job reads and writes: the STEP file, where the result goes, and what the result must name. */
-const madeFrom = {
-  format: z.literal(1),
-  step: z.string().min(1),
-  sha256: Sha256,
-  recipe: z.int().positive(),
-};
+/** What a job on a STEP file reads, and what its result must name. */
+const stepJob = { format: z.literal(1), step: z.string().min(1), ...madeFrom };
 
 /** request.json: what one run of the worker must do. Paths are full paths, never command arguments. */
 export const WorkerRequest = z.discriminatedUnion("job", [
   /** Answers at once. Tests use it to check the plumbing. */
   z.object({ format: z.literal(1), job: z.literal("hello") }),
   /** Reads the parts tree from the STEP text and writes it to the file `out`, tree.json. */
-  z.object({ ...madeFrom, job: z.literal("scan"), out: z.string().min(1) }),
+  z.object({ ...stepJob, job: z.literal("scan"), out: z.string().min(1) }),
   /** Reads the STEP with OpenCascade and writes parts.json into the folder `out`. */
-  z.object({ ...madeFrom, job: z.literal("process"), out: z.string().min(1) }),
+  z.object({ ...stepJob, job: z.literal("process"), out: z.string().min(1) }),
 ]);
 export type WorkerRequest = z.infer<typeof WorkerRequest>;
 

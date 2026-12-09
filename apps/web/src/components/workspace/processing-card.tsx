@@ -23,14 +23,14 @@ export const STEP_WORDS: Record<Step, string> = {
 };
 
 /** "about 1 min left", "about 20 s left" or "almost done": an estimate always says "about". */
-export function timeLeft(seconds: number): string {
+function timeLeft(seconds: number): string {
   if (seconds < 5) return "almost done";
   if (seconds < 60) return `about ${Math.ceil(seconds / 10) * 10} s left`;
   return `about ${Math.round(seconds / 60)} min left`;
 }
 
 /** "2 min 10 s": how long a job has run. */
-export function duration(seconds: number): string {
+function duration(seconds: number): string {
   const whole = Math.floor(seconds);
   return whole < 60 ? `${whole} s` : `${Math.floor(whole / 60)} min ${whole % 60} s`;
 }

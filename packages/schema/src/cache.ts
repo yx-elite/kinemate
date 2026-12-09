@@ -18,7 +18,7 @@ const Vector = z.tuple([z.number(), z.number(), z.number()]);
 const Box = z.tuple([Vector, Vector]);
 
 /** Every cache file names the STEP it came from and the recipe that made it. A file that doesn't match its revision is ignored. */
-const madeFrom = { sha256: Sha256, recipe: z.int().positive() };
+export const madeFrom = { sha256: Sha256, recipe: z.int().positive() };
 
 /** One sub-assembly or part placed in the tree. */
 export const TreeNode = z.object({
