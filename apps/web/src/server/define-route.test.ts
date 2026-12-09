@@ -40,4 +40,10 @@ describe("defineRoute", () => {
     expect(change.status).toBe(403);
     expect(handler).not.toHaveBeenCalled();
   });
+
+  it("answers the extra names in KINEMATE_ALLOWED_HOSTS, and only those", async () => {
+    vi.stubEnv("KINEMATE_ALLOWED_HOSTS", "mac.tailnet.ts.net, mac.local:3000");
+    for (const host of ["mac.tailnet.ts.net", "mac.local:3000"]) expect((await send(host)).status).toBe(200);
+    for (const host of ["other.tailnet.ts.net", "mac.local", ""]) expect((await send(host)).status).toBe(403);
+  });
 });

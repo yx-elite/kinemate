@@ -109,7 +109,10 @@ far. Check results against it instead of hard-coding numbers.
   person's own Claude Code, so `pnpm-workspace.yaml` blocks the copies the SDK would install.
   After updating the SDK, record the real test question again (see `docs/ai-provider.md`).
 - The app listens on `127.0.0.1` only. Helper routes use `defineRoute`, which refuses
-  changes sent from other websites. Screens call them through `api` in `src/lib/api.ts`.
+  requests sent to any address but `127.0.0.1` or `localhost`, and changes sent from other
+  websites. Screens call them through `api` in `src/lib/api.ts`. To open the app through
+  another name you trust, such as a tunnel to your phone, list it in
+  `KINEMATE_ALLOWED_HOSTS` in `apps/web/.env.local` (names split by commas).
 - Licence: Apache 2.0.
 
 ## UI
