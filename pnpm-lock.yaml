@@ -394,6 +394,9 @@ importers:
 
   packages/viewer:
     dependencies:
+      '@kinemate/design':
+        specifier: workspace:*
+        version: link:../design
       react:
         specifier: ^19
         version: 19.3.1

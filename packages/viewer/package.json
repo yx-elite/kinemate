@@ -19,6 +19,7 @@
     "typescript": "^5"
   },
   "dependencies": {
+    "@kinemate/design": "workspace:*",
     "three": "0.187.0"
   }
 }

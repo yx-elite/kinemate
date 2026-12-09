@@ -1,3 +1,4 @@
+import { stageLights } from "@kinemate/design/tokens";
 import {
   ACESFilmicToneMapping,
   Box3,
@@ -36,10 +37,10 @@ const FIELD_OF_VIEW = 35;
  * shows. The rest is the margin that keeps it clear of the floating cards.
  */
 const FILL = 0.88;
-/** Neutral white lights, and a cool grey from below, so the model's own colours stay true. */
-const KEY = { colour: 0xffffff, strength: 1.3, from: new Vector3(1, 2.4, 1.4) };
-const FILL_LIGHT = { colour: 0xe4ebf5, strength: 0.5, from: new Vector3(-1.6, 0.75, -1.1) };
-const SKY = { colour: 0xffffff, ground: 0x9aa0a6, strength: 0.35 };
+/** The lights, with their colours from the design tokens. */
+const KEY = { colour: stageLights.key, strength: 1.3, from: new Vector3(1, 2.4, 1.4) };
+const FILL_LIGHT = { colour: stageLights.fill, strength: 0.5, from: new Vector3(-1.6, 0.75, -1.1) };
+const SKY = { colour: stageLights.sky, ground: stageLights.ground, strength: 0.35 };
 /** The shadow shows a little stronger on a dark page, where a light one disappears. */
 const SHADOW = { light: 0.28, dark: 0.5 };
 
