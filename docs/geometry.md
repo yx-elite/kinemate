@@ -64,7 +64,8 @@ file written in inches. Parts with no volume, such as surfaces or sketches, are 
 under `skipped`. The AI reads the part list in a later milestone. Then it makes the 3D model,
 which the Model page shows.
 
-It runs in six steps. The first five run in the Python worker, the last two in Node (see
+It runs in six steps. The Python worker runs the first four and starts `model` by writing a raw
+GLB. The pack program in Node finishes `model` and runs `far` (see
 [The pack program](worker.md#the-pack-program)):
 
 | Step | On screen | What it does | Progress |
@@ -73,8 +74,8 @@ It runs in six steps. The first five run in the Python worker, the last two in N
 | `shapes` | Building shapes | OpenCascade builds every shape | An estimate |
 | `triangles` | Making triangles | OpenCascade turns each different shape into triangles, within 0.6 mm | A real count, in 20 batches |
 | `parts` | Making the part list | Kinemate measures each different shape | A real count, such as "412 of 991 shapes" |
-| `model` | Making the 3D model | The worker writes a raw GLB, then the pack program compresses it and shares repeated parts | An estimate |
-| `far` | Making the far view | The pack program makes a lighter copy for far away | An estimate |
+| `model` | Making the 3D model | The worker writes a raw GLB, then the pack program compresses it and shares repeated parts | A moving bar, with no count or time |
+| `far` | Making the far view | The pack program makes a lighter copy for far away | A moving bar, with no count or time |
 
 OpenCascade reads in one long call that can't report back, and Python can't run anything else
 meanwhile. So for the first two steps the helper shows an estimate from the file size and the
@@ -175,7 +176,7 @@ While a job runs, the Overview shows a processing card above the source files, a
 shows the same card floating at the bottom of the stage. It lists the steps, ticks the done ones,
 and shows the bar, the count or the time left under the one that runs. Each revision row also says
 how far its processing is, in one line: "Processing · Building shapes · about 1 min left", "Ready ·
-409 parts", the error, or "Not processed".
+409 parts · 3D file 4.1 MB", the error, or "Not processed".
 
 - **Cancel** asks nothing. It ends the worker and every program it started, deletes the job's
   folders, and the row says "Not processed", with **Process**.
