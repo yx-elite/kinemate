@@ -160,6 +160,11 @@ far. Check results against it instead of hard-coding numbers.
   - One accent. Lime is the only bright colour. No blue or purple. Status uses `ok`,
     `busy` and `bad`, only on small dots and short text. The one exception is the
     `destructive` button.
+  - Workspace covers are the one place for soft pastels: `WorkspaceCover` in
+    `components/home/workspace-cover.tsx` draws a grainy mesh gradient from one of the
+    `coverFamilies` in `@kinemate/design`. The family and where its colours sit come from the
+    workspace id. It is the same in both themes, only dimmed in dark mode. Never use the
+    cover pastels for buttons, text or status.
   - The look is set once, as recipes (Tailwind `@utility`) in `globals.css`. Screens use
     the recipe names, never one-off corner, ring, shadow or blur classes. A lint rule fails
     on `rounded-*` (except `rounded-full` for dots), `shadow-*`, `ring-*`, `border-dashed`

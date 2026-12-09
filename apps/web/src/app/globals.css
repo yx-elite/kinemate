@@ -435,16 +435,6 @@
   background-position: center 42%;
 }
 
-/* Soft vertical veil that blends the bottom of a 3D stage seamlessly into its inner sheet. */
-@utility stage-fade {
-  background-image: linear-gradient(
-    to bottom,
-    transparent 68%,
-    color-mix(in oklab, var(--fill-sheet) 72%, transparent) 88%,
-    var(--fill-sheet) 100%
-  );
-}
-
 @layer base {
   * {
     @apply border-border outline-ring/50;

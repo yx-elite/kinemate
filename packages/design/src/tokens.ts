@@ -111,4 +111,28 @@ export const stageLights = { key: white, fill: "#E4EBF5", sky: white, ground: "#
 /** The pastel people palette: backgrounds for the default profile pictures. Lime is never one of them. */
 export const avatarPastels = ["#FFD6D6", "#FFE2C4", "#FFF0B8", "#D6F5DF", "#CDEFF0", "#D4E6FF", "#E4DCFF", "#FFD9EE"] as const;
 
+/**
+ * The pastel families for workspace covers: three neighbouring colours each, a step stronger than
+ * the avatar pastels so they still show once blended. A cover uses one family, so it never clashes.
+ * Lime is never one of them.
+ */
+export const coverFamilies = {
+  lilac: ["#C8B4FF", "#E2C6FF", "#F6C4EC"],
+  sky: ["#9FD3FF", "#B9C8FF", "#A6EEE8"],
+  mint: ["#A9EBC4", "#A6EEE8", "#D4F2A8"],
+  peach: ["#FFC09A", "#FFE29A", "#FFB4C4"],
+  rose: ["#FFB4C4", "#F6C4EC", "#D6C0FF"],
+  butter: ["#FFDA7E", "#FFE9A6", "#FFC9A0"],
+  coral: ["#FFAE9E", "#FFC7A8", "#FFBCD0"],
+  sage: ["#A9D49C", "#B5E8C2", "#EBDFA6"],
+  periwinkle: ["#B3BDFF", "#CDB9FF", "#ABD6FF"],
+  aqua: ["#97E3DF", "#B4EEC8", "#A9D9FF"],
+  blush: ["#FFC4CF", "#FFD3B8", "#F8E3D6"],
+} as const;
+
+/** The pale tint every cover also blends in, so it stays light and airy. */
+export const coverMist = "#F6F4FF";
+
+coverFamilies satisfies LimeFree<typeof coverFamilies>;
+
 export const displayFont = { cssVar: "--font-display", family: "Unbounded", weight: 600, tracking: "-0.02em" } as const;
