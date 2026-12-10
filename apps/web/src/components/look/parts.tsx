@@ -42,7 +42,8 @@ export function Advanced({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <div className="-mx-3 border-t">
+      {/* Shut, the row sits right on the foot's line, with the same room above and below its word. */}
+      <div className={cn("-mx-3 border-t", !open && "-mb-3")}>
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="focus-ring flex h-9 w-full items-center justify-between px-3 text-[13px] font-medium text-muted-foreground hover:text-foreground aria-expanded:text-foreground">
           Advanced
           <ChevronDown className={cn("size-4 transition-transform", GLIDE, !open && "-rotate-90")} />

@@ -66,12 +66,12 @@ export function LookPanel({ light, onLight, quality, onQuality, drawn, grid, onG
   return (
     <div className={cn("flex min-h-0 flex-col", className)}>
       {titled && (
-        <div className="flex h-9 shrink-0 items-center gap-2 px-3">
+        <div className="flex shrink-0 items-center gap-2 px-3 pt-3 pb-3">
           <LookTitle state={state} />
         </div>
       )}
       {/* The tabs fill the panel's width, each the same size. The choices inside a tab are as wide as their words. */}
-      <div className="shrink-0 px-3 pb-1">
+      <div className={cn("shrink-0 px-3 pb-2", !titled && "pt-1")}>
         <Segmented label="Settings" value={tab} onChange={setTab} choices={TABS} className="grid w-full grid-cols-2" />
       </div>
       {tab === "light" ? <LightSettings light={light} onChange={onLight} note={note} /> : <QualitySettings quality={quality} onChange={onQuality} drawn={drawn} grid={grid} onGrid={onGrid} note={note} />}
