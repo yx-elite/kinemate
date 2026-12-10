@@ -66,6 +66,11 @@ steps were timed on a Mac with an Apple M4 (10 cores):
 
 The whole run then takes 4.3 minutes, and 4.2 to 5.3 minutes on CI.
 
+The run fails when a test passes but takes more than half of its own time limit, and it names the
+test and its time. Half is the line because CI machines differ: a test needs room to be slower
+there. `pnpm e2e` and CI use the same check (`apps/web/e2e/time-budget.ts`) with more room: they
+warn above half and fail above 80%.
+
 With two loops per core, the preview that kept turning without a graphics chip fails a test,
 as it did on CI. `pnpm e2e` passed with it.
 

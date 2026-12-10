@@ -73,7 +73,8 @@ results. A job runs in a folder on the builder's own disk (see [Local copies](#l
 only its `job.json` and its checked result reach `cache/`. When you start building, Kinemate
 deletes job and `.publishing-` folders left by a crash, and recipe folders older than its own. A
 newer recipe's folder stays, for a newer Kinemate on your team. Then, if the newest revision has no
-finished results, it processes it again by itself.
+finished results, it processes it again by itself. A cache file that can't be read, such as one cut
+short, counts as missing: it is made again, and the helper's log says which file it was.
 
 How the lock and its heartbeat work is in [builder-lock.md](builder-lock.md).
 
@@ -163,6 +164,9 @@ It holds:
 
 **Your API key is never in this file.** It stays in your computer's keychain: Keychain on macOS,
 Credential Manager on Windows.
+
+Changes to this file wait in one line and are saved one after another. So two changes made at the
+same moment, such as opening a workspace while you save a setting, both stay.
 
 Tests set `KINEMATE_HOME` to keep their settings in another folder.
 

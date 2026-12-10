@@ -27,5 +27,5 @@ function run(command, args, env = {}) {
 run(process.execPath, [find("next/dist/bin/next"), "build"]);
 // The loops are threads of this program, so they end with it.
 for (let i = 0; i < Math.round(availableParallelism() * BUSY_PER_CORE); i++) new Worker("for (;;);", { eval: true });
-run(process.execPath, [find("@playwright/test/cli"), "test", "--grep-invert", "@local", ...process.argv.slice(2)], { KINEMATE_E2E_BUILT: "1" });
+run(process.execPath, [find("@playwright/test/cli"), "test", "--grep-invert", "@local", ...process.argv.slice(2)], { KINEMATE_E2E_BUILT: "1", KINEMATE_E2E_SLOW: "1" });
 process.exit(0);

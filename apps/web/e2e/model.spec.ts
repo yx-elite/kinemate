@@ -252,9 +252,19 @@ test("a parts card dragged wide leaves the model framed beside it, and stays on 
 
 test("the Overview opens the revision it shows, while a newer one has no 3D model", async ({ browser }) => {
   const page = await readyOnSecond(browser);
+  // The page's list of revisions answers late, as on a slow computer, so the click comes while the
+  // page still believes rev01 is the newest.
+  let answer = () => {};
+  const late = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(/\/revisions$/, async (route) => {
+    if (route.request().method() === "GET") await late;
+    // The page may have moved on by then.
+    await route.continue().catch(() => undefined);
+  });
   await choose(page, await standInFile("crash"));
   await expect(page.getByText("Imported as rev02")).toBeVisible();
   await page.getByRole("link", { name: "Open rev01 in 3D" }).click();
+  answer();
   await expect(page.getByRole("img", { name: /^3D preview of rev01: drag/ })).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
 });
 

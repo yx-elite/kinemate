@@ -57,8 +57,8 @@ Run commands from the repo root:
   such as a real STEP file or a signed-in Claude Code. CI never runs them.
 - `pnpm e2e:slow`: the same browser tests on a pretend slow computer. Busy loops take the
   processor away, so the tests run about as fast as on the CI machines. A helper, not a
-  check: use it when a test runs out of time on CI, or after a change to the 3D view. See
-  `docs/manual-testing.md`.
+  check: use it when a test runs out of time on CI, or after a change to the 3D view. It fails
+  when a test takes more than half of its own time limit. See `docs/manual-testing.md`.
 - `pnpm --filter web add <package>`: add a dependency to the web app
 
 ## Python
@@ -103,6 +103,12 @@ of every failed test, and of tests that passed on the second try, for 7 days:
 `pnpm --filter web exec playwright show-trace <folder>/<test>/trace.zip`. It shows what the
 page drew at each step. Never push a fix for a cause you have not seen.
 
+Every browser test run also watches the time (`apps/web/e2e/time-budget.ts`). A test that passes
+but takes more than half of its own time limit gets a warning on the run's page, and so does a test
+that passed only on its second try. Above 80% the run fails. Fix a warning while it is small: make
+the test wait for less, or give a test that waits on real work a longer limit with
+`test.setTimeout`.
+
 - Versions come from files: Node from `.node-version`, pnpm from `packageManager` in
   `package.json`, Python from `.python-version`.
 - Commit lock file changes together with the `package.json` or `pyproject.toml` change.
@@ -131,9 +137,11 @@ far. Check results against it instead of hard-coding numbers.
 - `@anthropic-ai/claude-agent-sdk` and its peers are pinned exactly. Kinemate always runs the
   person's own Claude Code, so `pnpm-workspace.yaml` blocks the copies the SDK would install.
   After updating the SDK, record the real test question again (see `docs/ai-provider.md`).
-- The app listens on `127.0.0.1` only. Helper routes use `defineRoute`, which refuses
-  requests sent to any address but `127.0.0.1` or `localhost`, and changes sent from other
-  websites. Screens call them through `api` in `src/lib/api.ts`. To open the app through
+- The app listens on `127.0.0.1` only. `src/proxy.ts` refuses every page and file asked for at
+  any address but `127.0.0.1` or `localhost`. Helper routes use `defineRoute`, which refuses
+  the same way, and also refuses changes sent from other websites. Every helper route must use
+  it: the proxy leaves `/api/` out, because Next.js cuts the body of a request a proxy sees at
+  10 MB, which would cut a STEP upload short. Screens call them through `api` in `src/lib/api.ts`. To open the app through
   another name you trust, such as a tunnel to your phone, list it in
   `KINEMATE_ALLOWED_HOSTS` in `apps/web/.env.local` (names split by commas).
 - Licence: Apache 2.0.

@@ -195,7 +195,9 @@ is the same part list and the same 3D model as a whole read, with `"mode": "piec
    reopen copy. A cut-out keeps everything its parts need, so a part is drawn from the same
    records as in the whole file. A part shared by two pieces belongs to just one, so every part is
    drawn once. Its path is the one it has in the whole file, even where the cut-out names it
-   differently, such as "Box" instead of "Box #2".
+   differently, such as "Box" instead of "Box #2". A piece with no solid part, such as a
+   sub-assembly of surfaces, only adds its parts to those left out. The file fails with "no solid
+   parts" only when no piece has one.
 3. **Join.** The helper joins the part lists, in the order of the parts tree, and the pack program
    joins the raw GLBs into one model (see [The pack program](worker.md#the-pack-program)). The cut
    job writes that tree itself, the same one the scan makes, so the join never waits for the scan.

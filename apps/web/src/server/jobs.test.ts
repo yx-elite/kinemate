@@ -252,6 +252,17 @@ describe("the job queue", () => {
     await jobs.start(held, revision.id, "scan");
     expect(await jobs.list(held)).toEqual([]);
   });
+
+  it("runs the job again when its saved result can't be read", async () => {
+    const { held, revision } = await oneImport();
+    const tree = modulePaths(held.root, "infeed").revisionCache(revision.id).tree;
+    await mkdir(path.dirname(tree), { recursive: true });
+    await writeFile(tree, '{"format":1,"sha256":"00');
+    const jobs = createJobs();
+    await jobs.start(held, revision.id, "scan");
+    expect((await jobs.list(held)).map((job) => job.kind)).toEqual(["scan"]);
+    await jobs.stopAll();
+  });
 });
 
 /** A workspace for one test, with one STEP file imported into its module "infeed" by the builder `held`. */
