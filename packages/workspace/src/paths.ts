@@ -32,6 +32,8 @@ export function modulePaths(root: string, moduleId: string) {
   return {
     root: folder,
     file: path.join(folder, "module.json"),
+    /** How the module is shown: what its builder chose, such as its up axis. */
+    look: path.join(folder, "look.json"),
     source: path.join(folder, "source"),
     cache: path.join(folder, "cache"),
     versions: path.join(folder, "versions"),

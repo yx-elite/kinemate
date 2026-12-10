@@ -19,6 +19,8 @@ export const RevisionFile = z.object({
   sha256: Sha256,
   importedAt: z.iso.datetime(),
   importedBy: Person,
+  /** The design program the STEP file says it came from, such as "Autodesk Inventor 2025". Absent when it names none, and in older files. */
+  program: z.string().min(1).optional(),
 });
 export type RevisionFile = z.infer<typeof RevisionFile>;
 
