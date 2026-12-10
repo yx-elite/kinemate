@@ -12,6 +12,11 @@ each file uses is in [formats.md](formats.md).
 - Repeated parts are drawn as copies of one shape, so 200 screws are one drawing.
 - Shaders are built beside the page before the model is first drawn, so the page doesn't stop
   for them.
+- The Model page shows `model-far.glb` first, the simpler copy. Then `model.glb` takes its place
+  with the camera where you left it. The preview's `data-detail` says which one is on the stage.
+- On a computer without a graphics chip the picture is the plain one: no shadow, no smoothing of
+  edges and no reflections of the room. A model of more than 250,000 triangles also stays on its
+  simpler copy there. Why is under "Without a graphics chip" below.
 
 ## The frame-rate counter
 
@@ -32,14 +37,22 @@ Measured with `pnpm e2e:local` (`apps/web/e2e/viewer-speed-local.spec.ts`), in a
 that uses the computer's own graphics chip. Run it again after any change to the 3D view. CI
 never runs it: its computers draw 3D on the processor, where a frame rate says nothing.
 
-Baseline on 2026-12-10, before any Milestone 3 speed work. Apple M4, a 1440 × 900 window, one run
-each.
+Apple M4, a 1440 × 900 window, one run each. First the baseline on 2026-12-10, before any
+Milestone 3 speed work.
 
 | File | Shown after clicking Model | Longest task while opening | Turning | Zooming | One picture |
 |---|---|---|---|---|---|
 | Test conveyor | 312 ms | 56 ms | 60 fps | 60 fps | 51 draws, 103,130 triangles |
 | Real conveyor, 54 MB STEP | 405 ms | 61 ms | 60 fps | 60 fps | 260 draws, 2,530,086 triangles |
 | Sample, 546 MB STEP | 491 ms | 90 ms | 60 fps | 60 fps | 266 draws, 25,300,842 triangles |
+
+The same day, with the simpler copy shown first:
+
+| File | Shown after clicking Model | Longest task while opening | Turning | Zooming |
+|---|---|---|---|---|
+| Test conveyor | 290 ms | 73 ms | 60 fps | 60 fps |
+| Real conveyor, 54 MB STEP | 279 ms | none over 50 ms | 60 fps | 60 fps |
+| Sample, 546 MB STEP | 393 ms | 63 ms | 60 fps | 60 fps |
 
 How to read these numbers:
 
@@ -52,3 +65,60 @@ How to read these numbers:
   The browser tests on CI cover "the page doesn't freeze" there.
 - The 546 MB sample is the real conveyor ten times over, so its draws stay near 260 while its
   triangles grow tenfold.
+
+## Without a graphics chip
+
+Some computers draw 3D on the processor: a virtual machine, a remote desktop, a PC with a broken
+driver, and every CI computer. There the page itself waits for each picture, so a slow picture
+is a frozen page.
+
+Measured on 2026-12-10 in the test browser's software graphics, same Mac, same window, one run
+each, so only large differences count.
+
+| File | Shown after | Longest freeze while opening | Turning | Longest freeze while turning |
+|---|---|---|---|---|
+| Test conveyor (103,130 triangles a picture) | 2.6 s | 1.1 s | 20 fps | 0.1 s |
+| Real conveyor, 54 MB (2,530,086 triangles a picture) | 5.3 s | 2.3 s | 1 to 3 fps | 1.2 to 2.2 s |
+
+What makes the real conveyor's picture cheaper there, each tried once on the Model page:
+
+| Change | Triangles a picture | Turning |
+|---|---|---|
+| As it is | 2,530,086 | 1 fps |
+| Half the pixels | 2,530,086 | 1 fps |
+| No shadow (the shadow draws every part a second time) | 1,265,666 | 1 fps |
+| No smoothing of edges | 2,530,086 | 3 fps |
+| The far model in place of the full one | 484,068 | 2 to 3 fps |
+| Far model, no shadow | 242,151 | 3 fps |
+| Far model, no shadow, no smoothing | 242,151 | 9 fps |
+
+So without a chip the time goes into the number of triangles, not the number of pixels: halving
+the pixels changed nothing, and every cut in triangles helped.
+
+The freeze while opening had another cause. A profile showed about 2 s inside the browser itself,
+none of it in Kinemate's code. Switching steps off one at a time found it: preparing the room's
+reflections. It held the page for 1.0 s and then 0.66 s on the test conveyor, at every size of
+reflection from 256 down to 32 pixels, so the time goes into building its shaders, not into
+drawing. Without the reflections the longest freeze was 0.19 s.
+
+So the plain picture drops all three: shadow, smoothing and reflections. The sky light is
+stronger there, to give the light the room gave. Measured the same way after the change
+(`KINEMATE_NO_CHIP=1 pnpm e2e:local`):
+
+| File | Shown after | Longest freeze while opening | Turning | Zooming | One picture |
+|---|---|---|---|---|---|
+| Test conveyor | 0.6 s | 0.18 s | 60 fps | 60 fps | 26 draws, 51,566 triangles (the full model) |
+| Real conveyor, 54 MB | 1.4 s | 0.58 s | 22 fps | 17 fps | 132 draws, 242,151 triangles (the simpler copy) |
+
+The real conveyor went from 1 to 3 pictures a second to about 20. That is more than the table of
+single changes promised (9 fps): the reflections also cost time in every picture, which that table
+never tried. While it turns, each picture still holds the page for up to 0.07 s.
+
+Not solved yet: a simpler copy can itself be too big. The 546 MB sample's has 2.4 million
+triangles, which without a chip would be about 2 pictures a second (a guess from the numbers
+above, not measured). That needs drawing fewer parts while the model moves, which comes with
+hiding small parts later in Milestone 3.
+
+The CI test "opening the model never holds the page still for long" guards this: it opens the test
+conveyor and fails when the page stands still for more than 1.5 s at a time. CI's computers are
+about three times slower than this Mac, so the reflections alone would fail it there.
