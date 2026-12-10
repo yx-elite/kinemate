@@ -1,6 +1,6 @@
 import type { TreeNode } from "@kinemate/schema";
 import { expect, test } from "vitest";
-import { indexTree, startOpen, visibleRows } from "./tree-rows";
+import { indexTree, rowsAbove, startOpen, visibleRows } from "./tree-rows";
 
 const node = (path: string, design: string, kind: TreeNode["kind"] = "part"): TreeNode => {
   const at = path.lastIndexOf("/");
@@ -39,4 +39,12 @@ test("each row knows which branch lines go on below it", () => {
   // Inside Frame, the line of the level above still runs down to Motor.
   expect(lines["Leg 870"]).toEqual([true, true]);
   expect(lines["Rail:1"]).toEqual([true, false]);
+});
+
+test("says which rows to open to show a part: every level above, and the row of its copies", () => {
+  const keys = rowsAbove(index, "Line/Frame:1/Leg 870:2");
+  expect(shown(new Set(keys))).toContain("      Leg 870:2");
+  expect(rowsAbove(index, "Line/Motor:1")).toEqual(["Line"]);
+  expect(rowsAbove(index, "Line")).toEqual([]);
+  expect(rowsAbove(index, "Line/Nothing:1")).toEqual([]);
 });

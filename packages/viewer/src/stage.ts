@@ -1,4 +1,4 @@
-import { stageLights } from "@kinemate/design/tokens";
+import { stageLights, stageMark } from "@kinemate/design/tokens";
 import { gradedBy, type Level, type Lit, type Quality, type Scene as SceneName } from "@kinemate/schema";
 import {
   ACESFilmicToneMapping,
@@ -18,10 +18,12 @@ import {
   PerspectiveCamera,
   PlaneGeometry,
   PMREMGenerator,
+  Raycaster,
   Scene,
   ShadowMaterial,
   SRGBColorSpace,
   type Texture,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from "three";
@@ -31,8 +33,11 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { createFloorGrid } from "./floor-grid.ts";
 import { fit, type Seen, seenFrom } from "./framing.ts";
+import { createMarks } from "./marks.ts";
 import { kindOf, KINDS } from "./materials.ts";
 import { createPace } from "./pace.ts";
+import { indexParts, type PartIndex } from "./part-index.ts";
+import { pick } from "./picking.ts";
 import { scenePhoto } from "./scenes.ts";
 
 // The look of the first prototype: a soft studio room for reflections, one key light that casts a
@@ -125,6 +130,9 @@ export type Cost = { fps: number | null; drawings: number; triangles: number };
  */
 export type Drawn = { level: Level; lowered: boolean; plain: boolean };
 
+/** A press that moves the pointer by more than this many pixels is a drag, not a click. */
+const CLICK_WITHIN = 4;
+
 /** How often the cost is reported, in ms. */
 const COST_EVERY = 500;
 
@@ -160,6 +168,17 @@ export type Stage = {
    * Tells `listener` how the picture is drawn, each time that changes. Until it is called with nothing.
    */
   watchLevel(listener?: (drawn: Drawn) => void): void;
+  /**
+   * Marks the part at `path` as selected, or a whole sub-assembly, and takes the mark off any
+   * other. Null marks nothing. A path the model doesn't have marks nothing either, and is kept:
+   * the next model shown may have it.
+   */
+  setSelected(path: string | null): void;
+  /**
+   * Tells `listener` each time you click the model without dragging: the path of the part under
+   * the pointer, or null for a click beside the machine. Until it is called with nothing.
+   */
+  watchPick(listener?: (path: string | null) => void): void;
   /** Shows or hides the floor grid under the model. */
   setGrid(on: boolean): void;
   /**
@@ -235,7 +254,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let tellSquare: ((metres: number | null) => void) | undefined;
   /** The square size last told, so it is told only when it changes. */
   let square: number | null = null;
-  scene.add(key, key.target, fill, floor, grid.mesh);
+  const marks = createMarks(dark ? stageMark.dark : stageMark.light);
+  scene.add(key, key.target, fill, floor, grid.mesh, marks.group);
 
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.01, 100);
   // Before the controls are made: they turn the camera around whatever is up at that moment.
@@ -253,6 +273,28 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let roomToTurn = false;
 
   let model: Object3D | undefined;
+  /** Which pieces of the model belong to which part. */
+  let parts: PartIndex | undefined;
+  let selected: string | null = null;
+  /** Draws the mark on the selected part of the model as it stands now. */
+  const mark = () => {
+    model?.updateWorldMatrix(true, true);
+    marks.show(parts && selected !== null ? parts.piecesOf(selected) : []);
+    dirty = true;
+  };
+  let tellPick: ((path: string | null) => void) | undefined;
+  /** Where the pointer went down, to tell a click from a drag. */
+  let pressed: { x: number; y: number } | undefined;
+  const raycaster = new Raycaster();
+  renderer.domElement.addEventListener("pointerdown", (event) => (pressed = event.button === 0 && event.isPrimary ? { x: event.clientX, y: event.clientY } : undefined));
+  renderer.domElement.addEventListener("pointerup", (event) => {
+    const from = pressed;
+    pressed = undefined;
+    if (!from || !tellPick || !model || !parts || Math.hypot(event.clientX - from.x, event.clientY - from.y) > CLICK_WITHIN) return;
+    const box = renderer.domElement.getBoundingClientRect();
+    raycaster.setFromCamera(new Vector2(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2), camera);
+    tellPick(pick(model, parts, raycaster) ?? null);
+  });
   /** The model's box and what the camera sees of its parts from the starting side, found once per model: framing it again costs little. */
   let shape: { box: Box3; fromStart: Seen } | undefined;
   /** Pixels of the box's left and right sides under cards: what was asked for, and what the view shows now. */
@@ -514,6 +556,8 @@ async function show(src: string, sameMachine: boolean) {
     }
     model = made;
     upright.add(model);
+    parts = indexParts(model);
+    mark();
     measure();
     if (old && sameMachine) {
       refit();
@@ -549,6 +593,7 @@ async function show(src: string, sameMachine: boolean) {
     setUp(up) {
       if (upright.rotation.x === UPRIGHT[up]) return;
       upright.rotation.x = UPRIGHT[up];
+      mark();
       measure();
       aim();
     },
@@ -568,7 +613,16 @@ async function show(src: string, sameMachine: boolean) {
       if (shape) placeLights();
       dirty = true;
     },
+    setSelected(path) {
+      if (path === selected) return;
+      selected = path;
+      mark();
+    },
+    watchPick(listener) {
+      tellPick = listener;
+    },
     setDark(next) {
+      marks.setColour(next ? stageMark.dark : stageMark.light);
       floorShadow.opacity = next ? SHADOW.dark : SHADOW.light;
       grid.setDark(next);
       dirty = true;
@@ -601,6 +655,7 @@ async function show(src: string, sameMachine: boolean) {
       for (const made of scenes.values()) made.dispose();
       blur?.dispose();
       key.shadow.dispose();
+      marks.dispose();
       grid.dispose();
       renderer.dispose();
       // Browsers keep only a few graphics contexts. Hand this one back now, not when it is collected.

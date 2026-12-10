@@ -5,18 +5,19 @@ import { ModuleFrame } from "../module-frame";
 
 /**
  * The Model page: one STEP file of the module as a 3D stage, with its parts tree. It is the newest
- * revision, unless the address names another one the module has, as `?revision=rev01`. With
+ * revision, unless the address names another one the module has, as `?revision=rev01`. A part the
+ * address names, as `?part=Line/Motor:1`, opens selected. With
  * `?view=look` it is the Look page: the same stage, with the light and quality settings beside it.
  */
 export default async function ModelPage({ params, searchParams }: PageProps<"/workspaces/[id]/modules/[module]/model">) {
-  const { revision: asked, view } = await searchParams;
+  const { revision: asked, view, part } = await searchParams;
   const page = view === "look" ? "look" : "model";
   return (
     <ModuleFrame params={params} current={page} stage title={({ module }) => `${module.name} · ${page === "look" ? "Look" : "Model"}`}>
       {async ({ workspace, module }) => {
         const [revisions, look] = await Promise.all([listRevisions(workspace.path, module.id), readLook(workspace.path, module.id)]);
         const shown = revisions.find((revision) => revision.id === asked) ?? revisions.find((revision) => revision.id === module.latestRevision);
-        return <ModelStage workspace={workspace} module={module} revision={shown?.id ?? null} up={{ chosen: look.up, guess: guessUp(shown?.program) }} light={look.light} quality={look.quality} view={page} />;
+        return <ModelStage workspace={workspace} module={module} revision={shown?.id ?? null} up={{ chosen: look.up, guess: guessUp(shown?.program) }} light={look.light} quality={look.quality} part={typeof part === "string" ? part : undefined} view={page} />;
       }}
     </ModuleFrame>
   );

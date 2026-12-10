@@ -83,6 +83,30 @@ The **Quality** tab says how fine the picture is drawn. It is saved in `look.jso
   shadow and no reflections, and it never steps down.
 - **Reset quality** takes every choice back.
 
+## Selecting a part
+
+On the Model page a click on the machine selects the part under the pointer, and a click on a row
+of the parts tree selects that part or sub-assembly. Both show the same selection.
+
+- The 3D view marks the selected part with a tint: the page's ink on a light page, lime on a dark
+  one. A sub-assembly marks every part inside it.
+- The tree opens the rows above the selected part, scrolls to its row and raises it. The arrow
+  before a row opens and closes it; the row itself selects.
+- A card on the right says what is selected: its name, whether it is a part or a sub-assembly of
+  how many parts, how many copies of its design the machine has, and what it sits inside.
+- **Escape**, the card's close button, or a click beside the machine selects nothing. A drag turns
+  the model and never selects.
+- The address carries the selection as `?part=<path>`, so a copied link opens with the same part
+  selected. A path the revision doesn't have shows a card that says so.
+
+How it works: the model file names the part of every drawn piece (`extras.part`, and
+`extras.paths` for a shape drawn many times, see [geometry.md](geometry.md)), and the far and the
+full model have the same paths. `part-index.ts` reads them once per model. A click sends one ray
+into the model. Each shape near the ray gets a search tree over its triangles the first time
+(`three-mesh-bvh`), so a click never tests every triangle of the machine, and only the shapes a
+click comes near pay for a tree. The mark is the selected pieces drawn once more in one flat
+colour (`marks.ts`); the model's own materials are never changed.
+
 ## The floor grid
 
 On the Model page the machine stands on a floor with a grid. **Display → Hide floor grid** turns

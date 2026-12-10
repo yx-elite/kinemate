@@ -118,6 +118,12 @@ export const stageGrid = {
 } as const satisfies Record<UiMode, { line: string; thin: number; thick: number }>;
 
 /**
+ * The mark on the selected part of a 3D model: the page's ink on a light stage and lime on a dark
+ * one, like the focus outline.
+ */
+export const stageMark = { light: carbon, dark: lime } as const satisfies Record<UiMode, string>;
+
+/**
  * The small picture of each scene in the light settings: the colour of its walls and of its floor.
  * Cool greys, lightest for the brightest room.
  */

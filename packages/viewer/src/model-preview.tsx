@@ -31,6 +31,10 @@ export type PreviewHandle = { resetView: () => void };
  * drawn at, whether the view lowered it by itself because the picture was slow, and whether it is
  * the plain picture.
  *
+ * `selected` is the path of the part, or sub-assembly, that carries the selection mark, also in
+ * `data-selected`. With
+ * `onPick`, a click on the model says which part is under the pointer, or null beside the machine.
+ *
  * With `grid`, the model stands on a floor grid at real distances from the workspace's origin, and
  * `onSquare` hears how wide its smallest squares are, in metres, as you zoom.
  */
@@ -48,6 +52,8 @@ export function ModelPreview({
   covered = 0,
   coveredRight = 0,
   grid = false,
+  selected = null,
+  onPick,
   onSquare,
   onState,
   onCost,
@@ -71,6 +77,8 @@ export function ModelPreview({
   /** The same for the box's right side. */
   coveredRight?: number;
   grid?: boolean;
+  selected?: string | null;
+  onPick?: (path: string | null) => void;
   onSquare?: (metres: number | null) => void;
   onState?: (state: PreviewState) => void;
   /** Gets what the view costs to draw, twice a second, while given. For a frame-rate counter. */
@@ -117,6 +125,11 @@ export function ModelPreview({
   useEffect(() => setTurns(stage.current?.setTurning(turning) ?? false), [turning]);
   useEffect(() => stage.current?.setCovered(covered, coveredRight), [covered, coveredRight]);
   useEffect(() => stage.current?.setGrid(grid), [grid]);
+  useEffect(() => stage.current?.setSelected(selected), [selected]);
+  useEffect(() => {
+    stage.current?.watchPick(onPick);
+    return () => stage.current?.watchPick();
+  }, [onPick]);
   useEffect(() => {
     stage.current?.watchSquare(onSquare);
     return () => stage.current?.watchSquare();
@@ -148,5 +161,5 @@ export function ModelPreview({
 
   useEffect(() => onState?.(state), [state, onState]);
 
-  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-detail={state === "ready" ? shown.detail : undefined} data-turning={turns} data-up={up} className={className} />;
+  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-detail={state === "ready" ? shown.detail : undefined} data-turning={turns} data-up={up} data-selected={selected ?? undefined} className={className} />;
 }
