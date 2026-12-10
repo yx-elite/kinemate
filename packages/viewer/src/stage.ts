@@ -1,5 +1,5 @@
 import { stageLights } from "@kinemate/design/tokens";
-import type { Lit, Scene as SceneName } from "@kinemate/schema";
+import { gradedBy, type Level, type Lit, type Quality, type Scene as SceneName } from "@kinemate/schema";
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
@@ -32,6 +32,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { createFloorGrid } from "./floor-grid.ts";
 import { fit, type Seen, seenFrom } from "./framing.ts";
 import { kindOf, KINDS } from "./materials.ts";
+import { createPace } from "./pace.ts";
 import { scenePhoto } from "./scenes.ts";
 
 // The look of the first prototype: a soft studio room for reflections, one key light that casts a
@@ -118,6 +119,12 @@ function sweptCorners(box: Box3, centre: Vector3): Vector3[] {
  */
 export type Cost = { fps: number | null; drawings: number; triangles: number };
 
+/**
+ * How the picture is drawn now: at which level, whether the stage `lowered` it by itself because
+ * the picture was slow, and whether it is the `plain` picture of a browser without a graphics chip.
+ */
+export type Drawn = { level: Level; lowered: boolean; plain: boolean };
+
 /** How often the cost is reported, in ms. */
 const COST_EVERY = 500;
 
@@ -143,6 +150,16 @@ export type Stage = {
    * stands in.
    */
   setLight(light: Lit): void;
+  /**
+   * Draws at the quality someone chose: how sharp, how fine the shadow, and whether the shadow
+   * falls on the floor. With "automatic" the stage starts at high and steps down to standard, once,
+   * when turning the model stays slow. The plain picture has no shadow and never steps down.
+   */
+  setQuality(quality: Quality): void;
+  /**
+   * Tells `listener` how the picture is drawn, each time that changes. Until it is called with nothing.
+   */
+  watchLevel(listener?: (drawn: Drawn) => void): void;
   /** Shows or hides the floor grid under the model. */
   setGrid(on: boolean): void;
   /**
@@ -178,7 +195,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const plain = withoutChip();
   const dress = dressFor(plain);
   const renderer = new WebGLRenderer({ antialias: !plain, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  /** The screen's own pixels for each CSS pixel, never more than 2: a phone with 3 would draw twice as much for little. */
+  const screenPixels = Math.min(devicePixelRatio, 2);
+  renderer.setPixelRatio(screenPixels);
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.shadowMap.enabled = !plain;
   renderer.shadowMap.type = PCFShadowMap;
@@ -206,7 +225,6 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   scene.add(sky, upright);
   const key = new DirectionalLight(stageLights.key);
   key.castShadow = !plain;
-  key.shadow.mapSize.set(2048, 2048);
   key.shadow.radius = 4;
   const fill = new DirectionalLight(FILL_LIGHT.colour);
   const floorShadow = new ShadowMaterial({ opacity: dark ? SHADOW.dark : SHADOW.light });
@@ -253,6 +271,27 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let frame = 0;
   let before = performance.now();
   let tellCost: ((cost: Cost) => void) | undefined;
+  let quality: Quality = {};
+  /** The picture stayed slow at high, so "automatic" now draws at standard. */
+  let lowered = false;
+  const pace = createPace();
+  /** How many models are loading: the page is busy then, which says nothing about the picture. */
+  let loading = 0;
+  let tellLevel: ((drawn: Drawn) => void) | undefined;
+  /** Draws at the chosen quality. */
+  const grade = () => {
+    const graded = gradedBy(quality, lowered);
+    renderer.setPixelRatio(screenPixels * graded.sharpness);
+    if (key.shadow.mapSize.x !== graded.shadowDetail) {
+      key.shadow.mapSize.set(graded.shadowDetail, graded.shadowDetail);
+      // The shadow's picture is made at one size: a new size needs a new one.
+      key.shadow.map?.dispose();
+      key.shadow.map = null;
+    }
+    floor.visible = graded.floorShadow;
+    tellLevel?.({ level: graded.level, lowered, plain });
+    dirty = true;
+  };
   /** Since the last report: when it was, how many frames the browser offered, and how many were drawn. */
   let counted = { since: before, offered: 0, drawn: 0 };
   /** The model moved in most of the frames, so their rate is the rate it was drawn at. */
@@ -260,8 +299,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     const { since, offered, drawn } = counted;
     if (now - since < COST_EVERY) return;
     const { calls, triangles } = renderer.info.render;
-    tellCost?.({ fps: drawn * 2 > offered ? Math.round((offered * 1000) / (now - since)) : null, drawings: calls, triangles });
+    const fps = drawn * 2 > offered ? Math.round((offered * 1000) / (now - since)) : null;
+    tellCost?.({ fps, drawings: calls, triangles });
     counted = { since: now, offered: 0, drawn: 0 };
+    if (plain || lowered || loading || !model || gradedBy(quality).preset !== "automatic") pace.again();
+    else if (pace.saw(fps)) {
+      lowered = true;
+      grade();
+    }
   };
   const draw = (now: number) => {
     frame = requestAnimationFrame(draw);
@@ -279,7 +324,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       dirty = false;
       counted.drawn++;
     }
-    if (tellCost) reportCost(now);
+    reportCost(now);
   };
   frame = requestAnimationFrame(draw);
 
@@ -434,48 +479,55 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (shape) frameModel();
   }
 
+/** Puts the model at `src` on the stage. */
+async function show(src: string, sameMachine: boolean) {
+    // The model file and the pictures packed inside it load. Anything else it points at, such as
+    // a web address in a file a teammate changed, never does: the loader gets an empty picture.
+    const inside = new LoadingManager().setURLModifier((url) => (url === src || url.startsWith("blob:") || url.startsWith("data:") ? url : "data:,"));
+    const loader = new GLTFLoader(inside).setMeshoptDecoder(MeshoptDecoder);
+    const ticket = ++loads;
+    const newest = (made: Object3D) => {
+      if (ticket === loads) return;
+      release(made);
+      throw new Error("A newer model, or none, took this one's place while it loaded.");
+    };
+    const { scene: made } = await loader.loadAsync(src);
+    newest(made);
+    // Each mesh, shared or not, is one draw call for the graphics chip.
+    let drawings = 0;
+    made.traverse((object) => {
+      if (object instanceof Mesh) {
+        object.castShadow = true;
+        object.receiveShadow = true;
+        drawings++;
+        for (const material of [object.material].flat()) if (material instanceof MeshStandardMaterial) dress(material);
+      }
+    });
+    // The graphics chip builds the model's shaders beside the page, so the page never stops for
+    // them. Drawing the model before they are built would make the page wait.
+    await renderer.compileAsync(made, camera, scene);
+    newest(made);
+    const old = model;
+    if (old) {
+      upright.remove(old);
+      release(old);
+    }
+    model = made;
+    upright.add(model);
+    measure();
+    if (old && sameMachine) {
+      refit();
+      dirty = true;
+    } else aim();
+    return { drawings };
+  }
+
   return {
     plain,
-    async load(src, sameMachine = false) {
-      // The model file and the pictures packed inside it load. Anything else it points at, such as
-      // a web address in a file a teammate changed, never does: the loader gets an empty picture.
-      const inside = new LoadingManager().setURLModifier((url) => (url === src || url.startsWith("blob:") || url.startsWith("data:") ? url : "data:,"));
-      const loader = new GLTFLoader(inside).setMeshoptDecoder(MeshoptDecoder);
-      const ticket = ++loads;
-      const newest = (made: Object3D) => {
-        if (ticket === loads) return;
-        release(made);
-        throw new Error("A newer model, or none, took this one's place while it loaded.");
-      };
-      const { scene: made } = await loader.loadAsync(src);
-      newest(made);
-      // Each mesh, shared or not, is one draw call for the graphics chip.
-      let drawings = 0;
-      made.traverse((object) => {
-        if (object instanceof Mesh) {
-          object.castShadow = true;
-          object.receiveShadow = true;
-          drawings++;
-          for (const material of [object.material].flat()) if (material instanceof MeshStandardMaterial) dress(material);
-        }
-      });
-      // The graphics chip builds the model's shaders beside the page, so the page never stops for
-      // them. Drawing the model before they are built would make the page wait.
-      await renderer.compileAsync(made, camera, scene);
-      newest(made);
-      const old = model;
-      if (old) {
-        upright.remove(old);
-        release(old);
-      }
-      model = made;
-      upright.add(model);
-      measure();
-      if (old && sameMachine) {
-        refit();
-        dirty = true;
-      } else aim();
-      return { drawings };
+    load(src, sameMachine = false) {
+      loading++;
+      // A moment after the model shows, the page is quiet again.
+      return show(src, sameMachine).finally(() => setTimeout(() => loading--, 1000));
     },
     watchCost(listener) {
       tellCost = listener;
@@ -520,6 +572,16 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       floorShadow.opacity = next ? SHADOW.dark : SHADOW.light;
       grid.setDark(next);
       dirty = true;
+    },
+    setQuality(next) {
+      // A new choice gets a new try at high.
+      if (gradedBy(next).preset !== gradedBy(quality).preset) lowered = false;
+      quality = next;
+      grade();
+    },
+    watchLevel(listener) {
+      tellLevel = listener;
+      listener?.({ level: gradedBy(quality, lowered).level, lowered, plain });
     },
     setGrid(on) {
       gridOn = on;

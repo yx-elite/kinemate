@@ -1,16 +1,16 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { type JobKind, type Light, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, TreeFile } from "@kinemate/schema";
-import { type Cost, lengthText, ModelPreview, type PreviewHandle, type PreviewState } from "@kinemate/viewer";
+import { type JobKind, type Light, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, type Quality, TreeFile } from "@kinemate/schema";
+import { type Cost, type Drawn, lengthText, ModelPreview, type PreviewHandle, type PreviewState } from "@kinemate/viewer";
 import { cn } from "cn";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { ChevronDown, Home } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
-import { LOOK_WIDTH, LookPanel } from "@/components/look/look-panel";
-import { useLight } from "@/components/look/use-light";
+import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
+import { useChoice } from "@/components/look/use-choice";
 import { useFold } from "@/components/app-shell/app-shell";
 import { BuilderChip } from "@/components/builder-chip";
 import { useBuilder } from "@/components/builder-state";
@@ -40,7 +40,7 @@ const EDGE = 12;
 /**
  * The Model page and the Look page: one 3D stage for both, so going from one to the other never
  * loads the model again. `view` says which: "model" has the parts tree on the left, "look" has the
- * light settings on the right.
+ * light and quality settings on the right.
  *
  * The 3D stage fills the whole shell, and the controls float on it. A bar floats
  * along the top, and the parts tree floats under it on the left, or opens as a drawer on a phone.
@@ -55,6 +55,7 @@ export function ModelStage({
   revision,
   up: savedUp,
   light: savedLight,
+  quality: savedQuality,
   view: page,
 }: {
   workspace: Pick<OpenedWorkspace, "id" | "name">;
@@ -64,6 +65,8 @@ export function ModelStage({
   up: UpChoice;
   /** The light the builder chose, if any. */
   light?: Light;
+  /** The quality the builder chose, if any. */
+  quality?: Quality;
   view: "model" | "look";
 }) {
   const { id: workspaceId } = workspace;
@@ -77,13 +80,21 @@ export function ModelStage({
   const phone = usePhone();
   const [look, changeLook] = useTreeLook();
   const [up, setUp] = useState(savedUp);
-  const { light, change: changeLight, state: lookState, reset: resetLight } = useLight(moduleApi(workspaceId, moduleId, "look"), savedLight, canEdit);
+  const lookApi = moduleApi(workspaceId, moduleId, "look");
+  const light = useChoice<Light>(lookApi, "light", savedLight, canEdit);
+  const quality = useChoice<Quality>(lookApi, "quality", savedQuality, canEdit);
+  /** Saving while either is on its way, and only tried while either differs from the file. */
+  const lookState = [light.state, quality.state].includes("saving") ? "saving" : [light.state, quality.state].includes("trying") ? "trying" : "saved";
+  /** How the 3D view draws the picture now. */
+  const [drawn, setDrawn] = useState<Drawn>();
   const lookBeside = page === "look" && !phone;
+  const [lookWidth, setLookWidth] = useLookWidth();
   /** The frame-rate counter: undefined while it is off, null until the first count comes. */
   const [cost, setCost] = useState<Cost | null>();
   /** The floor grid is on until you hide it, on this browser. */
   const [gridKept, keepGrid] = useKept("km-floor-grid");
   const grid = gridKept !== "off";
+  const showGrid = (on: boolean) => keepGrid(on ? "on" : "off");
   /** How wide the grid's smallest squares are that you can see, in metres. */
   const [square, setSquare] = useState<number | null>(null);
   const revisionApi = (file: "tree" | "model" | "model/model.glb" | "model/model-far.glb") => moduleApi(workspaceId, moduleId, `revisions/${revision}/${file}`);
@@ -113,9 +124,11 @@ export function ModelStage({
             label={`3D preview of ${revision}: drag to turn, right-drag to move, scroll or pinch to zoom`}
             dark={dark}
             up={up.chosen ?? up.guess}
-            light={light}
+            light={light.chosen}
+            quality={quality.chosen}
+            onDrawn={setDrawn}
             covered={page === "model" && tree && !phone && !look.shut ? EDGE + look.width : 0}
-            coveredRight={lookBeside ? EDGE + LOOK_WIDTH : 0}
+            coveredRight={lookBeside ? EDGE + lookWidth : 0}
             grid={grid}
             onSquare={setSquare}
             onState={setPreview}
@@ -129,26 +142,33 @@ export function ModelStage({
         <BuilderChip size="default" />
       </StageNav>
       {page === "model" && tree && revision && <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} />}
-      {page === "look" && shown && <LookPlace phone={phone} light={light} onChange={changeLight} state={lookState} />}
+      {page === "look" && shown && <LookPlace phone={phone} width={lookWidth} onWidth={setLookWidth} light={light.chosen} onLight={light.change} quality={quality.chosen} onQuality={quality.change} drawn={drawn} grid={grid} onGrid={showGrid} state={lookState} />}
       {page === "look" && shown && lookState === "trying" && !canEdit && (
         <div role="status" className="track absolute top-15 left-1/2 flex -translate-x-1/2 items-center gap-2 py-[3px] pr-[3px] pl-3 text-[13px] whitespace-nowrap text-muted-foreground max-md:top-3">
           Trying a look. Only the builder can save it.
-          <Button variant="raised" size="sm" onClick={resetLight}>
+          <Button
+            variant="raised"
+            size="sm"
+            onClick={() => {
+              light.reset();
+              quality.reset();
+            }}
+          >
             Reset
           </Button>
         </div>
       )}
       {shown && (
-        <div style={lookBeside ? { right: 2 * EDGE + LOOK_WIDTH } : undefined} className={cn("absolute right-3 bottom-3 flex flex-col gap-2 transition-[right]", GLIDE)}>
+        <div style={lookBeside ? { right: 2 * EDGE + lookWidth } : undefined} className={cn("absolute right-3 bottom-3 flex flex-col gap-2 transition-[right]", GLIDE)}>
           <DisplayMenu
-            path={moduleApi(workspaceId, moduleId, "look")}
+            path={lookApi}
             up={up}
             onUp={setUp}
             canSave={canEdit}
             counter={cost !== undefined}
             onCounter={(on) => setCost(on ? null : undefined)}
             grid={grid}
-            onGrid={(on) => keepGrid(on ? "on" : "off")}
+            onGrid={showGrid}
           />
           <Tooltip>
             <TooltipTrigger render={<Button variant="raised" size="icon-sm" aria-label="Reset view" className="size-9" onClick={() => view.current?.resetView()} />}>
@@ -307,18 +327,24 @@ function TreePlace({ nodes, revision, phone, look, change }: { nodes: TreeFile["
   );
 }
 
-/** The light settings: a card floating on the right of the stage, or a drawer on a phone. */
-function LookPlace({ phone, ...panel }: { phone: boolean } & Parameters<typeof LookPanel>[0]) {
+/**
+ * The light and quality settings: a card floating on the right of the stage, or a drawer on a
+ * phone. Every tab has the same width. You drag the card's left edge to change it, and the browser
+ * remembers it.
+ */
+function LookPlace({ phone, width, onWidth, ...panel }: { phone: boolean; width: number; onWidth: (width: number) => void } & Parameters<typeof LookPanel>[0]) {
+  const { dragging, edge } = useResizeEdge({ label: "Resize the look settings", side: "left", width, least: LOOK_WIDTH.least, most: LOOK_WIDTH.most, onWidth, onReset: () => onWidth(LOOK_WIDTH.start) });
   if (!phone) {
     return (
-      <section aria-label="Look" style={{ width: LOOK_WIDTH }} className="menu absolute top-15 right-3 flex max-h-[calc(100%-4.5rem)] flex-col overflow-hidden p-0">
+      <section aria-label="Look" style={{ width, maxWidth: `calc(100% - ${2 * EDGE}px)` }} className={cn("menu absolute top-15 right-3 flex max-h-[calc(100%-4.5rem)] flex-col overflow-hidden p-0", dragging && "select-none")}>
         <LookPanel {...panel} />
+        <div {...edge} className="focus-ring absolute inset-y-3 left-0 w-2 cursor-col-resize touch-none" />
       </section>
     );
   }
   return (
-    <StageDrawer label="Look" trigger="Light" title={<h2 className="text-sm font-semibold">Look</h2>}>
-      <LookPanel {...panel} />
+    <StageDrawer label="Look" trigger="Look" title={<LookTitle state={panel.state} />}>
+      <LookPanel {...panel} titled={false} />
     </StageDrawer>
   );
 }

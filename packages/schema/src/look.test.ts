@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guessUp, LIGHT_DEFAULTS, Light, litBy, LookFile, SUNS } from "./look.ts";
+import { gradedBy, guessUp, LEVELS, LIGHT_DEFAULTS, Light, litBy, LookFile, Quality, SUNS } from "./look.ts";
 
 describe("guessUp", () => {
   it("takes Y for the programs that draw with Y up, and Z for the rest and for no program", () => {
@@ -36,5 +36,29 @@ describe("Light", () => {
 
   it("is optional in look.json, so a file from before the light settings still reads", () => {
     expect(LookFile.parse({ format: 1, up: "y" })).toEqual({ format: 1, up: "y" });
+  });
+});
+
+describe("gradedBy", () => {
+  it("draws a module nobody changed at high, with the shadow on the floor", () => {
+    expect(gradedBy()).toEqual({ preset: "automatic", level: "high", floorShadow: true, ...LEVELS.high });
+  });
+
+  it("steps automatic down to standard once the picture was slow, and no other choice", () => {
+    expect(gradedBy({}, true)).toMatchObject({ level: "standard", ...LEVELS.standard });
+    expect(gradedBy({ preset: "ultra" }, true)).toMatchObject({ level: "ultra", ...LEVELS.ultra });
+  });
+
+  it("keeps a sharpness or shadow detail set by hand over the level's own", () => {
+    expect(gradedBy({ preset: "standard", sharpness: 2 })).toMatchObject({ sharpness: 2, shadowDetail: LEVELS.standard.shadowDetail });
+  });
+});
+
+describe("Quality", () => {
+  it("takes any part of the settings, and refuses a size Kinemate doesn't draw", () => {
+    expect(Quality.safeParse({ preset: "ultra", shadowDetail: 4096, floorShadow: false }).success).toBe(true);
+    expect(Quality.safeParse({ sharpness: 3 }).success).toBe(false);
+    expect(Quality.safeParse({ shadowDetail: 1000 }).success).toBe(false);
+    expect(Quality.safeParse({ preset: "best" }).success).toBe(false);
   });
 });

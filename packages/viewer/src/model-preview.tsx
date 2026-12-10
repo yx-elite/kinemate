@@ -1,8 +1,8 @@
 "use client";
 
-import { type Light, litBy } from "@kinemate/schema";
+import { type Light, litBy, type Quality } from "@kinemate/schema";
 import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { type Cost, createStage, MOST_WITHOUT_CHIP, type Stage, type Up } from "./stage.ts";
+import { type Cost, createStage, type Drawn, MOST_WITHOUT_CHIP, type Stage, type Up } from "./stage.ts";
 
 /** How far the preview is: opening the file, showing it, or the file couldn't be opened. */
 export type PreviewState = "loading" | "ready" | "failed";
@@ -27,6 +27,9 @@ export type PreviewHandle = { resetView: () => void };
  * the far copy: drawing the full one there would freeze the page.
  *
  * `light` is the light someone chose for the machine; what it leaves out is Kinemate's own.
+ * `quality` is how fine it is drawn, chosen the same way. `onDrawn` hears the level the picture is
+ * drawn at, whether the view lowered it by itself because the picture was slow, and whether it is
+ * the plain picture.
  *
  * With `grid`, the model stands on a floor grid at real distances from the workspace's origin, and
  * `onSquare` hears how wide its smallest squares are, in metres, as you zoom.
@@ -39,6 +42,8 @@ export function ModelPreview({
   dark,
   up,
   light,
+  quality,
+  onDrawn,
   turning = false,
   covered = 0,
   coveredRight = 0,
@@ -59,6 +64,8 @@ export function ModelPreview({
   /** Which axis of the model's own drawing is up. The view stands it upright: Z is up in every workspace. */
   up: Up;
   light?: Light;
+  quality?: Quality;
+  onDrawn?: (drawn: Drawn) => void;
   turning?: boolean;
   covered?: number;
   /** The same for the box's right side. */
@@ -98,6 +105,11 @@ export function ModelPreview({
   useEffect(() => stage.current?.setUp(up), [up]);
   const lit = useMemo(() => litBy(light), [light]);
   useEffect(() => stage.current?.setLight(lit), [lit]);
+  useEffect(() => stage.current?.setQuality(quality ?? {}), [quality]);
+  useEffect(() => {
+    stage.current?.watchLevel(onDrawn);
+    return () => stage.current?.watchLevel();
+  }, [onDrawn]);
   useEffect(() => {
     stage.current?.watchCost(onCost);
     return () => stage.current?.watchCost();

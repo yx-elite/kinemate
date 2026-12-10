@@ -1,6 +1,6 @@
 "use client";
 
-import type { RevisionRow } from "@kinemate/schema";
+import type { Light, RevisionRow } from "@kinemate/schema";
 import { ModelPreview, type PreviewState } from "@kinemate/viewer";
 import { useReducedMotion } from "motion/react";
 import Link from "next/link";
@@ -27,18 +27,20 @@ const isProcessed = (revision: RevisionRow): revision is Processed => revision.p
  * revision: this page's list can be a moment old, such as right after an import, and the Model
  * page would then open a newer revision than the one shown here. Before any revision is
  * processed, it is an empty place that says what will show there, and takes the module's first
- * STEP file.
+ * STEP file. The machine shows in the `light` its builder chose.
  */
 export function ModulePreview({
   workspaceId,
   moduleId,
   revisions,
   importer,
+  light,
 }: {
   workspaceId: string;
   moduleId: string;
   revisions: RevisionRow[] | undefined;
   importer: RefObject<StepImporter | null>;
+  light?: Light;
 }) {
   const shown = revisions?.find(isProcessed);
   if (!shown) {
@@ -52,7 +54,7 @@ export function ModulePreview({
   }
   return (
     <div className="grid grid-cols-1 gap-stack">
-      <Preview revision={shown} src={`/api/${moduleApi(workspaceId, moduleId, `revisions/${shown.id}/model/model-far.glb`)}`} href={modelHref(workspaceId, moduleId, shown.id)} />
+      <Preview revision={shown} light={light} src={`/api/${moduleApi(workspaceId, moduleId, `revisions/${shown.id}/model/model-far.glb`)}`} href={modelHref(workspaceId, moduleId, shown.id)} />
       <Facts revision={shown} />
     </div>
   );
@@ -97,7 +99,7 @@ function ImportSlot({ importer }: { importer: RefObject<StepImporter | null> }) 
   );
 }
 
-function Preview({ revision, src, href }: { revision: Processed; src: string; href: string }) {
+function Preview({ revision, src, href, light }: { revision: Processed; src: string; href: string; light?: Light }) {
   const [state, setState] = useState<PreviewState>("loading");
   const still = useReducedMotion();
   const dark = useDark();
@@ -113,6 +115,7 @@ function Preview({ revision, src, href }: { revision: Processed; src: string; hr
         label={`3D preview of ${revision.id}`}
         dark={dark}
         up={revision.up}
+        light={light}
         turning={!still}
         onState={setState}
         className={cn("pointer-events-none size-full transition-opacity duration-500", state === "ready" ? "opacity-100" : "opacity-0")}

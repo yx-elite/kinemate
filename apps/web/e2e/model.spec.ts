@@ -5,7 +5,7 @@ import path from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { secondHelper, secondHome, standInPids, testMachines } from "../playwright.config";
 import { drawnCopies, editGlb, readModel, worldBox } from "@kinemate/geometry/read-model";
-import { ModelFile, PartsFile } from "@kinemate/schema";
+import { LEVELS, ModelFile, PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
 import { ask, choose, drawnModel, freshLine, longTasks, openAndBuild, post, preview, ready, reportGraphics, shownOnModelPage, sourceCard, watchLongTasks } from "./helpers";
 
@@ -171,9 +171,11 @@ async function brightness(page: Page): Promise<number> {
 
 test("the light the builder saved shows on the machine, also after a reload, and a wrong value is refused", async ({ page, baseURL }) => {
   await processed(page, conveyor);
-  const openModel = async () => {
-    await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
-    await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+  /** Opens the Model page, or the module's Overview, and says how bright its preview is drawn. */
+  const open = async (where: "/model" | "" = "/model") => {
+    await page.goto(`/workspaces/${line.workspace.id}/modules/infeed${where}`);
+    // The Overview shows the simpler copy only.
+    await expect(preview(page)).toHaveAttribute(where ? "data-detail" : "data-state", where ? "full" : "ready", { timeout: 30_000 });
     // The picture settles a moment after the full model takes its place.
     let last = -1;
     await expect(async () => {
@@ -184,7 +186,9 @@ test("the light the builder saved shows on the machine, also after a reload, and
     }).toPass();
     return last;
   };
+  const openModel = () => open();
   const asShipped = await openModel();
+  const overviewAsShipped = await open("");
 
   const look = `workspaces/${line.workspace.id}/modules/infeed/look`;
   const window = await page.evaluate(() => sessionStorage.getItem("kinemate.window"));
@@ -192,6 +196,8 @@ test("the light the builder saved shows on the machine, also after a reload, and
   expect(JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").look, "utf8")).light).toEqual({ brightness: 0.3, sun: "backlit" });
   // A third of the brightness: the machine is drawn clearly darker.
   expect(await openModel()).toBeLessThan(asShipped - 3);
+  // The Overview's small preview shows the machine in the same light.
+  expect(await open("")).toBeLessThan(overviewAsShipped - 3);
 
   // Out of its limits, or a scene Kinemate doesn't have: nothing is saved.
   for (const light of [{ brightness: 9 }, { scene: "beach" }]) expect((await post(baseURL!, look, { window, light })).status).toBe(400);
@@ -201,9 +207,11 @@ test("the light the builder saved shows on the machine, also after a reload, and
 });
 
 const lookPanel = (page: Page) => page.getByRole("region", { name: "Look" });
-const savedLight = async () => JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").look, "utf8").catch(() => "{}")).light;
+const savedLook = async () => JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").look, "utf8").catch(() => "{}"));
+const savedLight = async () => (await savedLook()).light;
+const savedQuality = async () => (await savedLook()).quality;
 
-test("the Look page keeps the model on the stage, and the builder's light is saved for everyone", async ({ page }) => {
+test("the Look page keeps the model on the stage, and the builder's light and quality are saved for everyone", async ({ page }) => {
   await processed(page, conveyor);
   await page.getByRole("link", { name: "Model" }).click();
   await page.waitForURL(/\/model$/);
@@ -223,6 +231,20 @@ test("the Look page keeps the model on the stage, and the builder's light is sav
     expect(drawn.right).toBeLessThan(panel.x);
   }).toPass({ timeout: 20_000 });
 
+  // The panel has one width for every tab. Its left edge changes it, and the browser remembers.
+  const width = async () => (await lookPanel(page).boundingBox())!.width;
+  const edge = page.getByRole("separator", { name: "Resize the look settings" });
+  expect(await width()).toBe(320);
+  await edge.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(width).toBe(336);
+  await lookPanel(page).getByRole("radio", { name: "Quality" }).click();
+  expect(await width()).toBe(336);
+  await lookPanel(page).getByRole("radio", { name: "Light", exact: true }).click();
+  // A choice is as wide as its words, not stretched over the panel.
+  const sun = (await lookPanel(page).getByRole("radiogroup", { name: "Sun" }).boundingBox())!;
+  expect(sun.width).toBeLessThan(336 - 24);
+
   // A ready-made sun, and the brightness down by ten steps of 0.05 with the keyboard.
   await lookPanel(page).getByRole("radio", { name: "Backlit" }).click();
   await lookPanel(page).getByRole("slider", { name: "Brightness" }).focus();
@@ -235,6 +257,9 @@ test("the Look page keeps the model on the stage, and the builder's light is sav
   // A reload opens the Look page again with the saved choices.
   await page.reload();
   await expect(lookPanel(page).getByRole("radio", { name: "Backlit" })).toBeChecked({ timeout: 30_000 });
+  expect(await width()).toBe(336);
+  await edge.dblclick();
+  await expect.poll(width).toBe(320);
   await expect(lookPanel(page).getByText("0.40")).toBeVisible();
   // A direction set by hand is no ready-made sun any more.
   await lookPanel(page).getByRole("button", { name: "Advanced" }).click();
@@ -247,10 +272,44 @@ test("the Look page keeps the model on the stage, and the builder's light is sav
   await expect(lookPanel(page).getByRole("radio", { name: "Overhead" })).toBeChecked();
   await expect.poll(savedLight).toBeUndefined();
 
+  // Quality has its own tab. A level draws fewer or more pixels, and is saved like the light.
+  const sharpness = () => preview(page).locator("canvas").evaluate((canvas: HTMLCanvasElement) => canvas.width / canvas.clientWidth / Math.min(devicePixelRatio, 2));
+  await lookPanel(page).getByRole("radio", { name: "Quality" }).click();
+  await expect(lookPanel(page).getByRole("radio", { name: "Automatic" })).toBeChecked();
+  expect(await sharpness()).toBeCloseTo(LEVELS.high.sharpness, 1);
+  await lookPanel(page).getByRole("radio", { name: "Standard" }).click();
+  await expect.poll(sharpness).toBeCloseTo(LEVELS.standard.sharpness, 1);
+  await expect.poll(savedQuality).toEqual({ preset: "standard" });
+  // With a graphics chip the panel says the level; without one, that the picture is plain.
+  await expect(lookPanel(page).getByRole("status", { name: "Drawn at" })).toHaveText(/Now: Standard\.|without a graphics chip/);
+  // A sharpness set by hand stays with the level, and the floor's shadow has a switch.
+  await lookPanel(page).getByRole("button", { name: "Advanced" }).click();
+  await lookPanel(page).getByRole("radio", { name: "2×" }).click();
+  await lookPanel(page).getByRole("switch", { name: "Shadow on the floor" }).click();
+  await expect.poll(sharpness).toBeCloseTo(2, 1);
+  await expect.poll(savedQuality).toEqual({ preset: "standard", sharpness: 2, floorShadow: false });
+  // The floor grid's switch is this browser's own: it is not part of the saved quality.
+  await expect(page.getByRole("status", { name: "Floor grid" })).toBeHidden();
+  await lookPanel(page).getByRole("switch", { name: "Floor grid" }).click();
+  await expect(page.getByRole("status", { name: "Floor grid" })).toBeVisible();
+  await lookPanel(page).getByRole("switch", { name: "Floor grid" }).click();
+  await page.reload();
+  await lookPanel(page).getByRole("radio", { name: "Quality" }).click({ timeout: 30_000 });
+  await expect(lookPanel(page).getByRole("radio", { name: "Standard" })).toBeChecked();
+  await expect(lookPanel(page).getByRole("switch", { name: "Shadow on the floor" })).not.toBeChecked();
+  await expect.poll(sharpness).toBeCloseTo(2, 1);
+  // Another level takes the sharpness set by hand back; Reset quality takes every choice back.
+  await lookPanel(page).getByRole("radio", { name: "Ultra" }).click();
+  await expect.poll(savedQuality).toEqual({ preset: "ultra", floorShadow: false });
+  await lookPanel(page).getByRole("button", { name: "Reset quality" }).click();
+  await expect.poll(savedQuality).toBeUndefined();
+  await expect.poll(sharpness).toBeCloseTo(LEVELS.high.sharpness, 1);
+  await lookPanel(page).getByRole("radio", { name: "Light", exact: true }).click();
+
   // On a phone the settings are a drawer.
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(lookPanel(page)).toBeHidden();
-  await page.getByRole("button", { name: "Light" }).click();
+  await page.getByRole("button", { name: "Look" }).click();
   await expect(page.getByRole("dialog", { name: "Look" }).getByRole("radio", { name: "Studio", exact: true })).toBeChecked();
 });
 
