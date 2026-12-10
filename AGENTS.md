@@ -109,6 +109,10 @@ that passed only on its second try. Above 80% the run fails. Fix a warning while
 the test wait for less, or give a test that waits on real work a longer limit with
 `test.setTimeout`.
 
+Before you fix a browser test that is slow or runs out of time on CI, read `docs/slow-tests.md`.
+It lists what was tried before and what failed. Add a row for every try of your own, also a
+failed one.
+
 - Versions come from files: Node from `.node-version`, pnpm from `packageManager` in
   `package.json`, Python from `.python-version`.
 - Commit lock file changes together with the `package.json` or `pyproject.toml` change.
