@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { mkdir, rename, rm } from "node:fs/promises";
+import { mkdir, open, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { type ImportResult, type Revision, RevisionFile } from "@kinemate/schema";
@@ -69,8 +69,26 @@ export async function importStep(held: HeldLock, file: IncomingFile, signal?: Ab
 }
 
 /** Every revision of a module, newest first. A folder without revision.json is an unfinished import, so it is left out. */
-export function listRevisions(root: string, moduleId: string): Promise<Revision[]> {
-  return listRecords(revisionsIn(modulePaths(root, moduleId)), RevisionFile);
+export async function listRevisions(root: string, moduleId: string): Promise<Revision[]> {
+  const paths = modulePaths(root, moduleId);
+  const revisions = await listRecords(revisionsIn(paths), RevisionFile);
+  // A revision imported before Kinemate saved the design program still has it in its STEP file's header.
+  return Promise.all(revisions.map(async (revision) => (revision.program ? revision : { ...revision, program: await programIn(paths.revision(revision.id).model) })));
+}
+
+/** The design program named in the header of the STEP file at `file`, or undefined when it names none or can't be read. */
+async function programIn(file: string): Promise<string | undefined> {
+  try {
+    const step = await open(file);
+    try {
+      const { buffer, bytesRead } = await step.read(Buffer.alloc(HEADER_BYTES), 0, HEADER_BYTES, 0);
+      return stepProgram(buffer.subarray(0, bytesRead).toString("latin1"));
+    } finally {
+      await step.close();
+    }
+  } catch {
+    return undefined;
+  }
 }
 
 /** The newest revision of a module, such as "rev02", or null before the first import. */
