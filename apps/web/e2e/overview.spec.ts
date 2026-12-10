@@ -63,5 +63,5 @@ test("the Overview shows the processed machine turning, its numbers, and opens i
   }
 
   await page.getByRole("link", { name: "Open rev01 in 3D" }).click();
-  await expect(page).toHaveURL(/\/modules\/infeed\/model$/);
+  await expect(page).toHaveURL(/\/modules\/infeed\/model\?revision=rev01$/);
 });
