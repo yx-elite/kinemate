@@ -27,8 +27,11 @@ export function createMarks(colour: string) {
       /** The chosen copies of each mesh that is drawn many times: one mark draws them all. */
       const copies = new Map<InstancedMesh, number[]>();
       for (const { mesh, copy } of pieces) {
-        if (mesh instanceof InstancedMesh && copy !== undefined) copies.set(mesh, [...(copies.get(mesh) ?? []), copy]);
-        else group.add(Object.assign(new Mesh(mesh.geometry, tint), { matrixAutoUpdate: false, matrixWorldNeedsUpdate: true, matrix: mesh.matrixWorld.clone() }));
+        if (mesh instanceof InstancedMesh && copy !== undefined) {
+          const chosen = copies.get(mesh);
+          if (chosen) chosen.push(copy);
+          else copies.set(mesh, [copy]);
+        } else group.add(Object.assign(new Mesh(mesh.geometry, tint), { matrixAutoUpdate: false, matrixWorldNeedsUpdate: true, matrix: mesh.matrixWorld.clone() }));
       }
       for (const [mesh, chosen] of copies) {
         const mark = Object.assign(new InstancedMesh(mesh.geometry, tint, chosen.length), { matrixAutoUpdate: false, matrixWorldNeedsUpdate: true, matrix: mesh.matrixWorld.clone() });

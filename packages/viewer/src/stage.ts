@@ -283,14 +283,19 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     dirty = true;
   };
   let tellPick: ((path: string | null) => void) | undefined;
-  /** Where the pointer went down, to tell a click from a drag. */
-  let pressed: { x: number; y: number } | undefined;
+  /** Where the pointer went down, and whether it has left that spot since, to tell a click from a drag. */
+  let pressed: { x: number; y: number; dragged: boolean } | undefined;
+  const farFrom = (from: { x: number; y: number }, event: PointerEvent) => Math.hypot(event.clientX - from.x, event.clientY - from.y) > CLICK_WITHIN;
   const raycaster = new Raycaster();
-  renderer.domElement.addEventListener("pointerdown", (event) => (pressed = event.button === 0 && event.isPrimary ? { x: event.clientX, y: event.clientY } : undefined));
+  renderer.domElement.addEventListener("pointerdown", (event) => (pressed = event.button === 0 && event.isPrimary ? { x: event.clientX, y: event.clientY, dragged: false } : undefined));
+  // A drag that ends where it began is still a drag.
+  renderer.domElement.addEventListener("pointermove", (event) => {
+    if (pressed && farFrom(pressed, event)) pressed.dragged = true;
+  });
   renderer.domElement.addEventListener("pointerup", (event) => {
     const from = pressed;
     pressed = undefined;
-    if (!from || !tellPick || !model || !parts || Math.hypot(event.clientX - from.x, event.clientY - from.y) > CLICK_WITHIN) return;
+    if (!from || !tellPick || !model || !parts || from.dragged || farFrom(from, event)) return;
     const box = renderer.domElement.getBoundingClientRect();
     raycaster.setFromCamera(new Vector2(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2), camera);
     tellPick(pick(model, parts, raycaster) ?? null);
