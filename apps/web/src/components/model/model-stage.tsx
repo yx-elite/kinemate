@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { type JobKind, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, TreeFile } from "@kinemate/schema";
+import { type JobKind, type Light, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, TreeFile } from "@kinemate/schema";
 import { type Cost, lengthText, ModelPreview, type PreviewHandle, type PreviewState } from "@kinemate/viewer";
 import { cn } from "cn";
 import { AnimatePresence, motion } from "motion/react";
@@ -48,12 +48,15 @@ export function ModelStage({
   module,
   revision,
   up: savedUp,
+  light,
 }: {
   workspace: Pick<OpenedWorkspace, "id" | "name">;
   module: Pick<ModuleSummary, "id" | "name">;
   revision: string | null;
   /** The up axis the builder chose, if any, and the guess from the STEP file's design program. */
   up: UpChoice;
+  /** The light the builder chose, if any. */
+  light?: Light;
 }) {
   const { id: workspaceId } = workspace;
   const { id: moduleId } = module;
@@ -100,6 +103,7 @@ export function ModelStage({
             label={`3D preview of ${revision}: drag to turn, right-drag to move, scroll or pinch to zoom`}
             dark={dark}
             up={up.chosen ?? up.guess}
+            light={light}
             covered={tree && !phone && !look.shut ? EDGE + look.width : 0}
             grid={grid}
             onSquare={setSquare}

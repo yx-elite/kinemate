@@ -1,6 +1,7 @@
 "use client";
 
-import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { type Light, litBy } from "@kinemate/schema";
+import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { type Cost, createStage, MOST_WITHOUT_CHIP, type Stage, type Up } from "./stage.ts";
 
 /** How far the preview is: opening the file, showing it, or the file couldn't be opened. */
@@ -25,6 +26,8 @@ export type PreviewHandle = { resetView: () => void };
  * "far" to "full". On a computer without a graphics chip a model of more than `triangles` stays on
  * the far copy: drawing the full one there would freeze the page.
  *
+ * `light` is the light someone chose for the machine; what it leaves out is Kinemate's own.
+ *
  * With `grid`, the model stands on a floor grid at real distances from the workspace's origin, and
  * `onSquare` hears how wide its smallest squares are, in metres, as you zoom.
  */
@@ -35,6 +38,7 @@ export function ModelPreview({
   label,
   dark,
   up,
+  light,
   turning = false,
   covered = 0,
   grid = false,
@@ -53,6 +57,7 @@ export function ModelPreview({
   dark: boolean;
   /** Which axis of the model's own drawing is up. The view stands it upright: Z is up in every workspace. */
   up: Up;
+  light?: Light;
   turning?: boolean;
   covered?: number;
   grid?: boolean;
@@ -88,6 +93,8 @@ export function ModelPreview({
   useImperativeHandle(ref, () => ({ resetView: () => stage.current?.resetView() }));
   useEffect(() => stage.current?.setDark(dark), [dark]);
   useEffect(() => stage.current?.setUp(up), [up]);
+  const lit = useMemo(() => litBy(light), [light]);
+  useEffect(() => stage.current?.setLight(lit), [lit]);
   useEffect(() => {
     stage.current?.watchCost(onCost);
     return () => stage.current?.watchCost();

@@ -56,7 +56,7 @@ Line A.kinemate/
 | `lock.json` | Who is building this module right now, and since when. Missing when nobody is. | Each time someone starts building |
 | `lock-beats/` | The heartbeat that shows the builder is still there. | Every few seconds while someone builds |
 | `source/revNN/model.step` | One imported STEP file, copied byte for byte. | Once, when the file is imported |
-| `look.json` | How the module is shown: what its builder chose, such as which axis is up. A module without it shows fine, because everything not chosen is worked out. | When the builder changes the look |
+| `look.json` | How the module is shown: what its builder chose, such as which axis is up (`up`) and the light on the machine (`light`: the scene, the sun and the brightness, see `docs/viewer.md`). A module without it shows fine, because everything not chosen is worked out. | When the builder changes the look |
 | `source/revNN/revision.json` | The file's original name, its size, its SHA-256, who imported it and when, and the design program its header names, such as "Autodesk Inventor 2025". The same file is never saved twice. | Once, with the STEP file |
 | `versions/vNNN/version.json` | A saved version: which revision it was made from, and who saved it and when. Later milestones add the motion here. | Once, when you save a version |
 | `versions/vNNN/deleted.json` | A deleted version. The folder stays, so its number is never used again. | When you delete a version |

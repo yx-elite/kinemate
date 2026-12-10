@@ -18,6 +18,24 @@ each file uses is in [formats.md](formats.md).
   edges and no reflections of the room. A model of more than 250,000 triangles also stays on its
   simpler copy there. Why is under "Without a graphics chip" below.
 
+## Light and materials
+
+- **Automatic materials.** A STEP file gives a part a colour and nothing else. The view reads the
+  colour as a clue (`packages/viewer/src/materials.ts`): a grey is bare metal, a real colour is
+  paint, black is rubber and white is plastic. Nothing is written into the 3D files, so a better
+  rule later needs no new processing.
+- **The light** is saved as `light` in the module's `look.json`, by the builder. Every setting is
+  optional: what is absent is Kinemate's own (`LIGHT_DEFAULTS` and `litBy` in `packages/schema`).
+  - `scene`: the room around the machine. It lights the machine and shows in shiny surfaces.
+    "studio" is built from code. The other five are free photos (CC0, from Poly Haven) that come
+    with the app in `@pmndrs/assets`. Each loads only when it is picked, and nothing is fetched
+    from the internet. The page behind the model stays the stage: a scene is not a backdrop yet.
+  - `sun`: where the sun stands, as one of four ready-made places. `sunDirection` and `sunHeight`
+    set it by hand and win over the ready-made place.
+  - `brightness`, `sunStrength`, `sunColour`, `shadowSoftness`, `reflections`, `fill`, `tone`.
+- The plain picture, for a computer without a graphics chip, has no scene and no metal: metal with
+  nothing to reflect shows black. Sun, fill, brightness and tone work there too.
+
 ## The floor grid
 
 On the Model page the machine stands on a floor with a grid. **Display → Hide floor grid** turns
