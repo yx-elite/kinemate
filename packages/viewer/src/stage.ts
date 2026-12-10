@@ -24,6 +24,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { fit, type Seen, seenFrom } from "./framing.ts";
 
 // The look of the first prototype: a soft studio room for reflections, one key light that casts a
 // soft shadow on an invisible floor, a cooler fill light from the other side, and a camera that
@@ -37,6 +38,10 @@ const FIELD_OF_VIEW = 35;
  * shows. The rest is the margin that keeps it clear of the floating cards.
  */
 const FILL = 0.88;
+/** How far up and down the model may reach in the view, as the tangent of that angle. */
+const VIEW_TAN = Math.tan(((FIELD_OF_VIEW / 2) * Math.PI) / 180) * FILL;
+/** A card that leaves less than this many pixels free beside it leaves no room for the model. */
+const LEAST_FREE = 200;
 /** The lights, with their colours from the design tokens. */
 const KEY = { colour: stageLights.key, strength: 1.3, from: new Vector3(1, 2.4, 1.4) };
 const FILL_LIGHT = { colour: stageLights.fill, strength: 0.5, from: new Vector3(-1.6, 0.75, -1.1) };
@@ -47,33 +52,6 @@ const FOLLOW = 14;
 const TURN_SPEED = 60 / 90;
 /** The shadow shows a little stronger on a dark page, where a light one disappears. */
 const SHADOW = { light: 0.28, dark: 0.5 };
-
-/**
- * How far to move the camera across so the corners' picture is centred: the farthest corner on
- * one side of the view looks as far out as the farthest corner on the other. Found by halving,
- * because each corner's place on screen moves steadily as the camera moves.
- */
-function middle(points: Corner[], distance: number): number {
-  const lopsided = (shift: number) => {
-    let [most, least] = [-Infinity, Infinity];
-    for (const [across, toward] of points) {
-      const seen = (across - shift) / (distance - toward);
-      [most, least] = [Math.max(most, seen), Math.min(least, seen)];
-    }
-    return most + least;
-  };
-  let [low, high] = [Infinity, -Infinity];
-  for (const [across] of points) [low, high] = [Math.min(low, across), Math.max(high, across)];
-  for (let step = 0; step < 40; step++) {
-    const shift = (low + high) / 2;
-    if (lopsided(shift) > 0) low = shift;
-    else high = shift;
-  }
-  return (low + high) / 2;
-}
-
-/** A corner seen from the camera's side: how far across the view, and how far toward the camera. */
-type Corner = readonly [across: number, toward: number];
 
 /**
  * The corners of every part's own box, each copy of a shared part too, in the scene. They hug the
@@ -186,8 +164,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let roomToTurn = false;
 
   let model: Object3D | undefined;
-  /** The model's box and the corners of its parts, found once per model: framing it again costs little. */
-  let shape: { box: Box3; corners: Vector3[] } | undefined;
+  /** The model's box and what the camera sees of its parts from the starting side, found once per model: framing it again costs little. */
+  let shape: { box: Box3; fromStart: Seen } | undefined;
   /** Pixels of the box's left side under a card: what was asked for, and what the view shows now. */
   let covered = 0;
   let left = 0;
@@ -196,6 +174,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** Goes up with each load, and when the stage goes, so only the newest load ever shows. */
   let loads = 0;
   let dirty = true;
+  // The controls say when they moved the camera. They also move it between two frames, such as on
+  // a scroll that zooms, which the draw loop would never see.
+  controls.addEventListener("change", () => (dirty = true));
   let frame = 0;
   let before = performance.now();
   const draw = (now: number) => {
@@ -206,7 +187,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     const seconds = (now - before) / 1000;
     before = now;
     follow(seconds);
-    if (controls.update(Math.min(seconds, 0.1)) || dirty) {
+    controls.update(Math.min(seconds, 0.1));
+    if (dirty) {
       renderer.render(scene, camera);
       dirty = false;
     }
@@ -225,8 +207,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     refit();
   };
 
-  /** A card that covers half the box or more leaves no room beside it, so the whole box counts as free. */
-  const besideCard = () => (covered < container.clientWidth / 2 ? covered : 0);
+  /** A card that leaves no room beside it lies over the model: the whole box counts as free. */
+  const besideCard = () => (container.clientWidth - covered >= LEAST_FREE ? covered : 0);
 
   /**
    * Points the camera's picture at the free part of the box, right of the card: the camera sees a
@@ -243,9 +225,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     dirty = true;
   }
 
-  /** A free part that changed shape needs a new fit. The model keeps the side it shows, and a camera that is yours stays put. */
+  /** A free part that changed shape needs a new fit. A model that turns by itself keeps the side it shows, and a camera that is yours stays put. */
   function refit() {
-    if (shape && !yours) frameModel(camera.position.clone().sub(controls.target).normalize());
+    if (shape && !yours) frameModel(roomToTurn ? camera.position.clone().sub(controls.target).normalize() : CAMERA_FROM);
   }
 
   /** Moves the view a step toward the free part, unless the camera is yours. */
@@ -262,9 +244,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   watch.observe(container);
   resize();
 
-  /** Puts the lights, the floor and the camera around the model, sized to it. The camera looks from `from`. */
+  /**
+   * Puts the lights, the floor and the camera around the model, sized to it. The camera looks from
+   * `from`: always the starting side, until the model has turned by itself.
+   */
   function frameModel(from = CAMERA_FROM) {
-    const { box, corners } = shape!;
+    const { box, fromStart } = shape!;
     const centre = box.getCenter(new Vector3());
     const radius = box.getSize(new Vector3()).length() / 2 || 1;
     key.position.copy(centre).addScaledVector(KEY.from, radius);
@@ -277,51 +262,28 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     floor.scale.setScalar(radius * 8);
     floor.position.set(centre.x, box.min.y - radius * 0.001, centre.z);
 
-    camera.near = radius / 200;
-    camera.far = radius * 40;
-    const { distance, shift } = fit(roomToTurn ? sweptCorners(box, centre) : corners, centre, from);
+    const { distance, shift } = fit(roomToTurn ? seenFrom(sweptCorners(box, centre), centre, from) : fromStart, VIEW_TAN * open, VIEW_TAN);
     controls.target.copy(centre).add(shift);
     camera.position.copy(controls.target).addScaledVector(from, distance);
-    camera.updateProjectionMatrix();
     controls.minDistance = radius * 0.05;
     controls.maxDistance = distance * 4;
+    // The view reaches behind the model and its floor from as far out as you can zoom. In a thin
+    // strip beside a card the camera stands far back, so a fixed reach would cut the model off.
+    camera.near = radius / 200;
+    camera.far = Math.max(radius * 40, controls.maxDistance + radius * 4);
+    camera.updateProjectionMatrix();
     controls.update();
     dirty = true;
-  }
-
-  /**
-   * Where the camera stands to frame the model's `corners` in the box: how far back along
-   * `back`, and how far the point it looks at moves sideways and up from `centre`. Seen in
-   * perspective, the model's near end looks bigger than its far end, so looking at its centre
-   * would leave the picture lopsided. Moving the camera across, not turning it, centres the
-   * picture and keeps the starting angle.
-   */
-  function fit(corners: Vector3[], centre: Vector3, back: Vector3): { distance: number; shift: Vector3 } {
-    const right = new Vector3(0, 1, 0).cross(back).normalize();
-    const up = back.clone().cross(right);
-    const offsets = corners.map((corner) => corner.clone().sub(centre));
-    const seen = (axis: Vector3) => offsets.map((offset): Corner => [offset.dot(axis), offset.dot(back)]);
-    const tanUp = Math.tan(((FIELD_OF_VIEW / 2) * Math.PI) / 180) * FILL;
-    const sides = [
-      { points: seen(right), tan: tanUp * open },
-      { points: seen(up), tan: tanUp },
-    ];
-    // Corners a and b both show at distance d, with the camera moved across freely, when
-    // (a - b) / tan <= 2d - toward(a) - toward(b), from the edges of the view cone. The worst a
-    // and the worst b can be found apart.
-    let distance = 0;
-    for (const { points, tan } of sides) {
-      let [oneWay, otherWay] = [-Infinity, -Infinity];
-      for (const [across, toward] of points) [oneWay, otherWay] = [Math.max(oneWay, across / tan + toward), Math.max(otherWay, toward - across / tan)];
-      distance = Math.max(distance, (oneWay + otherWay) / 2);
-    }
-    const [sideways, upward] = sides.map(({ points }) => middle(points, distance));
-    return { distance, shift: right.multiplyScalar(sideways).addScaledVector(up, upward) };
   }
 
   /** Frames the whole model from the starting side, in the free part of the box as it is now. */
   function aim() {
     yours = false;
+    // A drag coasts on for a moment after you let go. With easing off the controls finish it at
+    // once, so it can't move the view that is framed next.
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = true;
     left = besideCard();
     look();
     if (shape) frameModel();
@@ -359,7 +321,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
         release(model);
       }
       model = made;
-      shape = { box: new Box3().setFromObject(model), corners: partCorners(model) };
+      const box = new Box3().setFromObject(model);
+      shape = { box, fromStart: seenFrom(partCorners(model), box.getCenter(new Vector3()), CAMERA_FROM) };
       scene.add(model);
       aim();
       return { drawings };

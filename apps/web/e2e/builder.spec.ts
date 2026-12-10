@@ -47,6 +47,8 @@ test("two computers: while Engineer A builds, Engineer B sees their name and can
   await expect(chip(engineerB)).toHaveAccessibleName(/^Building: Engineer A/, soon);
   await expect(banner(engineerB)).toContainText("Engineer A is building this module.");
   await expect(main(engineerB).getByRole("button", { name: "Import STEP" })).toBeDisabled();
+  // The empty place for the machine takes no click either, so it never opens the file picker.
+  await expect(main(engineerB).getByRole("button", { name: /^No machine yet/ })).toBeDisabled();
   await chip(engineerB).click();
   await expect(engineerB.getByRole("menu")).toContainText("On Computer A");
   await expect(engineerB.getByRole("menuitem", { name: "Start building" })).toHaveCount(0);
@@ -94,6 +96,8 @@ test("a lock.json left empty by a crash shows an unknown builder, and a countdow
 });
 
 test("after Engineer A's Kinemate crashed, Engineer A resumes building within seconds, without the 2-minute wait", async ({ browser, baseURL }) => {
+  // Most of this test is waiting: about 20 s pass before a silent builder counts as stopped.
+  test.setTimeout(60_000);
   // What a crash leaves: a lock naming Engineer A on Computer A, and no heartbeat.
   const crashed = { format: 1, token: crypto.randomUUID(), builder: { user: "Engineer A", computer: "Computer A" }, since: new Date().toISOString(), takenOverFrom: null };
   await writeFile(lockFile(), JSON.stringify(crashed));

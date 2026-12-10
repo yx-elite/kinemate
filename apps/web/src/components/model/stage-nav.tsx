@@ -15,17 +15,27 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { GLIDE } from "@/lib/glide";
 import { workspaceHref } from "@/lib/hrefs";
 
-type StageModule = Pick<ModuleSummary, "id" | "name" | "latestRevision">;
-
 /**
  * The bar along the top of a 3D stage, in three parts. Left, in one solid bar so it reads over any
- * model: the button that opens the side panel, back to the workspace, and the module's name and
- * newest revision. Middle: the module's pages.
+ * model: the button that opens the side panel, back to the workspace, the module's name and the
+ * `revision` on the stage. Middle: the module's pages.
  * Right: `children`, such as who builds. The left and the middle fade out while the side panel is
  * open, because the panel holds the same. Only its controls take clicks, so you can still turn the
  * model between them.
  */
-export function StageNav({ workspace, module, current, children }: { workspace: Pick<OpenedWorkspace, "id" | "name">; module: StageModule; current: ModulePage; children: ReactNode }) {
+export function StageNav({
+  workspace,
+  module,
+  revision,
+  current,
+  children,
+}: {
+  workspace: Pick<OpenedWorkspace, "id" | "name">;
+  module: Pick<ModuleSummary, "id" | "name">;
+  revision: string | null;
+  current: ModulePage;
+  children: ReactNode;
+}) {
   const { folded, toggle } = useFold();
   return (
     <div className="pointer-events-none absolute inset-x-3 top-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 *:pointer-events-auto max-md:grid-cols-1">
@@ -40,7 +50,7 @@ export function StageNav({ workspace, module, current, children }: { workspace: 
         <p title={module.name} className="truncate pl-1 font-heading text-[15px] leading-7 font-semibold tracking-tight last:pr-2">
           {module.name}
         </p>
-        {module.latestRevision && <Tag className="mr-1 ml-1.5 shrink-0">{module.latestRevision}</Tag>}
+        {revision && <Tag className="mr-1 ml-1.5 shrink-0">{revision}</Tag>}
       </WithPanelShut>
       <WithPanelShut shown={folded}>
         <nav aria-label="Module pages" className="menu flex items-center gap-0.5 p-1">

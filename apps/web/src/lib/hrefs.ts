@@ -4,4 +4,5 @@ export const moduleHref = (workspaceId: string, moduleId: string) => `${workspac
 
 /** The helper route for one module, for `api`, such as "workspaces/<id>/modules/infeed/lock". */
 export const moduleApi = (workspaceId: string, moduleId: string, route: "lock" | "revisions" | "versions" | "jobs" | `revisions/${string}/${"tree" | "model" | "model/model.glb" | "model/model-far.glb"}`) => `${moduleHref(workspaceId, moduleId).slice(1)}/${route}`;
-export const modelHref = (workspaceId: string, moduleId: string) => `${moduleHref(workspaceId, moduleId)}/model`;
+/** The Model page, which shows the module's newest revision, or `revision` when you name one. */
+export const modelHref = (workspaceId: string, moduleId: string, revision?: string) => `${moduleHref(workspaceId, moduleId)}/model${revision ? `?revision=${revision}` : ""}`;

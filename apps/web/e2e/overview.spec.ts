@@ -40,16 +40,21 @@ test("the Overview shows the processed machine turning, its numbers, and opens i
   // It turns by itself: the picture changes while nobody touches it. Where the browser draws 3D
   // without a graphics chip, as on the CI machines, it stays still, so drawing never keeps the
   // processor busy.
+  // A picture of the middle of the preview, where only the model shows: clear of the lines of text
+  // over its edges and of the toast in the corner. The fade-in is left out too.
+  const whole = (await preview(page).boundingBox())!;
+  const middle = { x: whole.x + whole.width / 4, y: whole.y + whole.height / 4, width: whole.width / 2, height: whole.height / 2 };
+  const picture = () => page.screenshot({ clip: middle, animations: "disabled" });
   if ((await preview(page).getAttribute("data-turning")) === "true") {
-    const first = await preview(page).screenshot();
-    await expect.poll(async () => (await preview(page).screenshot()).equals(first), { timeout: 10_000 }).toBe(false);
+    const first = await picture();
+    await expect.poll(async () => (await picture()).equals(first), { timeout: 10_000 }).toBe(false);
   } else {
-    // Once it has faded in, two pictures a second apart are the same.
-    let before = await preview(page).screenshot();
+    // Two pictures a second apart are the same.
+    let before = await picture();
     await expect
       .poll(async () => {
         await page.waitForTimeout(1_000);
-        const now = await preview(page).screenshot();
+        const now = await picture();
         const same = now.equals(before);
         before = now;
         return same;
