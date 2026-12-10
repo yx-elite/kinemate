@@ -113,8 +113,8 @@ export const stageLights = { key: white, fill: "#E4EBF5", sky: white, ground: "#
  * strong the small squares and the ten-times larger ones show.
  */
 export const stageGrid = {
-  light: { line: carbon, thin: 0.09, thick: 0.2 },
-  dark: { line: paper, thin: 0.08, thick: 0.17 },
+  light: { line: carbon, thin: 0.16, thick: 0.34 },
+  dark: { line: paper, thin: 0.14, thick: 0.3 },
 } as const satisfies Record<UiMode, { line: string; thin: number; thick: number }>;
 
 /**
