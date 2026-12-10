@@ -17,6 +17,9 @@ the log, also when the try failed.**
 - `pnpm e2e:slow` takes the processor away, but your computer still draws 3D with its graphics
   chip. So it reads 3D tests about half as slow as CI: 11.4 s there, 20.9 to 24.9 s on CI. A pass
   in `pnpm e2e:slow` does not clear a 3D test. The time check on a real CI run does.
+- Starting a 3D preview holds the whole page still for a while. On `pnpm e2e:slow` that was 3.4 s
+  on the Overview: a click made in that time waits for it. Not measured yet on a computer at
+  normal speed.
 - A test that passes leaves no recording. The time check (`apps/web/e2e/time-budget.ts`) names the
   three slowest steps of a slow test instead.
 
@@ -46,4 +49,5 @@ Result is one of: **Failed** (do not try again), **Worked** (keep it), **Partly*
 | 2026-12-10, #31 | Two long tests split, and 60 s given only to tests that wait on real work. Goal: no test over half its limit in `pnpm e2e:slow` | Partly | True in `pnpm e2e:slow` (38% at most). On CI two 3D tests still took 60 to 75% (rule 3 stays) |
 | 2026-12-10, #32 | A time check on every run: a warning above 50% of a test's own limit and for a test that passed on its second try, a failed run above 80% | Worked | Its first CI run showed the two slow 3D tests that nothing had shown before |
 | 2026-12-10, `8a1906c` | Pushing two small clean-ups to `main` while the time check warned about a test at 75% | Failed | The next macOS computer was slower, the test took 83%, and the run on `main` failed though all 79 tests passed (rule 5) |
-| 2026-12-10, #33 | The time check names a slow test's three slowest steps, so a CI run shows where the seconds go | Open | Waiting for the first CI run with it |
+| 2026-12-10, #33 | The time check names a slow test's three slowest steps, so a CI run shows where the seconds go | Worked | First CI run, Windows, "the model stays turned": 18.6 s. 16 pictures of the 3D view 5.4 s, waiting for the Model page's preview 2.7 s, the click on the Model link 2.4 s. No single step is the cause: the other 8 s are many small steps |
+| 2026-12-10, #33 | A recording on `pnpm e2e:slow` showed the click on the Model link waits 3.4 s in "scrolling into view": the Overview had just started its 3D preview, and the page stood still. The model tests that only need the Model page (`onModelPage`) now click Model right after the import, before the Overview has a preview to start. The Model page waits for the 3D model itself | Open | Alone on `pnpm e2e:slow`: 13.6 s to 10.2 s, and the click takes 0.0 s. In the whole run: 11.6 s, no gain to see, but that whole run was 15% slower. Only CI can tell |

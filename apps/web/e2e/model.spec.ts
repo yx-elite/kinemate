@@ -358,7 +358,10 @@ async function readyOnSecond(browser: Browser): Promise<Page> {
 
 /** `readyOnSecond`, then the Model page with its preview drawn and the model framed beside the open parts card. */
 async function onModelPage(browser: Browser): Promise<Page> {
-  const page = await readyOnSecond(browser);
+  // Straight on to the Model page, which waits for the 3D model itself. Waiting on the Overview
+  // first would start its 3D preview too, and without a graphics chip that holds the page still
+  // for seconds: the click on Model then waits for it.
+  const page = await importOnSecond(browser, "ok");
   await page.getByRole("link", { name: "Model" }).click();
   // The Overview has a preview too, so wait for the Model page's own.
   await page.waitForURL(/\/model$/);
