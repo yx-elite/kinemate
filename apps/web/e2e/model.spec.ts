@@ -206,9 +206,13 @@ test("a camera you moved stays put when the parts card folds", async ({ browser 
   expect(drift(await stillModel(page), turned)).toBeLessThanOrEqual(2);
 });
 
-test("Reset view frames the model again, also right after a drag", async ({ browser }) => {
+test("scrolling zooms the model, and Reset view frames it again, also right after a drag", async ({ browser }) => {
   const page = await onModelPage(browser);
   const framed = await stillModel(page);
+  const stage = (await preview(page).boundingBox())!;
+  await page.mouse.move(stage.x + stage.width * 0.6, stage.y + stage.height * 0.4);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => drawnWidth(page)).toBeLessThan((framed.right - framed.left) * 0.9);
   // The camera still coasts when the click comes. Reset view ends that too.
   await drag(page);
   await page.getByRole("button", { name: "Reset view" }).click();
@@ -225,6 +229,16 @@ test("a parts card dragged wide leaves the model framed beside it, and stays on 
   await page.mouse.up();
   await expect(edge).toHaveAttribute("aria-valuenow", "640");
   await expectFramed(page, [parts(page)]);
+
+  // Beside the card a tall, thin strip is left, where the camera stands far back to fit the model
+  // in. Zoomed all the way out from there, the model still shows.
+  await page.setViewportSize({ width: 920, height: 1000 });
+  const thin = await stillModel(page);
+  await page.mouse.move((thin.left + thin.right) / 2, (thin.top + thin.bottom) / 2);
+  await page.mouse.wheel(0, 6000);
+  // Four times farther away is as far as the zoom goes.
+  await expect.poll(() => drawnWidth(page)).toBeLessThan((thin.right - thin.left) / 3);
+  expect(await drawnWidth(page)).toBeGreaterThan(0);
 
   // In a narrow window the open side panel and the wide card don't both fit: the card gives way.
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -489,6 +503,12 @@ async function stillModel(page: Page): Promise<Drawn> {
     last = next;
   }
   throw new Error("The model never stood still.");
+}
+
+/** How wide the model is drawn now, in pixels, or 0 when none of it shows. */
+async function drawnWidth(page: Page): Promise<number> {
+  const drawn = await drawnModel(page);
+  return drawn ? drawn.right - drawn.left : 0;
 }
 
 /** How far apart two boxes are at their farthest edge, in pixels. */
