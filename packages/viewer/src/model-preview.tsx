@@ -18,6 +18,7 @@ export type PreviewHandle = { resetView: () => void };
  * Other things that open over the box cover the model and never move it. While `turning`, the
  * model turns slowly by itself, for a preview nobody is handling, and `data-turning` says so. It
  * stays still for a person who asked for less motion, and on a computer without a graphics chip.
+ * In a browser that can't draw 3D at all, the state is "failed".
  */
 export function ModelPreview({
   src,
@@ -46,7 +47,13 @@ export function ModelPreview({
   const [turns, setTurns] = useState(false);
 
   useEffect(() => {
-    const made = createStage(box.current!, darkAtStart.current);
+    // A browser that can't draw 3D makes no stage. The preview then says it failed, and the page around it stays.
+    let made: Stage;
+    try {
+      made = createStage(box.current!, darkAtStart.current);
+    } catch {
+      return;
+    }
     stage.current = made;
     return () => {
       made.dispose();
@@ -61,7 +68,7 @@ export function ModelPreview({
 
   useEffect(() => {
     let live = true;
-    stage.current?.load(src).then(
+    (stage.current?.load(src) ?? Promise.reject(new Error("This browser can't draw 3D."))).then(
       ({ drawings }) => live && setShown({ src, state: "ready", drawings }),
       () => live && setShown({ src, state: "failed" }),
     );
