@@ -6,6 +6,9 @@
 //   and a raw GLB with one 10 mm cube. Like the worker, "process" skips the step "shapes" when its
 //   reopen copy is there, and saves one otherwise. "cut" cuts the file into two pieces, whose one
 //   part each is "Stand-in/Piece 1" and "Stand-in/Piece 2" in the whole file.
+// - onesurface: answers right, but piece 2 of a file cut into pieces holds only a surface: its
+//   "process" lists its part as left out and writes no raw GLB, as the worker does.
+// - allsurfaces: the same for every piece.
 // - crash: ends at once with an error, without "done".
 // - copycrash: "process" crashes while its reopen copy is there, as a damaged copy can crash
 //   OpenCascade, and answers right without one.
@@ -57,6 +60,7 @@ function result() {
   const box = [[0, 0, 0], [10, 10, 10]];
   const shape = { name: "Stand-in", volume: 1000, area: 600, moments: [1, 1, 1], box, triangles: 12, colour: null };
   const part = { path: partPath, shape: "s1", transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], box, center: [5, 5, 5] };
+  if (surface) return [path.join(request.out, "parts.json"), { ...madeFrom, units: "mm", shapes: {}, parts: [], skipped: [{ path: partPath, why: "no-volume" }] }];
   return [path.join(request.out, "parts.json"), { ...madeFrom, units: "mm", shapes: { s1: shape }, parts: [part], skipped: [] }];
 }
 
@@ -74,6 +78,9 @@ async function writeRawGlb() {
 
 let chosen = mode();
 if (chosen === "copycrash") chosen = request.job === "process" && existsSync(request.reopen) ? "crash" : "ok";
+/** A piece that holds only a surface. */
+const surface = request.job === "process" && (chosen === "allsurfaces" || (chosen === "onesurface" && partPath.endsWith("Piece 2")));
+if (chosen === "onesurface" || chosen === "allsurfaces") chosen = "ok";
 if (chosen === "hold") {
   say({ type: "step", step: firstStep });
   while (!existsSync(process.env.STAND_IN_GO)) await sleep(20);
@@ -84,7 +91,7 @@ switch (chosen) {
   case "ok":
     if (request.job !== "hello") {
       const reopened = request.job === "process" && existsSync(request.reopen);
-      const steps = request.job === "process" ? ["read", "shapes", "triangles", "parts", "model"] : [firstStep];
+      const steps = request.job === "process" ? ["read", "shapes", "triangles", "parts", ...(surface ? [] : ["model"])] : [firstStep];
       for (const step of steps) {
         if (reopened && step === "read") say({ type: "step", step, reopen: true });
         else if (!(reopened && step === "shapes")) say({ type: "step", step });
@@ -94,7 +101,7 @@ switch (chosen) {
       renameSync(`${file}.tmp`, file);
       if (request.job === "cut") for (const done of [1, 2]) say({ type: "count", done, total: 2 });
       if (request.job === "process") {
-        await writeRawGlb();
+        if (!surface) await writeRawGlb();
         mkdirSync(path.dirname(request.reopen), { recursive: true });
         if (!reopened) writeFileSync(request.reopen, "stand-in reopen copy");
       }

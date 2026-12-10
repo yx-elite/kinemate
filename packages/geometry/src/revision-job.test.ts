@@ -132,8 +132,7 @@ test.each([
 });
 
 test("a file too big for this computer's memory is read piece by piece and joined into one model, without waiting for the parts tree", async () => {
-  process.env.KINEMATE_MEMORY_GB = "0.5";
-  try {
+  await inPieces(async () => {
     expect(planProcessing(100).mode).toBe("pieces");
     const pieces: unknown[] = [];
     const job = runRevisionJob(held, "rev01", "process", { onMessage: (message) => ["plan", "piece"].includes(message.type) && pieces.push(message) });
@@ -159,10 +158,38 @@ test("a file too big for this computer's memory is read piece by piece and joine
     expect(local.filter((name) => name.endsWith(".xbf"))).toHaveLength(2);
     // Each piece's scratch files went with the job's folder.
     expect(await named(path.join(root, "home"), "raw.glb")).toEqual([]);
+  });
+});
+
+test("a piece with no solid part is left out, and the rest of the file still becomes the model", async () => {
+  await inPieces(async () => {
+    await importStep(held, stepFile("b.step", "/* stand-in: onesurface */\n"));
+    await expect(runRevisionJob(held, "rev02", "process")).resolves.toMatchObject({ state: "done" });
+    const parts = await readCache(root, "infeed", "rev02", "parts");
+    expect(parts?.parts.map((part) => part.path)).toEqual(["Stand-in/Piece 1"]);
+    expect(parts?.skipped).toEqual([{ path: "Stand-in/Piece 2", why: "no-volume" }]);
+    const model = await readCache(root, "infeed", "rev02", "model");
+    expect(model).toMatchObject({ mode: "pieces", counts: { parts: 1, triangles: 12 }, warnings: [{ code: "NO_SOLID", paths: ["Stand-in/Piece 2"] }] });
+  });
+});
+
+test("a file whose pieces all have no solid part fails like one read whole, and saves nothing", async () => {
+  await inPieces(async () => {
+    await importStep(held, stepFile("b.step", "/* stand-in: allsurfaces */\n"));
+    await expect(runRevisionJob(held, "rev02", "process")).resolves.toMatchObject({ state: "failed", code: "NO_SOLIDS" });
+    expect(await leftInCache("rev02")).toEqual([]);
+  });
+});
+
+/** Runs `work` on a pretend computer so small that every file is read piece by piece. */
+async function inPieces(work: () => Promise<void>): Promise<void> {
+  process.env.KINEMATE_MEMORY_GB = "0.5";
+  try {
+    await work();
   } finally {
     delete process.env.KINEMATE_MEMORY_GB;
   }
-});
+}
 
 /** The steps of the revision's last process job, from its model.json. Its cache is deleted, so it can run again. */
 async function processSteps(revisionId: string): Promise<string[]> {

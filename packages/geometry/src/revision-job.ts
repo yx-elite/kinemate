@@ -114,7 +114,8 @@ async function readWhole(folder: string, run: Run, madeFrom: MadeFrom): Promise<
  * Piece by piece, for a file too big for this computer's memory: the worker cuts it into pieces
  * that each fit, then reads them one after another, each with a fast reopen copy of its own. Their
  * part lists are joined here, in the order of the parts tree the cut job wrote, and their raw GLBs
- * by the pack program. `onMessage` hears which piece runs.
+ * by the pack program. A piece with no solid part only adds to the parts left out. `onMessage`
+ * hears which piece runs.
  */
 async function readInPieces(folder: string, run: Run, madeFrom: MadeFrom, plan: ProcessingPlan, onMessage: Options["onMessage"]): Promise<Read | Failed> {
   const local = localPaths(madeFrom.sha256);
@@ -138,9 +139,12 @@ async function readInPieces(folder: string, run: Run, madeFrom: MadeFrom, plan: 
     const found = await readJson(path.join(out, "parts.json"), PartsFile);
     if (!found) return wroteNothing("parts.json");
     parts.push(found);
-    raws.push(path.join(out, "raw.glb"));
+    // A piece with no solid part, such as a sub-assembly of surfaces, draws nothing: the worker wrote no raw GLB.
+    if (found.parts.length > 0) raws.push(path.join(out, "raw.glb"));
     peakMemory = Math.max(peakMemory, end.peakMemory);
   }
+  // Only here is it known that no piece has one. A whole read fails the same way, in the worker.
+  if (raws.length === 0) return { state: "failed", code: "NO_SOLIDS", message: "This STEP file has no solid parts Kinemate can show.", log: [] };
   return { state: "read", parts: joinPartLists(parts, nodes), raws, peakMemory };
 }
 

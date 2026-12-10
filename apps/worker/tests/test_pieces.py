@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from kinemate_test_machines.cad import Assembly, box, placement, quiet, top_face
 from kinemate_worker import cut as cutter
 from kinemate_worker import pieces as piece_by_piece
 from kinemate_worker.cut import find_links
@@ -211,3 +212,67 @@ def test_a_design_outside_the_piece_never_renames_or_drops_its_parts() -> None:
     )
     assert _parts(records, Branch((30, 31))) == {"Line/A:1/Leg:1": "Line/A:1/Leg:1"}
     assert _parts(records, Branch((30, 32))) == {"Line/B:1/Line:1": "Line/B:1/Line:1"}
+
+
+def _machine_with_a_surface(folder: Path) -> Path:
+    """A machine of two sub-assemblies: a frame of plates, and markings that hold only a flat
+    surface, as a floor marking or a label comes out of a design program."""
+    quiet()
+    machine = Assembly()
+    top = machine.group("Marked Machine")
+    frame = machine.group("Frame (SUB)")
+    for number in range(6):
+        plate = machine.part(f"Plate {number}", box(0, 0, 0, 400 + 10 * number, 20, 300), STEEL)
+        machine.add(frame, plate, placement(0, 30 * number, 0))
+    markings = machine.group("Markings (SUB)")
+    marking = machine.part("Floor Marking", top_face(box(0, 0, 0, 500, 1, 500)), STEEL)
+    machine.add(markings, marking, placement(0, 0, 600))
+    machine.add(top, frame, placement())
+    machine.add(top, markings, placement())
+    step = folder / "marked.step"
+    machine.write_step(step)
+    return step
+
+
+STEEL = (0.70, 0.71, 0.73)
+MARKING = "Marked Machine/Markings (SUB):1/Floor Marking:1"
+
+
+def test_a_piece_with_no_solid_part_leaves_its_parts_out_and_the_others_are_still_read(
+    tmp_path: Path,
+) -> None:
+    step = _machine_with_a_surface(tmp_path)
+    code, _, whole = process(step, tmp_path / "whole")
+    assert code == 0 and whole is not None
+    assert [entry["path"] for entry in whole["skipped"]] == [MARKING]
+    # Just too small for the whole file, so the frame and the markings each get a piece.
+    code, messages, pieces = cut(step, tmp_path / "cut", step.stat().st_size - 1_000)
+    assert code == 0 and pieces is not None, messages
+    assert [sorted(set(piece["parts"].values())) for piece in pieces["pieces"]][1] == [MARKING]
+    read = []
+    for number, piece in enumerate(pieces["pieces"]):
+        job = tmp_path / f"piece-{number}"
+        code, messages, parts = process(Path(piece["step"]), job, parts=piece["parts"])
+        assert code == 0 and parts is not None, messages
+        check_shape("PartsFile", parts)
+        # A piece that draws nothing writes no 3D file.
+        assert (job / "raw.glb").exists() == bool(parts["parts"])
+        read.append(parts)
+    assert sorted(part["path"] for parts in read for part in parts["parts"]) == sorted(
+        part["path"] for part in whole["parts"]
+    )
+    assert read[1]["parts"] == []
+    assert read[1]["skipped"] == whole["skipped"]
+
+
+def test_a_whole_file_with_no_solid_part_still_says_so(tmp_path: Path) -> None:
+    quiet()
+    machine = Assembly()
+    top = machine.group("Only Markings")
+    marking = machine.part("Floor Marking", top_face(box(0, 0, 0, 500, 1, 500)), STEEL)
+    machine.add(top, marking, placement())
+    step = tmp_path / "markings.step"
+    machine.write_step(step)
+    code, messages, parts = process(step, tmp_path / "job")
+    assert code == 1 and parts is None
+    assert messages[-1]["type"] == "error" and messages[-1]["code"] == "NO_SOLIDS"

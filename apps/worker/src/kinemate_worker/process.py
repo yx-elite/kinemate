@@ -8,6 +8,7 @@ raw.glb into the 3D files the browser opens.
 
 A piece of a big file (see `pieces.py`) comes with `request["parts"]`: its own parts, each with
 its path in the whole file. The job leaves out every other part and names its parts by those paths.
+A piece with no solid part writes its part list and no raw.glb.
 
 After reading the STEP, the job saves the fast reopen copy, `request["reopen"]`. When that copy is
 already there, the job opens it instead of the STEP, in about a tenth of the time, and skips
@@ -61,10 +62,16 @@ def process_job(request: dict[str, Any]) -> None:
     mesh_shapes(list(found.shapes.values()), _count)
     say({"type": "step", "step": "parts"})
     parts = part_list(found, _count, exact=False)
-    if not parts["parts"]:
+    piece = request.get("parts") is not None
+    # A piece may hold no solid part, such as a sub-assembly of surfaces. Only the helper, which
+    # joins the pieces, knows whether the whole file has none.
+    if not parts["parts"] and not piece:
         raise JobError("NO_SOLIDS", "This STEP file has no solid parts Kinemate can show.")
     made_from = {"sha256": request["sha256"], "recipe": request["recipe"]}
     write_json(out / "parts.json", {"format": 1, **made_from, **parts})
+    if not parts["parts"]:
+        # Nothing to draw, and OpenCascade's writer fails on a document with no triangles.
+        return
     say({"type": "step", "step": "model"})
     solid = {part["path"] for part in parts["parts"]}
     names = {own: path for own, path in found.names.items() if path in solid}
