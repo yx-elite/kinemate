@@ -210,7 +210,7 @@ test("the light the builder saved shows on the machine, also after a reload, and
 async function changedPixel(page: Page, before: Buffer, after: Buffer) {
   const box = (await preview(page).boundingBox())!;
   const at = await page.evaluate(
-    async ([first, second]) => {
+    async ([first, second, left, top]) => {
       const pixels = async (png: string) => {
         const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
         const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
@@ -220,11 +220,13 @@ async function changedPixel(page: Page, before: Buffer, after: Buffer) {
       const [a, b] = [await pixels(first), await pixels(second)];
       const changed: number[] = [];
       for (let i = 0; i < a.data.length; i += 4) if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 40) changed.push(i / 4);
-      if (!changed.length) return null;
-      const middle = changed[Math.floor(changed.length / 2)];
-      return { x: middle % a.width, y: Math.floor(middle / a.width), count: changed.length };
+      // A panel that floats on the view changes too, when a row in it opens. Only the drawing counts.
+      const drawn = changed.filter((pixel) => document.elementFromPoint(left + (pixel % a.width), top + Math.floor(pixel / a.width))?.tagName === "CANVAS");
+      if (!drawn.length) return null;
+      const middle = drawn[Math.floor(drawn.length / 2)];
+      return { x: middle % a.width, y: Math.floor(middle / a.width), count: drawn.length };
     },
-    [before.toString("base64"), after.toString("base64")],
+    [before.toString("base64"), after.toString("base64"), box.x, box.y] as const,
   );
   return at && { x: box.x + at.x, y: box.y + at.y, count: at.count };
 }
