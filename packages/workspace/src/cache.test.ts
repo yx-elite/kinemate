@@ -4,7 +4,7 @@ import { Readable } from "node:stream";
 import { CACHE_RECIPE, type ModelFile, type PartsFile, type Shape, type TreeFile } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { publishCache, publishModel, readCache, readPartCounts } from "./cache.ts";
-import { LockLostError } from "./errors.ts";
+import { LockLostError, NewerFormatError } from "./errors.ts";
 import { makeLocalJobFolder, removeLocalJobFolders } from "./local-jobs.ts";
 import { type HeldLock } from "./lock/lock.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
@@ -54,6 +54,28 @@ describe("readCache", () => {
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ ...treeFile(sha256), recipe: CACHE_RECIPE + 1 }));
     expect(await readCache(root, "infeed", "rev01", "tree")).toBeNull();
+  });
+
+  // A cache file only repeats what the STEP file holds. One that can't be read must be made again
+  // like a missing one, or its revision could never be scanned or processed again.
+  it.each([
+    ["cut short", (whole: string) => whole.slice(0, 40)],
+    ["of another shape", (whole: string) => JSON.stringify({ ...JSON.parse(whole), nodes: undefined })],
+  ])("counts a tree that is %s as missing, so the next scan replaces it", async (_, damage) => {
+    const file = modulePaths(root, "infeed").revisionCache("rev01").tree;
+    await publishCache(held, "rev01", "tree", treeFile(sha256));
+    await writeFile(file, damage(await readFile(file, "utf8")));
+    expect(await readCache(root, "infeed", "rev01", "tree")).toBeNull();
+
+    await publishCache(held, "rev01", "tree", treeFile(sha256));
+    expect((await readCache(root, "infeed", "rev01", "tree"))?.nodes).toHaveLength(1);
+  });
+
+  it("still fails on a tree a newer Kinemate wrote, so nothing writes over it", async () => {
+    const file = modulePaths(root, "infeed").revisionCache("rev01").tree;
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify({ ...treeFile(sha256), format: 2 }));
+    await expect(readCache(root, "infeed", "rev01", "tree")).rejects.toThrow(NewerFormatError);
   });
 });
 
@@ -146,14 +168,25 @@ describe("publishModel", () => {
     return folder;
   }
 
+  /** A model folder Kinemate can't use counts as missing, and the next finished model takes its place. */
+  async function isReplaced(): Promise<void> {
+    expect(await readCache(root, "infeed", "rev01", "model")).toBeNull();
+    expect(await publishModel(held, "rev01", await finishedModel(sha256))).toBe(true);
+    expect(await readCache(root, "infeed", "rev01", "model")).toMatchObject({ sha256 });
+  }
+
   it("replaces a model folder that doesn't match the revision, such as one copied by hand, so processing never repeats for good", async () => {
     const stale = modulePaths(root, "infeed").revisionCache("rev01").modelFolder;
     await publishModel(held, "rev01", await finishedModel("f".repeat(64)));
-    expect(await readCache(root, "infeed", "rev01", "model")).toBeNull();
-
-    expect(await publishModel(held, "rev01", await finishedModel(sha256))).toBe(true);
-    expect(await readCache(root, "infeed", "rev01", "model")).toMatchObject({ sha256 });
+    await isReplaced();
     expect((await readdir(stale)).sort()).toEqual(["model-far.glb", "model.glb", "model.json"]);
+  });
+
+  it("replaces a model folder whose model.json can't be read", async () => {
+    const folder = modulePaths(root, "infeed").revisionCache("rev01").modelFolder;
+    await publishModel(held, "rev01", await finishedModel(sha256));
+    await writeFile(path.join(folder, "model.json"), "{");
+    await isReplaced();
   });
 
   it("keeps a model that matches the revision, when another job published it first", async () => {

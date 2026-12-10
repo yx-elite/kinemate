@@ -5,8 +5,9 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { CACHE_RECIPE, ModelFile, PartsFile, RevisionFile, TreeFile } from "@kinemate/schema";
 import type { z } from "zod";
+import { InvalidFileError } from "./errors.ts";
 import { publishFolder } from "./fs/publish-folder.ts";
-import { readJson } from "./fs/read-json.ts";
+import { type FileSchema, readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { assertStillMine, type HeldLock } from "./lock/lock.ts";
 import { modulePaths } from "./paths.ts";
@@ -20,14 +21,29 @@ const CACHE_FILES = {
 export type CacheKind = keyof typeof CACHE_FILES;
 type CacheShape<K extends CacheKind> = z.infer<(typeof CACHE_FILES)[K]["shape"]>;
 
+/** The damaged cache files already reported, so a screen that asks again and again doesn't fill the log. */
+const reported = new Set<string>();
+
+/** A cache file, or undefined when it is missing or damaged: cut short, or of another shape. A file a newer Kinemate wrote still fails. */
+async function readCacheFile<S extends FileSchema>(file: string, shape: S): Promise<z.infer<S> | undefined> {
+  try {
+    return await readJson(file, shape);
+  } catch (error) {
+    if (!(error instanceof InvalidFileError)) throw error;
+    if (!reported.has(file)) console.error("Kinemate can't read a cache file, so it counts as missing and is made again:", error.message);
+    reported.add(file);
+    return undefined;
+  }
+}
+
 /**
- * Reads one cache file of revision `revisionId`. Null when it is missing, or when it was made from
- * another STEP file or by another recipe, such as after someone copied folders by hand. Then it is
- * made again.
+ * Reads one cache file of revision `revisionId`. Null when it is missing, when it can't be read, or
+ * when it was made from another STEP file or by another recipe, such as after someone copied
+ * folders by hand. Then it is made again: a cache file only repeats what the STEP file holds.
  */
 export async function readCache<K extends CacheKind>(root: string, moduleId: string, revisionId: string, kind: K): Promise<CacheShape<K> | null> {
   const { shape, file } = CACHE_FILES[kind];
-  const [revision, found] = await Promise.all([readRevision(root, moduleId, revisionId), readJson(modulePaths(root, moduleId).revisionCache(revisionId)[file], shape)]);
+  const [revision, found] = await Promise.all([readRevision(root, moduleId, revisionId), readCacheFile(modulePaths(root, moduleId).revisionCache(revisionId)[file], shape)]);
   const current = revision && found && found.sha256 === revision.sha256 && found.recipe === CACHE_RECIPE;
   return current ? (found as CacheShape<K>) : null;
 }

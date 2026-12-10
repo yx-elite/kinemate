@@ -73,7 +73,8 @@ results. A job runs in a folder on the builder's own disk (see [Local copies](#l
 only its `job.json` and its checked result reach `cache/`. When you start building, Kinemate
 deletes job and `.publishing-` folders left by a crash, and recipe folders older than its own. A
 newer recipe's folder stays, for a newer Kinemate on your team. Then, if the newest revision has no
-finished results, it processes it again by itself.
+finished results, it processes it again by itself. A cache file that can't be read, such as one cut
+short, counts as missing: it is made again, and the helper's log says which file it was.
 
 How the lock and its heartbeat work is in [builder-lock.md](builder-lock.md).
 
