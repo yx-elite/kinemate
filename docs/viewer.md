@@ -52,3 +52,34 @@ How to read these numbers:
   The browser tests on CI cover "the page doesn't freeze" there.
 - The 546 MB sample is the real conveyor ten times over, so its draws stay near 260 while its
   triangles grow tenfold.
+
+## Without a graphics chip
+
+Some computers draw 3D on the processor: a virtual machine, a remote desktop, a PC with a broken
+driver, and every CI computer. There the page itself waits for each picture, so a slow picture
+is a frozen page.
+
+Measured on 2026-12-10 in the test browser's software graphics, same Mac, same window, one run
+each, so only large differences count.
+
+| File | Shown after | Longest freeze while opening | Turning | Longest freeze while turning |
+|---|---|---|---|---|
+| Test conveyor (103,130 triangles a picture) | 2.6 s | 1.1 s | 20 fps | 0.1 s |
+| Real conveyor, 54 MB (2,530,086 triangles a picture) | 5.3 s | 2.3 s | 1 to 3 fps | 1.2 to 2.2 s |
+
+What makes the real conveyor's picture cheaper there, each tried once on the Model page:
+
+| Change | Triangles a picture | Turning |
+|---|---|---|
+| As it is | 2,530,086 | 1 fps |
+| Half the pixels | 2,530,086 | 1 fps |
+| No shadow (the shadow draws every part a second time) | 1,265,666 | 1 fps |
+| No smoothing of edges | 2,530,086 | 3 fps |
+| The far model in place of the full one | 484,068 | 2 to 3 fps |
+| Far model, no shadow | 242,151 | 3 fps |
+| Far model, no shadow, no smoothing | 242,151 | 9 fps |
+
+So without a chip the time goes into the number of triangles, not the number of pixels: halving
+the pixels changed nothing, and every cut in triangles helped. Even the cheapest picture is too
+slow to turn smoothly, so while the model moves the view must draw fewer parts, not just cheaper
+ones.
