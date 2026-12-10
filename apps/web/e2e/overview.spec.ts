@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { testMachines } from "../playwright.config";
-import { freshLine, openAndBuild, preview, ready } from "./helpers";
+import { secondHelper, testMachines } from "../playwright.config";
+import { ask, choose, freshLine, openAndBuild, preview, ready, reportGraphics } from "./helpers";
 
 const line = freshLine("overview");
 const conveyor = path.join(testMachines, "test-conveyor.step");
@@ -15,7 +15,17 @@ test.beforeAll(() => {
   execFileSync("uv", ["run", "kinemate-make-test-machine", "conveyor", "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
 });
 
-test("the Overview shows the processed machine turning, its numbers, and opens it in 3D", async ({ page }) => {
+/** A picture of the middle of the preview, where only the model shows: clear of the lines of text over its edges and of the toast in the corner. The fade-in is left out too. */
+async function middleOfPreview(page: Page) {
+  const whole = (await preview(page).boundingBox())!;
+  const middle = { x: whole.x + whole.width / 4, y: whole.y + whole.height / 4, width: whole.width / 2, height: whole.height / 2 };
+  return () => page.screenshot({ clip: middle, animations: "disabled" });
+}
+
+test("the Overview shows the processed machine, its numbers, and opens it in 3D", async ({ page }) => {
+  // Like the CI computers, with no graphics chip: there the model stands still, so drawing never
+  // keeps the processor busy. The test below checks it turns where there is a chip.
+  await reportGraphics(page, "SwiftShader");
   const truth = JSON.parse(await readFile(path.join(testMachines, "test-conveyor.truth.json"), "utf8"));
   await openAndBuild(page, line.workspace.id);
   await expect(page.getByRole("button", { name: "Import a STEP file" })).toBeEnabled();
@@ -37,31 +47,38 @@ test("the Overview shows the processed machine turning, its numbers, and opens i
   const size = [0, 1, 2].map((axis) => Math.round(Math.max(...parts.map((part) => part.box[1][axis]!)) - Math.min(...parts.map((part) => part.box[0][axis]!))).toLocaleString());
   await expect(facts.getByText(size.join(" × "), { exact: true })).toBeVisible();
 
-  // It turns by itself: the picture changes while nobody touches it. Where the browser draws 3D
-  // without a graphics chip, as on the CI machines, it stays still, so drawing never keeps the
-  // processor busy.
-  // A picture of the middle of the preview, where only the model shows: clear of the lines of text
-  // over its edges and of the toast in the corner. The fade-in is left out too.
-  const whole = (await preview(page).boundingBox())!;
-  const middle = { x: whole.x + whole.width / 4, y: whole.y + whole.height / 4, width: whole.width / 2, height: whole.height / 2 };
-  const picture = () => page.screenshot({ clip: middle, animations: "disabled" });
-  if ((await preview(page).getAttribute("data-turning")) === "true") {
-    const first = await picture();
-    await expect.poll(async () => (await picture()).equals(first), { timeout: 10_000 }).toBe(false);
-  } else {
-    // Two pictures a second apart are the same.
-    let before = await picture();
-    await expect
-      .poll(async () => {
-        await page.waitForTimeout(1_000);
-        const now = await picture();
-        const same = now.equals(before);
-        before = now;
-        return same;
-      }, { timeout: 10_000 })
-      .toBe(true);
-  }
+  // Two pictures a second apart are the same.
+  await expect(preview(page)).toHaveAttribute("data-turning", "false");
+  const picture = await middleOfPreview(page);
+  let before = await picture();
+  await expect
+    .poll(async () => {
+      await page.waitForTimeout(1_000);
+      const now = await picture();
+      const same = now.equals(before);
+      before = now;
+      return same;
+    }, { timeout: 10_000 })
+    .toBe(true);
 
   await page.getByRole("link", { name: "Open rev01 in 3D" }).click();
   await expect(page).toHaveURL(/\/modules\/infeed\/model\?revision=rev01$/);
+});
+
+test("where the browser has a graphics chip, the Overview's model turns by itself", async ({ browser }) => {
+  // The second helper's stand-in worker makes a model of one cube in a moment.
+  await ask(secondHelper, "workspaces/open", { path: line.workspace.path });
+  const page = await (await browser.newContext({ baseURL: secondHelper })).newPage();
+  await reportGraphics(page, "Test graphics chip");
+  await openAndBuild(page, line.workspace.id);
+  const cube = path.join(line.parent, "cube.step");
+  await writeFile(cube, "ISO-10303-21;\nHEADER;\n/* stand-in: ok */\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n");
+  await choose(page, cube);
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+
+  // The picture changes while nobody touches it.
+  await expect(preview(page)).toHaveAttribute("data-turning", "true");
+  const picture = await middleOfPreview(page);
+  const first = await picture();
+  await expect.poll(async () => (await picture()).equals(first), { timeout: 10_000 }).toBe(false);
 });
