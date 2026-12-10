@@ -20,6 +20,8 @@
   },
   "dependencies": {
     "@kinemate/design": "workspace:*",
+    "@kinemate/schema": "workspace:*",
+    "@pmndrs/assets": "1.7.0",
     "three": "0.187.0"
   }
 }

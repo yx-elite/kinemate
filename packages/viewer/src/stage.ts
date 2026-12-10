@@ -1,6 +1,8 @@
 import { stageLights } from "@kinemate/design/tokens";
+import type { Lit, Scene as SceneName } from "@kinemate/schema";
 import {
   ACESFilmicToneMapping,
+  AgXToneMapping,
   Box3,
   DirectionalLight,
   Group,
@@ -10,6 +12,7 @@ import {
   type Material,
   Matrix4,
   Mesh,
+  MeshStandardMaterial,
   type Object3D,
   PCFShadowMap,
   PerspectiveCamera,
@@ -18,6 +21,7 @@ import {
   Scene,
   ShadowMaterial,
   SRGBColorSpace,
+  type Texture,
   Vector3,
   WebGLRenderer,
 } from "three";
@@ -27,6 +31,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { createFloorGrid } from "./floor-grid.ts";
 import { fit, type Seen, seenFrom } from "./framing.ts";
+import { kindOf, KINDS } from "./materials.ts";
+import { scenePhoto } from "./scenes.ts";
 
 // The look of the first prototype: a soft studio room for reflections, one key light that casts a
 // soft shadow on an invisible floor, a cooler fill light from the other side, and a camera that
@@ -54,9 +60,8 @@ const FILL = 0.88;
 const VIEW_TAN = Math.tan(((FIELD_OF_VIEW / 2) * Math.PI) / 180) * FILL;
 /** A card that leaves less than this many pixels free beside it leaves no room for the model. */
 const LEAST_FREE = 200;
-/** The lights, with their colours from the design tokens. */
-const KEY = { colour: stageLights.key, strength: 1.3, from: new Vector3(1, -1.4, 2.4) };
-const FILL_LIGHT = { colour: stageLights.fill, strength: 0.5, from: new Vector3(-1.6, 1.1, 0.75) };
+/** The fill light, cooler than the sun, with its colour from the design tokens. It stands across from the sun, lower. */
+const FILL_LIGHT = { colour: stageLights.fill, height: 0.36 };
 const SKY = { colour: stageLights.sky, ground: stageLights.ground, strength: 0.35, alone: 2 };
 /** How fast the view follows a card that opens, folds or changes width beside it: it covers most of the way in a fifth of a second. */
 const FOLLOW = 14;
@@ -132,6 +137,12 @@ export type Stage = {
    */
   load(src: string, sameMachine?: boolean): Promise<{ drawings: number }>;
   setDark(dark: boolean): void;
+  /**
+   * Lights the machine: the sun, the scene around it, and how bright light becomes screen colours.
+   * A scene that is a photo shows once it has loaded. The plain picture has no scene: its sky light
+   * stands in.
+   */
+  setLight(light: Lit): void;
   /** Shows or hides the floor grid under the model. */
   setGrid(on: boolean): void;
   /**
@@ -165,38 +176,39 @@ export type Stage = {
  */
 export function createStage(container: HTMLElement, dark: boolean): Stage {
   const plain = withoutChip();
+  const dress = dressFor(plain);
   const renderer = new WebGLRenderer({ antialias: !plain, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputColorSpace = SRGBColorSpace;
-  renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.9;
   renderer.shadowMap.enabled = !plain;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.domElement.style.display = "block";
   container.append(renderer.domElement);
 
   const scene = new Scene();
-  if (!plain) {
-    const environment = new PMREMGenerator(renderer);
-    const room = new RoomEnvironment();
-    scene.environment = environment.fromScene(room, 0.04).texture;
-    scene.environmentIntensity = 0.5;
-    // The room is built with Y up, like every glTF scene.
-    scene.environmentRotation.x = UPRIGHT.y;
-    environment.dispose();
-    room.dispose();
-  }
+  // Every scene is made with Y up, like every glTF scene.
+  scene.environmentRotation.x = UPRIGHT.y;
+  /** Turns a scene into the blurred picture that lights the machine. None in the plain picture. */
+  const blur = plain ? undefined : new PMREMGenerator(renderer);
+  /** The scenes made so far, by name. */
+  const scenes = new Map<SceneName, Texture>();
+  /** The scene that should show: one that is still loading shows only if it is still wanted then. */
+  let wanted: SceneName | undefined;
+  /** Where the sun stands, as a direction from the model's centre. */
+  const sunFrom = new Vector3(1, -1.4, 2.4).normalize();
+  /** Where the fill light stands: across from the sun, low. */
+  const fillFrom = new Vector3();
   // With no room to reflect, the sky gives the light the room would have.
   const sky = new HemisphereLight(SKY.colour, SKY.ground, plain ? SKY.alone : SKY.strength);
   sky.position.copy(UP);
   /** Holds the model, turned so that its own up axis is the workspace's. */
   const upright = new Group();
   scene.add(sky, upright);
-  const key = new DirectionalLight(KEY.colour, KEY.strength);
+  const key = new DirectionalLight(stageLights.key);
   key.castShadow = !plain;
   key.shadow.mapSize.set(2048, 2048);
   key.shadow.radius = 4;
-  const fill = new DirectionalLight(FILL_LIGHT.colour, FILL_LIGHT.strength);
+  const fill = new DirectionalLight(FILL_LIGHT.colour);
   const floorShadow = new ShadowMaterial({ opacity: dark ? SHADOW.dark : SHADOW.light });
   const floor = new Mesh(new PlaneGeometry(1, 1), floorShadow);
   floor.receiveShadow = true;
@@ -230,6 +242,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let left = 0;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const canTurn = !still && !plain;
+  /** Until the stage goes. */
+  let live = true;
   /** Goes up with each load, and when the stage goes, so only the newest load ever shows. */
   let loads = 0;
   let dirty = true;
@@ -328,6 +342,20 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   watch.observe(container);
   resize();
 
+  /** Stands the sun and the fill light around the model, sized to it. */
+  function placeLights() {
+    const { box } = shape!;
+    const centre = box.getCenter(new Vector3());
+    const radius = box.getSize(new Vector3()).length() / 2 || 1;
+    key.position.copy(centre).addScaledVector(sunFrom, radius * 3);
+    key.target.position.copy(centre);
+    Object.assign(key.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius, near: radius * 0.1, far: radius * 6 });
+    key.shadow.camera.updateProjectionMatrix();
+    key.shadow.bias = -0.0004;
+    key.shadow.normalBias = radius * 0.001;
+    fill.position.copy(centre).addScaledVector(fillFrom, radius * 2);
+  }
+
   /**
    * Puts the lights, the floor and the camera around the model, sized to it. The camera looks from
    * `from`: always the starting side, until the model has turned by itself.
@@ -336,13 +364,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     const { box, fromStart } = shape!;
     const centre = box.getCenter(new Vector3());
     const radius = box.getSize(new Vector3()).length() / 2 || 1;
-    key.position.copy(centre).addScaledVector(KEY.from, radius);
-    key.target.position.copy(centre);
-    Object.assign(key.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius, near: radius * 0.1, far: radius * 6 });
-    key.shadow.camera.updateProjectionMatrix();
-    key.shadow.bias = -0.0004;
-    key.shadow.normalBias = radius * 0.001;
-    fill.position.copy(centre).addScaledVector(FILL_LIGHT.from, radius);
+    placeLights();
     floor.scale.setScalar(radius * 8);
     floor.position.set(centre.x, centre.y, box.min.z - radius * 0.001);
     // Just above the shadow's plane, so the lines show on the shadow too.
@@ -359,6 +381,30 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     camera.far = Math.max(radius * 40, controls.maxDistance + radius * 4);
     camera.updateProjectionMatrix();
     controls.update();
+    dirty = true;
+  }
+
+  /** Shows scene `name` once it is made, if it is still the one wanted. */
+  async function showScene(name: SceneName) {
+    wanted = name;
+    if (!blur) return;
+    if (!scenes.has(name)) {
+      let made: Texture;
+      if (name === "studio") {
+        const room = new RoomEnvironment();
+        made = blur.fromScene(room, 0.04).texture;
+        room.dispose();
+      } else {
+        const photo = await scenePhoto(name);
+        // The stage went, or the same scene was made twice at once.
+        if (!live || scenes.has(name)) return photo.dispose();
+        made = blur.fromEquirectangular(photo).texture;
+        photo.dispose();
+      }
+      scenes.set(name, made);
+    }
+    if (wanted !== name) return;
+    scene.environment = scenes.get(name)!;
     dirty = true;
   }
 
@@ -404,6 +450,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
           object.castShadow = true;
           object.receiveShadow = true;
           drawings++;
+          for (const material of [object.material].flat()) if (material instanceof MeshStandardMaterial) dress(material);
         }
       });
       // The graphics chip builds the model's shaders beside the page, so the page never stops for
@@ -447,6 +494,22 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       measure();
       aim();
     },
+    setLight(light) {
+      const around = (light.sunDirection * Math.PI) / 180;
+      const up = (light.sunHeight * Math.PI) / 180;
+      sunFrom.set(Math.cos(around) * Math.cos(up), Math.sin(around) * Math.cos(up), Math.sin(up));
+      fillFrom.set(-sunFrom.x, -sunFrom.y, FILL_LIGHT.height).normalize();
+      key.color.set(light.sunColour);
+      key.intensity = light.sunStrength;
+      key.shadow.radius = light.shadowSoftness;
+      fill.intensity = light.fill;
+      scene.environmentIntensity = light.reflections;
+      renderer.toneMapping = light.tone === "natural" ? AgXToneMapping : ACESFilmicToneMapping;
+      renderer.toneMappingExposure = light.brightness;
+      void showScene(light.scene).catch(() => undefined);
+      if (shape) placeLights();
+      dirty = true;
+    },
     setDark(next) {
       floorShadow.opacity = next ? SHADOW.dark : SHADOW.light;
       grid.setDark(next);
@@ -461,12 +524,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       listener?.(square);
     },
     dispose() {
+      live = false;
       loads++;
       cancelAnimationFrame(frame);
       watch.disconnect();
       controls.dispose();
       release(scene);
-      scene.environment?.dispose();
+      for (const made of scenes.values()) made.dispose();
+      blur?.dispose();
       key.shadow.dispose();
       grid.dispose();
       renderer.dispose();
@@ -479,6 +544,19 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
 
 /** Software drawers that stand in when there is no graphics chip, such as in a virtual machine or over remote desktop. */
 const NO_CHIP = /swiftshader|llvmpipe|softpipe|software|basic render/i;
+
+/**
+ * Gives a material the look its colour stands for: a grey becomes bare metal, a colour paint. The
+ * plain picture keeps paint for all: with no scene to reflect, metal would show black.
+ */
+function dressFor(plain: boolean) {
+  return (material: MeshStandardMaterial) => {
+    const { r, g, b } = material.color.clone().convertLinearToSRGB();
+    const { metal, rough } = KINDS[plain ? "paint" : kindOf(r, g, b)];
+    material.metalness = metal;
+    material.roughness = rough;
+  };
+}
 
 /** The answer of `withoutChip`, asked once a page. */
 let noChip: boolean | undefined;

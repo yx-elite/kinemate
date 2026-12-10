@@ -7,7 +7,7 @@ import { secondHelper, secondHome, standInPids, testMachines } from "../playwrig
 import { drawnCopies, editGlb, readModel, worldBox } from "@kinemate/geometry/read-model";
 import { ModelFile, PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { ask, choose, drawnModel, freshLine, longTasks, openAndBuild, preview, ready, reportGraphics, shownOnModelPage, sourceCard, watchLongTasks } from "./helpers";
+import { ask, choose, drawnModel, freshLine, longTasks, openAndBuild, post, preview, ready, reportGraphics, shownOnModelPage, sourceCard, watchLongTasks } from "./helpers";
 
 const line = freshLine("model");
 const conveyor = path.join(testMachines, "test-conveyor.step");
@@ -153,6 +153,51 @@ test("the machine stands on a floor grid that says how big a square is, until yo
   await expect(square).toBeHidden();
   await page.getByRole("button", { name: "Display" }).click();
   await expect(page.getByRole("menuitem", { name: "Show floor grid" })).toBeVisible();
+});
+
+/** How bright the stage is drawn, 0 to 255: the mean of every pixel of the preview. */
+async function brightness(page: Page): Promise<number> {
+  const shot = (await preview(page).screenshot({ animations: "disabled" })).toString("base64");
+  return page.evaluate(async (png) => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+    const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, image.width, image.height);
+    let sum = 0;
+    for (let i = 0; i < data.length; i += 4) sum += data[i] + data[i + 1] + data[i + 2];
+    return sum / ((data.length / 4) * 3);
+  }, shot);
+}
+
+test("the light the builder saved shows on the machine, also after a reload, and a wrong value is refused", async ({ page, baseURL }) => {
+  await processed(page, conveyor);
+  const openModel = async () => {
+    await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
+    await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+    // The picture settles a moment after the full model takes its place.
+    let last = -1;
+    await expect(async () => {
+      const now = await brightness(page);
+      const still = Math.abs(now - last) < 0.2;
+      last = now;
+      expect(still).toBe(true);
+    }).toPass();
+    return last;
+  };
+  const asShipped = await openModel();
+
+  const look = `workspaces/${line.workspace.id}/modules/infeed/look`;
+  const window = await page.evaluate(() => sessionStorage.getItem("kinemate.window"));
+  await ask(baseURL!, look, { window, light: { brightness: 0.3, sun: "backlit" } });
+  expect(JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").look, "utf8")).light).toEqual({ brightness: 0.3, sun: "backlit" });
+  // A third of the brightness: the machine is drawn clearly darker.
+  expect(await openModel()).toBeLessThan(asShipped - 3);
+
+  // Out of its limits, or a scene Kinemate doesn't have: nothing is saved.
+  for (const light of [{ brightness: 9 }, { scene: "beach" }]) expect((await post(baseURL!, look, { window, light })).status).toBe(400);
+  // Taking the choice back brings Kinemate's own light.
+  await ask(baseURL!, look, { window, light: null });
+  expect(Math.abs((await openModel()) - asShipped)).toBeLessThan(1);
 });
 
 /**
