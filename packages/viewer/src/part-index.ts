@@ -43,10 +43,16 @@ export function indexParts(model: Object3D): PartIndex {
         add(part, { mesh });
       }
     } else if (Array.isArray(copies)) {
+      const [only] = copies as unknown[];
       for (const mesh of meshesOf(object)) {
-        if (!(mesh instanceof InstancedMesh)) continue;
-        paths.set(mesh, copies as string[]);
-        copies.forEach((path, copy) => typeof path === "string" && add(path, { mesh, copy }));
+        if (mesh instanceof InstancedMesh) {
+          paths.set(mesh, copies as string[]);
+          copies.forEach((path, copy) => typeof path === "string" && add(path, { mesh, copy }));
+        } else if (typeof only === "string") {
+          // A part the machine has once is an ordinary mesh, with a list of one path.
+          paths.set(mesh, only);
+          add(only, { mesh });
+        }
       }
     }
   });

@@ -21,7 +21,7 @@ export function SelectedPart({ nodes, path, revision, onClear }: { nodes: TreeNo
       copies: nodes.filter((candidate) => candidate.design === node.design).length,
       inside: nodes.filter((candidate) => candidate.kind === "part" && candidate.path.startsWith(under)).length,
       // Where it sits: the names above it, from the top down.
-      above: path.slice(0, Math.max(0, path.length - node.name.length - 1)),
+      above: node.parent ?? "",
     };
   }, [nodes, path]);
   const Icon = found?.node.kind === "assembly" ? Boxes : Box;

@@ -287,6 +287,19 @@ test("a tree row marks its part in 3D, a click on the part finds its row, and a 
   const corner = (await preview(page).boundingBox())!;
   await page.mouse.click(corner.x + corner.width - 40, corner.y + corner.height - 120);
   await expect(preview(page)).not.toHaveAttribute("data-selected");
+
+  // A part the machine has only once is marked too: the 3D file names it another way than copies.
+  const clean = await shot();
+  await parts(page).getByRole("list").getByRole("button", { name: /^Cable Tray /, exact: true }).click();
+  await expect(preview(page)).toHaveAttribute("data-selected", /\/Cable Tray [^/]+$/);
+  // The mark is on the tray itself: a click in the middle of what changed finds the tray again.
+  // The card's soft edge changes the picture too, but a click there selects nothing.
+  await expect(async () => {
+    const tray = await changedPixel(page, clean, await shot());
+    expect(tray?.count).toBeGreaterThan(5000);
+    await page.mouse.click(tray!.x, tray!.y);
+    await expect(preview(page)).toHaveAttribute("data-selected", /\/Cable Tray [^/]+$/, { timeout: 1000 });
+  }).toPass();
 });
 
 const lookPanel = (page: Page) => page.getByRole("region", { name: "Look" });

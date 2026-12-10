@@ -5,7 +5,7 @@ import { indexParts } from "./part-index.ts";
 const box = new BoxGeometry();
 const grey = new MeshStandardMaterial();
 
-/** A small machine: one leg drawn once, one motor made of two meshes, and three pallets drawn as copies of one. */
+/** A small machine: one leg drawn once, one motor made of two meshes, three pallets drawn as copies of one, and a tray the packed file has once. */
 function machine() {
   const model = new Group();
   const leg = new Mesh(box, grey);
@@ -16,9 +16,12 @@ function machine() {
   motor.add(housing, shaft);
   const pallets = new InstancedMesh(box, grey, 3);
   pallets.userData = { paths: ["Line/Pallet:1", "Line/Pallet:2", "Line/Station:1/Pallet:3"] };
+  // The packed file names every drawing with a list of paths, also one that is drawn once.
+  const tray = new Mesh(box, grey);
+  tray.userData = { paths: ["Line/Tray:1"] };
   const unnamed = new Mesh(box, grey);
-  model.add(leg, motor, pallets, unnamed);
-  return { model, leg, housing, shaft, pallets, unnamed };
+  model.add(leg, motor, pallets, tray, unnamed);
+  return { model, leg, housing, shaft, pallets, tray, unnamed };
 }
 
 describe("indexParts", () => {
@@ -27,6 +30,13 @@ describe("indexParts", () => {
     const index = indexParts(model);
     expect(index.piecesOf("Line/Frame:1/Leg:1")).toEqual([{ mesh: leg }]);
     expect(index.piecesOf("Line/Motor:1")).toEqual([{ mesh: housing }, { mesh: shaft }]);
+  });
+
+  it("finds a part the packed file draws once, named by a list of one path", () => {
+    const { model, tray } = machine();
+    const index = indexParts(model);
+    expect(index.piecesOf("Line/Tray:1")).toEqual([{ mesh: tray }]);
+    expect(index.pathOf({ mesh: tray })).toBe("Line/Tray:1");
   });
 
   it("finds one copy of a part drawn many times", () => {
@@ -39,7 +49,7 @@ describe("indexParts", () => {
     const index = indexParts(model);
     expect(index.piecesOf("Line/Frame:1")).toEqual([{ mesh: leg }]);
     expect(index.piecesOf("Line/Station:1")).toEqual([{ mesh: pallets, copy: 2 }]);
-    expect(index.piecesOf("Line")).toHaveLength(6);
+    expect(index.piecesOf("Line")).toHaveLength(7);
     expect(index.piecesOf("Line/Pallet")).toEqual([]);
     expect(index.piecesOf("Line/Nothing:1")).toEqual([]);
   });
