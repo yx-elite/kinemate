@@ -29,7 +29,10 @@ function slowestSteps(result: TestResult): string {
     places.set(place, { times: known.times + 1, ms: known.ms + step.duration });
   }
   const slowest = [...places].sort(([, a], [, b]) => b.ms - a.ms).slice(0, 3);
-  return slowest.map(([place, { times, ms }]) => `${place}, ${times > 1 ? `${times} times, ` : ""}${seconds(ms)}`).join("; ");
+  const steps = slowest.map(([place, { times, ms }]) => `${place}, ${times > 1 ? `${times} times, ` : ""}${seconds(ms)}`).join("; ");
+  // Setting up before the test and cleaning up after it count toward its limit too.
+  const around = result.steps.filter((step) => step.category === "hook" && step.duration >= 1000);
+  return around.length === 0 ? steps : `${steps}. Around the test: ${around.map((step) => `${step.title}, ${seconds(step.duration)}`).join("; ")}`;
 }
 
 /**

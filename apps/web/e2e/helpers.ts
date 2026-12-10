@@ -1,6 +1,6 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page, test } from "@playwright/test";
 import { testWorkspaces } from "../playwright.config";
 
 /**
@@ -12,9 +12,19 @@ export function freshLine(folder: string) {
   test.beforeEach(async ({ baseURL }) => {
     line.workspace = await makeLine(baseURL!, line.parent);
   });
-  test.afterEach(() => rm(line.parent, { recursive: true, force: true }));
+  test.afterEach(async ({ browser }) => {
+    await closeWindows(browser);
+    await rm(line.parent, { recursive: true, force: true });
+  });
   return line;
 }
+
+/**
+ * Closes every window of the test browser. Run it after each test that opens windows itself
+ * (`browser.newContext`): Playwright leaves them open, each with its 3D view and its builder's
+ * heartbeat, so they pile up and slow every test after them. They also keep files open.
+ */
+export const closeWindows = (browser: Browser) => Promise.all(browser.contexts().map((context) => context.close()));
 
 /** Sends a change to a helper the way its own screens do. */
 export const post = (helper: string, route: string, data: object) =>
@@ -58,6 +68,22 @@ export async function openAndBuild(page: Page, workspaceId: string) {
 export async function shownOnModelPage(page: Page) {
   await page.waitForFunction(() => document.querySelector('[role="listitem"][aria-level]') && document.querySelector('[role="img"][data-state="ready"]'), null, { polling: "raf", timeout: 30_000 });
 }
+
+/**
+ * Makes the page's 3D drawing name `renderer` as its graphics chip. The preview turns by itself
+ * only on a real chip, and the CI computers have none, so a test picks the case it checks.
+ */
+export const reportGraphics = (page: Page, renderer: string) =>
+  page.addInitScript((renderer) => {
+    // RENDERER, and UNMASKED_RENDERER_WEBGL from WEBGL_debug_renderer_info.
+    const names = new Set([0x1f01, 0x9246]);
+    for (const context of [WebGLRenderingContext, WebGL2RenderingContext]) {
+      const real = context.prototype.getParameter;
+      context.prototype.getParameter = function (this: WebGLRenderingContext, name: number) {
+        return names.has(name) ? renderer : real.call(this, name);
+      } as typeof real;
+    }
+  }, renderer);
 
 /** The 3D preview on the Model page. */
 export const preview = (page: Page) => page.getByRole("img", { name: /^3D preview of/ });

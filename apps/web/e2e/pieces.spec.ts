@@ -8,7 +8,7 @@ import { MAY_USE, NEEDS_BASE, NEEDS_PER_STEP_BYTE } from "@kinemate/geometry/mem
 import { stopProgram, startProgram, type StartedProgram } from "@kinemate/programs";
 import { ModelFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { choose, drawnModel, makeLine, openAndBuild, preview, ready } from "./helpers";
+import { choose, closeWindows, drawnModel, makeLine, openAndBuild, preview, ready } from "./helpers";
 
 // A third helper with the real worker, on a pretend computer too small for the test conveyor, so
 // it goes piece by piece. Its memory comes from the conveyor's size, so it never needs updating.
@@ -36,6 +36,8 @@ test.beforeAll(async () => {
   });
   await expect.poll(() => fetch(smallHelper).then((answer) => answer.ok, () => false), { timeout: 60_000 }).toBe(true);
 });
+
+test.afterEach(({ browser }) => closeWindows(browser));
 
 test.afterAll(async () => {
   await stopProgram(smallServer?.child);

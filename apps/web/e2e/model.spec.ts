@@ -314,6 +314,8 @@ test("Cancel stops the worker and every program it started", async ({ browser })
   // Asked for less motion, so the scan's bar of unknown length stands still, checked below.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByRole("link", { name: "Model" }).click();
+  // The Overview has a Processing card too, in another place. Measure the Model page's own.
+  await page.waitForURL(/\/model$/);
   const processing = page.getByRole("region", { name: "Processing" });
   await expect(processing).toContainText("Reading the parts tree of rev01");
   await expect.poll(() => readFile(standInPids, "utf8").catch(() => ""), { timeout: 10_000 }).not.toBe("");
