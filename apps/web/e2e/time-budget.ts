@@ -1,4 +1,5 @@
-import type { FullResult, Reporter, TestCase, TestResult } from "@playwright/test/reporter";
+import path from "node:path";
+import type { FullResult, Reporter, TestCase, TestResult, TestStep } from "@playwright/test/reporter";
 
 /** A test that passes but uses more than this share of its own time limit gets a warning. */
 const WARN = 0.5;
@@ -9,6 +10,27 @@ const WARN = 0.5;
 const FAIL = process.env.KINEMATE_E2E_SLOW ? WARN : 0.8;
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+/** The steps the test's own code took: a wait, a click, a check. What Playwright does around them is left out. */
+function ownSteps(steps: TestStep[]): TestStep[] {
+  return steps.flatMap((step) => (step.location && step.category !== "hook" && step.category !== "fixture" ? [step] : ownSteps(step.steps)));
+}
+
+/**
+ * Where a slow test spent its time: its three slowest steps, with a step that ran many times, such
+ * as a picture taken in a loop, counted as one. A test that passes leaves no recording, so this is
+ * all a CI run tells about it.
+ */
+function slowestSteps(result: TestResult): string {
+  const places = new Map<string, { times: number; ms: number }>();
+  for (const step of ownSteps(result.steps)) {
+    const place = `${step.title} at ${path.basename(step.location!.file)}:${step.location!.line}`;
+    const known = places.get(place) ?? { times: 0, ms: 0 };
+    places.set(place, { times: known.times + 1, ms: known.ms + step.duration });
+  }
+  const slowest = [...places].sort(([, a], [, b]) => b.ms - a.ms).slice(0, 3);
+  return slowest.map(([place, { times, ms }]) => `${place}, ${times > 1 ? `${times} times, ` : ""}${seconds(ms)}`).join("; ");
+}
 
 /**
  * Watches how much of its own time limit each browser test uses. A test that grows slowly still
@@ -29,8 +51,9 @@ export default class TimeBudget implements Reporter {
     const share = result.duration / test.timeout;
     if (share <= WARN) return;
     const used = `"${name}" took ${seconds(result.duration)} of its ${seconds(test.timeout)} (${Math.round(share * 100)}%).`;
-    if (share > FAIL) this.failures.push(`${used} The most allowed here is ${FAIL * 100}%.`);
-    else this.warnings.push(`${used} It fails the run above ${FAIL * 100}%.`);
+    const where = `Slowest steps: ${slowestSteps(result)}.`;
+    if (share > FAIL) this.failures.push(`${used} The most allowed here is ${FAIL * 100}%. ${where}`);
+    else this.warnings.push(`${used} It fails the run above ${FAIL * 100}%. ${where}`);
   }
 
   async onEnd(): Promise<Pick<FullResult, "status"> | undefined> {

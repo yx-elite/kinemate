@@ -1,0 +1,54 @@
+# Slow browser tests: what was tried
+
+A browser test that is slow, or runs out of time, only on the CI computers is hard to fix: the
+same test is fast on your own computer. This page keeps every try, also the ones that failed, so
+nobody tries the same thing twice.
+
+**Before you fix a slow or timed-out browser test, read this page. After each try, add a row to
+the log, also when the try failed.**
+
+## What we know
+
+- The CI computers draw 3D without a graphics chip. One drawn frame can take up to a second there.
+  Anything that waits for a frame, such as each step of a mouse drag or each picture of the 3D
+  view, costs that much.
+- CI computers differ from run to run by a third or more. The same test took 20.9 s on one macOS
+  run and 24.9 s on the next.
+- `pnpm e2e:slow` takes the processor away, but your computer still draws 3D with its graphics
+  chip. So it reads 3D tests about half as slow as CI: 11.4 s there, 20.9 to 24.9 s on CI. A pass
+  in `pnpm e2e:slow` does not clear a 3D test. The time check on a real CI run does.
+- Starting a 3D preview holds the whole page still for a while. On `pnpm e2e:slow` that was 3.4 s
+  on the Overview: a click made in that time waits for it. Not measured yet on a computer at
+  normal speed.
+- A test that passes leaves no recording. The time check (`apps/web/e2e/time-budget.ts`) names the
+  three slowest steps of a slow test instead.
+
+## Rules that came out of it
+
+1. Look before you change code. For a failed test, read its recording. For a slow test that
+   passed, read the slowest steps in the time check's message.
+2. Never wait a fixed time. Wait for the thing itself: a text, a state, a file.
+3. Never raise a time limit to hide slow 3D frames. Only a test that waits on real work, such as
+   the real worker or a heartbeat, gets 60 s or more.
+4. Never undo the 2-step mouse drag or the split model tests in `apps/web/e2e/model.spec.ts`.
+5. Do not push to `main` while the time check warns about a test above 65% of its limit. A slower
+   CI computer will push it over 80% and fail the run.
+
+## The log
+
+Result is one of: **Failed** (do not try again), **Worked** (keep it), **Partly**, **Open**.
+
+| Date | What was tried | Result | What we learned |
+|---|---|---|---|
+| before 2026-12-10 | Pushing a fix for a CI-only failure without seeing the failure, then trying again | Failed | 11 of 30 CI runs failed on a first push. Each guess cost a run. CI now keeps the recording of every failed or retried test (rule 1) |
+| 2026-12-09, #28 | Three tests waited on real time and failed at random on a busy Windows computer. They now wait for the real event, and the home page's load-time limit runs only on your own computer | Worked | Rule 2 |
+| 2026-12-10, #30 | Trusting one green CI run: the pull request was green on a fast computer and merged | Failed | The same tests ran out of their 30 s on a slower Windows computer on `main`. One green run says little about time |
+| 2026-12-10, `30a91bf` | The recording showed a mouse drag with 12 steps took 14 s, because each step waits for a drawn frame. The drag now has 2 steps, and the "camera stays put" check became its own test | Worked | Rule 4. Count how many frames a test waits for |
+| 2026-12-10, `e106a0e` | `pnpm e2e:slow`: the browser tests under two busy loops per processor core, to see CI's slowness at home | Partly | It finds tests that are slow because the processor is busy. It reads 3D tests about half as slow as CI |
+| 2026-12-10, #31 | The Overview's preview kept turning where 3D is drawn without a graphics chip, and kept the processor busy. It now stands still there | Worked | A screen that draws all the time slows every test on that page |
+| 2026-12-10, #31 | Two long tests split, and 60 s given only to tests that wait on real work. Goal: no test over half its limit in `pnpm e2e:slow` | Partly | True in `pnpm e2e:slow` (38% at most). On CI two 3D tests still took 60 to 75% (rule 3 stays) |
+| 2026-12-10, #32 | A time check on every run: a warning above 50% of a test's own limit and for a test that passed on its second try, a failed run above 80% | Worked | Its first CI run showed the two slow 3D tests that nothing had shown before |
+| 2026-12-10, `8a1906c` | Pushing two small clean-ups to `main` while the time check warned about a test at 75% | Failed | The next macOS computer was slower, the test took 83%, and the run on `main` failed though all 79 tests passed (rule 5) |
+| 2026-12-10, #33 | The time check names a slow test's three slowest steps, so a CI run shows where the seconds go | Worked | First CI run, Windows, "the model stays turned": 18.6 s. 16 pictures of the 3D view 5.4 s, waiting for the Model page's preview 2.7 s, the click on the Model link 2.4 s. No single step is the cause: the other 8 s are many small steps |
+| 2026-12-10, #33 | A recording on `pnpm e2e:slow` showed the click on the Model link waits 3.4 s in "scrolling into view": the Overview had just started its 3D preview, and the page stood still. The model tests that only need the Model page (`onModelPage`) now click Model right after the import, before the Overview has a preview to start. The Model page waits for the 3D model itself | Partly | Alone on `pnpm e2e:slow`: 13.6 s to 10.2 s, and the click takes 0.0 s. In the whole run: 11.6 s, no gain to see, but that whole run was 15% slower. CI, Windows: 18.6 s to 17.4 s (58%). The click is gone, but the wait for the Model page's preview grew from 2.7 s to 4.6 s, because it now holds the processing too. A small gain |
+| 2026-12-10, not pushed | Measuring the drawn model costs 8 questions to the page each time (2 pictures, 5 small scripts, 1 size), and a test measures 7 or 8 times. Try: take the picture of the empty stage once per `stillModel`, and only one picture per look after that | Failed | Faster (11.6 s to 8.1 s on `pnpm e2e:slow`), but "the Model page is a stage" then failed 4 of 4 times there: the model seemed to have moved 127 px after the side panel opened. Likely cause, not checked further: the stage was still moving when the one empty picture was taken, so every later look was compared with an old picture. Each look needs its own fresh pair of pictures. What is still open: fewer questions per look with the pair kept, such as one script that hides the cards and gives the size |

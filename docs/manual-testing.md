@@ -80,6 +80,8 @@ What it does not do:
   and change `BUSY_PER_CORE` in `apps/web/scripts/e2e-slow.mjs` until they match CI.
 - CI machines differ from run to run, by a third or more. A test that needs 24 of its 30 s
   here can still run out of time there. Keep tests short.
+- It reads 3D tests about half as slow as CI, because your computer still draws 3D with its
+  graphics chip. See `docs/slow-tests.md`.
 - It does not stand in for Windows. A test that fails only there is found from its
   recording: see "Automatic checks" in `AGENTS.md`.
 
