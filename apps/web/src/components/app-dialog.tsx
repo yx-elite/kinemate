@@ -8,22 +8,28 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 /** Makes a function that closes the dialog and goes to `href`. */
 export type GoTo = (href: string) => () => void;
 
-/** A dialog opened by `trigger`. `children` gets `close`, for when the work is done, and `goTo`, for when it ends on another page. */
+/**
+ * A dialog opened by `trigger`, or by `open` when something else opens it, such as a menu item.
+ * `children` gets `close`, for when the work is done, and `goTo`, for when it ends on another page.
+ */
 export function AppDialog({
   trigger,
+  open: openFromOutside,
   wide,
   onOpenChange,
   children,
 }: {
-  trigger: ReactElement;
+  trigger?: ReactElement;
+  open?: boolean;
   wide?: boolean;
   onOpenChange?: (open: boolean) => void;
   children: (close: () => void, goTo: GoTo) => ReactNode;
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [openHere, setOpenHere] = useState(false);
+  const open = openFromOutside ?? openHere;
   const handleOpenChange = (next: boolean) => {
-    setOpen(next);
+    setOpenHere(next);
     onOpenChange?.(next);
   };
   const close = () => handleOpenChange(false);
@@ -33,7 +39,7 @@ export function AppDialog({
   };
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger render={trigger} />
+      {trigger && <DialogTrigger render={trigger} />}
       <DialogContent className={wide ? "sm:max-w-[680px]" : "sm:max-w-[440px]"}>{children(close, goTo)}</DialogContent>
     </Dialog>
   );
@@ -43,7 +49,8 @@ export function DialogHeading({ title, description }: { title: string; descripti
   return (
     <DialogHeader>
       <DialogTitle>{title}</DialogTitle>
-      <DialogDescription>{description}</DialogDescription>
+      {/* A long folder path wraps anywhere instead of widening the dialog. */}
+      <DialogDescription className="wrap-anywhere">{description}</DialogDescription>
     </DialogHeader>
   );
 }

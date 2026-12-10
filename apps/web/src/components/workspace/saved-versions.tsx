@@ -6,13 +6,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ActionButton } from "@/components/action-button";
-import { AppDialog, DialogHeading, FormFooter } from "@/components/app-dialog";
-import { ErrorNote } from "@/components/error-note";
+import { AppDialog } from "@/components/app-dialog";
+import { DeleteForm } from "@/components/delete-form";
 import { SectionCard } from "@/components/section-card";
 import { still } from "@/components/still-icon";
 import { Button } from "@/components/ui/button";
-import { DialogBody, DialogSheet } from "@/components/ui/dialog";
-import { useAction } from "@/hooks/use-action";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api, ApiError } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
@@ -100,28 +98,20 @@ function DeleteVersion({ path, version, onDeleted }: { path: string; version: Ve
 }
 
 function ConfirmDelete({ path, version, done }: { path: string; version: Version; done: () => void }) {
-  const action = useAction();
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        action.run(async () => {
-          await api.delete(path, { window: windowId() });
-          return () => {
-            toast.success(`Deleted ${version.id}`);
-            done();
-          };
-        });
+    <DeleteForm
+      title={`Delete ${version.id}?`}
+      description={`Made from ${version.revision}, saved by ${shownName(version.savedBy)}.`}
+      submitLabel="Delete version"
+      onDelete={async () => {
+        await api.delete(path, { window: windowId() });
+        return () => {
+          toast.success(`Deleted ${version.id}`);
+          done();
+        };
       }}
     >
-      <DialogSheet>
-        <DialogHeading title={`Delete ${version.id}?`} description={`Made from ${version.revision}, saved by ${shownName(version.savedBy)}.`} />
-        <DialogBody>
-          <p className="text-sm">It is gone for everyone who opens this workspace, and its number is never used again.</p>
-          <ErrorNote>{action.error}</ErrorNote>
-        </DialogBody>
-      </DialogSheet>
-      <FormFooter submitLabel="Delete version" disabled={action.pending} destructive />
-    </form>
+      It is gone for everyone who opens this workspace, and its number is never used again.
+    </DeleteForm>
   );
 }

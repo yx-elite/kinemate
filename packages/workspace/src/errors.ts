@@ -102,14 +102,37 @@ export class FolderNotReadableError extends KinemateError {
   }
 }
 
+/** Who a lock names, such as "Engineer B on Computer B", or "Someone" when its lock.json can't be read. */
+const builderOf = (lock: LockFile | BrokenLock) => ("builder" in lock ? `${shownName(lock.builder)} on ${lock.builder.computer}` : "Someone");
+
 /** Someone else is building this module. `lock` names them, unless their lock.json can't be read. */
 export class LockHeldError extends KinemateError {
   readonly lock: LockFile | BrokenLock;
 
   constructor(lock: LockFile | BrokenLock) {
-    const who = "builder" in lock ? `${shownName(lock.builder)} on ${lock.builder.computer}` : "Someone";
-    super("LOCK_HELD", `${who} is building this module.`);
+    super("LOCK_HELD", `${builderOf(lock)} is building this module.`);
     this.lock = lock;
+  }
+}
+
+/** Someone may still be building a module of the workspace, so nothing was deleted. */
+export class WorkspaceInUseError extends KinemateError {
+  constructor(moduleName: string, lock: LockFile | BrokenLock) {
+    super("WORKSPACE_IN_USE", `${builderOf(lock)} is building ${moduleName}. Ask them to stop building, then delete the workspace. Nothing was deleted.`);
+  }
+}
+
+/** The folder is not the workspace on the recent list, so Kinemate deleted nothing. */
+export class NotDeletableError extends KinemateError {
+  constructor(folder: string) {
+    super("NOT_DELETABLE", `Kinemate deletes only the workspace folder it knows, and ${folder} isn't it any more. Nothing was deleted.`);
+  }
+}
+
+/** The folder is hidden and gone from Kinemate, but some files in it are still on the disk. */
+export class DeleteUnfinishedError extends KinemateError {
+  constructor(folder: string, cause: unknown) {
+    super("DELETE_UNFINISHED", `Some files couldn't be deleted. Close any program that uses them, then delete ${folder} by hand.`, { cause });
   }
 }
 

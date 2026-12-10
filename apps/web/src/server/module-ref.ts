@@ -27,6 +27,14 @@ export async function moduleOf({ id, module }: ModuleParams): Promise<ModuleRef>
   return { root: await findWorkspacePath(id), moduleId };
 }
 
+/** A DELETE route that changes a module, for the window that builds it, such as deleting a version. */
+export function builderDeleteRoute<P extends ModuleParams>(change: (module: ModuleRef, window: string, params: P) => Promise<void>) {
+  return defineRoute({
+    input: z.object({ window: WindowId }),
+    handler: async ({ window }, params: P) => change(await moduleOf(params), window, params),
+  });
+}
+
 /** A GET route that lists something in a module, such as its revisions. Anyone can look. */
 export function moduleListRoute(list: (root: string, moduleId: string) => Promise<unknown>) {
   return defineRoute({

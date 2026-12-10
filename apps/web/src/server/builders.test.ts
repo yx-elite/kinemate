@@ -324,6 +324,46 @@ describe("saving and deleting a version", () => {
   });
 });
 
+describe("deleting a module or a workspace", () => {
+  const modules = [
+    { id: "infeed", name: "Infeed" },
+    { id: "gripper", name: "Gripper" },
+  ];
+  const left = async () => (await readdir(path.join(root, "modules"))).sort();
+
+  it("deletes a module only for the window that builds, after its jobs stopped", async () => {
+    const helper = startHelper();
+    await expect(helper.deleteModule(infeed, "window-a")).rejects.toBeInstanceOf(NotBuildingError);
+    await helper.act(infeed, "window-a", "take");
+    await expect(helper.deleteModule(infeed, "window-b")).rejects.toBeInstanceOf(NotBuildingError);
+
+    await helper.deleteModule(infeed, "window-a");
+
+    expect(asked).toContain("cancel infeed");
+    expect(await left()).toEqual(["gripper"]);
+  });
+
+  it("refuses to clear a workspace while someone else builds one of its modules, and changes nothing", async () => {
+    const mine = startHelper();
+    const theirs = startHelper({ you: { user: "Engineer B", computer: "Computer B" } });
+    await mine.act(infeed, "window-a", "take");
+    await theirs.act({ root, moduleId: "gripper" }, "window-b", "take");
+
+    await expect(mine.clearWorkspace(root, modules)).rejects.toThrow("Engineer B on Computer B is building Gripper");
+    expect((await mine.state(infeed, "window-a")).kind).toBe("mine");
+  });
+
+  it("stops building the workspace's modules here before it goes", async () => {
+    const helper = startHelper();
+    await helper.act(infeed, "window-a", "take");
+
+    await helper.clearWorkspace(root, modules);
+
+    expect((await helper.state(infeed, "window-a")).kind).toBe("free");
+    expect(asked).toContain("cancel infeed");
+  });
+});
+
 describe("your profile", () => {
   it("names you with your saved name and picture in the lock, the revision and the version, and a change shows from the next build", async () => {
     const first = { name: "Ana Lim", picture: { seed: "a1b2c3d4", colour: 3 } };
