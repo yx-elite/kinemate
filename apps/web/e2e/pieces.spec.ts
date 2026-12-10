@@ -57,7 +57,11 @@ async function importConveyor(browser: Browser, helper: string, folder: string, 
   await page.getByRole("link", { name: "Overview" }).click();
   await expect(ready(page)).toBeVisible();
   await page.getByRole("link", { name: "Model" }).click();
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  // The Overview has a preview too, and it is ready already: wait for the Model page's own, with
+  // the full model on it and the parts card it is framed beside.
+  await page.waitForURL(/\/model$/);
+  await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+  await expect(page.getByRole("region", { name: "Parts tree" }).getByRole("list")).toBeVisible();
   await page.waitForTimeout(500);
   const cache = modulePaths(workspace.path, "infeed").revisionCache("rev01");
   const glb = await page.request.get(`${helper}/api/workspaces/${workspace.id}/modules/infeed/revisions/rev01/model/model.glb`);
