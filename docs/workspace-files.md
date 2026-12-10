@@ -76,6 +76,23 @@ newer recipe's folder stays, for a newer Kinemate on your team. Then, if the new
 finished results, it processes it again by itself. A cache file that can't be read, such as one cut
 short, counts as missing: it is made again, and the helper's log says which file it was.
 
+## Deleting a module or a workspace
+
+**A module** is deleted from the "..." menu in its page header, only by the window that builds
+it, after you type its name. Its jobs and heartbeat stop first. Then its folder is renamed to a
+hidden `modules/.deleting-<name>-<id>/` in one step, so nobody opens it half deleted, and that
+folder is deleted. Module lists skip folders whose name starts with a dot.
+
+**A workspace** is deleted from its "..." menu, on its card or in its side panel, after you type
+its name. It is refused while anyone else may be building one of its modules (see
+[builder-lock.md](builder-lock.md#deleting)). Kinemate deletes only a `.kinemate` folder whose
+`workspace.json` still has the id on your recent list, so a folder that was moved or replaced is
+never touched. The folder is renamed to a hidden `.deleting-<name>-<id>/` beside it, deleted, and
+taken off your recent list.
+
+Both delete for everyone and can't be undone. If another program holds a file open, such as on
+Windows, the hidden folder stays and the message names it, so you can delete it by hand.
+
 How the lock and its heartbeat work is in [builder-lock.md](builder-lock.md).
 
 ## Local copies

@@ -1,0 +1,74 @@
+import { readdir, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { addModule } from "./add-module.ts";
+import { createWorkspace } from "./create-workspace.ts";
+import { deleteModule, deleteWorkspace } from "./delete.ts";
+import { LockLostError, NotDeletableError } from "./errors.ts";
+import { exists } from "./fs/exists.ts";
+import { listModules } from "./list-modules.ts";
+import { releaseLock, takeLock } from "./lock/take-lock.ts";
+import { modulePaths } from "./paths.ts";
+import { listRecent } from "./recent.ts";
+import { tempFolder, useTempHome } from "./test-helpers.ts";
+
+useTempHome();
+let parent: string;
+beforeEach(async () => {
+  parent = await tempFolder("delete");
+});
+
+describe("deleteModule", () => {
+  it("deletes the module's whole folder for the builder, and leaves the others", async () => {
+    const workspace = await createWorkspace(parent, "Line A");
+    const infeed = await addModule(workspace.path, "Infeed");
+    await addModule(workspace.path, "Gripper");
+    await writeFile(path.join(modulePaths(workspace.path, infeed.id).source, "notes.txt"), "kept until now");
+
+    await deleteModule(await takeLock(workspace.path, infeed.id));
+
+    expect((await listModules(workspace.path)).modules.map((module) => module.name)).toEqual(["Gripper"]);
+    expect(await readdir(path.join(workspace.path, "modules"))).toEqual(["gripper"]);
+  });
+
+  it("deletes nothing once someone took over", async () => {
+    const workspace = await createWorkspace(parent, "Line A");
+    const infeed = await addModule(workspace.path, "Infeed");
+    const held = await takeLock(workspace.path, infeed.id);
+    await releaseLock(held);
+    await takeLock(workspace.path, infeed.id, { user: "Engineer B", computer: "Computer B" });
+
+    await expect(deleteModule(held)).rejects.toBeInstanceOf(LockLostError);
+    expect(await exists(modulePaths(workspace.path, infeed.id).file)).toBe(true);
+  });
+});
+
+describe("deleteWorkspace", () => {
+  it("deletes the workspace folder and takes it off the recent list", async () => {
+    const workspace = await createWorkspace(parent, "Line A");
+    await addModule(workspace.path, "Infeed");
+
+    await deleteWorkspace(workspace.path, workspace.id);
+
+    expect(await readdir(parent)).toEqual([]);
+    expect(await listRecent()).toEqual([]);
+  });
+
+  it("deletes nothing when the folder now holds another workspace", async () => {
+    const old = await createWorkspace(parent, "Line A");
+    await rename(old.path, path.join(parent, "Old.kinemate"));
+    const other = await createWorkspace(parent, "Line A");
+
+    await expect(deleteWorkspace(other.path, old.id)).rejects.toBeInstanceOf(NotDeletableError);
+    expect((await readdir(parent)).sort()).toEqual(["Line A.kinemate", "Old.kinemate"]);
+  });
+
+  it("deletes nothing in a folder that isn't a .kinemate folder", async () => {
+    const workspace = await createWorkspace(parent, "Line A");
+    const renamed = path.join(parent, "Line A");
+    await rename(workspace.path, renamed);
+
+    await expect(deleteWorkspace(renamed, workspace.id)).rejects.toBeInstanceOf(NotDeletableError);
+    expect(await exists(path.join(renamed, "workspace.json"))).toBe(true);
+  });
+});

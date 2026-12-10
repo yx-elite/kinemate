@@ -12,6 +12,7 @@ import {
   type LockTiming,
   type LockWatch,
   currentPersonWithProfile,
+  deleteModule,
   deleteVersion,
   releaseLock,
   saveVersion,
@@ -19,6 +20,7 @@ import {
   takeLock,
   takeOver,
   watchLock,
+  WorkspaceInUseError,
 } from "@kinemate/workspace";
 import { helperJobs, type Jobs } from "./jobs";
 import type { ModuleRef } from "@/server/module-ref";
@@ -62,8 +64,11 @@ export function createBuilders({
   /** Who a new lock names, read at each take, so a changed profile shows from the next build. Tests pass `you`. */
   const yourself = async () => you ?? (await currentPersonWithProfile());
 
-  function inOrder<T>({ root, moduleId }: ModuleRef, work: (entry: Entry) => Promise<T>): Promise<T> {
-    const key = JSON.stringify([root, moduleId]);
+  const keyOf = ({ root, moduleId }: ModuleRef) => JSON.stringify([root, moduleId]);
+
+  function inOrder<T>(module: ModuleRef, work: (entry: Entry) => Promise<T>): Promise<T> {
+    const { root, moduleId } = module;
+    const key = keyOf(module);
     const entry = entries.get(key) ?? { watch: watchLock(root, moduleId, { ...options, you }), queue: Promise.resolve() };
     entries.set(key, entry);
     return queued(entry, work);
@@ -199,9 +204,50 @@ export function createBuilders({
     /** Deletes version `id`, for the window that builds. */
     deleteVersion: (module: ModuleRef, window: string, id: string) => inOrder(module, async (entry) => deleteVersion((await buildingIn(entry, window)).held, id)),
 
+    /**
+     * Deletes the module, for the window that builds. Its jobs and heartbeat stop first, so nothing
+     * writes into it while its folder goes.
+     */
+    deleteModule: (module: ModuleRef, window: string) =>
+      inOrder(module, async (entry) => {
+        const { held } = await buildingIn(entry, window);
+        await forget(entry);
+        await deleteModule(held);
+        entries.delete(keyOf(module));
+      }),
+
+    /**
+     * Gets the modules of the workspace at `root` ready for it to be deleted. Fails with
+     * `WorkspaceInUseError` while someone else may build one, and then nothing changes. Otherwise it
+     * stops building the ones this helper builds. Someone could still start building in the moment
+     * before the folder goes; their next heartbeat then fails, as after any lost folder.
+     */
+    clearWorkspace: async (root: string, moduleIds: { id: string; name: string }[]) => {
+      for (const { id, name } of moduleIds) {
+        const state = await inOrder({ root, moduleId: id }, check);
+        if (someoneMayBuild(state)) throw new WorkspaceInUseError(name, state.lock);
+      }
+      await Promise.all(
+        moduleIds.map(({ id }) =>
+          inOrder({ root, moduleId: id }, async (entry) => {
+            await stop(entry);
+            entries.delete(keyOf({ root, moduleId: id }));
+          }),
+        ),
+      );
+    },
+
     /** Stops every heartbeat and frees every lock this helper holds. For when the helper quits. */
     releaseAll: () => Promise.allSettled([...entries.values()].map((entry) => queued(entry, stop))),
   };
+}
+
+/**
+ * True while another builder may still be at work: someone else's live lock, a lock that can't be
+ * read and hasn't stood still long enough, or your own lock held by another Kinemate of yours.
+ */
+function someoneMayBuild(state: LockState): state is Extract<LockState, { kind: "theirs-alive" | "theirs-checking" | "unknown-checking" | "mine-checking" }> {
+  return state.kind === "theirs-alive" || state.kind === "theirs-checking" || state.kind === "unknown-checking" || state.kind === "mine-checking";
 }
 
 const KEY = Symbol.for("kinemate.builders");

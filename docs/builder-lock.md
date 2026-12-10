@@ -191,6 +191,18 @@ building** or close the app.
 **A crash** (the app is killed, the computer loses power or sleeps) frees nothing. `lock.json`
 stays, and the heartbeat stops. Others see the countdown and may take over after 2 minutes.
 
+## Deleting
+
+Deleting a module is a change to it, so only the window that builds it can do it, like an import
+or a save. The app stops the module's jobs and heartbeat, checks the lock is still yours, and then
+deletes the folder with the lock in it.
+
+Deleting a workspace touches every module, so the app first reads every module's lock. It refuses
+while someone else builds one, while a lock that can't be read hasn't stood still for 2 minutes,
+or while another Kinemate of yours may hold one. Modules you build in this app stop building
+first. Someone could still start building in the moment between that check and the delete; their
+next heartbeat then fails, as after any folder that disappears.
+
 ## Coming back after a crash
 
 <picture>

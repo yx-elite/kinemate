@@ -17,6 +17,8 @@ export type Action = {
   hint?: string;
   /** Greys the action out and shows this tag, such as "Soon" or a countdown. */
   soon?: string;
+  /** A delete that asks first: grey like the rest, red only while pointed at. */
+  danger?: boolean;
 };
 
 type Props = {
@@ -56,7 +58,7 @@ export function ActionMenu({ label, groups, className, trigger, header }: Props)
 }
 
 /** One row of a menu: a static icon, a label, and maybe a tag or a quiet hint on the right. */
-export function ActionItem({ action: { label, icon: Icon, onSelect, href, hint, soon } }: { action: Action }) {
+export function ActionItem({ action: { label, icon: Icon, onSelect, href, hint, soon, danger } }: { action: Action }) {
   const content = (
     <>
       <Icon size={15} className="pointer-events-none" />
@@ -67,7 +69,7 @@ export function ActionItem({ action: { label, icon: Icon, onSelect, href, hint, 
   );
   if (href === undefined) {
     return (
-      <DropdownMenuItem disabled={!!soon} onClick={onSelect}>
+      <DropdownMenuItem disabled={!!soon} onClick={onSelect} className={danger ? "data-highlighted:text-bad" : undefined}>
         {content}
       </DropdownMenuItem>
     );

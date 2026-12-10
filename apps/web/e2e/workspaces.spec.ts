@@ -118,7 +118,48 @@ test("removing a workspace from the list keeps its folder", async ({ page, reque
   expect(await onDisk(path.join(workspace.path, "workspace.json"))).toBe(true);
 });
 
-test("the card menu works with the keyboard only", async ({ page, context, request, baseURL }) => {
+test("a workspace is deleted from its card menu once its name is typed", async ({ page, request, baseURL }) => {
+  const workspace = await makeWorkspace(request, baseURL!, "Old line");
+  await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Infeed" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "More actions for Old line" }).click();
+  await page.getByRole("menuitem", { name: "Delete workspace" }).click();
+
+  const remove = dialog(page).getByRole("button", { name: "Delete workspace" });
+  await expect(remove).toBeDisabled();
+  await dialog(page).getByLabel("Type Old line to confirm").fill("Old line");
+  await remove.click();
+
+  await expect(main(page).getByText("No workspaces yet")).toBeVisible();
+  await expect(page.getByText("Deleted Old line")).toBeVisible();
+  expect(await onDisk(workspace.path)).toBe(false);
+});
+
+test("a module is deleted from its menu, only by the window that builds it", async ({ page, request, baseURL }) => {
+  const workspace = await makeWorkspace(request, baseURL!, "Packer");
+  await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Infeed" });
+  await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Gripper" });
+  await page.goto(`/workspaces/${workspace.id}/modules/infeed`);
+  const more = main(page).getByRole("button", { name: "More actions for Infeed" });
+  await more.click();
+  await expect(page.getByRole("menuitem", { name: /^Delete module/ })).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  await main(page).getByRole("button", { name: "Start building" }).click();
+  await expect(main(page).getByRole("button", { name: /^Building: you/ })).toBeVisible();
+  await more.click();
+  await page.getByRole("menuitem", { name: "Delete module" }).click();
+  await dialog(page).getByLabel("Type Infeed to confirm").fill("Infeed");
+  await dialog(page).getByRole("button", { name: "Delete module" }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/workspaces/${workspace.id}$`));
+  await expect(page.getByText("Deleted Infeed")).toBeVisible();
+  await expect(main(page).getByRole("link", { name: /Infeed/ })).toHaveCount(0);
+  await expect(main(page).getByRole("link", { name: /Gripper/ })).toBeVisible();
+  expect(await onDisk(path.join(workspace.path, "modules", "infeed"))).toBe(false);
+});
+
+test("the card menu works with the keyboard only",async ({ page, context, request, baseURL }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const workspace = await makeWorkspace(request, baseURL!, "Keyboard job");
   await page.goto("/");
