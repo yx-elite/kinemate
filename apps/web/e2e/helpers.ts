@@ -1,6 +1,6 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page, test } from "@playwright/test";
 import { testWorkspaces } from "../playwright.config";
 
 /**
@@ -12,9 +12,19 @@ export function freshLine(folder: string) {
   test.beforeEach(async ({ baseURL }) => {
     line.workspace = await makeLine(baseURL!, line.parent);
   });
-  test.afterEach(() => rm(line.parent, { recursive: true, force: true }));
+  test.afterEach(async ({ browser }) => {
+    await closeWindows(browser);
+    await rm(line.parent, { recursive: true, force: true });
+  });
   return line;
 }
+
+/**
+ * Closes every window of the test browser. Run it after each test that opens windows itself
+ * (`browser.newContext`): Playwright leaves them open, each with its 3D view and its builder's
+ * heartbeat, so they pile up and slow every test after them. They also keep files open.
+ */
+export const closeWindows = (browser: Browser) => Promise.all(browser.contexts().map((context) => context.close()));
 
 /** Sends a change to a helper the way its own screens do. */
 export const post = (helper: string, route: string, data: object) =>

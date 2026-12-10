@@ -2,7 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { secondHelper, testWorkspaces } from "../playwright.config";
-import { ask, makeLine, post } from "./helpers";
+import { ask, closeWindows, makeLine, post } from "./helpers";
 
 // The first helper runs as Engineer A on Computer A, the second as Engineer B on Computer B (playwright.config.ts).
 let workspace: { id: string; path: string };
@@ -13,6 +13,8 @@ test.beforeEach(async ({ baseURL }, testInfo) => {
   // The second computer opens the same folder, as on a shared drive.
   await ask(secondHelper, "workspaces/open", { path: workspace.path });
 });
+
+test.afterEach(({ browser }) => closeWindows(browser));
 
 const moduleUrl = () => `/workspaces/${workspace.id}/modules/infeed`;
 const lockFile = () => path.join(workspace.path, "modules", "infeed", "lock.json");
