@@ -28,7 +28,9 @@ libraries that apps import.
 - `packages/geometry/`: geometry jobs (`@kinemate/geometry`): finds the worker, runs one job
   in a job folder and saves its result in the workspace cache. See `docs/geometry.md`
 - `packages/viewer/`: the 3D view in the browser (`@kinemate/viewer`), with three.js. For now
-  `<ModelPreview>`, a plain preview you can turn and zoom. It never touches the disk
+  `<ModelPreview>`, a plain preview you can turn and zoom. It never touches the disk. Its scene is
+  the workspace's frame: Z up, metres. See `docs/viewer.md`, also for how fast it is and how to
+  measure that again (`pnpm e2e:local`)
 - `private/`: local-only notes and test files. Gitignored. Never commit it, and never
   copy its contents into tracked files.
 

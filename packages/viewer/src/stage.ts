@@ -3,6 +3,7 @@ import {
   ACESFilmicToneMapping,
   Box3,
   DirectionalLight,
+  Group,
   HemisphereLight,
   InstancedMesh,
   LoadingManager,
@@ -29,9 +30,19 @@ import { fit, type Seen, seenFrom } from "./framing.ts";
 // The look of the first prototype: a soft studio room for reflections, one key light that casts a
 // soft shadow on an invisible floor, a cooler fill light from the other side, and a camera that
 // looks down at the model from the front right.
+//
+// The scene is the workspace's own frame: Z is up, and lengths are in metres. A module drawn with
+// another axis up is turned once, at its root.
+
+/** Up in every workspace. */
+const UP = new Vector3(0, 0, 1);
+/** The turn that stands a module upright, by the axis its own drawing has up. */
+const UPRIGHT: Record<Up, number> = { z: 0, y: Math.PI / 2 };
+/** Which axis of a module's own drawing points up. */
+export type Up = "y" | "z";
 
 /** Where the camera starts, as a direction from the model's centre: front right, a little above. */
-const CAMERA_FROM = new Vector3(2250, 1580, 3100).normalize();
+const CAMERA_FROM = new Vector3(2250, -3100, 1580).normalize();
 const FIELD_OF_VIEW = 35;
 /**
  * The model's parts fill this share of the free width or height, whichever binds, when it first
@@ -43,8 +54,8 @@ const VIEW_TAN = Math.tan(((FIELD_OF_VIEW / 2) * Math.PI) / 180) * FILL;
 /** A card that leaves less than this many pixels free beside it leaves no room for the model. */
 const LEAST_FREE = 200;
 /** The lights, with their colours from the design tokens. */
-const KEY = { colour: stageLights.key, strength: 1.3, from: new Vector3(1, 2.4, 1.4) };
-const FILL_LIGHT = { colour: stageLights.fill, strength: 0.5, from: new Vector3(-1.6, 0.75, -1.1) };
+const KEY = { colour: stageLights.key, strength: 1.3, from: new Vector3(1, -1.4, 2.4) };
+const FILL_LIGHT = { colour: stageLights.fill, strength: 0.5, from: new Vector3(-1.6, 1.1, 0.75) };
 const SKY = { colour: stageLights.sky, ground: stageLights.ground, strength: 0.35 };
 /** How fast the view follows a card that opens, folds or changes width beside it: it covers most of the way in a fifth of a second. */
 const FOLLOW = 14;
@@ -84,20 +95,33 @@ const TURN_STEPS = 24;
  * middle. Half the corners are enough: the other half are the same points, half a turn on.
  */
 function sweptCorners(box: Box3, centre: Vector3): Vector3[] {
-  const upright = new Vector3(0, 1, 0);
   const corners: Vector3[] = [];
   for (const x of [box.min.x, box.max.x]) {
-    for (const y of [box.min.y, box.max.y]) {
-      const fromCentre = new Vector3(x - centre.x, y - centre.y, box.max.z - centre.z);
-      for (let step = 0; step < TURN_STEPS; step++) corners.push(fromCentre.clone().applyAxisAngle(upright, (step / TURN_STEPS) * Math.PI * 2).add(centre));
+    for (const z of [box.min.z, box.max.z]) {
+      const fromCentre = new Vector3(x - centre.x, box.max.y - centre.y, z - centre.z);
+      for (let step = 0; step < TURN_STEPS; step++) corners.push(fromCentre.clone().applyAxisAngle(UP, (step / TURN_STEPS) * Math.PI * 2).add(centre));
     }
   }
   return corners;
 }
 
+/**
+ * What the view costs to draw, measured over the last half second. `fps` is how many pictures a
+ * second it drew, or null while the model stood still: the view draws only when something changes.
+ * `drawings` and `triangles` are what the last picture took, shadows included.
+ */
+export type Cost = { fps: number | null; drawings: number; triangles: number };
+
+/** How often the cost is reported, in ms. */
+const COST_EVERY = 500;
+
 export type Stage = {
+  /** Reports the cost twice a second to `listener`, until it is called with nothing. */
+  watchCost(listener?: (cost: Cost) => void): void;
   load(src: string): Promise<{ drawings: number }>;
   setDark(dark: boolean): void;
+  /** Says which axis of the model's own drawing is up. The model is stood upright and framed again. */
+  setUp(up: Up): void;
   /** Frames the whole model again from the starting side, after you turned, moved or zoomed it. */
   resetView(): void;
   /**
@@ -136,9 +160,15 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const room = new RoomEnvironment();
   scene.environment = environment.fromScene(room, 0.04).texture;
   scene.environmentIntensity = 0.5;
+  // The room is built with Y up, like every glTF scene.
+  scene.environmentRotation.x = UPRIGHT.y;
   environment.dispose();
   room.dispose();
-  scene.add(new HemisphereLight(SKY.colour, SKY.ground, SKY.strength));
+  const sky = new HemisphereLight(SKY.colour, SKY.ground, SKY.strength);
+  sky.position.copy(UP);
+  /** Holds the model, turned so that its own up axis is the workspace's. */
+  const upright = new Group();
+  scene.add(sky, upright);
   const key = new DirectionalLight(KEY.colour, KEY.strength);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
@@ -146,11 +176,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const fill = new DirectionalLight(FILL_LIGHT.colour, FILL_LIGHT.strength);
   const floorShadow = new ShadowMaterial({ opacity: dark ? SHADOW.dark : SHADOW.light });
   const floor = new Mesh(new PlaneGeometry(1, 1), floorShadow);
-  floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(key, key.target, fill, floor);
 
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.01, 100);
+  // Before the controls are made: they turn the camera around whatever is up at that moment.
+  camera.up.copy(UP);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
@@ -179,6 +210,17 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   controls.addEventListener("change", () => (dirty = true));
   let frame = 0;
   let before = performance.now();
+  let tellCost: ((cost: Cost) => void) | undefined;
+  /** Since the last report: when it was, how many frames the browser offered, and how many were drawn. */
+  let counted = { since: before, offered: 0, drawn: 0 };
+  /** The model moved in most of the frames, so their rate is the rate it was drawn at. */
+  const reportCost = (now: number) => {
+    const { since, offered, drawn } = counted;
+    if (now - since < COST_EVERY) return;
+    const { calls, triangles } = renderer.info.render;
+    tellCost?.({ fps: drawn * 2 > offered ? Math.round((offered * 1000) / (now - since)) : null, drawings: calls, triangles });
+    counted = { since: now, offered: 0, drawn: 0 };
+  };
   const draw = (now: number) => {
     frame = requestAnimationFrame(draw);
     // The seconds since the last frame, so the slow turn takes as long on every screen. A tab that
@@ -188,10 +230,13 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     before = now;
     follow(seconds);
     controls.update(Math.min(seconds, 0.1));
+    counted.offered++;
     if (dirty) {
       renderer.render(scene, camera);
       dirty = false;
+      counted.drawn++;
     }
+    if (tellCost) reportCost(now);
   };
   frame = requestAnimationFrame(draw);
 
@@ -260,7 +305,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     key.shadow.normalBias = radius * 0.001;
     fill.position.copy(centre).addScaledVector(FILL_LIGHT.from, radius);
     floor.scale.setScalar(radius * 8);
-    floor.position.set(centre.x, box.min.y - radius * 0.001, centre.z);
+    floor.position.set(centre.x, centre.y, box.min.z - radius * 0.001);
 
     const { distance, shift } = fit(roomToTurn ? seenFrom(sweptCorners(box, centre), centre, from) : fromStart, VIEW_TAN * open, VIEW_TAN);
     controls.target.copy(centre).add(shift);
@@ -274,6 +319,13 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     camera.updateProjectionMatrix();
     controls.update();
     dirty = true;
+  }
+
+  /** Measures the model as it stands now. */
+  function measure() {
+    if (!model) return;
+    const box = new Box3().setFromObject(model);
+    shape = { box, fromStart: seenFrom(partCorners(model), box.getCenter(new Vector3()), CAMERA_FROM) };
   }
 
   /** Frames the whole model from the starting side, in the free part of the box as it is now. */
@@ -317,15 +369,18 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       await renderer.compileAsync(made, camera, scene);
       newest(made);
       if (model) {
-        scene.remove(model);
+        upright.remove(model);
         release(model);
       }
       model = made;
-      const box = new Box3().setFromObject(model);
-      shape = { box, fromStart: seenFrom(partCorners(model), box.getCenter(new Vector3()), CAMERA_FROM) };
-      scene.add(model);
+      upright.add(model);
+      measure();
       aim();
       return { drawings };
+    },
+    watchCost(listener) {
+      tellCost = listener;
+      counted = { since: performance.now(), offered: 0, drawn: 0 };
     },
     resetView: aim,
     setTurning(on) {
@@ -339,6 +394,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     setCovered(next) {
       covered = Math.max(0, next);
       dirty = true;
+    },
+    setUp(up) {
+      if (upright.rotation.x === UPRIGHT[up]) return;
+      upright.rotation.x = UPRIGHT[up];
+      measure();
+      aim();
     },
     setDark(next) {
       floorShadow.opacity = next ? SHADOW.dark : SHADOW.light;

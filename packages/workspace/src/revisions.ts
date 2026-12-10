@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { mkdir, rename, rm } from "node:fs/promises";
+import { mkdir, open, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { type ImportResult, type Revision, RevisionFile } from "@kinemate/schema";
@@ -11,6 +11,7 @@ import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { LocalCopy } from "./local-copy.ts";
 import { assertStillMine, type HeldLock } from "./lock/lock.ts";
 import { type ModulePaths, modulePaths } from "./paths.ts";
+import { HEADER_BYTES, stepProgram } from "./step-header.ts";
 
 /** source/rev01/revision.json, source/rev02/revision.json, … */
 const revisionsIn = (paths: ModulePaths): NumberedRecords => ({ parent: paths.source, prefix: "rev", width: 2, record: (id) => paths.revision(id).file });
@@ -44,7 +45,7 @@ export async function importStep(held: HeldLock, file: IncomingFile, signal?: Ab
       throw error.code === "ENOENT" ? new ModuleNotFoundError() : error;
     });
     const tempModel = path.join(temp, "model.step");
-    const { bytes, sha256 } = await copyChecked(file, tempModel, local, signal);
+    const { bytes, sha256, program } = await copyChecked(file, tempModel, local, signal);
     await local.finish(sha256);
 
     const same = (await listRevisions(held.root, held.moduleId)).find((revision) => revision.sha256 === sha256);
@@ -53,7 +54,7 @@ export async function importStep(held: HeldLock, file: IncomingFile, signal?: Ab
     await assertStillMine(held);
     made = await createNextNumberedFolder(revisionsIn(paths));
     const revision = paths.revision(made);
-    const saved: RevisionFile = { format: 1, fileName: file.name, bytes, sha256, importedAt: new Date().toISOString(), importedBy: held.lock.builder };
+    const saved: RevisionFile = { format: 1, fileName: file.name, bytes, sha256, importedAt: new Date().toISOString(), importedBy: held.lock.builder, program };
     await retryWhileBusy(() => rename(tempModel, revision.model));
     // Written last: a folder without revision.json is not a revision yet.
     await writeJsonSafely(revision.file, RevisionFile, saved);
@@ -68,8 +69,26 @@ export async function importStep(held: HeldLock, file: IncomingFile, signal?: Ab
 }
 
 /** Every revision of a module, newest first. A folder without revision.json is an unfinished import, so it is left out. */
-export function listRevisions(root: string, moduleId: string): Promise<Revision[]> {
-  return listRecords(revisionsIn(modulePaths(root, moduleId)), RevisionFile);
+export async function listRevisions(root: string, moduleId: string): Promise<Revision[]> {
+  const paths = modulePaths(root, moduleId);
+  const revisions = await listRecords(revisionsIn(paths), RevisionFile);
+  // A revision imported before Kinemate saved the design program still has it in its STEP file's header.
+  return Promise.all(revisions.map(async (revision) => (revision.program ? revision : { ...revision, program: await programIn(paths.revision(revision.id).model) })));
+}
+
+/** The design program named in the header of the STEP file at `file`, or undefined when it names none or can't be read. */
+async function programIn(file: string): Promise<string | undefined> {
+  try {
+    const step = await open(file);
+    try {
+      const { buffer, bytesRead } = await step.read(Buffer.alloc(HEADER_BYTES), 0, HEADER_BYTES, 0);
+      return stepProgram(buffer.subarray(0, bytesRead).toString("latin1"));
+    } finally {
+      await step.close();
+    }
+  } catch {
+    return undefined;
+  }
 }
 
 /** The newest revision of a module, such as "rev02", or null before the first import. */
@@ -84,7 +103,7 @@ export async function removeImportLeftovers(paths: ModulePaths): Promise<void> {
 }
 
 /** Writes `file` to `target` and returns its size and SHA-256. Fails with `NotAStepFileError` as soon as the start is wrong. */
-async function copyChecked(file: IncomingFile, target: string, local: LocalCopy, signal?: AbortSignal): Promise<{ bytes: number; sha256: string }> {
+async function copyChecked(file: IncomingFile, target: string, local: LocalCopy, signal?: AbortSignal): Promise<{ bytes: number; sha256: string; program?: string }> {
   const hash = createHash("sha256");
   let bytes = 0;
   let start = Buffer.alloc(0);
@@ -94,9 +113,11 @@ async function copyChecked(file: IncomingFile, target: string, local: LocalCopy,
   };
   const checked = async function* (source: AsyncIterable<Uint8Array>) {
     for await (const chunk of source) {
-      if (start.length < BOM.length + STEP_HEADER.length) {
-        start = Buffer.concat([start, chunk]);
-        if (start.length >= BOM.length + STEP_HEADER.length && !isStep()) throw new NotAStepFileError(file.name);
+      // The start is kept a little longer than the check needs: the header in it names the design program.
+      if (start.length < HEADER_BYTES) {
+        const checkedBefore = start.length >= BOM.length + STEP_HEADER.length;
+        start = Buffer.concat([start, chunk.subarray(0, HEADER_BYTES - start.length)]);
+        if (!checkedBefore && start.length >= BOM.length + STEP_HEADER.length && !isStep()) throw new NotAStepFileError(file.name);
       }
       hash.update(chunk);
       bytes += chunk.length;
@@ -107,5 +128,5 @@ async function copyChecked(file: IncomingFile, target: string, local: LocalCopy,
   await pipeline(file.body, checked, createWriteStream(target), { signal });
   // A file shorter than the header was never checked above.
   if (!isStep()) throw new NotAStepFileError(file.name);
-  return { bytes, sha256: hash.digest("hex") };
+  return { bytes, sha256: hash.digest("hex"), program: stepProgram(start.toString("latin1")) };
 }

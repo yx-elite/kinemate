@@ -2,7 +2,7 @@
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { type JobKind, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, TreeFile } from "@kinemate/schema";
-import { ModelPreview, type PreviewHandle, type PreviewState } from "@kinemate/viewer";
+import { type Cost, ModelPreview, type PreviewHandle, type PreviewState } from "@kinemate/viewer";
 import { cn } from "cn";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
@@ -28,6 +28,7 @@ import { ProcessingCard, STEP_WORDS } from "@/components/workspace/processing-ca
 import { isLive, revisionJob, useModuleJobs } from "@/components/workspace/use-module-jobs";
 import { PartsTree, partCount } from "./parts-tree";
 import { StageNav } from "./stage-nav";
+import { DisplayMenu, type UpChoice } from "./display-menu";
 import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
 
 /** How far the floating cards sit from the stage's edge, in pixels: `left-3` and `top-3`. */
@@ -41,7 +42,18 @@ const EDGE = 12;
  * preview fills the stage once processing has made its file. `revision` is the one on the stage,
  * or null before the first import.
  */
-export function ModelStage({ workspace, module, revision }: { workspace: Pick<OpenedWorkspace, "id" | "name">; module: Pick<ModuleSummary, "id" | "name">; revision: string | null }) {
+export function ModelStage({
+  workspace,
+  module,
+  revision,
+  up: savedUp,
+}: {
+  workspace: Pick<OpenedWorkspace, "id" | "name">;
+  module: Pick<ModuleSummary, "id" | "name">;
+  revision: string | null;
+  /** The up axis the builder chose, if any, and the guess from the STEP file's design program. */
+  up: UpChoice;
+}) {
   const { id: workspaceId } = workspace;
   const { id: moduleId } = module;
   const view = useRef<PreviewHandle>(null);
@@ -52,6 +64,9 @@ export function ModelStage({ workspace, module, revision }: { workspace: Pick<Op
   const dark = useDark();
   const phone = usePhone();
   const [look, changeLook] = useTreeLook();
+  const [up, setUp] = useState(savedUp);
+  /** The frame-rate counter: undefined while it is off, null until the first count comes. */
+  const [cost, setCost] = useState<Cost | null>();
   const revisionApi = (file: "tree" | "model" | "model/model.glb") => moduleApi(workspaceId, moduleId, `revisions/${revision}/${file}`);
 
   // After each read of the jobs, read the tree and the 3D model's facts while they are still
@@ -75,8 +90,10 @@ export function ModelStage({ workspace, module, revision }: { workspace: Pick<Op
             ref={view}
             label={`3D preview of ${revision}: drag to turn, right-drag to move, scroll or pinch to zoom`}
             dark={dark}
+            up={up.chosen ?? up.guess}
             covered={tree && !phone && !look.shut ? EDGE + look.width : 0}
             onState={setPreview}
+            onCost={cost === undefined ? undefined : setCost}
             className="size-full touch-none"
           />
         </motion.div>
@@ -87,12 +104,27 @@ export function ModelStage({ workspace, module, revision }: { workspace: Pick<Op
       </StageNav>
       {tree && revision && <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} />}
       {shown && (
-        <Tooltip>
-          <TooltipTrigger render={<Button variant="raised" size="icon-sm" aria-label="Reset view" className="absolute right-3 bottom-3 size-9" onClick={() => view.current?.resetView()} />}>
-            <Home />
-          </TooltipTrigger>
-          <TooltipContent side="left">Reset view</TooltipContent>
-        </Tooltip>
+        <div className="absolute right-3 bottom-3 flex flex-col gap-2">
+          <DisplayMenu
+            path={moduleApi(workspaceId, moduleId, "look")}
+            up={up}
+            onUp={setUp}
+            canSave={canEdit}
+            counter={cost !== undefined}
+            onCounter={(on) => setCost(on ? null : undefined)}
+          />
+          <Tooltip>
+            <TooltipTrigger render={<Button variant="raised" size="icon-sm" aria-label="Reset view" className="size-9" onClick={() => view.current?.resetView()} />}>
+              <Home />
+            </TooltipTrigger>
+            <TooltipContent side="left">Reset view</TooltipContent>
+          </Tooltip>
+        </div>
+      )}
+      {shown && cost && (
+        <output aria-label="Frame rate" className="menu absolute bottom-3 left-3 px-2.5 py-1.5 font-mono text-xs text-muted-foreground tabular-nums max-md:bottom-16">
+          {cost.fps === null ? "still" : `${cost.fps} fps`} · {cost.drawings.toLocaleString("en")} draws · {cost.triangles.toLocaleString("en")} triangles
+        </output>
       )}
       <AnimatePresence>
         {job && isLive(job) && (

@@ -1,6 +1,7 @@
 export * from "./answers.ts";
 export * from "./cache.ts";
 export * from "./lock.ts";
+export * from "./look.ts";
 export * from "./module.ts";
 export * from "./names.ts";
 export * from "./person.ts";

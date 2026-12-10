@@ -47,6 +47,18 @@ describe("importStep", () => {
     expect(result.revision).toEqual({ id: "rev01", ...saved, format: undefined });
   });
 
+  it("saves the design program the file's header names, read across the pieces of an upload", async () => {
+    const bytes = Buffer.from("ISO-10303-21;\nHEADER;\nFILE_NAME('a.stp','2026',(''),(''),'pre','Autodesk Inventor 2025','');\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n");
+    expect((await importStep(held, incoming(bytes))).revision.program).toBe("Autodesk Inventor 2025");
+    // A revision saved before the program was kept gets it from its STEP file when it is listed.
+    const file = path.join(source(), "rev01", "revision.json");
+    const { program: _, ...older } = JSON.parse(await readFile(file, "utf8"));
+    await writeFile(file, JSON.stringify(older));
+    expect((await listRevisions(root, "infeed"))[0]!.program).toBe("Autodesk Inventor 2025");
+    // A header that names no program saves none.
+    expect((await importStep(held, incoming(stepText("b")))).revision.program).toBeUndefined();
+  });
+
   it("keeps a local copy, named by the same SHA-256 as the revision", async () => {
     const bytes = stepText("local");
     const { revision } = await importStep(held, incoming(bytes));

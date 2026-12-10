@@ -112,6 +112,7 @@ function Preview({ revision, src, href }: { revision: Processed; src: string; hr
         src={`${src}?made=${encodeURIComponent(revision.model.madeAt)}`}
         label={`3D preview of ${revision.id}`}
         dark={dark}
+        up={revision.up}
         turning={!still}
         onState={setState}
         className={cn("pointer-events-none size-full transition-opacity duration-500", state === "ready" ? "opacity-100" : "opacity-0")}

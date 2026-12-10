@@ -82,6 +82,39 @@ test("processing counts every part of the truth file, and the model is framed at
   await expectFramed(page, [page.getByRole("button", { name: /^Parts/ }), builderChip(page)]);
 });
 
+test("the machine stands upright by the program its STEP file names, and the builder's other choice is saved", async ({ page }) => {
+  await processed(page, conveyor);
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  // The test machines are drawn with Y up, and their header says so.
+  await expect(preview(page)).toHaveAttribute("data-up", "y");
+  // The page still settles for a moment after the preview is ready, so measure until it works.
+  let upright: Awaited<ReturnType<typeof drawnModel>> = null;
+  await expect(async () => expect((upright = await drawnModel(page))).not.toBeNull()).toPass();
+
+  const display = page.getByRole("button", { name: "Display" });
+  await display.click();
+  await page.getByRole("menuitem", { name: "Z is up" }).click();
+  await expect(preview(page)).toHaveAttribute("data-up", "z");
+  // While the menu closes, the stage behind it is still hidden from roles.
+  await expect(page.getByRole("menu")).toBeHidden();
+  // Taken as Z up, the same machine lies on its back: the picture changes.
+  await expect(async () => expect(Math.abs(height(await drawnModel(page)) - height(upright))).toBeGreaterThan(8)).toPass();
+  await expect.poll(async () => JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").look, "utf8").catch(() => "{}")).up).toBe("z");
+
+  await page.reload();
+  await expect(preview(page)).toHaveAttribute("data-up", "z");
+  await display.click();
+  await page.getByRole("menuitem", { name: "Automatic (Y)" }).click();
+  await expect(preview(page)).toHaveAttribute("data-up", "y");
+
+  await display.click();
+  await page.getByRole("menuitem", { name: "Show frame rate" }).click();
+  await expect(page.getByRole("status", { name: "Frame rate" })).toContainText(/draws · [\d,]+ triangles/);
+});
+
+const height = (box: Awaited<ReturnType<typeof drawnModel>>) => (box ? box.bottom - box.top : 0);
+
 test("a long machine seen at an angle fills the free space, not just its box", async ({ page }) => {
   await processed(page, longLine);
   await openFramed(page);

@@ -188,7 +188,9 @@ class Assembly:
         text = re.sub(
             r"FILE_NAME\(.*?\);",
             f"FILE_NAME('{path.name}','{FIXED_TIMESTAMP}',(''),(''),"
-            "'Kinemate test machines','Open CASCADE','');",
+            # The machines are drawn with Y up, as Autodesk Inventor draws, and the header says so:
+            # Kinemate picks the up axis from the program named here.
+            "'Kinemate test machines','Kinemate test machines, Y up like Autodesk Inventor','');",
             text,
             count=1,
             flags=re.DOTALL,
