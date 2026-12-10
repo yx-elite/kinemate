@@ -5,10 +5,10 @@ import { Button } from "@/components/ui/button";
 import { GLIDE } from "@/lib/glide";
 
 /**
- * A segmented choice in the panel: as wide as its words, each with the same room around it, at the
- * left. Never stretched to the panel's width.
+ * A segmented choice in the panel: it fills the panel's width, and every word gets the same room
+ * around it. So a long word has a wider part than a short one, and the gaps between words match.
  */
-export const HUG = "self-start *:px-2.5";
+export const HUG = "flex w-full *:flex-auto *:px-1.5";
 
 /** One setting with its name above it. */
 export function Group({ label, hint, children }: { label: string; hint?: ReactNode; children: (labelId: string) => ReactNode }) {

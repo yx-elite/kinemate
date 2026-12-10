@@ -241,9 +241,12 @@ test("the Look page keeps the model on the stage, and the builder's light and qu
   await lookPanel(page).getByRole("radio", { name: "Quality" }).click();
   expect(await width()).toBe(336);
   await lookPanel(page).getByRole("radio", { name: "Light", exact: true }).click();
-  // A choice is as wide as its words, not stretched over the panel.
-  const sun = (await lookPanel(page).getByRole("radiogroup", { name: "Sun" }).boundingBox())!;
-  expect(sun.width).toBeLessThan(336 - 24);
+  // A choice fills the panel's width, and every word has the same room around it: the part of a
+  // long word is wider than that of a short one.
+  const sun = lookPanel(page).getByRole("radiogroup", { name: "Sun" });
+  expect((await sun.boundingBox())!.width).toBe(336 - 24);
+  const room = (name: string) => sun.getByRole("radio", { name }).evaluate((part) => part.getBoundingClientRect().width - part.querySelector("span")!.getBoundingClientRect().width);
+  expect(Math.abs((await room("Overhead")) - (await room("Side")))).toBeLessThan(1);
 
   // A ready-made sun, and the brightness down by ten steps of 0.05 with the keyboard.
   await lookPanel(page).getByRole("radio", { name: "Backlit" }).click();

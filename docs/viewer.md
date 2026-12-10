@@ -54,7 +54,8 @@ one tab for the light and one for the quality. It is the Model page's own stage
 - The model is framed in the space the panel leaves free. On a phone the panel is a drawer.
 - The panel is 320 px wide on every tab. Drag its left edge to make it wider, up to 480 px; a
   double-click sets it back. Your browser remembers the width.
-- A choice of a few, such as the sun, is as wide as its words, with the same room around each.
+- A choice of a few, such as the sun, fills the panel's width. Every word gets the same room
+  around it, so the gaps between the words match.
 
 ### Quality
 
