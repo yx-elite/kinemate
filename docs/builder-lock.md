@@ -25,6 +25,10 @@ Each app judges the lock for its own person. It shows one of these on the module
 Only one app can hold a lock. Every way to get one (start, resume, take over) goes through a file
 that only one app can create, so two people never both build.
 
+The person who adds a module builds it at once, in the window they added it from, so they can
+import its STEP file straight away. If that first lock can't be taken, the module is still made
+and its page shows **Start building**.
+
 ### On the home page
 
 Each workspace card shows the people building in it as round faces, up to three and then "+N".

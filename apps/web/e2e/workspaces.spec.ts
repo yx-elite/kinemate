@@ -67,8 +67,11 @@ test("a module is added from its dialog, and the same name twice is refused", as
 
   await expect(page).toHaveURL(new RegExp(`/workspaces/${workspace.id}/modules/infeed$`));
   await expect(main(page).getByRole("heading", { name: "Infeed" })).toBeVisible();
-  await expect(main(page).getByRole("button", { name: "Import STEP" })).toBeDisabled();
+  // The person who adds a module builds it at once, so they can import straight away.
+  await expect(main(page).getByRole("button", { name: /^Building: you/ })).toHaveAccessibleName("Building: you");
+  await expect(main(page).getByRole("button", { name: "Import STEP" })).toBeEnabled();
   expect(await onDisk(path.join(workspace.path, "modules", "infeed", "module.json"))).toBe(true);
+  expect(await onDisk(path.join(workspace.path, "modules", "infeed", "lock.json"))).toBe(true);
 
   await page.getByRole("complementary", { name: "Side panel" }).getByRole("link", { name: "Packer" }).click();
   await expect(main(page).getByRole("link", { name: /Infeed.*No STEP yet/ })).toBeVisible();
