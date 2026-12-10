@@ -88,6 +88,58 @@ export function litBy(light: Light = {}): Lit {
   return { ...SUNS[chosen.sun], ...chosen };
 }
 
+/** How fine the picture is drawn. "automatic" starts at high and steps down by itself when the picture gets slow. */
+export const Preset = z.enum(["automatic", "standard", "high", "ultra"]);
+export type Preset = z.infer<typeof Preset>;
+
+/** A quality the picture can be drawn at. */
+export type Level = Exclude<Preset, "automatic">;
+
+/** Pixels drawn for each pixel of the screen, along one side. */
+export const SHARPNESSES = [0.5, 0.75, 1, 1.5, 2] as const;
+/** Pixels along one side of the picture the shadow is drawn from. */
+export const SHADOW_DETAILS = [1024, 2048, 4096] as const;
+
+const oneOf = <const T extends readonly number[]>(values: T) => z.number().refine((value): value is T[number] => values.includes(value));
+
+/**
+ * How fine the machine is drawn. Every field is a choice someone made; what is absent comes from
+ * `QUALITY_DEFAULTS`, and the sharpness and shadow detail from the level.
+ */
+export const Quality = z
+  .object({
+    preset: Preset,
+    sharpness: oneOf(SHARPNESSES),
+    shadowDetail: oneOf(SHADOW_DETAILS),
+    /** Whether the machine's shadow falls on the floor. */
+    floorShadow: z.boolean(),
+  })
+  .partial();
+export type Quality = z.infer<typeof Quality>;
+
+/** What each level draws. */
+export const LEVELS: Record<Level, { sharpness: (typeof SHARPNESSES)[number]; shadowDetail: (typeof SHADOW_DETAILS)[number] }> = {
+  standard: { sharpness: 0.75, shadowDetail: 1024 },
+  high: { sharpness: 1, shadowDetail: 2048 },
+  ultra: { sharpness: 1.5, shadowDetail: 4096 },
+};
+
+/** The quality of a module nobody has changed. */
+export const QUALITY_DEFAULTS = { preset: "automatic", floorShadow: true } as const satisfies Quality;
+
+/** A quality with every setting filled in, and the level it is drawn at. */
+export type Graded = Required<Quality> & { level: Level };
+
+/**
+ * The quality as it shows: the choices, then the level's own values, then the defaults. "automatic"
+ * is high, or standard once the picture was `slow`.
+ */
+export function gradedBy(quality: Quality = {}, slow = false): Graded {
+  const chosen = { ...QUALITY_DEFAULTS, ...quality };
+  const level = chosen.preset === "automatic" ? (slow ? "standard" : "high") : chosen.preset;
+  return { ...LEVELS[level], ...chosen, level };
+}
+
 /**
  * <workspace>/modules/<module>/look.json: how the module is shown. Written only by its builder.
  * Everything in it is a choice someone made; what is absent is worked out, so a module without
@@ -99,6 +151,8 @@ export const LookFile = z.object({
   up: Up.optional(),
   /** The light the builder chose. Absent, or a setting absent in it: `litBy` fills it in. */
   light: Light.optional(),
+  /** The quality the builder chose. Absent, or a setting absent in it: `gradedBy` fills it in. */
+  quality: Quality.optional(),
 });
 export type LookFile = z.infer<typeof LookFile>;
 

@@ -38,8 +38,9 @@ each file uses is in [formats.md](formats.md).
 
 ## The Look page
 
-**Look** in a module's pages opens the light settings beside the machine. It is the Model page's
-own stage (`/model?view=look`), so going from one to the other never loads the model again.
+**Look** in a module's pages opens the settings for how the machine shows, beside the machine:
+one tab for the light and one for the quality. It is the Model page's own stage
+(`/model?view=look`), so going from one to the other never loads the model again.
 
 - The ready-made choices come first: six scenes, four places for the sun, and one slider for
   brightness. Everything else is folded under **Advanced**.
@@ -48,7 +49,35 @@ own stage (`/model?view=look`), so going from one to the other never loads the m
 - Anyone else can try a light. A banner says "Trying a look. Only the builder can save it", and
   **Reset** brings back the saved light. Nothing is written.
 - **Reset light** takes every choice back, so the machine shows in Kinemate's own light.
+- The small preview on the module's Overview shows the machine in the saved light too. It keeps
+  Kinemate's own quality.
 - The model is framed in the space the panel leaves free. On a phone the panel is a drawer.
+
+### Quality
+
+The **Quality** tab says how fine the picture is drawn. It is saved in `look.json` like the light.
+
+| Level | Sharpness | Shadow detail |
+| --- | --- | --- |
+| Standard | 0.75× | 1024 |
+| High | 1× | 2048 |
+| Ultra | 1.5× | 4096 |
+
+- **Sharpness** is how many pixels are drawn for each pixel of your screen, along one side. A
+  screen that has more than 2 pixels for each CSS pixel counts as 2. **Shadow detail** is how many
+  pixels wide the picture is that the shadow is drawn from. Both are under **Advanced**, to set by
+  hand. Choosing a level takes a value set by hand back.
+- **Automatic**, the choice of a module nobody changed, starts at High. When turning the model
+  stays below 27 pictures a second for a second and a half, it steps down to Standard, once, and
+  the tab says so. A file that is loading doesn't count. It never steps back up by itself: choose
+  a level again, or open the page again. The 27 (clear of a 30 Hz screen) and the second and a half are a first guess, not
+  measured on slow computers yet (`packages/viewer/src/pace.ts`).
+- **Shadow on the floor** shows or hides the machine's shadow on the floor.
+- **Floor grid** is the same switch as in the Display menu. It is yours, not part of the saved
+  quality.
+- In a browser that draws without a graphics chip the tab says so. There the picture has no
+  shadow and no reflections, and it never steps down.
+- **Reset quality** takes every choice back.
 
 ## The floor grid
 
