@@ -47,6 +47,8 @@ test("two computers: while Engineer A builds, Engineer B sees their name and can
   await expect(chip(engineerB)).toHaveAccessibleName(/^Building: Engineer A/, soon);
   await expect(banner(engineerB)).toContainText("Engineer A is building this module.");
   await expect(main(engineerB).getByRole("button", { name: "Import STEP" })).toBeDisabled();
+  // The empty place for the machine takes no click either, so it never opens the file picker.
+  await expect(main(engineerB).getByRole("button", { name: /^No machine yet/ })).toBeDisabled();
   await chip(engineerB).click();
   await expect(engineerB.getByRole("menu")).toContainText("On Computer A");
   await expect(engineerB.getByRole("menuitem", { name: "Start building" })).toHaveCount(0);

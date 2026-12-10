@@ -34,6 +34,8 @@ test("shows the parts tree of an imported STEP file within 10 s, with every part
 
   const tree = parts(page).getByRole("list");
   await expect(tree.getByRole("listitem").first()).toHaveText(truth.name);
+  // Only the rows of a branch you just opened fade in. The top row never does.
+  expect(await tree.getByRole("listitem").first().evaluate((row) => row.getAnimations().some((motion) => motion instanceof CSSAnimation))).toBe(false);
   await tree.getByRole("button", { name: /^Pallet \(SUB\)/ }).click();
   await expect(tree.getByRole("listitem", { name: /^Pallet \(SUB\):6/ })).toBeVisible();
   // The arrow label sits inside each belt module. Close the pallets so its row has room.
@@ -203,8 +205,56 @@ test("a camera you moved stays put when the parts card folds, and Reset view fra
   await expect(parts(page).getByRole("list")).toBeHidden();
   expect(drift(await stillModel(page), turned)).toBeLessThanOrEqual(2);
   await page.getByRole("button", { name: "Show the parts" }).click();
+  // Right after a drag the camera still coasts. Reset view ends that too.
+  await drag(page);
   await page.getByRole("button", { name: "Reset view" }).click();
   expect(drift(await stillModel(page), framed)).toBeLessThanOrEqual(2);
+});
+
+test("a parts card dragged wide leaves the model framed beside it, and stays on the stage when the side panel opens", async ({ browser }) => {
+  const page = await readyOnSecond(browser);
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  const edge = parts(page).getByRole("separator");
+  const at = (await edge.boundingBox())!;
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 400, at.y + at.height / 2, { steps: 2 });
+  await page.mouse.up();
+  await expect(edge).toHaveAttribute("aria-valuenow", "640");
+  await expectFramed(page, [parts(page)]);
+
+  // In a narrow window the open side panel and the wide card don't both fit: the card gives way.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 900, height: 720 });
+  await page.getByRole("button", { name: "Show side panel" }).first().click();
+  await expect(page.getByRole("complementary", { name: "Side panel" }).getByRole("link", { name: "Overview" })).toBeVisible();
+  const stage = (await preview(page).boundingBox())!;
+  const fold = (await page.getByRole("button", { name: "Fold the parts" }).boundingBox())!;
+  expect(fold.x + fold.width).toBeLessThanOrEqual(stage.x + stage.width);
+});
+
+test("the Overview opens the revision it shows, while a newer one has no 3D model", async ({ browser }) => {
+  const page = await readyOnSecond(browser);
+  await choose(page, await standInFile("crash"));
+  await expect(page.getByText("Imported as rev02")).toBeVisible();
+  await page.getByRole("link", { name: "Open rev01 in 3D" }).click();
+  await expect(page.getByRole("img", { name: /^3D preview of rev01: drag/ })).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+});
+
+test("a browser that can't draw 3D keeps the Overview, and both pages say the model can't show", async ({ browser }) => {
+  const page = await readyOnSecond(browser);
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      return kind.startsWith("webgl") ? null : Reflect.apply(real, this, [kind, ...rest]);
+    } as typeof real;
+  });
+  await page.reload();
+  await expect(page.getByText("This browser couldn't show the 3D preview.")).toBeVisible();
+  await expect(sourceCard(page).getByText("rev01", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(page.getByRole("main").getByRole("status")).toContainText("Kinemate couldn't open the 3D model");
 });
 
 test("a module with no STEP file says where to import one", async ({ page }) => {
@@ -214,14 +264,19 @@ test("a module with no STEP file says where to import one", async ({ page }) => 
   await expect(page.getByRole("region", { name: "Source files" })).toBeVisible();
 });
 
-/** Imports a small STEP file into a fresh module on the second helper, whose stand-in worker does what the file asks: "hang" or "crash". */
-async function importOnSecond(browser: Browser, mode: string): Promise<Page> {
+/** A small STEP file that tells the second helper's stand-in worker what to do with it: "ok", "hang" or "crash". */
+async function standInFile(mode: string): Promise<string> {
   const file = path.join(line.parent, `${mode}.step`);
   await writeFile(file, `ISO-10303-21;\nHEADER;\n/* stand-in: ${mode} */\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n`);
+  return file;
+}
+
+/** Imports a stand-in STEP file into a fresh module on the second helper. */
+async function importOnSecond(browser: Browser, mode: string): Promise<Page> {
   await ask(secondHelper, "workspaces/open", { path: line.workspace.path });
   const page = await (await browser.newContext({ baseURL: secondHelper })).newPage();
   await openAndBuild(page, line.workspace.id);
-  await choose(page, file);
+  await choose(page, await standInFile(mode));
   await expect(page.getByText("Imported as rev01")).toBeVisible();
   return page;
 }
@@ -397,6 +452,14 @@ async function turnModel(page: Page): Promise<{ framed: Drawn; turned: Drawn }> 
   await page.waitForURL(/\/model$/);
   await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
   const framed = await stillModel(page);
+  await drag(page);
+  const turned = await stillModel(page);
+  expect(drift(turned, framed)).toBeGreaterThan(10);
+  return { framed, turned };
+}
+
+/** One drag on the stage, which turns the model. */
+async function drag(page: Page) {
   const stage = (await preview(page).boundingBox())!;
   const [x, y] = [stage.x + stage.width * 0.6, stage.y + stage.height * 0.4];
   await page.mouse.move(x, y);
@@ -404,9 +467,6 @@ async function turnModel(page: Page): Promise<{ framed: Drawn; turned: Drawn }> 
   // Few steps: without a graphics chip every step waits for a slow drawn frame.
   await page.mouse.move(x + 60, y + 120, { steps: 2 });
   await page.mouse.up();
-  const turned = await stillModel(page);
-  expect(drift(turned, framed)).toBeGreaterThan(10);
-  return { framed, turned };
 }
 
 /** The box around the drawn model once it stands still, such as after the camera's glide ends. */
