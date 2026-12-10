@@ -40,6 +40,12 @@ const LASTING: ReadonlySet<string> = new Set<Extract<JobEnd, { state: "failed" }
  * piece, and `reopen` says the running "read" opens the fast reopen copy, both for the estimate.
  * `started` and `stepStarted` are times on this computer's clock, in ms.
  */
+/**
+ * What the job queue keeps: its jobs, and per module the watch of other computers' jobs, which
+ * remembers each job's beat, and its last look.
+ */
+type JobsKept = { jobs: Job[]; watches: Map<string, { watch: JobWatch; looked: number; found: Promise<ModuleJob[]> }> };
+
 type Job = Pick<ModuleJob, "id" | "kind" | "revision" | "state" | "step" | "count" | "error" | "pieces"> & {
   module: string;
   bytes: number;
@@ -58,10 +64,8 @@ export type Jobs = ReturnType<typeof createJobs>;
  * their lane has room and the job they wait for has ended. A finished or cancelled job leaves the
  * list. A failed one stays, so its screen can say why, until it is asked for again.
  */
-export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?: () => number; you?: Person } = {}) {
-  const jobs: Job[] = [];
-  /** Per module: the watch of other computers' jobs, which remembers each job's beat, and its last look. */
-  const watches = new Map<string, { watch: JobWatch; looked: number; found: Promise<ModuleJob[]> }>();
+export function createJobs({ clock = Date.now, you = currentPerson(), kept = { jobs: [], watches: new Map() } }: { clock?: () => number; you?: Person; kept?: JobsKept } = {}) {
+  const { jobs, watches } = kept;
   const keyOf = ({ root, moduleId }: ModuleRef) => JSON.stringify([root, moduleId]);
 
   function startWhatFits() {
@@ -229,11 +233,15 @@ function failure(error: unknown): Ended {
   return { state: "failed", code: "CRASHED", message: CRASHED, log: [String(error)] };
 }
 
-const KEY = Symbol.for("kinemate.jobs");
+const KEY = Symbol.for("kinemate.jobs.kept");
 
-/** The one job queue of this helper process. It lives on globalThis, like the builder registry. */
+/** The job queue made by this copy of the file. */
+let made: Jobs | undefined;
+
+/** The job queue of this helper process. What it keeps lives on globalThis, like the builders' locks (see `helperBuilders`). */
 export function helperJobs(): Jobs {
-  const store = globalThis as { [KEY]?: Jobs };
-  store[KEY] ??= createJobs();
-  return store[KEY];
+  const store = globalThis as { [KEY]?: JobsKept };
+  store[KEY] ??= { jobs: [], watches: new Map() };
+  made ??= createJobs({ kept: store[KEY] });
+  return made;
 }

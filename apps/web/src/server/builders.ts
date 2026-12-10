@@ -59,9 +59,9 @@ export type Builders = ReturnType<typeof createBuilders>;
 export function createBuilders({
   you,
   jobs = helperJobs(),
+  entries = new Map(),
   ...options
-}: { clock?: () => number; timing?: LockTiming; you?: Person; jobs?: Pick<Jobs, "start" | "cancel" | "cancelModule"> } = {}) {
-  const entries = new Map<string, Entry>();
+}: { clock?: () => number; timing?: LockTiming; you?: Person; jobs?: Pick<Jobs, "start" | "cancel" | "cancelModule">; entries?: Map<string, Entry> } = {}) {
   /** Who a new lock names, read at each take, so a changed profile shows from the next build. Tests pass `you`. */
   const yourself = async () => you ?? (await currentPersonWithProfile());
 
@@ -261,18 +261,25 @@ function someoneMayBuild(state: LockState): state is Extract<LockState, { kind: 
   return state.kind === "theirs-alive" || state.kind === "theirs-checking" || state.kind === "unknown-checking" || state.kind === "mine-checking";
 }
 
-const KEY = Symbol.for("kinemate.builders");
+/** Where the locks of this helper process are kept. Not the registry itself: see `helperBuilders`. */
+const KEY = Symbol.for("kinemate.builders.locks");
 /** How long quitting waits for the locks to be freed, such as on a slow network drive. */
 const QUIT_WAIT = 3_000;
 
+/** The registry made by this copy of the file. */
+let made: Builders | undefined;
+
 /**
- * The one registry of this helper process. It lives on globalThis, because Next.js may load this
- * file more than once, such as once per route.
+ * The registry of this helper process. Its locks live on globalThis, because Next.js may load this
+ * file more than once, such as once per route, and loads it again after each change while
+ * `pnpm dev` runs. Each copy of the file makes its own registry over those locks, so a lock outlives
+ * a change and the code that handles it is always the newest.
  */
 export function helperBuilders(): Builders {
-  const store = globalThis as { [KEY]?: Builders };
-  store[KEY] ??= createBuilders();
-  return store[KEY];
+  const store = globalThis as { [KEY]?: Map<string, Entry> };
+  store[KEY] ??= new Map();
+  made ??= createBuilders({ entries: store[KEY] });
+  return made;
 }
 
 /**

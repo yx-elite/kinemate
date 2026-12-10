@@ -91,6 +91,24 @@ describe("windows of one helper", () => {
   });
 });
 
+describe("a change to the helper's code", () => {
+  it("keeps the lock: a registry made by the newer code goes on building in the same window", async () => {
+    // While `pnpm dev` runs, every change loads this file again and makes a new registry. Only the
+    // locks are kept from one to the next.
+    const entries = new Map();
+    const person = { user: "Engineer 1", computer: "Computer 1" };
+    const before = createBuilders({ timing: FAST_BEATS, you: person, jobs, entries });
+    const after = createBuilders({ timing: FAST_BEATS, you: person, jobs, entries });
+    helpers.push(after);
+    const building = await before.act(infeed, "window-a", "take");
+
+    expect(await after.state(infeed, "window-a")).toEqual(building);
+    expect((await after.state(infeed, "window-b")).kind).toBe("mine-other-window");
+    await after.changeLook(infeed, "window-a", (look) => ({ ...look, up: "y" }));
+    expect((await after.act(infeed, "window-a", "stop")).kind).toBe("free");
+  });
+});
+
 describe("two computers", () => {
   it("refuses the second computer while the first builds, and lets it build after a stop", async () => {
     const first = startHelper();
