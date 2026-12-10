@@ -25,6 +25,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { createFloorGrid } from "./floor-grid.ts";
 import { fit, type Seen, seenFrom } from "./framing.ts";
 
 // The look of the first prototype: a soft studio room for reflections, one key light that casts a
@@ -131,6 +132,13 @@ export type Stage = {
    */
   load(src: string, sameMachine?: boolean): Promise<{ drawings: number }>;
   setDark(dark: boolean): void;
+  /** Shows or hides the floor grid under the model. */
+  setGrid(on: boolean): void;
+  /**
+   * Tells `listener` how wide the smallest squares of the floor grid are that you can see, in
+   * metres, each time that changes. Null while no grid shows. Until it is called with nothing.
+   */
+  watchSquare(listener?: (metres: number | null) => void): void;
   /** Says which axis of the model's own drawing is up. The model is stood upright and framed again. */
   setUp(up: Up): void;
   /** Frames the whole model again from the starting side, after you turned, moved or zoomed it. */
@@ -192,7 +200,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const floorShadow = new ShadowMaterial({ opacity: dark ? SHADOW.dark : SHADOW.light });
   const floor = new Mesh(new PlaneGeometry(1, 1), floorShadow);
   floor.receiveShadow = true;
-  scene.add(key, key.target, fill, floor);
+  const grid = createFloorGrid(dark);
+  let gridOn = false;
+  let tellSquare: ((metres: number | null) => void) | undefined;
+  /** The square size last told, so it is told only when it changes. */
+  let square: number | null = null;
+  scene.add(key, key.target, fill, floor, grid.mesh);
 
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.01, 100);
   // Before the controls are made: they turn the camera around whatever is up at that moment.
@@ -247,6 +260,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     controls.update(Math.min(seconds, 0.1));
     counted.offered++;
     if (dirty) {
+      zoomGrid();
       renderer.render(scene, camera);
       dirty = false;
       counted.drawn++;
@@ -254,6 +268,16 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (tellCost) reportCost(now);
   };
   frame = requestAnimationFrame(draw);
+
+  /** Picks the grid's squares for how close the camera is, and says so when their size changes. */
+  function zoomGrid() {
+    grid.mesh.visible = gridOn && shape !== undefined;
+    const height = container.clientHeight;
+    const seen = grid.mesh.visible && height ? grid.zoom((2 * camera.position.distanceTo(controls.target) * Math.tan(((FIELD_OF_VIEW / 2) * Math.PI) / 180)) / height) : null;
+    if (seen === square) return;
+    square = seen;
+    tellSquare?.(seen);
+  }
 
   /** How wide the box is for its height. */
   let open = 1;
@@ -321,6 +345,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     fill.position.copy(centre).addScaledVector(FILL_LIGHT.from, radius);
     floor.scale.setScalar(radius * 8);
     floor.position.set(centre.x, centre.y, box.min.z - radius * 0.001);
+    // Just above the shadow's plane, so the lines show on the shadow too.
+    grid.place(centre, box.min.z - radius * 0.0005, radius);
 
     const { distance, shift } = fit(roomToTurn ? seenFrom(sweptCorners(box, centre), centre, from) : fromStart, VIEW_TAN * open, VIEW_TAN);
     controls.target.copy(centre).add(shift);
@@ -423,7 +449,16 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     },
     setDark(next) {
       floorShadow.opacity = next ? SHADOW.dark : SHADOW.light;
+      grid.setDark(next);
       dirty = true;
+    },
+    setGrid(on) {
+      gridOn = on;
+      dirty = true;
+    },
+    watchSquare(listener) {
+      tellSquare = listener;
+      listener?.(square);
     },
     dispose() {
       loads++;
@@ -433,6 +468,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       release(scene);
       scene.environment?.dispose();
       key.shadow.dispose();
+      grid.dispose();
       renderer.dispose();
       // Browsers keep only a few graphics contexts. Hand this one back now, not when it is collected.
       renderer.forceContextLoss();

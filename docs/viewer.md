@@ -18,6 +18,21 @@ each file uses is in [formats.md](formats.md).
   edges and no reflections of the room. A model of more than 250,000 triangles also stays on its
   simpler copy there. Why is under "Without a graphics chip" below.
 
+## The floor grid
+
+On the Model page the machine stands on a floor with a grid. **Display → Hide floor grid** turns
+it off, for you only, and your browser remembers that.
+
+- The lines are at real distances from the workspace's origin, in steps of ten: 100 mm squares
+  inside 1 m squares, and so on. As you zoom in, the next smaller squares fade in, down to 1 mm.
+  The label at the bottom left says how big the smallest squares you can see are.
+- The floor is at the machine's lowest point. So a machine drawn above or below its own zero still
+  stands on it.
+- It is one flat plane with a small shader (`packages/viewer/src/floor-grid.ts`), so it costs one
+  draw and two triangles whatever the zoom.
+- Later work uses the same floor: a walking path or an AMR path is a line on it, and a second
+  module is placed on it by its position.
+
 ## The frame-rate counter
 
 **Display → Show frame rate** on the Model page shows a small counter, for you only:
@@ -109,6 +124,10 @@ stronger there, to give the light the room gave. Measured the same way after the
 |---|---|---|---|---|---|
 | Test conveyor | 0.6 s | 0.18 s | 60 fps | 60 fps | 26 draws, 51,566 triangles (the full model) |
 | Real conveyor, 54 MB | 1.4 s | 0.58 s | 22 fps | 17 fps | 132 draws, 242,151 triangles (the simpler copy) |
+
+The floor grid came after these numbers. Measured twice each with it on and off, the real
+conveyor turned at 16 and 20 fps with the grid and 17 and 23 without: the same within the spread
+of one run. Its opening freeze grew by about 0.05 s.
 
 The real conveyor went from 1 to 3 pictures a second to about 20. That is more than the table of
 single changes promised (9 fps): the reflections also cost time in every picture, which that table

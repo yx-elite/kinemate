@@ -452,6 +452,11 @@
   background-position: center 42%;
 }
 
+/* The stage under a 3D view that draws its own floor grid: the same fill, with no lines of its own. */
+@utility stage-floor {
+  background-color: var(--fill-stage);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

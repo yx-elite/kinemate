@@ -24,6 +24,9 @@ export type PreviewHandle = { resetView: () => void };
  * The full model then takes its place with the camera where it is, and `data-detail` goes from
  * "far" to "full". On a computer without a graphics chip a model of more than `triangles` stays on
  * the far copy: drawing the full one there would freeze the page.
+ *
+ * With `grid`, the model stands on a floor grid at real distances from the workspace's origin, and
+ * `onSquare` hears how wide its smallest squares are, in metres, as you zoom.
  */
 export function ModelPreview({
   src,
@@ -34,6 +37,8 @@ export function ModelPreview({
   up,
   turning = false,
   covered = 0,
+  grid = false,
+  onSquare,
   onState,
   onCost,
   className,
@@ -50,6 +55,8 @@ export function ModelPreview({
   up: Up;
   turning?: boolean;
   covered?: number;
+  grid?: boolean;
+  onSquare?: (metres: number | null) => void;
   onState?: (state: PreviewState) => void;
   /** Gets what the view costs to draw, twice a second, while given. For a frame-rate counter. */
   onCost?: (cost: Cost) => void;
@@ -87,6 +94,11 @@ export function ModelPreview({
   }, [onCost]);
   useEffect(() => setTurns(stage.current?.setTurning(turning) ?? false), [turning]);
   useEffect(() => stage.current?.setCovered(covered), [covered]);
+  useEffect(() => stage.current?.setGrid(grid), [grid]);
+  useEffect(() => {
+    stage.current?.watchSquare(onSquare);
+    return () => stage.current?.watchSquare();
+  }, [onSquare]);
 
   useEffect(() => {
     let live = true;

@@ -115,6 +115,46 @@ test("the machine stands upright by the program its STEP file names, and the bui
 
 const height = (box: Awaited<ReturnType<typeof drawnModel>>) => (box ? box.bottom - box.top : 0);
 
+test("the machine stands on a floor grid that says how big a square is, until you hide it", async ({ page }) => {
+  test.setTimeout(60_000);
+  await openAndBuild(page, line.workspace.id, true);
+  await choose(page, conveyor);
+  await expect(ready(page)).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("link", { name: "Model" }).click();
+  await page.waitForURL(/\/model$/);
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+
+  // The conveyor is 3 m long, so framed whole its squares are 100 mm or 1 m.
+  const square = page.getByRole("status", { name: "Floor grid" });
+  await expect(square).toHaveText(/^1 square = (100 mm|1 m)$/);
+  const far = await square.textContent();
+  // Zoomed far in, smaller squares take their place.
+  const stage = (await preview(page).boundingBox())!;
+  await page.mouse.move(stage.x + stage.width * 0.6, stage.y + stage.height * 0.5);
+  for (let turn = 0; turn < 12; turn++) await page.mouse.wheel(0, -600);
+  await expect(square).not.toHaveText(far!);
+  await expect(square).toHaveText(/^1 square = \d+ mm$/);
+
+  // The grid is drawn: with it, far more of the stage changes than the model alone covers.
+  await page.getByRole("button", { name: "Reset view" }).click();
+  await expect(square).toHaveText(far!);
+  const withGrid = (await drawnModel(page))!;
+  await page.getByRole("button", { name: "Display" }).click();
+  await page.getByRole("menuitem", { name: "Hide floor grid" }).click();
+  await expect(square).toBeHidden();
+  await expect(async () => {
+    const alone = (await drawnModel(page))!;
+    expect(alone.right - alone.left).toBeLessThan((withGrid.right - withGrid.left) * 0.95);
+  }).toPass();
+
+  // Hidden stays hidden on this browser.
+  await page.reload();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expect(square).toBeHidden();
+  await page.getByRole("button", { name: "Display" }).click();
+  await expect(page.getByRole("menuitem", { name: "Show floor grid" })).toBeVisible();
+});
+
 /**
  * The longest the page may stand still while the model opens, in ms. On this test's computer, with
  * no graphics chip, the longest was 0.2 s on an M-series Mac. Preparing the room's reflections
