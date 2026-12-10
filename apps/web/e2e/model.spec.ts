@@ -7,7 +7,7 @@ import { secondHelper, secondHome, standInPids, testMachines } from "../playwrig
 import { drawnCopies, editGlb, readModel, worldBox } from "@kinemate/geometry/read-model";
 import { ModelFile, PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { ask, choose, drawnModel, freshLine, openAndBuild, preview, ready, shownOnModelPage, sourceCard } from "./helpers";
+import { ask, choose, drawnModel, freshLine, longTasks, openAndBuild, preview, ready, reportGraphics, shownOnModelPage, sourceCard, watchLongTasks } from "./helpers";
 
 const line = freshLine("model");
 const conveyor = path.join(testMachines, "test-conveyor.step");
@@ -114,6 +114,29 @@ test("the machine stands upright by the program its STEP file names, and the bui
 });
 
 const height = (box: Awaited<ReturnType<typeof drawnModel>>) => (box ? box.bottom - box.top : 0);
+
+/**
+ * The longest the page may stand still while the model opens, in ms. On this test's computer, with
+ * no graphics chip, the longest was 0.2 s on an M-series Mac. Preparing the room's reflections
+ * there took 1 s and more, and CI's computers are about three times slower.
+ */
+const LONGEST_FREEZE = 1_500;
+
+test("opening the model never holds the page still for long", async ({ page }) => {
+  // Without a graphics chip the page itself waits for every picture. CI has none; say so here too,
+  // so the test checks the same thing on a computer that has one.
+  await reportGraphics(page, "SwiftShader");
+  await watchLongTasks(page);
+  await processed(page, conveyor);
+  await longTasks(page);
+  await page.getByRole("link", { name: "Model" }).click();
+  // The Overview has a preview too, so wait for the Model page's own.
+  await page.waitForURL(/\/model$/);
+  await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+  const tasks = await longTasks(page);
+  console.log(`Opening the model held the page ${tasks.length} times: ${tasks.join(", ")} ms.`);
+  expect(Math.max(0, ...tasks)).toBeLessThan(LONGEST_FREEZE);
+});
 
 test("a long machine seen at an angle fills the free space, not just its box", async ({ page }) => {
   await processed(page, longLine);
@@ -397,26 +420,74 @@ async function onModelPage(browser: Browser): Promise<Page> {
   // first would start its 3D preview too, and without a graphics chip that holds the page still
   // for seconds: the click on Model then waits for it.
   const page = await importOnSecond(browser, "ok");
+  await openModel(page);
+  return page;
+}
+
+/** Goes from the Overview to the Model page, and waits for its preview and its parts card. */
+async function openModel(page: Page) {
   await page.getByRole("link", { name: "Model" }).click();
   // The Overview has a preview too, so wait for the Model page's own.
   await page.waitForURL(/\/model$/);
   await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
   // The model is framed beside the parts card once the card shows, so measure after that.
   await expect(parts(page).getByRole("list")).toBeVisible();
-  return page;
 }
+
+test("the simpler model shows first, and the full one takes its place with the camera where you left it", async ({ browser }) => {
+  const page = await importOnSecond(browser, "ok");
+  // The full model waits until the simpler one has been turned.
+  let send = () => {};
+  const turnedFirst = new Promise<void>((done) => (send = done));
+  await page.route("**/model/model.glb?*", async (route) => {
+    await turnedFirst;
+    await route.continue();
+  });
+  await openModel(page);
+  await expect(preview(page)).toHaveAttribute("data-detail", "far");
+  const turned = await turnModel(page);
+
+  send();
+  await expect(preview(page)).toHaveAttribute("data-detail", "full");
+  expect(drift(await stillModel(page), turned)).toBeLessThanOrEqual(2);
+});
+
+test("a big machine stays on its simpler model without a graphics chip, and gets the full one with a chip", async ({ browser }) => {
+  const page = await importOnSecond(browser, "ok");
+  await reportGraphics(page, "SwiftShader");
+  // The stand-in's cube is tiny, so the page is told it has five million triangles.
+  await page.route("**/revisions/rev01/model", async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, body: (await answer.text()).replace(/"triangles":\d+/, '"triangles":5000000') });
+  });
+  const asked: string[] = [];
+  page.on("request", (request) => asked.push(new URL(request.url()).pathname));
+  await openModel(page);
+  // The full model would be asked for before the page says the simpler one is ready.
+  await expect(preview(page)).toHaveAttribute("data-detail", "far");
+  await page.waitForLoadState("networkidle");
+  expect(asked.filter((file) => file.endsWith("/model.glb"))).toEqual([]);
+  await expect(preview(page)).toHaveAttribute("data-detail", "far");
+
+  await reportGraphics(page, "Test graphics chip");
+  await page.reload();
+  await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+});
 
 test("the preview loads nothing that a changed model file points at elsewhere", async ({ browser }) => {
   const page = await readyOnSecond(browser);
   // A teammate can change the shared model.glb, such as to point at a web address that learns who opens it.
-  const file = path.join(modulePaths(line.workspace.path, "infeed").revisionCache("rev01").modelFolder, "model.glb");
-  const changed = editGlb(await readFile(file), (json) => {
-    json.images = [{ uri: "http://outside.test/who-opened-this.png" }];
-    json.textures = [{ source: 0 }];
-    json.materials = [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }];
-    for (const mesh of json.meshes ?? []) for (const primitive of mesh.primitives) primitive.material = 0;
-  });
-  await writeFile(file, changed);
+  // The page opens both: the simpler model first, then the full one.
+  for (const name of ["model.glb", "model-far.glb"]) {
+    const file = path.join(modulePaths(line.workspace.path, "infeed").revisionCache("rev01").modelFolder, name);
+    const changed = editGlb(await readFile(file), (json) => {
+      json.images = [{ uri: "http://outside.test/who-opened-this.png" }];
+      json.textures = [{ source: 0 }];
+      json.materials = [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }];
+      for (const mesh of json.meshes ?? []) for (const primitive of mesh.primitives) primitive.material = 0;
+    });
+    await writeFile(file, changed);
+  }
   const outside: string[] = [];
   await page.route("http://outside.test/**", (route) => {
     outside.push(route.request().url());
@@ -424,7 +495,7 @@ test("the preview loads nothing that a changed model file points at elsewhere", 
   });
 
   await page.getByRole("link", { name: "Model" }).click();
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
   expect(outside).toEqual([]);
 });
 

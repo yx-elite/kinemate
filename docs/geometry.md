@@ -135,12 +135,13 @@ The pack program then makes two files:
   (`EXT_mesh_gpu_instancing`), and the node lists the path of each copy in `extras.paths`, in
   order. So every drawn copy still knows which part it is, for picking parts later.
 - `model-far.glb`: the same model, simplified to stay within 3 mm. It has the same nodes and paths
-  in the same order. It is ready for a later update that shows it from far away.
+  in the same order. The Model page shows it first.
 
-The Model page shows `model.glb` on the stage: turn it by dragging, zoom with the wheel or a pinch,
-nothing else yet. It fits the model into the free space beside the tree card. Both themes use the
-same light, with a soft shadow on the floor. The preview loads `model.glb` and nothing it points
-at, so a model file someone changed can't make the browser fetch anything else.
+The Model page shows `model-far.glb` on the stage at once, then `model.glb` in its place: turn it
+by dragging, zoom with the wheel or a pinch, nothing else yet. It fits the model into the free
+space beside the tree card. Both themes use the same light, with a soft shadow on the floor. The
+preview loads the two model files and nothing they point at, so a model file someone changed can't
+make the browser fetch anything else.
 
 | File | `model.glb` | Draw calls | Triangles | `model-far.glb` | Far triangles |
 |---|---|---|---|---|---|

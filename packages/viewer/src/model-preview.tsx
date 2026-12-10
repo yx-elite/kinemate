@@ -1,7 +1,7 @@
 "use client";
 
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { type Cost, createStage, type Stage, type Up } from "./stage.ts";
+import { type Cost, createStage, MOST_WITHOUT_CHIP, type Stage, type Up } from "./stage.ts";
 
 /** How far the preview is: opening the file, showing it, or the file couldn't be opened. */
 export type PreviewState = "loading" | "ready" | "failed";
@@ -19,9 +19,16 @@ export type PreviewHandle = { resetView: () => void };
  * model turns slowly by itself, for a preview nobody is handling, and `data-turning` says so. It
  * stays still for a person who asked for less motion, and on a computer without a graphics chip.
  * In a browser that can't draw 3D at all, the state is "failed".
+ *
+ * With `far`, the simpler copy of the same machine, the preview is ready as soon as that one shows.
+ * The full model then takes its place with the camera where it is, and `data-detail` goes from
+ * "far" to "full". On a computer without a graphics chip a model of more than `triangles` stays on
+ * the far copy: drawing the full one there would freeze the page.
  */
 export function ModelPreview({
   src,
+  far,
+  triangles = 0,
   label,
   dark,
   up,
@@ -33,6 +40,10 @@ export function ModelPreview({
   ref,
 }: {
   src: string;
+  /** A simpler copy of the same machine, shown first. */
+  far?: string;
+  /** How many triangles the model at `src` has. */
+  triangles?: number;
   label: string;
   dark: boolean;
   /** Which axis of the model's own drawing is up. The view stands it upright: Z is up in every workspace. */
@@ -47,7 +58,7 @@ export function ModelPreview({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage>(null);
-  const [shown, setShown] = useState<{ src: string; state: PreviewState; drawings?: number }>({ src, state: "loading" });
+  const [shown, setShown] = useState<{ src: string; state: PreviewState; drawings?: number; detail?: "far" | "full" }>({ src, state: "loading" });
   const state = shown.src === src ? shown.state : "loading";
   const darkAtStart = useRef(dark);
   const [turns, setTurns] = useState(false);
@@ -79,16 +90,29 @@ export function ModelPreview({
 
   useEffect(() => {
     let live = true;
-    (stage.current?.load(src) ?? Promise.reject(new Error("This browser can't draw 3D."))).then(
-      ({ drawings }) => live && setShown({ src, state: "ready", drawings }),
-      () => live && setShown({ src, state: "failed" }),
-    );
+    const made = stage.current;
+    const show = (detail: "far" | "full") => (model: { drawings: number }) => {
+      if (live) setShown({ src, state: "ready", detail, ...model });
+      return true;
+    };
+    (async () => {
+      if (!made) throw new Error("This browser can't draw 3D.");
+      // A far copy that can't be opened is no reason to stop: the full model may still open.
+      const first = far !== undefined && (await made.load(far).then(show("far"), () => false));
+      // A newer model took this one's place meanwhile: its own load must not be pushed aside.
+      if (!live) return;
+      if (first && made.plain && triangles > MOST_WITHOUT_CHIP) return;
+      // And a full model that can't be opened leaves the far copy on the stage.
+      await made.load(src, first).then(show("full"), (error) => {
+        if (!first) throw error;
+      });
+    })().catch(() => live && setShown({ src, state: "failed" }));
     return () => {
       live = false;
     };
-  }, [src]);
+  }, [src, far, triangles]);
 
   useEffect(() => onState?.(state), [state, onState]);
 
-  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-turning={turns} data-up={up} className={className} />;
+  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-detail={state === "ready" ? shown.detail : undefined} data-turning={turns} data-up={up} className={className} />;
 }

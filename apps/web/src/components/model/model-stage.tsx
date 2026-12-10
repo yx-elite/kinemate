@@ -67,7 +67,8 @@ export function ModelStage({
   const [up, setUp] = useState(savedUp);
   /** The frame-rate counter: undefined while it is off, null until the first count comes. */
   const [cost, setCost] = useState<Cost | null>();
-  const revisionApi = (file: "tree" | "model" | "model/model.glb") => moduleApi(workspaceId, moduleId, `revisions/${revision}/${file}`);
+  const revisionApi = (file: "tree" | "model" | "model/model.glb" | "model/model-far.glb") => moduleApi(workspaceId, moduleId, `revisions/${revision}/${file}`);
+  const modelSrc = (file: "model.glb" | "model-far.glb", made: string) => `/api/${revisionApi(`model/${file}`)}?made=${encodeURIComponent(made)}`;
 
   // After each read of the jobs, read the tree and the 3D model's facts while they are still
   // missing and nothing here is making them. That covers a job that ends between two reads, and a
@@ -86,7 +87,9 @@ export function ModelStage({
       {model && revision && (
         <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: shown ? 1 : 0 }} transition={{ duration: 0.4, ease: "easeOut" }}>
           <ModelPreview
-            src={`/api/${revisionApi("model/model.glb")}?made=${encodeURIComponent(model.madeAt)}`}
+            src={modelSrc("model.glb", model.madeAt)}
+            far={modelSrc("model-far.glb", model.madeAt)}
+            triangles={model.counts.triangles}
             ref={view}
             label={`3D preview of ${revision}: drag to turn, right-drag to move, scroll or pinch to zoom`}
             dark={dark}

@@ -137,6 +137,16 @@ export async function drawnModel(page: Page): Promise<{ left: number; top: numbe
   return drawn && { left: where.x + drawn.left * where.width, top: where.y + drawn.top * where.height, right: where.x + drawn.right * where.width, bottom: where.y + drawn.bottom * where.height };
 }
 
+/** Counts every task that holds the page for more than 50 ms, from the page's first moment. */
+export const watchLongTasks = (page: Page) =>
+  page.addInitScript(() => {
+    const tasks: number[] = [];
+    Object.assign(window, { longTasks: tasks });
+    new PerformanceObserver((list) => tasks.push(...list.getEntries().map((entry) => Math.round(entry.duration)))).observe({ type: "longtask", buffered: true });
+  });
+/** The long tasks since the last call, in ms. */
+export const longTasks = (page: Page) => page.evaluate(() => (window as unknown as { longTasks: number[] }).longTasks.splice(0));
+
 /** The middle value of some measured times. */
 export const middle = (times: number[]) => [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)];
 

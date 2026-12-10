@@ -4,27 +4,20 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { testMachines, testWorkspaces } from "../playwright.config";
-import { importFresh, middle, preview, ready, shownOnModelPage } from "./helpers";
+import { importFresh, longTasks, middle, preview, ready, shownOnModelPage, watchLongTasks } from "./helpers";
 
 // How fast the 3D view is with the Mac's own graphics: the numbers in docs/viewer.md come from
 // here. CI's computers draw 3D on the processor, where a frame rate says nothing about the view,
-// so CI never runs these (`pnpm e2e:local`).
-test.use({ launchOptions: { args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] }, viewport: { width: 1440, height: 900 } });
+// so CI never runs these (`pnpm e2e:local`). With KINEMATE_NO_CHIP=1 they measure this Mac the
+// same way, as a computer without a graphics chip.
+const chip = process.env.KINEMATE_NO_CHIP ? [] : ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"];
+test.use({ launchOptions: { args: chip }, viewport: { width: 1440, height: 900 } });
 
 const samples = [
   { name: "test conveyor", file: path.join(testMachines, "test-conveyor.step") },
   { name: "54 MB real conveyor", file: path.resolve("..", "..", "private", "prototype", "conveyor-sample.stp") },
   { name: "546 MB sample", file: path.resolve("..", "..", "private", "prototype", "samples", "kinemate-sample-10x.stp") },
 ];
-
-/** Counts every task that holds the page for more than 50 ms, from the page's first moment. */
-const watchLongTasks = (page: Page) =>
-  page.addInitScript(() => {
-    const tasks: number[] = [];
-    Object.assign(window, { longTasks: tasks });
-    new PerformanceObserver((list) => tasks.push(...list.getEntries().map((entry) => Math.round(entry.duration)))).observe({ type: "longtask", buffered: true });
-  });
-const longTasks = (page: Page) => page.evaluate(() => (window as unknown as { longTasks: number[] }).longTasks.splice(0));
 
 /** The counter's readings while `move` keeps the model moving for 3 seconds: frames a second, and what a picture takes. */
 async function whileMoving(page: Page, move: (step: number) => Promise<void>) {

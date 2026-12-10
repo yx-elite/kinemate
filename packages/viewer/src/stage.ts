@@ -56,7 +56,7 @@ const LEAST_FREE = 200;
 /** The lights, with their colours from the design tokens. */
 const KEY = { colour: stageLights.key, strength: 1.3, from: new Vector3(1, -1.4, 2.4) };
 const FILL_LIGHT = { colour: stageLights.fill, strength: 0.5, from: new Vector3(-1.6, 1.1, 0.75) };
-const SKY = { colour: stageLights.sky, ground: stageLights.ground, strength: 0.35 };
+const SKY = { colour: stageLights.sky, ground: stageLights.ground, strength: 0.35, alone: 2 };
 /** How fast the view follows a card that opens, folds or changes width beside it: it covers most of the way in a fifth of a second. */
 const FOLLOW = 14;
 /** A slow turn by itself: one full turn takes 90 seconds. OrbitControls counts 1 as a turn in 60 seconds. */
@@ -118,7 +118,18 @@ const COST_EVERY = 500;
 export type Stage = {
   /** Reports the cost twice a second to `listener`, until it is called with nothing. */
   watchCost(listener?: (cost: Cost) => void): void;
-  load(src: string): Promise<{ drawings: number }>;
+  /**
+   * Whether the picture is the plain one, for a browser that draws 3D on the processor: no shadow,
+   * no smoothing of edges and no reflections of the room. There the page waits for every picture.
+   * Shadow and smoothing draw every triangle again, and preparing the reflections alone holds the
+   * page for over a second (measured in docs/viewer.md).
+   */
+  readonly plain: boolean;
+  /**
+   * Shows the model at `src` in place of the one on the stage. `sameMachine` says it is the same
+   * machine in more or less detail: the camera stays where it is.
+   */
+  load(src: string, sameMachine?: boolean): Promise<{ drawings: number }>;
   setDark(dark: boolean): void;
   /** Says which axis of the model's own drawing is up. The model is stood upright and framed again. */
   setUp(up: Up): void;
@@ -145,32 +156,36 @@ export type Stage = {
  * only while something changes.
  */
 export function createStage(container: HTMLElement, dark: boolean): Stage {
-  const renderer = new WebGLRenderer({ antialias: true, alpha: true });
+  const plain = withoutChip();
+  const renderer = new WebGLRenderer({ antialias: !plain, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.9;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !plain;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.domElement.style.display = "block";
   container.append(renderer.domElement);
 
   const scene = new Scene();
-  const environment = new PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  scene.environment = environment.fromScene(room, 0.04).texture;
-  scene.environmentIntensity = 0.5;
-  // The room is built with Y up, like every glTF scene.
-  scene.environmentRotation.x = UPRIGHT.y;
-  environment.dispose();
-  room.dispose();
-  const sky = new HemisphereLight(SKY.colour, SKY.ground, SKY.strength);
+  if (!plain) {
+    const environment = new PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    scene.environment = environment.fromScene(room, 0.04).texture;
+    scene.environmentIntensity = 0.5;
+    // The room is built with Y up, like every glTF scene.
+    scene.environmentRotation.x = UPRIGHT.y;
+    environment.dispose();
+    room.dispose();
+  }
+  // With no room to reflect, the sky gives the light the room would have.
+  const sky = new HemisphereLight(SKY.colour, SKY.ground, plain ? SKY.alone : SKY.strength);
   sky.position.copy(UP);
   /** Holds the model, turned so that its own up axis is the workspace's. */
   const upright = new Group();
   scene.add(sky, upright);
   const key = new DirectionalLight(KEY.colour, KEY.strength);
-  key.castShadow = true;
+  key.castShadow = !plain;
   key.shadow.mapSize.set(2048, 2048);
   key.shadow.radius = 4;
   const fill = new DirectionalLight(FILL_LIGHT.colour, FILL_LIGHT.strength);
@@ -201,7 +216,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let covered = 0;
   let left = 0;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const canTurn = !still && !drawsWithoutChip(renderer.getContext());
+  const canTurn = !still && !plain;
   /** Goes up with each load, and when the stage goes, so only the newest load ever shows. */
   let loads = 0;
   let dirty = true;
@@ -342,7 +357,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   }
 
   return {
-    async load(src) {
+    plain,
+    async load(src, sameMachine = false) {
       // The model file and the pictures packed inside it load. Anything else it points at, such as
       // a web address in a file a teammate changed, never does: the loader gets an empty picture.
       const inside = new LoadingManager().setURLModifier((url) => (url === src || url.startsWith("blob:") || url.startsWith("data:") ? url : "data:,"));
@@ -368,14 +384,18 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       // them. Drawing the model before they are built would make the page wait.
       await renderer.compileAsync(made, camera, scene);
       newest(made);
-      if (model) {
-        upright.remove(model);
-        release(model);
+      const old = model;
+      if (old) {
+        upright.remove(old);
+        release(old);
       }
       model = made;
       upright.add(model);
       measure();
-      aim();
+      if (old && sameMachine) {
+        refit();
+        dirty = true;
+      } else aim();
       return { drawings };
     },
     watchCost(listener) {
@@ -424,11 +444,30 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
 /** Software drawers that stand in when there is no graphics chip, such as in a virtual machine or over remote desktop. */
 const NO_CHIP = /swiftshader|llvmpipe|softpipe|software|basic render/i;
 
-/** Whether the browser draws 3D on the processor, because it has no graphics chip to use. */
-function drawsWithoutChip(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
+/** The answer of `withoutChip`, asked once a page. */
+let noChip: boolean | undefined;
+
+/**
+ * Whether the browser draws 3D on the processor, because it has no graphics chip to use. Asked on a
+ * canvas of its own, before the stage's: a canvas can only be told to skip smoothing when it is made.
+ */
+function withoutChip(): boolean {
+  if (noChip !== undefined) return noChip;
+  const canvas = document.createElement("canvas");
+  const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+  if (!gl) return false;
   const info = gl.getExtension("WEBGL_debug_renderer_info");
-  return NO_CHIP.test(`${gl.getParameter(gl.RENDERER)} ${info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ""}`);
+  noChip = NO_CHIP.test(`${gl.getParameter(gl.RENDERER)} ${info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ""}`);
+  // Browsers keep only a few graphics contexts. Hand this one back now.
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return noChip;
 }
+
+/**
+ * Without a graphics chip, the full model takes the far one's place only up to this many triangles.
+ * Measured in docs/viewer.md: there a plain picture of 242,000 triangles turns at about 20 a second.
+ */
+export const MOST_WITHOUT_CHIP = 250_000;
 
 /** Frees what the meshes in `object` hold on the graphics chip: their triangles, copies and materials. */
 function release(object: Object3D) {
