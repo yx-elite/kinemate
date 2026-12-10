@@ -26,11 +26,24 @@ export function tryLoadSettings(): Promise<AppSettings | KinemateError> {
   return catchKinemateError(loadSettings());
 }
 
-/** Reads the settings, changes them with `change`, and saves the result. */
-export async function updateSettings(change: (settings: AppSettings) => AppSettings): Promise<AppSettings> {
-  const next = change(await loadSettings());
-  await writeJsonSafely(settingsPath(), AppSettings, next);
-  return next;
+const LINE = Symbol.for("kinemate.settings");
+
+/**
+ * Reads the settings, changes them with `change`, and saves the result. Changes wait in one line and
+ * run one after another, so two made at once both stay: a page that opens a workspace adds it to
+ * the recent list while another request may be saving a setting. The line lives on globalThis,
+ * because Next.js may load this file more than once.
+ */
+export function updateSettings(change: (settings: AppSettings) => AppSettings): Promise<AppSettings> {
+  const store = globalThis as { [LINE]?: Promise<unknown> };
+  const saved = (store[LINE] ?? Promise.resolve()).then(async () => {
+    const next = change(await loadSettings());
+    await writeJsonSafely(settingsPath(), AppSettings, next);
+    return next;
+  });
+  // A change that fails must not stop the ones behind it.
+  store[LINE] = saved.catch(() => undefined);
+  return saved;
 }
 
 export function saveSettings(change: SettingsChange): Promise<AppSettings> {

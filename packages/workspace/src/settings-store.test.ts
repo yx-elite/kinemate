@@ -1,10 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { DEFAULT_SETTINGS } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { InvalidFileError } from "./errors.ts";
-import { loadSettings, saveProvider, saveSettings, settingsPath, skipWelcome, tryLoadSettings } from "./settings-store.ts";
+import { addRecent } from "./recent.ts";
+import { loadSettings, saveProvider, saveSettings, settingsPath, skipWelcome, tryLoadSettings, updateSettings } from "./settings-store.ts";
 
 beforeEach(async () => {
   process.env.KINEMATE_HOME = await mkdtemp(path.join(os.tmpdir(), "km-home-"));
@@ -50,5 +52,22 @@ describe("settings store", () => {
     await saveSettings({ profile });
     await saveSettings({ theme: "dark" });
     expect(await loadSettings()).toMatchObject({ profile, theme: "dark" });
+  });
+
+  it("keeps every change when several are made at once", async () => {
+    await Promise.all([saveSettings({ theme: "dark" }), saveProvider({ kind: "claude-code" }), addRecent(randomUUID(), "/machines/a"), addRecent(randomUUID(), "/machines/b")]);
+    const saved = await loadSettings();
+    expect(saved).toMatchObject({ theme: "dark", provider: { kind: "claude-code" }, welcomed: true });
+    expect(saved.recentWorkspaces.map((entry) => entry.path).sort()).toEqual(["/machines/a", "/machines/b"]);
+  });
+
+  it("still saves the next change after one fails", async () => {
+    const failed = updateSettings(() => {
+      throw new Error("no");
+    });
+    const [first, second] = await Promise.allSettled([failed, saveSettings({ theme: "dark" })]);
+    expect(first.status).toBe("rejected");
+    expect(second.status).toBe("fulfilled");
+    expect((await loadSettings()).theme).toBe("dark");
   });
 });

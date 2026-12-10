@@ -165,6 +165,9 @@ It holds:
 **Your API key is never in this file.** It stays in your computer's keychain: Keychain on macOS,
 Credential Manager on Windows.
 
+Changes to this file wait in one line and are saved one after another. So two changes made at the
+same moment, such as opening a workspace while you save a setting, both stay.
+
 Tests set `KINEMATE_HOME` to keep their settings in another folder.
 
 ## What teammates can see about you
