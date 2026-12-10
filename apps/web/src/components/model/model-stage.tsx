@@ -7,7 +7,7 @@ import { cn } from "cn";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { ChevronDown, Home } from "lucide-react";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
 import { useChoice } from "@/components/look/use-choice";
@@ -30,6 +30,7 @@ import { moduleApi, moduleHref } from "@/lib/hrefs";
 import { ProcessingCard, STEP_WORDS } from "@/components/workspace/processing-card";
 import { isLive, revisionJob, useModuleJobs } from "@/components/workspace/use-module-jobs";
 import { PartsTree, partCount } from "./parts-tree";
+import { SelectedPart } from "./selected-part";
 import { StageNav } from "./stage-nav";
 import { DisplayMenu, type UpChoice } from "./display-menu";
 import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
@@ -56,6 +57,7 @@ export function ModelStage({
   up: savedUp,
   light: savedLight,
   quality: savedQuality,
+  part,
   view: page,
 }: {
   workspace: Pick<OpenedWorkspace, "id" | "name">;
@@ -67,6 +69,8 @@ export function ModelStage({
   light?: Light;
   /** The quality the builder chose, if any. */
   quality?: Quality;
+  /** The path of the part the address names: it opens selected. */
+  part?: string;
   view: "model" | "look";
 }) {
   const { id: workspaceId } = workspace;
@@ -87,6 +91,7 @@ export function ModelStage({
   const lookState = [light.state, quality.state].includes("saving") ? "saving" : [light.state, quality.state].includes("trying") ? "trying" : "saved";
   /** How the 3D view draws the picture now. */
   const [drawn, setDrawn] = useState<Drawn>();
+  const { selected, select } = useSelection(part);
   const lookBeside = page === "look" && !phone;
   const [lookWidth, setLookWidth] = useLookWidth();
   /** The frame-rate counter: undefined while it is off, null until the first count comes. */
@@ -130,6 +135,8 @@ export function ModelStage({
             covered={page === "model" && tree && !phone && !look.shut ? EDGE + look.width : 0}
             coveredRight={lookBeside ? EDGE + lookWidth : 0}
             grid={grid}
+            selected={selected}
+            onPick={select}
             onSquare={setSquare}
             onState={setPreview}
             onCost={cost === undefined ? undefined : setCost}
@@ -141,7 +148,8 @@ export function ModelStage({
       <StageNav workspace={workspace} module={module} revision={revision} current={page}>
         <BuilderChip size="default" />
       </StageNav>
-      {page === "model" && tree && revision && <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} />}
+      {page === "model" && tree && revision && <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} selected={selected} onSelect={select} />}
+      {page === "model" && tree && revision && shown && selected !== null && <SelectedPart nodes={tree.nodes} path={selected} revision={revision} onClear={() => select(null)} />}
       {page === "look" && shown && <LookPlace phone={phone} width={lookWidth} onWidth={setLookWidth} light={light.chosen} onLight={light.change} quality={quality.chosen} onQuality={quality.change} drawn={drawn} grid={grid} onGrid={showGrid} state={lookState} />}
       {page === "look" && shown && lookState === "trying" && !canEdit && (
         <div role="status" className="track absolute top-15 left-1/2 flex -translate-x-1/2 items-center gap-2 py-[3px] pr-[3px] pl-3 text-[13px] whitespace-nowrap text-muted-foreground max-md:top-3">
@@ -282,10 +290,52 @@ function Waiting({ children: { title, detail, action } }: { children: { title: s
 }
 
 /**
+ * The selected part, and a way to select another or none. It starts as the part the address names,
+ * and the address follows it as `?part=`, so a copied link opens with the same part selected. The
+ * address changes in place: no page is loaded and Back never steps through selections. Escape
+ * selects nothing, unless a menu or dialog is open, which Escape closes first.
+ */
+function useSelection(start: string | undefined) {
+  const [selected, setSelected] = useState<string | null>(start ?? null);
+  const select = useCallback((path: string | null) => {
+    setSelected(path);
+    const address = new URL(window.location.href);
+    if (path === null) address.searchParams.delete("part");
+    else address.searchParams.set("part", path);
+    window.history.replaceState(null, "", address);
+  }, []);
+  useEffect(() => {
+    if (selected === null) return;
+    const clear = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector('[role="dialog"], [role="menu"]')) select(null);
+    };
+    window.addEventListener("keydown", clear);
+    return () => window.removeEventListener("keydown", clear);
+  }, [selected, select]);
+  return { selected, select };
+}
+
+/**
  * The parts tree: a card floating on the left of the stage, or a drawer on a phone. The card folds
  * down to its title, and you drag its right edge to make it wider. Both are remembered.
  */
-function TreePlace({ nodes, revision, phone, look, change }: { nodes: TreeFile["nodes"]; revision: string; phone: boolean; look: TreeLook; change: (next: Partial<TreeLook>) => void }) {
+function TreePlace({
+  nodes,
+  revision,
+  phone,
+  look,
+  change,
+  selected,
+  onSelect,
+}: {
+  nodes: TreeFile["nodes"];
+  revision: string;
+  phone: boolean;
+  look: TreeLook;
+  change: (next: Partial<TreeLook>) => void;
+  selected: string | null;
+  onSelect: (path: string) => void;
+}) {
   const { folded, width: panelWidth } = useFold();
   const parts = useMemo(() => partCount(nodes).toLocaleString(), [nodes]);
   const { dragging, edge } = useResizeEdge({ label: "Resize the parts tree", width: look.width, least: TREE_WIDTH.least, most: TREE_WIDTH.most, onWidth: (width) => change({ width }), onReset: () => change({ width: TREE_WIDTH.start }) });
@@ -313,7 +363,7 @@ function TreePlace({ nodes, revision, phone, look, change }: { nodes: TreeFile["
         {/* One grid row that goes from all the room to none, so the card folds smoothly at any height. Folded, the rows are gone for readers too, once the fold ends. */}
         <div inert={look.shut} className={cn("grid min-h-0 flex-auto transition-[grid-template-rows]", GLIDE, look.shut ? "grid-rows-[0fr]" : "grid-rows-[1fr]")}>
           <div className={cn("flex min-h-0 flex-col overflow-hidden transition-[visibility] duration-300", look.shut && "invisible")}>
-            <PartsTree nodes={nodes} label={`Parts of ${revision}`} />
+            <PartsTree nodes={nodes} label={`Parts of ${revision}`} selected={selected} onSelect={onSelect} />
           </div>
         </div>
         <div {...edge} className="focus-ring absolute inset-y-3 right-0 w-2 cursor-col-resize touch-none" />
@@ -322,7 +372,7 @@ function TreePlace({ nodes, revision, phone, look, change }: { nodes: TreeFile["
   }
   return (
     <StageDrawer label="Parts tree" trigger={<>Parts <Tag>{parts}</Tag></>} title={title}>
-      <PartsTree nodes={nodes} label={`Parts of ${revision}`} />
+      <PartsTree nodes={nodes} label={`Parts of ${revision}`} selected={selected} onSelect={onSelect} />
     </StageDrawer>
   );
 }

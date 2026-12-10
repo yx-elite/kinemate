@@ -56,7 +56,7 @@ test("shows the parts tree of an imported STEP file within 10 s, with every part
   // The arrow label sits inside each belt module. Close the pallets so its row has room.
   await tree.getByRole("button", { name: /^Pallet \(SUB\)/ }).first().click();
   await tree.getByRole("button", { name: /^Belt Module \(SUB\) ×2/ }).click();
-  await tree.getByRole("button", { name: "Belt Module (SUB):1" }).click();
+  await tree.getByRole("button", { name: "Open Belt Module (SUB):1" }).click();
   for (const name of truth.specialNames as string[]) await expect(tree.getByText(`${name}:1`, { exact: true })).toBeVisible();
 
   // On a phone the tree is a drawer, which Escape closes.
@@ -204,6 +204,87 @@ test("the light the builder saved shows on the machine, also after a reload, and
   // Taking the choice back brings Kinemate's own light.
   await ask(baseURL!, look, { window, light: null });
   expect(Math.abs((await openModel()) - asShipped)).toBeLessThan(1);
+});
+
+/** Where the picture of the preview differs between two screenshots: one such pixel from the middle of them, in page pixels. */
+async function changedPixel(page: Page, before: Buffer, after: Buffer) {
+  const box = (await preview(page).boundingBox())!;
+  const at = await page.evaluate(
+    async ([first, second]) => {
+      const pixels = async (png: string) => {
+        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+        const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, image.width, image.height);
+      };
+      const [a, b] = [await pixels(first), await pixels(second)];
+      const changed: number[] = [];
+      for (let i = 0; i < a.data.length; i += 4) if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 40) changed.push(i / 4);
+      if (!changed.length) return null;
+      const middle = changed[Math.floor(changed.length / 2)];
+      return { x: middle % a.width, y: Math.floor(middle / a.width), count: changed.length };
+    },
+    [before.toString("base64"), after.toString("base64")],
+  );
+  return at && { x: box.x + at.x, y: box.y + at.y, count: at.count };
+}
+
+test("a tree row marks its part in 3D, a click on the part finds its row, and a link opens with it selected", async ({ page }) => {
+  const truth = await conveyorTruth();
+  await processed(page, conveyor);
+  await page.getByRole("link", { name: "Model" }).click();
+  await page.waitForURL(/\/model$/);
+  await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+  const tree = parts(page).getByRole("list");
+  const card = page.getByRole("region", { name: "Selected part" });
+  const shot = () => preview(page).screenshot({ animations: "disabled" });
+  const unmarked = await shot();
+
+  // A pallet from the answer key, chosen in the tree: the 3D view marks it, and its card shows.
+  const pallet = `${truth.name}/${truth.pallets[1].path}`;
+  await tree.getByRole("button", { name: /^Pallet \(SUB\) ×/ }).click();
+  await tree.getByRole("button", { name: truth.pallets[1].path, exact: true }).click();
+  await expect(preview(page)).toHaveAttribute("data-selected", pallet);
+  await expect(tree.getByRole("button", { name: truth.pallets[1].path, exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(card.getByRole("heading")).toHaveText(truth.pallets[1].path);
+  await expect(card).toContainText(`One of ${truth.pallets.length}`);
+  expect(new URL(page.url()).searchParams.get("part")).toBe(pallet);
+  // The mark changed the picture where the pallet is drawn, and nowhere near all of it.
+  let marked: Awaited<ReturnType<typeof changedPixel>> = null;
+  await expect(async () => {
+    marked = await changedPixel(page, unmarked, await shot());
+    expect(marked).not.toBeNull();
+  }).toPass();
+
+  // Escape selects nothing: the mark, the card and the address all go.
+  await page.keyboard.press("Escape");
+  await expect(preview(page)).not.toHaveAttribute("data-selected");
+  await expect(card).toBeHidden();
+  expect(new URL(page.url()).searchParams.has("part")).toBe(false);
+
+  // A click where the pallet was marked selects a part of that pallet, and the tree shows its row.
+  await page.mouse.click(marked!.x, marked!.y);
+  await expect(preview(page)).toHaveAttribute("data-selected", new RegExp(`^${pallet.replace(/[()]/g, "\\$&")}(/|$)`));
+  const picked = (await preview(page).getAttribute("data-selected"))!;
+  await expect(tree.getByRole("button", { name: picked.split("/").at(-1)!, exact: true, pressed: true })).toBeVisible();
+
+  // A drag turns the model and selects nothing new.
+  const box = (await preview(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.8);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.8, { steps: 4 });
+  await page.mouse.up();
+  await expect(preview(page)).toHaveAttribute("data-selected", picked);
+
+  // The address opens with the same part selected, and its row in view.
+  await page.reload();
+  await expect(preview(page)).toHaveAttribute("data-selected", picked, { timeout: 30_000 });
+  await expect(parts(page).getByRole("list").getByRole("button", { pressed: true })).toBeVisible();
+  // A click beside the machine selects nothing.
+  await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+  const corner = (await preview(page).boundingBox())!;
+  await page.mouse.click(corner.x + corner.width - 40, corner.y + corner.height - 120);
+  await expect(preview(page)).not.toHaveAttribute("data-selected");
 });
 
 const lookPanel = (page: Page) => page.getByRole("region", { name: "Look" });
