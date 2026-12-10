@@ -41,6 +41,7 @@ export function ModelPreview({
   light,
   turning = false,
   covered = 0,
+  coveredRight = 0,
   grid = false,
   onSquare,
   onState,
@@ -60,6 +61,8 @@ export function ModelPreview({
   light?: Light;
   turning?: boolean;
   covered?: number;
+  /** The same for the box's right side. */
+  coveredRight?: number;
   grid?: boolean;
   onSquare?: (metres: number | null) => void;
   onState?: (state: PreviewState) => void;
@@ -100,7 +103,7 @@ export function ModelPreview({
     return () => stage.current?.watchCost();
   }, [onCost]);
   useEffect(() => setTurns(stage.current?.setTurning(turning) ?? false), [turning]);
-  useEffect(() => stage.current?.setCovered(covered), [covered]);
+  useEffect(() => stage.current?.setCovered(covered, coveredRight), [covered, coveredRight]);
   useEffect(() => stage.current?.setGrid(grid), [grid]);
   useEffect(() => {
     stage.current?.watchSquare(onSquare);

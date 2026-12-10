@@ -36,6 +36,20 @@ each file uses is in [formats.md](formats.md).
 - The plain picture, for a computer without a graphics chip, has no scene and no metal: metal with
   nothing to reflect shows black. Sun, fill, brightness and tone work there too.
 
+## The Look page
+
+**Look** in a module's pages opens the light settings beside the machine. It is the Model page's
+own stage (`/model?view=look`), so going from one to the other never loads the model again.
+
+- The ready-made choices come first: six scenes, four places for the sun, and one slider for
+  brightness. Everything else is folded under **Advanced**.
+- In the window that builds, each change is saved for everyone 0.4 s after the last one, so a
+  slider you drag saves once. The chip at the top says "Saving" and then "Saved".
+- Anyone else can try a light. A banner says "Trying a look. Only the builder can save it", and
+  **Reset** brings back the saved light. Nothing is written.
+- **Reset light** takes every choice back, so the machine shows in Kinemate's own light.
+- The model is framed in the space the panel leaves free. On a phone the panel is a drawer.
+
 ## The floor grid
 
 On the Model page the machine stands on a floor with a grid. **Display → Hide floor grid** turns

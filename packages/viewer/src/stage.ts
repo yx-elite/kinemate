@@ -161,11 +161,11 @@ export type Stage = {
    */
   setTurning(on: boolean): boolean;
   /**
-   * Says how many pixels of the box's left side lie under a card. The model is framed in the free
-   * part beside it, and glides there when the card changes. Once you moved the camera yourself it
-   * stays put, until `resetView`.
+   * Says how many pixels of the box's left and right sides lie under cards. The model is framed in
+   * the free part between them, and glides there when a card changes. Once you moved the camera
+   * yourself it stays put, until `resetView`.
    */
-  setCovered(left: number): void;
+  setCovered(left: number, right?: number): void;
   dispose(): void;
 };
 
@@ -237,9 +237,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let model: Object3D | undefined;
   /** The model's box and what the camera sees of its parts from the starting side, found once per model: framing it again costs little. */
   let shape: { box: Box3; fromStart: Seen } | undefined;
-  /** Pixels of the box's left side under a card: what was asked for, and what the view shows now. */
-  let covered = 0;
-  let left = 0;
+  /** Pixels of the box's left and right sides under cards: what was asked for, and what the view shows now. */
+  let covered = { left: 0, right: 0 };
+  let shown = { left: 0, right: 0 };
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const canTurn = !still && !plain;
   /** Until the stage goes. */
@@ -306,19 +306,21 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   };
 
   /** A card that leaves no room beside it lies over the model: the whole box counts as free. */
-  const besideCard = () => (container.clientWidth - covered >= LEAST_FREE ? covered : 0);
+  const besideCards = () => (container.clientWidth - covered.left - covered.right >= LEAST_FREE ? covered : { left: 0, right: 0 });
 
   /**
-   * Points the camera's picture at the free part of the box, right of the card: the camera sees a
-   * frame that is `left` wider than the box, and the box shows the left of it. So the middle of the
-   * view is the middle of the free part, and a model turns around that point.
+   * Points the camera's picture at the free part of the box, between the cards: the camera sees a
+   * frame that is wider than the box by both cards, and the box shows the part of it that starts
+   * one right card in. So the middle of the view is the middle of the free part, and a model turns
+   * around that point.
    */
   function look() {
     const { clientWidth: width, clientHeight: height } = container;
     if (!width || !height) return;
-    camera.aspect = (width + left) / height;
-    camera.setViewOffset(width + left, height, 0, 0, width, height);
-    open = (width - left) / height;
+    const { left, right } = shown;
+    camera.aspect = (width + left + right) / height;
+    camera.setViewOffset(width + left + right, height, right, 0, width, height);
+    open = (width - left - right) / height;
     camera.updateProjectionMatrix();
     dirty = true;
   }
@@ -330,10 +332,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
 
   /** Moves the view a step toward the free part, unless the camera is yours. */
   function follow(seconds: number) {
-    const wanted = besideCard();
-    if (yours || left === wanted) return;
-    const next = left + (wanted - left) * (1 - Math.exp(-seconds * FOLLOW));
-    left = still || !shape || Math.abs(wanted - next) < 0.5 ? wanted : next;
+    const wanted = besideCards();
+    if (yours || (shown.left === wanted.left && shown.right === wanted.right)) return;
+    const jump = still || !shape;
+    const toward = (now: number, goal: number) => {
+      const next = now + (goal - now) * (1 - Math.exp(-seconds * FOLLOW));
+      return jump || Math.abs(goal - next) < 0.5 ? goal : next;
+    };
+    shown = { left: toward(shown.left, wanted.left), right: toward(shown.right, wanted.right) };
     look();
     refit();
   }
@@ -423,7 +429,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     controls.enableDamping = false;
     controls.update();
     controls.enableDamping = true;
-    left = besideCard();
+    shown = { ...besideCards() };
     look();
     if (shape) frameModel();
   }
@@ -484,8 +490,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       }
       return controls.autoRotate;
     },
-    setCovered(next) {
-      covered = Math.max(0, next);
+    setCovered(left, right = 0) {
+      covered = { left: Math.max(0, left), right: Math.max(0, right) };
       dirty = true;
     },
     setUp(up) {

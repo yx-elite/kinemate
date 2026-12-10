@@ -9,6 +9,8 @@ import Link from "next/link";
 import { ChevronDown, Home } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
+import { LOOK_WIDTH, LookPanel } from "@/components/look/look-panel";
+import { useLight } from "@/components/look/use-light";
 import { useFold } from "@/components/app-shell/app-shell";
 import { BuilderChip } from "@/components/builder-chip";
 import { useBuilder } from "@/components/builder-state";
@@ -36,7 +38,11 @@ import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
 const EDGE = 12;
 
 /**
- * The Model page: the 3D stage fills the whole shell, and the controls float on it. A bar floats
+ * The Model page and the Look page: one 3D stage for both, so going from one to the other never
+ * loads the model again. `view` says which: "model" has the parts tree on the left, "look" has the
+ * light settings on the right.
+ *
+ * The 3D stage fills the whole shell, and the controls float on it. A bar floats
  * along the top, and the parts tree floats under it on the left, or opens as a drawer on a phone.
  * The model is framed in the free part beside the open tree. The side panel and menus lie over the
  * stage and never move it. The processing card floats at the bottom while a job runs. The 3D
@@ -48,7 +54,8 @@ export function ModelStage({
   module,
   revision,
   up: savedUp,
-  light,
+  light: savedLight,
+  view: page,
 }: {
   workspace: Pick<OpenedWorkspace, "id" | "name">;
   module: Pick<ModuleSummary, "id" | "name">;
@@ -57,6 +64,7 @@ export function ModelStage({
   up: UpChoice;
   /** The light the builder chose, if any. */
   light?: Light;
+  view: "model" | "look";
 }) {
   const { id: workspaceId } = workspace;
   const { id: moduleId } = module;
@@ -69,6 +77,8 @@ export function ModelStage({
   const phone = usePhone();
   const [look, changeLook] = useTreeLook();
   const [up, setUp] = useState(savedUp);
+  const { light, change: changeLight, state: lookState, reset: resetLight } = useLight(moduleApi(workspaceId, moduleId, "look"), savedLight, canEdit);
+  const lookBeside = page === "look" && !phone;
   /** The frame-rate counter: undefined while it is off, null until the first count comes. */
   const [cost, setCost] = useState<Cost | null>();
   /** The floor grid is on until you hide it, on this browser. */
@@ -104,7 +114,8 @@ export function ModelStage({
             dark={dark}
             up={up.chosen ?? up.guess}
             light={light}
-            covered={tree && !phone && !look.shut ? EDGE + look.width : 0}
+            covered={page === "model" && tree && !phone && !look.shut ? EDGE + look.width : 0}
+            coveredRight={lookBeside ? EDGE + LOOK_WIDTH : 0}
             grid={grid}
             onSquare={setSquare}
             onState={setPreview}
@@ -114,12 +125,21 @@ export function ModelStage({
         </motion.div>
       )}
       {!shown && <Waiting>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId) })}</Waiting>}
-      <StageNav workspace={workspace} module={module} revision={revision} current="model">
+      <StageNav workspace={workspace} module={module} revision={revision} current={page}>
         <BuilderChip size="default" />
       </StageNav>
-      {tree && revision && <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} />}
+      {page === "model" && tree && revision && <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} />}
+      {page === "look" && shown && <LookPlace phone={phone} light={light} onChange={changeLight} state={lookState} />}
+      {page === "look" && shown && lookState === "trying" && !canEdit && (
+        <div role="status" className="track absolute top-15 left-1/2 flex -translate-x-1/2 items-center gap-2 py-[3px] pr-[3px] pl-3 text-[13px] whitespace-nowrap text-muted-foreground max-md:top-3">
+          Trying a look. Only the builder can save it.
+          <Button variant="raised" size="sm" onClick={resetLight}>
+            Reset
+          </Button>
+        </div>
+      )}
       {shown && (
-        <div className="absolute right-3 bottom-3 flex flex-col gap-2">
+        <div style={lookBeside ? { right: 2 * EDGE + LOOK_WIDTH } : undefined} className={cn("absolute right-3 bottom-3 flex flex-col gap-2 transition-[right]", GLIDE)}>
           <DisplayMenu
             path={moduleApi(workspaceId, moduleId, "look")}
             up={up}
@@ -280,25 +300,50 @@ function TreePlace({ nodes, revision, phone, look, change }: { nodes: TreeFile["
       </section>
     );
   }
-  // A dialog, so Escape closes it and focus stays inside while it is open.
+  return (
+    <StageDrawer label="Parts tree" trigger={<>Parts <Tag>{parts}</Tag></>} title={title}>
+      <PartsTree nodes={nodes} label={`Parts of ${revision}`} />
+    </StageDrawer>
+  );
+}
+
+/** The light settings: a card floating on the right of the stage, or a drawer on a phone. */
+function LookPlace({ phone, ...panel }: { phone: boolean } & Parameters<typeof LookPanel>[0]) {
+  if (!phone) {
+    return (
+      <section aria-label="Look" style={{ width: LOOK_WIDTH }} className="menu absolute top-15 right-3 flex max-h-[calc(100%-4.5rem)] flex-col overflow-hidden p-0">
+        <LookPanel {...panel} />
+      </section>
+    );
+  }
+  return (
+    <StageDrawer label="Look" trigger="Light" title={<h2 className="text-sm font-semibold">Look</h2>}>
+      <LookPanel {...panel} />
+    </StageDrawer>
+  );
+}
+
+/**
+ * A drawer over the stage on a phone, opened by a button at the bottom left. A dialog, so Escape
+ * closes it and focus stays inside while it is open.
+ */
+function StageDrawer({ label, trigger, title, children }: { label: string; trigger: ReactNode; title?: ReactNode; children: ReactNode }) {
   return (
     <Dialog>
-      <DialogTrigger render={<Button variant="raised" size="sm" className="absolute bottom-3 left-3" />}>
-        Parts <Tag>{parts}</Tag>
-      </DialogTrigger>
+      <DialogTrigger render={<Button variant="raised" size="sm" className="absolute bottom-3 left-3" />}>{trigger}</DialogTrigger>
       <DialogPortal>
         <DialogOverlay />
         <DialogPrimitive.Popup
-          aria-label="Parts tree"
+          aria-label={label}
           className="float fixed inset-x-2 bottom-2 z-50 flex max-h-[75dvh] flex-col overflow-hidden outline-none transition-transform duration-300 ease-out data-ending-style:translate-y-full data-starting-style:translate-y-full"
         >
           <div className="flex items-center pr-2.5">
             <div className="flex h-band min-w-0 flex-1 items-center gap-2 px-4">{title}</div>
-            <DialogClose render={<Button variant="quiet" size="icon-sm" aria-label="Close parts tree" />}>
+            <DialogClose render={<Button variant="quiet" size="icon-sm" aria-label={`Close ${label.toLowerCase()}`} />}>
               <XIcon size={16} />
             </DialogClose>
           </div>
-          <PartsTree nodes={nodes} label={`Parts of ${revision}`} />
+          {children}
         </DialogPrimitive.Popup>
       </DialogPortal>
     </Dialog>
