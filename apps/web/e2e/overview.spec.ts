@@ -66,6 +66,9 @@ test("the Overview shows the processed machine, its numbers, and opens it in 3D"
 });
 
 test("where the browser has a graphics chip, the Overview's model turns by itself", async ({ browser }) => {
+  // CI's computers have no graphics chip, and this test makes them draw the full picture, with its
+  // shadow and reflections, on the processor. That is real work: 19 s until the model showed, once.
+  test.setTimeout(60_000);
   // The second helper's stand-in worker makes a model of one cube in a moment.
   await ask(secondHelper, "workspaces/open", { path: line.workspace.path });
   const page = await (await browser.newContext({ baseURL: secondHelper })).newPage();
