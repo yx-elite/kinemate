@@ -4,6 +4,12 @@ import { type ReactNode, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { GLIDE } from "@/lib/glide";
 
+/**
+ * A segmented choice in the panel: as wide as its words, each with the same room around it, at the
+ * left. Never stretched to the panel's width.
+ */
+export const HUG = "self-start *:px-2.5";
+
 /** One setting with its name above it. */
 export function Group({ label, hint, children }: { label: string; hint?: ReactNode; children: (labelId: string) => ReactNode }) {
   const id = useId();

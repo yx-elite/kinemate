@@ -231,6 +231,20 @@ test("the Look page keeps the model on the stage, and the builder's light and qu
     expect(drawn.right).toBeLessThan(panel.x);
   }).toPass({ timeout: 20_000 });
 
+  // The panel has one width for every tab. Its left edge changes it, and the browser remembers.
+  const width = async () => (await lookPanel(page).boundingBox())!.width;
+  const edge = page.getByRole("separator", { name: "Resize the look settings" });
+  expect(await width()).toBe(320);
+  await edge.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(width).toBe(336);
+  await lookPanel(page).getByRole("radio", { name: "Quality" }).click();
+  expect(await width()).toBe(336);
+  await lookPanel(page).getByRole("radio", { name: "Light", exact: true }).click();
+  // A choice is as wide as its words, not stretched over the panel.
+  const sun = (await lookPanel(page).getByRole("radiogroup", { name: "Sun" }).boundingBox())!;
+  expect(sun.width).toBeLessThan(336 - 24);
+
   // A ready-made sun, and the brightness down by ten steps of 0.05 with the keyboard.
   await lookPanel(page).getByRole("radio", { name: "Backlit" }).click();
   await lookPanel(page).getByRole("slider", { name: "Brightness" }).focus();
@@ -243,6 +257,9 @@ test("the Look page keeps the model on the stage, and the builder's light and qu
   // A reload opens the Look page again with the saved choices.
   await page.reload();
   await expect(lookPanel(page).getByRole("radio", { name: "Backlit" })).toBeChecked({ timeout: 30_000 });
+  expect(await width()).toBe(336);
+  await edge.dblclick();
+  await expect.poll(width).toBe(320);
   await expect(lookPanel(page).getByText("0.40")).toBeVisible();
   // A direction set by hand is no ready-made sun any more.
   await lookPanel(page).getByRole("button", { name: "Advanced" }).click();

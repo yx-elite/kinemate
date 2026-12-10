@@ -3,9 +3,11 @@ import { type KeyboardEvent, type PointerEvent, useRef, useState } from "react";
 /**
  * An edge you drag to change a width, for a `role="separator"` element: spread `edge` on it. The
  * arrow keys change the width in steps, and a double-click or Home sets it back. The owner keeps
- * the width inside `least` and `most`.
+ * the width inside `least` and `most`. `side` is the side of its card the edge is on: the right
+ * one unless said. Moving the edge away from the card makes the card wider.
  */
-export function useResizeEdge({ label, width, least, most, onWidth, onReset }: { label: string; width: number; least: number; most: number; onWidth: (width: number) => void; onReset: () => void }) {
+export function useResizeEdge({ label, width, least, most, onWidth, onReset, side = "right" }: { label: string; width: number; least: number; most: number; onWidth: (width: number) => void; onReset: () => void; side?: "left" | "right" }) {
+  const outward = side === "left" ? -1 : 1;
   const [dragging, setDragging] = useState(false);
   const start = useRef<{ x: number; width: number } | null>(null);
   const end = (event: PointerEvent<HTMLElement>) => {
@@ -33,7 +35,7 @@ export function useResizeEdge({ label, width, least, most, onWidth, onReset }: {
         setDragging(true);
       },
       onPointerMove(event: PointerEvent<HTMLElement>) {
-        if (start.current) onWidth(start.current.width + event.clientX - start.current.x);
+        if (start.current) onWidth(start.current.width + outward * (event.clientX - start.current.x));
       },
       onPointerUp: end,
       onPointerCancel: end,
@@ -42,7 +44,7 @@ export function useResizeEdge({ label, width, least, most, onWidth, onReset }: {
         const step = { ArrowLeft: -16, ArrowRight: 16 }[event.key];
         if (!step && event.key !== "Home") return;
         event.preventDefault();
-        if (step) onWidth(width + step);
+        if (step) onWidth(width + outward * step);
         else onReset();
       },
     } as const,

@@ -6,7 +6,7 @@ import { sceneTiles } from "@kinemate/design/tokens";
 import { type Light, LIGHT_LIMITS, litBy, type Scene, type Sun, SUNS, type Tone } from "@kinemate/schema";
 import { type Choice, Segmented } from "@/components/segmented";
 import { Slider } from "@/components/ui/slider";
-import { Advanced, Group, Setting, Settings } from "./parts";
+import { Advanced, Group, HUG, Setting, Settings } from "./parts";
 
 const SCENES: { value: Scene; label: string }[] = [
   { value: "studio", label: "Studio" },
@@ -80,7 +80,7 @@ export function LightSettings({ light, onChange, note }: Props) {
           </RadioGroup>
         )}
       </Group>
-      <Group label="Sun">{() => <Segmented<Sun | ""> label="Sun" value={byHand ? "" : lit.sun} onChange={(sun) => sun && chooseSun(sun)} choices={SUN_CHOICES} className="grid w-full grid-cols-4 *:px-1" />}</Group>
+      <Group label="Sun">{() => <Segmented<Sun | ""> label="Sun" value={byHand ? "" : lit.sun} onChange={(sun) => sun && chooseSun(sun)} choices={SUN_CHOICES} className={HUG} />}</Group>
       {number("brightness", "Brightness", plain)}
       <Advanced>
         {number("sunDirection", "Sun direction", degrees)}
@@ -94,7 +94,7 @@ export function LightSettings({ light, onChange, note }: Props) {
         {number("reflections", "Reflections", plain)}
         {number("fill", "Fill light", plain)}
         <Group label="Colours" hint="Punchy has strong contrast. Natural is softer.">
-          {() => <Segmented label="Colours" value={lit.tone} onChange={(tone) => set({ tone })} choices={TONES} className="grid w-full grid-cols-2" />}
+          {() => <Segmented label="Colours" value={lit.tone} onChange={(tone) => set({ tone })} choices={TONES} className={HUG} />}
         </Group>
       </Advanced>
     </Settings>

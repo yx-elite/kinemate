@@ -5,7 +5,7 @@ import type { Drawn } from "@kinemate/viewer";
 import type { ReactNode } from "react";
 import { type Choice, Segmented } from "@/components/segmented";
 import { Switch } from "@/components/ui/switch";
-import { Advanced, Group, Settings } from "./parts";
+import { Advanced, Group, HUG, Settings } from "./parts";
 
 const PRESETS: Choice<Preset>[] = [
   { value: "automatic", label: "Automatic" },
@@ -52,7 +52,7 @@ export function QualitySettings({ quality, onChange, drawn, grid, onGrid, note }
   return (
     <Settings note={note} reset="Reset quality" chosen={quality} onReset={() => onChange({})}>
       <Group label="Quality" hint={<span role="status" aria-label="Drawn at">{drawnWords(graded.preset, drawn)}</span>}>
-        {() => <Segmented label="Quality" value={graded.preset} onChange={choosePreset} choices={PRESETS} className="grid w-full grid-cols-4 *:px-1" />}
+        {() => <Segmented label="Quality" value={graded.preset} onChange={choosePreset} choices={PRESETS} className={HUG} />}
       </Group>
       <div className="flex flex-col gap-1">
         <Row label="Floor grid">
@@ -64,10 +64,10 @@ export function QualitySettings({ quality, onChange, drawn, grid, onGrid, note }
       </div>
       <Advanced>
         <Group label="Sharpness" hint="Pixels drawn for each pixel of your screen. More is sharper and slower.">
-          {() => <Segmented label="Sharpness" value={String(graded.sharpness)} onChange={(value) => set({ sharpness: Number(value) as Quality["sharpness"] })} choices={SHARPNESS_CHOICES} className="grid w-full grid-cols-5 *:px-1" />}
+          {() => <Segmented label="Sharpness" value={String(graded.sharpness)} onChange={(value) => set({ sharpness: Number(value) as Quality["sharpness"] })} choices={SHARPNESS_CHOICES} className={HUG} />}
         </Group>
         <Group label="Shadow detail" hint="More gives shadows a finer edge.">
-          {() => <Segmented label="Shadow detail" value={String(graded.shadowDetail)} onChange={(value) => set({ shadowDetail: Number(value) as Quality["shadowDetail"] })} choices={SHADOW_CHOICES} className="grid w-full grid-cols-3" />}
+          {() => <Segmented label="Shadow detail" value={String(graded.shadowDetail)} onChange={(value) => set({ shadowDetail: Number(value) as Quality["shadowDetail"] })} choices={SHADOW_CHOICES} className={HUG} />}
         </Group>
       </Advanced>
     </Settings>
