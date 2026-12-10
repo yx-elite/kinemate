@@ -23,8 +23,9 @@ const isProcessed = (revision: RevisionRow): revision is Processed => revision.p
 
 /**
  * The top of the Overview: the newest processed revision, slowly turning, and its numbers on four cards. The
- * whole preview is one link to the Model page. Before any revision is processed, it is an empty
- * place that says what will show there, and takes the module's first STEP file.
+ * whole preview is one link that opens that revision on the Model page. Before any revision is
+ * processed, it is an empty place that says what will show there, and takes the module's first
+ * STEP file.
  */
 export function ModulePreview({
   workspaceId,
@@ -49,7 +50,7 @@ export function ModulePreview({
   }
   return (
     <div className="grid grid-cols-1 gap-stack">
-      <Preview revision={shown} src={`/api/${moduleApi(workspaceId, moduleId, `revisions/${shown.id}/model/model-far.glb`)}`} href={modelHref(workspaceId, moduleId)} />
+      <Preview revision={shown} src={`/api/${moduleApi(workspaceId, moduleId, `revisions/${shown.id}/model/model-far.glb`)}`} href={modelHref(workspaceId, moduleId, shown === revisions?.[0] ? undefined : shown.id)} />
       <Facts revision={shown} />
     </div>
   );

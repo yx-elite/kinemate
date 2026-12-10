@@ -58,7 +58,7 @@ export function PartsTree({ nodes, label }: { nodes: TreeNode[]; label: string }
     <div ref={ref} className="min-h-0 flex-auto overflow-y-auto px-2 pb-2">
       <div role="list" aria-label={label} className="relative" style={{ height: rows.length * ROW }}>
         {rows.slice(first, last).map((row, at) => (
-          <Row key={row.key} row={row} at={first + at} count={rows.length} fresh={row.parent === fresh} onToggle={() => toggle(row)} />
+          <Row key={row.key} row={row} at={first + at} count={rows.length} fresh={fresh !== null && row.parent === fresh} onToggle={() => toggle(row)} />
         ))}
       </div>
     </div>

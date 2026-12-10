@@ -38,11 +38,12 @@ const EDGE = 12;
  * along the top, and the parts tree floats under it on the left, or opens as a drawer on a phone.
  * The model is framed in the free part beside the open tree. The side panel and menus lie over the
  * stage and never move it. The processing card floats at the bottom while a job runs. The 3D
- * preview fills the stage once processing has made its file.
+ * preview fills the stage once processing has made its file. `revision` is the one on the stage,
+ * or null before the first import.
  */
-export function ModelStage({ workspace, module }: { workspace: Pick<OpenedWorkspace, "id" | "name">; module: ModuleSummary }) {
+export function ModelStage({ workspace, module, revision }: { workspace: Pick<OpenedWorkspace, "id" | "name">; module: Pick<ModuleSummary, "id" | "name">; revision: string | null }) {
   const { id: workspaceId } = workspace;
-  const { id: moduleId, latestRevision: revision } = module;
+  const { id: moduleId } = module;
   const view = useRef<PreviewHandle>(null);
   const { canEdit } = useBuilder();
   const [tree, setTree] = useRevisionFile<TreeFile>(revision);
@@ -81,7 +82,7 @@ export function ModelStage({ workspace, module }: { workspace: Pick<OpenedWorksp
         </motion.div>
       )}
       {!shown && <Waiting>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId) })}</Waiting>}
-      <StageNav workspace={workspace} module={module} current="model">
+      <StageNav workspace={workspace} module={module} revision={revision} current="model">
         <BuilderChip size="default" />
       </StageNav>
       {tree && revision && <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} />}
@@ -199,11 +200,11 @@ function TreePlace({ nodes, revision, phone, look, change }: { nodes: TreeFile["
 
   if (!phone) {
     return (
-      // The open side panel lies over the stage, so the tree steps out from under it.
+      // The open side panel lies over the stage, so the tree steps out from under it, and gets no wider than the stage that is left.
       <section
         aria-label="Parts tree"
-        style={{ width: look.width, transform: folded ? undefined : `translateX(${panelWidth}px)` }}
-        className={cn("menu absolute top-15 left-3 flex max-h-[calc(100%-4.5rem)] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden transition-transform", GLIDE, dragging && "select-none")}
+        style={{ width: look.width, maxWidth: `calc(100% - ${2 * EDGE + (folded ? 0 : panelWidth)}px)`, transform: folded ? undefined : `translateX(${panelWidth}px)` }}
+        className={cn("menu absolute top-15 left-3 flex max-h-[calc(100%-4.5rem)] flex-col overflow-hidden transition-transform", GLIDE, dragging && "select-none")}
       >
         <div className="flex h-9 shrink-0 items-center gap-2 pr-1 pl-3">
           {title}
