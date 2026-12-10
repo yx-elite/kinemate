@@ -3,7 +3,7 @@ import { type BrokenLock, HeartbeatFile, type LockFile, type LockState, type Per
 import { readJson } from "../fs/read-json.ts";
 import { retryWhileBusy } from "../fs/retry-while-busy.ts";
 import { modulePaths } from "../paths.ts";
-import { currentPerson } from "../person.ts";
+import { currentPerson, isSamePerson } from "../person.ts";
 import { claimsOn, type HeldLock, LOCK_TIMING, type LockTiming, readLock } from "./lock.ts";
 
 export type LockWatch = {
@@ -87,5 +87,3 @@ function judge(lock: LockFile | BrokenLock, { claim, quietSince, change }: Seen,
   if (alive) return { kind: "theirs-alive", lock };
   return { kind: "theirs-checking", lock, staleAt };
 }
-
-const isSamePerson = (a: Person, b: Person) => a.user === b.user && a.computer === b.computer;

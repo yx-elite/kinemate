@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { CRASHED, estimateStep, type JobEnd, type ProgressMessage, runRevisionJob } from "@kinemate/geometry";
 import { type JobKind, type ModuleJob, type Person, shownName } from "@kinemate/schema";
-import { currentPerson, type HeldLock, type JobWatch, KinemateError, readCache, readRevision, watchJobs } from "@kinemate/workspace";
+import { currentPerson, type HeldLock, isSamePerson, type JobWatch, KinemateError, readCache, readRevision, watchJobs } from "@kinemate/workspace";
 import type { ModuleRef } from "./module-ref";
 
 /**
@@ -131,7 +131,7 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
   }
 
   async function look(watch: JobWatch): Promise<ModuleJob[]> {
-    const others = (await watch.check()).filter(({ job }) => job.person.user !== you.user || job.person.computer !== you.computer);
+    const others = (await watch.check()).filter(({ job }) => !isSamePerson(job.person, you));
     return others.map(({ id, revision, job, stopped }) => ({
       id,
       kind: job.kind,

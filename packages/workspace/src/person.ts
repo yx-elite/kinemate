@@ -23,3 +23,6 @@ export async function currentPersonWithProfile(): Promise<Person> {
 export async function currentProfile(): Promise<Profile | undefined> {
   return (await loadSettings().catch(() => undefined))?.profile;
 }
+
+/** The same person at the same computer. Kinemate tells people apart by both, never by the name alone. */
+export const isSamePerson = (a: Person, b: Person): boolean => a.user === b.user && a.computer === b.computer;
