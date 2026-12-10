@@ -38,7 +38,8 @@ export default defineConfig({
   // All tests share one server and one settings file, so they take turns.
   workers: 1,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? "github" : "list",
+  // The second one watches the time each test takes: see e2e/time-budget.ts.
+  reporter: [[process.env.CI ? "github" : "list"], ["./e2e/time-budget.ts"]],
   use: { baseURL: `http://127.0.0.1:${port}`, trace: "retain-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   // Playwright starts these one after another, so the second one starts after the build.

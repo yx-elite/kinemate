@@ -57,8 +57,8 @@ Run commands from the repo root:
   such as a real STEP file or a signed-in Claude Code. CI never runs them.
 - `pnpm e2e:slow`: the same browser tests on a pretend slow computer. Busy loops take the
   processor away, so the tests run about as fast as on the CI machines. A helper, not a
-  check: use it when a test runs out of time on CI, or after a change to the 3D view. See
-  `docs/manual-testing.md`.
+  check: use it when a test runs out of time on CI, or after a change to the 3D view. It fails
+  when a test takes more than half of its own time limit. See `docs/manual-testing.md`.
 - `pnpm --filter web add <package>`: add a dependency to the web app
 
 ## Python
@@ -102,6 +102,12 @@ of every failed test, and of tests that passed on the second try, for 7 days:
 `gh run download <run id> --dir <folder>`, then
 `pnpm --filter web exec playwright show-trace <folder>/<test>/trace.zip`. It shows what the
 page drew at each step. Never push a fix for a cause you have not seen.
+
+Every browser test run also watches the time (`apps/web/e2e/time-budget.ts`). A test that passes
+but takes more than half of its own time limit gets a warning on the run's page, and so does a test
+that passed only on its second try. Above 80% the run fails. Fix a warning while it is small: make
+the test wait for less, or give a test that waits on real work a longer limit with
+`test.setTimeout`.
 
 - Versions come from files: Node from `.node-version`, pnpm from `packageManager` in
   `package.json`, Python from `.python-version`.
