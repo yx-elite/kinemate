@@ -75,19 +75,25 @@ knows which part you point at.
 
 So an engineer reads millimetres, the same numbers as in the design program, and the 3D files hold
 metres, as every glTF program expects. Kinemate changes the size when it writes the 3D file. It
-doesn't turn the model.
+doesn't turn the model: the files keep the axes of the drawing.
 
-The glTF standard says Y is up, and today the 3D view follows it. Most design programs draw with Z
-up, so a machine drawn that way shows lying on its back. The first plan below fixes this.
+**Z is up in every workspace.** The 3D view is the workspace's own frame: Z up, metres. A module
+whose drawing has Y up is turned once, at its root, when it is shown. The shapes and the files are
+never rewritten.
+
+A STEP file doesn't say which axis is up, but its header names the design program that wrote it,
+and each program has a usual one. Kinemate saves that name in `revision.json` at import and
+guesses from it: Y for Autodesk Inventor, SolidWorks and Creo, Z for every other program and for a
+file that names none. When the guess is wrong, the builder picks the axis under **Display** on the
+Model page. That choice is saved in the module's `look.json` and wins from then on. Anyone else can
+switch it for their own view, and it is never saved.
 
 ## Planned
 
 These are decided for later milestones and not built yet.
 
-- Z is up in every workspace. Kinemate will take Z as up for a STEP file and turn the model once,
-  at its root, so the 3D files are the right way up in any glTF program too. A module whose STEP
-  file was drawn another way up gets an "Up axis" setting. The shapes themselves are never
-  rewritten.
+- A 3D file exported for another program gets the upright turn written into its root, so it is
+  the right way up in any glTF program too.
 - OpenUSD modules, such as SimReady assets. A USD file says its own up axis and unit size, so
   Kinemate reads both and places the module in the same frame as the STEP modules.
 - The 3D view loads `model-far.glb` first, then swaps in `model.glb`.

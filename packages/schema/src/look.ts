@@ -26,3 +26,6 @@ const Y_UP_PROGRAMS = /inventor|solidworks|creo|pro\/?engineer/i;
 export function guessUp(program: string | undefined): Up {
   return program && Y_UP_PROGRAMS.test(program) ? "y" : "z";
 }
+
+/** The up axis a revision is shown with: the builder's choice, or else the guess from its design program. */
+export const upOf = (look: Pick<LookFile, "up">, revision: { program?: string }): Up => look.up ?? guessUp(revision.program);

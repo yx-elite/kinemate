@@ -1,7 +1,7 @@
 "use client";
 
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { createStage, type Stage } from "./stage.ts";
+import { type Cost, createStage, type Stage, type Up } from "./stage.ts";
 
 /** How far the preview is: opening the file, showing it, or the file couldn't be opened. */
 export type PreviewState = "loading" | "ready" | "failed";
@@ -24,18 +24,24 @@ export function ModelPreview({
   src,
   label,
   dark,
+  up,
   turning = false,
   covered = 0,
   onState,
+  onCost,
   className,
   ref,
 }: {
   src: string;
   label: string;
   dark: boolean;
+  /** Which axis of the model's own drawing is up. The view stands it upright: Z is up in every workspace. */
+  up: Up;
   turning?: boolean;
   covered?: number;
   onState?: (state: PreviewState) => void;
+  /** Gets what the view costs to draw, twice a second, while given. For a frame-rate counter. */
+  onCost?: (cost: Cost) => void;
   className?: string;
   ref?: Ref<PreviewHandle>;
 }) {
@@ -63,6 +69,11 @@ export function ModelPreview({
 
   useImperativeHandle(ref, () => ({ resetView: () => stage.current?.resetView() }));
   useEffect(() => stage.current?.setDark(dark), [dark]);
+  useEffect(() => stage.current?.setUp(up), [up]);
+  useEffect(() => {
+    stage.current?.watchCost(onCost);
+    return () => stage.current?.watchCost();
+  }, [onCost]);
   useEffect(() => setTurns(stage.current?.setTurning(turning) ?? false), [turning]);
   useEffect(() => stage.current?.setCovered(covered), [covered]);
 
@@ -79,5 +90,5 @@ export function ModelPreview({
 
   useEffect(() => onState?.(state), [state, onState]);
 
-  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-turning={turns} className={className} />;
+  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-turning={turns} data-up={up} className={className} />;
 }

@@ -1,4 +1,5 @@
-import { listRevisions } from "@kinemate/workspace";
+import { guessUp } from "@kinemate/schema";
+import { listRevisions, readLook } from "@kinemate/workspace";
 import { ModelStage } from "@/components/model/model-stage";
 import { ModuleFrame } from "../module-frame";
 
@@ -11,8 +12,9 @@ export default async function ModelPage({ params, searchParams }: PageProps<"/wo
   return (
     <ModuleFrame params={params} current="model" stage title={({ module }) => `${module.name} · Model`}>
       {async ({ workspace, module }) => {
-        const has = typeof asked === "string" && (await listRevisions(workspace.path, module.id)).some((revision) => revision.id === asked);
-        return <ModelStage workspace={workspace} module={module} revision={has ? asked : module.latestRevision} />;
+        const [revisions, look] = await Promise.all([listRevisions(workspace.path, module.id), readLook(workspace.path, module.id)]);
+        const shown = revisions.find((revision) => revision.id === asked) ?? revisions.find((revision) => revision.id === module.latestRevision);
+        return <ModelStage workspace={workspace} module={module} revision={shown?.id ?? null} up={{ chosen: look.up, guess: guessUp(shown?.program) }} />;
       }}
     </ModuleFrame>
   );

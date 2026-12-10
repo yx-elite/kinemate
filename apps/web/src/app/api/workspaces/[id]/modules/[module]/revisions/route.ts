@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
-import type { RevisionRow } from "@kinemate/schema";
-import { listRevisions, readCache, readPartCounts } from "@kinemate/workspace";
+import { type RevisionRow, upOf } from "@kinemate/schema";
+import { listRevisions, readCache, readLook, readPartCounts } from "@kinemate/workspace";
 import { z } from "zod";
 import { helperBuilders } from "@/server/builders";
 import { defineRoute } from "@/server/define-route";
@@ -9,12 +9,13 @@ import { type ModuleParams as Params, moduleListRoute, moduleOf, WindowId } from
 
 /** The module's imported STEP files, newest first, each with its part list's counts, the machine's size and the 3D files' facts once they are made. */
 export const GET = moduleListRoute(async (root, moduleId): Promise<RevisionRow[]> => {
-  const revisions = await listRevisions(root, moduleId);
+  const [revisions, look] = await Promise.all([listRevisions(root, moduleId), readLook(root, moduleId)]);
   return Promise.all(
     revisions.map(async (revision) => {
       const [parts, model] = await Promise.all([readPartCounts(root, moduleId, revision.id), readCache(root, moduleId, revision.id, "model")]);
       return {
         ...revision,
+        up: upOf(look, revision),
         parts,
         model: model && {
           bytes: model.files.model,

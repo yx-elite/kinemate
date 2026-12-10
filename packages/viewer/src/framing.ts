@@ -15,7 +15,7 @@ export type Seen = { right: Vector3; up: Vector3; wide: Corner[]; high: Corner[]
  * one of ten.
  */
 export function seenFrom(corners: Vector3[], centre: Vector3, back: Vector3): Seen {
-  const right = new Vector3(0, 1, 0).cross(back).normalize();
+  const right = new Vector3(0, 0, 1).cross(back).normalize();
   const up = back.clone().cross(right);
   const offset = new Vector3();
   const along = (axis: Vector3) => outline(corners.map((corner): Corner => [offset.subVectors(corner, centre).dot(axis), offset.dot(back)]));
