@@ -75,12 +75,13 @@ jobs:
         run: pnpm e2e
 
       # Processing writes into the workspace, so it is tested once more on the share from the lock
-      # race test: a second helper must open what the first one made there.
+      # race test: a second helper must open what the first one made there. Each run empties its
+      # recordings folder first, so this one gets its own, inside the folder that is kept below.
       - name: Browser tests on a network share
         if: runner.os == 'Windows'
         env:
           KINEMATE_E2E_WORKSPACES: '\\localhost\kmrace\e2e-workspaces'
-        run: pnpm e2e --grep "@share"
+        run: pnpm e2e --grep "@share" --output test-results/share
 
       # A failed browser test leaves a recording of what the page drew and did. Tests that pass on
       # the second try leave one too. Open it with `pnpm --filter web exec playwright show-trace`.
