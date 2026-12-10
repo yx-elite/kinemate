@@ -174,6 +174,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** Goes up with each load, and when the stage goes, so only the newest load ever shows. */
   let loads = 0;
   let dirty = true;
+  // The controls say when they moved the camera. They also move it between two frames, such as on
+  // a scroll that zooms, which the draw loop would never see.
+  controls.addEventListener("change", () => (dirty = true));
   let frame = 0;
   let before = performance.now();
   const draw = (now: number) => {
@@ -184,7 +187,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     const seconds = (now - before) / 1000;
     before = now;
     follow(seconds);
-    if (controls.update(Math.min(seconds, 0.1)) || dirty) {
+    controls.update(Math.min(seconds, 0.1));
+    if (dirty) {
       renderer.render(scene, camera);
       dirty = false;
     }
@@ -258,14 +262,16 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     floor.scale.setScalar(radius * 8);
     floor.position.set(centre.x, box.min.y - radius * 0.001, centre.z);
 
-    camera.near = radius / 200;
-    camera.far = radius * 40;
     const { distance, shift } = fit(roomToTurn ? seenFrom(sweptCorners(box, centre), centre, from) : fromStart, VIEW_TAN * open, VIEW_TAN);
     controls.target.copy(centre).add(shift);
     camera.position.copy(controls.target).addScaledVector(from, distance);
-    camera.updateProjectionMatrix();
     controls.minDistance = radius * 0.05;
     controls.maxDistance = distance * 4;
+    // The view reaches behind the model and its floor from as far out as you can zoom. In a thin
+    // strip beside a card the camera stands far back, so a fixed reach would cut the model off.
+    camera.near = radius / 200;
+    camera.far = Math.max(radius * 40, controls.maxDistance + radius * 4);
+    camera.updateProjectionMatrix();
     controls.update();
     dirty = true;
   }
