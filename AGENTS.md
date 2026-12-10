@@ -227,7 +227,8 @@ far. Check results against it instead of hard-coding numbers.
     - `tile`: the small square behind a panel row's icon. Every row gets the same tile; the
       current page is shown by its raised row, not by colour.
     - `tag`: small chips such as "Soon", through `<Tag>`.
-    - `stage`: the grid behind a 3D preview.
+    - `stage`: the grid behind a 3D preview. `stage-floor` is the same fill with no lines, for
+      a 3D view that draws its own floor grid.
   - One corner scale: tags and tiles 6 px (`--radius-md`), controls 8 px (`--radius-lg`),
     the track 11 px (8 px plus its 3 px padding), menus 12 px (8 px plus their 4 px
     padding), cards and floats 20 px (`--radius-xl`), the shell 16 px (`--radius-2xl`).

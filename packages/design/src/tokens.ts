@@ -108,6 +108,15 @@ uiColors.light satisfies LimeFree<typeof uiColors.light>;
  */
 export const stageLights = { key: white, fill: "#E4EBF5", sky: white, ground: "#9AA0A6" } as const;
 
+/**
+ * The lines of the floor grid under a 3D model: the page's ink, faint. `thin` and `thick` are how
+ * strong the small squares and the ten-times larger ones show.
+ */
+export const stageGrid = {
+  light: { line: carbon, thin: 0.09, thick: 0.2 },
+  dark: { line: paper, thin: 0.08, thick: 0.17 },
+} as const satisfies Record<UiMode, { line: string; thin: number; thick: number }>;
+
 /** The pastel people palette: backgrounds for the default profile pictures. Lime is never one of them. */
 export const avatarPastels = ["#FFD6D6", "#FFE2C4", "#FFF0B8", "#D6F5DF", "#CDEFF0", "#D4E6FF", "#E4DCFF", "#FFD9EE"] as const;
 

@@ -54,8 +54,13 @@ export const ready = (page: Page) => page.getByRole("link", { name: /^Open rev\d
 /** Imports `file` through the Import STEP button's file picker. */
 export const choose = (page: Page, file: string) => sourceCard(page).locator('input[type="file"]').setInputFiles(file);
 
-/** Opens the Infeed module of the workspace and starts building it. */
-export async function openAndBuild(page: Page, workspaceId: string) {
+/**
+ * Opens the Infeed module of the workspace and starts building it. The Model page's floor grid is
+ * switched off unless `floorGrid`: the tests that measure where the model is drawn look at every
+ * pixel the 3D view changes, and the grid would count.
+ */
+export async function openAndBuild(page: Page, workspaceId: string, floorGrid = false) {
+  if (!floorGrid) await page.addInitScript(() => localStorage.setItem("km-floor-grid", "off"));
   await page.goto(`/workspaces/${workspaceId}/modules/infeed`);
   await page.getByRole("main").getByRole("button", { name: "Start building" }).click();
   await expect(sourceCard(page).getByRole("button", { name: "Import STEP" })).toBeEnabled();

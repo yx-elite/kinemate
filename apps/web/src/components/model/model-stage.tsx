@@ -2,7 +2,7 @@
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { type JobKind, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, TreeFile } from "@kinemate/schema";
-import { type Cost, ModelPreview, type PreviewHandle, type PreviewState } from "@kinemate/viewer";
+import { type Cost, lengthText, ModelPreview, type PreviewHandle, type PreviewState } from "@kinemate/viewer";
 import { cn } from "cn";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
@@ -19,6 +19,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogOverlay, DialogPortal, DialogTrigger } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDark } from "@/hooks/use-dark";
+import { useKept } from "@/hooks/use-kept";
 import { usePhone } from "@/hooks/use-phone";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { api } from "@/lib/api";
@@ -67,6 +68,11 @@ export function ModelStage({
   const [up, setUp] = useState(savedUp);
   /** The frame-rate counter: undefined while it is off, null until the first count comes. */
   const [cost, setCost] = useState<Cost | null>();
+  /** The floor grid is on until you hide it, on this browser. */
+  const [gridKept, keepGrid] = useKept("km-floor-grid");
+  const grid = gridKept !== "off";
+  /** How wide the grid's smallest squares are that you can see, in metres. */
+  const [square, setSquare] = useState<number | null>(null);
   const revisionApi = (file: "tree" | "model" | "model/model.glb" | "model/model-far.glb") => moduleApi(workspaceId, moduleId, `revisions/${revision}/${file}`);
   const modelSrc = (file: "model.glb" | "model-far.glb", made: string) => `/api/${revisionApi(`model/${file}`)}?made=${encodeURIComponent(made)}`;
 
@@ -83,7 +89,7 @@ export function ModelStage({
   const shown = model && preview === "ready";
 
   return (
-    <div className="stage absolute inset-0 overflow-hidden max-md:top-band">
+    <div className={cn(grid && shown ? "stage-floor" : "stage", "absolute inset-0 overflow-hidden max-md:top-band")}>
       {model && revision && (
         <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: shown ? 1 : 0 }} transition={{ duration: 0.4, ease: "easeOut" }}>
           <ModelPreview
@@ -95,6 +101,8 @@ export function ModelStage({
             dark={dark}
             up={up.chosen ?? up.guess}
             covered={tree && !phone && !look.shut ? EDGE + look.width : 0}
+            grid={grid}
+            onSquare={setSquare}
             onState={setPreview}
             onCost={cost === undefined ? undefined : setCost}
             className="size-full touch-none"
@@ -115,6 +123,8 @@ export function ModelStage({
             canSave={canEdit}
             counter={cost !== undefined}
             onCounter={(on) => setCost(on ? null : undefined)}
+            grid={grid}
+            onGrid={(on) => keepGrid(on ? "on" : "off")}
           />
           <Tooltip>
             <TooltipTrigger render={<Button variant="raised" size="icon-sm" aria-label="Reset view" className="size-9" onClick={() => view.current?.resetView()} />}>
@@ -124,10 +134,19 @@ export function ModelStage({
           </Tooltip>
         </div>
       )}
-      {shown && cost && (
-        <output aria-label="Frame rate" className="menu absolute bottom-3 left-3 px-2.5 py-1.5 font-mono text-xs text-muted-foreground tabular-nums max-md:bottom-16">
-          {cost.fps === null ? "still" : `${cost.fps} fps`} · {cost.drawings.toLocaleString("en")} draws · {cost.triangles.toLocaleString("en")} triangles
-        </output>
+      {shown && (
+        <div className="pointer-events-none absolute bottom-3 left-3 flex items-end gap-2 font-mono text-xs text-muted-foreground tabular-nums max-md:bottom-16">
+          {square !== null && (
+            <output aria-label="Floor grid" className="menu px-2.5 py-1.5">
+              1 square = {lengthText(square)}
+            </output>
+          )}
+          {cost && (
+            <output aria-label="Frame rate" className="menu px-2.5 py-1.5">
+              {cost.fps === null ? "still" : `${cost.fps} fps`} · {cost.drawings.toLocaleString("en")} draws · {cost.triangles.toLocaleString("en")} triangles
+            </output>
+          )}
+        </div>
       )}
       <AnimatePresence>
         {job && isLive(job) && (

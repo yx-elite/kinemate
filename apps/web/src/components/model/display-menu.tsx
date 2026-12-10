@@ -1,7 +1,7 @@
 "use client";
 
 import type { Up } from "@kinemate/schema";
-import { Check, Gauge, Minus, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { Check, Gauge, Grid3x3, Minus, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { type Action, ActionMenu } from "@/components/action-menu";
 import { Button } from "@/components/ui/button";
@@ -23,14 +23,16 @@ type Props = {
   canSave: boolean;
   counter: boolean;
   onCounter: (shown: boolean) => void;
+  grid: boolean;
+  onGrid: (shown: boolean) => void;
 };
 
 /**
  * How the stage shows the model. The up axis is for a machine that shows lying down: the builder's
- * choice is saved for everyone, and anyone else's lasts until they leave the page. The frame-rate
- * counter is only ever your own.
+ * choice is saved for everyone, and anyone else's lasts until they leave the page. The floor grid
+ * and the frame-rate counter are only ever your own.
  */
-export function DisplayMenu({ path, up, onUp: onChange, canSave, counter, onCounter }: Props) {
+export function DisplayMenu({ path, up, onUp: onChange, canSave, counter, onCounter, grid, onGrid }: Props) {
   const shown = up.chosen ?? up.guess;
 
   async function choose(chosen: Up | undefined) {
@@ -55,7 +57,13 @@ export function DisplayMenu({ path, up, onUp: onChange, canSave, counter, onCoun
           <SlidersHorizontal />
         </Button>
       }
-      groups={[[...axes, ...automatic], [{ label: counter ? "Hide frame rate" : "Show frame rate", icon: Gauge, onSelect: () => onCounter(!counter) }]]}
+      groups={[
+        [...axes, ...automatic],
+        [
+          { label: grid ? "Hide floor grid" : "Show floor grid", icon: Grid3x3, onSelect: () => onGrid(!grid) },
+          { label: counter ? "Hide frame rate" : "Show frame rate", icon: Gauge, onSelect: () => onCounter(!counter) },
+        ],
+      ]}
     />
   );
 }
