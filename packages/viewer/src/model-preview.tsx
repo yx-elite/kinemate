@@ -35,6 +35,9 @@ export type PreviewHandle = { resetView: () => void };
  * `data-selected`. With
  * `onPick`, a click on the model says which part is under the pointer, or null beside the machine.
  *
+ * With `backdrop`, the scene that lights the machine shows behind it too, out of focus, in place of
+ * the box behind the canvas. Not in the plain picture, which has no scene.
+ *
  * With `grid`, the model stands on a floor grid at real distances from the workspace's origin, and
  * `onSquare` hears how wide its smallest squares are, in metres, as you zoom.
  */
@@ -52,6 +55,7 @@ export function ModelPreview({
   covered = 0,
   coveredRight = 0,
   grid = false,
+  backdrop = false,
   selected = null,
   onPick,
   onSquare,
@@ -77,6 +81,7 @@ export function ModelPreview({
   /** The same for the box's right side. */
   coveredRight?: number;
   grid?: boolean;
+  backdrop?: boolean;
   selected?: string | null;
   onPick?: (path: string | null) => void;
   onSquare?: (metres: number | null) => void;
@@ -125,6 +130,7 @@ export function ModelPreview({
   useEffect(() => setTurns(stage.current?.setTurning(turning) ?? false), [turning]);
   useEffect(() => stage.current?.setCovered(covered, coveredRight), [covered, coveredRight]);
   useEffect(() => stage.current?.setGrid(grid), [grid]);
+  useEffect(() => stage.current?.setBackdrop(backdrop), [backdrop]);
   useEffect(() => stage.current?.setSelected(selected), [selected]);
   useEffect(() => {
     stage.current?.watchPick(onPick);

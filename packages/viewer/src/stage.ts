@@ -75,6 +75,8 @@ const FOLLOW = 14;
 const TURN_SPEED = 60 / 90;
 /** The shadow shows a little stronger on a dark page, where a light one disappears. */
 const SHADOW = { light: 0.28, dark: 0.5 };
+/** How far out of focus the scene shows behind the machine, from 0 (sharp) to 1. Set by eye: the room is still read as a room, and no edge in it is as sharp as the machine's. */
+const BACKDROP_BLUR = 0.35;
 
 /**
  * The corners of every part's own box, each copy of a shared part too, in the scene. They hug the
@@ -179,6 +181,11 @@ export type Stage = {
    * the pointer, or null for a click beside the machine. Until it is called with nothing.
    */
   watchPick(listener?: (path: string | null) => void): void;
+  /**
+   * Shows the scene that lights the machine behind it too, out of focus, while `on`. Otherwise the
+   * canvas is see-through there. The plain picture has no scene, so it stays see-through.
+   */
+  setBackdrop(on: boolean): void;
   /** Shows or hides the floor grid under the model. */
   setGrid(on: boolean): void;
   /**
@@ -226,12 +233,17 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const scene = new Scene();
   // Every scene is made with Y up, like every glTF scene.
   scene.environmentRotation.x = UPRIGHT.y;
+  scene.backgroundRotation.x = UPRIGHT.y;
+  // Out of focus, so the room stays a room and never fights the machine.
+  scene.backgroundBlurriness = BACKDROP_BLUR;
   /** Turns a scene into the blurred picture that lights the machine. None in the plain picture. */
   const blur = plain ? undefined : new PMREMGenerator(renderer);
   /** The scenes made so far, by name. */
   const scenes = new Map<SceneName, Texture>();
   /** The scene that should show: one that is still loading shows only if it is still wanted then. */
   let wanted: SceneName | undefined;
+  /** Whether the scene shows behind the machine too. */
+  let backdrop = false;
   /** Where the sun stands, as a direction from the model's centre. */
   const sunFrom = new Vector3(1, -1.4, 2.4).normalize();
   /** Where the fill light stands: across from the sun, low. */
@@ -503,6 +515,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     }
     if (wanted !== name) return;
     scene.environment = scenes.get(name)!;
+    back();
+  }
+
+  /** Puts the scene behind the machine, or nothing. */
+  function back() {
+    scene.background = backdrop ? scene.environment : null;
     dirty = true;
   }
 
@@ -625,6 +643,10 @@ async function show(src: string, sameMachine: boolean) {
     },
     watchPick(listener) {
       tellPick = listener;
+    },
+    setBackdrop(on) {
+      backdrop = on;
+      back();
     },
     setDark(next) {
       marks.setColour(next ? stageMark.dark : stageMark.light);

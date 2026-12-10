@@ -5,7 +5,10 @@ import { useState } from "react";
 import { type Choice, Segmented } from "@/components/segmented";
 import { Tag } from "@/components/tag";
 import { useKept } from "@/hooks/use-kept";
+import { litBy } from "@kinemate/schema";
+import { BackgroundSettings } from "./background-settings";
 import { LightSettings } from "./light-settings";
+import { HUG } from "./parts";
 import { QualitySettings } from "./quality-settings";
 
 /** The panel on a desk: how wide it may be. Every tab has the same width. */
@@ -25,16 +28,19 @@ export type LookState = "saved" | "saving" | "trying";
 
 const STATE_WORDS: Record<LookState, string> = { saved: "Saved", saving: "Saving", trying: "Not saved" };
 
-type Tab = "light" | "quality";
+type Tab = "light" | "background" | "quality";
 
 const TABS: Choice<Tab>[] = [
   { value: "light", label: "Light" },
+  { value: "background", label: "Background" },
   { value: "quality", label: "Quality" },
 ];
 
 type Props = Omit<Parameters<typeof LightSettings>[0], "onChange" | "note"> &
+  Omit<Parameters<typeof BackgroundSettings>[0], "onChange" | "note" | "scene"> &
   Omit<Parameters<typeof QualitySettings>[0], "onChange" | "note"> & {
     onLight: Parameters<typeof LightSettings>[0]["onChange"];
+    onBackground: Parameters<typeof BackgroundSettings>[0]["onChange"];
     onQuality: Parameters<typeof QualitySettings>[0]["onChange"];
     state: LookState;
     /** Whether the panel shows its own title. Not in a drawer, which has one. */
@@ -57,10 +63,10 @@ export function LookTitle({ state }: { state: LookState }) {
 }
 
 /**
- * The settings beside the stage for how the machine shows, under the title "Look": its light and
- * its quality, one tab each. The tag says whether what you see is saved.
+ * The settings beside the stage for how the machine shows, under the title "Look": its light, the
+ * background behind it and its quality, one tab each. The tag says whether what you see is saved.
  */
-export function LookPanel({ light, onLight, quality, onQuality, drawn, grid, onGrid, state, titled = true, className }: Props) {
+export function LookPanel({ light, onLight, background, onBackground, quality, onQuality, drawn, grid, onGrid, state, titled = true, className }: Props) {
   const [tab, setTab] = useState<Tab>("light");
   const note = state === "trying" ? "Only the builder can save" : "Changes save by themselves";
   return (
@@ -70,11 +76,13 @@ export function LookPanel({ light, onLight, quality, onQuality, drawn, grid, onG
           <LookTitle state={state} />
         </div>
       )}
-      {/* The tabs fill the panel's width, each the same size. The choices inside a tab are as wide as their words. */}
+      {/* The tabs fill the panel's width, with the same room around each word. */}
       <div className={cn("shrink-0 px-3 pb-2", !titled && "pt-1")}>
-        <Segmented label="Settings" value={tab} onChange={setTab} choices={TABS} className="grid w-full grid-cols-2" />
+        <Segmented label="Settings" value={tab} onChange={setTab} choices={TABS} className={HUG} />
       </div>
-      {tab === "light" ? <LightSettings light={light} onChange={onLight} note={note} /> : <QualitySettings quality={quality} onChange={onQuality} drawn={drawn} grid={grid} onGrid={onGrid} note={note} />}
+      {tab === "light" && <LightSettings light={light} onChange={onLight} note={note} />}
+      {tab === "background" && <BackgroundSettings background={background} onChange={onBackground} scene={litBy(light).scene} note={note} />}
+      {tab === "quality" && <QualitySettings quality={quality} onChange={onQuality} drawn={drawn} grid={grid} onGrid={onGrid} note={note} />}
     </div>
   );
 }

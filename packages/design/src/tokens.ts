@@ -136,6 +136,24 @@ export const sceneTiles = {
   "photo-studio": { wall: "#3A3D44", floor: "#17181B" },
 } as const;
 
+/**
+ * The ready-made backgrounds behind a 3D model, as CSS. The studios are a stage with one soft pool
+ * of light, up and left of the middle. The others are soft gradients. Each is the same in both
+ * themes, because a builder picks it for everyone. `tone` says whether it is light or dark, so the
+ * floor grid and the selection mark still show on it.
+ */
+const pool = (lit: string, edge: string) => `radial-gradient(120% 130% at 42% 30%, ${lit}, ${edge})`;
+const sweep = (from: string, to: string) => `linear-gradient(160deg, ${from}, ${to})`;
+export const backdrops = {
+  studio: { css: pool(white, "#E4E7EC"), tone: "light" },
+  "studio-grey": { css: pool("#EEF0F3", "#BFC5CE"), tone: "light" },
+  "studio-dark": { css: pool("#2B2E34", "#0B0C0E"), tone: "dark" },
+  mist: { css: sweep("#F1F4F8", "#D3DAE5"), tone: "light" },
+  dawn: { css: sweep("#FFEBDD", "#F4D9E8"), tone: "light" },
+  mint: { css: sweep("#E6F6E8", "#CFEDEE"), tone: "light" },
+  sky: { css: sweep("#E3F0FF", "#DCDDFB"), tone: "light" },
+} as const satisfies Record<string, { css: string; tone: UiMode }>;
+
 /** The pastel people palette: backgrounds for the default profile pictures. Lime is never one of them. */
 export const avatarPastels = ["#FFD6D6", "#FFE2C4", "#FFF0B8", "#D6F5DF", "#CDEFF0", "#D4E6FF", "#E4DCFF", "#FFD9EE"] as const;
 

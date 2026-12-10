@@ -1,6 +1,8 @@
+import { Radio } from "@base-ui/react/radio";
+import { RadioGroup } from "@base-ui/react/radio-group";
 import { cn } from "cn";
 import { ChevronDown } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type CSSProperties, type ReactNode, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { GLIDE } from "@/lib/glide";
 
@@ -24,6 +26,24 @@ export function Group({ label, hint, children }: { label: string; hint?: ReactNo
   );
 }
 
+/** One choice shown as a small picture with its name under it. */
+export type TileChoice<T extends string> = { value: T; label: string; picture: CSSProperties };
+
+/** A one-of-few choice as small pictures, three in a row. */
+export function Tiles<T extends string>({ labelId, value, onChange, choices }: { labelId: string; value: T; onChange: (value: T) => void; choices: TileChoice<T>[] }) {
+  return (
+    <RadioGroup aria-labelledby={labelId} value={value} onValueChange={(next) => onChange(next as T)} className="grid grid-cols-3 gap-2">
+      {choices.map(({ value: choice, label, picture }) => (
+        <Radio.Root key={choice} value={choice} className="item group flex cursor-pointer flex-col gap-1 p-1 text-center text-[11.5px] text-muted-foreground data-checked:font-medium data-checked:text-foreground">
+          {/* The tile recipe is a 24 px square: here it is a small picture, as wide as its column. */}
+          <span aria-hidden style={{ width: "100%", height: "auto", aspectRatio: "4 / 3", ...picture }} className="tile block border" />
+          {label}
+        </Radio.Root>
+      ))}
+    </RadioGroup>
+  );
+}
+
 /** One slider with its name and its value above it. */
 export function Setting({ label, value, children }: { label: string; value: string; children: ReactNode }) {
   return (
@@ -34,6 +54,16 @@ export function Setting({ label, value, children }: { label: string; value: stri
       </p>
       {children}
     </div>
+  );
+}
+
+/** One colour with its name: a click opens the system's colour picker. */
+export function ColourRow({ label, value, onChange }: { label: string; value: string; onChange: (colour: string) => void }) {
+  return (
+    <label className="flex h-8 items-center justify-between text-[13px] font-medium">
+      {label}
+      <input type="color" value={value} onChange={(event) => onChange(event.target.value)} className="field h-7 w-12 cursor-pointer p-0.5" />
+    </label>
   );
 }
 

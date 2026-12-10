@@ -16,7 +16,7 @@ const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
  * `path` for everyone shortly after. In any other window it is only tried: it shows here, is never
  * saved, and `reset` brings back the saved choices.
  */
-export function useChoice<T extends object>(path: string, name: "light" | "quality", saved: T | undefined, canSave: boolean) {
+export function useChoice<T extends object>(path: string, name: "light" | "quality" | "background", saved: T | undefined, canSave: boolean) {
   const [chosen, setChosen] = useState<T>(saved ?? ({} as T));
   /** What the module's file holds, as far as this window knows. */
   const [kept, setKept] = useState<T>(saved ?? ({} as T));

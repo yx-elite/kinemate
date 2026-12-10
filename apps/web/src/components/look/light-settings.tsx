@@ -1,21 +1,12 @@
 "use client";
 
-import { Radio } from "@base-ui/react/radio";
-import { RadioGroup } from "@base-ui/react/radio-group";
-import { sceneTiles } from "@kinemate/design/tokens";
 import { type Light, LIGHT_LIMITS, litBy, type Scene, type Sun, SUNS, type Tone } from "@kinemate/schema";
 import { type Choice, Segmented } from "@/components/segmented";
 import { Slider } from "@/components/ui/slider";
-import { Advanced, Group, HUG, Setting, Settings } from "./parts";
+import { Advanced, ColourRow, Group, HUG, Setting, Settings, type TileChoice, Tiles } from "./parts";
+import { SCENE_NAMES, scenePicture } from "./backdrop";
 
-const SCENES: { value: Scene; label: string }[] = [
-  { value: "studio", label: "Studio" },
-  { value: "workshop", label: "Workshop" },
-  { value: "warehouse", label: "Warehouse" },
-  { value: "lab", label: "Lab" },
-  { value: "hall", label: "Hall" },
-  { value: "photo-studio", label: "Photo studio" },
-];
+const SCENES: TileChoice<Scene>[] = SCENE_NAMES.map(({ value, label }) => ({ value, label, picture: scenePicture(value) }));
 
 const SUN_CHOICES: Choice<Sun>[] = [
   { value: "overhead", label: "Overhead" },
@@ -64,21 +55,7 @@ export function LightSettings({ light, onChange, note }: Props) {
   return (
     <Settings note={note} reset="Reset light" chosen={light} onReset={() => onChange({})}>
       <Group label="Scene">
-        {(labelId) => (
-          <RadioGroup aria-labelledby={labelId} value={lit.scene} onValueChange={(scene) => set({ scene: scene as Scene })} className="grid grid-cols-3 gap-2">
-            {SCENES.map(({ value, label }) => (
-              <Radio.Root key={value} value={value} className="item group flex cursor-pointer flex-col gap-1 p-1 text-center text-[11.5px] text-muted-foreground data-checked:font-medium data-checked:text-foreground">
-                <span
-                  aria-hidden
-                  // The tile recipe is a 24 px square: here it is a small picture, as wide as its column.
-                  style={{ width: "100%", height: "auto", aspectRatio: "4 / 3", backgroundImage: `linear-gradient(${sceneTiles[value].wall} 58%, ${sceneTiles[value].floor} 58%)` }}
-                  className="tile block border"
-                />
-                {label}
-              </Radio.Root>
-            ))}
-          </RadioGroup>
-        )}
+        {(labelId) => <Tiles labelId={labelId} value={lit.scene} onChange={(scene) => set({ scene })} choices={SCENES} />}
       </Group>
       <Group label="Sun">{() => <Segmented<Sun | ""> label="Sun" value={byHand ? "" : lit.sun} onChange={(sun) => sun && chooseSun(sun)} choices={SUN_CHOICES} className={HUG} />}</Group>
       {number("brightness", "Brightness", plain)}
@@ -87,10 +64,7 @@ export function LightSettings({ light, onChange, note }: Props) {
         {number("sunHeight", "Sun height", degrees)}
         {number("sunStrength", "Sun strength", plain)}
         {number("shadowSoftness", "Shadow softness", plain)}
-        <label className="flex h-8 items-center justify-between text-[13px] font-medium">
-          Sun colour
-          <input type="color" value={lit.sunColour} onChange={(event) => set({ sunColour: event.target.value })} className="field h-7 w-12 cursor-pointer p-0.5" />
-        </label>
+        <ColourRow label="Sun colour" value={lit.sunColour} onChange={(sunColour) => set({ sunColour })} />
         {number("reflections", "Reflections", plain)}
         {number("fill", "Fill light", plain)}
         <Group label="Colours" hint="Punchy has strong contrast. Natural is softer.">

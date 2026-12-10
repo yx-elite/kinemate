@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gradedBy, guessUp, LEVELS, LIGHT_DEFAULTS, Light, litBy, LookFile, Quality, SUNS } from "./look.ts";
+import { BACKGROUND_DEFAULTS, backedBy, gradedBy, guessUp, LEVELS, LIGHT_DEFAULTS, Light, litBy, LookFile, Quality, SUNS } from "./look.ts";
 
 describe("guessUp", () => {
   it("takes Y for the programs that draw with Y up, and Z for the rest and for no program", () => {
@@ -60,5 +60,20 @@ describe("Quality", () => {
     expect(Quality.safeParse({ sharpness: 3 }).success).toBe(false);
     expect(Quality.safeParse({ shadowDetail: 1000 }).success).toBe(false);
     expect(Quality.safeParse({ preset: "best" }).success).toBe(false);
+  });
+});
+
+describe("backedBy", () => {
+  it("shows the page's own stage until someone chooses", () => {
+    expect(backedBy()).toEqual(BACKGROUND_DEFAULTS);
+  });
+
+  it("keeps a colour of your own while another backdrop shows", () => {
+    expect(backedBy({ backdrop: "studio", colour: "#102030" })).toEqual({ backdrop: "studio", colour: "#102030" });
+  });
+
+  it("is saved in the look file, and a backdrop nobody made is refused", () => {
+    expect(LookFile.parse({ format: 1, background: { backdrop: "mist" } }).background).toEqual({ backdrop: "mist" });
+    expect(LookFile.safeParse({ format: 1, background: { backdrop: "neon" } }).success).toBe(false);
   });
 });

@@ -39,7 +39,7 @@ each file uses is in [formats.md](formats.md).
 ## The Look page
 
 **Look** in a module's pages opens the settings for how the machine shows, beside the machine:
-one tab for the light and one for the quality. It is the Model page's own stage
+one tab each for the light, the background and the quality. It is the Model page's own stage
 (`/model?view=look`), so going from one to the other never loads the model again.
 
 - The ready-made choices come first: six scenes, four places for the sun, and one slider for
@@ -49,13 +49,35 @@ one tab for the light and one for the quality. It is the Model page's own stage
 - Anyone else can try a light. A banner says "Trying a look. Only the builder can save it", and
   **Reset** brings back the saved light. Nothing is written.
 - **Reset light** takes every choice back, so the machine shows in Kinemate's own light.
-- The small preview on the module's Overview shows the machine in the saved light too. It keeps
-  Kinemate's own quality.
+- The small preview on the module's Overview shows the machine in the saved light and on the
+  saved background too. It keeps Kinemate's own quality.
 - The model is framed in the space the panel leaves free. On a phone the panel is a drawer.
 - The panel is 320 px wide on every tab. Drag its left edge to make it wider, up to 480 px; a
   double-click sets it back. Your browser remembers the width.
 - A choice of a few, such as the sun, fills the panel's width. Every word gets the same room
   around it, so the gaps between the words match.
+
+### Background
+
+The **Background** tab chooses what shows behind the machine. It is saved in `look.json` under
+`background`, like the light.
+
+| Choice | What shows |
+| --- | --- |
+| Default | The page's own stage. It follows the light or dark theme. |
+| Studio, Grey studio, Dark studio | A stage with one soft pool of light, up and left of the middle. |
+| Mist, Dawn, Mint, Sky | A soft gradient. |
+| Scene | The scene chosen under Light, out of focus. The 3D view draws it. |
+| Custom | A colour of your own. It is kept while another choice shows. |
+
+- The 3D canvas is see-through, so every choice but Scene is plain CSS behind it
+  (`backdropOf` in `components/look/backdrop.ts`). The colours are the `backdrops` tokens in
+  `@kinemate/design`.
+- A studio, a gradient and a custom colour look the same in both themes, because the builder
+  picks them for everyone. The floor grid and the selection mark follow the background, not the
+  theme: light lines on a dark background, dark lines on a light one. A custom colour counts as
+  dark below a brightness of 0.45.
+- Without a graphics chip there is no scene, so Scene shows the page's own stage.
 
 ### Quality
 

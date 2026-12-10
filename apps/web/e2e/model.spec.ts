@@ -412,6 +412,69 @@ test("the Look page keeps the model on the stage, and the builder's light and qu
   await expect(page.getByRole("dialog", { name: "Look" }).getByRole("radio", { name: "Studio", exact: true })).toBeChecked();
 });
 
+/**
+ * The colour of the stage where no machine is drawn, as red, green and blue: near the top edge of
+ * the preview, between the cards, or at `edge`, near the left edge of a card, half way down.
+ */
+async function stageColour(page: Page, edge?: Locator): Promise<number[]> {
+  const where = edge ?? preview(page);
+  const shot = (await where.screenshot({ animations: "disabled" })).toString("base64");
+  return page.evaluate(
+    async ([png, atEdge]) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+      const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      const [x, y] = atEdge ? [6, Math.round(image.height / 2)] : [Math.round(image.width * 0.3), 6];
+      return [...context.getImageData(x, y, 1, 1).data.slice(0, 3)];
+    },
+    [shot, edge !== undefined] as const,
+  );
+}
+
+test("the background the builder picks shows behind the machine, on the Overview too, and is saved for everyone", async ({ page }) => {
+  await processed(page, conveyor);
+  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model?view=look`);
+  await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+  const savedBackground = async () => (await savedLook()).background;
+  const pick = (name: string) => lookPanel(page).getByRole("radio", { name, exact: true }).click();
+  const sum = (colour: number[]) => colour[0] + colour[1] + colour[2];
+
+  // Background has its own tab. Until someone chooses, the page's own stage shows.
+  await pick("Background");
+  await expect(lookPanel(page).getByRole("radio", { name: "Default" })).toBeChecked();
+  const own = await stageColour(page);
+
+  // A dark studio is dark in the light theme too, and it is saved.
+  await pick("Dark studio");
+  await expect.poll(savedBackground).toEqual({ backdrop: "studio-dark" });
+  await expect.poll(async () => sum(await stageColour(page))).toBeLessThan(sum(own) - 300);
+
+  // Custom is a colour of your own.
+  await expect(lookPanel(page).getByLabel("Colour")).toBeHidden();
+  await pick("Custom");
+  await lookPanel(page).getByLabel("Colour").fill("#c02040");
+  await expect.poll(savedBackground).toEqual({ backdrop: "colour", colour: "#c02040" });
+  await expect.poll(() => stageColour(page)).toEqual([0xc0, 0x20, 0x40]);
+
+  // The Overview's preview stands on the same background, and so does the page after a reload.
+  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed`);
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expect.poll(() => stageColour(page, page.getByRole("link", { name: /^Open rev\d+ in 3D$/ }))).toEqual([0xc0, 0x20, 0x40]);
+  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model?view=look`);
+  await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+  await pick("Background");
+  await expect(lookPanel(page).getByRole("radio", { name: "Custom" })).toBeChecked();
+  await expect.poll(() => stageColour(page)).toEqual([0xc0, 0x20, 0x40]);
+
+  // The colour is kept while another background shows; Reset background takes every choice back.
+  await pick("Mist");
+  await expect.poll(savedBackground).toEqual({ backdrop: "mist", colour: "#c02040" });
+  await lookPanel(page).getByRole("button", { name: "Reset background" }).click();
+  await expect.poll(savedBackground).toBeUndefined();
+  await expect(lookPanel(page).getByRole("radio", { name: "Default" })).toBeChecked();
+  await expect.poll(() => stageColour(page)).toEqual(own);
+});
+
 test("someone who isn't building can try a light, it is never saved, and Reset brings the saved one back", async ({ page }) => {
   await processed(page, conveyor);
   await builderChip(page).click();

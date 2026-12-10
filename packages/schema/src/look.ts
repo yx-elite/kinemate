@@ -141,6 +141,28 @@ export function gradedBy(quality: Quality = {}, slow = false): Graded {
 }
 
 /**
+ * What shows behind the machine. "page" is the page's own stage, which follows the theme. The
+ * studios are a stage with one soft pool of light. "scene" is the photo of the room that lights
+ * the machine. "colour" is a colour of your own.
+ */
+export const Backdrop = z.enum(["page", "studio", "studio-grey", "studio-dark", "mist", "dawn", "mint", "sky", "scene", "colour"]);
+export type Backdrop = z.infer<typeof Backdrop>;
+
+/**
+ * The background behind the machine. Every field is a choice someone made; what is absent comes
+ * from `BACKGROUND_DEFAULTS`. The colour is kept while another backdrop shows, so "colour" comes
+ * back as you left it.
+ */
+export const Background = z.object({ backdrop: Backdrop, colour: Colour }).partial();
+export type Background = z.infer<typeof Background>;
+
+/** The background of a module nobody has changed. */
+export const BACKGROUND_DEFAULTS = { backdrop: "page", colour: "#dfe3ea" } as const satisfies Background;
+
+/** The background as it shows: the choices, then the defaults. */
+export const backedBy = (background: Background = {}): Required<Background> => ({ ...BACKGROUND_DEFAULTS, ...background });
+
+/**
  * <workspace>/modules/<module>/look.json: how the module is shown. Written only by its builder.
  * Everything in it is a choice someone made; what is absent is worked out, so a module without
  * the file shows fine.
@@ -153,6 +175,8 @@ export const LookFile = z.object({
   light: Light.optional(),
   /** The quality the builder chose. Absent, or a setting absent in it: `gradedBy` fills it in. */
   quality: Quality.optional(),
+  /** The background the builder chose. Absent, or a setting absent in it: `backedBy` fills it in. */
+  background: Background.optional(),
 });
 export type LookFile = z.infer<typeof LookFile>;
 

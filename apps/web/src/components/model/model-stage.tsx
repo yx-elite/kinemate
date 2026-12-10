@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { type JobKind, type Light, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, type Quality, TreeFile } from "@kinemate/schema";
+import { type Background, type JobKind, type Light, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, type Quality, TreeFile } from "@kinemate/schema";
 import { type Cost, type Drawn, lengthText, ModelPreview, type PreviewHandle, type PreviewState } from "@kinemate/viewer";
 import { cn } from "cn";
 import { AnimatePresence, motion } from "motion/react";
@@ -9,6 +9,7 @@ import Link from "next/link";
 import { ChevronDown, Home } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
+import { backdropOf } from "@/components/look/backdrop";
 import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
 import { useChoice } from "@/components/look/use-choice";
 import { useFold } from "@/components/app-shell/app-shell";
@@ -57,6 +58,7 @@ export function ModelStage({
   up: savedUp,
   light: savedLight,
   quality: savedQuality,
+  background: savedBackground,
   part,
   view: page,
 }: {
@@ -69,6 +71,8 @@ export function ModelStage({
   light?: Light;
   /** The quality the builder chose, if any. */
   quality?: Quality;
+  /** The background the builder chose, if any. */
+  background?: Background;
   /** The path of the part the address names: it opens selected. */
   part?: string;
   view: "model" | "look";
@@ -87,8 +91,11 @@ export function ModelStage({
   const lookApi = moduleApi(workspaceId, moduleId, "look");
   const light = useChoice<Light>(lookApi, "light", savedLight, canEdit);
   const quality = useChoice<Quality>(lookApi, "quality", savedQuality, canEdit);
-  /** Saving while either is on its way, and only tried while either differs from the file. */
-  const lookState = [light.state, quality.state].includes("saving") ? "saving" : [light.state, quality.state].includes("trying") ? "trying" : "saved";
+  const background = useChoice<Background>(lookApi, "background", savedBackground, canEdit);
+  const lookStates = [light.state, quality.state, background.state];
+  /** Saving while any is on its way, and only tried while any differs from the file. */
+  const lookState = lookStates.includes("saving") ? "saving" : lookStates.includes("trying") ? "trying" : "saved";
+  const backdrop = backdropOf(background.chosen, dark);
   /** How the 3D view draws the picture now. */
   const [drawn, setDrawn] = useState<Drawn>();
   const { selected, select } = useSelection(part);
@@ -118,7 +125,7 @@ export function ModelStage({
   const shown = model && preview === "ready";
 
   return (
-    <div className={cn(grid && shown ? "stage-floor" : "stage", "absolute inset-0 overflow-hidden max-md:top-band")}>
+    <div style={backdrop.style} className={cn(grid && shown ? "stage-floor" : "stage", "absolute inset-0 overflow-hidden max-md:top-band")}>
       {model && revision && (
         <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: shown ? 1 : 0 }} transition={{ duration: 0.4, ease: "easeOut" }}>
           <ModelPreview
@@ -127,7 +134,8 @@ export function ModelStage({
             triangles={model.counts.triangles}
             ref={view}
             label={`3D preview of ${revision}: drag to turn, right-drag to move, scroll or pinch to zoom`}
-            dark={dark}
+            dark={backdrop.dark}
+            backdrop={backdrop.scene}
             up={up.chosen ?? up.guess}
             light={light.chosen}
             quality={quality.chosen}
@@ -150,7 +158,7 @@ export function ModelStage({
       </StageNav>
       {page === "model" && tree && revision && <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} selected={selected} onSelect={select} />}
       {page === "model" && tree && revision && shown && selected !== null && <SelectedPart nodes={tree.nodes} path={selected} revision={revision} onClear={() => select(null)} />}
-      {page === "look" && shown && <LookPlace phone={phone} width={lookWidth} onWidth={setLookWidth} light={light.chosen} onLight={light.change} quality={quality.chosen} onQuality={quality.change} drawn={drawn} grid={grid} onGrid={showGrid} state={lookState} />}
+      {page === "look" && shown && <LookPlace phone={phone} width={lookWidth} onWidth={setLookWidth} light={light.chosen} onLight={light.change} background={background.chosen} onBackground={background.change} quality={quality.chosen} onQuality={quality.change} drawn={drawn} grid={grid} onGrid={showGrid} state={lookState} />}
       {page === "look" && shown && lookState === "trying" && !canEdit && (
         <div role="status" className="track absolute top-15 left-1/2 flex -translate-x-1/2 items-center gap-2 py-[3px] pr-[3px] pl-3 text-[13px] whitespace-nowrap text-muted-foreground max-md:top-3">
           Trying a look. Only the builder can save it.
@@ -160,6 +168,7 @@ export function ModelStage({
             onClick={() => {
               light.reset();
               quality.reset();
+              background.reset();
             }}
           >
             Reset
