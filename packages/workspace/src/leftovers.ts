@@ -1,6 +1,7 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { CACHE_RECIPE } from "@kinemate/schema";
+import { foldersInCache } from "./cache.ts";
 import { readFolder } from "./fs/read-folder.ts";
 import { removeUnfinished } from "./fs/numbered-folders.ts";
 import { PUBLISHING_PREFIX } from "./fs/publish-folder.ts";
@@ -24,18 +25,14 @@ export async function cleanLeftovers(held: HeldLock): Promise<void> {
  * newer recipe's folder stays, for a newer Kinemate.
  */
 async function removeCacheLeftovers(paths: ModulePaths): Promise<void> {
-  const leftovers: string[] = [];
+  const unfinished = (await foldersInCache(paths)).filter(({ name }) => name.startsWith(JOB_PREFIX) || name.startsWith(PUBLISHING_PREFIX));
+  const leftovers = unfinished.map(({ folder }) => folder);
   for (const revision of await readFolder(paths.cache)) {
     if (!revision.isDirectory()) continue;
     const folder = path.join(paths.cache, revision.name);
     for (const entry of await readFolder(folder)) {
       const recipe = /^r(\d+)$/.exec(entry.name);
       if (entry.isDirectory() && recipe && Number(recipe[1]) < CACHE_RECIPE) leftovers.push(path.join(folder, entry.name));
-    }
-    const current = paths.revisionCache(revision.name).folder;
-    for (const entry of await readFolder(current)) {
-      const leftover = entry.name.startsWith(JOB_PREFIX) || entry.name.startsWith(PUBLISHING_PREFIX);
-      if (entry.isDirectory() && leftover) leftovers.push(path.join(current, entry.name));
     }
   }
   // Each one is tried, so one that can't go, such as a file another computer still has open, never keeps the rest.

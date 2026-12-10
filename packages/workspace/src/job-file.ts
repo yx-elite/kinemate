@@ -1,6 +1,6 @@
 import path from "node:path";
 import { JobFile, type JobKind, type Step } from "@kinemate/schema";
-import { readFolder } from "./fs/read-folder.ts";
+import { foldersInCache } from "./cache.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { beatWhileMine } from "./lock/heartbeat.ts";
@@ -55,19 +55,15 @@ export function watchJobs(root: string, moduleId: string, { clock = Date.now, st
       const now = clock();
       const found: OtherJob[] = [];
       const next = new Map<string, { beat: number; since: number }>();
-      for (const revision of await readFolder(paths.cache)) {
-        if (!revision.isDirectory()) continue;
-        const recipe = paths.revisionCache(revision.name).folder;
-        for (const entry of await readFolder(recipe)) {
-          if (!entry.isDirectory() || !entry.name.startsWith(JOB_PREFIX)) continue;
-          const job = await readJson(path.join(recipe, entry.name, "job.json"), JobFile).catch(() => undefined);
-          if (!job) continue;
-          const id = `${revision.name}/${entry.name}`;
-          const before = seen.get(id);
-          const beat = before?.beat === job.beat ? before : { beat: job.beat, since: now };
-          next.set(id, beat);
-          found.push({ id, revision: revision.name, job, stopped: now - beat.since >= staleAfter });
-        }
+      for (const { revision, name, folder } of await foldersInCache(paths)) {
+        if (!name.startsWith(JOB_PREFIX)) continue;
+        const job = await readJson(path.join(folder, "job.json"), JobFile).catch(() => undefined);
+        if (!job) continue;
+        const id = `${revision}/${name}`;
+        const before = seen.get(id);
+        const beat = before?.beat === job.beat ? before : { beat: job.beat, since: now };
+        next.set(id, beat);
+        found.push({ id, revision, job, stopped: now - beat.since >= staleAfter });
       }
       seen = next;
       return found;

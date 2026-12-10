@@ -7,10 +7,11 @@ import { CACHE_RECIPE, ModelFile, PartsFile, RevisionFile, TreeFile } from "@kin
 import type { z } from "zod";
 import { InvalidFileError } from "./errors.ts";
 import { publishFolder } from "./fs/publish-folder.ts";
+import { readFolder } from "./fs/read-folder.ts";
 import { type FileSchema, readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { assertStillMine, type HeldLock } from "./lock/lock.ts";
-import { modulePaths } from "./paths.ts";
+import { type ModulePaths, modulePaths } from "./paths.ts";
 
 /** The files in a revision's cache folder, each with its shape. */
 const CACHE_FILES = {
@@ -150,4 +151,20 @@ export async function makeJobFolder(held: HeldLock, revisionId: string): Promise
 /** The revision's revision.json, or undefined when it doesn't exist. */
 export function readRevision(root: string, moduleId: string, revisionId: string): Promise<RevisionFile | undefined> {
   return readJson(modulePaths(root, moduleId).revision(revisionId).file, RevisionFile);
+}
+
+/**
+ * Every folder inside the cache folders of a module's revisions, for this Kinemate's recipe: job
+ * folders, folders a publish is filling, and the published model. `name` tells them apart.
+ */
+export async function foldersInCache(paths: ModulePaths): Promise<{ revision: string; name: string; folder: string }[]> {
+  const found: { revision: string; name: string; folder: string }[] = [];
+  for (const revision of await readFolder(paths.cache)) {
+    if (!revision.isDirectory()) continue;
+    const recipe = paths.revisionCache(revision.name).folder;
+    for (const entry of await readFolder(recipe)) {
+      if (entry.isDirectory()) found.push({ revision: revision.name, name: entry.name, folder: path.join(recipe, entry.name) });
+    }
+  }
+  return found;
 }
