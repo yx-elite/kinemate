@@ -131,9 +131,11 @@ far. Check results against it instead of hard-coding numbers.
 - `@anthropic-ai/claude-agent-sdk` and its peers are pinned exactly. Kinemate always runs the
   person's own Claude Code, so `pnpm-workspace.yaml` blocks the copies the SDK would install.
   After updating the SDK, record the real test question again (see `docs/ai-provider.md`).
-- The app listens on `127.0.0.1` only. Helper routes use `defineRoute`, which refuses
-  requests sent to any address but `127.0.0.1` or `localhost`, and changes sent from other
-  websites. Screens call them through `api` in `src/lib/api.ts`. To open the app through
+- The app listens on `127.0.0.1` only. `src/proxy.ts` refuses every page and file asked for at
+  any address but `127.0.0.1` or `localhost`. Helper routes use `defineRoute`, which refuses
+  the same way, and also refuses changes sent from other websites. Every helper route must use
+  it: the proxy leaves `/api/` out, because Next.js cuts the body of a request a proxy sees at
+  10 MB, which would cut a STEP upload short. Screens call them through `api` in `src/lib/api.ts`. To open the app through
   another name you trust, such as a tunnel to your phone, list it in
   `KINEMATE_ALLOWED_HOSTS` in `apps/web/.env.local` (names split by commas).
 - Licence: Apache 2.0.
