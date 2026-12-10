@@ -200,6 +200,81 @@ test("the light the builder saved shows on the machine, also after a reload, and
   expect(Math.abs((await openModel()) - asShipped)).toBeLessThan(1);
 });
 
+const lookPanel = (page: Page) => page.getByRole("region", { name: "Look" });
+const savedLight = async () => JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").look, "utf8").catch(() => "{}")).light;
+
+test("the Look page keeps the model on the stage, and the builder's light is saved for everyone", async ({ page }) => {
+  await processed(page, conveyor);
+  await page.getByRole("link", { name: "Model" }).click();
+  await page.waitForURL(/\/model$/);
+  await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+  await preview(page).locator("canvas").evaluate((canvas) => (canvas.dataset.kept = "yes"));
+  const before = await brightness(page);
+
+  // Look is the same stage with the settings beside it: the model is not loaded again.
+  await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Look" }).click();
+  await page.waitForURL(/view=look/);
+  await expect(lookPanel(page)).toBeVisible();
+  await expect(preview(page).locator("canvas")).toHaveAttribute("data-kept", "yes");
+  await expect(page.getByRole("region", { name: "Parts tree" })).toBeHidden();
+  // The model is framed in the space the panel leaves free.
+  await expect(async () => {
+    const [drawn, panel] = [(await drawnModel(page))!, (await lookPanel(page).boundingBox())!];
+    expect(drawn.right).toBeLessThan(panel.x);
+  }).toPass({ timeout: 20_000 });
+
+  // A ready-made sun, and the brightness down by ten steps of 0.05 with the keyboard.
+  await lookPanel(page).getByRole("radio", { name: "Backlit" }).click();
+  await lookPanel(page).getByRole("slider", { name: "Brightness" }).focus();
+  for (let step = 0; step < 10; step++) await page.keyboard.press("ArrowLeft");
+  await expect(lookPanel(page).getByText("0.40")).toBeVisible();
+  await expect(lookPanel(page).getByRole("status", { name: "Look" })).toHaveText("Saved");
+  await expect.poll(savedLight).toEqual({ sun: "backlit", brightness: 0.4 });
+  await expect.poll(() => brightness(page)).toBeLessThan(before - 3);
+
+  // A reload opens the Look page again with the saved choices.
+  await page.reload();
+  await expect(lookPanel(page).getByRole("radio", { name: "Backlit" })).toBeChecked({ timeout: 30_000 });
+  await expect(lookPanel(page).getByText("0.40")).toBeVisible();
+  // A direction set by hand is no ready-made sun any more.
+  await lookPanel(page).getByRole("button", { name: "Advanced" }).click();
+  await lookPanel(page).getByRole("slider", { name: "Sun direction" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(lookPanel(page).getByRole("radio", { name: "Backlit" })).not.toBeChecked();
+
+  // Reset light takes every choice back.
+  await lookPanel(page).getByRole("button", { name: "Reset light" }).click();
+  await expect(lookPanel(page).getByRole("radio", { name: "Overhead" })).toBeChecked();
+  await expect.poll(savedLight).toBeUndefined();
+
+  // On a phone the settings are a drawer.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(lookPanel(page)).toBeHidden();
+  await page.getByRole("button", { name: "Light" }).click();
+  await expect(page.getByRole("dialog", { name: "Look" }).getByRole("radio", { name: "Studio", exact: true })).toBeChecked();
+});
+
+test("someone who isn't building can try a light, it is never saved, and Reset brings the saved one back", async ({ page }) => {
+  await processed(page, conveyor);
+  await builderChip(page).click();
+  await page.getByRole("menuitem", { name: "Stop building" }).click();
+  await page.getByRole("link", { name: "Look" }).first().click();
+  await page.waitForURL(/view=look/);
+  await expect(lookPanel(page)).toBeVisible({ timeout: 30_000 });
+
+  await lookPanel(page).getByRole("radio", { name: "Side" }).click();
+  const banner = page.getByRole("status").filter({ hasText: "Trying a look" });
+  await expect(banner).toContainText("Only the builder can save it.");
+  await expect(lookPanel(page).getByRole("status", { name: "Look" })).toHaveText("Not saved");
+  // Longer than a save takes to start: nothing was written.
+  await page.waitForTimeout(800);
+  expect(await savedLight()).toBeUndefined();
+
+  await banner.getByRole("button", { name: "Reset" }).click();
+  await expect(banner).toBeHidden();
+  await expect(lookPanel(page).getByRole("radio", { name: "Overhead" })).toBeChecked();
+});
+
 /**
  * The longest the page may stand still while the model opens, in ms. On this test's computer, with
  * no graphics chip, the longest was 0.2 s on an M-series Mac. Preparing the room's reflections

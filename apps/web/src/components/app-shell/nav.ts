@@ -26,6 +26,7 @@ export type SettingsSlug = (typeof SETTINGS_SECTIONS)[number]["slug"];
 export const MODULE_PAGES = [
   { page: "overview", label: "Overview", icon: LayoutGridIcon },
   { page: "model", label: "Model", icon: BoxIcon },
+  { page: "look", label: "Look", icon: PaletteIcon },
 ] as const;
 
 export type ModulePage = (typeof MODULE_PAGES)[number]["page"];
@@ -34,7 +35,6 @@ export type ModulePage = (typeof MODULE_PAGES)[number]["page"];
 export const LATER_MODULE_PAGES: { label: string; icon: AnimatedIcon; milestone: string }[] = [
   { label: "Motion", icon: SparklesIcon, milestone: "M4–5" },
   { label: "Play", icon: PlayIcon, milestone: "M5" },
-  { label: "Look", icon: PaletteIcon, milestone: "M3" },
   { label: "Record video", icon: still(Video), milestone: "M8" },
   { label: "Design changes", icon: GitCompareIcon, milestone: "M7" },
   { label: "Versions", icon: HistoryIcon, milestone: "M6" },

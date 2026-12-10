@@ -117,6 +117,19 @@ export const stageGrid = {
   dark: { line: paper, thin: 0.08, thick: 0.17 },
 } as const satisfies Record<UiMode, { line: string; thin: number; thick: number }>;
 
+/**
+ * The small picture of each scene in the light settings: the colour of its walls and of its floor.
+ * Cool greys, lightest for the brightest room.
+ */
+export const sceneTiles = {
+  studio: { wall: "#F4F5F7", floor: "#D9DBE0" },
+  workshop: { wall: "#C2C7CF", floor: "#7F858F" },
+  warehouse: { wall: "#D3D7DE", floor: "#9499A3" },
+  lab: { wall: white, floor: "#E6E9EE" },
+  hall: { wall: "#8F96A3", floor: "#5F6570" },
+  "photo-studio": { wall: "#3A3D44", floor: "#17181B" },
+} as const;
+
 /** The pastel people palette: backgrounds for the default profile pictures. Lime is never one of them. */
 export const avatarPastels = ["#FFD6D6", "#FFE2C4", "#FFF0B8", "#D6F5DF", "#CDEFF0", "#D4E6FF", "#E4DCFF", "#FFD9EE"] as const;
 
