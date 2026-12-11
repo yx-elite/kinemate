@@ -30,7 +30,7 @@ const NOT_FOUND: FastenerFacts = { fastener: false, marked: null, found: null };
 export function useFasteners(path: string, made: string | undefined) {
   const [read, setRead] = useState<{ key: string; list: FastenerList | null }>();
   const key = `${path}?${made}`;
-  /** How many answers were sent: only the newest one's list is kept. */
+  /** How many answers were sent: only a failed newest one reads the list again. */
   const sent = useRef(0);
   /** The answers on their way, sent one after another, so the file keeps the last one given, as the screen does. */
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -70,14 +70,15 @@ export function useFasteners(path: string, made: string | undefined) {
       const { found } = byPath.get(at) ?? NOT_FOUND;
       const same = found !== "maybe" && fastener === (found === "sure");
       const asked = ++sent.current;
-      // A later answer, or another revision, may have come meanwhile: its list wins.
-      const keep = (list: FastenerList | null) => asked === sent.current && setRead((now) => (now?.key === key ? { key, list } : now));
+      // Answers are saved one after another, so each saved list is newer than the one before. Another
+      // revision may have come meanwhile: its list wins.
+      const keep = (list: FastenerList | null) => setRead((now) => (now?.key === key ? { key, list } : now));
       const send = async () => {
         try {
           keep(await api.post(path, FastenerList, { window: windowId(), path: at, fastener: same ? null : fastener }));
         } catch (failure) {
           toast.error((failure as Error).message);
-          // The answers before this one may have been saved while their lists were passed over.
+          // The file may still have changed, or another window saved meanwhile: read it again.
           if (asked === sent.current) await api.get(path, FastenerList.nullable()).then(keep, () => undefined);
         }
       };
