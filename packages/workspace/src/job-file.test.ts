@@ -45,7 +45,8 @@ describe("startJobBeat", () => {
     const folder = await makeJobFolder(held, "rev01");
     const beat = startJobBeat(held, folder, "process", 5);
     beat.step("read");
-    await sleep(40);
+    // Waits for the beats themselves, not a fixed time, so a busy computer can't fail it.
+    await expect.poll(async () => (await readJob(folder).catch(() => undefined))?.beat ?? 0).toBeGreaterThan(1);
     await beat.stop();
     const job = await readJob(folder);
     expect(job).toMatchObject({ person: held.lock.builder, kind: "process", step: "read" });
