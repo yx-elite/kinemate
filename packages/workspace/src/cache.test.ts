@@ -103,7 +103,7 @@ const partsFile = (placed: number): PartsFile => {
     sha256,
     recipe: CACHE_RECIPE,
     units: "mm",
-    shapes: { s1: { name: "Box", volume: 1000, area: 600, moments: [1, 1, 1], box, triangles: 0, colour: null } },
+    shapes: { s1: { name: "Box", volume: 1000, area: 600, moments: [1, 1, 1], box, triangles: 0, colour: null, fastener: null } },
     // Each copy sits 100 mm further along X, so two copies are 110 mm long together.
     parts: Array.from({ length: placed }, (_, index) => ({
       path: `Top/Box:${index + 1}`,

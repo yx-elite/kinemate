@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { JobKind, Step } from "./cache.ts";
+import { FastenerFound, JobKind, Step } from "./cache.ts";
 import { LockFile, LockState } from "./lock.ts";
 import { Placement } from "./placement.ts";
 import { Person } from "./person.ts";
@@ -165,3 +165,21 @@ export const RevisionRow = Revision.extend({
     .nullable(),
 });
 export type RevisionRow = z.infer<typeof RevisionRow>;
+
+/**
+ * One part of a revision that is a fastener, may be one, or the builder answered about, with the
+ * paths of all its copies. It is a fastener when the builder said so, or else when it is a sure one.
+ */
+export const FastenerPart = z.object({
+  /** The part's name, as the STEP file writes it: the builder's answer is kept by it. */
+  name: z.string(),
+  found: FastenerFound.nullable(),
+  /** The builder's answer, or null before one. */
+  marked: z.boolean().nullable(),
+  paths: z.array(z.string()),
+});
+export type FastenerPart = z.infer<typeof FastenerPart>;
+
+/** The fasteners of one revision, for the 3D view. */
+export const FastenerList = z.object({ parts: z.array(FastenerPart) });
+export type FastenerList = z.infer<typeof FastenerList>;

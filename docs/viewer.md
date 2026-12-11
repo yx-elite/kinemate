@@ -309,6 +309,36 @@ is saved in the workspace. Builders and viewers can both do it, and nobody else 
 - The Look page is the same stage, so what you hid stays hidden there too. The keys work there as
   well.
 
+### Fasteners
+
+Screws, bolts, nuts and washers hide at first, because a machine can have thousands and they hide
+what matters. A note at the bottom of the stage says how many hide, with **Show**, and **Hide**
+once they show. On a phone it stands under the builder's chip, and steps aside while a part's card
+is open there. Pins, circlips, keys, springs and wall plugs are no fasteners: they stay on screen.
+
+- The worker decides for each shape while it makes the part list (`fasteners.py`), and writes it in
+  `parts.json` as `fastener`. A name with a standard word or number, such as "SHCS", "Washer M6",
+  "Sechskantschraube" or "DIN 912", makes it **sure**. A name that says pin, circlip, spring and
+  the like makes it none. A name decides before the shape is looked at. Any other name is a
+  **maybe** when the shape looks like a fastener: a round shank of a standard size with a wider
+  head on its line, a six-sided block with a hole, or a thin ring, and never bigger than 80 mm.
+  Only the sure ones hide. A part whose box is longer than 120 mm is never measured face by face
+  (the box can be up to half again bigger than the part). In the shape check, round faces on more
+  than 16 centre lines, such as a plate full of holes, make a part none. So a machine of 9,000
+  parts takes under half a second more.
+- The builder answers for a part on its card (**Fastener: Yes / No**), and for the maybes in
+  **Check** beside the note. An answer holds for every part of the same name, in this revision and
+  the next ones, and is saved in `look.json` as `fasteners`, by name. An answer that repeats what
+  the name said already takes the answer back. Everyone else sees the answer on the card.
+- The fasteners are one group in what your browser keeps: they hide or show together, and one
+  of them can come back on its own from the tree or its card, as any part can. **Show all** and
+  Shift+H show them too. A fastener you hide by hand stays hidden when the group shows.
+- The list comes from `GET .../revisions/<revision>/fasteners`, read from `parts.json` and the
+  answers in `look.json`. The model shows once the list is read, so no fastener vanishes after it
+  appears. When it can't be read, nothing hides as a fastener and the card has no Fastener row.
+  The builder's answer goes to the same address as a POST. When two answers cross, the screen
+  keeps the one sent last.
+
 How it works: the paths go to the preview as `hidden`, and `data-hidden` says how many there are.
 `hiding.ts` finds each path's pieces through the same index the selection mark uses
 (`part-index.ts`), and nothing is built again. A mesh drawn once is switched off. A copy of a mesh

@@ -12,8 +12,9 @@ import { Sha256 } from "./revision.ts";
  * writes into a new rN folder beside the old one, so two versions on one team never mix files.
  * 2: the 3D model leaves out loose lines and points, such as sketch curves, and a "/" inside a
  * part's name no longer splits its path.
+ * 3: each shape says whether it is a fastener.
  */
-export const CACHE_RECIPE = 2;
+export const CACHE_RECIPE = 3;
 
 const Vector = z.tuple([z.number(), z.number(), z.number()]);
 /** The smallest and the largest corner, in mm. */
@@ -46,6 +47,10 @@ export const TreeFile = z.object({
 });
 export type TreeFile = z.infer<typeof TreeFile>;
 
+/** A screw, bolt, nut or washer: "sure" by its name, "maybe" by its shape alone. */
+export const FastenerFound = z.enum(["sure", "maybe"]);
+export type FastenerFound = z.infer<typeof FastenerFound>;
+
 /** One different part shape, measured once however many copies are placed. In mm. */
 export const Shape = z.object({
   name: z.string(),
@@ -60,6 +65,8 @@ export const Shape = z.object({
   triangles: z.int().nonnegative(),
   /** 0 to 1. Colours per face stay in the 3D file. */
   colour: Vector.nullable(),
+  /** Whether it is a fastener. The 3D view hides the sure ones at first. */
+  fastener: FastenerFound.nullable(),
 });
 export type Shape = z.infer<typeof Shape>;
 

@@ -704,6 +704,76 @@ test("a material chosen on one copy of a part shows on every copy, and Reset wor
   await expect(lookPanel(page)).toContainText("Same as its colour");
 });
 
+test("the conveyor opens with its fasteners hidden, the note shows them, and the builder's answer holds for every copy", async ({ page }) => {
+  const truth = await conveyorTruth();
+  const fasteners = truth.fasteners as string[];
+  await processed(page, conveyor);
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  const note = page.getByRole("status").filter({ hasText: /^(\d+ fasteners hidden|Fasteners shown)/ });
+  await expect(note).toContainText(`${fasteners.length} fasteners hidden`);
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
+  await expect(parts(page).getByRole("button", { name: /^Show all/ })).toHaveText(`Show all (${fasteners.length})`);
+
+  // The note shows them all, and hides them all again.
+  await note.getByRole("button", { name: "Show" }).click();
+  await expect(preview(page)).not.toHaveAttribute("data-hidden");
+  await expect(note).toContainText("Fasteners shown");
+  await note.getByRole("button", { name: "Hide" }).click();
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
+
+  // The builder says a washer is no fastener: every washer comes back, also after a reload.
+  const washers = fasteners.filter((at) => at.includes("/Washer M6:"));
+  const opened = new URL(page.url());
+  opened.searchParams.set("part", `${truth.name}/${washers[0]}`);
+  await page.goto(opened.toString());
+  const answer = page.getByRole("region", { name: "Selected part" }).getByRole("group", { name: "Is it a fastener" });
+  await expect(answer.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
+  await answer.getByRole("button", { name: "No" }).click();
+  await expect(answer.getByRole("button", { name: "No" })).toHaveAttribute("aria-pressed", "true");
+  const others = fasteners.length - washers.length;
+  await expect(note).toContainText(`${others} fasteners hidden`);
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(others));
+  await page.reload();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(others));
+
+  // Yes again repeats what Kinemate found by the name, so the answer is taken back.
+  await answer.getByRole("button", { name: "Yes" }).click();
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
+  const savedAnswers = async () => JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").look, "utf8")).fasteners;
+  expect(await savedAnswers()).toBeUndefined();
+
+  // Two quick answers are saved in the order they were given, even when the first is slow on its way.
+  const plan: ("slow" | "fail")[] = ["slow"];
+  await page.route("**/revisions/*/fasteners", async (route) => {
+    const step = route.request().method() === "POST" ? plan.shift() : undefined;
+    if (step === "slow") await new Promise((done) => setTimeout(done, 600));
+    if (step === "fail") await route.fulfill({ status: 500, json: { error: { code: "INTERNAL", message: "The disk is full." } } });
+    else await route.continue();
+  });
+  let saves = 0;
+  page.on("requestfinished", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/fasteners")) saves++;
+  });
+  await answer.getByRole("button", { name: "No" }).click();
+  await answer.getByRole("button", { name: "Yes" }).click();
+  await expect.poll(() => saves).toBe(2);
+  await expect(answer.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
+  expect(await savedAnswers()).toBeUndefined();
+
+  // When the second of them fails, the card shows the first, as the file has it.
+  plan.push("slow", "fail");
+  saves = 0;
+  await answer.getByRole("button", { name: "No" }).click();
+  await answer.getByRole("button", { name: "Yes" }).click();
+  await expect.poll(() => saves).toBe(2);
+  await expect(answer.getByRole("button", { name: "No" })).toHaveAttribute("aria-pressed", "true");
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(others));
+  expect(await savedAnswers()).toBeDefined();
+});
+
 test("someone who isn't building can try a light, it is never saved, and Reset brings the saved one back", async ({ page }) => {
   await processed(page, conveyor);
   await builderChip(page).click();

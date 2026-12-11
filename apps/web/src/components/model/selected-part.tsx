@@ -10,6 +10,7 @@ import { EyeOffIcon } from "@/components/icons/eye-off";
 import { PaletteIcon } from "@/components/icons/palette";
 import { XIcon } from "@/components/icons/x";
 import { Button, buttonVariants } from "@/components/ui/button";
+import type { FastenerFacts } from "./fasteners";
 import { CARD_TITLE_ROW } from "./stage-card";
 import { Tool } from "./stage-tools";
 
@@ -18,7 +19,8 @@ import { Tool } from "./stage-tools";
  * its type, how many copies of its design the machine has, and its parent assemblies in the tree.
  * A path the tree doesn't have, such as one from a link made for another revision, says so.
  * **Hide** hides it in the 3D view and keeps it selected, so **Show**, in the same place, brings it
- * back. `hidden` says whether it is hidden, also by a sub-assembly it sits in.
+ * back. `hidden` says whether it is hidden, also by a sub-assembly it sits in. A part says whether
+ * it is a fastener, once the fasteners are known, and in the builder's window `onMark` answers it.
  */
 export function SelectedPart({
   nodes,
@@ -26,6 +28,8 @@ export function SelectedPart({
   revision,
   materialHref,
   hidden,
+  fastener,
+  onMark,
   onHide,
   onClear,
 }: {
@@ -34,6 +38,8 @@ export function SelectedPart({
   revision: string;
   materialHref: string;
   hidden: boolean;
+  fastener?: FastenerFacts;
+  onMark?: (fastener: boolean) => void;
   onHide: () => void;
   onClear: () => void;
 }) {
@@ -71,6 +77,12 @@ export function SelectedPart({
             <dd className="text-foreground">{found.node.kind === "assembly" ? `Sub-assembly of ${found.inside.toLocaleString("en")} ${found.inside === 1 ? "part" : "parts"}` : "Part"}</dd>
             <dt>Copies</dt>
             <dd className="text-foreground">{found.copies === 1 ? "The only one" : `One of ${found.copies.toLocaleString("en")}`}</dd>
+            {fastener && found.node.kind === "part" && (
+              <>
+                <dt>Fastener</dt>
+                <dd className="text-foreground">{onMark ? <FastenerAnswer facts={fastener} onMark={onMark} /> : fastenerWords(fastener)}</dd>
+              </>
+            )}
             {found.above && (
               <>
                 <dt>Parent</dt>
@@ -100,5 +112,26 @@ export function SelectedPart({
         </div>
       )}
     </section>
+  );
+}
+
+/** Whether a part is a fastener, in words, and who said so. */
+function fastenerWords({ fastener, marked, found }: FastenerFacts): string {
+  if (marked !== null) return `${fastener ? "Yes" : "No"}, the builder said`;
+  if (found === "maybe") return "Maybe, not checked yet";
+  return fastener ? "Yes, by its name" : "No";
+}
+
+/** Yes and No for the builder, the current answer pressed. A maybe nobody answered has neither. The first word lines up with the words above it. */
+function FastenerAnswer({ facts, onMark }: { facts: FastenerFacts; onMark: (fastener: boolean) => void }) {
+  const answer = facts.found === "maybe" && facts.marked === null ? null : facts.fastener;
+  return (
+    <div role="group" aria-label="Is it a fastener" className="-my-1 -ml-2.5 flex gap-1">
+      {([true, false] as const).map((value) => (
+        <Button key={String(value)} variant="quiet" size="sm" aria-pressed={answer === value} onClick={() => onMark(value)}>
+          {value ? "Yes" : "No"}
+        </Button>
+      ))}
+    </div>
   );
 }

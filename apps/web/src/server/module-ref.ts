@@ -37,12 +37,12 @@ export function builderDeleteRoute<P extends ModuleParams>(change: (module: Modu
 
 /**
  * A POST route that changes a module, for the window that builds it, such as its look. `input` is
- * what the request sends besides its window, and `change` gets it, checked.
+ * what the request sends besides its window, and `change` gets it, checked, and the route's params.
  */
-export function builderChangeRoute<S extends z.ZodRawShape>(input: S, change: (module: ModuleRef, window: string, body: z.output<z.ZodObject<S>>) => Promise<unknown>) {
+export function builderChangeRoute<S extends z.ZodRawShape, P extends ModuleParams = ModuleParams>(input: S, change: (module: ModuleRef, window: string, body: z.output<z.ZodObject<S>>, params: P) => Promise<unknown>) {
   return defineRoute({
     input: z.object(input).and(z.object({ window: WindowId })),
-    handler: async ({ window, ...body }, params: ModuleParams) => change(await moduleOf(params), window, body as z.output<z.ZodObject<S>>),
+    handler: async ({ window, ...body }, params: P) => change(await moduleOf(params), window, body as z.output<z.ZodObject<S>>, params),
   });
 }
 

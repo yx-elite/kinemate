@@ -22,6 +22,7 @@ export { localPaths, modulePaths } from "./paths.ts";
 export { readPlacement, savePlacement } from "./placement.ts";
 export { currentPerson, currentPersonWithProfile, currentProfile, isSamePerson } from "./person.ts";
 export { clearRecent, findWorkspacePath, listRecent, removeRecent } from "./recent.ts";
+export { fastenerList, fastenerName, readFasteners, withMark } from "./fasteners.ts";
 export { cleanLeftovers } from "./leftovers.ts";
 export { importStep, type IncomingFile, latestRevision, listRevisions } from "./revisions.ts";
 export { loadSettings, saveProvider, saveSettings, settingsPath, skipWelcome, tryLoadSettings } from "./settings-store.ts";
