@@ -20,6 +20,14 @@ const recipeRules = [
   { selector: `TemplateElement[value.raw=${oneOffClass}]`, message: oneOffMessage },
 ];
 
+// Every box that scrolls is a <ScrollArea>, so every scroll bar is the same thin floating bar.
+const browserScroll = "/(^|[\\s:])overflow-([xy]-)?(auto|scroll)(\\s|$)/";
+const scrollMessage = "Wrap what scrolls in <ScrollArea> from components/ui/scroll-area, so its bar matches every other one.";
+const scrollRules = [
+  { selector: `Literal[value=${browserScroll}]`, message: scrollMessage },
+  { selector: `TemplateElement[value.raw=${browserScroll}]`, message: scrollMessage },
+];
+
 // Cards, notes, bars and the Look panel on the 3D stage keep one control height, 28 px, so every
 // card is as compact as the next.
 const stageMessage = 'Controls on the 3D stage are 28 px: give a Button size="sm" or "icon-sm", a Segmented size="sm", and an Input the class h-7.';
@@ -53,13 +61,13 @@ const eslintConfig = defineConfig([
           paths: [...diskImports, ...helperImports],
         },
       ],
-      "no-restricted-syntax": ["error", ...hexRules, ...recipeRules],
+      "no-restricted-syntax": ["error", ...hexRules, ...recipeRules, ...scrollRules],
     },
   },
   {
     files: ["src/components/model/**/*.tsx", "src/components/look/**/*.tsx"],
     ignores: ["src/**/*.test.tsx"],
-    rules: { "no-restricted-syntax": ["error", ...hexRules, ...recipeRules, ...stageRules] },
+    rules: { "no-restricted-syntax": ["error", ...hexRules, ...recipeRules, ...scrollRules, ...stageRules] },
   },
   {
     // Only the helper, its routes and src/server, starts programs and reads the keychain.

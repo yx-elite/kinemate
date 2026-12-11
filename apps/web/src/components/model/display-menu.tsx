@@ -45,12 +45,10 @@ export function DisplayMenu({ counter, onCounter, grid, onGrid, smaller, small, 
           <Setting label="Hide small parts" value={smaller ? `Under ${smaller} mm` : "Off"} info="Hides every part shorter than this on its longest side. Only on this browser.">
             <Slider label="Hide small parts" value={step} min={0} max={SMALL_STEPS.length - 1} step={1} onChange={(at) => onSmaller(SMALL_STEPS[at])} />
           </Setting>
-          {/* Only while the slider hides anything, so the card has no empty line at Off. */}
-          {smaller > 0 && (
-            <p role="status" className="text-xs text-muted-foreground tabular-nums">
-              {small.toLocaleString("en")} {small === 1 ? "part" : "parts"} hidden
-            </p>
-          )}
+          {/* Always there, so a screen reader hears the first count too; empty at Off, where it takes no room. */}
+          <p role="status" className="text-xs text-muted-foreground tabular-nums empty:sr-only">
+            {smaller > 0 && `${small.toLocaleString("en")} ${small === 1 ? "part" : "parts"} hidden`}
+          </p>
         </div>
     </BarCard>
   );

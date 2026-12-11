@@ -466,6 +466,8 @@ test("the Look page keeps the model on the stage, and the builder's light and qu
   // With a graphics chip the "i" beside Quality says the level; without one, that the picture is plain.
   await lookPanel(page).getByRole("button", { name: "About Quality" }).click();
   await expect(page.getByRole("status", { name: "Drawn at" })).toHaveText(/Now: Standard\.|No graphics chip/);
+  // Over the plain picture the menus and stage cards stay solid: their blur would be drawn again with every picture.
+  if (/No graphics chip/.test((await page.getByRole("status", { name: "Drawn at" }).textContent()) ?? "")) await expect(page.locator("html")).not.toHaveAttribute("data-frost");
   await page.keyboard.press("Escape");
   // A sharpness set by hand stays with the level, and the floor's shadow has a switch.
   await lookPanel(page).getByRole("button", { name: "Advanced" }).click();

@@ -10,6 +10,7 @@ import { useIconHover } from "@/components/animated-icon";
 import { ASK_EVERY } from "@/components/builder-state";
 import { WorkspaceCover } from "@/components/home/workspace-cover";
 import { ArrowUpRightIcon } from "@/components/icons/arrow-up-right";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { PersonAvatar } from "@/components/person-avatar";
 import { FLUID } from "@/components/reveal";
 import { Segmented } from "@/components/segmented";
@@ -206,11 +207,13 @@ function BuilderFaces({ workspaceId, builders, cardHovered }: { workspaceId: str
             </span>
           ))}
         </p>
-        <ul aria-label="Building now" className="grid max-h-44 auto-rows-max grid-cols-[auto_minmax(0,auto)_minmax(0,1fr)] overflow-y-auto">
-          {rows.map((row) => (
-            <BuilderRow key={row.moduleId} workspaceId={workspaceId} row={row} />
-          ))}
-        </ul>
+        <ScrollArea className="max-h-44">
+          <ul aria-label="Building now" className="grid auto-rows-max grid-cols-[auto_minmax(0,auto)_minmax(0,1fr)]">
+            {rows.map((row) => (
+              <BuilderRow key={row.moduleId} workspaceId={workspaceId} row={row} />
+            ))}
+          </ul>
+        </ScrollArea>
       </PopoverContent>
     </Popover>
   );

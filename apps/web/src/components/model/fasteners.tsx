@@ -2,6 +2,7 @@
 
 import { FastenerList, type FastenerPart } from "@kinemate/schema";
 import { cn } from "cn";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Tag } from "@/components/tag";
@@ -158,27 +159,29 @@ function CheckList({
       </PopoverTrigger>
       <PopoverContent aria-label="Check fasteners" anchor={note} side="top" sideOffset={8} collisionPadding={12} className="w-96 max-w-[calc(100vw-1.5rem)] p-0">
         <CardTop title="Check fasteners" tag={<Tag>{parts.length}</Tag>} info="Kinemate thinks these may be fasteners. One answer covers all copies of a part." />
-        <ul aria-label="Parts to check" className="flex max-h-72 flex-col overflow-y-auto border-t px-0.5 py-1">
-          {parts.map((part) => {
-            const [first] = part.paths;
-            return (
-              <li key={part.name} className="flex h-9 items-center gap-1">
-                <Button variant="quiet" size="sm" title={part.name} className="min-w-0 flex-1 justify-start" onClick={() => onSelect(first)}>
-                  <span className="truncate text-foreground">{part.name}</span>
-                  <span className="shrink-0 text-muted-foreground">{part.paths.length === 1 ? "1 copy" : `${part.paths.length.toLocaleString("en")} copies`}</span>
-                </Button>
-                <div role="group" aria-label={`Is ${part.name} a fastener`} className="flex shrink-0 gap-0.5">
-                  <Button variant="quiet" size="sm" onClick={() => onMark(first, true)}>
-                    Yes
+        <ScrollArea className="max-h-72 border-t">
+          <ul aria-label="Parts to check" className="flex flex-col px-1.5 py-1">
+            {parts.map((part) => {
+              const [first] = part.paths;
+              return (
+                <li key={part.name} className="flex h-9 items-center gap-1">
+                  <Button variant="quiet" size="sm" title={part.name} className="min-w-0 flex-1 justify-start pl-1.5" onClick={() => onSelect(first)}>
+                    <span className="truncate text-foreground">{part.name}</span>
+                    <span className="shrink-0 text-muted-foreground">{part.paths.length === 1 ? "1 copy" : `${part.paths.length.toLocaleString("en")} copies`}</span>
                   </Button>
-                  <Button variant="quiet" size="sm" onClick={() => onMark(first, false)}>
-                    No
-                  </Button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                  <div role="group" aria-label={`Is ${part.name} a fastener`} className="flex shrink-0 gap-0.5">
+                    <Button variant="quiet" size="sm" onClick={() => onMark(first, true)}>
+                      Yes
+                    </Button>
+                    <Button variant="quiet" size="sm" className="pr-1.5" onClick={() => onMark(first, false)}>
+                      No
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </ScrollArea>
       </PopoverContent>
     </Popover>
   );

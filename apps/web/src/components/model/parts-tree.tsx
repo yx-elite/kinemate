@@ -4,6 +4,7 @@ import type { TreeNode } from "@kinemate/schema";
 import { Box, Boxes, ChevronRight, Eye, EyeOff } from "lucide-react";
 import { cn } from "cn";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { indexTree, rowsAbove, startOpen, type TreeRow, visibleRows } from "./tree-rows";
@@ -98,7 +99,7 @@ export function PartsTree({
   };
 
   return (
-    <div ref={ref} className="min-h-0 flex-auto overflow-y-auto px-2 pb-2">
+    <ScrollArea viewportRef={ref} className="flex-auto" viewportClassName="px-2 pb-2">
       <div role="list" aria-label={label} className="relative" style={{ height: rows.length * ROW }}>
         {rows.slice(first, last).map((row, at) => (
           <Row
@@ -115,7 +116,7 @@ export function PartsTree({
           />
         ))}
       </div>
-    </div>
+    </ScrollArea>
   );
 }
 

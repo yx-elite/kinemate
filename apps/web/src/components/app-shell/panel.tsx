@@ -7,6 +7,7 @@ import { useIconHover } from "@/components/animated-icon";
 import { ArrowLeftIcon } from "@/components/icons/arrow-left";
 import { Tag } from "@/components/tag";
 import type { AnimatedIcon, IconHandle } from "@/components/still-icon";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 /** A panel row. Rows, the title and the back link all start 16 px in, so their left edges line up. */
 export const panelRow =
@@ -14,7 +15,11 @@ export const panelRow =
 
 /** The panel's column. Every panel starts with this. */
 export function PanelBody({ children }: { children: ReactNode }) {
-  return <div className="flex h-full w-full min-w-[200px] flex-col gap-0.5 overflow-y-auto px-2 pb-3">{children}</div>;
+  return (
+    <ScrollArea className="h-full w-full min-w-[200px]" viewportClassName="flex flex-col gap-0.5 px-2 pb-3">
+      {children}
+    </ScrollArea>
+  );
 }
 
 /** The panel's name. Without a back link above it, it sits in the 56 px top band. */
