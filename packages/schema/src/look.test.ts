@@ -26,6 +26,12 @@ describe("Light", () => {
 
   it("is optional in look.json, so a file from before the light settings still reads", () => {
     expect(LookFile.parse({ format: 1 })).toEqual({ format: 1 });
+    // Saved views are a list in the builder's order, each with an id, a name and a camera.
+    const view = { id: "a1", name: "Infeed", position: [1, -2, 0.5], target: [0, 0, 0.2] };
+    const many = Array.from({ length: 12 }, (_, at) => ({ ...view, id: `v${at}` }));
+    expect(LookFile.parse({ format: 1, views: many }).views).toHaveLength(12);
+    expect(() => LookFile.parse({ format: 1, views: [view, view] })).toThrow();
+    expect(() => LookFile.parse({ format: 1, views: [{ ...view, name: " " }] })).toThrow();
   });
 });
 

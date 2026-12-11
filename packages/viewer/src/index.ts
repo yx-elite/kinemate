@@ -1,5 +1,6 @@
 export { ModelPreview, type PreviewHandle, type PreviewState } from "./model-preview.tsx";
 export type { Cost, Drawn } from "./stage.ts";
+export type { CameraPose } from "./camera-pose.ts";
 export type { FaceKind } from "./placement.ts";
 export { lengthText } from "./floor-grid.ts";
 export type { Floor } from "./floor-disc.ts";

@@ -1,6 +1,7 @@
 import { FACTORY_DEFAULTS } from "@kinemate/schema";
-import { Box3, type Mesh, type MeshStandardMaterial, type Object3D, ShadowMaterial } from "three";
+import { Box3, type Mesh, type MeshStandardMaterial, type Object3D, ShadowMaterial, Vector3 } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CameraPose } from "./camera-pose.ts";
 import { createStage, type Stage } from "./stage.ts";
 import { VIEWS } from "./views.ts";
 
@@ -55,18 +56,21 @@ const pretend = vi.hoisted(() => {
   }
   /** The machine's size, in metres: wide, deep and high. */
   const size: [number, number, number] = [1, 1, 1];
-  return { Element, Renderer, renderer: undefined as unknown as Renderer, building: Promise.resolve(), size };
+  /** Small cubes on the machine besides its box: their paths, sides in metres, and centres. */
+  const extras: { path: string; side: number; at: [number, number, number] }[] = [];
+  return { Element, Renderer, renderer: undefined as unknown as Renderer, building: Promise.resolve(), size, extras };
 });
 
 vi.mock("three", async (importOriginal) => ({ ...(await importOriginal<object>()), WebGLRenderer: pretend.Renderer, PMREMGenerator: class { dispose() {} } }));
 vi.mock("three/addons/loaders/GLTFLoader.js", async () => {
   const { BoxGeometry, Group, Mesh, MeshStandardMaterial } = await import("three");
-  /** A machine of one grey box, `pretend.size` big, standing on the floor. */
+  /** A machine of one grey box, `pretend.size` big, standing on the floor, and the small cubes in `pretend.extras`. */
   const machine = () => {
     const [x, y, z] = pretend.size;
     const box = Object.assign(new Mesh(new BoxGeometry(x, y, z), new MeshStandardMaterial({ color: "#808080" })), { name: "box", userData: { part: "Machine/Box" } });
     box.position.z = z / 2;
-    return new Group().add(box);
+    const extras = pretend.extras.map(({ path, side, at }) => Object.assign(new Mesh(new BoxGeometry(side, side, side), new MeshStandardMaterial()), { userData: { part: path } }).translateX(at[0]).translateY(at[1]).translateZ(at[2]));
+    return new Group().add(box, ...extras);
   };
   return {
     GLTFLoader: class {
@@ -122,6 +126,7 @@ afterEach(() => {
   stages = [];
   pretend.building = Promise.resolve();
   pretend.size.splice(0, 3, 1, 1, 1);
+  pretend.extras.length = 0;
 });
 
 /** A stage on a page box of its own, until the test ends. */
@@ -243,5 +248,125 @@ describe("createStage", () => {
     stage.setGrid(false);
     play(1);
     expect(told).toHaveBeenLastCalledWith(null);
+  });
+});
+
+/** How far apart two poses are: the larger of the distances between their positions and between their targets. */
+function apart(a: CameraPose, b: CameraPose): number {
+  const gap = (p: readonly number[], q: readonly number[]) => Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!, p[2]! - q[2]!);
+  return Math.max(gap(a.position, b.position), gap(a.target, b.target));
+}
+
+/** How far the camera of `pose` stands from what it looks at. */
+const reachOf = ({ position, target }: CameraPose) => Math.hypot(position[0] - target[0], position[1] - target[1], position[2] - target[2]);
+
+describe("camera poses and fitting a part", () => {
+  it("goes to a pose and reads the same pose back, and keeps it while a card opens beside it", async () => {
+    const stage = await staged();
+    const pose: CameraPose = { position: [3, -2, 1.5], target: [0.1, 0, 0.5] };
+    stage.goTo(pose);
+    // Where it is going, already while it glides.
+    expect(apart(stage.pose()!, pose)).toBeLessThan(1e-9);
+    play(40);
+    expect(apart(stage.pose()!, pose)).toBeLessThan(1e-9);
+    stage.setCovered(300);
+    play(40);
+    expect(apart(stage.pose()!, pose)).toBeLessThan(1e-9);
+  });
+
+  it("goes to a pose far beyond the whole machine's zoom, and to one from under the floor, without cutting them short", async () => {
+    const stage = await staged();
+    for (const pose of [
+      { position: [60, -80, 30], target: [0, 0, 0.5] },
+      { position: [1, -1, -2], target: [0, 0, 0.5] },
+    ] satisfies CameraPose[]) {
+      stage.goTo(pose);
+      play(40);
+      expect(apart(stage.pose()!, pose)).toBeLessThan(1e-6);
+    }
+    expect(stage.cameraFrom()[2]).toBeLessThan(-0.5);
+  });
+
+  it("keeps a pose on the machine when its front changes", async () => {
+    const stage = await staged();
+    const pose: CameraPose = { position: [3, -2, 1.5], target: [0.1, 0, 0.5] };
+    stage.goTo(pose);
+    play(40);
+    const before = stage.cameraFrom();
+    stage.setPlacement("z", "+x");
+    stage.goTo(pose);
+    play(40);
+    expect(apart(stage.pose()!, pose)).toBeLessThan(1e-9);
+    // The machine turned a quarter, so the camera stands a quarter round in the room.
+    expect(stage.cameraFrom()[0]).toBeCloseTo(before[1], 6);
+    expect(stage.cameraFrom()[1]).toBeCloseTo(-before[0], 6);
+  });
+
+  it("frames a small part from the same side, much closer than the whole machine and centred on it", async () => {
+    // A screw head of 5 mm on a machine of 1 m: closer than the machine's own zoom lets you come.
+    const knob = 0.005;
+    pretend.extras.push({ path: "Machine/Knob", side: knob, at: [0.3, -0.52, 0.8] });
+    const stage = await staged();
+    stage.fitView();
+    play(40);
+    const whole = stage.pose()!;
+    const side = stage.cameraFrom();
+    stage.fitPart("Machine/Knob");
+    play(40);
+    const close = stage.pose()!;
+    expect(reachOf(close)).toBeLessThan(reachOf(whole) / 50);
+    stage.cameraFrom().forEach((value, axis) => expect(value).toBeCloseTo(side[axis]!, 6));
+    // The knob's picture is centred: its farthest corners to the left and right, and up and down,
+    // look as far out from the middle of the view. It fills a good part of the view, but leaves room
+    // around it, so the machine near it shows.
+    const [position, target] = [close.position, close.target].map((point) => new Vector3(...point));
+    const back = position.clone().sub(target).normalize();
+    const right = new Vector3(0, 0, 1).cross(back).normalize();
+    const up = back.clone().cross(right);
+    const corners = [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) => new Vector3(0.3 + (x * knob) / 2, -0.52 + (y * knob) / 2, 0.8 + (z * knob) / 2))));
+    const reach = [right, up].map((axis) => {
+      const seen = corners.map((corner) => {
+        const from = corner.clone().sub(position);
+        return from.dot(axis) / -from.dot(back);
+      });
+      expect(Math.max(...seen) + Math.min(...seen)).toBeCloseTo(0, 6);
+      return Math.max(...seen);
+    });
+    expect(Math.max(...reach)).toBeGreaterThan(0.1);
+    expect(Math.max(...reach)).toBeLessThan(0.2);
+    // It stays there while a card opens: the camera is yours.
+    stage.setCovered(300);
+    play(40);
+    expect(apart(stage.pose()!, close)).toBeLessThan(1e-9);
+  });
+
+  it("frames only the parts of a sub-assembly that show, and the whole machine when none show", async () => {
+    pretend.extras.push({ path: "Machine/Head/Knob", side: 0.05, at: [0.3, -0.52, 0.8] }, { path: "Machine/Head/Lamp", side: 0.05, at: [-0.3, -0.52, 0.2] });
+    const stage = await staged();
+    stage.fitPart("Machine/Head/Knob");
+    play(40);
+    const knob = stage.pose()!;
+    stage.fitPart("Machine/Head");
+    play(40);
+    // With the lamp in, the head is framed farther out.
+    expect(apart(stage.pose()!, knob)).toBeGreaterThan(0.1);
+    stage.setHidden(["Machine/Head/Lamp"]);
+    stage.fitPart("Machine/Head");
+    play(40);
+    expect(apart(stage.pose()!, knob)).toBeLessThan(1e-6);
+
+    stage.setHidden(["Machine/Head"]);
+    stage.fitView();
+    play(40);
+    const whole = stage.pose()!;
+    stage.goTo(knob);
+    play(40);
+    stage.fitPart("Machine/Head");
+    play(40);
+    expect(apart(stage.pose()!, whole)).toBeLessThan(1e-6);
+  });
+
+  it("has no pose before a model shows", () => {
+    expect(newStage().pose()).toBeNull();
   });
 });

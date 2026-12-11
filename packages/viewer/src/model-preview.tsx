@@ -18,7 +18,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView"> & { frontInView(): Side | null };
+export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "fitPart"> & { frontInView(): Side | null };
 
 /**
  * A plain 3D preview of a packed model.glb: it fills its box, frames the whole model, and you can
@@ -167,6 +167,9 @@ export function ModelPreview({
     fitView: () => stage.current?.fitView(),
     viewFrom: (side) => stage.current?.viewFrom(side),
     watchView: (listener) => stage.current?.watchView(listener),
+    pose: () => stage.current?.pose() ?? null,
+    goTo: (pose) => stage.current?.goTo(pose),
+    fitPart: (path) => stage.current?.fitPart(path),
     frontInView: () => (stage.current ? sideToward(stage.current.cameraFrom(), placement) : null),
   }));
   useEffect(() => stage.current?.setDark(dark), [dark]);

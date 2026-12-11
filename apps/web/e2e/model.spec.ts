@@ -784,6 +784,86 @@ test("the slider hides every part smaller than a size, this browser keeps it, an
   await expect(displayCard(page)).toContainText("Off");
 });
 
+test("the builder saves views for everyone, renames and moves them, and Shift and a number go back to one", async ({ page }) => {
+  await processed(page, conveyor);
+  // Views jump instead of gliding, so each picture is taken where the camera ends.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openModel(page);
+  const names = async () => ((await savedLook()).views ?? []).map((saved: { name: string }) => saved.name);
+  const views = page.getByRole("dialog", { name: "Views" });
+  const saveView = async (name: string) => {
+    await page.getByRole("button", { name: "Views" }).click();
+    await views.getByLabel("Name of the view").fill(name);
+    await views.getByRole("button", { name: "Save view" }).click();
+    await page.keyboard.press("Escape");
+    await expect(views).toBeHidden();
+  };
+  await page.keyboard.press("4");
+  const fromRight = await stillModel(page);
+  await saveView("Right end");
+  await page.keyboard.press("5");
+  const fromTop = await stillModel(page);
+  await saveView("Top");
+  await expect.poll(names).toEqual(["Right end", "Top"]);
+
+  // Shift+2 goes to the second, Shift+1 to the first.
+  await page.keyboard.press("Shift+Digit1");
+  await expect.poll(async () => drift((await drawnModel(page))!, fromRight)).toBeLessThanOrEqual(2);
+  await page.keyboard.press("Shift+Digit2");
+  await expect.poll(async () => drift((await drawnModel(page))!, fromTop)).toBeLessThanOrEqual(2);
+
+  // Renamed in place, then moved to the top with the arrow key on its grip: it takes Shift+1.
+  await page.getByRole("button", { name: "Views" }).click();
+  await views.getByRole("button", { name: "Rename Top" }).click();
+  await views.getByLabel("New name for Top").fill("From above");
+  await page.keyboard.press("Enter");
+  await expect(views.getByRole("button", { name: "Rename From above" })).toBeFocused();
+  await views.getByRole("button", { name: "Move From above" }).press("ArrowUp");
+  await expect(views.getByRole("listitem").first()).toContainText("From above");
+  // Escape keeps the old name.
+  await views.getByRole("button", { name: "Rename Right end" }).click();
+  await views.getByLabel("New name for Right end").fill("Wrong");
+  await page.keyboard.press("Escape");
+  await expect(views.getByRole("button", { name: "Rename Right end" })).toBeFocused();
+  await expect.poll(names).toEqual(["From above", "Right end"]);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("0");
+  await page.keyboard.press("Shift+Digit1");
+  await expect.poll(async () => drift((await drawnModel(page))!, fromTop)).toBeLessThanOrEqual(2);
+
+  // It is in look.json, so it is still there after a reload. A deleted view comes back with undo.
+  await page.reload();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await page.getByRole("button", { name: "Views" }).click();
+  await views.getByRole("button", { name: "Delete Right end" }).click();
+  await expect.poll(names).toEqual(["From above"]);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(names).toEqual(["From above", "Right end"]);
+});
+
+test("Fit frames the selected part, and F frames the whole model again once nothing is selected", async ({ page }) => {
+  const truth = await conveyorTruth();
+  await processed(page, conveyor);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openModel(page);
+  const framed = await stillModel(page);
+
+  const opened = new URL(page.url());
+  opened.searchParams.set("part", `${truth.name}/Frame (SUB):1/Levelling Foot M12:1`);
+  await page.goto(opened.toString());
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  const card = page.getByRole("region", { name: "Selected part" });
+  await card.getByRole("button", { name: "Fit to screen" }).click();
+  // Close to one foot, the machine around it reaches past the picture.
+  await expect.poll(async () => drift((await drawnModel(page))!, framed)).toBeGreaterThan(40);
+
+  await card.getByRole("button", { name: "Clear the selection" }).click();
+  await expect(card).toBeHidden();
+  await page.keyboard.press("f");
+  await expect.poll(async () => drift((await drawnModel(page))!, framed)).toBeLessThanOrEqual(2);
+});
+
 test("someone who isn't building can try a light, it is never saved, and Reset brings the saved one back", async ({ page }) => {
   await processed(page, conveyor);
   await builderChip(page).click();

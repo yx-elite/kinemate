@@ -1,7 +1,7 @@
 "use client";
 
 import type { TreeNode } from "@kinemate/schema";
-import { Box, Boxes } from "lucide-react";
+import { Box, Boxes, Fullscreen } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
 import { useIconHover } from "@/components/animated-icon";
@@ -19,7 +19,8 @@ import { Tool } from "./stage-tools";
  * its type, how many copies of its design the machine has, and its parent assemblies in the tree.
  * A path the tree doesn't have, such as one from a link made for another revision, says so.
  * **Hide** hides it in the 3D view and keeps it selected, so **Show**, in the same place, brings it
- * back. `hidden` says whether it is hidden, also by a sub-assembly it sits in. A part says whether
+ * back. `hidden` says whether it is hidden, also by a sub-assembly it sits in. **Fit** frames it on
+ * the screen, from the side you look from. A part says whether
  * it is a fastener, once the fasteners are known, and in the builder's window `onMark` answers it.
  */
 export function SelectedPart({
@@ -31,6 +32,7 @@ export function SelectedPart({
   fastener,
   onMark,
   onHide,
+  onFit,
   onClear,
 }: {
   nodes: TreeNode[];
@@ -41,6 +43,7 @@ export function SelectedPart({
   fastener?: FastenerFacts;
   onMark?: (fastener: boolean) => void;
   onHide: () => void;
+  onFit: () => void;
   onClear: () => void;
 }) {
   const { ref: paletteRef, hover: materialHover } = useIconHover();
@@ -108,6 +111,10 @@ export function SelectedPart({
           <Tool label={hidden ? "Show" : "Hide"} keys={["H", "H"]} render={<Button variant="raised" size="sm" className="flex-1 pl-2.5" onClick={onHide} {...hideHover} />}>
             <HideIcon ref={eyeRef} size={16} />
             {hidden ? "Show" : "Hide"}
+          </Tool>
+          <Tool label="Fit to screen" keys={["F", "F"]} render={<Button variant="raised" size="sm" className="flex-1 pl-2.5" disabled={hidden} onClick={onFit} />}>
+            <Fullscreen size={16} />
+            Fit
           </Tool>
         </div>
       )}

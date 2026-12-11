@@ -11,10 +11,9 @@ import { EVEN, Group } from "@/components/look/parts";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { separatorClass } from "@/components/ui/dropdown-menu";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "@/lib/api";
 import { windowId } from "@/lib/window-id";
+import { BarCard } from "./bar-card";
 import { STAGE_NOTE } from "./stage-card";
 import { menuOpen } from "./stage-tools";
 
@@ -126,18 +125,7 @@ export function PlacementCard({ chosen, placed, onChange, onPick, view }: Props)
   };
   const sides = SIDES[placed.up].map((side) => ({ value: side, label: sideText(side) }));
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip>
-        <PopoverTrigger
-          render={
-            <TooltipTrigger aria-label="Placement" render={<Button variant="quiet" size="icon-sm" />}>
-              <Rotate3d size={16} />
-            </TooltipTrigger>
-          }
-        />
-        <TooltipContent side="top">Placement</TooltipContent>
-      </Tooltip>
-      <PopoverContent aria-label="Placement" side="top" align="end" sideOffset={12} collisionPadding={12} className="w-76 max-w-[calc(100vw-1.5rem)]">
+    <BarCard label="Placement" icon={<Rotate3d size={16} />} open={open} onOpenChange={setOpen} className="w-76">
         <Question label="Which way is up" info="The axis of the drawing that points to the sky." value={chosen.up ? undefined : "From the file"}>
           <Segmented label="Up axis" value={placed.up} onChange={(up) => onChange({ up })} choices={UPS} className={EVEN} />
         </Question>
@@ -168,8 +156,7 @@ export function PlacementCard({ chosen, placed, onChange, onPick, view }: Props)
             </Button>
           </div>
         </Question>
-      </PopoverContent>
-    </Popover>
+    </BarCard>
   );
 }
 
