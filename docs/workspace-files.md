@@ -215,7 +215,8 @@ own lock look like someone else's.
 The picture is not an image. It is a short seed and a colour number, and each computer draws the
 same face from them. No photo leaves your computer.
 
-A file keeps the name and picture you had when it was written. A new name shows on your next lock,
-import or version. Older files keep the old one.
+A file keeps the name and picture you had when it was written. While you build, every file you write
+takes them from your lock, so a new name shows once you start building again. Older files keep the
+old one.
 
 Kinemate never writes your email, your folders or your settings into a workspace.

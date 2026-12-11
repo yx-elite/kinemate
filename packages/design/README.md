@@ -8,7 +8,7 @@ approved designs are on [board 51 of the logo canvas](https://claude.ai/artifact
 | Import | What it is |
 | --- | --- |
 | `@kinemate/design` | The React components below, plus everything from `tokens` |
-| `@kinemate/design/tokens` | `palette`, `markColors`, `uiColors`, `captionColor`, `displayFont`, the 3D stage's colours (`stageLights`, `stageMaterials`, `stageGrid`, `stageMark`, `viewCube`, `backdrops` and `stageFactory`), the pastels (`avatarPastels`, `coverFamilies` and `coverMist`), `over` (one colour laid over another), and the `MarkTheme`, `MarkColors`, `UiMode` and `UiColors` types |
+| `@kinemate/design/tokens` | `palette`, `markColors`, `uiColors`, `captionColor`, `displayFont`, the 3D stage's colours (`stageLights`, `stageGrid` and `sceneTiles`), the pastels (`avatarPastels`, `coverFamilies` and `coverMist`), and the `MarkTheme`, `MarkColors`, `UiMode` and `UiColors` types |
 | `@kinemate/design/styles.css` | `theme.css` and `motion.css`. Import it once, after Tailwind. |
 | `@kinemate/design/assets/*` | `mark-dark.svg`, `mark-light.svg`, `mark-lime.svg` (transparent background), `icon.svg` (app icon), and `banner-dark.svg` and `banner-light.svg` (the animated banner in the root README) |
 
@@ -64,15 +64,14 @@ Lime never sits on white. The `light` theme has no lime, and a type check in
 | `motion.css` | Every animation timing and keyframe, except the banners' |
 | `src/banner.ts` | The README banners, including their own animation |
 | `src/wordmark.ts` | The word "kinemate" as outlines, generated (see below) |
-| `src/tiles.ts` | The drawn pictures on the background choices |
 
 Everything else is derived from these files.
 
 ## Generated files
 
-`scripts/build-assets.ts` writes `theme.css`, the files in `assets/`, the web app icon
-`apps/web/src/app/icon.svg` and the background tiles in `apps/web/public/tiles/` from the files
-above. Never edit the generated files by hand. After you change a token or
+`scripts/build-assets.ts` writes `theme.css`, the files in `assets/`, and the web app icon
+`apps/web/src/app/icon.svg` from `src/tokens.ts` and `src/geometry.ts`. Never edit the
+generated files by hand. After you change a token or
 the geometry, run this command from the repo root and commit the result:
 
 ```sh
