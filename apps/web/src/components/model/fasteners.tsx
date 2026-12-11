@@ -31,6 +31,8 @@ export function useFasteners(path: string, made: string | undefined) {
   const key = `${path}?${made}`;
   /** How many answers were sent: only the newest one's list is kept. */
   const sent = useRef(0);
+  /** The answers on their way, sent one after another, so the file keeps the last one given, as the screen does. */
+  const queue = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     if (made === undefined) return;
     let current = true;
@@ -63,17 +65,21 @@ export function useFasteners(path: string, made: string | undefined) {
      * Saves the builder's answer for the part at `at`, for every part of its name. An answer that
      * only repeats what Kinemate was sure of takes the answer back instead.
      */
-    async mark(at: string, fastener: boolean) {
+    mark(at: string, fastener: boolean) {
       const { found } = byPath.get(at) ?? NOT_FOUND;
       const same = found !== "maybe" && fastener === (found === "sure");
       const asked = ++sent.current;
-      try {
-        const answered = await api.post(path, FastenerList, { window: windowId(), path: at, fastener: same ? null : fastener });
-        // A later answer, or another revision, may have come meanwhile: its list wins.
-        if (asked === sent.current) setRead((now) => (now?.key === key ? { key, list: answered } : now));
-      } catch (failure) {
-        toast.error((failure as Error).message);
-      }
+      const send = async () => {
+        try {
+          const answered = await api.post(path, FastenerList, { window: windowId(), path: at, fastener: same ? null : fastener });
+          // A later answer, or another revision, may have come meanwhile: its list wins.
+          if (asked === sent.current) setRead((now) => (now?.key === key ? { key, list: answered } : now));
+        } catch (failure) {
+          toast.error((failure as Error).message);
+        }
+      };
+      queue.current = queue.current.then(send);
+      return queue.current;
     },
   };
 }
