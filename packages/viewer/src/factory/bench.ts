@@ -1,6 +1,6 @@
 import { stageFactory } from "@kinemate/design/tokens";
 import type { Fill } from "@kinemate/schema";
-import { BoxGeometry, type BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, type Material, Matrix4, MeshStandardMaterial, PlaneGeometry, Quaternion, Shape, Vector3 } from "three";
+import { BoxGeometry, type BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, type Material, Matrix4, MeshStandardMaterial, PlaneGeometry, Quaternion, Shape, Vector2, Vector3 } from "three";
 import type { HallKit } from "./hall.ts";
 import { CABINET, cabinet } from "./cabinet.ts";
 import { baysIn, type Row } from "./racks.ts";
@@ -18,12 +18,12 @@ import { type Patterns, seeded, TILE } from "./textures.ts";
 // In a bench's own frame X runs along the row, -Y faces the machine, and Z is up from the floor.
 
 /** A workbench, in metres: its worktop's width, depth, height and thickness, its frame's height, and the pitch along a row. */
-const BENCH = { width: 1.5, depth: 0.75, top: 0.9, thick: 0.05, frame: 2.02, pitch: 1.7 };
+const BENCH = { width: 1.5, depth: 0.75, top: 0.9, thick: 0.06, frame: 2.02, pitch: 1.7 };
 /** The square tube of the base, and the aluminium profile of the frame. */
 const TUBE = 0.06;
 const PROFILE = 0.045;
 /** A parts bin: how wide, deep and high it is, and how high its front is. */
-const BIN = { wide: 0.13, deep: 0.15, high: 0.1, low: 0.05 };
+const BIN = { wide: 0.135, deep: 0.16, high: 0.12, low: 0.06 };
 /** How likely a bin's place holds a bin, and a tool's place a tool, by how full the benches are. */
 const STOCKED: Record<Fill, { bins: number; tools: number }> = { empty: { bins: 0, tools: 0.15 }, half: { bins: 0.6, tools: 0.6 }, full: { bins: 1, tools: 1 } };
 
@@ -39,6 +39,11 @@ const PEGBOARD = { low: 1.04, high: 1.52 };
 const SHELF = 1.605;
 const BINS = 1.04;
 const RACK = 1.36;
+/** How high the levelling feet lift the legs. */
+const FOOT = 0.05;
+/** The LED light over the worktop: its length, depth and height, the gap under the beam it hangs from, and its middle's height. */
+const LAMP_SIZE = { long: 1.0, deep: 0.085, high: 0.055, gap: 0.012 };
+const LAMP = { ...LAMP_SIZE, z: BENCH.frame - PROFILE - LAMP_SIZE.gap - LAMP_SIZE.high / 2 };
 /** A shelf bracket: a blue-grey triangle plate, how far it reaches under the shelf and how far down the upright. */
 const GUSSET = { reach: 0.25, drop: 0.17, thick: 0.008 };
 
@@ -99,10 +104,6 @@ class Painted {
   box(colour: Color, x: number, y: number, z: number, sx: number, sy: number, sz: number) {
     this.add(placed(new BoxGeometry(sx, sy, sz), x, y, z), colour);
   }
-  /** A bar `sx` by `sy` across, from `from` to `to`. */
-  bar(colour: Color, from: Vector3, to: Vector3, sx: number, sy = sx) {
-    this.add(laid(new BoxGeometry(sx, sy, from.distanceTo(to)), from, to), colour);
-  }
   shape = () => merge(this.pieces);
 }
 
@@ -122,15 +123,20 @@ function bodyShape() {
   // The base: legs on levelling feet, a frame under the top, a wide back rail, low stretchers and the foot rest.
   for (const x of [-LEG.x, LEG.x]) {
     for (const y of [LEG.front, LEG.back]) {
-      body.box(paint, x, y, (0.035 + under) / 2, TUBE, TUBE, under - 0.035);
-      body.add(cylinder(0.028, 0.014, x, y, 0.007), black);
-      body.add(cylinder(0.008, 0.025, x, y, 0.026), zinc);
+      body.box(paint, x, y, (FOOT + under) / 2, TUBE, TUBE, under - FOOT);
+      body.add(cylinder(0.032, 0.016, x, y, 0.008), black);
+      body.add(cylinder(0.024, 0.006, x, y, 0.019), zinc);
+      body.add(cylinder(0.009, FOOT - 0.022, x, y, (0.022 + FOOT) / 2), zinc);
+      body.box(paint, x, y, FOOT - 0.002, TUBE + 0.006, TUBE + 0.006, 0.004);
     }
     body.box(paint, x, middle, under - 0.0325, 0.04, legsDeep, 0.065);
     body.box(paint, x, middle, 0.18, 0.04, legsDeep, 0.04);
   }
   for (const y of [LEG.front, LEG.back]) body.box(paint, 0, y, under - 0.0325, legsApart, 0.03, 0.065);
-  body.box(paint, 0, LEG.back, 0.655, legsApart, 0.03, 0.12);
+  // The back rail is a plate bolted onto the back of the legs, a little wider than them.
+  const plate = { y: LEG.back + TUBE / 2 + 0.012, z: 0.69, wide: 2 * LEG.x + TUBE + 0.02, high: 0.13 };
+  body.box(paint, 0, plate.y, plate.z, plate.wide, 0.024, plate.high);
+  for (const x of [-LEG.x, LEG.x]) for (const dz of [-0.045, 0.045]) body.add(placed(new CylinderGeometry(0.008, 0.008, 0.006, 10), x, plate.y + 0.015, plate.z + dz), zinc);
   body.box(paint, 0, LEG.back, 0.18, legsApart, 0.04, 0.04);
   body.box(paint, 0, -0.08, 0.18, legsApart, 0.05, 0.04);
   body.box(black, 0, -0.08, 0.205, 1.0, 0.1, 0.01);
@@ -145,15 +151,15 @@ function bodyShape() {
 
   // The pedestal under the right of the worktop: a lock in its top band, three drawers with handles.
   const pedestal = { x: 0.42, wide: 0.5, front: LEG.front - TUBE / 2, low: 0.37, high: under - 0.065 };
-  body.box(tone(stageFactory.benchSheet, 0.9), pedestal.x, pedestal.front + 0.25, (pedestal.low + pedestal.high) / 2, pedestal.wide, 0.5, pedestal.high - pedestal.low);
+  body.box(tone(stageFactory.benchSheet, 0.9), pedestal.x, pedestal.front + 0.225, (pedestal.low + pedestal.high) / 2, pedestal.wide, 0.45, pedestal.high - pedestal.low);
   body.box(zinc, pedestal.x, pedestal.front - 0.002, pedestal.high - 0.02, 0.022, 0.004, 0.022);
   body.box(black, pedestal.x, pedestal.front - 0.0045, pedestal.high - 0.02, 0.004, 0.002, 0.01);
   let drawer = pedestal.high - 0.04;
   for (const high of [0.115, 0.12, 0.11]) {
     const y = pedestal.front - 0.006;
     body.box(sheet, pedestal.x, y, drawer - high / 2, pedestal.wide - 0.02, 0.012, high - 0.006);
-    body.box(tone(stageFactory.benchSheet, 0.35), pedestal.x, y - 0.0065, drawer - 0.032, 0.32, 0.002, 0.012);
-    body.box(aluminium, pedestal.x, y - 0.012, drawer - 0.022, 0.34, 0.012, 0.008);
+    body.box(tone(stageFactory.benchSheet, 0.35), pedestal.x, y - 0.0065, drawer - 0.022, pedestal.wide - 0.07, 0.002, 0.014);
+    body.box(aluminium, pedestal.x, y - 0.011, drawer - 0.015, pedestal.wide - 0.06, 0.01, 0.007);
     drawer -= high;
   }
 
@@ -162,19 +168,20 @@ function bodyShape() {
     body.box(black, end * UPRIGHT.x, UPRIGHT.middle, frame + 0.004, PROFILE, 2 * PROFILE, 0.008);
     body.box(black, end * UPRIGHT.x, UPRIGHT.middle, 0.01, PROFILE + 0.01, 2 * PROFILE + 0.01, 0.02);
     body.box(black, end * (UPRIGHT.x + PROFILE / 2 + 0.004), ARM - PROFILE / 2, frame - PROFILE / 2, 0.008, PROFILE, PROFILE);
-    body.box(zinc, end * 0.4, ARM - PROFILE / 2, frame - PROFILE - 0.015, 0.01, 0.01, 0.03);
+    body.box(zinc, end * 0.4, ARM - PROFILE / 2, frame - PROFILE - LAMP.gap / 2, 0.01, 0.01, LAMP.gap);
+    body.box(tone(stageFactory.aluminium, 0.8), end * (LAMP.long / 2 - 0.006), ARM - PROFILE / 2, LAMP.z, 0.012, LAMP.deep + 0.002, LAMP.high + 0.002);
   }
-  body.box(aluminium, 0, ARM - PROFILE / 2, frame - PROFILE - 0.05, 1.0, 0.07, 0.045);
+  body.box(aluminium, 0, ARM - PROFILE / 2, LAMP.z, LAMP.long - 0.02, LAMP.deep, LAMP.high);
   body.box(tone(stageFactory.benchSheet, 0.97), 0, UPRIGHT.y, (top + PEGBOARD.low - PROFILE) / 2, 2 * (UPRIGHT.x - PROFILE / 2), 0.01, PEGBOARD.low - PROFILE - top);
   const strip = UPRIGHT.front - 0.025;
-  body.box(tone(stageFactory.benchSheet, 0.94), 0, strip, 0.96, 1.3, 0.05, 0.06);
+  body.box(tone(stageFactory.benchSheet, 0.94), 0, strip, 0.96, 2 * (UPRIGHT.x - PROFILE / 2), 0.05, 0.07);
   for (let socket = 0; socket < 5; socket++) body.box(black, -0.55 + socket * 0.275, strip - 0.026, 0.96, 0.055, 0.004, 0.044);
-  body.bar(black, v(0.62, UPRIGHT.y + 0.012, 0.96), v(0.6, UPRIGHT.y + 0.03, 0.55), 0.012);
 
   // The shelf on its blue-grey brackets: a triangle plate on each upright, folded over at its top and its back.
   const shelf = { front: 0.075, deep: UPRIGHT.front - 0.075 };
   body.box(sheet, 0, shelf.front + shelf.deep / 2, SHELF - 0.0125, 2 * UPRIGHT.x + 0.065, shelf.deep, 0.025);
   body.box(tone(stageFactory.benchSheet, 0.96), 0, shelf.front - 0.0015, SHELF - 0.03, 2 * UPRIGHT.x + 0.065, 0.003, 0.06);
+  for (const y of [shelf.front + 0.02, UPRIGHT.front - 0.02]) body.box(paint, 0, y, SHELF - 0.04, 2 * UPRIGHT.x - PROFILE, 0.03, 0.03);
   for (const end of [-1, 1]) {
     const x = end * UPRIGHT.x;
     const under = SHELF - 0.025;
@@ -205,6 +212,27 @@ function profile(from: Vector3, to: Vector3, size = PROFILE, deep = size) {
   return laid(shape, from, to);
 }
 
+/**
+ * A brace of profile `thick` deep and `wide` across X, at `x`, from the upright's front face at `from` up to the arm's
+ * underside at `to`. Its ends are cut on the slant, so one sits flat on the upright and the other flat under the arm.
+ */
+function brace(x: number, from: Vector3, to: Vector3, thick: number, wide: number) {
+  const along = to.clone().sub(from).normalize();
+  const across = new Vector3(0, -along.z, along.y);
+  const onUpright = (edge: number) => from.clone().addScaledVector(across, edge).addScaledVector(along, (-across.y * edge) / along.y);
+  const underArm = (edge: number) => from.clone().addScaledVector(across, edge).addScaledVector(along, (to.z - from.z - across.z * edge) / along.z);
+  const outline = new Shape([onUpright(-thick / 2), underArm(-thick / 2), underArm(thick / 2), onUpright(thick / 2)].map((corner) => new Vector2(corner.y, corner.z)));
+  const shape = sideways(outline, wide).translate(x - wide / 2, 0, 0);
+  const { position, normal, uv } = shape.attributes;
+  const at = new Vector3();
+  for (let index = 0; index < uv.count; index++) {
+    at.fromBufferAttribute(position, index).sub(from);
+    const side = Math.abs(normal.getX(index)) > 0.5 ? at.dot(across) + thick / 2 : at.x + wide / 2 - x;
+    uv.setXY(index, side / PROFILE, at.dot(along));
+  }
+  return shape;
+}
+
 /** The frame: two uprights, arms with braces and a beam over the worktop, and the rails around the pegboard. */
 function frameShape() {
   const pieces: BufferGeometry[] = [];
@@ -214,12 +242,8 @@ function frameShape() {
     const x = end * UPRIGHT.x;
     pieces.push(profile(v(x, UPRIGHT.middle, 0.02), v(x, UPRIGHT.middle, frame), PROFILE, 2 * PROFILE));
     pieces.push(profile(v(x, UPRIGHT.front, beam), v(x, ARM, beam)));
-    for (const [low, reach] of [
-      [0.36, 0.3],
-      [0.2, 0.15],
-    ]) {
-      pieces.push(profile(v(x, UPRIGHT.front, frame - low), v(x, UPRIGHT.front - reach, frame - PROFILE), PROFILE * 0.8));
-    }
+    // One brace under the arm, from the upright to about a third of the way along it.
+    pieces.push(brace(x, v(x, UPRIGHT.front, frame - 0.26), v(x, UPRIGHT.front - 0.17, frame - PROFILE), PROFILE * 0.8, PROFILE * 0.8));
   }
   pieces.push(profile(v(-UPRIGHT.x - PROFILE / 2, ARM - PROFILE / 2, beam), v(UPRIGHT.x + PROFILE / 2, ARM - PROFILE / 2, beam)));
   for (const z of [PEGBOARD.low - PROFILE / 2, PEGBOARD.high + PROFILE / 2]) pieces.push(profile(v(-inner, UPRIGHT.y, z), v(inner, UPRIGHT.y, z)));
@@ -254,7 +278,7 @@ function binShape() {
 /** The small parts in a bin, pictured on a slope that rises toward the bin's back, as a heap does. */
 function partsShape() {
   const { wide, deep } = BIN;
-  const [front, back] = [0.04, 0.07];
+  const [front, back] = [0.05, 0.085];
   const run = deep - 0.012;
   return new PlaneGeometry(wide - 0.008, Math.hypot(run, back - front))
     .rotateX(Math.atan2(back - front, run))
@@ -287,7 +311,8 @@ export function benchKit(patterns: Patterns) {
   return {
     body: new MeshStandardMaterial({ color: stageFactory.white, vertexColors: true, roughness: 0.55, metalness: 0.15 }),
     profile: new MeshStandardMaterial({ color: stageFactory.aluminium, map: patterns.profile, roughness: 0.35, metalness: 0.65 }),
-    pegboard: new MeshStandardMaterial({ color: stageFactory.pegboard, map: patterns.pegboard, roughness: 0.6, metalness: 0.1 }),
+    // The holes are cut out of its picture, so the board lets you see through them.
+    pegboard: new MeshStandardMaterial({ color: stageFactory.pegboard, map: patterns.pegboard, alphaTest: 0.5, roughness: 0.6, metalness: 0.1 }),
     plastic: new MeshStandardMaterial({ color: stageFactory.white, roughness: 0.6 }),
     parts: new MeshStandardMaterial({ color: stageFactory.zinc, map: patterns.parts, roughness: 0.4, metalness: 0.6 }),
     shapes: {
@@ -331,7 +356,7 @@ export function benchRow(drawings: Drawings, kit: HallKit, row: Row, front: numb
     put(bench.body, bench.shapes.body, new Matrix4());
     put(bench.profile, bench.shapes.frame, new Matrix4());
     put(bench.pegboard, bench.shapes.pegboard, boxAt(0, UPRIGHT.y, (PEGBOARD.low + PEGBOARD.high) / 2, 1, 1, 1));
-    put(lampLight, unit, boxAt(0, ARM - PROFILE / 2, frame - PROFILE - 0.0735, 0.96, 0.05, 0.004));
+    put(lampLight, unit, boxAt(0, ARM - PROFILE / 2, LAMP.z - LAMP.high / 2 - 0.002, LAMP.long - 0.04, LAMP.deep - 0.02, 0.004));
     for (const [x, colour] of BIN_PLACES) {
       if (random() >= bins) continue;
       const hung = boxAt(x, UPRIGHT.front - 0.016, BINS, 1, 1, 1);

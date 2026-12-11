@@ -263,21 +263,15 @@ const profile = () =>
     }
   });
 
-/** Pegboard, 10 cm square: square holes every 25 mm, each with a lit lower edge where the hole's side shows. */
+/** Pegboard, 10 cm square: square holes every 33 mm, cut out, so what is behind the board shows through them. */
 const pegboard = () =>
-  pattern(128, (paint, size) => {
+  pattern(132, (paint, size) => {
     paint.fillStyle = grey(250);
     paint.fillRect(0, 0, size, size);
-    const pitch = size / 4;
-    const hole = pitch * 0.32;
-    for (let row = 0; row < 4; row++) {
-      for (let column = 0; column < 4; column++) {
-        const [x, y] = [column * pitch + (pitch - hole) / 2, row * pitch + (pitch - hole) / 2];
-        paint.fillStyle = grey(52);
-        paint.fillRect(x, y, hole, hole);
-        paint.fillStyle = grey(150);
-        paint.fillRect(x, y + hole - 2, hole, 2);
-      }
+    const pitch = size / 3;
+    const hole = Math.round(pitch * 0.4);
+    for (let row = 0; row < 3; row++) {
+      for (let column = 0; column < 3; column++) paint.clearRect(Math.round(column * pitch + (pitch - hole) / 2), Math.round(row * pitch + (pitch - hole) / 2), hole, hole);
     }
   });
 

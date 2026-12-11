@@ -247,7 +247,7 @@ export const stageFactory = {
   cabinetHandle: "#2B2D31",
   castor: "#1C1D20",
   /** Workbenches: the blue-grey paint of the steel base, the light grey worktop, drawers and shelf, and the pegboard. */
-  benchFrame: "#46586E",
+  benchFrame: "#5E7591",
   benchTop: "#DCDFE2",
   benchSheet: "#D4D7DB",
   pegboard: "#E2E4E7",
