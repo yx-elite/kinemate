@@ -1,7 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { testHome } from "../playwright.config";
+import { settingsFile } from "./provider";
 
 test.afterEach(async ({ request, baseURL }) => {
   await request.post("/api/settings", { data: { theme: "system" }, headers: { origin: baseURL! } });
@@ -64,15 +63,14 @@ test("a website that points its own name at this computer can't read or change s
 });
 
 test("a broken settings file is explained, not a crash", async ({ page }) => {
-  const file = path.join(testHome, "settings.json");
-  const before = await readFile(file, "utf8");
-  await writeFile(file, "{ broken");
+  const before = await readFile(settingsFile, "utf8");
+  await writeFile(settingsFile, "{ broken");
   try {
     await page.goto("/settings/appearance");
     const problem = page.getByRole("alert").filter({ hasText: "cannot read your settings file" });
     await expect(problem).toContainText("settings.json");
   } finally {
-    await writeFile(file, before);
+    await writeFile(settingsFile, before);
   }
 });
 

@@ -58,7 +58,7 @@ export function FrameShell({ panel, title, current, you, stage, children }: { pa
 
   const active = dragging || hoverY !== null;
   const edgeHighlight =
-    active && hoverY !== null
+    hoverY !== null
       ? {
           backgroundImage: `linear-gradient(to bottom, transparent ${hoverY - 100}px, color-mix(in oklab, var(--km-ink) ${dragging ? 85 : 50}%, transparent) ${hoverY}px, transparent ${hoverY + 100}px)`,
         }

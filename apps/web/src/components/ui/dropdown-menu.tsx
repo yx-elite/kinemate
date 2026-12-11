@@ -76,6 +76,9 @@ function DropdownMenuRadioItem({ ...props }: MenuPrimitive.RadioItem.Props) {
   return <MenuPrimitive.RadioItem data-slot="dropdown-menu-radio-item" {...props} />
 }
 
+/** The thin line between two groups of a menu, also in a popover laid out like one. */
+export const separatorClass = "-mx-1 my-1 h-px bg-border/60"
+
 function DropdownMenuSeparator({
   className,
   ...props
@@ -83,7 +86,7 @@ function DropdownMenuSeparator({
   return (
     <MenuPrimitive.Separator
       data-slot="dropdown-menu-separator"
-      className={cn("-mx-1 my-1 h-px bg-border/60", className)}
+      className={cn(separatorClass, className)}
       {...props}
     />
   )

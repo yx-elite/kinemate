@@ -3,7 +3,6 @@ import path from "node:path";
 import { isFile } from "@kinemate/programs";
 import { CACHE_RECIPE, type JobKind, ModelFile, PartsFile, PiecesFile, type Step, TreeFile, type Warning, type WorkerRequest } from "@kinemate/schema";
 import {
-  currentPerson,
   type HeldLock,
   localPaths,
   localStep,
@@ -89,8 +88,7 @@ export async function runRevisionJob(held: HeldLock, revisionId: string, kind: J
         return end;
       }
       await removeUnfinishedSaves(revision.sha256);
-      if (plan.mode === "whole") return await processRevision(held, revisionId, folder, run, plan, clock.seconds, await readWhole(folder, run, madeFrom));
-      const read = await readInPieces(folder, run, madeFrom, plan, options.onMessage);
+      const read = plan.mode === "whole" ? await readWhole(folder, run, madeFrom) : await readInPieces(folder, run, madeFrom, plan, options.onMessage);
       return await processRevision(held, revisionId, folder, run, plan, clock.seconds, read);
     } finally {
       await beat.stop();
@@ -179,7 +177,7 @@ async function processRevision(held: HeldLock, revisionId: string, folder: strin
     sha256: parts.sha256,
     recipe: parts.recipe,
     madeAt: new Date().toISOString(),
-    madeBy: currentPerson(),
+    madeBy: held.lock.builder,
     mode: plan.mode,
     files: packed.files,
     counts: { parts: packed.parts, shapes: Object.keys(parts.shapes).length, triangles: packed.triangles, farTriangles: packed.farTriangles },

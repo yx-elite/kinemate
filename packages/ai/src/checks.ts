@@ -11,7 +11,7 @@ import { askTestQuestion } from "./test-question.ts";
  * What a tick needs. `apiKey` is the key typed on the screen, for API key mode only. Left out,
  * the ticks use the key saved in the keychain, so "Test again" works without typing it again.
  */
-export type CheckInput = { mode: ProviderKind; apiKey?: string };
+type CheckInput = { mode: ProviderKind; apiKey?: string };
 
 /** Runs one tick. It never throws: anything unexpected comes back as a `failed` tick. */
 export async function runCheck(step: CheckStep, input: CheckInput): Promise<CheckResult> {

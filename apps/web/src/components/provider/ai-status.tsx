@@ -7,6 +7,7 @@ import { createContext, type ReactElement, type ReactNode, use, useState } from 
 import { ClaudeIcon } from "@/components/icons/claude";
 import { SparklesIcon } from "@/components/icons/sparkles";
 import { DOTS, type DotState } from "@/components/status-dot";
+import { separatorClass } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api } from "@/lib/api";
@@ -69,7 +70,7 @@ export function AiStatusMenu({ trigger, side, align }: { trigger: ReactElement; 
   );
 }
 
-const DIVIDER = <div className="-mx-1 my-1 h-px bg-border/60" />;
+const DIVIDER = <div className={separatorClass} />;
 
 /** The header's two lines: who the AI is, and its status. */
 function identity(status: ProviderStatus | null): { title: string; detail: string } {

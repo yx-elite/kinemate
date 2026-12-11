@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 /** A key pressed together with ⌘ on a Mac, or Ctrl on Windows. */
-export type Shortcut = { key: string; label: string };
+type Shortcut = { key: string; label: string };
 
 /** Every shortcut that works anywhere in the app, in the order the Keyboard shortcuts dialog lists them. */
 export const SHORTCUTS = {
@@ -10,10 +10,12 @@ export const SHORTCUTS = {
 } as const satisfies Record<string, Shortcut>;
 
 const subscribeNever = () => () => {};
-const isApple = () => /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+/** Whether a browser's user agent is Apple's, whose keyboards have ⌘. */
+export const isAppleAgent = (agent: string) => /Mac|iPhone|iPad|iPod/i.test(agent);
 
 /** Whether this is a Mac, so shortcuts show ⌘ instead of Ctrl. The first HTML guesses a Mac. */
-export const useMac = () => useSyncExternalStore(subscribeNever, isApple, () => true);
+export const useMac = () => useSyncExternalStore(subscribeNever, () => isAppleAgent(navigator.userAgent), () => true);
 
 /** "⌘K" on a Mac, "Ctrl+K" on Windows. */
 export const keysOf = (shortcut: Shortcut, mac: boolean) => (mac ? `⌘${shortcut.key}` : `Ctrl+${shortcut.key}`);

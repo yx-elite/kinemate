@@ -6,7 +6,7 @@ export const COVER_WIDTH = 720;
 export const COVER_HEIGHT = 405;
 
 /** A workspace's cover: four colours and where each one sits. */
-export type Cover = { colours: string[]; seed: [number, number] };
+type Cover = { colours: string[]; seed: [number, number] };
 
 /** A small seeded random number source, so the same name always gives the same cover. */
 function randomFrom(seed: number) {

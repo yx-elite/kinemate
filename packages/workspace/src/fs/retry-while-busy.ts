@@ -4,7 +4,7 @@ import { BusyError } from "../errors.ts";
 // Windows briefly locks files that a virus scanner, the search indexer or Explorer is reading.
 const BUSY_CODES = new Set(["EBUSY", "EPERM", "EACCES"]);
 
-export type RetryOptions = { tries?: number; delayMs?: number };
+type RetryOptions = { tries?: number; delayMs?: number };
 
 /** Runs `action`, and tries again while the disk says the file is busy. */
 export async function retryWhileBusy<T>(action: () => Promise<T>, { tries = 5, delayMs = 100 }: RetryOptions = {}): Promise<T> {

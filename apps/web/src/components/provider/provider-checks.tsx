@@ -11,7 +11,7 @@ import { CopyCommand, Spinner } from "./check-parts";
 import { SignIn } from "./sign-in";
 
 /** One tick on the screen: not started, running, or done with its result. */
-export type Tick = { step: CheckStep; state: "waiting" | "running" } | { step: CheckStep; state: "done"; result: CheckResult };
+type Tick = { step: CheckStep; state: "waiting" | "running" } | { step: CheckStep; state: "done"; result: CheckResult };
 
 /** What each tick says when it is done, and while it runs. */
 const LABELS: Record<CheckStep, { done: string; running: string }> = {

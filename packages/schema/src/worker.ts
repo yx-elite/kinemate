@@ -40,8 +40,10 @@ export const WorkerRequest = z.discriminatedUnion("job", [
 ]);
 export type WorkerRequest = z.infer<typeof WorkerRequest>;
 
-/** Why a job failed, when the worker knows. A crash has no code: the worker ends without `done`. */
-/** TOO_BIG: even one part alone needs more memory than this computer has. */
+/**
+ * Why a job failed, when the worker knows. A crash has no code: the worker ends without `done`.
+ * TOO_BIG: even one part alone needs more memory than this computer has.
+ */
 export const WorkerErrorCode = z.enum(["NOT_STEP", "NO_SOLIDS", "READ_FAILED", "TOO_BIG"]);
 export type WorkerErrorCode = z.infer<typeof WorkerErrorCode>;
 

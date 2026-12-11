@@ -8,14 +8,15 @@ approved designs are on [board 51 of the logo canvas](https://claude.ai/artifact
 | Import | What it is |
 | --- | --- |
 | `@kinemate/design` | The React components below, plus everything from `tokens` |
-| `@kinemate/design/tokens` | `palette`, `markColors`, `uiColors`, `stageLights` (the 3D stage's lights), `captionColor`, `displayFont`, and the `MarkTheme`, `MarkColors`, `UiMode` and `UiColors` types |
+| `@kinemate/design/tokens` | `palette`, `markColors`, `uiColors`, `captionColor`, `displayFont`, the 3D stage's colours (`stageLights`, `stageGrid` and `sceneTiles`), the pastels (`avatarPastels`, `coverFamilies` and `coverMist`), and the `MarkTheme`, `MarkColors`, `UiMode` and `UiColors` types |
 | `@kinemate/design/styles.css` | `theme.css` and `motion.css`. Import it once, after Tailwind. |
 | `@kinemate/design/assets/*` | `mark-dark.svg`, `mark-light.svg`, `mark-lime.svg` (transparent background), `icon.svg` (app icon), and `banner-dark.svg` and `banner-light.svg` (the animated banner in the root README) |
 
 `theme.css` sets `--km-carbon`, `--km-lime`, `--km-stone`, `--km-paper` and `--km-grid` on
 `:root`. It also sets the app's surface and text colours from `uiColors` (`--km-bg`,
 `--km-panel`, `--km-shell`, `--km-surface`, `--km-hover`, `--km-line`, `--km-line-strong`, `--km-ink`,
-`--km-muted`, `--km-primary`, `--km-on-primary`, `--km-ok`, `--km-busy`, `--km-bad`). They
+`--km-muted`, `--km-primary`, `--km-on-primary`, `--km-ok`, `--km-busy`, `--km-bad`, `--km-ok-dot`,
+`--km-busy-dot`, `--km-bad-dot`). They
 switch to dark values when `<html data-theme="dark">`, or when the system is dark and
 `data-theme` isn't `light`. It also gives Tailwind the `carbon`, `lime`, `stone` and `paper` colours and the
 `font-display` family, which reads `--font-display`.
@@ -64,7 +65,7 @@ Lime never sits on white. The `light` theme has no lime, and a type check in
 | `src/banner.ts` | The README banners, including their own animation |
 | `src/wordmark.ts` | The word "kinemate" as outlines, generated (see below) |
 
-Everything else is derived from these three files.
+Everything else is derived from these files.
 
 ## Generated files
 

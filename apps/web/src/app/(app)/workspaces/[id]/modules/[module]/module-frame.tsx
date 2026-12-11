@@ -28,7 +28,7 @@ export async function ModuleFrame({
   const { id, module: moduleId } = await params;
   const workspace = await catchKinemateError(openWorkspaceById(id));
   if (workspace instanceof KinemateError) return <Missing title={CANT_OPEN} message={workspace.message} />;
-  // Module ids never hold "%", so decoding twice does no harm.
+  // Next.js hands a page its id still encoded, unlike a helper route: "förderband" comes as "f%C3%B6rderband".
   const found = workspace.modules.find((candidate) => candidate.id === decodeURIComponent(moduleId));
   if (!found) return <Missing title={CANT_OPEN} message={new ModuleNotFoundError().message} />;
   const loaded = { workspace, module: found };

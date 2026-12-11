@@ -3,8 +3,7 @@ export { type CacheKind, makeJobFolder, MODEL_FILES, openModelFile, publishCache
 export { createWorkspace } from "./create-workspace.ts";
 export { deleteModule, deleteWorkspace } from "./delete.ts";
 export * from "./errors.ts";
-export { readJson, type FileSchema } from "./fs/read-json.ts";
-export { retryWhileBusy, type RetryOptions } from "./fs/retry-while-busy.ts";
+export { readJson } from "./fs/read-json.ts";
 export { writeJsonSafely } from "./fs/write-json-safely.ts";
 export { defaultFolder, listFolders } from "./list-folders.ts";
 export { clearLocalCopies, type LocalCopies, localCopies } from "./local-copies.ts";
