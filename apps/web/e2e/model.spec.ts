@@ -750,8 +750,9 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
 
   // Two quick answers are saved in the order they were given, even when the first is slow on its way.
   const plan: ("slow" | "fail")[] = ["slow"];
+  const rereads: "fail"[] = [];
   await page.route("**/revisions/*/fasteners", async (route) => {
-    const step = route.request().method() === "POST" ? plan.shift() : undefined;
+    const step = route.request().method() === "POST" ? plan.shift() : rereads.shift();
     if (step === "slow") await new Promise((done) => setTimeout(done, 600));
     if (step === "fail") await route.fulfill({ status: 500, json: { error: { code: "INTERNAL", message: "The disk is full." } } });
     else await route.continue();
@@ -767,8 +768,10 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
   await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
   expect(await savedAnswers()).toBeUndefined();
 
-  // When the second of them fails, the card shows the first, as the file has it.
+  // When the second of them fails, and so does reading the list again, the card still shows the
+  // first, as the file has it.
   plan.push("slow", "fail");
+  rereads.push("fail");
   saves = 0;
   await answer.getByRole("button", { name: "No" }).click();
   await answer.getByRole("button", { name: "Yes" }).click();
