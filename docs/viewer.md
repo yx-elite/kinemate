@@ -319,11 +319,13 @@ is open there. Pins, circlips, keys, springs and wall plugs are no fasteners: th
 - The worker decides for each shape while it makes the part list (`fasteners.py`), and writes it in
   `parts.json` as `fastener`. A name with a standard word or number, such as "SHCS", "Washer M6",
   "Sechskantschraube" or "DIN 912", makes it **sure**. A name that says pin, circlip, spring and
-  the like makes it none. Any other name is a **maybe** when the shape looks like a fastener: a
-  round shank of a standard size with a wider head on its line, a six-sided block with a hole, or a
-  thin ring, and never bigger than 80 mm. Only the sure ones hide. Parts bigger than that are never
-  measured face by face, and a part with round faces on more than 16 centre lines, such as a plate
-  full of holes, is none. So a machine of 9,000 parts takes under half a second more.
+  the like makes it none. A name decides before the shape is looked at. Any other name is a
+  **maybe** when the shape looks like a fastener: a round shank of a standard size with a wider
+  head on its line, a six-sided block with a hole, or a thin ring, and never bigger than 80 mm.
+  Only the sure ones hide. A part whose box is longer than 120 mm is never measured face by face
+  (the box can be up to half again bigger than the part). In the shape check, round faces on more
+  than 16 centre lines, such as a plate full of holes, make a part none. So a machine of 9,000
+  parts takes under half a second more.
 - The builder answers for a part on its card (**Fastener: Yes / No**), and for the maybes in
   **Check** beside the note. An answer holds for every part of the same name, in this revision and
   the next ones, and is saved in `look.json` as `fasteners`, by name. An answer that repeats what
