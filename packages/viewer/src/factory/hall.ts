@@ -262,6 +262,8 @@ export function dockRow(drawings: Drawings, kit: HallKit, rack: RackKit, row: Ro
     }
     box(kit.steel, along, 0.1, DOOR.height + 0.1, DOOR.width + 0.32, 0.2, 0.2);
     drawings.put(kit.hatch, kit.shapes.sill, at(along, 0.25, 0.002), side);
+    // Shade at the foot of the door and its frame, where they meet the floor.
+    shadeOn(drawings, kit, row, along, row.across(wall - 0.3), DOOR.width + 0.7, 0.8);
     // The dock lamp beside the door, on an arm swung in, and the lights that tell the driver to wait or go.
     const lamp = along + DOOR.width / 2 + 0.55;
     box(kit.dark, lamp, 0.45, 2.45, 0.05, 0.9, 0.05);
@@ -279,6 +281,7 @@ export function dockRow(drawings: Drawings, kit: HallKit, rack: RackKit, row: Ro
     for (const offset of [-0.5, 0.5]) {
       if (random() < 0.2) continue;
       const place = at(along + offset, spot.inset, 0);
+      shadeOn(drawings, kit, row, along + offset, row.across(wall - spot.inset), PALLET.width + 0.35, PALLET.depth + 0.35);
       const kind = Math.floor(random() * rack.shapes.loads.length);
       drawings.put(rack.wood, rack.shapes.pallet, place, side, woods[Math.floor(random() * woods.length)]);
       drawings.put(rack.carton, rack.shapes.loads[kind], place, side, palette[Math.floor(random() * palette.length)]);
@@ -308,6 +311,8 @@ export function gateRow(drawings: Drawings, kit: HallKit, row: Row, wall: number
     drawings.put(kit.guard, kit.shapes.gatePost, at(post, 0.15, 0), row.side);
     drawings.put(kit.guard, kit.shapes.bollard, at(post, 0.6, 0), row.side);
     box(kit.dark, post, 0.6, 0.006, 0.26, 0.26, 0.012);
+    // One patch under the post and the bollard in front of it.
+    shadeOn(drawings, kit, row, post, row.across(wall - 0.4), GATE.post + 0.6, 1.1);
     box(kit.paint, along + edge * (width / 2 - 0.15), (inside - YARD.lines) / 2, 0.004, 0.12, inside + YARD.lines, 0.004);
   }
   box(kit.steel, along, 0.15, GATE.height + 0.15, width + 2 * GATE.post, 0.3, 0.3);

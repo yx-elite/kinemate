@@ -215,7 +215,8 @@ Nothing is downloaded, and nothing but the choices is saved.
   second either way. Each kind of piece is one drawing of many copies, whatever side it stands on,
   so a second side with the same zone adds no draws. The hall casts no shadow: real shadows would
   draw it all again for each picture. A soft dark patch lies on the floor under each bench, tool
-  cabinet, rack row and column instead (`shadeOn` in `hall.ts`), drawn once, one draw for them all.
+  cabinet, rack row, column, dock door, waiting pallet and gate post instead (`shadeOn` in
+  `hall.ts`), drawn once, one draw for them all.
   Far away the hall fades into a haze.
 - A new layout, such as each step of the space slider, builds the hall again but keeps its
   materials and pictures: freeing a material frees its shaders, and building them again held the
