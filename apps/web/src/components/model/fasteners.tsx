@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { api } from "@/lib/api";
 import { windowId } from "@/lib/window-id";
+import { CardTop } from "./bar-card";
 
 /** No fasteners. One list, so the default never looks like a change. */
 const NONE: readonly string[] = [];
@@ -147,14 +148,8 @@ function CheckList({
         {alone ? "Check fasteners" : "Check"} <Tag>{parts.length}</Tag>
       </PopoverTrigger>
       <PopoverContent aria-label="Check fasteners" anchor={note} side="top" sideOffset={8} collisionPadding={12} className="w-96 max-w-[calc(100vw-1.5rem)] p-0">
-        <div className="flex flex-col gap-1 px-3 pt-3 pb-2.5">
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold">Check fasteners</h2>
-            <Tag>{parts.length}</Tag>
-          </div>
-          <p className="text-[13px] text-muted-foreground">May be fasteners. One answer covers all copies.</p>
-        </div>
-        <ul aria-label="Parts to check" className="flex max-h-72 flex-col overflow-y-auto border-t p-1">
+        <CardTop title="Check fasteners" tag={<Tag>{parts.length}</Tag>} info="Kinemate thinks these may be fasteners. One answer covers all copies of a part." />
+        <ul aria-label="Parts to check" className="flex max-h-72 flex-col overflow-y-auto border-t px-0.5 py-1">
           {parts.map((part) => {
             const [first] = part.paths;
             return (

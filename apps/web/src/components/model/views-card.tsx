@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useMac } from "@/lib/shortcuts";
-import { BarCard } from "./bar-card";
+import { BarCard, CardTop } from "./bar-card";
 
 /** From this many views on, the card can find one by its name. */
 const SEARCH_FROM = 10;
@@ -65,17 +65,15 @@ export function ViewsCard({ views, canEdit, onChange, view }: Props) {
 
   return (
     <BarCard label="Views" icon={<Bookmark size={16} />} className="w-80 p-0">
-      <div className="flex flex-col gap-1 px-3 pt-3 pb-2.5">
-        <h2 className="text-sm font-semibold">Saved views</h2>
-        <p className="text-[13px] text-muted-foreground">{views.length > 0 || canEdit ? "Shared with everyone. Press Shift and a view's number to go there." : "None yet. The builder saves them for everyone."}</p>
-      </div>
+      <CardTop title="Saved views" info="The builder saves them for everyone. Press Shift and a view's number to go there." />
+      {views.length === 0 && !canEdit && <p className="border-t px-3 py-2.5 text-[13px] text-muted-foreground">No saved views yet.</p>}
       {views.length > SEARCH_FROM && (
         <div className="border-t p-2">
           <Input aria-label="Find a view" placeholder="Find a view" value={query} onChange={(event) => setQuery(event.target.value)} />
         </div>
       )}
       {views.length > 0 && (
-        <Reorder.Group axis="y" as="ul" aria-label="Saved views" values={shown} onReorder={ordering ? onChange : () => {}} layoutScroll className="flex max-h-72 flex-col overflow-y-auto border-t p-1">
+        <Reorder.Group axis="y" as="ul" aria-label="Saved views" values={shown} onReorder={ordering ? onChange : () => {}} layoutScroll className="flex max-h-72 flex-col overflow-y-auto border-t px-0.5 py-1">
           {shown.map((saved) => {
             const at = views.indexOf(saved);
             return (
@@ -99,7 +97,7 @@ export function ViewsCard({ views, canEdit, onChange, view }: Props) {
         </Reorder.Group>
       )}
       {canEdit && (
-        <form onSubmit={save} className="flex gap-1.5 border-t p-3">
+        <form onSubmit={save} className="flex gap-1.5 border-t p-2">
           <Input aria-label="Name of the view" placeholder={`View ${views.length + 1}`} maxLength={VIEW_NAME_MAX} value={name} onChange={(event) => setName(event.target.value)} />
           <Button type="submit" variant="raised">
             Save view

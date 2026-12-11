@@ -246,6 +246,10 @@ far. Check results against it instead of hard-coding numbers.
       too: their 36 px rows keep the 12 px corner from turning into a pill. A card's title
       row is `CARD_TITLE_ROW` in `components/model/stage-card.ts`: 48 px, its button 10 px
       from the top and the side, and the name in the display font (`CARD_TITLE`).
+      A small card that opens from the stage's bar, such as Views or Check fasteners, is
+      `BarCard` in `components/model/bar-card.tsx`. When it has a title it starts with
+      `CardTop`: a 44 px row, the title in the main font, and what the card is for behind an
+      "i", never as lines of text. Its list rows line up their words with the title.
     - `tip`: tooltips.
     - `glass`: the sticky top bar only. Over a still or dimmed page, glass just looks grey.
     - `shell`: the frame around the panel and the page.

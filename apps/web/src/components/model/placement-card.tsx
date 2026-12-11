@@ -169,7 +169,7 @@ const Line = () => <div aria-hidden className={separatorClass} />;
 /** One question of the menu: its name, an "i" and the current answer on the right, and its controls under it, full width. */
 function Question({ label, info, value, children }: { label: string; info: string; value?: string; children: ReactNode }) {
   return (
-    <div className="p-2">
+    <div className="px-2 py-1.5">
       <Group label={label} info={info} action={value && <span className="text-xs text-muted-foreground tabular-nums">{value}</span>}>
         {(id) => (
           <div role="group" aria-labelledby={id} className="flex flex-col gap-1.5">
