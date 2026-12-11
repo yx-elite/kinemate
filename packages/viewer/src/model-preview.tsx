@@ -1,10 +1,10 @@
 "use client";
 
 import { type FactoryLayout, type Light, litBy, type Materials, type Placement, type PlacementChange, type Quality, type Side } from "@kinemate/schema";
-import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { Floor } from "./floor-disc.ts";
 import type { FoundMaterials } from "./part-materials.ts";
-import { type FaceKind, MM, pickedBy, sideToward } from "./placement.ts";
+import { type Face, type FaceKind, MM, pickedBy, sideToward } from "./placement.ts";
 import { type Cost, createStage, type Drawn, MOST_WITHOUT_CHIP, type Stage } from "./stage.ts";
 
 /** No hidden parts. One list, so the default never looks like a change. */
@@ -57,7 +57,8 @@ export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "
  * shadow, the grid and the factory stand. Without a floor height they stand at its lowest point.
  * While `pickFace` is given, a click on the model picks that kind of face instead of a part:
  * `onFacePick` hears the change it makes, a floor height or a front, or null when the face under
- * the pointer can't be one (see `pickedBy`).
+ * the pointer can't be one (see `pickedBy`). Before the click a marker shows the face under the
+ * pointer, and `onFaceHover` and `data-face` ("fits" or "unfit") say whether it can be one.
  *
  * With `backdrop`, the scene that lights the machine shows behind it too, out of focus, in place of
  * the box behind the canvas. Not in the plain picture, which has no scene. `floor` is a round floor
@@ -95,6 +96,7 @@ export function ModelPreview({
   onPick,
   pickFace,
   onFacePick,
+  onFaceHover,
   onSquare,
   onState,
   onCost,
@@ -131,6 +133,8 @@ export function ModelPreview({
   onPick?: (path: string | null) => void;
   pickFace?: FaceKind;
   onFacePick?: (change: PlacementChange | null) => void;
+  /** While a face is picked: whether the face under the pointer can be picked, or null off the model. */
+  onFaceHover?: (fits: boolean | null) => void;
   onSquare?: (metres: number | null) => void;
   onState?: (state: PreviewState) => void;
   /** Gets what the view costs to draw, twice a second, while given. For a frame-rate counter. */
@@ -219,10 +223,24 @@ export function ModelPreview({
     return () => stage.current?.watchPick();
   }, [onPick]);
   useEffect(() => stage.current?.setGround(height === undefined ? null : height / MM), [height]);
+  // Effect events read the newest props, so a new render never starts the picking again, which
+  // would drop the marker under the pointer.
+  const pickedFace = useEffectEvent((face: Face) => pickFace && onFacePick?.(pickedBy(pickFace, face, { up, front })));
+  const faceFits = useEffectEvent((face: Face) => pickFace !== undefined && pickedBy(pickFace, face, { up, front }) !== null);
+  const [faceHere, setFaceHere] = useState<boolean | null>(null);
+  const overFace = useEffectEvent((fits: boolean | null) => {
+    setFaceHere(fits);
+    onFaceHover?.(fits);
+  });
+  const picksFace = pickFace !== undefined && onFacePick !== undefined;
   useEffect(() => {
-    stage.current?.watchFacePick(pickFace && onFacePick && ((face) => onFacePick(pickedBy(pickFace, face, { up, front }))));
-    return () => stage.current?.watchFacePick();
-  }, [pickFace, onFacePick, up, front]);
+    if (!picksFace) return;
+    stage.current?.watchFacePick({ pick: pickedFace, fits: faceFits, hover: overFace });
+    return () => {
+      stage.current?.watchFacePick();
+      setFaceHere(null);
+    };
+  }, [picksFace]);
   useEffect(() => {
     stage.current?.watchFootprint(([x, y]) => setFootprint(`${Math.round(x * MM)}×${Math.round(y * MM)}`));
     return () => stage.current?.watchFootprint();
@@ -258,5 +276,5 @@ export function ModelPreview({
 
   useEffect(() => onState?.(state), [state, onState]);
 
-  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-detail={state === "ready" ? shown.detail : undefined} data-turning={turns} data-up={up} data-front={front} data-footprint={footprint} data-selected={selected ?? undefined} data-hidden={hidden.length || undefined} className={className} />;
+  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-detail={state === "ready" ? shown.detail : undefined} data-turning={turns} data-up={up} data-front={front} data-footprint={footprint} data-selected={selected ?? undefined} data-hidden={hidden.length || undefined} data-face={faceHere === null ? undefined : faceHere ? "fits" : "unfit"} className={className} />;
 }

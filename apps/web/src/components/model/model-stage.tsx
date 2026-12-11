@@ -194,6 +194,7 @@ export function ModelStage({
             placement={placement.placed}
             pickFace={facePick.picking?.kind}
             onFacePick={facePick.onPick}
+            onFaceHover={facePick.onHover}
             light={light.chosen}
             quality={quality.chosen}
             materials={materials.chosen}

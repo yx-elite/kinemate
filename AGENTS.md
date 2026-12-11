@@ -302,7 +302,8 @@ far. Check results against it instead of hard-coding numbers.
   - No glow, gradient or neon effect around lime.
   - One exception to both: the selected part in a 3D view is see-through lime on every stage, glows
     at its outline and blinks (`marks.ts`), as in the product prototype. The view cube marks the piece
-    under the pointer in see-through lime.
+    under the pointer in see-through lime, and so does the marker on the face under the pointer while
+    you pick a face (`face-marker.ts`), cool grey on a face that can't be picked.
   - The shadcn `--primary` is carbon in light mode and lime in dark mode. In dark mode the
     main button stays flat: no shine and no shadow.
 - Logo motion is CSS in `@kinemate/design`, because it must run before hydration. Use

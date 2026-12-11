@@ -51,9 +51,10 @@ const PICK_WORDS: Record<FaceKind, { label: string; ask: string; missed: string 
 type Picking = { kind: FaceKind; missed: boolean };
 
 /**
- * Picking a face on the model, for the floor's height or the front: `missed` after a click on a face
- * that can't be one. A face that can is `choose`n. Escape stops picking, unless a menu or dialog
- * is open, which Escape closes first.
+ * Picking a face on the model, for the floor's height or the front: `missed` while the pointer is
+ * over a face that can't be one, or after a click on one, so the hint says why before the click. A
+ * face that can is `choose`n. Escape stops picking, unless a menu or dialog is open, which Escape
+ * closes first.
  */
 export function useFacePick(choose: (change: PlacementChange) => void) {
   const [picking, setPicking] = useState<Picking>();
@@ -72,7 +73,8 @@ export function useFacePick(choose: (change: PlacementChange) => void) {
     setPicking((now) => (change || !now ? undefined : { ...now, missed: true }));
     if (change) choose(change);
   };
-  return { picking, start: (kind: FaceKind) => setPicking({ kind, missed: false }), stop: () => setPicking(undefined), onPick: picking ? onPick : undefined };
+  const onHover = (fits: boolean | null) => setPicking((now) => (now && now.missed !== (fits === false) ? { ...now, missed: fits === false } : now));
+  return { picking, start: (kind: FaceKind) => setPicking({ kind, missed: false }), stop: () => setPicking(undefined), onPick: picking ? onPick : undefined, onHover };
 }
 
 /** The hint at the top of the stage while you pick a face, with a way to stop. */

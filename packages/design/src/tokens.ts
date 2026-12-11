@@ -135,8 +135,11 @@ export const stageGrid = {
   dark: { line: paper, thin: 0.14, thick: 0.3 },
 } as const satisfies Record<UiMode, { line: string; thin: number; thick: number }>;
 
-/** The mark on the selected part of a 3D model, the same on every stage: it turns lime and glows. Lime means the current item. */
-export const stageMark = { lime } as const;
+/**
+ * The mark on the selected part of a 3D model, the same on every stage: it turns lime and glows. Lime
+ * means the current item. `unfit` is the cool grey of the face marker over a face that can't be picked.
+ */
+export const stageMark = { lime, unfit: "#4B515B" } as const;
 
 /** `top` laid over `base` at `amount`, as CSS `color-mix` does. Both are `#RRGGBB`. */
 export function over(base: string, top: string, amount: number): string {
