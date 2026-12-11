@@ -5,6 +5,7 @@ import { Check, ChevronDown, Info as InfoIcon } from "lucide-react";
 import { type CSSProperties, type ReactNode, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { GLIDE } from "@/lib/glide";
 
 /**
@@ -135,7 +136,7 @@ export function Advanced({ children }: { children: ReactNode }) {
 export function Settings({ children, note, reset, chosen, onReset }: { children: ReactNode; note: string; reset: string; chosen: object; onReset: () => void }) {
   return (
     <>
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-3 pt-2 pb-3">{children}</div>
+      <ScrollArea viewportClassName="flex flex-col gap-4 px-3 pt-2 pb-3">{children}</ScrollArea>
       <div className="flex shrink-0 items-center justify-between gap-2 border-t py-1.5 pr-1.5 pl-3 text-xs text-muted-foreground">
         {note}
         <Button variant="raised" size="sm" disabled={Object.keys(chosen).length === 0} onClick={onReset}>

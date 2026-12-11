@@ -3,11 +3,13 @@
 import { type SavedView, type SavedViews, VIEW_KEYS, VIEW_NAME_MAX } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { Bookmark, GripVertical, Pencil, Trash2 } from "lucide-react";
-import { Reorder, useDragControls, useReducedMotion } from "motion/react";
+import { motion, Reorder, useDragControls, useReducedMotion } from "motion/react";
 import { type FormEvent, type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { cn } from "cn";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { useMac } from "@/lib/shortcuts";
 import { BarCard, CardTop } from "./bar-card";
 
@@ -73,28 +75,30 @@ export function ViewsCard({ views, canEdit, onChange, view }: Props) {
         </div>
       )}
       {views.length > 0 && (
-        <Reorder.Group axis="y" as="ul" aria-label="Saved views" values={shown} onReorder={ordering ? onChange : () => {}} layoutScroll className="flex max-h-72 flex-col overflow-y-auto border-t px-0.5 py-1">
-          {shown.map((saved) => {
-            const at = views.indexOf(saved);
-            return (
-              <ViewRow
-                key={saved.id}
-                saved={saved}
-                keys={at < VIEW_KEYS ? `${shift}${at + 1}` : undefined}
-                canEdit={canEdit}
-                ordering={ordering}
-                renaming={renaming === saved.id}
-                onGo={() => view.current?.goTo(saved)}
-                onRename={() => setRenaming(saved.id)}
-                onRenamed={(called) => rename(saved.id, called)}
-                onCancel={() => setRenaming(null)}
-                onMove={(by) => move(saved.id, by)}
-                onDelete={() => onChange(views.filter((other) => other.id !== saved.id))}
-              />
-            );
-          })}
-          {shown.length === 0 && <li className="px-2 py-2 text-[13px] text-muted-foreground">No view has that name.</li>}
-        </Reorder.Group>
+        <ScrollArea className="max-h-72 border-t" viewport={<motion.div layoutScroll />}>
+          <Reorder.Group axis="y" as="ul" aria-label="Saved views" values={shown} onReorder={ordering ? onChange : () => {}} className="flex flex-col px-1.5 py-1">
+            {shown.map((saved) => {
+              const at = views.indexOf(saved);
+              return (
+                <ViewRow
+                  key={saved.id}
+                  saved={saved}
+                  keys={at < VIEW_KEYS ? `${shift}${at + 1}` : undefined}
+                  canEdit={canEdit}
+                  ordering={ordering}
+                  renaming={renaming === saved.id}
+                  onGo={() => view.current?.goTo(saved)}
+                  onRename={() => setRenaming(saved.id)}
+                  onRenamed={(called) => rename(saved.id, called)}
+                  onCancel={() => setRenaming(null)}
+                  onMove={(by) => move(saved.id, by)}
+                  onDelete={() => onChange(views.filter((other) => other.id !== saved.id))}
+                />
+              );
+            })}
+            {shown.length === 0 && <li className="px-2 py-2 text-[13px] text-muted-foreground">No view has that name.</li>}
+          </Reorder.Group>
+        </ScrollArea>
       )}
       {canEdit && (
         <form onSubmit={save} className="flex gap-1.5 border-t p-2">
@@ -131,6 +135,8 @@ type RowProps = {
 function ViewRow({ saved, keys, canEdit, ordering, renaming, onGo, onRename, onRenamed, onCancel, onMove, onDelete }: RowProps) {
   const drag = useDragControls();
   const still = useReducedMotion();
+  /** While dragged, the row is solid, so it covers the rows it passes; at rest the card's own surface shows through. */
+  const [lifted, setLifted] = useState(false);
   const renameButton = useRef<HTMLButtonElement>(null);
   /** Set once the field is done with, so a rename ends once: Enter, Escape or a click away. */
   const settled = useRef(false);
@@ -165,7 +171,7 @@ function ViewRow({ saved, keys, canEdit, ordering, renaming, onGo, onRename, onR
     onRenamed(event.currentTarget.value);
   };
   return (
-    <Reorder.Item value={saved} as="li" dragListener={false} dragControls={drag} drag={ordering ? "y" : false} transition={still ? { duration: 0 } : undefined} className="flex h-9 items-center gap-0.5 bg-popover">
+    <Reorder.Item value={saved} as="li" dragListener={false} dragControls={drag} drag={ordering ? "y" : false} transition={still ? { duration: 0 } : undefined} onDragStart={() => setLifted(true)} onDragEnd={() => setLifted(false)} className={cn("flex h-9 items-center gap-0.5", lifted && "bg-popover")}>
       {ordering && (
         <button
           type="button"
@@ -179,9 +185,9 @@ function ViewRow({ saved, keys, canEdit, ordering, renaming, onGo, onRename, onR
         </button>
       )}
       {renaming ? (
-        <Input aria-label={`New name for ${saved.name}`} defaultValue={saved.name} maxLength={VIEW_NAME_MAX} autoFocus onKeyDown={onFieldKey} onBlur={onFieldBlur} className="mx-1 h-7" />
+        <Input aria-label={`New name for ${saved.name}`} defaultValue={saved.name} maxLength={VIEW_NAME_MAX} autoFocus onKeyDown={onFieldKey} onBlur={onFieldBlur} className="h-7" />
       ) : (
-        <Button variant="quiet" size="sm" title={saved.name} className="min-w-0 flex-1 justify-start" onClick={onGo}>
+        <Button variant="quiet" size="sm" title={saved.name} className={cn("min-w-0 flex-1 justify-start", !ordering && "pl-1.5", !canEdit && "pr-1.5")} onClick={onGo}>
           <span className="truncate text-foreground">{saved.name}</span>
           {keys && <kbd className="ml-auto shrink-0 font-sans text-xs text-muted-foreground">{keys}</kbd>}
         </Button>

@@ -88,8 +88,11 @@
     0 24px 24px -12px color-mix(in oklab, var(--km-carbon) 6%, transparent);
   --fill-stage: var(--km-hover);
   --line-stage: color-mix(in oklab, var(--km-carbon) 6%, transparent);
+  /* The frosted menus and stage cards: more shows through in light mode, where light over light hides the frost. */
+  --fill-frost: color-mix(in oklab, var(--km-surface) 65%, transparent);
 
   @variant dark {
+    --fill-frost: color-mix(in oklab, var(--km-surface) 75%, transparent);
     --edge: color-mix(in oklab, var(--km-paper) 9%, transparent);
     --edge-strong: color-mix(in oklab, var(--km-paper) 16%, transparent);
     --fill-raised: color-mix(in oklab, var(--km-paper) 13%, var(--km-surface));
@@ -339,7 +342,7 @@
 
 /* A short note that floats on the 3D stage, such as "Trying a look" or "Click a face": a see-through
    tint, so the machine stays in sight. No blur. The words use the full text colour, because what shows
-   through changes. Only for one line of words and a button; menus and cards stay solid. */
+   through changes. Only for one line of words and a button; menus and cards use `menu`, frosted on a stage. */
 @utility veil {
   border-radius: calc(var(--radius-lg) + 3px);
   background-color: var(--fill-veil);
@@ -404,10 +407,22 @@
   box-shadow: var(--shadow-float);
 }
 
-/* Menus and popovers, such as "..." and the AI menu: float with a tighter corner. Its 8 px rows sit 4 px in, so the corners stay parallel. */
+/* Menus and popovers, such as "..." and the AI menu: float with a tighter corner. Its 8 px rows sit 4 px in, so the corners stay parallel.
+   While a 3D stage shows (`data-frost` on <html>, set by the stage), menus and the cards on the stage are frosted, so the
+   machine glows through softly. Solid again when the computer asks for less see-through. */
 @utility menu {
   @apply float;
   border-radius: calc(var(--radius-lg) + 4px);
+  [data-frost] & {
+    background-color: var(--fill-frost);
+    backdrop-filter: blur(20px) saturate(1.5);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    [data-frost] & {
+      background-color: var(--km-surface);
+      backdrop-filter: none;
+    }
+  }
 }
 
 /* A floating tray for dialogs: tinted outer shell lifted by a long soft shadow. */
@@ -482,6 +497,59 @@
   background-color: color-mix(in oklab, var(--km-primary) 14%, transparent);
   box-shadow: none;
   color: var(--km-primary);
+}
+
+/*
+ * The bar of every <ScrollArea>: a 3 px line, 4 px in from the box's edge, that floats over the
+ * content. Hidden at rest, shown while you scroll or point inside, a little darker while you point at
+ * it. It fades out slower than it comes. Its thumb is 10 px across, wider than the line, so it is
+ * easy to grab; only the thumb takes the pointer, and it sits above the resize edges (z-20), so a box
+ * whose side you drag wider still resizes beside it.
+ */
+@utility scrollbar {
+  z-index: 30;
+  display: flex;
+  padding: 2px;
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+  opacity: 0;
+  transition: opacity 400ms ease;
+  &[data-orientation="vertical"] {
+    width: 14px;
+  }
+  &[data-orientation="horizontal"] {
+    height: 14px;
+    flex-direction: column;
+  }
+  &[data-hovering],
+  &[data-scrolling],
+  &:has(> :hover, > :active) {
+    opacity: 1;
+    transition-duration: 100ms;
+  }
+  & > * {
+    flex: auto;
+    pointer-events: auto;
+    background-color: color-mix(in oklab, var(--km-muted) 55%, transparent);
+    transition: background-color 150ms ease;
+  }
+  &[data-orientation="vertical"] > * {
+    clip-path: inset(0 2px 0 5px round 999px);
+  }
+  &[data-orientation="horizontal"] > * {
+    clip-path: inset(5px 0 2px round 999px);
+  }
+  & > :hover,
+  & > :active {
+    background-color: var(--km-muted);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    & > * {
+      transition: none;
+    }
+  }
 }
 
 /* The 3D stage behind a preview: a fine grid that fades at the edges. Paper in light, carbon in dark. */

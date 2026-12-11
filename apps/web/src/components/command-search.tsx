@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { SETTINGS_SECTIONS } from "@/components/app-shell/nav";
 import { Tag } from "@/components/tag";
 import { Dialog, DialogContent, DialogDescription, DialogSheet, DialogTitle } from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { api } from "@/lib/api";
 import { moduleHref, workspaceHref } from "@/lib/hrefs";
 import { SHORTCUTS, useShortcut } from "@/lib/shortcuts";
@@ -185,44 +186,46 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
           />
           <Tag>ESC</Tag>
         </div>
-        <div role="listbox" aria-label="Search results" className="min-h-[240px] max-h-[420px] overflow-y-auto p-1.5">
-          {grouped.length === 0 ? (
-            <p className="px-3 py-8 text-center text-[13px] text-muted-foreground">
-              {loading ? "Loading…" : "No matching workspaces, modules or settings."}
-            </p>
-          ) : (
-            grouped.map(({ group, items }) => {
-              const Icon = GROUP_ICONS[group];
-              return (
-                <div key={group} className="mb-1 last:mb-0">
-                  <div className="px-2 pt-2 pb-1 text-[11px] font-medium text-muted-foreground">{group}</div>
-                  {items.map((item) => {
-                    const idx = indexMap.get(item.id) ?? 0;
-                    const selected = idx === safeIndex;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="option"
-                        aria-selected={selected}
-                        data-highlighted={selected ? "" : undefined}
-                        onMouseEnter={() => setActiveIndex(idx)}
-                        onClick={() => selectItem(item)}
-                        className="item flex h-10 w-full items-center gap-2.5 px-2.5 text-left text-[13px] text-foreground transition-colors"
-                      >
-                        <span className="tile">
-                          <Icon aria-hidden className="size-3.5 text-muted-foreground" />
-                        </span>
-                        <span className="max-w-1/2 shrink-0 truncate font-medium">{item.label}</span>
-                        <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground" dir="rtl">&lrm;{item.meta}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              );
-            })
-          )}
-        </div>
+        <ScrollArea className="min-h-[240px] max-h-[420px]">
+          <div role="listbox" aria-label="Search results" className="p-1.5">
+            {grouped.length === 0 ? (
+              <p className="px-3 py-8 text-center text-[13px] text-muted-foreground">
+                {loading ? "Loading…" : "No matching workspaces, modules or settings."}
+              </p>
+            ) : (
+              grouped.map(({ group, items }) => {
+                const Icon = GROUP_ICONS[group];
+                return (
+                  <div key={group} className="mb-1 last:mb-0">
+                    <div className="px-2 pt-2 pb-1 text-[11px] font-medium text-muted-foreground">{group}</div>
+                    {items.map((item) => {
+                      const idx = indexMap.get(item.id) ?? 0;
+                      const selected = idx === safeIndex;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="option"
+                          aria-selected={selected}
+                          data-highlighted={selected ? "" : undefined}
+                          onMouseEnter={() => setActiveIndex(idx)}
+                          onClick={() => selectItem(item)}
+                          className="item flex h-10 w-full items-center gap-2.5 px-2.5 text-left text-[13px] text-foreground transition-colors"
+                        >
+                          <span className="tile">
+                            <Icon aria-hidden className="size-3.5 text-muted-foreground" />
+                          </span>
+                          <span className="max-w-1/2 shrink-0 truncate font-medium">{item.label}</span>
+                          <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground" dir="rtl">&lrm;{item.meta}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </ScrollArea>
       </DialogSheet>
       <div className="flex items-center justify-between px-3 pt-2 pb-1 text-[11.5px] text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">

@@ -127,6 +127,16 @@ export function ModelStage({
   const backdrop = backdropOf(background.chosen, dark);
   /** How the 3D view draws the picture now. */
   const [drawn, setDrawn] = useState<Drawn>();
+  // Menus and stage cards are frosted while a quick 3D view is behind them: never over the plain picture, and no longer
+  // once the view lowered its quality because turning was slow, as the blur is drawn again with every picture.
+  const frost = drawn !== undefined && !drawn.plain && !drawn.lowered;
+  useEffect(() => {
+    if (!frost) return;
+    document.documentElement.dataset.frost = "";
+    return () => {
+      delete document.documentElement.dataset.frost;
+    };
+  }, [frost]);
   const { selected, select } = useSelection(part);
   /** The revision the address asks for, if any: the Material button and the Look card's X stay on it. */
   const asked = useSearchParams().get("revision") ?? undefined;
