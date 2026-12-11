@@ -6,6 +6,9 @@ names, which repeat, so each placed part also gets `extras.part`, its path in th
 built from unnamed copies draws them as nodes below it. The pack step in packages/geometry
 compresses the file and shares repeated parts.
 
+The writer also writes loose edges and points, such as sketch curves and reference circles, as
+lines and points. They are not parts, so they are left out: the file holds triangles only.
+
 Lengths are in metres, as glTF wants, and the axes are as in the CAD file.
 """
 
@@ -29,6 +32,8 @@ from .step_doc import label_name, walk
 # OpenCascade reads every STEP file in mm.
 METRES_PER_MM = 0.001
 _JSON = 0x4E4F534A
+# glTF's number for a piece drawn as triangles. Lines are 1 and points 0.
+_TRIANGLES = 4
 # A part with no colour in the STEP file shows in a cool light grey, as CAD programs show it,
 # instead of the writer's white.
 NO_COLOUR = (0.6, 0.61, 0.63)
@@ -57,6 +62,7 @@ def write_raw_glb(doc: TDocStd_Document, paths: dict[str, str], out: Path) -> No
 
     glb = out.read_bytes()
     gltf, rest = _split(glb)
+    _triangles_only(gltf)
     nodes = gltf["nodes"]
     for node in walk(doc):
         # The writer walks the document as `walk` does. If that ever changes, stop here rather
@@ -68,6 +74,28 @@ def write_raw_glb(doc: TDocStd_Document, paths: dict[str, str], out: Path) -> No
         if not node.is_assembly and node.path in paths:
             nodes[node.index]["extras"] = {"part": paths[node.path]}
     _write(out, gltf, rest)
+
+
+def _triangles_only(gltf: dict) -> None:
+    """Leaves out every piece of a mesh that isn't triangles, and every mesh with nothing left. The
+    data they used stays in the file, unused, and the pack step drops it."""
+    kept: dict[int, int] = {}
+    meshes = []
+    for at, mesh in enumerate(gltf.get("meshes", [])):
+        mesh["primitives"] = [
+            piece for piece in mesh["primitives"] if piece.get("mode", _TRIANGLES) == _TRIANGLES
+        ]
+        if mesh["primitives"]:
+            kept[at] = len(meshes)
+            meshes.append(mesh)
+    gltf["meshes"] = meshes
+    for node in gltf["nodes"]:
+        if "mesh" not in node:
+            continue
+        if node["mesh"] in kept:
+            node["mesh"] = kept[node["mesh"]]
+        else:
+            del node["mesh"]
 
 
 def _split(glb: bytes) -> tuple[dict, memoryview]:

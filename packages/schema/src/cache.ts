@@ -10,8 +10,10 @@ import { Sha256 } from "./revision.ts";
 /**
  * How Kinemate makes its cache files. A newer Kinemate that makes them differently raises it, and
  * writes into a new rN folder beside the old one, so two versions on one team never mix files.
+ * 2: the 3D model leaves out loose lines and points, such as sketch curves, and a "/" inside a
+ * part's name no longer splits its path.
  */
-export const CACHE_RECIPE = 1;
+export const CACHE_RECIPE = 2;
 
 const Vector = z.tuple([z.number(), z.number(), z.number()]);
 /** The smallest and the largest corner, in mm. */

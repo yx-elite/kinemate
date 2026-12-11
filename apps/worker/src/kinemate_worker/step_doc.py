@@ -71,6 +71,12 @@ def _application() -> XCAFApp_Application:
     return application
 
 
+def _file_name(path: Path) -> TCollection_ExtendedString:
+    """`path` for OpenCascade's document calls. They read a Python text as Latin-1 unless told it is
+    UTF-8, so a folder such as C:\\Users\\José would not be found."""
+    return TCollection_ExtendedString(str(path), True)
+
+
 def save_copy(doc: TDocStd_Document, path: Path) -> None:
     """Saves the fast reopen copy of a document `read_step` made, in one step: a reader sees all
     of it or none of it. The copy only saves time, so a failure, such as a full disk, is only
@@ -80,7 +86,7 @@ def save_copy(doc: TDocStd_Document, path: Path) -> None:
     temp = path.with_name(f".saving-{uuid.uuid4().hex}{path.suffix}")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        status = _application().SaveAs(doc, TCollection_ExtendedString(str(temp)))
+        status = _application().SaveAs(doc, _file_name(temp))
         if status != PCDM_StoreStatus.PCDM_SS_OK:
             raise OSError(f"OpenCascade said {status.name}")
         os.replace(temp, path)
@@ -99,7 +105,7 @@ def open_copy(path: Path) -> TDocStd_Document | None:
     doc = TDocStd_Document(_FORMAT)
     reader = BinXCAFDrivers_DocumentRetrievalDriver()
     try:
-        reader.Read(TCollection_ExtendedString(str(path)), doc, _application())
+        reader.Read(_file_name(path), doc, _application())
     except Exception as error:
         print(f"Kinemate couldn't open the fast reopen copy {path}: {error}", file=sys.stderr)
         return None

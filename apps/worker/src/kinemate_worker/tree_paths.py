@@ -3,12 +3,16 @@ read with OpenCascade both use it, so a part keeps its path whichever one found 
 
 from __future__ import annotations
 
+# Stands for "/" inside a name, such as "Bracket L/R", so "/" only ever splits a path into its
+# names: a division slash, which looks the same.
+SLASH_IN_NAME = "\u2215"
+
 
 class TreePaths:
     """Gives each node its path: the names from the top down, joined by "/", such as
-    "Line/Conveyor:1/Leg 870:3". Paths are ids, so each must be unique in a file. A path seen
-    before gets " #2", then " #3", in the order the nodes come. Give the nodes in file order,
-    each parent before its children."""
+    "Line/Conveyor:1/Leg 870:3". A "/" inside a name becomes `SLASH_IN_NAME`. Paths are ids, so
+    each must be unique in a file. A path seen before gets " #2", then " #3", in the order the
+    nodes come. Give the nodes in file order, each parent before its children."""
 
     def __init__(self) -> None:
         self._seen: set[str] = set()
@@ -17,6 +21,7 @@ class TreePaths:
         self._next: dict[str, int] = {}
 
     def path(self, parent: str | None, name: str) -> str:
+        name = name.replace("/", SLASH_IN_NAME)
         base = name if parent is None else f"{parent}/{name}"
         path, copy = base, self._next.get(base, 1)
         while path in self._seen:
