@@ -50,7 +50,7 @@ test("counts the hidden parts, not the sub-assemblies", () => {
 });
 
 test("nothing kept, or something that isn't what Kinemate keeps, hides the fasteners and nothing else", () => {
-  const first = { hidden: [], shown: [], fasteners: "hidden" };
+  const first = { hidden: [], shown: [], fasteners: "hidden", smaller: 0 };
   expect(parseHidden(null)).toEqual(first);
   expect(parseHidden("{")).toEqual(first);
   expect(parseHidden('{"hidden":3,"fasteners":"maybe"}')).toEqual(first);
@@ -60,26 +60,29 @@ test("nothing kept, or something that isn't what Kinemate keeps, hides the faste
 });
 
 const legs = ["Line/Frame:1/Leg:1", "Line/Frame:1/Leg:2"];
+/** The legs as fasteners, and no sizes. */
+const asFasteners = (fasteners: string[]) => ({ fasteners, sizes: new Map<string, number>() });
+const fastenersOf = (hiding: ReturnType<typeof parseHidden>, fasteners: string[]) => groupHidden(hiding, asFasteners(fasteners)).fasteners;
 
 test("the fasteners hide as a group until they are shown, and come back one by one or with their sub-assembly", () => {
   const first = parseHidden(null);
-  expect(groupHidden(first, legs)).toEqual(legs);
-  expect(groupHidden({ ...first, fasteners: "shown" }, legs)).toEqual([]);
-  const oneBack = showIn(first, ["Line/Frame:1/Leg:2"], legs, children);
-  expect(groupHidden(oneBack, legs)).toEqual(["Line/Frame:1/Leg:1"]);
+  expect(fastenersOf(first, legs)).toEqual(legs);
+  expect(fastenersOf({ ...first, fasteners: "shown" }, legs)).toEqual([]);
+  const oneBack = showIn(first, ["Line/Frame:1/Leg:2"], asFasteners(legs), children);
+  expect(fastenersOf(oneBack, legs)).toEqual(["Line/Frame:1/Leg:1"]);
   expect(oneBack.hidden).toEqual([]);
-  expect(groupHidden(showIn(first, ["Line/Frame:1"], legs, children), legs)).toEqual([]);
+  expect(fastenersOf(showIn(first, ["Line/Frame:1"], asFasteners(legs), children), legs)).toEqual([]);
   // Showing a part that is no fastener remembers nothing about fasteners.
-  expect(showIn({ ...first, hidden: ["Line/Motor:1"] }, ["Line/Motor:1"], legs, children)).toEqual(first);
+  expect(showIn({ ...first, hidden: ["Line/Motor:1"] }, ["Line/Motor:1"], asFasteners(legs), children)).toEqual(first);
 });
 
 test("hiding a fastener brought back puts it back in its group, and hiding another part hides it by hand", () => {
-  const oneBack = showIn(parseHidden(null), ["Line/Frame:1/Leg:2"], legs, children);
-  const again = hideIn(oneBack, ["Line/Frame:1/Leg:2"], legs);
+  const oneBack = showIn(parseHidden(null), ["Line/Frame:1/Leg:2"], asFasteners(legs), children);
+  const again = hideIn(oneBack, ["Line/Frame:1/Leg:2"], asFasteners(legs));
   expect(again).toEqual(parseHidden(null));
-  expect(hideIn(oneBack, ["Line/Motor:1"], legs)).toEqual({ ...oneBack, hidden: ["Line/Motor:1"] });
+  expect(hideIn(oneBack, ["Line/Motor:1"], asFasteners(legs))).toEqual({ ...oneBack, hidden: ["Line/Motor:1"] });
   // With the group shown, a fastener hidden by hand stays hidden when the group shows again.
-  expect(hideIn(NOTHING_HIDDEN, ["Line/Frame:1/Leg:1"], legs)).toEqual({ ...NOTHING_HIDDEN, hidden: ["Line/Frame:1/Leg:1"] });
+  expect(hideIn(NOTHING_HIDDEN, ["Line/Frame:1/Leg:1"], asFasteners(legs))).toEqual({ ...NOTHING_HIDDEN, hidden: ["Line/Frame:1/Leg:1"] });
 });
 
 test("hides and shows a row of 16,000 copies at once without holding the page", () => {
@@ -95,8 +98,25 @@ test("hides and shows a row of 16,000 copies at once without holding the page", 
 test("brings back and hides again a row of 16,000 fasteners at once without holding the page", () => {
   const bolts = Array.from({ length: 16_000 }, (_, at) => `Line/Frame:1/Bolt M8x20:${at + 1}`);
   const started = performance.now();
-  const back = showIn(parseHidden(null), bolts, bolts, children);
-  expect(groupHidden(back, bolts)).toEqual([]);
-  expect(groupHidden(hideIn(back, bolts, bolts), bolts)).toHaveLength(bolts.length);
+  const back = showIn(parseHidden(null), bolts, asFasteners(bolts), children);
+  expect(fastenersOf(back, bolts)).toEqual([]);
+  expect(fastenersOf(hideIn(back, bolts, asFasteners(bolts)), bolts)).toHaveLength(bolts.length);
   expect(performance.now() - started).toBeLessThan(500);
+});
+
+test("parts smaller than the size hide as a group, one comes back alone, and a new size hides it again", () => {
+  const sizes = new Map([["Line/Frame:1/Leg:1", 870], ["Line/Frame:1/Feet:1/Foot:1", 30], ["Line/Frame:1/Feet:1/Foot:2", 30], ["Line/Motor:1", 120]]);
+  const groups = { fasteners: [], sizes };
+  const small = (hiding: ReturnType<typeof parseHidden>) => groupHidden(hiding, groups).small;
+  const first = parseHidden(null);
+  expect(small(first)).toEqual([]);
+  const below50 = { ...first, smaller: 50 };
+  expect(small(below50)).toEqual(["Line/Frame:1/Feet:1/Foot:1", "Line/Frame:1/Feet:1/Foot:2"]);
+  expect(small({ ...first, smaller: 200 })).toEqual(["Line/Frame:1/Feet:1/Foot:1", "Line/Frame:1/Feet:1/Foot:2", "Line/Motor:1"]);
+  const footBack = showIn(below50, ["Line/Frame:1/Feet:1/Foot:2"], groups, children);
+  expect(small(footBack)).toEqual(["Line/Frame:1/Feet:1/Foot:1"]);
+  expect(small(hideIn(footBack, ["Line/Frame:1/Feet:1/Foot:2"], groups))).toEqual(small(below50));
+  // A size kept by the browser comes back; anything but a positive number is none.
+  expect(parseHidden(JSON.stringify(below50)).smaller).toBe(50);
+  expect(parseHidden('{"smaller":-3}').smaller).toBe(0);
 });

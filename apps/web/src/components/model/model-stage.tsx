@@ -8,7 +8,7 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { backdropOf } from "@/components/look/backdrop";
 import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
@@ -45,6 +45,7 @@ import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
 
 /** A tree not read yet. */
 const NO_NODES: TreeFile["nodes"] = [];
+const NO_SIZES: ReadonlyMap<string, number> = new Map();
 
 /** How far the floating cards sit from the stage's edge, in pixels: `left-3` and `top-3`. */
 const EDGE = 12;
@@ -124,8 +125,12 @@ export function ModelStage({
   const asked = useSearchParams().get("revision") ?? undefined;
   const revisionApi = (file: "tree" | "model" | "fasteners" | "model/model.glb" | "model/model-far.glb") => moduleApi(workspaceId, moduleId, `revisions/${revision}/${file}`);
   const fasteners = useFasteners(revisionApi("fasteners"), model?.madeAt);
+  /** How big each part is, in mm, as the 3D view measured it. */
+  const [sizes, setSizes] = useState<ReadonlyMap<string, number>>(NO_SIZES);
+  const measured = useCallback((metres: ReadonlyMap<string, number>) => setSizes(new Map([...metres].map(([path, size]) => [path, size * 1000]))), []);
+  const groups = useMemo(() => ({ fasteners: fasteners.paths, sizes }), [fasteners.paths, sizes]);
   /** The parts you hid, on this browser only, for this revision. */
-  const hiding = useHiddenParts(`km-hidden:${workspaceId}/${moduleId}/${revision}`, tree?.nodes ?? NO_NODES, fasteners.paths);
+  const hiding = useHiddenParts(`km-hidden:${workspaceId}/${moduleId}/${revision}`, tree?.nodes ?? NO_NODES, groups);
   useHideKeys(selected, hiding);
   const lookBeside = page === "look" && !phone;
   const [lookWidth, setLookWidth] = useLookWidth();
@@ -182,6 +187,7 @@ export function ModelStage({
             grid={grid}
             selected={selected}
             hidden={hiding.hidden}
+            onSizes={measured}
             onPick={select}
             onSquare={setSquare}
             onState={setPreview}
@@ -248,6 +254,9 @@ export function ModelStage({
             onCounter={(on) => setCost(on ? null : undefined)}
             grid={grid}
             onGrid={showGrid}
+            smaller={hiding.smaller}
+            small={hiding.small}
+            onSmaller={hiding.hideSmaller}
           />
         </StageTools>
       )}

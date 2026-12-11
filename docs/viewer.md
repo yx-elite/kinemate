@@ -239,7 +239,7 @@ The **Quality** tab says how fine the picture is drawn. It is saved in `look.jso
   a level again, or open the page again. The 27 (clear of a 30 Hz screen) and the second and a half are a first guess, not
   measured on slow computers yet (`packages/viewer/src/pace.ts`).
 - **Shadow on the floor** shows or hides the machine's shadow on the floor.
-- **Floor grid** is the same switch as in the Display menu. It is yours, not part of the saved
+- **Floor grid** is the same switch as under Display. It is yours, not part of the saved
   quality.
 - In a browser that draws without a graphics chip the tab says so. There the picture has no
   shadow and no reflections, and it never steps down.
@@ -337,6 +337,20 @@ is open there. Pins, circlips, keys, springs and wall plugs are no fasteners: th
   The builder's answer goes to the same address as a POST. When two answers cross, the screen
   keeps the one sent last.
 
+### Small parts
+
+**Display → Hide small parts** is a slider: every part shorter than its size on its longest side
+hides. It stops at Off, 5, 10, 20, 30, 50, 75, 100, 150, 200, 300 and 500 mm, and says how many
+parts it hides. On a big machine it leaves the frame and the large parts, which are easier to read
+and faster to turn.
+
+- The size is the longest side of the part's own box, measured by the 3D view from the model it
+  draws (`sizes()` in `part-index.ts`), and heard through `onSizes`, in metres. The page turns them
+  into mm. A part turned on a slant is not measured bigger than it is.
+- The small parts are one more group in what your browser keeps, as the fasteners are: one of them
+  can come back on its own from the tree or its card. A new size hides them all again. **Show all**
+  and Shift+H set the slider back to Off.
+
 How it works: the paths go to the preview as `hidden`, and `data-hidden` says how many there are.
 `hiding.ts` finds each path's pieces through the same index the selection mark uses
 (`part-index.ts`), and nothing is built again. A mesh drawn once is switched off. A copy of a mesh
@@ -368,7 +382,7 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
 | Fit to screen | F | Frames the whole model from the side you look from now |
 | View cube | 1 to 6 | Front, back, left, right, top and bottom. A click on an edge or a corner looks from there |
 | Placement | | Which axis is up, which side is the front, and the floor's height. See [Placement](#placement) |
-| Display | | The floor grid and the frame-rate counter, for you only |
+| Display | | The floor grid, the frame-rate counter and the small parts hidden, for you only |
 
 - Front is the side at -Y, where the camera starts. From the top, the front is at the bottom of the
   picture. The machine's own front is turned to face there (see [Placement](#placement)), so the
@@ -406,8 +420,8 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
 
 ## The floor grid
 
-On the Model page the machine stands on a floor with a grid. **Display → Hide floor grid** turns
-it off, for you only, and your browser remembers that.
+On the Model page the machine stands on a floor with a grid. The **Floor grid** switch under
+**Display** turns it off, for you only, and your browser remembers that.
 
 - The lines are at real distances from the workspace's origin, in steps of ten: 100 mm squares
   inside 1 m squares, and so on. As you zoom in, the next smaller squares fade in, down to 1 mm.
@@ -509,7 +523,7 @@ click beside the machine does nothing.
 
 ## The frame-rate counter
 
-**Display → Show frame rate** on the Model page shows a small counter, for you only:
+The **Frame rate** switch under **Display** on the Model page shows a small counter, for you only:
 
 ```
 60 fps · 260 draws · 2,530,086 triangles

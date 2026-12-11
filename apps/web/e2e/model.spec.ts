@@ -119,9 +119,8 @@ test("the machine stands upright by the program its STEP file names, and the bui
   await expect(card).toBeHidden();
   await expect(async () => expect(drift((await drawnModel(page))!, upright!)).toBeGreaterThan(8)).toPass();
 
-  const display = page.getByRole("button", { name: "Display" });
-  await display.click();
-  await page.getByRole("menuitem", { name: "Show frame rate" }).click();
+  await page.getByRole("button", { name: "Display" }).click();
+  await displayCard(page).getByRole("switch", { name: "Frame rate" }).click();
   await expect(page.getByRole("status", { name: "Frame rate" })).toContainText(/draws · [\d,]+ triangles/);
 });
 
@@ -209,7 +208,7 @@ test("the machine stands on a floor grid that says how big a square is, until yo
   await expect(square).toHaveText(far!);
   const withGrid = (await drawnModel(page))!;
   await page.getByRole("button", { name: "Display" }).click();
-  await page.getByRole("menuitem", { name: "Hide floor grid" }).click();
+  await displayCard(page).getByRole("switch", { name: "Floor grid" }).click();
   await expect(square).toBeHidden();
   await expect(async () => {
     const alone = (await drawnModel(page))!;
@@ -221,8 +220,11 @@ test("the machine stands on a floor grid that says how big a square is, until yo
   await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
   await expect(square).toBeHidden();
   await page.getByRole("button", { name: "Display" }).click();
-  await expect(page.getByRole("menuitem", { name: "Show floor grid" })).toBeVisible();
+  await expect(displayCard(page).getByRole("switch", { name: "Floor grid" })).not.toBeChecked();
 });
+
+/** The card the Display button opens: the floor grid, the frame rate and the small parts. */
+const displayCard = (page: Page) => page.getByRole("dialog", { name: "Display" });
 
 /** How bright the stage is drawn, 0 to 255: the mean of every pixel of the preview. */
 async function brightness(page: Page): Promise<number> {
@@ -743,6 +745,43 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
   await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
   const look = JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").look, "utf8"));
   expect(look.fasteners).toBeUndefined();
+});
+
+test("the slider hides every part smaller than a size, this browser keeps it, and Show all brings them back", async ({ page }) => {
+  const truth = await conveyorTruth();
+  const fasteners = (truth.fasteners as string[]).length;
+  const leaves = (truth.counts as { leafInstances: number }).leafInstances;
+  await processed(page, conveyor);
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners));
+  const hiddenNow = async () => Number(await preview(page).getAttribute("data-hidden"));
+
+  // Five steps up is 50 mm: the small parts go too, and the card says how many. The long rails and
+  // legs stay, so not every part is hidden.
+  await page.getByRole("button", { name: "Display" }).click();
+  const slider = displayCard(page).getByRole("slider", { name: "Hide small parts" });
+  await slider.focus();
+  for (let step = 0; step < 5; step++) await slider.press("ArrowRight");
+  await expect(displayCard(page)).toContainText("Under 50 mm");
+  const count = displayCard(page).getByRole("status");
+  await expect(count).toHaveText(/^\d+ parts hidden$/);
+  const small = Number((await count.textContent())!.split(" ")[0]);
+  await expect.poll(hiddenNow).toBeGreaterThan(fasteners);
+  const hidden = await hiddenNow();
+  expect(hidden).toBeGreaterThanOrEqual(small);
+  expect(hidden).toBeLessThan(leaves);
+
+  // This browser keeps the size.
+  await page.reload();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(hidden));
+
+  // Show all shows every part, and the slider goes back to Off.
+  await parts(page).getByRole("button", { name: /^Show all/ }).click();
+  await expect(preview(page)).not.toHaveAttribute("data-hidden");
+  await page.getByRole("button", { name: "Display" }).click();
+  await expect(displayCard(page)).toContainText("Off");
 });
 
 test("someone who isn't building can try a light, it is never saved, and Reset brings the saved one back", async ({ page }) => {
