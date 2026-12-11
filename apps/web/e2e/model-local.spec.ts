@@ -14,7 +14,6 @@ const samples = [
 ];
 const RUNS = 3;
 
-
 for (const sample of samples) {
   test(`@local the parts tree of the ${sample.name} shows within seconds of its import`, async ({ page, baseURL }) => {
     test.skip(!existsSync(sample.file), `${sample.file} is not on this computer`);

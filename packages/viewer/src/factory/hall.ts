@@ -9,11 +9,11 @@ import { bar, boxAt, type Copies, type Drawings, facingDown, merge, metric, metr
 import { type Patterns, seeded, TILE } from "./textures.ts";
 
 // The hall around the racks: its floor, walls, roof and steel, the lamps under the roof, the safety
-// items on its columns, loading docks with roller doors, gates and workbenches. All at real sizes,
-// in metres. The overhead crane is in crane.ts.
+// items on its columns, loading docks with roller doors and gates. All at real sizes, in metres. The
+// workbenches are in bench.ts, the overhead crane in crane.ts.
 
 /** How high the roof is, in metres. */
-export const ROOF = 11;
+const ROOF = 11;
 /** How far apart the columns stand, at most, in metres. */
 const BAY = 8;
 /** The trusses that carry the roof: the heights of their lower and upper bars, and how far apart their uprights stand. */
@@ -53,7 +53,7 @@ const FLOORS: Record<FactoryFloor, { colour: string; roughness: number; lines: s
   epoxy: { colour: stageFactory.epoxy, roughness: 0.38, lines: stageFactory.walkway },
 };
 
-/** The materials and shapes of a hall on `floor`, made once a build. */
+/** The materials and shapes of a hall on `floor`, made once a factory for each floor. */
 export function hallKit(patterns: Patterns, floor: FactoryFloor) {
   const standard = (color: string, roughness: number, metalness = 0, more = {}) => new MeshStandardMaterial({ color, roughness, metalness, ...more });
   const glowing = (color: string) => new MeshBasicMaterial({ color });

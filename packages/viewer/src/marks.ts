@@ -67,6 +67,8 @@ export function createMarks() {
     shader.fragmentShader = `uniform float glow;\n${shader.fragmentShader.replace("#include <opaque_fragment>", blend)}`;
   };
   const place = new Matrix4();
+  /** Stands `mark` where `mesh` stands now, for good. */
+  const onTopOf = <Mark extends Mesh>(mark: Mark, mesh: Mesh) => Object.assign(mark, { matrixAutoUpdate: false, matrixWorldNeedsUpdate: true, matrix: mesh.matrixWorld.clone() });
   const clear = () => {
     for (const mark of group.children) if (mark instanceof InstancedMesh) mark.dispose();
     group.clear();
@@ -92,10 +94,10 @@ export function createMarks() {
           const chosen = copies.get(mesh);
           if (chosen) chosen.push(copy);
           else copies.set(mesh, [copy]);
-        } else group.add(Object.assign(new Mesh(mesh.geometry, tint), { matrixAutoUpdate: false, matrixWorldNeedsUpdate: true, matrix: mesh.matrixWorld.clone() }));
+        } else group.add(onTopOf(new Mesh(mesh.geometry, tint), mesh));
       }
       for (const [mesh, chosen] of copies) {
-        const mark = Object.assign(new InstancedMesh(mesh.geometry, tint, chosen.length), { matrixAutoUpdate: false, matrixWorldNeedsUpdate: true, matrix: mesh.matrixWorld.clone() });
+        const mark = onTopOf(new InstancedMesh(mesh.geometry, tint, chosen.length), mesh);
         chosen.forEach((copy, at) => {
           mesh.getMatrixAt(copy, place);
           mark.setMatrixAt(at, place);

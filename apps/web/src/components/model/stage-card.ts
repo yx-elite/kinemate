@@ -9,3 +9,9 @@ export const CARD_TITLE_ROW = "flex h-12 shrink-0 items-center gap-2 pr-2.5 pl-3
  * above the row's middle (measured), so the name moves down 1 px to look centred beside the button.
  */
 export const CARD_TITLE = "translate-y-px font-heading text-[15px] font-semibold tracking-tight";
+
+/**
+ * A `veil` note at the top middle of the stage: one line of words and a button 3 px in from its
+ * end, such as "Trying a look" or the "Click a face" hint.
+ */
+export const STAGE_NOTE = "veil absolute top-15 left-1/2 flex -translate-x-1/2 items-center gap-2 py-[3px] pr-[3px] pl-3 text-[13px] max-md:top-3";

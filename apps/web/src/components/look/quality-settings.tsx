@@ -80,5 +80,3 @@ function drawnWords(preset: Preset, drawn: Drawn | undefined) {
   if (drawn.lowered) return `Now: ${LEVEL_WORDS[drawn.level]}. Lowered because the view was slow.`;
   return preset === "automatic" ? `Now: ${LEVEL_WORDS[drawn.level]}. Lowers itself when the view gets slow.` : `Now: ${LEVEL_WORDS[drawn.level]}.`;
 }
-
-/** One switch with its name before it. */

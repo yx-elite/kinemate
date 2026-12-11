@@ -14,6 +14,8 @@ export type PartIndex = {
   piecesOf(path: string): Piece[];
   /** The path of the part a piece belongs to, if the model names one. */
   pathOf(piece: Piece): string | undefined;
+  /** Whether `path` is a part with pieces of its own, not a sub-assembly. */
+  isPart(path: string): boolean;
 };
 
 /** The meshes that draw `object`: itself, or the meshes under it when it has several materials. */
@@ -65,6 +67,7 @@ export function indexParts(model: Object3D): PartIndex {
       for (const [candidate, list] of pieces) if (candidate.startsWith(under)) found.push(...list);
       return found;
     },
+    isPart: (path) => pieces.has(path),
     pathOf({ mesh, copy }) {
       const found = paths.get(mesh);
       return typeof found === "string" ? found : found?.[copy ?? -1];

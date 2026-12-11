@@ -75,7 +75,7 @@ const FACES = [
 type Colours = (typeof viewCube)["light" | "dark"];
 
 /** The side a point on the cube's surface looks from: its face, or the edge or corner it is near. */
-export function sideAt(point: Vector3): ViewSide {
+function sideAt(point: Vector3): ViewSide {
   const zone = (value: number) => (Math.abs(value) > 0.5 - EDGE_ZONE ? Math.sign(value) : 0) as -1 | 0 | 1;
   return [zone(point.x), zone(point.y), zone(point.z)];
 }

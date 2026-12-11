@@ -1,5 +1,5 @@
 import type { FactorySide } from "@kinemate/schema";
-import { BoxGeometry, type BufferGeometry, Color, InstancedMesh, type Material, Matrix4, Mesh, PlaneGeometry, Quaternion, Vector3 } from "three";
+import { BoxGeometry, type BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, type Material, Matrix4, Mesh, PlaneGeometry, Quaternion, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // The factory's shapes, in metres, Z up. Each kind of piece, such as a pallet or a beam, is one
@@ -109,6 +109,22 @@ export function metricPlane(width: number, height: number, tile: number) {
   const uv = plane.getAttribute("uv");
   for (let at = 0; at < uv.count; at++) uv.setXY(at, (uv.getX(at) * width) / tile, (uv.getY(at) * height) / tile);
   return plane;
+}
+
+/** Scales a shape's picture, whose coordinates are in metres, to `tile` metres a repeat. */
+export function tiled(shape: BufferGeometry, tile: number) {
+  const uv = shape.getAttribute("uv");
+  for (let at = 0; at < uv.count; at++) uv.setXY(at, uv.getX(at) / tile, uv.getY(at) / tile);
+  return shape;
+}
+
+/** Paints a whole shape in `colour`, or in one grey from 0 to 1, which the material's colour is multiplied by: 1 leaves it as it is. */
+export function painted(shape: BufferGeometry, colour: Color | number) {
+  const values = new Float32Array(shape.getAttribute("position").count * 3);
+  if (typeof colour === "number") values.fill(colour);
+  else for (let at = 0; at < values.length; at += 3) colour.toArray(values, at);
+  shape.setAttribute("color", new Float32BufferAttribute(values, 3));
+  return shape;
 }
 
 /** A shape moved so its centre is at x, y, z, turned `turn` around Z. */

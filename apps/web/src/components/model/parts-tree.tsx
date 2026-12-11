@@ -29,12 +29,13 @@ export const partCount = (nodes: TreeNode[]) => nodes.filter((node) => node.kind
  * The parts tree, folded below the top assembly at first. The 2 GB file has 16,680 parts, so the
  * list draws only the rows you can see. It fills its parent's height and scrolls inside it.
  *
- * With `onSelect`, a click on a row selects its part or sub-assembly, and the arrow before it opens
- * and closes it. `selected` is the path of the selected one: its row is raised, the rows above it
- * open, and the list scrolls to it, so a part chosen in the 3D view is found here.
+ * A click on a row selects its part or sub-assembly, and the arrow before it opens and closes it. A
+ * click on a row of copies opens or closes it. `selected` is the path of the selected one: its row
+ * is raised, the rows above it open, and the list scrolls to it, so a part chosen in the 3D view is
+ * found here.
  *
- * With `onHide`, an eye at the end of a row hides its part, sub-assembly or copies in the 3D view,
- * and shows them again. It shows while you point at the row or it has focus, and always on a touch
+ * An eye at the end of a row hides its part, sub-assembly or copies in the 3D view, and shows them
+ * again with `onHide`. It shows while you point at the row or it has focus, and always on a touch
  * screen. A hidden row stays, greyed, with a crossed eye that always shows. `isHidden` says
  * whether a part is hidden, also by a sub-assembly it sits in.
  *
@@ -44,17 +45,17 @@ export const partCount = (nodes: TreeNode[]) => nodes.filter((node) => node.kind
 export function PartsTree({
   nodes,
   label,
-  selected = null,
+  selected,
   onSelect,
   isHidden,
   onHide,
 }: {
   nodes: TreeNode[];
   label: string;
-  selected?: string | null;
-  onSelect?: (path: string) => void;
-  isHidden?: (path: string) => boolean;
-  onHide?: (paths: string[]) => void;
+  selected: string | null;
+  onSelect: (path: string) => void;
+  isHidden: (path: string) => boolean;
+  onHide: (paths: string[]) => void;
 }) {
   const index = useMemo(() => indexTree(nodes), [nodes]);
   const [open, setOpen] = useState(() => startOpen(index));
@@ -109,8 +110,8 @@ export function PartsTree({
             onToggle={() => toggle(row)}
             selected={row.path !== null && row.path === selected}
             onSelect={onSelect}
-            hidden={isHidden !== undefined && row.paths.every(isHidden)}
-            onHide={onHide && (() => onHide(row.paths))}
+            hidden={row.paths.every(isHidden)}
+            onHide={() => onHide(row.paths)}
           />
         ))}
       </div>
@@ -161,9 +162,9 @@ function Row({
   fresh: boolean;
   onToggle: () => void;
   selected: boolean;
-  onSelect?: (path: string) => void;
+  onSelect: (path: string) => void;
   hidden: boolean;
-  onHide?: () => void;
+  onHide: () => void;
 }) {
   const Icon = row.kind === "assembly" ? Boxes : Box;
   const arrow = <ChevronRight aria-hidden className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${row.canOpen ? "" : "invisible"} ${row.open ? "rotate-90" : ""}`} />;
@@ -175,8 +176,8 @@ function Row({
     </>
   );
   const indent = { paddingLeft: 4 + row.depth * STEP };
-  // A row with an eye leaves room for it at its end.
-  const shared = cn("flex size-full items-center gap-1.5 text-left text-[13px]", onHide ? "pr-9" : "pr-2");
+  // Each row leaves room for its eye at its end.
+  const shared = "flex size-full items-center gap-1.5 text-left text-[13px] pr-9";
   const name = `${row.label}${row.copies > 1 ? ` ×${row.copies}` : ""}`;
   const { path } = row;
   return (
@@ -190,7 +191,7 @@ function Row({
       style={{ transform: `translateY(${at * ROW}px)`, height: ROW, transitionDuration: `${GLIDE}ms` }}
     >
       <Branches row={row} accent={selected} />
-      {onSelect && path !== null ? (
+      {path !== null ? (
         // The row selects its part. Its arrow is a button of its own, lying over the row's start.
         <>
           <button type="button" aria-pressed={selected} onClick={() => onSelect(path)} className={`item ${shared}`} style={{ paddingLeft: indent.paddingLeft + 14 + 6 }}>
@@ -202,29 +203,23 @@ function Row({
             </button>
           )}
         </>
-      ) : row.canOpen ? (
+      ) : (
+        // A row of copies stands for no one part, so a click only opens or closes it.
         <button type="button" aria-expanded={row.open} onClick={onToggle} className={`item ${shared}`} style={indent}>
           {arrow}
           {content}
         </button>
-      ) : (
-        <div className={shared} style={indent}>
-          {arrow}
-          {content}
-        </div>
       )}
-      {onHide && (
-        // 2 px in from the row's end, so its icon lines up with the fold button's above.
-        <Button
-          variant="quiet"
-          size="icon-sm"
-          aria-label={`${hidden ? "Show" : "Hide"} ${name}`}
-          onClick={onHide}
-          className={cn("absolute top-0 right-0.5", !hidden && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100")}
-        >
-          {hidden ? <EyeOff /> : <Eye />}
-        </Button>
-      )}
+      {/* 2 px in from the row's end, so its icon lines up with the fold button's above. */}
+      <Button
+        variant="quiet"
+        size="icon-sm"
+        aria-label={`${hidden ? "Show" : "Hide"} ${name}`}
+        onClick={onHide}
+        className={cn("absolute top-0 right-0.5", !hidden && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100")}
+      >
+        {hidden ? <EyeOff /> : <Eye />}
+      </Button>
     </div>
   );
 }

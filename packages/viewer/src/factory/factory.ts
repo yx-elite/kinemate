@@ -2,7 +2,7 @@ import { FACTORY_LIMITS, type FactoryLayout, type FactorySide, type Fill, type Z
 import { BufferGeometry, CircleGeometry, Color, Group, InstancedMesh, Material, Mesh, MeshBasicMaterial, type Raycaster, Texture, type Vector3 } from "three";
 import { stageFactory } from "@kinemate/design/tokens";
 import { benchRow } from "./bench.ts";
-import { crane } from "./crane.ts";
+import { type CraneLooks, crane, craneLooks } from "./crane.ts";
 import { dockRow, gateRow, type HallKit, hallKit, lamps, type Opening, type Reach, safety, shell, steelwork } from "./hall.ts";
 import { RACK, type RackKit, rackKit, rackRow, type Row, rowOn, SIDES, TOWARD } from "./racks.ts";
 import { Drawings, facingDown, unit } from "./shapes.ts";
@@ -50,17 +50,25 @@ const ZONES: Record<Zone, (side: Side) => Opening | void> = {
 /** What a built hall shows, and what it holds on the graphics chip. */
 type Built = { owned: Set<{ dispose(): void }>; drawings: Drawings; front: Reach; hidden: Set<FactorySide> };
 
+/** The materials and shapes a build takes, for its floor and its number of levels. */
+type Kits = { hall: HallKit; rack: RackKit; crane: CraneLooks };
+
+/** Adds everything in `value` the graphics chip holds to `into`, but not the pictures: they serve every build. */
+function gather(value: unknown, into: Set<{ dispose(): void }>) {
+  if (value instanceof BufferGeometry || value instanceof Material) into.add(value);
+  else if (value && typeof value === "object" && !(value instanceof Texture)) for (const inner of Object.values(value)) gather(inner, into);
+}
+
 /**
- * Builds the hall in `group` around a machine whose floor print reaches `machine` from its
- * middle, laid out as `layout`.
+ * Builds the hall in `group` from `kits` around a machine whose floor print reaches `machine` from
+ * its middle, laid out as `layout`.
  */
-function build(group: Group, patterns: Patterns, machine: Reach, layout: FactoryLayout): Built {
-  const { space, zones, levels, fill, floor } = layout;
+function build(group: Group, kits: Kits, machine: Reach, layout: FactoryLayout): Built {
+  const { space, zones, fill } = layout;
   /** The fronts of the rows of racks or benches, and the walls, from the middle. */
   const front: Reach = { x: machine.x + space + LANE.racks, y: machine.y + space + LANE.racks };
   const wall: Reach = { x: front.x + RACK.depth + RACK.wall, y: front.y + RACK.depth + RACK.wall };
-  const hall = hallKit(patterns, floor);
-  const rack = rackKit(patterns, levels);
+  const { hall, rack } = kits;
   const drawings = new Drawings();
 
   // The aisle line in front of the rows, and a walkway around the machine when there is room for it.
@@ -74,25 +82,21 @@ function build(group: Group, patterns: Patterns, machine: Reach, layout: Factory
     const opening = ZONES[zones[side]]({ drawings, hall, rack, fill, row: rowOn(side), front: spanOn(front, side), wall: spanOn(wall, side) });
     if (opening) openings[side] = opening;
   }
-  if (layout.crane) crane(drawings, patterns, wall, rack.height, columns);
+  if (layout.crane) crane(drawings, kits.crane, wall, rack.height, columns);
   group.add(...shell(hall, wall, openings), ...drawings.meshes());
 
   const owned = new Set<{ dispose(): void }>();
-  /** Everything in `value` the graphics chip holds, but not the pictures: they serve every build. */
-  const gather = (value: unknown) => {
-    if (value instanceof BufferGeometry || value instanceof Material) owned.add(value);
-    else if (value && typeof value === "object" && !(value instanceof Texture)) for (const inner of Object.values(value)) gather(inner);
-  };
-  gather(hall);
-  gather(rack);
   group.traverse((piece) => {
-    if (piece instanceof Mesh) gather([piece.geometry, piece.material]);
+    if (piece instanceof Mesh) gather([piece.geometry, piece.material], owned);
     if (piece instanceof InstancedMesh) owned.add(piece);
     // Nothing in the hall moves: its places are worked out once.
     piece.matrixAutoUpdate = false;
     piece.updateMatrix();
   });
-  for (const shared of [unit, facingDown]) owned.delete(shared);
+  // Only what this build made itself: the kits serve every build.
+  const kept = new Set<{ dispose(): void }>([unit, facingDown]);
+  gather(kits, kept);
+  for (const shared of kept) owned.delete(shared);
   return { owned, drawings, front, hidden: new Set() };
 }
 
@@ -107,6 +111,18 @@ export function createFactory() {
   handles.visible = false;
   group.add(hall, handles);
   let patterns: Patterns | undefined;
+  /**
+   * The kits made so far, by what they depend on. They stay until the factory goes: freeing a
+   * material frees its shaders, which three.js would then have to build again for the next layout.
+   */
+  const kits = new Map<string, object>();
+  /** The kit at `key`, made the first time it is asked for. */
+  const kit = <Kit extends object>(key: string, make: (patterns: Patterns) => Kit): Kit => {
+    patterns ??= createPatterns();
+    let found = kits.get(key) as Kit | undefined;
+    if (!found) kits.set(key, (found = make(patterns)));
+    return found;
+  };
   let built: (Built & { key: string }) | undefined;
   let layout: FactoryLayout | null = null;
   /** The floor print of the machine on the stage, from its middle, rounded to 1 cm. */
@@ -139,8 +155,9 @@ export function createFactory() {
     const key = JSON.stringify([machine, layout]);
     if (!group.visible || built?.key === key) return;
     free();
-    patterns ??= createPatterns();
-    built = { key, ...build(hall, patterns, machine, layout) };
+    const { floor, levels } = layout;
+    const made = { hall: kit(`hall ${floor}`, (patterns) => hallKit(patterns, floor)), rack: kit(`rack ${levels}`, (patterns) => rackKit(patterns, levels)), crane: kit("crane", craneLooks) };
+    built = { key, ...build(hall, made, machine, layout) };
   };
 
   return {
@@ -160,14 +177,13 @@ export function createFactory() {
       handleLook.map ??= patterns.arrows;
       fresh();
     },
-    /** Stands the hall around a machine whose floor print runs from `low` to `high`, on its floor. */
+    /** Stands the hall around a machine whose floor print runs from `low` to `high`, its floor at their height. */
     place(low: Vector3, high: Vector3) {
       const round = (metres: number) => Math.ceil(metres * 100) / 100;
       machine = { x: round((high.x - low.x) / 2), y: round((high.y - low.y) / 2) };
       const size = Math.min(HANDLE.most, Math.max(HANDLE.least, low.distanceTo(high) * HANDLE.share));
       for (const handle of handles.children) handle.scale.setScalar(size);
-      // Just under the plane the machine's shadow falls on, so the shadow shows on the floor.
-      group.position.set((low.x + high.x) / 2, (low.y + high.y) / 2, low.z - low.distanceTo(high) * 0.0015);
+      group.position.set((low.x + high.x) / 2, (low.y + high.y) / 2, low.z);
       group.updateMatrix();
       fresh();
     },
@@ -205,6 +221,9 @@ export function createFactory() {
     },
     dispose() {
       free();
+      const kept = new Set<{ dispose(): void }>();
+      gather([...kits.values()], kept);
+      for (const thing of kept) thing.dispose();
       patterns?.dispose();
       handleLook.dispose();
       disc.dispose();

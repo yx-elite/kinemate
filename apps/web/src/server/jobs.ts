@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { CRASHED, estimateStep, type JobEnd, type ProgressMessage, runRevisionJob } from "@kinemate/geometry";
 import { type JobKind, type ModuleJob, type Person, shownName } from "@kinemate/schema";
 import { currentPerson, type HeldLock, isSamePerson, type JobWatch, KinemateError, readCache, readRevision, watchJobs } from "@kinemate/workspace";
-import type { ModuleRef } from "./module-ref";
+import { type ModuleRef, moduleKey } from "./module-ref";
 
 /**
  * Scans are quick and small, so they all run at once. Heavy jobs, such as reading the shapes, use
@@ -40,12 +40,6 @@ const LASTING: ReadonlySet<string> = new Set<Extract<JobEnd, { state: "failed" }
  * piece, and `reopen` says the running "read" opens the fast reopen copy, both for the estimate.
  * `started` and `stepStarted` are times on this computer's clock, in ms.
  */
-/**
- * What the job queue keeps: its jobs, and per module the watch of other computers' jobs, which
- * remembers each job's beat, and its last look.
- */
-type JobsKept = { jobs: Job[]; watches: Map<string, { watch: JobWatch; looked: number; found: Promise<ModuleJob[]> }> };
-
 type Job = Pick<ModuleJob, "id" | "kind" | "revision" | "state" | "step" | "count" | "error" | "pieces"> & {
   module: string;
   bytes: number;
@@ -57,6 +51,12 @@ type Job = Pick<ModuleJob, "id" | "kind" | "revision" | "state" | "step" | "coun
   ended?: Promise<void>;
 };
 
+/**
+ * What the job queue keeps: its jobs, and per module the watch of other computers' jobs, which
+ * remembers each job's beat, and its last look.
+ */
+type JobsKept = { jobs: Job[]; watches: Map<string, { watch: JobWatch; looked: number; found: Promise<ModuleJob[]> }> };
+
 export type Jobs = ReturnType<typeof createJobs>;
 
 /**
@@ -66,7 +66,6 @@ export type Jobs = ReturnType<typeof createJobs>;
  */
 export function createJobs({ clock = Date.now, you = currentPerson(), kept = { jobs: [], watches: new Map() } }: { clock?: () => number; you?: Person; kept?: JobsKept } = {}) {
   const { jobs, watches } = kept;
-  const keyOf = ({ root, moduleId }: ModuleRef) => JSON.stringify([root, moduleId]);
 
   function startWhatFits() {
     for (const job of jobs) {
@@ -96,11 +95,11 @@ export function createJobs({ clock = Date.now, you = currentPerson(), kept = { j
   }
 
   /** The job `kind` of the module's revision `revision` in the queue, if any. */
-  const sameJob = (module: ModuleRef, kind: JobKind, revision: string) => jobs.find((other) => other.module === keyOf(module) && other.kind === kind && other.revision === revision);
+  const sameJob = (module: ModuleRef, kind: JobKind, revision: string) => jobs.find((other) => other.module === moduleKey(module) && other.kind === kind && other.revision === revision);
 
   /** Queues a job, unless the same one is waiting or running. A failed one is tried again. Gives its id. */
   function add(module: ModuleRef, job: { kind: JobKind; revision: string; bytes?: number; work: JobWork }): string {
-    const key = keyOf(module);
+    const key = moduleKey(module);
     const same = sameJob(module, job.kind, job.revision);
     if (same && same.state !== "failed") return same.id;
     if (same) remove(same);
@@ -116,7 +115,7 @@ export function createJobs({ clock = Date.now, you = currentPerson(), kept = { j
     else remove(job);
   }
 
-  const ofModule = (module: ModuleRef) => jobs.filter((job) => job.module === keyOf(module));
+  const ofModule = (module: ModuleRef) => jobs.filter((job) => job.module === moduleKey(module));
 
   /**
    * The jobs of the module that other computers run, from their job.json. A job of yours here is in
@@ -124,7 +123,7 @@ export function createJobs({ clock = Date.now, you = currentPerson(), kept = { j
    * which may be a slow network drive, at most once every LOOK_ELSEWHERE_EVERY.
    */
   function elsewhere(module: ModuleRef): Promise<ModuleJob[]> {
-    const key = keyOf(module);
+    const key = moduleKey(module);
     const now = clock();
     const known = watches.get(key);
     if (known && now - known.looked < LOOK_ELSEWHERE_EVERY) return known.found;

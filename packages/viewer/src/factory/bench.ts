@@ -1,10 +1,10 @@
 import { stageFactory } from "@kinemate/design/tokens";
 import type { Fill } from "@kinemate/schema";
-import { BoxGeometry, type BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, type Material, Matrix4, MeshStandardMaterial, PlaneGeometry, Quaternion, Shape, Vector3 } from "three";
+import { BoxGeometry, type BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, type Material, Matrix4, MeshStandardMaterial, PlaneGeometry, Quaternion, Shape, Vector3 } from "three";
 import type { HallKit } from "./hall.ts";
 import { CABINET, cabinet } from "./cabinet.ts";
 import { baysIn, type Row } from "./racks.ts";
-import { boxAt, type Drawings, merge, metric, placed, unit } from "./shapes.ts";
+import { boxAt, type Drawings, merge, metric, painted, placed, unit } from "./shapes.ts";
 import { type Patterns, seeded, TILE } from "./textures.ts";
 
 // An industrial workbench, as in a catalogue: a base of blue-grey square steel tube on levelling
@@ -18,7 +18,7 @@ import { type Patterns, seeded, TILE } from "./textures.ts";
 // In a bench's own frame X runs along the row, -Y faces the machine, and Z is up from the floor.
 
 /** A workbench, in metres: its worktop's width, depth, height and thickness, its frame's height, and the pitch along a row. */
-export const BENCH = { width: 1.5, depth: 0.75, top: 0.9, thick: 0.05, frame: 2.02, pitch: 1.7 };
+const BENCH = { width: 1.5, depth: 0.75, top: 0.9, thick: 0.05, frame: 2.02, pitch: 1.7 };
 /** The square tube of the base, and the aluminium profile of the frame. */
 const TUBE = 0.06;
 const PROFILE = 0.045;
@@ -64,15 +64,6 @@ const ON_MAT = [
 const UP = new Vector3(0, 0, 1);
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const tone = (hex: string, shade = 1) => new Color(hex).multiplyScalar(shade);
-
-/** Paints a whole shape in `colour`, which the material's colour is multiplied by. */
-function painted(shape: BufferGeometry, colour: Color) {
-  const count = shape.getAttribute("position").count;
-  const values = new Float32Array(count * 3);
-  for (let at = 0; at < count; at++) colour.toArray(values, at * 3);
-  shape.setAttribute("color", new Float32BufferAttribute(values, 3));
-  return shape;
-}
 
 /** A shape built along Z, centred on its middle, laid from `from` to `to`. */
 function laid(shape: BufferGeometry, from: Vector3, to: Vector3) {
@@ -310,7 +301,6 @@ export function benchKit(patterns: Patterns) {
     },
   };
 }
-export type BenchKit = ReturnType<typeof benchKit>;
 
 /** The red tool cabinet that stands in every fourth place of a row, `along` it, its front `front` from the middle. */
 function toolCabinet(drawings: Drawings, kit: HallKit, row: Row, along: number, front: number) {

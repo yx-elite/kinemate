@@ -14,7 +14,7 @@ import { GLIDE } from "@/lib/glide";
 export const EVEN = "flex w-full *:flex-1 *:px-1";
 
 /** An "i" beside a setting's name: what the setting does, shown only when asked for. */
-export function Info({ label, children }: { label: string; children: ReactNode }) {
+function Info({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Popover>
       <PopoverTrigger aria-label={`About ${label}`} className="focus-ring item grid size-5 place-items-center text-muted-foreground hover:text-foreground aria-expanded:text-foreground">
@@ -96,7 +96,7 @@ export function ColourInput({ label, value, onChange, className }: Colour & { cl
 }
 
 /** A setting on one line: its name on the left, its control, such as a switch, on the right. */
-export function Row({ label, children }: { label: string; children: ReactNode }) {
+export function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
     <div className="flex h-8 items-center justify-between text-[13px] font-medium">
       {label}
@@ -105,13 +105,12 @@ export function Row({ label, children }: { label: string; children: ReactNode })
   );
 }
 
-/** One colour with its name beside it. */
+/** One colour with its name beside it. The well names itself to screen readers. */
 export function ColourRow(colour: Colour) {
   return (
-    <div className="flex h-8 items-center justify-between text-[13px] font-medium">
-      <span aria-hidden>{colour.label}</span>
+    <Row label={<span aria-hidden>{colour.label}</span>}>
       <ColourInput {...colour} />
-    </div>
+    </Row>
   );
 }
 

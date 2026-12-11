@@ -73,7 +73,7 @@ export function LookTitle({ state }: { state: LookState }) {
  * around it, what its parts are made of and how fine it is drawn, one tab each. The tag says
  * whether what you see is saved. Selecting a part opens its material.
  */
-export function LookPanel({ light, onLight, background, onBackground, materials, onMaterials, found, selected, quality, onQuality, drawn, grid, onGrid, onFactoryHandles, state, titled = true, closeHref, className }: Props) {
+export function LookPanel({ light, onLight, background, onBackground, materials, onMaterials, found, selected, copies, quality, onQuality, drawn, grid, onGrid, onFactoryHandles, state, titled = true, closeHref, className }: Props) {
   // A part selected before the panel opens, such as from the part's card, opens on its material.
   const [tab, setTab] = useState<Tab>(selected === null ? "scene" : "materials");
   const [factoryOpen, setFactoryOpen] = useState(false);
@@ -108,7 +108,7 @@ export function LookPanel({ light, onLight, background, onBackground, materials,
         <Segmented label="Settings" value={tab} onChange={setTab} choices={TABS} className={EVEN} />
       </div>
       {tab === "scene" && <SceneSettings light={light} onLight={onLight} background={background} onBackground={onBackground} factoryOpen={factoryOpen} onFactoryOpen={setFactoryOpen} note={note} />}
-      {tab === "materials" && <MaterialsSettings materials={materials} onChange={onMaterials} found={found} selected={selected} note={note} />}
+      {tab === "materials" && <MaterialsSettings materials={materials} onChange={onMaterials} found={found} selected={selected} copies={copies} note={note} />}
       {tab === "quality" && <QualitySettings quality={quality} onChange={onQuality} drawn={drawn} grid={grid} onGrid={onGrid} note={note} />}
     </div>
   );

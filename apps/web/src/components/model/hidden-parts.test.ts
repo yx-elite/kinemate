@@ -54,3 +54,13 @@ test("a kept list that isn't one hides nothing", () => {
   expect(parseHidden('{"a":1}')).toEqual([]);
   expect(parseHidden(null)).toEqual([]);
 });
+
+test("hides and shows a row of 16,000 copies at once without holding the page", () => {
+  const parent = "Line/Frame:1";
+  const bolts = Array.from({ length: 16_000 }, (_, at) => `${parent}/Bolt M8x20:${at + 1}`);
+  const row = childrenIn([node("Line", "assembly"), node(parent, "assembly"), ...bolts.map((path) => node(path))]);
+  const started = performance.now();
+  expect(show(hide([], bolts), bolts, row)).toEqual([]);
+  expect(show(hide([], [parent]), bolts.slice(1), row)).toEqual([bolts[0]]);
+  expect(performance.now() - started).toBeLessThan(500);
+});

@@ -63,14 +63,14 @@ type Props = {
   note: string;
 };
 
+/** Why the rack settings may be grey. */
+const RACKS_ONLY = "For the racks on the plan. Put racks on a side to use it.";
+
 /**
  * The factory around the machine, on a page of its own: how much space is left around the machine,
  * what stands on each side, the racks' levels and how full they are, the floor and the crane. Each
  * change shows at once. While this page is open, round handles on the factory floor move the sides too.
  */
-/** Why the rack settings may be grey. */
-const RACKS_ONLY = "For the racks on the plan. Put racks on a side to use it.";
-
 export function FactorySettings({ factory, onChange, onBack, note }: Props) {
   const laid = laidOutBy(factory);
   const set = (change: Factory) => onChange({ ...factory, ...change });

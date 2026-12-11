@@ -84,8 +84,8 @@ test("processing counts every part of the truth file, and the model is framed at
 
 test("the machine stands upright by the program its STEP file names, and the builder's other choice is saved", async ({ page }) => {
   await processed(page, conveyor);
-  await page.getByRole("link", { name: "Model" }).click();
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  // The Overview's preview is ready too, so measuring before the Model page shows would take it as upright.
+  await openModel(page);
   // The test machines are drawn with Y up, and their header says so.
   await expect(preview(page)).toHaveAttribute("data-up", "y");
   // The page still settles for a moment after the preview is ready, so measure until it works.
@@ -139,23 +139,24 @@ test("a new front turns the machine inside the same factory, and a view only mov
   const [long, deep] = await footprint();
   expect(long).toBeGreaterThan(deep);
 
-  // A view moves the camera and nothing else.
+  // A view moves the camera and nothing else. The key does all its work as it goes down.
   await page.keyboard.press("4");
-  await page.waitForTimeout(300);
   expect(await footprint()).toEqual([long, deep]);
   expect(await savedPlacement()).toBeNull();
 
   // Seen from the right, the machine's +X end faces you. As the new front it turns a quarter, so the
   // floor plan the factory stands around turns with it: as long along Y as it was along X.
-  await (await openPlacement(page)).getByRole("button", { name: "Use this view" }).click();
+  const card = await openPlacement(page);
+  await card.getByRole("button", { name: "Use this view" }).click();
   await expect(preview(page)).toHaveAttribute("data-front", "+x");
   await expect.poll(async () => (await footprint()).map((size, axis) => Math.abs(size - [deep, long][axis]) <= 1)).toEqual([true, true]);
   await expect.poll(savedPlacement).toEqual({ format: 1, up: "y", front: "+x" });
   // The factory's own choices stay as they were: its sides follow the machine's front by themselves.
   expect((await savedLook()).background).toEqual(background);
+  // The open menu takes the keys, so the view key waits until it has closed.
   await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
   await page.keyboard.press("1");
-  await page.waitForTimeout(300);
   await expect(preview(page)).toHaveAttribute("data-front", "+x");
   expect((await savedLook()).background).toEqual(background);
 });
@@ -332,7 +333,7 @@ test("a tree row marks its part in 3D, a click on the part finds its row, and a 
   await expect(card.getByRole("heading")).toHaveText(truth.pallets[1].path);
   await expect(card).toContainText(`One of ${truth.pallets.length}`);
   expect(new URL(page.url()).searchParams.get("part")).toBe(pallet);
-  // The mark changed the picture where the pallet is drawn, and nowhere near all of it.
+  // The mark changed the picture where the pallet is drawn.
   let marked: Awaited<ReturnType<typeof changedPixel>> = null;
   await expect(async () => {
     marked = await changedPixel(page, unmarked, await shot());
@@ -618,11 +619,9 @@ test("undo and redo step through look changes, by button and by key, and the loo
 });
 
 test("the builder changes the material of every part in a colour, or of one part, and it is saved for everyone", async ({ page }) => {
-  await processed(page, conveyor);
-  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model?view=look`);
-  await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+  const { pick } = await onLookPage(page);
   const savedMaterials = async () => (await savedLook()).materials;
-  await lookPanel(page).getByRole("radio", { name: "Materials" }).click();
+  await pick("Materials");
 
   // The list names each CAD colour with the material Kinemate guessed from it.
   const list = lookPanel(page).getByRole("list", { name: "Materials" });
@@ -633,13 +632,13 @@ test("the builder changes the material of every part in a colour, or of one part
 
   // A finish changes every part of that colour, and is saved under the colour.
   await first.click();
-  await lookPanel(page).getByRole("radio", { name: "Rubber" }).click();
+  await pick("Rubber");
   await expect.poll(savedMaterials).toEqual({ byColour: { [colour]: { finish: "rubber" } } });
   await expect(first).toContainText("Rubber");
   await expect(first).not.toContainText("Auto");
   await lookPanel(page).getByRole("button", { name: "Clear my choice" }).click();
   await expect.poll(savedMaterials).toBeUndefined();
-  await lookPanel(page).getByRole("radio", { name: "Rubber" }).click();
+  await pick("Rubber");
   await expect.poll(savedMaterials).toEqual({ byColour: { [colour]: { finish: "rubber" } } });
 
   // A selected part gets a material of its own: its card leads straight to it.
@@ -648,8 +647,10 @@ test("the builder changes the material of every part in a colour, or of one part
   const tray = (await preview(page).getAttribute("data-selected"))!;
   await page.getByRole("region", { name: "Selected part" }).getByRole("link", { name: "Material" }).click();
   await expect(lookPanel(page).getByRole("radio", { name: "Materials" })).toBeChecked();
+  // The address still names the part, so a reload keeps it selected.
+  await expect.poll(() => new URL(page.url()).searchParams.get("part")).toBe(tray);
   await expect(lookPanel(page).getByText(tray.split("/").at(-1)!, { exact: true })).toBeVisible();
-  await lookPanel(page).getByRole("radio", { name: "Polished" }).click();
+  await pick("Polished");
   await expect.poll(savedMaterials).toEqual({ byColour: { [colour]: { finish: "rubber" } }, byPart: { [tray]: { finish: "polished" } } });
   await expect(lookPanel(page)).toContainText("Polished · Chosen for this part");
 
@@ -664,6 +665,41 @@ test("the builder changes the material of every part in a colour, or of one part
   await expect(list).toBeVisible();
   await lookPanel(page).getByRole("button", { name: "Reset materials" }).click();
   await expect.poll(savedMaterials).toBeUndefined();
+});
+
+test("a material chosen on one copy of a part shows on every copy, and Reset works from any copy", async ({ page }) => {
+  const truth = await conveyorTruth();
+  await processed(page, conveyor);
+  await page.getByRole("link", { name: "Model" }).click();
+  const savedMaterials = async () => (await savedLook()).materials;
+  const [palletA, palletB] = truth.pallets.map((pallet: { path: string }) => pallet.path);
+  const plateOf = (pallet: string) => `${truth.name}/${pallet}/Pallet Plate 320:1`;
+  const tree = parts(page).getByRole("list");
+  const unselectedPlate = tree.getByRole("button", { name: "Pallet Plate 320:1", exact: true, pressed: false });
+  const toModel = () => page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Model" }).click();
+  const toMaterial = () => page.getByRole("region", { name: "Selected part" }).getByRole("link", { name: "Material" }).click();
+  const copies = `Glass · Chosen for all ${truth.pallets.length} copies`;
+
+  // Glass on the plate of one pallet changes every plate, and is saved under that plate.
+  await tree.getByRole("button", { name: /^Pallet \(SUB\) ×/ }).click();
+  await tree.getByRole("button", { name: `Open ${palletA}` }).click();
+  await unselectedPlate.click();
+  await toMaterial();
+  await lookPanel(page).getByRole("radio", { name: "Glass", exact: true }).click();
+  await expect.poll(savedMaterials).toEqual({ byPart: { [plateOf(palletA)]: { finish: "glass" } } });
+  await expect(lookPanel(page)).toContainText(copies);
+
+  // The plate of another pallet shows the same glass, and Reset there takes it back from every plate.
+  // The tree opens at the plate still selected, so the other pallet's plate is the one not pressed.
+  await toModel();
+  await tree.getByRole("button", { name: `Open ${palletB}` }).click();
+  await unselectedPlate.click();
+  await toMaterial();
+  await expect(preview(page)).toHaveAttribute("data-selected", plateOf(palletB));
+  await expect(lookPanel(page)).toContainText(copies);
+  await lookPanel(page).getByRole("button", { name: "Reset this part" }).click();
+  await expect.poll(savedMaterials).toBeUndefined();
+  await expect(lookPanel(page)).toContainText("Same as its colour");
 });
 
 test("someone who isn't building can try a light, it is never saved, and Reset brings the saved one back", async ({ page }) => {
@@ -883,17 +919,15 @@ test("the floor stands on the flat face you pick, is saved for everyone, and goe
   const [x, y] = await middleBesideParts(page);
 
   // Seen from the front, the middle of the stand-in cube is a side: no machine stands on that.
-  await page.keyboard.press("1");
-  await stillModel(page);
+  await lookFrom(page, "1");
   await pickFaceFor(page, "Floor");
   await expect(hint).toHaveText(/^Click a flat face the machine stands on\./);
   await page.mouse.click(x, y);
   await expect(hint).toHaveText(/^That face isn't flat\./);
   expect(await savedPlacement()).toBeNull();
 
-  // From above, the middle is its top, 10 mm up. A click stops the camera's glide, so wait for it to end.
-  await page.keyboard.press("5");
-  await stillModel(page);
+  // From above, the middle is its top, 10 mm up.
+  await lookFrom(page, "5");
   await page.mouse.click(x, y);
   await expect(hint).toBeHidden();
   // A floor keeps the up axis it was picked along.
@@ -919,8 +953,7 @@ test("the front is the side you look at or a face you pick, is saved for everyon
   await expect(preview(page)).toHaveAttribute("data-front", "-y");
 
   // Seen from the right, the cube's +X side faces you: Use this view makes it the front.
-  await page.keyboard.press("4");
-  await stillModel(page);
+  await lookFrom(page, "4");
   const card = await openPlacement(page);
   await card.getByRole("button", { name: "Use this view" }).click();
   await expect(preview(page)).toHaveAttribute("data-front", "+x");
@@ -931,20 +964,24 @@ test("the front is the side you look at or a face you pick, is saved for everyon
   // A face on top lies flat: it is no side.
   await pickFaceFor(page, "Front");
   await expect(hint).toHaveText(/^Click a face on the front of the machine\./);
-  await page.keyboard.press("5");
-  await stillModel(page);
+  await lookFrom(page, "5");
   await page.mouse.click(x, y);
   await expect(hint).toHaveText(/^That face lies flat\./);
 
   // The machine turned a quarter, so its +X side is at the front, and its -Y side faces the left
   // view now. Picking that face makes -Y the front again.
-  await page.keyboard.press("3");
-  await stillModel(page);
+  await lookFrom(page, "3");
   await page.mouse.click(x, y);
   await expect(hint).toBeHidden();
   await expect(preview(page)).toHaveAttribute("data-front", "-y");
   await expect.poll(savedPlacement).toEqual({ format: 1, up: "z", front: "-y" });
 });
+
+/** Looks from the side of number key `key`, and waits until the camera stands still: a click would stop its glide half way. */
+async function lookFrom(page: Page, key: string) {
+  await page.keyboard.press(key);
+  await stillModel(page);
+}
 
 /** The middle of the stage beside the parts card, where the model is framed. */
 async function middleBesideParts(page: Page): Promise<[number, number]> {
@@ -1048,8 +1085,6 @@ test("Cancel stops the worker and every program it started", async ({ browser })
   // Asked for less motion, so the scan's bar of unknown length stands still, checked below.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByRole("link", { name: "Model" }).click();
-  // The Overview has a preview too, so wait for the Model page's own.
-  await page.waitForURL(/\/model$/);
   // The Overview has a Processing card too, in another place. Measure the Model page's own.
   await page.waitForURL(/\/model$/);
   const processing = page.getByRole("region", { name: "Processing" });
@@ -1155,9 +1190,9 @@ test("you hide a part from the tree, its card or with H, a reload keeps it hidde
   await expect(preview(page)).toHaveAttribute("data-hidden", "1");
   await expect(showAll).toHaveText("Show all (1)");
   await expect.poll(drawn).toBe(false);
-  // A click where the cube stood goes through it: nothing is selected.
+  // A click where the cube stood goes through it: nothing is selected. The pick is made as the
+  // button comes up, so a part it selected would show by the time the click has ended.
   await page.mouse.click(x, y);
-  await page.waitForTimeout(300);
   await expect(preview(page)).not.toHaveAttribute("data-selected");
 
   // This browser keeps it hidden after a reload.
@@ -1306,8 +1341,7 @@ const builderChip = (page: Page) => page.getByRole("main").getByRole("button", {
 
 /** Opens the Model page once the module's 3D file is made, and checks the desk framing. */
 async function openFramed(page: Page) {
-  await page.getByRole("link", { name: "Model" }).click();
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await openModel(page);
   await expectFramed(page, [parts(page), builderChip(page)]);
 }
 

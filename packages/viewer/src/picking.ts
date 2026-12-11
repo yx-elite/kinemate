@@ -29,7 +29,7 @@ function prepare(model: Object3D, raycaster: Raycaster) {
 }
 
 /** Whether a piece is hidden: the ray goes through it. */
-export type Hides = (piece: Piece) => boolean;
+type Hides = (piece: Piece) => boolean;
 
 /** What the ray meets, nearest first, but the pieces `hides` says are hidden. */
 function hits(model: Object3D, raycaster: Raycaster, hides: Hides) {

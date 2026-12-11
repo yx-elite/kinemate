@@ -22,6 +22,7 @@ const Height = z.number().finite();
 
 /** Whether `front` lies along the floor of a machine that stands with `up` up. */
 const liesFlat = ({ up, front }: { up?: Up; front?: Side }) => front === undefined || (up !== undefined && SIDES[up].includes(front));
+const NOT_FLAT = { message: "The front must lie along the floor, across the up axis.", path: ["front"] };
 
 /**
  * <workspace>/modules/<module>/placement.json: how the module's machine stands in the world, as
@@ -39,7 +40,7 @@ export const PlacementFile = z
     floor: Height.optional(),
   })
   .refine((file) => file.up !== undefined || (file.front === undefined && file.floor === undefined), { message: "A front or a floor is kept only with the up axis it was set with." })
-  .refine(liesFlat, { message: "The front must lie along the floor, across the up axis.", path: ["front"] });
+  .refine(liesFlat, NOT_FLAT);
 export type PlacementFile = z.infer<typeof PlacementFile>;
 
 /** What a builder can choose about the placement: placement.json without its format. */
@@ -48,7 +49,7 @@ export type PlacementChoice = Omit<PlacementFile, "format">;
 /** Where a module's machine stands, every part filled in. `floor` is absent for the model's lowest point. */
 export const Placement = z
   .object({ up: Up, front: Side, floor: Height.optional() })
-  .refine(liesFlat, { message: "The front must lie along the floor, across the up axis.", path: ["front"] });
+  .refine(liesFlat, NOT_FLAT);
 export type Placement = z.infer<typeof Placement>;
 
 /** Where the machine stands: the builder's choices, then the up axis `guess` and that axis's own front. */

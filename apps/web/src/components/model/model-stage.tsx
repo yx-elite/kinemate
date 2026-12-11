@@ -7,10 +7,12 @@ import { cn } from "cn";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { backdropOf } from "@/components/look/backdrop";
 import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
+import { partCopies } from "@/components/look/part-copies";
 import { useChoice } from "@/components/look/use-choice";
 import { useFold } from "@/components/app-shell/app-shell";
 import { BuilderChip } from "@/components/builder-chip";
@@ -32,11 +34,11 @@ import { isLive, revisionJob, useModuleJobs } from "@/components/workspace/use-m
 import { useHiddenParts } from "./use-hidden-parts";
 import { PartsTree, partCount } from "./parts-tree";
 import { SelectedPart } from "./selected-part";
-import { CARD_TITLE, CARD_TITLE_ROW } from "./stage-card";
+import { CARD_TITLE, CARD_TITLE_ROW, STAGE_NOTE } from "./stage-card";
 import { StageNav } from "./stage-nav";
 import { DisplayMenu } from "./display-menu";
 import { PickHint, PlacementCard, type SavedPlacement, useFacePick, usePlacement } from "./placement-card";
-import { StageTools, Tool, typing } from "./stage-tools";
+import { menuOpen, StageTools, Tool, typing } from "./stage-tools";
 import { useHistory } from "./use-history";
 import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
 
@@ -109,13 +111,16 @@ export function ModelStage({
   const [found, setFound] = useState<FoundMaterials>();
   /** Whether the round handles on the factory floor show: while the factory's settings do. */
   const [factoryHandles, setFactoryHandles] = useState(false);
-  const lookStates = [light.state, quality.state, background.state, materials.state];
+  const lookChoices = [light, quality, background, materials];
+  const lookStates = lookChoices.map((choice) => choice.state);
   /** Saving while any is on its way, and only tried while any differs from the file. */
   const lookState = lookStates.includes("saving") ? "saving" : lookStates.includes("trying") ? "trying" : "saved";
   const backdrop = backdropOf(background.chosen, dark);
   /** How the 3D view draws the picture now. */
   const [drawn, setDrawn] = useState<Drawn>();
   const { selected, select } = useSelection(part);
+  /** The revision the address asks for, if any: the Material button and the Look card's X stay on it. */
+  const asked = useSearchParams().get("revision") ?? undefined;
   /** The parts you hid, on this browser only, for this revision. */
   const hiding = useHiddenParts(`km-hidden:${workspaceId}/${moduleId}/${revision}`, tree?.nodes ?? NO_NODES);
   useHideKeys(selected, hiding);
@@ -142,6 +147,7 @@ export function ModelStage({
   });
   const job = revision ? revisionJob(jobs, revision) : undefined;
   const parts = useMemo(() => (tree ? partCount(tree.nodes) : undefined), [tree]);
+  const copies = useMemo(() => partCopies(tree?.nodes ?? NO_NODES), [tree]);
   const shown = model && preview === "ready";
 
   return (
@@ -191,25 +197,22 @@ export function ModelStage({
           nodes={tree.nodes}
           path={selected}
           revision={revision}
-          materialHref={`${lookHref(workspaceId, moduleId)}&part=${encodeURIComponent(selected)}`}
+          materialHref={lookHref(workspaceId, moduleId, asked)}
           hidden={hiding.isHidden(selected)}
           onHide={() => hiding.toggle([selected])}
           onClear={() => select(null)}
         />
       )}
-      {page === "look" && shown && <LookPlace phone={phone} width={lookWidth} onWidth={setLookWidth} light={light.chosen} onLight={light.change} background={background.chosen} onBackground={background.change} materials={materials.chosen} onMaterials={materials.change} found={found} selected={selected} onFactoryHandles={setFactoryHandles} quality={quality.chosen} onQuality={quality.change} drawn={drawn} grid={grid} onGrid={showGrid} state={lookState} closeHref={modelHref(workspaceId, moduleId)} />}
+      {page === "look" && shown && <LookPlace phone={phone} width={lookWidth} onWidth={setLookWidth} light={light.chosen} onLight={light.change} background={background.chosen} onBackground={background.change} materials={materials.chosen} onMaterials={materials.change} found={found} selected={selected} copies={copies} onFactoryHandles={setFactoryHandles} quality={quality.chosen} onQuality={quality.change} drawn={drawn} grid={grid} onGrid={showGrid} state={lookState} closeHref={modelHref(workspaceId, moduleId, asked)} />}
       {shown && facePick.picking && <PickHint picking={facePick.picking} onStop={facePick.stop} />}
       {page === "look" && shown && lookState === "trying" && !canEdit && !facePick.picking && (
-        <div role="status" className="veil absolute top-15 left-1/2 flex -translate-x-1/2 items-center gap-2 py-[3px] pr-[3px] pl-3 text-[13px] whitespace-nowrap max-md:top-3">
+        <div role="status" className={cn(STAGE_NOTE, "whitespace-nowrap")}>
           Trying a look. Only the builder can save it.
           <Button
             variant="raised"
             size="sm"
             onClick={() => {
-              light.reset();
-              quality.reset();
-              background.reset();
-              materials.reset();
+              for (const choice of lookChoices) choice.reset();
             }}
           >
             Reset
@@ -338,23 +341,25 @@ function Waiting({ children: { title, detail, action } }: { children: { title: s
 
 /**
  * The selected part, and a way to select another or none. It starts as the part the address names,
- * and the address follows it as `?part=`, so a copied link opens with the same part selected. The
+ * and the address follows it as `?part=`, so a copied link or a reload opens with the same part
+ * selected, also after a link to the other page of this stage, which keeps the selection. The
  * address changes in place: no page is loaded and Back never steps through selections. Escape
  * selects nothing, unless a menu or dialog is open, which Escape closes first.
  */
 function useSelection(start: string | undefined) {
-  const [selected, setSelected] = useState<string | null>(start ?? null);
-  const select = useCallback((path: string | null) => {
-    setSelected(path);
-    const address = new URL(window.location.href);
-    if (path === null) address.searchParams.delete("part");
-    else address.searchParams.set("part", path);
-    window.history.replaceState(null, "", address);
-  }, []);
+  const [selected, select] = useState<string | null>(start ?? null);
+  const address = useSearchParams();
+  useEffect(() => {
+    if ((address.get("part") ?? null) === selected) return;
+    const next = new URL(window.location.href);
+    if (selected === null) next.searchParams.delete("part");
+    else next.searchParams.set("part", selected);
+    window.history.replaceState(null, "", next);
+  }, [address, selected]);
   useEffect(() => {
     if (selected === null) return;
     const clear = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector('[role="dialog"], [role="menu"]')) select(null);
+      if (event.key === "Escape" && !event.defaultPrevented && !menuOpen()) select(null);
     };
     window.addEventListener("keydown", clear);
     return () => window.removeEventListener("keydown", clear);
@@ -367,16 +372,15 @@ function useSelection(start: string | undefined) {
  * Not while you type in a text field, nor while a menu or dialog is open, which takes the keys.
  */
 function useHideKeys(selected: string | null, hiding: Hiding) {
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.key.toLowerCase() !== "h" || typing(event.target) || menuOpen()) return;
+    if (event.shiftKey) hiding.showAll();
+    else if (selected !== null) hiding.toggle([selected]);
+  });
   useEffect(() => {
-    const press = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.key.toLowerCase() !== "h" || typing(event.target)) return;
-      if (document.querySelector('[role="dialog"], [role="menu"]')) return;
-      if (event.shiftKey) hiding.showAll();
-      else if (selected !== null) hiding.toggle([selected]);
-    };
     window.addEventListener("keydown", press);
     return () => window.removeEventListener("keydown", press);
-  }, [selected, hiding]);
+  }, []);
 }
 
 type Hiding = ReturnType<typeof useHiddenParts>;

@@ -24,7 +24,7 @@ export const segment =
 
 /**
  * One choice out of a few, side by side in a sunken track, with the chosen one raised.
- * It is a radio group, so the arrow keys move the choice. 36 px tall, like a default button.
+ * It is a radio group, so the arrow keys move the choice. 36 px tall, like a large button.
  */
 export function Segmented<V extends string>({ label, value, onChange, choices, className, disabled }: Props<V>) {
   return (

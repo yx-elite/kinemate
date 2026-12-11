@@ -31,13 +31,24 @@ each file uses is in [formats.md](formats.md).
   plastic, rubber, glass, checker plate, light beam) and a colour chosen for a CAD colour change
   every part of it. With a part selected, the tab shows that part on top, with its finish and
   where it comes from (chosen for it, its sub-assembly's, or its colour's), and a choice changes
-  that part alone and wins over its colour's. **Reset this part** then takes back only the choices
+  that part and wins over its colour's. **Reset this part** then takes back only the choices
   for that part and the parts inside it. Esc or a click on empty space shows every colour again.
   The selected part's card on the Model page has a **Material** button that opens the Look page
-  right on this tab, and the Look page opens on it too whenever a part is selected. A part the machine has many times changes in every copy, as in the design program. They are saved as `materials` in
-  `look.json`: `byColour` by CAD colour, `byPart` by the part's path. Parts share one material per
+  right on this tab, and the Look page opens on it too whenever a part is selected. Choices are saved as `materials` in
+  `look.json`: `byColour` by CAD colour, `byPart` by the path of the copy the choice was made on.
+  A path, not the `design`, because the design is a record number in the STEP file and changes with
+  every export, while paths stay from one revision to the next. Parts share one material per
   colour, so a colour's choice changes one material; a part with a choice of its own gets its own
   copy (`part-materials.ts`).
+- **Copies are one part.** Every copy of a part or sub-assembly, in any sub-assembly, shows one
+  material, as in the design program: the parts tree says which paths are copies (they share a
+  `design`), and the 3D view draws them all with one shape. Click any copy and the tab shows the
+  material you see, such as "Glass · Chosen for all 6 copies". A choice on any copy replaces one
+  made on another, and **Reset this part** works from any copy (`part-copies.ts` in the web app).
+  A choice for a sub-assembly reaches every copy of the parts inside it, also copies in other
+  sub-assemblies. A copy in Frame B then says "Same as Frame A:1", the sub-assembly that holds
+  another copy; Reset Frame A:1 to take it back. Two parts of different designs with exactly the
+  same shape share it too, and the tab doesn't know that.
 - **Glass, checker plate and light beams** are drawn by a few lines added to three.js's shader
   (`finish-shaders.ts`). The material's defines turn them on, so going back to paint takes them
   off again. Parts of glass or light cast no shadow.
@@ -66,7 +77,8 @@ each file uses is in [formats.md](formats.md).
   - `scene`: the room around the machine. It lights the machine and shows in shiny surfaces.
     "studio" is built from code. The other five are free photos (CC0, from Poly Haven) that come
     with the app in `@pmndrs/assets`. Each loads only when it is picked, and nothing is fetched
-    from the internet. The page behind the model stays the stage: a scene is not a backdrop yet.
+    from the internet. It shows behind the machine only when the background is Room (see
+    [Background](#background)).
   - `sun`: where the sun stands, as one of four ready-made places. `sunDirection` and `sunHeight`
     set it by hand and win over the ready-made place.
   - `brightness`, `sunStrength`, `sunColour`, `shadowSoftness`, `reflections`, `fill`, `tone`.
@@ -122,14 +134,14 @@ The lighting rooms are round tiles: each is a shiny ball that reflects a picture
 (`light-*.webp` in the same folder), so they never look like a background. The pictures stand for
 the rooms; they are not the room photos that light the 3D view.
 
-- The 3D canvas is see-through, so every choice but Scene is plain CSS behind it
-  (`backdropOf` in `components/look/backdrop.ts`). The colours are the `backdrops` tokens in
-  `@kinemate/design`.
+- The 3D canvas is see-through, so the page's stage, a studio's wall and a custom colour are plain
+  CSS behind it (`backdropOf` in `components/look/backdrop.ts`). The colours are the `backdrops`
+  tokens in `@kinemate/design`. The 3D view draws Room, the factory and a studio's floor.
 - A studio and a custom colour look the same in both themes, because the builder
   picks them for everyone. The floor grid and the view cube follow the background, not the
   theme: light lines on a dark background, dark lines on a light one. A custom colour counts as
   dark below a brightness of 0.45.
-- Without a graphics chip there is no scene, so Scene shows the page's own stage.
+- Without a graphics chip there is no scene, so Room shows the page's own stage.
 
 #### The factory
 
@@ -146,10 +158,11 @@ Nothing is downloaded, and nothing but the choices is saved.
 | File | What it builds |
 | --- | --- |
 | `factory.ts` | The hall for one layout, what each zone builds (`ZONES`), the round handles, and which side steps aside |
-| `hall.ts` | Floor, walls, roof, steel, lamps, safety items, loading docks, gates, workbenches |
+| `hall.ts` | Floor, walls, roof, steel, lamps, safety items, loading docks and gates |
 | `crane.ts` | The overhead crane, its runway and its hook |
 | `racks.ts` | Rows of pallet racks |
 | `pallets.ts` | The EUR pallet, its loads of cartons and their film |
+| `bench.ts` | The workbenches in a row of benches |
 | `cabinet.ts` | The red tool cabinet on wheels in a row of benches |
 | `shapes.ts` | `Drawings` (one drawing per kind of piece) and `Props` (one shape per material) |
 | `textures.ts` | The pictures, drawn on a canvas once a stage |
@@ -202,6 +215,9 @@ Nothing is downloaded, and nothing but the choices is saved.
   second either way. Each kind of piece is one drawing of many copies, whatever side it stands on,
   so a second side with the same zone adds no draws. The hall casts no shadow. Far away it fades
   into a haze.
+- A new layout, such as each step of the space slider, builds the hall again but keeps its
+  materials and pictures: freeing a material frees its shaders, and building them again held the
+  page still at every step. The factory frees them when it goes.
 
 ### Quality
 
@@ -246,8 +262,10 @@ of the parts tree selects that part or sub-assembly. Both show the same selectio
   how many parts, how many copies of its design the machine has, and what it sits inside.
 - **Escape**, the card's close button, or a click beside the machine selects nothing. A drag turns
   the model and never selects.
-- The address carries the selection as `?part=<path>`, so a copied link opens with the same part
-  selected. A path the revision doesn't have shows a card that says so.
+- The address carries the selection as `?part=<path>`, so a copied link or a reload opens with the
+  same part selected, also after going between Model and Look, which keeps the selection. The
+  **Material** button and the Look card's close button stay on the revision the address names. A
+  path the revision doesn't have shows a card that says so.
 
 How it works: the model file names the part of every drawn piece (`extras.part`, and
 `extras.paths` for a shape drawn many times, see [geometry.md](geometry.md)), and the far and the
@@ -259,7 +277,8 @@ themselves (`marks.ts`); the model's own materials are never changed. It is not 
 stage's sun, which washes lime out to cream: its shading comes from a small painted ball, a thin
 pale lime where a face looks at you, fuller lime at an angle and almost solid at the outline. While it blinks
 the 3D view draws 30 pictures a second; with nothing selected it draws only when something
-changes.
+changes. The mark casts no shadow, so a picture for the blink alone keeps the last shadow and
+leaves the view cube still.
 
 ## Hiding parts
 
@@ -327,11 +346,13 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
   picture. The machine's own front is turned to face there (see [Placement](#placement)), so the
   view cube's Front and the factory's front side follow it by themselves.
 - The camera glides to each view in under half a second, or jumps there for someone who asked for
-  less motion. A drag or a scroll stops the glide.
+  less motion. A drag or a scroll stops the glide. Between two sides across from each other, such as
+  Left and Right, it goes round the machine, never under the floor.
 - A view is framed in the free part of the stage, like the first view, and stays framed there
   when a card beside it opens or folds, until you move the camera yourself.
-- You can't turn the camera below the floor yourself. The bottom view goes there, and you stay
-  under the floor until you turn back above it.
+- You can't turn the camera below the floor yourself. After a level view, such as Front, a drag
+  stops at the floor. The bottom view goes under it, and you stay under the floor until you turn
+  back above it.
 - One undo step is everything saved together: a slider you drag, or a reset that changes several
   choices at once. Turning the camera is never a step, as in a CAD program. The steps last while
   the page is open.
@@ -352,7 +373,7 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
 - The cube turns around its own middle. Its camera stands just far enough back that the axes, their
   letters and the ring stay inside the box from any side.
 - The cube is a small 3D scene in its own 168 px canvas (`cube-widget.ts`), so pointing at it never
-  draws the machine again. The stage tells it which way the camera faces each time it draws
+  draws the machine again. The stage tells it which way the camera faces each time the camera turns
   (`watchView`), and the cube draws only then, or when the pointer moves over another piece.
 
 ## The floor grid
@@ -468,7 +489,8 @@ click beside the machine does nothing.
 
 - **fps**: pictures a second over the last half second. It says "still" while the model doesn't
   move, because then nothing is drawn.
-- **draws**: orders to the graphics chip for one picture, shadows included. Fewer is faster.
+- **draws**: orders to the graphics chip for one picture, shadows included. Fewer is faster. While
+  only a selected part blinks, the shadow is not drawn again, so the count is lower.
 - **triangles**: what one picture holds, shadows included.
 
 ## How fast it is
@@ -566,3 +588,40 @@ hiding small parts later in Milestone 3.
 The CI test "opening the model never holds the page still for long" guards this: it opens the test
 conveyor and fails when the page stands still for more than 1.5 s at a time. CI's computers are
 about three times slower than this Mac, so the reflections alone would fail it there.
+
+## After the Look work and its review
+
+Measured on 2026-12-11 with `pnpm e2e:local`, same Mac, same window. Before is the Look work as it
+was built, after is the same work after its review and clean-up. Three runs a side (five for the
+546 MB sample with the chip), the two sides taking turns, half the time each side first. Each cell
+is the middle run, before → after.
+
+With the graphics chip:
+
+| File | Shown after clicking Model | Longest task while opening | Turning | Zooming | One picture |
+|---|---|---|---|---|---|
+| Test conveyor | 309 → 301 ms | none → none | 61 → 61 fps | 60 → 60 fps | 52 draws, 103,132 triangles |
+| Real conveyor, 54 MB STEP | 372 → 350 ms | 57 → 50 ms | 61 → 61 fps | 60 → 60 fps | 258 draws, 2,528,844 triangles |
+| Sample, 546 MB STEP | 419 → 445 ms | 83 → 93 ms | 61 → 60 fps | 60 → 58 fps | 264 draws, 25,288,404 triangles |
+
+Without a graphics chip (`KINEMATE_NO_CHIP=1`):
+
+| File | Shown after | Longest freeze while opening | Turning | Zooming | One picture |
+|---|---|---|---|---|---|
+| Test conveyor | 1.08 → 1.08 s | 0.69 → 0.69 s | 52 → 50 fps | 55 → 49 fps | 27 draws, 51,568 triangles |
+| Real conveyor, 54 MB | 1.87 → 1.97 s | 1.02 → 1.07 s | 13 → 12 fps | 13 → 12 fps | 133 draws, 242,153 triangles |
+| Sample, 546 MB | 1.37 → 1.44 s | 0.57 → 0.57 s | 10 → 13 fps | 5 → 5 fps | 136 draws, 2,421,494 triangles |
+
+How to read these numbers:
+
+- **The review changed nothing you can measure.** Every picture holds the same draws and
+  triangles before and after, and each difference is inside the spread of the runs. The 546 MB
+  sample's 419 → 445 ms, for one, comes from runs of 413 to 429 ms before and 415 to 462 ms after.
+- **One number moves for a reason that is not work.** Without a chip, the longest freeze while
+  turning the test conveyor went from 72 to 91 ms in five runs of six. A browser trace shows why:
+  without a chip, the browser copies each 3D picture back before it shows the page, and two of
+  those copies (37 and 16 ms) now land in one page update instead of two. The work is the same,
+  69 ms after against 72 ms before. It only crosses the 50 ms line that counts as a long task.
+- **Without a chip the real conveyor turns at 12 to 13 fps here**, against 16 to 23 fps in the
+  measurements above. Those were taken before the Look work, on another day with other programs
+  running, so this table can't say whether the Look work or the day made the difference.

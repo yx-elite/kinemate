@@ -1,6 +1,6 @@
 import { stageFactory } from "@kinemate/design/tokens";
 import { FACTORY_DEFAULTS, type FactoryLayout, type FactorySide } from "@kinemate/schema";
-import { Box3, Color, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial, type Object3D, Raycaster, Vector3 } from "three";
+import { Box3, Color, InstancedMesh, type Material, Matrix4, Mesh, type MeshStandardMaterial, type Object3D, Raycaster, Vector3 } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { createFactory } from "./factory.ts";
 
@@ -200,6 +200,35 @@ describe("createFactory", () => {
 
     factory.facing(new Vector3(-100, 0, 2));
     for (const { side, shown } of pieces(pictures.pegboard)) expect(shown, side).toBe(side !== "left");
+  });
+
+  it("keeps its materials when the layout changes, so their shaders are never built again, and frees them only when it goes", () => {
+    const factory = built();
+    const seen = new Set<Material>();
+    const freed = new Set<Material>();
+    /** The materials the hall draws in now, each watched for being freed. */
+    const drawnIn = () => {
+      const found = new Set<Material>();
+      factory.group.traverse((piece) => {
+        if (piece instanceof Mesh) found.add(piece.material as Material);
+      });
+      for (const material of found) {
+        if (!seen.has(material)) material.addEventListener("dispose", () => freed.add(material));
+        seen.add(material);
+      }
+      return found;
+    };
+    const first = drawnIn();
+    for (const space of [5, 6, 7]) {
+      factory.show({ ...FACTORY_DEFAULTS, space });
+      expect([...drawnIn()].filter((material) => !first.has(material)), `space ${space}`).toEqual([]);
+    }
+    factory.show({ ...FACTORY_DEFAULTS, levels: 3, floor: "epoxy", crane: true, zones: { left: "benches", right: "dock", back: "racks", front: "gate" } });
+    drawnIn();
+    factory.show({ ...FACTORY_DEFAULTS, space: 8 });
+    expect(freed.size).toBe(0);
+    factory.dispose();
+    expect([...seen].filter((material) => !freed.has(material))).toEqual([]);
   });
 
   it("lays the epoxy floor only when chosen", () => {

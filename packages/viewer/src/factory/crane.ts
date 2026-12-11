@@ -2,7 +2,7 @@ import { stageFactory } from "@kinemate/design/tokens";
 import { BoxGeometry, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, Matrix4, MeshStandardMaterial, PlaneGeometry, Quaternion, Shape, TubeGeometry, Vector2, Vector3 } from "three";
 import type { Column, Reach } from "./hall.ts";
 import { RACK } from "./racks.ts";
-import { bar, type Drawings, merge, metric, placed, unit } from "./shapes.ts";
+import { bar, type Drawings, merge, metric, painted, placed, tiled, unit } from "./shapes.ts";
 import { PENDANT_FACES, type Patterns, SIGNS, TILE } from "./textures.ts";
 
 // An overhead crane, as in a maker's catalogue: one yellow box girder on two end trucks, whose
@@ -45,35 +45,23 @@ const FORGED = colour(stageFactory.forged);
 /** A box `sx` by `sy` by `sz` with its middle at x, y, z, its picture `tile` metres a repeat. */
 const block = (x: number, y: number, z: number, sx: number, sy: number, sz: number, tile = TILE.wear) => placed(metric(sx, sy, sz, tile), x, y, z);
 
+/** Lays the rope's picture on a cylinder `length` long: `around` times round it, and its strands at their true size along it. */
+function roped(shape: CylinderGeometry, around: number, length: number) {
+  const uv = shape.getAttribute("uv");
+  for (let at = 0; at < uv.count; at++) uv.setXY(at, uv.getX(at) * around, (uv.getY(at) * length) / TILE.rope);
+  return shape;
+}
+
 /** A round rod `radius` thick from `from` to `to`, with `sides` sides, its picture's length in rope strands. */
 function rod(radius: number, from: Vector3, to: Vector3, sides = 12) {
   const length = from.distanceTo(to);
-  const shape = new CylinderGeometry(radius, radius, length, sides, 1, sides < 8);
-  const uv = shape.getAttribute("uv");
-  for (let at = 0; at < uv.count; at++) uv.setXY(at, uv.getX(at) * 6, (uv.getY(at) * length) / TILE.rope);
-  return shape.applyMatrix4(new Matrix4().compose(from.clone().lerp(to, 0.5), new Quaternion().setFromUnitVectors(ALONG_Y, to.clone().sub(from).normalize()), new Vector3(1, 1, 1)));
+  return roped(new CylinderGeometry(radius, radius, length, sides, 1, sides < 8), 6, length).applyMatrix4(new Matrix4().compose(from.clone().lerp(to, 0.5), new Quaternion().setFromUnitVectors(ALONG_Y, to.clone().sub(from).normalize()), new Vector3(1, 1, 1)));
 }
 
 /** A disc or short drum `radius` round and `long` long, its axis along X, with its middle at x, y, z. */
 const acrossX = (radius: number, long: number, x: number, y: number, z: number, sides = 16) => placed(new CylinderGeometry(radius, radius, long, sides).rotateZ(Math.PI / 2), x, y, z);
 /** The same, its axis along Y. */
 const acrossY = (radius: number, long: number, x: number, y: number, z: number, sides = 16) => placed(new CylinderGeometry(radius, radius, long, sides), x, y, z);
-
-/** Paints a whole shape in `paint`, which the material's colour is multiplied by. */
-function tint(shape: BufferGeometry, paint: Color) {
-  const count = shape.getAttribute("position").count;
-  const values = new Float32Array(count * 3);
-  for (let at = 0; at < count; at++) paint.toArray(values, at * 3);
-  shape.setAttribute("color", new Float32BufferAttribute(values, 3));
-  return shape;
-}
-
-/** Scales a shape's picture, whose coordinates are in metres, to `tile` metres a repeat. */
-function tiled(shape: BufferGeometry, tile: number) {
-  const uv = shape.getAttribute("uv");
-  for (let at = 0; at < uv.count; at++) uv.setXY(at, uv.getX(at) / tile, uv.getY(at) / tile);
-  return shape;
-}
 
 /** Fits each face's picture of a box, or a flat square's, into its part of a sheet: `faces[n]` is [left, bottom, right, top] for face n, or `rest` for the others. */
 function onSheet(shape: BufferGeometry, rest: readonly number[], faces: Record<number, readonly number[]> = {}) {
@@ -211,8 +199,8 @@ function motorShape(radius: number, long: number) {
   return new ExtrudeGeometry(outline, { depth: long, bevelEnabled: false }).rotateX(-Math.PI / 2);
 }
 
-/** The crane's materials: each is one drawing. */
-function craneLooks(patterns: Patterns) {
+/** The crane's materials, made once a factory: each is one drawing. */
+export function craneLooks(patterns: Patterns) {
   const standard = (color: string, roughness: number, metalness: number, more = {}) => new MeshStandardMaterial({ color, roughness, metalness, ...more });
   return {
     yellow: standard(stageFactory.crane, 0.5, 0.15, { map: patterns.wear }),
@@ -226,6 +214,7 @@ function craneLooks(patterns: Patterns) {
     signs: standard(stageFactory.white, 0.55, 0, { map: patterns.signs, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   };
 }
+export type CraneLooks = ReturnType<typeof craneLooks>;
 
 /** The pieces of the crane, by what they are made of, each merged into one shape once built. */
 type Pieces = { paint: BufferGeometry[]; steel: BufferGeometry[]; rope: BufferGeometry[]; cable: BufferGeometry[]; block: BufferGeometry[]; pendant: BufferGeometry[]; signs: BufferGeometry[] };
@@ -265,9 +254,9 @@ function onTruck(pieces: Pieces, place: Matrix4) {
   const { long, wide, base, wheel, axle } = TRUCK;
   const at = (shape: BufferGeometry) => shape.applyMatrix4(place);
   for (const end of [-1, 1]) {
-    pieces.steel.push(at(tint(wheelShape(wheel, 0.09).rotateZ(Math.PI / 2).translate(0, (end * base) / 2, -axle), MACHINED)));
+    pieces.steel.push(at(painted(wheelShape(wheel, 0.09).rotateZ(Math.PI / 2).translate(0, (end * base) / 2, -axle), MACHINED)));
     pieces.cable.push(at(acrossY(0.07, 0.12, 0, end * (long / 2 + 0.085), -0.14)));
-    pieces.steel.push(at(tint(acrossY(0.09, 0.02, 0, end * (long / 2 + 0.03), -0.14), MACHINED)));
+    pieces.steel.push(at(painted(acrossY(0.09, 0.02, 0, end * (long / 2 + 0.03), -0.14), MACHINED)));
   }
   const side = -(wide / 2 + 0.07);
   pieces.paint.push(
@@ -276,8 +265,8 @@ function onTruck(pieces: Pieces, place: Matrix4) {
       motorShape(0.085, 0.36).translate(side - 0.01, 0.55, 0.075),
       acrossY(0.1, 0.03, side - 0.01, 0.92, 0.075),
       block(side - 0.01, 0.72, 0.17, 0.1, 0.12, 0.05),
-    ].map((shape) => at(tint(shape, MOTOR))),
-    at(tint(acrossY(0.078, 0.05, side - 0.01, 0.53, 0.075), DARK)),
+    ].map((shape) => at(painted(shape, MOTOR))),
+    at(painted(acrossY(0.078, 0.05, side - 0.01, 0.53, 0.075), DARK)),
   );
 }
 
@@ -318,16 +307,15 @@ const loop = (from: Vector3, to: Vector3, sag: number) =>
  * front of the back racks, and steps aside with the back. Its hoist is parked toward the right
  * wall, still in front of the racks there, and its hook hangs above head height.
  */
-export function crane(drawings: Drawings, patterns: Patterns, wall: Reach, racks: number, columns: Column[]) {
-  const looks = craneLooks(patterns);
+export function crane(drawings: Drawings, looks: CraneLooks, wall: Reach, racks: number, columns: Column[]) {
   const { deep, wide } = GIRDER;
   const low = Math.max(GIRDER.lowest, racks + GIRDER.clear);
   const y = wall.y - RACK.wall - RACK.depth - 0.6;
   const trucks = wall.x - RUNWAY.inset;
   const length = 2 * (trucks + TRUCK.wide / 2);
   const pieces: Pieces = { paint: [], steel: [], rope: [], cable: [], block: [], pendant: [], signs: [] };
-  const paint = (shape: BufferGeometry, tone = MOTOR) => pieces.paint.push(tint(shape, tone));
-  const steel = (shape: BufferGeometry, tone = MACHINED) => pieces.steel.push(tint(shape, tone));
+  const paint = (shape: BufferGeometry, tone = MOTOR) => pieces.paint.push(painted(shape, tone));
+  const steel = (shape: BufferGeometry, tone = MACHINED) => pieces.steel.push(painted(shape, tone));
 
   drawings.put(looks.runway, runwayShape(wall, columns, trucks, low - TRUCK.axle - TRUCK.wheel - RUNWAY.rail), new Matrix4());
   drawings.put(looks.yellow, girderShape(length, y, low, trucks), new Matrix4(), "back");
@@ -361,10 +349,7 @@ export function crane(drawings: Drawings, patterns: Patterns, wall: Reach, racks
   paint(acrossX(0.15, 0.04, hoist + ends + 0.29, drum.y, drum.z, 24));
   paint(acrossX(0.09, 0.14, hoist + ends + 0.38, drum.y, drum.z + 0.08), DARK);
   paint(block(hoist, drum.y + 0.29, drum.z - 0.02, 0.5, 0.1, 0.36), BOX);
-  const drumShape = new CylinderGeometry(HOIST.drum - 0.005, HOIST.drum - 0.005, HOIST.long, 28, 1, true).rotateZ(Math.PI / 2);
-  const drumUv = drumShape.getAttribute("uv");
-  for (let at = 0; at < drumUv.count; at++) drumUv.setXY(at, drumUv.getX(at) * 3, (drumUv.getY(at) * HOIST.long) / TILE.rope);
-  pieces.rope.push(drumShape.translate(drum.x, drum.y, drum.z));
+  pieces.rope.push(roped(new CylinderGeometry(HOIST.drum - 0.005, HOIST.drum - 0.005, HOIST.long, 28, 1, true), 3, HOIST.long).rotateZ(Math.PI / 2).translate(drum.x, drum.y, drum.z));
 
   // The hook block, under the drum's front: two falls of rope round its sheave, between striped
   // cheek plates, and the hook on its swivel under the crosshead, turned so its curve shows.

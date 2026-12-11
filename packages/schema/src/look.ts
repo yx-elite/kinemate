@@ -228,9 +228,9 @@ const CadColour = z.string().regex(/^#[0-9a-f]{6}$/);
 
 /**
  * The materials someone chose. `byColour` changes every part of one CAD colour. `byPart` changes
- * one part, or every part under a sub-assembly, by its path, and wins over its colour's choice. A
- * part drawn many times has one material for all its copies, as in the design program. What is
- * absent, Kinemate guesses from the CAD colour.
+ * one part, or every part under a sub-assembly, by its path, and wins over its colour's choice. It
+ * changes every copy too, wherever it sits, as in the design program: the key is the path of the
+ * copy it was made on. What is absent, Kinemate guesses from the CAD colour.
  */
 export const Materials = z.object({ byColour: z.record(CadColour, MaterialChoice), byPart: z.record(z.string().min(1), MaterialChoice) }).partial();
 export type Materials = z.infer<typeof Materials>;

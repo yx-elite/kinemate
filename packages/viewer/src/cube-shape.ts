@@ -1,10 +1,10 @@
 import { BufferGeometry, Float32BufferAttribute, Vector3 } from "three";
 
 /** A face of the cube: the way it faces, and which ways are right and up on the picture drawn on it. */
-export type CubeFace = { side: readonly number[]; right: readonly number[]; up: readonly number[] };
+type CubeFace = { side: readonly number[]; right: readonly number[]; up: readonly number[] };
 
 /** The cut on the cube, in cube edges: the bevel on each edge, the extra cut on each corner, and the seam between the tiles. */
-export type CubeCut = { bevel: number; corner: number; seam: number };
+type CubeCut = { bevel: number; corner: number; seam: number };
 
 const AXES = [
   [1, 0, 0],
@@ -35,8 +35,9 @@ function build(tiles: Tile[], inner: number): BufferGeometry {
   const shape = new BufferGeometry();
   for (const { corners, outward, group, face } of tiles) {
     const normal = new Vector3().subVectors(corners[1], corners[0]).cross(new Vector3().subVectors(corners[2], corners[0])).normalize();
-    const turned = normal.dot(outward) < 0 ? [...corners].reverse() : corners;
-    if (normal.dot(outward) < 0) normal.negate();
+    const inward = normal.dot(outward) < 0;
+    const turned = inward ? [...corners].reverse() : corners;
+    if (inward) normal.negate();
     const start = positions.length / 3;
     for (let fan = 1; fan < turned.length - 1; fan++) {
       for (const corner of [turned[0], turned[fan], turned[fan + 1]]) {

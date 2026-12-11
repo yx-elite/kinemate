@@ -49,7 +49,7 @@ function beamShape(length: number) {
   ]);
 }
 
-/** The materials and shapes every rack row shares, made once a hall: its uprights are as tall as `levels` levels need. */
+/** The materials and shapes every rack row shares, made once a factory for each number of levels: its uprights are as tall as `levels` levels need. */
 export function rackKit(patterns: Patterns, levels: number) {
   const height = (levels - 1) * RACK.level + 1.3;
   return {

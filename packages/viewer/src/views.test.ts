@@ -1,6 +1,6 @@
 import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { directionOf, easeInOut, turnToward, VIEWS } from "./views.ts";
+import { directionOf, easeInOut, turnToward, type ViewSide, VIEWS } from "./views.ts";
 
 describe("directionOf", () => {
   it("looks at the front from -Y, as the camera starts", () => {
@@ -33,6 +33,17 @@ describe("turnToward", () => {
     const half = turnToward(directionOf(VIEWS.front), directionOf(VIEWS.back), 0.5);
     expect(half.length()).toBeCloseTo(1);
     expect(half.distanceTo(new Vector3())).toBeGreaterThan(0.99);
+  });
+
+  it("turns between any two views above the floor round the machine, as from left to right, never under the floor", () => {
+    const steps = [-1, 0, 1] as const;
+    const above = steps.flatMap((x) => steps.flatMap((y) => ([0, 1] as const).map((z): ViewSide => [x, y, z]))).filter((side) => side.some(Boolean));
+    for (const from of above) {
+      for (const to of above) {
+        for (let step = 0; step <= 20; step++) expect(turnToward(directionOf(from), directionOf(to), step / 20).z, `${from} to ${to}`).toBeGreaterThanOrEqual(-1e-9);
+        expect(turnToward(directionOf(from), directionOf(to), 1).distanceTo(directionOf(to)), `${from} to ${to}`).toBeLessThan(1e-9);
+      }
+    }
   });
 });
 

@@ -138,13 +138,6 @@ export const stageGrid = {
 /** The mark on the selected part of a 3D model, the same on every stage: it turns lime and glows. Lime means the current item. */
 export const stageMark = { lime } as const;
 
-/**
- * The view cube in the corner of the 3D stage: its faces, its outline, the names on it, the compass
- * ring it stands on, and the piece under the pointer. Its axes are X red, Y green and Z blue, as in
- * every CAD program, so an engineer reads them at a glance: the axes are the one place blue is used.
- * The piece under the pointer is see-through lime, the live colour, with a solid lime edge. A light
- * seam runs between the face, bevel and corner tiles.
- */
 /** `top` laid over `base` at `amount`, as CSS `color-mix` does. Both are `#RRGGBB`. */
 export function over(base: string, top: string, amount: number): string {
   const channel = (hex: string, at: number) => Number.parseInt(hex.slice(1 + at * 2, 3 + at * 2), 16);
@@ -152,6 +145,13 @@ export function over(base: string, top: string, amount: number): string {
   return `#${mixed.map((value) => value.toString(16).padStart(2, "0")).join("").toUpperCase()}`;
 }
 
+/**
+ * The view cube in the corner of the 3D stage: its faces, its outline, the names on it, the compass
+ * ring it stands on, and the piece under the pointer. Its axes are X red, Y green and Z blue, as in
+ * every CAD program, so an engineer reads them at a glance: the axes are the one place blue is used.
+ * The piece under the pointer is see-through lime, the live colour, with a solid lime edge. A light
+ * seam runs between the face, bevel and corner tiles.
+ */
 export const viewCube = {
   axes: { x: "#DB4F47", y: "#3DAA6E", z: "#4A7FE2" },
   light: { face: "#F7F8FA", outline: "#B3B9C2", text: "#3A3F47", ring: "#F1F3F6", ringMark: "#8C929B", bevel: "#E6E9EE", seam: "#FFFFFF", pick: lime },
@@ -170,6 +170,9 @@ export const viewCube = {
   },
 } as const;
 
+const wall = (lit: string, edge: string) => `radial-gradient(120% 90% at 40% 30%, ${lit}, ${edge})`;
+/** The floor under a light studio is darker than it looks: the sun lights it almost white. */
+const studioFloor = { light: "#A4AAB2", dark: "#C9CDD1" };
 /**
  * The ready-made backgrounds behind a 3D model. `css` is the wall, drawn behind the see-through 3D
  * view. The studios add a round floor under the machine, lit like it: seen at an angle its far edge
@@ -178,9 +181,6 @@ export const viewCube = {
  * because a builder picks it for everyone; `tone` says whether it is light or dark, so the floor
  * grid and the view cube still show on it.
  */
-const wall = (lit: string, edge: string) => `radial-gradient(120% 90% at 40% 30%, ${lit}, ${edge})`;
-/** The floor under a light studio is darker than it looks: the sun lights it almost white. */
-const studioFloor = { light: "#A4AAB2", dark: "#C9CDD1" };
 export const backdrops = {
   studio: { css: wall(white, "#ECEDEF"), tone: "light", floor: { colour: studioFloor.light, opacity: 0.75, soft: false } },
   "studio-soft": { css: wall(white, "#E4E6EA"), tone: "light", floor: { colour: studioFloor.light, opacity: 0.9, soft: true } },

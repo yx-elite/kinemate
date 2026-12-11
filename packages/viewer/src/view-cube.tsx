@@ -6,7 +6,7 @@ import type { PreviewHandle } from "./model-preview.tsx";
 import { VIEWS } from "./views.ts";
 
 /** How big the view cube's box is, in CSS pixels. */
-export const CUBE_SIZE = 168;
+const CUBE_SIZE = 168;
 
 /** Hidden from sight, kept for screen readers and the keyboard. */
 const unseen: CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };

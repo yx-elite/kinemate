@@ -1,5 +1,5 @@
-import { BoxGeometry, type BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, PlaneGeometry, Shape } from "three";
-import { merge, metric, placed } from "./shapes.ts";
+import { BoxGeometry, type BufferGeometry, ExtrudeGeometry, PlaneGeometry, Shape } from "three";
+import { merge, metric, painted, placed, tiled } from "./shapes.ts";
 import { seeded, TILE } from "./textures.ts";
 
 // A EUR pallet (EN 13698-1): 1200 by 800 mm and 144 mm high. Here its long side runs along Y, so
@@ -14,13 +14,6 @@ const CARTON = { length: 0.4, width: 0.3, gap: 0.012 };
 function shifted(shape: BufferGeometry, u: number, v: number) {
   const uv = shape.getAttribute("uv");
   for (let at = 0; at < uv.count; at++) uv.setXY(at, uv.getX(at) + u, uv.getY(at) + v);
-  return shape;
-}
-
-/** Paints a whole shape one shade: the pallet's wood colour is multiplied by it, so each board differs a little. */
-function shaded(shape: BufferGeometry, shade: number) {
-  const count = shape.getAttribute("position").count;
-  shape.setAttribute("color", new Float32BufferAttribute(new Array(count * 3).fill(shade), 3));
   return shape;
 }
 
@@ -41,11 +34,8 @@ function boardShape(length: number, wide: number, thick: number, cut = 0) {
   outline.lineTo(-x, y - cut);
   outline.lineTo(-x, -y + cut);
   outline.closePath();
-  const board = new ExtrudeGeometry(outline, { depth: thick, bevelEnabled: false }).translate(0, 0, -thick / 2);
   // The extrusion's pictures are in metres: scaled so one picture covers TILE.wood, as on the boxes.
-  const uv = board.getAttribute("uv");
-  for (let at = 0; at < uv.count; at++) uv.setXY(at, uv.getX(at) / TILE.wood, uv.getY(at) / TILE.wood);
-  return board;
+  return tiled(new ExtrudeGeometry(outline, { depth: thick, bevelEnabled: false }).translate(0, 0, -thick / 2), TILE.wood);
 }
 
 /**
@@ -67,12 +57,12 @@ export function palletShape(): BufferGeometry {
   const lay = (length: number, wide: number, alongY: boolean, x: number, y: number, z: number, cut = 0) => {
     const shape = shifted(boardShape(length, wide, board, cut), random() * 4, random() * 4);
     if (alongY) shape.rotateZ(Math.PI / 2);
-    pieces.push(shaded(placed(shape, x + wobble(), y + wobble(), z, (random() - 0.5) * 0.006), 0.84 + random() * 0.2));
+    pieces.push(painted(placed(shape, x + wobble(), y + wobble(), z, (random() - 0.5) * 0.006), 0.84 + random() * 0.2));
   };
   const top = board * 2.5 + block;
   for (const x of columns) lay(PALLET.depth, wideOf(x), true, x, 0, board / 2, x === 0 ? 0 : 0.012);
   for (const x of columns) {
-    for (const y of rows) pieces.push(shaded(placed(shifted(metric(wideOf(x), wideOf(y), block, TILE.wood), random() * 4, random() * 4), x, y, board + block / 2), 0.74 + random() * 0.14));
+    for (const y of rows) pieces.push(painted(placed(shifted(metric(wideOf(x), wideOf(y), block, TILE.wood), random() * 4, random() * 4), x, y, board + block / 2), 0.74 + random() * 0.14));
   }
   for (const y of rows) lay(PALLET.width, wideOf(y), false, 0, y, board * 1.5 + block);
   const deck = [
@@ -89,7 +79,7 @@ export function palletShape(): BufferGeometry {
     for (const y of rows) {
       for (const [at, dx] of across.entries()) {
         const dy = (at % 2 === 0 ? -1 : 1) * wideOf(y) * 0.22;
-        pieces.push(shaded(placed(new PlaneGeometry(0.008, 0.008), x + dx + wobble(), y + dy + wobble(), top + board / 2 + 0.0004), 0.22));
+        pieces.push(painted(placed(new PlaneGeometry(0.008, 0.008), x + dx + wobble(), y + dy + wobble(), top + board / 2 + 0.0004), 0.22));
       }
     }
   }

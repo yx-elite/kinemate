@@ -96,7 +96,6 @@ const mesh = () =>
   pattern(
     128,
     (paint, size) => {
-      paint.clearRect(0, 0, size, size);
       paint.fillStyle = grey(255);
       paint.fillRect(0, 0, size, 10);
       for (const x of [0, size / 2]) paint.fillRect(x, 0, 6, size);
@@ -228,7 +227,6 @@ const warning = () => pattern(128, warningSign);
 /** A double arrow on a round handle, pointing across X: dark, with a light arrow. */
 const arrows = () =>
   pattern(128, (paint, size) => {
-    paint.clearRect(0, 0, size, size);
     paint.fillStyle = stageFactory.handle;
     paint.beginPath();
     paint.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2);

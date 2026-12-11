@@ -1,5 +1,5 @@
-import type { Finish, Materials } from "@kinemate/schema";
-import { type Color, InstancedMesh, Mesh, MeshStandardMaterial, type Object3D, type Side, Vector3 } from "three";
+import type { Finish, MaterialChoice, Materials } from "@kinemate/schema";
+import { type BufferGeometry, type Color, InstancedMesh, Mesh, MeshStandardMaterial, type Object3D, type Side, Vector3 } from "three";
 import { castsShadow, DRAWINGS, dress, prepareBeam } from "./finish-shaders.ts";
 import { chosenLook, type Look, lookOf, PLAIN } from "./materials.ts";
 import type { PartIndex } from "./part-index.ts";
@@ -23,7 +23,8 @@ const keyOf = (colour: Color) => `#${colour.getHexString()}`;
  * Draws each part in its material: the one someone chose for the part, else the one chosen for its
  * CAD colour, else the one its CAD colour stands for (`lookOf`). Parts share materials, one per
  * colour, so a colour's choice changes one material. A part with a choice of its own gets its own
- * copy, and gives it back when the choice goes. The plain picture keeps every finish matt: with no
+ * copy, and gives it back when the choice goes. Every copy of a part shows its choice, wherever
+ * it sits, because the copies share one shape. The plain picture keeps every finish matt: with no
  * room to reflect, metal would show black. A part of glass or light casts no shadow.
  */
 export function createPartMaterials(plain: boolean) {
@@ -64,17 +65,22 @@ export function createPartMaterials(plain: boolean) {
     }
   };
 
+  /** Gives `mesh` its shared material back, and frees its own copy. */
+  const giveBack = (mesh: Mesh) => {
+    const own = shared.get(mesh);
+    if (!own) return;
+    (mesh.material as MeshStandardMaterial).dispose();
+    mesh.material = own;
+    shared.delete(mesh);
+  };
+
   /** Gives each mesh of `model` its shared material and its shadow back, and frees the copies. */
   function restore(model: Object3D) {
     model.traverse((mesh) => {
       if (!(mesh instanceof Mesh)) return;
       const casts = shadows.get(mesh);
       if (casts !== undefined) mesh.castShadow = casts;
-      const own = shared.get(mesh);
-      if (!own) return;
-      (mesh.material as MeshStandardMaterial).dispose();
-      mesh.material = own;
-      shared.delete(mesh);
+      giveBack(mesh);
     });
   }
 
@@ -82,28 +88,35 @@ export function createPartMaterials(plain: boolean) {
     restore,
     /** Draws every part of `model` in its material. `parts` is the model's index. */
     apply(model: Object3D, parts: PartIndex, materials: Materials) {
-      restore(model);
       const all = new Set<MeshStandardMaterial>();
-      model.traverse((mesh) => mesh instanceof Mesh && mesh.material instanceof MeshStandardMaterial && all.add(mesh.material));
+      model.traverse((mesh) => {
+        const material = mesh instanceof Mesh && sharedOf(mesh);
+        if (material) all.add(material);
+      });
       for (const material of all) {
         const from = cadOf(material);
         const choice = materials.byColour?.[keyOf(from.colour)];
         draw(material, choice ? chosenLook(choice) : autoOf(from), from);
       }
-      // A sub-assembly's choice first, then the choices of parts inside it, which win.
-      const rules = Object.entries(materials.byPart ?? {}).sort(([a], [b]) => a.length - b.length);
-      for (const [path, choice] of rules) {
-        for (const { mesh } of parts.piecesOf(path)) {
-          const own = sharedOf(mesh);
-          if (!own) continue;
+      // A choice goes to a shape, not a mesh: a mirrored copy is drawn on its own, with the same shape.
+      const choices = new Map<BufferGeometry, MaterialChoice>();
+      for (const [path, choice] of inDrawingOrder(materials.byPart ?? {}, parts)) for (const { mesh } of parts.piecesOf(path)) choices.set(mesh.geometry, choice);
+      model.traverse((mesh) => {
+        if (!(mesh instanceof Mesh)) return;
+        const choice = choices.get(mesh.geometry);
+        const own = sharedOf(mesh);
+        if (!choice || !own) giveBack(mesh);
+        else {
+          // A copy from the last time is drawn again, not made anew: freeing it would free its
+          // shaders too, which the graphics chip would then have to build again.
           if (!shared.has(mesh)) {
             shared.set(mesh, own);
             mesh.material = own.clone();
           }
           draw(mesh.material as MeshStandardMaterial, chosenLook(choice), cadOf(own));
         }
-      }
-      model.traverse((mesh) => mesh instanceof Mesh && shine(mesh));
+        shine(mesh);
+      });
     },
     /** The CAD colours `model` uses, the most used first. A part drawn many times counts once per copy. */
     used(model: Object3D, parts: PartIndex): UsedMaterial[] {
@@ -139,4 +152,17 @@ export function createPartMaterials(plain: boolean) {
       return [...colours];
     },
   };
+}
+
+/**
+ * The part choices in the order they are drawn. Copies of one part share one shape, so the last
+ * choice that reaches a shape decides it: sub-assemblies first, the outer ones before the inner,
+ * then the parts, in the order they were chosen. So a part's own choice wins over any
+ * sub-assembly's, and of two copies that each have a choice, the one chosen last shows.
+ */
+function inDrawingOrder(byPart: Record<string, MaterialChoice>, parts: PartIndex): [string, MaterialChoice][] {
+  const rules = Object.entries(byPart);
+  const depth = (path: string) => path.split("/").length;
+  const assemblies = rules.filter(([path]) => !parts.isPart(path)).sort(([a], [b]) => depth(a) - depth(b));
+  return [...assemblies, ...rules.filter(([path]) => parts.isPart(path))];
 }

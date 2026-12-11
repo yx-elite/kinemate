@@ -10,10 +10,13 @@ import { z } from "zod";
 import { EVEN, Group } from "@/components/look/parts";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
+import { separatorClass } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "@/lib/api";
 import { windowId } from "@/lib/window-id";
+import { STAGE_NOTE } from "./stage-card";
+import { menuOpen } from "./stage-tools";
 
 /** The placement the builder chose, and the up axis Kinemate guessed from the STEP file's design program. */
 export type SavedPlacement = { chosen: PlacementChoice; guess: Up };
@@ -59,7 +62,7 @@ export function useFacePick(choose: (change: PlacementChange) => void) {
     if (!picking) return;
     // Before the selection hears it: this Escape only stops picking.
     const stop = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || document.querySelector('[role="dialog"], [role="menu"]')) return;
+      if (event.key !== "Escape" || menuOpen()) return;
       event.preventDefault();
       setPicking(undefined);
     };
@@ -77,7 +80,7 @@ export function useFacePick(choose: (change: PlacementChange) => void) {
 export function PickHint({ picking: { kind, missed }, onStop }: { picking: Picking; onStop: () => void }) {
   const words = PICK_WORDS[kind];
   return (
-    <div role="status" aria-label={words.label} className="veil absolute top-15 left-1/2 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 py-[3px] pr-[3px] pl-3 text-[13px] max-md:top-3">
+    <div role="status" aria-label={words.label} className={cn(STAGE_NOTE, "w-max max-w-[calc(100%-1.5rem)]")}>
       {missed ? words.missed : words.ask}
       <Button variant="link" size="sm" onClick={onStop}>
         Cancel
@@ -174,7 +177,7 @@ export function PlacementCard({ chosen, placed, onChange, onPick, view }: Props)
 const TWO = "grid grid-cols-2 gap-1.5";
 
 /** The thin line between two questions, as between the groups of a menu. */
-const Line = () => <div aria-hidden className="-mx-1 my-1 h-px bg-border/60" />;
+const Line = () => <div aria-hidden className={separatorClass} />;
 
 /** One question of the menu: its name, an "i" and the current answer on the right, and its controls under it, full width. */
 function Question({ label, info, value, children }: { label: string; info: string; value?: string; children: ReactNode }) {

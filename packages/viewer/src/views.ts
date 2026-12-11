@@ -17,8 +17,6 @@ export const VIEWS = {
   bottom: [0, 0, -1],
 } as const satisfies Record<string, ViewSide>;
 
-export type ViewName = keyof typeof VIEWS;
-
 /**
  * How far a view from straight above or below leans toward the front. A camera looking exactly
  * along the up axis has no left or right, so it would face any way. This much is too little to see.
@@ -35,11 +33,17 @@ export function easeInOut(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
 }
 
+const UP = new Vector3(0, 0, 1);
+
 /**
  * The camera's direction from its target a share `t` of the way from `from` to `to`, both of
  * length 1: it turns around the target at an even pace, never through it.
  */
 export function turnToward(from: Vector3, to: Vector3, t: number): Vector3 {
   const whole = new Quaternion().setFromUnitVectors(from, to);
+  // Two sides across the machine from each other have no one shortest turn, and three.js picks any
+  // axis, such as one that swings under the floor. Turn about the axis nearest to up instead, so
+  // the camera goes round the machine.
+  if (from.dot(to) < -1 + 1e-9 && Math.abs(from.z) < 1) whole.setFromAxisAngle(UP.clone().addScaledVector(from, -from.z).normalize(), Math.PI);
   return from.clone().applyQuaternion(new Quaternion().slerp(whole, t));
 }

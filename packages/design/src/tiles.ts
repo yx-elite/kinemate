@@ -102,11 +102,11 @@ function customTile(mode: UiMode): string {
   const [cx, cy, radius] = [57, 55, 36];
   const wedges: string[] = [];
   const step = 5;
+  const at = (angle: number) => {
+    const turn = ((angle - 90) * Math.PI) / 180;
+    return `${(cx + radius * Math.cos(turn)).toFixed(2)} ${(cy + radius * Math.sin(turn)).toFixed(2)}`;
+  };
   for (let hue = 0; hue < 360; hue += step) {
-    const at = (angle: number) => {
-      const turn = ((angle - 90) * Math.PI) / 180;
-      return `${(cx + radius * Math.cos(turn)).toFixed(2)} ${(cy + radius * Math.sin(turn)).toFixed(2)}`;
-    };
     const colour = `hsl(${hue} 85% 62%)`;
     wedges.push(`<path d="M${cx} ${cy} L${at(hue)} A${radius} ${radius} 0 0 1 ${at(hue + step)} Z" fill="${colour}" stroke="${colour}" stroke-width="0.6"/>`);
   }

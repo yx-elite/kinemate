@@ -25,7 +25,7 @@ import {
   WorkspaceInUseError,
 } from "@kinemate/workspace";
 import { helperJobs, type Jobs } from "./jobs";
-import type { ModuleRef } from "@/server/module-ref";
+import { type ModuleRef, moduleKey } from "@/server/module-ref";
 
 /**
  * A lock this helper holds, and the one browser window that builds with it. `imports` cancels the
@@ -66,11 +66,9 @@ export function createBuilders({
   /** Who a new lock names, read at each take, so a changed profile shows from the next build. Tests pass `you`. */
   const yourself = async () => you ?? (await currentPersonWithProfile());
 
-  const keyOf = ({ root, moduleId }: ModuleRef) => JSON.stringify([root, moduleId]);
-
   function inOrder<T>(module: ModuleRef, work: (entry: Entry) => Promise<T>): Promise<T> {
     const { root, moduleId } = module;
-    const key = keyOf(module);
+    const key = moduleKey(module);
     const entry = entries.get(key) ?? { watch: watchLock(root, moduleId, { ...options, you }), queue: Promise.resolve() };
     entries.set(key, entry);
     return queued(entry, work);
@@ -228,7 +226,7 @@ export function createBuilders({
           await releaseLock(held).catch((releaseError: unknown) => console.error("Kinemate couldn't free the lock:", releaseError));
           throw error;
         }
-        entries.delete(keyOf(module));
+        entries.delete(moduleKey(module));
       }),
 
     /**
@@ -246,7 +244,7 @@ export function createBuilders({
         moduleIds.map(({ id }) =>
           inOrder({ root, moduleId: id }, async (entry) => {
             await stop(entry);
-            entries.delete(keyOf({ root, moduleId: id }));
+            entries.delete(moduleKey({ root, moduleId: id }));
           }),
         ),
       );

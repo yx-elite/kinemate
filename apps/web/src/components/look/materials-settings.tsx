@@ -4,10 +4,11 @@ import type { Finish, MaterialChoice, Materials } from "@kinemate/schema";
 import { FINISHES, type FoundMaterials, type UsedMaterial } from "@kinemate/viewer";
 import { cn } from "cn";
 import { ChevronRight } from "lucide-react";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { GLIDE } from "@/lib/glide";
-import { colourName } from "./colour-name";
+import { colourName } from "@/lib/colour-name";
+import { type PartCopies, sourceOf } from "./part-copies";
 import { ColourRow, Group, Settings, type TileChoice, Tiles } from "./parts";
 
 const NAMES: Record<Finish, string> = {
@@ -79,13 +80,17 @@ function tidy({ byColour, byPart }: Materials): Materials {
   return { ...(byColour && Object.keys(byColour).length > 0 && { byColour }), ...(byPart && Object.keys(byPart).length > 0 && { byPart }) };
 }
 
-/** `list` with `key` set to `choice`, or without it for null. */
-function withChoice(list: Record<string, MaterialChoice> | undefined, key: string, choice: MaterialChoice | null) {
-  const next = { ...list };
-  if (choice) next[key] = choice;
-  else delete next[key];
-  return next;
-}
+/** `list` without the keys `drop` names. */
+const without = (list: Record<string, MaterialChoice> | undefined, drop: (key: string) => boolean) => Object.fromEntries(Object.entries(list ?? {}).filter(([key]) => !drop(key)));
+
+/**
+ * `list` with `key` set to `choice`, or without it for null, and without the other keys `drop`
+ * names. A choice made again moves to the end, as the 3D view draws the one chosen last.
+ */
+const withChoice = (list: Record<string, MaterialChoice> | undefined, key: string, choice: MaterialChoice | null, drop = (other: string) => other === key) => ({
+  ...without(list, drop),
+  ...(choice && { [key]: choice }),
+});
 
 type Props = {
   /** The materials someone chose. What they leave out, the CAD colour decides. */
@@ -95,6 +100,8 @@ type Props = {
   found?: FoundMaterials;
   /** The path of the selected part, or null. */
   selected: string | null;
+  /** The copies of each part, from the parts tree. */
+  copies: PartCopies;
   /** The words at the foot: whether changes are saved. */
   note: string;
 };
@@ -102,9 +109,11 @@ type Props = {
 /**
  * What the machine's parts are made of. With nothing selected, it lists the CAD colours the machine
  * uses, each with the material Kinemate guessed from it, and a change applies to every part of that
- * colour. With a part selected, a change applies to that part alone.
+ * colour. With a part selected, a change applies to that part and every copy of it, which the 3D
+ * view always draws alike. The choice is saved under the copy it was made on, and replaces one
+ * made on another copy.
  */
-export function MaterialsSettings({ materials, onChange, found, selected, note }: Props) {
+export function MaterialsSettings({ materials, onChange, found, selected, copies, note }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const used = found?.used ?? [];
   const byColour = materials.byColour ?? {};
@@ -116,18 +125,17 @@ export function MaterialsSettings({ materials, onChange, found, selected, note }
     return auto ? { finish: auto.auto, colour: auto.autoColour } : { finish: "paint", colour: cad };
   };
 
-  // With a part selected, Reset takes back only the choices for that part and the parts inside it.
-  const mine = selected === null ? undefined : (key: string) => key === selected || key.startsWith(`${selected}/`);
-  const partChoices = mine ? Object.fromEntries(Object.entries(materials.byPart ?? {}).filter(([key]) => mine(key))) : {};
+  // With a part selected, Reset takes back only the choices for that part, its copies and the parts inside them.
+  const mine = useMemo(() => (selected === null ? undefined : copies.about(selected)), [copies, selected]);
   return (
     <Settings
       note={note}
       reset={mine ? "Reset this part" : "Reset materials"}
-      chosen={mine ? partChoices : materials}
-      onReset={() => onChange(mine ? tidy({ ...materials, byPart: Object.fromEntries(Object.entries(materials.byPart ?? {}).filter(([key]) => !mine(key))) }) : {})}
+      chosen={mine ? without(materials.byPart, (key) => !mine(key)) : materials}
+      onReset={() => onChange(mine ? tidy({ ...materials, byPart: without(materials.byPart, mine) }) : {})}
     >
       {selected === null ? (
-        <Group label="Materials" info="Guessed from each colour. Click a part to change only that one.">
+        <Group label="Materials" info="Guessed from each colour. Click a part to change only that part and its copies.">
           {(labelId) =>
             used.length === 0 ? (
               <p className="text-xs text-muted-foreground">Finding the materials…</p>
@@ -173,43 +181,53 @@ export function MaterialsSettings({ materials, onChange, found, selected, note }
       ) : (
         <PartMaterial
           path={selected}
+          copies={copies.of(selected)}
+          part={copies.isPart(selected)}
           colours={found?.selected ?? []}
           materials={materials}
           colourShows={colourShows}
-          onChoose={(next) => onChange(tidy({ ...materials, byPart: withChoice(materials.byPart, selected, next) }))}
+          onChoose={(next) => {
+            const all = new Set(copies.of(selected));
+            onChange(tidy({ ...materials, byPart: withChoice(materials.byPart, selected, next, (key) => all.has(key)) }));
+          }}
         />
       )}
     </Settings>
   );
 }
 
-/** The material of the selected part: its own choice, a choice for a sub-assembly it is in, or its colour's. */
+/**
+ * The material of the selected part: a choice made on it or a copy, the choice of a sub-assembly
+ * that holds it or a copy, or its colour's. `copies` are its copies, itself included.
+ */
 function PartMaterial({
   path,
+  copies,
+  part,
   colours,
   materials,
   colourShows,
   onChoose,
 }: {
   path: string;
+  copies: string[];
+  part: boolean;
   colours: string[];
   materials: Materials;
   colourShows: (cad: string) => Shown;
   onChoose: (choice: MaterialChoice | null) => void;
 }) {
-  const byPart = materials.byPart ?? {};
-  const own = byPart[path];
-  /** The choice for the nearest sub-assembly around the part, which it follows when it has none of its own. */
-  const around = Object.keys(byPart)
-    .filter((key) => path.startsWith(`${key}/`))
-    .sort((a, b) => b.length - a.length)[0];
+  const { own, around } = sourceOf(materials.byPart ?? {}, copies, part);
   const cad = colours.length === 1 ? colours[0] : undefined;
-  const choice = own ?? (around ? byPart[around] : undefined);
+  const choice = own ?? around?.choice;
   const shown: Partial<Shown> = choice ? { finish: choice.finish, colour: choice.colour ?? FINISHES[choice.finish].colour ?? cad } : cad ? colourShows(cad) : {};
-  const from = own ? "Chosen for this part" : around ? "Same as its sub-assembly" : cad ? "Same as its colour" : "From its colours";
+  let from = cad ? "Same as its colour" : "From its colours";
+  if (own) from = copies.length > 1 ? `Chosen for all ${copies.length.toLocaleString("en")} copies` : "Chosen for this part";
+  // A sub-assembly that holds another copy, not this one, is named, so you know where to reset it.
+  else if (around) from = path.startsWith(`${around.path}/`) ? "Same as its sub-assembly" : `Same as ${around.path.split("/").at(-1)}`;
   return (
     <>
-      <Group label="Selected part" info="A finish here is for this part and its copies only. Press Esc or click empty space to see all materials.">
+      <Group label="Selected part" info="A finish here is for this part and every copy of it. Press Esc or click empty space to see all materials.">
         {() => (
           // The track's 11 px corner is the picture's 6 px corner plus the 5 px around it. The picture is as tall as the two lines of words, 36 px, so those 5 px are the same above, below and on the left.
           <div className="track flex items-center gap-2.5 p-[5px] pr-3">

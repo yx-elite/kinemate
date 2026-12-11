@@ -1,7 +1,7 @@
 import { stageFactory } from "@kinemate/design/tokens";
 import type { FactorySide } from "@kinemate/schema";
-import { type BufferGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, type Matrix4, MeshStandardMaterial, Path, PlaneGeometry, Shape, Vector2 } from "three";
-import { boxAt, type Drawings, merge, metric, placed } from "./shapes.ts";
+import { type BufferGeometry, CylinderGeometry, ExtrudeGeometry, LatheGeometry, type Matrix4, MeshStandardMaterial, Path, PlaneGeometry, Shape, Vector2 } from "three";
+import { boxAt, type Drawings, merge, metric, painted, placed, tiled } from "./shapes.ts";
 import { type Patterns, TILE } from "./textures.ts";
 
 // A mobile drawer cabinet of red powder-coated steel: a body with a bevelled lid, a folded frame
@@ -28,21 +28,12 @@ const { width, depth, height, castors, lid } = CABINET;
 const FRONT = -depth / 2;
 const BODY = height - lid;
 
-/** Paints a whole shape one grey, which the material's colour is multiplied by: 1 leaves it as it is. */
-function shade(shape: BufferGeometry, grey: number) {
-  shape.setAttribute("color", new Float32BufferAttribute(new Array(shape.getAttribute("position").count * 3).fill(grey), 3));
-  return shape;
-}
-
 /**
  * Sheet steel cut to `outline` and `thick` thick along Z from 0, with its edges folded round by
  * EDGE. Its picture is in metres, scaled to the powder coat's.
  */
 function sheet(outline: Shape, thick: number) {
-  const shape = new ExtrudeGeometry(outline, { depth: thick - 2 * EDGE, bevelThickness: EDGE, bevelSize: EDGE, bevelSegments: 1, curveSegments: 1 }).translate(0, 0, EDGE);
-  const uv = shape.getAttribute("uv");
-  for (let at = 0; at < uv.count; at++) uv.setXY(at, uv.getX(at) / TILE.powder, uv.getY(at) / TILE.powder);
-  return shape;
+  return tiled(new ExtrudeGeometry(outline, { depth: thick - 2 * EDGE, bevelThickness: EDGE, bevelSize: EDGE, bevelSegments: 1, curveSegments: 1 }).translate(0, 0, EDGE), TILE.powder);
 }
 
 /** A rectangle from `left` to `right` and `low` to `high`, as an outline or a hole. */
@@ -85,9 +76,9 @@ function bodyShape() {
   const back = placed(metric(width - 0.07, 0.004, BODY - castors - 0.07, TILE.powder), 0, depth / 2 + 0.002, (castors + BODY) / 2);
   const rivets = [castors + 0.03, (castors + BODY) / 2, BODY - 0.025].flatMap((z) => [-1, 1].map((x) => placed(new CylinderGeometry(0.006, 0.006, 0.006, 8), x * (half - 0.017), depth / 2, z)));
   return merge([
-    ...[box, back, top, upright(frame, FRAME.deep, 0), ...fronts].map((piece) => shade(piece, 1)),
-    shade(placed(opening, 0, FRONT + FRAME.deep - 0.0025, (castors + FRAME.bottom + BODY - FRAME.top) / 2), 0.12),
-    ...rivets.map((rivet) => shade(rivet, 0.55)),
+    ...[box, back, top, upright(frame, FRAME.deep, 0), ...fronts].map((piece) => painted(piece, 1)),
+    painted(placed(opening, 0, FRONT + FRAME.deep - 0.0025, (castors + FRAME.bottom + BODY - FRAME.top) / 2), 0.12),
+    ...rivets.map((rivet) => painted(rivet, 0.55)),
   ]);
 }
 
@@ -159,7 +150,7 @@ export function cabinetKit(patterns: Patterns) {
     { material: material(stageFactory.castor, 0.85, 0), shape: rubberShape() },
   ];
 }
-export type CabinetKit = ReturnType<typeof cabinetKit>;
+type CabinetKit = ReturnType<typeof cabinetKit>;
 
 /** Puts a cabinet at `place`, on `side` when given: its foot's middle at the place's origin, its drawers to its -Y. */
 export function cabinet(drawings: Drawings, kit: CabinetKit, place: Matrix4, side?: FactorySide) {

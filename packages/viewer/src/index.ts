@@ -5,5 +5,5 @@ export { lengthText } from "./floor-grid.ts";
 export type { Floor } from "./floor-disc.ts";
 export type { FoundMaterials, UsedMaterial } from "./part-materials.ts";
 export { FINISHES } from "./materials.ts";
-export { VIEWS, type ViewName, type ViewSide } from "./views.ts";
-export { CUBE_SIZE, ViewCube } from "./view-cube.tsx";
+export { VIEWS, type ViewSide } from "./views.ts";
+export { ViewCube } from "./view-cube.tsx";

@@ -18,7 +18,7 @@ import {
 // where a point sits on the part, the same size on every part.
 
 /** How a finish is drawn. */
-export type Drawing = "solid" | "glass" | "plate" | "beam";
+type Drawing = "solid" | "glass" | "plate" | "beam";
 
 export const DRAWINGS: Record<Finish, Drawing> = {
   aluminium: "solid",

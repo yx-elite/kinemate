@@ -95,8 +95,9 @@ Run commands from the repo root:
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request, on
 macOS and Windows: `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm build`,
-`pnpm test`, `uv sync --locked`, `ruff check`, `ruff format --check`, `pytest`,
-`pnpm e2e`, then both Python apps.
+`pnpm test`, `pnpm test:race`, `uv sync --locked`, `ruff check`, `ruff format --check`,
+`pytest`, `pnpm e2e`, then both Python apps. On Windows it also runs the lock race and the
+`@share` browser tests on a network share.
 Run the same commands locally before pushing.
 
 When a browser test fails only on CI, look before changing code. The run keeps a recording
@@ -227,10 +228,19 @@ far. Check results against it instead of hard-coding numbers.
       face" hint. A see-through tint with no blur, so the machine stays in sight, and the words
       in the full text colour, never muted. Only one line of words and a button: menus and
       cards on the stage stay solid (`menu`).
-    - `card`: cards and settings groups. Add `card-link` when the whole card is a link.
+    - `card`: a plain card with no title band, such as an alert card or a model preview. Add
+      `card-link` when the whole card is a link.
+    - `tray` and `sheet`: a titled section, such as a settings group (`<SectionCard>`) or a
+      workspace card on Home. The tray is the outer frame, 5 px around the sheet
+      (`--tray-inset`). The sheet is the raised surface inside it, its corner 5 px tighter so
+      the two corners stay parallel.
+    - `pane`: a flat framed box inside a sheet, such as the folder browser or a file path.
     - `slot`: an empty place waiting for something, drawn with a dashed edge. `slot-sm` is the
       same at a control's size, with its 8 px corner, such as an empty side on the factory's plan.
-    - `float`: dialogs, toasts and the phone drawer. Solid, with a long soft shadow.
+    - `float`: toasts, the phone drawers and the job card on a 3D stage. Solid, with a long
+      soft shadow.
+    - `float-tray`: dialogs and the welcome card. The `tray` frame with the `float` shadow,
+      holding a `sheet`.
     - `menu`: menus and popovers, such as "..." and the AI menu. The `float` look with a
       tighter corner and compact 28 px rows. Bars and cards that float on a 3D stage use it
       too: their 36 px rows keep the 12 px corner from turning into a pill. A card's title
@@ -255,7 +265,8 @@ far. Check results against it instead of hard-coding numbers.
     - `stack`: 16 px between cards (`gap-stack`).
     - `section`: 24 px under a page header (`mb-section`).
     - `band`: 56 px, the height of the top bar, panel title and card header (`h-band`).
-  - Control heights: 32 px (`size="sm"`), 36 px (default) and 40 px (`size="lg"`).
+  - Control heights: 28 px (`size="sm"` and `size="icon-sm"`), 32 px (default) and 36 px
+    (`size="lg"`, and a `<Segmented>` choice).
   - The same control is the same component: a one-of-few choice is `<Segmented>`, a card's
     title bar is `<CardHeader>`, a chip is `<Tag>`.
   - Optical alignment: line up the icon or the text, not the hit box. A quiet button at an

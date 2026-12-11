@@ -70,8 +70,10 @@ const GLIDE_SECONDS = 0.45;
  * shows. The rest is the margin that keeps it clear of the floating cards.
  */
 const FILL = 0.88;
+/** How far up and down the camera sees, as the tangent of that angle. */
+const HALF_VIEW_TAN = Math.tan(((FIELD_OF_VIEW / 2) * Math.PI) / 180);
 /** How far up and down the model may reach in the view, as the tangent of that angle. */
-const VIEW_TAN = Math.tan(((FIELD_OF_VIEW / 2) * Math.PI) / 180) * FILL;
+const VIEW_TAN = HALF_VIEW_TAN * FILL;
 /** A card that leaves less than this many pixels free beside it leaves no room for the model. */
 const LEAST_FREE = 200;
 /** The fill light, cooler than the sun, with its colour from the design tokens. It stands across from the sun, lower. */
@@ -91,6 +93,12 @@ const BACKDROP_BLUR = 0.35;
  * much more it fades out. A big machine stays clear further.
  */
 const FACTORY = { clear: 14, fade: 60 };
+
+/**
+ * How far under the floor's height each flat layer lies, in model radiuses, so each shows on the
+ * ones under it: the grid on the shadow, the shadow on the round floor or the factory's floor.
+ */
+const UNDER = { grid: 0.0005, shadow: 0.001, disc: 0.002, factory: 0.003 };
 
 /**
  * The corners of every part's own box, each copy of a shared part too, in the scene. They hug the
@@ -268,8 +276,9 @@ export type Stage = {
   /** Frames the whole model from `side`. From below, the camera may stay under the floor until you turn it back above. */
   viewFrom(side: ViewSide): void;
   /**
-   * Tells `listener` which way the camera faces, each time the picture is drawn: its right, up and
-   * back directions in the scene, three numbers each. For a view cube. Until it is called with nothing.
+   * Tells `listener` which way the camera faces with the next picture, and again each time the camera
+   * turns: its right, up and back directions in the scene, three numbers each. For a view cube. Until
+   * it is called with nothing.
    */
   watchView(listener?: (axes: number[]) => void): void;
   /**
@@ -306,6 +315,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.shadowMap.enabled = !plain;
   renderer.shadowMap.type = PCFShadowMap;
+  // The shadow is drawn again only for a picture where something changed: see `glowed`.
+  renderer.shadowMap.autoUpdate = false;
   renderer.domElement.style.display = "block";
   container.append(renderer.domElement);
 
@@ -386,6 +397,11 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     glide = undefined;
   });
   let tellView: ((axes: number[]) => void) | undefined;
+  /**
+   * Which way the camera faced when the view was last told, so it is told only when the camera
+   * turns. The controls shift it by a rounding error in every frame, which is no turn.
+   */
+  let toldView: number[] = [];
   let tellFootprint: ((size: [number, number]) => void) | undefined;
   /** The floor plan the floor and the factory were last placed around, so it is told only when it changes. */
   let footprint: [number, number] | undefined;
@@ -425,14 +441,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let pressed: { x: number; y: number; dragged: boolean } | undefined;
   const farFrom = (from: { x: number; y: number }, event: PointerEvent) => Math.hypot(event.clientX - from.x, event.clientY - from.y) > CLICK_WITHIN;
   const raycaster = new Raycaster();
+  const canvas = renderer.domElement;
   /** Points `raycaster` from the camera through the pointer. */
   const aimAt = (event: PointerEvent) => {
-    const box = renderer.domElement.getBoundingClientRect();
+    const box = canvas.getBoundingClientRect();
     raycaster.setFromCamera(new Vector2(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2), camera);
   };
   // A press on a factory handle drags it, and never turns the model or picks a part: these listen
   // first, and stop the press from reaching the others.
-  const canvas = renderer.domElement;
   const floorPlane = new Plane();
   const onFloor = new Vector3();
   canvas.addEventListener(
@@ -480,12 +496,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     },
     { capture: true },
   );
-  renderer.domElement.addEventListener("pointerdown", (event) => (pressed = event.button === 0 && event.isPrimary ? { x: event.clientX, y: event.clientY, dragged: false } : undefined));
+  canvas.addEventListener("pointerdown", (event) => (pressed = event.button === 0 && event.isPrimary ? { x: event.clientX, y: event.clientY, dragged: false } : undefined));
   // A drag that ends where it began is still a drag.
-  renderer.domElement.addEventListener("pointermove", (event) => {
+  canvas.addEventListener("pointermove", (event) => {
     if (pressed && farFrom(pressed, event)) pressed.dragged = true;
   });
-  renderer.domElement.addEventListener("pointerup", (event) => {
+  canvas.addEventListener("pointerup", (event) => {
     const from = pressed;
     pressed = undefined;
     if (!from || !model || from.dragged || farFrom(from, event)) return;
@@ -496,10 +512,11 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     } else if (tellPick && parts) tellPick(pick(model, parts, raycaster, hiding.hides) ?? null);
   });
   /**
-   * The whole model's box, and what the camera sees of the parts that show from the starting side,
-   * found once per model and per change of what is hidden: framing it again costs little.
+   * The whole model's box, its centre and its radius, found once per model, and what the camera
+   * sees of the parts that show from the starting side, found once per change of what is hidden:
+   * framing it again costs little.
    */
-  let shape: { box: Box3; fromStart?: Seen } | undefined;
+  let shape: { box: Box3; centre: Vector3; radius: number; fromStart?: Seen } | undefined;
   /** Pixels of the box's left and right sides under cards: what was asked for, and what the view shows now. */
   let covered = { left: 0, right: 0 };
   let shown = { left: 0, right: 0 };
@@ -514,6 +531,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** Goes up with each load, and when the stage goes, so only the newest load ever shows. */
   let loads = 0;
   let dirty = true;
+  /** The mark's blink moved on: the mark casts no shadow, so a picture for it alone keeps the last shadow. */
+  let glowed = false;
   // The controls say when they moved the camera. They also move it between two frames, such as on
   // a scroll that zooms, which the draw loop would never see.
   controls.addEventListener("change", () => (dirty = true));
@@ -574,18 +593,23 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (blinks && marks.shown && now - blinked >= BLINK_EVERY) {
       marks.blink(now);
       blinked = now;
-      dirty = true;
+      glowed = true;
     }
     // A row of factory racks between the camera and the machine steps aside.
     if (laidOut && factory.facing(camera.position)) dirty = true;
     counted.offered++;
-    if (dirty) {
+    if (dirty || glowed) {
       zoomGrid();
+      renderer.shadowMap.needsUpdate = dirty;
       renderer.render(scene, camera);
-      dirty = false;
+      dirty = glowed = false;
       if (tellView) {
         const at = camera.matrixWorld.elements;
-        tellView([at[0], at[1], at[2], at[4], at[5], at[6], at[8], at[9], at[10]]);
+        const axes = [at[0], at[1], at[2], at[4], at[5], at[6], at[8], at[9], at[10]];
+        if (toldView.length === 0 || axes.some((value, index) => Math.abs(value - toldView[index]) > 1e-6)) {
+          toldView = axes;
+          tellView(axes);
+        }
       }
       counted.drawn++;
     }
@@ -597,7 +621,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   function zoomGrid() {
     grid.mesh.visible = gridOn && shape !== undefined;
     const height = container.clientHeight;
-    const seen = grid.mesh.visible && height ? grid.zoom((2 * camera.position.distanceTo(controls.target) * Math.tan(((FIELD_OF_VIEW / 2) * Math.PI) / 180)) / height) : null;
+    const seen = grid.mesh.visible && height ? grid.zoom((2 * camera.position.distanceTo(controls.target) * HALF_VIEW_TAN) / height) : null;
     if (seen === square) return;
     square = seen;
     tellSquare?.(seen);
@@ -660,9 +684,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
 
   /** Stands the sun and the fill light around the model, sized to it. */
   function placeLights() {
-    const { box } = shape!;
-    const centre = box.getCenter(new Vector3());
-    const radius = box.getSize(new Vector3()).length() / 2 || 1;
+    const { centre, radius } = shape!;
     key.position.copy(centre).addScaledVector(sunFrom, radius * 3);
     key.target.position.copy(centre);
     Object.assign(key.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius, near: radius * 0.1, far: radius * 6 });
@@ -680,7 +702,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
 
   /** What the camera sees of the parts that show from `facing`. */
   function seenFacing(): Seen {
-    const centre = shape!.box.getCenter(new Vector3());
+    const { centre } = shape!;
     if (facing.equals(CAMERA_FROM)) return (shape!.fromStart ??= seenFrom(shownCorners(), centre, CAMERA_FROM));
     facingSeen ??= seenFrom(shownCorners(), centre, facing);
     return facingSeen;
@@ -688,17 +710,15 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
 
   /** Puts the floor, its shadow, the grid and the factory under the model, sized to it: at the picked height, or at the model's lowest point. */
   function placeFloor() {
-    const { box } = shape!;
-    const centre = box.getCenter(new Vector3());
-    const radius = box.getSize(new Vector3()).length() / 2 || 1;
+    const { box, centre, radius } = shape!;
     const z = ground ?? box.min.z;
     floor.scale.setScalar(radius * 8);
-    floor.position.set(centre.x, centre.y, z - radius * 0.001);
+    floor.position.set(centre.x, centre.y, z - radius * UNDER.shadow);
     disc.mesh.scale.setScalar(radius * DISC_RADIUSES);
-    disc.mesh.position.set(centre.x, centre.y, z - radius * 0.002);
-    // Just above the shadow's plane, so the lines show on the shadow too.
-    grid.place(centre, z - radius * 0.0005, radius);
-    factory.place(new Vector3(box.min.x, box.min.y, z), new Vector3(box.max.x, box.max.y, z));
+    disc.mesh.position.set(centre.x, centre.y, z - radius * UNDER.disc);
+    grid.place(centre, z - radius * UNDER.grid, radius);
+    const factoryFloor = z - radius * UNDER.factory;
+    factory.place(new Vector3(box.min.x, box.min.y, factoryFloor), new Vector3(box.max.x, box.max.y, factoryFloor));
     const size: [number, number] = [box.max.x - box.min.x, box.max.y - box.min.y];
     if (size[0] !== footprint?.[0] || size[1] !== footprint[1]) tellFootprint?.((footprint = size));
     dirty = true;
@@ -710,9 +730,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
    * you asked for less motion.
    */
   function frameModel(from: Vector3, smooth = false) {
-    const { box } = shape!;
-    const centre = box.getCenter(new Vector3());
-    const radius = box.getSize(new Vector3()).length() / 2 || 1;
+    const { box, centre, radius } = shape!;
     placeLights();
     placeFloor();
     haze.near = Math.max(radius * 6, FACTORY.clear);
@@ -799,7 +817,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   function measure() {
     if (!model) return;
     facingSeen = undefined;
-    shape = { box: new Box3().setFromPoints(partCorners(model, hiding, true)) };
+    const box = new Box3().setFromPoints(partCorners(model, hiding, true));
+    shape = { box, centre: box.getCenter(new Vector3()), radius: box.getSize(new Vector3()).length() / 2 || 1 };
   }
 
   /** Frames the whole model from `from`, the starting side unless given, in the free part of the box as it is now. */
@@ -808,14 +827,16 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       facing.copy(from);
       facingSeen = undefined;
     }
-    // Only a view from below goes under the floor.
-    if (from.z < Math.cos(LOWEST)) controls.maxPolarAngle = Math.PI;
     yours = false;
     // A drag coasts on for a moment after you let go. With easing off the controls finish it at
     // once, so it can't move the view that is framed next.
     controls.enableDamping = false;
     controls.update();
     controls.enableDamping = true;
+    // Only a view from below goes under the floor. A level view, such as Front, goes down to it, and
+    // a drag from there stops at it. Set once the drag is finished, so a camera under the floor
+    // glides up from where it is.
+    if (from.z < Math.cos(LOWEST)) controls.maxPolarAngle = from.z < 0 ? Math.PI : Math.PI / 2;
     shown = { ...besideCards() };
     look();
     if (shape) frameModel(facing, smooth);
@@ -845,11 +866,14 @@ async function show(src: string, sameMachine: boolean) {
       }
     });
     const index = indexParts(made);
-    looks.apply(made, index, materials);
+    const dressed = materials;
+    looks.apply(made, index, dressed);
     // The graphics chip builds the model's shaders beside the page, so the page never stops for
     // them. Drawing the model before they are built would make the page wait.
     await renderer.compileAsync(made, camera, scene);
     newest(made);
+    // A choice made meanwhile changed only the model that was on the stage.
+    if (materials !== dressed) looks.apply(made, index, materials);
     const old = model;
     if (old) {
       upright.remove(old);
@@ -887,6 +911,7 @@ async function show(src: string, sameMachine: boolean) {
     viewFrom: (side) => aim(directionOf(side), true),
     watchView(listener) {
       tellView = listener;
+      toldView = [];
       dirty = true;
     },
     setTurning(on) {

@@ -263,21 +263,18 @@
   }
 }
 
-/* A quiet item with no fill until you point at it: rows, rail buttons, menu items, icon buttons.
-   The current or chosen item rises to the raised look. */
 /* A text button with no fill, such as "Factory settings" or the way back: only its words darken while you point at it. */
 @utility link {
+  @apply focus-ring;
   border-radius: var(--radius-lg);
   color: var(--muted-foreground);
   &:hover {
     color: var(--foreground);
   }
-  &:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-  }
 }
 
+/* A quiet item with no fill until you point at it: rows, rail buttons, menu items, icon buttons.
+   The current or chosen item rises to the raised look. */
 @utility item {
   border-radius: var(--radius-lg);
   &:hover,
@@ -304,13 +301,10 @@
    chosen one is not raised: a ring in the main colour stands round its picture (`data-picture`), a
    small gap away, so the corner of the ring follows the picture's. */
 @utility pick {
+  @apply focus-ring;
   border-radius: var(--radius-lg);
   &:hover {
     background-color: var(--km-hover);
-  }
-  &:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
   }
   &[data-checked] [data-picture] {
     outline: 2px solid var(--km-primary);
