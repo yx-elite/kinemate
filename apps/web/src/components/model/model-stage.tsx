@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { type Background, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, type Quality, TreeFile } from "@kinemate/schema";
+import { type Background, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, type Quality, type SavedViews, TreeFile } from "@kinemate/schema";
 import { type Cost, type Drawn, type FoundMaterials, lengthText, ModelPreview, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
 import { AnimatePresence, motion } from "motion/react";
@@ -38,6 +38,7 @@ import { SelectedPart } from "./selected-part";
 import { CARD_TITLE, CARD_TITLE_ROW, STAGE_NOTE } from "./stage-card";
 import { StageNav } from "./stage-nav";
 import { DisplayMenu } from "./display-menu";
+import { ViewsCard } from "./views-card";
 import { PickHint, PlacementCard, type SavedPlacement, useFacePick, usePlacement } from "./placement-card";
 import { menuOpen, StageTools, Tool, typing } from "./stage-tools";
 import { useHistory } from "./use-history";
@@ -46,6 +47,8 @@ import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
 /** A tree not read yet. */
 const NO_NODES: TreeFile["nodes"] = [];
 const NO_SIZES: ReadonlyMap<string, number> = new Map();
+/** No saved views: a list, so the first save keeps the shape the file has. */
+const NO_VIEWS: SavedViews = [];
 
 /** How far the floating cards sit from the stage's edge, in pixels: `left-3` and `top-3`. */
 const EDGE = 12;
@@ -71,6 +74,7 @@ export function ModelStage({
   quality: savedQuality,
   background: savedBackground,
   materials: savedMaterials,
+  views: savedViews,
   part,
   view: page,
 }: {
@@ -87,6 +91,8 @@ export function ModelStage({
   background?: Background;
   /** The materials the builder chose, if any. */
   materials?: Materials;
+  /** The views the builder saved, if any. */
+  views?: SavedViews;
   /** The path of the part the address names: it opens selected. */
   part?: string;
   view: "model" | "look";
@@ -109,6 +115,7 @@ export function ModelStage({
   const quality = useChoice<Quality>(lookApi, "quality", savedQuality, canEdit, history);
   const background = useChoice<Background>(lookApi, "background", savedBackground, canEdit, history);
   const materials = useChoice<Materials>(lookApi, "materials", savedMaterials, canEdit, history);
+  const views = useChoice<SavedViews>(lookApi, "views", savedViews ?? NO_VIEWS, canEdit, history);
   /** The CAD colours of the machine and of the selected part, as the 3D view found them. */
   const [found, setFound] = useState<FoundMaterials>();
   /** Whether the round handles on the factory floor show: while the factory's settings do. */
@@ -211,6 +218,7 @@ export function ModelStage({
           fastener={fasteners.factsOf(selected)}
           onMark={canEdit ? (fastener) => void fasteners.mark(selected, fastener) : undefined}
           onHide={() => hiding.toggle([selected])}
+          onFit={() => view.current?.fitPart(selected)}
           onClear={() => select(null)}
         />
       )}
@@ -235,6 +243,8 @@ export function ModelStage({
         <StageTools
           view={view}
           history={history}
+          selected={selected}
+          views={views.chosen}
           status={
             (square !== null || cost) && (
               <>
@@ -248,6 +258,7 @@ export function ModelStage({
             )
           }
         >
+          <ViewsCard views={views.chosen} canEdit={canEdit} onChange={views.change} view={view} />
           <PlacementCard chosen={placement.chosen} placed={placement.placed} onChange={(change) => void placement.change(change)} onPick={facePick.start} view={view} />
           <DisplayMenu
             counter={cost !== undefined}

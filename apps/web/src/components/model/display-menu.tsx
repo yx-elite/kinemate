@@ -2,12 +2,10 @@
 
 import { SlidersHorizontal } from "lucide-react";
 import { Row, Setting } from "@/components/look/parts";
-import { Button } from "@/components/ui/button";
 import { separatorClass } from "@/components/ui/dropdown-menu";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { BarCard } from "./bar-card";
 
 /** The sizes the small-parts slider stops at, in mm. 0 hides none. */
 const SMALL_STEPS = [0, 5, 10, 20, 30, 50, 75, 100, 150, 200, 300, 500] as const;
@@ -33,18 +31,7 @@ export function DisplayMenu({ counter, onCounter, grid, onGrid, smaller, small, 
   /** The stop at or just under the chosen size, so a size kept from before still lands on one. */
   const step = SMALL_STEPS.findLastIndex((size) => size <= smaller);
   return (
-    <Popover>
-      <Tooltip>
-        <PopoverTrigger
-          render={
-            <TooltipTrigger aria-label="Display" render={<Button variant="quiet" size="icon-sm" />}>
-              <SlidersHorizontal size={16} />
-            </TooltipTrigger>
-          }
-        />
-        <TooltipContent side="top">Display</TooltipContent>
-      </Tooltip>
-      <PopoverContent aria-label="Display" side="top" align="end" sideOffset={12} collisionPadding={12} className="w-68 max-w-[calc(100vw-1.5rem)]">
+    <BarCard label="Display" icon={<SlidersHorizontal size={16} />} className="w-68">
         <div className="px-2">
           <Row label="Floor grid">
             <Switch label="Floor grid" checked={grid} onChange={onGrid} />
@@ -62,7 +49,6 @@ export function DisplayMenu({ counter, onCounter, grid, onGrid, smaller, small, 
             {smaller > 0 && `${small.toLocaleString("en")} ${small === 1 ? "part" : "parts"} hidden`}
           </p>
         </div>
-      </PopoverContent>
-    </Popover>
+    </BarCard>
   );
 }

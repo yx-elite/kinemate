@@ -381,8 +381,9 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
 | --- | --- | --- |
 | Undo, Redo | ⌘Z and ⇧⌘Z (Ctrl+Z and Ctrl+Y) | Steps back and forward through your changes to the look |
 | Reset view | 0 | Frames the whole model from the side the camera starts on, front right and above |
-| Fit to screen | F | Frames the whole model from the side you look from now |
+| Fit to screen | F | Frames the whole model from the side you look from now, or the selected part when one is selected. The part's card has a **Fit** button too |
 | View cube | 1 to 6 | Front, back, left, right, top and bottom. A click on an edge or a corner looks from there |
+| Views | Shift+1 to Shift+9 | The views the builder saved, for everyone. See [Saved views](#saved-views) |
 | Placement | | Which axis is up, which side is the front, and the floor's height. See [Placement](#placement) |
 | Display | | The floor grid, the frame-rate counter and the small parts hidden, for you only |
 
@@ -419,6 +420,42 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
 - The cube is a small 3D scene in its own 168 px canvas (`cube-widget.ts`), so pointing at it never
   draws the machine again. The stage tells it which way the camera faces each time the camera turns
   (`watchView`), and the cube draws only then, or when the pointer moves over another piece.
+
+### Saved views
+
+The builder saves how the camera looks now as a named view: **Views → Save view**, with a name, or
+"View 1" and so on when it is left empty. A module keeps as many views as it needs, in a list the
+builder orders. A click on one goes there, and the first nine also go with Shift and their number.
+Everyone sees the builder's views and uses them; only the builder saves, renames, moves or deletes
+them, and Undo takes any of that back.
+
+- To give a view a key, drag it up by its grip, or press the up and down arrow keys on the grip.
+  The pencil renames it in place: Enter or a click away keeps the name, Escape keeps the old one.
+- From ten views on, a search field finds a view by its name. Moving waits until the search is
+  empty, so the whole list is in sight.
+- Each module has its own list, so a long line never collects all its views in one place.
+- The views are saved in `look.json` as `views`, a list in the builder's order (see
+  `docs/workspace-files.md`), with the look's other choices, so a teammate gets them on the next
+  load. Each has an id that stays when it is renamed or moved.
+- A view is kept in the machine's own frame, so it stays on the same side of the machine when the
+  builder changes which way is up or where the front is.
+- After you go to a view, or fit a part, the camera stays where it is when a card opens or folds,
+  as after you move it yourself.
+
+How saved views and fitting a part work in the stage: the preview's handle has three more calls
+besides `resetView`, `fitView` and `viewFrom`. `pose()` says where the camera stands and what it
+looks at, in metres, in the machine's own frame: the axes of its drawing, inside the group that
+stands it upright and turns it to its front (`camera-pose.ts`). So a saved view stays on the
+machine when its up axis or front changes. While the camera glides, it gives where the camera is
+going. `goTo(pose)` turns the pose back into the scene and glides there the same way a view does,
+or jumps for someone who asked for less motion. A pose from below the floor stays there, as the
+bottom view does. `fitPart(path)` frames the pieces of one part, or of every part in a
+sub-assembly, from the side the camera looks from now, with the same framing as Fit to screen
+(`framing.ts`) and in the free part beside the cards. Hidden pieces don't count, and when nothing
+of it shows it does what `fitView` does. After `goTo` and `fitPart` the camera is yours: it stays
+put when a card opens or folds, until Reset view, Fit to screen, a view or a new machine frames it
+again. The zoom limits and how far the camera sees grow for the new distance, so a pose far out is
+not cut short and a small screw can be framed close up.
 
 ## The floor grid
 

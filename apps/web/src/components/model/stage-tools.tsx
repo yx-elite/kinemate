@@ -1,5 +1,6 @@
 "use client";
 
+import type { SavedViews } from "@kinemate/schema";
 import { type PreviewHandle, type ViewSide, VIEWS } from "@kinemate/viewer";
 import { Fullscreen, Redo2, Scan, Undo2 } from "lucide-react";
 import { type ReactElement, type ReactNode, type RefObject, useEffect, useEffectEvent } from "react";
@@ -10,6 +11,9 @@ import type { History } from "./use-history";
 
 /** The number keys that look from each side, as in a CAD program. */
 const VIEW_KEYS: Record<string, ViewSide> = { 1: VIEWS.front, 2: VIEWS.back, 3: VIEWS.left, 4: VIEWS.right, 5: VIEWS.top, 6: VIEWS.bottom };
+
+/** Which saved view the key under each number goes to, whatever Shift makes of it on this keyboard: Digit1 is the first. */
+const viewAt = (code: string) => (/^Digit[1-9]$/.test(code) ? Number(code.slice(5)) - 1 : -1);
 
 /** Inputs that hold no text, such as the hidden input of a radio: keys pressed there are the page's. */
 const NOT_TEXT = ["radio", "checkbox", "range", "button", "submit", "reset", "color", "file"];
@@ -23,19 +27,35 @@ export const menuOpen = () => document.querySelector('[role="dialog"], [role="me
 
 /**
  * The bar at the bottom right of the stage: `status`, such as how big a floor square is, then undo
- * and redo, the two views that frame the whole model, and `children`, such as the display menu. It
- * never moves: cards on the right end above it. On a narrow screen the status goes on a row of its
- * own, above the buttons.
+ * and redo, the two views that frame the model, and `children`, such as the display menu. It never
+ * moves: cards on the right end above it. On a narrow screen the status goes on a row of its own,
+ * above the buttons.
  *
  * The keys work anywhere on the page but in a text field: ⌘Z and ⇧⌘Z (Ctrl+Z and Ctrl+Y) undo and
- * redo, 0 resets the view, F fits the model to the screen, and 1 to 6 look from each side.
+ * redo, 0 resets the view, F fits the `selected` part to the screen, or the whole model when none
+ * is, 1 to 6 look from each side, and Shift+1 to Shift+9 go to the first nine saved `views`.
  */
-export function StageTools({ view, history, status, children }: { view: RefObject<PreviewHandle | null>; history: History; status?: ReactNode; children: ReactNode }) {
+export function StageTools({
+  view,
+  history,
+  selected,
+  views,
+  status,
+  children,
+}: {
+  view: RefObject<PreviewHandle | null>;
+  history: History;
+  selected: string | null;
+  views: SavedViews;
+  status?: ReactNode;
+  children: ReactNode;
+}) {
   // On a Mac the tooltips show ⌘, elsewhere Ctrl. Either key works everywhere.
   const keys: Record<"undo" | "redo", Keys> = useMac()
     ? { undo: ["⌘Z", "Meta+Z"], redo: ["⇧⌘Z", "Meta+Shift+Z"] }
     : { undo: ["Ctrl+Z", "Control+Z"], redo: ["Ctrl+Y", "Control+Y"] };
 
+  const fit = () => (selected === null ? view.current?.fitView() : view.current?.fitPart(selected));
   const press = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.altKey || typing(event.target)) return;
     const key = event.key.toLowerCase();
@@ -49,8 +69,11 @@ export function StageTools({ view, history, status, children }: { view: RefObjec
     }
     if (menuOpen()) return;
     const stage = view.current;
-    if (key === "0") stage?.resetView();
-    else if (key === "f") stage?.fitView();
+    if (event.shiftKey) {
+      const saved = views[viewAt(event.code)];
+      if (saved) stage?.goTo(saved);
+    } else if (key === "0") stage?.resetView();
+    else if (key === "f") fit();
     else if (VIEW_KEYS[key]) stage?.viewFrom(VIEW_KEYS[key]);
   });
   useEffect(() => {
@@ -73,7 +96,7 @@ export function StageTools({ view, history, status, children }: { view: RefObjec
         <Tool label="Reset view" keys={["0", "0"]} render={<Button variant="quiet" size="icon-sm" onClick={() => view.current?.resetView()} />}>
           <Scan size={16} />
         </Tool>
-        <Tool label="Fit to screen" keys={["F", "F"]} render={<Button variant="quiet" size="icon-sm" onClick={() => view.current?.fitView()} />}>
+        <Tool label={selected === null ? "Fit to screen" : "Fit selected part"} keys={["F", "F"]} render={<Button variant="quiet" size="icon-sm" onClick={fit} />}>
           <Fullscreen size={16} />
         </Tool>
         <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
