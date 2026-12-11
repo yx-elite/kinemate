@@ -4,6 +4,7 @@ import type { JobKind, ModuleJob, RevisionRow } from "@kinemate/schema";
 import { Button } from "@/components/ui/button";
 import { AppDialog, DialogHeading } from "@/components/app-dialog";
 import { StatusDot } from "@/components/status-dot";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { isLive } from "./use-module-jobs";
 import { jobTitle, piecesLine, STEP_WORDS, stepDetail } from "./processing-card";
 
@@ -63,7 +64,9 @@ export function RevisionStatus({
             {() => (
               <>
                 <DialogHeading title={`Details for ${revision.id}`} description="The last lines the geometry worker wrote. Send them to the Kinemate team if this happens again." />
-                <pre className="field max-h-80 overflow-auto p-3 font-mono text-xs whitespace-pre-wrap">{log.join("\n")}</pre>
+                <ScrollArea className="field max-h-80">
+                  <pre className="p-3 font-mono text-xs whitespace-pre-wrap">{log.join("\n")}</pre>
+                </ScrollArea>
               </>
             )}
           </AppDialog>

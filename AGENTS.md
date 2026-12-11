@@ -227,7 +227,7 @@ far. Check results against it instead of hard-coding numbers.
     - `veil`: a short note that floats on a 3D stage, such as "Trying a look" or the "Click a
       face" hint. A see-through tint with no blur, so the machine stays in sight, and the words
       in the full text colour, never muted. Only one line of words and a button: menus and
-      cards on the stage stay solid (`menu`).
+      cards on the stage use `menu`, which is frosted there.
     - `card`: a plain card with no title band, such as an alert card or a model preview. Add
       `card-link` when the whole card is a link.
     - `tray` and `sheet`: a titled section, such as a settings group (`<SectionCard>`) or a
@@ -243,7 +243,11 @@ far. Check results against it instead of hard-coding numbers.
       holding a `sheet`.
     - `menu`: menus and popovers, such as "..." and the AI menu. The `float` look with a
       tighter corner and compact 28 px rows. Bars and cards that float on a 3D stage use it
-      too: their 36 px rows keep the 12 px corner from turning into a pill. A card's title
+      too: their 36 px rows keep the 12 px corner from turning into a pill. While a 3D stage
+      shows, every `menu` is frosted (`--fill-frost`, 65% in light mode and 75% in dark, with a
+      blur), so the machine glows through. The stage turns it on (`data-frost` on `<html>`) only
+      for a quick 3D view: never on the plain picture, nor once the view lowered its quality
+      because it was slow. It is solid when the computer asks for less see-through. A card's title
       row is `CARD_TITLE_ROW` in `components/model/stage-card.ts`: 48 px, its button 10 px
       from the top and the side, and the name in the display font (`CARD_TITLE`).
       A small card that opens from the stage's bar, such as Views or Check fasteners, is
@@ -251,6 +255,11 @@ far. Check results against it instead of hard-coding numbers.
       `CardTop`: a 44 px row, the title in the main font, and what the card is for behind an
       "i", never as lines of text. Its list rows line up their words with the title.
     - `tip`: tooltips.
+    - `scrollbar`: the bar of a `<ScrollArea>` (`components/ui/scroll-area.tsx`). Every box that
+      scrolls uses it, never `overflow-auto`, so every bar looks the same: a 3 px line, 4 px in from
+      the edge, that takes no room. Hidden at rest, shown while you scroll or point inside, a little
+      darker while you point at it. Only its thumb takes the pointer, so an edge you drag to resize
+      still works beside it.
     - `glass`: the sticky top bar only. Over a still or dimmed page, glass just looks grey.
     - `shell`: the frame around the panel and the page.
     - `tile`: the small square behind a panel row's icon. Every row gets the same tile; the

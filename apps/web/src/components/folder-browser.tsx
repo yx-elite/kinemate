@@ -9,6 +9,7 @@ import { DialogHeading } from "@/components/app-dialog";
 import { ErrorNote } from "@/components/error-note";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { DialogBody, DialogFooter, DialogSheet } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAction } from "@/hooks/use-action";
@@ -103,10 +104,12 @@ export function FolderBrowser({ title, description, mode, start, cancelLabel = "
         <DialogHeading title={title} description={description} />
         <DialogBody>
           <div className="pane grid h-[360px] grid-cols-[164px_minmax(0,1fr)] overflow-hidden max-sm:h-[380px] max-sm:grid-cols-1 max-sm:grid-rows-[auto_minmax(0,1fr)]">
-            <nav aria-label="Places" className="flex flex-col gap-0.5 overflow-auto border-r bg-shell p-2 max-sm:flex-row max-sm:border-r-0 max-sm:border-b">
-              <PlaceGroup label="This computer" places={places.filter((place) => place.kind !== "drive")} current={listing?.path} go={go} />
-              <PlaceGroup label="Drives" places={places.filter((place) => place.kind === "drive")} current={listing?.path} go={go} />
-            </nav>
+            <ScrollArea className="border-r bg-shell max-sm:border-r-0 max-sm:border-b">
+              <nav aria-label="Places" className="flex flex-col gap-0.5 p-2 max-sm:flex-row">
+                <PlaceGroup label="This computer" places={places.filter((place) => place.kind !== "drive")} current={listing?.path} go={go} />
+                <PlaceGroup label="Drives" places={places.filter((place) => place.kind === "drive")} current={listing?.path} go={go} />
+              </nav>
+            </ScrollArea>
             <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)]">
               <form
                 className="flex items-center gap-1.5 border-b p-2"
@@ -139,12 +142,14 @@ export function FolderBrowser({ title, description, mode, start, cancelLabel = "
                   Go
                 </Button>
               </form>
-              <div role="group" aria-label="Folders" className="flex flex-col gap-0.5 overflow-auto p-2">
-                {listing?.folders.map((entry) => (
-                  <EntryRow key={entry.path} entry={entry} mode={mode} selected={entry.path === selected} go={go} select={(folder) => dispatch({ type: "selected", folder })} confirm={confirm} />
-                ))}
-                {listing && listing.folders.length === 0 && <p className="px-2 py-3 text-[13px] text-muted-foreground">No folders in here.</p>}
-              </div>
+              <ScrollArea>
+                <div role="group" aria-label="Folders" className="flex flex-col gap-0.5 p-2">
+                  {listing?.folders.map((entry) => (
+                    <EntryRow key={entry.path} entry={entry} mode={mode} selected={entry.path === selected} go={go} select={(folder) => dispatch({ type: "selected", folder })} confirm={confirm} />
+                  ))}
+                  {listing && listing.folders.length === 0 && <p className="px-2 py-3 text-[13px] text-muted-foreground">No folders in here.</p>}
+                </div>
+              </ScrollArea>
             </div>
           </div>
           <ErrorNote className="break-words">{error}</ErrorNote>

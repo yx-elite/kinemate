@@ -466,6 +466,8 @@ test("the Look page keeps the model on the stage, and the builder's light and qu
   // With a graphics chip the "i" beside Quality says the level; without one, that the picture is plain.
   await lookPanel(page).getByRole("button", { name: "About Quality" }).click();
   await expect(page.getByRole("status", { name: "Drawn at" })).toHaveText(/Now: Standard\.|No graphics chip/);
+  // Over the plain picture the menus and stage cards stay solid: their blur would be drawn again with every picture.
+  if (/No graphics chip/.test((await page.getByRole("status", { name: "Drawn at" }).textContent()) ?? "")) await expect(page.locator("html")).not.toHaveAttribute("data-frost");
   await page.keyboard.press("Escape");
   // A sharpness set by hand stays with the level, and the floor's shadow has a switch.
   await lookPanel(page).getByRole("button", { name: "Advanced" }).click();
@@ -748,8 +750,9 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
 
   // Two quick answers are saved in the order they were given, even when the first is slow on its way.
   const plan: ("slow" | "fail")[] = ["slow"];
+  const rereads: "fail"[] = [];
   await page.route("**/revisions/*/fasteners", async (route) => {
-    const step = route.request().method() === "POST" ? plan.shift() : undefined;
+    const step = route.request().method() === "POST" ? plan.shift() : rereads.shift();
     if (step === "slow") await new Promise((done) => setTimeout(done, 600));
     if (step === "fail") await route.fulfill({ status: 500, json: { error: { code: "INTERNAL", message: "The disk is full." } } });
     else await route.continue();
@@ -765,8 +768,10 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
   await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
   expect(await savedAnswers()).toBeUndefined();
 
-  // When the second of them fails, the card shows the first, as the file has it.
+  // When the second of them fails, and so does reading the list again, the card still shows the
+  // first, as the file has it.
   plan.push("slow", "fail");
+  rereads.push("fail");
   saves = 0;
   await answer.getByRole("button", { name: "No" }).click();
   await answer.getByRole("button", { name: "Yes" }).click();

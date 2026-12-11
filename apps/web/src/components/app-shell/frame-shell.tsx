@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { consumeWelcomeHandoff } from "@/components/reveal";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { GLIDE } from "@/lib/glide";
 import { rememberStagePanel } from "@/lib/stage-panel";
@@ -141,10 +142,10 @@ export function FrameShell({ panel, title, current, you, stage, children }: { pa
               </div>
             </div>
           )}
-          <main ref={main} className="relative min-w-0 flex-1 overflow-auto">
+          <ScrollArea viewportRef={main} viewport={<main />} className="min-w-0 flex-1" viewportClassName="relative">
             <TopBar title={title} onMenu={() => setDrawerPage(pathname)} />
             {children}
-          </main>
+          </ScrollArea>
         </div>
       </div>
 
