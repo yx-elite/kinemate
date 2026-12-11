@@ -784,6 +784,49 @@ test("the slider hides every part smaller than a size, this browser keeps it, an
   await expect(displayCard(page)).toContainText("Off");
 });
 
+test("Show only leaves out the rest of the machine, keeps what you hid, and the rest comes back as it was", async ({ page }) => {
+  const truth = await conveyorTruth();
+  const unit = "Pop-up Unit (SUB):1";
+  const inUnit = (truth.groups.popup as string[])[0]!;
+  expect(inUnit).toContain(`${unit}/`);
+  await processed(page, conveyor);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openModel(page);
+  const tree = parts(page).getByRole("list");
+  const card = page.getByRole("region", { name: "Selected part" });
+  const note = page.getByRole("status").filter({ hasText: "Showing only" });
+  const area = (box: { left: number; right: number; top: number; bottom: number }) => (box.right - box.left) * (box.bottom - box.top);
+  const whole = area(await stillModel(page));
+
+  // You hid the cable tray yourself.
+  const tray = tree.getByRole("listitem").filter({ hasText: "Cable Tray" });
+  await tray.hover();
+  await tray.getByRole("button", { name: /^Hide Cable Tray/ }).click();
+  await expect(tray.getByRole("button", { name: /^Show Cable Tray/ })).toBeVisible();
+  const yours = await preview(page).getAttribute("data-hidden");
+
+  // Show only the pop-up unit: everything beside it reads as hidden, and much less of the machine is drawn.
+  await tree.getByRole("button", { name: unit, exact: true }).click();
+  await card.getByRole("button", { name: "Show only this" }).click();
+  await expect(note).toContainText(unit);
+  await expect(tree.getByRole("button", { name: /^Show Belt Module/ })).toBeVisible();
+  await expect.poll(async () => area((await drawnModel(page))!)).toBeLessThan(whole / 4);
+
+  // The card and I take it back, and what you hid stays hidden.
+  await expect(card.getByRole("button", { name: "Show the rest" })).toBeVisible();
+  await page.keyboard.press("i");
+  await expect(note).toBeHidden();
+  await expect(preview(page)).toHaveAttribute("data-hidden", yours!);
+  await expect(tray.getByRole("button", { name: /^Show Cable Tray/ })).toBeVisible();
+
+  // Showing a part it left out ends it too.
+  await page.keyboard.press("i");
+  await expect(note).toBeVisible();
+  await tree.getByRole("button", { name: /^Show Belt Module/ }).click();
+  await expect(note).toBeHidden();
+  await expect(preview(page)).toHaveAttribute("data-hidden", yours!);
+});
+
 test("the builder saves views for everyone, renames and moves them, and Shift and a number go back to one", async ({ page }) => {
   await processed(page, conveyor);
   // Views jump instead of gliding, so each picture is taken where the camera ends.
@@ -1324,16 +1367,16 @@ test("you hide a part from the tree, its card or with H, a reload keeps it hidde
   // On its card: Hide takes the cube out of the picture and keeps it selected, so Show is right there.
   await page.mouse.click(x, y);
   await expect(preview(page)).toHaveAttribute("data-selected", "Stand-in");
-  await card.getByRole("button", { name: "Hide" }).click();
+  await card.getByRole("button", { name: "Hide", exact: true }).click();
   await expect(preview(page)).toHaveAttribute("data-hidden", "1");
   await expect.poll(drawn).toBe(false);
-  await expect(card.getByRole("button", { name: "Show" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Show", exact: true })).toBeVisible();
   await expect(row.getByRole("button", { name: "Show Stand-in" })).toBeVisible();
   // H shows the selected part again, and hides it again.
   await page.keyboard.press("h");
   await expect(preview(page)).not.toHaveAttribute("data-hidden");
   await expect.poll(drawn).toBe(true);
-  await expect(card.getByRole("button", { name: "Hide" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Hide", exact: true })).toBeVisible();
   await page.keyboard.press("h");
   await expect(preview(page)).toHaveAttribute("data-hidden", "1");
 

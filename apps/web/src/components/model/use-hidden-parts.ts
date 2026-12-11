@@ -1,34 +1,54 @@
 import type { TreeNode } from "@kinemate/schema";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useKept } from "@/hooks/use-kept";
-import { childrenIn, groupHidden, type Groups, type Hiding, hiddenParts, hideIn, isHidden, NOTHING_HIDDEN, parseHidden, showIn } from "./hidden-parts";
+import { above, childrenIn, groupHidden, type Groups, type Hiding, hiddenParts, hideIn, isHidden, NOTHING_HIDDEN, outside, parseHidden, showIn, within } from "./hidden-parts";
 
 /**
  * The parts this person hid in the 3D view of one revision, kept by this browser under `key`, and
  * ways to change them. Never saved to the workspace: nobody else sees them hidden. `nodes` is the
  * revision's tree: `toggle` leaves out a path it doesn't have. `groups` are its fasteners, which
  * hide as a group at first, and how big each part is, for the small parts.
+ *
+ * **Show only** a part or sub-assembly leaves out everything beside it for a while, and keeps what
+ * you hid: the parts hidden inside it stay hidden, and the rest comes back as it was when it ends.
+ * It is not kept, so a reload or another revision shows everything again. Showing a part outside it
+ * ends it, and so does Show all.
  */
 export function useHiddenParts(key: string, nodes: TreeNode[], groups: Groups) {
   const [kept, keep] = useKept(key);
+  const [isolated, isolate] = useState<{ key: string; path: string } | null>(null);
   const hiding = useMemo(() => parseHidden(kept), [kept]);
   const group = useMemo(() => groupHidden(hiding, groups), [hiding, groups]);
   const grouped = useMemo(() => new Set([...group.fasteners, ...group.small]), [group]);
-  const has = useMemo(() => {
+  /** Whether a part is hidden as you left it, before any Show only. */
+  const asLeft = useMemo(() => {
     const own = new Set(hiding.hidden);
     return (path: string) => grouped.has(path) || isHidden(own, path);
   }, [hiding, grouped]);
-  const hidden = useMemo(() => [...hiding.hidden, ...grouped], [hiding, grouped]);
   const known = useMemo(() => new Set(nodes.map((node) => node.path)), [nodes]);
+  const roots = useMemo(() => nodes.filter((node) => node.parent === null).map((node) => node.path), [nodes]);
   const childrenOf = useMemo(() => childrenIn(nodes), [nodes]);
+  const only = isolated?.key === key && known.has(isolated.path) ? isolated.path : null;
+  const { hidden, has } = useMemo(() => {
+    const yours = [...hiding.hidden, ...grouped];
+    if (only === null) return { hidden: yours, has: asLeft };
+    // The sub-assemblies above it show, as it is inside them.
+    const route = new Set(above(only));
+    return {
+      hidden: [...outside(only, roots, childrenOf), ...yours.filter((path) => within(only, path))],
+      has: (path: string) => (within(only, path) ? asLeft(path) : !route.has(path)),
+    };
+  }, [hiding, grouped, asLeft, only, roots, childrenOf]);
   const count = useMemo(() => (hidden.length ? hiddenParts(has, nodes) : 0), [hidden, has, nodes]);
   const save = (next: Hiding) => keep(JSON.stringify(next));
   return {
     /** The paths the 3D view leaves out. */
     hidden,
-    /** How many parts are hidden. */
+    /** How many parts are hidden, also by Show only. */
     count,
     isHidden: has,
+    /** The part or sub-assembly that shows alone, or null. */
+    only,
     /** How many fasteners hide as a group. */
     fasteners: group.fasteners.length,
     /** How many parts hide for being small. */
@@ -37,15 +57,28 @@ export function useHiddenParts(key: string, nodes: TreeNode[], groups: Groups) {
     smaller: hiding.smaller,
     /** Whether the fasteners show, as a group. */
     fastenersShown: hiding.fasteners === "shown",
-    /** Hides the parts at `paths`, or shows them again when all of them are hidden. */
+    /** Hides the parts at `paths`, or shows them again when all of them are hidden. A path outside Show only ends it. */
     toggle(paths: readonly string[]) {
       const found = paths.filter((path) => known.has(path));
-      if (found.length) save(found.every(has) ? showIn(hiding, found, groups, childrenOf) : hideIn(hiding, found, groups));
+      if (!found.length) return;
+      const showing = found.every(has);
+      if (only !== null && !found.every((path) => within(only, path))) isolate(null);
+      save(showing ? showIn(hiding, found, groups, childrenOf) : hideIn(hiding, found, groups));
+    },
+    /** Shows only the part or sub-assembly at `path`, and itself even if it was hidden, or ends Show only for null. */
+    showOnly(path: string | null) {
+      if (path === null) return isolate(null);
+      if (!known.has(path)) return;
+      if (asLeft(path)) save(showIn(hiding, [path], groups, childrenOf));
+      isolate({ key, path });
     },
     /** Shows the fasteners as a group, or hides them again, every one. */
     showFasteners: (shown: boolean) => save({ ...hiding, shown: [], fasteners: shown ? "shown" : "hidden" }),
     /** Hides every part smaller than `mm`, or none for 0. The parts brought back one by one hide again. */
     hideSmaller: (mm: number) => save({ ...hiding, shown: [], smaller: mm }),
-    showAll: () => save(NOTHING_HIDDEN),
+    showAll() {
+      isolate(null);
+      save(NOTHING_HIDDEN);
+    },
   };
 }

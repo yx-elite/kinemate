@@ -215,15 +215,18 @@ export function ModelStage({
           revision={revision}
           materialHref={lookHref(workspaceId, moduleId, asked)}
           hidden={hiding.isHidden(selected)}
+          only={hiding.only === selected}
           fastener={fasteners.factsOf(selected)}
           onMark={canEdit ? (fastener) => void fasteners.mark(selected, fastener) : undefined}
           onHide={() => hiding.toggle([selected])}
+          onOnly={() => hiding.showOnly(hiding.only === selected ? null : selected)}
           onFit={() => view.current?.fitPart(selected)}
           onClear={() => select(null)}
         />
       )}
       {page === "look" && shown && <LookPlace phone={phone} width={lookWidth} onWidth={setLookWidth} light={light.chosen} onLight={light.change} background={background.chosen} onBackground={background.change} materials={materials.chosen} onMaterials={materials.change} found={found} selected={selected} copies={copies} onFactoryHandles={setFactoryHandles} quality={quality.chosen} onQuality={quality.change} drawn={drawn} grid={grid} onGrid={showGrid} state={lookState} closeHref={modelHref(workspaceId, moduleId, asked)} />}
       {page === "model" && shown && !facePick.picking && !(job && isLive(job)) && <FastenerNote fasteners={fasteners} hidden={hiding.fasteners} canEdit={canEdit} covered={selected !== null} onShow={hiding.showFasteners} onSelect={select} />}
+      {page === "model" && tree && shown && hiding.only !== null && !facePick.picking && <OnlyNote name={tree.nodes.find((node) => node.path === hiding.only)?.name ?? hiding.only} onEnd={() => hiding.showOnly(null)} />}
       {shown && facePick.picking && <PickHint picking={facePick.picking} onStop={facePick.stop} />}
       {page === "look" && shown && lookState === "trying" && !canEdit && !facePick.picking && (
         <div role="status" className={cn(STAGE_NOTE, "whitespace-nowrap")}>
@@ -395,12 +398,16 @@ function useSelection(start: string | undefined) {
 
 /**
  * H hides the selected part, or shows it when it is hidden, and Shift+H shows every hidden part.
- * Not while you type in a text field, nor while a menu or dialog is open, which takes the keys.
+ * I shows only the selected part, or the rest again when it already shows alone or nothing is
+ * selected. Not while you type in a text field, nor while a menu or dialog is open, which takes the keys.
  */
 function useHideKeys(selected: string | null, hiding: Hiding) {
   const press = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.key.toLowerCase() !== "h" || typing(event.target) || menuOpen()) return;
-    if (event.shiftKey) hiding.showAll();
+    if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || typing(event.target) || menuOpen()) return;
+    const key = event.key.toLowerCase();
+    if (key === "i" && !event.shiftKey) hiding.showOnly(selected === null || hiding.only === selected ? null : selected);
+    else if (key !== "h") return;
+    else if (event.shiftKey) hiding.showAll();
     else if (selected !== null) hiding.toggle([selected]);
   });
   useEffect(() => {
@@ -410,6 +417,20 @@ function useHideKeys(selected: string | null, hiding: Hiding) {
 }
 
 type Hiding = ReturnType<typeof useHiddenParts>;
+
+/** The note at the top of the stage while one part or sub-assembly shows alone, with **Show the rest** to end it. */
+function OnlyNote({ name, onEnd }: { name: string; onEnd: () => void }) {
+  return (
+    <div role="status" className={cn(STAGE_NOTE, "max-w-[calc(100%-1.5rem)]")}>
+      <span className="truncate">
+        Showing only <span className="font-medium">{name}</span>
+      </span>
+      <Tool label="Show the rest" keys={["I", "I"]} side="bottom" render={<Button variant="raised" size="sm" className="shrink-0" onClick={onEnd} />}>
+        Show the rest
+      </Tool>
+    </div>
+  );
+}
 
 /**
  * The parts tree: a card floating on the left of the stage, or a drawer on a phone. The card folds
