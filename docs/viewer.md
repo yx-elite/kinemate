@@ -289,8 +289,8 @@ is saved in the workspace. Builders and viewers can both do it, and nobody else 
 | Where | How |
 | --- | --- |
 | Parts tree | The eye at the end of a row, which shows while you point at the row or it has focus, and always on a touch screen |
-| Selected part's card | **Hide**, beside **Material**. It says **Show** while the part is hidden |
-| Keys | H hides the selected part, or shows it again. Shift+H shows every hidden part |
+| Selected part's card | The eye after **Material**. Its tooltip says **Show** while the part is hidden |
+| Keys | H hides the selected part, or shows it again. Shift+H shows every hidden part. I shows only the selected part |
 
 - Hiding a sub-assembly hides every part inside it. A row that stands for several copies hides
   them all.
@@ -308,6 +308,22 @@ is saved in the workspace. Builders and viewers can both do it, and nobody else 
   menu or dialog is open.
 - The Look page is the same stage, so what you hid stays hidden there too. The keys work there as
   well.
+
+### Show only this
+
+**Show only this** on the selected part's card (the square with a dot, between the eye and Fit), or
+I, hides everything but that part or sub-assembly, to look at it alone. While it lasts the button
+takes the main button's colours. A note at the top of the stage says what shows, and its **Show the
+rest** brings back everything else, as do I again and the same button on the card.
+
+- It hides nothing for good: what you hid yourself stays as it was. The parts you hid inside the
+  part that shows stay hidden, and when it ends the rest comes back as you left it.
+- The part itself shows even if you had hid it.
+- You can select other parts while it lasts. **Show only this** on another part shows that one alone
+  instead.
+- The tree reads the parts left out as hidden, and **Show all** counts them. Showing one of them, by
+  its eye or H, ends it, and so does **Show all**.
+- Your browser does not keep it: a reload, or another revision, shows the rest again.
 
 ### Fasteners
 

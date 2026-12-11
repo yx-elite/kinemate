@@ -1,6 +1,6 @@
 import type { TreeNode } from "@kinemate/schema";
 import { expect, test } from "vitest";
-import { childrenIn, groupHidden, hiddenParts, hide, hideIn, isHidden, NOTHING_HIDDEN, parseHidden, show, showIn } from "./hidden-parts";
+import { childrenIn, groupHidden, hiddenParts, hide, hideIn, isHidden, NOTHING_HIDDEN, outside, parseHidden, show, showIn, within } from "./hidden-parts";
 
 const node = (path: string, kind: TreeNode["kind"] = "part"): TreeNode => {
   const at = path.lastIndexOf("/");
@@ -119,4 +119,20 @@ test("parts smaller than the size hide as a group, one comes back alone, and a n
   // A size kept by the browser comes back; anything but a positive number is none.
   expect(parseHidden(JSON.stringify(below50)).smaller).toBe(50);
   expect(parseHidden('{"smaller":-3}').smaller).toBe(0);
+});
+
+test("showing only a part leaves out what lies beside it at each level, and nothing inside it", () => {
+  const roots = ["Line"];
+  expect(outside("Line/Frame:1/Feet:1", roots, children).sort()).toEqual(["Line/Frame:1/Leg:1", "Line/Frame:1/Leg:2", "Line/Motor:1", "Line/Motor:10"]);
+  expect(hiddenOf(outside("Line/Frame:1/Feet:1", roots, children))).not.toContain("Line/Frame:1/Feet:1/Foot:1");
+  // A name that only starts the same is another part.
+  expect(outside("Line/Motor:1", roots, children).sort()).toEqual(["Line/Frame:1", "Line/Motor:10"]);
+  expect(outside("Line", roots, children)).toEqual([]);
+});
+
+test("within takes in the part itself and every part inside it, not one whose name only starts the same", () => {
+  expect(within("Line/Frame:1", "Line/Frame:1")).toBe(true);
+  expect(within("Line/Frame:1", "Line/Frame:1/Feet:1/Foot:2")).toBe(true);
+  expect(within("Line/Motor:1", "Line/Motor:10")).toBe(false);
+  expect(within("Line/Frame:1", "Line")).toBe(false);
 });

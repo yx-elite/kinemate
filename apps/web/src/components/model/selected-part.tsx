@@ -1,7 +1,7 @@
 "use client";
 
 import type { TreeNode } from "@kinemate/schema";
-import { Box, Boxes, Fullscreen } from "lucide-react";
+import { Box, Boxes, Focus, Fullscreen } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
 import { useIconHover } from "@/components/animated-icon";
@@ -19,8 +19,10 @@ import { Tool } from "./stage-tools";
  * its type, how many copies of its design the machine has, and its parent assemblies in the tree.
  * A path the tree doesn't have, such as one from a link made for another revision, says so.
  * **Hide** hides it in the 3D view and keeps it selected, so **Show**, in the same place, brings it
- * back. `hidden` says whether it is hidden, also by a sub-assembly it sits in. **Fit** frames it on
- * the screen, from the side you look from. A part says whether
+ * back. `hidden` says whether it is hidden, also by a sub-assembly it sits in. **Show only** leaves
+ * out everything else, and **Show the rest** (`only`) brings it back. **Fit** frames it on the
+ * screen, from the side you look from. **Material** opens the Look page on its material. The three
+ * ways to look are icons, their names in their tooltips. A part says whether
  * it is a fastener, once the fasteners are known, and in the builder's window `onMark` answers it.
  */
 export function SelectedPart({
@@ -29,9 +31,11 @@ export function SelectedPart({
   revision,
   materialHref,
   hidden,
+  only,
   fastener,
   onMark,
   onHide,
+  onOnly,
   onFit,
   onClear,
 }: {
@@ -40,9 +44,11 @@ export function SelectedPart({
   revision: string;
   materialHref: string;
   hidden: boolean;
+  only: boolean;
   fastener?: FastenerFacts;
   onMark?: (fastener: boolean) => void;
   onHide: () => void;
+  onOnly: () => void;
   onFit: () => void;
   onClear: () => void;
 }) {
@@ -101,20 +107,22 @@ export function SelectedPart({
           </>
         )}
       </dl>
-      {/* The usual next step after choosing a part: the Look page, open on this part's material. */}
+      {/* The usual next step after choosing a part, the Look page open on its material, then the ways to look at it. */}
       {found && (
         <div className="flex gap-1.5 border-t p-2">
           <Link href={materialHref} className={buttonVariants({ variant: "raised", size: "sm", className: "flex-1 pl-2.5" })} {...materialHover}>
             <PaletteIcon ref={paletteRef} size={16} />
             Material
           </Link>
-          <Tool label={hidden ? "Show" : "Hide"} keys={["H", "H"]} render={<Button variant="raised" size="sm" className="flex-1 pl-2.5" onClick={onHide} {...hideHover} />}>
+          <Tool label={hidden ? "Show" : "Hide"} keys={["H", "H"]} render={<Button variant="raised" size="icon-sm" onClick={onHide} {...hideHover} />}>
             <HideIcon ref={eyeRef} size={16} />
-            {hidden ? "Show" : "Hide"}
           </Tool>
-          <Tool label="Fit to screen" keys={["F", "F"]} render={<Button variant="raised" size="sm" className="flex-1 pl-2.5" disabled={hidden} onClick={onFit} />}>
+          {/* While it shows alone, the button takes the main button's colours, so you see the mode is on. */}
+          <Tool label={only ? "Show the rest" : "Show only this"} keys={["I", "I"]} render={<Button variant={only ? "default" : "raised"} size="icon-sm" aria-pressed={only} onClick={onOnly} />}>
+            <Focus size={16} />
+          </Tool>
+          <Tool label="Fit to screen" keys={["F", "F"]} render={<Button variant="raised" size="icon-sm" disabled={hidden} onClick={onFit} />}>
             <Fullscreen size={16} />
-            Fit
           </Tool>
         </div>
       )}

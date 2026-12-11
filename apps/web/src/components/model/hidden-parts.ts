@@ -7,12 +7,30 @@ import type { TreeNode } from "@kinemate/schema";
 type Hidden = readonly string[];
 
 /** The sub-assemblies `path` sits in, from the nearest up. */
-function above(path: string): string[] {
+export function above(path: string): string[] {
   const found: string[] = [];
   for (let at = path.lastIndexOf("/"); at > 0; at = path.lastIndexOf("/", at - 1)) found.push(path.slice(0, at));
   return found;
 }
 
+/** Whether `path` is `only` or a part inside it. */
+export const within = (only: string, path: string) => path === only || path.startsWith(`${only}/`);
+
+/**
+ * The paths to leave out so that `only` shows alone, with every part inside it: at each level above
+ * it, the sub-assemblies and parts beside the way down. `roots` are the paths at the top of the tree,
+ * and `childrenOf` gives the paths right inside a sub-assembly.
+ */
+export function outside(only: string, roots: readonly string[], childrenOf: (path: string) => readonly string[]): string[] {
+  const toward = new Set(above(only));
+  const found: string[] = [];
+  for (const at = [...roots]; at.length > 0; ) {
+    const path = at.pop()!;
+    if (toward.has(path)) at.push(...childrenOf(path));
+    else if (path !== only) found.push(path);
+  }
+  return found;
+}
 
 /** Whether the part at `path` is hidden: itself, or a sub-assembly it sits in. */
 export const isHidden = (hidden: ReadonlySet<string>, path: string) => hidden.has(path) || above(path).some((parent) => hidden.has(parent));
