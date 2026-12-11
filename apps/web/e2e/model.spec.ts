@@ -7,7 +7,7 @@ import { secondHelper, secondHome, standInPids, testMachines } from "../playwrig
 import { drawnCopies, editGlb, readModel, worldBox } from "@kinemate/geometry/read-model";
 import { LEVELS, ModelFile, PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { ask, choose, drawnModel, freshLine, longTasks, openAndBuild, post, preview, ready, reportGraphics, shownOnModelPage, sourceCard, watchLongTasks } from "./helpers";
+import { ask, choose, type Drawn, drawnModel, drift, freshLine, longTasks, openAndBuild, post, preview, ready, reportGraphics, shownOnModelPage, sourceCard, stillModel, watchLongTasks } from "./helpers";
 
 const line = freshLine("model");
 const conveyor = path.join(testMachines, "test-conveyor.step");
@@ -335,9 +335,11 @@ test("a tree row marks its part in 3D, a click on the part finds its row, and a 
   expect(new URL(page.url()).searchParams.get("part")).toBe(pallet);
   // The mark changed the picture where the pallet is drawn.
   let marked: Awaited<ReturnType<typeof changedPixel>> = null;
+  // About 2,500 pixels: one pallet, not a stray pixel and not the whole machine (about 98,000).
   await expect(async () => {
     marked = await changedPixel(page, unmarked, await shot());
-    expect(marked).not.toBeNull();
+    expect(marked?.count).toBeGreaterThan(1000);
+    expect(marked?.count).toBeLessThan(20_000);
   }).toPass();
 
   // Escape selects nothing: the mark, the card and the address all go.
@@ -1245,9 +1247,10 @@ test("a big machine stays on its simpler model without a graphics chip, and gets
   const asked: string[] = [];
   page.on("request", (request) => asked.push(new URL(request.url()).pathname));
   await openModel(page);
-  // The full model would be asked for before the page says the simpler one is ready.
+  // The page decides about the full model right after the simpler one shows, before the next
+  // frame is drawn. A wait for the network to go quiet would end at once: the page loaded long ago.
   await expect(preview(page)).toHaveAttribute("data-detail", "far");
-  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
   expect(asked.filter((file) => file.endsWith("/model.glb"))).toEqual([]);
   await expect(preview(page)).toHaveAttribute("data-detail", "far");
 
@@ -1275,9 +1278,17 @@ test("the preview loads nothing that a changed model file points at elsewhere", 
     outside.push(route.request().url());
     return route.fulfill({ status: 404 });
   });
+  // The Overview's preview already keeps the simpler copy in the browser, under the same address.
+  // Without this the page would draw that copy, and the changed file would never be opened.
+  await (await page.context().newCDPSession(page)).send("Network.clearBrowserCache");
+  const opened: string[] = [];
+  page.on("requestfinished", (request) => opened.push(new URL(request.url()).pathname.split("/").at(-1)!));
 
   await page.getByRole("link", { name: "Model" }).click();
+  // The Overview's preview is drawn already: wait for the Model page's own.
+  await page.waitForURL(/\/model$/);
   await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+  expect(opened).toEqual(expect.arrayContaining(["model-far.glb", "model.glb"]));
   expect(outside).toEqual([]);
 });
 
@@ -1371,8 +1382,6 @@ async function expectFramed(page: Page, controls: Locator[]) {
   }).toPass({ timeout: 20_000 });
 }
 
-type Drawn = NonNullable<Awaited<ReturnType<typeof drawnModel>>>;
-
 /** Drags on the stage to turn the model. Gives where it is drawn after. */
 async function turnModel(page: Page): Promise<Drawn> {
   const framed = await stillModel(page);
@@ -1393,26 +1402,12 @@ async function drag(page: Page) {
   await page.mouse.up();
 }
 
-/** The box around the drawn model once it stands still, such as after the camera's glide ends. */
-async function stillModel(page: Page): Promise<Drawn> {
-  let last = await drawnModel(page);
-  for (let look = 0; look < 50; look++) {
-    await page.waitForTimeout(150);
-    const next = await drawnModel(page);
-    if (last && next && drift(last, next) < 1) return next;
-    last = next;
-  }
-  throw new Error("The model never stood still.");
-}
-
 /** How wide the model is drawn now, in pixels, or 0 when none of it shows. */
 async function drawnWidth(page: Page): Promise<number> {
   const drawn = await drawnModel(page);
   return drawn ? drawn.right - drawn.left : 0;
 }
 
-/** How far apart two boxes are at their farthest edge, in pixels. */
-const drift = (a: Drawn, b: Drawn) => Math.max(...(["left", "top", "right", "bottom"] as const).map((edge) => Math.abs(a[edge] - b[edge])));
 
 function running(pid: number): boolean {
   try {

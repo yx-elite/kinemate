@@ -8,25 +8,32 @@ const snapshot = (row: Locator) =>
     .first()
     .evaluate((svg) => ({ html: svg.outerHTML, running: svg.getAnimations({ subtree: true }).length }));
 
-async function movesOnHover(page: Page, row: Locator) {
+/** Points at `row`, and gives a check that says whether its icon has moved since. */
+async function hover(row: Locator) {
   const before = await snapshot(row);
   await row.hover();
-  await page.waitForTimeout(150);
-  const during = await snapshot(row);
-  return during.html !== before.html || during.running > 0;
+  return async () => {
+    const now = await snapshot(row);
+    return now.html !== before.html || now.running > 0;
+  };
 }
+
+/** Lets the page draw a few frames: Motion starts a hover animation on the next one. */
+const nextFrames = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done())))));
 
 test("icons play when the pointer reaches the whole row", async ({ page }) => {
   await page.goto("/settings/appearance");
-  expect(await movesOnHover(page, page.getByRole("link", { name: "Home", exact: true }))).toBe(true);
-  expect(await movesOnHover(page, page.getByRole("link", { name: "Appearance" }))).toBe(true);
-  expect(await movesOnHover(page, page.getByRole("radio", { name: "Dark" }))).toBe(true);
-  expect(await movesOnHover(page, page.getByRole("radio", { name: "Light" }))).toBe(true);
+  for (const row of [page.getByRole("link", { name: "Home", exact: true }), page.getByRole("link", { name: "Appearance" }), page.getByRole("radio", { name: "Dark" }), page.getByRole("radio", { name: "Light" })]) {
+    await expect.poll(await hover(row)).toBe(true);
+  }
 });
 
 test("icons stay still when the computer asks for less motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/settings/appearance");
-  expect(await movesOnHover(page, page.getByRole("link", { name: "Home", exact: true }))).toBe(false);
-  expect(await movesOnHover(page, page.getByRole("radio", { name: "Dark" }))).toBe(false);
+  for (const row of [page.getByRole("link", { name: "Home", exact: true }), page.getByRole("radio", { name: "Dark" })]) {
+    const moved = await hover(row);
+    await nextFrames(page);
+    expect(await moved()).toBe(false);
+  }
 });

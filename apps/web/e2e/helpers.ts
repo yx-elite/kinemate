@@ -142,6 +142,23 @@ export async function drawnModel(page: Page): Promise<{ left: number; top: numbe
   return drawn && { left: where.x + drawn.left * where.width, top: where.y + drawn.top * where.height, right: where.x + drawn.right * where.width, bottom: where.y + drawn.bottom * where.height };
 }
 
+export type Drawn = NonNullable<Awaited<ReturnType<typeof drawnModel>>>;
+
+/** How far apart two boxes are at their farthest edge, in pixels. */
+export const drift = (a: Drawn, b: Drawn) => Math.max(...(["left", "top", "right", "bottom"] as const).map((edge) => Math.abs(a[edge] - b[edge])));
+
+/** The box around the drawn model once it stands still, such as after the camera's glide ends. */
+export async function stillModel(page: Page): Promise<Drawn> {
+  let last = await drawnModel(page);
+  for (let look = 0; look < 50; look++) {
+    await page.waitForTimeout(150);
+    const next = await drawnModel(page);
+    if (last && next && drift(last, next) < 1) return next;
+    last = next;
+  }
+  throw new Error("The model never stood still.");
+}
+
 /** Counts every task that holds the page for more than 50 ms, from the page's first moment. */
 export const watchLongTasks = (page: Page) =>
   page.addInitScript(() => {
