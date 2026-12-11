@@ -560,6 +560,16 @@ Picking for the front and for the floor is one flow. The card closes, the pointe
 click never selects a part, and a hint at the top says what to click. Escape or **Cancel** stops. A
 click beside the machine does nothing.
 
+- Before the click, a marker lies on the face under the pointer (`face-marker.ts`): a see-through
+  disc and a short arrow out of the face, the way it faces, one size on screen at any zoom. It is
+  lime on a face that can be picked, and cool grey on one that can't, with a "not allowed" pointer
+  and the hint saying why already. A pick makes it pulse once, unless you asked for less motion.
+  `data-face` on the preview says `fits` or `unfit` meanwhile, for the tests.
+- The stage looks under the pointer at most once a frame, in the draw loop, never on each pointer
+  move, and not while a drag turns the model. The marker is not lit and casts no shadow, so moving
+  it draws one picture without new shadows. Moving the pointer over the 1.3 million triangle
+  conveyor while picking held 60 frames a second on the M4.
+
 - The stage tells the page the clicked face: its height and its outward normal in the scene
   (`faceAt` in `picking.ts`). `pickedBy` in `placement.ts` turns that into a floor height or a
   front, or refuses the face.

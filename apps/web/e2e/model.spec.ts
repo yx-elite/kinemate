@@ -1200,21 +1200,34 @@ test("the front is the side you look at or a face you pick, is saved for everyon
   await expect.poll(savedPlacement).toEqual({ format: 1, up: "z", front: "+x" });
   await page.keyboard.press("Escape");
 
-  // A face on top lies flat: it is no side.
+  // A face on top lies flat: it is no side. The marker under the pointer says so before the click.
   await pickFaceFor(page, "Front");
   await expect(hint).toHaveText(/^Click a face on the front of the machine\./);
   await lookFrom(page, "5");
+  await pointAt(page, x, y);
+  await expect(preview(page)).toHaveAttribute("data-face", "unfit");
+  await expect(hint).toHaveText(/^That face lies flat\./);
   await page.mouse.click(x, y);
   await expect(hint).toHaveText(/^That face lies flat\./);
 
   // The machine turned a quarter, so its +X side is at the front, and its -Y side faces the left
   // view now. Picking that face makes -Y the front again.
   await lookFrom(page, "3");
+  await pointAt(page, x, y);
+  await expect(preview(page)).toHaveAttribute("data-face", "fits");
+  await expect(hint).toHaveText(/^Click a face on the front of the machine\./);
   await page.mouse.click(x, y);
   await expect(hint).toBeHidden();
+  await expect(preview(page)).not.toHaveAttribute("data-face");
   await expect(preview(page)).toHaveAttribute("data-front", "-y");
   await expect.poll(savedPlacement).toEqual({ format: 1, up: "z", front: "-y" });
 });
+
+/** Moves the pointer to `x`, `y`, from a pixel beside it, so the stage looks under it again after the camera moved. */
+async function pointAt(page: Page, x: number, y: number) {
+  await page.mouse.move(x + 1, y);
+  await page.mouse.move(x, y);
+}
 
 /** Looks from the side of number key `key`, and waits until the camera stands still: a click would stop its glide half way. */
 async function lookFrom(page: Page, key: string) {

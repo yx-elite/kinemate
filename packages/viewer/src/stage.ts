@@ -38,12 +38,13 @@ import { createFloorDisc, DISC_RADIUSES, type Floor } from "./floor-disc.ts";
 import { createFloorGrid } from "./floor-grid.ts";
 import { fit, type Seen, seenFrom } from "./framing.ts";
 import { createHiding, type Hiding } from "./hiding.ts";
+import { createFaceMarker } from "./face-marker.ts";
 import { createMarks } from "./marks.ts";
 import { directionOf, easeInOut, turnToward, type ViewSide } from "./views.ts";
 import { createPace } from "./pace.ts";
 import { indexParts, type PartIndex, type Piece } from "./part-index.ts";
 import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
-import { faceAt, pick } from "./picking.ts";
+import { type FaceHit, faceAt, pick } from "./picking.ts";
 import { type Direction, type Face, turnOf } from "./placement.ts";
 import { scenePhoto } from "./scenes.ts";
 
@@ -175,6 +176,9 @@ const CLICK_WITHIN = 4;
 /** How often the cost is reported, in ms. */
 const COST_EVERY = 500;
 
+/** What hears a face being picked: the pick itself, whether a face can be picked, and which face the pointer is over. */
+export type FaceWatch = { pick: (face: Face) => void; fits: (face: Face) => boolean; hover?: (fits: boolean | null) => void };
+
 export type Stage = {
   /** Reports the cost twice a second to `listener`, until it is called with nothing. */
   watchCost(listener?: (cost: Cost) => void): void;
@@ -246,12 +250,14 @@ export type Stage = {
    */
   setGround(height: number | null): void;
   /**
-   * While `listener` is given, a click on the model without dragging picks a face instead of a
-   * part, such as the one the machine stands on: it tells `listener` the face under the pointer,
-   * its height and its normal in the scene. A click beside the machine tells nothing. The pointer
-   * is a crosshair meanwhile. Until it is called with nothing.
+   * While `watch` is given, a click on the model without dragging picks a face instead of a part,
+   * such as the one the machine stands on: it tells `watch.pick` the face under the pointer, its
+   * height and its normal in the scene. A click beside the machine tells nothing. Before the click, a
+   * marker lies on the face under the pointer, lime where `watch.fits` says the face can be picked
+   * and grey where it can't, with a "not allowed" pointer; `watch.hover` hears which, or null off
+   * the model. A pick makes the marker pulse once. Until it is called with nothing.
    */
-  watchFacePick(listener?: (face: Face) => void): void;
+  watchFacePick(watch?: FaceWatch): void;
   /**
    * What stands around the machine. With `scene`, the scene that lights it shows behind it too, out
    * of focus; otherwise the canvas is see-through there. The plain picture has no scene, so it stays
@@ -396,6 +402,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** The square size last told, so it is told only when it changes. */
   let square: number | null = null;
   const marks = createMarks();
+  const faceMarker = createFaceMarker();
+  /** The face marker moved or changed: one more picture, with no new shadow. */
+  let marked = false;
   const disc = createFloorDisc();
   const factory = createFactory();
   /** The air of the factory: the far end of the hall fades into it. Only while the factory shows. */
@@ -409,7 +418,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let ownReach = 100;
   /** How far you can zoom out from the machine, outside the factory. */
   let farthest = 10;
-  scene.add(key, key.target, fill, disc.mesh, floor, grid.mesh, marks.group, factory.group);
+  scene.add(key, key.target, fill, disc.mesh, floor, grid.mesh, marks.group, faceMarker.group, factory.group);
 
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.01, 100);
   // Before the controls are made: they turn the camera around whatever is up at that moment.
@@ -458,11 +467,15 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     dirty = true;
   };
   let tellPick: ((path: string | null) => void) | undefined;
-  let tellFace: ((face: Face) => void) | undefined;
+  let tellFace: FaceWatch | undefined;
+  /** Whether the face under the pointer can be picked, while a face is picked: null off the model. */
+  let fitsHere: boolean | null = null;
+  /** Where the pointer went, while a face is picked, for the next frame to look under it once. */
+  let hovered: { clientX: number; clientY: number } | undefined;
   /** The floor's height in the scene someone picked, or null for the model's lowest point. */
   let ground: number | null = null;
   /** The pointer over the stage when it is over no factory handle. */
-  const restingCursor = () => (tellFace ? "crosshair" : "");
+  const restingCursor = () => (tellFace ? (fitsHere === false ? "not-allowed" : "crosshair") : "");
   let tellMaterials: ((found: FoundMaterials) => void) | undefined;
   let tellSizes: ((sizes: ReadonlyMap<string, number>) => void) | undefined;
   /** The CAD colours of the model on the stage, found once per model. */
@@ -479,7 +492,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const raycaster = new Raycaster();
   const canvas = renderer.domElement;
   /** Points `raycaster` from the camera through the pointer. */
-  const aimAt = (event: PointerEvent) => {
+  const aimAt = (event: { clientX: number; clientY: number }) => {
     const box = canvas.getBoundingClientRect();
     raycaster.setFromCamera(new Vector2(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2), camera);
   };
@@ -536,7 +549,26 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   // A drag that ends where it began is still a drag.
   canvas.addEventListener("pointermove", (event) => {
     if (pressed && farFrom(pressed, event)) pressed.dragged = true;
+    // Turning the model moves the face away: the marker waits for the pointer to come up.
+    if (tellFace && !dragging) hovered = pressed ? undefined : event;
+    if (pressed?.dragged) faceUnder(null);
   });
+  canvas.addEventListener("pointerleave", () => {
+    hovered = undefined;
+    faceUnder(null);
+  });
+  /** Shows the marker on `face`, or none, and tells whether it fits when that changes. */
+  const faceUnder = (face: FaceHit | null) => {
+    const fits = face && tellFace ? tellFace.fits(face) : null;
+    if (face) faceMarker.show(face.at, new Vector3(...face.normal), fits === true);
+    else if (faceMarker.shown) faceMarker.hide();
+    else if (fitsHere === null) return;
+    marked = true;
+    if (fits === fitsHere) return;
+    fitsHere = fits;
+    if (!dragging) canvas.style.cursor = restingCursor();
+    tellFace?.hover?.(fits);
+  };
   canvas.addEventListener("pointerup", (event) => {
     const from = pressed;
     pressed = undefined;
@@ -544,7 +576,11 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     aimAt(event);
     if (tellFace) {
       const face = faceAt(model, raycaster, hiding.hides);
-      if (face) tellFace(face);
+      if (!face) return;
+      faceUnder(face);
+      // Before it is told, so a pick that ends the picking still pulses.
+      if (tellFace.fits(face) && !still) faceMarker.pulse(performance.now());
+      tellFace.pick(face);
     } else if (tellPick && parts) tellPick(pick(model, parts, raycaster, hiding.hides) ?? null);
   });
   /**
@@ -625,6 +661,16 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       controls.update(Math.min(seconds, 0.1));
       // Back above the floor, you stay above it.
       if (controls.maxPolarAngle > LOWEST && controls.getPolarAngle() <= LOWEST) controls.maxPolarAngle = LOWEST;
+    }
+    if (hovered && model) {
+      aimAt(hovered);
+      hovered = undefined;
+      faceUnder(faceAt(model, raycaster, hiding.hides) ?? null);
+    }
+    if (faceMarker.shown) marked = faceMarker.step(camera.position, now) || marked;
+    if (marked) {
+      glowed = true;
+      marked = false;
     }
     if (blinks && marks.shown && now - blinked >= BLINK_EVERY) {
       marks.blink(now);
@@ -1105,8 +1151,12 @@ async function show(src: string, sameMachine: boolean) {
       ground = height;
       if (shape) placeFloor();
     },
-    watchFacePick(listener) {
-      tellFace = listener;
+    watchFacePick(watch) {
+      tellFace = watch;
+      hovered = undefined;
+      // A pick's pulse plays on after the picking ends.
+      if (!watch && !faceMarker.pulsing) faceUnder(null);
+      fitsHere = null;
       canvas.style.cursor = restingCursor();
     },
     setBackdrop(next) {
@@ -1157,6 +1207,7 @@ async function show(src: string, sameMachine: boolean) {
       blur?.dispose();
       key.shadow.dispose();
       marks.dispose();
+      faceMarker.dispose();
       grid.dispose();
       disc.dispose();
       factory.dispose();

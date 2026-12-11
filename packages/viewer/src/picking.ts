@@ -61,10 +61,13 @@ function normalOf(hit: Intersection, raycaster: Raycaster): Vector3 {
   return normal.dot(raycaster.ray.direction) > 0 ? normal.negate() : normal;
 }
 
-/** The face the ray meets first: its height and its normal in the scene. Undefined when the ray meets no face. A hidden part lets the ray through. */
-export function faceAt(model: Object3D, raycaster: Raycaster, hides = NONE): Face | undefined {
+/** A face the ray met, and the point `at` where it met it, in the scene. */
+export type FaceHit = Face & { at: Vector3 };
+
+/** The face the ray meets first: its height, its normal and the point met, in the scene. Undefined when the ray meets no face. A hidden part lets the ray through. */
+export function faceAt(model: Object3D, raycaster: Raycaster, hides = NONE): FaceHit | undefined {
   const [hit] = hits(model, raycaster, hides);
   if (!hit?.face) return undefined;
   const { x, y, z } = normalOf(hit, raycaster);
-  return { height: hit.point.z, normal: [x, y, z] };
+  return { height: hit.point.z, normal: [x, y, z], at: hit.point };
 }
