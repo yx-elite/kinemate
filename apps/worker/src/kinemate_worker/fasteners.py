@@ -54,6 +54,11 @@ LOOSE_BOX = 1.5
 # How far apart two centre lines may lie and still be one, in mm.
 SAME_LINE = 0.05
 
+# A screw, a nut or a washer has its round faces on a few centre lines. A part with more, such as a
+# plate full of holes, is none, and is not measured further: each new line is checked against
+# every line before it.
+MOST_LINES = 16
+
 
 def fastener(name: str, shape: TopoDS_Shape, size: float) -> Fastener | None:
     """Whether the part `name` with `shape` is a fastener: "sure" by its name, "maybe" by its
@@ -75,6 +80,8 @@ def looks_like_fastener(shape: TopoDS_Shape) -> bool:
         if kind == GeomAbs_Cylinder:
             cylinder = face.Cylinder()
             _add_round(lines, cylinder.Axis(), cylinder.Radius())
+            if len(lines) > MOST_LINES:
+                return False
         elif kind == GeomAbs_Plane:
             axis = face.Plane().Axis()
             planes.append((_vector(axis.Location()), _vector(axis.Direction())))
@@ -102,7 +109,8 @@ def _washer(diameters: list[float], length: float) -> bool:
     if len(diameters) != 2:
         return False
     hole, outside = diameters
-    return length < 0.3 * outside and 1.5 <= outside / hole <= 3.5 and _thread_hole(hole)
+    # The thread size first: a hole too small to see rounds to 0.
+    return length < 0.3 * outside and _thread_hole(hole) and 1.5 <= outside / hole <= 3.5
 
 
 def _nut(diameters: list[float], hexagons: list[float], length: float, width: float) -> bool:

@@ -62,3 +62,15 @@ def test_a_part_shaped_as_a_screw_washer_or_nut_with_a_plain_name_is_a_maybe(sha
 )
 def test_a_pin_a_block_or_anything_big_is_not_a_fastener_by_shape(shape) -> None:
     assert fastener("Part 17", shape, 20) is None
+
+
+def test_a_ring_whose_hole_is_too_small_to_see_is_no_washer() -> None:
+    assert not looks_like_fastener(
+        cut(cylinder(0, 0, 0, "Y", 10, 1.6), cylinder(0, -1, 0, "Y", 0.004, 4))
+    )
+
+
+def test_a_small_plate_full_of_holes_is_no_fastener() -> None:
+    holes = [cylinder(x * 4 + 2, -1, z * 4 + 2, "Y", 1, 4) for x in range(10) for z in range(10)]
+    plate = cut(box(0, 0, 0, 40, 2, 40), compound(*holes))
+    assert not looks_like_fastener(plate)

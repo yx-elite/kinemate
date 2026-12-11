@@ -322,7 +322,8 @@ is open there. Pins, circlips, keys, springs and wall plugs are no fasteners: th
   the like makes it none. Any other name is a **maybe** when the shape looks like a fastener: a
   round shank of a standard size with a wider head on its line, a six-sided block with a hole, or a
   thin ring, and never bigger than 80 mm. Only the sure ones hide. Parts bigger than that are never
-  measured face by face, so a machine of 9,000 parts takes under a second more.
+  measured face by face, and a part with round faces on more than 16 centre lines, such as a plate
+  full of holes, is none. So a machine of 9,000 parts takes under half a second more.
 - The builder answers for a part on its card (**Fastener: Yes / No**), and for the maybes in
   **Check** beside the note. An answer holds for every part of the same name, in this revision and
   the next ones, and is saved in `look.json` as `fasteners`, by name. An answer that repeats what
@@ -332,7 +333,9 @@ is open there. Pins, circlips, keys, springs and wall plugs are no fasteners: th
   Shift+H show them too. A fastener you hide by hand stays hidden when the group shows.
 - The list comes from `GET .../revisions/<revision>/fasteners`, read from `parts.json` and the
   answers in `look.json`. The model shows once the list is read, so no fastener vanishes after it
-  appears. The builder's answer goes to the same address as a POST.
+  appears. When it can't be read, nothing hides as a fastener and the card has no Fastener row.
+  The builder's answer goes to the same address as a POST. When two answers cross, the screen
+  keeps the one sent last.
 
 How it works: the paths go to the preview as `hidden`, and `data-hidden` says how many there are.
 `hiding.ts` finds each path's pieces through the same index the selection mark uses

@@ -29,6 +29,8 @@ const NOT_FOUND: FastenerFacts = { fastener: false, marked: null, found: null };
 export function useFasteners(path: string, made: string | undefined) {
   const [read, setRead] = useState<{ key: string; list: FastenerList | null }>();
   const key = `${path}?${made}`;
+  /** How many answers were sent: only the newest one's list is kept. */
+  const sent = useRef(0);
   useEffect(() => {
     if (made === undefined) return;
     let current = true;
@@ -51,7 +53,9 @@ export function useFasteners(path: string, made: string | undefined) {
     paths,
     /** The parts that may be fasteners, which the builder hasn't answered for yet. */
     check,
-    factsOf: (at: string): FastenerFacts => {
+    /** What the part at `at` is, or undefined while the list is not read, or could not be. */
+    factsOf: (at: string): FastenerFacts | undefined => {
+      if (!list) return undefined;
       const part = byPath.get(at);
       return part ? { fastener: isFastener(part), marked: part.marked, found: part.found } : NOT_FOUND;
     },
@@ -62,8 +66,11 @@ export function useFasteners(path: string, made: string | undefined) {
     async mark(at: string, fastener: boolean) {
       const { found } = byPath.get(at) ?? NOT_FOUND;
       const same = found !== "maybe" && fastener === (found === "sure");
+      const asked = ++sent.current;
       try {
-        setRead({ key, list: await api.post(path, FastenerList, { window: windowId(), path: at, fastener: same ? null : fastener }) });
+        const answered = await api.post(path, FastenerList, { window: windowId(), path: at, fastener: same ? null : fastener });
+        // A later answer, or another revision, may have come meanwhile: its list wins.
+        if (asked === sent.current) setRead((now) => (now?.key === key ? { key, list: answered } : now));
       } catch (failure) {
         toast.error((failure as Error).message);
       }

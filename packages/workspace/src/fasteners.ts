@@ -36,7 +36,8 @@ export async function fastenerName(root: string, moduleId: string, revisionId: s
 
 /** `marks` with the answer for `name` changed: true or false, or null to take it back. */
 export function withMark(marks: FastenerMarks = {}, name: string, fastener: boolean | null): FastenerMarks | undefined {
-  const next = Object.fromEntries(Object.entries(marks).filter(([key]) => key !== name));
-  if (fastener !== null) next[name] = fastener;
+  // Built from entries, so a name such as "__proto__" is kept as a name too.
+  const kept = Object.entries(marks).filter(([key]) => key !== name);
+  const next = Object.fromEntries(fastener === null ? kept : [...kept, [name, fastener]]);
   return Object.keys(next).length ? next : undefined;
 }

@@ -240,7 +240,7 @@ export type Materials = z.infer<typeof Materials>;
  * is not. An answer wins over what Kinemate found, and holds for a part of the same name in the next
  * STEP revision.
  */
-export const FastenerMarks = z.record(z.string().min(1), z.boolean());
+export const FastenerMarks = z.record(z.string(), z.boolean());
 export type FastenerMarks = z.infer<typeof FastenerMarks>;
 
 /**

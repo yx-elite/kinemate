@@ -202,7 +202,7 @@ export function ModelStage({
           revision={revision}
           materialHref={lookHref(workspaceId, moduleId, asked)}
           hidden={hiding.isHidden(selected)}
-          fastener={fasteners.ready ? fasteners.factsOf(selected) : undefined}
+          fastener={fasteners.factsOf(selected)}
           onMark={canEdit ? (fastener) => void fasteners.mark(selected, fastener) : undefined}
           onHide={() => hiding.toggle([selected])}
           onClear={() => select(null)}

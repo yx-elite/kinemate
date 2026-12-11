@@ -35,4 +35,7 @@ test("an answer is set, changed or taken back, and no answers left is none at al
   expect(withMark(undefined, "Odd ring", true)).toEqual({ "Odd ring": true });
   expect(withMark({ "Odd ring": true, Frame: false }, "Odd ring", false)).toEqual({ Frame: false, "Odd ring": false });
   expect(withMark({ "Odd ring": true }, "Odd ring", null)).toBeUndefined();
+  // Any name is kept, also one that means something to JavaScript, and none at all.
+  expect(Object.entries(withMark(undefined, "__proto__", false)!)).toEqual([["__proto__", false]]);
+  expect(withMark(undefined, "", true)).toEqual({ "": true });
 });
