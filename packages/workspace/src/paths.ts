@@ -32,8 +32,10 @@ export function modulePaths(root: string, moduleId: string) {
   return {
     root: folder,
     file: path.join(folder, "module.json"),
-    /** How the module is shown: what its builder chose, such as its up axis. */
+    /** How the module is shown: what its builder chose, such as its light. */
     look: path.join(folder, "look.json"),
+    /** How the module's machine stands in the world: its up axis, its front and its floor. */
+    placement: path.join(folder, "placement.json"),
     source: path.join(folder, "source"),
     cache: path.join(folder, "cache"),
     versions: path.join(folder, "versions"),

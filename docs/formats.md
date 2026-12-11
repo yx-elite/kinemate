@@ -84,9 +84,11 @@ never rewritten.
 A STEP file doesn't say which axis is up, but its header names the design program that wrote it,
 and each program has a usual one. Kinemate saves that name in `revision.json` at import and
 guesses from it: Y for Autodesk Inventor, SolidWorks and Creo, Z for every other program and for a
-file that names none. When the guess is wrong, the builder picks the axis under **Display** on the
-Model page. That choice is saved in the module's `look.json` and wins from then on. Anyone else can
-switch it for their own view, and it is never saved.
+file that names none. When the guess is wrong, the builder picks the axis in the **Placement**
+menu on the Model page. That choice is saved in the module's `placement.json` and wins from then
+on. Anyone else can switch it for their own view, and it is never saved. The same menu turns the
+machine so that its front faces the front, and sets the floor's height: see
+[viewer.md](viewer.md#placement).
 
 ## Planned
 

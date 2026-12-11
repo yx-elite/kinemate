@@ -5,8 +5,9 @@ each file uses is in [formats.md](formats.md).
 
 ## How it draws
 
-- The scene is the workspace's own frame: Z is up, and lengths are in metres. A module drawn with
-  Y up is turned once, at its root.
+- The scene is the workspace's own frame: Z is up, and lengths are in metres. A module is turned
+  once, at its root: upright, then around Z so its front faces the front (see
+  [Placement](#placement)).
 - It draws only when something changed: a turn, a zoom, a resize, a new model. A model that stands
   still costs nothing.
 - Repeated parts are drawn as copies of one shape, so 200 screws are one drawing.
@@ -21,9 +22,45 @@ each file uses is in [formats.md](formats.md).
 ## Light and materials
 
 - **Automatic materials.** A STEP file gives a part a colour and nothing else. The view reads the
-  colour as a clue (`packages/viewer/src/materials.ts`): a grey is bare metal, a real colour is
-  paint, black is rubber and white is plastic. Nothing is written into the 3D files, so a better
-  rule later needs no new processing.
+  colour as a clue (`lookOf` in `packages/viewer/src/materials.ts`): a grey is bare aluminium, a
+  very dark grey black plastic, near-white white plastic, and a real colour paint. A colour the
+  STEP file made see-through is glass: clear glass when it is a grey, else glass of that colour.
+  Nothing is written into the 3D files, so a better rule later needs no new processing.
+- **Chosen materials.** The **Materials** tab lists the CAD colours of the machine, each with the
+  finish Kinemate guessed and how many parts have it. A finish (aluminium, steel, polished, paint,
+  plastic, rubber, glass, checker plate, light beam) and a colour chosen for a CAD colour change
+  every part of it. With a part selected, the tab shows that part on top, with its finish and
+  where it comes from (chosen for it, its sub-assembly's, or its colour's), and a choice changes
+  that part alone and wins over its colour's. **Reset this part** then takes back only the choices
+  for that part and the parts inside it. Esc or a click on empty space shows every colour again.
+  The selected part's card on the Model page has a **Material** button that opens the Look page
+  right on this tab, and the Look page opens on it too whenever a part is selected. A part the machine has many times changes in every copy, as in the design program. They are saved as `materials` in
+  `look.json`: `byColour` by CAD colour, `byPart` by the part's path. Parts share one material per
+  colour, so a colour's choice changes one material; a part with a choice of its own gets its own
+  copy (`part-materials.ts`).
+- **Glass, checker plate and light beams** are drawn by a few lines added to three.js's shader
+  (`finish-shaders.ts`). The material's defines turn them on, so going back to paint takes them
+  off again. Parts of glass or light cast no shadow.
+  - **Glass** is see-through and reflects the room. Its colour tints it: the default is a faint
+    clear tint, and a darker or deeper colour hides more of what is behind it, as smoked glass
+    does. At a slant it reflects more. It is not real refraction: that would draw the machine
+    twice in every frame.
+  - **Checker plate** is light aluminium with raised diamonds, each about 28 mm long, every other
+    one turned. A STEP model has no texture coordinates, so the diamonds come from where a point
+    sits on the part, in metres: they are the same size on a step and on a floor plate. Each face
+    takes the diamonds of the side it faces most. Far away, where a diamond would be only a few
+    pixels, they fade out, so the plate never shimmers.
+  - **A light beam** glows in its own colour (red by default), and the sun never lights it. It is
+    brightest where you look through most of it and fades at its edges. Along its length it
+    fades away from its source. The beam runs along its longest side, and its source is its
+    narrower end, as the tip of a cone of light. A beam as thick at both ends, such as a
+    cylinder, a box or a light curtain, has no one source: it fades toward both ends. You can
+    still click it.
+  - The plain picture draws glass and light as see-through colour, and checker plate as plain
+    metal.
+  - On a Mac with an Apple chip, 200 parts in these finishes drew no slower than 200 aluminium
+    parts, and with the same number of draws: glass and light are drawn twice (back, then
+    front), but they skip the shadow.
 - **The light** is saved as `light` in the module's `look.json`, by the builder. Every setting is
   optional: what is absent is Kinemate's own (`LIGHT_DEFAULTS` and `litBy` in `packages/schema`).
   - `scene`: the room around the machine. It lights the machine and shows in shiny surfaces.
@@ -39,8 +76,10 @@ each file uses is in [formats.md](formats.md).
 ## The Look page
 
 **Look** in a module's pages opens the settings for how the machine shows, beside the machine:
-one tab each for the light, the background and the quality. It is the Model page's own stage
+one tab each for the scene (light and background), the materials and the quality. It is the Model page's own stage
 (`/model?view=look`), so going from one to the other never loads the model again.
+The X at the right of the card's title closes it and goes to the Model page, as the Model tab
+does.
 
 - The ready-made choices come first: six scenes, four places for the sun, and one slider for
   brightness. Everything else is folded under **Advanced**.
@@ -48,7 +87,9 @@ one tab each for the light, the background and the quality. It is the Model page
   slider you drag saves once. The chip at the top says "Saving" and then "Saved".
 - Anyone else can try a light. A banner says "Trying a look. Only the builder can save it", and
   **Reset** brings back the saved light. Nothing is written.
-- **Reset light** takes every choice back, so the machine shows in Kinemate's own light.
+- **Reset scene**, **Reset materials** and **Reset quality** take every choice of their tab back.
+  With a part selected, the Materials tab offers **Reset this part** instead.
+- The "i" beside a setting's name says what it does, only when asked.
 - The small preview on the module's Overview shows the machine in the saved light and on the
   saved background too. It keeps Kinemate's own quality.
 - The model is framed in the space the panel leaves free. On a phone the panel is a drawer.
@@ -59,25 +100,108 @@ one tab each for the light, the background and the quality. It is the Model page
 
 ### Background
 
-The **Background** tab chooses what shows behind the machine. It is saved in `look.json` under
+**Background** on the Scene tab chooses what shows behind the machine. It is saved in `look.json` under
 `background`, like the light.
 
 | Choice | What shows |
 | --- | --- |
 | Default | The page's own stage. It follows the light or dark theme. |
-| Studio, Grey studio, Dark studio | A stage with one soft pool of light, up and left of the middle. |
-| Mist, Dawn, Mint, Sky | A soft gradient. |
-| Scene | The scene chosen under Light, out of focus. The 3D view draws it. |
+| Studio, Soft studio, Dark studio, Soft dark | A wall that fades slowly to the top, over a round floor under the machine. The floor is 3D: it turns with the camera and takes the light. Studio and Dark studio show the floor's far edge as a rounded line; the soft ones melt it away. |
+| Factory | A factory hall built in 3D around the machine, at real size. See below. |
+| Room | The room chosen under Lighting, out of focus. The 3D view draws it. |
 | Custom | A colour of your own. It is kept while another choice shows. |
+
+Each choice is a square tile, four to a row. The drawn tiles (Default, the studios and Custom's colour
+wheel) are SVGs that `@kinemate/design` generates from the tokens into `apps/web/public/tiles/`;
+Default and Custom have a light and a dark copy. Factory and Room are small photos in the same
+folder. The studio tiles show a round podium; the 3D studio floor is flat. The chosen
+background's own settings sit at the right of the Background heading, so picking one never moves
+the rows below: **Factory settings** for the factory and a colour well for Custom.
+
+The lighting rooms are round tiles: each is a shiny ball that reflects a picture of a room
+(`light-*.webp` in the same folder), so they never look like a background. The pictures stand for
+the rooms; they are not the room photos that light the 3D view.
 
 - The 3D canvas is see-through, so every choice but Scene is plain CSS behind it
   (`backdropOf` in `components/look/backdrop.ts`). The colours are the `backdrops` tokens in
   `@kinemate/design`.
-- A studio, a gradient and a custom colour look the same in both themes, because the builder
-  picks them for everyone. The floor grid and the selection mark follow the background, not the
+- A studio and a custom colour look the same in both themes, because the builder
+  picks them for everyone. The floor grid and the view cube follow the background, not the
   theme: light lines on a dark background, dark lines on a light one. A custom colour counts as
   dark below a brightness of 0.45.
 - Without a graphics chip there is no scene, so Scene shows the page's own stage.
+
+#### The factory
+
+`packages/viewer/src/factory/` builds the hall from code, in real metres, from catalogue sizes:
+pallet racks with slotted C-profile uprights on bolted base plates, braced frames, step beams
+with end connectors, wire decks on support channels and guards at the uprights' feet; EUR pallets
+(1200 by 800 mm) in four wood tones, each board with its own grain and shade, nail heads on
+the top boards and the outer boards' corners cut, with loads of separate 400 by
+300 mm cartons, some wrapped in film; H-profile steel columns with striped guards, roof trusses
+10 m up, ribbed walls and high-bay lamps; and fire extinguishers and warning signs on the columns.
+Every picture on them, such as concrete, wood or a carton's tape and label, is drawn on a canvas.
+Nothing is downloaded, and nothing but the choices is saved.
+
+| File | What it builds |
+| --- | --- |
+| `factory.ts` | The hall for one layout, what each zone builds (`ZONES`), the round handles, and which side steps aside |
+| `hall.ts` | Floor, walls, roof, steel, lamps, safety items, loading docks, gates, workbenches |
+| `crane.ts` | The overhead crane, its runway and its hook |
+| `racks.ts` | Rows of pallet racks |
+| `pallets.ts` | The EUR pallet, its loads of cartons and their film |
+| `cabinet.ts` | The red tool cabinet on wheels in a row of benches |
+| `shapes.ts` | `Drawings` (one drawing per kind of piece) and `Props` (one shape per material) |
+| `textures.ts` | The pictures, drawn on a canvas once a stage |
+
+- **Factory settings**, on the Background heading, opens the factory's own page: the space
+  between the machine and the aisle line (1 to 20 m), then the hall (the floor and the crane),
+  then what stands on each side, then the racks' shelf levels (2 to 5) and how full the shelves
+  are, right under the plan that places them. They are saved as
+  `background.factory`; what is absent comes from `FACTORY_DEFAULTS`: 4 m, racks on the left,
+  right and back, the front empty, 4 levels, half full, a concrete floor and no crane.
+- The page shows the sides on a small plan from above. The middle is one drawing of a machine, not
+  your model, so the plan keeps its size however big the machine is. Each side is a button with a
+  small drawing of what stands there; an empty side has a dashed edge (`slot-sm`). Under the plan,
+  "Machine front" marks the front side. The sides are named from the machine's front: when the
+  builder sets another front (see Placement), the machine turns and the sides turn with it, so
+  what stood behind it stays behind it. Only the hall's size changes. The drawings are in
+  `plan-pictures.tsx`. **Presets**, on the Layout heading, sets every side, the floor and the crane in
+  one click: Warehouse, Assembly, Dock or Empty hall.
+- The sides follow the workspace's axes: left is -X, right +X, back +Y and front -Y. The camera
+  starts at the front. Each side holds one zone, out from the aisle line:
+
+  | Zone | What stands on that side |
+  | --- | --- |
+  | Racks | A row of pallet racks, with the levels and fill chosen |
+  | Benches | Steel workbenches facing the machine (`bench.ts`). Each has a blue-grey base with a foot rest, a light grey top with a mat, three drawers under the right side, and an aluminium frame at the back with a shelf, a pegboard of tools, small bins, sockets and a lamp. The fill sets how many bins and tools there are. Every fourth place holds a red tool cabinet on wheels: steel with three drawers, a black bar handle on each, and four castors that turn |
+  | Dock | Roller doors in that side's wall, one in each bay between its columns, each with a dock lamp, red and green lights and pallets waiting in a marked place |
+  | Gate | A wide opening through that side's wall with no door, for forklifts and people, up to 4.5 m wide and 4.5 m high, in the bay nearest the middle so it never cuts a column. A steel frame stands round it, with striped posts and a bollard in front of each, and a lane with a crossing for people runs from the aisle line out through it onto a concrete yard |
+  | Empty floor | Nothing: the floor runs up to the wall. It is not a gate; doors come only from a dock |
+
+  Each zone has one builder in `ZONES` (`factory.ts`). A new zone is one more name in `Zone`
+  (`@kinemate/schema`) and one more builder there. Roller doors come only from a dock, so an empty
+  side is a plain wall. A gate's builder also says where its opening is, and `shell` builds that
+  side's wall in pieces around it: a real hole, through which you see the yard fade into the haze.
+  The first gate adds 3 draws (the posts' stripes, the bollards and the yard); a second gate adds none.
+- The floor is grey concrete with yellow lines, or epoxy with green walkways.
+- The overhead crane looks like a real one. A yellow girder sits on two end trucks with wheels and
+  motors. They run on dark steel beams held by the columns. The girder runs over the tallest racks,
+  above the aisle in front of the back racks. An electric hoist with a rope drum hangs under it.
+  Two ropes hold a striped hook block with a steel hook and a latch. The hook's bottom hangs 3.8 m
+  up, above people's heads, and the hoist waits near the right wall, so the hook never hides the
+  machine. Flat cables hang in loops beside the girder, and a yellow control box with buttons hangs
+  on its own cable. The crane adds 10 draws and about 11,000 triangles.
+- While that page is open, a round handle stands on the aisle line on each side. Drag one to move
+  the aisle line and what stands beyond it: it moves at once, and the slider follows.
+- It is a doll's house: from outside, the walls and the roof don't show, and whatever stands on a
+  side the camera is beyond steps aside: racks, doors, signs. So the camera goes
+  anywhere. Each copy knows its side, and stepping aside hides its copies without another draw.
+- It costs little (measured on the conveyor sample, Apple M4): about 40 draws and up to 90,000
+  triangles more (full racks on three sides, 5 m around), against the machine's 260 draws and 2.5 million triangles, at 60 frames a
+  second either way. Each kind of piece is one drawing of many copies, whatever side it stands on,
+  so a second side with the same zone adds no draws. The hall casts no shadow. Far away it fades
+  into a haze.
 
 ### Quality
 
@@ -110,8 +234,12 @@ The **Quality** tab says how fine the picture is drawn. It is saved in `look.jso
 On the Model page a click on the machine selects the part under the pointer, and a click on a row
 of the parts tree selects that part or sub-assembly. Both show the same selection.
 
-- The 3D view marks the selected part with a tint: the page's ink on a light page, lime on a dark
-  one. A sub-assembly marks every part inside it.
+- The 3D view marks the selected part in see-through lime on every stage, as in the prototype:
+  the part's own shading shows through, and the outline glows. It blinks once every 1.4 s, from
+  thin and see-through to a fuller, paler lime and back. It never darkens the lime, which would
+  look olive. For someone who asked for less motion, and without a
+  graphics chip, where each picture costs a lot, it holds still. A sub-assembly marks every part
+  inside it.
 - The tree opens the rows above the selected part, scrolls to its row and raises it. The arrow
   before a row opens and closes it; the row itself selects.
 - A card on the right says what is selected: its name, whether it is a part or a sub-assembly of
@@ -126,8 +254,106 @@ How it works: the model file names the part of every drawn piece (`extras.part`,
 full model have the same paths. `part-index.ts` reads them once per model. A click sends one ray
 into the model. Each shape near the ray gets a search tree over its triangles the first time
 (`three-mesh-bvh`), so a click never tests every triangle of the machine, and only the shapes a
-click comes near pay for a tree. The mark is the selected pieces drawn once more in one flat
-colour (`marks.ts`); the model's own materials are never changed.
+click comes near pay for a tree. The mark is the selected pieces drawn once more on top of
+themselves (`marks.ts`); the model's own materials are never changed. It is not lit by the
+stage's sun, which washes lime out to cream: its shading comes from a small painted ball, a thin
+pale lime where a face looks at you, fuller lime at an angle and almost solid at the outline. While it blinks
+the 3D view draws 30 pictures a second; with nothing selected it draws only when something
+changes.
+
+## Hiding parts
+
+On the Model page you can hide parts that stand in the way, to see what is behind or inside them.
+It is a help for looking, for you only: your browser remembers it for each revision, and nothing
+is saved in the workspace. Builders and viewers can both do it, and nobody else sees it.
+
+| Where | How |
+| --- | --- |
+| Parts tree | The eye at the end of a row, which shows while you point at the row or it has focus, and always on a touch screen |
+| Selected part's card | **Hide**, beside **Material**. It says **Show** while the part is hidden |
+| Keys | H hides the selected part, or shows it again. Shift+H shows every hidden part |
+
+- Hiding a sub-assembly hides every part inside it. A row that stands for several copies hides
+  them all.
+- A hidden row stays in the tree, greyed, with a crossed eye that always shows, so you can bring it
+  back. The rows inside a hidden sub-assembly read as hidden too. Showing one of them brings back
+  that part alone: the parts beside it stay hidden.
+- While anything is hidden, **Show all** in the tree's title says how many parts are hidden, and
+  shows them all again.
+- A hidden part stays selected, so **Show** on its card or H brings it back. It is not marked while
+  it is hidden.
+- In 3D a hidden part is not drawn and casts no shadow. A click goes through it to the part behind,
+  and Fit to screen and Reset view frame only the parts that show. The floor stays under the whole
+  machine, so it never moves when a part hides.
+- The keys work as the other keys of the stage do: not while you type in a text field, nor while a
+  menu or dialog is open.
+- The Look page is the same stage, so what you hid stays hidden there too. The keys work there as
+  well.
+
+How it works: the paths go to the preview as `hidden`, and `data-hidden` says how many there are.
+`hiding.ts` finds each path's pieces through the same index the selection mark uses
+(`part-index.ts`), and nothing is built again. A mesh drawn once is switched off. A copy of a mesh
+drawn many times shrinks to a point where it stands, and its place is kept to bring it back, so the
+other copies stay in their one draw. Picking, framing and the mark ask `hides` and skip the hidden
+pieces. The list lives in the page (`hidden-parts.ts` in `components/model`), which also works
+out what a hidden sub-assembly hides.
+
+How fast it is, measured once on 2026-12-11 on the test line (`uv run kinemate-make-test-machine
+line`: 589 parts, 114 draws, 207,148 triangles), Apple M4, in the test browser with the Mac's own
+graphics chip. A throwaway test clicked the eye of the whole machine and of each sub-assembly 20
+times each:
+
+- The page's own work for one click (the tree, the card and the hiding in 3D) took 3 to 5 ms
+  (medians), 8 ms at most.
+- The picture with the part hidden came on the next frame: from the click to the next picture took
+  33 ms (medians 32 to 34 ms), the same as two frames with nothing to do (33 ms). So hiding adds no
+  frame.
+
+## Moving around
+
+Drag to turn the model, right-drag to move it, scroll or pinch to zoom. A bar at the bottom right
+and a view cube at the bottom left do the rest, on the Model and Look pages:
+
+| Control | Key | What it does |
+| --- | --- | --- |
+| Undo, Redo | ⌘Z and ⇧⌘Z (Ctrl+Z and Ctrl+Y) | Steps back and forward through your changes to the look |
+| Reset view | 0 | Frames the whole model from the side the camera starts on, front right and above |
+| Fit to screen | F | Frames the whole model from the side you look from now |
+| View cube | 1 to 6 | Front, back, left, right, top and bottom. A click on an edge or a corner looks from there |
+| Placement | | Which axis is up, which side is the front, and the floor's height. See [Placement](#placement) |
+| Display | | The floor grid and the frame-rate counter, for you only |
+
+- Front is the side at -Y, where the camera starts. From the top, the front is at the bottom of the
+  picture. The machine's own front is turned to face there (see [Placement](#placement)), so the
+  view cube's Front and the factory's front side follow it by themselves.
+- The camera glides to each view in under half a second, or jumps there for someone who asked for
+  less motion. A drag or a scroll stops the glide.
+- A view is framed in the free part of the stage, like the first view, and stays framed there
+  when a card beside it opens or folds, until you move the camera yourself.
+- You can't turn the camera below the floor yourself. The bottom view goes there, and you stay
+  under the floor until you turn back above it.
+- One undo step is everything saved together: a slider you drag, or a reset that changes several
+  choices at once. Turning the camera is never a step, as in a CAD program. The steps last while
+  the page is open.
+- The keys work anywhere on the page except while you type in a text field, which keeps its own
+  undo. While a menu or dialog is open, the number keys and F are its own.
+- The cube is cut into tiles like a keycap (`cube-shape.ts`): 6 faces with their corners cut off,
+  a flat bevel on each of the 12 edges and a hexagon on each of the 8 corners, 26 pieces in all.
+  A light seam shows between the tiles and fades toward the back, as the outline does. The piece
+  under the pointer turns see-through lime, the live colour, and a click looks from it. It
+  stands on a compass ring, north at the back, with the X, Y and Z axes from its front left bottom
+  corner in red, green and blue, as in every CAD program: the one place blue is used (`viewCube` in
+  `@kinemate/design`). Six hidden buttons, one per face, let a keyboard or a screen reader use it.
+- The cube has the same shape in both themes; only its colours change. The dark colours are the
+  dark page's own (`uiColors.dark`), in the same steps as the light cube, and the dark seam is the
+  dark theme's strong edge. The dark cube is drawn without tone mapping, which takes a fixed amount
+  off very dark colours and made the cube darker than the stage, and blue.
+- The cards on the left and right end above the cube and the bar, so they never cover them.
+- The cube turns around its own middle. Its camera stands just far enough back that the axes, their
+  letters and the ring stay inside the box from any side.
+- The cube is a small 3D scene in its own 168 px canvas (`cube-widget.ts`), so pointing at it never
+  draws the machine again. The stage tells it which way the camera faces each time it draws
+  (`watchView`), and the cube draws only then, or when the pointer moves over another piece.
 
 ## The floor grid
 
@@ -138,11 +364,99 @@ it off, for you only, and your browser remembers that.
   inside 1 m squares, and so on. As you zoom in, the next smaller squares fade in, down to 1 mm.
   The label at the bottom left says how big the smallest squares you can see are.
 - The floor is at the machine's lowest point. So a machine drawn above or below its own zero still
-  stands on it.
+  stands on it. Another height can be picked: see [Placement](#placement).
 - It is one flat plane with a small shader (`packages/viewer/src/floor-grid.ts`), so it costs one
   draw and two triangles whatever the zoom.
 - Later work uses the same floor: a walking path or an AMR path is a line on it, and a second
   module is placed on it by its position.
+
+## Placement
+
+How the machine stands in the world. The **Placement** button (a turning cube) in the bar at the
+bottom right opens a small menu above the bar. It has no title: a click outside it or Escape closes
+it. It asks three short questions, each with an "i" that says what it means:
+
+| Question | What it says on the right | How you change it |
+| --- | --- | --- |
+| Which way is up | "From the file" until someone chooses | **Z points up** or **Y points up** |
+| Which side is the front | | One of the four sides, such as −Y, **Use this view**, or **Click a face** |
+| Where the floor is | The floor's height in mm, or "Lowest point" | **Click a face**, or **Lowest point** |
+
+- The builder's choices are saved for everyone in the module's `placement.json` (see
+  [workspace-files.md](workspace-files.md)). Anyone else's choice lasts until they leave the page,
+  and a short note says so.
+- It is the module's own data, not part of its look: a layout of many modules will read it later to
+  stand each module in the line.
+
+### Up
+
+A STEP file doesn't say which axis is up, so Kinemate guesses from the design program that wrote
+it (see [formats.md](formats.md)). A machine that shows lying down has the wrong one.
+
+### Front
+
+The front is one of the four sides along the floor: the axes of the drawing that are not up, such
+as +X, −X, +Y and −Y with Z up. Nobody chose one, the front is −Y with Z up and +Z with Y up: the
+side that already faces the workspace's front.
+
+- **Use this view**, as "Set current view as Front" in a CAD program: turn the camera until you look
+  at the side you want, then press it. The side nearest to the camera along the floor becomes the
+  front. From straight above or below no side faces you, and a note says so.
+- **Click a face**: click a face on the side you want. The side its outward normal points to, along
+  the floor, becomes the front. A face that lies more flat than upright says so, and you can click
+  again.
+- The four sides above the buttons choose one directly: the same as picking a plane through the
+  middle.
+- When the front changes, the machine turns around the up axis so its front faces the workspace's
+  front, -Y, and is framed again. The camera's start, the view cube's Front and the factory's Front
+  side are all the workspace's -Y, so they follow by themselves.
+- The factory's sides (Front, Back, Left, Right in its settings) are the machine's own sides, so
+  they stay with it: racks behind the machine stay behind it after a new front, and nothing in
+  `look.json` changes. Only the hall's size follows, because the turned machine is as long along Y
+  as it was along X. The preview's `data-footprint` says the floor plan the floor and the factory
+  stand around, in mm along X and Y, for tests.
+- A view (the view cube, keys 1 to 6) only moves the camera. It never changes the front or the
+  factory.
+- How it is drawn: the group that holds the model turns around X to stand it upright, then around Z
+  by quarter turns (`turnOf` in `packages/viewer/src/placement.ts`). Picking, the floor, framing,
+  the part marks and the factory all work in the scene, so they need nothing more. The snapping is
+  `sideToward` in the same file, with unit tests for both up axes.
+
+### Floor
+
+The floor, the machine's shadow, the grid, the studio floor and the factory all stand at the
+machine's lowest point. A bolt or a wall plug that sticks out below the feet then lifts the whole
+machine. **Click a face** under "Where the floor is" fixes that: click the flat face the machine
+stands on, such as the bottom of a foot, and the floor moves to its height. The bottom view (key 6)
+shows the feet from below.
+
+- The face must be flat: it faces straight up or down, within 5 degrees. A click on any other face
+  says so, and you can click again.
+- The machine never moves up or down. Only the floor does.
+- The round arrow takes the floor back to the lowest point.
+- The height is saved in mm in the module's own drawing, along the up axis it was picked with.
+
+### Picking a face
+
+Picking for the front and for the floor is one flow. The card closes, the pointer is a crosshair, a
+click never selects a part, and a hint at the top says what to click. Escape or **Cancel** stops. A
+click beside the machine does nothing.
+
+- The stage tells the page the clicked face: its height and its outward normal in the scene
+  (`faceAt` in `picking.ts`). `pickedBy` in `placement.ts` turns that into a floor height or a
+  front, or refuses the face.
+- The normal is turned with the mesh's normal matrix, because a compressed mesh can be squeezed
+  more along one axis than another. A face seen from behind is flipped to face the camera.
+- The scene is the drawing in metres, turned only, never moved, so the height in the scene is the
+  height in the drawing divided by 1,000.
+
+### Rules for the saved choices
+
+- The front and the floor were set along one up axis and mean nothing along another. So they are
+  saved only together with that up axis, and a new up axis drops them (`placedAfter` in
+  `packages/schema/src/placement.ts`). Choosing a front or a floor while the up axis is still the
+  guess saves the guess as the choice too.
+- `placedBy` fills in what nobody chose: the guessed up axis, its own front, the lowest point.
 
 ## The frame-rate counter
 

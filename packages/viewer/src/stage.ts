@@ -1,10 +1,11 @@
-import { stageLights, stageMark } from "@kinemate/design/tokens";
-import { gradedBy, type Level, type Lit, type Quality, type Scene as SceneName } from "@kinemate/schema";
+import { stageLights } from "@kinemate/design/tokens";
+import { type FactoryLayout, type FactorySide, gradedBy, type Level, type Lit, type Materials, type Quality, type Scene as SceneName, type Side, type Up } from "@kinemate/schema";
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
   Box3,
   DirectionalLight,
+  Fog,
   Group,
   HemisphereLight,
   InstancedMesh,
@@ -12,10 +13,10 @@ import {
   type Material,
   Matrix4,
   Mesh,
-  MeshStandardMaterial,
   type Object3D,
   PCFShadowMap,
   PerspectiveCamera,
+  Plane,
   PlaneGeometry,
   PMREMGenerator,
   Raycaster,
@@ -31,13 +32,18 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { createFactory } from "./factory/factory.ts";
+import { createFloorDisc, DISC_RADIUSES, type Floor } from "./floor-disc.ts";
 import { createFloorGrid } from "./floor-grid.ts";
 import { fit, type Seen, seenFrom } from "./framing.ts";
+import { createHiding, type Hiding } from "./hiding.ts";
 import { createMarks } from "./marks.ts";
-import { kindOf, KINDS } from "./materials.ts";
+import { directionOf, easeInOut, turnToward, type ViewSide } from "./views.ts";
 import { createPace } from "./pace.ts";
 import { indexParts, type PartIndex } from "./part-index.ts";
-import { pick } from "./picking.ts";
+import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
+import { faceAt, pick } from "./picking.ts";
+import { type Direction, type Face, turnOf } from "./placement.ts";
 import { scenePhoto } from "./scenes.ts";
 
 // The look of the first prototype: a soft studio room for reflections, one key light that casts a
@@ -51,12 +57,14 @@ import { scenePhoto } from "./scenes.ts";
 const UP = new Vector3(0, 0, 1);
 /** The turn that stands a module upright, by the axis its own drawing has up. */
 const UPRIGHT: Record<Up, number> = { z: 0, y: Math.PI / 2 };
-/** Which axis of a module's own drawing points up. */
-export type Up = "y" | "z";
 
 /** Where the camera starts, as a direction from the model's centre: front right, a little above. */
 const CAMERA_FROM = new Vector3(2250, -3100, 1580).normalize();
 const FIELD_OF_VIEW = 35;
+/** How far down you can turn the camera yourself: just above the floor. */
+const LOWEST = Math.PI * 0.495;
+/** How long the camera takes to glide to a view, in seconds. */
+const GLIDE_SECONDS = 0.45;
 /**
  * The model's parts fill this share of the free width or height, whichever binds, when it first
  * shows. The rest is the margin that keeps it clear of the floating cards.
@@ -68,7 +76,7 @@ const VIEW_TAN = Math.tan(((FIELD_OF_VIEW / 2) * Math.PI) / 180) * FILL;
 const LEAST_FREE = 200;
 /** The fill light, cooler than the sun, with its colour from the design tokens. It stands across from the sun, lower. */
 const FILL_LIGHT = { colour: stageLights.fill, height: 0.36 };
-const SKY = { colour: stageLights.sky, ground: stageLights.ground, strength: 0.35, alone: 2 };
+const SKY = { colour: stageLights.sky, ground: stageLights.ground, strength: 0.45, alone: 2 };
 /** How fast the view follows a card that opens, folds or changes width beside it: it covers most of the way in a fifth of a second. */
 const FOLLOW = 14;
 /** A slow turn by itself: one full turn takes 90 seconds. OrbitControls counts 1 as a turn in 60 seconds. */
@@ -79,11 +87,17 @@ const SHADOW = { light: 0.28, dark: 0.5 };
 const BACKDROP_BLUR = 0.35;
 
 /**
+ * The factory's haze, in metres from the camera: how far it stays clear, at least, and over how
+ * much more it fades out. A big machine stays clear further.
+ */
+const FACTORY = { clear: 14, fade: 60 };
+
+/**
  * The corners of every part's own box, each copy of a shared part too, in the scene. They hug the
  * model far closer than one box around it all, which leaves its corners empty on a long machine
- * seen at an angle.
+ * seen at an angle. Only the parts that show, unless `all`: a hidden part counts where it stands.
  */
-function partCorners(object: Object3D): Vector3[] {
+function partCorners(object: Object3D, hiding: Hiding, all = false): Vector3[] {
   object.updateWorldMatrix(true, true);
   const corners: Vector3[] = [];
   const place = new Matrix4();
@@ -93,7 +107,9 @@ function partCorners(object: Object3D): Vector3[] {
     const { min, max } = mesh.geometry.boundingBox!;
     const copies = mesh instanceof InstancedMesh ? mesh.count : 1;
     for (let copy = 0; copy < copies; copy++) {
-      if (mesh instanceof InstancedMesh) mesh.getMatrixAt(copy, place).premultiply(mesh.matrixWorld);
+      const instanced = mesh instanceof InstancedMesh;
+      if (!all && hiding.hides({ mesh, copy: instanced ? copy : undefined })) continue;
+      if (instanced) hiding.placeOf(mesh, copy, place).premultiply(mesh.matrixWorld);
       else place.copy(mesh.matrixWorld);
       for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) corners.push(new Vector3(x, y, z).applyMatrix4(place));
     }
@@ -173,30 +189,89 @@ export type Stage = {
   /**
    * Marks the part at `path` as selected, or a whole sub-assembly, and takes the mark off any
    * other. Null marks nothing. A path the model doesn't have marks nothing either, and is kept:
-   * the next model shown may have it.
+   * the next model shown may have it. A hidden part is never marked.
    */
   setSelected(path: string | null): void;
+  /**
+   * Hides the parts at `paths`, with every part inside a sub-assembly among them, and shows every
+   * other. A hidden part is not drawn, casts no shadow, lets a click through and is left out when
+   * the view frames the model. The floor stays under the whole machine. Kept for the next model
+   * shown, like the selection.
+   */
+  setHidden(paths: readonly string[]): void;
+  /**
+   * Draws the parts in the materials someone chose. What they leave out, the CAD colour decides.
+   * The plain picture keeps every finish matt.
+   */
+  setMaterials(materials: Materials): void;
+  /**
+   * Tells `listener` the CAD colours of the machine and of the selected part, each time a model
+   * shows or the selection changes. Until it is called with nothing.
+   */
+  watchMaterials(listener?: (found: FoundMaterials) => void): void;
   /**
    * Tells `listener` each time you click the model without dragging: the path of the part under
    * the pointer, or null for a click beside the machine. Until it is called with nothing.
    */
   watchPick(listener?: (path: string | null) => void): void;
   /**
-   * Shows the scene that lights the machine behind it too, out of focus, while `on`. Otherwise the
-   * canvas is see-through there. The plain picture has no scene, so it stays see-through.
+   * Stands the floor, its shadow, the grid and the factory at `height` in the scene, in metres, or
+   * at the model's lowest point for null. The camera stays where it is.
    */
-  setBackdrop(on: boolean): void;
+  setGround(height: number | null): void;
+  /**
+   * While `listener` is given, a click on the model without dragging picks a face instead of a
+   * part, such as the one the machine stands on: it tells `listener` the face under the pointer,
+   * its height and its normal in the scene. A click beside the machine tells nothing. The pointer
+   * is a crosshair meanwhile. Until it is called with nothing.
+   */
+  watchFacePick(listener?: (face: Face) => void): void;
+  /**
+   * What stands around the machine. With `scene`, the scene that lights it shows behind it too, out
+   * of focus; otherwise the canvas is see-through there. The plain picture has no scene, so it stays
+   * see-through. `floor` is a round floor under the machine, or none. With `factory`, a factory hall
+   * built in 3D stands around the machine in place of both, at real size, laid out so.
+   */
+  setBackdrop(backdrop: StageBackdrop): void;
+  /** Shows or hides the round handles on the factory's floor that you drag to move its racks. */
+  setFactoryHandles(on: boolean): void;
+  /**
+   * Tells `listener` the factory's new space around the machine, in metres, each time a handle you
+   * drag moves the racks. The racks move at once. Until it is called with nothing.
+   */
+  watchFactorySpace(listener?: (space: number) => void): void;
   /** Shows or hides the floor grid under the model. */
   setGrid(on: boolean): void;
+  /**
+   * Tells `listener` how big the floor plan is that the floor, the grid and the factory stand around,
+   * in metres along X and Y: the model's box as it stands now, turned to its front. Each time that
+   * changes, and at once. Until it is called with nothing.
+   */
+  watchFootprint(listener?: (size: [x: number, y: number]) => void): void;
   /**
    * Tells `listener` how wide the smallest squares of the floor grid are that you can see, in
    * metres, each time that changes. Null while no grid shows. Until it is called with nothing.
    */
   watchSquare(listener?: (metres: number | null) => void): void;
-  /** Says which axis of the model's own drawing is up. The model is stood upright and framed again. */
-  setUp(up: Up): void;
-  /** Frames the whole model again from the starting side, after you turned, moved or zoomed it. */
+  /**
+   * Says how the model stands: which axis of its own drawing is up, and which side of it is the
+   * front. The model is stood upright, turned so that its front faces the workspace's front (-Y),
+   * and framed again.
+   */
+  setPlacement(up: Up, front: Side): void;
+  /** The direction from the model toward the camera, in the scene, of length 1. */
+  cameraFrom(): Direction;
+  /** Frames the whole model again from the starting side, after you turned, moved or zoomed it. The camera glides there. */
   resetView(): void;
+  /** Frames the whole model from the side the camera looks from now. */
+  fitView(): void;
+  /** Frames the whole model from `side`. From below, the camera may stay under the floor until you turn it back above. */
+  viewFrom(side: ViewSide): void;
+  /**
+   * Tells `listener` which way the camera faces, each time the picture is drawn: its right, up and
+   * back directions in the scene, three numbers each. For a view cube. Until it is called with nothing.
+   */
+  watchView(listener?: (axes: number[]) => void): void;
   /**
    * Turns the model slowly around its upright axis, by itself, while `on`. Says whether it turns:
    * never for a person who asked for less motion, and never where the browser draws 3D without a
@@ -212,6 +287,9 @@ export type Stage = {
   dispose(): void;
 };
 
+/** What stands around the machine: see `Stage.setBackdrop`. */
+export type StageBackdrop = { scene: boolean; floor: Floor | null; factory: FactoryLayout | null };
+
 /**
  * A 3D stage in `container`: a see-through canvas, so the page's own stage shows behind the
  * model. You can turn the model, move it and zoom, never look from below the floor. It draws
@@ -219,7 +297,8 @@ export type Stage = {
  */
 export function createStage(container: HTMLElement, dark: boolean): Stage {
   const plain = withoutChip();
-  const dress = dressFor(plain);
+  const looks = createPartMaterials(plain);
+  let materials: Materials = {};
   const renderer = new WebGLRenderer({ antialias: !plain, alpha: true });
   /** The screen's own pixels for each CSS pixel, never more than 2: a phone with 3 would draw twice as much for little. */
   const screenPixels = Math.min(devicePixelRatio, 2);
@@ -251,8 +330,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   // With no room to reflect, the sky gives the light the room would have.
   const sky = new HemisphereLight(SKY.colour, SKY.ground, plain ? SKY.alone : SKY.strength);
   sky.position.copy(UP);
-  /** Holds the model, turned so that its own up axis is the workspace's. */
+  /**
+   * Holds the model, turned so that its own up axis is the workspace's, then around that axis so
+   * that its front is the workspace's: the turn around X first, then the one around Z.
+   */
   const upright = new Group();
+  upright.rotation.order = "ZYX";
   scene.add(sky, upright);
   const key = new DirectionalLight(stageLights.key);
   key.castShadow = !plain;
@@ -266,8 +349,21 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let tellSquare: ((metres: number | null) => void) | undefined;
   /** The square size last told, so it is told only when it changes. */
   let square: number | null = null;
-  const marks = createMarks(dark ? stageMark.dark : stageMark.light);
-  scene.add(key, key.target, fill, floor, grid.mesh, marks.group);
+  const marks = createMarks();
+  const disc = createFloorDisc();
+  const factory = createFactory();
+  /** The air of the factory: the far end of the hall fades into it. Only while the factory shows. */
+  const haze = new Fog(factory.haze, 1, 2);
+  /** The factory's layout while it shows. */
+  let laidOut: FactoryLayout | null = null;
+  let tellSpace: ((space: number) => void) | undefined;
+  /** The handle you are dragging, if any. */
+  let dragging: FactorySide | undefined;
+  /** How far the camera must see to take in the whole machine from as far as you can zoom. */
+  let ownReach = 100;
+  /** How far you can zoom out from the machine, outside the factory. */
+  let farthest = 10;
+  scene.add(key, key.target, fill, disc.mesh, floor, grid.mesh, marks.group, factory.group);
 
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.01, 100);
   // Before the controls are made: they turn the camera around whatever is up at that moment.
@@ -275,11 +371,24 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
-  controls.maxPolarAngle = Math.PI * 0.495;
+  controls.maxPolarAngle = LOWEST;
   controls.autoRotateSpeed = TURN_SPEED;
-  /** Once you turn, move or zoom the model, the camera is yours: only a new model or `resetView` frames it again. */
+  /** Once you turn, move or zoom the model, the camera is yours: only a new model or a view frames it again. */
   let yours = false;
-  controls.addEventListener("start", () => (yours = true));
+  /** The side the model is framed from, while the camera is not yours: the starting side, or the one a view chose. */
+  const facing = CAMERA_FROM.clone();
+  /** What the camera sees of the parts from `facing`, found once per side. */
+  let facingSeen: Seen | undefined;
+  /** The camera on its way to a view: where it set out from, where it goes, and how far it got, from 0 to 1. */
+  let glide: { from: { target: Vector3; position: Vector3 }; to: { target: Vector3; position: Vector3 }; done: number } | undefined;
+  controls.addEventListener("start", () => {
+    yours = true;
+    glide = undefined;
+  });
+  let tellView: ((axes: number[]) => void) | undefined;
+  let tellFootprint: ((size: [number, number]) => void) | undefined;
+  /** The floor plan the floor and the factory were last placed around, so it is told only when it changes. */
+  let footprint: [number, number] | undefined;
 
   /** Once the model has turned by itself, it is framed to fit from every side, so no turn cuts it off. */
   let roomToTurn = false;
@@ -288,17 +397,89 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** Which pieces of the model belong to which part. */
   let parts: PartIndex | undefined;
   let selected: string | null = null;
-  /** Draws the mark on the selected part of the model as it stands now. */
+  const hiding = createHiding();
+  /** The paths of the parts someone hid. */
+  let hidden: readonly string[] = [];
+  /** Draws the mark on the selected part of the model as it stands now, on the pieces that show. */
   const mark = () => {
     model?.updateWorldMatrix(true, true);
-    marks.show(parts && selected !== null ? parts.piecesOf(selected) : []);
+    marks.show(parts && selected !== null ? parts.piecesOf(selected).filter((piece) => !hiding.hides(piece)) : []);
     dirty = true;
   };
   let tellPick: ((path: string | null) => void) | undefined;
+  let tellFace: ((face: Face) => void) | undefined;
+  /** The floor's height in the scene someone picked, or null for the model's lowest point. */
+  let ground: number | null = null;
+  /** The pointer over the stage when it is over no factory handle. */
+  const restingCursor = () => (tellFace ? "crosshair" : "");
+  let tellMaterials: ((found: FoundMaterials) => void) | undefined;
+  /** The CAD colours of the model on the stage, found once per model. */
+  let used: FoundMaterials["used"] = [];
+  const found = () => tellMaterials?.({ used, selected: parts && selected !== null ? looks.coloursOf(parts, selected) : [] });
+  /** Frees a model, with the copies of materials its parts were given. */
+  const drop = (made: Object3D) => {
+    looks.restore(made);
+    release(made);
+  };
   /** Where the pointer went down, and whether it has left that spot since, to tell a click from a drag. */
   let pressed: { x: number; y: number; dragged: boolean } | undefined;
   const farFrom = (from: { x: number; y: number }, event: PointerEvent) => Math.hypot(event.clientX - from.x, event.clientY - from.y) > CLICK_WITHIN;
   const raycaster = new Raycaster();
+  /** Points `raycaster` from the camera through the pointer. */
+  const aimAt = (event: PointerEvent) => {
+    const box = renderer.domElement.getBoundingClientRect();
+    raycaster.setFromCamera(new Vector2(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2), camera);
+  };
+  // A press on a factory handle drags it, and never turns the model or picks a part: these listen
+  // first, and stop the press from reaching the others.
+  const canvas = renderer.domElement;
+  const floorPlane = new Plane();
+  const onFloor = new Vector3();
+  canvas.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (!laidOut || event.button !== 0) return;
+      aimAt(event);
+      dragging = factory.handleAt(raycaster);
+      if (!dragging) return;
+      event.stopImmediatePropagation();
+      canvas.setPointerCapture(event.pointerId);
+      canvas.style.cursor = "grabbing";
+    },
+    { capture: true },
+  );
+  canvas.addEventListener(
+    "pointermove",
+    (event) => {
+      if (!laidOut) return;
+      aimAt(event);
+      if (!dragging) {
+        canvas.style.cursor = factory.handleAt(raycaster) ? "grab" : restingCursor();
+        return;
+      }
+      event.stopImmediatePropagation();
+      floorPlane.set(UP, -factory.floorHeight());
+      if (!raycaster.ray.intersectPlane(floorPlane, onFloor)) return;
+      const space = factory.spaceAt(dragging, onFloor);
+      if (space === laidOut.space) return;
+      laidOut = { ...laidOut, space };
+      factory.show(laidOut);
+      dirty = true;
+      tellSpace?.(space);
+    },
+    { capture: true },
+  );
+  canvas.addEventListener(
+    "pointerup",
+    (event) => {
+      if (!dragging) return;
+      event.stopImmediatePropagation();
+      dragging = undefined;
+      canvas.releasePointerCapture(event.pointerId);
+      canvas.style.cursor = "grab";
+    },
+    { capture: true },
+  );
   renderer.domElement.addEventListener("pointerdown", (event) => (pressed = event.button === 0 && event.isPrimary ? { x: event.clientX, y: event.clientY, dragged: false } : undefined));
   // A drag that ends where it began is still a drag.
   renderer.domElement.addEventListener("pointermove", (event) => {
@@ -307,18 +488,27 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   renderer.domElement.addEventListener("pointerup", (event) => {
     const from = pressed;
     pressed = undefined;
-    if (!from || !tellPick || !model || !parts || from.dragged || farFrom(from, event)) return;
-    const box = renderer.domElement.getBoundingClientRect();
-    raycaster.setFromCamera(new Vector2(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2), camera);
-    tellPick(pick(model, parts, raycaster) ?? null);
+    if (!from || !model || from.dragged || farFrom(from, event)) return;
+    aimAt(event);
+    if (tellFace) {
+      const face = faceAt(model, raycaster, hiding.hides);
+      if (face) tellFace(face);
+    } else if (tellPick && parts) tellPick(pick(model, parts, raycaster, hiding.hides) ?? null);
   });
-  /** The model's box and what the camera sees of its parts from the starting side, found once per model: framing it again costs little. */
-  let shape: { box: Box3; fromStart: Seen } | undefined;
+  /**
+   * The whole model's box, and what the camera sees of the parts that show from the starting side,
+   * found once per model and per change of what is hidden: framing it again costs little.
+   */
+  let shape: { box: Box3; fromStart?: Seen } | undefined;
   /** Pixels of the box's left and right sides under cards: what was asked for, and what the view shows now. */
   let covered = { left: 0, right: 0 };
   let shown = { left: 0, right: 0 };
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const canTurn = !still && !plain;
+  /** The selected part blinks, at most this often: a picture every 33 ms, 30 a second. Not for someone who asked for less motion, nor without a graphics chip, where each picture costs a lot. */
+  const blinks = canTurn;
+  const BLINK_EVERY = 33;
+  let blinked = 0;
   /** Until the stage goes. */
   let live = true;
   /** Goes up with each load, and when the stage goes, so only the newest load ever shows. */
@@ -375,12 +565,28 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     const seconds = (now - before) / 1000;
     before = now;
     follow(seconds);
-    controls.update(Math.min(seconds, 0.1));
+    if (glide) glideOn(seconds);
+    else {
+      controls.update(Math.min(seconds, 0.1));
+      // Back above the floor, you stay above it.
+      if (controls.maxPolarAngle > LOWEST && controls.getPolarAngle() <= LOWEST) controls.maxPolarAngle = LOWEST;
+    }
+    if (blinks && marks.shown && now - blinked >= BLINK_EVERY) {
+      marks.blink(now);
+      blinked = now;
+      dirty = true;
+    }
+    // A row of factory racks between the camera and the machine steps aside.
+    if (laidOut && factory.facing(camera.position)) dirty = true;
     counted.offered++;
     if (dirty) {
       zoomGrid();
       renderer.render(scene, camera);
       dirty = false;
+      if (tellView) {
+        const at = camera.matrixWorld.elements;
+        tellView([at[0], at[1], at[2], at[4], at[5], at[6], at[8], at[9], at[10]]);
+      }
       counted.drawn++;
     }
     reportCost(now);
@@ -431,7 +637,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
 
   /** A free part that changed shape needs a new fit. A model that turns by itself keeps the side it shows, and a camera that is yours stays put. */
   function refit() {
-    if (shape && !yours) frameModel(roomToTurn ? camera.position.clone().sub(controls.target).normalize() : CAMERA_FROM);
+    if (shape && !yours) frameModel(roomToTurn ? camera.position.clone().sub(controls.target).normalize() : facing);
   }
 
   /** Moves the view a step toward the free part, unless the camera is yours. */
@@ -466,32 +672,87 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     fill.position.copy(centre).addScaledVector(fillFrom, radius * 2);
   }
 
+  /** The corners of the parts that show, or of every part while all are hidden: a view always frames something. */
+  function shownCorners(): Vector3[] {
+    const shown = partCorners(model!, hiding);
+    return shown.length ? shown : partCorners(model!, hiding, true);
+  }
+
+  /** What the camera sees of the parts that show from `facing`. */
+  function seenFacing(): Seen {
+    const centre = shape!.box.getCenter(new Vector3());
+    if (facing.equals(CAMERA_FROM)) return (shape!.fromStart ??= seenFrom(shownCorners(), centre, CAMERA_FROM));
+    facingSeen ??= seenFrom(shownCorners(), centre, facing);
+    return facingSeen;
+  }
+
+  /** Puts the floor, its shadow, the grid and the factory under the model, sized to it: at the picked height, or at the model's lowest point. */
+  function placeFloor() {
+    const { box } = shape!;
+    const centre = box.getCenter(new Vector3());
+    const radius = box.getSize(new Vector3()).length() / 2 || 1;
+    const z = ground ?? box.min.z;
+    floor.scale.setScalar(radius * 8);
+    floor.position.set(centre.x, centre.y, z - radius * 0.001);
+    disc.mesh.scale.setScalar(radius * DISC_RADIUSES);
+    disc.mesh.position.set(centre.x, centre.y, z - radius * 0.002);
+    // Just above the shadow's plane, so the lines show on the shadow too.
+    grid.place(centre, z - radius * 0.0005, radius);
+    factory.place(new Vector3(box.min.x, box.min.y, z), new Vector3(box.max.x, box.max.y, z));
+    const size: [number, number] = [box.max.x - box.min.x, box.max.y - box.min.y];
+    if (size[0] !== footprint?.[0] || size[1] !== footprint[1]) tellFootprint?.((footprint = size));
+    dirty = true;
+  }
+
   /**
    * Puts the lights, the floor and the camera around the model, sized to it. The camera looks from
-   * `from`: always the starting side, until the model has turned by itself.
+   * `from`: `facing`, until the model has turned by itself. With `smooth` it glides there, unless
+   * you asked for less motion.
    */
-  function frameModel(from = CAMERA_FROM) {
-    const { box, fromStart } = shape!;
+  function frameModel(from: Vector3, smooth = false) {
+    const { box } = shape!;
     const centre = box.getCenter(new Vector3());
     const radius = box.getSize(new Vector3()).length() / 2 || 1;
     placeLights();
-    floor.scale.setScalar(radius * 8);
-    floor.position.set(centre.x, centre.y, box.min.z - radius * 0.001);
-    // Just above the shadow's plane, so the lines show on the shadow too.
-    grid.place(centre, box.min.z - radius * 0.0005, radius);
+    placeFloor();
+    haze.near = Math.max(radius * 6, FACTORY.clear);
+    haze.far = haze.near + FACTORY.fade;
 
-    const { distance, shift } = fit(roomToTurn ? seenFrom(sweptCorners(box, centre), centre, from) : fromStart, VIEW_TAN * open, VIEW_TAN);
-    controls.target.copy(centre).add(shift);
-    camera.position.copy(controls.target).addScaledVector(from, distance);
+    const { distance, shift } = fit(roomToTurn ? seenFrom(sweptCorners(box, centre), centre, from) : seenFacing(), VIEW_TAN * open, VIEW_TAN);
+    const target = centre.clone().add(shift);
+    const position = target.clone().addScaledVector(from, distance);
+    glide = smooth && !still ? { from: { target: controls.target.clone(), position: camera.position.clone() }, to: { target, position }, done: 0 } : undefined;
+    if (!glide) {
+      controls.target.copy(target);
+      camera.position.copy(position);
+    }
     controls.minDistance = radius * 0.05;
-    controls.maxDistance = distance * 4;
+    farthest = distance * 4;
     // The view reaches behind the model and its floor from as far out as you can zoom. In a thin
     // strip beside a card the camera stands far back, so a fixed reach would cut the model off.
     camera.near = radius / 200;
-    camera.far = Math.max(radius * 40, controls.maxDistance + radius * 4);
-    camera.updateProjectionMatrix();
-    controls.update();
+    ownReach = Math.max(radius * 40, farthest + radius * 4);
+    reach();
+    if (!glide) controls.update();
     dirty = true;
+  }
+
+  /** Moves the camera a step along its glide: it turns around the target and comes closer or goes farther at once. */
+  function glideOn(seconds: number) {
+    const going = glide!;
+    const { from, to } = going;
+    going.done = Math.min(1, going.done + seconds / GLIDE_SECONDS);
+    const t = easeInOut(going.done);
+    const away = (at: { target: Vector3; position: Vector3 }) => at.position.clone().sub(at.target);
+    const [start, end] = [away(from), away(to)];
+    const distance = start.length() + (end.length() - start.length()) * t;
+    controls.target.lerpVectors(from.target, to.target, t);
+    camera.position.copy(controls.target).addScaledVector(turnToward(start.normalize(), end.normalize(), t), distance);
+    camera.lookAt(controls.target);
+    dirty = true;
+    if (going.done < 1) return;
+    glide = undefined;
+    controls.update();
   }
 
   /** Shows scene `name` once it is made, if it is still the one wanted. */
@@ -520,19 +781,35 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
 
   /** Puts the scene behind the machine, or nothing. */
   function back() {
-    scene.background = backdrop ? scene.environment : null;
+    scene.background = laidOut ? factory.haze : backdrop ? scene.environment : null;
+    scene.fog = laidOut ? haze : null;
     dirty = true;
   }
-
-  /** Measures the model as it stands now. */
-  function measure() {
-    if (!model) return;
-    const box = new Box3().setFromObject(model);
-    shape = { box, fromStart: seenFrom(partCorners(model), box.getCenter(new Vector3()), CAMERA_FROM) };
+  /** How far the camera may go, and how far it sees: to the machine's far side, and while the factory shows, as far as its haze. */
+  function reach() {
+    controls.maxDistance = farthest;
+    camera.far = laidOut ? Math.max(ownReach, haze.far) : ownReach;
+    camera.updateProjectionMatrix();
   }
 
-  /** Frames the whole model from the starting side, in the free part of the box as it is now. */
-  function aim() {
+  /**
+   * Measures the model as it stands now: after its upright turn and its turn to the front, which
+   * the box must see. The box holds the hidden parts too, so the floor never moves when a part hides.
+   */
+  function measure() {
+    if (!model) return;
+    facingSeen = undefined;
+    shape = { box: new Box3().setFromPoints(partCorners(model, hiding, true)) };
+  }
+
+  /** Frames the whole model from `from`, the starting side unless given, in the free part of the box as it is now. */
+  function aim(from = CAMERA_FROM, smooth = false) {
+    if (!facing.equals(from)) {
+      facing.copy(from);
+      facingSeen = undefined;
+    }
+    // Only a view from below goes under the floor.
+    if (from.z < Math.cos(LOWEST)) controls.maxPolarAngle = Math.PI;
     yours = false;
     // A drag coasts on for a moment after you let go. With easing off the controls finish it at
     // once, so it can't move the view that is framed next.
@@ -541,7 +818,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     controls.enableDamping = true;
     shown = { ...besideCards() };
     look();
-    if (shape) frameModel();
+    if (shape) frameModel(facing, smooth);
   }
 
 /** Puts the model at `src` on the stage. */
@@ -553,7 +830,7 @@ async function show(src: string, sameMachine: boolean) {
     const ticket = ++loads;
     const newest = (made: Object3D) => {
       if (ticket === loads) return;
-      release(made);
+      drop(made);
       throw new Error("A newer model, or none, took this one's place while it loaded.");
     };
     const { scene: made } = await loader.loadAsync(src);
@@ -565,9 +842,10 @@ async function show(src: string, sameMachine: boolean) {
         object.castShadow = true;
         object.receiveShadow = true;
         drawings++;
-        for (const material of [object.material].flat()) if (material instanceof MeshStandardMaterial) dress(material);
       }
     });
+    const index = indexParts(made);
+    looks.apply(made, index, materials);
     // The graphics chip builds the model's shaders beside the page, so the page never stops for
     // them. Drawing the model before they are built would make the page wait.
     await renderer.compileAsync(made, camera, scene);
@@ -575,11 +853,15 @@ async function show(src: string, sameMachine: boolean) {
     const old = model;
     if (old) {
       upright.remove(old);
-      release(old);
+      drop(old);
     }
     model = made;
     upright.add(model);
-    parts = indexParts(model);
+    parts = index;
+    hiding.forget();
+    hiding.apply(parts, hidden);
+    used = looks.used(model, parts);
+    found();
     mark();
     measure();
     if (old && sameMachine) {
@@ -600,12 +882,18 @@ async function show(src: string, sameMachine: boolean) {
       tellCost = listener;
       counted = { since: performance.now(), offered: 0, drawn: 0 };
     },
-    resetView: aim,
+    resetView: () => aim(CAMERA_FROM, true),
+    fitView: () => aim(camera.position.clone().sub(controls.target).normalize(), true),
+    viewFrom: (side) => aim(directionOf(side), true),
+    watchView(listener) {
+      tellView = listener;
+      dirty = true;
+    },
     setTurning(on) {
       controls.autoRotate = on && canTurn;
       if (controls.autoRotate && !roomToTurn) {
         roomToTurn = true;
-        if (shape && !yours) frameModel();
+        if (shape && !yours) frameModel(facing);
       }
       return controls.autoRotate;
     },
@@ -613,12 +901,18 @@ async function show(src: string, sameMachine: boolean) {
       covered = { left: Math.max(0, left), right: Math.max(0, right) };
       dirty = true;
     },
-    setUp(up) {
-      if (upright.rotation.x === UPRIGHT[up]) return;
+    setPlacement(up, front) {
+      const turn = turnOf({ up, front });
+      if (upright.rotation.x === UPRIGHT[up] && upright.rotation.z === turn) return;
       upright.rotation.x = UPRIGHT[up];
+      upright.rotation.z = turn;
       mark();
       measure();
       aim();
+    },
+    cameraFrom() {
+      const { x, y, z } = camera.position.clone().sub(controls.target).normalize();
+      return [x, y, z];
     },
     setLight(light) {
       const around = (light.sunDirection * Math.PI) / 180;
@@ -640,16 +934,54 @@ async function show(src: string, sameMachine: boolean) {
       if (path === selected) return;
       selected = path;
       mark();
+      found();
+    },
+    setHidden(paths) {
+      hidden = paths;
+      if (!model || !parts) return;
+      hiding.apply(parts, hidden);
+      if (shape) shape.fromStart = undefined;
+      facingSeen = undefined;
+      mark();
+    },
+    setMaterials(next) {
+      materials = next;
+      if (!model || !parts) return;
+      looks.apply(model, parts, materials);
+      dirty = true;
+    },
+    setFactoryHandles(on) {
+      factory.showHandles(on);
+      dirty = true;
+    },
+    watchFactorySpace(listener) {
+      tellSpace = listener;
+    },
+    watchMaterials(listener) {
+      tellMaterials = listener;
+      found();
     },
     watchPick(listener) {
       tellPick = listener;
     },
-    setBackdrop(on) {
-      backdrop = on;
+    setGround(height) {
+      ground = height;
+      if (shape) placeFloor();
+    },
+    watchFacePick(listener) {
+      tellFace = listener;
+      canvas.style.cursor = restingCursor();
+    },
+    setBackdrop(next) {
+      backdrop = next.scene;
+      // A handle you are dragging has moved the racks already.
+      laidOut = next.factory && dragging && laidOut ? { ...next.factory, space: laidOut.space } : next.factory;
+      disc.show(laidOut ? null : next.floor);
+      factory.show(laidOut);
+      reach();
       back();
     },
     setDark(next) {
-      marks.setColour(next ? stageMark.dark : stageMark.light);
       floorShadow.opacity = next ? SHADOW.dark : SHADOW.light;
       grid.setDark(next);
       dirty = true;
@@ -668,6 +1000,10 @@ async function show(src: string, sameMachine: boolean) {
       gridOn = on;
       dirty = true;
     },
+    watchFootprint(listener) {
+      tellFootprint = listener;
+      if (footprint) listener?.(footprint);
+    },
     watchSquare(listener) {
       tellSquare = listener;
       listener?.(square);
@@ -678,12 +1014,15 @@ async function show(src: string, sameMachine: boolean) {
       cancelAnimationFrame(frame);
       watch.disconnect();
       controls.dispose();
+      if (model) looks.restore(model);
       release(scene);
       for (const made of scenes.values()) made.dispose();
       blur?.dispose();
       key.shadow.dispose();
       marks.dispose();
       grid.dispose();
+      disc.dispose();
+      factory.dispose();
       renderer.dispose();
       // Browsers keep only a few graphics contexts. Hand this one back now, not when it is collected.
       renderer.forceContextLoss();
@@ -694,19 +1033,6 @@ async function show(src: string, sameMachine: boolean) {
 
 /** Software drawers that stand in when there is no graphics chip, such as in a virtual machine or over remote desktop. */
 const NO_CHIP = /swiftshader|llvmpipe|softpipe|software|basic render/i;
-
-/**
- * Gives a material the look its colour stands for: a grey becomes bare metal, a colour paint. The
- * plain picture keeps paint for all: with no scene to reflect, metal would show black.
- */
-function dressFor(plain: boolean) {
-  return (material: MeshStandardMaterial) => {
-    const { r, g, b } = material.color.clone().convertLinearToSRGB();
-    const { metal, rough } = KINDS[plain ? "paint" : kindOf(r, g, b)];
-    material.metalness = metal;
-    material.roughness = rough;
-  };
-}
 
 /** The answer of `withoutChip`, asked once a page. */
 let noChip: boolean | undefined;

@@ -9,6 +9,8 @@ export type TreeRow = {
   key: string;
   /** The path of the row's part or sub-assembly. Null on a row that stands for several copies. */
   path: string | null;
+  /** The paths the row stands for: its own, or each copy's. */
+  paths: string[];
   depth: number;
   label: string;
   kind: TreeNode["kind"];
@@ -61,12 +63,12 @@ export function visibleRows(index: TreeIndex, open: ReadonlySet<string>): TreeRo
       if (entry.kind === "copies") {
         const [first] = entry.nodes;
         const isOpen = open.has(entry.key);
-        rows.push({ key: entry.key, path: null, depth, label: designName(first.name), kind: first.kind, copies: entry.nodes.length, canOpen: true, open: isOpen, parent, lines });
+        rows.push({ key: entry.key, path: null, paths: entry.nodes.map((node) => node.path), depth, label: designName(first.name), kind: first.kind, copies: entry.nodes.length, canOpen: true, open: isOpen, parent, lines });
         if (isOpen) add(entry.nodes.map((node) => ({ kind: "node", node })), depth + 1, entry.key, lines);
       } else {
         const inside = index.children.get(entry.node.path) ?? [];
         const isOpen = open.has(entry.node.path);
-        rows.push({ key: entry.node.path, path: entry.node.path, depth, label: entry.node.name, kind: entry.node.kind, copies: 1, canOpen: inside.length > 0, open: isOpen, parent, lines });
+        rows.push({ key: entry.node.path, path: entry.node.path, paths: [entry.node.path], depth, label: entry.node.name, kind: entry.node.kind, copies: 1, canOpen: inside.length > 0, open: isOpen, parent, lines });
         if (isOpen) add(inside, depth + 1, entry.node.path, lines);
       }
     }

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { JobKind, Step } from "./cache.ts";
 import { LockFile, LockState } from "./lock.ts";
-import { Up } from "./look.ts";
+import { Placement } from "./placement.ts";
 import { Person } from "./person.ts";
 import { Revision } from "./revision.ts";
 import { Count } from "./worker.ts";
@@ -148,8 +148,8 @@ export type ModuleJob = z.infer<typeof ModuleJob>;
 
 /** What a revision row says about its results: the part list's counts and the 3D file's size, once each is made. */
 export const RevisionRow = Revision.extend({
-  /** Which axis of the file's own drawing is shown as up: the builder's choice, or else a guess from its design program. */
-  up: Up,
+  /** How the machine stands: the builder's choices, and for the rest a guess from its design program. */
+  placement: Placement,
   /** `size` is how long, wide and high the machine is along X, Y and Z, in mm. Null when no part is placed. */
   parts: z.object({ placed: z.int().nonnegative(), skipped: z.int().nonnegative(), size: z.tuple([z.number(), z.number(), z.number()]).nullable() }).nullable(),
   /** `bytes` and `farBytes` are the sizes of model.glb and model-far.glb. */

@@ -1,15 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BACKGROUND_DEFAULTS, backedBy, gradedBy, guessUp, LEVELS, LIGHT_DEFAULTS, Light, litBy, LookFile, Quality, SUNS } from "./look.ts";
-
-describe("guessUp", () => {
-  it("takes Y for the programs that draw with Y up, and Z for the rest and for no program", () => {
-    expect(guessUp("Autodesk Inventor 2025")).toBe("y");
-    expect(guessUp("SolidWorks 2024")).toBe("y");
-    expect(guessUp("Siemens NX 2212")).toBe("z");
-    expect(guessUp("Open CASCADE")).toBe("z");
-    expect(guessUp(undefined)).toBe("z");
-  });
-});
+import { BACKGROUND_DEFAULTS, backedBy, Factory, gradedBy, laidOutBy, LEVELS, LIGHT_DEFAULTS, Light, litBy, LookFile, Quality, SUNS } from "./look.ts";
 
 describe("litBy", () => {
   it("lights a module nobody changed with the defaults and the default sun's place", () => {
@@ -35,7 +25,7 @@ describe("Light", () => {
   });
 
   it("is optional in look.json, so a file from before the light settings still reads", () => {
-    expect(LookFile.parse({ format: 1, up: "y" })).toEqual({ format: 1, up: "y" });
+    expect(LookFile.parse({ format: 1 })).toEqual({ format: 1 });
   });
 });
 
@@ -73,7 +63,17 @@ describe("backedBy", () => {
   });
 
   it("is saved in the look file, and a backdrop nobody made is refused", () => {
-    expect(LookFile.parse({ format: 1, background: { backdrop: "mist" } }).background).toEqual({ backdrop: "mist" });
+    expect(LookFile.parse({ format: 1, background: { backdrop: "studio-dark" } }).background).toEqual({ backdrop: "studio-dark" });
     expect(LookFile.safeParse({ format: 1, background: { backdrop: "neon" } }).success).toBe(false);
+  });
+});
+
+describe("laidOutBy", () => {
+  it("a side someone chose replaces only that side, and the others stay as nobody changed them", () => {
+    expect(laidOutBy({ zones: { front: "dock" } }).zones).toEqual({ left: "racks", right: "racks", back: "racks", front: "dock" });
+  });
+
+  it("a factory file with a side that is not a kind of side is refused", () => {
+    expect(Factory.safeParse({ zones: { left: "office" } }).success).toBe(false);
   });
 });

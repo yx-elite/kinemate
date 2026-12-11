@@ -92,5 +92,5 @@ test("a file too big for this computer goes piece by piece by itself, and looks 
   for (const copy of pieces.copies) worldBox(copy).flat().forEach((metres, axis) => expect(Math.abs(metres - byPath.get(copy.path)![axis])).toBeLessThan(0.00001));
 
   // And the preview draws it in the same place on the screen.
-  for (const side of ["left", "top", "right", "bottom"] as const) expect(Math.abs(pieces.drawn[side] - whole.drawn[side])).toBeLessThanOrEqual(2);
+  for (const side of ["left", "top", "right", "bottom"] as const) expect(Math.abs(pieces.drawn[side] - whole.drawn[side]), `${side}: whole ${JSON.stringify(whole.drawn)}, pieces ${JSON.stringify(pieces.drawn)}`).toBeLessThanOrEqual(2);
 });

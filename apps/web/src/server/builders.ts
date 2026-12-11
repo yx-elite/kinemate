@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { type JobKind, type LockAction, type LockState, type LookFile, type Person, type WindowLockState } from "@kinemate/schema";
+import { type JobKind, type LockAction, type LockState, type LookFile, type Person, type PlacementFile, type WindowLockState } from "@kinemate/schema";
 import {
   changeLook,
   cleanLeftovers,
@@ -16,6 +16,7 @@ import {
   deleteModule,
   deleteVersion,
   releaseLock,
+  savePlacement,
   saveVersion,
   startHeartbeat,
   takeLock,
@@ -205,6 +206,9 @@ export function createBuilders({
     /** Changes the module's look.json, for the window that builds. */
     changeLook: (module: ModuleRef, window: string, change: (look: LookFile) => LookFile) =>
       inOrder(module, async (entry) => changeLook((await buildingIn(entry, window)).held, change)),
+
+    /** Saves the module's placement.json, for the window that builds. */
+    savePlacement: (module: ModuleRef, window: string, file: PlacementFile) => inOrder(module, async (entry) => savePlacement((await buildingIn(entry, window)).held, file)),
 
     /** Deletes version `id`, for the window that builds. */
     deleteVersion: (module: ModuleRef, window: string, id: string) => inOrder(module, async (entry) => deleteVersion((await buildingIn(entry, window)).held, id)),

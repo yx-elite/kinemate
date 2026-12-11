@@ -13,6 +13,7 @@ const buttonVariants = cva(
         raised: "raised",
         destructive: "destructive",
         quiet: "item text-muted-foreground hover:text-foreground aria-expanded:text-foreground",
+        link: "link",
       },
       size: {
         sm: "h-7 gap-1.5 px-2.5 text-[13px] has-[>svg:first-child,>div:first-child]:pl-2",

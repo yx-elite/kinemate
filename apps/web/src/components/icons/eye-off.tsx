@@ -7,29 +7,26 @@ import { forwardRef, useCallback, useImperativeHandle, useRef } from "react";
 
 import { cn } from "cn";
 
-export interface SquarePenIconHandle {
+export interface EyeOffIconHandle {
   startAnimation: () => void;
   stopAnimation: () => void;
 }
 
-interface SquarePenIconProps extends HTMLAttributes<HTMLDivElement> {
+interface EyeOffIconProps extends HTMLAttributes<HTMLDivElement> {
   size?: number;
 }
 
-const PEN_VARIANTS: Variants = {
-  normal: {
-    rotate: 0,
-    x: 0,
-    y: 0,
-  },
+const PATH_VARIANTS: Variants = {
+  normal: { pathLength: 1, opacity: 1, pathOffset: 0 },
   animate: {
-    rotate: [-0.5, 0.5, -0.5],
-    x: [0, -1, 1.5, 0],
-    y: [0, 1.5, -1, 0],
+    pathLength: [0, 2],
+    opacity: [0, 1],
+    pathOffset: [0, 2],
+    transition: { duration: 0.6 },
   },
 };
 
-const SquarePenIcon = forwardRef<SquarePenIconHandle, SquarePenIconProps>(
+const EyeOffIcon = forwardRef<EyeOffIconHandle, EyeOffIconProps>(
   ({ onMouseEnter, onMouseLeave, className, size = 28, ...props }, ref) => {
     const controls = useAnimation();
     const isControlledRef = useRef(false);
@@ -79,16 +76,17 @@ const SquarePenIcon = forwardRef<SquarePenIconHandle, SquarePenIconProps>(
           strokeLinecap="round"
           strokeLinejoin="round"
           strokeWidth="2"
-          style={{ overflow: "visible" }}
           viewBox="0 0 24 24"
           width={size}
           xmlns="http://www.w3.org/2000/svg"
         >
-          <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+          <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" />
+          <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" />
+          <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" />
           <motion.path
             animate={controls}
-            d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"
-            variants={PEN_VARIANTS}
+            d="m2 2 20 20"
+            variants={PATH_VARIANTS}
           />
         </svg>
       </div>
@@ -96,6 +94,6 @@ const SquarePenIcon = forwardRef<SquarePenIconHandle, SquarePenIconProps>(
   }
 );
 
-SquarePenIcon.displayName = "SquarePenIcon";
+EyeOffIcon.displayName = "EyeOffIcon";
 
-export { SquarePenIcon };
+export { EyeOffIcon };

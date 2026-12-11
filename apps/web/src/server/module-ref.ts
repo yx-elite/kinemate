@@ -33,6 +33,17 @@ export function builderDeleteRoute<P extends ModuleParams>(change: (module: Modu
   });
 }
 
+/**
+ * A POST route that changes a module, for the window that builds it, such as its look. `input` is
+ * what the request sends besides its window, and `change` gets it, checked.
+ */
+export function builderChangeRoute<S extends z.ZodRawShape>(input: S, change: (module: ModuleRef, window: string, body: z.output<z.ZodObject<S>>) => Promise<unknown>) {
+  return defineRoute({
+    input: z.object(input).and(z.object({ window: WindowId })),
+    handler: async ({ window, ...body }, params: ModuleParams) => change(await moduleOf(params), window, body as z.output<z.ZodObject<S>>),
+  });
+}
+
 /** A GET route that lists something in a module, such as its revisions. Anyone can look. */
 export function moduleListRoute(list: (root: string, moduleId: string) => Promise<unknown>) {
   return defineRoute({

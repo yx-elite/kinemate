@@ -66,6 +66,7 @@
     0 0 0 1px color-mix(in oklab, var(--km-carbon) 55%, transparent),
     0 0 0 3px color-mix(in oklab, var(--km-carbon) 10%, transparent);
   --fill-track: var(--km-hover);
+  --fill-veil: color-mix(in oklab, var(--km-paper) 72%, transparent);
   --shadow-track: inset 0 0 0 1px var(--edge), inset 0 1px 2px color-mix(in oklab, var(--km-carbon) 5%, transparent);
   --fill-tray: color-mix(in oklab, var(--km-hover) 85%, var(--km-shell));
   --tray-inset: 5px;
@@ -111,6 +112,7 @@
       0 0 0 1px color-mix(in oklab, var(--km-paper) 55%, transparent),
       0 0 0 3px color-mix(in oklab, var(--km-paper) 12%, transparent);
     --fill-track: color-mix(in oklab, var(--km-carbon) 35%, transparent);
+    --fill-veil: color-mix(in oklab, var(--km-carbon) 55%, transparent);
     --shadow-track: inset 0 0 0 1px var(--edge);
     --fill-tray: var(--km-surface);
     --shadow-tray:
@@ -263,6 +265,19 @@
 
 /* A quiet item with no fill until you point at it: rows, rail buttons, menu items, icon buttons.
    The current or chosen item rises to the raised look. */
+/* A text button with no fill, such as "Factory settings" or the way back: only its words darken while you point at it. */
+@utility link {
+  border-radius: var(--radius-lg);
+  color: var(--muted-foreground);
+  &:hover {
+    color: var(--foreground);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
 @utility item {
   border-radius: var(--radius-lg);
   &:hover,
@@ -282,6 +297,24 @@
     background-color: var(--fill-raised);
     box-shadow: var(--shadow-raised);
     color: var(--km-ink);
+  }
+}
+
+/* A picture you choose, such as a background. Like `item` it fills while you point at it, but the
+   chosen one is not raised: a ring in the main colour stands round its picture (`data-picture`), a
+   small gap away, so the corner of the ring follows the picture's. */
+@utility pick {
+  border-radius: var(--radius-lg);
+  &:hover {
+    background-color: var(--km-hover);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  &[data-checked] [data-picture] {
+    outline: 2px solid var(--km-primary);
+    outline-offset: 2px;
   }
 }
 
@@ -308,6 +341,16 @@
   padding: 3px;
   background-color: var(--fill-track);
   box-shadow: var(--shadow-track);
+}
+
+/* A short note that floats on the 3D stage, such as "Trying a look" or "Click a face": a see-through
+   tint, so the machine stays in sight. No blur. The words use the full text colour, because what shows
+   through changes. Only for one line of words and a button; menus and cards stay solid. */
+@utility veil {
+  border-radius: calc(var(--radius-lg) + 3px);
+  background-color: var(--fill-veil);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  color: var(--foreground);
 }
 
 /* A card on the page: solid surface, hairline ring, short shadow. */
@@ -351,6 +394,12 @@
 @utility slot {
   border-radius: var(--radius-xl);
   border: 1px dashed var(--edge-strong);
+}
+
+/* The same place at the size of a control, such as an empty side on the factory's plan: a control's corner. */
+@utility slot-sm {
+  @apply slot;
+  border-radius: var(--radius-lg);
 }
 
 /* Anything that floats above the page: menus, toasts and the phone drawer.

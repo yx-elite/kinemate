@@ -19,7 +19,7 @@ import { madeBy } from "./record-row";
 import type { StepImporter } from "./source-files";
 
 /** What the preview takes from the module's look. */
-export type Shown = Pick<LookFile, "light" | "background">;
+export type Shown = Pick<LookFile, "light" | "background" | "materials">;
 
 /** A revision that processing has finished, so it has a 3D model and part counts to show. */
 type Processed = RevisionRow & { parts: NonNullable<RevisionRow["parts"]>; model: NonNullable<RevisionRow["model"]> };
@@ -120,8 +120,11 @@ function Preview({ revision, src, href, look }: { revision: Processed; src: stri
         label={`3D preview of ${revision.id}`}
         dark={backdrop.dark}
         backdrop={backdrop.scene}
-        up={revision.up}
+        floor={backdrop.floor}
+        factory={backdrop.factory}
+        placement={revision.placement}
         light={look.light}
+        materials={look.materials}
         turning={!still}
         onState={setState}
         className={cn("pointer-events-none size-full transition-opacity duration-500", state === "ready" ? "opacity-100" : "opacity-0")}

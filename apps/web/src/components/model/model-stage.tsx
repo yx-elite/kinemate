@@ -1,12 +1,12 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { type Background, type JobKind, type Light, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, type Quality, TreeFile } from "@kinemate/schema";
-import { type Cost, type Drawn, lengthText, ModelPreview, type PreviewHandle, type PreviewState } from "@kinemate/viewer";
+import { type Background, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, type Quality, TreeFile } from "@kinemate/schema";
+import { type Cost, type Drawn, type FoundMaterials, lengthText, ModelPreview, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { ChevronDown, Home } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { backdropOf } from "@/components/look/backdrop";
@@ -20,21 +20,28 @@ import { XIcon } from "@/components/icons/x";
 import { Tag } from "@/components/tag";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogOverlay, DialogPortal, DialogTrigger } from "@/components/ui/dialog";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDark } from "@/hooks/use-dark";
 import { useKept } from "@/hooks/use-kept";
 import { usePhone } from "@/hooks/use-phone";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { api } from "@/lib/api";
 import { GLIDE } from "@/lib/glide";
-import { moduleApi, moduleHref } from "@/lib/hrefs";
+import { lookHref, modelHref, moduleApi, moduleHref } from "@/lib/hrefs";
 import { ProcessingCard, STEP_WORDS } from "@/components/workspace/processing-card";
 import { isLive, revisionJob, useModuleJobs } from "@/components/workspace/use-module-jobs";
+import { useHiddenParts } from "./use-hidden-parts";
 import { PartsTree, partCount } from "./parts-tree";
 import { SelectedPart } from "./selected-part";
+import { CARD_TITLE, CARD_TITLE_ROW } from "./stage-card";
 import { StageNav } from "./stage-nav";
-import { DisplayMenu, type UpChoice } from "./display-menu";
+import { DisplayMenu } from "./display-menu";
+import { PickHint, PlacementCard, type SavedPlacement, useFacePick, usePlacement } from "./placement-card";
+import { StageTools, Tool, typing } from "./stage-tools";
+import { useHistory } from "./use-history";
 import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
+
+/** A tree not read yet. */
+const NO_NODES: TreeFile["nodes"] = [];
 
 /** How far the floating cards sit from the stage's edge, in pixels: `left-3` and `top-3`. */
 const EDGE = 12;
@@ -55,24 +62,27 @@ export function ModelStage({
   workspace,
   module,
   revision,
-  up: savedUp,
+  placement: savedPlacement,
   light: savedLight,
   quality: savedQuality,
   background: savedBackground,
+  materials: savedMaterials,
   part,
   view: page,
 }: {
   workspace: Pick<OpenedWorkspace, "id" | "name">;
   module: Pick<ModuleSummary, "id" | "name">;
   revision: string | null;
-  /** The up axis the builder chose, if any, and the guess from the STEP file's design program. */
-  up: UpChoice;
+  /** How the builder placed the machine, and the up axis guessed from the STEP file's design program. */
+  placement: SavedPlacement;
   /** The light the builder chose, if any. */
   light?: Light;
   /** The quality the builder chose, if any. */
   quality?: Quality;
   /** The background the builder chose, if any. */
   background?: Background;
+  /** The materials the builder chose, if any. */
+  materials?: Materials;
   /** The path of the part the address names: it opens selected. */
   part?: string;
   view: "model" | "look";
@@ -87,18 +97,28 @@ export function ModelStage({
   const dark = useDark();
   const phone = usePhone();
   const [look, changeLook] = useTreeLook();
-  const [up, setUp] = useState(savedUp);
   const lookApi = moduleApi(workspaceId, moduleId, "look");
-  const light = useChoice<Light>(lookApi, "light", savedLight, canEdit);
-  const quality = useChoice<Quality>(lookApi, "quality", savedQuality, canEdit);
-  const background = useChoice<Background>(lookApi, "background", savedBackground, canEdit);
-  const lookStates = [light.state, quality.state, background.state];
+  const placement = usePlacement(moduleApi(workspaceId, moduleId, "placement"), savedPlacement, canEdit);
+  const facePick = useFacePick(placement.change);
+  const history = useHistory();
+  const light = useChoice<Light>(lookApi, "light", savedLight, canEdit, history);
+  const quality = useChoice<Quality>(lookApi, "quality", savedQuality, canEdit, history);
+  const background = useChoice<Background>(lookApi, "background", savedBackground, canEdit, history);
+  const materials = useChoice<Materials>(lookApi, "materials", savedMaterials, canEdit, history);
+  /** The CAD colours of the machine and of the selected part, as the 3D view found them. */
+  const [found, setFound] = useState<FoundMaterials>();
+  /** Whether the round handles on the factory floor show: while the factory's settings do. */
+  const [factoryHandles, setFactoryHandles] = useState(false);
+  const lookStates = [light.state, quality.state, background.state, materials.state];
   /** Saving while any is on its way, and only tried while any differs from the file. */
   const lookState = lookStates.includes("saving") ? "saving" : lookStates.includes("trying") ? "trying" : "saved";
   const backdrop = backdropOf(background.chosen, dark);
   /** How the 3D view draws the picture now. */
   const [drawn, setDrawn] = useState<Drawn>();
   const { selected, select } = useSelection(part);
+  /** The parts you hid, on this browser only, for this revision. */
+  const hiding = useHiddenParts(`km-hidden:${workspaceId}/${moduleId}/${revision}`, tree?.nodes ?? NO_NODES);
+  useHideKeys(selected, hiding);
   const lookBeside = page === "look" && !phone;
   const [lookWidth, setLookWidth] = useLookWidth();
   /** The frame-rate counter: undefined while it is off, null until the first count comes. */
@@ -136,14 +156,23 @@ export function ModelStage({
             label={`3D preview of ${revision}: drag to turn, right-drag to move, scroll or pinch to zoom`}
             dark={backdrop.dark}
             backdrop={backdrop.scene}
-            up={up.chosen ?? up.guess}
+            floor={backdrop.floor}
+            factory={backdrop.factory}
+            factoryHandles={page === "look" && factoryHandles}
+            onFactorySpace={(space) => background.change({ ...background.chosen, factory: { ...background.chosen.factory, space } })}
+            placement={placement.placed}
+            pickFace={facePick.picking?.kind}
+            onFacePick={facePick.onPick}
             light={light.chosen}
             quality={quality.chosen}
+            materials={materials.chosen}
+            onMaterials={setFound}
             onDrawn={setDrawn}
             covered={page === "model" && tree && !phone && !look.shut ? EDGE + look.width : 0}
             coveredRight={lookBeside ? EDGE + lookWidth : 0}
             grid={grid}
             selected={selected}
+            hidden={hiding.hidden}
             onPick={select}
             onSquare={setSquare}
             onState={setPreview}
@@ -156,11 +185,22 @@ export function ModelStage({
       <StageNav workspace={workspace} module={module} revision={revision} current={page}>
         <BuilderChip size="default" />
       </StageNav>
-      {page === "model" && tree && revision && <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} selected={selected} onSelect={select} />}
-      {page === "model" && tree && revision && shown && selected !== null && <SelectedPart nodes={tree.nodes} path={selected} revision={revision} onClear={() => select(null)} />}
-      {page === "look" && shown && <LookPlace phone={phone} width={lookWidth} onWidth={setLookWidth} light={light.chosen} onLight={light.change} background={background.chosen} onBackground={background.change} quality={quality.chosen} onQuality={quality.change} drawn={drawn} grid={grid} onGrid={showGrid} state={lookState} />}
-      {page === "look" && shown && lookState === "trying" && !canEdit && (
-        <div role="status" className="track absolute top-15 left-1/2 flex -translate-x-1/2 items-center gap-2 py-[3px] pr-[3px] pl-3 text-[13px] whitespace-nowrap text-muted-foreground max-md:top-3">
+      {page === "model" && tree && revision && <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} selected={selected} onSelect={select} hiding={hiding} />}
+      {page === "model" && tree && revision && shown && selected !== null && (
+        <SelectedPart
+          nodes={tree.nodes}
+          path={selected}
+          revision={revision}
+          materialHref={`${lookHref(workspaceId, moduleId)}&part=${encodeURIComponent(selected)}`}
+          hidden={hiding.isHidden(selected)}
+          onHide={() => hiding.toggle([selected])}
+          onClear={() => select(null)}
+        />
+      )}
+      {page === "look" && shown && <LookPlace phone={phone} width={lookWidth} onWidth={setLookWidth} light={light.chosen} onLight={light.change} background={background.chosen} onBackground={background.change} materials={materials.chosen} onMaterials={materials.change} found={found} selected={selected} onFactoryHandles={setFactoryHandles} quality={quality.chosen} onQuality={quality.change} drawn={drawn} grid={grid} onGrid={showGrid} state={lookState} closeHref={modelHref(workspaceId, moduleId)} />}
+      {shown && facePick.picking && <PickHint picking={facePick.picking} onStop={facePick.stop} />}
+      {page === "look" && shown && lookState === "trying" && !canEdit && !facePick.picking && (
+        <div role="status" className="veil absolute top-15 left-1/2 flex -translate-x-1/2 items-center gap-2 py-[3px] pr-[3px] pl-3 text-[13px] whitespace-nowrap max-md:top-3">
           Trying a look. Only the builder can save it.
           <Button
             variant="raised"
@@ -169,6 +209,7 @@ export function ModelStage({
               light.reset();
               quality.reset();
               background.reset();
+              materials.reset();
             }}
           >
             Reset
@@ -176,37 +217,34 @@ export function ModelStage({
         </div>
       )}
       {shown && (
-        <div style={lookBeside ? { right: 2 * EDGE + lookWidth } : undefined} className={cn("absolute right-3 bottom-3 flex flex-col gap-2 transition-[right]", GLIDE)}>
+        <StageTools
+          view={view}
+          history={history}
+          status={
+            (square !== null || cost) && (
+              <>
+                {square !== null && <output aria-label="Floor grid">1 square = {lengthText(square)}</output>}
+                {cost && (
+                  <output aria-label="Frame rate">
+                    {cost.fps === null ? "still" : `${cost.fps} fps`} · {cost.drawings.toLocaleString("en")} draws · {cost.triangles.toLocaleString("en")} triangles
+                  </output>
+                )}
+              </>
+            )
+          }
+        >
+          <PlacementCard chosen={placement.chosen} placed={placement.placed} onChange={(change) => void placement.change(change)} onPick={facePick.start} view={view} />
           <DisplayMenu
-            path={lookApi}
-            up={up}
-            onUp={setUp}
-            canSave={canEdit}
             counter={cost !== undefined}
             onCounter={(on) => setCost(on ? null : undefined)}
             grid={grid}
             onGrid={showGrid}
           />
-          <Tooltip>
-            <TooltipTrigger render={<Button variant="raised" size="icon-sm" aria-label="Reset view" className="size-9" onClick={() => view.current?.resetView()} />}>
-              <Home />
-            </TooltipTrigger>
-            <TooltipContent side="left">Reset view</TooltipContent>
-          </Tooltip>
-        </div>
+        </StageTools>
       )}
       {shown && (
-        <div className="pointer-events-none absolute bottom-3 left-3 flex items-end gap-2 font-mono text-xs text-muted-foreground tabular-nums max-md:bottom-16">
-          {square !== null && (
-            <output aria-label="Floor grid" className="menu px-2.5 py-1.5">
-              1 square = {lengthText(square)}
-            </output>
-          )}
-          {cost && (
-            <output aria-label="Frame rate" className="menu px-2.5 py-1.5">
-              {cost.fps === null ? "still" : `${cost.fps} fps`} · {cost.drawings.toLocaleString("en")} draws · {cost.triangles.toLocaleString("en")} triangles
-            </output>
-          )}
+        <div className="pointer-events-none absolute bottom-3 left-3 max-md:bottom-16">
+          <ViewCube view={view} dark={backdrop.dark} className="pointer-events-auto mb-2 ml-2" />
         </div>
       )}
       <AnimatePresence>
@@ -325,8 +363,28 @@ function useSelection(start: string | undefined) {
 }
 
 /**
+ * H hides the selected part, or shows it when it is hidden, and Shift+H shows every hidden part.
+ * Not while you type in a text field, nor while a menu or dialog is open, which takes the keys.
+ */
+function useHideKeys(selected: string | null, hiding: Hiding) {
+  useEffect(() => {
+    const press = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.key.toLowerCase() !== "h" || typing(event.target)) return;
+      if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+      if (event.shiftKey) hiding.showAll();
+      else if (selected !== null) hiding.toggle([selected]);
+    };
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  }, [selected, hiding]);
+}
+
+type Hiding = ReturnType<typeof useHiddenParts>;
+
+/**
  * The parts tree: a card floating on the left of the stage, or a drawer on a phone. The card folds
- * down to its title, and you drag its right edge to make it wider. Both are remembered.
+ * down to its title, and you drag its right edge to make it wider. Both are remembered. While
+ * parts are hidden, **Show all** in its title shows them again.
  */
 function TreePlace({
   nodes,
@@ -336,6 +394,7 @@ function TreePlace({
   change,
   selected,
   onSelect,
+  hiding,
 }: {
   nodes: TreeFile["nodes"];
   revision: string;
@@ -344,16 +403,23 @@ function TreePlace({
   change: (next: Partial<TreeLook>) => void;
   selected: string | null;
   onSelect: (path: string) => void;
+  hiding: Hiding;
 }) {
   const { folded, width: panelWidth } = useFold();
   const parts = useMemo(() => partCount(nodes).toLocaleString(), [nodes]);
   const { dragging, edge } = useResizeEdge({ label: "Resize the parts tree", width: look.width, least: TREE_WIDTH.least, most: TREE_WIDTH.most, onWidth: (width) => change({ width }), onReset: () => change({ width: TREE_WIDTH.start }) });
   const title = (
     <>
-      <h2 className="text-sm font-semibold">Parts</h2>
+      <h2 className={CARD_TITLE}>Parts</h2>
       <Tag>{parts}</Tag>
     </>
   );
+  const showAll = hiding.hidden.length > 0 && (
+    <Tool label={`Show all (${hiding.count.toLocaleString("en")})`} keys={["⇧H", "Shift+H"]} side="bottom" render={<Button variant="link" size="sm" className="ml-auto" onClick={hiding.showAll} />}>
+      Show all ({hiding.count.toLocaleString("en")})
+    </Tool>
+  );
+  const tree = <PartsTree nodes={nodes} label={`Parts of ${revision}`} selected={selected} onSelect={onSelect} isHidden={hiding.isHidden} onHide={hiding.toggle} />;
 
   if (!phone) {
     return (
@@ -361,18 +427,19 @@ function TreePlace({
       <section
         aria-label="Parts tree"
         style={{ width: look.width, maxWidth: `calc(100% - ${2 * EDGE + (folded ? 0 : panelWidth)}px)`, transform: folded ? undefined : `translateX(${panelWidth}px)` }}
-        className={cn("menu absolute top-15 left-3 flex max-h-[calc(100%-4.5rem)] flex-col overflow-hidden transition-transform", GLIDE, dragging && "select-none")}
+        className={cn("menu absolute top-15 left-3 flex max-h-[calc(100%-256px)] flex-col overflow-hidden transition-transform", GLIDE, dragging && "select-none")}
       >
-        <div className="flex h-9 shrink-0 items-center gap-2 pr-1 pl-3">
+        <div className={CARD_TITLE_ROW}>
           {title}
-          <Button variant="quiet" size="icon-sm" aria-label={look.shut ? "Show the parts" : "Fold the parts"} aria-expanded={!look.shut} className="ml-auto" onClick={() => change({ shut: !look.shut })}>
+          {showAll}
+          <Button variant="quiet" size="icon-sm" aria-label={look.shut ? "Show the parts" : "Fold the parts"} aria-expanded={!look.shut} className={showAll ? undefined : "ml-auto"} onClick={() => change({ shut: !look.shut })}>
             <ChevronDown className={cn("transition-transform", GLIDE, look.shut && "-rotate-90")} />
           </Button>
         </div>
         {/* One grid row that goes from all the room to none, so the card folds smoothly at any height. Folded, the rows are gone for readers too, once the fold ends. */}
         <div inert={look.shut} className={cn("grid min-h-0 flex-auto transition-[grid-template-rows]", GLIDE, look.shut ? "grid-rows-[0fr]" : "grid-rows-[1fr]")}>
           <div className={cn("flex min-h-0 flex-col overflow-hidden transition-[visibility] duration-300", look.shut && "invisible")}>
-            <PartsTree nodes={nodes} label={`Parts of ${revision}`} selected={selected} onSelect={onSelect} />
+            {tree}
           </div>
         </div>
         <div {...edge} className="focus-ring absolute inset-y-3 right-0 w-2 cursor-col-resize touch-none" />
@@ -380,8 +447,17 @@ function TreePlace({
     );
   }
   return (
-    <StageDrawer label="Parts tree" trigger={<>Parts <Tag>{parts}</Tag></>} title={title}>
-      <PartsTree nodes={nodes} label={`Parts of ${revision}`} selected={selected} onSelect={onSelect} />
+    <StageDrawer
+      label="Parts tree"
+      trigger={<>Parts <Tag>{parts}</Tag></>}
+      title={
+        <>
+          {title}
+          {showAll}
+        </>
+      }
+    >
+      {tree}
     </StageDrawer>
   );
 }
@@ -395,7 +471,7 @@ function LookPlace({ phone, width, onWidth, ...panel }: { phone: boolean; width:
   const { dragging, edge } = useResizeEdge({ label: "Resize the look settings", side: "left", width, least: LOOK_WIDTH.least, most: LOOK_WIDTH.most, onWidth, onReset: () => onWidth(LOOK_WIDTH.start) });
   if (!phone) {
     return (
-      <section aria-label="Look" style={{ width, maxWidth: `calc(100% - ${2 * EDGE}px)` }} className={cn("menu absolute top-15 right-3 flex max-h-[calc(100%-4.5rem)] flex-col overflow-hidden p-0", dragging && "select-none")}>
+      <section aria-label="Look" style={{ width, maxWidth: `calc(100% - ${2 * EDGE}px)` }} className={cn("menu absolute top-15 right-3 flex max-h-[calc(100%-7.25rem)] flex-col overflow-hidden p-0", dragging && "select-none")}>
         <LookPanel {...panel} />
         <div {...edge} className="focus-ring absolute inset-y-3 left-0 w-2 cursor-col-resize touch-none" />
       </section>

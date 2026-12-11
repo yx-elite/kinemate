@@ -1,9 +1,5 @@
 import { z } from "zod";
 
-/** Which axis of a module's own drawing points up. Every workspace has Z up, so a "y" module is turned once, at its root. */
-export const Up = z.enum(["y", "z"]);
-export type Up = z.infer<typeof Up>;
-
 /** The room around the machine: it lights it and shows in shiny surfaces. */
 export const Scene = z.enum(["studio", "workshop", "warehouse", "lab", "hall", "photo-studio"]);
 export type Scene = z.infer<typeof Scene>;
@@ -71,10 +67,11 @@ export const LIGHT_DEFAULTS = {
   scene: "studio",
   sun: "overhead",
   brightness: 0.9,
-  sunStrength: 1.3,
-  sunColour: "#ffffff",
-  shadowSoftness: 4,
-  reflections: 1,
+  sunStrength: 2.4,
+  /** A touch warm, as a lamp. */
+  sunColour: "#fff6ea",
+  shadowSoftness: 8,
+  reflections: 0.75,
   fill: 0.5,
   tone: "punchy",
 } as const satisfies Light;
@@ -142,25 +139,101 @@ export function gradedBy(quality: Quality = {}, slow = false): Graded {
 
 /**
  * What shows behind the machine. "page" is the page's own stage, which follows the theme. The
- * studios are a stage with one soft pool of light. "scene" is the photo of the room that lights
- * the machine. "colour" is a colour of your own.
+ * studios are a wall that fades to the top over a round floor. "factory" is a factory hall built in
+ * 3D around the machine, at real size. "scene" is the photo of the room that lights the machine.
+ * "colour" is a colour of your own.
  */
-export const Backdrop = z.enum(["page", "studio", "studio-grey", "studio-dark", "mist", "dawn", "mint", "sky", "scene", "colour"]);
+export const Backdrop = z.enum(["page", "studio", "studio-soft", "studio-dark", "studio-dark-soft", "factory", "scene", "colour"]);
 export type Backdrop = z.infer<typeof Backdrop>;
+
+/** A side of the factory around the machine, as the workspace's axes go: left is -X, right +X, back +Y, front -Y. */
+export const FactorySide = z.enum(["left", "right", "back", "front"]);
+export type FactorySide = z.infer<typeof FactorySide>;
+
+/**
+ * What stands on one side of the machine, out from its aisle line: pallet racks, workbenches with
+ * pegboards and tool cabinets, the wall's roller doors with pallets waiting in front of them, a
+ * wide gate through the wall with no door, or nothing but empty floor. A new kind of side is one
+ * more name here and one builder in the viewer.
+ */
+export const Zone = z.enum(["racks", "benches", "dock", "gate", "open"]);
+export type Zone = z.infer<typeof Zone>;
+
+/** How full the factory's racks are. */
+export const Fill = z.enum(["empty", "half", "full"]);
+export type Fill = z.infer<typeof Fill>;
+
+/** The factory's floor: grey concrete with yellow lines, or a green epoxy floor with walkways. */
+export const FactoryFloor = z.enum(["concrete", "epoxy"]);
+export type FactoryFloor = z.infer<typeof FactoryFloor>;
+
+/** The limits of the factory's numbers, for the file and for the controls. */
+export const FACTORY_LIMITS = {
+  /** Metres between the machine's side and the yellow aisle line in front of the racks. */
+  space: { min: 1, max: 20, step: 0.1 },
+  /** Shelf levels in each rack. */
+  levels: { min: 2, max: 5 },
+} as const;
+
+/**
+ * The factory hall around the machine. Every field is a choice someone made; what is absent comes
+ * from `FACTORY_DEFAULTS`. `zones` says what stands on each side; `levels` and `fill` are for every
+ * side with racks.
+ */
+export const Factory = z
+  .object({
+    space: within(FACTORY_LIMITS.space),
+    zones: z.object({ left: Zone, right: Zone, back: Zone, front: Zone }).partial(),
+    levels: z.number().int().min(FACTORY_LIMITS.levels.min).max(FACTORY_LIMITS.levels.max),
+    fill: Fill,
+    floor: FactoryFloor,
+    crane: z.boolean(),
+  })
+  .partial();
+export type Factory = z.infer<typeof Factory>;
+
+/** A factory with every setting filled in. */
+export type FactoryLayout = { space: number; zones: Record<FactorySide, Zone>; levels: number; fill: Fill; floor: FactoryFloor; crane: boolean };
+
+/** The factory nobody has changed: racks on three sides, open at the front, where the camera starts. */
+export const FACTORY_DEFAULTS: FactoryLayout = { space: 4, zones: { left: "racks", right: "racks", back: "racks", front: "open" }, levels: 4, fill: "half", floor: "concrete", crane: false };
+
+/** The factory as it shows: the choices, then the defaults. */
+export const laidOutBy = (factory: Factory = {}): FactoryLayout => ({ ...FACTORY_DEFAULTS, ...factory, zones: { ...FACTORY_DEFAULTS.zones, ...factory.zones } });
 
 /**
  * The background behind the machine. Every field is a choice someone made; what is absent comes
- * from `BACKGROUND_DEFAULTS`. The colour is kept while another backdrop shows, so "colour" comes
- * back as you left it.
+ * from `BACKGROUND_DEFAULTS`. The colour and the factory are kept while another backdrop shows, so
+ * they come back as you left them.
  */
-export const Background = z.object({ backdrop: Backdrop, colour: Colour }).partial();
+export const Background = z.object({ backdrop: Backdrop, colour: Colour, factory: Factory }).partial();
 export type Background = z.infer<typeof Background>;
 
 /** The background of a module nobody has changed. */
 export const BACKGROUND_DEFAULTS = { backdrop: "page", colour: "#dfe3ea" } as const satisfies Background;
 
 /** The background as it shows: the choices, then the defaults. */
-export const backedBy = (background: Background = {}): Required<Background> => ({ ...BACKGROUND_DEFAULTS, ...background });
+export const backedBy = (background: Background = {}): Required<Omit<Background, "factory">> & Pick<Background, "factory"> => ({ ...BACKGROUND_DEFAULTS, ...background });
+
+/** What a part is made of, as someone chose it. Kinemate's own guess from the CAD colour is never saved. */
+export const Finish = z.enum(["aluminium", "steel", "polished", "paint", "plastic", "rubber", "glass", "checker-plate", "light-beam"]);
+export type Finish = z.infer<typeof Finish>;
+
+/** A material someone chose: its finish, and its colour when that is not the finish's own. Paint and plastic without one keep the CAD colour. */
+export const MaterialChoice = z.object({ finish: Finish, colour: Colour.optional() });
+export type MaterialChoice = z.infer<typeof MaterialChoice>;
+
+/** A CAD colour as a key: #rrggbb in small letters, as the STEP file gave it. */
+const CadColour = z.string().regex(/^#[0-9a-f]{6}$/);
+
+/**
+ * The materials someone chose. `byColour` changes every part of one CAD colour. `byPart` changes
+ * one part, or every part under a sub-assembly, by its path, and wins over its colour's choice. A
+ * part drawn many times has one material for all its copies, as in the design program. What is
+ * absent, Kinemate guesses from the CAD colour.
+ */
+export const Materials = z.object({ byColour: z.record(CadColour, MaterialChoice), byPart: z.record(z.string().min(1), MaterialChoice) }).partial();
+export type Materials = z.infer<typeof Materials>;
 
 /**
  * <workspace>/modules/<module>/look.json: how the module is shown. Written only by its builder.
@@ -169,27 +242,13 @@ export const backedBy = (background: Background = {}): Required<Background> => (
  */
 export const LookFile = z.object({
   format: z.literal(1),
-  /** The up axis the builder chose. Absent until then: `guessUp` decides. */
-  up: Up.optional(),
   /** The light the builder chose. Absent, or a setting absent in it: `litBy` fills it in. */
   light: Light.optional(),
   /** The quality the builder chose. Absent, or a setting absent in it: `gradedBy` fills it in. */
   quality: Quality.optional(),
   /** The background the builder chose. Absent, or a setting absent in it: `backedBy` fills it in. */
   background: Background.optional(),
+  /** The materials the builder chose. Absent, or a part absent in it: its CAD colour decides. */
+  materials: Materials.optional(),
 });
 export type LookFile = z.infer<typeof LookFile>;
-
-/** Design programs that draw with Y up unless told otherwise. The others draw with Z up. */
-const Y_UP_PROGRAMS = /inventor|solidworks|creo|pro\/?engineer/i;
-
-/**
- * The up axis a STEP file most likely has. The file itself never says, so this goes by the design
- * program named in its header, and by Z, the workspace's own up, when it names none.
- */
-export function guessUp(program: string | undefined): Up {
-  return program && Y_UP_PROGRAMS.test(program) ? "y" : "z";
-}
-
-/** The up axis a revision is shown with: the builder's choice, or else the guess from its design program. */
-export const upOf = (look: Pick<LookFile, "up">, revision: { program?: string }): Up => look.up ?? guessUp(revision.program);

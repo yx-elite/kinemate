@@ -109,6 +109,24 @@ uiColors.light satisfies LimeFree<typeof uiColors.light>;
 export const stageLights = { key: white, fill: "#E4EBF5", sky: white, ground: "#9AA0A6" } as const;
 
 /**
+ * The colours a part is drawn in once its CAD colour, or someone's choice, says what it is made
+ * of: two shades of bare aluminium, darker steel, polished metal, rubber, black plastic and white
+ * plastic. Cool greys, as the stage's own. Then the two that are not solid: the faint tint of clear
+ * glass, and the light of a beam, red as most sensor and laser light. Someone can give either another colour.
+ */
+export const stageMaterials = {
+  aluminium: "#9AA0A6",
+  aluminiumLight: "#B9BEC3",
+  steel: "#7D838A",
+  polished: "#D5D9DD",
+  rubber: "#232527",
+  black: "#1D1F21",
+  white: "#E4E6E7",
+  glass: "#DDE6E8",
+  beam: "#FF3B30",
+} as const;
+
+/**
  * The lines of the floor grid under a 3D model: the page's ink, faint. `thin` and `thick` are how
  * strong the small squares and the ten-times larger ones show.
  */
@@ -117,42 +135,133 @@ export const stageGrid = {
   dark: { line: paper, thin: 0.14, thick: 0.3 },
 } as const satisfies Record<UiMode, { line: string; thin: number; thick: number }>;
 
-/**
- * The mark on the selected part of a 3D model: the page's ink on a light stage and lime on a dark
- * one, like the focus outline.
- */
-export const stageMark = { light: carbon, dark: lime } as const satisfies Record<UiMode, string>;
+/** The mark on the selected part of a 3D model, the same on every stage: it turns lime and glows. Lime means the current item. */
+export const stageMark = { lime } as const;
 
 /**
- * The small picture of each scene in the light settings: the colour of its walls and of its floor.
- * Cool greys, lightest for the brightest room.
+ * The view cube in the corner of the 3D stage: its faces, its outline, the names on it, the compass
+ * ring it stands on, and the piece under the pointer. Its axes are X red, Y green and Z blue, as in
+ * every CAD program, so an engineer reads them at a glance: the axes are the one place blue is used.
+ * The piece under the pointer is see-through lime, the live colour, with a solid lime edge. A light
+ * seam runs between the face, bevel and corner tiles.
  */
-export const sceneTiles = {
-  studio: { wall: "#F4F5F7", floor: "#D9DBE0" },
-  workshop: { wall: "#C2C7CF", floor: "#7F858F" },
-  warehouse: { wall: "#D3D7DE", floor: "#9499A3" },
-  lab: { wall: white, floor: "#E6E9EE" },
-  hall: { wall: "#8F96A3", floor: "#5F6570" },
-  "photo-studio": { wall: "#3A3D44", floor: "#17181B" },
+/** `top` laid over `base` at `amount`, as CSS `color-mix` does. Both are `#RRGGBB`. */
+export function over(base: string, top: string, amount: number): string {
+  const channel = (hex: string, at: number) => Number.parseInt(hex.slice(1 + at * 2, 3 + at * 2), 16);
+  const mixed = [0, 1, 2].map((at) => Math.round(channel(base, at) * (1 - amount) + channel(top, at) * amount));
+  return `#${mixed.map((value) => value.toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+}
+
+export const viewCube = {
+  axes: { x: "#DB4F47", y: "#3DAA6E", z: "#4A7FE2" },
+  light: { face: "#F7F8FA", outline: "#B3B9C2", text: "#3A3F47", ring: "#F1F3F6", ringMark: "#8C929B", bevel: "#E6E9EE", seam: "#FFFFFF", pick: lime },
+  // The same steps as the light cube, from the dark page's own colours: the bevel and the ring a
+  // step darker than the face, the outline and the marks the strong line, and the seam the dark
+  // theme's strong edge, paper at 16% (`--edge-strong` in the web app's globals.css).
+  dark: {
+    face: uiColors.dark.hover,
+    outline: uiColors.dark.lineStrong,
+    text: uiColors.dark.ink,
+    ring: uiColors.dark.bg,
+    ringMark: uiColors.dark.lineStrong,
+    bevel: uiColors.dark.bg,
+    seam: over(uiColors.dark.hover, paper, 0.16),
+    pick: lime,
+  },
 } as const;
 
 /**
- * The ready-made backgrounds behind a 3D model, as CSS. The studios are a stage with one soft pool
- * of light, up and left of the middle. The others are soft gradients. Each is the same in both
- * themes, because a builder picks it for everyone. `tone` says whether it is light or dark, so the
- * floor grid and the selection mark still show on it.
+ * The ready-made backgrounds behind a 3D model. `css` is the wall, drawn behind the see-through 3D
+ * view. The studios add a round floor under the machine, lit like it: seen at an angle its far edge
+ * is a rounded line, and above it the wall fades slowly to the top. "studio-soft" and
+ * "studio-dark-soft" melt the floor's edge away. Each looks the same in both themes,
+ * because a builder picks it for everyone; `tone` says whether it is light or dark, so the floor
+ * grid and the view cube still show on it.
  */
-const pool = (lit: string, edge: string) => `radial-gradient(120% 130% at 42% 30%, ${lit}, ${edge})`;
-const sweep = (from: string, to: string) => `linear-gradient(160deg, ${from}, ${to})`;
+const wall = (lit: string, edge: string) => `radial-gradient(120% 90% at 40% 30%, ${lit}, ${edge})`;
+/** The floor under a light studio is darker than it looks: the sun lights it almost white. */
+const studioFloor = { light: "#A4AAB2", dark: "#C9CDD1" };
 export const backdrops = {
-  studio: { css: pool(white, "#E4E7EC"), tone: "light" },
-  "studio-grey": { css: pool("#EEF0F3", "#BFC5CE"), tone: "light" },
-  "studio-dark": { css: pool("#2B2E34", "#0B0C0E"), tone: "dark" },
-  mist: { css: sweep("#F1F4F8", "#D3DAE5"), tone: "light" },
-  dawn: { css: sweep("#FFEBDD", "#F4D9E8"), tone: "light" },
-  mint: { css: sweep("#E6F6E8", "#CFEDEE"), tone: "light" },
-  sky: { css: sweep("#E3F0FF", "#DCDDFB"), tone: "light" },
-} as const satisfies Record<string, { css: string; tone: UiMode }>;
+  studio: { css: wall(white, "#ECEDEF"), tone: "light", floor: { colour: studioFloor.light, opacity: 0.75, soft: false } },
+  "studio-soft": { css: wall(white, "#E4E6EA"), tone: "light", floor: { colour: studioFloor.light, opacity: 0.9, soft: true } },
+  "studio-dark": { css: wall("#26282C", "#0A0B0D"), tone: "dark", floor: { colour: studioFloor.dark, opacity: 0.45, soft: false } },
+  "studio-dark-soft": { css: wall("#26282C", "#0A0B0D"), tone: "dark", floor: { colour: studioFloor.dark, opacity: 0.45, soft: true } },
+} as const satisfies Record<string, { css: string; tone: UiMode; floor?: { colour: string; opacity: number; soft: boolean } }>;
+
+/**
+ * The factory the 3D view can build around the machine, like a real hall: a grey concrete floor
+ * with yellow lanes, steel columns and roof trusses, pale wall cladding with a darker foot, light
+ * strips in the roof, and pallet racks with blue uprights, orange beams and boxes, with the
+ * pallets, vehicles, safety items, doors and lamps of a real one. `haze` is the air far away, which
+ * the far end of the hall fades into.
+ */
+export const stageFactory = {
+  floor: "#A3A7AB",
+  lane: "#E9B320",
+  steel: "#7F8890",
+  wall: "#D3D7DB",
+  wallFoot: "#8E959C",
+  roof: "#C4C9CE",
+  skylight: "#F3F6F9",
+  upright: "#2D5CA6",
+  beam: "#E0692A",
+  /** Cartons: kraft brown in a few shades, and a white one now and then. */
+  boxes: ["#C49A68", "#B78D5C", "#D2AE7E", "#A97F52", "#C49A68", "#E6DFD2"],
+  haze: "#CDD1D6",
+  /** Wooden pallets: new and pale, the usual, used and darker, and old and weathered grey. */
+  woods: ["#CDAA7A", "#BA9263", "#A27F57", "#948C82"],
+  /** Stretch film around a load: a pale, shiny cover. */
+  film: "#E9EEF2",
+  /** Rack base plates, guard rails' posts and other bare steel. */
+  zinc: "#B4BAC0",
+  /** Safety yellow, and the black of its stripes. */
+  safety: "#F0B323",
+  safetyBlack: "#1E1F21",
+  /** Roller doors, their frame, and the dock's rubber bumpers. */
+  shutter: "#9AA2AA",
+  bumper: "#26282B",
+  /** High-bay lamps: their dark housing and the light they give. */
+  lampHousing: "#3A3F45",
+  lampLight: "#FFF8EA",
+  /** Dark steel: brackets, door frames' fittings, tools and the crane's hoist. */
+  darkSteel: "#2E3237",
+  /** Fire extinguishers on the columns. */
+  extinguisher: "#C42B22",
+  /** The epoxy floor and its green walkways, the tool cabinets, and the crane. */
+  epoxy: "#B9C0BE",
+  walkway: "#3E9A5C",
+  cabinet: "#A11C19",
+  crane: "#F2B517",
+  /** The crane's machinery: the grey-blue paint of its motors, gearboxes and hoist, and the light grey of its control boxes. */
+  craneMotor: "#5D666F",
+  craneBox: "#B9BEC2",
+  /** The crane's runway: the dark hot-rolled steel of its I-beams, rails and brackets. */
+  runway: "#4D5155",
+  /** Bright machined steel: the crane's wheels, sheaves and festoon rail; its forged hook, darker; and its wire rope. */
+  machined: "#A4AAAF",
+  forged: "#5A5F65",
+  rope: "#8A9096",
+  /** The yellow plastic of the crane's pendant control. */
+  pendant: "#F5C21A",
+  /** The tool cabinet's dark bar handles, and its castors' black rubber wheels. */
+  cabinetHandle: "#2B2D31",
+  castor: "#1C1D20",
+  /** Workbenches: the blue-grey paint of the steel base, the light grey worktop, drawers and shelf, and the pegboard. */
+  benchFrame: "#46586E",
+  benchTop: "#DCDFE2",
+  benchSheet: "#D4D7DB",
+  pegboard: "#E2E4E7",
+  /** The grey anti-static mat on a worktop, and the aluminium profiles of the frame over it. */
+  benchMat: "#7C8186",
+  aluminium: "#C8CDD2",
+  /** Small plastic parts bins on a workbench: blue, red and yellow. */
+  bins: ["#173FA0", "#B41F1F", "#E8B00C"],
+  /** Plain white, for pictures that carry their own colours: safety stripes and signs. */
+  white: "#FFFFFF",
+  /** The round handles you drag on the floor to move the racks: dark, with a light arrow. */
+  handle: "#1B1D20",
+  handleArrow: "#F5F5F4",
+} as const;
 
 /** The pastel people palette: backgrounds for the default profile pictures. Lime is never one of them. */
 export const avatarPastels = ["#FFD6D6", "#FFE2C4", "#FFF0B8", "#D6F5DF", "#CDEFF0", "#D4E6FF", "#E4DCFF", "#FFD9EE"] as const;

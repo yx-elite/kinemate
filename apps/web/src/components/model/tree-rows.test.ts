@@ -26,6 +26,7 @@ test("gathers copies of one design into one row that opens to each copy", () => 
   const open = new Set([...startOpen(index), "Line/Frame:1"]);
   expect(shown(open)).toEqual(["Line", "  Frame:1", "    Leg 870 ×2", "    Rail:1", "  Motor:1"]);
   const copies = visibleRows(index, open).find((row) => row.copies === 2)!;
+  expect(copies.paths).toEqual(["Line/Frame:1/Leg 870:1", "Line/Frame:1/Leg 870:2"]);
   expect(shown(new Set([...open, copies.key]))).toEqual(["Line", "  Frame:1", "    Leg 870 ×2", "      Leg 870:1", "      Leg 870:2", "    Rail:1", "  Motor:1"]);
 });
 

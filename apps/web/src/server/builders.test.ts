@@ -104,7 +104,7 @@ describe("a change to the helper's code", () => {
 
     expect(await after.state(infeed, "window-a")).toEqual(building);
     expect((await after.state(infeed, "window-b")).kind).toBe("mine-other-window");
-    await after.changeLook(infeed, "window-a", (look) => ({ ...look, up: "y" }));
+    await after.savePlacement(infeed, "window-a", { format: 1, up: "y" });
     expect((await after.act(infeed, "window-a", "stop")).kind).toBe("free");
   });
 });

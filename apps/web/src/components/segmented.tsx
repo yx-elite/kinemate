@@ -14,19 +14,21 @@ type Props<V extends string> = {
   onChange: (value: V) => void;
   choices: readonly Choice<V>[];
   className?: string;
+  /** Greys the choice out, for a setting that does nothing now, so it stays in its place. */
+  disabled?: boolean;
 };
 
 /** One raised-when-chosen part of a segmented choice. Smaller copies, such as in a menu, change its height and padding. */
 export const segment =
-  "item flex h-[30px] min-w-0 cursor-pointer items-center justify-center gap-2 px-3 text-[13px] font-medium text-muted-foreground transition-[color,background-color,box-shadow] select-none hover:text-foreground data-checked:text-foreground";
+  "item flex h-[30px] min-w-0 cursor-pointer items-center justify-center gap-2 px-3 text-[13px] font-medium text-muted-foreground transition-[color,background-color,box-shadow] select-none hover:text-foreground data-checked:text-foreground data-disabled:cursor-default data-disabled:text-muted-foreground/60";
 
 /**
  * One choice out of a few, side by side in a sunken track, with the chosen one raised.
  * It is a radio group, so the arrow keys move the choice. 36 px tall, like a default button.
  */
-export function Segmented<V extends string>({ label, value, onChange, choices, className }: Props<V>) {
+export function Segmented<V extends string>({ label, value, onChange, choices, className, disabled }: Props<V>) {
   return (
-    <RadioGroup aria-label={label} value={value} onValueChange={(next) => onChange(next as V)} className={cn("track inline-flex max-w-full gap-0.5", className)}>
+    <RadioGroup aria-label={label} value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)} className={cn("track inline-flex max-w-full gap-0.5", className)}>
       {choices.map((choice) => (
         <Segment key={choice.value} {...choice} />
       ))}

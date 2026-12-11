@@ -2,10 +2,9 @@
 
 import { gradedBy, type Level, type Preset, type Quality, SHADOW_DETAILS, SHARPNESSES } from "@kinemate/schema";
 import type { Drawn } from "@kinemate/viewer";
-import type { ReactNode } from "react";
 import { type Choice, Segmented } from "@/components/segmented";
 import { Switch } from "@/components/ui/switch";
-import { Advanced, Group, HUG, Settings } from "./parts";
+import { Advanced, EVEN, Group, Row, Settings } from "./parts";
 
 const PRESETS: Choice<Preset>[] = [
   { value: "automatic", label: "Automatic" },
@@ -51,8 +50,8 @@ export function QualitySettings({ quality, onChange, drawn, grid, onGrid, note }
 
   return (
     <Settings note={note} reset="Reset quality" chosen={quality} onReset={() => onChange({})}>
-      <Group label="Quality" hint={<span role="status" aria-label="Drawn at">{drawnWords(graded.preset, drawn)}</span>}>
-        {() => <Segmented label="Quality" value={graded.preset} onChange={choosePreset} choices={PRESETS} className={HUG} />}
+      <Group label="Quality" info={<span role="status" aria-label="Drawn at">{drawnWords(graded.preset, drawn)}</span>}>
+        {() => <Segmented label="Quality" value={graded.preset} onChange={choosePreset} choices={PRESETS} className={EVEN} />}
       </Group>
       <div className="flex flex-col gap-1">
         <Row label="Floor grid">
@@ -63,11 +62,11 @@ export function QualitySettings({ quality, onChange, drawn, grid, onGrid, note }
         </Row>
       </div>
       <Advanced>
-        <Group label="Sharpness" hint="Pixels drawn for each pixel of your screen. More is sharper and slower.">
-          {() => <Segmented label="Sharpness" value={String(graded.sharpness)} onChange={(value) => set({ sharpness: Number(value) as Quality["sharpness"] })} choices={SHARPNESS_CHOICES} className={HUG} />}
+        <Group label="Sharpness">
+          {() => <Segmented label="Sharpness" value={String(graded.sharpness)} onChange={(value) => set({ sharpness: Number(value) as Quality["sharpness"] })} choices={SHARPNESS_CHOICES} className={EVEN} />}
         </Group>
-        <Group label="Shadow detail" hint="More gives shadows a finer edge.">
-          {() => <Segmented label="Shadow detail" value={String(graded.shadowDetail)} onChange={(value) => set({ shadowDetail: Number(value) as Quality["shadowDetail"] })} choices={SHADOW_CHOICES} className={HUG} />}
+        <Group label="Shadow detail">
+          {() => <Segmented label="Shadow detail" value={String(graded.shadowDetail)} onChange={(value) => set({ shadowDetail: Number(value) as Quality["shadowDetail"] })} choices={SHADOW_CHOICES} className={EVEN} />}
         </Group>
       </Advanced>
     </Settings>
@@ -76,18 +75,10 @@ export function QualitySettings({ quality, onChange, drawn, grid, onGrid, note }
 
 /** What the picture is drawn at now, in words. */
 function drawnWords(preset: Preset, drawn: Drawn | undefined) {
-  if (drawn?.plain) return "This browser draws without a graphics chip, so the picture is plain: no shadows and no reflections.";
-  if (!drawn) return "Automatic steps down when the picture gets slow.";
-  if (drawn.lowered) return `Now: ${LEVEL_WORDS[drawn.level]}. The picture was slow, so Kinemate lowered the quality.`;
-  return preset === "automatic" ? `Now: ${LEVEL_WORDS[drawn.level]}. Automatic steps down when the picture gets slow.` : `Now: ${LEVEL_WORDS[drawn.level]}.`;
+  if (drawn?.plain) return "No graphics chip: no shadows or reflections.";
+  if (!drawn) return "Lowers itself when the view gets slow.";
+  if (drawn.lowered) return `Now: ${LEVEL_WORDS[drawn.level]}. Lowered because the view was slow.`;
+  return preset === "automatic" ? `Now: ${LEVEL_WORDS[drawn.level]}. Lowers itself when the view gets slow.` : `Now: ${LEVEL_WORDS[drawn.level]}.`;
 }
 
 /** One switch with its name before it. */
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex h-8 items-center justify-between text-[13px] font-medium">
-      {label}
-      {children}
-    </div>
-  );
-}

@@ -43,7 +43,8 @@ function DropdownMenuContent({
   )
 }
 
-const itemClass =
+/** The look of a menu row, for rows built from other parts, such as a choice in a menu. */
+export const itemClass =
   "item relative flex h-7 cursor-default items-center gap-2 px-2 text-[13px] outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5"
 
 function DropdownMenuItem({ className, ...props }: MenuPrimitive.Item.Props) {
