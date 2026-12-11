@@ -1,0 +1,261 @@
+import { z } from "zod";
+import { madeFrom, Vector } from "./cache.ts";
+import { Person } from "./person.ts";
+import { Up } from "./placement.ts";
+import { ProviderKind } from "./provider.ts";
+import { RevisionId } from "./revision.ts";
+
+// An AI run: Claude looks at a module's part list through Kinemate's tool box, asks the engineer
+// when it is unsure, and hands in a proposal of what moves. The tool box is in Python, so the
+// shapes it reads or writes get JSON Schema copies (see json-schemas.ts). See docs/ai-runs.md.
+
+/** A part's path, as tree.json and parts.json name it. */
+const PartPath = z.string().min(1);
+/** A short name Claude gives a belt, a moving group or a step, such as "stop1". */
+const Id = z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(40);
+/** Seconds, more than none. */
+const Seconds = z.number().positive().finite();
+/** A direction in the drawing's own axes. Any length but zero. */
+const Direction = Vector.refine((v) => v.some((x) => x !== 0), "A direction can't be zero.");
+
+/** How sure Claude is of something, with the reason in `evidence`. */
+export const Sure = z.enum(["high", "medium", "low"]);
+export type Sure = z.infer<typeof Sure>;
+
+/** What every finding carries: a name for people, the parts, and why Claude thinks so. */
+const finding = { id: Id, name: z.string().min(1), parts: z.array(PartPath).min(1), evidence: z.string().min(1), sure: Sure };
+
+/** A belt: its parts, the way it carries things, and the height of its top, in mm along the up axis. */
+export const Belt = z.object({ ...finding, direction: Direction, surface: z.number().finite() });
+export type Belt = z.infer<typeof Belt>;
+
+/**
+ * Parts that move together. A slide moves along `axis` by up to `travel` mm; a turn turns about
+ * `axis` through `origin` by up to `travel` degrees. `modelledAt` is where the drawing shows it,
+ * from 0 to `travel`. Carried parts, such as pallets, ride on the belt `on`.
+ */
+export const Group = z.discriminatedUnion("kind", [
+  z.object({ ...finding, kind: z.literal("slide"), axis: Direction, travel: z.number().positive(), modelledAt: z.number().min(0) }),
+  z.object({ ...finding, kind: z.literal("turn"), axis: Direction, origin: Vector, travel: z.number().positive(), modelledAt: z.number().min(0) }),
+  z.object({ ...finding, kind: z.literal("carried"), on: Id }),
+]);
+export type Group = z.infer<typeof Group>;
+
+/** A place where the machine works on what it carries, such as a station a pallet stops at. In mm. */
+export const Station = z.object({ name: z.string().min(1), at: Vector });
+export type Station = z.infer<typeof Station>;
+
+/** When a step starts: first in the cycle, or after another step ends, or with it, then `wait` seconds. */
+export const Start = z.union([
+  z.object({ first: z.literal(true) }).strict(),
+  z.object({ after: Id, wait: z.number().min(0).optional() }).strict(),
+  z.object({ with: Id, wait: z.number().min(0).optional() }).strict(),
+]);
+export type Start = z.infer<typeof Start>;
+
+const step = { id: Id, start: Start, time: Seconds, why: z.string().min(1) };
+
+/**
+ * One step of the machine's cycle, as Claude drafts it. A group moves to `to` (mm or degrees from
+ * its start), or a belt runs. Every time is Claude's guess until the engineer changes it.
+ */
+export const CycleStep = z.discriminatedUnion("do", [
+  z.object({ ...step, do: z.literal("move"), group: Id, to: z.number().min(0) }),
+  z.object({ ...step, do: z.literal("run"), belt: Id }),
+]);
+export type CycleStep = z.infer<typeof CycleStep>;
+
+/** What Claude hands in through `submit_proposal`: what moves, and a first draft of the cycle. In the drawing's own axes, in mm. */
+export const Proposal = z
+  .object({
+    belts: z.array(Belt),
+    groups: z.array(Group),
+    stations: z.array(Station),
+    cycle: z.array(CycleStep),
+  })
+  .superRefine((proposal, context) => {
+    for (const message of proposalProblems(proposal)) context.addIssue({ code: "custom", message });
+  });
+export type Proposal = z.infer<typeof Proposal>;
+
+/**
+ * What doesn't fit together inside a proposal, in plain words for Claude to fix: a name used
+ * twice, a step or a carried group that points at nothing, a move past its travel, a turn with its
+ * start, or steps that wait for each other in a loop. That every part exists is checked against
+ * the part list, by the tool box.
+ */
+export function proposalProblems(proposal: Pick<Proposal, "belts" | "groups" | "cycle">): string[] {
+  const problems: string[] = [];
+  const ids = [...proposal.belts, ...proposal.groups, ...proposal.cycle].map((found) => found.id);
+  for (const id of new Set(ids.filter((id, at) => ids.indexOf(id) !== at))) problems.push(`The name "${id}" is used twice.`);
+  const belts = new Set(proposal.belts.map((belt) => belt.id));
+  const travel = new Map(proposal.groups.flatMap((group) => (group.kind === "carried" ? [] : [[group.id, group.travel] as const])));
+  for (const group of proposal.groups) {
+    if (group.kind === "carried" && !belts.has(group.on)) problems.push(`"${group.id}" rides on "${group.on}", which is no belt.`);
+    if (group.kind !== "carried" && group.modelledAt > group.travel) problems.push(`"${group.id}" is drawn at ${group.modelledAt}, past its travel of ${group.travel}.`);
+  }
+  const steps = new Map(proposal.cycle.map((found) => [found.id, found]));
+  for (const found of proposal.cycle) {
+    if (found.do === "run" && !belts.has(found.belt)) problems.push(`Step "${found.id}" runs "${found.belt}", which is no belt.`);
+    if (found.do === "move") {
+      const most = travel.get(found.group);
+      if (most === undefined) problems.push(`Step "${found.id}" moves "${found.group}", which is no slide or turn.`);
+      else if (found.to > most) problems.push(`Step "${found.id}" moves "${found.group}" to ${found.to}, past its travel of ${most}.`);
+    }
+    const before = waitsFor(found.start);
+    if (before !== undefined && !steps.has(before)) problems.push(`Step "${found.id}" waits for "${before}", which is no step.`);
+  }
+  const loop = waitingLoop(proposal.cycle);
+  if (loop) problems.push(`Steps wait for each other in a loop: ${loop.join(" → ")}.`);
+  return problems;
+}
+
+/** The step a start waits for, if any. */
+export const waitsFor = (start: Start): string | undefined => ("after" in start ? start.after : "with" in start ? start.with : undefined);
+
+/** A loop of steps that wait for each other, as the step names around it, or undefined. */
+function waitingLoop(cycle: CycleStep[]): string[] | undefined {
+  const before = new Map(cycle.map((found) => [found.id, waitsFor(found.start)]));
+  for (const first of before.keys()) {
+    const seen: string[] = [];
+    for (let at: string | undefined = first; at !== undefined; at = before.get(at)) {
+      if (seen.includes(at)) return [...seen.slice(seen.indexOf(at)), at];
+      seen.push(at);
+    }
+  }
+  return undefined;
+}
+
+/** A proposal's folder name in <module>/proposals/, such as "p001". */
+export const ProposalId = z.string().regex(/^p\d{3,}$/);
+
+/** Tokens Claude read and wrote. Cache reads cost about a tenth of new input. */
+export const Tokens = z.object({
+  in: z.int().nonnegative(),
+  out: z.int().nonnegative(),
+  cacheRead: z.int().nonnegative(),
+  cacheWrite: z.int().nonnegative(),
+});
+export type Tokens = z.infer<typeof Tokens>;
+
+/**
+ * What a run cost. `usdExact` is false while the run goes on, or when it ended before Claude Code
+ * said its cost, such as after Stop: then the US dollars are Kinemate's estimate from the tokens.
+ */
+export const RunCost = z.object({ tokens: Tokens, usd: z.number().nonnegative(), usdExact: z.boolean() });
+export type RunCost = z.infer<typeof RunCost>;
+
+/** How a run ended. */
+export const RunEnd = z.enum(["done", "stopped", "spending-limit", "time-limit", "plan-limit", "lock-lost", "failed", "app-closed"]);
+export type RunEnd = z.infer<typeof RunEnd>;
+
+/** How much of a Claude plan's usage limit is used, from Claude Code's rate limit event. Plan logins only. */
+export const PlanLimit = z.object({
+  /** Which limit, such as "five_hour" or "seven_day". */
+  window: z.string().min(1),
+  /** From 0 to 1. */
+  used: z.number().min(0),
+  resetsAt: z.iso.datetime().nullable(),
+  status: z.enum(["allowed", "allowed_warning", "rejected"]),
+});
+export type PlanLimit = z.infer<typeof PlanLimit>;
+
+/** <module>/proposals/pNNN/proposal.json: one run's proposal, written once, by the builder. */
+export const ProposalFile = z.object({
+  format: z.literal(1),
+  /** The part list it was made from. */
+  revision: RevisionId,
+  ...madeFrom,
+  madeAt: z.iso.datetime(),
+  madeBy: Person,
+  run: z.object({ adapter: ProviderKind, model: z.string().min(1), usd: z.number().nonnegative(), usdExact: z.boolean(), seconds: z.number().nonnegative() }),
+  /** What the engineer told Claude before the run. */
+  hint: z.string(),
+  proposal: Proposal,
+  /** Claude's questions and the engineer's answers. `answer` is null when none came in time. */
+  questions: z.array(z.object({ question: z.string().min(1), options: z.array(z.string()), answer: z.string().nullable() })),
+});
+export type ProposalFile = z.infer<typeof ProposalFile>;
+
+/** Where something is, for a run event: its id and its name, as the screens show them. */
+const Named = z.object({ id: z.string().min(1), name: z.string() });
+
+/**
+ * One thing that happened in a run, as the helper tells the page, and as each line of a chat file
+ * keeps it. A tool use names the parts and the space it looks at, so the camera can follow.
+ */
+export const RunEvent = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("text"), text: z.string() }),
+  z.object({ type: z.literal("tool"), id: z.string().min(1), words: z.string().min(1), paths: z.array(PartPath), box: z.tuple([Vector, Vector]).optional() }),
+  z.object({ type: z.literal("tool-end"), id: z.string().min(1), failed: z.boolean() }),
+  z.object({ type: z.literal("question"), id: z.string().min(1), question: z.string().min(1), options: z.array(z.string()) }),
+  z.object({ type: z.literal("answer"), id: z.string().min(1), answer: z.string().nullable() }),
+  z.object({ type: z.literal("permission"), id: z.string().min(1), words: z.string().min(1) }),
+  z.object({ type: z.literal("permitted"), id: z.string().min(1), allow: z.boolean() }),
+  z.object({ type: z.literal("proposal"), proposal: ProposalId }),
+  z.object({ type: z.literal("cost"), ...RunCost.shape }),
+  z.object({ type: z.literal("limit"), ...PlanLimit.shape }),
+  z.object({ type: z.literal("end"), end: RunEnd, message: z.string().optional(), seconds: z.number().nonnegative(), ...RunCost.shape }),
+]);
+export type RunEvent = z.infer<typeof RunEvent>;
+
+/**
+ * The first line of a chat file, which keeps one run's events on this computer only, next to
+ * settings.json. It says enough to list past chats without reading the rest.
+ */
+export const ChatHead = z.object({
+  format: z.literal(1),
+  startedAt: z.iso.datetime(),
+  workspace: Named,
+  module: Named,
+  revision: RevisionId,
+  hint: z.string(),
+  adapter: ProviderKind,
+  model: z.string().min(1),
+});
+export type ChatHead = z.infer<typeof ChatHead>;
+
+/** One line of usage.jsonl, next to settings.json: one ended run. This computer only. */
+export const UsageLine = z.object({
+  format: z.literal(1),
+  at: z.iso.datetime(),
+  workspace: Named,
+  module: Named,
+  adapter: ProviderKind,
+  /** The main model. `models` splits the tokens by every model the run used. */
+  model: z.string().min(1),
+  ...RunCost.shape,
+  models: z.record(z.string(), Tokens),
+  seconds: z.number().nonnegative(),
+  ended: RunEnd,
+  limit: PlanLimit.optional(),
+});
+export type UsageLine = z.infer<typeof UsageLine>;
+
+/**
+ * request.json in a run folder on this computer: what the tool box reads. Paths are full paths.
+ * Questions go into `questions` as <id>.question.json, and the helper writes <id>.answer.json next
+ * to each. A good proposal goes to `proposal`. `beat` is the helper's heartbeat file: when it is
+ * more than 5 s old, the helper is gone, and the tool box ends Claude Code and itself.
+ */
+export const ToolboxRequest = z.object({
+  format: z.literal(1),
+  tree: z.string().min(1),
+  parts: z.string().min(1),
+  /** Which axis of the drawing is up, so "above" means something to Claude. */
+  up: Up,
+  questions: z.string().min(1),
+  proposal: z.string().min(1),
+  beat: z.string().min(1),
+  /** How long a question waits for an answer, in seconds. */
+  answerWithin: z.number().positive(),
+});
+export type ToolboxRequest = z.infer<typeof ToolboxRequest>;
+
+/** <id>.question.json: a question the tool box asks the engineer. */
+export const ToolboxQuestion = z.object({ format: z.literal(1), question: z.string().min(1), options: z.array(z.string()) });
+export type ToolboxQuestion = z.infer<typeof ToolboxQuestion>;
+
+/** <id>.answer.json: the engineer's answer, or null to tell Claude to go with its best evidence. */
+export const ToolboxAnswer = z.object({ format: z.literal(1), answer: z.string().nullable() });
+export type ToolboxAnswer = z.infer<typeof ToolboxAnswer>;
