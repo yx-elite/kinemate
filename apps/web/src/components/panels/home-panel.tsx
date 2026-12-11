@@ -11,7 +11,7 @@ import { NewWorkspaceDialog } from "@/components/new-workspace-dialog";
 import { OpenFolderDialog } from "@/components/open-folder-dialog";
 import { workspaceHref } from "@/lib/hrefs";
 
-export type RecentRow = Pick<WorkspaceCard, "id" | "name" | "network">;
+type RecentRow = Pick<WorkspaceCard, "id" | "name" | "network">;
 
 /** The panel on the home screen: where to go, what to make, and the 5 workspaces opened last. */
 export function HomePanel({ recent, atHome = false }: { recent: RecentRow[]; atHome?: boolean }) {

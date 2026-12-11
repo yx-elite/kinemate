@@ -5,5 +5,6 @@ import { JSON_FOLDER, jsonSchemaFiles } from "../src/json-schemas.ts";
 
 await rm(JSON_FOLDER, { recursive: true, force: true });
 await mkdir(JSON_FOLDER, { recursive: true });
-for (const [name, text] of Object.entries(jsonSchemaFiles())) await writeFile(path.join(JSON_FOLDER, name), text, "utf8");
-console.log(`Wrote ${Object.keys(jsonSchemaFiles()).length} files to ${JSON_FOLDER}`);
+const files = Object.entries(jsonSchemaFiles());
+for (const [name, text] of files) await writeFile(path.join(JSON_FOLDER, name), text, "utf8");
+console.log(`Wrote ${files.length} files to ${JSON_FOLDER}`);

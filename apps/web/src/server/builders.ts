@@ -211,13 +211,19 @@ export function createBuilders({
 
     /**
      * Deletes the module, for the window that builds. Its jobs and heartbeat stop first, so nothing
-     * writes into it while its folder goes.
+     * writes into it while its folder goes. When it can't go, such as while another program holds a
+     * file open, building stops as with Stop building, so nobody waits for a lock without a heartbeat.
      */
     deleteModule: (module: ModuleRef, window: string) =>
       inOrder(module, async (entry) => {
         const { held } = await buildingIn(entry, window);
         await forget(entry);
-        await deleteModule(held);
+        try {
+          await deleteModule(held);
+        } catch (error) {
+          await releaseLock(held).catch((releaseError: unknown) => console.error("Kinemate couldn't free the lock:", releaseError));
+          throw error;
+        }
         entries.delete(keyOf(module));
       }),
 

@@ -1,10 +1,9 @@
 "use client";
 
 import { Eye } from "lucide-react";
-import { Reveal } from "@/components/reveal";
-import { useIconHover } from "@/components/animated-icon";
+import { ActionButton } from "@/components/action-button";
 import { type LockStep, useBuilder } from "@/components/builder-state";
-import { Button } from "@/components/ui/button";
+import { Reveal } from "@/components/reveal";
 
 /** The thin strip over a module when another person or session holds the lock. Hidden when free (the header offers Start building directly). */
 export function ReadOnlyBanner() {
@@ -27,13 +26,11 @@ export function ReadOnlyBanner() {
   );
 }
 
-function StepButton({ step: { action, label, icon: Icon, wait } }: { step: LockStep }) {
+function StepButton({ step: { action, label, icon, wait } }: { step: LockStep }) {
   const { busy, act } = useBuilder();
-  const { ref, hover } = useIconHover();
   return (
-    <Button variant="raised" size="sm" disabled={busy || !!wait} onClick={() => act(action)} {...hover}>
-      <Icon ref={ref} size={16} />
+    <ActionButton icon={icon} variant="raised" size="sm" disabled={busy || !!wait} onClick={() => act(action)}>
       {wait ? `${label} in ${wait}` : label}
-    </Button>
+    </ActionButton>
   );
 }

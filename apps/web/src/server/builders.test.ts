@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -341,6 +341,21 @@ describe("deleting a module or a workspace", () => {
 
     expect(asked).toContain("cancel infeed");
     expect(await left()).toEqual(["gripper"]);
+  });
+
+  // Windows ignores a folder's read-only mark, and root ignores it everywhere, so the rename can't be made to fail there.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("stops building when the module can't be deleted, so nobody waits for its lock", async () => {
+    const mine = startHelper();
+    const theirs = startHelper({ you: { user: "Engineer B", computer: "Computer B" } });
+    await mine.act(infeed, "window-a", "take");
+    // Its folder can't be renamed, as when another program holds one of its files open on Windows.
+    await chmod(path.join(root, "modules"), 0o555);
+    await expect(mine.deleteModule(infeed, "window-a")).rejects.toThrow();
+    await chmod(path.join(root, "modules"), 0o755);
+
+    expect(await left()).toEqual(["gripper", "infeed"]);
+    expect((await mine.state(infeed, "window-a")).kind).toBe("free");
+    expect((await theirs.act(infeed, "window-b", "take")).kind).toBe("mine");
   });
 
   it("refuses to clear a workspace while someone else builds one of its modules, and changes nothing", async () => {

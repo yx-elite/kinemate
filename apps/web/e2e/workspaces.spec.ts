@@ -83,6 +83,16 @@ test("a module is added from its dialog, and the same name twice is refused", as
   await expect(dialog(page)).toBeVisible();
 });
 
+test("a module named in any language opens its own pages", async ({ page, request, baseURL }) => {
+  const workspace = await makeWorkspace(request, baseURL!, "Linie");
+  await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Förderband" });
+  await page.goto(`/workspaces/${workspace.id}`);
+  await main(page).getByRole("link", { name: /Förderband.*No STEP yet/ }).click();
+  await expect(main(page).getByRole("heading", { name: "Förderband" })).toBeVisible();
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(page.getByText("No STEP file yet")).toBeVisible();
+});
+
 test("opening a pasted folder puts that workspace once, at the top of the list", async ({ page, request, baseURL }) => {
   const line = await makeWorkspace(request, baseURL!, "Test Line");
   await makeWorkspace(request, baseURL!, "Other job");
@@ -159,7 +169,7 @@ test("a module is deleted from its menu, only by the window that builds it", asy
   expect(await onDisk(path.join(workspace.path, "modules", "infeed"))).toBe(false);
 });
 
-test("the card menu works with the keyboard only",async ({ page, context, request, baseURL }) => {
+test("the card menu works with the keyboard only", async ({ page, context, request, baseURL }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const workspace = await makeWorkspace(request, baseURL!, "Keyboard job");
   await page.goto("/");

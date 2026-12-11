@@ -1,3 +1,5 @@
+import { readdir } from "node:fs/promises";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineRoute } from "./define-route";
 
@@ -45,5 +47,26 @@ describe("defineRoute", () => {
     vi.stubEnv("KINEMATE_ALLOWED_HOSTS", "mac.tailnet.ts.net, mac.local:3000");
     for (const host of ["mac.tailnet.ts.net", "mac.local:3000"]) expect((await send(host)).status).toBe(200);
     for (const host of ["other.tailnet.ts.net", "mac.local", ""]) expect((await send(host)).status).toBe(403);
+  });
+});
+
+// The proxy leaves /api/ out, so a helper route that skips defineRoute would answer any website.
+describe("every helper route", () => {
+  it("refuses requests sent to another name, and changes sent by another website", async () => {
+    const folder = path.join(import.meta.dirname, "..", "app", "api");
+    const files = (await readdir(folder, { recursive: true })).filter((file) => path.basename(file) === "route.ts");
+    expect(files.length).toBeGreaterThan(20);
+    for (const file of files) {
+      const methods: Record<string, unknown> = await import(path.join(folder, file));
+      for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE"].filter((name) => name in methods)) {
+        const answer = (init: RequestInit) =>
+          (methods[method] as ReturnType<typeof defineRoute>)(new Request("http://127.0.0.1:3000/api/x", { method, ...init }), { params: Promise.resolve({}) });
+        const elsewhere = await answer({ headers: { host: "rebound.example:3000" } });
+        expect(elsewhere.status, `${method} ${file}`).toBe(403);
+        if (method === "GET") continue;
+        const crossSite = await answer({ headers: { host: "127.0.0.1:3000", origin: "http://evil.example" } });
+        expect(crossSite.status, `${method} ${file}`).toBe(403);
+      }
+    }
   });
 });

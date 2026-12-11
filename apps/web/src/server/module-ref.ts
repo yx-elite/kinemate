@@ -19,10 +19,8 @@ export function revisionOf({ revision }: { revision: string }): string {
 }
 
 /** The module a route is about. */
-export async function moduleOf({ id, module }: ModuleParams): Promise<ModuleRef> {
-  // Module ids never hold "%", so decoding twice does no harm.
-  const moduleId = decodeURIComponent(module);
-  // The id comes from a web address. A name with a slash or a leading dot could reach outside the workspace.
+export async function moduleOf({ id, module: moduleId }: ModuleParams): Promise<ModuleRef> {
+  // Next.js has decoded the id already. It comes from a web address: a name with a slash or a leading dot could reach outside the workspace.
   if (nameProblem(moduleId)) throw new ModuleNotFoundError();
   return { root: await findWorkspacePath(id), moduleId };
 }

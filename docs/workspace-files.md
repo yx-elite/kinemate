@@ -205,7 +205,9 @@ These four fields appear in:
 - `workspace.json` and `module.json`, as `createdBy`;
 - `revision.json`, as `importedBy`;
 - `version.json`, as `savedBy`;
-- `lock.json`, as `builder`.
+- `lock.json`, as `builder`, and as `takenOverFrom` when you were the builder before a takeover;
+- `job.json`, as `person`;
+- `model.json`, as `madeBy`.
 
 Only `user` and `computer` decide who someone is. Changing your name or picture never makes your
 own lock look like someone else's.

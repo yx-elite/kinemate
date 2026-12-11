@@ -107,6 +107,14 @@ test("process saves the part list and the packed 3D files, and leaves no job fol
   expect((await readdir(modulePaths(root, "infeed").revisionCache("rev01").modelFolder)).sort()).toEqual(["model-far.glb", "model.glb", "model.json"]);
 });
 
+test("model.json names whoever processed the file as the lock names them, with the name and face they chose", async () => {
+  await releaseLock(held);
+  const builder = { user: "ana", computer: "ENG-PC-07", name: "Ana Lim", picture: { seed: "a1b2c3d4", colour: 3 } };
+  held = await takeLock(root, "infeed", builder);
+  await expect(runRevisionJob(held, "rev01", "process")).resolves.toMatchObject({ state: "done" });
+  expect((await readCache(root, "infeed", "rev01", "model"))?.madeBy).toEqual(builder);
+});
+
 test.each([
   ["scan", "tree"],
   ["process", "parts"],
