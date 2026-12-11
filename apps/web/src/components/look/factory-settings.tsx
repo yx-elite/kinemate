@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, itemClass } from "@/components/ui/dropdown-menu";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { EVEN, Group, Row, Setting, Settings } from "./parts";
+import { Group, ROW_CHOICES, Row, Setting, Settings } from "./parts";
 import { MachinePicture, ZonePicture } from "./plan-pictures";
 
 const LEVELS: Choice<string>[] = Array.from({ length: FACTORY_LIMITS.levels.max - FACTORY_LIMITS.levels.min + 1 }, (_, at) => {
@@ -85,19 +85,21 @@ export function FactorySettings({ factory, onChange, onBack, note }: Props) {
         <Slider label="Space around machine" value={laid.space} min={FACTORY_LIMITS.space.min} max={FACTORY_LIMITS.space.max} step={0.5} onChange={(space) => set({ space })} />
       </Setting>
       {/* The hall first, as one place, then what stands around the machine, then the racks the plan put there. */}
-      <Group label="Floor">{() => <Segmented size="sm" label="Floor" value={laid.floor} onChange={(floor) => set({ floor })} choices={FLOORS} className={EVEN} />}</Group>
+      <Row label="Floor">
+        <Segmented size="sm" label="Floor" value={laid.floor} onChange={(floor) => set({ floor })} choices={FLOORS} className={ROW_CHOICES} />
+      </Row>
       <Row label="Overhead crane">
         <Switch label="Overhead crane" checked={laid.crane} onChange={(crane) => set({ crane })} />
       </Row>
       <Group label="Layout" info="What stands on each side of the machine. It turns with the machine's front." action={<Presets onPick={set} />}>
         {(labelId) => <Plan labelId={labelId} zones={laid.zones} onZone={(side, zone) => set({ zones: { ...factory.zones, [side]: zone } })} />}
       </Group>
-      <Group label="Shelf levels" info={RACKS_ONLY}>
-        {() => <Segmented size="sm" label="Shelf levels" value={String(laid.levels)} onChange={(levels) => set({ levels: Number(levels) })} choices={LEVELS} className={EVEN} disabled={!racks} />}
-      </Group>
-      <Group label="How full" info={RACKS_ONLY}>
-        {() => <Segmented size="sm" label="How full" value={laid.fill} onChange={(fill) => set({ fill })} choices={FILLS} className={EVEN} disabled={!racks} />}
-      </Group>
+      <Row label="Shelf levels" info={RACKS_ONLY}>
+        <Segmented size="sm" label="Shelf levels" value={String(laid.levels)} onChange={(levels) => set({ levels: Number(levels) })} choices={LEVELS} className={ROW_CHOICES} disabled={!racks} />
+      </Row>
+      <Row label="How full" info={RACKS_ONLY}>
+        <Segmented size="sm" label="How full" value={laid.fill} onChange={(fill) => set({ fill })} choices={FILLS} className={ROW_CHOICES} disabled={!racks} />
+      </Row>
     </Settings>
   );
 }

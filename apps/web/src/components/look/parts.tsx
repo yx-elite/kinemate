@@ -13,6 +13,8 @@ import { GLIDE } from "@/lib/glide";
  * parts are as wide, each word in the middle of its own.
  */
 export const EVEN = "flex w-full *:flex-1 *:px-1";
+/** A few even choices at the right of a `Row`, all one width, so their edges line up down the panel. */
+export const ROW_CHOICES = "flex w-40 shrink-0 *:flex-1 *:px-1";
 
 /** An "i" beside a setting's name: what the setting does, shown only when asked for. */
 export function Info({ label, children }: { label: string; children: ReactNode }) {
@@ -96,11 +98,17 @@ export function ColourInput({ label, value, onChange, className }: Colour & { cl
   return <input type="color" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} className={cn("field h-7 w-12 cursor-pointer p-0.5", className)} />;
 }
 
-/** A setting on one line: its name on the left, its control, such as a switch, on the right. */
-export function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
+/**
+ * A setting on one line: its name on the left, with an "i" for what it does when `info` says, and
+ * its control, such as a switch or a few choices, on the right.
+ */
+export function Row({ label, info, children }: { label: ReactNode; info?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex h-8 items-center justify-between text-[13px] font-medium">
-      {label}
+    <div className="flex h-8 items-center justify-between gap-3 text-[13px] font-medium">
+      <span className="flex min-w-0 items-center gap-1">
+        {label}
+        {info && typeof label === "string" && <Info label={label}>{info}</Info>}
+      </span>
       {children}
     </div>
   );
