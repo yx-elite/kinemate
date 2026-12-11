@@ -55,6 +55,10 @@ FASTENER_NAMES = ("Socket Head Screw M6x16", "Washer M6", "Hex Nut M6")
 # Names a careless STEP reader breaks: letters outside English, and the record end ";".
 WIDE_NAME = "Flow Arrow Label é 中"
 SEMICOLON_NAME = "Connector Block; 44-pin"
+# Written as old European design programs write it: raw CP1252 bytes, not STEP codes. The dash is
+# one of the letters CP1252 adds to Latin-1. It sits inside a sub-assembly, so a big file read in
+# pieces meets it too.
+OLD_LETTERS_NAME = "Gear Motor 90W \u2013 Antrieb Förderband"
 
 
 def _fasteners(asm: Assembly) -> dict[str, TDF_Label]:
@@ -119,7 +123,11 @@ def _belt_module(asm: Assembly) -> TDF_Label:
     body = box(-PULLEY_X - 80, -80, 250, 160, 160, 200)
     motor_shape = compound(body, cylinder(-PULLEY_X, 0, 450, "Z", 55, 200))
     motor = asm.part(
-        "Gear Motor 90W", motor_shape, MOTOR_BLUE, faces=[(top_face(body), COVER_GREY)]
+        OLD_LETTERS_NAME,
+        motor_shape,
+        MOTOR_BLUE,
+        faces=[(top_face(body), COVER_GREY)],
+        old_letters=True,
     )
     asm.add(module, motor, placement())
 
@@ -309,7 +317,7 @@ def _truth(
         "motions": motions,
         "pallets": pallets,
         "fasteners": [p for p in paths if leaf(p) in FASTENER_NAMES],
-        "specialNames": [WIDE_NAME, SEMICOLON_NAME],
+        "specialNames": [WIDE_NAME, SEMICOLON_NAME, OLD_LETTERS_NAME],
         "counts": {"leafInstances": len(paths), "uniqueParts": len({leaf(p) for p in paths})},
     }
 

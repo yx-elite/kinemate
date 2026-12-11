@@ -14,7 +14,7 @@ first, with a quick scan of the text, and shows it before anything else.
 2. **Scan.** Right after the import, the builder's computer runs the `scan` job. It reads the file
    in 16 MB pieces and keeps only the records that make the tree. Memory stays small, even for a
    2 GB file.
-3. **Save.** The tree goes into `cache/rev01/r3/tree.json` in the workspace. Teammates read it
+3. **Save.** The tree goes into `cache/rev01/r4/tree.json` in the workspace. Teammates read it
    from there, so their computers never scan the same file again.
 4. **Show.** The Model page shows the tree as a card on the left of the 3D stage. On a phone it is
    a drawer. The stage says the 3D model is on its way, until processing has made it.
@@ -37,6 +37,11 @@ view and saved motion all agree on what a part is.
   as one row, "Pallet ×6", which opens to show each copy.
 - Names outside English, such as "Förderband" or "输送带", and names with a `;` come through
   unchanged.
+- Most design programs write such letters as STEP codes (`\X2\00F6\X0\` for "ö") or as UTF-8.
+  Some old ones write one raw byte per letter in Windows Western (CP1252). Both reads use one
+  rule (`text_page` in the worker's `scan.py`): a file whose text is all valid UTF-8 is read as
+  UTF-8, any other file as CP1252. Checking a 2.25 GB file takes about 1 s. The test conveyor
+  names its motor "Gear Motor 90W – Antrieb Förderband" in raw CP1252, so the tests meet this case.
 
 ### How fast
 
@@ -59,7 +64,7 @@ again on a computer that has the sample files.
 ## Processing: the part list and the 3D model
 
 Right after the scan, the builder's computer starts the `process` job. It reads the STEP file in
-full with OpenCascade and writes the part list, `cache/rev01/r3/parts.json`: every placed part
+full with OpenCascade and writes the part list, `cache/rev01/r4/parts.json`: every placed part
 that has a solid shape, with its path from the tree, where it sits and its box, and each different
 shape measured once (volume, area, moments and colour). All lengths are in mm, even for a STEP
 file written in inches. Parts with no volume, such as surfaces or sketches, are left out and listed
@@ -263,7 +268,7 @@ computers.
 Building the shapes is the slowest step of processing, and its result is always the same for the
 same STEP file. So after the worker reads a STEP file with OpenCascade, it also saves
 **OpenCascade's own binary copy** of what it read: every shape already built, with its name, its
-colours and its place in the parts tree. The file is `reopen-r1.xbf` (XBF is OpenCascade's binary
+colours and its place in the parts tree. The file is `reopen-r2.xbf` (XBF is OpenCascade's binary
 document format).
 
 **Where it lives.** On this computer's own disk, next to the local copy of the STEP file, never in
@@ -271,8 +276,8 @@ the workspace:
 
 | System | Where |
 |---|---|
-| macOS | `~/Library/Caches/Kinemate/steps/<SHA-256>/reopen-r1.xbf` |
-| Windows | `%LOCALAPPDATA%\Kinemate\Cache\steps\<SHA-256>\reopen-r1.xbf` |
+| macOS | `~/Library/Caches/Kinemate/steps/<SHA-256>/reopen-r2.xbf` |
+| Windows | `%LOCALAPPDATA%\Kinemate\Cache\steps\<SHA-256>\reopen-r2.xbf` |
 
 It is as big as the shapes, and only this computer's worker reads it, so teammates never get it.
 
@@ -303,7 +308,7 @@ sample, the whole worker job takes 2.8 s from the copy instead of 9.2 s.
 **Always in step with the revision.** The copy sits in a folder named by the STEP file's SHA-256,
 a fingerprint of every byte, and a revision's STEP file never changes. The worker reads only this
 computer's copy of the STEP file, and one copied from the workspace is checked against that
-SHA-256 first. So the copy can only be made from, and opened for, the file it is named after. The `r1` is the read recipe: a newer Kinemate that reads
+SHA-256 first. So the copy can only be made from, and opened for, the file it is named after. The `r2` is the read recipe: a newer Kinemate that reads
 STEP files differently, such as with a newer OpenCascade, raises it and never opens an older copy.
 
 **Safe to delete.** It is only a copy. **Settings → Workspaces → Clear local copies** deletes it
@@ -342,10 +347,10 @@ again**.
 
 | What | Where |
 |---|---|
-| The parts tree | `<module>/cache/revNN/r3/tree.json` in the workspace |
-| The part list | `<module>/cache/revNN/r3/parts.json` in the workspace |
-| The 3D model | `<module>/cache/revNN/r3/model/`: `model.glb`, `model-far.glb` and `model.json` with the counts, in the workspace |
-| A running job's `job.json`, for teammates | `<module>/cache/revNN/r3/.job-<id>/`, removed when the job ends |
+| The parts tree | `<module>/cache/revNN/r4/tree.json` in the workspace |
+| The part list | `<module>/cache/revNN/r4/parts.json` in the workspace |
+| The 3D model | `<module>/cache/revNN/r4/model/`: `model.glb`, `model-far.glb` and `model.json` with the counts, in the workspace |
+| A running job's `job.json`, for teammates | `<module>/cache/revNN/r4/.job-<id>/`, removed when the job ends |
 | A running job's request, log and result | The local cache's `jobs` folder on the builder's computer, removed when the job ends |
 | This computer's copy of each STEP file, and its fast reopen copy | The local cache, by the file's SHA-256 (see [Local copies](workspace-files.md#local-copies)) |
 

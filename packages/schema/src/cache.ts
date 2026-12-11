@@ -13,8 +13,10 @@ import { Sha256 } from "./revision.ts";
  * 2: the 3D model leaves out loose lines and points, such as sketch curves, and a "/" inside a
  * part's name no longer splits its path.
  * 3: each shape says whether it is a fastener.
+ * 4: a name written with old raw letters (CP1252) gets the same path in the scan and the full
+ * read, so a part in a big file read piece by piece is no longer lost.
  */
-export const CACHE_RECIPE = 3;
+export const CACHE_RECIPE = 4;
 
 /** A point or a direction, as X, Y and Z. */
 export const Vector = z.tuple([z.number(), z.number(), z.number()]);

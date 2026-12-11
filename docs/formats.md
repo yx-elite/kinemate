@@ -10,7 +10,7 @@ sits on disk, see [workspace-files.md](workspace-files.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="diagrams/formats-flow.dark.svg">
-  <img src="diagrams/formats-flow.light.svg" alt="How Kinemate turns one STEP file into eight files in four formats: a scan of the STEP text writes tree.json for the parts tree in the browser; processing reads model.step in full with OpenCascade and saves the fast reopen copy reopen-r1.xbf; its shapes are measured into parts.json for the AI tool box and made into triangles in raw.glb; the pack step turns raw.glb into the model folder with model.glb, model-far.glb and model.json, which the 3D view in the browser opens">
+  <img src="diagrams/formats-flow.light.svg" alt="How Kinemate turns one STEP file into eight files in four formats: a scan of the STEP text writes tree.json for the parts tree in the browser; processing reads model.step in full with OpenCascade and saves the fast reopen copy reopen-r2.xbf; its shapes are measured into parts.json for the AI tool box and made into triangles in raw.glb; the pack step turns raw.glb into the model folder with model.glb, model-far.glb and model.json, which the 3D view in the browser opens">
 </picture>
 
 A file too big for this computer's memory takes one more step first: the worker cuts it into
@@ -23,7 +23,7 @@ their raw 3D files into one model. See [geometry.md](geometry.md#piece-by-piece)
 |---|---|---|---|---|
 | `model.step` | STEP (ISO 10303), text | The exact shapes from the design program, with names, colours and the assembly tree | The worker | The workspace, shared |
 | `tree.json` | JSON | Every part's path, name and design, read from the STEP text without building any shape | The parts tree on the Model page | The workspace cache, shared |
-| `reopen-r1.xbf` | XBF, OpenCascade's own binary format | The same exact shapes, names, colours and tree as the STEP, in the form OpenCascade loads fastest | The worker, the next time it processes the same file | This computer only |
+| `reopen-r2.xbf` | XBF, OpenCascade's own binary format | The same exact shapes, names, colours and tree as the STEP, in the form OpenCascade loads fastest | The worker, the next time it processes the same file | This computer only |
 | `parts.json` | JSON | Every placed part with where it sits and its box, and each different shape measured once: volume, area, moments, colour and whether it is a fastener | The AI tool box, the part counts on screen and the fasteners the 3D view hides | The workspace cache, shared |
 | `raw.glb` | glTF binary | The triangles as OpenCascade's glTF writer makes them: one mesh per placed part, not shared and not compressed | The pack program only | The job folder on this computer, deleted after the job |
 | `model.glb` | glTF binary, compressed | The model to look at. Identical meshes are stored once, copies of one design are drawn together, and the data is compressed | The 3D view in the browser | The workspace cache, shared |

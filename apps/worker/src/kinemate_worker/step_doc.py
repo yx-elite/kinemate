@@ -15,6 +15,7 @@ from OCP.BinXCAFDrivers import (
     BinXCAFDrivers_DocumentRetrievalDriver,
 )
 from OCP.IFSelect import IFSelect_RetDone
+from OCP.Interface import Interface_Static
 from OCP.Message import Message, Message_Gravity
 from OCP.OCP.collections import Sequence_TDF_Label
 from OCP.PCDM import PCDM_ReaderStatus, PCDM_StoreStatus
@@ -31,6 +32,7 @@ from OCP.XCAFPrs import (
     XCAFPrs_DocumentNode,
 )
 
+from .scan import OLD_LETTERS, text_page
 from .tree_paths import TreePaths
 
 
@@ -48,6 +50,10 @@ def read_step(path: Path, on_step: Callable[[str], None] = lambda _: None) -> TD
     # In OpenCascade's binary format, so save_copy can write it as it is.
     doc = _application().NewDocument(_FORMAT, TDocStd_Document(_FORMAT))[0]
     reader = STEPCAFControl_Reader()
+    # After the reader, which sets OpenCascade's defaults the first time: the scan's rule for raw
+    # letters, so a name gives the same path here as in the scan.
+    page = "CP1252" if text_page(path) == OLD_LETTERS else "UTF8"
+    Interface_Static.SetCVal_s("read.step.codepage", page)
     reader.SetNameMode(True)
     reader.SetColorMode(True)
     on_step("read")
