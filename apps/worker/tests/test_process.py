@@ -81,6 +81,16 @@ def test_each_pallet_sits_where_the_truth_file_says(
         assert np.all(low <= plate["center"]) and np.all(plate["center"] <= high)
 
 
+def test_the_fasteners_of_the_truth_file_are_sure_and_no_other_part_is_one(
+    conveyor: tuple[dict, list[dict], dict, dict],
+) -> None:
+    truth, _, parts, _ = conveyor
+    found = {part["path"]: parts["shapes"][part["shape"]]["fastener"] for part in parts["parts"]}
+    sure = {path for path, fastener in found.items() if fastener == "sure"}
+    assert sure == {f"{truth['name']}/{path}" for path in truth["fasteners"]}
+    assert all(fastener in ("sure", None) for fastener in found.values())
+
+
 def test_the_raw_glb_holds_each_part_with_a_solid_shape_once(
     conveyor: tuple[dict, list[dict], dict, dict],
 ) -> None:

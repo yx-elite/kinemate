@@ -236,6 +236,14 @@ export const Materials = z.object({ byColour: z.record(CadColour, MaterialChoice
 export type Materials = z.infer<typeof Materials>;
 
 /**
+ * The builder's answers to "is this part a fastener?", by the part's name: true is a fastener, false
+ * is not. An answer wins over what Kinemate found, and holds for a part of the same name in the next
+ * STEP revision.
+ */
+export const FastenerMarks = z.record(z.string().min(1), z.boolean());
+export type FastenerMarks = z.infer<typeof FastenerMarks>;
+
+/**
  * <workspace>/modules/<module>/look.json: how the module is shown. Written only by its builder.
  * Everything in it is a choice someone made; what is absent is worked out, so a module without
  * the file shows fine.
@@ -250,5 +258,7 @@ export const LookFile = z.object({
   background: Background.optional(),
   /** The materials the builder chose. Absent, or a part absent in it: its CAD colour decides. */
   materials: Materials.optional(),
+  /** The builder's answers about fasteners. Absent, or a part absent in it: what Kinemate found decides. */
+  fasteners: FastenerMarks.optional(),
 });
 export type LookFile = z.infer<typeof LookFile>;

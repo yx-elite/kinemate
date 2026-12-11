@@ -58,7 +58,7 @@ function result() {
     return [request.out, { ...madeFrom, pieces, nodes: [top, piece(1), piece(2)] }];
   }
   const box = [[0, 0, 0], [10, 10, 10]];
-  const shape = { name: "Stand-in", volume: 1000, area: 600, moments: [1, 1, 1], box, triangles: 12, colour: null };
+  const shape = { name: "Stand-in", volume: 1000, area: 600, moments: [1, 1, 1], box, triangles: 12, colour: null, fastener: null };
   const part = { path: partPath, shape: "s1", transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], box, center: [5, 5, 5] };
   if (surface) return [path.join(request.out, "parts.json"), { ...madeFrom, units: "mm", shapes: {}, parts: [], skipped: [{ path: partPath, why: "no-volume" }] }];
   return [path.join(request.out, "parts.json"), { ...madeFrom, units: "mm", shapes: { s1: shape }, parts: [part], skipped: [] }];

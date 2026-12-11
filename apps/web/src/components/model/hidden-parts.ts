@@ -65,15 +65,58 @@ export function childrenIn(nodes: TreeNode[]): (path: string) => readonly string
   return (path) => children.get(path) ?? [];
 }
 
-/** How many parts of the tree are hidden, with the parts inside hidden sub-assemblies. */
-export const hiddenParts = (hidden: ReadonlySet<string>, nodes: TreeNode[]) => (hidden.size ? nodes.filter((node) => node.kind === "part" && isHidden(hidden, node.path)).length : 0);
+/** How many parts of the tree `hides`, with the parts inside hidden sub-assemblies. */
+export const hiddenParts = (hides: (path: string) => boolean, nodes: TreeNode[]) => nodes.filter((node) => node.kind === "part" && hides(node.path)).length;
 
-/** A kept list of hidden paths, read back. Anything else is no hidden parts. */
-export function parseHidden(text: string | null): string[] {
+/**
+ * What one person hid in the 3D view of one revision. `hidden` are the parts they hid by hand. The
+ * fasteners hide too, as a group, until `fasteners` is "shown": all but those at or inside a path
+ * of `shown`, which they brought back one by one.
+ */
+export type Hiding = { hidden: string[]; shown: string[]; fasteners: "hidden" | "shown" };
+
+/** Nothing hidden by hand, and the fasteners hidden: how a revision first opens. */
+const FIRST: Hiding = { hidden: [], shown: [], fasteners: "hidden" };
+
+/** Every part shown, the fasteners too. */
+export const NOTHING_HIDDEN: Hiding = { hidden: [], shown: [], fasteners: "shown" };
+
+const paths = (list: unknown) => (Array.isArray(list) ? list.filter((path): path is string => typeof path === "string") : []);
+
+/** What a person hid, read back from where the browser keeps it. A plain list is what older Kinemates kept: the parts hidden by hand. Anything else is how a revision first opens. */
+export function parseHidden(text: string | null): Hiding {
   try {
-    const kept: unknown = JSON.parse(text ?? "[]");
-    return Array.isArray(kept) ? kept.filter((path): path is string => typeof path === "string") : [];
+    const kept: unknown = JSON.parse(text ?? "null");
+    if (Array.isArray(kept)) return { ...FIRST, hidden: paths(kept) };
+    if (typeof kept !== "object" || kept === null) return FIRST;
+    const { hidden, shown, fasteners } = kept as Record<string, unknown>;
+    return { hidden: paths(hidden), shown: paths(shown), fasteners: fasteners === "shown" ? "shown" : "hidden" };
   } catch {
-    return [];
+    return FIRST;
   }
+}
+
+/** The fasteners that hide as a group: every one of `fasteners`, but those brought back. */
+export const groupHidden = ({ shown, fasteners: state }: Hiding, fasteners: readonly string[]) => {
+  if (state === "shown") return [];
+  const back = new Set(shown);
+  return back.size ? fasteners.filter((path) => !isHidden(back, path)) : [...fasteners];
+};
+
+/**
+ * `hiding` with the parts at `paths` shown again, with every part inside them. Fasteners among
+ * them come back one by one, and the group stays hidden.
+ */
+export function showIn(hiding: Hiding, paths: readonly string[], fasteners: readonly string[], childrenOf: (path: string) => readonly string[]): Hiding {
+  /** The fasteners hidden as a group, and every sub-assembly with one inside. */
+  const holding = new Set(groupHidden(hiding, fasteners).flatMap((path) => [path, ...above(path)]));
+  return { ...hiding, hidden: show(hiding.hidden, paths, childrenOf), shown: [...hiding.shown, ...paths.filter((path) => holding.has(path))] };
+}
+
+/** `hiding` with the parts at `paths` hidden too. A fastener brought back one by one goes back to its group. */
+export function hideIn(hiding: Hiding, paths: readonly string[], fasteners: readonly string[]): Hiding {
+  const going = new Set(paths);
+  const next = { ...hiding, shown: hiding.shown.filter((path) => !isHidden(going, path)) };
+  const group = new Set(groupHidden(next, fasteners));
+  return { ...next, hidden: hide(hiding.hidden, paths.filter((path) => !group.has(path))) };
 }

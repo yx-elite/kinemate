@@ -187,3 +187,10 @@ export class StepChangedError extends KinemateError {
     super("STEP_CHANGED", "This STEP file is missing from the workspace, or someone changed it after the import. Import the file again.");
   }
 }
+
+/** The revision's part list has no part at this path, or has not been made yet. */
+export class PartNotFoundError extends KinemateError {
+  constructor() {
+    super("PART_NOT_FOUND", "This revision has no such part. Process the STEP file first.");
+  }
+}

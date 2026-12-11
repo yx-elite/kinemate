@@ -14,7 +14,7 @@ first, with a quick scan of the text, and shows it before anything else.
 2. **Scan.** Right after the import, the builder's computer runs the `scan` job. It reads the file
    in 16 MB pieces and keeps only the records that make the tree. Memory stays small, even for a
    2 GB file.
-3. **Save.** The tree goes into `cache/rev01/r2/tree.json` in the workspace. Teammates read it
+3. **Save.** The tree goes into `cache/rev01/r3/tree.json` in the workspace. Teammates read it
    from there, so their computers never scan the same file again.
 4. **Show.** The Model page shows the tree as a card on the left of the 3D stage. On a phone it is
    a drawer. The stage says the 3D model is on its way, until processing has made it.
@@ -59,7 +59,7 @@ again on a computer that has the sample files.
 ## Processing: the part list and the 3D model
 
 Right after the scan, the builder's computer starts the `process` job. It reads the STEP file in
-full with OpenCascade and writes the part list, `cache/rev01/r2/parts.json`: every placed part
+full with OpenCascade and writes the part list, `cache/rev01/r3/parts.json`: every placed part
 that has a solid shape, with its path from the tree, where it sits and its box, and each different
 shape measured once (volume, area, moments and colour). All lengths are in mm, even for a STEP
 file written in inches. Parts with no volume, such as surfaces or sketches, are left out and listed
@@ -342,14 +342,14 @@ again**.
 
 | What | Where |
 |---|---|
-| The parts tree | `<module>/cache/revNN/r2/tree.json` in the workspace |
-| The part list | `<module>/cache/revNN/r2/parts.json` in the workspace |
-| The 3D model | `<module>/cache/revNN/r2/model/`: `model.glb`, `model-far.glb` and `model.json` with the counts, in the workspace |
-| A running job's `job.json`, for teammates | `<module>/cache/revNN/r2/.job-<id>/`, removed when the job ends |
+| The parts tree | `<module>/cache/revNN/r3/tree.json` in the workspace |
+| The part list | `<module>/cache/revNN/r3/parts.json` in the workspace |
+| The 3D model | `<module>/cache/revNN/r3/model/`: `model.glb`, `model-far.glb` and `model.json` with the counts, in the workspace |
+| A running job's `job.json`, for teammates | `<module>/cache/revNN/r3/.job-<id>/`, removed when the job ends |
 | A running job's request, log and result | The local cache's `jobs` folder on the builder's computer, removed when the job ends |
 | This computer's copy of each STEP file, and its fast reopen copy | The local cache, by the file's SHA-256 (see [Local copies](workspace-files.md#local-copies)) |
 
-`r2` is the recipe number. A newer Kinemate that makes the files differently writes into `r3`
+`r3` is the recipe number. A newer Kinemate that makes the files differently writes into `r4`
 beside it, so two Kinemate versions on one team never mix their files. Every cache file also names
 the STEP file's SHA-256, and a file that doesn't match its revision is ignored and made again.
 

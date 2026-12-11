@@ -31,6 +31,7 @@ import { GLIDE } from "@/lib/glide";
 import { lookHref, modelHref, moduleApi, moduleHref } from "@/lib/hrefs";
 import { ProcessingCard, STEP_WORDS } from "@/components/workspace/processing-card";
 import { isLive, revisionJob, useModuleJobs } from "@/components/workspace/use-module-jobs";
+import { FastenerNote, useFasteners } from "./fasteners";
 import { useHiddenParts } from "./use-hidden-parts";
 import { PartsTree, partCount } from "./parts-tree";
 import { SelectedPart } from "./selected-part";
@@ -121,8 +122,10 @@ export function ModelStage({
   const { selected, select } = useSelection(part);
   /** The revision the address asks for, if any: the Material button and the Look card's X stay on it. */
   const asked = useSearchParams().get("revision") ?? undefined;
+  const revisionApi = (file: "tree" | "model" | "fasteners" | "model/model.glb" | "model/model-far.glb") => moduleApi(workspaceId, moduleId, `revisions/${revision}/${file}`);
+  const fasteners = useFasteners(revisionApi("fasteners"), model?.madeAt);
   /** The parts you hid, on this browser only, for this revision. */
-  const hiding = useHiddenParts(`km-hidden:${workspaceId}/${moduleId}/${revision}`, tree?.nodes ?? NO_NODES);
+  const hiding = useHiddenParts(`km-hidden:${workspaceId}/${moduleId}/${revision}`, tree?.nodes ?? NO_NODES, fasteners.paths);
   useHideKeys(selected, hiding);
   const lookBeside = page === "look" && !phone;
   const [lookWidth, setLookWidth] = useLookWidth();
@@ -134,7 +137,6 @@ export function ModelStage({
   const showGrid = (on: boolean) => keepGrid(on ? "on" : "off");
   /** How wide the grid's smallest squares are that you can see, in metres. */
   const [square, setSquare] = useState<number | null>(null);
-  const revisionApi = (file: "tree" | "model" | "model/model.glb" | "model/model-far.glb") => moduleApi(workspaceId, moduleId, `revisions/${revision}/${file}`);
   const modelSrc = (file: "model.glb" | "model-far.glb", made: string) => `/api/${revisionApi(`model/${file}`)}?made=${encodeURIComponent(made)}`;
 
   // After each read of the jobs, read the tree and the 3D model's facts while they are still
@@ -148,7 +150,8 @@ export function ModelStage({
   const job = revision ? revisionJob(jobs, revision) : undefined;
   const parts = useMemo(() => (tree ? partCount(tree.nodes) : undefined), [tree]);
   const copies = useMemo(() => partCopies(tree?.nodes ?? NO_NODES), [tree]);
-  const shown = model && preview === "ready";
+  // The model shows once the fasteners are known too, so they never vanish after it appears.
+  const shown = model && preview === "ready" && fasteners.ready;
 
   return (
     <div style={backdrop.style} className={cn(grid && shown ? "stage-floor" : "stage", "absolute inset-0 overflow-hidden max-md:top-band")}>
@@ -199,11 +202,14 @@ export function ModelStage({
           revision={revision}
           materialHref={lookHref(workspaceId, moduleId, asked)}
           hidden={hiding.isHidden(selected)}
+          fastener={fasteners.ready ? fasteners.factsOf(selected) : undefined}
+          onMark={canEdit ? (fastener) => void fasteners.mark(selected, fastener) : undefined}
           onHide={() => hiding.toggle([selected])}
           onClear={() => select(null)}
         />
       )}
       {page === "look" && shown && <LookPlace phone={phone} width={lookWidth} onWidth={setLookWidth} light={light.chosen} onLight={light.change} background={background.chosen} onBackground={background.change} materials={materials.chosen} onMaterials={materials.change} found={found} selected={selected} copies={copies} onFactoryHandles={setFactoryHandles} quality={quality.chosen} onQuality={quality.change} drawn={drawn} grid={grid} onGrid={showGrid} state={lookState} closeHref={modelHref(workspaceId, moduleId, asked)} />}
+      {page === "model" && shown && !facePick.picking && !(job && isLive(job)) && <FastenerNote fasteners={fasteners} hidden={hiding.fasteners} canEdit={canEdit} covered={selected !== null} onShow={hiding.showFasteners} onSelect={select} />}
       {shown && facePick.picking && <PickHint picking={facePick.picking} onStop={facePick.stop} />}
       {page === "look" && shown && lookState === "trying" && !canEdit && !facePick.picking && (
         <div role="status" className={cn(STAGE_NOTE, "whitespace-nowrap")}>

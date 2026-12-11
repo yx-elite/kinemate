@@ -27,6 +27,7 @@ from OCP.TopoDS import TopoDS_Shape
 from OCP.XCAFDoc import XCAFDoc_DocumentTool
 from OCP.XCAFPrs import XCAFPrs_Style
 
+from .fasteners import fastener
 from .mesh import triangle_count
 from .step_doc import TreeNode, label_name, walk
 
@@ -118,9 +119,12 @@ def part_list(
         shape = found.shapes[key]
         measured[key] = None if shape.IsNull() else measure(shape, exact)
         if measured[key] is not None:
-            shapes[_key(key)] = _shape(
-                label_name(first.node.RefLabel), measured[key], first.node.Style
-            )
+            name = label_name(first.node.RefLabel)
+            low, high = measured[key].box
+            shapes[_key(key)] = {
+                **_shape(name, measured[key], first.node.Style),
+                "fastener": fastener(name, shape, float((high - low).max())),
+            }
         if time.monotonic() - said >= COUNT_EVERY or done == len(found.first):
             on_count(done, len(found.first))
             said = time.monotonic()
