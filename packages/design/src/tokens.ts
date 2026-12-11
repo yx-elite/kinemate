@@ -211,6 +211,8 @@ export const stageFactory = {
   /** Cartons: kraft brown in a few shades, and a white one now and then. */
   boxes: ["#C49A68", "#B78D5C", "#D2AE7E", "#A97F52", "#C49A68", "#E6DFD2"],
   haze: "#CDD1D6",
+  /** The soft patch on the floor under what stands in the hall, where less light reaches. */
+  shade: "#15171B",
   /** Wooden pallets: new and pale, the usual, used and darker, and old and weathered grey. */
   woods: ["#CDAA7A", "#BA9263", "#A27F57", "#948C82"],
   /** Stretch film around a load: a pale, shiny cover. */
@@ -250,7 +252,7 @@ export const stageFactory = {
   cabinetHandle: "#2B2D31",
   castor: "#1C1D20",
   /** Workbenches: the blue-grey paint of the steel base, the light grey worktop, drawers and shelf, and the pegboard. */
-  benchFrame: "#46586E",
+  benchFrame: "#5E7591",
   benchTop: "#DCDFE2",
   benchSheet: "#D4D7DB",
   pegboard: "#E2E4E7",

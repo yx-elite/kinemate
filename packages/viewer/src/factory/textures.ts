@@ -263,21 +263,15 @@ const profile = () =>
     }
   });
 
-/** Pegboard, 10 cm square: square holes every 25 mm, each with a lit lower edge where the hole's side shows. */
+/** Pegboard, 10 cm square: square holes every 33 mm, cut out, so what is behind the board shows through them. */
 const pegboard = () =>
-  pattern(128, (paint, size) => {
+  pattern(132, (paint, size) => {
     paint.fillStyle = grey(250);
     paint.fillRect(0, 0, size, size);
-    const pitch = size / 4;
-    const hole = pitch * 0.32;
-    for (let row = 0; row < 4; row++) {
-      for (let column = 0; column < 4; column++) {
-        const [x, y] = [column * pitch + (pitch - hole) / 2, row * pitch + (pitch - hole) / 2];
-        paint.fillStyle = grey(52);
-        paint.fillRect(x, y, hole, hole);
-        paint.fillStyle = grey(150);
-        paint.fillRect(x, y + hole - 2, hole, 2);
-      }
+    const pitch = size / 3;
+    const hole = Math.round(pitch * 0.4);
+    for (let row = 0; row < 3; row++) {
+      for (let column = 0; column < 3; column++) paint.clearRect(Math.round(column * pitch + (pitch - hole) / 2), Math.round(row * pitch + (pitch - hole) / 2), hole, hole);
     }
   });
 
@@ -489,7 +483,27 @@ const pendant = () =>
     }
   });
 
-const MAKERS = { concrete, ribs, slots, mesh, carton, wood, shutter, stripes, warning, arrows, profile, pegboard, powder, parts, wear, mill, rope, signs, pendant };
+/**
+ * A soft patch of shade, as on the floor under a bench or a rack: darkest in its middle, fading out
+ * to nothing at its edges. White, so the material's colour shows; its alpha carries the shade.
+ */
+const shade = () =>
+  pattern(128, (paint, size) => {
+    const picture = paint.createImageData(size, size);
+    const [core, fade] = [0.18, 0.32];
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const [dx, dy] = [x, y].map((at) => Math.max(0, Math.abs((at + 0.5) / size - 0.5) - core));
+        const out = Math.min(1, Math.hypot(dx, dy) / fade);
+        const at = (y * size + x) * 4;
+        picture.data.fill(255, at, at + 3);
+        picture.data[at + 3] = Math.round(255 * (1 - out * out * (3 - 2 * out)));
+      }
+    }
+    paint.putImageData(picture, 0, 0);
+  });
+
+const MAKERS = { concrete, ribs, slots, mesh, carton, wood, shutter, stripes, warning, arrows, profile, pegboard, powder, parts, wear, mill, rope, signs, pendant, shade };
 
 /** Every picture of the factory, made the first time it is asked for, once a stage. */
 export type Patterns = { [name in keyof typeof MAKERS]: CanvasTexture } & { dispose(): void };

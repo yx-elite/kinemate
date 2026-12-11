@@ -11,8 +11,8 @@ import { createPatterns, type Patterns } from "./textures.ts";
 // A factory hall around the machine, built from code in real metres, so the machine stands at its
 // true size among things everyone knows the size of: steel columns, roof trusses 10 m up, pallet
 // racks and doors. Each side holds what its zone says, out from an aisle line `space` from the
-// machine's sides. It casts no shadow and is never picked: only the machine is. Each kind of piece
-// is one drawing, many copies.
+// machine's sides. It casts no shadow, only a soft patch of shade under what stands on its floor, and
+// is never picked: only the machine is. Each kind of piece is one drawing, many copies.
 //
 // It is a doll's house: seen from outside, its walls and roof don't show, and what stands on a side
 // between the camera and the machine steps aside. So the camera goes anywhere and the machine always
@@ -40,7 +40,7 @@ type Side = { drawings: Drawings; hall: HallKit; rack: RackKit; fill: Fill; row:
 
 /** What each zone builds on its side, and the opening it leaves in that side's wall, if any. A new zone is one more builder here. */
 const ZONES: Record<Zone, (side: Side) => Opening | void> = {
-  racks: ({ drawings, rack, row, front, fill }) => rackRow(drawings, rack, row, front.out, front.length, fill),
+  racks: ({ drawings, hall, rack, row, front, fill }) => rackRow(drawings, hall, rack, row, front.out, front.length, fill),
   benches: ({ drawings, hall, row, front, fill }) => benchRow(drawings, hall, row, front.out, front.length, fill),
   dock: ({ drawings, hall, rack, row, wall }) => dockRow(drawings, hall, rack, row, wall.out, wall.length),
   gate: ({ drawings, hall, row, front, wall }) => gateRow(drawings, hall, row, wall.out, wall.length, front.out - LANE.racks),

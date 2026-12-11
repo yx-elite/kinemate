@@ -1,6 +1,6 @@
 import { stageFactory } from "@kinemate/design/tokens";
 import type { FactoryFloor, FactorySide } from "@kinemate/schema";
-import { CircleGeometry, Color, CylinderGeometry, FrontSide, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, ShapeGeometry, Vector2, Vector3 } from "three";
+import { CircleGeometry, Color, CylinderGeometry, FrontSide, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Shape, ShapeGeometry, Vector2, Vector3 } from "three";
 import { benchKit } from "./bench.ts";
 import { cabinetKit } from "./cabinet.ts";
 import { PALLET } from "./pallets.ts";
@@ -11,6 +11,18 @@ import { type Patterns, seeded, TILE } from "./textures.ts";
 // The hall around the racks: its floor, walls, roof and steel, the lamps under the roof, the safety
 // items on its columns, loading docks with roller doors and gates. All at real sizes, in metres. The
 // workbenches are in bench.ts, the overhead crane in crane.ts.
+
+/** How high over the floor a patch of shade lies: just over the floor's painted lines. */
+const SHADE_HEIGHT = 0.007;
+
+/**
+ * A soft patch of shade on the floor under something that stands on `row`: centred `along` and
+ * `across` it, `wide` along the row and `deep` across it. Real shadows would draw the whole hall
+ * again for each picture; a patch is drawn once and still sets each piece on the floor.
+ */
+export function shadeOn(drawings: Drawings, kit: HallKit, row: Row, along: number, across: number, wide: number, deep: number) {
+  drawings.put(kit.shade, kit.shapes.shade, row.place(along, across, SHADE_HEIGHT, wide, deep), row.side);
+}
 
 /** How high the roof is, in metres. */
 const ROOF = 11;
@@ -78,9 +90,12 @@ export function hallKit(patterns: Patterns, floor: FactoryFloor) {
     rubber: standard(stageFactory.bumper, 0.9),
     signalRed: glowing(stageFactory.extinguisher),
     signalGreen: glowing(stageFactory.walkway),
+    // Drawn over the floor and its lines, never hiding what stands on it.
+    shade: new MeshBasicMaterial({ color: stageFactory.shade, map: patterns.shade, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
     cabinet: cabinetKit(patterns),
     bench: benchKit(patterns),
     shapes: {
+      shade: new PlaneGeometry(1, 1),
       column: hColumn(TRUSS.high),
       columnGuard: placed(metric(0.56, 0.56, 0.8, TILE.stripes), 0, 0, 0.4),
       lampHousing: post(0.2, 0.34, 0.32),
@@ -175,6 +190,7 @@ export function steelwork(drawings: Drawings, kit: HallKit, wall: Reach): Column
   for (const { x, y, side } of columns) {
     drawings.put(kit.steel, kit.shapes.column, boxAt(x, y, 0, 1, 1, 1, INWARD[side]));
     drawings.put(kit.guard, kit.shapes.columnGuard, boxAt(x, y, 0, 1, 1, 1));
+    drawings.put(kit.shade, kit.shapes.shade, boxAt(x, y, SHADE_HEIGHT, 1, 1, 1));
   }
   for (const x of [-wall.x / 2, 0, wall.x / 2]) drawings.put(kit.skylight, facingDown, boxAt(x, 0, ROOF - 0.3, 1.4, 2 * wall.y - 4, 1));
   return columns;
@@ -246,6 +262,8 @@ export function dockRow(drawings: Drawings, kit: HallKit, rack: RackKit, row: Ro
     }
     box(kit.steel, along, 0.1, DOOR.height + 0.1, DOOR.width + 0.32, 0.2, 0.2);
     drawings.put(kit.hatch, kit.shapes.sill, at(along, 0.25, 0.002), side);
+    // Shade at the foot of the door and its frame, where they meet the floor.
+    shadeOn(drawings, kit, row, along, row.across(wall - 0.3), DOOR.width + 0.7, 0.8);
     // The dock lamp beside the door, on an arm swung in, and the lights that tell the driver to wait or go.
     const lamp = along + DOOR.width / 2 + 0.55;
     box(kit.dark, lamp, 0.45, 2.45, 0.05, 0.9, 0.05);
@@ -263,6 +281,7 @@ export function dockRow(drawings: Drawings, kit: HallKit, rack: RackKit, row: Ro
     for (const offset of [-0.5, 0.5]) {
       if (random() < 0.2) continue;
       const place = at(along + offset, spot.inset, 0);
+      shadeOn(drawings, kit, row, along + offset, row.across(wall - spot.inset), PALLET.width + 0.35, PALLET.depth + 0.35);
       const kind = Math.floor(random() * rack.shapes.loads.length);
       drawings.put(rack.wood, rack.shapes.pallet, place, side, woods[Math.floor(random() * woods.length)]);
       drawings.put(rack.carton, rack.shapes.loads[kind], place, side, palette[Math.floor(random() * palette.length)]);
@@ -292,6 +311,8 @@ export function gateRow(drawings: Drawings, kit: HallKit, row: Row, wall: number
     drawings.put(kit.guard, kit.shapes.gatePost, at(post, 0.15, 0), row.side);
     drawings.put(kit.guard, kit.shapes.bollard, at(post, 0.6, 0), row.side);
     box(kit.dark, post, 0.6, 0.006, 0.26, 0.26, 0.012);
+    // One patch under the post and the bollard in front of it.
+    shadeOn(drawings, kit, row, post, row.across(wall - 0.4), GATE.post + 0.6, 1.1);
     box(kit.paint, along + edge * (width / 2 - 0.15), (inside - YARD.lines) / 2, 0.004, 0.12, inside + YARD.lines, 0.004);
   }
   box(kit.steel, along, 0.15, GATE.height + 0.15, width + 2 * GATE.post, 0.3, 0.3);

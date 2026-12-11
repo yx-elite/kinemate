@@ -1,6 +1,7 @@
 import { stageFactory } from "@kinemate/design/tokens";
 import type { FactorySide, Fill } from "@kinemate/schema";
 import { type BufferGeometry, Color, DoubleSide, type Material, type Matrix4, MeshStandardMaterial, Vector3 } from "three";
+import { type HallKit, shadeOn } from "./hall.ts";
 import { filmShape, LOAD_HEIGHTS, loadShape, palletShape } from "./pallets.ts";
 import { bar, boxAt, type Copies, type Drawings, merge, metric, metricPlane, placed, unit } from "./shapes.ts";
 import { type Patterns, seeded, TILE } from "./textures.ts";
@@ -122,7 +123,7 @@ export function baysIn(length: number, pitch: number) {
  * The racks on `row`, their front `front` from the middle, running `length` along the wall, with
  * as many levels of pallets as the kit is built for: the first on the floor, the others on beams.
  */
-export function rackRow(drawings: Drawings, kit: RackKit, row: Row, front: number, length: number, fill: Fill) {
+export function rackRow(drawings: Drawings, hall: HallKit, kit: RackKit, row: Row, front: number, length: number, fill: Fill) {
   const { side } = row;
   const put = (material: Material, shape: BufferGeometry, place: Matrix4, colour?: Color) => drawings.put(material, shape, place, side, colour);
   const near = row.across(front);
@@ -135,6 +136,7 @@ export function rackRow(drawings: Drawings, kit: RackKit, row: Row, front: numbe
   const cartons = stageFactory.boxes.map((hex) => new Color(hex));
   const woods = stageFactory.woods.map((hex) => new Color(hex));
   const { pallet: palletShare, load: loadShare } = FULL[fill];
+  shadeOn(drawings, hall, row, start + (bays * RACK.bay) / 2, middle, bays * RACK.bay + 0.4, RACK.depth + 0.4);
 
   for (let bay = 0; bay <= bays; bay++) {
     const along = start + bay * RACK.bay;
