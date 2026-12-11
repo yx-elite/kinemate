@@ -119,7 +119,7 @@ export function SceneSettings({ light, onLight, background, onBackground, factor
       <Group label="Lighting" info="The room that lights the machine.">
         {(labelId) => <Tiles labelId={labelId} value={lit.scene} onChange={(scene) => set({ scene })} choices={ROOMS} round />}
       </Group>
-      <Group label="Main light">{() => <Segmented<Sun | ""> label="Main light" value={byHand ? "" : lit.sun} onChange={(sun) => sun && chooseSun(sun)} choices={SUN_CHOICES} className={EVEN} />}</Group>
+      <Group label="Main light">{() => <Segmented<Sun | ""> size="sm" label="Main light" value={byHand ? "" : lit.sun} onChange={(sun) => sun && chooseSun(sun)} choices={SUN_CHOICES} className={EVEN} />}</Group>
       {number("brightness", "Brightness", plain)}
       <Advanced>
         {number("sunDirection", "Light direction", degrees)}
@@ -130,7 +130,7 @@ export function SceneSettings({ light, onLight, background, onBackground, factor
         {number("reflections", "Reflections", plain)}
         {number("fill", "Fill light", plain)}
         <Group label="Colours" info="Punchy has more contrast.">
-          {() => <Segmented label="Colours" value={lit.tone} onChange={(tone) => set({ tone })} choices={TONES} className={EVEN} />}
+          {() => <Segmented size="sm" label="Colours" value={lit.tone} onChange={(tone) => set({ tone })} choices={TONES} className={EVEN} />}
         </Group>
       </Advanced>
     </Settings>

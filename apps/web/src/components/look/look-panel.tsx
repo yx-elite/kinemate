@@ -105,7 +105,7 @@ export function LookPanel({ light, onLight, background, onBackground, materials,
       )}
       {/* The tabs fill the panel's width, each as wide as the others. */}
       <div className="shrink-0 px-3 pt-1 pb-2">
-        <Segmented label="Settings" value={tab} onChange={setTab} choices={TABS} className={EVEN} />
+        <Segmented size="sm" label="Settings" value={tab} onChange={setTab} choices={TABS} className={EVEN} />
       </div>
       {tab === "scene" && <SceneSettings light={light} onLight={onLight} background={background} onBackground={onBackground} factoryOpen={factoryOpen} onFactoryOpen={setFactoryOpen} note={note} />}
       {tab === "materials" && <MaterialsSettings materials={materials} onChange={onMaterials} found={found} selected={selected} copies={copies} note={note} />}
