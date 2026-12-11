@@ -69,13 +69,15 @@ export function useFasteners(path: string, made: string | undefined) {
       const { found } = byPath.get(at) ?? NOT_FOUND;
       const same = found !== "maybe" && fastener === (found === "sure");
       const asked = ++sent.current;
+      // A later answer, or another revision, may have come meanwhile: its list wins.
+      const keep = (list: FastenerList | null) => asked === sent.current && setRead((now) => (now?.key === key ? { key, list } : now));
       const send = async () => {
         try {
-          const answered = await api.post(path, FastenerList, { window: windowId(), path: at, fastener: same ? null : fastener });
-          // A later answer, or another revision, may have come meanwhile: its list wins.
-          if (asked === sent.current) setRead((now) => (now?.key === key ? { key, list: answered } : now));
+          keep(await api.post(path, FastenerList, { window: windowId(), path: at, fastener: same ? null : fastener }));
         } catch (failure) {
           toast.error((failure as Error).message);
+          // The answers before this one may have been saved while their lists were passed over.
+          if (asked === sent.current) await api.get(path, FastenerList.nullable()).then(keep, () => undefined);
         }
       };
       queue.current = queue.current.then(send);

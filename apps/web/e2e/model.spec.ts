@@ -745,13 +745,12 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
   expect(await savedAnswers()).toBeUndefined();
 
   // Two quick answers are saved in the order they were given, even when the first is slow on its way.
-  let slow = true;
+  const plan: ("slow" | "fail")[] = ["slow"];
   await page.route("**/revisions/*/fasteners", async (route) => {
-    if (route.request().method() === "POST" && slow) {
-      slow = false;
-      await new Promise((done) => setTimeout(done, 600));
-    }
-    await route.continue();
+    const step = route.request().method() === "POST" ? plan.shift() : undefined;
+    if (step === "slow") await new Promise((done) => setTimeout(done, 600));
+    if (step === "fail") await route.fulfill({ status: 500, json: { error: { code: "INTERNAL", message: "The disk is full." } } });
+    else await route.continue();
   });
   let saves = 0;
   page.on("requestfinished", (request) => {
@@ -763,6 +762,16 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
   await expect(answer.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
   await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
   expect(await savedAnswers()).toBeUndefined();
+
+  // When the second of them fails, the card shows the first, as the file has it.
+  plan.push("slow", "fail");
+  saves = 0;
+  await answer.getByRole("button", { name: "No" }).click();
+  await answer.getByRole("button", { name: "Yes" }).click();
+  await expect.poll(() => saves).toBe(2);
+  await expect(answer.getByRole("button", { name: "No" })).toHaveAttribute("aria-pressed", "true");
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(others));
+  expect(await savedAnswers()).toBeDefined();
 });
 
 test("someone who isn't building can try a light, it is never saved, and Reset brings the saved one back", async ({ page }) => {
