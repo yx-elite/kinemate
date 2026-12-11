@@ -9,11 +9,14 @@ from typing import Any
 
 import numpy as np
 import pytest
+from kinemate_test_machines.cad import Assembly, box, compound, placement
 from kinemate_test_machines.conveyor import COVER_GREY, MOTOR_BLUE
 from kinemate_worker.export_glb import _split
 from kinemate_worker.mesh import mesh_shapes, triangle_count
 from kinemate_worker.part_list import measure
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Pnt
 from OCP.TopoDS import TopoDS_Shape
 from schemas import check_shape
 from worker_runs import make_conveyor, make_line, process
@@ -106,6 +109,28 @@ def test_the_motor_cover_keeps_its_own_colour(
         assert len(colours) == 2
         for found in colours:
             assert any(np.allclose(found, colour, atol=0.01) for colour in expected), found
+
+
+def test_the_raw_glb_leaves_out_loose_lines(tmp_path: Path) -> None:
+    # A sketch of a line and a circle, placed before a block, as design programs leave in files.
+    asm = Assembly()
+    top = asm.group("Top")
+    line = BRepBuilderAPI_MakeEdge(gp_Pnt(0, 0, 0), gp_Pnt(100, 0, 0)).Edge()
+    circle = BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(gp_Pnt(0, 0, -50), gp_Dir(0, 0, 1)), 30)).Edge()
+    asm.add(top, asm.part("Sketch", compound(line, circle), (0.1, 0.1, 0.1)), placement())
+    asm.add(top, asm.part("Block", box(0, 0, 0, 10, 10, 10), (0.5, 0.5, 0.5)), placement())
+    asm.write_step(tmp_path / "sketch.step")
+    code, messages, _ = process(tmp_path / "sketch.step", tmp_path / "job")
+    assert code == 0, messages
+    gltf = _split((tmp_path / "job" / "raw.glb").read_bytes())[0]
+
+    assert [piece.get("mode", 4) for mesh in gltf["meshes"] for piece in mesh["primitives"]] == [4]
+    drawn = {
+        node["name"]: gltf["meshes"][node["mesh"]]["name"]
+        for node in gltf["nodes"]
+        if "mesh" in node
+    }
+    assert drawn == {"Block:1": "Block"}
 
 
 def _linear(srgb: float) -> float:
@@ -224,6 +249,17 @@ def test_the_reopen_copy_gives_the_same_parts_names_colours_and_tree_as_the_step
     assert [
         m["pbrMetallicRoughness"]["baseColorFactor"] for m in again_gltf["materials"]
     ] == materials
+
+
+def test_the_reopen_copy_is_saved_and_opened_in_a_folder_named_outside_english(
+    reopened: dict[str, Any], tmp_path: Path
+) -> None:
+    # On Windows the copy sits in the person's own folder, such as C:\Users\José.
+    copy = tmp_path / "José 张伟" / "reopen.xbf"
+    process(reopened["step"], tmp_path / "first", copy)
+    code, messages, _ = process(reopened["step"], tmp_path / "again", copy)
+    assert code == 0, messages
+    assert _steps(messages) == ["read", "triangles", "parts", "model"]
 
 
 @pytest.mark.parametrize("damage", ["cut short", "not opencascade"])

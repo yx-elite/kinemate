@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.scripts]
-kinemate-worker = "kinemate_worker:main"
+kinemate-worker = "kinemate_worker.__main__:main"
 kinemate-find-module = "kinemate_worker.find_module:main"
 
 [build-system]

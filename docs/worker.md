@@ -55,9 +55,9 @@ date.
 | Job | What it does |
 |---|---|
 | `hello` | Answers `done` at once. For testing the plumbing. |
-| `scan` | Reads the parts tree from the STEP text, without OpenCascade, and writes `tree.json` to `out`. Fails with `NOT_STEP` for a file that isn't STEP. |
+| `scan` | Reads the parts tree from the STEP text, without OpenCascade, and writes `tree.json` to `out`. Fails with `NOT_STEP` for a file that isn't STEP, and `READ_FAILED` for one that lists no parts. |
 | `process` | Reads the STEP with OpenCascade and writes `parts.json` and `raw.glb` into the folder `out`. Its steps are `read`, `shapes`, `triangles`, `parts` and `model`. `reopen` is the fast reopen copy: when that file is there, the worker opens it instead of the STEP and skips `shapes`; when it isn't, or can't be opened, the worker reads the STEP and saves it there. `parts`, given only for a piece, keeps just the parts it names and gives each its path in the whole file. Fails with `NOT_STEP`, `READ_FAILED`, or `NO_SOLIDS` when no part has a solid shape. A piece with no solid part doesn't fail: it writes `parts.json` with its parts under `skipped`, and no `raw.glb`. |
-| `cut` | For a file too big to read whole (see [geometry.md](geometry.md#piece-by-piece)). Cuts the STEP into pieces that each hold at most `most` bytes, writes each cut-out into the folder `pieces`, and the list of pieces with the whole file's parts tree (`PiecesFile`) to `out`. Its step is `cut`, with a count per piece. Fails with `TOO_BIG` when one part alone is too big. |
+| `cut` | For a file too big to read whole (see [geometry.md](geometry.md#piece-by-piece)). Cuts the STEP into pieces that each hold at most `most` bytes, writes each cut-out into the folder `pieces`, and the list of pieces with the whole file's parts tree (`PiecesFile`) to `out`. Its step is `cut`, with a count per piece. Fails with `TOO_BIG` when one part alone is too big, and like `scan` with `NOT_STEP` or `READ_FAILED`. |
 | `pack` | Not a Python job: the pack program in Node does it (see below). Packs the raw GLBs in `raws`, one per piece or just one, into `model.glb` and `model-far.glb` in the folder `out`. |
 
 **Messages** (`WorkerMessage`), one JSON object per line on standard output:
@@ -153,7 +153,7 @@ into `step`, such as:
 | `process.py` | The `process` job: reads the STEP with OpenCascade, makes triangles, and writes the part list and the raw GLB. |
 | `mesh.py` | Triangles for each different shape, made once, within 0.6 mm of the real surface. |
 | `part_list.py` | The part list: each different shape measured once, from its triangles, and every placed copy. |
-| `export_glb.py` | The raw GLB, from OpenCascade's glTF writer, with each part's path in `extras.part`. |
+| `export_glb.py` | The raw GLB, from OpenCascade's glTF writer, with each part's path in `extras.part`. Triangles only: loose lines and points are left out. |
 | `step_index.py` | An index of every record of a STEP file and the records it points to, kept in files on disk, not in memory. |
 | `cut.py` | Which records a set of sub-assemblies needs, and writes them as a smaller STEP file: a cut-out. |
 | `pieces.py` | The `cut` job: plans the pieces, so each fits in memory, and cuts them out. |

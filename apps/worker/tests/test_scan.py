@@ -178,3 +178,12 @@ def test_a_name_that_already_ends_in_a_copy_number_is_never_given_twice() -> Non
     paths = TreePaths()
     names = ["A", "A #2", "A", "A", "A #3"]
     assert [paths.path(None, name) for name in names] == ["A", "A #2", "A #3", "A #4", "A #3 #2"]
+
+
+def test_a_slash_in_a_name_never_splits_its_path() -> None:
+    paths = TreePaths()
+    top = paths.path(None, "Top")
+    guard = paths.path(top, "Guard")
+    door = paths.path(top, "Guard/Door")
+    assert door.split("/") == ["Top", "Guard\u2215Door"]
+    assert not door.startswith(f"{guard}/")
