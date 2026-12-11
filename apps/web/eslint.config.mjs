@@ -20,6 +20,16 @@ const recipeRules = [
   { selector: `TemplateElement[value.raw=${oneOffClass}]`, message: oneOffMessage },
 ];
 
+// Cards, notes, bars and the Look panel on the 3D stage keep one control height, 28 px, so every
+// card is as compact as the next.
+const stageMessage = 'Controls on the 3D stage are 28 px: give a Button size="sm" or "icon-sm", a Segmented size="sm", and an Input the class h-7.';
+const stageRules = [
+  { selector: 'JSXOpeningElement[name.name="Button"]:not(:has(JSXAttribute[name.name="size"]))', message: stageMessage },
+  { selector: 'JSXOpeningElement[name.name="Input"]:not(:has(JSXAttribute[name.name="className"][value.value=/(^|\\s)h-7(\\s|$)/]))', message: stageMessage },
+  { selector: 'JSXOpeningElement[name.name="Segmented"]:not(:has(JSXAttribute[name.name="size"]))', message: stageMessage },
+  { selector: 'CallExpression[callee.name="buttonVariants"]:not(:has(Property[key.name="size"]))', message: stageMessage },
+];
+
 const diskImports = ["fs", "node:fs", "fs/promises", "node:fs/promises"].map((name) => ({
   name,
   message: "Screen code never touches the disk. Use packages/workspace.",
@@ -45,6 +55,11 @@ const eslintConfig = defineConfig([
       ],
       "no-restricted-syntax": ["error", ...hexRules, ...recipeRules],
     },
+  },
+  {
+    files: ["src/components/model/**/*.tsx", "src/components/look/**/*.tsx"],
+    ignores: ["src/**/*.test.tsx"],
+    rules: { "no-restricted-syntax": ["error", ...hexRules, ...recipeRules, ...stageRules] },
   },
   {
     // Only the helper, its routes and src/server, starts programs and reads the keychain.

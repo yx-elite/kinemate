@@ -9,7 +9,7 @@ import { ActionItem } from "@/components/action-menu";
 import { DialogHeading } from "@/components/app-dialog";
 import { ErrorNote } from "@/components/error-note";
 import { PersonAvatar } from "@/components/person-avatar";
-import { segment } from "@/components/segmented";
+import { SEGMENT_SM, segment } from "@/components/segmented";
 import { useThemeChoice } from "@/components/settings/theme-picker";
 import { Tag } from "@/components/tag";
 import { Dialog, DialogBody, DialogContent, DialogSheet } from "@/components/ui/dialog";
@@ -92,7 +92,7 @@ function ThemeRow() {
         Theme
         <DropdownMenuRadioGroup aria-label="Theme" value={theme} onValueChange={(next) => void choose(next as Theme)} className="track ml-auto flex gap-0.5">
           {THEME_CHOICES.map(({ value, label }) => (
-            <DropdownMenuRadioItem key={value} value={value} className={cn(segment, "h-[22px] px-2 text-xs")}>
+            <DropdownMenuRadioItem key={value} value={value} className={cn(segment, SEGMENT_SM, "px-2 text-xs")}>
               {label}
             </DropdownMenuRadioItem>
           ))}

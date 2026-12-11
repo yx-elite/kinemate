@@ -16,7 +16,12 @@ type Props<V extends string> = {
   className?: string;
   /** Greys the choice out, for a setting that does nothing now, so it stays in its place. */
   disabled?: boolean;
+  /** "sm" on the 3D stage: 28 px in all, the height of the buttons beside it. */
+  size?: "default" | "sm";
 };
+
+/** A segment of the compact choice: 22 px, so with the track's 3 px around it the choice is 28 px, like a small button. Menus use it too. */
+export const SEGMENT_SM = "h-[22px] px-2.5";
 
 /** One raised-when-chosen part of a segmented choice. Smaller copies, such as in a menu, change its height and padding. */
 export const segment =
@@ -24,24 +29,25 @@ export const segment =
 
 /**
  * One choice out of a few, side by side in a sunken track, with the chosen one raised.
- * It is a radio group, so the arrow keys move the choice. 36 px tall, like a large button.
+ * It is a radio group, so the arrow keys move the choice. 36 px tall, like a large button, or 28 px
+ * with `size="sm"`, like the small buttons on the 3D stage.
  */
-export function Segmented<V extends string>({ label, value, onChange, choices, className, disabled }: Props<V>) {
+export function Segmented<V extends string>({ label, value, onChange, choices, className, disabled, size = "default" }: Props<V>) {
   return (
     <RadioGroup aria-label={label} value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)} className={cn("track inline-flex max-w-full gap-0.5", className)}>
       {choices.map((choice) => (
-        <Segment key={choice.value} {...choice} />
+        <Segment key={choice.value} {...choice} height={size === "sm" ? SEGMENT_SM : ""} />
       ))}
     </RadioGroup>
   );
 }
 
-function Segment({ value, label, icon: Icon, count }: Choice<string>) {
+function Segment({ value, label, icon: Icon, count, height }: Choice<string> & { height: string }) {
   const { ref, hover } = useIconHover();
   return (
     <Radio.Root
       value={value}
-      className={segment}
+      className={cn(segment, height)}
       {...hover}
     >
       {Icon && <Icon ref={ref} size={15} />}

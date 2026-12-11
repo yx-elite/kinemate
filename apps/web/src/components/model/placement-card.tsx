@@ -127,17 +127,17 @@ export function PlacementCard({ chosen, placed, onChange, onPick, view }: Props)
   return (
     <BarCard label="Placement" icon={<Rotate3d size={16} />} open={open} onOpenChange={setOpen} className="w-76">
         <Question label="Which way is up" info="The axis of the drawing that points to the sky." value={chosen.up ? undefined : "From the file"}>
-          <Segmented label="Up axis" value={placed.up} onChange={(up) => onChange({ up })} choices={UPS} className={EVEN} />
+          <Segmented size="sm" label="Up axis" value={placed.up} onChange={(up) => onChange({ up })} choices={UPS} className={EVEN} />
         </Question>
         <Line />
         <Question label="Which side is the front" info="The side of the machine people work at.">
-          <Segmented label="Front side" value={placed.front} onChange={(front) => onChange({ front })} choices={sides} className={cn(EVEN, "font-mono")} />
+          <Segmented size="sm" label="Front side" value={placed.front} onChange={(front) => onChange({ front })} choices={sides} className={cn(EVEN, "font-mono")} />
           <div className={TWO}>
-            <Button variant="raised" onClick={takeView}>
+            <Button variant="raised" size="sm" onClick={takeView}>
               <Eye />
               Use this view
             </Button>
-            <Button variant="raised" onClick={() => pick("front")}>
+            <Button variant="raised" size="sm" onClick={() => pick("front")}>
               <MousePointerClick />
               Click a face
             </Button>
@@ -146,11 +146,11 @@ export function PlacementCard({ chosen, placed, onChange, onPick, view }: Props)
         <Line />
         <Question label="Where the floor is" info="The flat face the machine stands on, such as the bottom of its feet." value={placed.floor === undefined ? "Lowest point" : `${placed.floor.toLocaleString("en")} mm`}>
           <div className={TWO}>
-            <Button variant="raised" onClick={() => pick("floor")}>
+            <Button variant="raised" size="sm" onClick={() => pick("floor")}>
               <MousePointerClick />
               Click a face
             </Button>
-            <Button variant="raised" disabled={placed.floor === undefined} onClick={() => onChange({ floor: undefined })}>
+            <Button variant="raised" size="sm" disabled={placed.floor === undefined} onClick={() => onChange({ floor: undefined })}>
               <RotateCcw />
               Lowest point
             </Button>

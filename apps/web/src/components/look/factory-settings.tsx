@@ -85,7 +85,7 @@ export function FactorySettings({ factory, onChange, onBack, note }: Props) {
         <Slider label="Space around machine" value={laid.space} min={FACTORY_LIMITS.space.min} max={FACTORY_LIMITS.space.max} step={0.5} onChange={(space) => set({ space })} />
       </Setting>
       {/* The hall first, as one place, then what stands around the machine, then the racks the plan put there. */}
-      <Group label="Floor">{() => <Segmented label="Floor" value={laid.floor} onChange={(floor) => set({ floor })} choices={FLOORS} className={EVEN} />}</Group>
+      <Group label="Floor">{() => <Segmented size="sm" label="Floor" value={laid.floor} onChange={(floor) => set({ floor })} choices={FLOORS} className={EVEN} />}</Group>
       <Row label="Overhead crane">
         <Switch label="Overhead crane" checked={laid.crane} onChange={(crane) => set({ crane })} />
       </Row>
@@ -93,10 +93,10 @@ export function FactorySettings({ factory, onChange, onBack, note }: Props) {
         {(labelId) => <Plan labelId={labelId} zones={laid.zones} onZone={(side, zone) => set({ zones: { ...factory.zones, [side]: zone } })} />}
       </Group>
       <Group label="Shelf levels" info={RACKS_ONLY}>
-        {() => <Segmented label="Shelf levels" value={String(laid.levels)} onChange={(levels) => set({ levels: Number(levels) })} choices={LEVELS} className={EVEN} disabled={!racks} />}
+        {() => <Segmented size="sm" label="Shelf levels" value={String(laid.levels)} onChange={(levels) => set({ levels: Number(levels) })} choices={LEVELS} className={EVEN} disabled={!racks} />}
       </Group>
       <Group label="How full" info={RACKS_ONLY}>
-        {() => <Segmented label="How full" value={laid.fill} onChange={(fill) => set({ fill })} choices={FILLS} className={EVEN} disabled={!racks} />}
+        {() => <Segmented size="sm" label="How full" value={laid.fill} onChange={(fill) => set({ fill })} choices={FILLS} className={EVEN} disabled={!racks} />}
       </Group>
     </Settings>
   );
@@ -144,7 +144,7 @@ function SideButton({ side, zone, className, onZone }: { side: string; zone: Zon
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant={open ? "quiet" : "raised"} aria-label={`${side}: ${ZONES[zone].name}`} className={cn("h-auto flex-col gap-1 px-1 text-xs", open && "slot-sm text-muted-foreground", className)}>
+          <Button variant={open ? "quiet" : "raised"} size="sm" aria-label={`${side}: ${ZONES[zone].name}`} className={cn("h-auto flex-col gap-1 px-1 text-xs", open && "slot-sm text-muted-foreground", className)}>
             {/* A wrapper sets its size: the button makes every icon of its own 16 px. */}
             <span className={cn("block h-7 w-11", !open && "text-muted-foreground")}>
               <ZonePicture zone={zone} className="size-full" />

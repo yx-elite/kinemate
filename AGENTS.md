@@ -271,6 +271,10 @@ far. Check results against it instead of hard-coding numbers.
     - `band`: 56 px, the height of the top bar, panel title and card header (`h-band`).
   - Control heights: 28 px (`size="sm"` and `size="icon-sm"`), 32 px (default) and 36 px
     (`size="lg"`, and a `<Segmented>` choice).
+    Everything on the 3D stage (its cards, notes, bars and the Look panel) and in menus uses
+    28 px: buttons `size="sm"` or `size="icon-sm"`, inputs the class `h-7`, and a
+    `<Segmented size="sm">` (`SEGMENT_SM` inside a menu). A lint rule fails on a button, choice
+    or input that misses it in `components/model` and `components/look`.
   - The same control is the same component: a one-of-few choice is `<Segmented>`, a card's
     title bar is `<CardHeader>`, a chip is `<Tag>`.
   - Optical alignment: line up the icon or the text, not the hit box. A quiet button at an
