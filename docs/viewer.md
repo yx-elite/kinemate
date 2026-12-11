@@ -213,8 +213,10 @@ Nothing is downloaded, and nothing but the choices is saved.
 - It costs little (measured on the conveyor sample, Apple M4): about 40 draws and up to 90,000
   triangles more (full racks on three sides, 5 m around), against the machine's 260 draws and 2.5 million triangles, at 60 frames a
   second either way. Each kind of piece is one drawing of many copies, whatever side it stands on,
-  so a second side with the same zone adds no draws. The hall casts no shadow. Far away it fades
-  into a haze.
+  so a second side with the same zone adds no draws. The hall casts no shadow: real shadows would
+  draw it all again for each picture. A soft dark patch lies on the floor under each bench, tool
+  cabinet, rack row and column instead (`shadeOn` in `hall.ts`), drawn once, one draw for them all.
+  Far away the hall fades into a haze.
 - A new layout, such as each step of the space slider, builds the hall again but keeps its
   materials and pictures: freeing a material frees its shaders, and building them again held the
   page still at every step. The factory frees them when it goes.

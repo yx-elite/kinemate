@@ -483,7 +483,27 @@ const pendant = () =>
     }
   });
 
-const MAKERS = { concrete, ribs, slots, mesh, carton, wood, shutter, stripes, warning, arrows, profile, pegboard, powder, parts, wear, mill, rope, signs, pendant };
+/**
+ * A soft patch of shade, as on the floor under a bench or a rack: darkest in its middle, fading out
+ * to nothing at its edges. White, so the material's colour shows; its alpha carries the shade.
+ */
+const shade = () =>
+  pattern(128, (paint, size) => {
+    const picture = paint.createImageData(size, size);
+    const [core, fade] = [0.18, 0.32];
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const [dx, dy] = [x, y].map((at) => Math.max(0, Math.abs((at + 0.5) / size - 0.5) - core));
+        const out = Math.min(1, Math.hypot(dx, dy) / fade);
+        const at = (y * size + x) * 4;
+        picture.data.fill(255, at, at + 3);
+        picture.data[at + 3] = Math.round(255 * (1 - out * out * (3 - 2 * out)));
+      }
+    }
+    paint.putImageData(picture, 0, 0);
+  });
+
+const MAKERS = { concrete, ribs, slots, mesh, carton, wood, shutter, stripes, warning, arrows, profile, pegboard, powder, parts, wear, mill, rope, signs, pendant, shade };
 
 /** Every picture of the factory, made the first time it is asked for, once a stage. */
 export type Patterns = { [name in keyof typeof MAKERS]: CanvasTexture } & { dispose(): void };

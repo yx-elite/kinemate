@@ -1,6 +1,6 @@
 import { stageFactory } from "@kinemate/design/tokens";
 import type { FactoryFloor, FactorySide } from "@kinemate/schema";
-import { CircleGeometry, Color, CylinderGeometry, FrontSide, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, ShapeGeometry, Vector2, Vector3 } from "three";
+import { CircleGeometry, Color, CylinderGeometry, FrontSide, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Shape, ShapeGeometry, Vector2, Vector3 } from "three";
 import { benchKit } from "./bench.ts";
 import { cabinetKit } from "./cabinet.ts";
 import { PALLET } from "./pallets.ts";
@@ -11,6 +11,18 @@ import { type Patterns, seeded, TILE } from "./textures.ts";
 // The hall around the racks: its floor, walls, roof and steel, the lamps under the roof, the safety
 // items on its columns, loading docks with roller doors and gates. All at real sizes, in metres. The
 // workbenches are in bench.ts, the overhead crane in crane.ts.
+
+/** How high over the floor a patch of shade lies: just over the floor's painted lines. */
+const SHADE_HEIGHT = 0.007;
+
+/**
+ * A soft patch of shade on the floor under something that stands on `row`: centred `along` and
+ * `across` it, `wide` along the row and `deep` across it. Real shadows would draw the whole hall
+ * again for each picture; a patch is drawn once and still sets each piece on the floor.
+ */
+export function shadeOn(drawings: Drawings, kit: HallKit, row: Row, along: number, across: number, wide: number, deep: number) {
+  drawings.put(kit.shade, kit.shapes.shade, row.place(along, across, SHADE_HEIGHT, wide, deep), row.side);
+}
 
 /** How high the roof is, in metres. */
 const ROOF = 11;
@@ -78,9 +90,12 @@ export function hallKit(patterns: Patterns, floor: FactoryFloor) {
     rubber: standard(stageFactory.bumper, 0.9),
     signalRed: glowing(stageFactory.extinguisher),
     signalGreen: glowing(stageFactory.walkway),
+    // Drawn over the floor and its lines, never hiding what stands on it.
+    shade: new MeshBasicMaterial({ color: stageFactory.shade, map: patterns.shade, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
     cabinet: cabinetKit(patterns),
     bench: benchKit(patterns),
     shapes: {
+      shade: new PlaneGeometry(1, 1),
       column: hColumn(TRUSS.high),
       columnGuard: placed(metric(0.56, 0.56, 0.8, TILE.stripes), 0, 0, 0.4),
       lampHousing: post(0.2, 0.34, 0.32),
@@ -175,6 +190,7 @@ export function steelwork(drawings: Drawings, kit: HallKit, wall: Reach): Column
   for (const { x, y, side } of columns) {
     drawings.put(kit.steel, kit.shapes.column, boxAt(x, y, 0, 1, 1, 1, INWARD[side]));
     drawings.put(kit.guard, kit.shapes.columnGuard, boxAt(x, y, 0, 1, 1, 1));
+    drawings.put(kit.shade, kit.shapes.shade, boxAt(x, y, SHADE_HEIGHT, 1, 1, 1));
   }
   for (const x of [-wall.x / 2, 0, wall.x / 2]) drawings.put(kit.skylight, facingDown, boxAt(x, 0, ROOF - 0.3, 1.4, 2 * wall.y - 4, 1));
   return columns;

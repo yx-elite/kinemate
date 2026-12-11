@@ -1,7 +1,7 @@
 import { stageFactory } from "@kinemate/design/tokens";
 import type { Fill } from "@kinemate/schema";
 import { BoxGeometry, type BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, type Material, Matrix4, MeshStandardMaterial, PlaneGeometry, Quaternion, Shape, Vector2, Vector3 } from "three";
-import type { HallKit } from "./hall.ts";
+import { type HallKit, shadeOn } from "./hall.ts";
 import { CABINET, cabinet } from "./cabinet.ts";
 import { baysIn, type Row } from "./racks.ts";
 import { boxAt, type Drawings, merge, metric, painted, placed, unit } from "./shapes.ts";
@@ -329,7 +329,9 @@ export function benchKit(patterns: Patterns) {
 
 /** The red tool cabinet that stands in every fourth place of a row, `along` it, its front `front` from the middle. */
 function toolCabinet(drawings: Drawings, kit: HallKit, row: Row, along: number, front: number) {
-  cabinet(drawings, kit.cabinet, row.place(along, row.across(front + 0.05 + CABINET.depth / 2), 0), row.side);
+  const across = row.across(front + 0.05 + CABINET.depth / 2);
+  cabinet(drawings, kit.cabinet, row.place(along, across, 0), row.side);
+  shadeOn(drawings, kit, row, along, across, CABINET.width + 0.25, CABINET.depth + 0.25);
 }
 
 /**
@@ -354,6 +356,7 @@ export function benchRow(drawings: Drawings, kit: HallKit, row: Row, front: numb
     /** Puts `shape` in `material` at `local`, a place in the bench's own frame. */
     const put = (material: Material, shape: BufferGeometry, local: Matrix4, colour?: Color) => drawings.put(material, shape, place.clone().multiply(local), side, colour);
     put(bench.body, bench.shapes.body, new Matrix4());
+    shadeOn(drawings, kit, row, along, row.across(front + depth / 2 + 0.03), width + 0.35, depth + 0.4);
     put(bench.profile, bench.shapes.frame, new Matrix4());
     put(bench.pegboard, bench.shapes.pegboard, boxAt(0, UPRIGHT.y, (PEGBOARD.low + PEGBOARD.high) / 2, 1, 1, 1));
     put(lampLight, unit, boxAt(0, ARM - PROFILE / 2, LAMP.z - LAMP.high / 2 - 0.002, LAMP.long - 0.04, LAMP.deep - 0.02, 0.004));
