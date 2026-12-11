@@ -218,6 +218,11 @@ export type Stage = {
    */
   watchMaterials(listener?: (found: FoundMaterials) => void): void;
   /**
+   * Tells `listener` how big each part is, in metres (the longest side of its own box), each time a
+   * model shows. Until it is called with nothing.
+   */
+  watchSizes(listener?: (sizes: ReadonlyMap<string, number>) => void): void;
+  /**
    * Tells `listener` each time you click the model without dragging: the path of the part under
    * the pointer, or null for a click beside the machine. Until it is called with nothing.
    */
@@ -429,6 +434,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** The pointer over the stage when it is over no factory handle. */
   const restingCursor = () => (tellFace ? "crosshair" : "");
   let tellMaterials: ((found: FoundMaterials) => void) | undefined;
+  let tellSizes: ((sizes: ReadonlyMap<string, number>) => void) | undefined;
   /** The CAD colours of the model on the stage, found once per model. */
   let used: FoundMaterials["used"] = [];
   const found = () => tellMaterials?.({ used, selected: parts && selected !== null ? looks.coloursOf(parts, selected) : [] });
@@ -882,10 +888,13 @@ async function show(src: string, sameMachine: boolean) {
     model = made;
     upright.add(model);
     parts = index;
+    // Measured before anything hides: a hidden copy shrinks to a point.
+    const sizes = index.sizes();
     hiding.forget();
     hiding.apply(parts, hidden);
     used = looks.used(model, parts);
     found();
+    tellSizes?.(sizes);
     mark();
     measure();
     if (old && sameMachine) {
@@ -985,6 +994,10 @@ async function show(src: string, sameMachine: boolean) {
     watchMaterials(listener) {
       tellMaterials = listener;
       found();
+    },
+    watchSizes(listener) {
+      tellSizes = listener;
+      if (listener && parts) listener(parts.sizes());
     },
     watchPick(listener) {
       tellPick = listener;

@@ -58,7 +58,7 @@ for (const sample of samples) {
       const opening = await longTasks(fresh);
 
       await fresh.getByRole("button", { name: "Display" }).click();
-      await fresh.getByRole("menuitem", { name: "Show frame rate" }).click();
+      await fresh.getByRole("dialog", { name: "Display" }).getByRole("switch", { name: "Frame rate" }).click();
       const box = (await preview(fresh).boundingBox())!;
       const [x, y] = [box.x + box.width * 0.6, box.y + box.height * 0.5];
       await fresh.mouse.move(x, y);

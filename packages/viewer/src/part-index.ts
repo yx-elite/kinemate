@@ -1,4 +1,4 @@
-import { InstancedMesh, Mesh, type Object3D } from "three";
+import { Box3, InstancedMesh, Matrix4, Mesh, type Object3D, Vector3 } from "three";
 
 /** One drawn piece of a part: a mesh, or one copy of a mesh that is drawn many times. */
 export type Piece = { mesh: Mesh; copy?: number };
@@ -16,6 +16,12 @@ export type PartIndex = {
   pathOf(piece: Piece): string | undefined;
   /** Whether `path` is a part with pieces of its own, not a sub-assembly. */
   isPart(path: string): boolean;
+  /**
+   * How big each part is: the longest side of its own box, in metres, wherever it stands and
+   * however it is turned. Worked out once, the first time it is asked for: ask before anything
+   * hides, because a hidden copy is drawn shrunk to a point.
+   */
+  sizes(): ReadonlyMap<string, number>;
 };
 
 /** The meshes that draw `object`: itself, or the meshes under it when it has several materials. */
@@ -58,7 +64,35 @@ export function indexParts(model: Object3D): PartIndex {
       }
     }
   });
+  let sizes: Map<string, number> | undefined;
   return {
+    sizes() {
+      if (sizes) return sizes;
+      model.updateMatrixWorld(true);
+      const scale = new Vector3();
+      const box = new Box3();
+      const own = new Box3();
+      const placed = new Matrix4();
+      sizes = new Map();
+      for (const [path, list] of pieces) {
+        box.makeEmpty();
+        // The pieces of one part share its own frame, so their boxes add up to the part's.
+        for (const { mesh, copy } of list) {
+          mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
+          // A copy carries its own place and scale, on top of its mesh's.
+          if (copy !== undefined && mesh instanceof InstancedMesh) mesh.getMatrixAt(copy, placed).premultiply(mesh.matrixWorld);
+          else placed.copy(mesh.matrixWorld);
+          scale.setFromMatrixScale(placed);
+          own.copy(mesh.geometry.boundingBox!);
+          own.min.multiply(scale);
+          own.max.multiply(scale);
+          box.union(own);
+        }
+        const side = box.getSize(scale);
+        sizes.set(path, Math.max(side.x, side.y, side.z));
+      }
+      return sizes;
+    },
     piecesOf(path) {
       const own = pieces.get(path);
       if (own) return own;
