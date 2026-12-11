@@ -741,8 +741,28 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
   // Yes again repeats what Kinemate found by the name, so the answer is taken back.
   await answer.getByRole("button", { name: "Yes" }).click();
   await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
-  const look = JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").look, "utf8"));
-  expect(look.fasteners).toBeUndefined();
+  const savedAnswers = async () => JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").look, "utf8")).fasteners;
+  expect(await savedAnswers()).toBeUndefined();
+
+  // Two quick answers are saved in the order they were given, even when the first is slow on its way.
+  let slow = true;
+  await page.route("**/revisions/*/fasteners", async (route) => {
+    if (route.request().method() === "POST" && slow) {
+      slow = false;
+      await new Promise((done) => setTimeout(done, 600));
+    }
+    await route.continue();
+  });
+  let saves = 0;
+  page.on("requestfinished", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/fasteners")) saves++;
+  });
+  await answer.getByRole("button", { name: "No" }).click();
+  await answer.getByRole("button", { name: "Yes" }).click();
+  await expect.poll(() => saves).toBe(2);
+  await expect(answer.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
+  expect(await savedAnswers()).toBeUndefined();
 });
 
 test("someone who isn't building can try a light, it is never saved, and Reset brings the saved one back", async ({ page }) => {
