@@ -1,0 +1,76 @@
+import { InstancedMesh, Mesh, type Object3D } from "three";
+
+/** One drawn piece of a part: a mesh, or one copy of a mesh that is drawn many times. */
+export type Piece = { mesh: Mesh; copy?: number };
+
+/**
+ * Which drawn pieces belong to which part of the tree, both ways. A part's path is the one the
+ * parts tree gives it, such as `Line/Conveyor:1/Leg 870:3`. The model file carries it: a node
+ * drawn once has `extras.part`, and a node drawn many times lists one path per copy in
+ * `extras.paths`. The far and the full model have the same paths.
+ */
+export type PartIndex = {
+  /** The pieces of the part at `path`, or of every part under it when it is a sub-assembly. */
+  piecesOf(path: string): Piece[];
+  /** The path of the part a piece belongs to, if the model names one. */
+  pathOf(piece: Piece): string | undefined;
+  /** Whether `path` is a part with pieces of its own, not a sub-assembly. */
+  isPart(path: string): boolean;
+};
+
+/** The meshes that draw `object`: itself, or the meshes under it when it has several materials. */
+function meshesOf(object: Object3D): Mesh[] {
+  const meshes: Mesh[] = [];
+  object.traverse((child) => {
+    if (child instanceof Mesh) meshes.push(child);
+  });
+  return meshes;
+}
+
+/** Reads the paths out of `model`, once. */
+export function indexParts(model: Object3D): PartIndex {
+  const pieces = new Map<string, Piece[]>();
+  /** For a mesh drawn once, its path; for one drawn many times, the path of each copy. */
+  const paths = new Map<Mesh, string | string[]>();
+  const add = (path: string, piece: Piece) => {
+    const list = pieces.get(path);
+    if (list) list.push(piece);
+    else pieces.set(path, [piece]);
+  };
+  model.traverse((object) => {
+    const { part, paths: copies } = object.userData as { part?: unknown; paths?: unknown };
+    if (typeof part === "string") {
+      for (const mesh of meshesOf(object)) {
+        paths.set(mesh, part);
+        add(part, { mesh });
+      }
+    } else if (Array.isArray(copies)) {
+      const [only] = copies as unknown[];
+      for (const mesh of meshesOf(object)) {
+        if (mesh instanceof InstancedMesh) {
+          paths.set(mesh, copies as string[]);
+          copies.forEach((path, copy) => typeof path === "string" && add(path, { mesh, copy }));
+        } else if (typeof only === "string") {
+          // A part the machine has once is an ordinary mesh, with a list of one path.
+          paths.set(mesh, only);
+          add(only, { mesh });
+        }
+      }
+    }
+  });
+  return {
+    piecesOf(path) {
+      const own = pieces.get(path);
+      if (own) return own;
+      const under = `${path}/`;
+      const found: Piece[] = [];
+      for (const [candidate, list] of pieces) if (candidate.startsWith(under)) found.push(...list);
+      return found;
+    },
+    isPart: (path) => pieces.has(path),
+    pathOf({ mesh, copy }) {
+      const found = paths.get(mesh);
+      return typeof found === "string" ? found : found?.[copy ?? -1];
+    },
+  };
+}

@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { api } from "@/lib/api";
 import { windowId } from "@/lib/window-id";
+import type { History } from "@/components/model/use-history";
 import type { LookState } from "./look-panel";
 
 /** How long after the last change a choice is saved, in ms: a slider you drag saves once, when you stop. */
@@ -14,9 +15,9 @@ const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
  * One group of choices for how the module shows, such as its light, and a way to change it. `name`
  * is the group's key in look.json. In the window that builds (`canSave`), a change is saved to
  * `path` for everyone shortly after. In any other window it is only tried: it shows here, is never
- * saved, and `reset` brings back the saved choices.
+ * saved, and `reset` brings back the saved choices. Each change goes into `history`, so you can undo it.
  */
-export function useChoice<T extends object>(path: string, name: "light" | "quality", saved: T | undefined, canSave: boolean) {
+export function useChoice<T extends object>(path: string, name: "light" | "quality" | "background" | "materials", saved: T | undefined, canSave: boolean, history: History) {
   const [chosen, setChosen] = useState<T>(saved ?? ({} as T));
   /** What the module's file holds, as far as this window knows. */
   const [kept, setKept] = useState<T>(saved ?? ({} as T));
@@ -24,7 +25,8 @@ export function useChoice<T extends object>(path: string, name: "light" | "quali
   const [saving, setSaving] = useState(0);
   const waiting = useRef<{ timer: ReturnType<typeof setTimeout>; send: () => void }>(undefined);
 
-  function change(next: T) {
+  /** Shows `next`, and saves it in the window that builds. */
+  function put(next: T) {
     setChosen(next);
     if (!canSave) return;
     if (waiting.current) clearTimeout(waiting.current.timer);
@@ -41,6 +43,14 @@ export function useChoice<T extends object>(path: string, name: "light" | "quali
     };
     waiting.current = { timer: setTimeout(send, SAVE_AFTER), send };
   }
+
+  function change(next: T) {
+    history.record(name, chosen, next);
+    put(next);
+  }
+
+  // Undo and redo put a choice back the same way, without counting as a change.
+  useEffect(() => history.follow(name, (value) => put(value as T)));
 
   // Leaving the page right after a change still saves it.
   useEffect(

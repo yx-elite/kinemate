@@ -95,8 +95,9 @@ Run commands from the repo root:
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request, on
 macOS and Windows: `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm build`,
-`pnpm test`, `uv sync --locked`, `ruff check`, `ruff format --check`, `pytest`,
-`pnpm e2e`, then both Python apps.
+`pnpm test`, `pnpm test:race`, `uv sync --locked`, `ruff check`, `ruff format --check`,
+`pytest`, `pnpm e2e`, then both Python apps. On Windows it also runs the lock race and the
+`@share` browser tests on a network share.
 Run the same commands locally before pushing.
 
 When a browser test fails only on CI, look before changing code. The run keeps a recording
@@ -183,7 +184,9 @@ far. Check results against it instead of hard-coding numbers.
   - Cool greys only (a touch more blue than red). Never mix in warm greys.
   - One accent. Lime is the only bright colour. No blue or purple. Status uses `ok`,
     `busy` and `bad`, only on small dots and short text. The one exception is the
-    `destructive` button.
+    `destructive` button. The view cube's X, Y and Z axes are red, green and blue, as in every
+    CAD program, and are the one place blue is used (`viewCube` in `@kinemate/design`). The
+    Custom background tile shows a colour wheel with every hue, because it picks any colour.
   - Workspace covers are the one place for soft pastels: `WorkspaceCover` in
     `components/home/workspace-cover.tsx` draws a grainy mesh gradient from one of the
     `coverFamilies` in `@kinemate/design`. The family and where its colours sit come from the
@@ -212,15 +215,37 @@ far. Check results against it instead of hard-coding numbers.
       buttons, menu items, segments and quiet icon buttons (`<Button variant="quiet">`).
       The current or chosen one (`aria-current`, `aria-pressed`, `data-checked`) rises to
       the raised look.
+    - `link`: a text button with no fill, such as "Factory settings ›" and "‹ Scene"
+      (`<Button variant="link">`). Only its words darken while you point at it.
+    - `pick`: a picture you choose, such as a background tile (`<Tiles>`). It fills while
+      you point at it like `item`, but the chosen one is not raised: a 2 px ring in the main
+      colour stands round its picture, 2 px away, with a check in the main button's colours.
+      Square pictures are places (backgrounds); round ones are light (`<Tiles round>`).
     - `field`: inputs.
     - `track`: the sunken holder around a `Segmented` choice, and the thin read-only
       banner.
-    - `card`: cards and settings groups. Add `card-link` when the whole card is a link.
-    - `slot`: an empty place waiting for something, drawn with a dashed edge.
-    - `float`: dialogs, toasts and the phone drawer. Solid, with a long soft shadow.
+    - `veil`: a short note that floats on a 3D stage, such as "Trying a look" or the "Click a
+      face" hint. A see-through tint with no blur, so the machine stays in sight, and the words
+      in the full text colour, never muted. Only one line of words and a button: menus and
+      cards on the stage stay solid (`menu`).
+    - `card`: a plain card with no title band, such as an alert card or a model preview. Add
+      `card-link` when the whole card is a link.
+    - `tray` and `sheet`: a titled section, such as a settings group (`<SectionCard>`) or a
+      workspace card on Home. The tray is the outer frame, 5 px around the sheet
+      (`--tray-inset`). The sheet is the raised surface inside it, its corner 5 px tighter so
+      the two corners stay parallel.
+    - `pane`: a flat framed box inside a sheet, such as the folder browser or a file path.
+    - `slot`: an empty place waiting for something, drawn with a dashed edge. `slot-sm` is the
+      same at a control's size, with its 8 px corner, such as an empty side on the factory's plan.
+    - `float`: toasts, the phone drawers and the job card on a 3D stage. Solid, with a long
+      soft shadow.
+    - `float-tray`: dialogs and the welcome card. The `tray` frame with the `float` shadow,
+      holding a `sheet`.
     - `menu`: menus and popovers, such as "..." and the AI menu. The `float` look with a
       tighter corner and compact 28 px rows. Bars and cards that float on a 3D stage use it
-      too: their 36 px rows keep the 12 px corner from turning into a pill.
+      too: their 36 px rows keep the 12 px corner from turning into a pill. A card's title
+      row is `CARD_TITLE_ROW` in `components/model/stage-card.ts`: 48 px, its button 10 px
+      from the top and the side, and the name in the display font (`CARD_TITLE`).
     - `tip`: tooltips.
     - `glass`: the sticky top bar only. Over a still or dimmed page, glass just looks grey.
     - `shell`: the frame around the panel and the page.
@@ -240,7 +265,8 @@ far. Check results against it instead of hard-coding numbers.
     - `stack`: 16 px between cards (`gap-stack`).
     - `section`: 24 px under a page header (`mb-section`).
     - `band`: 56 px, the height of the top bar, panel title and card header (`h-band`).
-  - Control heights: 32 px (`size="sm"`), 36 px (default) and 40 px (`size="lg"`).
+  - Control heights: 28 px (`size="sm"` and `size="icon-sm"`), 32 px (default) and 36 px
+    (`size="lg"`, and a `<Segmented>` choice).
   - The same control is the same component: a one-of-few choice is `<Segmented>`, a card's
     title bar is `<CardHeader>`, a chip is `<Tag>`.
   - Optical alignment: line up the icon or the text, not the hit box. A quiet button at an
@@ -257,6 +283,9 @@ far. Check results against it instead of hard-coding numbers.
     decoration.
   - Lime sits on carbon or dark surfaces only. Never on white.
   - No glow, gradient or neon effect around lime.
+  - One exception to both: the selected part in a 3D view is see-through lime on every stage, glows
+    at its outline and blinks (`marks.ts`), as in the product prototype. The view cube marks the piece
+    under the pointer in see-through lime.
   - The shadcn `--primary` is carbon in light mode and lime in dark mode. In dark mode the
     main button stays flat: no shine and no shadow.
 - Logo motion is CSS in `@kinemate/design`, because it must run before hydration. Use
@@ -282,8 +311,9 @@ far. Check results against it instead of hard-coding numbers.
     busy page makes anything else stutter. A page that changes what the one before showed,
     such as the side panel, slides it from where it was. A reload never plays a slide.
   - A width you drag is `useResizeEdge` in `src/hooks/use-resize-edge.ts`.
-- `@kinemate/design` generates its SVG files, its `theme.css` and
-  `apps/web/src/app/icon.svg`. Never edit them by hand. Regenerate them with
+- `@kinemate/design` generates its SVG files, its `theme.css`,
+  `apps/web/src/app/icon.svg` and the drawn background tiles in `apps/web/public/tiles/`
+  (`src/tiles.ts`). Never edit them by hand. Regenerate them with
   `pnpm --filter @kinemate/design assets`.
 
 ## Branches and pull requests

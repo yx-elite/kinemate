@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+<defs>
+  <linearGradient id="fadelighth" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.55" stop-color="#EDEEF1"/><stop offset="1" stop-color="#E7E8EB"/></linearGradient>
+  <linearGradient id="hardlighth" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.5" stop-color="#EDEEF1"/><stop offset="0.5" stop-color="#E7E8EB"/><stop offset="1" stop-color="#EDEEF1"/></linearGradient>
+  <linearGradient id="wingLlighth" x1="0" x2="1"><stop offset="0" stop-color="#DEDFE3"/><stop offset="1" stop-color="#DEDFE3" stop-opacity="0"/></linearGradient>
+  <linearGradient id="wingRlighth" x1="1" x2="0"><stop offset="0" stop-color="#DEDFE3"/><stop offset="1" stop-color="#DEDFE3" stop-opacity="0"/></linearGradient>
+  <linearGradient id="spotlighth" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F5F5F4" stop-opacity="0.16"/><stop offset="1" stop-color="#F5F5F4" stop-opacity="0"/></linearGradient>
+  <linearGradient id="toplighth" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F6F7F8"/><stop offset="1" stop-color="#FFFFFF"/></linearGradient>
+  <linearGradient id="sidelighth" x1="0" x2="1"><stop offset="0" stop-color="#8A8C93"/><stop offset="0.5" stop-color="#DEDFE3"/><stop offset="1" stop-color="#8A8C93"/></linearGradient>
+  <filter id="blurlighth" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>
+</defs>
+<rect width="120" height="120" fill="url(#hardlighth)"/>
+<path d="M0 64 Q60 54 120 64" stroke="#DEDFE3" stroke-width="1.2" fill="none" opacity="0.9"/>
+<rect width="16" height="120" fill="url(#wingLlighth)"/><rect x="104" width="16" height="120" fill="url(#wingRlighth)"/>
+
+<ellipse cx="60" cy="93" rx="47" ry="9" fill="#8A8C93" opacity="0.35" filter="url(#blurlighth)"/>
+<path d="M18 84 v6 a42 9 0 0 0 84 0 v-6 a42 9 0 0 1 -84 0 Z" fill="url(#sidelighth)"/>
+<ellipse cx="60" cy="84" rx="42" ry="9" fill="url(#toplighth)"/>
+<path d="M18 84 a42 9 0 0 0 84 0" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="0.8" fill="none"/>
+</svg>

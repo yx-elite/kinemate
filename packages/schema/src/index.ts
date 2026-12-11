@@ -5,6 +5,7 @@ export * from "./look.ts";
 export * from "./module.ts";
 export * from "./names.ts";
 export * from "./person.ts";
+export * from "./placement.ts";
 export * from "./provider.ts";
 export * from "./revision.ts";
 export * from "./settings.ts";

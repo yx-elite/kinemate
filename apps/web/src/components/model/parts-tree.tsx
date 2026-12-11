@@ -1,10 +1,12 @@
 "use client";
 
 import type { TreeNode } from "@kinemate/schema";
-import { Box, Boxes, ChevronRight } from "lucide-react";
+import { Box, Boxes, ChevronRight, Eye, EyeOff } from "lucide-react";
+import { cn } from "cn";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Tag } from "@/components/tag";
-import { indexTree, startOpen, type TreeRow, visibleRows } from "./tree-rows";
+import { Button } from "@/components/ui/button";
+import { indexTree, rowsAbove, startOpen, type TreeRow, visibleRows } from "./tree-rows";
 
 /** Every row has the same height, so the list can draw only the rows in view. */
 const ROW = 28;
@@ -27,14 +29,55 @@ export const partCount = (nodes: TreeNode[]) => nodes.filter((node) => node.kind
  * The parts tree, folded below the top assembly at first. The 2 GB file has 16,680 parts, so the
  * list draws only the rows you can see. It fills its parent's height and scrolls inside it.
  *
+ * A click on a row selects its part or sub-assembly, and the arrow before it opens and closes it. A
+ * click on a row of copies opens or closes it. `selected` is the path of the selected one: its row
+ * is raised, the rows above it open, and the list scrolls to it, so a part chosen in the 3D view is
+ * found here.
+ *
+ * An eye at the end of a row hides its part, sub-assembly or copies in the 3D view, and shows them
+ * again with `onHide`. It shows while you point at the row or it has focus, and always on a touch
+ * screen. A hidden row stays, greyed, with a crossed eye that always shows. `isHidden` says
+ * whether a part is hidden, also by a sub-assembly it sits in.
+ *
  * To screen readers it is a list, whose rows say their depth and place. A row that opens holds a
- * button that says whether it is open. Tab moves between those buttons.
+ * button that says whether it is open. Tab moves between the buttons.
  */
-export function PartsTree({ nodes, label }: { nodes: TreeNode[]; label: string }) {
+export function PartsTree({
+  nodes,
+  label,
+  selected,
+  onSelect,
+  isHidden,
+  onHide,
+}: {
+  nodes: TreeNode[];
+  label: string;
+  selected: string | null;
+  onSelect: (path: string) => void;
+  isHidden: (path: string) => boolean;
+  onHide: (paths: string[]) => void;
+}) {
   const index = useMemo(() => indexTree(nodes), [nodes]);
   const [open, setOpen] = useState(() => startOpen(index));
+  // The rows above the selected part open as it is selected. Closing one of them later stays closed.
+  const [shownFor, setShownFor] = useState<string | null>(null);
+  if (selected !== shownFor) {
+    setShownFor(selected);
+    if (selected !== null) setOpen((current) => new Set([...current, ...rowsAbove(index, selected)]));
+  }
   const rows = useMemo(() => visibleRows(index, open), [index, open]);
   const { ref, first, last } = useRowsInView(rows.length);
+  // The selected row comes into view, with a row to spare on each side.
+  const selectedAt = useMemo(() => (selected === null ? -1 : rows.findIndex((row) => row.path === selected)), [rows, selected]);
+  useEffect(() => {
+    const list = ref.current;
+    if (!list || selectedAt < 0) return;
+    const [top, bottom] = [(selectedAt - 1) * ROW, (selectedAt + 2) * ROW];
+    if (top < list.scrollTop) list.scrollTop = Math.max(0, top);
+    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+    // Only when another part is selected: opening and closing rows never moves the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected]);
 
   // The row opened last: its rows fade in while the rows below glide down. Rows that only scroll
   // into view never fade, so it is forgotten once the glide ends.
@@ -58,7 +101,18 @@ export function PartsTree({ nodes, label }: { nodes: TreeNode[]; label: string }
     <div ref={ref} className="min-h-0 flex-auto overflow-y-auto px-2 pb-2">
       <div role="list" aria-label={label} className="relative" style={{ height: rows.length * ROW }}>
         {rows.slice(first, last).map((row, at) => (
-          <Row key={row.key} row={row} at={first + at} count={rows.length} fresh={fresh !== null && row.parent === fresh} onToggle={() => toggle(row)} />
+          <Row
+            key={row.key}
+            row={row}
+            at={first + at}
+            count={rows.length}
+            fresh={fresh !== null && row.parent === fresh}
+            onToggle={() => toggle(row)}
+            selected={row.path !== null && row.path === selected}
+            onSelect={onSelect}
+            hidden={row.paths.every(isHidden)}
+            onHide={() => onHide(row.paths)}
+          />
         ))}
       </div>
     </div>
@@ -69,7 +123,7 @@ export function PartsTree({ nodes, label }: { nodes: TreeNode[]; label: string }
  * The branch lines left of a row: an upright line for each level above that goes on below, and the
  * row's own branch, which turns out of its parent's line into the row.
  */
-function Branches({ row }: { row: TreeRow }) {
+function Branches({ row, accent }: { row: TreeRow; accent: boolean }) {
   if (row.depth === 0) return null;
   const own = FIRST_LINE + (row.depth - 1) * STEP;
   // A row with no arrow has room for a longer branch, up to its icon.
@@ -81,6 +135,8 @@ function Branches({ row }: { row: TreeRow }) {
   return (
     <svg aria-hidden width={end} height={ROW} className="pointer-events-none absolute top-0 left-0 fill-none stroke-(--edge-strong)" strokeWidth={1.25} strokeLinecap="round">
       <path d={paths.join("")} />
+      {/* The selected row's own branch, from its parent's line into the row, in the focus colour. */}
+      {accent && <path d={paths.at(row.lines.at(-1) ? -2 : -1)} className="stroke-ring" strokeWidth={1.5} />}
     </svg>
   );
 }
@@ -89,18 +145,41 @@ function Branches({ row }: { row: TreeRow }) {
  * Row number `at` of `count`. Only the rows in view are drawn, so each says its place. A row glides
  * to its new place when a row above opens or closes, and a `fresh` row fades in.
  */
-function Row({ row, at, count, fresh, onToggle }: { row: TreeRow; at: number; count: number; fresh: boolean; onToggle: () => void }) {
+function Row({
+  row,
+  at,
+  count,
+  fresh,
+  onToggle,
+  selected,
+  onSelect,
+  hidden,
+  onHide,
+}: {
+  row: TreeRow;
+  at: number;
+  count: number;
+  fresh: boolean;
+  onToggle: () => void;
+  selected: boolean;
+  onSelect: (path: string) => void;
+  hidden: boolean;
+  onHide: () => void;
+}) {
   const Icon = row.kind === "assembly" ? Boxes : Box;
+  const arrow = <ChevronRight aria-hidden className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${row.canOpen ? "" : "invisible"} ${row.open ? "rotate-90" : ""}`} />;
   const content = (
     <>
-      <ChevronRight aria-hidden className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${row.canOpen ? "" : "invisible"} ${row.open ? "rotate-90" : ""}`} />
-      <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="truncate">{row.label}</span>
+      <Icon aria-hidden className={cn("size-3.5 shrink-0 text-muted-foreground", hidden && "opacity-50")} />
+      <span className={cn("truncate", hidden && "text-muted-foreground")}>{row.label}</span>
       {row.copies > 1 && <Tag className="ml-auto">×{row.copies}</Tag>}
     </>
   );
   const indent = { paddingLeft: 4 + row.depth * STEP };
-  const shared = "flex size-full items-center gap-1.5 pr-2 text-left text-[13px]";
+  // Each row leaves room for its eye at its end.
+  const shared = "flex size-full items-center gap-1.5 text-left text-[13px] pr-9";
+  const name = `${row.label}${row.copies > 1 ? ` ×${row.copies}` : ""}`;
+  const { path } = row;
   return (
     <div
       role="listitem"
@@ -108,19 +187,39 @@ function Row({ row, at, count, fresh, onToggle }: { row: TreeRow; at: number; co
       aria-posinset={at + 1}
       aria-setsize={count}
       title={row.label}
-      className={`absolute inset-x-0 top-0 transition-transform ease-(--ease-out-soft) motion-reduce:transition-none ${fresh ? "animate-branch-in motion-reduce:animate-none" : ""}`}
+      className={`group absolute inset-x-0 top-0 transition-transform ease-(--ease-out-soft) motion-reduce:transition-none ${fresh ? "animate-branch-in motion-reduce:animate-none" : ""}`}
       style={{ transform: `translateY(${at * ROW}px)`, height: ROW, transitionDuration: `${GLIDE}ms` }}
     >
-      <Branches row={row} />
-      {row.canOpen ? (
+      <Branches row={row} accent={selected} />
+      {path !== null ? (
+        // The row selects its part. Its arrow is a button of its own, lying over the row's start.
+        <>
+          <button type="button" aria-pressed={selected} onClick={() => onSelect(path)} className={`item ${shared}`} style={{ paddingLeft: indent.paddingLeft + 14 + 6 }}>
+            {content}
+          </button>
+          {row.canOpen && (
+            <button type="button" aria-expanded={row.open} aria-label={`${row.open ? "Close" : "Open"} ${row.label}`} onClick={onToggle} className="focus-ring absolute top-0 grid h-full w-5 place-items-center" style={{ left: indent.paddingLeft - 3 }}>
+              {arrow}
+            </button>
+          )}
+        </>
+      ) : (
+        // A row of copies stands for no one part, so a click only opens or closes it.
         <button type="button" aria-expanded={row.open} onClick={onToggle} className={`item ${shared}`} style={indent}>
+          {arrow}
           {content}
         </button>
-      ) : (
-        <div className={shared} style={indent}>
-          {content}
-        </div>
       )}
+      {/* 2 px in from the row's end, so its icon lines up with the fold button's above. */}
+      <Button
+        variant="quiet"
+        size="icon-sm"
+        aria-label={`${hidden ? "Show" : "Hide"} ${name}`}
+        onClick={onHide}
+        className={cn("absolute top-0 right-0.5", !hidden && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100")}
+      >
+        {hidden ? <EyeOff /> : <Eye />}
+      </Button>
     </div>
   );
 }

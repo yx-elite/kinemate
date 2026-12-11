@@ -1,6 +1,6 @@
 "use client";
 
-import type { Light, RevisionRow } from "@kinemate/schema";
+import type { LookFile, RevisionRow } from "@kinemate/schema";
 import { ModelPreview, type PreviewState } from "@kinemate/viewer";
 import { useReducedMotion } from "motion/react";
 import Link from "next/link";
@@ -8,6 +8,7 @@ import { Boxes } from "lucide-react";
 import { type RefObject, useState } from "react";
 import { cn } from "cn";
 import { useBuilder } from "@/components/builder-state";
+import { backdropOf } from "@/components/look/backdrop";
 import { PersonAvatar } from "@/components/person-avatar";
 import { Tag } from "@/components/tag";
 import { buttonVariants } from "@/components/ui/button";
@@ -16,6 +17,9 @@ import { fileSize } from "@/lib/file-size";
 import { modelHref, moduleApi } from "@/lib/hrefs";
 import { madeBy } from "./record-row";
 import type { StepImporter } from "./source-files";
+
+/** What the preview takes from the module's look. */
+export type Shown = Pick<LookFile, "light" | "background" | "materials">;
 
 /** A revision that processing has finished, so it has a 3D model and part counts to show. */
 type Processed = RevisionRow & { parts: NonNullable<RevisionRow["parts"]>; model: NonNullable<RevisionRow["model"]> };
@@ -27,20 +31,20 @@ const isProcessed = (revision: RevisionRow): revision is Processed => revision.p
  * revision: this page's list can be a moment old, such as right after an import, and the Model
  * page would then open a newer revision than the one shown here. Before any revision is
  * processed, it is an empty place that says what will show there, and takes the module's first
- * STEP file. The machine shows in the `light` its builder chose.
+ * STEP file. The machine shows in the light and on the background its builder chose.
  */
 export function ModulePreview({
   workspaceId,
   moduleId,
   revisions,
   importer,
-  light,
+  look,
 }: {
   workspaceId: string;
   moduleId: string;
   revisions: RevisionRow[] | undefined;
   importer: RefObject<StepImporter | null>;
-  light?: Light;
+  look: Shown;
 }) {
   const shown = revisions?.find(isProcessed);
   if (!shown) {
@@ -54,7 +58,7 @@ export function ModulePreview({
   }
   return (
     <div className="grid grid-cols-1 gap-stack">
-      <Preview revision={shown} light={light} src={`/api/${moduleApi(workspaceId, moduleId, `revisions/${shown.id}/model/model-far.glb`)}`} href={modelHref(workspaceId, moduleId, shown.id)} />
+      <Preview revision={shown} look={look} src={`/api/${moduleApi(workspaceId, moduleId, `revisions/${shown.id}/model/model-far.glb`)}`} href={modelHref(workspaceId, moduleId, shown.id)} />
       <Facts revision={shown} />
     </div>
   );
@@ -99,13 +103,14 @@ function ImportSlot({ importer }: { importer: RefObject<StepImporter | null> }) 
   );
 }
 
-function Preview({ revision, src, href, light }: { revision: Processed; src: string; href: string; light?: Light }) {
+function Preview({ revision, src, href, look }: { revision: Processed; src: string; href: string; look: Shown }) {
   const [state, setState] = useState<PreviewState>("loading");
   const still = useReducedMotion();
-  const dark = useDark();
+  const backdrop = backdropOf(look.background, useDark());
   return (
     <Link
       href={href}
+      style={backdrop.style}
       aria-label={`Open ${revision.id} in 3D`}
       className={cn(FRAME, "card card-link stage relative block overflow-hidden")}
     >
@@ -113,9 +118,13 @@ function Preview({ revision, src, href, light }: { revision: Processed; src: str
       <ModelPreview
         src={`${src}?made=${encodeURIComponent(revision.model.madeAt)}`}
         label={`3D preview of ${revision.id}`}
-        dark={dark}
-        up={revision.up}
-        light={light}
+        dark={backdrop.dark}
+        backdrop={backdrop.scene}
+        floor={backdrop.floor}
+        factory={backdrop.factory}
+        placement={revision.placement}
+        light={look.light}
+        materials={look.materials}
         turning={!still}
         onState={setState}
         className={cn("pointer-events-none size-full transition-opacity duration-500", state === "ready" ? "opacity-100" : "opacity-0")}

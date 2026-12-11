@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+<defs>
+  <linearGradient id="fadedarks" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2C2D32"/><stop offset="0.55" stop-color="#18191C"/><stop offset="1" stop-color="#0C0D0F"/></linearGradient>
+  <linearGradient id="harddarks" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2C2D32"/><stop offset="0.5" stop-color="#18191C"/><stop offset="0.5" stop-color="#0C0D0F"/><stop offset="1" stop-color="#18191C"/></linearGradient>
+  <linearGradient id="wingLdarks" x1="0" x2="1"><stop offset="0" stop-color="#323338"/><stop offset="1" stop-color="#323338" stop-opacity="0"/></linearGradient>
+  <linearGradient id="wingRdarks" x1="1" x2="0"><stop offset="0" stop-color="#323338"/><stop offset="1" stop-color="#323338" stop-opacity="0"/></linearGradient>
+  <linearGradient id="spotdarks" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F5F5F4" stop-opacity="0.16"/><stop offset="1" stop-color="#F5F5F4" stop-opacity="0"/></linearGradient>
+  <linearGradient id="topdarks" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#232428"/><stop offset="1" stop-color="#323338"/></linearGradient>
+  <linearGradient id="sidedarks" x1="0" x2="1"><stop offset="0" stop-color="#0C0D0F"/><stop offset="0.5" stop-color="#18191C"/><stop offset="1" stop-color="#0C0D0F"/></linearGradient>
+  <filter id="blurdarks" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>
+</defs>
+<rect width="120" height="120" fill="url(#fadedarks)"/>
+
+<path d="M48 -4 H72 L104 84 H16 Z" fill="url(#spotdarks)" filter="url(#blurdarks)"/>
+<ellipse cx="60" cy="93" rx="47" ry="9" fill="#0B0B0C" opacity="0.6" filter="url(#blurdarks)"/>
+<path d="M18 84 v6 a42 9 0 0 0 84 0 v-6 a42 9 0 0 1 -84 0 Z" fill="url(#sidedarks)"/>
+<ellipse cx="60" cy="84" rx="42" ry="9" fill="url(#topdarks)"/>
+<path d="M18 84 a42 9 0 0 0 84 0" stroke="#F5F5F4" stroke-opacity="0.22" stroke-width="0.8" fill="none"/>
+</svg>

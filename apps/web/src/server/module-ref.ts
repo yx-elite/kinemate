@@ -5,6 +5,8 @@ import { defineRoute } from "./define-route";
 
 /** A module in a workspace folder. `moduleId` is its folder name. */
 export type ModuleRef = { root: string; moduleId: string };
+/** The key a module goes by in the helper's lists: two folders can hold a module of the same id. */
+export const moduleKey = ({ root, moduleId }: ModuleRef) => JSON.stringify([root, moduleId]);
 /** The dynamic parts of every module route: /api/workspaces/[id]/modules/[module]/… */
 export type ModuleParams = { id: string; module: string };
 
@@ -30,6 +32,17 @@ export function builderDeleteRoute<P extends ModuleParams>(change: (module: Modu
   return defineRoute({
     input: z.object({ window: WindowId }),
     handler: async ({ window }, params: P) => change(await moduleOf(params), window, params),
+  });
+}
+
+/**
+ * A POST route that changes a module, for the window that builds it, such as its look. `input` is
+ * what the request sends besides its window, and `change` gets it, checked.
+ */
+export function builderChangeRoute<S extends z.ZodRawShape>(input: S, change: (module: ModuleRef, window: string, body: z.output<z.ZodObject<S>>) => Promise<unknown>) {
+  return defineRoute({
+    input: z.object(input).and(z.object({ window: WindowId })),
+    handler: async ({ window, ...body }, params: ModuleParams) => change(await moduleOf(params), window, body as z.output<z.ZodObject<S>>),
   });
 }
 

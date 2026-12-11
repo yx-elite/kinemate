@@ -1,14 +1,24 @@
 "use client";
 
-import { type Light, litBy, type Quality } from "@kinemate/schema";
+import { type FactoryLayout, type Light, litBy, type Materials, type Placement, type PlacementChange, type Quality, type Side } from "@kinemate/schema";
 import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { type Cost, createStage, type Drawn, MOST_WITHOUT_CHIP, type Stage, type Up } from "./stage.ts";
+import type { Floor } from "./floor-disc.ts";
+import type { FoundMaterials } from "./part-materials.ts";
+import { type FaceKind, MM, pickedBy, sideToward } from "./placement.ts";
+import { type Cost, createStage, type Drawn, MOST_WITHOUT_CHIP, type Stage } from "./stage.ts";
+
+/** No hidden parts. One list, so the default never looks like a change. */
+const NOTHING: readonly string[] = [];
 
 /** How far the preview is: opening the file, showing it, or the file couldn't be opened. */
 export type PreviewState = "loading" | "ready" | "failed";
 
-/** What a page can ask of the preview it shows. */
-export type PreviewHandle = { resetView: () => void };
+/**
+ * What a page can ask of the preview it shows: see the same names on `Stage`. `frontInView` is the
+ * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
+ * from more above or below than from the side.
+ */
+export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView"> & { frontInView(): Side | null };
 
 /**
  * A plain 3D preview of a packed model.glb: it fills its box, frames the whole model, and you can
@@ -29,7 +39,30 @@ export type PreviewHandle = { resetView: () => void };
  * `light` is the light someone chose for the machine; what it leaves out is Kinemate's own.
  * `quality` is how fine it is drawn, chosen the same way. `onDrawn` hears the level the picture is
  * drawn at, whether the view lowered it by itself because the picture was slow, and whether it is
- * the plain picture.
+ * the plain picture. `materials` are the materials someone chose for parts or CAD colours; the rest
+ * the CAD colour decides. `onMaterials` hears the CAD colours of the machine and of the selected part.
+ *
+ * `selected` is the path of the part, or sub-assembly, that carries the selection mark, also in
+ * `data-selected`. With
+ * `onPick`, a click on the model says which part is under the pointer, or null beside the machine.
+ * `hidden` are the paths of parts, or sub-assemblies, that are not drawn: a click goes through them,
+ * and Fit to screen leaves them out. `data-hidden` says how many paths are hidden.
+ *
+ * `data-footprint` is the floor plan the floor and the factory stand around, in mm along the
+ * workspace's X and Y, such as "1200×400": the model's box as it stands, turned to its front.
+ *
+ * `placement` says how the machine stands: the axis of its drawing that is up, the side that is its
+ * front, which faces the workspace's front (-Y), and the floor's height, where the floor, its
+ * shadow, the grid and the factory stand. Without a floor height they stand at its lowest point.
+ * While `pickFace` is given, a click on the model picks that kind of face instead of a part:
+ * `onFacePick` hears the change it makes, a floor height or a front, or null when the face under
+ * the pointer can't be one (see `pickedBy`).
+ *
+ * With `backdrop`, the scene that lights the machine shows behind it too, out of focus, in place of
+ * the box behind the canvas. Not in the plain picture, which has no scene. `floor` is a round floor
+ * under the machine, as in a photo studio. With `factory`, a factory hall built in 3D stands around
+ * the machine, at real size, laid out so. With `factoryHandles`, round handles on its floor move
+ * its racks as you drag them, and `onFactorySpace` hears the new space around the machine.
  *
  * With `grid`, the model stands on a floor grid at real distances from the workspace's origin, and
  * `onSquare` hears how wide its smallest squares are, in metres, as you zoom.
@@ -40,14 +73,26 @@ export function ModelPreview({
   triangles = 0,
   label,
   dark,
-  up,
+  placement,
   light,
   quality,
+  materials,
+  onMaterials,
   onDrawn,
   turning = false,
   covered = 0,
   coveredRight = 0,
   grid = false,
+  backdrop = false,
+  floor = null,
+  factory = null,
+  factoryHandles = false,
+  onFactorySpace,
+  selected = null,
+  hidden = NOTHING,
+  onPick,
+  pickFace,
+  onFacePick,
   onSquare,
   onState,
   onCost,
@@ -61,16 +106,28 @@ export function ModelPreview({
   triangles?: number;
   label: string;
   dark: boolean;
-  /** Which axis of the model's own drawing is up. The view stands it upright: Z is up in every workspace. */
-  up: Up;
+  /** How the machine stands. The view stands it upright, with its front at the front: Z is up in every workspace. */
+  placement: Placement;
   light?: Light;
   quality?: Quality;
+  materials?: Materials;
+  onMaterials?: (found: FoundMaterials) => void;
   onDrawn?: (drawn: Drawn) => void;
   turning?: boolean;
   covered?: number;
   /** The same for the box's right side. */
   coveredRight?: number;
   grid?: boolean;
+  backdrop?: boolean;
+  floor?: Floor | null;
+  factory?: FactoryLayout | null;
+  factoryHandles?: boolean;
+  onFactorySpace?: (space: number) => void;
+  selected?: string | null;
+  hidden?: readonly string[];
+  onPick?: (path: string | null) => void;
+  pickFace?: FaceKind;
+  onFacePick?: (change: PlacementChange | null) => void;
   onSquare?: (metres: number | null) => void;
   onState?: (state: PreviewState) => void;
   /** Gets what the view costs to draw, twice a second, while given. For a frame-rate counter. */
@@ -84,6 +141,8 @@ export function ModelPreview({
   const state = shown.src === src ? shown.state : "loading";
   const darkAtStart = useRef(dark);
   const [turns, setTurns] = useState(false);
+  /** The floor plan the floor and the factory stand around, in mm along X and Y, such as "1200×400". */
+  const [footprint, setFootprint] = useState<string>();
 
   useEffect(() => {
     // A browser that can't draw 3D makes no stage. The preview then says it failed, and the page around it stays.
@@ -100,12 +159,24 @@ export function ModelPreview({
     };
   }, []);
 
-  useImperativeHandle(ref, () => ({ resetView: () => stage.current?.resetView() }));
+  useImperativeHandle(ref, () => ({
+    resetView: () => stage.current?.resetView(),
+    fitView: () => stage.current?.fitView(),
+    viewFrom: (side) => stage.current?.viewFrom(side),
+    watchView: (listener) => stage.current?.watchView(listener),
+    frontInView: () => (stage.current ? sideToward(stage.current.cameraFrom(), placement) : null),
+  }));
   useEffect(() => stage.current?.setDark(dark), [dark]);
-  useEffect(() => stage.current?.setUp(up), [up]);
+  const { up, front, floor: height } = placement;
+  useEffect(() => stage.current?.setPlacement(up, front), [up, front]);
   const lit = useMemo(() => litBy(light), [light]);
   useEffect(() => stage.current?.setLight(lit), [lit]);
   useEffect(() => stage.current?.setQuality(quality ?? {}), [quality]);
+  useEffect(() => stage.current?.setMaterials(materials ?? {}), [materials]);
+  useEffect(() => {
+    stage.current?.watchMaterials(onMaterials);
+    return () => stage.current?.watchMaterials();
+  }, [onMaterials]);
   useEffect(() => {
     stage.current?.watchLevel(onDrawn);
     return () => stage.current?.watchLevel();
@@ -117,6 +188,35 @@ export function ModelPreview({
   useEffect(() => setTurns(stage.current?.setTurning(turning) ?? false), [turning]);
   useEffect(() => stage.current?.setCovered(covered, coveredRight), [covered, coveredRight]);
   useEffect(() => stage.current?.setGrid(grid), [grid]);
+  // By value: a page may hand a new floor of the same look at each render.
+  const floorKey = floor && JSON.stringify(floor);
+  const factoryKey = factory && JSON.stringify(factory);
+  useEffect(
+    () => stage.current?.setBackdrop({ scene: backdrop, floor: floorKey ? (JSON.parse(floorKey) as Floor) : null, factory: factoryKey ? (JSON.parse(factoryKey) as FactoryLayout) : null }),
+    [backdrop, floorKey, factoryKey],
+  );
+  useEffect(() => stage.current?.setFactoryHandles(factoryHandles), [factoryHandles]);
+  useEffect(() => {
+    stage.current?.watchFactorySpace(onFactorySpace);
+    return () => stage.current?.watchFactorySpace();
+  }, [onFactorySpace]);
+  useEffect(() => stage.current?.setSelected(selected), [selected]);
+  // By value: a page may hand a new list of the same paths at each render.
+  const hiddenKey = hidden.join("\n");
+  useEffect(() => stage.current?.setHidden(hiddenKey ? hiddenKey.split("\n") : []), [hiddenKey]);
+  useEffect(() => {
+    stage.current?.watchPick(onPick);
+    return () => stage.current?.watchPick();
+  }, [onPick]);
+  useEffect(() => stage.current?.setGround(height === undefined ? null : height / MM), [height]);
+  useEffect(() => {
+    stage.current?.watchFacePick(pickFace && onFacePick && ((face) => onFacePick(pickedBy(pickFace, face, { up, front }))));
+    return () => stage.current?.watchFacePick();
+  }, [pickFace, onFacePick, up, front]);
+  useEffect(() => {
+    stage.current?.watchFootprint(([x, y]) => setFootprint(`${Math.round(x * MM)}×${Math.round(y * MM)}`));
+    return () => stage.current?.watchFootprint();
+  }, []);
   useEffect(() => {
     stage.current?.watchSquare(onSquare);
     return () => stage.current?.watchSquare();
@@ -148,5 +248,5 @@ export function ModelPreview({
 
   useEffect(() => onState?.(state), [state, onState]);
 
-  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-detail={state === "ready" ? shown.detail : undefined} data-turning={turns} data-up={up} className={className} />;
+  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-detail={state === "ready" ? shown.detail : undefined} data-turning={turns} data-up={up} data-front={front} data-footprint={footprint} data-selected={selected ?? undefined} data-hidden={hidden.length || undefined} className={className} />;
 }

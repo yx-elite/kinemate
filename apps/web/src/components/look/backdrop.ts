@@ -1,0 +1,31 @@
+import { backdrops } from "@kinemate/design/tokens";
+import { type Background, backedBy, type FactoryLayout, laidOutBy } from "@kinemate/schema";
+import type { Floor } from "@kinemate/viewer";
+import type { CSSProperties } from "react";
+import { rgb } from "@/lib/colour-name";
+
+/** How bright a colour looks, from 0 to 1, below which the stage counts as dark: the grid and the mark turn light on it. */
+const DARK_BELOW = 0.45;
+
+/** Whether #RRGGBB looks dark. Green counts most and blue least, as the eye sees them. */
+function looksDark(colour: string) {
+  const [red, green, blue] = rgb(colour);
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue < DARK_BELOW;
+}
+
+/**
+ * How a background shows on a stage. `style` is drawn behind the see-through 3D view; with none,
+ * the page's own stage stays. `dark` says whether the floor grid and the view cube should be
+ * the light ones: the theme decides, unless the background itself is light or dark. With `scene`,
+ * the 3D view draws the scene's photo behind the machine, and with `floor` a round floor under it.
+ * With `factory` it builds a factory hall around the machine, a light one, laid out so.
+ */
+export function backdropOf(background: Background | undefined, dark: boolean): { style?: CSSProperties; dark: boolean; scene: boolean; floor: Floor | null; factory: FactoryLayout | null } {
+  const { backdrop, colour, factory } = backedBy(background);
+  const none = { scene: false, floor: null, factory: null };
+  if (backdrop === "page" || backdrop === "scene") return { ...none, dark, scene: backdrop === "scene" };
+  if (backdrop === "factory") return { ...none, dark: false, factory: laidOutBy(factory) };
+  if (backdrop === "colour") return { ...none, style: { background: colour }, dark: looksDark(colour) };
+  const made = backdrops[backdrop];
+  return { ...none, style: { background: made.css }, dark: made.tone === "dark", floor: made.floor };
+}

@@ -19,6 +19,7 @@ export { watchLock, type LockWatch } from "./lock/watch-lock.ts";
 export { type JobWatch, startJobBeat, watchJobs } from "./job-file.ts";
 export { openWorkspace, openWorkspaceById } from "./open-workspace.ts";
 export { localPaths, modulePaths } from "./paths.ts";
+export { readPlacement, savePlacement } from "./placement.ts";
 export { currentPerson, currentPersonWithProfile, currentProfile, isSamePerson } from "./person.ts";
 export { clearRecent, findWorkspacePath, listRecent, removeRecent } from "./recent.ts";
 export { cleanLeftovers } from "./leftovers.ts";

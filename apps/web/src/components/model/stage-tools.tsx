@@ -1,0 +1,102 @@
+"use client";
+
+import { type PreviewHandle, type ViewSide, VIEWS } from "@kinemate/viewer";
+import { Fullscreen, Redo2, Scan, Undo2 } from "lucide-react";
+import { type ReactElement, type ReactNode, type RefObject, useEffect, useEffectEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useMac } from "@/lib/shortcuts";
+import type { History } from "./use-history";
+
+/** The number keys that look from each side, as in a CAD program. */
+const VIEW_KEYS: Record<string, ViewSide> = { 1: VIEWS.front, 2: VIEWS.back, 3: VIEWS.left, 4: VIEWS.right, 5: VIEWS.top, 6: VIEWS.bottom };
+
+/** Inputs that hold no text, such as the hidden input of a radio: keys pressed there are the page's. */
+const NOT_TEXT = ["radio", "checkbox", "range", "button", "submit", "reset", "color", "file"];
+
+/** Whether a key pressed in `target` is typing, which keeps its own undo and its own digits. */
+export const typing = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && !NOT_TEXT.includes(target.type)));
+
+/** Whether a menu or dialog is open: it takes the keys for itself, Escape too, which closes it first. */
+export const menuOpen = () => document.querySelector('[role="dialog"], [role="menu"]') !== null;
+
+/**
+ * The bar at the bottom right of the stage: `status`, such as how big a floor square is, then undo
+ * and redo, the two views that frame the whole model, and `children`, such as the display menu. It
+ * never moves: cards on the right end above it. On a narrow screen the status goes on a row of its
+ * own, above the buttons.
+ *
+ * The keys work anywhere on the page but in a text field: ⌘Z and ⇧⌘Z (Ctrl+Z and Ctrl+Y) undo and
+ * redo, 0 resets the view, F fits the model to the screen, and 1 to 6 look from each side.
+ */
+export function StageTools({ view, history, status, children }: { view: RefObject<PreviewHandle | null>; history: History; status?: ReactNode; children: ReactNode }) {
+  // On a Mac the tooltips show ⌘, elsewhere Ctrl. Either key works everywhere.
+  const keys: Record<"undo" | "redo", Keys> = useMac()
+    ? { undo: ["⌘Z", "Meta+Z"], redo: ["⇧⌘Z", "Meta+Shift+Z"] }
+    : { undo: ["Ctrl+Z", "Control+Z"], redo: ["Ctrl+Y", "Control+Y"] };
+
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.altKey || typing(event.target)) return;
+    const key = event.key.toLowerCase();
+    if (event.metaKey || event.ctrlKey) {
+      if (key !== "z" && key !== "y") return;
+      const redo = key === "y" || event.shiftKey;
+      event.preventDefault();
+      if (redo) history.redo();
+      else history.undo();
+      return;
+    }
+    if (menuOpen()) return;
+    const stage = view.current;
+    if (key === "0") stage?.resetView();
+    else if (key === "f") stage?.fitView();
+    else if (VIEW_KEYS[key]) stage?.viewFrom(VIEW_KEYS[key]);
+  });
+  useEffect(() => {
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  }, []);
+
+  return (
+    <div className="menu absolute right-3 bottom-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-end gap-y-1 p-1">
+      {status && <div className="flex items-center gap-3 px-2 font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">{status}</div>}
+      {status && <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border max-md:hidden" />}
+      <div role="toolbar" aria-label="View" className="flex items-center gap-0.5">
+        <Tool label="Undo" keys={keys.undo} render={<Button variant="quiet" size="icon-sm" disabled={!history.canUndo} onClick={history.undo} />}>
+          <Undo2 size={16} />
+        </Tool>
+        <Tool label="Redo" keys={keys.redo} render={<Button variant="quiet" size="icon-sm" disabled={!history.canRedo} onClick={history.redo} />}>
+          <Redo2 size={16} />
+        </Tool>
+        <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
+        <Tool label="Reset view" keys={["0", "0"]} render={<Button variant="quiet" size="icon-sm" onClick={() => view.current?.resetView()} />}>
+          <Scan size={16} />
+        </Tool>
+        <Tool label="Fit to screen" keys={["F", "F"]} render={<Button variant="quiet" size="icon-sm" onClick={() => view.current?.fitView()} />}>
+          <Fullscreen size={16} />
+        </Tool>
+        <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** A shortcut as the tooltip shows it, and as screen readers name it. */
+type Keys = [shown: string, named: string];
+
+/** A button named by its tooltip, which also shows its key, such as a quiet icon button in the bar. */
+export function Tool({ label, keys, side = "top", render, children }: { label: string; keys?: Keys; side?: "top" | "bottom"; render: ReactElement; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger aria-label={label} aria-keyshortcuts={keys?.[1]} render={render}>
+        {children}
+      </TooltipTrigger>
+      <TooltipContent side={side}>
+        {label}
+        {keys && <kbd className="font-sans opacity-60">{keys[0]}</kbd>}
+      </TooltipContent>
+    </Tooltip>
+  );
+}

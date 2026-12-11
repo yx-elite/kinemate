@@ -3,8 +3,8 @@ export const workspaceHref = (id: string) => `/workspaces/${id}`;
 export const moduleHref = (workspaceId: string, moduleId: string) => `${workspaceHref(workspaceId)}/modules/${encodeURIComponent(moduleId)}`;
 
 /** The helper route for one module, for `api`, such as "workspaces/<id>/modules/infeed/lock". */
-export const moduleApi = (workspaceId: string, moduleId: string, route: "lock" | "look" | "revisions" | "versions" | "jobs" | `revisions/${string}/${"tree" | "model" | "model/model.glb" | "model/model-far.glb"}`) => `${moduleHref(workspaceId, moduleId).slice(1)}/${route}`;
+export const moduleApi = (workspaceId: string, moduleId: string, route: "lock" | "look" | "placement" | "revisions" | "versions" | "jobs" | `revisions/${string}/${"tree" | "model" | "model/model.glb" | "model/model-far.glb"}`) => `${moduleHref(workspaceId, moduleId).slice(1)}/${route}`;
 /** The Model page, which shows the module's newest revision, or `revision` when you name one. */
 export const modelHref = (workspaceId: string, moduleId: string, revision?: string) => `${moduleHref(workspaceId, moduleId)}/model${revision ? `?revision=${revision}` : ""}`;
-/** The Look page: the same stage as the Model page, with the light settings beside it. */
-export const lookHref = (workspaceId: string, moduleId: string) => `${moduleHref(workspaceId, moduleId)}/model?view=look`;
+/** The Look page: the same stage as the Model page, with the look settings beside it, of `revision` when you name one. */
+export const lookHref = (workspaceId: string, moduleId: string, revision?: string) => `${moduleHref(workspaceId, moduleId)}/model?view=look${revision ? `&revision=${revision}` : ""}`;

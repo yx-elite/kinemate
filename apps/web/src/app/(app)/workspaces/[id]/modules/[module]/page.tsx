@@ -21,7 +21,7 @@ export default function ModulePage({ params }: PageProps<"/workspaces/[id]/modul
           />
           <ReadOnlyBanner />
           <BuilderOnly>
-            <ModuleOverview workspaceId={workspace.id} moduleId={module.id} light={(await readLook(workspace.path, module.id)).light} />
+            <ModuleOverview workspaceId={workspace.id} moduleId={module.id} look={await readLook(workspace.path, module.id)} />
           </BuilderOnly>
         </PageBody>
       )}

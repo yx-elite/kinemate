@@ -1,4 +1,5 @@
 import { coverFamilies, coverMist } from "@kinemate/design";
+import { rgb } from "./colour-name";
 import { hash } from "./hash";
 
 /** The size a cover is drawn at. Cards are 16:9, and this stays sharp on a 2x screen. */
@@ -103,8 +104,6 @@ function getPainter(): Painter | null {
   gl.uniform2f(at("R"), COVER_WIDTH, COVER_HEIGHT);
   return (painter = { gl, at });
 }
-
-const rgb = (colour: string) => [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) / 255);
 
 /** Draws a cover at time `t` (seconds of motion) onto a card's canvas. False when there is no WebGL. */
 export function drawCover(target: CanvasRenderingContext2D, cover: Cover, t: number) {

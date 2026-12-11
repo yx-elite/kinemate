@@ -6,7 +6,7 @@ import { createContext, type ReactNode, use, useEffect, useEffectEvent, useRef, 
 import { toast } from "sonner";
 import { HandGrabIcon } from "@/components/icons/hand-grab";
 import { LockOpenIcon } from "@/components/icons/lock-open";
-import { SquarePenIcon } from "@/components/icons/square-pen";
+import { HammerIcon } from "@/components/icons/hammer";
 import type { DotState } from "@/components/status-dot";
 import { type AnimatedIcon, still } from "@/components/still-icon";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
@@ -134,7 +134,7 @@ function describeLock(state: WindowLockState, secondsLeft = 0): Omit<LockView, "
         title: "Nobody is building",
         detail: "Start building to make changes. Others can still look.",
         reason: "Nobody is building this module.",
-        step: { action: "take", label: "Start building", icon: SquarePenIcon },
+        step: { action: "take", label: "Start building", icon: HammerIcon },
       };
     case "unknown-checking":
       return {
@@ -183,7 +183,7 @@ function describeLock(state: WindowLockState, secondsLeft = 0): Omit<LockView, "
         title: "Checking your last session",
         detail: `Your name is on this lock, on ${computer}, but this Kinemate doesn't hold it. Kinemate is making sure no other Kinemate of yours still builds.`,
         reason: "Kinemate is checking your last session.",
-        step: { action: "take", label: "Resume building", icon: SquarePenIcon, wait: countdown(secondsLeft) },
+        step: { action: "take", label: "Resume building", icon: HammerIcon, wait: countdown(secondsLeft) },
       };
     case "mine-stopped":
       return {
@@ -192,7 +192,7 @@ function describeLock(state: WindowLockState, secondsLeft = 0): Omit<LockView, "
         title: "Your last session stopped",
         detail: `Kinemate on ${computer} closed before you stopped building. Resume to carry on. Otherwise others can take over about 2 minutes after it closed.`,
         reason: "Your last session stopped while you were building.",
-        step: { action: "take", label: "Resume building", icon: SquarePenIcon },
+        step: { action: "take", label: "Resume building", icon: HammerIcon },
       };
     case "theirs-alive":
       return { dot: "busy", chip: `Building: ${user}`, title: `${user} is building`, detail: `On ${computer}, since ${since}.`, reason: `${user} is building this module.` };

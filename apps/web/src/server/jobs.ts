@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { CRASHED, estimateStep, type JobEnd, type ProgressMessage, runRevisionJob } from "@kinemate/geometry";
 import { type JobKind, type ModuleJob, type Person, shownName } from "@kinemate/schema";
 import { currentPerson, type HeldLock, isSamePerson, type JobWatch, KinemateError, readCache, readRevision, watchJobs } from "@kinemate/workspace";
-import type { ModuleRef } from "./module-ref";
+import { type ModuleRef, moduleKey } from "./module-ref";
 
 /**
  * Scans are quick and small, so they all run at once. Heavy jobs, such as reading the shapes, use
@@ -51,6 +51,12 @@ type Job = Pick<ModuleJob, "id" | "kind" | "revision" | "state" | "step" | "coun
   ended?: Promise<void>;
 };
 
+/**
+ * What the job queue keeps: its jobs, and per module the watch of other computers' jobs, which
+ * remembers each job's beat, and its last look.
+ */
+type JobsKept = { jobs: Job[]; watches: Map<string, { watch: JobWatch; looked: number; found: Promise<ModuleJob[]> }> };
+
 export type Jobs = ReturnType<typeof createJobs>;
 
 /**
@@ -58,11 +64,8 @@ export type Jobs = ReturnType<typeof createJobs>;
  * their lane has room and the job they wait for has ended. A finished or cancelled job leaves the
  * list. A failed one stays, so its screen can say why, until it is asked for again.
  */
-export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?: () => number; you?: Person } = {}) {
-  const jobs: Job[] = [];
-  /** Per module: the watch of other computers' jobs, which remembers each job's beat, and its last look. */
-  const watches = new Map<string, { watch: JobWatch; looked: number; found: Promise<ModuleJob[]> }>();
-  const keyOf = ({ root, moduleId }: ModuleRef) => JSON.stringify([root, moduleId]);
+export function createJobs({ clock = Date.now, you = currentPerson(), kept = { jobs: [], watches: new Map() } }: { clock?: () => number; you?: Person; kept?: JobsKept } = {}) {
+  const { jobs, watches } = kept;
 
   function startWhatFits() {
     for (const job of jobs) {
@@ -92,11 +95,11 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
   }
 
   /** The job `kind` of the module's revision `revision` in the queue, if any. */
-  const sameJob = (module: ModuleRef, kind: JobKind, revision: string) => jobs.find((other) => other.module === keyOf(module) && other.kind === kind && other.revision === revision);
+  const sameJob = (module: ModuleRef, kind: JobKind, revision: string) => jobs.find((other) => other.module === moduleKey(module) && other.kind === kind && other.revision === revision);
 
   /** Queues a job, unless the same one is waiting or running. A failed one is tried again. Gives its id. */
   function add(module: ModuleRef, job: { kind: JobKind; revision: string; bytes?: number; work: JobWork }): string {
-    const key = keyOf(module);
+    const key = moduleKey(module);
     const same = sameJob(module, job.kind, job.revision);
     if (same && same.state !== "failed") return same.id;
     if (same) remove(same);
@@ -112,7 +115,7 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
     else remove(job);
   }
 
-  const ofModule = (module: ModuleRef) => jobs.filter((job) => job.module === keyOf(module));
+  const ofModule = (module: ModuleRef) => jobs.filter((job) => job.module === moduleKey(module));
 
   /**
    * The jobs of the module that other computers run, from their job.json. A job of yours here is in
@@ -120,7 +123,7 @@ export function createJobs({ clock = Date.now, you = currentPerson() }: { clock?
    * which may be a slow network drive, at most once every LOOK_ELSEWHERE_EVERY.
    */
   function elsewhere(module: ModuleRef): Promise<ModuleJob[]> {
-    const key = keyOf(module);
+    const key = moduleKey(module);
     const now = clock();
     const known = watches.get(key);
     if (known && now - known.looked < LOOK_ELSEWHERE_EVERY) return known.found;
@@ -229,11 +232,15 @@ function failure(error: unknown): Ended {
   return { state: "failed", code: "CRASHED", message: CRASHED, log: [String(error)] };
 }
 
-const KEY = Symbol.for("kinemate.jobs");
+const KEY = Symbol.for("kinemate.jobs.kept");
 
-/** The one job queue of this helper process. It lives on globalThis, like the builder registry. */
+/** The job queue made by this copy of the file. */
+let made: Jobs | undefined;
+
+/** The job queue of this helper process. What it keeps lives on globalThis, like the builders' locks (see `helperBuilders`). */
 export function helperJobs(): Jobs {
-  const store = globalThis as { [KEY]?: Jobs };
-  store[KEY] ??= createJobs();
-  return store[KEY];
+  const store = globalThis as { [KEY]?: JobsKept };
+  store[KEY] ??= { jobs: [], watches: new Map() };
+  made ??= createJobs({ kept: store[KEY] });
+  return made;
 }

@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+<defs><radialGradient id="whitelight"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient></defs>
+<rect width="120" height="120" fill="#FFFFFF"/>
+<path d="M57 55 L57.00 19.00 A36 36 0 0 1 60.14 19.14 Z" fill="hsl(0 85% 62%)" stroke="hsl(0 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L60.14 19.14 A36 36 0 0 1 63.25 19.55 Z" fill="hsl(5 85% 62%)" stroke="hsl(5 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L63.25 19.55 A36 36 0 0 1 66.32 20.23 Z" fill="hsl(10 85% 62%)" stroke="hsl(10 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L66.32 20.23 A36 36 0 0 1 69.31 21.17 Z" fill="hsl(15 85% 62%)" stroke="hsl(15 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L69.31 21.17 A36 36 0 0 1 72.21 22.37 Z" fill="hsl(20 85% 62%)" stroke="hsl(20 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L72.21 22.37 A36 36 0 0 1 75.00 23.82 Z" fill="hsl(25 85% 62%)" stroke="hsl(25 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L75.00 23.82 A36 36 0 0 1 77.65 25.51 Z" fill="hsl(30 85% 62%)" stroke="hsl(30 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L77.65 25.51 A36 36 0 0 1 80.14 27.42 Z" fill="hsl(35 85% 62%)" stroke="hsl(35 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L80.14 27.42 A36 36 0 0 1 82.46 29.54 Z" fill="hsl(40 85% 62%)" stroke="hsl(40 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L82.46 29.54 A36 36 0 0 1 84.58 31.86 Z" fill="hsl(45 85% 62%)" stroke="hsl(45 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L84.58 31.86 A36 36 0 0 1 86.49 34.35 Z" fill="hsl(50 85% 62%)" stroke="hsl(50 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L86.49 34.35 A36 36 0 0 1 88.18 37.00 Z" fill="hsl(55 85% 62%)" stroke="hsl(55 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L88.18 37.00 A36 36 0 0 1 89.63 39.79 Z" fill="hsl(60 85% 62%)" stroke="hsl(60 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L89.63 39.79 A36 36 0 0 1 90.83 42.69 Z" fill="hsl(65 85% 62%)" stroke="hsl(65 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L90.83 42.69 A36 36 0 0 1 91.77 45.68 Z" fill="hsl(70 85% 62%)" stroke="hsl(70 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L91.77 45.68 A36 36 0 0 1 92.45 48.75 Z" fill="hsl(75 85% 62%)" stroke="hsl(75 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L92.45 48.75 A36 36 0 0 1 92.86 51.86 Z" fill="hsl(80 85% 62%)" stroke="hsl(80 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L92.86 51.86 A36 36 0 0 1 93.00 55.00 Z" fill="hsl(85 85% 62%)" stroke="hsl(85 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L93.00 55.00 A36 36 0 0 1 92.86 58.14 Z" fill="hsl(90 85% 62%)" stroke="hsl(90 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L92.86 58.14 A36 36 0 0 1 92.45 61.25 Z" fill="hsl(95 85% 62%)" stroke="hsl(95 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L92.45 61.25 A36 36 0 0 1 91.77 64.32 Z" fill="hsl(100 85% 62%)" stroke="hsl(100 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L91.77 64.32 A36 36 0 0 1 90.83 67.31 Z" fill="hsl(105 85% 62%)" stroke="hsl(105 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L90.83 67.31 A36 36 0 0 1 89.63 70.21 Z" fill="hsl(110 85% 62%)" stroke="hsl(110 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L89.63 70.21 A36 36 0 0 1 88.18 73.00 Z" fill="hsl(115 85% 62%)" stroke="hsl(115 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L88.18 73.00 A36 36 0 0 1 86.49 75.65 Z" fill="hsl(120 85% 62%)" stroke="hsl(120 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L86.49 75.65 A36 36 0 0 1 84.58 78.14 Z" fill="hsl(125 85% 62%)" stroke="hsl(125 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L84.58 78.14 A36 36 0 0 1 82.46 80.46 Z" fill="hsl(130 85% 62%)" stroke="hsl(130 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L82.46 80.46 A36 36 0 0 1 80.14 82.58 Z" fill="hsl(135 85% 62%)" stroke="hsl(135 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L80.14 82.58 A36 36 0 0 1 77.65 84.49 Z" fill="hsl(140 85% 62%)" stroke="hsl(140 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L77.65 84.49 A36 36 0 0 1 75.00 86.18 Z" fill="hsl(145 85% 62%)" stroke="hsl(145 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L75.00 86.18 A36 36 0 0 1 72.21 87.63 Z" fill="hsl(150 85% 62%)" stroke="hsl(150 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L72.21 87.63 A36 36 0 0 1 69.31 88.83 Z" fill="hsl(155 85% 62%)" stroke="hsl(155 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L69.31 88.83 A36 36 0 0 1 66.32 89.77 Z" fill="hsl(160 85% 62%)" stroke="hsl(160 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L66.32 89.77 A36 36 0 0 1 63.25 90.45 Z" fill="hsl(165 85% 62%)" stroke="hsl(165 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L63.25 90.45 A36 36 0 0 1 60.14 90.86 Z" fill="hsl(170 85% 62%)" stroke="hsl(170 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L60.14 90.86 A36 36 0 0 1 57.00 91.00 Z" fill="hsl(175 85% 62%)" stroke="hsl(175 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L57.00 91.00 A36 36 0 0 1 53.86 90.86 Z" fill="hsl(180 85% 62%)" stroke="hsl(180 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L53.86 90.86 A36 36 0 0 1 50.75 90.45 Z" fill="hsl(185 85% 62%)" stroke="hsl(185 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L50.75 90.45 A36 36 0 0 1 47.68 89.77 Z" fill="hsl(190 85% 62%)" stroke="hsl(190 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L47.68 89.77 A36 36 0 0 1 44.69 88.83 Z" fill="hsl(195 85% 62%)" stroke="hsl(195 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L44.69 88.83 A36 36 0 0 1 41.79 87.63 Z" fill="hsl(200 85% 62%)" stroke="hsl(200 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L41.79 87.63 A36 36 0 0 1 39.00 86.18 Z" fill="hsl(205 85% 62%)" stroke="hsl(205 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L39.00 86.18 A36 36 0 0 1 36.35 84.49 Z" fill="hsl(210 85% 62%)" stroke="hsl(210 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L36.35 84.49 A36 36 0 0 1 33.86 82.58 Z" fill="hsl(215 85% 62%)" stroke="hsl(215 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L33.86 82.58 A36 36 0 0 1 31.54 80.46 Z" fill="hsl(220 85% 62%)" stroke="hsl(220 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L31.54 80.46 A36 36 0 0 1 29.42 78.14 Z" fill="hsl(225 85% 62%)" stroke="hsl(225 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L29.42 78.14 A36 36 0 0 1 27.51 75.65 Z" fill="hsl(230 85% 62%)" stroke="hsl(230 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L27.51 75.65 A36 36 0 0 1 25.82 73.00 Z" fill="hsl(235 85% 62%)" stroke="hsl(235 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L25.82 73.00 A36 36 0 0 1 24.37 70.21 Z" fill="hsl(240 85% 62%)" stroke="hsl(240 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L24.37 70.21 A36 36 0 0 1 23.17 67.31 Z" fill="hsl(245 85% 62%)" stroke="hsl(245 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L23.17 67.31 A36 36 0 0 1 22.23 64.32 Z" fill="hsl(250 85% 62%)" stroke="hsl(250 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L22.23 64.32 A36 36 0 0 1 21.55 61.25 Z" fill="hsl(255 85% 62%)" stroke="hsl(255 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L21.55 61.25 A36 36 0 0 1 21.14 58.14 Z" fill="hsl(260 85% 62%)" stroke="hsl(260 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L21.14 58.14 A36 36 0 0 1 21.00 55.00 Z" fill="hsl(265 85% 62%)" stroke="hsl(265 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L21.00 55.00 A36 36 0 0 1 21.14 51.86 Z" fill="hsl(270 85% 62%)" stroke="hsl(270 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L21.14 51.86 A36 36 0 0 1 21.55 48.75 Z" fill="hsl(275 85% 62%)" stroke="hsl(275 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L21.55 48.75 A36 36 0 0 1 22.23 45.68 Z" fill="hsl(280 85% 62%)" stroke="hsl(280 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L22.23 45.68 A36 36 0 0 1 23.17 42.69 Z" fill="hsl(285 85% 62%)" stroke="hsl(285 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L23.17 42.69 A36 36 0 0 1 24.37 39.79 Z" fill="hsl(290 85% 62%)" stroke="hsl(290 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L24.37 39.79 A36 36 0 0 1 25.82 37.00 Z" fill="hsl(295 85% 62%)" stroke="hsl(295 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L25.82 37.00 A36 36 0 0 1 27.51 34.35 Z" fill="hsl(300 85% 62%)" stroke="hsl(300 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L27.51 34.35 A36 36 0 0 1 29.42 31.86 Z" fill="hsl(305 85% 62%)" stroke="hsl(305 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L29.42 31.86 A36 36 0 0 1 31.54 29.54 Z" fill="hsl(310 85% 62%)" stroke="hsl(310 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L31.54 29.54 A36 36 0 0 1 33.86 27.42 Z" fill="hsl(315 85% 62%)" stroke="hsl(315 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L33.86 27.42 A36 36 0 0 1 36.35 25.51 Z" fill="hsl(320 85% 62%)" stroke="hsl(320 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L36.35 25.51 A36 36 0 0 1 39.00 23.82 Z" fill="hsl(325 85% 62%)" stroke="hsl(325 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L39.00 23.82 A36 36 0 0 1 41.79 22.37 Z" fill="hsl(330 85% 62%)" stroke="hsl(330 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L41.79 22.37 A36 36 0 0 1 44.69 21.17 Z" fill="hsl(335 85% 62%)" stroke="hsl(335 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L44.69 21.17 A36 36 0 0 1 47.68 20.23 Z" fill="hsl(340 85% 62%)" stroke="hsl(340 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L47.68 20.23 A36 36 0 0 1 50.75 19.55 Z" fill="hsl(345 85% 62%)" stroke="hsl(345 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L50.75 19.55 A36 36 0 0 1 53.86 19.14 Z" fill="hsl(350 85% 62%)" stroke="hsl(350 85% 62%)" stroke-width="0.6"/>
+<path d="M57 55 L53.86 19.14 A36 36 0 0 1 57.00 19.00 Z" fill="hsl(355 85% 62%)" stroke="hsl(355 85% 62%)" stroke-width="0.6"/>
+<circle cx="57" cy="55" r="36" fill="url(#whitelight)"/>
+<circle cx="83" cy="81" r="12" fill="#FFFFFF" stroke="#DEDFE3" stroke-width="1.5"/>
+<path d="M83 75.5 V86.5 M77.5 81 H88.5" stroke="#5F626A" stroke-width="1.6" stroke-linecap="round"/>
+</svg>

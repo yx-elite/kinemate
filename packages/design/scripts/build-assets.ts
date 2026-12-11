@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { bannerSvg } from "../src/banner.ts";
+import { backgroundTiles } from "../src/tiles.ts";
 import { kebabCase, markNodes, toSvg, VIEWBOX } from "../src/geometry.ts";
 import { displayFont, markColors, palette, uiColors, type UiColors } from "../src/tokens.ts";
 
@@ -62,6 +63,7 @@ const outputs: Record<string, string> = {
   "assets/banner-dark.svg": bannerSvg("dark"),
   "assets/banner-light.svg": bannerSvg("light"),
   "../../apps/web/src/app/icon.svg": icon,
+  ...Object.fromEntries(Object.entries(backgroundTiles).map(([file, content]) => [`../../apps/web/public/tiles/${file}`, content])),
 };
 
 const stale = Object.entries(outputs).filter(([file, content]) => {

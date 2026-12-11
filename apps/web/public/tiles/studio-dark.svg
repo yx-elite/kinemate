@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+<defs>
+  <linearGradient id="fadedarkh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2C2D32"/><stop offset="0.55" stop-color="#18191C"/><stop offset="1" stop-color="#0C0D0F"/></linearGradient>
+  <linearGradient id="harddarkh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2C2D32"/><stop offset="0.5" stop-color="#18191C"/><stop offset="0.5" stop-color="#0C0D0F"/><stop offset="1" stop-color="#18191C"/></linearGradient>
+  <linearGradient id="wingLdarkh" x1="0" x2="1"><stop offset="0" stop-color="#323338"/><stop offset="1" stop-color="#323338" stop-opacity="0"/></linearGradient>
+  <linearGradient id="wingRdarkh" x1="1" x2="0"><stop offset="0" stop-color="#323338"/><stop offset="1" stop-color="#323338" stop-opacity="0"/></linearGradient>
+  <linearGradient id="spotdarkh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F5F5F4" stop-opacity="0.16"/><stop offset="1" stop-color="#F5F5F4" stop-opacity="0"/></linearGradient>
+  <linearGradient id="topdarkh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#232428"/><stop offset="1" stop-color="#323338"/></linearGradient>
+  <linearGradient id="sidedarkh" x1="0" x2="1"><stop offset="0" stop-color="#0C0D0F"/><stop offset="0.5" stop-color="#18191C"/><stop offset="1" stop-color="#0C0D0F"/></linearGradient>
+  <filter id="blurdarkh" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>
+</defs>
+<rect width="120" height="120" fill="url(#harddarkh)"/>
+<path d="M0 64 Q60 54 120 64" stroke="#323338" stroke-width="1.2" fill="none" opacity="0.9"/>
+
+<path d="M48 -4 H72 L104 84 H16 Z" fill="url(#spotdarkh)" filter="url(#blurdarkh)"/>
+<ellipse cx="60" cy="93" rx="47" ry="9" fill="#0B0B0C" opacity="0.6" filter="url(#blurdarkh)"/>
+<path d="M18 84 v6 a42 9 0 0 0 84 0 v-6 a42 9 0 0 1 -84 0 Z" fill="url(#sidedarkh)"/>
+<ellipse cx="60" cy="84" rx="42" ry="9" fill="url(#topdarkh)"/>
+<path d="M18 84 a42 9 0 0 0 84 0" stroke="#F5F5F4" stroke-opacity="0.22" stroke-width="0.8" fill="none"/>
+</svg>

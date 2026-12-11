@@ -30,10 +30,12 @@ type Props = {
   trigger?: ReactElement;
   /** Text above the actions, such as who is building. */
   header?: ReactNode;
+  /** How far the menu stands from its button, in pixels: more for a button inside a bar, so the menu clears the bar. */
+  offset?: number;
 };
 
 /** The one popover menu: a "..." button that opens groups of actions, split by thin lines. */
-export function ActionMenu({ label, groups, className, trigger, header }: Props) {
+export function ActionMenu({ label, groups, className, trigger, header, offset }: Props) {
   const opener = trigger ?? (
     <Button variant="quiet" size="icon-sm" aria-label={label} className={className}>
       <Ellipsis />
@@ -42,7 +44,7 @@ export function ActionMenu({ label, groups, className, trigger, header }: Props)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={opener} />
-      <DropdownMenuContent align="end" className="w-auto min-w-44">
+      <DropdownMenuContent align="end" sideOffset={offset} className="w-auto min-w-44">
         {header}
         {groups.map((group, index) => (
           <Fragment key={group[0]?.label ?? index}>

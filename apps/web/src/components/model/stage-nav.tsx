@@ -3,7 +3,7 @@
 import type { ModuleSummary, OpenedWorkspace } from "@kinemate/schema";
 import { cn } from "cn";
 import Link from "next/link";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useFold } from "@/components/app-shell/app-shell";
 import { MODULE_PAGES, type ModulePage } from "@/components/app-shell/nav";
 import { ArrowLeftIcon } from "@/components/icons/arrow-left";
@@ -11,9 +11,9 @@ import { PanelLeftOpenIcon } from "@/components/icons/panel-left-open";
 import { MODULE_HREFS } from "@/components/panels/module-panel";
 import { Tag } from "@/components/tag";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { GLIDE } from "@/lib/glide";
 import { workspaceHref } from "@/lib/hrefs";
+import { Tool } from "./stage-tools";
 
 /**
  * The bar along the top of a 3D stage, in three parts. Left, in one solid bar so it reads over any
@@ -40,12 +40,12 @@ export function StageNav({
   return (
     <div className="pointer-events-none absolute inset-x-3 top-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 *:pointer-events-auto max-md:grid-cols-1">
       <WithPanelShut shown={folded} className="menu flex max-w-full min-w-0 items-center gap-0.5 justify-self-start p-1">
-        <BarIcon label="Show side panel" render={<Button variant="quiet" size="icon-sm" onClick={toggle} />}>
+        <Tool label="Show side panel" side="bottom" render={<Button variant="quiet" size="icon-sm" onClick={toggle} />}>
           <PanelLeftOpenIcon size={16} />
-        </BarIcon>
-        <BarIcon label={`Back to ${workspace.name}`} render={<Link href={workspaceHref(workspace.id)} className={buttonVariants({ variant: "quiet", size: "icon-sm" })} />}>
+        </Tool>
+        <Tool label={`Back to ${workspace.name}`} side="bottom" render={<Link href={workspaceHref(workspace.id)} className={buttonVariants({ variant: "quiet", size: "icon-sm" })} />}>
           <ArrowLeftIcon size={16} />
-        </BarIcon>
+        </Tool>
         <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
         <p title={module.name} className="truncate pl-1 font-heading text-[15px] leading-7 font-semibold tracking-tight last:pr-2">
           {module.name}
@@ -81,14 +81,3 @@ function WithPanelShut({ shown, className, children }: { shown: boolean; classNa
   );
 }
 
-/** A quiet icon button in the bar, named by its tooltip. */
-function BarIcon({ label, render, children }: { label: string; render: ReactElement; children: ReactNode }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger aria-label={label} render={render}>
-        {children}
-      </TooltipTrigger>
-      <TooltipContent side="bottom">{label}</TooltipContent>
-    </Tooltip>
-  );
-}
