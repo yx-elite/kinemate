@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial } from "three";
+import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial } from "three";
 import { describe, expect, it } from "vitest";
 import { indexParts } from "./part-index.ts";
 
@@ -61,5 +61,21 @@ describe("indexParts", () => {
     expect(index.pathOf({ mesh: pallets, copy: 2 })).toBe("Line/Station:1/Pallet:3");
     expect(index.pathOf({ mesh: pallets })).toBeUndefined();
     expect(index.pathOf({ mesh: unnamed })).toBeUndefined();
+  });
+
+  it("measures each part by the longest side of its own box, with the scale it is drawn at, wherever it stands", () => {
+    const { model, leg, pallets } = machine();
+    leg.scale.set(1, 3, 1);
+    leg.rotation.set(0, 0, Math.PI / 4);
+    model.scale.setScalar(0.5);
+    pallets.position.set(10, 0, 0);
+    // Each copy has its own scale too, as a file in mm drawn in metres has.
+    pallets.setMatrixAt(2, new Matrix4().makeScale(0.2, 0.2, 0.2));
+    const sizes = indexParts(model).sizes();
+    // Turned 45°, its box in the world would be wider; its own box is not.
+    expect(sizes.get("Line/Frame:1/Leg:1")).toBeCloseTo(1.5);
+    expect(sizes.get("Line/Motor:1")).toBeCloseTo(0.5);
+    expect(sizes.get("Line/Station:1/Pallet:3")).toBeCloseTo(0.1);
+    expect(sizes.has("Line")).toBe(false);
   });
 });

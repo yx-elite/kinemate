@@ -1,37 +1,57 @@
 "use client";
 
-import { Gauge, Grid3x3, SlidersHorizontal } from "lucide-react";
-import { ActionMenu } from "@/components/action-menu";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { SlidersHorizontal } from "lucide-react";
+import { Row, Setting } from "@/components/look/parts";
+import { separatorClass } from "@/components/ui/dropdown-menu";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
+import { BarCard } from "./bar-card";
+
+/** The sizes the small-parts slider stops at, in mm. 0 hides none. */
+const SMALL_STEPS = [0, 5, 10, 20, 30, 50, 75, 100, 150, 200, 300, 500] as const;
 
 type Props = {
   counter: boolean;
   onCounter: (shown: boolean) => void;
   grid: boolean;
   onGrid: (shown: boolean) => void;
+  /** The size in mm below which parts hide, or 0. */
+  smaller: number;
+  /** How many parts hide for being small. */
+  small: number;
+  onSmaller: (mm: number) => void;
 };
 
-/** How the stage shows the model to you: the floor grid and the frame-rate counter, never saved for anyone else. */
-export function DisplayMenu({ counter, onCounter, grid, onGrid }: Props) {
+/**
+ * How the stage shows the model to you: the floor grid, the frame-rate counter, and the small parts
+ * hidden, never saved for anyone else. Hiding small parts makes a big machine easier to read and
+ * faster to turn.
+ */
+export function DisplayMenu({ counter, onCounter, grid, onGrid, smaller, small, onSmaller }: Props) {
+  /** The stop at or just under the chosen size, so a size kept from before still lands on one. */
+  const step = SMALL_STEPS.findLastIndex((size) => size <= smaller);
   return (
-    <Tooltip>
-      <ActionMenu
-        label="Display"
-        offset={12}
-        trigger={
-          <TooltipTrigger aria-label="Display" render={<Button variant="quiet" size="icon-sm" />}>
-            <SlidersHorizontal size={16} />
-          </TooltipTrigger>
-        }
-        groups={[
-          [
-            { label: grid ? "Hide floor grid" : "Show floor grid", icon: Grid3x3, onSelect: () => onGrid(!grid) },
-            { label: counter ? "Hide frame rate" : "Show frame rate", icon: Gauge, onSelect: () => onCounter(!counter) },
-          ],
-        ]}
-      />
-      <TooltipContent side="top">Display</TooltipContent>
-    </Tooltip>
+    <BarCard label="Display" icon={<SlidersHorizontal size={16} />} className="w-68">
+        <div className="px-2">
+          <Row label="Floor grid">
+            <Switch label="Floor grid" checked={grid} onChange={onGrid} />
+          </Row>
+          <Row label="Frame rate">
+            <Switch label="Frame rate" checked={counter} onChange={onCounter} />
+          </Row>
+        </div>
+        <div aria-hidden className={separatorClass} />
+        <div className="flex flex-col gap-1.5 p-2">
+          <Setting label="Hide small parts" value={smaller ? `Under ${smaller} mm` : "Off"} info="Hides every part shorter than this on its longest side. Only on this browser.">
+            <Slider label="Hide small parts" value={step} min={0} max={SMALL_STEPS.length - 1} step={1} onChange={(at) => onSmaller(SMALL_STEPS[at])} />
+          </Setting>
+          {/* Only while the slider hides anything, so the card has no empty line at Off. */}
+          {smaller > 0 && (
+            <p role="status" className="text-xs text-muted-foreground tabular-nums">
+              {small.toLocaleString("en")} {small === 1 ? "part" : "parts"} hidden
+            </p>
+          )}
+        </div>
+    </BarCard>
   );
 }

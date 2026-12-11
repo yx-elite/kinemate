@@ -242,7 +242,7 @@ The **Quality** tab says how fine the picture is drawn. It is saved in `look.jso
   a level again, or open the page again. The 27 (clear of a 30 Hz screen) and the second and a half are a first guess, not
   measured on slow computers yet (`packages/viewer/src/pace.ts`).
 - **Shadow on the floor** shows or hides the machine's shadow on the floor.
-- **Floor grid** is the same switch as in the Display menu. It is yours, not part of the saved
+- **Floor grid** is the same switch as under Display. It is yours, not part of the saved
   quality.
 - In a browser that draws without a graphics chip the tab says so. There the picture has no
   shadow and no reflections, and it never steps down.
@@ -292,8 +292,8 @@ is saved in the workspace. Builders and viewers can both do it, and nobody else 
 | Where | How |
 | --- | --- |
 | Parts tree | The eye at the end of a row, which shows while you point at the row or it has focus, and always on a touch screen |
-| Selected part's card | **Hide**, beside **Material**. It says **Show** while the part is hidden |
-| Keys | H hides the selected part, or shows it again. Shift+H shows every hidden part |
+| Selected part's card | The eye after **Material**. Its tooltip says **Show** while the part is hidden |
+| Keys | H hides the selected part, or shows it again. Shift+H shows every hidden part. I shows only the selected part |
 
 - Hiding a sub-assembly hides every part inside it. A row that stands for several copies hides
   them all.
@@ -311,6 +311,66 @@ is saved in the workspace. Builders and viewers can both do it, and nobody else 
   menu or dialog is open.
 - The Look page is the same stage, so what you hid stays hidden there too. The keys work there as
   well.
+
+### Show only this
+
+**Show only this** on the selected part's card (the square with a dot, between the eye and Fit), or
+I, hides everything but that part or sub-assembly, to look at it alone. While it lasts the button
+takes the main button's colours. A note at the top of the stage says what shows, and its **Show the
+rest** brings back everything else, as do I again and the same button on the card.
+
+- It hides nothing for good: what you hid yourself stays as it was. The parts you hid inside the
+  part that shows stay hidden, and when it ends the rest comes back as you left it.
+- The part itself shows even if you had hid it.
+- You can select other parts while it lasts. **Show only this** on another part shows that one alone
+  instead.
+- The tree reads the parts left out as hidden, and **Show all** counts them. Showing one of them, by
+  its eye or H, ends it, and so does **Show all**.
+- Your browser does not keep it: a reload, or another revision, shows the rest again.
+
+### Fasteners
+
+Screws, bolts, nuts and washers hide at first, because a machine can have thousands and they hide
+what matters. A note at the bottom of the stage says how many hide, with **Show**, and **Hide**
+once they show. On a phone it stands under the builder's chip, and steps aside while a part's card
+is open there. Pins, circlips, keys, springs and wall plugs are no fasteners: they stay on screen.
+
+- The worker decides for each shape while it makes the part list (`fasteners.py`), and writes it in
+  `parts.json` as `fastener`. A name with a standard word or number, such as "SHCS", "Washer M6",
+  "Sechskantschraube" or "DIN 912", makes it **sure**. A name that says pin, circlip, spring and
+  the like makes it none. A name decides before the shape is looked at. Any other name is a
+  **maybe** when the shape looks like a fastener: a round shank of a standard size with a wider
+  head on its line, a six-sided block with a hole, or a thin ring, and never bigger than 80 mm.
+  Only the sure ones hide. A part whose box is longer than 120 mm is never measured face by face
+  (the box can be up to half again bigger than the part). In the shape check, round faces on more
+  than 16 centre lines, such as a plate full of holes, make a part none. So a machine of 9,000
+  parts takes under half a second more.
+- The builder answers for a part on its card (**Fastener: Yes / No**), and for the maybes in
+  **Check** beside the note. An answer holds for every part of the same name, in this revision and
+  the next ones, and is saved in `look.json` as `fasteners`, by name. An answer that repeats what
+  the name said already takes the answer back. Everyone else sees the answer on the card.
+- The fasteners are one group in what your browser keeps: they hide or show together, and one
+  of them can come back on its own from the tree or its card, as any part can. **Show all** and
+  Shift+H show them too. A fastener you hide by hand stays hidden when the group shows.
+- The list comes from `GET .../revisions/<revision>/fasteners`, read from `parts.json` and the
+  answers in `look.json`. The model shows once the list is read, so no fastener vanishes after it
+  appears. When it can't be read, nothing hides as a fastener and the card has no Fastener row.
+  The builder's answer goes to the same address as a POST. When two answers cross, the screen
+  keeps the one sent last.
+
+### Small parts
+
+**Display → Hide small parts** is a slider: every part shorter than its size on its longest side
+hides. It stops at Off, 5, 10, 20, 30, 50, 75, 100, 150, 200, 300 and 500 mm, and says how many
+parts it hides. On a big machine it leaves the frame and the large parts, which are easier to read
+and faster to turn.
+
+- The size is the longest side of the part's own box, measured by the 3D view from the model it
+  draws (`sizes()` in `part-index.ts`), and heard through `onSizes`, in metres. The page turns them
+  into mm. A part turned on a slant is not measured bigger than it is.
+- The small parts are one more group in what your browser keeps, as the fasteners are: one of them
+  can come back on its own from the tree or its card. A new size hides them all again. **Show all**
+  and Shift+H set the slider back to Off.
 
 How it works: the paths go to the preview as `hidden`, and `data-hidden` says how many there are.
 `hiding.ts` finds each path's pieces through the same index the selection mark uses
@@ -340,10 +400,11 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
 | --- | --- | --- |
 | Undo, Redo | ⌘Z and ⇧⌘Z (Ctrl+Z and Ctrl+Y) | Steps back and forward through your changes to the look |
 | Reset view | 0 | Frames the whole model from the side the camera starts on, front right and above |
-| Fit to screen | F | Frames the whole model from the side you look from now |
+| Fit to screen | F | Frames the whole model from the side you look from now, or the selected part when one is selected. The part's card has a **Fit** button too |
 | View cube | 1 to 6 | Front, back, left, right, top and bottom. A click on an edge or a corner looks from there |
+| Views | Shift+1 to Shift+9 | The views the builder saved, for everyone. See [Saved views](#saved-views) |
 | Placement | | Which axis is up, which side is the front, and the floor's height. See [Placement](#placement) |
-| Display | | The floor grid and the frame-rate counter, for you only |
+| Display | | The floor grid, the frame-rate counter and the small parts hidden, for you only |
 
 - Front is the side at -Y, where the camera starts. From the top, the front is at the bottom of the
   picture. The machine's own front is turned to face there (see [Placement](#placement)), so the
@@ -379,10 +440,46 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
   draws the machine again. The stage tells it which way the camera faces each time the camera turns
   (`watchView`), and the cube draws only then, or when the pointer moves over another piece.
 
+### Saved views
+
+The builder saves how the camera looks now as a named view: **Views → Save view**, with a name, or
+"View 1" and so on when it is left empty. A module keeps as many views as it needs, in a list the
+builder orders. A click on one goes there, and the first nine also go with Shift and their number.
+Everyone sees the builder's views and uses them; only the builder saves, renames, moves or deletes
+them, and Undo takes any of that back.
+
+- To give a view a key, drag it up by its grip, or press the up and down arrow keys on the grip.
+  The pencil renames it in place: Enter or a click away keeps the name, Escape keeps the old one.
+- From ten views on, a search field finds a view by its name. Moving waits until the search is
+  empty, so the whole list is in sight.
+- Each module has its own list, so a long line never collects all its views in one place.
+- The views are saved in `look.json` as `views`, a list in the builder's order (see
+  `docs/workspace-files.md`), with the look's other choices, so a teammate gets them on the next
+  load. Each has an id that stays when it is renamed or moved.
+- A view is kept in the machine's own frame, so it stays on the same side of the machine when the
+  builder changes which way is up or where the front is.
+- After you go to a view, or fit a part, the camera stays where it is when a card opens or folds,
+  as after you move it yourself.
+
+How saved views and fitting a part work in the stage: the preview's handle has three more calls
+besides `resetView`, `fitView` and `viewFrom`. `pose()` says where the camera stands and what it
+looks at, in metres, in the machine's own frame: the axes of its drawing, inside the group that
+stands it upright and turns it to its front (`camera-pose.ts`). So a saved view stays on the
+machine when its up axis or front changes. While the camera glides, it gives where the camera is
+going. `goTo(pose)` turns the pose back into the scene and glides there the same way a view does,
+or jumps for someone who asked for less motion. A pose from below the floor stays there, as the
+bottom view does. `fitPart(path)` frames the pieces of one part, or of every part in a
+sub-assembly, from the side the camera looks from now, with the same framing as Fit to screen
+(`framing.ts`) and in the free part beside the cards. Hidden pieces don't count, and when nothing
+of it shows it does what `fitView` does. After `goTo` and `fitPart` the camera is yours: it stays
+put when a card opens or folds, until Reset view, Fit to screen, a view or a new machine frames it
+again. The zoom limits and how far the camera sees grow for the new distance, so a pose far out is
+not cut short and a small screw can be framed close up.
+
 ## The floor grid
 
-On the Model page the machine stands on a floor with a grid. **Display → Hide floor grid** turns
-it off, for you only, and your browser remembers that.
+On the Model page the machine stands on a floor with a grid. The **Floor grid** switch under
+**Display** turns it off, for you only, and your browser remembers that.
 
 - The lines are at real distances from the workspace's origin, in steps of ten: 100 mm squares
   inside 1 m squares, and so on. As you zoom in, the next smaller squares fade in, down to 1 mm.
@@ -484,7 +581,7 @@ click beside the machine does nothing.
 
 ## The frame-rate counter
 
-**Display → Show frame rate** on the Model page shows a small counter, for you only:
+The **Frame rate** switch under **Display** on the Model page shows a small counter, for you only:
 
 ```
 60 fps · 260 draws · 2,530,086 triangles

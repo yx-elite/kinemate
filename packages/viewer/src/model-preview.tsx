@@ -18,7 +18,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView"> & { frontInView(): Side | null };
+export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "fitPart"> & { frontInView(): Side | null };
 
 /**
  * A plain 3D preview of a packed model.glb: it fills its box, frames the whole model, and you can
@@ -41,6 +41,7 @@ export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "
  * drawn at, whether the view lowered it by itself because the picture was slow, and whether it is
  * the plain picture. `materials` are the materials someone chose for parts or CAD colours; the rest
  * the CAD colour decides. `onMaterials` hears the CAD colours of the machine and of the selected part.
+ * `onSizes` hears how big each part is, by its path: the longest side of its own box, in metres.
  *
  * `selected` is the path of the part, or sub-assembly, that carries the selection mark, also in
  * `data-selected`. With
@@ -78,6 +79,7 @@ export function ModelPreview({
   quality,
   materials,
   onMaterials,
+  onSizes,
   onDrawn,
   turning = false,
   covered = 0,
@@ -112,6 +114,7 @@ export function ModelPreview({
   quality?: Quality;
   materials?: Materials;
   onMaterials?: (found: FoundMaterials) => void;
+  onSizes?: (sizes: ReadonlyMap<string, number>) => void;
   onDrawn?: (drawn: Drawn) => void;
   turning?: boolean;
   covered?: number;
@@ -164,6 +167,9 @@ export function ModelPreview({
     fitView: () => stage.current?.fitView(),
     viewFrom: (side) => stage.current?.viewFrom(side),
     watchView: (listener) => stage.current?.watchView(listener),
+    pose: () => stage.current?.pose() ?? null,
+    goTo: (pose) => stage.current?.goTo(pose),
+    fitPart: (path) => stage.current?.fitPart(path),
     frontInView: () => (stage.current ? sideToward(stage.current.cameraFrom(), placement) : null),
   }));
   useEffect(() => stage.current?.setDark(dark), [dark]);
@@ -177,6 +183,10 @@ export function ModelPreview({
     stage.current?.watchMaterials(onMaterials);
     return () => stage.current?.watchMaterials();
   }, [onMaterials]);
+  useEffect(() => {
+    stage.current?.watchSizes(onSizes);
+    return () => stage.current?.watchSizes();
+  }, [onSizes]);
   useEffect(() => {
     stage.current?.watchLevel(onDrawn);
     return () => stage.current?.watchLevel();

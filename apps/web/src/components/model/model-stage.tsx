@@ -1,14 +1,14 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { type Background, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, type Quality, TreeFile } from "@kinemate/schema";
+import { type Background, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, type Quality, type SavedViews, TreeFile } from "@kinemate/schema";
 import { type Cost, type Drawn, type FoundMaterials, lengthText, ModelPreview, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { backdropOf } from "@/components/look/backdrop";
 import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
@@ -31,12 +31,14 @@ import { GLIDE } from "@/lib/glide";
 import { lookHref, modelHref, moduleApi, moduleHref } from "@/lib/hrefs";
 import { ProcessingCard, STEP_WORDS } from "@/components/workspace/processing-card";
 import { isLive, revisionJob, useModuleJobs } from "@/components/workspace/use-module-jobs";
+import { FastenerNote, useFasteners } from "./fasteners";
 import { useHiddenParts } from "./use-hidden-parts";
 import { PartsTree, partCount } from "./parts-tree";
 import { SelectedPart } from "./selected-part";
 import { CARD_TITLE, CARD_TITLE_ROW, STAGE_NOTE } from "./stage-card";
 import { StageNav } from "./stage-nav";
 import { DisplayMenu } from "./display-menu";
+import { ViewsCard } from "./views-card";
 import { PickHint, PlacementCard, type SavedPlacement, useFacePick, usePlacement } from "./placement-card";
 import { menuOpen, StageTools, Tool, typing } from "./stage-tools";
 import { useHistory } from "./use-history";
@@ -44,6 +46,9 @@ import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
 
 /** A tree not read yet. */
 const NO_NODES: TreeFile["nodes"] = [];
+const NO_SIZES: ReadonlyMap<string, number> = new Map();
+/** No saved views: a list, so the first save keeps the shape the file has. */
+const NO_VIEWS: SavedViews = [];
 
 /** How far the floating cards sit from the stage's edge, in pixels: `left-3` and `top-3`. */
 const EDGE = 12;
@@ -69,6 +74,7 @@ export function ModelStage({
   quality: savedQuality,
   background: savedBackground,
   materials: savedMaterials,
+  views: savedViews,
   part,
   view: page,
 }: {
@@ -85,6 +91,8 @@ export function ModelStage({
   background?: Background;
   /** The materials the builder chose, if any. */
   materials?: Materials;
+  /** The views the builder saved, if any. */
+  views?: SavedViews;
   /** The path of the part the address names: it opens selected. */
   part?: string;
   view: "model" | "look";
@@ -107,6 +115,7 @@ export function ModelStage({
   const quality = useChoice<Quality>(lookApi, "quality", savedQuality, canEdit, history);
   const background = useChoice<Background>(lookApi, "background", savedBackground, canEdit, history);
   const materials = useChoice<Materials>(lookApi, "materials", savedMaterials, canEdit, history);
+  const views = useChoice<SavedViews>(lookApi, "views", savedViews ?? NO_VIEWS, canEdit, history);
   /** The CAD colours of the machine and of the selected part, as the 3D view found them. */
   const [found, setFound] = useState<FoundMaterials>();
   /** Whether the round handles on the factory floor show: while the factory's settings do. */
@@ -121,8 +130,14 @@ export function ModelStage({
   const { selected, select } = useSelection(part);
   /** The revision the address asks for, if any: the Material button and the Look card's X stay on it. */
   const asked = useSearchParams().get("revision") ?? undefined;
+  const revisionApi = (file: "tree" | "model" | "fasteners" | "model/model.glb" | "model/model-far.glb") => moduleApi(workspaceId, moduleId, `revisions/${revision}/${file}`);
+  const fasteners = useFasteners(revisionApi("fasteners"), model?.madeAt);
+  /** How big each part is, in mm, as the 3D view measured it. */
+  const [sizes, setSizes] = useState<ReadonlyMap<string, number>>(NO_SIZES);
+  const measured = useCallback((metres: ReadonlyMap<string, number>) => setSizes(new Map([...metres].map(([path, size]) => [path, size * 1000]))), []);
+  const groups = useMemo(() => ({ fasteners: fasteners.paths, sizes }), [fasteners.paths, sizes]);
   /** The parts you hid, on this browser only, for this revision. */
-  const hiding = useHiddenParts(`km-hidden:${workspaceId}/${moduleId}/${revision}`, tree?.nodes ?? NO_NODES);
+  const hiding = useHiddenParts(`km-hidden:${workspaceId}/${moduleId}/${revision}`, tree?.nodes ?? NO_NODES, groups);
   useHideKeys(selected, hiding);
   const lookBeside = page === "look" && !phone;
   const [lookWidth, setLookWidth] = useLookWidth();
@@ -134,7 +149,6 @@ export function ModelStage({
   const showGrid = (on: boolean) => keepGrid(on ? "on" : "off");
   /** How wide the grid's smallest squares are that you can see, in metres. */
   const [square, setSquare] = useState<number | null>(null);
-  const revisionApi = (file: "tree" | "model" | "model/model.glb" | "model/model-far.glb") => moduleApi(workspaceId, moduleId, `revisions/${revision}/${file}`);
   const modelSrc = (file: "model.glb" | "model-far.glb", made: string) => `/api/${revisionApi(`model/${file}`)}?made=${encodeURIComponent(made)}`;
 
   // After each read of the jobs, read the tree and the 3D model's facts while they are still
@@ -148,7 +162,8 @@ export function ModelStage({
   const job = revision ? revisionJob(jobs, revision) : undefined;
   const parts = useMemo(() => (tree ? partCount(tree.nodes) : undefined), [tree]);
   const copies = useMemo(() => partCopies(tree?.nodes ?? NO_NODES), [tree]);
-  const shown = model && preview === "ready";
+  // The model shows once the fasteners are known too, so they never vanish after it appears.
+  const shown = model && preview === "ready" && fasteners.ready;
 
   return (
     <div style={backdrop.style} className={cn(grid && shown ? "stage-floor" : "stage", "absolute inset-0 overflow-hidden max-md:top-band")}>
@@ -179,6 +194,7 @@ export function ModelStage({
             grid={grid}
             selected={selected}
             hidden={hiding.hidden}
+            onSizes={measured}
             onPick={select}
             onSquare={setSquare}
             onState={setPreview}
@@ -199,11 +215,18 @@ export function ModelStage({
           revision={revision}
           materialHref={lookHref(workspaceId, moduleId, asked)}
           hidden={hiding.isHidden(selected)}
+          only={hiding.only === selected}
+          fastener={fasteners.factsOf(selected)}
+          onMark={canEdit ? (fastener) => void fasteners.mark(selected, fastener) : undefined}
           onHide={() => hiding.toggle([selected])}
+          onOnly={() => hiding.showOnly(hiding.only === selected ? null : selected)}
+          onFit={() => view.current?.fitPart(selected)}
           onClear={() => select(null)}
         />
       )}
       {page === "look" && shown && <LookPlace phone={phone} width={lookWidth} onWidth={setLookWidth} light={light.chosen} onLight={light.change} background={background.chosen} onBackground={background.change} materials={materials.chosen} onMaterials={materials.change} found={found} selected={selected} copies={copies} onFactoryHandles={setFactoryHandles} quality={quality.chosen} onQuality={quality.change} drawn={drawn} grid={grid} onGrid={showGrid} state={lookState} closeHref={modelHref(workspaceId, moduleId, asked)} />}
+      {page === "model" && shown && !facePick.picking && !(job && isLive(job)) && <FastenerNote fasteners={fasteners} hidden={hiding.fasteners} canEdit={canEdit} covered={selected !== null} onShow={hiding.showFasteners} onSelect={select} />}
+      {page === "model" && tree && shown && hiding.only !== null && !facePick.picking && <OnlyNote name={tree.nodes.find((node) => node.path === hiding.only)?.name ?? hiding.only} onEnd={() => hiding.showOnly(null)} />}
       {shown && facePick.picking && <PickHint picking={facePick.picking} onStop={facePick.stop} />}
       {page === "look" && shown && lookState === "trying" && !canEdit && !facePick.picking && (
         <div role="status" className={cn(STAGE_NOTE, "whitespace-nowrap")}>
@@ -223,6 +246,8 @@ export function ModelStage({
         <StageTools
           view={view}
           history={history}
+          selected={selected}
+          views={views.chosen}
           status={
             (square !== null || cost) && (
               <>
@@ -236,12 +261,16 @@ export function ModelStage({
             )
           }
         >
+          <ViewsCard views={views.chosen} canEdit={canEdit} onChange={views.change} view={view} />
           <PlacementCard chosen={placement.chosen} placed={placement.placed} onChange={(change) => void placement.change(change)} onPick={facePick.start} view={view} />
           <DisplayMenu
             counter={cost !== undefined}
             onCounter={(on) => setCost(on ? null : undefined)}
             grid={grid}
             onGrid={showGrid}
+            smaller={hiding.smaller}
+            small={hiding.small}
+            onSmaller={hiding.hideSmaller}
           />
         </StageTools>
       )}
@@ -369,12 +398,16 @@ function useSelection(start: string | undefined) {
 
 /**
  * H hides the selected part, or shows it when it is hidden, and Shift+H shows every hidden part.
- * Not while you type in a text field, nor while a menu or dialog is open, which takes the keys.
+ * I shows only the selected part, or the rest again when it already shows alone or nothing is
+ * selected. Not while you type in a text field, nor while a menu or dialog is open, which takes the keys.
  */
 function useHideKeys(selected: string | null, hiding: Hiding) {
   const press = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.key.toLowerCase() !== "h" || typing(event.target) || menuOpen()) return;
-    if (event.shiftKey) hiding.showAll();
+    if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || typing(event.target) || menuOpen()) return;
+    const key = event.key.toLowerCase();
+    if (key === "i" && !event.shiftKey) hiding.showOnly(selected === null || hiding.only === selected ? null : selected);
+    else if (key !== "h") return;
+    else if (event.shiftKey) hiding.showAll();
     else if (selected !== null) hiding.toggle([selected]);
   });
   useEffect(() => {
@@ -384,6 +417,20 @@ function useHideKeys(selected: string | null, hiding: Hiding) {
 }
 
 type Hiding = ReturnType<typeof useHiddenParts>;
+
+/** The note at the top of the stage while one part or sub-assembly shows alone, with **Show the rest** to end it. */
+function OnlyNote({ name, onEnd }: { name: string; onEnd: () => void }) {
+  return (
+    <div role="status" className={cn(STAGE_NOTE, "max-w-[calc(100%-1.5rem)]")}>
+      <span className="truncate">
+        Showing only <span className="font-medium">{name}</span>
+      </span>
+      <Tool label="Show the rest" keys={["I", "I"]} side="bottom" render={<Button variant="raised" size="sm" className="shrink-0" onClick={onEnd} />}>
+        Show the rest
+      </Tool>
+    </div>
+  );
+}
 
 /**
  * The parts tree: a card floating on the left of the stage, or a drawer on a phone. The card folds

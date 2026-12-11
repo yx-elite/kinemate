@@ -124,6 +124,20 @@
                 "type": "null"
               }
             ]
+          },
+          "fastener": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "sure",
+                  "maybe"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -133,7 +147,8 @@
           "moments",
           "box",
           "triangles",
-          "colour"
+          "colour",
+          "fastener"
         ],
         "additionalProperties": false
       }

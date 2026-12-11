@@ -17,7 +17,7 @@ export default async function ModelPage({ params, searchParams }: PageProps<"/wo
       {async ({ workspace, module }) => {
         const [revisions, look, placement] = await Promise.all([listRevisions(workspace.path, module.id), readLook(workspace.path, module.id), readPlacement(workspace.path, module.id)]);
         const shown = revisions.find((revision) => revision.id === asked) ?? revisions.find((revision) => revision.id === module.latestRevision);
-        return <ModelStage workspace={workspace} module={module} revision={shown?.id ?? null} placement={{ chosen: placement, guess: guessUp(shown?.program) }} light={look.light} quality={look.quality} background={look.background} materials={look.materials} part={typeof part === "string" ? part : undefined} view={page} />;
+        return <ModelStage workspace={workspace} module={module} revision={shown?.id ?? null} placement={{ chosen: placement, guess: guessUp(shown?.program) }} light={look.light} quality={look.quality} background={look.background} materials={look.materials} views={look.views} part={typeof part === "string" ? part : undefined} view={page} />;
       }}
     </ModuleFrame>
   );

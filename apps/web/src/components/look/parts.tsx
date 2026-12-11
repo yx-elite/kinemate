@@ -14,7 +14,7 @@ import { GLIDE } from "@/lib/glide";
 export const EVEN = "flex w-full *:flex-1 *:px-1";
 
 /** An "i" beside a setting's name: what the setting does, shown only when asked for. */
-function Info({ label, children }: { label: string; children: ReactNode }) {
+export function Info({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Popover>
       <PopoverTrigger aria-label={`About ${label}`} className="focus-ring item grid size-5 place-items-center text-muted-foreground hover:text-foreground aria-expanded:text-foreground">

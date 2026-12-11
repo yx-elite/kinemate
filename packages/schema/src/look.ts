@@ -236,10 +236,44 @@ export const Materials = z.object({ byColour: z.record(CadColour, MaterialChoice
 export type Materials = z.infer<typeof Materials>;
 
 /**
+ * The builder's answers to "is this part a fastener?", by the part's name: true is a fastener, false
+ * is not. An answer wins over what Kinemate found, and holds for a part of the same name in the next
+ * STEP revision.
+ */
+export const FastenerMarks = z.record(z.string(), z.boolean());
+export type FastenerMarks = z.infer<typeof FastenerMarks>;
+
+/**
  * <workspace>/modules/<module>/look.json: how the module is shown. Written only by its builder.
  * Everything in it is a choice someone made; what is absent is worked out, so a module without
  * the file shows fine.
  */
+/** How many saved views, from the top of the list, have a key: Shift and 1 to 9. */
+export const VIEW_KEYS = 9;
+
+/** The longest name a saved view may have. */
+export const VIEW_NAME_MAX = 40;
+
+/** The most views one module keeps: far more than anyone needs, and look.json stays small. */
+export const VIEWS_MAX = 200;
+
+const Point = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
+
+/**
+ * One saved view: an id that stays when it is renamed or moved, its name, where the camera stands
+ * and what it looks at. In metres, in the machine's own frame (the axes of its drawing), so the
+ * view stays on the machine when its placement changes.
+ */
+export const SavedView = z.object({ id: z.string().min(1).max(40), name: z.string().trim().min(1).max(VIEW_NAME_MAX), position: Point, target: Point });
+export type SavedView = z.infer<typeof SavedView>;
+
+/** The builder's saved views, in the builder's order: the first nine have keys. */
+export const SavedViews = z
+  .array(SavedView)
+  .max(VIEWS_MAX)
+  .refine((views) => new Set(views.map((view) => view.id)).size === views.length, "Two saved views have the same id.");
+export type SavedViews = z.infer<typeof SavedViews>;
+
 export const LookFile = z.object({
   format: z.literal(1),
   /** The light the builder chose. Absent, or a setting absent in it: `litBy` fills it in. */
@@ -250,5 +284,9 @@ export const LookFile = z.object({
   background: Background.optional(),
   /** The materials the builder chose. Absent, or a part absent in it: its CAD colour decides. */
   materials: Materials.optional(),
+  /** The builder's answers about fasteners. Absent, or a part absent in it: what Kinemate found decides. */
+  fasteners: FastenerMarks.optional(),
+  /** The views the builder saved, for everyone. Absent: none. */
+  views: SavedViews.optional(),
 });
 export type LookFile = z.infer<typeof LookFile>;

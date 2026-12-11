@@ -32,6 +32,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { type CameraPose, placeOf, poseIn } from "./camera-pose.ts";
 import { createFactory } from "./factory/factory.ts";
 import { createFloorDisc, DISC_RADIUSES, type Floor } from "./floor-disc.ts";
 import { createFloorGrid } from "./floor-grid.ts";
@@ -40,7 +41,7 @@ import { createHiding, type Hiding } from "./hiding.ts";
 import { createMarks } from "./marks.ts";
 import { directionOf, easeInOut, turnToward, type ViewSide } from "./views.ts";
 import { createPace } from "./pace.ts";
-import { indexParts, type PartIndex } from "./part-index.ts";
+import { indexParts, type PartIndex, type Piece } from "./part-index.ts";
 import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
 import { faceAt, pick } from "./picking.ts";
 import { type Direction, type Face, turnOf } from "./placement.ts";
@@ -65,6 +66,13 @@ const FIELD_OF_VIEW = 35;
 const LOWEST = Math.PI * 0.495;
 /** How long the camera takes to glide to a view, in seconds. */
 const GLIDE_SECONDS = 0.45;
+/**
+ * How much less of the view a fitted part fills than the whole model does: about half the free part
+ * of the stage, so the machine around it shows where it is, and a card on the right leaves it clear.
+ */
+const PART_ROOM = 1.8;
+/** The camera never stands closer than this to what it looks at, in metres, even for a part with no size. */
+const CLOSEST = 0.001;
 /**
  * The model's parts fill this share of the free width or height, whichever binds, when it first
  * shows. The rest is the margin that keeps it clear of the floating cards.
@@ -107,21 +115,26 @@ const UNDER = { grid: 0.0005, shadow: 0.001, disc: 0.002, factory: 0.003 };
  */
 function partCorners(object: Object3D, hiding: Hiding, all = false): Vector3[] {
   object.updateWorldMatrix(true, true);
-  const corners: Vector3[] = [];
-  const place = new Matrix4();
+  const pieces: Piece[] = [];
   object.traverse((mesh) => {
     if (!(mesh instanceof Mesh)) return;
+    if (!(mesh instanceof InstancedMesh)) pieces.push({ mesh });
+    else for (let copy = 0; copy < mesh.count; copy++) pieces.push({ mesh, copy });
+  });
+  return pieceCorners(all ? pieces : pieces.filter((piece) => !hiding.hides(piece)), hiding);
+}
+
+/** The corners of each piece's own box in the scene, a hidden copy's where it stands. Its model's places must be up to date. */
+function pieceCorners(pieces: Piece[], hiding: Hiding): Vector3[] {
+  const corners: Vector3[] = [];
+  const place = new Matrix4();
+  for (const { mesh, copy } of pieces) {
     if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
     const { min, max } = mesh.geometry.boundingBox!;
-    const copies = mesh instanceof InstancedMesh ? mesh.count : 1;
-    for (let copy = 0; copy < copies; copy++) {
-      const instanced = mesh instanceof InstancedMesh;
-      if (!all && hiding.hides({ mesh, copy: instanced ? copy : undefined })) continue;
-      if (instanced) hiding.placeOf(mesh, copy, place).premultiply(mesh.matrixWorld);
-      else place.copy(mesh.matrixWorld);
-      for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) corners.push(new Vector3(x, y, z).applyMatrix4(place));
-    }
-  });
+    if (copy !== undefined && mesh instanceof InstancedMesh) hiding.placeOf(mesh, copy, place).premultiply(mesh.matrixWorld);
+    else place.copy(mesh.matrixWorld);
+    for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) corners.push(new Vector3(x, y, z).applyMatrix4(place));
+  }
   return corners;
 }
 
@@ -218,6 +231,11 @@ export type Stage = {
    */
   watchMaterials(listener?: (found: FoundMaterials) => void): void;
   /**
+   * Tells `listener` how big each part is, in metres (the longest side of its own box), each time a
+   * model shows. Until it is called with nothing.
+   */
+  watchSizes(listener?: (sizes: ReadonlyMap<string, number>) => void): void;
+  /**
    * Tells `listener` each time you click the model without dragging: the path of the part under
    * the pointer, or null for a click beside the machine. Until it is called with nothing.
    */
@@ -275,6 +293,23 @@ export type Stage = {
   fitView(): void;
   /** Frames the whole model from `side`. From below, the camera may stay under the floor until you turn it back above. */
   viewFrom(side: ViewSide): void;
+  /**
+   * Where the camera stands and what it looks at, in the machine's own frame, so the pose stays on
+   * the machine when its placement changes. Where it is going while it glides. Null while no model
+   * shows.
+   */
+  pose(): CameraPose | null;
+  /**
+   * Glides the camera to `pose`, or jumps there for someone who asked for less motion. From below
+   * the floor it may stay there, as the bottom view does. Afterwards the camera is yours.
+   */
+  goTo(pose: CameraPose): void;
+  /**
+   * Frames the part at `path`, or every part under a sub-assembly, from the side the camera looks
+   * from now: it glides there, and the camera is yours. Only the pieces that show count. When none
+   * show, it frames the whole model, as `fitView` does.
+   */
+  fitPart(path: string): void;
   /**
    * Tells `listener` which way the camera faces with the next picture, and again each time the camera
    * turns: its right, up and back directions in the scene, three numbers each. For a view cube. Until
@@ -429,6 +464,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** The pointer over the stage when it is over no factory handle. */
   const restingCursor = () => (tellFace ? "crosshair" : "");
   let tellMaterials: ((found: FoundMaterials) => void) | undefined;
+  let tellSizes: ((sizes: ReadonlyMap<string, number>) => void) | undefined;
   /** The CAD colours of the model on the stage, found once per model. */
   let used: FoundMaterials["used"] = [];
   const found = () => tellMaterials?.({ used, selected: parts && selected !== null ? looks.coloursOf(parts, selected) : [] });
@@ -737,13 +773,6 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     haze.far = haze.near + FACTORY.fade;
 
     const { distance, shift } = fit(roomToTurn ? seenFrom(sweptCorners(box, centre), centre, from) : seenFacing(), VIEW_TAN * open, VIEW_TAN);
-    const target = centre.clone().add(shift);
-    const position = target.clone().addScaledVector(from, distance);
-    glide = smooth && !still ? { from: { target: controls.target.clone(), position: camera.position.clone() }, to: { target, position }, done: 0 } : undefined;
-    if (!glide) {
-      controls.target.copy(target);
-      camera.position.copy(position);
-    }
     controls.minDistance = radius * 0.05;
     farthest = distance * 4;
     // The view reaches behind the model and its floor from as far out as you can zoom. In a thin
@@ -751,8 +780,52 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     camera.near = radius / 200;
     ownReach = Math.max(radius * 40, farthest + radius * 4);
     reach();
-    if (!glide) controls.update();
+    const target = centre.clone().add(shift);
+    moveTo(target, target.clone().addScaledVector(from, distance), smooth);
+  }
+
+  /** Sends the camera to `position`, looking at `target`. With `smooth` it glides there, unless you asked for less motion. */
+  function moveTo(target: Vector3, position: Vector3, smooth: boolean) {
+    glide = smooth && !still ? { from: { target: controls.target.clone(), position: camera.position.clone() }, to: { target, position }, done: 0 } : undefined;
+    if (!glide) {
+      controls.target.copy(target);
+      camera.position.copy(position);
+      controls.update();
+    }
     dirty = true;
+  }
+
+  /**
+   * Lets the camera stand `distance` from what it looks at, which the whole model's limits may not
+   * allow: closer, for a small part, or farther, for a pose saved far out. You can then zoom in to
+   * half of it and out to at least it, and the view still reaches past the model from there.
+   */
+  function allow(distance: number) {
+    const { radius } = shape!;
+    controls.minDistance = Math.min(radius * 0.05, distance / 2);
+    camera.near = Math.min(radius / 200, distance / 20);
+    farthest = Math.max(farthest, distance);
+    ownReach = Math.max(ownReach, farthest + radius * 4);
+    reach();
+  }
+
+  /**
+   * Gets the camera ready to be framed anew: a drag that still coasts ends, and the picture is
+   * pointed at the free part of the box as it is now. A camera that looks from `from` may stay
+   * under the floor, if that is where it looks from.
+   */
+  function ready(from: Vector3) {
+    // A drag coasts on for a moment after you let go. With easing off the controls finish it at
+    // once, so it can't move the view that is framed next.
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = true;
+    // Only a view from below goes under the floor. A level view, such as Front, goes down to it, and
+    // a drag from there stops at it. Set once the drag is finished, so a camera under the floor
+    // glides up from where it is.
+    if (from.z < Math.cos(LOWEST)) controls.maxPolarAngle = from.z < 0 ? Math.PI : Math.PI / 2;
+    shown = { ...besideCards() };
+    look();
   }
 
   /** Moves the camera a step along its glide: it turns around the target and comes closer or goes farther at once. */
@@ -828,18 +901,19 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       facingSeen = undefined;
     }
     yours = false;
-    // A drag coasts on for a moment after you let go. With easing off the controls finish it at
-    // once, so it can't move the view that is framed next.
-    controls.enableDamping = false;
-    controls.update();
-    controls.enableDamping = true;
-    // Only a view from below goes under the floor. A level view, such as Front, goes down to it, and
-    // a drag from there stops at it. Set once the drag is finished, so a camera under the floor
-    // glides up from where it is.
-    if (from.z < Math.cos(LOWEST)) controls.maxPolarAngle = from.z < 0 ? Math.PI : Math.PI / 2;
-    shown = { ...besideCards() };
-    look();
+    ready(from);
     if (shape) frameModel(facing, smooth);
+  }
+
+  /** The direction from what the camera looks at toward the camera, of length 1. */
+  const lookingFrom = () => camera.position.clone().sub(controls.target).normalize();
+
+  /** Glides the camera to look at `target` from `from`, `distance` away, and makes it yours. Call `ready` first. */
+  function closeIn(target: Vector3, from: Vector3, distance: number) {
+    const away = Math.max(distance, CLOSEST);
+    yours = true;
+    allow(away);
+    moveTo(target, target.clone().addScaledVector(from, away), true);
   }
 
 /** Puts the model at `src` on the stage. */
@@ -882,10 +956,13 @@ async function show(src: string, sameMachine: boolean) {
     model = made;
     upright.add(model);
     parts = index;
+    // Measured before anything hides: a hidden copy shrinks to a point.
+    const sizes = index.sizes();
     hiding.forget();
     hiding.apply(parts, hidden);
     used = looks.used(model, parts);
     found();
+    tellSizes?.(sizes);
     mark();
     measure();
     if (old && sameMachine) {
@@ -907,8 +984,39 @@ async function show(src: string, sameMachine: boolean) {
       counted = { since: performance.now(), offered: 0, drawn: 0 };
     },
     resetView: () => aim(CAMERA_FROM, true),
-    fitView: () => aim(camera.position.clone().sub(controls.target).normalize(), true),
+    fitView: () => aim(lookingFrom(), true),
     viewFrom: (side) => aim(directionOf(side), true),
+    pose() {
+      if (!model) return null;
+      const { position, target } = glide?.to ?? { position: camera.position, target: controls.target };
+      upright.updateMatrixWorld();
+      return poseIn(upright.matrixWorld, position, target);
+    },
+    goTo(pose) {
+      if (!model || !shape) return;
+      upright.updateMatrixWorld();
+      const { position, target } = placeOf(upright.matrixWorld, pose);
+      const from = position.clone().sub(target);
+      const distance = from.length();
+      // A camera standing on the point it looks at faces no way.
+      if (!(distance > 0)) return;
+      from.divideScalar(distance);
+      ready(from);
+      closeIn(target, from, distance);
+    },
+    fitPart(path) {
+      if (!model || !parts || !shape) return;
+      const pieces = parts.piecesOf(path).filter((piece) => !hiding.hides(piece));
+      if (pieces.length === 0) return aim(lookingFrom(), true);
+      model.updateWorldMatrix(true, true);
+      const corners = pieceCorners(pieces, hiding);
+      const centre = new Box3().setFromPoints(corners).getCenter(new Vector3());
+      const from = lookingFrom();
+      // Framed in the free part of the box, which `ready` points the picture at.
+      ready(from);
+      const { distance, shift } = fit(seenFrom(corners, centre, from), (VIEW_TAN * open) / PART_ROOM, VIEW_TAN / PART_ROOM);
+      closeIn(centre.add(shift), from, distance);
+    },
     watchView(listener) {
       tellView = listener;
       toldView = [];
@@ -985,6 +1093,10 @@ async function show(src: string, sameMachine: boolean) {
     watchMaterials(listener) {
       tellMaterials = listener;
       found();
+    },
+    watchSizes(listener) {
+      tellSizes = listener;
+      if (listener && parts) listener(parts.sizes());
     },
     watchPick(listener) {
       tellPick = listener;

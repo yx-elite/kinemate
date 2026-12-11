@@ -11,10 +11,9 @@ import { EVEN, Group } from "@/components/look/parts";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { separatorClass } from "@/components/ui/dropdown-menu";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "@/lib/api";
 import { windowId } from "@/lib/window-id";
+import { BarCard } from "./bar-card";
 import { STAGE_NOTE } from "./stage-card";
 import { menuOpen } from "./stage-tools";
 
@@ -126,30 +125,19 @@ export function PlacementCard({ chosen, placed, onChange, onPick, view }: Props)
   };
   const sides = SIDES[placed.up].map((side) => ({ value: side, label: sideText(side) }));
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip>
-        <PopoverTrigger
-          render={
-            <TooltipTrigger aria-label="Placement" render={<Button variant="quiet" size="icon-sm" />}>
-              <Rotate3d size={16} />
-            </TooltipTrigger>
-          }
-        />
-        <TooltipContent side="top">Placement</TooltipContent>
-      </Tooltip>
-      <PopoverContent aria-label="Placement" side="top" align="end" sideOffset={12} collisionPadding={12} className="w-76 max-w-[calc(100vw-1.5rem)]">
+    <BarCard label="Placement" icon={<Rotate3d size={16} />} open={open} onOpenChange={setOpen} className="w-76">
         <Question label="Which way is up" info="The axis of the drawing that points to the sky." value={chosen.up ? undefined : "From the file"}>
-          <Segmented label="Up axis" value={placed.up} onChange={(up) => onChange({ up })} choices={UPS} className={EVEN} />
+          <Segmented size="sm" label="Up axis" value={placed.up} onChange={(up) => onChange({ up })} choices={UPS} className={EVEN} />
         </Question>
         <Line />
         <Question label="Which side is the front" info="The side of the machine people work at.">
-          <Segmented label="Front side" value={placed.front} onChange={(front) => onChange({ front })} choices={sides} className={cn(EVEN, "font-mono")} />
+          <Segmented size="sm" label="Front side" value={placed.front} onChange={(front) => onChange({ front })} choices={sides} className={cn(EVEN, "font-mono")} />
           <div className={TWO}>
-            <Button variant="raised" onClick={takeView}>
+            <Button variant="raised" size="sm" onClick={takeView}>
               <Eye />
               Use this view
             </Button>
-            <Button variant="raised" onClick={() => pick("front")}>
+            <Button variant="raised" size="sm" onClick={() => pick("front")}>
               <MousePointerClick />
               Click a face
             </Button>
@@ -158,18 +146,17 @@ export function PlacementCard({ chosen, placed, onChange, onPick, view }: Props)
         <Line />
         <Question label="Where the floor is" info="The flat face the machine stands on, such as the bottom of its feet." value={placed.floor === undefined ? "Lowest point" : `${placed.floor.toLocaleString("en")} mm`}>
           <div className={TWO}>
-            <Button variant="raised" onClick={() => pick("floor")}>
+            <Button variant="raised" size="sm" onClick={() => pick("floor")}>
               <MousePointerClick />
               Click a face
             </Button>
-            <Button variant="raised" disabled={placed.floor === undefined} onClick={() => onChange({ floor: undefined })}>
+            <Button variant="raised" size="sm" disabled={placed.floor === undefined} onClick={() => onChange({ floor: undefined })}>
               <RotateCcw />
               Lowest point
             </Button>
           </div>
         </Question>
-      </PopoverContent>
-    </Popover>
+    </BarCard>
   );
 }
 
@@ -182,7 +169,7 @@ const Line = () => <div aria-hidden className={separatorClass} />;
 /** One question of the menu: its name, an "i" and the current answer on the right, and its controls under it, full width. */
 function Question({ label, info, value, children }: { label: string; info: string; value?: string; children: ReactNode }) {
   return (
-    <div className="p-2">
+    <div className="px-2 py-1.5">
       <Group label={label} info={info} action={value && <span className="text-xs text-muted-foreground tabular-nums">{value}</span>}>
         {(id) => (
           <div role="group" aria-labelledby={id} className="flex flex-col gap-1.5">

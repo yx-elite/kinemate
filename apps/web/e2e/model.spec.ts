@@ -119,9 +119,8 @@ test("the machine stands upright by the program its STEP file names, and the bui
   await expect(card).toBeHidden();
   await expect(async () => expect(drift((await drawnModel(page))!, upright!)).toBeGreaterThan(8)).toPass();
 
-  const display = page.getByRole("button", { name: "Display" });
-  await display.click();
-  await page.getByRole("menuitem", { name: "Show frame rate" }).click();
+  await page.getByRole("button", { name: "Display" }).click();
+  await displayCard(page).getByRole("switch", { name: "Frame rate" }).click();
   await expect(page.getByRole("status", { name: "Frame rate" })).toContainText(/draws · [\d,]+ triangles/);
 });
 
@@ -209,7 +208,7 @@ test("the machine stands on a floor grid that says how big a square is, until yo
   await expect(square).toHaveText(far!);
   const withGrid = (await drawnModel(page))!;
   await page.getByRole("button", { name: "Display" }).click();
-  await page.getByRole("menuitem", { name: "Hide floor grid" }).click();
+  await displayCard(page).getByRole("switch", { name: "Floor grid" }).click();
   await expect(square).toBeHidden();
   await expect(async () => {
     const alone = (await drawnModel(page))!;
@@ -221,8 +220,11 @@ test("the machine stands on a floor grid that says how big a square is, until yo
   await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
   await expect(square).toBeHidden();
   await page.getByRole("button", { name: "Display" }).click();
-  await expect(page.getByRole("menuitem", { name: "Show floor grid" })).toBeVisible();
+  await expect(displayCard(page).getByRole("switch", { name: "Floor grid" })).not.toBeChecked();
 });
+
+/** The card the Display button opens: the floor grid, the frame rate and the small parts. */
+const displayCard = (page: Page) => page.getByRole("dialog", { name: "Display" });
 
 /** How bright the stage is drawn, 0 to 255: the mean of every pixel of the preview. */
 async function brightness(page: Page): Promise<number> {
@@ -704,6 +706,236 @@ test("a material chosen on one copy of a part shows on every copy, and Reset wor
   await expect(lookPanel(page)).toContainText("Same as its colour");
 });
 
+test("the conveyor opens with its fasteners hidden, the note shows them, and the builder's answer holds for every copy", async ({ page }) => {
+  const truth = await conveyorTruth();
+  const fasteners = truth.fasteners as string[];
+  await processed(page, conveyor);
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  const note = page.getByRole("status").filter({ hasText: /^(\d+ fasteners hidden|Fasteners shown)/ });
+  await expect(note).toContainText(`${fasteners.length} fasteners hidden`);
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
+  await expect(parts(page).getByRole("button", { name: /^Show all/ })).toHaveText(`Show all (${fasteners.length})`);
+
+  // The note shows them all, and hides them all again.
+  await note.getByRole("button", { name: "Show" }).click();
+  await expect(preview(page)).not.toHaveAttribute("data-hidden");
+  await expect(note).toContainText("Fasteners shown");
+  await note.getByRole("button", { name: "Hide" }).click();
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
+
+  // The builder says a washer is no fastener: every washer comes back, also after a reload.
+  const washers = fasteners.filter((at) => at.includes("/Washer M6:"));
+  const opened = new URL(page.url());
+  opened.searchParams.set("part", `${truth.name}/${washers[0]}`);
+  await page.goto(opened.toString());
+  const answer = page.getByRole("region", { name: "Selected part" }).getByRole("group", { name: "Is it a fastener" });
+  await expect(answer.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
+  await answer.getByRole("button", { name: "No" }).click();
+  await expect(answer.getByRole("button", { name: "No" })).toHaveAttribute("aria-pressed", "true");
+  const others = fasteners.length - washers.length;
+  await expect(note).toContainText(`${others} fasteners hidden`);
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(others));
+  await page.reload();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(others));
+
+  // Yes again repeats what Kinemate found by the name, so the answer is taken back.
+  await answer.getByRole("button", { name: "Yes" }).click();
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
+  const savedAnswers = async () => JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").look, "utf8")).fasteners;
+  expect(await savedAnswers()).toBeUndefined();
+
+  // Two quick answers are saved in the order they were given, even when the first is slow on its way.
+  const plan: ("slow" | "fail")[] = ["slow"];
+  await page.route("**/revisions/*/fasteners", async (route) => {
+    const step = route.request().method() === "POST" ? plan.shift() : undefined;
+    if (step === "slow") await new Promise((done) => setTimeout(done, 600));
+    if (step === "fail") await route.fulfill({ status: 500, json: { error: { code: "INTERNAL", message: "The disk is full." } } });
+    else await route.continue();
+  });
+  let saves = 0;
+  page.on("requestfinished", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/fasteners")) saves++;
+  });
+  await answer.getByRole("button", { name: "No" }).click();
+  await answer.getByRole("button", { name: "Yes" }).click();
+  await expect.poll(() => saves).toBe(2);
+  await expect(answer.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
+  expect(await savedAnswers()).toBeUndefined();
+
+  // When the second of them fails, the card shows the first, as the file has it.
+  plan.push("slow", "fail");
+  saves = 0;
+  await answer.getByRole("button", { name: "No" }).click();
+  await answer.getByRole("button", { name: "Yes" }).click();
+  await expect.poll(() => saves).toBe(2);
+  await expect(answer.getByRole("button", { name: "No" })).toHaveAttribute("aria-pressed", "true");
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(others));
+  expect(await savedAnswers()).toBeDefined();
+});
+
+test("the slider hides every part smaller than a size, this browser keeps it, and Show all brings them back", async ({ page }) => {
+  const truth = await conveyorTruth();
+  const fasteners = (truth.fasteners as string[]).length;
+  const leaves = (truth.counts as { leafInstances: number }).leafInstances;
+  await processed(page, conveyor);
+  await page.getByRole("link", { name: "Model" }).click();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners));
+  const hiddenNow = async () => Number(await preview(page).getAttribute("data-hidden"));
+
+  // Five steps up is 50 mm: the small parts go too, and the card says how many. The long rails and
+  // legs stay, so not every part is hidden.
+  await page.getByRole("button", { name: "Display" }).click();
+  const slider = displayCard(page).getByRole("slider", { name: "Hide small parts" });
+  await slider.focus();
+  for (let step = 0; step < 5; step++) await slider.press("ArrowRight");
+  await expect(displayCard(page)).toContainText("Under 50 mm");
+  const count = displayCard(page).getByRole("status");
+  await expect(count).toHaveText(/^\d+ parts hidden$/);
+  const small = Number((await count.textContent())!.split(" ")[0]);
+  await expect.poll(hiddenNow).toBeGreaterThan(fasteners);
+  const hidden = await hiddenNow();
+  expect(hidden).toBeGreaterThanOrEqual(small);
+  expect(hidden).toBeLessThan(leaves);
+
+  // This browser keeps the size.
+  await page.reload();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expect(preview(page)).toHaveAttribute("data-hidden", String(hidden));
+
+  // Show all shows every part, and the slider goes back to Off.
+  await parts(page).getByRole("button", { name: /^Show all/ }).click();
+  await expect(preview(page)).not.toHaveAttribute("data-hidden");
+  await page.getByRole("button", { name: "Display" }).click();
+  await expect(displayCard(page)).toContainText("Off");
+});
+
+test("Show only leaves out the rest of the machine, keeps what you hid, and the rest comes back as it was", async ({ page }) => {
+  const truth = await conveyorTruth();
+  const unit = "Pop-up Unit (SUB):1";
+  const inUnit = (truth.groups.popup as string[])[0]!;
+  expect(inUnit).toContain(`${unit}/`);
+  await processed(page, conveyor);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openModel(page);
+  const tree = parts(page).getByRole("list");
+  const card = page.getByRole("region", { name: "Selected part" });
+  const note = page.getByRole("status").filter({ hasText: "Showing only" });
+  const area = (box: { left: number; right: number; top: number; bottom: number }) => (box.right - box.left) * (box.bottom - box.top);
+  const whole = area(await stillModel(page));
+
+  // You hid the cable tray yourself.
+  const tray = tree.getByRole("listitem").filter({ hasText: "Cable Tray" });
+  await tray.hover();
+  await tray.getByRole("button", { name: /^Hide Cable Tray/ }).click();
+  await expect(tray.getByRole("button", { name: /^Show Cable Tray/ })).toBeVisible();
+  const yours = await preview(page).getAttribute("data-hidden");
+
+  // Show only the pop-up unit: everything beside it reads as hidden, and much less of the machine is drawn.
+  await tree.getByRole("button", { name: unit, exact: true }).click();
+  await card.getByRole("button", { name: "Show only this" }).click();
+  await expect(note).toContainText(unit);
+  await expect(tree.getByRole("button", { name: /^Show Belt Module/ })).toBeVisible();
+  await expect.poll(async () => area((await drawnModel(page))!)).toBeLessThan(whole / 4);
+
+  // The card and I take it back, and what you hid stays hidden.
+  await expect(card.getByRole("button", { name: "Show the rest" })).toBeVisible();
+  await page.keyboard.press("i");
+  await expect(note).toBeHidden();
+  await expect(preview(page)).toHaveAttribute("data-hidden", yours!);
+  await expect(tray.getByRole("button", { name: /^Show Cable Tray/ })).toBeVisible();
+
+  // Showing a part it left out ends it too.
+  await page.keyboard.press("i");
+  await expect(note).toBeVisible();
+  await tree.getByRole("button", { name: /^Show Belt Module/ }).click();
+  await expect(note).toBeHidden();
+  await expect(preview(page)).toHaveAttribute("data-hidden", yours!);
+});
+
+test("the builder saves views for everyone, renames and moves them, and Shift and a number go back to one", async ({ page }) => {
+  await processed(page, conveyor);
+  // Views jump instead of gliding, so each picture is taken where the camera ends.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openModel(page);
+  const names = async () => ((await savedLook()).views ?? []).map((saved: { name: string }) => saved.name);
+  const views = page.getByRole("dialog", { name: "Views" });
+  const saveView = async (name: string) => {
+    await page.getByRole("button", { name: "Views" }).click();
+    await views.getByLabel("Name of the view").fill(name);
+    await views.getByRole("button", { name: "Save view" }).click();
+    await page.keyboard.press("Escape");
+    await expect(views).toBeHidden();
+  };
+  await page.keyboard.press("4");
+  const fromRight = await stillModel(page);
+  await saveView("Right end");
+  await page.keyboard.press("5");
+  const fromTop = await stillModel(page);
+  await saveView("Top");
+  await expect.poll(names).toEqual(["Right end", "Top"]);
+
+  // Shift+2 goes to the second, Shift+1 to the first.
+  await page.keyboard.press("Shift+Digit1");
+  await expect.poll(async () => drift((await drawnModel(page))!, fromRight)).toBeLessThanOrEqual(2);
+  await page.keyboard.press("Shift+Digit2");
+  await expect.poll(async () => drift((await drawnModel(page))!, fromTop)).toBeLessThanOrEqual(2);
+
+  // Renamed in place, then moved to the top with the arrow key on its grip: it takes Shift+1.
+  await page.getByRole("button", { name: "Views" }).click();
+  await views.getByRole("button", { name: "Rename Top" }).click();
+  await views.getByLabel("New name for Top").fill("From above");
+  await page.keyboard.press("Enter");
+  await expect(views.getByRole("button", { name: "Rename From above" })).toBeFocused();
+  await views.getByRole("button", { name: "Move From above" }).press("ArrowUp");
+  await expect(views.getByRole("listitem").first()).toContainText("From above");
+  // Escape keeps the old name.
+  await views.getByRole("button", { name: "Rename Right end" }).click();
+  await views.getByLabel("New name for Right end").fill("Wrong");
+  await page.keyboard.press("Escape");
+  await expect(views.getByRole("button", { name: "Rename Right end" })).toBeFocused();
+  await expect.poll(names).toEqual(["From above", "Right end"]);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("0");
+  await page.keyboard.press("Shift+Digit1");
+  await expect.poll(async () => drift((await drawnModel(page))!, fromTop)).toBeLessThanOrEqual(2);
+
+  // It is in look.json, so it is still there after a reload. A deleted view comes back with undo.
+  await page.reload();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await page.getByRole("button", { name: "Views" }).click();
+  await views.getByRole("button", { name: "Delete Right end" }).click();
+  await expect.poll(names).toEqual(["From above"]);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(names).toEqual(["From above", "Right end"]);
+});
+
+test("Fit frames the selected part, and F frames the whole model again once nothing is selected", async ({ page }) => {
+  const truth = await conveyorTruth();
+  await processed(page, conveyor);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openModel(page);
+  const framed = await stillModel(page);
+
+  const opened = new URL(page.url());
+  opened.searchParams.set("part", `${truth.name}/Frame (SUB):1/Levelling Foot M12:1`);
+  await page.goto(opened.toString());
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  const card = page.getByRole("region", { name: "Selected part" });
+  await card.getByRole("button", { name: "Fit to screen" }).click();
+  // Close to one foot, the machine around it reaches past the picture.
+  await expect.poll(async () => drift((await drawnModel(page))!, framed)).toBeGreaterThan(40);
+
+  await card.getByRole("button", { name: "Clear the selection" }).click();
+  await expect(card).toBeHidden();
+  await page.keyboard.press("f");
+  await expect.poll(async () => drift((await drawnModel(page))!, framed)).toBeLessThanOrEqual(2);
+});
+
 test("someone who isn't building can try a light, it is never saved, and Reset brings the saved one back", async ({ page }) => {
   await processed(page, conveyor);
   await builderChip(page).click();
@@ -1164,16 +1396,16 @@ test("you hide a part from the tree, its card or with H, a reload keeps it hidde
   // On its card: Hide takes the cube out of the picture and keeps it selected, so Show is right there.
   await page.mouse.click(x, y);
   await expect(preview(page)).toHaveAttribute("data-selected", "Stand-in");
-  await card.getByRole("button", { name: "Hide" }).click();
+  await card.getByRole("button", { name: "Hide", exact: true }).click();
   await expect(preview(page)).toHaveAttribute("data-hidden", "1");
   await expect.poll(drawn).toBe(false);
-  await expect(card.getByRole("button", { name: "Show" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Show", exact: true })).toBeVisible();
   await expect(row.getByRole("button", { name: "Show Stand-in" })).toBeVisible();
   // H shows the selected part again, and hides it again.
   await page.keyboard.press("h");
   await expect(preview(page)).not.toHaveAttribute("data-hidden");
   await expect.poll(drawn).toBe(true);
-  await expect(card.getByRole("button", { name: "Hide" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Hide", exact: true })).toBeVisible();
   await page.keyboard.press("h");
   await expect(preview(page)).toHaveAttribute("data-hidden", "1");
 

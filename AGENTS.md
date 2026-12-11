@@ -246,6 +246,10 @@ far. Check results against it instead of hard-coding numbers.
       too: their 36 px rows keep the 12 px corner from turning into a pill. A card's title
       row is `CARD_TITLE_ROW` in `components/model/stage-card.ts`: 48 px, its button 10 px
       from the top and the side, and the name in the display font (`CARD_TITLE`).
+      A small card that opens from the stage's bar, such as Views or Check fasteners, is
+      `BarCard` in `components/model/bar-card.tsx`. When it has a title it starts with
+      `CardTop`: a 44 px row, the title in the main font, and what the card is for behind an
+      "i", never as lines of text. Its list rows line up their words with the title.
     - `tip`: tooltips.
     - `glass`: the sticky top bar only. Over a still or dimmed page, glass just looks grey.
     - `shell`: the frame around the panel and the page.
@@ -267,6 +271,10 @@ far. Check results against it instead of hard-coding numbers.
     - `band`: 56 px, the height of the top bar, panel title and card header (`h-band`).
   - Control heights: 28 px (`size="sm"` and `size="icon-sm"`), 32 px (default) and 36 px
     (`size="lg"`, and a `<Segmented>` choice).
+    Everything on the 3D stage (its cards, notes, bars and the Look panel) and in menus uses
+    28 px: buttons `size="sm"` or `size="icon-sm"`, inputs the class `h-7`, and a
+    `<Segmented size="sm">` (`SEGMENT_SM` inside a menu). A lint rule fails on a button, choice
+    or input that misses it in `components/model` and `components/look`.
   - The same control is the same component: a one-of-few choice is `<Segmented>`, a card's
     title bar is `<CardHeader>`, a chip is `<Tag>`.
   - Optical alignment: line up the icon or the text, not the hit box. A quiet button at an

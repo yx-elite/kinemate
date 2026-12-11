@@ -51,7 +51,7 @@ export function QualitySettings({ quality, onChange, drawn, grid, onGrid, note }
   return (
     <Settings note={note} reset="Reset quality" chosen={quality} onReset={() => onChange({})}>
       <Group label="Quality" info={<span role="status" aria-label="Drawn at">{drawnWords(graded.preset, drawn)}</span>}>
-        {() => <Segmented label="Quality" value={graded.preset} onChange={choosePreset} choices={PRESETS} className={EVEN} />}
+        {() => <Segmented size="sm" label="Quality" value={graded.preset} onChange={choosePreset} choices={PRESETS} className={EVEN} />}
       </Group>
       <div className="flex flex-col gap-1">
         <Row label="Floor grid">
@@ -63,10 +63,10 @@ export function QualitySettings({ quality, onChange, drawn, grid, onGrid, note }
       </div>
       <Advanced>
         <Group label="Sharpness">
-          {() => <Segmented label="Sharpness" value={String(graded.sharpness)} onChange={(value) => set({ sharpness: Number(value) as Quality["sharpness"] })} choices={SHARPNESS_CHOICES} className={EVEN} />}
+          {() => <Segmented size="sm" label="Sharpness" value={String(graded.sharpness)} onChange={(value) => set({ sharpness: Number(value) as Quality["sharpness"] })} choices={SHARPNESS_CHOICES} className={EVEN} />}
         </Group>
         <Group label="Shadow detail">
-          {() => <Segmented label="Shadow detail" value={String(graded.shadowDetail)} onChange={(value) => set({ shadowDetail: Number(value) as Quality["shadowDetail"] })} choices={SHADOW_CHOICES} className={EVEN} />}
+          {() => <Segmented size="sm" label="Shadow detail" value={String(graded.shadowDetail)} onChange={(value) => set({ shadowDetail: Number(value) as Quality["shadowDetail"] })} choices={SHADOW_CHOICES} className={EVEN} />}
         </Group>
       </Advanced>
     </Settings>
