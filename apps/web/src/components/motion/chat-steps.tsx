@@ -61,8 +61,8 @@ export function YouSaid({ message, find }: { message: string; find: boolean }) {
   return <p className="bubble ml-auto max-w-[86%] px-2.5 py-1.5 text-[13px] leading-snug whitespace-pre-wrap">{askedText(message, find)}</p>;
 }
 
-/** A message's quiet buttons: 20 px with 12 px icons, smaller than the chat's rows, so they never crowd the words. */
-const ACTION = "size-5 [&_svg]:size-3";
+/** A message's quiet buttons: 18 px with 12 px icons, small beside the words so they never crowd them. */
+const ACTION = "size-[18px] [&_svg]:size-3!";
 
 /**
  * The small row under a message: when it was sent, then its buttons. It shows while you point at the

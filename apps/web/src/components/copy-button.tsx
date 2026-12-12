@@ -19,7 +19,7 @@ export function CopyButton({ text, label = "Copy", tip = false, className }: { t
     return () => clearTimeout(timer);
   }, [copied]);
   const name = copied ? "Copied" : label;
-  const button = <Button variant="quiet" size="icon-sm" className={cn("size-6 [&_svg]:size-3.5", className)} {...(!tip && { "aria-label": name })} onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})} />;
+  const button = <Button variant="quiet" size="icon-sm" className={cn("size-6 [&_svg]:size-3.5!", className)} {...(!tip && { "aria-label": name })} onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})} />;
   const icon = copied ? <Check className="text-ok" /> : <Copy />;
   return tip ? (
     <Tool label={name} render={button}>
