@@ -107,6 +107,39 @@ const MODELS = [
   { value: "haiku", resolvedModel: "claude-haiku-5-5", displayName: "Haiku 5.5", description: "Fastest for quick answers", supportedEffortLevels: ["low", "medium", "high"] },
 ];
 
+/** Who is signed in, as Claude Code 2.1.337 sends it in its answer to `initialize`. */
+const ACCOUNT = { email: "engineer@example.com", organization: "Example", subscriptionType: "Claude Max", apiProvider: "firstParty" };
+
+/** A time `hours` from now, as Claude Code writes it: microseconds and an offset, such as 2026-12-12T15:50:00.489008+00:00. */
+const later = (hours) => new Date(Date.now() + hours * 3_600_000).toISOString().replace("Z", "008+00:00");
+
+/**
+ * Claude Code 2.1.337's answer to `get_usage` on a plan login, cut short: the 5-hour window, the
+ * weekly one, and the weekly one of one model, which is full, with extra usage off. It resets 3 hours
+ * and 3 days from now, so a test never sees a window that already reset.
+ */
+function usage() {
+  const [hours, days] = [later(3), later(72)];
+  return {
+    session: { total_cost_usd: 0, total_api_duration_ms: 0, total_duration_ms: 0, total_lines_added: 0, total_lines_removed: 0, model_usage: {} },
+    subscription_type: "max",
+    rate_limits_available: true,
+    rate_limits: {
+      five_hour: { utilization: 5, utilization_precise: 4.2, resets_at: hours },
+      seven_day: { utilization: 71, utilization_precise: 70.4, resets_at: days },
+      seven_day_opus: null,
+      extra_usage: { is_enabled: false, monthly_limit: null, used_credits: null, utilization: null },
+      limits: [
+        { kind: "session", group: "session", percent: 5, percent_precise: 4.2, resets_at: hours, severity: "normal", is_active: false, scope: null },
+        { kind: "weekly_all", group: "weekly", percent: 71, percent_precise: 70.4, resets_at: days, severity: "normal", is_active: true, scope: null },
+        { kind: "weekly_scoped", group: "weekly", percent: 100, percent_precise: 100, resets_at: days, severity: "critical", is_active: false, scope: { model: { display_name: "Fable", id: null }, surface: null } },
+      ],
+      model_scoped: [{ display_name: "Fable", utilization: 100, utilization_precise: 100, resets_at: days }],
+    },
+    behaviors: null,
+  };
+}
+
 /**
  * The SDK's side: one `initialize` request, then one user message, then stdin closes. With
  * FAKE_CLAUDE_SCRIPT set and a tool box sent in `initialize`, the user message starts a run instead
@@ -133,7 +166,8 @@ function converse() {
       const applied = "mcpServers" in message.request ? { mcp_servers_applied: true } : {};
       const initialize = message.request.subtype === "initialize";
       if (initialize) servers = message.request.mcpServers;
-      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: initialize ? { ...applied, models: MODELS } : applied } });
+      const answers = { initialize: { ...applied, models: MODELS, account: ACCOUNT }, get_usage: usage() };
+      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: answers[message.request.subtype] ?? applied } });
     }
     if (message.type === "control_response") waiting.get(message.response.request_id)?.(message.response.response);
     if (message.type !== "user") return;

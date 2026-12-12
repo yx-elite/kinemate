@@ -90,7 +90,7 @@ function StatusBlock({ kind }: { kind: Provider["kind"] }) {
     >
       {problem?.fix && "action" in problem.fix && <SignIn command={problem.fix.command} onSignedIn={() => void testAgain()} tryAgain={null} />}
       {checks.ticks && (
-        <div className="border-t border-border/50 pt-3">
+        <div className="border-t border-border/50">
           <CheckList
             ticks={checks.ticks}
             onTryAgain={async (step) => {

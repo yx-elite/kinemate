@@ -2,7 +2,7 @@ import { appendFile, readFile } from "node:fs/promises";
 import type { UsageLine } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
 import { useTempHome } from "./test-helpers.ts";
-import { addUsage, usagePath, usageSummary } from "./usage.ts";
+import { addUsage, USAGE_PAGE, usagePath, usageReport, usageSummary } from "./usage.ts";
 
 useTempHome();
 
@@ -56,7 +56,16 @@ describe("usage", () => {
     await addUsage(run("2026-12-16T10:00", 0.3, { limit }));
     await addUsage(run("2026-12-16T11:00", 0.3, { adapter: "api-key" }));
 
-    expect((await usageSummary(new Date("2026-12-16T12:00"))).limit).toEqual(limit);
+    const seenAt = new Date("2026-12-16T10:00").toISOString();
+    expect((await usageSummary(new Date("2026-12-16T12:00"))).limits).toEqual([{ ...limit, seenAt }]);
+
+    // A newer run that saw every window gives them all.
+    const weekly = { ...limit, window: "seven_day", used: 0.52 };
+    await addUsage(run("2026-12-16T11:30", 0.3, { limit, windows: [limit, weekly] }));
+    expect((await usageSummary(new Date("2026-12-16T12:00"))).limits).toEqual([
+      { ...limit, seenAt: new Date("2026-12-16T11:30").toISOString() },
+      { ...weekly, seenAt: new Date("2026-12-16T11:30").toISOString() },
+    ]);
   });
 
   it("skips a line a crash cut short, and counts nothing before the first run", async () => {
@@ -66,6 +75,60 @@ describe("usage", () => {
 
     const summary = await usageSummary(new Date("2026-12-16T12:00"));
     expect(summary.today.runs).toBe(1);
-    expect(summary.limit).toBeNull();
+    expect(summary.limits).toEqual([]);
+  });
+
+  describe("the Usage page", () => {
+    // Wednesday 16 December 2026, in the afternoon.
+    const now = new Date("2026-12-16T15:00");
+
+    it("adds up the last 30 days by day, today last, and leaves out older runs", async () => {
+      await addUsage(run("2026-11-16T10:00", 4)); // 31 days ago
+      await addUsage(run("2026-11-17T00:00", 1)); // the first day of the 30
+      await addUsage(run("2026-12-16T09:00", 0.5));
+      await addUsage(run("2026-12-16T10:00", 0.25));
+
+      const report = await usageReport({ range: "30d" }, now);
+      expect(report.buckets).toHaveLength(30);
+      expect(report.buckets[0]).toEqual({ start: "2026-11-17", runs: 1, usd: 1, tokens: 2710 });
+      expect(report.buckets.at(-1)).toEqual({ start: "2026-12-16", runs: 2, usd: 0.75, tokens: 5420 });
+      expect([report.total.runs, report.total.usd, report.seconds]).toEqual([3, 1.75, 180]);
+    });
+
+    it("adds up 7 days by day, and 12 months by month", async () => {
+      await addUsage(run("2026-01-05T10:00", 2));
+      await addUsage(run("2026-12-10T10:00", 1));
+      await addUsage(run("2026-12-16T10:00", 0.5));
+
+      const week = await usageReport({ range: "7d" }, now);
+      expect(week.buckets.map((day) => day.start)).toEqual(["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16"]);
+      expect(week.total.usd).toBe(1.5);
+      const year = await usageReport({ range: "12m" }, now);
+      expect(year.buckets.map((month) => month.start)).toEqual(["2026-01-01", "2026-02-01", "2026-03-01", "2026-04-01", "2026-05-01", "2026-06-01", "2026-07-01", "2026-08-01", "2026-09-01", "2026-10-01", "2026-11-01", "2026-12-01"]);
+      expect(year.buckets.map((month) => month.usd)).toEqual([2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.5]);
+    });
+
+    it("keeps one provider, workspace, model or end, but splits by every provider", async () => {
+      await addUsage(run("2026-12-16T09:00", 1, { adapter: "api-key" }));
+      await addUsage(run("2026-12-16T10:00", 0.5, { model: "claude-sonnet-5-5", ended: "failed" }));
+      await addUsage(run("2026-12-16T11:00", 0.25, { workspace: { id: "w2", name: "Cell B" } }));
+
+      const plan = await usageReport({ provider: "claude-code" }, now);
+      expect(plan.runs.map((line) => line.usd)).toEqual([0.25, 0.5]);
+      expect(plan.byProvider.map(({ provider, total }) => [provider, total.usd])).toEqual([["api-key", 1], ["claude-code", 0.75]]);
+      expect((await usageReport({ workspace: "w2" }, now)).total.usd).toBe(0.25);
+      expect((await usageReport({ model: "claude-sonnet-5-5" }, now)).count).toBe(1);
+      expect((await usageReport({ ended: "failed" }, now)).runs[0].model).toBe("claude-sonnet-5-5");
+      expect(plan.choices).toEqual({ providers: ["api-key", "claude-code"], workspaces: [{ id: "w2", name: "Cell B" }, { id: "w1", name: "Line A" }], models: ["claude-opus-5-5", "claude-sonnet-5-5"] });
+    });
+
+    it("lists the runs a page at a time, newest first, and keeps a page past the end on the last", async () => {
+      for (let minute = 0; minute <= USAGE_PAGE; minute++) await addUsage(run(`2026-12-16T10:${String(minute).padStart(2, "0")}`, minute));
+
+      const first = await usageReport({ page: 1 }, now);
+      expect([first.count, first.pages, first.runs.length, first.runs[0].usd]).toEqual([USAGE_PAGE + 1, 2, USAGE_PAGE, USAGE_PAGE]);
+      const past = await usageReport({ page: 9 }, now);
+      expect([past.page, past.runs.map((line) => line.usd)]).toEqual([2, [0]]);
+    });
   });
 });

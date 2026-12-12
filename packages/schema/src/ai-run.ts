@@ -203,7 +203,8 @@ export const RunEvent = z.discriminatedUnion("type", [
   z.object({ ...when, type: z.literal("permitted"), id: z.string().min(1), allow: z.boolean() }),
   z.object({ ...when, type: z.literal("proposal"), proposal: ProposalId }),
   z.object({ ...when, type: z.literal("cost"), ...RunCost.shape }),
-  z.object({ ...when, type: z.literal("limit"), ...PlanLimit.shape }),
+  // The limit that matters most now, and every window the event named, such as 5-hour and weekly.
+  z.object({ ...when, type: z.literal("limit"), ...PlanLimit.shape, windows: z.array(PlanLimit).optional() }),
   z.object({ ...when, type: z.literal("end"), end: RunEnd, message: z.string().optional(), seconds: z.number().nonnegative(), ...RunCost.shape }),
 ]);
 export type RunEvent = z.infer<typeof RunEvent>;
@@ -226,6 +227,9 @@ export const ChatHead = z.object({
 });
 export type ChatHead = z.infer<typeof ChatHead>;
 
+/** How much of what you asked a usage line keeps. */
+export const USAGE_ASKED_LENGTH = 100;
+
 /** One line of usage.jsonl, next to settings.json: one ended run. This computer only. */
 export const UsageLine = z.object({
   format: z.literal(1),
@@ -240,6 +244,10 @@ export const UsageLine = z.object({
   seconds: z.number().nonnegative(),
   ended: RunEnd,
   limit: PlanLimit.optional(),
+  /** Every window of the plan's limit as the run left it, such as 5-hour and weekly. */
+  windows: z.array(PlanLimit).optional(),
+  /** The start of what you asked, so the Usage page can say what the run was for. Older lines leave it out. */
+  asked: z.string().max(USAGE_ASKED_LENGTH).optional(),
 });
 export type UsageLine = z.infer<typeof UsageLine>;
 
@@ -276,13 +284,72 @@ export type ToolboxAnswer = z.infer<typeof ToolboxAnswer>;
 export const UsageTotal = z.object({ runs: z.int().nonnegative(), usd: z.number().nonnegative(), tokens: Tokens });
 export type UsageTotal = z.infer<typeof UsageTotal>;
 
+/** One window of the plan's limit, and when Kinemate saw it: the end of a run, or a read of the plan. */
+export const SeenLimit = PlanLimit.extend({ seenAt: z.iso.datetime() });
+export type SeenLimit = z.infer<typeof SeenLimit>;
+
 /**
  * What Settings shows about this computer's runs: totals for today, this week from Monday and this
  * month, by this computer's clock; the newest runs, newest first; and the plan's limit as the
  * newest run that saw it left it.
  */
-export const UsageSummary = z.object({ today: UsageTotal, week: UsageTotal, month: UsageTotal, recent: z.array(UsageLine), limit: PlanLimit.nullable() });
+export const UsageSummary = z.object({ today: UsageTotal, week: UsageTotal, month: UsageTotal, recent: z.array(UsageLine), limits: z.array(SeenLimit) });
 export type UsageSummary = z.infer<typeof UsageSummary>;
+
+/**
+ * Your Claude plan as Claude Code reads it, without asking the AI anything: its name, the account's
+ * email, every window of its limit (5-hour, weekly, weekly for one model) and whether extra usage is
+ * on. A window of one model only has the id `seven_day:<model>`, such as `seven_day:Fable`.
+ */
+export const PlanUsage = z.object({
+  plan: z.string().min(1).nullable(),
+  email: z.string().optional(),
+  limits: z.array(SeenLimit),
+  extraUsage: z.boolean().nullable(),
+});
+export type PlanUsage = z.infer<typeof PlanUsage>;
+
+/** Which AI you chose, and its plan when it has one: what the side panel and Settings › AI show at the top. */
+export const UsageAccount = z.object({ provider: ProviderKind.nullable(), plan: PlanUsage.nullable() });
+export type UsageAccount = z.infer<typeof UsageAccount>;
+
+/** How far back the Usage page looks: by day for 7 and 30 days, by month for 12 months. */
+export const UsageRange = z.enum(["7d", "30d", "12m"]);
+export type UsageRange = z.infer<typeof UsageRange>;
+
+/** What the Usage page asks for: a stretch of time, a page of the runs, and what to keep. */
+export const UsageQuery = z.object({
+  range: UsageRange.default("30d"),
+  page: z.coerce.number().int().min(1).default(1),
+  provider: ProviderKind.optional(),
+  workspace: z.string().min(1).optional(),
+  model: z.string().min(1).optional(),
+  ended: RunEnd.optional(),
+});
+export type UsageQuery = z.input<typeof UsageQuery>;
+
+/** One day, or one month in a 12-month range: when it starts, by this computer's clock, and its runs added up. */
+export const UsageBucket = z.object({ start: z.iso.date(), runs: z.int().nonnegative(), usd: z.number().nonnegative(), tokens: z.int().nonnegative() });
+export type UsageBucket = z.infer<typeof UsageBucket>;
+
+/**
+ * The Usage page: the runs of the stretch that match what you keep, added up, split by provider and
+ * by day or month, with one page of them, newest first. `choices` lists what you can keep: every
+ * provider, workspace and model in the stretch.
+ */
+export const UsageReport = z.object({
+  range: UsageRange,
+  total: UsageTotal,
+  seconds: z.number().nonnegative(),
+  byProvider: z.array(z.object({ provider: ProviderKind, total: UsageTotal })),
+  buckets: z.array(UsageBucket),
+  runs: z.array(UsageLine),
+  count: z.int().nonnegative(),
+  page: z.int().min(1),
+  pages: z.int().min(1),
+  choices: z.object({ providers: z.array(ProviderKind), workspaces: z.array(Named), models: z.array(z.string()) }),
+});
+export type UsageReport = z.infer<typeof UsageReport>;
 
 /**
  * A module's chat as the page follows it: the chat on this computer, or null when there is none,

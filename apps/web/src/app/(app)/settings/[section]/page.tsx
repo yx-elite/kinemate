@@ -12,6 +12,7 @@ import { GithubMark } from "@/components/icons/github-mark";
 import { REPO_URL } from "@/lib/links";
 import { REPORT_PROBLEM_URL, VERSION } from "@/server/about";
 import { AiProviderSection } from "../sections/ai-provider";
+import { UsageSection } from "../sections/usage";
 import { ProfileSection } from "../sections/profile";
 import { WorkspacesSection } from "../sections/workspaces";
 
@@ -25,6 +26,10 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
   ai: {
     description: "How Kinemate talks to the AI, and whether it works.",
     content: AiProviderSection,
+  },
+  usage: {
+    description: "Every AI run on this computer, by day and by provider, with what each cost. Teammates never see them.",
+    content: UsageSection,
   },
   workspaces: {
     description: "Where new workspaces go, the workspaces you opened, and the copies on this computer.",

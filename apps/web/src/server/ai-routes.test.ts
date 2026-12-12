@@ -65,7 +65,7 @@ it("says there is no run, no chat and no proposal yet, and usage of nothing", as
   expect(await (await chats(request("GET"), params())).json()).toEqual([]);
   expect(await (await proposals(request("GET"), params())).json()).toEqual([]);
   const summary = await (await usage(request("GET"), { params: Promise.resolve({}) })).json();
-  expect(summary).toMatchObject({ today: { runs: 0, usd: 0 }, recent: [], limit: null });
+  expect(summary).toMatchObject({ today: { runs: 0, usd: 0 }, recent: [], limits: [] });
 
   const missing = await chat(request("GET"), runParams());
   expect(missing.status).toBe(409);

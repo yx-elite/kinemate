@@ -27,7 +27,8 @@ export type RunSettings = {
   effort?: RunEffort;
   /** Asks the engineer before every tool use, the tool box's too. Without it the tool box's tools run at once. */
   ask?: boolean;
-  spendingLimitUsd: number;
+  /** Where a run stops, in US dollars. Without it a run never stops for its cost: a Claude plan has its own limits. */
+  spendingLimitUsd?: number;
   /** Time Claude works, not counting time it waits for you. */
   timeLimitMs: number;
   onEvent: (event: RunEvent) => void;
@@ -121,7 +122,7 @@ export async function startRun(settings: RunSettings): Promise<Run> {
   const emit = (event: RunEvent) => {
     if (ended || (event.type === "limit" && !runCapabilities(settings.mode).planLimit)) return;
     settings.onEvent(event);
-    if (event.type === "cost" && !event.usdExact && event.usd > settings.spendingLimitUsd) finish("spending-limit");
+    if (event.type === "cost" && !event.usdExact && settings.spendingLimitUsd !== undefined && event.usd > settings.spendingLimitUsd) finish("spending-limit");
     if (event.type === "tool-end" && !event.failed && reader.handsIn(event.id)) handingIn = handingIn.then(handIn);
   };
 

@@ -1,6 +1,5 @@
 "use client";
 
-import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { type AiModel, AiModels, DEFAULT_RUN_CHOICE, KNOWN_MODELS, RunEffort, RunModel } from "@kinemate/schema";
 import { cn } from "cn";
 import { Check, ChevronDown, Shield, ShieldCheck } from "lucide-react";
@@ -8,7 +7,7 @@ import { useEffect, useState } from "react";
 import { ProviderMark } from "@/components/provider-mark";
 import { SearchField } from "@/components/search-field";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, itemClass } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuCheckItem, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuTrigger, itemClass } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Slider } from "@/components/ui/slider";
@@ -182,15 +181,12 @@ export function AskMenu({ choice, onChoice, onOpenChange }: MenuProps) {
         <p className="px-2 pt-1 pb-1 text-xs text-muted-foreground">Tool use</p>
         <DropdownMenuRadioGroup aria-label="Tool use" value={choice.ask ? "yes" : "no"} onValueChange={(value) => onChoice({ ask: value === "yes" })}>
           {(["no", "yes"] as const).map((value) => (
-            <DropdownMenuRadioItem key={value} value={value} closeOnClick className={cn(itemClass, "h-auto py-1.5")}>
+            <DropdownMenuCheckItem key={value} value={value} className="h-auto py-1.5">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span>{ASKING[value].name}</span>
                 <span className="text-xs text-muted-foreground">{ASKING[value].about}</span>
               </span>
-              <MenuPrimitive.RadioItemIndicator>
-                <Check size={14} />
-              </MenuPrimitive.RadioItemIndicator>
-            </DropdownMenuRadioItem>
+            </DropdownMenuCheckItem>
           ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>

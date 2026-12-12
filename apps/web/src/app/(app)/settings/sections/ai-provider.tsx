@@ -1,15 +1,17 @@
-import { KinemateError, tryLoadSettings } from "@kinemate/workspace";
+import { KinemateError, tryLoadSettings, usageSummary } from "@kinemate/workspace";
 import { AiSettings } from "@/components/provider/ai-settings";
 import { SettingsProblem } from "@/components/settings/settings-card";
 import { SkillsCard } from "@/components/settings/skills-card";
+import { AccountLimits } from "@/components/settings/account-limits";
 
-/** Settings › AI: how Kinemate talks to the AI, and the skills kept on this computer. */
+/** Settings › AI: how Kinemate talks to the AI, who pays for it and how much is left, and the skills kept here. */
 export async function AiProviderSection() {
   const settings = await tryLoadSettings();
   if (settings instanceof KinemateError) return <SettingsProblem message={settings.message} />;
   return (
     <div className="flex flex-col gap-stack">
       <AiSettings provider={settings.provider} />
+      {settings.provider && <AccountLimits provider={settings.provider} summary={await usageSummary()} spendingLimitUsd={settings.spendingLimitUsd} spendingLimitOn={settings.spendingLimitOn} />}
       <SkillsCard skills={settings.skills} />
     </div>
   );

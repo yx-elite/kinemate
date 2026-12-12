@@ -62,9 +62,9 @@ The run tests need the tool box installed: run `uv sync` first.
 `apps/web/src/server/ai-runs.ts` runs one AI run at a time on this computer, so two runs never
 share your plan's limit by surprise. Only the window that builds the module can start, answer or
 stop one (`Builders.asBuilder`), and only once the newest STEP file has its part list. A run uses
-the model and effort you chose in the bar (Claude Opus 5.5 at high effort unless you change it), a
-US $2 spending limit, a 15-minute time limit and 30 minutes for each answer. The chat file and the
-usage line keep the model it ran on.
+the model and effort you chose in the bar (Claude Opus 5.5 at high effort unless you change it),
+the spending limit set in Settings (US $2 unless you change it), a 15-minute time limit and 30
+minutes for each answer. The chat file and the usage line keep the model it ran on.
 
 1. **Start.** The helper makes a run folder on this computer (`runs/run-<id>/` in the local cache)
    with the tool box's `request.json`, starts the run's chat file, and starts your Claude Code with

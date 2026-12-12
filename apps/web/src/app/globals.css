@@ -649,6 +649,39 @@
   color: var(--km-primary);
 }
 
+/* The box at the foot of the side panel, the AI usage: a pane with the shell's 16 px corner, so it reads as its own card. */
+@utility panel-card {
+  @apply pane;
+  border-radius: var(--radius-2xl);
+}
+
+/* The larger tile beside two lines of words, such as a plan's name over its email: as tall as both lines. */
+@utility tile-lg {
+  @apply tile;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-lg);
+}
+
+/* A meter, such as how much of a plan's limit is used: its track and its fill, round at both ends. */
+@utility meter {
+  border-radius: 9999px;
+}
+
+/*
+ * A mark in a chart, such as a square of the Usage heatmap. Its fill is the text colour at a strength
+ * that says how much, so it stays cool grey in both themes; the corner is a control's, so a square
+ * reads as soft, not sharp.
+ */
+@utility mark {
+  border-radius: var(--radius-lg);
+}
+
+/* A bar of a bar chart: round where its value ends, at the top, and almost square on the baseline it stands on. */
+@utility mark-bar {
+  border-radius: 4px 4px 1px 1px;
+}
+
 /*
  * The bar of every <ScrollArea>: a 3 px line, 4 px in from the box's edge, that floats over the
  * content. Hidden at rest, shown while you scroll or point inside, a little darker while you point at

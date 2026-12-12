@@ -190,7 +190,7 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
 - Look and feel:
   - Cool greys only (a touch more blue than red). Never mix in warm greys.
   - One accent. Lime is the only bright colour. No blue or purple. Status uses `ok`,
-    `busy` and `bad`, only on small dots and short text. The one exception is the
+    `busy` and `bad`, only on small dots, short text and the plan limit meters. The one exception is the
     `destructive` button. The view cube's X, Y and Z axes are red, green and blue, as in every
     CAD program, and are the one place blue is used (`viewCube` in `@kinemate/design`). The
     Custom background tile shows a colour wheel with every hue, because it picks any colour.
@@ -267,6 +267,14 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
     - `bed` and `thumb`: a slider with a bed, such as the effort slider. `bed` is its 20 px track,
       with the same 4 px corner as its handle; `thumb` its handle, a slim blank `raised` button, white in dark mode.
     - `tip`: tooltips.
+    - `meter`: a meter's track and fill, round at both ends. A plan limit's fill says how much is
+      left: `ok` while under half is used, `busy` from half, `bad` from 80%. Any other meter is
+      in the text colour.
+    - `panel-card` and `tile-lg`: the AI usage box at the foot of the side panel, with the shell's
+      16 px corner, and the 36 px tile of its icon, as tall as the two lines beside it.
+    - `mark` and `mark-bar`: the marks of a chart, such as the squares of the Usage heatmap and the
+      bars beside it. One series only, in the text colour at a strength that says how much: cool grey,
+      never lime.
     - `scrollbar`: the bar of a `<ScrollArea>` (`components/ui/scroll-area.tsx`). Every box that
       scrolls uses it, never `overflow-auto`, so every bar looks the same: a 3 px line, 4 px in from
       the edge, that takes no room. Hidden at rest, shown while you scroll or point inside, a little
