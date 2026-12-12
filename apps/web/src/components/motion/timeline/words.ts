@@ -6,6 +6,11 @@ type Said = { id: string; start: Start } & ({ do: "move"; group: string; to: num
 /** A number with at most one decimal, such as "0.5" or "1,200". */
 export const round = (value: number) => (Math.round(value * 10) / 10).toLocaleString("en");
 
+/** How a message to Kinora about one step starts: the step, named by what it does and when. */
+export const aboutStep = (step: string) => `About the step “${step}”: `;
+/** The start of a message that names a step this way, so a newly named step takes its place. */
+export const ABOUT_STEP = /^About the step “[^”]*”: /;
+
 /** What the steps' words need: every belt and group by its id. */
 export function wordsFor(found: { belts: readonly Belt[]; groups: readonly Group[] }, steps: readonly Said[]) {
   const things = new Map<string, Belt | Group>([...found.belts, ...found.groups].map((thing) => [thing.id, thing]));

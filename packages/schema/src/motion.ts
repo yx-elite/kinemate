@@ -14,16 +14,21 @@ const Share = z.number().min(0).max(1);
 
 /**
  * How a move speeds up and slows down: a named one, or your own, as the share of its time spent
- * speeding up and the share spent slowing down. In between it goes at its top speed.
+ * speeding up and the share spent slowing down. In between it goes at its top speed. `soft` rounds
+ * both ramps: 0, or left out, is a straight ramp, and 1 a full S-curve, as a servo drive makes, which
+ * starts and ends each ramp gently. A soft ramp takes the same time and reaches the same top speed.
  */
 export const MoveProfile = z.union([
   z.enum(["air", "smooth", "even"]),
-  z.object({ speedUp: Share, slowDown: Share }).refine((own) => own.speedUp + own.slowDown <= 1, "Speeding up and slowing down can't take more than the whole move."),
+  z.object({ speedUp: Share, slowDown: Share, soft: Share.optional() }).refine((own) => own.speedUp + own.slowDown <= 1, "Speeding up and slowing down can't take more than the whole move."),
 ]);
 export type MoveProfile = z.infer<typeof MoveProfile>;
 
-/** The named profiles: an air cylinder leaves fast and is cushioned at its end; smooth eases both ways; even keeps one speed. */
-export const PROFILES = { air: { speedUp: 0.1, slowDown: 0.3 }, smooth: { speedUp: 0.4, slowDown: 0.4 }, even: { speedUp: 0, slowDown: 0 } } as const;
+/**
+ * The named profiles: an air cylinder leaves fast and is cushioned at its end, on straight ramps;
+ * smooth eases both ways on S-curves; even keeps one speed.
+ */
+export const PROFILES = { air: { speedUp: 0.1, slowDown: 0.3, soft: 0 }, smooth: { speedUp: 0.4, slowDown: 0.4, soft: 1 }, even: { speedUp: 0, slowDown: 0, soft: 0 } } as const;
 
 /** Who set a step last. */
 export const SetBy = z.enum(["you", "kinora"]);
@@ -208,25 +213,41 @@ function chainTo(last: string, byId: Map<string, Pick<MotionStep, "id" | "start"
   }
 }
 
-/** A profile's shares of the time, for a named one or your own. */
-export const shares = (profile: MoveProfile) => (typeof profile === "string" ? PROFILES[profile] : profile);
+/** A profile's shares of the time and how soft its ramps are, for a named one or your own. */
+export const shares = (profile: MoveProfile): { speedUp: number; slowDown: number; soft: number } => (typeof profile === "string" ? PROFILES[profile] : { ...profile, soft: profile.soft ?? 0 });
+
+/** A ramp's speed at `x` of its time (0 to 1), as a share of the top speed: a straight line, an S-curve, or between the two. */
+const rampSpeed = (x: number, soft: number) => (1 - soft) * x + soft * x * x * (3 - 2 * x);
+/** How far a ramp has gone by `x` of its time, as a share of its time at top speed: half of it at the end, however soft. */
+const rampWay = (x: number, soft: number) => ((1 - soft) * x * x) / 2 + soft * (x ** 3 - x ** 4 / 2);
 
 /**
- * How far along a move is, from 0 to 1, at `u` of its time (0 to 1): it speeds up evenly, keeps
- * its top speed, then slows down evenly, so it starts and ends at rest unless a share is 0.
+ * How far along a move is, from 0 to 1, at `u` of its time (0 to 1): it speeds up, keeps its top
+ * speed, then slows down, so it starts and ends at rest unless a share is 0.
  */
 export function along(u: number, profile: MoveProfile): number {
-  const { speedUp: up, slowDown: down } = shares(profile);
+  const { speedUp: up, slowDown: down, soft } = shares(profile);
   const at = Math.min(1, Math.max(0, u));
   const top = 1 / (1 - up / 2 - down / 2);
-  if (at < up) return (top * at * at) / (2 * up);
-  if (at > 1 - down) return 1 - (top * (1 - at) ** 2) / (2 * down);
+  if (at < up) return top * up * rampWay(at / up, soft);
+  if (at > 1 - down) return 1 - top * down * rampWay((1 - at) / down, soft);
   return top * (up / 2 + at - up);
 }
 
-/** A move's top speed and how fast it speeds up, for its distance (mm or degrees) and time: per second, and per second squared. */
+/** A move's speed at `u` of its time (0 to 1), as a share of its top speed: the line a speed graph draws. */
+export function speedAt(u: number, profile: MoveProfile): number {
+  const { speedUp: up, slowDown: down, soft } = shares(profile);
+  if (u < up) return rampSpeed(Math.max(0, u) / up, soft);
+  if (u > 1 - down) return rampSpeed((1 - Math.min(1, u)) / down, soft);
+  return 1;
+}
+
+/**
+ * A move's top speed and how fast it speeds up at most, for its distance (mm or degrees) and time:
+ * per second, and per second squared. A full S-curve speeds up half as fast again in its middle.
+ */
 export function moveSpeeds(distance: number, time: number, profile: MoveProfile): { top: number; speedUp: number } {
-  const { speedUp: up, slowDown: down } = shares(profile);
+  const { speedUp: up, slowDown: down, soft } = shares(profile);
   const top = distance / time / (1 - up / 2 - down / 2);
-  return { top, speedUp: up === 0 ? 0 : top / (up * time) };
+  return { top, speedUp: up === 0 ? 0 : (top / (up * time)) * (1 + soft / 2) };
 }

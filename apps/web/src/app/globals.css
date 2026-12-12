@@ -218,6 +218,8 @@
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-display);
   /* One corner scale: tags and tiles 6 px, controls 8 px, menus 12 px, cards and floats 20 px, the shell 16 px. */
+  /* Slim things, under 24 px high, on the motion timeline: a step's bar and the time over the playhead. */
+  --radius-sm: 3px;
   --radius-md: 6px;
   --radius-lg: 8px;
   --radius-xl: 20px;
@@ -308,6 +310,14 @@
    The current or chosen item rises to the raised look. */
 @utility item {
   border-radius: var(--radius-lg);
+  /* Its fill, edge and words ease in and out, so pointing at it and choosing it feel soft. */
+  transition:
+    background-color 150ms ease-out,
+    box-shadow 150ms ease-out,
+    color 150ms ease-out;
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
   &:hover,
   &[aria-haspopup][aria-expanded="true"],
   &[data-highlighted] {
@@ -357,6 +367,26 @@
     box-shadow:
       0 0 0 1px var(--km-bad),
       0 0 0 3px color-mix(in oklab, var(--km-bad) 16%, transparent);
+  }
+}
+
+/* The raised look of the chosen part of a `Segmented` choice, as a layer of its own under the words,
+   so it slides from one part to the next. While it shows, the parts themselves stay flat (`segment-flat`). */
+@utility segment-thumb {
+  border-radius: var(--radius-lg);
+  background-color: var(--fill-raised);
+  box-shadow: var(--shadow-raised);
+  transition:
+    transform 300ms var(--ease-out-soft),
+    width 300ms var(--ease-out-soft);
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+@utility segment-flat {
+  &[data-checked][data-checked] {
+    background-color: transparent;
+    box-shadow: none;
   }
 }
 
@@ -649,6 +679,13 @@
   color: var(--km-on-primary);
 }
 
+/* The time over the playhead on the timeline's ruler: the accent tag with the bars' slim 3 px corner,
+   because a tag's own corner makes so small a chip look like a pill. */
+@utility tag-slim {
+  @apply tag-accent;
+  border-radius: var(--radius-sm);
+}
+
 /* A quiet accent chip for the newest record in a list, such as "Latest": a tint of the accent, with no solid fill. */
 @utility tag-soft {
   @apply tag;
@@ -691,15 +728,23 @@
 }
 
 /*
- * One step on the motion timeline: a flat grey bar, 16 px high. The chosen one rises like `item`.
+ * One step on the motion timeline: a flat grey bar, 22 px high in its 28 px row, with a tight 3 px
+ * corner, so steps that follow each other on a row read as one line. The chosen one rises like `item`.
  * A step that runs now has an edge in the main colour, carbon or lime, because lime means "live";
  * a step on the longest chain a thin dark one. `bar-done` hatches the part already played.
  */
 @utility bar {
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background-color: var(--km-hover);
   box-shadow: inset 0 0 0 1px var(--km-line-strong);
   color: var(--km-ink);
+  /* Only its look eases: where it sits follows the pointer at once while you drag it. */
+  transition:
+    background-color 150ms ease-out,
+    box-shadow 150ms ease-out;
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
   &:hover {
     box-shadow: inset 0 0 0 1px var(--km-muted);
   }

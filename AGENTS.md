@@ -275,9 +275,10 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
       "i", never as lines of text. Its list rows line up their words with the title.
     - `bed` and `thumb`: a slider with a bed, such as the effort slider. `bed` is its 20 px track,
       with the same 4 px corner as its handle; `thumb` its handle, a slim blank `raised` button, white in dark mode.
-    - `bar` and `bar-done`: a step on the motion timeline, a flat grey bar 16 px high; the chosen
-      one rises, a step that runs now has an edge in the main colour, and `bar-done` hatches the part
-      already played.
+    - `bar` and `bar-done`: a step on the motion timeline, a flat grey bar 22 px high in a 28 px
+      row, with the slim 3 px corner; steps side by side stand 2 px apart. The chosen one rises, a
+      step that runs now has an edge in the main colour, and `bar-done` hatches the part already
+      played. `tag-slim` is the time over the playhead: the accent tag with the same corner.
     - `tip`: tooltips.
     - `meter`: a meter's track and fill, round at both ends. A plan limit's fill says how much is
       left: `ok` while under half is used, `busy` from half, `bad` from 80%. Any other meter is
@@ -299,7 +300,9 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
     - `tag`: small chips such as "Soon", through `<Tag>`.
     - `stage`: the grid behind a 3D preview. `stage-floor` is the same fill with no lines, for
       a 3D view that draws its own floor grid.
-  - One corner scale: tags and tiles 6 px (`--radius-md`), controls 8 px (`--radius-lg`),
+  - One corner scale: slim things on the timeline 3 px (`--radius-sm`: a step's bar and the time
+    chip, because a bigger corner turns something that small into a pill), tags and tiles 6 px
+    (`--radius-md`), controls 8 px (`--radius-lg`),
     the track 11 px (8 px plus its 3 px padding), menus 12 px (8 px plus their 4 px
     padding), cards and floats 20 px (`--radius-xl`), the shell 16 px (`--radius-2xl`).
     No pills.
@@ -346,7 +349,10 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
   - Everyday page-to-page navigation (Home, workspaces, Settings) is instant. Never add
     full-page slide or fade transitions between regular routes.
   - Tabs and `<Segmented>` choices swap content instantly; only the active indicator or
-    button state transitions.
+    button state transitions: the raised thumb of a `<Segmented>` slides to the new choice
+    (`segment-thumb`), and rows and buttons ease their fill over 150 ms (`item`).
+  - Something you drag follows the pointer at once, with no steps and no easing: round the
+    value when you let go, not while you pull. It stays under the pointer where you took it.
   - Context and popover menus (`ActionMenu`, `ProfileMenu`, AI menu) use static icons.
     Keep animated icons (`lucide-animated` + `useIconHover`) on outer chrome (rail,
     sidebar, standalone buttons, card actions).

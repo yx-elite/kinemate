@@ -36,9 +36,15 @@ time is not on the chain. 300 steps in a row take well under a frame (a unit tes
 ## How a move goes
 
 A move's **profile** says how it speeds up and slows down: `air` (leaves fast, cushioned at the
-end: 10% of the time speeding up, 30% slowing down), `smooth` (40% and 40%), `even` (one speed), or
-your own shares. In between it keeps its top speed. `along(u, profile)` gives how far along the move
-is at `u` of its time, from 0 to 1; `moveSpeeds(distance, time, profile)` gives its top speed and how
+end: 10% of the time speeding up, 30% slowing down, on straight ramps), `smooth` (40% and 40%, on
+S-curves), `even` (one speed), or your own shares. In between it keeps its top speed. Your own
+profile may also say how `soft` its ramps are, from 0 (straight, the default) to 1 (a full S-curve,
+as a servo drive makes: each ramp starts and ends gently). A soft ramp takes the same time and
+reaches the same top speed; only the fastest speed-up grows, by half for a full S-curve. A free
+curve with points anywhere is left out on purpose: a real cylinder or drive is set by these few
+numbers, and so is a PLC program. `along(u, profile)` gives how far along the move is at `u` of its
+time, from 0 to 1; `speedAt(u, profile)` its speed there as a share of the top speed;
+`moveSpeeds(distance, time, profile)` gives its top speed and how
 fast it speeds up, for sizing a motor.
 
 ## Accepting a proposal
@@ -62,13 +68,14 @@ the free part above it, and the view cube, the tools bar and the chat move up ou
   part** (keeps the rows whose name or parts match), the cycle time, and **Timeline** or **Steps**.
 - **The timeline:** the belts first, then each station with the groups nearest to it (by the
   group's middle as drawn, which the 3D view measures), then the groups near none. Carried groups
-  have no row: they ride their belt. 24 px rows, one grey bar for each step, labelled with where it
-  goes. A station folds to one row that shows when it is busy. The steps on the longest chain have
+  have no row: they ride their belt. 28 px rows, one grey bar for each step, 22 px high with a
+  slim 3 px corner, labelled with where it goes. Steps that follow each other on a row stand 2 px
+  apart, so they read as one line. A station folds to one row that shows when it is busy. The steps on the longest chain have
   a thin dark edge, the steps that run now one in the main colour, and the part already played is
   hatched. A line runs from each step to the step that waits for it: solid once that step is done,
   dashed before, with a small circle where one step starts several. Click a bar to choose its step:
   its parts are marked in 3D and the playhead goes to its start. Click or drag along the ruler to
-  move the playhead.
+  move the playhead; the time stands over it in a small chip with the bars' corner.
 - **Steps:** the same cycle as a numbered list, in the order the steps start: the steps that run now
   lit, those done ticked. On a phone the dock holds only this list.
 - **Keys**, anywhere on the page but in a text field: Space plays and pauses, the arrow keys go to
@@ -84,10 +91,22 @@ Once you accepted a proposal, the window that builds can change the cycle on the
   step never snaps to a step that waits for it.
 - **Pull a bar's right edge** to change its time, in 0.05 s steps.
 - **Shift and an arrow key** moves the chosen step 0.05 s earlier or later.
-- **The step card**, beside the 3D view while a step is chosen: when it starts and how long it
-  waits, how far it goes, its time or its top speed, and its profile. Drag a corner of the speed
-  graph to set how long it speeds up and slows down for (**Own**). The card shows Kinora's reason,
-  and a **Guess** mark on a time Kinora guessed: **Confirm** it, or type your own.
+- **The step card**, beside the 3D view while a step is chosen: when it starts (**First**,
+  **After** or **With** a step you pick from a menu) and how long it waits, how far it goes, its
+  time or its top speed, and its profile. The card slides in and out, and moves aside when the chat
+  opens. It shows Kinora's reason, and a **guess** mark on a time Kinora guessed: confirm it with
+  the tick, or type your own.
+- **The speed graph**, in the card: speed over the move's time, with the top speed over the line
+  and the time of each part (speeding up, holding, slowing down) under it. Drag a corner to set how
+  long the move speeds up or slows down for (**Own**). The corner follows the pointer with no
+  steps and lands on a hundredth of the move; an arrow key moves it by a twentieth. **Soft
+  corners**, under the graph, bends both ramps from straight lines to S-curves. The part you change
+  lights up in the main colour (lime in dark mode; carbon with a lime heart in the corner's dot in
+  light mode) and shows its share of the move. A profile you choose, or an undo, glides in
+  (`timeline/profile-graph.tsx`).
+- **Chat with Kinora**, at the card's foot, opens the chat with the step named in its box ("About
+  the step …"), so you say what to change in your own words. Kinora answers; it changes the step
+  itself once it has the tools to edit the cycle.
 - **Cycle time**, on the bar, sets a target. The timeline shows it as a line and says how far over
   or under the cycle is.
 

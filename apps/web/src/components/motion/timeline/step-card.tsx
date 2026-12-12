@@ -1,21 +1,29 @@
 "use client";
 
-import { type MotionFile, type MotionStep, moveFrom, moveSpeeds, PROFILES, shares, type Start, type Timing, waitingOn } from "@kinemate/schema";
-import { type ReactNode, useState } from "react";
-import { Info } from "@/components/look/parts";
-import { CARD_TITLE_ROW } from "@/components/model/stage-card";
+import { type MotionFile, type MotionStep, moveFrom, moveSpeeds, type PROFILES, shares, type Start, type Timing, waitingOn } from "@kinemate/schema";
+import { cn } from "cn";
+import { Check, ChevronDown, Lock, Sparkles } from "lucide-react";
+import { motion as animated, useReducedMotion } from "motion/react";
+import { ActionButton } from "@/components/action-button";
+import { SparklesIcon } from "@/components/icons/sparkles";
 import { XIcon } from "@/components/icons/x";
+import { EVEN, Info, Row, Setting } from "@/components/look/parts";
+import { CARD_TITLE_ROW } from "@/components/model/stage-card";
+import { Tool } from "@/components/model/stage-tools";
 import { Segmented } from "@/components/segmented";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, itemClass } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { AGENT } from "@/lib/agent";
+import { GLIDE } from "@/lib/glide";
 import { KIND_ICONS } from "../proposal-view";
+import { NUDGE, waiting } from "./layout";
 import { NumberField } from "./number-field";
 import { ProfileGraph } from "./profile-graph";
-import { NUDGE, waiting } from "./layout";
-import { round, type wordsFor } from "./words";
+import { aboutStep, round, type wordsFor } from "./words";
 
+type Words = ReturnType<typeof wordsFor>;
 type Profile = keyof typeof PROFILES | "own";
 const PROFILE_CHOICES = [
   { value: "air", label: "Air" },
@@ -24,23 +32,40 @@ const PROFILE_CHOICES = [
   { value: "own", label: "Own" },
 ] as const;
 
-/** The start rules a step may have: first, or after or with any step that doesn't wait for it. */
-function startChoices(motion: MotionFile, step: MotionStep, words: ReturnType<typeof wordsFor>) {
-  const blocked = waitingOn(motion.steps, step.id);
-  const others = motion.steps.filter((other) => !blocked.has(other.id));
-  return [{ key: "first", label: "First", start: { first: true } as Start }, ...others.flatMap((other) => [{ key: `after:${other.id}`, label: `After ${words.what(other)}`, start: { after: other.id } as Start }, { key: `with:${other.id}`, label: `With ${words.what(other)}`, start: { with: other.id } as Start }])];
+/** How a step starts: first, or after or with another step. */
+type Rule = "first" | "after" | "with";
+const RULES = [
+  { value: "first", label: "First" },
+  { value: "after", label: "After" },
+  { value: "with", label: "With" },
+] as const;
+const ruleOf = (start: Start): Rule => ("first" in start ? "first" : "after" in start ? "after" : "with");
+const followedBy = (start: Start) => ("first" in start ? undefined : "after" in start ? start.after : start.with);
+/** The start rule for `rule`, following `other` and waiting `wait` seconds. */
+function startFor(rule: Rule, other: string | undefined, wait: number): Start {
+  if (rule === "first" || !other) return { first: true };
+  return waiting(rule === "after" ? { after: other } : { with: other }, wait);
 }
-const keyOf = (start: Start) => ("first" in start ? "first" : "after" in start ? `after:${start.after}` : `with:${start.with}`);
+
+/** How the card comes and goes: it slides a little and fades, as the panels glide. */
+const CARD_GLIDE = { duration: 0.3, ease: [0.23, 1, 0.32, 1] as const };
+
+/** Every control in the card is this wide and ends at the same edge. */
+const CONTROL = "flex w-44 shrink-0 items-center gap-1";
 
 /**
- * The chosen step's numbers, on the stage's right: when it starts and how long it waits, how far a
- * group moves, its time or its top speed (type either, and the other follows), and how it speeds up
- * and slows down, as a graph with two corners to drag. Kinora's reason, and its guess until you
- * confirm it. Each edit is one change, saved at once and undone with Undo. Read-only for a draft or
- * in a window that doesn't build: `onChange` is then undefined.
+ * The chosen step's card, on the stage's right. First when it runs: its start rule, the step it
+ * follows, its wait and its time. Then, for a move, how far it goes, its top speed (type it and
+ * the time follows) and how it speeds up and slows down, as a graph with two corners to drag. Last,
+ * Kinora's reason. A time Kinora guessed is marked until you confirm or change it. Each edit is one
+ * change, saved at once and undone with Undo. Read-only for a draft or in a window that doesn't
+ * build: `onChange` is then undefined. The card slides in when a step is chosen and out when none
+ * is (inside `AnimatePresence`); from one step to the next it stays and only its numbers change.
+ *
+ * **Chat with Kinora**, at its foot, opens the chat with this step named, so you can ask Kinora about
+ * it in your own words. Only in a window that builds: `onAsk` is undefined elsewhere.
  */
-export function StepCard({ motion, timing, step, words, onChange, onClose, readOnlyWhy }: { motion: MotionFile; timing: Timing; step: MotionStep; words: ReturnType<typeof wordsFor>; onChange?: (step: MotionStep) => void; onClose: () => void; readOnlyWhy?: string }) {
-  const [setBy, setSetBy] = useState<"time" | "speed">("time");
+export function StepCard({ motion, timing, step, words, onChange, onAsk, onClose, readOnlyWhy }: { motion: MotionFile; timing: Timing; step: MotionStep; words: Words; onChange?: (step: MotionStep) => void; onAsk?: (about: string) => void; onClose: () => void; readOnlyWhy?: string }) {
   const off = !onChange;
   /** Your edit: you set the step now. A new time is no longer Kinora's guess. */
   const edit = (next: Partial<MotionStep>) => {
@@ -54,116 +79,173 @@ export function StepCard({ motion, timing, step, words, onChange, onClose, readO
   const distance = step.do === "move" ? Math.abs(step.to - moveFrom(motion, timing.times, step.id)) : 0;
   const profile = step.do === "move" ? step.profile : "even";
   const speeds = moveSpeeds(distance, step.time, profile);
-  const Icon = KIND_ICONS[step.do === "run" ? "belt" : (travel?.kind ?? "slide")];
   const named: Profile = typeof profile === "string" ? profile : "own";
-  const choices = startChoices(motion, step, words);
+  const Icon = KIND_ICONS[kindOf(motion, step)];
+  const { start, end } = timing.times.get(step.id)!;
+
+  const blocked = waitingOn(motion.steps, step.id);
+  /** The steps this one may follow: none that waits for it. */
+  const others = motion.steps.filter((other) => other.id !== step.id && !blocked.has(other.id));
+  const rule = ruleOf(step.start);
+  const followed = followedBy(step.start);
   const wait = "first" in step.start ? 0 : (step.start.wait ?? 0);
+  const name = words.nameOf(step.do === "move" ? step.group : step.belt);
+  const still = useReducedMotion();
+  const away = { opacity: 0, x: still ? 0 : 16 };
 
   return (
-    <section aria-label={`Step: ${words.what(step)}`} className="menu pointer-events-auto flex max-h-full w-80 flex-col overflow-hidden p-0">
+    <animated.section
+      aria-label={`Step: ${words.what(step)}`}
+      initial={away}
+      animate={{ opacity: 1, x: 0 }}
+      exit={away}
+      transition={still ? { duration: 0 } : CARD_GLIDE}
+      className="menu pointer-events-auto flex max-h-full w-80 flex-col overflow-hidden p-0 text-[13px]"
+    >
       <div className={CARD_TITLE_ROW}>
         <Icon aria-hidden size={15} className="shrink-0 text-muted-foreground" />
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{words.what(step)}</h2>
-        <Info label="This step">Drag its bar to move it, pull its right edge to change its time, or type here. Shift and the arrow keys nudge it by {NUDGE} s. Each change can be undone.</Info>
-        <Button variant="quiet" size="icon-sm" aria-label="Close the step" onClick={onClose} className="-mr-1.5">
+        <h2 title={name} className="min-w-0 truncate text-sm font-semibold">
+          {name}
+        </h2>
+        <Info label="this step">Drag its bar to move it. Pull its right edge to set its time. Shift and the arrow keys nudge it.</Info>
+        <Button variant="quiet" size="icon-sm" aria-label="Close the step" onClick={onClose} className="ml-auto">
           <XIcon size={16} />
         </Button>
       </div>
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col pb-1.5 text-[13px]">
-          {readOnlyWhy && <p className="px-3 pb-2 text-muted-foreground">{readOnlyWhy}</p>}
+      {/* Under the name, in line with it: what the step does and when. */}
+      <p className="-mt-2.5 truncate pr-3 pb-2.5 pl-[35px] text-xs text-muted-foreground tabular-nums">
+        {step.do === "move" ? `To ${words.label(step)}` : words.label(step) === "runs" ? "Runs" : `Runs ${words.label(step)}`} · {round(start)} to {round(end)} s
+      </p>
+      {/* A new step starts with fresh fields: what you were typing belonged to the step before. */}
+      <ScrollArea key={step.id} className="min-h-0 flex-1 border-t">
+        {readOnlyWhy && (
+          <p className="flex items-center gap-2 border-b px-3 py-2 text-xs text-muted-foreground">
+            <Lock aria-hidden size={13} className="shrink-0" />
+            {readOnlyWhy}
+          </p>
+        )}
+        <div className="flex flex-col px-3 py-1.5">
           <Row label="Starts">
-            <select aria-label="Starts" disabled={off} value={keyOf(step.start)} onChange={(event) => edit({ start: choices.find((choice) => choice.key === event.target.value)!.start })} className="field h-7 w-full min-w-0 truncate px-2 disabled:opacity-60">
-              {choices.map((choice) => (
-                <option key={choice.key} value={choice.key}>
-                  {choice.label}
-                </option>
-              ))}
-            </select>
+            <Segmented
+              size="sm"
+              label="Starts"
+              value={rule}
+              disabled={off || others.length === 0}
+              onChange={(next) => edit({ start: startFor(next, followed ?? others[0]?.id, wait) })}
+              className="flex w-44 shrink-0 *:flex-1 *:px-1"
+              choices={RULES}
+            />
           </Row>
-          {!("first" in step.start) && (
-            <Row label="Wait">
-              <NumberField label="Wait" value={wait} unit="s" disabled={off} onCommit={(value) => edit({ start: waiting(step.start, value) })} />
-            </Row>
-          )}
-          {step.do === "move" && travel && (
-            <Row label={travel.kind === "turn" ? "Angle" : "Stroke"}>
-              <NumberField label={travel.kind === "turn" ? "Angle" : "Stroke"} value={step.to} unit={unit} most={travel.travel} disabled={off} onCommit={(to) => edit({ to })} />
-            </Row>
-          )}
-          {step.do === "move" && (
-            <Row label="Set by">
-              <Segmented
-                size="sm"
-                label="Set by"
-                value={setBy}
-                onChange={setSetBy}
-                className="w-full"
-                choices={[
-                  { value: "time", label: "Time" },
-                  { value: "speed", label: "Speed" },
-                ]}
-              />
-            </Row>
-          )}
-          {setBy === "time" || step.do === "run" ? (
-            <Row label="Time">
-              <NumberField label="Time" value={step.time} unit="s" least={NUDGE} disabled={off} onCommit={(time) => edit({ time })} />
-              <Guess step={step} off={off} onConfirm={() => edit({ time: step.time })} />
-            </Row>
-          ) : (
-            <Row label="Top speed">
-              <NumberField label="Top speed" value={speeds.top} unit={`${unit}/s`} least={0.01} disabled={off || distance === 0} onCommit={(top) => edit({ time: Number(Math.max(NUDGE, distance / top / (1 - shares(profile).speedUp / 2 - shares(profile).slowDown / 2)).toFixed(2)) })} />
-              <Guess step={step} off={off} onConfirm={() => edit({ time: step.time })} />
-            </Row>
-          )}
-          {step.do === "move" && (
+          {followed !== undefined && (
             <>
-              <Row label={setBy === "time" ? "Top speed" : "Time"}>
-                <span className="tabular-nums">{setBy === "time" ? `${round(speeds.top)} ${unit}/s` : `${round(step.time)} s`}</span>
+              <Row label={rule === "after" ? "After" : "With"}>
+                <StepMenu motion={motion} timing={timing} words={words} steps={others} value={followed} disabled={off} onChange={(other) => edit({ start: startFor(rule, other, wait) })} />
               </Row>
-              <div className="border-t px-3 pt-2 pb-1">
-                <span className="text-muted-foreground">Profile</span>
-                <Segmented size="sm" label="Profile" value={named} onChange={(next) => next !== "own" && edit({ profile: next })} className="mt-1.5 mb-2 w-full" choices={PROFILE_CHOICES} disabled={off} />
-                <div className="flex justify-between text-[12px] text-muted-foreground">
-                  <span>Speed over the move</span>
-                  <span className="tabular-nums">{speeds.speedUp ? `speeds up at ${round(speeds.speedUp)} ${unit}/s²` : "one speed"}</span>
-                </div>
-                <ProfileGraph key={JSON.stringify(profile)} profile={profile} disabled={off} onChange={(own) => edit({ profile: own })} />
-              </div>
+              <Row label="Wait">
+                <span className={CONTROL}>
+                  <NumberField label="Wait" value={wait} unit="s" disabled={off} onCommit={(value) => edit({ start: waiting(step.start, value) })} />
+                </span>
+              </Row>
             </>
           )}
-          {step.why && (
-            <p className="border-t px-3 pt-2 text-muted-foreground">
-              {AGENT}: {step.why}
-            </p>
-          )}
+          <Row
+            label={
+              <>
+                Time
+                {step.guess && <Tag className="ml-1">guess</Tag>}
+              </>
+            }
+          >
+            <span className={CONTROL}>
+              <NumberField label="Time" value={step.time} unit="s" least={NUDGE} disabled={off} onCommit={(time) => edit({ time })} />
+              {step.guess && !off && (
+                <Tool label={`Confirm ${AGENT}’s guess`} render={<Button variant="quiet" size="icon-sm" onClick={() => edit({ time: step.time })} />}>
+                  <Check />
+                </Tool>
+              )}
+            </span>
+          </Row>
         </div>
+        {step.do === "move" && (
+          <div className="flex flex-col border-t px-3 pt-1.5 pb-3">
+            {travel && (
+              <Row label={travel.kind === "turn" ? "Angle" : "Stroke"}>
+                <span className={CONTROL}>
+                  <NumberField label={travel.kind === "turn" ? "Angle" : "Stroke"} value={step.to} unit={unit} most={travel.travel} disabled={off} onCommit={(to) => edit({ to })} />
+                </span>
+              </Row>
+            )}
+            <Row label="Top speed" info="Type a speed and the time follows.">
+              <span className={CONTROL}>
+                <NumberField
+                  label="Top speed"
+                  value={speeds.top}
+                  unit={`${unit}/s`}
+                  least={0.01}
+                  disabled={off || distance === 0}
+                  onCommit={(top) => edit({ time: Number(Math.max(NUDGE, distance / top / (1 - shares(profile).speedUp / 2 - shares(profile).slowDown / 2)).toFixed(2)) })}
+                />
+              </span>
+            </Row>
+            <div className="pt-1.5">
+              <Setting label="Profile" value={speeds.speedUp ? `speeds up at ${round(speeds.speedUp)} ${unit}/s²` : "one speed"} info="How the move speeds up and slows down. Drag a corner for your own.">
+                <Segmented size="sm" label="Profile" value={named} onChange={(next) => next !== "own" && edit({ profile: next })} className={EVEN} choices={PROFILE_CHOICES} disabled={off} />
+                <ProfileGraph profile={profile} time={step.time} distance={distance} unit={unit} disabled={off} onChange={(own) => edit({ profile: own })} />
+              </Setting>
+            </div>
+          </div>
+        )}
+        {step.why && (
+          <p className="flex gap-2 border-t px-3 py-2.5 text-xs leading-5 text-muted-foreground">
+            <Sparkles aria-hidden size={13} className="mt-[3.5px] shrink-0" />
+            <span>
+              <span className="font-medium text-foreground">{AGENT}:</span> {step.why}
+            </span>
+          </p>
+        )}
       </ScrollArea>
-    </section>
-  );
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex h-9 items-center gap-2 border-t px-3 first:border-t-0">
-      <span className="w-20 shrink-0 text-muted-foreground">{label}</span>
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">{children}</div>
-    </div>
-  );
-}
-
-/** Kinora's guessed time, marked until you change it or say it is right. */
-function Guess({ step, off, onConfirm }: { step: MotionStep; off: boolean; onConfirm: () => void }) {
-  if (!step.guess) return null;
-  return (
-    <>
-      <Tag>guess</Tag>
-      {!off && (
-        <Button variant="link" size="sm" onClick={onConfirm} className="-mr-2.5 ml-auto">
-          Confirm
-        </Button>
+      {onAsk && (
+        <div className="flex shrink-0 border-t p-1.5">
+          <ActionButton icon={SparklesIcon} variant="raised" size="sm" className="flex-1" onClick={() => onAsk(aboutStep(`${words.what(step)}, ${round(start)} to ${round(end)} s`))}>
+            Chat with {AGENT}
+          </ActionButton>
+        </div>
       )}
-    </>
+    </animated.section>
+  );
+}
+
+/** What a step moves, for its icon: a belt, a slide or a turn. */
+const kindOf = (motion: MotionFile, step: MotionStep) => (step.do === "run" ? "belt" : (motion.groups.find((group) => group.id === step.group)?.kind ?? "slide"));
+
+/** The step this one follows, picked from a menu of the steps it may follow, each with its time in the cycle. */
+function StepMenu({ motion, timing, words, steps, value, disabled, onChange }: { motion: MotionFile; timing: Timing; words: Words; steps: readonly MotionStep[]; value: string; disabled: boolean; onChange: (step: string) => void }) {
+  const chosen = motion.steps.find((step) => step.id === value);
+  const Icon = KIND_ICONS[chosen ? kindOf(motion, chosen) : "slide"];
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger disabled={disabled} aria-label="The step it follows" className="field group flex h-7 w-44 shrink-0 items-center gap-1.5 px-2 text-left transition-shadow disabled:opacity-50">
+        <Icon aria-hidden size={14} className="shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate">{chosen ? words.what(chosen) : value}</span>
+        <ChevronDown aria-hidden size={14} className={cn("shrink-0 text-muted-foreground transition-transform group-aria-expanded:rotate-180", GLIDE)} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="max-h-72 w-80">
+        <DropdownMenuRadioGroup aria-label="The step it follows" value={value} onValueChange={(next) => onChange(next as string)} className="flex flex-col gap-0.5">
+          {steps.map((step) => {
+            const RowIcon = KIND_ICONS[kindOf(motion, step)];
+            const { start, end } = timing.times.get(step.id)!;
+            return (
+              <DropdownMenuRadioItem key={step.id} value={step.id} closeOnClick className={itemClass}>
+                <RowIcon aria-hidden className="text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">{words.what(step)}</span>
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                  {round(start)} to {round(end)} s
+                </span>
+              </DropdownMenuRadioItem>
+            );
+          })}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { Proposal } from "./ai-run.ts";
-import { along, applyChanges, changesBetween, MotionFile, motionFromProposal, type MotionStep, moveFrom, moveSpeeds, PROFILES, timing, waitingOn } from "./motion.ts";
+import { along, applyChanges, changesBetween, MotionFile, motionFromProposal, type MotionStep, moveFrom, MoveProfile, moveSpeeds, PROFILES, speedAt, timing, waitingOn } from "./motion.ts";
 
 /** The sample conveyor the proposal tests use: a belt brings a pallet in, a stopper drops, an arm swings out with it. */
 const proposal = Proposal.parse(JSON.parse(readFileSync(new URL("../test/proposal-problems.json", import.meta.url), "utf-8")).proposal);
@@ -78,6 +78,21 @@ describe("along", () => {
     expect(along(-1, "air")).toBe(0);
     expect(along(2, "air")).toBe(1);
   });
+
+  it("only bends a soft ramp: it takes the same time and gets as far, but starts and ends gently", () => {
+    const straight = { speedUp: 0.4, slowDown: 0.2 };
+    const soft = { ...straight, soft: 1 };
+    expect(along(0.4, soft)).toBeCloseTo(along(0.4, straight));
+    expect(along(0.8, soft)).toBeCloseTo(along(0.8, straight));
+    expect(along(0.1, soft)).toBeLessThan(along(0.1, straight));
+    expect(speedAt(0.04, straight)).toBeCloseTo(0.1);
+    expect(speedAt(0.04, soft)).toBeLessThan(0.1);
+    expect(speedAt(0.2, soft)).toBeCloseTo(0.5);
+    expect(speedAt(0.5, soft)).toBe(1);
+    expect(speedAt(0.9, soft)).toBeCloseTo(0.5);
+    expect(MoveProfile.safeParse(soft).success).toBe(true);
+    expect(MoveProfile.safeParse({ ...straight, soft: 2 }).success).toBe(false);
+  });
 });
 
 describe("moveSpeeds", () => {
@@ -85,7 +100,9 @@ describe("moveSpeeds", () => {
     expect(moveSpeeds(100, 1, "even")).toEqual({ top: 100, speedUp: 0 });
     const smooth = moveSpeeds(100, 1, "smooth");
     expect(smooth.top).toBeCloseTo(100 / 0.6);
-    expect(smooth.speedUp).toBeCloseTo(100 / 0.6 / 0.4);
+    // Smooth is an S-curve: half as fast again in the middle of its ramp as a straight ramp.
+    expect(smooth.speedUp).toBeCloseTo((100 / 0.6 / 0.4) * 1.5);
+    expect(moveSpeeds(100, 1, { speedUp: 0.4, slowDown: 0.4 })).toEqual({ top: smooth.top, speedUp: smooth.top / 0.4 });
   });
 });
 
