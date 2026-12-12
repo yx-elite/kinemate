@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { choose, freshLine, openAndBuild, sourceCard } from "./helpers";
 
 const line = freshLine("import");
@@ -49,12 +49,32 @@ test("imports a 600 MB STEP file as rev01, and the same file again saves nothing
   await expect(page.getByRole("main").getByRole("link", { name: /Infeed.*STEP rev01/ })).toBeVisible();
 });
 
-test("refuses a file that isn't STEP, and saves nothing", async ({ page }) => {
+/** Opens the module and chooses a text file named like a STEP file, which the helper refuses. */
+async function chooseNotes(page: Page) {
   const file = path.join(line.parent, "notes.stp");
   await writeFile(file, "These are my notes, not a model.\n");
   await openAndBuild(page, line.workspace.id);
-
   await choose(page, file);
+}
+
+test("refuses a file that isn't STEP, and saves nothing", async ({ page }) => {
+  await chooseNotes(page);
   await expect(page.getByText('"notes.stp" is not a STEP file.')).toBeVisible();
   await expect(sourceCard(page)).toContainText("No STEP file yet");
+});
+
+test("Tab moves on out of a toast, never back to the control it came from", async ({ page }) => {
+  await chooseNotes(page);
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "is not a STEP file" });
+  await expect(toast).toBeVisible();
+
+  // Focus comes into the toast from Search, as with Tab from the control before it.
+  await page.getByRole("button", { name: "Search" }).focus();
+  await toast.focus();
+  await expect(toast).toBeFocused();
+  await page.keyboard.press("Tab");
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName);
+  expect(await focused()).not.toBe("Search");
+  await page.keyboard.press("Tab");
+  expect(await focused()).not.toBe("Search");
 });

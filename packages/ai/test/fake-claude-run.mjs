@@ -2,7 +2,7 @@
 // box, which it starts from the MCP server the Agent SDK sent in `initialize`, as Claude Code does.
 // It answers in the message shapes of Claude Code 2.1.337. Set by the test:
 //   FAKE_CLAUDE_SCRIPT      a JSON file: { steps, end, usage }. Each step is one of
-//                           { say: text }, { call: tool, args }, { permission: tool }, { limit: info },
+//                           { say: text }, { call: tool, args }, { permission: tool, input? }, { limit: info },
 //                           { hang: true }. `end` is "success" (the default) or "budget".
 //                           `usage` is what each turn costs in tokens.
 //   FAKE_CLAUDE_RUN_RECORD  a file. It gets a line with the MCP servers sent and the tool box's
@@ -42,7 +42,7 @@ export async function playRun({ send, ask, servers }) {
     if (step.limit) send({ type: "rate_limit_event", rate_limit_info: step.limit });
     if (step.hang) await new Promise(() => {});
     if (step.permission) {
-      const response = await ask({ subtype: "can_use_tool", tool_name: step.permission, input: {}, tool_use_id: randomUUID() });
+      const response = await ask({ subtype: "can_use_tool", tool_name: step.permission, input: step.input ?? {}, tool_use_id: randomUUID() });
       note({ permission: response.behavior });
     }
     if (step.call) {

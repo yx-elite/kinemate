@@ -93,7 +93,7 @@ export type Fasteners = ReturnType<typeof useFasteners>;
 
 /**
  * A note at the bottom middle of the stage: how many fasteners hide, and **Show**, or **Hide** once
- * they show. On a phone it stands under the builder's chip, where the selected part's card opens, so
+ * they show. On a desk it stands just above the chat's dock, which places it (`docked`). On a phone it stands under the builder's chip, where the selected part's card opens, so
  * it steps aside while that card is open (`covered`). In the builder's window, **Check** lists the parts that
  * may be fasteners, to answer yes or no for each, once for all its copies.
  */
@@ -104,12 +104,15 @@ export function FastenerNote({
   covered,
   onShow,
   onSelect,
+  docked = false,
 }: {
   fasteners: Fasteners;
   /** How many fasteners hide as a group. */
   hidden: number;
   canEdit: boolean;
   covered: boolean;
+  /** Placed by the dock it stands on, not by itself. */
+  docked?: boolean;
   onShow: (shown: boolean) => void;
   onSelect: (path: string) => void;
 }) {
@@ -117,10 +120,15 @@ export function FastenerNote({
   const note = useRef<HTMLDivElement>(null);
   if (fasteners.paths.length === 0 && check.length === 0) return null;
   return (
-    <div ref={note} role="status" className={cn(
-        "veil absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 py-[3px] pr-[3px] pl-3 text-[13px] whitespace-nowrap max-md:top-14 max-md:right-3 max-md:bottom-auto max-md:left-auto max-md:translate-x-0",
-        covered && "max-md:hidden",
-      )}>
+    <div
+      ref={note}
+      role="status"
+      className={cn(
+        "veil flex items-center gap-2 py-[3px] pr-[3px] pl-3 text-[13px] whitespace-nowrap",
+        docked ? "pointer-events-auto" : "absolute top-14 right-3",
+        covered && !docked && "hidden",
+      )}
+    >
       {fasteners.paths.length > 0 && (
         <>
           {hidden > 0 ? `${hidden.toLocaleString("en")} ${hidden === 1 ? "fastener" : "fasteners"} hidden` : "Fasteners shown"}

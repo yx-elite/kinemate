@@ -6,10 +6,10 @@ import { LATER_MODULE_PAGES, MODULE_PAGES, type ModulePage } from "@/components/
 import { PanelBack, PanelBody, PanelLink, PanelSoon, PanelTitle } from "@/components/app-shell/panel";
 import { PanelLeftCloseIcon } from "@/components/icons/panel-left-close";
 import { Button } from "@/components/ui/button";
-import { lookHref, modelHref, moduleHref, workspaceHref } from "@/lib/hrefs";
+import { lookHref, modelHref, moduleHref, motionHref, workspaceHref } from "@/lib/hrefs";
 
 /** Where each module page lives. */
-export const MODULE_HREFS: Record<ModulePage, (workspaceId: string, moduleId: string) => string> = { overview: moduleHref, model: modelHref, look: lookHref };
+export const MODULE_HREFS: Record<ModulePage, (workspaceId: string, moduleId: string) => string> = { overview: moduleHref, model: modelHref, look: lookHref, motion: motionHref };
 
 /** The panel inside a module: its pages, then the ones still to come. */
 export function ModulePanel({ workspace, module, current }: { workspace: Pick<OpenedWorkspace, "id" | "name">; module: ModuleSummary; current: ModulePage }) {

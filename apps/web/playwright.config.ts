@@ -16,7 +16,14 @@ export const fakeClaudeCase = path.resolve(".cache", "e2e-fake-claude-case");
 export const fakeSignedIn = path.resolve(".cache", "e2e-fake-claude-signed-in");
 // The fake Claude Code opens sign-in pages with a fake browser, which writes them here.
 export const fakeBrowserRecord = path.resolve(".cache", "e2e-fake-browser.txt");
+// The script the fake Claude Code plays in an AI run: tests write it before they start a run.
+export const fakeClaudeScript = path.resolve(".cache", "e2e-fake-claude-script.json");
+// The fake Claude Code writes here what it got in a run, such as each Allow or Deny.
+export const fakeRunRecord = path.resolve(".cache", "e2e-fake-claude-run.jsonl");
 const fakeClaude = path.resolve("..", "..", "packages", "ai", "test", "fake-claude.mjs");
+// `KINEMATE_E2E_REAL_CLAUDE=1 pnpm e2e:local` gives the helper your own Claude Code instead, for the
+// one test that pays for a real run (in motion.spec.ts). Every other run uses the stand-in.
+export const realClaude = !!process.env.KINEMATE_E2E_REAL_CLAUDE;
 const fakeBrowser = path.resolve("..", "..", "packages", "ai", "test", "fake-browser.mjs");
 // The second helper runs the stand-in worker, which can hang on purpose. It writes the ids of its
 // programs here, so a test can check that Cancel ended them all.
@@ -51,11 +58,13 @@ export default defineConfig({
         KINEMATE_HOME: testHome,
         KINEMATE_USER: "Engineer A",
         KINEMATE_COMPUTER: "Computer A",
-        KINEMATE_CLAUDE_PATH: fakeClaude,
+        ...(!realClaude && { KINEMATE_CLAUDE_PATH: fakeClaude }),
         FAKE_CLAUDE_CASE_FILE: fakeClaudeCase,
         FAKE_CLAUDE_SIGNED_IN: fakeSignedIn,
         BROWSER: fakeBrowser,
         FAKE_BROWSER_RECORD: fakeBrowserRecord,
+        FAKE_CLAUDE_SCRIPT: fakeClaudeScript,
+        FAKE_CLAUDE_RUN_RECORD: fakeRunRecord,
         KINEMATE_KEYCHAIN_SERVICE: testKeychain,
       },
       // Never reuse a server: one started without KINEMATE_HOME would write your real settings.

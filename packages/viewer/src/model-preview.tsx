@@ -18,7 +18,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "fitPart"> & { frontInView(): Side | null };
+export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "fitPart" | "fitParts" | "fitBox"> & { frontInView(): Side | null };
 
 /**
  * A plain 3D preview of a packed model.glb: it fills its box, frames the whole model, and you can
@@ -44,7 +44,8 @@ export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "
  * `onSizes` hears how big each part is, by its path: the longest side of its own box, in metres.
  *
  * `selected` is the path of the part, or sub-assembly, that carries the selection mark, also in
- * `data-selected`. With
+ * `data-selected`. `marked` are the paths of parts that carry the same mark, such as one moving
+ * group, counted in `data-marked`. With
  * `onPick`, a click on the model says which part is under the pointer, or null beside the machine.
  * `hidden` are the paths of parts, or sub-assemblies, that are not drawn: a click goes through them,
  * and Fit to screen leaves them out. `data-hidden` says how many paths are hidden.
@@ -92,6 +93,7 @@ export function ModelPreview({
   factoryHandles = false,
   onFactorySpace,
   selected = null,
+  marked = NOTHING,
   hidden = NOTHING,
   onPick,
   pickFace,
@@ -129,6 +131,7 @@ export function ModelPreview({
   factoryHandles?: boolean;
   onFactorySpace?: (space: number) => void;
   selected?: string | null;
+  marked?: readonly string[];
   hidden?: readonly string[];
   onPick?: (path: string | null) => void;
   pickFace?: FaceKind;
@@ -174,6 +177,8 @@ export function ModelPreview({
     pose: () => stage.current?.pose() ?? null,
     goTo: (pose) => stage.current?.goTo(pose),
     fitPart: (path) => stage.current?.fitPart(path),
+    fitParts: (paths) => stage.current?.fitParts(paths),
+    fitBox: (low, high) => stage.current?.fitBox(low, high),
     frontInView: () => (stage.current ? sideToward(stage.current.cameraFrom(), placement) : null),
   }));
   useEffect(() => stage.current?.setDark(dark), [dark]);
@@ -215,6 +220,7 @@ export function ModelPreview({
     return () => stage.current?.watchFactorySpace();
   }, [onFactorySpace]);
   useEffect(() => stage.current?.setSelected(selected), [selected]);
+  useEffect(() => stage.current?.setMarked(marked), [marked]);
   // By value: a page may hand a new list of the same paths at each render.
   const hiddenKey = hidden.join("\n");
   useEffect(() => stage.current?.setHidden(hiddenKey ? hiddenKey.split("\n") : []), [hiddenKey]);
@@ -276,5 +282,5 @@ export function ModelPreview({
 
   useEffect(() => onState?.(state), [state, onState]);
 
-  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-detail={state === "ready" ? shown.detail : undefined} data-turning={turns} data-up={up} data-front={front} data-footprint={footprint} data-selected={selected ?? undefined} data-hidden={hidden.length || undefined} data-face={faceHere === null ? undefined : faceHere ? "fits" : "unfit"} className={className} />;
+  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-detail={state === "ready" ? shown.detail : undefined} data-turning={turns} data-up={up} data-front={front} data-footprint={footprint} data-selected={selected ?? undefined} data-marked={marked.length || undefined} data-hidden={hidden.length || undefined} data-face={faceHere === null ? undefined : faceHere ? "fits" : "unfit"} className={className} />;
 }

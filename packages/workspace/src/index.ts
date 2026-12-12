@@ -1,5 +1,5 @@
 export { addModule } from "./add-module.ts";
-export { type ChatWriter, listChats, readChat, startChat } from "./chats.ts";
+export { type ChatWriter, deleteChat, listChats, readChat, startChat } from "./chats.ts";
 export { type CacheKind, makeJobFolder, MODEL_FILES, openModelFile, publishCache, publishModel, readCache, readPartCounts, readRevision } from "./cache.ts";
 export { createWorkspace } from "./create-workspace.ts";
 export { deleteModule, deleteWorkspace } from "./delete.ts";
@@ -28,7 +28,7 @@ export { clearRecent, findWorkspacePath, listRecent, removeRecent } from "./rece
 export { fastenerList, fastenerName, readFasteners, withMark } from "./fasteners.ts";
 export { cleanLeftovers } from "./leftovers.ts";
 export { importStep, type IncomingFile, latestRevision, listRevisions } from "./revisions.ts";
-export { loadSettings, saveProvider, saveSettings, settingsPath, skipWelcome, tryLoadSettings } from "./settings-store.ts";
+export { deleteSkill, loadSettings, saveProvider, saveSettings, saveSkill, settingsPath, skipWelcome, tryLoadSettings } from "./settings-store.ts";
 export { addUsage, usagePath, usageSummary } from "./usage.ts";
 export { deleteVersion, listVersions, saveVersion } from "./versions.ts";
 export { listRecentBuilders, listRecentCards, listSearchWorkspaces, summarizeWorkspace } from "./workspace-summary.ts";

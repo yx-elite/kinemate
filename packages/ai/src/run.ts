@@ -3,12 +3,12 @@ import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type CanUseTool, type Options, query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { stopProgram } from "@kinemate/programs";
-import { Proposal, type ProviderKind, type RunEnd, type RunEvent, type Tokens, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
+import { Proposal, type ProviderKind, type RunEffort, type RunEnd, type RunEvent, type Tokens, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
 import { claudeProcess } from "./claude-process.ts";
 import { cleanEnvironment } from "./environment.ts";
 import { errorText } from "./problems.ts";
 import { RUN_INSTRUCTIONS, runMessage } from "./run-prompt.ts";
-import { RunReader, TOOLBOX, TOOLBOX_TOOLS } from "./run-reader.ts";
+import { RunReader, TOOLBOX, TOOLBOX_TOOLS, toolWords } from "./run-reader.ts";
 
 export type RunSettings = {
   /** Your Claude Code. */
@@ -22,6 +22,10 @@ export type RunSettings = {
   folder: string;
   hint: string;
   model: string;
+  /** How hard the model thinks, such as "high". Without one, the model's own default. */
+  effort?: RunEffort;
+  /** Asks the engineer before every tool use, the tool box's too. Without it the tool box's tools run at once. */
+  ask?: boolean;
   spendingLimitUsd: number;
   /** Time Claude works, not counting time it waits for you. */
   timeLimitMs: number;
@@ -154,13 +158,13 @@ export async function startRun(settings: RunSettings): Promise<Run> {
   }, LOOK_EVERY_MS);
 
   const canUseTool: CanUseTool = async (name, input, { toolUseID }) => {
-    if (TOOLBOX_TOOLS.includes(name)) return { behavior: "allow", updatedInput: input };
+    if (!settings.ask && TOOLBOX_TOOLS.includes(name)) return { behavior: "allow", updatedInput: input };
     // Sealed, Claude has no other tool. Should one ever be asked for, the engineer decides.
     const id = toolUseID ?? randomUUID();
     // Ready for the answer before anyone hears the question: the answer may come at once.
     const allowed = new Promise<boolean>((resolve) => permits.set(id, resolve));
     wait(id);
-    emit({ type: "permission", id, words: `Use ${name}` });
+    emit({ type: "permission", id, words: toolWords(name, input).words });
     const allow = await allowed;
     permits.delete(id);
     answered(id);
@@ -185,10 +189,12 @@ export async function startRun(settings: RunSettings): Promise<Run> {
       },
     },
     strictMcpConfig: true,
-    allowedTools: TOOLBOX_TOOLS,
+    // A tool listed here runs without `canUseTool`, so asking first lists none.
+    allowedTools: settings.ask ? [] : TOOLBOX_TOOLS,
     persistSession: false,
     systemPrompt: RUN_INSTRUCTIONS,
     model: settings.model,
+    effort: settings.effort,
     maxBudgetUsd: settings.spendingLimitUsd,
     cwd: work,
     env: cleanEnvironment(settings.mode, settings.apiKey),

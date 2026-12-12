@@ -97,6 +97,9 @@ describe("AI runs", () => {
     await settled();
 
     expect(kinds(events)).toEqual(["text", "tool", "question", "answer", "tool-end", "tool", "tool-end", "proposal", "end"]);
+    // Each event says when it happened, in seconds after the start, so the page can show how long a step took.
+    const times = events.map((event) => event.at ?? -1);
+    expect(times.every((at, number) => at >= 0 && at >= (times[number - 1] ?? 0))).toBe(true);
     expect(events.at(-1)).toMatchObject({ type: "end", end: "done", usdExact: true });
     const [proposal] = await listProposals(root, "infeed");
     expect(proposal).toMatchObject({
@@ -115,6 +118,22 @@ describe("AI runs", () => {
     expect(line).toMatchObject({ module: { id: "infeed", name: "Infeed" }, ended: "done", usdExact: true, models: { "claude-opus-5-5": expect.any(Object) } });
     expect(line.usd).toBe((events.at(-1) as { usd: number }).usd);
     expect(await runFolders()).toEqual([]);
+  });
+
+  it("runs on the model and effort you chose, and keeps the model in the chat and the usage line", async () => {
+    const record = path.join(scratch, "starts.jsonl");
+    vi.stubEnv("FAKE_CLAUDE_RECORD", record);
+    const script = path.join(scratch, "script.json");
+    await writeFile(script, JSON.stringify({ steps: [{ say: "Quick look" }] }));
+    vi.stubEnv("FAKE_CLAUDE_SCRIPT", script);
+    const { id } = await runs.start(held, "", { model: "claude-sonnet-5-5", effort: "low", ask: false });
+    await follow();
+    await settled();
+
+    const [{ args }] = (await readFile(record, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as { args: string[] });
+    expect(args).toEqual(expect.arrayContaining(["--model=claude-sonnet-5-5", "--effort=low"]));
+    expect((await readChat(workspace, "infeed", id)).head).toMatchObject({ model: "claude-sonnet-5-5" });
+    expect((await usageLines())[0]).toMatchObject({ model: "claude-sonnet-5-5" });
   });
 
   it("keeps the chat file up to date while the run goes on, so a crash keeps it", async () => {
@@ -143,7 +162,7 @@ describe("AI runs", () => {
   it("asks you before a tool that isn't the tool box's", async () => {
     await start([{ permission: "Bash" }]);
     const events = await follow((event, run) => event.type === "permission" && runs.permit(infeed(), run, event.id, false));
-    expect(events).toContainEqual({ type: "permitted", id: expect.any(String), allow: false });
+    expect(events).toContainEqual({ type: "permitted", id: expect.any(String), allow: false, at: expect.any(Number) });
   });
 
   it("runs one at a time on this computer", async () => {
@@ -185,6 +204,16 @@ describe("AI runs", () => {
     // A page that followed an older run gets this one's events from the first.
     expect((await runs.news(infeed(), { after: all.next, run: "an older run" })).events).toEqual(all.events);
     expect(() => runs.stop(infeed(), "an older run")).toThrow(AiRunNotFoundError);
+  });
+
+  it("holds a page that has seen the end until there is news, so it never asks again and again", async () => {
+    const { id } = await start([{ say: "Done" }]);
+    const events = await follow();
+    const asked = Date.now();
+    const news = await runs.news(infeed(), { after: events.length, run: id, waitMs: 300 });
+    expect(news.events).toEqual([]);
+    expect(Date.now() - asked).toBeGreaterThanOrEqual(250);
+    await settled();
   });
 });
 

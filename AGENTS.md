@@ -142,6 +142,9 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
 - The `@/` import alias works only inside `apps/web`. Shared packages are imported by name.
 - Next.js is version 16. Read `apps/web/AGENTS.md` before writing Next.js code.
 - Code must run on macOS and Windows. Use `path.join`, and avoid shell-specific scripts.
+- The chat agent is **Kinora** on screen: use `AGENT` from `apps/web/src/lib/agent.ts`, never the
+  name written out. Write "Claude" (`ENGINE`) only where the engine matters: the AI settings,
+  sign-in, and "Runs on Claude". Other AI providers may come later.
 - Screens never import `@kinemate/ai`, `@kinemate/geometry` or `@kinemate/programs`. Only the helper (route handlers
   and `src/server`) uses them, because they start programs and read the keychain.
 - `@anthropic-ai/claude-agent-sdk` and its peers are pinned exactly. Kinemate always runs the
@@ -214,7 +217,10 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
     - `destructive`: the button that confirms a delete, in the dialog that asks first
       (`<FormFooter destructive>`). Solid red, with the main button's shape and light. The
       step before it, such as a trash icon on a row, is a quiet grey icon button whose icon
-      turns red only while you point at it or its dialog is open.
+      turns red only while you point at it or its dialog is open. Every delete and clear asks
+      first this way, never at once: `<DeleteButton>` in `components/delete-button.tsx` (a
+      trash icon, or words in a settings row), or a `danger` item in a "..." menu that opens
+      `<DeleteForm>`.
     - `item`: things with no fill until you point at them: panel and folder rows, rail
       buttons, menu items, segments and quiet icon buttons (`<Button variant="quiet">`).
       The current or chosen one (`aria-current`, `aria-pressed`, `data-checked`) rises to

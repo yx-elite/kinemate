@@ -1,8 +1,8 @@
 # AI runs
 
 For contributors. How Kinemate starts your own Claude Code for an AI run, and how Claude looks at a
-machine, asks the engineer and hands in a proposal of what moves, and how the helper runs it for
-the page. How the screens show a run comes later in Milestone 4.
+machine, asks the engineer and hands in a proposal of what moves, how the helper runs it for the
+page, and how the chat shows it.
 
 ## Starting a run
 
@@ -13,7 +13,9 @@ holds the tool box's `request.json`:
 - No settings, instructions, hooks or plugins of yours (`settingSources: []`), no built-in tools
   (`tools: []`), no skills, and no MCP server but the tool box (`strictMcpConfig`).
 - The tool box's seven tools are allowed by name. Any other tool would go to the engineer as a
-  `permission` event; sealed, none exists. Never "skip permissions".
+  `permission` event; sealed, none exists. Never "skip permissions". With **Ask first** chosen in
+  the bar, no tool is allowed by name, so every tool use, the tool box's too, goes to the engineer
+  first, in the same plain words the chat uses ("Looking at Stopper Rod").
 - Kinemate's own instructions (`run-prompt.ts`) in place of Claude Code's, which are for writing
   code. The engineer's hint goes into the first message.
 - Nothing saved in your Claude Code history, an empty `claude` folder in the run folder as its
@@ -58,7 +60,9 @@ The run tests need the tool box installed: run `uv sync` first.
 `apps/web/src/server/ai-runs.ts` runs one AI run at a time on this computer, so two runs never
 share your plan's limit by surprise. Only the window that builds the module can start, answer or
 stop one (`Builders.asBuilder`), and only once the newest STEP file has its part list. A run uses
-Claude Opus 5.5, a US $2 spending limit, a 15-minute time limit and 30 minutes for each answer.
+the model and effort you chose in the bar (Claude Opus 5.5 at high effort unless you change it), a
+US $2 spending limit, a 15-minute time limit and 30 minutes for each answer. The chat file and the
+usage line keep the model it ran on.
 
 1. **Start.** The helper makes a run folder on this computer (`runs/run-<id>/` in the local cache)
    with the tool box's `request.json`, starts the run's chat file, and starts your Claude Code with
@@ -83,7 +87,7 @@ written before the locks are freed.
 
 | Route | What it does |
 | --- | --- |
-| `POST ai/runs` | Starts a run: `{ window, hint }`. Fails with `AI_RUN_BUSY` while another runs, `NOT_BUILDING` from another window, `PART_LIST_MISSING` before the part list is made, and `AI_NOT_SET_UP` or `CLAUDE_CODE_MISSING` without the AI |
+| `POST ai/runs` | Starts a run: `{ window, hint, model, effort, ask }`. Fails with `AI_RUN_BUSY` while another runs, `NOT_BUILDING` from another window, `PART_LIST_MISSING` before the part list is made, and `AI_NOT_SET_UP` or `CLAUDE_CODE_MISSING` without the AI |
 | `GET ai/runs/current?after=<n>&run=<id>&wait` | The module's run (`RunNews`) and its events from number `n`. With `wait`, an answer with nothing new holds on up to 25 s for news (a long poll, like sign-in). `run` is the run the page follows: for another, the events come from the first. A reload starts again from 0 and never stops the run |
 | `POST ai/runs/<run>/answer` | `{ window, id, answer }` answers a question, null for "go with your best evidence"; `{ window, id, allow }` answers a permission |
 | `DELETE ai/runs/<run>` | Stop: `{ window }` |
@@ -94,6 +98,79 @@ written before the locks are freed.
 newest 20 runs and the plan's limit as the newest run left it (`UsageSummary`), for Settings.
 
 Where each file lives is in [workspace-files.md](workspace-files.md).
+
+Each event carries `at`: when it happened, in seconds after the run started, as the helper saw it.
+The page shows how long each tool use took from it. Chats kept before it had times have none.
+`GET ai/chats` lists each chat with how its run ended and what it cost, once it has.
+
+## The chat
+
+The chat agent is called **Kinora** on screen (`apps/web/src/lib/agent.ts`). "Claude" is named only
+where the engine matters: the AI settings, sign-in, and "Runs on Claude".
+
+The chat is on every page with the 3D view: Model, Look and Motion. They are the same 3D stage, so
+going between them never loads the model again (`apps/web/src/components/motion/`).
+
+- **The dock.** While the chat is shut, a small bar waits at the bottom middle of the stage: "Ask
+  Kinora to find what moves". Click it or press **/** and it opens wide, with room for three lines,
+  and the cards on the stage (Parts, the selected part, Look, the tools bar) fade away, so the bar
+  and the machine have the stage. Escape or a click elsewhere makes it small again and brings the
+  cards back as they were. Where the stage is narrow, the dock stands above the tools bar.
+- **Send** and the bar flows in a soft arc into the chat card, which unfolds upward from its foot on
+  the right. **Open the chat**, in the wide bar, opens the card without sending, for past chats.
+- **While the chat is open**, the cards stay away: Kinora's work shows on the machine itself.
+  Close the chat with its X and the bar flows back to the dock. Going to another page closes the
+  chat too, so that page shows its own cards. A reload opens with the chat shut.
+- **News on the dock.** While Kinora works and the chat is shut, the dock says "Kinora is working"
+  with the seconds. When the run ends while the chat is shut, it says how it ended until you open
+  the chat. Clicking it opens the chat. Someone who isn't the builder sees "See what Kinora found"
+  once there is a proposal.
+- **Model and effort.** The wide bar, and the bar in the card, show the model and effort of the
+  next run, such as "Opus 5.5 · High". Its menu lists the models your own Claude Code offers, with
+  its own words for each, so a new model such as Fable shows without a change to Kinemate.
+  `GET /api/ai/models` asks Claude Code for its list (`listModels` in `packages/ai`): it starts
+  sealed and sends the list when it starts, before any message, so asking costs nothing. The
+  helper keeps the list for 10 minutes, and shows Opus, Sonnet and Haiku 5.5 when Claude Code
+  can't be asked. Effort is Low, Medium, High, Extra or Max, as far as the model takes it: picking
+  a model that doesn't take the chosen effort steps down to the highest it takes. The run passes
+  both to Claude Code as `--model` and `--effort`.
+- **Tool use.** Beside the model, **Auto** (the default) lets the tool box's tools run without
+  asking, since they only read and ask. **Ask first** shows an Allow / Deny card before every tool
+  use. This browser remembers the model, the effort and the tool use (`agent-choice.tsx`).
+- **Voice.** The microphone is a stand-in for now: it records nothing. While it "listens" the bar
+  shows a red dot, the time and a wave, with **Throw away** and **Use what I said**, which writes
+  one fixed sentence into the box.
+- **Skills.** A skill is a hint you keep, to ask again. Ask the same thing three times in a week
+  (the chats on this computer, the same words whatever the case and marks) and a note slides out
+  from behind the top of the bar: "Turn this into a skill?", with **Not now** and **Yes**. Yes
+  names it from its first words, such as `/belts-run-right`, saves it and says "Saved. Type / to
+  use it." Not now never offers that hint again, on this browser. Type **/** in the bar and your
+  skills show above it: pick one with the arrows and Enter, or a click, and its hint is written
+  into the box. **Settings › AI** lists your skills, each with a trash button that asks first.
+  Skills live in `settings.json` (see [workspace-files.md](workspace-files.md)) and
+  go through `/api/skills` (`skill-words.ts`, `skills.tsx`).
+- **On a phone** there is no dock: **Chat** in the top bar opens the chat as a drawer.
+- **Before a run**, the card says what Kinora does, and the builder has the bar at its foot.
+  Under it, everyone sees the newest proposal. Everyone but the builder sees no bar.
+- **While it runs**, the card shows Kinora's words and each tool use in plain words, with how long
+  it took, a bar that fills on the one that goes on, what it cost so far and **Stop**. A question
+  shows as a card with its options as buttons, a box for your own words and "Skip, use your best
+  guess". A request to use a tool outside the tool box shows **Allow** and **Deny**.
+- **The camera follows** what Kinora looks at while the chat is open (`use-follow.ts`): the parts of a tool use, or the
+  space `parts_in_region` looks at. It glides at most once every 1.5 s and the newest look wins,
+  never while you drag the model, and not for 10 s after you moved the camera yourself. The parts
+  it looks at are marked. **Follow** in the card's title turns it off, on this browser.
+- **What it handed in** shows as a list: belts, moving groups, stations, then the first draft of
+  the cycle. Click a belt or a group, or a tool use that looked at parts, and its parts are marked
+  and framed. Reviewing them comes in Milestone 5.
+- **Past chats** (the clock in the card's title) lists this computer's earlier runs of the module,
+  with their hint, how they ended and what they cost. One opens read-only, its tool uses still
+  clickable, and **Replay** walks the camera through what Kinora looked at, one look every 1.5 s.
+  The trash on a chat deletes it from this computer after asking, once its run has ended. What it
+  handed in stays with the module.
+- **The page follows the run** with the long poll above (`use-run.ts`): its first question answers
+  at once, and each one after waits for news. A reload, or another window, starts from the first
+  event and shows the same chat.
 
 ## The tool box
 
@@ -207,6 +284,16 @@ KINEMATE_REAL_RUN=conveyor pnpm exec vitest run packages/ai/src/real-run.test.ts
 
 `KINEMATE_REAL_RUN` can also be a STEP file of your own (add `KINEMATE_REAL_RUN_UP=z` when Z is up).
 Its run can't be scored, and is never recorded.
+
+The same run through the page is one browser test. It imports the test conveyor, presses Find what
+moves in the chat, answers every question with "use your best guess", and checks that the camera
+followed, the proposal is listed, every point is right and the run cost under US $1. It keeps the
+proposal and its score in `.cache/real-runs/page-<time>/`. The browser tests use the stand-in Claude
+Code unless `KINEMATE_E2E_REAL_CLAUDE` is set, so only this command spends money:
+
+```sh
+KINEMATE_E2E_REAL_CLAUDE=1 pnpm e2e:local --grep "real Claude"
+```
 
 **The score** (`kinemate-score <proposal.json> <truth.json>`, in `packages/test-machines`)
 compares the proposal with the test conveyor's truth file, point by point:

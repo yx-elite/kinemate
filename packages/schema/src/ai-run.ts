@@ -180,22 +180,27 @@ export type ProposalFile = z.infer<typeof ProposalFile>;
 /** Where something is, for a run event: its id and its name, as the screens show them. */
 const Named = z.object({ id: z.string().min(1), name: z.string() });
 
+/** When a run event happened: seconds after its run started. */
+const when = { at: z.number().nonnegative().optional() };
+
 /**
  * One thing that happened in a run, as the helper tells the page, and as each line of a chat file
- * keeps it. A tool use names the parts and the space it looks at, so the camera can follow.
+ * keeps it. A tool use names the parts and the space it looks at, so the camera can follow. `at` is
+ * when it happened, in seconds after the run started, as the helper saw it. Events Kinemate kept
+ * before it had times have none.
  */
 export const RunEvent = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("text"), text: z.string() }),
-  z.object({ type: z.literal("tool"), id: z.string().min(1), words: z.string().min(1), paths: z.array(PartPath), box: z.tuple([Vector, Vector]).optional() }),
-  z.object({ type: z.literal("tool-end"), id: z.string().min(1), failed: z.boolean() }),
-  z.object({ type: z.literal("question"), id: z.string().min(1), question: z.string().min(1), options: z.array(z.string()) }),
-  z.object({ type: z.literal("answer"), id: z.string().min(1), answer: z.string().nullable() }),
-  z.object({ type: z.literal("permission"), id: z.string().min(1), words: z.string().min(1) }),
-  z.object({ type: z.literal("permitted"), id: z.string().min(1), allow: z.boolean() }),
-  z.object({ type: z.literal("proposal"), proposal: ProposalId }),
-  z.object({ type: z.literal("cost"), ...RunCost.shape }),
-  z.object({ type: z.literal("limit"), ...PlanLimit.shape }),
-  z.object({ type: z.literal("end"), end: RunEnd, message: z.string().optional(), seconds: z.number().nonnegative(), ...RunCost.shape }),
+  z.object({ ...when, type: z.literal("text"), text: z.string() }),
+  z.object({ ...when, type: z.literal("tool"), id: z.string().min(1), words: z.string().min(1), paths: z.array(PartPath), box: z.tuple([Vector, Vector]).optional() }),
+  z.object({ ...when, type: z.literal("tool-end"), id: z.string().min(1), failed: z.boolean() }),
+  z.object({ ...when, type: z.literal("question"), id: z.string().min(1), question: z.string().min(1), options: z.array(z.string()) }),
+  z.object({ ...when, type: z.literal("answer"), id: z.string().min(1), answer: z.string().nullable() }),
+  z.object({ ...when, type: z.literal("permission"), id: z.string().min(1), words: z.string().min(1) }),
+  z.object({ ...when, type: z.literal("permitted"), id: z.string().min(1), allow: z.boolean() }),
+  z.object({ ...when, type: z.literal("proposal"), proposal: ProposalId }),
+  z.object({ ...when, type: z.literal("cost"), ...RunCost.shape }),
+  z.object({ ...when, type: z.literal("limit"), ...PlanLimit.shape }),
+  z.object({ ...when, type: z.literal("end"), end: RunEnd, message: z.string().optional(), seconds: z.number().nonnegative(), ...RunCost.shape }),
 ]);
 export type RunEvent = z.infer<typeof RunEvent>;
 
@@ -285,8 +290,11 @@ export const RunNews = z.object({
 });
 export type RunNews = z.infer<typeof RunNews>;
 
-/** A past chat as the list shows it: its first line, and its run's id. */
-export const ChatListed = ChatHead.omit({ format: true }).extend({ id: z.string().min(1) });
+/** A past chat as the list shows it: its first line, its run's id, and how the run ended and what it cost, once it has. */
+export const ChatListed = ChatHead.omit({ format: true }).extend({
+  id: z.string().min(1),
+  ended: z.object({ end: RunEnd, seconds: z.number().nonnegative(), usd: z.number().nonnegative(), usdExact: z.boolean() }).optional(),
+});
 export type ChatListed = z.infer<typeof ChatListed>;
 
 /** One past chat: its first line, then every event the run had, as far as it got. */
@@ -308,3 +316,33 @@ export const RunNote = z.object({
   usage: UsageLine,
 });
 export type RunNote = z.infer<typeof RunNote>;
+
+/**
+ * A model your Claude Code offers, by the id it takes for `--model`, such as "claude-fable-5-2".
+ * Claude Code says which ones (`AiModel`), so a new model needs no change here.
+ */
+export const RunModel = z
+  .string()
+  .max(80)
+  .regex(/^[a-z0-9][\w.[\]-]*$/i, "That is not a model name.");
+export type RunModel = z.infer<typeof RunModel>;
+
+/** How hard the model thinks before it acts: more finds more, and costs more. */
+export const RunEffort = z.enum(["low", "medium", "high", "xhigh", "max"]);
+export type RunEffort = z.infer<typeof RunEffort>;
+
+/** One model in your Claude Code's model menu, with its own words and the efforts it takes. */
+export const AiModel = z.object({ id: RunModel, name: z.string().min(1), about: z.string(), efforts: z.array(RunEffort) });
+export type AiModel = z.infer<typeof AiModel>;
+
+/** The models a run may use, as Claude Code lists them. */
+export const AiModels = z.array(AiModel);
+
+/** The models shown when Claude Code can't be asked, such as before it is set up. */
+export const KNOWN_MODELS: AiModel[] = [
+  { id: "claude-opus-5-5", name: "Opus 5.5", about: "", efforts: [...RunEffort.options] },
+  { id: "claude-sonnet-5-5", name: "Sonnet 5.5", about: "", efforts: [...RunEffort.options] },
+  { id: "claude-haiku-5-5", name: "Haiku 5.5", about: "", efforts: [...RunEffort.options] },
+];
+
+export const DEFAULT_RUN_CHOICE: { model: RunModel; effort: RunEffort; ask: boolean } = { model: "claude-opus-5-5", effort: "high", ask: false };

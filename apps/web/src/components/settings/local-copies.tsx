@@ -10,6 +10,8 @@ export function LocalCopiesRow({ copies }: { copies: LocalCopies }) {
       label="Local copies"
       description="Kept on this disk so processing is fast. Safe to clear: Kinemate makes them again."
       action="Clear local copies"
+      ask="Clear the local copies?"
+      warning="Kinemate deletes this computer's copies of your STEP files and their fast reopen copies. The workspaces keep their own. The next processing copies the STEP file again and reads it from the start, so it takes longer once."
       route="local-copies"
       cleared="Local copies cleared"
       empty={copies.bytes === 0}

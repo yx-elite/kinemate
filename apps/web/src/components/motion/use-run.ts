@@ -1,0 +1,110 @@
+"use client";
+
+import { Chat, ChatListed, ProposalListed, type RunEvent, RunNews } from "@kinemate/schema";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { z } from "zod";
+import { api } from "@/lib/api";
+import { moduleApi } from "@/lib/hrefs";
+import { windowId } from "@/lib/window-id";
+
+/** The module's run on this computer, as the page follows it: null when there is none. */
+export type Followed = { run: NonNullable<RunNews["run"]>; events: RunEvent[] } | null;
+
+/** How long the page waits before it asks again after the helper didn't answer. */
+const RETRY_MS = 2000;
+
+/**
+ * Follows the module's run on this computer: the helper holds each question up to 25 s until
+ * something happens, so news shows at once without asking again and again. A reload starts again
+ * from the first event, and never stops the run. Undefined until the first answer.
+ */
+export function useRun(workspaceId: string, moduleId: string) {
+  const [followed, setFollowed] = useState<Followed>();
+  const route = moduleApi(workspaceId, moduleId, "ai/runs/current");
+  useEffect(() => {
+    const stop = new AbortController();
+    let known: { id: string; next: number } | undefined;
+    // The first question answers at once, so the card shows straight away. The ones after it wait for news.
+    let first = true;
+    void (async () => {
+      while (!stop.signal.aborted) {
+        const asked = new URLSearchParams({ ...(!first && { wait: "1" }), ...(known && { run: known.id, after: String(known.next) }) });
+        const news = await api.get(`${route}?${asked}`, RunNews, stop.signal).catch(() => undefined);
+        if (stop.signal.aborted) return;
+        if (!news) {
+          await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+          continue;
+        }
+        first = false;
+        const { run, events, next } = news;
+        if (!run) setFollowed(null);
+        else if (known?.id === run.id) setFollowed((before) => before && { run, events: [...before.events, ...events] });
+        else setFollowed({ run, events });
+        known = run ? { id: run.id, next } : undefined;
+      }
+    })();
+    return () => stop.abort();
+  }, [route]);
+
+  const runId = followed?.run.id;
+  const runRoute = (more = "") => moduleApi(workspaceId, moduleId, `ai/runs/${runId}${more}`);
+  return {
+    followed,
+    /** Starts finding what moves, with your hint. */
+    start: (hint: string, choice: { model: string; effort: string; ask: boolean }) => api.post(moduleApi(workspaceId, moduleId, "ai/runs"), z.object({ id: z.string() }), { window: windowId(), hint, ...choice }),
+    /** Stops the run at once. */
+    stop: () => api.delete(runRoute(), { window: windowId() }),
+    /** Answers a question: your words, or null for Kinora's best guess. */
+    answer: (id: string, answer: string | null) => api.post(runRoute("/answer"), z.unknown(), { window: windowId(), id, answer }),
+    /** Allows or denies what Kinora asked to do. */
+    permit: (id: string, allow: boolean) => api.post(runRoute("/answer"), z.unknown(), { window: windowId(), id, allow }),
+  };
+}
+
+/**
+ * A list the helper keeps for the module, read once and again whenever `again` changes, such as
+ * when a run ends. Undefined until read, and kept as it was when a read fails.
+ */
+function useList<T>(route: string, schema: z.ZodType<T[]>, again: unknown): T[] | undefined {
+  const [list, setList] = useState<T[]>();
+  useEffect(() => {
+    let live = true;
+    api
+      .get(route, schema)
+      .then((read) => live && setList(read))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [route, schema, again]);
+  return list;
+}
+
+const Proposals = z.array(ProposalListed);
+const Chats = z.array(ChatListed);
+
+/** What AI runs handed in for the module, newest first. Everyone sees them. */
+export const useProposals = (workspaceId: string, moduleId: string, again: unknown) => useList(moduleApi(workspaceId, moduleId, "proposals"), Proposals, again);
+
+/** The module's past chats on this computer, newest first. */
+export const useChats = (workspaceId: string, moduleId: string, again: unknown) => useList(moduleApi(workspaceId, moduleId, "ai/chats"), Chats, again);
+
+/** One past chat, read when `run` is set. */
+export function usePastChat(workspaceId: string, moduleId: string, run: string | null) {
+  const [chat, setChat] = useState<{ run: string; chat: Chat | null }>();
+  const read = useRef(0);
+  const open = useCallback(
+    (id: string) => {
+      const asked = ++read.current;
+      api
+        .get(moduleApi(workspaceId, moduleId, `ai/chats/${id}`), Chat)
+        .then((found) => asked === read.current && setChat({ run: id, chat: found }))
+        .catch(() => asked === read.current && setChat({ run: id, chat: null }));
+    },
+    [workspaceId, moduleId],
+  );
+  useEffect(() => {
+    if (run && chat?.run !== run) open(run);
+  }, [run, chat?.run, open]);
+  return run && chat?.run === run ? chat.chat : undefined;
+}

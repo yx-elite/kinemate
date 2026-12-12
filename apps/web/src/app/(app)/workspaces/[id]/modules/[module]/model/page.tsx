@@ -8,12 +8,15 @@ import { ModuleFrame } from "../module-frame";
  * revision, unless the address names another one the module has, as `?revision=rev01`. A part the
  * address names, as `?part=Line/Motor:1`, opens selected. With
  * `?view=look` it is the Look page: the same stage, with the scene, materials and quality settings beside it.
+ * With `?view=motion` it is the Motion page: the same stage, with the chat that finds what moves.
  */
+const TITLES = { model: "Model", look: "Look", motion: "Motion" };
+
 export default async function ModelPage({ params, searchParams }: PageProps<"/workspaces/[id]/modules/[module]/model">) {
   const { revision: asked, view, part } = await searchParams;
-  const page = view === "look" ? "look" : "model";
+  const page = view === "look" || view === "motion" ? view : "model";
   return (
-    <ModuleFrame params={params} current={page} stage title={({ module }) => `${module.name} · ${page === "look" ? "Look" : "Model"}`}>
+    <ModuleFrame params={params} current={page} stage title={({ module }) => `${module.name} · ${TITLES[page]}`}>
       {async ({ workspace, module }) => {
         const [revisions, look, placement] = await Promise.all([listRevisions(workspace.path, module.id), readLook(workspace.path, module.id), readPlacement(workspace.path, module.id)]);
         const shown = revisions.find((revision) => revision.id === asked) ?? revisions.find((revision) => revision.id === module.latestRevision);

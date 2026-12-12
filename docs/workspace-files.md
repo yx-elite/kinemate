@@ -189,6 +189,8 @@ It holds:
   when you last opened it.
 - `welcomed`: true once you have finished the welcome page.
 - `profile`: the display name and picture you chose. Left out until you choose one.
+- `skills`: the hints you kept to ask Kinora again, each with its name (such as `belts-run-right`),
+  its hint and when you saved it. See [ai-runs.md](ai-runs.md).
 
 Next to it, two more things stay on this computer only, never in a workspace:
 

@@ -1,16 +1,14 @@
 "use client";
 
 import { SaveResult, shownName, Version } from "@kinemate/schema";
-import { Save, Trash2 } from "lucide-react";
+import { Save } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ActionButton } from "@/components/action-button";
-import { AppDialog } from "@/components/app-dialog";
-import { DeleteForm } from "@/components/delete-form";
+import { DeleteButton } from "@/components/delete-button";
 import { SectionCard } from "@/components/section-card";
 import { still } from "@/components/still-icon";
-import { Button } from "@/components/ui/button";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api, ApiError } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
@@ -73,45 +71,20 @@ export function SavedVersions({ workspaceId, moduleId }: { workspaceId: string; 
   );
 }
 
-/** The delete button on a version, and the dialog that asks before deleting. */
+/** The delete button on a version, which asks first. */
 function DeleteVersion({ path, version, onDeleted }: { path: string; version: Version; onDeleted: () => void }) {
   return (
-    <AppDialog
-      trigger={
-        <Button variant="quiet" size="icon-sm" aria-label={`Delete ${version.id}`} className="-mr-1.5 hover:text-bad aria-expanded:text-bad">
-          <Trash2 />
-        </Button>
-      }
-    >
-      {(close) => (
-        <ConfirmDelete
-          path={path}
-          version={version}
-          done={() => {
-            close();
-            onDeleted();
-          }}
-        />
-      )}
-    </AppDialog>
-  );
-}
-
-function ConfirmDelete({ path, version, done }: { path: string; version: Version; done: () => void }) {
-  return (
-    <DeleteForm
+    <DeleteButton
+      label={`Delete ${version.id}`}
+      submitLabel="Delete version"
+      className="-mr-1.5"
       title={`Delete ${version.id}?`}
       description={`Made from ${version.revision}, saved by ${shownName(version.savedBy)}.`}
-      submitLabel="Delete version"
-      onDelete={async () => {
-        await api.delete(path, { window: windowId() });
-        return () => {
-          toast.success(`Deleted ${version.id}`);
-          done();
-        };
-      }}
+      onDelete={() => api.delete(path, { window: windowId() })}
+      done={`Deleted ${version.id}`}
+      onDone={onDeleted}
     >
       It is gone for everyone who opens this workspace, and its number is never used again.
-    </DeleteForm>
+    </DeleteButton>
   );
 }

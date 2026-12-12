@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
-import { settingsFile } from "./provider";
+import { changeSettings, readSettings, settingsFile } from "./provider";
 
 test.afterEach(async ({ request, baseURL }) => {
   await request.post("/api/settings", { data: { theme: "system" }, headers: { origin: baseURL! } });
@@ -78,4 +78,33 @@ test("a wrong setting is refused with the field named", async ({ request, baseUR
   const response = await request.post("/api/settings", { data: { theme: "purple" }, headers: { origin: baseURL! } });
   expect(response.status()).toBe(400);
   expect((await response.json()).error.message).toContain("theme");
+});
+
+test("Settings › AI lists your skills, and deleting one asks first", async ({ page }) => {
+  const savedAt = new Date().toISOString();
+  await changeSettings({ skills: [{ name: "belts-run-right", hint: "The belts run right to left.", savedAt }, { name: "stoppers", hint: "Only the stoppers move.", savedAt }] });
+  try {
+    await page.goto("/settings/ai");
+    const card = page.locator("section").filter({ has: page.getByRole("heading", { name: "Skills", exact: true }) });
+    await expect(card).toContainText("/belts-run-right");
+    await expect(card).toContainText("The belts run right to left.");
+
+    await card.getByRole("button", { name: "Delete /belts-run-right" }).click();
+    const dialog = page.getByRole("dialog", { name: "Delete /belts-run-right?" });
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(card).toContainText("/belts-run-right");
+
+    await card.getByRole("button", { name: "Delete /belts-run-right" }).click();
+    await dialog.getByRole("button", { name: "Delete /belts-run-right" }).click();
+    await expect(page.getByText("Skill deleted")).toBeVisible();
+    await expect(card).not.toContainText("/belts-run-right");
+    await expect(card).toContainText("/stoppers");
+    expect((await readSettings()).skills.map((skill: { name: string }) => skill.name)).toEqual(["stoppers"]);
+
+    await card.getByRole("button", { name: "Delete /stoppers" }).click();
+    await page.getByRole("dialog", { name: "Delete /stoppers?" }).getByRole("button", { name: "Delete /stoppers" }).click();
+    await expect(card).toContainText("No skills yet");
+  } finally {
+    await changeSettings({ skills: [] });
+  }
 });

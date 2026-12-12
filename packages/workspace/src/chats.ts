@@ -1,8 +1,10 @@
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { type Chat, ChatHead, type ChatListed, nameProblem, RunEvent } from "@kinemate/schema";
 import { z } from "zod";
 import { ChatNotFoundError } from "./errors.ts";
 import { readFolder } from "./fs/read-folder.ts";
+import { retryWhileBusy } from "./fs/retry-while-busy.ts";
 import { appendJsonLine, readJsonLines } from "./fs/json-lines.ts";
 import { settingsFolder } from "./settings-store.ts";
 
@@ -66,9 +68,12 @@ export async function listChats(workspaceId: string, moduleId: string): Promise<
     names.map(async (name) => {
       const id = name.endsWith(".jsonl") ? name.slice(0, -".jsonl".length) : "";
       const file = chatFile(workspaceId, moduleId, id);
-      const [head] = file ? await readJsonLines(file, z.unknown()) : [];
+      const [head, ...events] = file ? await readJsonLines(file, z.unknown()) : [];
       const parsed = ChatHead.safeParse(head);
-      return parsed.success ? [listedHead(id, parsed.data)] : [];
+      if (!parsed.success) return [];
+      const end = events.map((event) => RunEvent.safeParse(event).data).findLast((event) => event?.type === "end");
+      const listed = listedHead(id, parsed.data);
+      return [end?.type === "end" ? { ...listed, ended: { end: end.end, seconds: end.seconds, usd: end.usd, usdExact: end.usdExact } } : listed];
     }),
   );
   return listed.flat().sort((a, b) => b.startedAt.localeCompare(a.startedAt));
@@ -81,6 +86,18 @@ export async function readChat(workspaceId: string, moduleId: string, runId: str
   const parsed = ChatHead.safeParse(head);
   if (!parsed.success) throw new ChatNotFoundError();
   return { head: listedHead(runId, parsed.data), events: events.flatMap((event) => RunEvent.safeParse(event).data ?? []) };
+}
+
+/** Deletes one chat on this computer. Fails with `ChatNotFoundError` when there is none. */
+export async function deleteChat(workspaceId: string, moduleId: string, runId: string): Promise<void> {
+  const file = chatFile(workspaceId, moduleId, runId);
+  if (!file) throw new ChatNotFoundError();
+  try {
+    await retryWhileBusy(() => rm(file));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new ChatNotFoundError();
+    throw error;
+  }
 }
 
 function listedHead(id: string, { format: _, ...head }: ChatHead): ChatListed {

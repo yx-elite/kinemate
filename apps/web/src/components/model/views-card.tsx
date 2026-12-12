@@ -2,11 +2,12 @@
 
 import { type SavedView, type SavedViews, VIEW_KEYS, VIEW_NAME_MAX } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
-import { Bookmark, GripVertical, Pencil, Trash2 } from "lucide-react";
+import { Bookmark, GripVertical, Pencil } from "lucide-react";
 import { motion, Reorder, useDragControls, useReducedMotion } from "motion/react";
 import { type FormEvent, type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { toast } from "sonner";
+import { DeleteButton } from "@/components/delete-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -197,9 +198,9 @@ function ViewRow({ saved, keys, canEdit, ordering, renaming, onGo, onRename, onR
           <Button ref={renameButton} variant="quiet" size="icon-sm" aria-label={`Rename ${saved.name}`} onClick={onRename}>
             <Pencil />
           </Button>
-          <Button variant="quiet" size="icon-sm" aria-label={`Delete ${saved.name}`} className="hover:text-bad" onClick={onDelete}>
-            <Trash2 />
-          </Button>
+          <DeleteButton label={`Delete ${saved.name}`} submitLabel="Delete view" title={`Delete ${saved.name}?`} description="A saved camera view of this module." onDelete={async () => onDelete()} done={`Deleted ${saved.name}`}>
+            It is gone for everyone who opens this module. Undo brings it back.
+          </DeleteButton>
         </>
       )}
     </Reorder.Item>
