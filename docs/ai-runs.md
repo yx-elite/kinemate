@@ -1,7 +1,8 @@
 # AI runs
 
-For contributors. How Claude looks at a machine in an AI run. What the run is for, and how the
-screens show it, comes later in Milestone 4.
+For contributors. How Claude looks at a machine in an AI run, asks the engineer and hands in a
+proposal of what moves. How the helper starts the run, and how the screens show it, comes later in
+Milestone 4.
 
 ## The tool box
 
@@ -16,7 +17,8 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 - **Fast to start.** It reads the part list on the first tool call, not when it starts, so Claude
   Code connects in under half a second even for a big machine. A part list of 9,000 parts takes
   about 0.1 s to read.
-- **It only reads.** Every tool is marked read-only, and none writes a file.
+- **Files, never a port.** The tool box and the helper talk only through files in the run
+  folder, so no port is opened and it works the same on macOS and Windows.
 
 ## The tools
 
@@ -27,8 +29,10 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 | `search_parts(text)` | Parts and assemblies whose name holds a word, any case, such as "cylinder" or "stopper" |
 | `parts_in_region(low, high)` | Parts whose centre lies in a box in space |
 | `part_info(path)` | Everything known about one part or assembly (below) |
+| `ask_engineer(question, options)` | Asks the engineer a question the part list can't settle, and waits for the answer |
+| `submit_proposal(proposal)` | Hands in what moves and a first draft of the cycle (below) |
 
-Lengths are mm in the drawing's own axes. A path names a part from the top assembly down, as in
+The first five only read, and are marked so. Lengths are mm in the drawing's own axes. A path names a part from the top assembly down, as in
 the parts tree, such as `Line/Conveyor:1/Leg 870:3`.
 
 **One row per different part.** The lists group copies of one part or sub-assembly into one row,
@@ -56,3 +60,35 @@ Claude tell what moves. All come from `parts.json`, so the worker measures nothi
 - **Parts on the same line:** other parts whose centre sits on that line, within the length of
   both, such as a rod in its barrel or a roller on its rod. Each comes with its distance along
   the line, so Claude sees which end it is on.
+
+## Asking the engineer
+
+`ask_engineer` writes `q1.question.json` into the questions folder (the `ToolboxQuestion` shape)
+and waits for `q1.answer.json` (`ToolboxAnswer`), which the helper writes once the engineer
+answers. Write the answer in one step, as `write_json` does, so the tool box never reads half a
+file. When the engineer says to guess, or no answer comes within `answerWithin` seconds (30
+minutes), Claude gets "No answer. Go with your best evidence and say how sure you are."
+
+## Handing in a proposal
+
+`submit_proposal` takes the `Proposal` shape from `packages/schema`, which Claude sees in full as
+the tool's input. Before it writes `proposal.json` into the run folder, it checks three things:
+
+1. **The shape,** against the JSON Schema copy, and that no direction is zero, the one check
+   JSON Schema can't write. A proposal that fits none of a few kinds, such as a step that is a
+   "move" or a "run", is judged by the kind it names, so the message points at the real mistake.
+2. **What fits together,** with `proposal_problems`: the same checks as `proposalProblems` in
+   `packages/schema`, in the same words. Both test suites run the cases in
+   `packages/schema/test/proposal-problems.json`, so the two can't drift apart.
+3. **Every path** is in the part list.
+
+A wrong proposal comes back as an error that lists up to ten problems, and nothing is written.
+Claude fixes them and hands in again. A later good proposal replaces the earlier one.
+
+## If the app closes mid-run
+
+Claude Code keeps running when the program that started it dies, so a closed or crashed app
+would leave it running and spending. Every second the helper writes Claude Code's process number
+into `beat` in the run folder. The tool box watches it, and once it is more than 5 seconds old, or
+never came, it ends that process, then itself. It doesn't simply end its parent: on Windows that is
+the `.venv` launcher that started the tool box's Python, not Claude Code.

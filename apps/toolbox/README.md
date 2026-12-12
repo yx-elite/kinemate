@@ -1,7 +1,8 @@
 # kinemate-toolbox
 
 The tool box Claude uses in an AI run: an MCP server, over standard input and output, that lets
-Claude look at one machine module through its part list. Claude Code starts it for one run, sealed,
+Claude look at one machine module through its part list, ask the engineer, and hand in a proposal
+of what moves. Claude Code starts it for one run, sealed,
 as the only MCP server. See [docs/ai-runs.md](../../docs/ai-runs.md).
 
 ```bash

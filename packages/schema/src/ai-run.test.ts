@@ -1,21 +1,11 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ChatHead, Proposal, proposalProblems, RunEvent, ToolboxRequest, UsageLine } from "./ai-run.ts";
 
-const evidence = { evidence: "A rod in a pneumatic body, 25 mm free above it", sure: "high" } as const;
-const conveyor = {
-  belts: [{ id: "top", name: "Upper belt", parts: ["Conveyor/Belt Module (SUB):1/Timing Belt 60:1"], direction: [-1, 0, 0], surface: 900, ...evidence }],
-  groups: [
-    { id: "stop1", name: "Stopper 1", kind: "slide", parts: ["Conveyor/Stopper Unit (SUB):1/Stopper Rod:1"], axis: [0, 1, 0], travel: 20, modelledAt: 20, ...evidence },
-    { id: "arm", name: "Arm", kind: "turn", parts: ["Conveyor/Arm:1"], axis: [0, 0, 1], origin: [10, 0, 0], travel: 90, modelledAt: 0, ...evidence },
-    { id: "pallets", name: "Pallets", kind: "carried", parts: ["Conveyor/Pallet (SUB):1"], on: "top", ...evidence },
-  ],
-  stations: [{ name: "Station 1", at: [1000, 900, 0] }],
-  cycle: [
-    { id: "s1", do: "run", belt: "top", start: { first: true }, time: 3, why: "Brings the pallet in" },
-    { id: "s2", do: "move", group: "stop1", to: 0, start: { after: "s1", wait: 0.2 }, time: 0.3, why: "Lets the pallet go" },
-    { id: "s3", do: "move", group: "arm", to: 90, start: { with: "s2" }, time: 1, why: "Swings out" },
-  ],
-};
+/** The changes the tool box's tests check too, so both give the same problems. */
+const shared = JSON.parse(readFileSync(new URL("../test/proposal-problems.json", import.meta.url), "utf-8"));
+
+const conveyor = shared.proposal;
 
 /** The conveyor with one change, by a function that edits a deep copy. */
 function changed(edit: (proposal: typeof conveyor) => void) {
@@ -37,16 +27,13 @@ describe("Proposal", () => {
     expect(Proposal.safeParse(changed((p) => (p.cycle[1].start = { after: "s1", with: "s1" } as never))).success).toBe(false);
   });
 
-  it("names, in plain words, what doesn't fit together", () => {
-    const problems = (edit: (proposal: typeof conveyor) => void) => proposalProblems(changed(edit) as Proposal);
-    expect(problems((p) => (p.groups[2].id = "s1"))).toEqual(['The name "s1" is used twice.']);
-    expect(problems((p) => ((p.groups[2] as { on: string }).on = "stop1"))).toEqual(['"pallets" rides on "stop1", which is no belt.']);
-    expect(problems((p) => ((p.groups[0] as { modelledAt: number }).modelledAt = 30))).toEqual(['"stop1" is drawn at 30, past its travel of 20.']);
-    expect(problems((p) => ((p.cycle[1] as { to: number }).to = 25))).toEqual(['Step "s2" moves "stop1" to 25, past its travel of 20.']);
-    expect(problems((p) => ((p.cycle[1] as { group: string }).group = "pallets"))).toEqual(['Step "s2" moves "pallets", which is no slide or turn.']);
-    expect(problems((p) => ((p.cycle[0] as { belt: string }).belt = "stop1"))).toEqual(['Step "s1" runs "stop1", which is no belt.']);
-    expect(problems((p) => (p.cycle[2].start = { with: "s9" }))).toEqual(['Step "s3" waits for "s9", which is no step.']);
-    expect(problems((p) => (p.cycle[0].start = { after: "s3" } as never))).toEqual(["Steps wait for each other in a loop: s1 → s3 → s2 → s1."]);
+  it("names, in plain words, what doesn't fit together, as the tool box does", () => {
+    for (const { set, to, problems } of shared.changes) {
+      const proposal = structuredClone(shared.proposal);
+      const at = set.slice(0, -1).reduce((inside: Record<string | number, unknown>, key: string | number) => inside[key] as Record<string | number, unknown>, proposal);
+      at[set.at(-1)] = to;
+      expect(proposalProblems(proposal)).toEqual(problems);
+    }
   });
 
   it("gives the same problems through parsing, so a bad proposal never parses", () => {
