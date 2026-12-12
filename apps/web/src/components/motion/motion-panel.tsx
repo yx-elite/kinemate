@@ -190,24 +190,29 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     return () => window.removeEventListener("keydown", press);
   }, []);
 
-  /** Sends a message: the next turn of the current chat, once its turn ended, or a new chat. */
-  const send = ({ message, find }: { message: string; find: boolean }) => {
+  /**
+   * Sends a message: the next turn of the current chat, once its turn ended, or a new chat. With
+   * `from`, it is what you sent in that turn, edited: a new chat goes on from the turns before it,
+   * and the chat you edited stays in Past chats as it was.
+   */
+  const send = ({ message, find }: { message: string; find: boolean }, from?: number) => {
     if (sent || going || (!find && !message)) return;
     const typed = draft;
     const aside = putAside;
     const onward = current && ended ? current.run.id : undefined;
+    const editing = onward !== undefined && from !== undefined;
     setStartError(undefined);
-    setSent({ message, find, id: onward, turns: onward ? turns : 0 });
-    if (!onward) setPutAside(current?.run.id ?? putAside);
+    setSent({ message, find, id: editing ? undefined : onward, turns: editing ? from : onward ? turns : 0 });
+    if (!onward || editing) setPutAside(current?.run.id ?? putAside);
     setPage({ kind: "now" });
-    setDraft("");
+    if (!editing) setDraft("");
     if (!open) openChat();
-    run.start({ message, find, chat: onward }, choice).then(
+    run.start({ message, find, chat: onward, ...(editing && { from }) }, choice).then(
       ({ id }) => setSent((now) => now && { ...now, id }),
       (failed: unknown) => {
         setSent(undefined);
         setPutAside(aside);
-        setDraft(typed);
+        if (!editing) setDraft(typed);
         setStartError(failed instanceof Error ? failed.message : `Kinemate couldn't start ${AGENT}.`);
       },
     );
@@ -321,6 +326,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
             {current && chat && (
               <ChatSteps
                 items={chat.items}
+                startedAt={Date.parse(current.run.startedAt)}
                 live={canEdit && going}
                 onAnswer={run.answer}
                 onPermit={run.permit}
@@ -330,6 +336,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
                 shown={shown}
                 onShow={showParts}
                 waiting={going && !waitingOn(chat) && !isRunning(chat.items.at(-1)) ? "Thinking" : undefined}
+                onEdit={canEdit && ended && !sent ? (item, message) => send({ message, find: item.find }, item.turn) : undefined}
               />
             )}
             {sent && (
@@ -715,6 +722,7 @@ function PastChat({
             </p>
             <ChatSteps
               items={chat.items}
+              startedAt={Date.parse(found.head.startedAt)}
               live={false}
               onAnswer={async () => undefined}
               onPermit={async () => undefined}

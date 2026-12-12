@@ -51,7 +51,7 @@ export function useRun(workspaceId: string, moduleId: string) {
   return {
     followed,
     /** Sends your message: a new chat, or the next turn of `chat`. With `find`, it asks to find what moves, and the message is a hint. */
-    start: (turn: { message: string; find: boolean; chat?: string }, choice: { model: string; effort: string; ask: boolean }) =>
+    start: (turn: { message: string; find: boolean; chat?: string; from?: number }, choice: { model: string; effort: string; ask: boolean }) =>
       api.post(moduleApi(workspaceId, moduleId, "ai/runs"), z.object({ id: z.string() }), { window: windowId(), ...turn, ...choice }),
     /** Stops the run at once. */
     stop: () => api.delete(runRoute(), { window: windowId() }),

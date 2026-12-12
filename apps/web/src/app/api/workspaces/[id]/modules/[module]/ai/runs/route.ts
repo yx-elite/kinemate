@@ -6,7 +6,8 @@ import { builderChangeRoute } from "@/server/module-ref";
 
 /**
  * Sends the engineer's message to Kinora in the module, for the window that builds: a new chat, or
- * the next turn of `chat`, the module's current one. With `find`, it asks to find what moves, and
+ * the next turn of `chat`, the module's current one. With `from`, you edited what you sent in that
+ * turn of `chat`: a new chat goes on from the turns before it. With `find`, it asks to find what moves, and
  * the message is a hint. Also the model and effort they chose, and whether every tool use asks
  * first. One run at a time on this computer.
  */
@@ -15,9 +16,10 @@ export const POST = builderChangeRoute(
     message: z.string().max(2000),
     find: z.boolean().default(false),
     chat: z.uuid().optional(),
+    from: z.number().int().min(0).optional(),
     model: RunModel.default(DEFAULT_RUN_CHOICE.model),
     effort: RunEffort.default(DEFAULT_RUN_CHOICE.effort),
     ask: z.boolean().default(DEFAULT_RUN_CHOICE.ask),
   },
-  (module, window, { message, find, chat, ...choice }) => helperBuilders().asBuilder(module, window, (held) => helperRuns().start(held, message, choice, { chat, find })),
+  (module, window, { message, find, chat, from, ...choice }) => helperBuilders().asBuilder(module, window, (held) => helperRuns().start(held, message, choice, { chat, find, from })),
 );

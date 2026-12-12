@@ -9,7 +9,8 @@ type Event<T extends RunEvent["type"]> = Extract<RunEvent, { type: T }>;
  * permission waits while `allow` is undefined.
  */
 export type ChatItem =
-  | { kind: "you"; key: string; at?: number; message: string; find: boolean }
+  /** What you sent: `turn` counts from 0, the chat's first message. */
+  | { kind: "you"; key: string; at?: number; turn: number; message: string; find: boolean }
   | { kind: "text"; key: string; at?: number; text: string }
   | { kind: "tool"; key: string; at?: number; id: string; words: string; paths: string[]; box?: Event<"tool">["box"]; state: "running" | "done" | "failed"; seconds?: number; why?: string }
   | { kind: "question"; key: string; at?: number; id: string; question: string; options: string[]; answer?: string | null }
@@ -36,14 +37,14 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
     if ("id" in item) byId.set(`${item.kind}:${item.id}`, item);
   };
   if (first && events[0]?.type !== "turn") {
-    add({ kind: "you", key: "first", message: first.message, find: first.find });
+    add({ kind: "you", key: "first", turn: 0, message: first.message, find: first.find });
     state.turns = 1;
   }
   events.forEach((event, number) => {
     const key = String(number);
     switch (event.type) {
       case "turn":
-        add({ kind: "you", key, at: event.at, message: event.message, find: event.find });
+        add({ kind: "you", key, at: event.at, turn: state.turns, message: event.message, find: event.find });
         state.turns += 1;
         state.turnAt = event.at;
         state.cost = undefined;
