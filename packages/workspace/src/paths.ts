@@ -72,6 +72,10 @@ export function modulePaths(root: string, moduleId: string) {
       /** A deleted version's version.json, renamed. Its folder stays, so its number is never used again. */
       deleted: path.join(folder, "versions", id, "deleted.json"),
     }),
+    /** What AI runs handed in, one numbered folder each. */
+    proposals: path.join(folder, "proposals"),
+    /** One saved proposal: `id` is its folder name, such as "p001". */
+    proposal: (id: string) => ({ folder: path.join(folder, "proposals", id), file: path.join(folder, "proposals", id, "proposal.json") }),
     lock: path.join(folder, "lock.json"),
     lockBeats,
     /** The heartbeat of the lock with this token. */
@@ -109,6 +113,12 @@ export function localCacheFolder(): string {
  * job reads or writes, or read its log.
  */
 export const localJobsFolder = () => path.join(localCacheFolder(), "jobs");
+
+/**
+ * Where this computer's AI runs keep their files while they run: one folder each, with the tool
+ * box's request, its questions and answers, the heartbeat, and the folder Claude Code starts in.
+ */
+export const localRunsFolder = () => path.join(localCacheFolder(), "runs");
 
 /**
  * How the worker reads a STEP file into shapes: `read_step` in apps/worker's step_doc.py. Raise it

@@ -23,10 +23,18 @@ export type WorkerProgram = { program: string; args: string[] };
  */
 export async function findWorker(): Promise<WorkerProgram> {
   if (process.env.KINEMATE_WORKER) return { program: process.env.KINEMATE_WORKER, args: [] };
+  return { program: await findPython(), args: ["-m", "kinemate_worker"] };
+}
+
+/**
+ * The Python of the uv environment in the Kinemate folder, which runs the worker and the AI's tool
+ * box (`python -m kinemate_toolbox`). Fails with `WorkerMissingError` before `uv sync`.
+ */
+export async function findPython(): Promise<string> {
   const folder = await kinemateFolder(process.cwd());
   const python = folder && (process.platform === "win32" ? path.join(folder, ".venv", "Scripts", "python.exe") : path.join(folder, ".venv", "bin", "python"));
   if (!python || !(await isFile(python))) throw new WorkerMissingError();
-  return { program: python, args: ["-m", "kinemate_worker"] };
+  return python;
 }
 
 /**

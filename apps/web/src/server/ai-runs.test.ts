@@ -1,0 +1,208 @@
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { FAKE_CLAUDE, PYTHON, TWO_PART_PROPOSAL as PROPOSAL, twoPartMachine } from "@kinemate/ai/testing";
+import type { RunEvent, UsageLine } from "@kinemate/schema";
+import {
+  addModule,
+  createWorkspace,
+  type HeldLock,
+  importStep,
+  listProposals,
+  modulePaths,
+  PartListMissingError,
+  readChat,
+  releaseLock,
+  takeLock,
+  usagePath,
+} from "@kinemate/workspace";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AiRunBusyError, AiRunNotFoundError, createRuns, type Runs } from "./ai-runs";
+import { createBuilders, NotBuildingError } from "./builders";
+
+type Step = { say?: string; call?: string; args?: object; permission?: string; hang?: true };
+
+let scratch: string;
+let root: string;
+let workspace: string;
+let held: HeldLock;
+let runs: Runs;
+const infeed = () => ({ root, moduleId: "infeed" });
+
+/** The part list of the two-part machine, where the worker would have put it. */
+async function listParts(revision: string) {
+  const cache = modulePaths(root, "infeed").revisionCache(revision);
+  const { tree, parts } = twoPartMachine();
+  await mkdir(cache.folder, { recursive: true });
+  await writeFile(cache.tree, JSON.stringify(tree));
+  await writeFile(cache.parts, JSON.stringify(parts));
+}
+
+beforeEach(async () => {
+  scratch = await mkdtemp(path.join(os.tmpdir(), "km-ai-runs-"));
+  vi.stubEnv("KINEMATE_HOME", path.join(scratch, "home"));
+  const made = await createWorkspace(scratch, "Line A");
+  root = made.path;
+  workspace = made.id;
+  await addModule(root, "Infeed");
+  held = await takeLock(root, "infeed");
+  const { revision } = await importStep(held, { name: "unit.stp", body: Readable.from([Buffer.from("ISO-10303-21;\r\nEND-ISO-10303-21;\r\n")]) });
+  await listParts(revision.id);
+  runs = createRuns({ setup: async () => ({ program: FAKE_CLAUDE, mode: "claude-code", python: PYTHON }), lockCheckEvery: 50 });
+});
+
+afterEach(async () => {
+  await runs.stopAll();
+  vi.unstubAllEnvs();
+  await rm(scratch, { recursive: true, force: true });
+});
+
+/** Starts a run of the stand-in, which plays `steps`. */
+async function start(steps: Step[], hint = "") {
+  const script = path.join(scratch, `script-${Math.random()}.json`);
+  await writeFile(script, JSON.stringify({ steps }));
+  vi.stubEnv("FAKE_CLAUDE_SCRIPT", script);
+  return runs.start(held, hint);
+}
+
+/** Follows the run as a page does, until it ends. Calls `onEvent` with each new event. */
+async function follow(onEvent: (event: RunEvent, id: string) => unknown = () => {}): Promise<RunEvent[]> {
+  const events: RunEvent[] = [];
+  for (let after = 0, run: string | undefined; ; ) {
+    const news = await runs.news(infeed(), { after, run, waitMs: 5_000 });
+    run = news.run?.id;
+    after = news.next;
+    for (const event of news.events) {
+      events.push(event);
+      await onEvent(event, run!);
+    }
+    if (news.run?.ended) return events;
+  }
+}
+
+/** Waits until the ended run has written its usage line and deleted its folder. */
+const settled = () => runs.stopAll();
+const usageLines = async (): Promise<UsageLine[]> => (await readFile(usagePath(), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+const kinds = (events: RunEvent[]) => events.filter((event) => event.type !== "cost").map((event) => event.type);
+const runFolders = () => readdir(path.join(scratch, "home", "cache", "runs")).catch(() => []);
+
+describe("AI runs", () => {
+  it("runs, asks you, saves the proposal into the module, and keeps the chat and the usage line", async () => {
+    const { id } = await start(
+      [{ say: "Looking at the stopper" }, { call: "ask_engineer", args: { question: "How far?", options: ["25 mm", "20 mm"] } }, { call: "submit_proposal", args: { proposal: PROPOSAL } }],
+      "the rod lifts",
+    );
+    const events = await follow((event, run) => event.type === "question" && runs.answer(infeed(), run, event.id, "25 mm"));
+    await settled();
+
+    expect(kinds(events)).toEqual(["text", "tool", "question", "answer", "tool-end", "tool", "tool-end", "proposal", "end"]);
+    expect(events.at(-1)).toMatchObject({ type: "end", end: "done", usdExact: true });
+    const [proposal] = await listProposals(root, "infeed");
+    expect(proposal).toMatchObject({
+      id: "p001",
+      revision: "rev01",
+      madeBy: held.lock.builder,
+      run: { adapter: "claude-code", model: "claude-opus-5-5" },
+      hint: "the rod lifts",
+      proposal: PROPOSAL,
+      questions: [{ question: "How far?", options: ["25 mm", "20 mm"], answer: "25 mm" }],
+    });
+    const chat = await readChat(workspace, "infeed", id);
+    expect(chat.head).toMatchObject({ id, workspace: { id: workspace, name: "Line A" }, module: { id: "infeed", name: "Infeed" }, revision: "rev01", hint: "the rod lifts" });
+    expect(chat.events).toEqual(events);
+    const [line] = await usageLines();
+    expect(line).toMatchObject({ module: { id: "infeed", name: "Infeed" }, ended: "done", usdExact: true, models: { "claude-opus-5-5": expect.any(Object) } });
+    expect(line.usd).toBe((events.at(-1) as { usd: number }).usd);
+    expect(await runFolders()).toEqual([]);
+  });
+
+  it("keeps the chat file up to date while the run goes on, so a crash keeps it", async () => {
+    const { id } = await start([{ say: "Looking" }, { call: "ask_engineer", args: { question: "Which way?" } }]);
+    await follow(async (event, run) => {
+      if (event.type !== "question") return;
+      // Added as it happened, before anyone answered.
+      await vi.waitFor(async () => expect(kinds((await readChat(workspace, "infeed", id)).events)).toEqual(["text", "tool", "question"]));
+      // And note.json holds what the next start needs if the app closes now.
+      const [folder] = await runFolders();
+      expect(JSON.parse(await readFile(path.join(scratch, "home", "cache", "runs", folder, "note.json"), "utf8"))).toMatchObject({ chat: { workspace, module: "infeed", run: id }, usage: { ended: "app-closed" } });
+      await runs.answer(infeed(), run, event.id, null);
+    });
+  });
+
+  it("Stop ends the run at once, and still writes its usage line", async () => {
+    await start([{ say: "Looking" }, { hang: true }]);
+    const events = await follow((event, run) => event.type === "text" && runs.stop(infeed(), run));
+    await settled();
+
+    expect(events.at(-1)).toMatchObject({ type: "end", end: "stopped" });
+    expect((await usageLines()).map((line) => line.ended)).toEqual(["stopped"]);
+    expect(await listProposals(root, "infeed")).toEqual([]);
+  });
+
+  it("asks you before a tool that isn't the tool box's", async () => {
+    await start([{ permission: "Bash" }]);
+    const events = await follow((event, run) => event.type === "permission" && runs.permit(infeed(), run, event.id, false));
+    expect(events).toContainEqual({ type: "permitted", id: expect.any(String), allow: false });
+  });
+
+  it("runs one at a time on this computer", async () => {
+    await start([{ hang: true }]);
+    await expect(runs.start(held, "")).rejects.toBeInstanceOf(AiRunBusyError);
+    await expect(Promise.all([runs.stopAll(), runs.start(held, "")])).rejects.toBeInstanceOf(AiRunBusyError);
+  });
+
+  it("stops the run when someone takes over the module, and saves nothing", async () => {
+    await start([{ say: "Looking" }, { call: "ask_engineer", args: { question: "Which way?" } }, { call: "submit_proposal", args: { proposal: PROPOSAL } }]);
+    const events = await follow(async (event) => {
+      if (event.type !== "question") return;
+      await releaseLock(held);
+      await takeLock(root, "infeed", { user: "Engineer B", computer: "Computer B" });
+    });
+    await settled();
+
+    expect(events.at(-1)).toMatchObject({ type: "end", end: "lock-lost" });
+    expect(await listProposals(root, "infeed")).toEqual([]);
+    expect((await usageLines()).map((line) => line.ended)).toEqual(["lock-lost"]);
+  });
+
+  it("starts nothing before the newest STEP file's part list is made", async () => {
+    await importStep(held, { name: "unit-2.stp", body: Readable.from([Buffer.from("ISO-10303-21;\r\n/* 2 */\r\nEND-ISO-10303-21;\r\n")]) });
+
+    await expect(start([])).rejects.toBeInstanceOf(PartListMissingError);
+    expect(await runs.news(infeed())).toEqual({ run: null, events: [], next: 0 });
+    expect(await runFolders()).toEqual([]);
+  });
+
+  it("answers a page that waits as soon as there is news, and a reload from event 0", async () => {
+    const waiting = runs.news(infeed(), { waitMs: 5_000 });
+    const { id } = await start([{ say: "Looking" }, { hang: true }]);
+    const first = await waiting;
+    expect(first.run?.id).toBe(id);
+
+    const all = await runs.news(infeed(), { after: 0, run: id, waitMs: 5_000 });
+    expect(kinds(all.events)).toContain("text");
+    // A page that followed an older run gets this one's events from the first.
+    expect((await runs.news(infeed(), { after: all.next, run: "an older run" })).events).toEqual(all.events);
+    expect(() => runs.stop(infeed(), "an older run")).toThrow(AiRunNotFoundError);
+  });
+});
+
+describe("AI runs and the builder lock", () => {
+  it("lets only the window that builds start or stop a run, and Stop building stops it", async () => {
+    const builders = createBuilders({ you: held.lock.builder, runs, jobs: { start: async () => {}, cancel: async () => {}, cancelModule: async () => {} } });
+    await releaseLock(held);
+    const window = crypto.randomUUID();
+    await builders.act(infeed(), window, "take");
+    await expect(builders.asBuilder(infeed(), crypto.randomUUID(), (lock) => runs.start(lock, ""))).rejects.toBeInstanceOf(NotBuildingError);
+
+    const script = path.join(scratch, "script.json");
+    await writeFile(script, JSON.stringify({ steps: [{ say: "Looking" }, { hang: true }] }));
+    vi.stubEnv("FAKE_CLAUDE_SCRIPT", script);
+    await builders.asBuilder(infeed(), window, (lock) => runs.start(lock, ""));
+    await builders.act(infeed(), window, "stop");
+    const events = await follow();
+    expect(events.at(-1)).toMatchObject({ type: "end", end: "lock-lost" });
+    await builders.releaseAll();
+  });
+});

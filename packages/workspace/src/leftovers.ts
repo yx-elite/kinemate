@@ -8,16 +8,17 @@ import { PUBLISHING_PREFIX } from "./fs/publish-folder.ts";
 import type { HeldLock } from "./lock/lock.ts";
 import { JOB_PREFIX, type ModulePaths, modulePaths } from "./paths.ts";
 import { removeImportLeftovers } from "./revisions.ts";
+import { proposalsIn } from "./proposals.ts";
 import { versionsIn } from "./versions.ts";
 
 /**
- * Deletes what cancelled or crashed imports, saves and jobs left in a module, and cache files made
+ * Deletes what cancelled or crashed imports, saves, proposals and jobs left in a module, and cache files made
  * by an older recipe. Only the builder writes into a module, so call it right after you become the
  * builder: then nobody else can still be writing.
  */
 export async function cleanLeftovers(held: HeldLock): Promise<void> {
   const paths = modulePaths(held.root, held.moduleId);
-  await Promise.all([removeImportLeftovers(paths), removeUnfinished(versionsIn(paths)), removeCacheLeftovers(paths)]);
+  await Promise.all([removeImportLeftovers(paths), removeUnfinished(versionsIn(paths)), removeUnfinished(proposalsIn(paths)), removeCacheLeftovers(paths)]);
 }
 
 /**

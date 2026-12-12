@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type CanUseTool, type Options, query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { stopProgram } from "@kinemate/programs";
-import { type ProviderKind, type RunEnd, type RunEvent, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
+import { Proposal, type ProviderKind, type RunEnd, type RunEvent, type Tokens, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
 import { claudeProcess } from "./claude-process.ts";
 import { cleanEnvironment } from "./environment.ts";
 import { errorText } from "./problems.ts";
@@ -26,6 +26,11 @@ export type RunSettings = {
   /** Time Claude works, not counting time it waits for you. */
   timeLimitMs: number;
   onEvent: (event: RunEvent) => void;
+  /**
+   * Saves a proposal the moment the tool box took it, and gives its id, such as "p001", for the
+   * "proposal" event. Undefined saves nothing. The run ends only after it is done.
+   */
+  onProposal?: (proposal: Proposal) => Promise<string | undefined>;
   /** Each message Claude Code sends, as it is, for a recording. */
   onMessage?: (message: SDKMessage) => void;
 };
@@ -35,14 +40,16 @@ export type EndEvent = Extract<RunEvent, { type: "end" }>;
 export type Run = {
   /** The end event, once the run ended and Claude Code and the tool box are gone. */
   ended: Promise<EndEvent>;
-  /** Ends the run at once: "stopped", or "lock-lost" when the builder lock went. */
-  stop(end?: Extract<RunEnd, "stopped" | "lock-lost">): void;
+  /** Ends the run at once: "stopped", "lock-lost" when the builder lock went, or "app-closed" when Kinemate quits. */
+  stop(end?: Extract<RunEnd, "stopped" | "lock-lost" | "app-closed">): void;
   /** Answers a question the tool box asked. Null tells Claude to go with its best evidence. */
   answer(id: string, answer: string | null): Promise<void>;
   /** Allows or denies a tool Claude asked to use. */
   permit(id: string, allow: boolean): void;
   /** Claude Code's process number, once it runs. */
   pid(): number | undefined;
+  /** The tokens so far, by model, such as "claude-opus-5-5". */
+  models(): Record<string, Tokens>;
 };
 
 /** What each way of running Claude can do. The page reads these, never the way's name. */
@@ -94,10 +101,23 @@ export async function startRun(settings: RunSettings): Promise<Run> {
     return now - started - waited - (waitingSince === undefined ? 0 : now - waitingSince);
   };
 
+  /** The proposal being saved, if one was handed in. The end waits for it. */
+  let handingIn = Promise.resolve();
+  const handIn = async () => {
+    try {
+      const proposal = Proposal.parse(JSON.parse(await readFile(request.proposal, "utf8")));
+      const id = await settings.onProposal?.(proposal);
+      if (id) settings.onEvent({ type: "proposal", proposal: id });
+    } catch (error) {
+      finish("failed", `Kinemate couldn't save the proposal: ${errorText(error)}`);
+    }
+  };
+
   const emit = (event: RunEvent) => {
     if (ended || (event.type === "limit" && !runCapabilities(settings.mode).planLimit)) return;
     settings.onEvent(event);
     if (event.type === "cost" && !event.usdExact && event.usd > settings.spendingLimitUsd) finish("spending-limit");
+    if (event.type === "tool-end" && !event.failed && reader.handsIn(event.id)) handingIn = handingIn.then(handIn);
   };
 
   let resolveEnded: (event: EndEvent) => void = () => {};
@@ -110,7 +130,7 @@ export async function startRun(settings: RunSettings): Promise<Run> {
     clearInterval(look);
     abort.abort();
     for (const deny of permits.values()) deny(false);
-    void stopProgram(claude.child()).finally(() => {
+    void Promise.all([stopProgram(claude.child()), handingIn]).finally(() => {
       const event: EndEvent = { type: "end", end, ...(message && { message }), seconds: (performance.now() - started) / 1000, ...reader.cost() };
       settings.onEvent(event);
       resolveEnded(event);
@@ -205,5 +225,6 @@ export async function startRun(settings: RunSettings): Promise<Run> {
     },
     permit: (id, allow) => permits.get(id)?.(allow),
     pid: () => claude.child()?.pid,
+    models: () => Object.fromEntries(reader.byModel()),
   };
 }

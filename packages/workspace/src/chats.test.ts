@@ -1,0 +1,66 @@
+import { randomUUID } from "node:crypto";
+import { appendFile, readdir } from "node:fs/promises";
+import path from "node:path";
+import type { ChatHead, RunEvent } from "@kinemate/schema";
+import { describe, expect, it } from "vitest";
+import { listChats, readChat, startChat } from "./chats.ts";
+import { ChatNotFoundError } from "./errors.ts";
+import { useTempHome } from "./test-helpers.ts";
+
+useTempHome();
+
+const WORKSPACE = randomUUID();
+const head = (startedAt: string, hint = ""): ChatHead => ({
+  format: 1,
+  startedAt,
+  workspace: { id: WORKSPACE, name: "Line A" },
+  module: { id: "infeed", name: "Infeed" },
+  revision: "rev01",
+  hint,
+  adapter: "claude-code",
+  model: "claude-opus-5-5",
+});
+const EVENTS: RunEvent[] = [
+  { type: "text", text: "Looking at the conveyor." },
+  { type: "tool", id: "t1", words: "Looking at the whole machine", paths: [] },
+  { type: "tool-end", id: "t1", failed: false },
+];
+
+describe("chats", () => {
+  it("keeps every event in order, in chats/<workspace>/<module>/<run>.jsonl next to settings.json", async () => {
+    const id = randomUUID();
+    const chat = await startChat(WORKSPACE, "infeed", id, head("2026-12-16T10:00:00.000Z", "pallets go left"));
+    // Not awaited one by one: they still land in order.
+    await Promise.all(EVENTS.map((event) => chat.add(event)));
+
+    expect(await readdir(path.join(process.env.KINEMATE_HOME!, "chats", WORKSPACE, "infeed"))).toEqual([`${id}.jsonl`]);
+    const read = await readChat(WORKSPACE, "infeed", id);
+    expect(read.head).toEqual({ id, ...head("2026-12-16T10:00:00.000Z", "pallets go left"), format: undefined });
+    expect(read.events).toEqual(EVENTS);
+  });
+
+  it("lists the module's chats newest first, by their first lines", async () => {
+    const [older, newer] = [randomUUID(), randomUUID()];
+    await startChat(WORKSPACE, "infeed", older, head("2026-12-15T10:00:00.000Z"));
+    await startChat(WORKSPACE, "infeed", newer, head("2026-12-16T10:00:00.000Z"));
+    await startChat(WORKSPACE, "gripper", randomUUID(), head("2026-12-17T10:00:00.000Z"));
+
+    expect((await listChats(WORKSPACE, "infeed")).map((chat) => chat.id)).toEqual([newer, older]);
+    expect(await listChats(randomUUID(), "infeed")).toEqual([]);
+  });
+
+  it("keeps the chat up to a crash: a line cut short is skipped", async () => {
+    const id = randomUUID();
+    const chat = await startChat(WORKSPACE, "infeed", id, head("2026-12-16T10:00:00.000Z"));
+    await chat.add(EVENTS[0]);
+    await appendFile(path.join(process.env.KINEMATE_HOME!, "chats", WORKSPACE, "infeed", `${id}.jsonl`), '{"type":"text","te');
+
+    expect((await readChat(WORKSPACE, "infeed", id)).events).toEqual([EVENTS[0]]);
+  });
+
+  it("fails with ChatNotFoundError for a chat that isn't here, or an id that could reach outside", async () => {
+    await expect(readChat(WORKSPACE, "infeed", randomUUID())).rejects.toBeInstanceOf(ChatNotFoundError);
+    await expect(readChat(WORKSPACE, "infeed", "../../settings")).rejects.toBeInstanceOf(ChatNotFoundError);
+    await expect(readChat("..", "infeed", randomUUID())).rejects.toBeInstanceOf(ChatNotFoundError);
+  });
+});

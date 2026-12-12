@@ -1,0 +1,339 @@
+import { randomUUID } from "node:crypto";
+import { type EndEvent, findClaudeCode, readApiKey, type Run, type RunSettings, startRun } from "@kinemate/ai";
+import { findPython } from "@kinemate/geometry";
+import type { PlanLimit, ProposalFile, ProviderKind, RunCost, RunEnd, RunEvent, RunNews, UsageLine } from "@kinemate/schema";
+import {
+  addUsage,
+  closeLeftoverRuns,
+  type HeldLock,
+  isStillMine,
+  KinemateError,
+  loadSettings,
+  LockLostError,
+  makeRunFolder,
+  noteRun,
+  removeRunFolder,
+  type RunInputs,
+  runInputs,
+  saveProposal,
+  startChat,
+} from "@kinemate/workspace";
+import { type ModuleRef, moduleKey } from "./module-ref";
+
+/** The model that finds what moves: measured to get every point of the test conveyor (docs/ai-runs.md). */
+const MODEL = "claude-opus-5-5";
+/** A run ends here, in US dollars. A normal run costs about $0.30, and $0.85 on a big real file. */
+const SPENDING_LIMIT_USD = 2;
+/** Time Claude works, not counting time it waits for you. Normal runs take 1 to 3 minutes. */
+const TIME_LIMIT_MS = 15 * 60_000;
+/** How long a question waits for your answer, in seconds. Then Claude goes with its best evidence. */
+const ANSWER_WITHIN_S = 30 * 60;
+/** How often a run checks that this computer still builds its module. */
+const LOCK_CHECK_EVERY_MS = 5_000;
+/** How long a page's question waits for news, so it learns quickly without asking again and again. */
+export const RUN_NEWS_WAIT_MS = 25_000;
+
+/** Another run goes on. Nothing started. */
+export class AiRunBusyError extends KinemateError {
+  constructor(module: string) {
+    super("AI_RUN_BUSY", `Claude is already finding what moves in ${module}. This computer runs one at a time.`);
+  }
+}
+
+/** No way to talk to the AI is chosen yet. */
+export class AiNotSetUpError extends KinemateError {
+  constructor() {
+    super("AI_NOT_SET_UP", "Set up the AI in Settings first.");
+  }
+}
+
+/** Claude Code isn't on this computer, or no API key is saved for API key mode. */
+export class ClaudeCodeMissingError extends KinemateError {
+  constructor(message = "Kinemate can't find Claude Code on this computer. Install it, then try again.") {
+    super("CLAUDE_CODE_MISSING", message);
+  }
+}
+
+/** The run asked about isn't going on any more, or never was. */
+export class AiRunNotFoundError extends KinemateError {
+  constructor() {
+    super("AI_RUN_NOT_FOUND", "This run has ended.");
+  }
+}
+
+/** How this computer talks to Claude, and the Python that runs the tool box. */
+export type Setup = Pick<RunSettings, "program" | "mode" | "apiKey" | "python">;
+
+/** A module's run: the one going on, or the last one, until the next starts. */
+type Current = {
+  id: string;
+  key: string;
+  moduleName: string;
+  hint: string;
+  startedAt: string;
+  events: RunEvent[];
+  ended: boolean;
+  run?: Run;
+  /** A stop asked for while the run was starting. */
+  stopWith?: Parameters<Run["stop"]>[0];
+  /** Done once its usage line is written and its folder is gone. */
+  finished?: Promise<void>;
+};
+
+type RunsKept = { current?: Current; waiting: Set<() => void> };
+
+export type Runs = ReturnType<typeof createRuns>;
+
+/**
+ * The AI runs of one helper process: one at a time on this computer, so two runs never share your
+ * plan's limit by surprise. Only the module's builder starts one (see `Builders.asBuilder`). A run
+ * keeps its files in a folder on this computer, adds each event to its chat file the moment it
+ * happens, saves the proposal into the module the moment it is handed in, and adds its usage line
+ * when it ends. See docs/ai-runs.md.
+ */
+export function createRuns({
+  setup = yourClaude,
+  launch = startRun,
+  clock = Date.now,
+  lockCheckEvery = LOCK_CHECK_EVERY_MS,
+  limits = { spendingLimitUsd: SPENDING_LIMIT_USD, timeLimitMs: TIME_LIMIT_MS, answerWithin: ANSWER_WITHIN_S },
+  kept = { waiting: new Set() },
+}: {
+  setup?: () => Promise<Setup>;
+  launch?: (settings: RunSettings) => Promise<Run>;
+  clock?: () => number;
+  lockCheckEvery?: number;
+  limits?: { spendingLimitUsd: number; timeLimitMs: number; answerWithin: number };
+  kept?: RunsKept;
+} = {}) {
+  /** Wakes every page that waits for news. */
+  function wake() {
+    for (const resolve of kept.waiting) resolve();
+    kept.waiting.clear();
+  }
+
+  function newsOrTimeout(waitMs: number): Promise<void> {
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        kept.waiting.delete(done);
+        resolve();
+      };
+      const timer = setTimeout(done, waitMs);
+      kept.waiting.add(done);
+    });
+  }
+
+  /** The module's run, if this computer runs or last ran one on it. */
+  const ofModule = (module: ModuleRef) => (kept.current?.key === moduleKey(module) ? kept.current : undefined);
+
+  /** The module's run that goes on, with run id `id`. Fails with `AiRunNotFoundError` otherwise. */
+  function going(module: ModuleRef, id: string): Run {
+    const current = ofModule(module);
+    if (!current || current.id !== id || current.ended || !current.run) throw new AiRunNotFoundError();
+    return current.run;
+  }
+
+  function stopCurrent(current: Current | undefined, end: NonNullable<Current["stopWith"]>) {
+    if (!current || current.ended) return;
+    if (current.run) current.run.stop(end);
+    else current.stopWith = end;
+  }
+
+  async function start(held: HeldLock, hint: string): Promise<{ id: string }> {
+    const previous = kept.current;
+    if (previous && !previous.ended) throw new AiRunBusyError(previous.moduleName);
+    const id = randomUUID();
+    const current: Current = { id, key: moduleKey(held), moduleName: held.moduleId, hint, startedAt: new Date(clock()).toISOString(), events: [], ended: false };
+    // Taken at once, before anything is awaited, so a second start at the same moment is refused.
+    kept.current = current;
+    let folder: string | undefined;
+    try {
+      const inputs = await runInputs(held.root, held.moduleId);
+      current.moduleName = inputs.module.name;
+      const how = await setup();
+      folder = (await makeRunFolder({ ...inputs, answerWithin: limits.answerWithin })).folder;
+      await begin(current, held, inputs, how, folder);
+    } catch (error) {
+      if (!current.run) {
+        kept.current = previous;
+        if (folder) await removeRunFolder(folder);
+      }
+      throw error;
+    }
+    wake();
+    return { id };
+  }
+
+  /** Starts Claude Code on the run folder, and keeps the chat, the note, the proposal and the usage line as it goes. */
+  async function begin(current: Current, held: HeldLock, inputs: RunInputs, how: Setup, folder: string) {
+    const startedAt = clock();
+    const chat = await startChat(inputs.workspace.id, inputs.module.id, current.id, {
+      format: 1,
+      startedAt: current.startedAt,
+      workspace: inputs.workspace,
+      module: inputs.module,
+      revision: inputs.revision,
+      hint: current.hint,
+      adapter: how.mode,
+      model: MODEL,
+    });
+    let cost: RunCost = { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0, usdExact: false };
+    let limit: PlanLimit | undefined;
+    const questions = new Map<string, ProposalFile["questions"][number]>();
+    const seconds = () => (clock() - startedAt) / 1000;
+    const usage = (ended: RunEnd, end: RunCost & { seconds: number } = { ...cost, seconds: seconds() }): UsageLine => ({
+      format: 1,
+      at: new Date(clock()).toISOString(),
+      workspace: inputs.workspace,
+      module: inputs.module,
+      adapter: how.mode,
+      model: MODEL,
+      tokens: end.tokens,
+      usd: end.usd,
+      usdExact: end.usdExact,
+      models: current.run?.models() ?? {},
+      seconds: end.seconds,
+      ended,
+      ...(limit && { limit }),
+    });
+    // What the next start needs if the app closes now. One write at a time, and none once the folder is gone.
+    let noting = Promise.resolve();
+    const note = () => {
+      noting = noting.then(() => noteRun(folder, { format: 1, chat: { workspace: inputs.workspace.id, module: inputs.module.id, run: current.id }, usage: usage("app-closed") }).catch(() => {}));
+    };
+    note();
+
+    const onEvent = (event: RunEvent) => {
+      current.events.push(event);
+      chat.add(event).catch((error: unknown) => console.error("Kinemate couldn't add to the chat file:", error));
+      if (event.type === "cost") cost = { tokens: event.tokens, usd: event.usd, usdExact: event.usdExact };
+      if (event.type === "limit") limit = { window: event.window, used: event.used, resetsAt: event.resetsAt, status: event.status };
+      if (event.type === "cost" || event.type === "limit") note();
+      if (event.type === "question") questions.set(event.id, { question: event.question, options: event.options, answer: null });
+      if (event.type === "answer") {
+        const asked = questions.get(event.id);
+        if (asked) asked.answer = event.answer;
+      }
+      if (event.type === "end") current.ended = true;
+      wake();
+    };
+
+    const onProposal: RunSettings["onProposal"] = async (proposal) => {
+      const file: ProposalFile = {
+        format: 1,
+        revision: inputs.revision,
+        sha256: inputs.sha256,
+        recipe: inputs.recipe,
+        madeAt: new Date(clock()).toISOString(),
+        madeBy: held.lock.builder,
+        run: { adapter: how.mode, model: MODEL, usd: cost.usd, usdExact: cost.usdExact, seconds: seconds() },
+        hint: current.hint,
+        proposal,
+        questions: [...questions.values()],
+      };
+      try {
+        return await saveProposal(held, file);
+      } catch (error) {
+        if (!(error instanceof LockLostError)) throw error;
+        stopCurrent(current, "lock-lost");
+        return undefined;
+      }
+    };
+
+    try {
+      const { spendingLimitUsd, timeLimitMs } = limits;
+      current.run = await launch({ ...how, spendingLimitUsd, timeLimitMs, folder, hint: current.hint, model: MODEL, onEvent, onProposal });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      onEvent({ type: "end", end: "failed", message, seconds: seconds(), ...cost });
+      await addUsage(usage("failed"));
+      throw error;
+    }
+
+    const lockCheck = setInterval(() => {
+      void isStillMine(held).then((mine) => mine || stopCurrent(current, "lock-lost"));
+    }, lockCheckEvery);
+    lockCheck.unref();
+    if (current.stopWith) current.run.stop(current.stopWith);
+
+    current.finished = current.run.ended.then(async (end: EndEvent) => {
+      clearInterval(lockCheck);
+      await noting;
+      await addUsage(usage(end.end, end)).catch((error: unknown) => console.error("Kinemate couldn't add to the usage file:", error));
+      await removeRunFolder(folder).catch((error: unknown) => console.error("Kinemate couldn't delete a run folder:", error));
+    });
+  }
+
+  return {
+    /** Starts a run on the module whose lock `held` is, with the engineer's hint. Fails with `AiRunBusyError` while another run goes on. */
+    start,
+
+    /**
+     * The module's run and its events after number `after`. With `waitMs`, when there is nothing new
+     * and the run hasn't ended, it waits up to that long for news. `run` is the run the page knows:
+     * for another one, its events come from the first.
+     */
+    async news(module: ModuleRef, { after = 0, run, waitMs = 0 }: { after?: number; run?: string; waitMs?: number } = {}): Promise<RunNews> {
+      const shown = (): RunNews => {
+        const current = ofModule(module);
+        if (!current) return { run: null, events: [], next: 0 };
+        const from = run === current.id ? after : 0;
+        return {
+          run: { id: current.id, hint: current.hint, startedAt: current.startedAt, ended: current.ended },
+          events: current.events.slice(from),
+          next: current.events.length,
+        };
+      };
+      const now = shown();
+      if (waitMs > 0 && now.events.length === 0 && !now.run?.ended) await newsOrTimeout(waitMs);
+      return shown();
+    },
+
+    /** Answers a question of the module's run `id`. Null tells Claude to go with its best evidence. */
+    answer: (module: ModuleRef, id: string, question: string, answer: string | null) => going(module, id).answer(question, answer),
+
+    /** Allows or denies a tool the module's run `id` asked to use. */
+    permit: (module: ModuleRef, id: string, permission: string, allow: boolean) => going(module, id).permit(permission, allow),
+
+    /** Stops the module's run `id` at once. */
+    stop: (module: ModuleRef, id: string) => going(module, id).stop("stopped"),
+
+    /** Stops the module's run, if one goes on, such as when this computer stops building it. */
+    stopModule: (module: ModuleRef, end: "lock-lost" = "lock-lost") => stopCurrent(ofModule(module), end),
+
+    /** Stops the run that goes on, and waits until its usage line is written. For when the helper quits. */
+    async stopAll(): Promise<void> {
+      const { current } = kept;
+      stopCurrent(current, "app-closed");
+      await current?.finished;
+    },
+
+    /** Ends what runs an earlier start of the helper left. Call it once when the helper starts. */
+    closeLeftovers: () => closeLeftoverRuns(new Date(clock())),
+  };
+}
+
+/** Your own Claude Code, the way Settings says to use it, and the Python of the Kinemate folder. */
+async function yourClaude(): Promise<Setup> {
+  const { provider } = await loadSettings();
+  if (!provider) throw new AiNotSetUpError();
+  const program = await findClaudeCode();
+  if (!program) throw new ClaudeCodeMissingError();
+  const apiKey = provider.kind === "api-key" ? await readApiKey() : undefined;
+  if (provider.kind === "api-key" && !apiKey) throw new ClaudeCodeMissingError("No API key is saved. Add yours in Settings.");
+  return { program, mode: provider.kind satisfies ProviderKind, ...(apiKey && { apiKey }), python: await findPython() };
+}
+
+const KEY = Symbol.for("kinemate.ai-runs.kept");
+
+/** The runs made by this copy of the file. */
+let made: Runs | undefined;
+
+/** The AI runs of this helper process. What they keep lives on globalThis, like the builders' locks (see `helperBuilders`). */
+export function helperRuns(): Runs {
+  const store = globalThis as { [KEY]?: RunsKept };
+  store[KEY] ??= { waiting: new Set() };
+  made ??= createRuns({ kept: store[KEY] });
+  return made;
+}

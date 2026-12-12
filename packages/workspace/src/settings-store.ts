@@ -10,7 +10,8 @@ export function settingsPath(): string {
   return path.join(settingsFolder(), "settings.json");
 }
 
-function settingsFolder(): string {
+/** The folder of settings.json, which also holds this computer's usage file and chats. */
+export function settingsFolder(): string {
   if (process.env.KINEMATE_HOME) return process.env.KINEMATE_HOME;
   if (process.platform === "win32") return path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "Kinemate");
   if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Application Support", "Kinemate");
