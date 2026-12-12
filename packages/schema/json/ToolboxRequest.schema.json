@@ -1,0 +1,53 @@
+{
+  "title": "ToolboxRequest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "number",
+      "const": 1
+    },
+    "tree": {
+      "type": "string",
+      "minLength": 1
+    },
+    "parts": {
+      "type": "string",
+      "minLength": 1
+    },
+    "up": {
+      "type": "string",
+      "enum": [
+        "y",
+        "z"
+      ]
+    },
+    "questions": {
+      "type": "string",
+      "minLength": 1
+    },
+    "proposal": {
+      "type": "string",
+      "minLength": 1
+    },
+    "beat": {
+      "type": "string",
+      "minLength": 1
+    },
+    "answerWithin": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "required": [
+    "format",
+    "tree",
+    "parts",
+    "up",
+    "questions",
+    "proposal",
+    "beat",
+    "answerWithin"
+  ],
+  "additionalProperties": false
+}

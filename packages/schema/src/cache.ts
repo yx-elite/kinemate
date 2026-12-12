@@ -16,7 +16,8 @@ import { Sha256 } from "./revision.ts";
  */
 export const CACHE_RECIPE = 3;
 
-const Vector = z.tuple([z.number(), z.number(), z.number()]);
+/** A point or a direction, as X, Y and Z. */
+export const Vector = z.tuple([z.number(), z.number(), z.number()]);
 /** The smallest and the largest corner, in mm. */
 const Box = z.tuple([Vector, Vector]);
 
