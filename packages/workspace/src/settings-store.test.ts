@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { DEFAULT_SETTINGS } from "@kinemate/schema";
+import { DEFAULT_SETTINGS, SettingsChange } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { InvalidFileError } from "./errors.ts";
 import { addRecent } from "./recent.ts";
@@ -72,6 +72,13 @@ describe("settings store", () => {
     await saveSettings({ profile });
     await saveSettings({ theme: "dark" });
     expect(await loadSettings()).toMatchObject({ profile, theme: "dark" });
+  });
+
+  it("changes only the fields a screen sends, as the helper reads them, and leaves the rest as saved", async () => {
+    await saveSettings(SettingsChange.parse({ spendingLimitUsd: 5 }));
+    await saveSettings(SettingsChange.parse({ spendingLimitOn: false }));
+    await saveSettings(SettingsChange.parse({ theme: "dark" }));
+    expect(await loadSettings()).toMatchObject({ spendingLimitUsd: 5, spendingLimitOn: false, theme: "dark" });
   });
 
   it("keeps every change when several are made at once", async () => {

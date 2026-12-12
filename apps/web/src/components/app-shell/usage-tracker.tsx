@@ -1,60 +1,44 @@
 "use client";
 
-import { UsageSummary } from "@kinemate/schema";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useIconHover } from "@/components/animated-icon";
+import { GaugeIcon } from "@/components/icons/gauge";
+import { KeyIcon } from "@/components/icons/key";
 import { PlanLimits } from "@/components/settings/plan-limits";
-import { api } from "@/lib/api";
+import { useUsage } from "@/components/settings/use-usage";
 import { usdText } from "@/lib/run-text";
 
-/** How often the tracker reads the usage again while the window is in front. A local file, so it is cheap. */
-const EVERY_MS = 60_000;
-
-/** The newest summary, so a page the panel moves to shows it at once and reads it again behind. */
-const kept: { summary?: UsageSummary } = {};
-
 /**
- * At the foot of the side panel: your AI usage at a glance. On a Claude plan, each window of the
- * plan's limit as your last run left it; with an API key, what today and this month cost. Clicking
- * it opens Settings › AI. It shows once this computer has a run, and never asks Claude anything.
+ * At the foot of the side panel: who pays for the AI and how much is left. On a Claude plan, the
+ * plan's name, the account's email and every window of its limit; with an API key, what today and
+ * this month cost. The limits come from Claude Code, or from the newest run when it can't answer.
+ * Clicking it opens Settings › AI. It shows once the AI is set up, and never asks the AI anything.
  */
 export function UsageTracker() {
-  const [summary, setSummary] = useState(kept.summary);
-  useEffect(() => {
-    let live = true;
-    const read = () =>
-      api.get("usage", UsageSummary).then(
-        (read) => {
-          kept.summary = read;
-          if (live) setSummary(read);
-        },
-        () => undefined,
-      );
-    read();
-    const timer = setInterval(() => document.visibilityState === "visible" && read(), EVERY_MS);
-    window.addEventListener("focus", read);
-    return () => {
-      live = false;
-      clearInterval(timer);
-      window.removeEventListener("focus", read);
-    };
-  }, []);
-
-  const newest = summary?.recent[0];
-  if (!summary || !newest) return null;
-  const plan = newest.adapter === "claude-code";
+  const { summary, provider, plan } = useUsage();
+  const { ref, hover } = useIconHover();
+  if (!summary || !provider) return null;
+  const onPlan = provider === "claude-code";
+  const limits = plan?.limits.length ? plan.limits : summary.limits;
+  const Icon = onPlan ? GaugeIcon : KeyIcon;
   return (
-    <section aria-label="AI usage" className="pane card-link relative mx-2 mb-2 flex shrink-0 flex-col gap-2.5 p-3">
-      <div className="flex items-baseline justify-between gap-2 text-[13px]">
-        {/* The whole box opens Settings: the link's hit area covers it. */}
-        <Link href="/settings/ai" className="font-medium after:absolute after:inset-0">
-          AI usage
-        </Link>
-        <span className="truncate text-xs text-muted-foreground">{plan ? "Claude plan" : "API key"}</span>
+    <section aria-label="AI usage" className="panel-card card-link relative mx-2 mb-2 flex shrink-0 flex-col gap-3 p-3" {...hover}>
+      <div className="flex h-9 items-center gap-2.5">
+        <span className="tile-lg">
+          <Icon ref={ref} size={18} />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col justify-center leading-[18px]">
+          {/* The whole box opens Settings: the link's hit area covers it. */}
+          <Link href="/settings/ai" className="truncate text-[13px] font-medium after:absolute after:inset-0">
+            {onPlan ? (plan?.plan ?? "Claude plan") : "API key"}
+          </Link>
+          <span className="truncate text-xs text-muted-foreground">{onPlan ? (plan?.email ?? "Claude Code") : "Pay as you go"}</span>
+        </div>
+        <ChevronRight aria-hidden size={14} className="shrink-0 text-muted-foreground" />
       </div>
-      {plan && summary.limits.length > 0 ? (
-        <PlanLimits limits={summary.limits} small />
-      ) : (
+      {onPlan && limits.length > 0 && <PlanLimits limits={limits} small />}
+      {!onPlan && (
         <dl className="flex flex-col gap-1 text-xs">
           <Spent label="Today" usd={summary.today.usd} />
           <Spent label="This month" usd={summary.month.usd} />

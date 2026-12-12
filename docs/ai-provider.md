@@ -47,26 +47,36 @@ status below, so opening a page never asks the AI anything.
 - **API key** (API key mode only): "Saved in your keychain", and **Remove key**. It asks first. Then
   it deletes the key from the keychain, and the AI goes back to "not set up".
 
-**Settings → AI settings → Usage.** A second card, for the AI runs on this computer
-(`usage-card.tsx`, from `GET /api/usage`):
+**Settings → AI settings → Account and limits.** A second card (`account-limits.tsx`). It reads
+`GET /api/usage/account`, which asks Claude Code who is signed in and how much of the plan is used.
+That question costs nothing: it opens a sealed session (`askQuietly` in `quiet-session.ts`) that
+sends no prompt, and reads the plan with `readPlan` (`plan-usage.ts`). The helper keeps the answer
+for 60 seconds.
 
-- **Spending limit**: $1, $2, $5 or $10, saved at once. Each run stops there, at API prices. $2
-  unless you change it (`spendingLimitUsd` in `settings.json`).
-- **Plan limit** (Claude plan logins only): each window, such as "5-hour limit · resets 3:10 PM
-  42%" and the weekly limit, with a bar, and "As of your last run, 10:15". It comes from the newest
-  rate limit event a run saw, which names every window. Kinemate never asks Claude anything just
-  to check it. A window that reset since shows 0%. A dot says when one is close or reached.
-- **Totals** for today, this week from Monday and this month: US dollars, runs and tokens.
-- **Recent runs**, newest first, up to 20: workspace and module, when, the model, tokens, how it
-  ended, and the cost. A plan run says "about $0.31" and "in your plan", because the plan pays for
-  it and the number is at API prices. An API key run says what the key paid.
-- **No runs yet** while the usage file is empty.
+- **Signed in as** (Claude plan): the plan name, such as "Claude Max", and the email, with
+  **Read** to ask again. With an API key it says "API key · Pay as you go".
+- **Plan limits** (Claude plan): every window the plan has, such as the 5-hour limit, the weekly
+  limit and a weekly limit for one model, each with when it resets and a round bar. The bar is green
+  while under half is used, yellow from half and red from 80%. "Extra usage" says if the plan may go
+  past its limits.
+- **Spent** (API key): today, this week and this month.
+- **Spending limit per run**: a switch and $1, $2, $5 or $10. It only applies to an API key, where
+  it is on unless you turn it off (`spendingLimitOn` and `spendingLimitUsd` in `settings.json`). On a
+  Claude plan it is off and locked, because the plan's own limits stop runs.
+- **All runs**: opens the Usage page.
+
+**Settings → Usage.** Every run on this computer (`components/usage/`, from
+`GET /api/usage/report`): the last 7 days, 30 days or 12 months; filters for provider, workspace,
+model and how a run ended; totals and the split by provider; a heatmap for 30 days and bars for 7
+days and 12 months (runs, cost or tokens); and a table of runs, 15 to a page, with what you asked,
+the tokens and the cost. The provider list comes from the runs, so a new way to the AI shows up on
+its own.
 
 **The usage tracker** sits at the foot of the side panel on every page (`usage-tracker.tsx`). On a
-Claude plan it shows the same windows, small; with an API key, what today and this month cost. It
-follows the way of your newest run, and clicking it opens Settings → AI. It reads `GET /api/usage`
-when a page opens, when the window comes to the front, and once a minute. It stays away until this
-computer has a run.
+Claude plan it shows the plan name, the email and every window, small; with an API key, what today
+and this month cost. Clicking it opens Settings → AI. It reads `GET /api/usage` and
+`GET /api/usage/account` when a page opens, when the window comes to the front, and once a minute.
+It stays away until the AI is set up.
 
 **How the screens talk to the helper.** Screens never use `@kinemate/ai` (a lint rule checks
 this). They call these helper routes:

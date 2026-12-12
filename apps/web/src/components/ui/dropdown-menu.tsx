@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { cn } from "cn"
+import { Check } from "lucide-react"
 import { ScrollArea } from "@/components/ui/scroll-area"
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
@@ -81,6 +82,18 @@ function DropdownMenuRadioItem({ ...props }: MenuPrimitive.RadioItem.Props) {
   return <MenuPrimitive.RadioItem data-slot="dropdown-menu-radio-item" {...props} />
 }
 
+/** A row you choose one of: it closes the menu, and a check stands at its end while it is the chosen one. */
+function DropdownMenuCheckItem({ className, children, ...props }: MenuPrimitive.RadioItem.Props) {
+  return (
+    <MenuPrimitive.RadioItem data-slot="dropdown-menu-check-item" closeOnClick className={cn(itemClass, className)} {...props}>
+      {children}
+      <MenuPrimitive.RadioItemIndicator>
+        <Check size={14} />
+      </MenuPrimitive.RadioItemIndicator>
+    </MenuPrimitive.RadioItem>
+  )
+}
+
 /** The thin line between two groups of a menu, also in a popover laid out like one. */
 export const separatorClass = "-mx-1 my-1 h-px bg-border/60"
 
@@ -105,5 +118,6 @@ export {
   DropdownMenuLinkItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuCheckItem,
   DropdownMenuSeparator,
 }

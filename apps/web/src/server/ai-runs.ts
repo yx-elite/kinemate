@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { chatSoFar, type EndEvent, findClaudeCode, readApiKey, type Run, type RunSettings, savedProposal, startRun, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
-import { DEFAULT_RUN_CHOICE, type PlanLimit, type Proposal, type ProposalFile, type ProviderKind, type RunCost, type RunEffort, type RunEnd, type RunEvent, type RunModel, type RunNews, type UsageLine } from "@kinemate/schema";
+import { DEFAULT_RUN_CHOICE, type PlanLimit, type Proposal, type ProposalFile, type ProviderKind, type RunCost, type RunEffort, type RunEnd, type RunEvent, type RunModel, type RunNews, USAGE_ASKED_LENGTH, type UsageLine } from "@kinemate/schema";
 import {
   addUsage,
   closeLeftoverRuns,
@@ -245,6 +245,7 @@ export function createRuns({
     let windows: PlanLimit[] | undefined;
     const questions = new Map<string, ProposalFile["questions"][number]>();
     const seconds = () => (clock() - startedAt) / 1000;
+    const asked = askedText(current.turn);
     const usage = (ended: RunEnd, end: RunCost & { seconds: number } = { ...cost, seconds: seconds() }): UsageLine => ({
       format: 1,
       at: new Date(clock()).toISOString(),
@@ -260,6 +261,7 @@ export function createRuns({
       ended,
       ...(limit && { limit }),
       ...(windows && { windows }),
+      ...(asked && { asked }),
     });
     // What the next start needs if the app closes now. One write at a time, and none once the folder is gone.
     let noting = Promise.resolve();
@@ -311,9 +313,11 @@ export function createRuns({
 
     onEvent({ type: "turn", message: current.turn.message, find: current.turn.find, model: choice.model });
     try {
-      // Settings › AI sets it: $2 unless you changed it. A normal run costs about $0.30, and $0.85 on a big real file.
-      const { spendingLimitUsd } = await loadSettings();
-      current.run = await launch({ ...how, spendingLimitUsd, timeLimitMs: limits.timeLimitMs, folder, message, ...choice, onEvent, onProposal });
+      // With an API key, Settings › AI sets where a run stops: $2 unless you changed it or turned it off. A normal
+      // run costs about $0.30, and $0.85 on a big real file. A Claude plan has its own limits, so its runs have none.
+      const { spendingLimitUsd, spendingLimitOn } = await loadSettings();
+      const limit = how.mode === "api-key" && spendingLimitOn ? { spendingLimitUsd } : {};
+      current.run = await launch({ ...how, ...limit, timeLimitMs: limits.timeLimitMs, folder, message, ...choice, onEvent, onProposal });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       onEvent({ type: "end", end: "failed", message, seconds: seconds(), ...cost });
@@ -395,6 +399,13 @@ export function createRuns({
     /** Ends what runs an earlier start of the helper left. Call it once when the helper starts. */
     closeLeftovers: () => closeLeftoverRuns(new Date(clock())),
   };
+}
+
+/** The start of what a turn asked, on one line, for its usage line. A turn with no words that finds what moves says so. */
+function askedText(turn: { message: string; find: boolean }): string {
+  const words = turn.message.replace(/\s+/g, " ").trim();
+  if (!words) return turn.find ? "Find what moves" : "";
+  return words.length > USAGE_ASKED_LENGTH ? `${words.slice(0, USAGE_ASKED_LENGTH - 1)}…` : words;
 }
 
 /** Your own Claude Code, the way Settings says to use it. */
