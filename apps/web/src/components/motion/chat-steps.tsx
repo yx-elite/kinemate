@@ -1,17 +1,19 @@
 "use client";
 
-import { allowOrDeny, type ProposalListed } from "@kinemate/schema";
+import { allowOrDeny, type ChosenStep, type MotionFile, type ProposalListed } from "@kinemate/schema";
 import { cn } from "cn";
-import { Box, Check, Eye, Globe, HandHelping, Hand, Pencil, Search, ScanSearch, Send, Sparkle, X } from "lucide-react";
+import { Box, Check, Eye, Globe, HandHelping, Hand, Pencil, Search, ScanSearch, Send, Sparkle, SlidersHorizontal, Undo2, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
+import { toast } from "sonner";
 import { CopyButton } from "@/components/copy-button";
 import { Tool as Tip } from "@/components/model/stage-tools";
 import { timeText } from "@/components/settings/plan-limits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { secondsText } from "@/lib/run-text";
-import { askedText, type ChatItem } from "./chat-items";
+import { changeLines } from "./change-words";
+import { askedText, type ChatItem, changesMade } from "./chat-items";
 import { ProposalView, type Shown } from "./proposal-view";
 import { RichText } from "./rich-text";
 import { AGENT } from "@/lib/agent";
@@ -56,9 +58,38 @@ function useNow() {
   return now;
 }
 
-/** What you asked Kinora, on the right of the chat. */
-export function YouSaid({ message, find }: { message: string; find: boolean }) {
-  return <p className="bubble ml-auto max-w-[86%] px-2.5 py-1.5 text-[13px] leading-snug whitespace-pre-wrap">{askedText(message, find)}</p>;
+/** What you asked Kinora, on the right of the chat, with the steps you chose on the timeline above your words. */
+export function YouSaid({ message, find, steps }: { message: string; find: boolean; steps?: readonly ChosenStep[] }) {
+  return (
+    <div className="bubble ml-auto flex max-w-[86%] flex-col items-end gap-1.5 px-2.5 py-1.5 text-[13px] leading-snug">
+      {steps && steps.length > 0 && <StepChips steps={steps} />}
+      <p className="whitespace-pre-wrap">{askedText(message, find)}</p>
+    </div>
+  );
+}
+
+/**
+ * The steps a message is about, as chips: what each does, and which way. With `onRemove`, each has
+ * a cross that takes it off, as above the box before you send.
+ */
+export function StepChips({ steps, onRemove, className }: { steps: readonly ChosenStep[]; onRemove?: (id: string) => void; className?: string }) {
+  return (
+    <ul aria-label="Chosen steps" className={cn("flex flex-wrap gap-1", className)}>
+      {steps.map((step) => (
+        <li key={step.id} className="tag h-6 max-w-full gap-1 pr-0.5 font-sans text-xs text-foreground">
+          <SlidersHorizontal aria-hidden size={12} className="shrink-0 text-muted-foreground" />
+          <span className="truncate">{step.words}</span>
+          {onRemove ? (
+            <Button variant="quiet" size="icon-sm" aria-label={`Take off ${step.words}`} className="size-5 [&_svg]:size-3!" onClick={() => onRemove(step.id)}>
+              <X />
+            </Button>
+          ) : (
+            <span className="w-1" />
+          )}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** A message's quiet buttons: 18 px with 12 px icons, small beside the words so they never crowd them. */
@@ -129,7 +160,7 @@ function YourMessage({ item, at, onEdit }: { item: Extract<ChatItem, { kind: "yo
   }
   return (
     <div className="group/message flex flex-col items-end py-1">
-      <YouSaid message={item.message} find={item.find} />
+      <YouSaid message={item.message} find={item.find} steps={item.steps} />
       <MessageActions end at={at}>
         {onEdit && (
           <Tip label="Edit" render={<Button variant="quiet" size="icon-sm" className={ACTION} onClick={() => setEditing(item.message)} />}>
@@ -185,6 +216,12 @@ type Props = {
   onEdit?: (item: Extract<ChatItem, { kind: "you" }>, message: string) => void;
   /** When the chat started, in ms, so each message shows its time. */
   startedAt?: number;
+  /** What moves on the timeline now, which names the steps of Kinora's changes. */
+  motion?: MotionFile | null;
+  /** Accepts or rejects a change Kinora waits to make. Undefined where you can't: you don't build, or the run ended. */
+  onDecide?: (id: string, accept: boolean) => Promise<unknown>;
+  /** Takes back one change of Kinora's, or all of them in this chat. Undefined where you can't. */
+  onUndo?: (id?: string) => Promise<unknown>;
 };
 
 /**
@@ -192,8 +229,9 @@ type Props = {
  * questions and requests with buttons while you can answer, and what it handed in. A tool use that
  * looks at parts or at a space is a button: it shows them in 3D.
  */
-export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, proposals, shown, onShow, waiting, onEdit, startedAt }: Props) {
+export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, proposals, shown, onShow, waiting, onEdit, startedAt, motion, onDecide, onUndo }: Props) {
   const sentAt = (item: ChatItem) => (startedAt === undefined ? undefined : startedAt + (item.at ?? 0) * 1000);
+  const made = changesMade(items);
   return (
     <ol aria-label={`What ${AGENT} did`} className="flex flex-col gap-0.5">
       {items.map((item) => {
@@ -227,6 +265,12 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
                 <PermissionCard permission={item} live={live} onPermit={onPermit} />
               </li>
             );
+          case "change":
+            return (
+              <li key={item.key} className="py-1">
+                <ChangeRow change={item} motion={motion ?? null} live={live} onDecide={onDecide} onUndo={onUndo} />
+              </li>
+            );
           case "proposal": {
             const found = proposals?.find((proposal) => proposal.id === item.proposal);
             return (
@@ -246,6 +290,13 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
       {waiting && (
         <li key={`waiting-${items.length}`}>
           <Thinking words={waiting} />
+        </li>
+      )}
+      {onUndo && made.length > 1 && !waiting && (
+        <li key="undo-all" className="flex justify-end pt-1">
+          <UndoButton label={`Undo all of ${AGENT}’s changes`} onUndo={() => onUndo()}>
+            Undo all ({made.length})
+          </UndoButton>
         </li>
       )}
     </ol>
@@ -305,6 +356,82 @@ function Wipe() {
       animate={{ scaleX: 0.92 }}
       transition={{ duration: 6, ease: [0.2, 0.6, 0.3, 1] }}
     />
+  );
+}
+
+/** Takes back Kinora's changes. A change that can't be undone, because a step changed since, says why in a toast. */
+function UndoButton({ label, onUndo, children }: { label: string; onUndo: () => Promise<unknown>; children: ReactNode }) {
+  const [undoing, setUndoing] = useState(false);
+  const undo = () => {
+    setUndoing(true);
+    onUndo()
+      .catch((failed: unknown) => toast.error(failed instanceof Error ? failed.message : "Kinemate couldn't undo it."))
+      .finally(() => setUndoing(false));
+  };
+  return (
+    <Button variant="raised" size="sm" aria-label={label} title={label} disabled={undoing} className="gap-1 pl-1.5" onClick={undo}>
+      <Undo2 size={14} />
+      {children}
+    </Button>
+  );
+}
+
+type Change = Extract<ChatItem, { kind: "change" }>;
+
+/** How a change of Kinora's ended, in words, once it is no longer waiting. */
+function changeEnd(change: Change): string | undefined {
+  if (change.undone) return "Undone.";
+  if (change.result === "rejected") return "You rejected it.";
+  if (change.result === "no-answer") return "No answer in time, so nothing changed.";
+  if (change.result === "failed") return `Not made: ${change.failed ?? "it didn't fit the cycle."}`;
+  return undefined;
+}
+
+/**
+ * A change Kinora makes to the motion: each step it touches in one line, and why. While it waits for
+ * you (Ask before is on in Settings › AI), Accept and Reject; the timeline shows the change as a
+ * see-through preview meanwhile. Once it is in the motion, Undo takes it back.
+ */
+function ChangeRow({ change, motion, live, onDecide, onUndo }: { change: Change; motion: MotionFile | null; live: boolean; onDecide?: Props["onDecide"]; onUndo?: Props["onUndo"] }) {
+  const [sending, setSending] = useState(false);
+  const lines = changeLines(motion, change.steps);
+  const waits = change.ask && change.result === undefined;
+  const decide = (accept: boolean) => {
+    if (!onDecide) return;
+    setSending(true);
+    onDecide(change.id, accept).finally(() => setSending(false));
+  };
+  const ended = changeEnd(change);
+  return (
+    <section aria-label={waits ? `${AGENT} asks to change the motion` : `${AGENT}’s change`} data-change={change.id} className={cn("flex flex-col gap-2 text-[13px]", waits ? "pane-inset p-3" : "px-1.5")}>
+      {waits && <p className="font-medium leading-snug">{AGENT} wants to change the motion</p>}
+      <div className="flex items-start gap-2">
+        {!waits && <SlidersHorizontal aria-hidden size={14} className="mt-[3px] shrink-0 text-muted-foreground" />}
+        <ul className={cn("flex min-w-0 flex-1 flex-col gap-0.5 leading-snug", ended && "text-muted-foreground")}>
+          {lines.map((line, at) => (
+            <li key={at}>{line}</li>
+          ))}
+        </ul>
+        {!waits && change.result === "applied" && !change.undone && onUndo && (
+          <UndoButton label="Undo this change" onUndo={() => onUndo(change.id)}>
+            Undo
+          </UndoButton>
+        )}
+      </div>
+      {change.why && <p className={cn("text-xs leading-5 text-muted-foreground", !waits && "ml-[22px]")}>Because {/^[A-Z][a-z]/.test(change.why) ? change.why.charAt(0).toLowerCase() + change.why.slice(1) : change.why}</p>}
+      {waits && live && onDecide && (
+        <div className="flex flex-wrap gap-1.5">
+          <Button size="sm" disabled={sending} onClick={() => decide(true)}>
+            Accept
+          </Button>
+          <Button variant="raised" size="sm" disabled={sending} onClick={() => decide(false)}>
+            Reject
+          </Button>
+        </div>
+      )}
+      {waits && (!live || !onDecide) && <p className="text-muted-foreground">Waiting for the builder.</p>}
+      {ended && <p className={cn("text-xs text-muted-foreground", !waits && "ml-[22px]")}>{ended}</p>}
+    </section>
   );
 }
 

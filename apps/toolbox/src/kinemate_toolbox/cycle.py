@@ -286,6 +286,15 @@ def change_steps(
     return changed
 
 
+def changed_steps(before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, Any]]:
+    """The steps `after` changes or adds to `before`, then those it takes away, as a change hands
+    them in: {"id", "step"}, with None for a step taken away."""
+    was = {found["id"]: found for found in before["cycle"]}
+    now = {found["id"]: found for found in after["cycle"]}
+    found = [{"id": id, "step": step} for id, step in now.items() if was.get(id) != step]
+    return found + [{"id": id, "step": None} for id in was if id not in now]
+
+
 def add_step(draft: dict[str, Any], step: dict[str, Any]) -> dict[str, Any]:
     if any(found["id"] == step.get("id") for found in draft["cycle"]):
         raise CycleError(f'There is a step "{step["id"]}" already. Give the new step its own name.')

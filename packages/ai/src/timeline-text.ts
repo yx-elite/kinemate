@@ -47,6 +47,8 @@ function stepText(step: AnyStep, names: ReturnType<typeof namesOf>, at?: { start
     parts.push(step.by === "you" ? "set by the engineer" : "set by you");
     // Approved steps are the engineer's: Kinora may only move their start.
     if (step.approved) parts.push("approved: only its start may move");
+    const glass = step.seeThrough;
+    if (glass) parts.push(`${glass.parts.length === 1 ? "1 part turns" : `${glass.parts.length} parts turn`} see-through while it plays (${glass.accepted ? "accepted" : "proposed, not accepted yet"})`);
   }
   return `- ${parts.join("; ")}`;
 }
@@ -82,4 +84,24 @@ export function timelineNow(motion: MotionFile | null, newest?: { id: string; pr
     blocks.push(`${head}: ${draft.steps.length} steps, a cycle of ${seconds(cycle)}.\n${lines.join("\n")}`);
   }
   return blocks.length > 0 ? blocks.join("\n\n") : undefined;
+}
+
+/**
+ * The steps the engineer chose on the timeline and sent with their message, as structured context:
+ * each step's own fields as the timeline has them, with what it moves and when it runs. Steps that
+ * aren't on the timeline, or in the draft that plays, are left out. Undefined when none is left.
+ */
+export function chosenText(motion: Pick<MotionFile, "belts" | "groups" | "steps"> | null, ids: readonly string[]): string | undefined {
+  if (!motion || ids.length === 0) return undefined;
+  const names = namesOf(motion.belts, motion.groups);
+  const { times } = timing([...motion.steps]);
+  const chosen = ids.flatMap((id) => {
+    const step = motion.steps.find((found) => found.id === id);
+    if (!step) return [];
+    const at = times.get(id)!;
+    return [{ ...step, name: names.get(step.do === "move" ? step.group : step.belt)?.name, starts: round(at.start), ends: round(at.end) }];
+  });
+  if (chosen.length === 0) return undefined;
+  const which = chosen.length === 1 ? "this step" : `these ${chosen.length} steps`;
+  return `The engineer chose ${which} on the timeline, and the message is about ${chosen.length === 1 ? "it" : "them"}. Change only ${chosen.length === 1 ? "it" : "them"}, with the step tools:\n\`\`\`json\n${JSON.stringify(chosen, null, 1)}\n\`\`\``;
 }

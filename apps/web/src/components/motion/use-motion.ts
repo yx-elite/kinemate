@@ -44,6 +44,10 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
       live = false;
     };
   }, [route, newestId]);
+  const latest = useRef(saved);
+  useEffect(() => {
+    latest.current = saved;
+  });
   const draft = useMemo(() => (saved !== undefined && newest && newest.id !== saved?.fromProposal ? mergeProposal(saved, newest.id, newest.proposal) : null), [saved, newest]);
 
   /** Saves run one after another, in the order they were made. */
@@ -103,6 +107,19 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
     return change(changesBetween(base, next), true, true);
   };
 
+  /**
+   * Kinora changed the saved motion in the helper, or you undid its changes there: shows the file as
+   * it is now, given or read again, and puts the change in `history` as one step of its own.
+   */
+  const took = async (after?: MotionFile) => {
+    // Called from the chat's news, which may hold an older copy of this function.
+    const before = latest.current;
+    const now = after ?? (await api.get(route, Saved).catch(() => undefined));
+    if (!now) return;
+    if (before !== undefined) history.record("motion", before ?? EMPTY_MOTION, now, true);
+    setSaved(now);
+  };
+
   const accept = async () => {
     if (!draft) return;
     setAccepting(true);
@@ -118,7 +135,7 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
       setAccepting(false);
     }
   };
-  return { motion: draft ?? saved ?? null, draft: draft !== null, saved, accept, accepting, change, approve, canApprove: canEdit && saved !== undefined, canChange: canEdit && !draft && !!saved };
+  return { motion: draft ?? saved ?? null, draft: draft !== null, saved, accept, accepting, change, approve, took, canApprove: canEdit && saved !== undefined, canChange: canEdit && !draft && !!saved };
 }
 
 export type MotionState = ReturnType<typeof useMotion>;

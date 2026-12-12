@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type CanUseTool, deleteSession, type Options, query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { stopProgram } from "@kinemate/programs";
-import { Proposal, type ProviderKind, type RunEffort, type RunEnd, type RunEvent, type SessionTotal, type Tokens, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
+import { Proposal, type ProviderKind, type RunEffort, type RunEnd, type RunEvent, type SessionTotal, type Tokens, ToolboxChange, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
 import { claudeProcess } from "./claude-process.ts";
 import { cleanEnvironment } from "./environment.ts";
 import { errorText } from "./problems.ts";
@@ -51,6 +51,13 @@ export type RunSettings = {
    * "proposal" event. Undefined saves nothing. The run ends only after it is done.
    */
   onProposal?: (proposal: Proposal) => Promise<string | undefined>;
+  /**
+   * Takes a change the tool box hands in to the saved motion, by its id such as "c3": shows it,
+   * waits for the engineer when they ask first, makes it, and gives the answer the tool box gets
+   * ("Accept", "Reject", or words that say why it couldn't be made), or null for no answer in time.
+   * The run's time limit stands still while it waits. Without it, every change is refused.
+   */
+  onChange?: (id: string, change: ToolboxChange) => Promise<string | null>;
   /** Each message Claude Code sends, as it is, for a recording. */
   onMessage?: (message: SDKMessage) => void;
 };
@@ -128,9 +135,14 @@ export async function startRun(settings: RunSettings): Promise<Run> {
 
   /** The proposal being saved, if one was handed in. The end waits for it. */
   let handingIn = Promise.resolve();
+  /** The proposal file as last saved: a step tool that changed the saved motion instead writes none, so the old one is never saved twice. */
+  let handedIn: string | undefined;
   const handIn = async () => {
     try {
-      const proposal = Proposal.parse(JSON.parse(await readFile(request.proposal, "utf8")));
+      const text = await readFile(request.proposal, "utf8").catch(() => undefined);
+      if (text === undefined || text === handedIn) return;
+      handedIn = text;
+      const proposal = Proposal.parse(JSON.parse(text));
       const id = await settings.onProposal?.(proposal);
       if (id) settings.onEvent({ type: "proposal", proposal: id });
     } catch (error) {
@@ -183,14 +195,36 @@ export async function startRun(settings: RunSettings): Promise<Run> {
   const look = setInterval(async () => {
     if (worked() > settings.timeLimitMs) return finish("time-limit");
     for (const file of await readdir(request.questions).catch(() => [])) {
-      const id = /^(.+)\.question\.json$/.exec(file)?.[1];
+      const [, id, kind] = /^(.+)\.(question|change)\.json$/.exec(file) ?? [];
       if (!id || asked.has(id)) continue;
       asked.add(id);
-      const question = ToolboxQuestion.parse(JSON.parse(await readFile(path.join(request.questions, file), "utf8")));
+      const content = JSON.parse(await readFile(path.join(request.questions, file), "utf8"));
       wait(id);
-      emit({ type: "question", id, question: question.question, options: question.options });
+      if (kind === "change") void takeChange(id, content);
+      else {
+        const question = ToolboxQuestion.parse(content);
+        emit({ type: "question", id, question: question.question, options: question.options });
+      }
     }
   }, LOOK_EVERY_MS);
+
+  /** Writes the answer to question or change `id` in one step, so the tool box never reads half a file. */
+  const writeAnswer = async (id: string, answer: string | null) => {
+    const file = path.join(request.questions, `${id}.answer.json`);
+    const temp = `${file}.${randomUUID()}.tmp`;
+    await writeFile(temp, JSON.stringify({ format: 1, answer }));
+    await rename(temp, file);
+  };
+  /** Hands a change of the tool box's to the helper and writes its answer once it has one. */
+  const takeChange = async (id: string, content: unknown) => {
+    const parsed = ToolboxChange.safeParse(content);
+    let answer: string | null;
+    if (!parsed.success) answer = `Kinemate couldn't read the change: ${parsed.error.issues[0]?.message}`;
+    else if (!settings.onChange) answer = "This run can't change the motion.";
+    else answer = await settings.onChange(id, parsed.data).catch((error: unknown) => `Kinemate couldn't make the change: ${errorText(error)}`);
+    answered(id);
+    if (!ended) await writeAnswer(id, answer).catch(() => {});
+  };
 
   const canUseTool: CanUseTool = async (name, input, { toolUseID }) => {
     if (!settings.ask && (TOOLBOX_TOOLS.includes(name) || WEB_TOOLS.includes(name))) return { behavior: "allow", updatedInput: input };
@@ -277,11 +311,7 @@ export async function startRun(settings: RunSettings): Promise<Run> {
     async answer(id, answer) {
       if (!answered(id)) return;
       emit({ type: "answer", id, answer });
-      const file = path.join(request.questions, `${id}.answer.json`);
-      // In one step, so the tool box never reads half a file.
-      const temp = `${file}.${randomUUID()}.tmp`;
-      await writeFile(temp, JSON.stringify({ format: 1, answer }));
-      await rename(temp, file);
+      await writeAnswer(id, answer);
     },
     permit: (id, allow) => permits.get(id)?.(allow),
     pid: () => claude.child()?.pid,

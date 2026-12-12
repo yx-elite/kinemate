@@ -35,7 +35,7 @@ test.afterEach(async ({ page, browser, baseURL }) => {
   await stopLeftRun(page, baseURL!).catch(() => undefined);
   await closeWindows(browser);
   await rm(line.parent, { recursive: true, force: true });
-  await changeSettings({ provider: null, voice: undefined });
+  await changeSettings({ provider: null, voice: undefined, askBeforeChange: undefined });
 });
 
 /** Stops the module's run if it still goes on, as the page's Stop does. */
@@ -528,10 +528,11 @@ test("you change the accepted cycle on the timeline and in the step card, each c
   await expect(cycleTime).toContainText("0.2 s over target");
   await savedMotion((motion) => motion.target === 0.8);
 
-  // Chat with Kinora opens the chat with the step named, ready for your words.
+  // Chat with Kinora opens the chat with the step as a chip above the box, ready for your words.
   await card.getByRole("button", { name: "Chat with Kinora" }).click();
   const ask = page.locator("[data-ask]");
-  await expect(ask).toHaveValue(/^About the step “Stopper 1 to 25 mm, 0 to 1 s”: $/);
+  await expect(bar(page).getByRole("list", { name: "Chosen steps" })).toHaveText("Stopper 1: Extends 0 \u2192 25 mm");
+  await expect(ask).toHaveValue("");
   await expect(ask).toBeFocused();
 });
 
@@ -582,7 +583,8 @@ test("you approve the cycle row by row, an edit of a step's time takes its appro
   await expect(stopper).toBeChecked();
   await savedMotion((motion) => "first" in motion.steps[1].start && motion.steps[1].approved !== undefined);
 
-  // Kinora tries to make the approved step faster: refused, so it asks, you allow it, and the change comes as its draft.
+  // Kinora tries to make the approved step faster: refused, so it asks, you allow it, and the change goes into the
+  // motion at once, as a line in the chat: you said yes already. Its approval goes with it.
   const faster = { changes: [{ step: "lift", time: 0.3, why: "The pallet is light." }] };
   await script([
     { call: "change_steps", args: faster },
@@ -598,9 +600,128 @@ test("you approve the cycle row by row, an edit of a step's time takes its appro
   await asks.getByRole("button", { name: "Allow" }).click();
   await expect(asks).toContainText("You allowed it.");
   await expect(footer(motion)).toContainText("Done");
-  await expect(dock.getByText("Kinora\u2019s draft")).toBeVisible();
+  await expect(motion.getByRole("region", { name: "Kinora\u2019s change" })).toContainText("Stopper 1: time 1 \u2192 0.3 s");
+  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
   await expect(bars.nth(1)).toHaveAccessibleName(/^Stopper 1 to 25 mm, 0\.3 s/);
   await expect(stopper).not.toBeChecked();
+  await savedMotion((motion) => motion.steps[1].time === 0.3 && motion.steps[1].approved === undefined);
+});
+
+/** Kinora's step tool that changes how long step `step` takes. */
+const timeOf = (step: string, time: number, why: string): Step => ({ call: "change_steps", args: { changes: [{ step, time, why }] } });
+/** Kinora's cursor on the timeline. */
+const kinoraCursor = (dock: Locator) => dock.locator("[data-kinora-cursor]");
+
+test("the steps you chat about reach Kinora as chips; with Ask before on its change waits as a card with a preview on the timeline, Reject leaves the motion, Accept makes it, and Undo takes it back", async ({ page }) => {
+  const { dock } = await acceptedOnTimeline(page);
+  // A button while you may change the cycle, plain words while Kinora's change waits.
+  const cycleTime = dock.getByLabel("Cycle time");
+  await stepBars(dock).nth(1).click();
+  await page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" }).getByRole("button", { name: "Chat with Kinora" }).click();
+  const motion = card(page);
+  const chips = bar(motion).getByRole("list", { name: "Chosen steps" });
+  await expect(chips).toHaveText("Stopper 1: Extends 0 \u2192 25 mm");
+
+  await script([timeOf("lift", 0.3, "The pallet is light."), timeOf("lift", 0.2, "The cylinder is quick.")]);
+  await hintBox(motion).fill("Make it faster.");
+  await sendButton(motion).click();
+  // Your message shows its chip, and the run is told which step, with its fields as they are now.
+  await expect(steps(motion).getByRole("list", { name: "Chosen steps" })).toHaveText("Stopper 1: Extends 0 \u2192 25 mm");
+  await expect(chips).toHaveCount(0);
+
+  // The change waits for you, and the timeline plays it meanwhile: the step see-through where it would be, its old place dashed.
+  const asks = motion.getByRole("region", { name: "Kinora asks to change the motion" });
+  await expect(asks).toContainText("Stopper 1: time 0.5 \u2192 0.3 s");
+  await expect(asks).toContainText("Because the pallet is light.");
+  await expect(dock.locator("[data-ghost]")).toHaveCount(1);
+  await expect(dock.locator("[data-was]")).toHaveCount(1);
+  await expect(cycleTime).toContainText("Cycle 0.7 s");
+  const started = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").map((record) => JSON.parse(record)).filter((record) => record.prompt !== undefined).at(-1);
+  expect(started.prompt).toContain("The engineer chose this step on the timeline, and the message is about it. Change only it, with the step tools:");
+  expect(started.prompt).toContain('"id": "lift"');
+
+  await asks.getByRole("button", { name: "Reject" }).click();
+  const changes = motion.getByRole("region", { name: "Kinora\u2019s change" });
+  await expect(changes.first()).toContainText("You rejected it.");
+  await expect(asks).toContainText("Stopper 1: time 0.5 \u2192 0.2 s");
+  await asks.getByRole("button", { name: "Accept" }).click();
+  await expect(footer(motion)).toContainText("Done");
+  await expect(cycleTime).toContainText("Cycle 0.6 s");
+  await expect(dock.locator("[data-ghost]")).toHaveCount(0);
+  await savedMotion((saved) => saved.steps[1].time === 0.2);
+
+  // Undo in the chat takes back only that change.
+  await changes.nth(1).getByRole("button", { name: "Undo this change" }).click();
+  await expect(changes.nth(1)).toContainText("Undone.");
+  await expect(cycleTime).toContainText("Cycle 0.9 s");
+  await savedMotion((saved) => saved.steps[1].time === 0.5);
+});
+
+test("with Ask before off Kinora's changes go in at once, its cursor acts them out until Escape skips it, and Undo all refuses while your own edit would be lost", async ({ page }) => {
+  await changeSettings({ askBeforeChange: false });
+  const { dock, cycleTime } = await acceptedOnTimeline(page);
+  await script([timeOf("lift", 0.3, "The pallet is light."), timeOf("run", 0.3, "The belt is quick.")]);
+  const motion = card(page);
+  await hintBox(motion).fill("Make the cycle faster.");
+  await sendButton(motion).click();
+
+  const cursor = kinoraCursor(dock);
+  await expect(cursor).toBeVisible();
+  await expect(cursor).toContainText("Kinora");
+  await page.keyboard.press("Escape");
+  await expect(cursor).toHaveCount(0);
+  // Escape skipped the cursor, not the chat.
+  await expect(motion).toBeVisible();
+  await expect(footer(motion)).toContainText("Done");
+  const changes = motion.getByRole("region", { name: "Kinora\u2019s change" });
+  await expect(changes).toHaveCount(2);
+  await expect(changes.first()).toContainText("Stopper 1: time 0.5 \u2192 0.3 s");
+  await expect(cycleTime).toContainText("Cycle 0.6 s");
+  await savedMotion((saved) => saved.steps[0].time === 0.3 && saved.steps[1].time === 0.3);
+
+  // Your own edit of the belt's step after Kinora's: Undo all refuses, in words, so your edit is never lost.
+  await stepBars(dock).nth(0).click();
+  const belt = page.getByRole("region", { name: "Step: Top belt runs" });
+  await belt.getByRole("textbox", { name: "Time", exact: true }).fill("0.35");
+  await belt.getByRole("textbox", { name: "Time", exact: true }).press("Enter");
+  await savedMotion((saved) => saved.steps[0].time === 0.35);
+  const undoAll = motion.getByRole("button", { name: "Undo all of Kinora\u2019s changes" });
+  await undoAll.click();
+  await expect(page.getByText(/^Nothing was undone: Top belt changed after Kinora.s change/)).toBeVisible();
+  await savedMotion((saved) => saved.steps[0].time === 0.35 && saved.steps[1].time === 0.3);
+
+  // Undo your edit, and Undo all takes back both of Kinora's changes, and only those.
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await savedMotion((saved) => saved.steps[0].time === 0.3);
+  await undoAll.click();
+  await expect(cycleTime).toContainText("Cycle 0.9 s");
+  await savedMotion((saved) => saved.steps[0].time === 0.4 && saved.steps[1].time === 0.5);
+  await expect(changes.first()).toContainText("Undone.");
+});
+
+test("Kinora names parts to see through on a step: its card lists them with the reason, Accept turns them see-through while it plays; with less motion no cursor plays", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await changeSettings({ askBeforeChange: false });
+  const { dock } = await acceptedOnTimeline(page);
+  const [pulley] = await truthGroup("pulleyTop");
+  await script([{ call: "propose_see_through", args: { step: "lift", parts: [pulley], why: "The pulley hides the rod." } }, timeOf("lift", 0.3, "The pallet is light."), { hang: true }]);
+  const motion = card(page);
+  await hintBox(motion).fill("I can't see the stopper.");
+  await sendButton(motion).click();
+  const changes = motion.getByRole("region", { name: "Kinora\u2019s change" });
+  await expect(changes).toHaveCount(2);
+  await expect(changes.first()).toContainText("Stopper 1: 1 part see-through while it plays");
+  await expect(kinoraCursor(dock)).toHaveCount(0);
+
+  await stepBars(dock).nth(1).click();
+  const glass = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" }).getByRole("region", { name: "See-through while it plays" });
+  await expect(glass).toContainText("proposed");
+  await expect(glass).toContainText("The pulley hides the rod.");
+  await glass.getByRole("button", { name: "Accept" }).click();
+  await expect(glass).toContainText("accepted");
+  await savedMotion((saved) => (saved.steps[1] as { seeThrough?: { accepted: boolean } }).seeThrough?.accepted === true);
+  // The step's start is chosen, so it plays now: the pulley turns see-through.
+  await expect(preview(page)).toHaveAttribute("data-see-through", "1", { timeout: 10_000 });
 });
 
 test("you add a step on a row with none, its card says which way it goes, Delete takes it away and Undo brings it back", async ({ page }) => {

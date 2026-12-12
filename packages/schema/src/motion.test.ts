@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { MoveProfile, Proposal } from "./ai-run.ts";
-import { acceptSteps, along, applyChanges, approvalProblems, changesBetween, editStep, EMPTY_MOTION, mergeProposal, MotionFile, motionFromProposal, type MotionStep, moveFrom, moveSpeeds, PROFILES, speedAt, timing, waitingOn } from "./motion.ts";
+import { type MotionStep, MoveProfile, Proposal } from "./ai-run.ts";
+import { acceptSteps, along, applyChanges, approvalProblems, changesBetween, changesOf, editStep, EMPTY_MOTION, kinoraChange, mergeProposal, MotionFile, motionFromProposal, moveFrom, moveSpeeds, PROFILES, sameStep, speedAt, timing, undoChanges, waitingOn } from "./motion.ts";
 
 /** The sample conveyor the proposal tests use: a belt brings a pallet in, a stopper drops, an arm swings out with it. */
 const proposal = Proposal.parse(JSON.parse(readFileSync(new URL("../test/proposal-problems.json", import.meta.url), "utf-8")).proposal);
@@ -225,5 +225,60 @@ describe("approvals", () => {
     // A step comes with the step it waits for, unapproved, so the file still fits together.
     const second = acceptSteps(null, draft, ["s2"], approved);
     expect(MotionFile.parse(second).steps).toEqual([draft.steps[0], { ...draft.steps[1], approved }]);
+  });
+});
+
+describe("Kinora's changes to the saved motion", () => {
+  const approved = { by: "Ada", at: "2026-12-13T09:00:00.000Z" };
+  const saved: MotionFile = { ...motion, steps: motion.steps.map((found) => (found.id === "s2" ? ({ ...found, approved, by: "you", profile: "air" } as MotionStep) : found)) };
+  const cycleStep = (id: string) => ({ ...proposal.cycle.find((found) => found.id === id)! });
+
+  it("makes only the steps it names Kinora's, with its reason, and keeps an approved step's own fields when only its start moves", () => {
+    const s3 = { ...cycleStep("s3"), time: 0.5, why: "The arm is light." };
+    const s2 = { ...cycleStep("s2"), start: { first: true as const } };
+    const { changes, steps } = kinoraChange(saved, { format: 1, why: "Faster.", steps: [{ id: "s3", step: s3 }, { id: "s2", step: s2 }] });
+    expect(steps.map((found) => found.id)).toEqual(["s3", "s2"]);
+    expect(steps[0].after).toMatchObject({ id: "s3", time: 0.5, by: "kinora", why: "The arm is light.", guess: true, profile: "smooth" });
+    expect(steps[1].after).toEqual({ ...saved.steps[1], start: { first: true } });
+    const next = MotionFile.parse(applyChanges(saved, changes));
+    expect(next.steps[2].time).toBe(0.5);
+    expect(next.steps[1].approved).toEqual(approved);
+  });
+
+  it("refuses an approved step's time or its removal without the engineer's yes, in the words the tool box uses", () => {
+    const faster = { ...cycleStep("s2"), time: 0.1 };
+    expect(() => kinoraChange(saved, { format: 1, why: "Faster.", steps: [{ id: "s2", step: faster }] })).toThrow('Step "s2" is approved by the engineer. You may only move its start, not change "time". Ask first with ask_to_change_approved.');
+    expect(() => kinoraChange(saved, { format: 1, why: "Not needed.", steps: [{ id: "s2", step: null }] })).toThrow("You can't remove it.");
+    const allowed = kinoraChange(saved, { format: 1, why: "Faster.", steps: [{ id: "s2", step: faster }], allowed: ["s2"] });
+    expect(allowed.steps[0].after).toMatchObject({ time: 0.1, by: "kinora" });
+    expect(allowed.steps[0].after).not.toHaveProperty("approved");
+    expect(() => kinoraChange(saved, { format: 1, why: "?", steps: [{ id: "s9", step: null }] })).toThrow('There is no step "s9" to remove.');
+  });
+
+  it("proposes parts to turn see-through on a step, and a later change of Kinora's keeps them", () => {
+    const { steps } = kinoraChange(saved, { format: 1, why: "The guard hides the arm.", seeThrough: { step: "s3", parts: ["Line/Guard:1"] } });
+    expect(steps[0].after?.seeThrough).toEqual({ parts: ["Line/Guard:1"], why: "The guard hides the arm.", accepted: false });
+    const withGlass = MotionFile.parse(applyChanges(saved, changesOf(steps)));
+    const later = kinoraChange(withGlass, { format: 1, why: "Faster.", steps: [{ id: "s3", step: { ...cycleStep("s3"), time: 0.4 } }] });
+    expect(later.steps[0].after?.seeThrough?.parts).toEqual(["Line/Guard:1"]);
+  });
+
+  it("takes changes back, oldest before first, but never over a step changed since", () => {
+    const added = { id: "s4", do: "run" as const, belt: "top", start: { after: "s3" }, time: 1, why: "Sends the pallet on." };
+    const first = kinoraChange(saved, { format: 1, why: "One.", steps: [{ id: "s3", step: { ...cycleStep("s3"), time: 0.5 } }, { id: "s4", step: added }] });
+    const once = MotionFile.parse(applyChanges(saved, first.changes));
+    const second = kinoraChange(once, { format: 1, why: "Two.", steps: [{ id: "s3", step: { ...cycleStep("s3"), time: 0.4 } }] });
+    const twice = MotionFile.parse(applyChanges(once, second.changes));
+    // Undo all: s3 goes back to how it was before the first change, and the step Kinora added goes.
+    const all = undoChanges(twice, [...first.steps, ...second.steps]);
+    expect(all.clashes).toEqual([]);
+    expect(MotionFile.parse(applyChanges(twice, all.changes))).toEqual(saved);
+    // Undo of the newest only.
+    expect(applyChanges(twice, undoChanges(twice, second.steps).changes).steps[2].time).toBe(0.5);
+    // The engineer changed s3 since: nothing may be undone.
+    const yours = applyChanges(twice, [{ change: "step", step: { ...twice.steps[2], time: 2, by: "you" } }]);
+    expect(undoChanges(yours, [...first.steps, ...second.steps])).toEqual({ changes: [], clashes: ["s3"] });
+    // Steps read back from a file compare the same, whatever order their fields come in.
+    expect(sameStep(JSON.parse(JSON.stringify({ ...twice.steps[2] })), Object.fromEntries(Object.entries(twice.steps[2]).reverse()) as MotionStep)).toBe(true);
   });
 });

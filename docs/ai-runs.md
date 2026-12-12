@@ -14,7 +14,7 @@ holds the tool box's `request.json`:
   MCP server but the tool box (`strictMcpConfig`). Of Claude Code's own tools, only the two that
   look things up on the web (`tools: ["WebSearch", "WebFetch"]`): no shell, no file editing, no
   agents. Kinora acts only inside the module, through the tool box.
-- The tool box's twelve tools and the two web tools are allowed by name (`allowedTools`), so they run
+- The tool box's fifteen tools and the two web tools are allowed by name (`allowedTools`), so they run
   without asking. Any other tool would go to the engineer as a `permission` event; none exists.
   Never "skip permissions". With **Ask first** chosen in the bar, no tool is allowed by name, so
   every tool use, the tool box's and the web's too, goes to the engineer first, in the same plain
@@ -322,6 +322,9 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 | `add_step(step)` | Adds one step to the cycle |
 | `remove_step(step, why)` | Takes one step out of the cycle |
 | `ask_to_change_approved(step, change, why)` | Asks the engineer before it changes or removes a step they approved (below) |
+| `select_steps(steps)` | Chooses steps on the engineer's timeline, so they see which ones Kinora talks about |
+| `play(start, end)` | Plays a part of the cycle on the engineer's page, in seconds |
+| `propose_see_through(step, parts, why)` | Names parts that hide a step's move: they turn see-through while it plays, once the engineer accepts (below) |
 
 **The web.** Besides the tool box, Kinora has Claude Code's own `WebSearch` and `WebFetch`, to look
 up a part number or a datasheet, such as an air cylinder's stroke or an electric cylinder's speed.
@@ -329,7 +332,10 @@ The instructions say to name the site each fact came from. The chat shows them a
 globe: "Searching the web for AB32-25 cylinder" and "Reading example.com" (`toolWords` in
 `run-reader.ts`). A page that can't be read fails its row and says why under it, like any tool.
 
-The first five and `cycle` only read, and are marked so. Lengths are mm in the drawing's own axes. A path names a part from the top assembly down, as in
+The first five, `cycle`, `select_steps` and `play` only read, and are marked so. `select_steps` and
+`play` check what they name, then the page shows it: their tool event carries `show` (the steps, or
+from and to in seconds), and once the tool ended well the timeline chooses the first step, or plays
+that part of the cycle. Lengths are mm in the drawing's own axes. A path names a part from the top assembly down, as in
 the parts tree, such as `Line/Conveyor:1/Leg 870:3`.
 
 **One row per different part.** The lists group copies of one part or sub-assembly into one row,
@@ -388,10 +394,53 @@ folder, and the helper saves each into the module as its own proposal.
 To fix one step, Kinora doesn't hand in the whole proposal again. `change_steps`, `add_step` and
 `remove_step` (`cycle.py` in the tool box) start from the newest cycle: this run's own proposal,
 else the module's newest proposal while it is not accepted whole, else the saved `motion.json`.
-They change only the steps they name, then hand in the result the same way as `submit_proposal`,
-with the same checks. So the change comes as the newest proposal, which the timeline shows as
-Kinora's draft, and the engineer accepts it like any other. Each answers "Done. The engineer sees
-it on the timeline as your draft."
+They change only the steps they name, with the same checks as `submit_proposal`. Where it goes
+depends on whose the cycle is:
+
+- **While Kinora's draft waits** (the newest proposal is not accepted whole), the result is handed
+  in as the newest proposal, which the timeline shows as Kinora's draft, and the engineer accepts it
+  like any other. The tool answers "Done. The engineer sees it on the timeline as your draft."
+- **Once the cycle is the engineer's** (`motion.json` took the newest proposal), only the steps it
+  touched go to the helper as a change, through the run folder, and the tool waits for the answer.
+
+**A change to the engineer's motion.** The tool box writes `c1.change.json` (the `ToolboxChange`
+shape: why, each step it changes, adds or takes away, and `allowed`) and waits for `c1.answer.json`,
+as `ask_engineer` waits, with the same time limit. The runner (`run.ts`) hands it to the helper
+(`onChange` in `RunSettings`), which:
+
+1. reads the motion as it is now and makes the change on it (`kinoraChange` in `packages/schema`):
+   a step whose start alone moves keeps who set it and its approval, any other becomes Kinora's,
+   with its reason;
+2. adds a `change` event to the chat, with each step before and after, and `ask`;
+3. with **Ask before Kinora changes the motion** on (Settings › AI, on unless you turned it off),
+   waits for the engineer's Accept or Reject on the change card in the chat. Steps the engineer
+   allowed in this run don't ask again;
+4. makes it through the one change path (`changeMotion`), in the module's queue, so it never runs
+   at the same time as the engineer's own edits;
+5. adds a `change-end` event: `applied` with the steps as they went in, `rejected`, `failed` with
+   why, or `no-answer`.
+
+The answer tells the tool: "Done. It is on the engineer's timeline now.", "The engineer rejected this
+change." (the instructions say not to make it again, but to ask), "No answer came in time, so
+nothing changed.", or "Nothing changed:" and why. No proposal is saved for it.
+
+**Undo.** Every change in the motion is a line in the chat with **Undo**, and **Undo all** at the
+chat's end takes back every change Kinora made in that chat. Both go to the helper
+(`POST …/ai/chats/<chat>/undo`, `undo` in `ai-runs.ts`), which puts each step back as it was before
+the first of those changes, in one write, and adds an `undone` event. When a step changed since,
+by the engineer or by a later change of Kinora's, it refuses in words ("Nothing was undone: Top belt
+changed after Kinora's change …"), so no edit of the engineer's is ever lost (`undoChanges`).
+
+**Parts to see through.** `propose_see_through(step, parts, why)` names parts that hide a saved
+step's move, such as a guard over a pop-up. It goes through the same change path, never asking
+first: it only proposes. The step in `motion.json` gets `seeThrough` with the parts, the reason and
+`accepted: false`, and the step's card shows them with **Accept** and **Remove**.
+
+**Steps you chose.** **Chat with Kinora** on a step's card puts the step as a chip above the box.
+The message carries the chips as `steps` (id and words), the `turn` event keeps them, and the run's
+first message says, before your words, "The engineer chose this step on the timeline … Change only
+it, with the step tools:" with each step's fields as they are now (`chosenText` in
+`timeline-text.ts`).
 
 **Approved steps.** A step the engineer approved (see [motion.md](motion.md)) is theirs. In code,
 not only in the instructions:

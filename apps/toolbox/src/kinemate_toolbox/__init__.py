@@ -1,5 +1,6 @@
 """Kinemate's tool box: an MCP server that lets Claude look at one machine module, ask the engineer,
-hand in a proposal of what moves and change single steps of the cycle.
+hand in a proposal of what moves, change single steps of the cycle, show steps on the timeline and
+name the parts that hide a step's move.
 
 Claude Code starts it for one run as `python -m kinemate_toolbox <run folder>`. The run folder holds
 request.json (the ToolboxRequest shape in packages/schema). See docs/ai-runs.md.
@@ -24,7 +25,16 @@ from pydantic import WithJsonSchema
 from . import cycle as cycles
 from . import proposal as proposals
 from .machine import Machine
-from .run_folder import ALLOW, ask, ask_for, watch_heartbeat
+from .proposal import _number
+from .run_folder import (
+    ALLOW,
+    CHANGE_ACCEPTED,
+    CHANGE_REJECTED,
+    ask,
+    ask_for,
+    hand_change,
+    watch_heartbeat,
+)
 
 LOOK = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 SPEAK = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
@@ -158,8 +168,11 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         except cycles.CycleError as problem:
             raise ToolError(str(problem)) from None
 
-    def hand_in(proposal: dict[str, Any], cycle: cycles.Cycle | None, refused: str) -> None:
-        """Checks a whole draft, the engineer's approvals too, and writes it for the helper."""
+    def checked(
+        proposal: dict[str, Any], cycle: cycles.Cycle | None, refused: str
+    ) -> dict[str, Any]:
+        """A whole draft, checked against the part list and the engineer's approvals, with the
+        approved steps the engineer let it change in `allowed`."""
         proposal = {key: value for key, value in proposal.items() if key != "allowed"}
         problems = proposals.check(proposal, machine().nodes)
         allowed: list[str] = []
@@ -171,7 +184,23 @@ def make_server(request: dict[str, Any]) -> MCPServer:
             raise ToolError(f"{refused}\n{listed}")
         if allowed:
             proposal["allowed"] = sorted(allowed)
-        write_json(Path(request["proposal"]), proposal)
+        return proposal
+
+    def hand_in(proposal: dict[str, Any], cycle: cycles.Cycle | None, refused: str) -> None:
+        """Checks a whole draft and writes it for the helper, which saves it as a proposal."""
+        write_json(Path(request["proposal"]), checked(proposal, cycle, refused))
+
+    async def change(content: dict[str, Any], done: str) -> str:
+        """Hands a change to the saved motion to the helper and waits until the engineer accepted
+        or rejected it, or until it is in, when they don't ask first."""
+        answer = await hand_change(Path(request["questions"]), content, request["answerWithin"])
+        if answer == CHANGE_ACCEPTED:
+            return done
+        if answer == CHANGE_REJECTED:
+            return "The engineer rejected this change."
+        if answer is None:
+            return "No answer came in time, so nothing changed."
+        return f"Nothing changed: {answer}"
 
     @server.tool(annotations=SPEAK)
     def submit_proposal(proposal: Proposal) -> str:
@@ -198,7 +227,11 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         approved or changed some since."""
         return read_cycle().summary()
 
-    def edit(make: Any) -> str:
+    async def edit(make: Any, why: str) -> str:
+        """Makes a change to the cycle as the engineer sees it. While Kinora's whole draft waits
+        for the engineer, it goes into that draft, as a new proposal. Once the cycle is the
+        engineer's own, it goes to them as a change they see, and accept or reject when they ask
+        first: never a whole new proposal over their motion."""
         cycle = read_cycle()
         if cycle.draft is None:
             raise ToolError("There is no cycle yet. Find what moves and hand in a proposal first.")
@@ -206,26 +239,103 @@ def make_server(request: dict[str, Any]) -> MCPServer:
             draft = make(cycle)
         except cycles.CycleError as problem:
             raise ToolError(str(problem)) from None
-        hand_in(draft, cycle, "Nothing changed. Fix these, then try again:")
-        return "Done. The engineer sees it on the timeline as your draft."
+        refused = "Nothing changed. Fix these, then try again:"
+        if cycle.waiting:
+            hand_in(draft, cycle, refused)
+            return "Done. The engineer sees it on the timeline as your draft."
+        draft = checked(draft, cycle, refused)
+        steps = cycles.changed_steps(cycle.draft, draft)
+        if not steps:
+            return "Nothing changed: the steps are like that already."
+        content: dict[str, Any] = {"why": why.strip() or "No reason given.", "steps": steps}
+        if "allowed" in draft:
+            content["allowed"] = draft["allowed"]
+        return await change(content, "Done. It is on the engineer's timeline now.")
 
     @server.tool(annotations=SPEAK)
-    def change_steps(changes: StepChanges) -> str:
+    async def change_steps(changes: StepChanges) -> str:
         """Changes fields of the steps you name and leaves every other step as it is: `start`,
         `time` (seconds), `to` (mm or degrees) or `profile` (how it speeds up and slows down).
         Each change names its `step` and says `why`. Use this to fix single steps, never a whole
-        new proposal. A step the engineer approved may only get a new start."""
-        return edit(lambda cycle: cycles.change_steps(cycle.draft, changes, cycle))
+        new proposal. A step the engineer approved may only get a new start. Once the cycle is
+        the engineer's, they may be asked to accept each change first: this waits for that."""
+        whys = dict.fromkeys(str(found.get("why", "")).strip() for found in changes)
+        return await edit(
+            lambda cycle: cycles.change_steps(cycle.draft, changes, cycle),
+            " ".join(why for why in whys if why),
+        )
 
     @server.tool(annotations=SPEAK)
-    def add_step(step: Step) -> str:
+    async def add_step(step: Step) -> str:
         """Adds one step to the cycle, with its own new name."""
-        return edit(lambda cycle: cycles.add_step(cycle.draft, step))
+        return await edit(
+            lambda cycle: cycles.add_step(cycle.draft, step), str(step.get("why", ""))
+        )
 
     @server.tool(annotations=SPEAK)
-    def remove_step(step: str) -> str:
-        """Takes one step out of the cycle. Steps that wait for it must wait for another first."""
-        return edit(lambda cycle: cycles.remove_step(cycle.draft, step, cycle))
+    async def remove_step(step: str, why: str = "") -> str:
+        """Takes one step out of the cycle, and says `why` in one short sentence. Steps that wait
+        for it must wait for another first."""
+        return await edit(lambda cycle: cycles.remove_step(cycle.draft, step, cycle), why)
+
+    @server.tool(annotations=LOOK)
+    def play(start: float = 0, end: float | None = None) -> str:
+        """Plays part of the cycle on the engineer's timeline and in 3D, from `start` to `end`
+        seconds (the end of the cycle when left out), so they see the move you talk about. Changes
+        nothing."""
+        total = read_cycle().summary().get("cycleTime")
+        if total is None:
+            raise ToolError("There is no cycle yet. Find what moves and hand in a proposal first.")
+        if start < 0 or (end is not None and end <= start):
+            raise ToolError("Give a start of 0 or more, and an end after it.")
+        if start >= total:
+            raise ToolError(f"The cycle takes {total} s: start before that.")
+        until = total if end is None else min(end, total)
+        return f"Playing {_number(start)} to {_number(until)} s on the page."
+
+    @server.tool(annotations=LOOK)
+    def select_steps(steps: list[str]) -> str:
+        """Chooses steps on the engineer's timeline, by their names, and opens the first one's card
+        beside the 3D view, so they see which steps you mean. Changes nothing."""
+        cycle = read_cycle()
+        if not steps:
+            raise ToolError("Name at least one step.")
+        try:
+            for id in steps:
+                cycle.step(id)
+        except cycles.CycleError as problem:
+            raise ToolError(str(problem)) from None
+        return "Chosen on the timeline."
+
+    @server.tool(annotations=SPEAK)
+    async def propose_see_through(step: str, parts: list[str], why: str) -> str:
+        """Names the parts that hide a step's move, such as a guard over a pop-up, so they turn
+        see-through while that step plays. Say `why` in one short sentence. The engineer accepts
+        or removes them on the step's card. Copy part paths from the tools."""
+        cycle = read_cycle()
+        if cycle.waiting or cycle.saved is None:
+            raise ToolError(
+                "The engineer hasn't taken your draft into the motion yet. Propose see-through "
+                "parts once they have."
+            )
+        if not any(found["id"] == step for found in cycle.saved["steps"]):
+            names = ", ".join(found["id"] for found in cycle.saved["steps"]) or "none"
+            raise ToolError(f'There is no step "{step}". The steps are: {names}.')
+        unknown = [path for path in parts if path not in machine().nodes]
+        if not parts or unknown:
+            raise ToolError(
+                f'"{unknown[0]}" is no path in the part list. Copy paths from the tools.'
+                if unknown
+                else "Name at least one part."
+            )
+        content = {
+            "why": why.strip() or "It hides the move.",
+            "seeThrough": {"step": step, "parts": parts},
+        }
+        return await change(
+            content,
+            "Proposed. The engineer sees the parts on the step's card and accepts or removes them.",
+        )
 
     @server.tool(annotations=SPEAK)
     async def ask_to_change_approved(step: str, change: ApprovedChange, why: str) -> str:

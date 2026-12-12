@@ -1,20 +1,30 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { RunEvent } from "@kinemate/schema";
+import { motionFromProposal, Proposal, type RunEvent } from "@kinemate/schema";
 import { describe, expect, it, vi } from "vitest";
 import { type Run, type RunSettings, startRun } from "./run.ts";
 import { TOOLBOX_TOOLS, WEB_TOOLS } from "./run-reader.ts";
 import { FAKE_CLAUDE, PYTHON, plantLeftovers, REPO, scratchFolder, useFakeClaude } from "./test-helpers.ts";
 import { ROD, TWO_PART_PROPOSAL as PROPOSAL, twoPartMachine } from "./testing.ts";
 
-/** A run folder with the tool box's request.json and a tiny part list. */
-async function runFolder(): Promise<string> {
+/**
+ * A run folder with the tool box's request.json and a tiny part list. With `motion`, the module saved
+ * the motion of its one proposal, so the step tools change the engineer's motion.
+ */
+async function runFolder(motion = false): Promise<string> {
   const folder = await scratchFolder();
   const { tree, parts } = twoPartMachine();
   await writeFile(path.join(folder, "tree.json"), JSON.stringify(tree));
   await writeFile(path.join(folder, "parts.json"), JSON.stringify(parts));
+  const module = motion && { motion: path.join(folder, "motion.json"), proposals: path.join(folder, "proposals") };
+  if (module) {
+    await mkdir(path.join(module.proposals, "p001"), { recursive: true });
+    await writeFile(path.join(module.proposals, "p001", "proposal.json"), JSON.stringify({ proposal: PROPOSAL }));
+    await writeFile(module.motion, JSON.stringify(motionFromProposal("p001", Proposal.parse(PROPOSAL))));
+  }
   const request = {
+    ...module,
     format: 1,
     tree: path.join(folder, "tree.json"),
     parts: path.join(folder, "parts.json"),
@@ -33,9 +43,9 @@ type Step = { say?: string; call?: string; web?: string; fails?: string; args?: 
 /** Starts a run of the stand-in Claude Code, which plays `steps` against the real tool box. */
 async function run(
   steps: Step[],
-  { end, onEvent, sessions, ...options }: Partial<Omit<RunSettings, "onEvent">> & { end?: string; onEvent?: (event: RunEvent, run: Run) => void; sessions?: string } = {},
+  { end, onEvent, sessions, motion, ...options }: Partial<Omit<RunSettings, "onEvent">> & { end?: string; onEvent?: (event: RunEvent, run: Run) => void; sessions?: string; motion?: boolean } = {},
 ) {
-  const folder = await runFolder();
+  const folder = await runFolder(motion);
   // The stand-in keeps its sessions here, never in your own Claude Code folder.
   const kept = sessions ?? path.join(folder, "sessions");
   await mkdir(kept, { recursive: true });
@@ -143,6 +153,26 @@ describe("a run", () => {
     });
     expect(await failing.run.ended).toMatchObject({ end: "failed", message: "Kinemate couldn't save the proposal: the disk is full" });
     // Two runs, each with its own Claude Code and tool box.
+  }, 20_000);
+
+  it("hands a change of the saved motion to the helper, waits for its answer, and saves no proposal for it", async () => {
+    const changes: unknown[] = [];
+    const saved: unknown[] = [];
+    const { run: started, events } = await run(
+      [
+        { call: "change_steps", args: { changes: [{ step: "s1", time: 0.2, why: "Faster." }] } },
+        { call: "change_steps", args: { changes: [{ step: "s1", time: 0.1, why: "Faster still." }] } },
+      ],
+      { motion: true, onChange: async (id, change) => (changes.push([id, change]), changes.length === 1 ? "Accept" : "Reject"), onProposal: async (proposal) => (saved.push(proposal), "p002") },
+    );
+    await started.ended;
+    expect(changes).toEqual([
+      [expect.stringMatching(/^c\d+$/), { format: 1, why: "Faster.", steps: [{ id: "s1", step: { ...PROPOSAL.cycle[0], time: 0.2, why: "Faster.", profile: "smooth" } }] }],
+      [expect.stringMatching(/^c\d+$/), expect.objectContaining({ why: "Faster still." })],
+    ]);
+    expect(saved).toEqual([]);
+    expect(kinds(events)).not.toContain("proposal");
+    expect(events.filter((event) => event.type === "tool-end").every((event) => !event.failed)).toBe(true);
   }, 20_000);
 
   it("Stop ends Claude Code and the tool box with it, and closes the tool use that was open", async () => {

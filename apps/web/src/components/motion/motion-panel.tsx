@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChatListed, ProposalListed, RunEvent } from "@kinemate/schema";
+import type { ChangedStep, ChatListed, ChosenStep, MotionFile, ProposalListed, RunEvent } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { ArrowDown, ChevronLeft, Crosshair, History, Play, ScanEye, Sparkle, Square, SquarePen, X } from "lucide-react";
@@ -23,8 +23,10 @@ import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { END_WORDS, secondsText, tokensText, usdText } from "@/lib/run-text";
 import { AskStack } from "./ask-card";
-import { allWaiting, askedText, type ChatItem, type ChatState, chatOf, messageOf, newestLook, waitingOn } from "./chat-items";
-import { ChatSteps, Thinking, Ticking, WorkingMark, YouSaid } from "./chat-steps";
+import { allWaiting, askedText, type ChatItem, type ChatState, changeWaiting, chatOf, messageOf, newestLook, waitingOn } from "./chat-items";
+import { ChatSteps, StepChips, Thinking, Ticking, WorkingMark, YouSaid } from "./chat-steps";
+import { actsOf, type KinoraAct } from "./kinora-act";
+import { kinoraActing } from "./timeline/kinora-cursor";
 import { useAgentChoice } from "./agent-choice";
 import { barMoves, DockNews, PromptBar } from "./prompt-bar";
 import { repeatedAsk, sameWords, skillName } from "./skill-words";
@@ -33,7 +35,6 @@ import { ProposalView, type Shown } from "./proposal-view";
 import { FOLLOW_EVERY_MS, showLook, useFollow } from "./use-follow";
 import { useChats, usePastChat, useProposals, useRun } from "./use-run";
 import { AGENT, ENGINE } from "@/lib/agent";
-import { ABOUT_STEP } from "./timeline/words";
 
 /** The chat card on a desk: how wide it may be. */
 export const MOTION_WIDTH = { least: 296, start: 360, most: 560 };
@@ -43,8 +44,8 @@ export const useMotionWidth = () => useKeptWidth("km-motion-panel", MOTION_WIDTH
 
 type Tool = Extract<ChatItem, { kind: "tool" }>;
 
-/** What the stage may ask of the chat: open it with words in its box, ready for you to go on typing. */
-export type ChatHandle = { ask: (about: string) => void };
+/** What the stage may ask of the chat: open it about steps chosen on the timeline, as chips above its box, ready for your words. */
+export type ChatHandle = { ask: (steps: readonly ChosenStep[]) => void };
 
 type Props = {
   workspaceId: string;
@@ -70,6 +71,12 @@ type Props = {
   clears?: number;
   /** The workspace's and module's names, a hint for the speech model. */
   names?: readonly string[];
+  /** What moves on the timeline now, which names the steps of Kinora's changes. */
+  motion?: MotionFile | null;
+  /** Hears what Kinora does on the timeline as its run goes on: never what it did before the page read the chat. */
+  onAct?: (act: KinoraAct) => void;
+  /** Hears the steps of the change that waits for your Accept, for the timeline's preview, or null when none waits. */
+  onPending?: (steps: ChangedStep[] | null) => void;
 };
 
 type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
@@ -88,7 +95,7 @@ type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
  * chats on this computer open again, read-only, and Replay walks the camera through one. Only the
  * builder asks Kinora and answers it. Everyone else sees the newest proposal.
  */
-export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onNewest, handle, clears = 0, names }: Props) {
+export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onNewest, handle, clears = 0, names, motion, onAct, onPending }: Props) {
   const { canEdit } = useBuilder();
   const run = useRun(workspaceId, moduleId);
   const { followed } = run;
@@ -100,8 +107,10 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
    * `turns` turns before it. With `cut`, you rewound the chat to that turn, so the chat shows only
    * what came before it.
    */
-  const [sent, setSent] = useState<{ message: string; find: boolean; id?: string; turns: number; cut?: number }>();
+  const [sent, setSent] = useState<{ message: string; find: boolean; id?: string; turns: number; cut?: number; steps?: ChosenStep[] }>();
   const [draft, setDraft] = useState("");
+  /** The steps your next message is about, chosen on the timeline. */
+  const [chips, setChips] = useState<ChosenStep[]>([]);
   const [startError, setStartError] = useState<string>();
   const [choice, changeChoice] = useAgentChoice();
   const { skills, save: saveSkill } = useSkills();
@@ -138,6 +147,20 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   /** When the newest turn started, for the clock that counts up. */
   const turnStart = current ? Date.parse(current.run.startedAt) + (chat?.turnAt ?? 0) * 1000 : 0;
 
+  // What Kinora does on the timeline as it goes: only events that came after the page first read the run.
+  const seen = useRef<{ run: string; events: RunEvent[] }>(undefined);
+  useEffect(() => {
+    if (!followed) return;
+    const was = seen.current;
+    seen.current = { run: followed.run.id, events: followed.events };
+    if (!was || was.run !== followed.run.id || !onAct) return;
+    for (const act of actsOf(was.events, followed.events.slice(was.events.length), followed.run.id)) onAct(act);
+  }, [followed, onAct]);
+  /** The change that waits for your Accept, whose preview the timeline shows. */
+  const pending = current && chat ? changeWaiting(chat) : undefined;
+  useEffect(() => onPending?.(pending ? pending.steps : null), [pending?.id, onPending]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => onPending?.(null), [onPending]);
+
   const look = going && open && page.kind === "now" ? newestLook(chat?.items ?? []) : undefined;
   useFollow(view, look, follow, see);
   // What Kinora looks at is marked as it goes, when the camera follows.
@@ -154,9 +177,9 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     onClose();
   };
   useImperativeHandle(handle, () => ({
-    ask(about) {
-      // What you typed stays, after the new words; a step named before gives way to this one.
-      setDraft((typed) => about + typed.replace(ABOUT_STEP, ""));
+    ask(steps) {
+      // Steps chosen before stay, so you can ask about several; what you typed stays too.
+      setChips((before) => [...before.filter((chip) => !steps.some((step) => step.id === chip.id)), ...steps]);
       setPage({ kind: "now" });
       if (!open) openChat();
       // Once the box is drawn where it now stands, it takes the keys, at the end of the words.
@@ -170,7 +193,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   // Escape shuts the open card, before the stage hears it, so a chosen part stays chosen. A menu or
   // dialog on top, or the list of commands, takes its own Escape first.
   const shut = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key !== "Escape" || event.defaultPrevented || menuOpen() || document.querySelector('[role="listbox"]')) return;
+    // While Kinora's cursor acts, Escape skips it instead.
+    if (event.key !== "Escape" || event.defaultPrevented || menuOpen() || kinoraActing() || document.querySelector('[role="listbox"]')) return;
     event.preventDefault();
     closeChat();
   });
@@ -204,18 +228,22 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     const typed = draft;
     const aside = putAside;
     const onward = current && (ended || editing) ? current.run.id : undefined;
+    // An edited message is sent again without chips: they belong to the message you write now.
+    const steps = editing ? [] : chips;
     setStartError(undefined);
-    setSent({ message, find, id: editing ? undefined : onward, turns: editing ? from : onward ? turns : 0, cut: editing ? from : undefined });
+    setSent({ message, find, id: editing ? undefined : onward, turns: editing ? from : onward ? turns : 0, cut: editing ? from : undefined, ...(steps.length > 0 && { steps }) });
+    if (!editing) setChips([]);
     if (!onward) setPutAside(current?.run.id ?? putAside);
     setPage({ kind: "now" });
     if (!editing) setDraft("");
     if (!open) openChat();
-    run.start({ message, find, chat: onward, ...(editing && { from }) }, choice).then(
+    run.start({ message, find, chat: onward, ...(editing && { from }), ...(steps.length > 0 && { steps }) }, choice).then(
       ({ id }) => setSent((now) => now && { ...now, id }),
       (failed: unknown) => {
         setSent(undefined);
         setPutAside(aside);
         if (!editing) setDraft(typed);
+        if (!editing) setChips(steps);
         setStartError(failed instanceof Error ? failed.message : `Kinemate couldn't start ${AGENT}.`);
       },
     );
@@ -271,6 +299,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       onWide={where === "dock" ? onEngage : undefined}
       onOpen={where === "dock" ? openChat : undefined}
       names={names}
+      chips={chips.length > 0 ? <StepChips steps={chips} onRemove={(id) => setChips((before) => before.filter((chip) => chip.id !== id))} /> : undefined}
     />
   );
   const asking = followed !== undefined && canEdit;
@@ -339,14 +368,17 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
                 proposals={proposals}
                 shown={shown}
                 onShow={showParts}
-                waiting={going && !sent && !waitingOn(chat) && !isRunning(chat.items.at(-1)) ? "Thinking" : undefined}
+                waiting={going && !sent && !waitingOn(chat) && !pending && !isRunning(chat.items.at(-1)) ? "Thinking" : undefined}
                 onEdit={canEdit && !sent ? (item, message) => send({ message, find: item.find }, item.turn) : undefined}
+                motion={motion}
+                onDecide={canEdit && going ? run.decide : undefined}
+                onUndo={canEdit ? (change) => run.undo(change).then((after) => onAct?.({ kind: "motion", key: `undo:${Date.now()}`, after })) : undefined}
               />
             )}
             {sent && (
               <>
                 <div className="flex py-1">
-                  <YouSaid message={sent.message} find={sent.find} />
+                  <YouSaid message={sent.message} find={sent.find} steps={sent.steps} />
                 </div>
                 <Thinking words={`Starting ${AGENT}`} />
               </>
@@ -369,7 +401,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       return (
         <div className="flex w-full flex-col items-center gap-2">
           <AskStack waiting={waiting} chatStart={Date.parse(current.run.startedAt)} onAnswer={run.answer} onPermit={run.permit} onOpen={openChat} />
-          <DockNews mark={<WorkingMark />} words={waiting.length > 0 ? `${AGENT} needs your answer` : `${AGENT} is working`} meta={<Ticking from={turnStart} />} onOpen={openChat} />
+          <DockNews mark={<WorkingMark />} words={pending ? `${AGENT} asks to change the motion` : waiting.length > 0 ? `${AGENT} needs your answer` : `${AGENT} is working`} meta={<Ticking from={turnStart} />} onOpen={openChat} />
         </div>
       );
     }

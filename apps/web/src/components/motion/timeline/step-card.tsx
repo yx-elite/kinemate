@@ -1,8 +1,8 @@
 "use client";
 
-import { type MotionFile, type MotionStep, moveFrom, moveSpeeds, type PROFILES, shares, type Start, type Timing, waitingOn } from "@kinemate/schema";
+import { type ChosenStep, type MotionFile, type MotionStep, moveFrom, moveSpeeds, type PROFILES, shares, type Start, type StepSeeThrough, type Timing, waitingOn } from "@kinemate/schema";
 import { cn } from "cn";
-import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronDown, Lock, Minus, RotateCcw, RotateCw, Sparkles, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronDown, Lock, Minus, RotateCcw, RotateCw, ScanEye, Sparkles, Trash2 } from "lucide-react";
 import { motion as animated, useReducedMotion } from "motion/react";
 import { ActionButton } from "@/components/action-button";
 import { SparklesIcon } from "@/components/icons/sparkles";
@@ -22,7 +22,7 @@ import { ApprovedMark } from "./approve-check";
 import { NUDGE, waiting } from "./layout";
 import { NumberField } from "./number-field";
 import { ProfileGraph } from "./profile-graph";
-import { aboutStep, round, type wordsFor } from "./words";
+import { round, type wordsFor } from "./words";
 
 type Words = ReturnType<typeof wordsFor>;
 type Profile = keyof typeof PROFILES | "own";
@@ -69,8 +69,12 @@ const CONTROL = "flex w-44 shrink-0 items-center gap-1";
  * the step into the saved motion first. An edit to its time, travel or profile takes the approval
  * away. The trash in its title deletes the step, with no question: Undo brings it back.
  *
- * **Chat with Kinora**, at its foot, opens the chat with this step named, so you can ask Kinora about
- * it in your own words. Only in a window that builds: `onAsk` is undefined elsewhere.
+ * **Chat with Kinora**, at its foot, opens the chat with this step as a chip above the box, so you
+ * can ask Kinora to change it in your own words. Only in a window that builds: `onAsk` is undefined
+ * elsewhere.
+ *
+ * Parts Kinora named to turn see-through while the step plays show in a list, with its reason:
+ * Accept turns them see-through, Remove takes them off (`onGlass`).
  */
 export function StepCard({
   motion,
@@ -81,6 +85,7 @@ export function StepCard({
   onApprove,
   onDelete,
   onAsk,
+  onGlass,
   onClose,
   readOnlyWhy,
 }: {
@@ -91,7 +96,9 @@ export function StepCard({
   onChange?: (step: MotionStep) => void;
   onApprove?: (on: boolean) => void;
   onDelete?: () => void;
-  onAsk?: (about: string) => void;
+  onAsk?: (steps: ChosenStep[]) => void;
+  /** Accepts the parts Kinora named to see through, or removes them (null). */
+  onGlass?: (glass: StepSeeThrough | null) => void;
   onClose: () => void;
   readOnlyWhy?: string;
 }) {
@@ -237,6 +244,7 @@ export function StepCard({
             </div>
           </div>
         )}
+        {step.seeThrough && <SeeThroughList glass={step.seeThrough} onGlass={onGlass} />}
         {step.why && (
           <p className="flex gap-2 px-3 pt-1 pb-3 text-xs leading-5 text-muted-foreground">
             <Sparkles aria-hidden size={13} className="mt-[3.5px] shrink-0" />
@@ -263,13 +271,57 @@ export function StepCard({
             </Button>
           )}
           {onAsk && (
-            <ActionButton icon={SparklesIcon} variant="raised" size="sm" className="flex-1" onClick={() => onAsk(aboutStep(`${words.what(step)}, ${round(start)} to ${round(end)} s`))}>
+            <ActionButton icon={SparklesIcon} variant="raised" size="sm" className="flex-1" onClick={() => onAsk([{ id: step.id, words: `${name}: ${does.words}` }])}>
               Chat with {AGENT}
             </ActionButton>
           )}
         </div>
       )}
     </animated.section>
+  );
+}
+
+/** A part's own name: the last piece of its path. */
+const partName = (path: string) => path.split("/").filter(Boolean).at(-1) ?? path;
+
+/**
+ * The parts that turn see-through while the step plays, as Kinora named them, with its reason. While
+ * they are only proposed, Accept turns them on; Remove takes them off either way.
+ */
+function SeeThroughList({ glass, onGlass }: { glass: StepSeeThrough; onGlass?: (glass: StepSeeThrough | null) => void }) {
+  return (
+    <section aria-label="See-through while it plays" className="flex flex-col gap-1.5 px-3 pt-1 pb-3">
+      <p className="flex h-7 items-center gap-1.5 text-[13px] font-medium">
+        <ScanEye aria-hidden size={14} className="shrink-0 text-muted-foreground" />
+        See-through while it plays
+        <Tag className="ml-auto">{glass.accepted ? "accepted" : "proposed"}</Tag>
+      </p>
+      <ul className="pane flex flex-col px-2.5 py-1.5 text-xs leading-5">
+        {glass.parts.map((path) => (
+          <li key={path} title={path} className="truncate">
+            {partName(path)}
+          </li>
+        ))}
+      </ul>
+      <p className="flex gap-2 text-xs leading-5 text-muted-foreground">
+        <Sparkles aria-hidden size={13} className="mt-[3.5px] shrink-0" />
+        <span>
+          <span className="font-medium text-foreground">{AGENT}:</span> {glass.why}
+        </span>
+      </p>
+      {onGlass && (
+        <div className="flex gap-1.5">
+          {!glass.accepted && (
+            <Button size="sm" className="flex-1" onClick={() => onGlass({ ...glass, accepted: true })}>
+              Accept
+            </Button>
+          )}
+          <Button variant="raised" size="sm" className="flex-1" onClick={() => onGlass(null)}>
+            Remove
+          </Button>
+        </div>
+      )}
+    </section>
   );
 }
 

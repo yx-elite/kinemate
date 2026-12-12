@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Belt, type CycleStep, Group, MoveProfile, type Proposal, ProposalId, proposalProblems, Start, Station, waitsFor } from "./ai-run.ts";
+import { type Approval, Belt, type ChangedStep, type CycleStep, Group, MotionStep, type MoveProfile, type Proposal, ProposalId, proposalProblems, type Start, Station, type ToolboxChange, waitsFor } from "./ai-run.ts";
 
 // A module's motion: what moves, as accepted from Kinora's proposal, and the machine's cycle as
 // steps on a timeline. The timeline, the player, the cycle time and Kinora all read this one file.
@@ -15,41 +15,6 @@ const Seconds = z.number().positive().finite();
  * smooth eases both ways on S-curves; even keeps one speed.
  */
 export const PROFILES = { air: { speedUp: 0.1, slowDown: 0.3, soft: 0 }, smooth: { speedUp: 0.4, slowDown: 0.4, soft: 1 }, even: { speedUp: 0, slowDown: 0, soft: 0 } } as const;
-
-/** Who set a step last. */
-export const SetBy = z.enum(["you", "kinora"]);
-export type SetBy = z.infer<typeof SetBy>;
-
-/**
- * The engineer checked a step and keeps it: who (the name they show) and when. Kinora may still move
- * its start, but changing its time, profile or how far it goes needs the engineer's yes first, and
- * an edit of yours to any of these takes the approval away.
- */
-export const Approval = z.object({ by: z.string().min(1), at: z.iso.datetime() });
-export type Approval = z.infer<typeof Approval>;
-
-const step = {
-  id: Id,
-  start: Start,
-  time: Seconds,
-  by: SetBy,
-  /** Why Kinora set it so. Left out for your own steps. */
-  why: z.string().min(1).optional(),
-  /** The time is Kinora's guess, until you change or confirm it. */
-  guess: z.boolean().optional(),
-  /** Left out until the engineer approves the step. */
-  approved: Approval.optional(),
-};
-
-/**
- * One step of the cycle: a group moves to `to` (mm or degrees from its start) with a motion
- * profile, or a belt runs, carrying its pallets to the station `to` when it names one.
- */
-export const MotionStep = z.discriminatedUnion("do", [
-  z.object({ ...step, do: z.literal("move"), group: Id, to: z.number().min(0), profile: MoveProfile }),
-  z.object({ ...step, do: z.literal("run"), belt: Id, to: z.string().min(1).optional() }),
-]);
-export type MotionStep = z.infer<typeof MotionStep>;
 
 /**
  * <workspace>/modules/<module>/motion.json, written only by the module's builder: the belts,
@@ -228,7 +193,7 @@ export function editStep(before: MotionStep | undefined, after: MotionStep): Mot
 function kinoraStep(found: CycleStep, saved: MotionStep | undefined): MotionStep {
   // A time you set stays yours when Kinora keeps it.
   const guess = !(saved && saved.time === found.time && !saved.guess);
-  const set = { id: found.id, start: found.start, time: found.time, by: "kinora" as const, why: found.why, ...(guess && { guess: true }) };
+  const set = { id: found.id, start: found.start, time: found.time, by: "kinora" as const, why: found.why, ...(guess && { guess: true }), ...(saved?.seeThrough && { seeThrough: saved.seeThrough }) };
   if (found.do === "move") return { ...set, do: "move", group: found.group, to: found.to, profile: found.profile ?? (saved?.do === "move" ? saved.profile : "smooth") };
   return { ...set, do: "run", belt: found.belt, ...(saved?.do === "run" && saved.belt === found.belt && saved.to !== undefined && { to: saved.to }) };
 }
@@ -426,4 +391,78 @@ export function moveSpeeds(distance: number, time: number, profile: MoveProfile)
   const { speedUp: up, slowDown: down, soft } = shares(profile);
   const top = distance / time / (1 - up / 2 - down / 2);
   return { top, speedUp: up === 0 ? 0 : (top / (up * time)) * (1 + soft / 2) };
+}
+
+/** The changes for the one change path that make each step of `steps` what it is after. */
+export function changesOf(steps: readonly ChangedStep[]): MotionChange[] {
+  return steps.map(({ id, before, after }): MotionChange => (after === null ? { change: "remove", id } : before === null ? { change: "add", step: after } : { change: "step", step: after }));
+}
+
+/** JSON with every object's keys in order, so two steps compare the same however they were built or read. */
+const stable = (value: unknown): string => JSON.stringify(value, (_, inner: unknown) => (inner && typeof inner === "object" && !Array.isArray(inner) ? Object.fromEntries(Object.entries(inner).sort(([a], [b]) => a.localeCompare(b))) : inner));
+
+/** True when two steps, or two missing steps, are the same. */
+export const sameStep = (a: MotionStep | null | undefined, b: MotionStep | null | undefined) => stable(a ?? null) === stable(b ?? null);
+
+/**
+ * Kinora's change, as the tool box hands it in, made on the saved motion: the changes for the one
+ * change path, and each step before and after, for the chat's change card and its Undo. A step whose
+ * start alone moves keeps who set it and its approval; any other step Kinora sets is its own, with its
+ * reason and a guessed time, and keeps the parts that turn see-through for it. Parts to turn
+ * see-through come as a proposal on the step, until the engineer accepts them. Throws, in words
+ * Kinora can act on, for a step that isn't there or an approved step changed without the engineer's
+ * yes (`allowed`), as `approvalProblems` says it. That the result fits together is checked when it is
+ * saved.
+ */
+export function kinoraChange(saved: Pick<MotionFile, "steps">, change: ToolboxChange): { changes: MotionChange[]; steps: ChangedStep[] } {
+  const byId = new Map(saved.steps.map((found) => [found.id, found]));
+  const allowed = new Set(change.allowed ?? []);
+  const steps: ChangedStep[] = [];
+  if (change.seeThrough) {
+    const { step: id, parts } = change.seeThrough;
+    const was = byId.get(id);
+    if (!was) throw new Error(`There is no step "${id}" on the timeline.`);
+    steps.push({ id, before: was, after: { ...was, seeThrough: { parts, why: change.why, accepted: false } } });
+  }
+  for (const { id, step } of change.steps ?? []) {
+    const was = byId.get(id);
+    const named = `Step "${id}" is approved by the engineer.`;
+    if (step === null) {
+      if (!was) throw new Error(`There is no step "${id}" to remove.`);
+      if (was.approved && !allowed.has(id)) throw new Error(`${named} You can't remove it. Ask first with ask_to_change_approved.`);
+      steps.push({ id, before: was, after: null });
+      continue;
+    }
+    if (step.id !== id) throw new Error(`The step "${step.id}" was handed in as "${id}".`);
+    const fields = was ? changedFields(was, step) : [];
+    if (was?.approved && fields.length > 0 && !allowed.has(id)) throw new Error(`${named} You may only move its start, not change ${either(fields)}. Ask first with ask_to_change_approved.`);
+    const after = was && fields.length === 0 && (sameStart(was.start, step.start) || was.approved) ? { ...was, start: step.start } : kinoraStep(step, was);
+    steps.push({ id, before: was ?? null, after });
+  }
+  const made = steps.filter((found) => !sameStep(found.before, found.after));
+  return { changes: changesOf(made), steps: made };
+}
+
+/**
+ * The changes that take back Kinora's changes `made`, oldest first, from `motion` as it is now: each
+ * step they touched goes back to how it was before the first of them, a step they added goes, and a
+ * step they took away comes back. `clashes` names each step that changed since, by the engineer or
+ * anyone: then nothing may be undone, so their own edits are never lost.
+ */
+export function undoChanges(motion: Pick<MotionFile, "steps">, made: readonly ChangedStep[]): { changes: MotionChange[]; clashes: string[] } {
+  const first = new Map<string, MotionStep | null>();
+  const last = new Map<string, MotionStep | null>();
+  for (const found of made) {
+    if (!first.has(found.id)) first.set(found.id, found.before);
+    last.set(found.id, found.after);
+  }
+  const now = new Map(motion.steps.map((found) => [found.id, found]));
+  const back: ChangedStep[] = [];
+  const clashes: string[] = [];
+  for (const [id, before] of first) {
+    const current = now.get(id) ?? null;
+    if (!sameStep(last.get(id), current)) clashes.push(id);
+    else if (!sameStep(before, current)) back.push({ id, before: current, after: before });
+  }
+  return { changes: clashes.length > 0 ? [] : changesOf(back), clashes };
 }

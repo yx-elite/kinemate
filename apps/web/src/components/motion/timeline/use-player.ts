@@ -80,6 +80,8 @@ export function usePlayer(view: RefObject<PreviewHandle | null>, timing: Timing,
       return () => void frames.current.delete(frame);
     },
     toggle: () => (playing ? view.current?.pause() : play(settings)),
+    /** Plays from where the playhead is, as `next` says, until `until` seconds when given. */
+    play,
     /** Plays the next step from its start to its end, then pauses: from the first step again after the last. */
     nextStep() {
       const step = stepBeside(order, times, at.current, 1) ?? order[0];

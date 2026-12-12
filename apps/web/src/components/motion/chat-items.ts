@@ -1,4 +1,4 @@
-import type { PlanLimit, RunCost, RunEvent } from "@kinemate/schema";
+import type { ChangedStep, ChosenStep, PlanLimit, RunCost, RunEvent } from "@kinemate/schema";
 
 type Event<T extends RunEvent["type"]> = Extract<RunEvent, { type: T }>;
 
@@ -6,16 +6,18 @@ type Event<T extends RunEvent["type"]> = Extract<RunEvent, { type: T }>;
  * One row of the chat, made from its events. `you` is what you sent: your words, and whether you
  * asked to find what moves. A tool use is one row from its start to its
  * end. A question waits while `answer` is undefined, and null means "use your best guess". A
- * permission waits while `allow` is undefined.
+ * permission waits while `allow` is undefined. A change is one Kinora made to the motion: it waits
+ * for your Accept while `ask` is set and `result` undefined, and `undone` once you took it back.
  */
 export type ChatItem =
-  /** What you sent: `turn` counts from 0, the chat's first message. */
-  | { kind: "you"; key: string; at?: number; turn: number; message: string; find: boolean }
+  /** What you sent: `turn` counts from 0, the chat's first message. `steps` are the steps you chose on the timeline with it. */
+  | { kind: "you"; key: string; at?: number; turn: number; message: string; find: boolean; steps?: ChosenStep[] }
   | { kind: "text"; key: string; at?: number; text: string }
-  | { kind: "tool"; key: string; at?: number; id: string; words: string; paths: string[]; box?: Event<"tool">["box"]; state: "running" | "done" | "failed"; seconds?: number; why?: string }
+  | { kind: "tool"; key: string; at?: number; id: string; words: string; paths: string[]; box?: Event<"tool">["box"]; show?: Event<"tool">["show"]; state: "running" | "done" | "failed"; seconds?: number; why?: string }
   | { kind: "question"; key: string; at?: number; id: string; question: string; options: string[]; answer?: string | null }
   | { kind: "permission"; key: string; at?: number; id: string; words: string; allow?: boolean }
-  | { kind: "proposal"; key: string; at?: number; proposal: string };
+  | { kind: "proposal"; key: string; at?: number; proposal: string }
+  | { kind: "change"; key: string; at?: number; id: string; why: string; steps: ChangedStep[]; ask: boolean; result?: Event<"change-end">["result"]; failed?: string; undone?: boolean };
 
 /**
  * A chat as the page shows it: its rows, how many turns it has, and of its newest turn when it
@@ -44,7 +46,7 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
     const key = String(number);
     switch (event.type) {
       case "turn":
-        add({ kind: "you", key, at: event.at, turn: state.turns, message: event.message, find: event.find });
+        add({ kind: "you", key, at: event.at, turn: state.turns, message: event.message, find: event.find, ...(event.steps && { steps: event.steps }) });
         state.turns += 1;
         state.turnAt = event.at;
         state.cost = undefined;
@@ -54,7 +56,7 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
         if (event.text.trim()) add({ kind: "text", key, at: event.at, text: event.text.trim() });
         break;
       case "tool":
-        add({ kind: "tool", key, at: event.at, id: event.id, words: event.words, paths: event.paths, box: event.box, state: "running" });
+        add({ kind: "tool", key, at: event.at, id: event.id, words: event.words, paths: event.paths, box: event.box, show: event.show, state: "running" });
         break;
       case "tool-end": {
         const tool = byId.get(`tool:${event.id}`);
@@ -82,6 +84,24 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
       }
       case "proposal":
         add({ kind: "proposal", key, at: event.at, proposal: event.proposal });
+        break;
+      case "change":
+        add({ kind: "change", key, at: event.at, id: event.id, why: event.why, steps: event.steps, ask: event.ask });
+        break;
+      case "change-end": {
+        const change = byId.get(`change:${event.id}`);
+        if (change?.kind !== "change") break;
+        change.result = event.result;
+        // Undo puts back the steps as they went in, which the engineer may have changed while the card waited.
+        if (event.steps) change.steps = event.steps;
+        if (event.why) change.failed = event.why;
+        break;
+      }
+      case "undone":
+        for (const id of event.ids) {
+          const change = byId.get(`change:${id}`);
+          if (change?.kind === "change") change.undone = true;
+        }
         break;
       case "cost":
         state.cost = { tokens: event.tokens, usd: event.usd, usdExact: event.usdExact };
@@ -127,6 +147,17 @@ export function allWaiting({ items, end }: ChatState): Waiting[] {
 
 /** The newest question or permission the newest turn waits on now, if any. */
 export const waitingOn = (chat: ChatState): Waiting | undefined => allWaiting(chat).at(-1);
+
+type Change = Extract<ChatItem, { kind: "change" }>;
+
+/** The change of Kinora's that waits for your Accept or Reject now, if any: none once the turn ended. */
+export function changeWaiting({ items, end }: ChatState): Change | undefined {
+  if (end) return undefined;
+  return items.findLast((item): item is Change => item.kind === "change" && item.ask && item.result === undefined);
+}
+
+/** Kinora's changes in the chat that are in the motion and not undone: what Undo all takes back. */
+export const changesMade = (items: readonly ChatItem[]): Change[] => items.filter((item): item is Change => item.kind === "change" && item.result === "applied" && !item.undone);
 
 /** The newest tool use that looks at parts or at a space, for the camera to follow. */
 export function newestLook(items: readonly ChatItem[]): Extract<ChatItem, { kind: "tool" }> | undefined {

@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { type Background, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, TreeFile } from "@kinemate/schema";
+import { applyChanges, type Background, type ChangedStep, changesOf, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, TreeFile } from "@kinemate/schema";
 import { type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -13,6 +13,7 @@ import { ActionButton } from "@/components/action-button";
 import { backdropOf } from "@/components/look/backdrop";
 import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
 import { ChatButton } from "@/components/motion/chat-button";
+import type { KinoraAct } from "@/components/motion/kinora-act";
 import { type ChatHandle, MOTION_WIDTH, MotionPanel, useMotionWidth } from "@/components/motion/motion-panel";
 import { TimelineDock } from "@/components/motion/timeline/dock";
 import { useMotion } from "@/components/motion/use-motion";
@@ -171,6 +172,16 @@ export function ModelStage({
   /** The newest proposal, whose draft cycle plays on the Motion page until you accept it. */
   const [newest, setNewest] = useState<ProposalListed>();
   const motionFile = useMotion(workspaceId, moduleId, newest, canEdit, history, you);
+  /** The steps of Kinora's change that waits for your Accept: the timeline and the 3D view play it as a preview meanwhile. */
+  const [pending, setPending] = useState<ChangedStep[] | null>(null);
+  const ghost = useMemo(() => (pending && motionFile.motion && !motionFile.draft ? previewOf(motionFile.motion, pending) : null), [pending, motionFile.motion, motionFile.draft]);
+  /** What Kinora did on the timeline since this page opened, in order, for its cursor to act out. */
+  const [acts, setActs] = useState<readonly KinoraAct[]>([]);
+  const took = useRef(motionFile.took);
+  useEffect(() => {
+    took.current = motionFile.took;
+  });
+  const onAct = useCallback((act: KinoraAct) => (act.kind === "motion" ? void took.current(act.after) : setActs((before) => [...before, act])), []);
   /** Where the chosen step's card goes, on the stage's right, beside the chat when it is open. */
   const [cardPlace, setCardPlace] = useState<HTMLElement | null>(null);
   /** Where each moving group stands as drawn, in mm, which puts it under its station on the timeline. */
@@ -277,7 +288,7 @@ export function ModelStage({
             selected={selected}
             marked={phone ? (phoneChat ? marked : stepMarked) : chatOpen ? marked : stepMarked}
             hidden={hiding.hidden}
-            motion={page === "motion" ? motionFile.motion : null}
+            motion={page === "motion" ? (ghost ?? motionFile.motion) : null}
             arrow={page === "motion" && !chatOpen ? stepArrow : null}
             onMiddles={setMiddles}
             onSizes={measured}
@@ -385,6 +396,9 @@ export function ModelStage({
               handle={chat}
               names={voiceNames}
               clears={clears}
+              motion={motionFile.motion}
+              onAct={onAct}
+              onPending={setPending}
             />
           )}
         </SidePlace>
@@ -463,7 +477,8 @@ export function ModelStage({
             canEdit={canEdit}
             cardPlace={cardPlace}
             middles={middles}
-            onAsk={(about) => chat.current?.ask(about)}
+            onAsk={(steps) => chat.current?.ask(steps)}
+            kinora={{ ghost, pending, acts }}
             clears={clears}
             onMark={setStepMarked}
             onArrow={setStepArrow}
@@ -863,4 +878,14 @@ function StageDrawer({ label, trigger, title, open, onOpenChange, children }: { 
       </DialogPortal>
     </Dialog>
   );
+}
+
+/** The motion as Kinora's waiting change would make it, or null when it doesn't fit the motion as it is now. */
+function previewOf(motion: MotionFile, steps: readonly ChangedStep[]): MotionFile | null {
+  try {
+    const made = MotionFile.safeParse(applyChanges(motion, changesOf(steps)));
+    return made.success ? made.data : null;
+  } catch {
+    return null;
+  }
 }

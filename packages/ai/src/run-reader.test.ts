@@ -81,6 +81,20 @@ describe("the run reader", () => {
     expect(toolWords("mcp__kinemate__ask_to_change_approved", {}).words).toBe("Asking to change a step you approved");
   });
 
+  it("tells the page what play and select_steps show on the timeline, and follows the parts a see-through proposal names", () => {
+    const reader = new RunReader();
+    const [played] = reader.read(turn("m1", [{ type: "tool_use", id: "t1", name: "mcp__kinemate__play", input: { start: 1.234, end: 3 } }]));
+    expect(played).toMatchObject({ type: "tool", words: "Playing 1.23 to 3 s of the cycle", show: { from: 1.23, to: 3 } });
+    const [chose] = reader.read(turn("m2", [{ type: "tool_use", id: "t2", name: "mcp__kinemate__select_steps", input: { steps: ["lift", "drop"] } }]));
+    expect(chose).toMatchObject({ words: "Choosing 2 steps on the timeline", show: { steps: ["lift", "drop"] } });
+    expect(toolWords("mcp__kinemate__select_steps", { steps: ["lift"] }).words).toBe("Choosing step lift on the timeline");
+    expect(toolWords("mcp__kinemate__play", {}).show).toEqual({ from: 0 });
+    expect(toolWords("mcp__kinemate__propose_see_through", { step: "lift", parts: ["Line/Guard:1"] })).toEqual({ words: "Naming what hides step lift", paths: ["Line/Guard:1"] });
+    // Another tool of the same name never reaches the timeline.
+    const [other] = reader.read(turn("m3", [{ type: "tool_use", id: "t3", name: "play", input: { start: 1 } }]));
+    expect(other).not.toHaveProperty("show");
+  });
+
   it("stops the run when the tool box didn't connect", () => {
     const reader = new RunReader();
     reader.read(message({ type: "system", subtype: "init", mcp_servers: [{ name: "kinemate", status: "failed" }] }));

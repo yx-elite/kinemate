@@ -17,13 +17,14 @@ import {
   modulePaths,
   PartListMissingError,
   readChat,
+  readMotion,
   releaseLock,
   saveSettings,
   takeLock,
   usagePath,
 } from "@kinemate/workspace";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AiRunBusyError, AiRunNotFoundError, createRuns, EmptyMessageError, type Runs } from "./ai-runs";
+import { AiRunBusyError, AiRunNotFoundError, createRuns, EmptyMessageError, type Runs, UndoClashError } from "./ai-runs";
 import { createBuilders, NotBuildingError } from "./builders";
 
 // Every test starts the stand-in Claude Code and the real tool box. On a slow computer, such as the
@@ -76,7 +77,7 @@ afterEach(async () => {
 });
 
 /** Starts a turn of the stand-in, which plays `steps`: a new chat that finds what moves, unless `turn` says otherwise. */
-async function start(steps: Step[], hint = "", turn?: { chat?: string; find?: boolean; from?: number }) {
+async function start(steps: Step[], hint = "", turn?: Parameters<Runs["start"]>[3]) {
   const script = path.join(scratch, `script-${Math.random()}.json`);
   await writeFile(script, JSON.stringify({ steps }));
   vi.stubEnv("FAKE_CLAUDE_SCRIPT", script);
@@ -462,6 +463,74 @@ describe("chats with more than one turn", () => {
 
   it("refuses a message with no words that doesn't ask to find what moves", async () => {
     await expect(start([], "  ", { find: false })).rejects.toBeInstanceOf(EmptyMessageError);
+  });
+});
+
+describe("Kinora's changes to the motion", () => {
+  /** The module with Kinora's proposal taken as the engineer's motion, so step tools change it. */
+  async function savedMotion() {
+    await start([{ call: "submit_proposal", args: { proposal: PROPOSAL } }]);
+    await follow();
+    await settled();
+    await acceptProposal(held, "p001");
+  }
+  const timeOf = async (id: string) => (await readMotion(root, "infeed"))?.steps.find((step) => step.id === id)?.time;
+  const faster = (time: number) => ({ call: "change_steps", args: { changes: [{ step: "s1", time, why: "The cylinder is quick." }] } });
+
+  it("shows a change card, waits for Accept, makes it, and Undo takes it back; the chosen steps reach Kinora", async () => {
+    await savedMotion();
+    const record = path.join(scratch, "runs.jsonl");
+    vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
+    const { id } = await start([faster(0.2)], "make it faster", { find: false, steps: [{ id: "s1", words: "Stopper moves up" }] });
+    const events = await follow((event, run) => event.type === "change" && runs.decide(infeed(), run, event.id, true));
+    await settled();
+
+    expect(events[0]).toMatchObject({ type: "turn", steps: [{ id: "s1", words: "Stopper moves up" }] });
+    const [prompt] = await prompts(record);
+    expect(prompt).toContain("The engineer chose this step on the timeline");
+    expect(kinds(events)).toEqual(["turn", "tool", "change", "change-end", "tool-end", "end"]);
+    expect(events.find((event) => event.type === "change")).toMatchObject({ ask: true, why: "The cylinder is quick.", steps: [{ id: "s1", before: { time: 0.3 }, after: { time: 0.2, by: "kinora" } }] });
+    expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "applied" });
+    expect(await timeOf("s1")).toBe(0.2);
+    // No new proposal: the change went into the motion.
+    expect(await listProposals(root, "infeed")).toHaveLength(1);
+
+    await runs.undo(held, workspace, id);
+    expect(await timeOf("s1")).toBe(0.3);
+    const chat = await readChat(workspace, "infeed", id);
+    expect(chat.events.at(-1)).toMatchObject({ type: "undone", ids: ["1.c1"] });
+    await expect(runs.undo(held, workspace, id)).rejects.toThrow("no change of Kinora's left to undo");
+  });
+
+  it("leaves the motion as it was when you reject, and tells Kinora", async () => {
+    await savedMotion();
+    await start([faster(0.2)], "faster", { find: false });
+    const events = await follow((event, run) => event.type === "change" && runs.decide(infeed(), run, event.id, false));
+    await settled();
+    expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "rejected" });
+    expect(events.find((event) => event.type === "tool-end")).toMatchObject({ failed: false });
+    expect(await timeOf("s1")).toBe(0.3);
+  });
+
+  it("with Ask before off, makes each change at once, and Undo all refuses when you changed a step since", async () => {
+    await savedMotion();
+    await saveSettings({ askBeforeChange: false });
+    const { id } = await start([faster(0.2), faster(0.1)], "faster", { find: false });
+    const events = await follow();
+    await settled();
+    expect(events.filter((event) => event.type === "change").map((event) => event.type === "change" && event.ask)).toEqual([false, false]);
+    expect(await timeOf("s1")).toBe(0.1);
+
+    // Undo of the first alone would lose the second: refused.
+    await expect(runs.undo(held, workspace, id, "1.c1")).rejects.toThrow(UndoClashError);
+    const motion = await readMotion(root, "infeed");
+    await changeMotion(held, [{ change: "step", step: { ...motion!.steps[0]!, time: 0.5, by: "you" } }]);
+    await expect(runs.undo(held, workspace, id)).rejects.toThrow("Nothing was undone: Stopper changed after Kinora's change");
+    expect(await timeOf("s1")).toBe(0.5);
+
+    await changeMotion(held, [{ change: "step", step: { ...motion!.steps[0]! } }]);
+    await runs.undo(held, workspace, id);
+    expect(await timeOf("s1")).toBe(0.3);
   });
 });
 

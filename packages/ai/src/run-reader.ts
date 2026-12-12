@@ -1,5 +1,5 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { PlanLimit, RunCost, RunEnd, RunEvent, SessionTotal, Tokens } from "@kinemate/schema";
+import type { PlanLimit, RunCost, RunEnd, RunEvent, SessionTotal, TimelineShow, Tokens } from "@kinemate/schema";
 import { estimateUsd, sumTokens } from "./run-prices.ts";
 
 /** The tool box's name as an MCP server. Claude Code names its tools `mcp__kinemate__<tool>`. */
@@ -8,7 +8,7 @@ const PREFIX = `mcp__${TOOLBOX}__`;
 /** The tools that hand in a draft: a whole proposal, or a change to single steps of the cycle. */
 const HAND_INS = new Set(["submit_proposal", "change_steps", "add_step", "remove_step"].map((tool) => PREFIX + tool));
 
-/** The tool box's twelve tools, all allowed without asking. */
+/** The tool box's fifteen tools, all allowed without asking. */
 export const TOOLBOX_TOOLS = [
   "overview",
   "list_children",
@@ -22,6 +22,9 @@ export const TOOLBOX_TOOLS = [
   "add_step",
   "remove_step",
   "ask_to_change_approved",
+  "play",
+  "select_steps",
+  "propose_see_through",
 ].map((tool) => PREFIX + tool);
 
 /**
@@ -32,7 +35,10 @@ export const TOOLBOX_TOOLS = [
 export const WEB_TOOLS = ["WebSearch", "WebFetch"];
 
 type Vector = [number, number, number];
-type ToolWords = { words: string; paths: string[]; box?: [Vector, Vector] };
+type ToolWords = { words: string; paths: string[]; box?: [Vector, Vector]; show?: TimelineShow };
+
+/** A number of seconds as the chat writes it: "1.25", not "1.250". */
+const secondsOf = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? Math.round(value * 100) / 100 : undefined);
 
 /** Plain words for one tool use, and the parts or the space it looks at, so the page and the camera can follow. */
 export function toolWords(name: string, input: Record<string, unknown>): ToolWords {
@@ -68,6 +74,19 @@ export function toolWords(name: string, input: Record<string, unknown>): ToolWor
       return { words: `Removing step ${String(input.step)}`, paths: [] };
     case "ask_to_change_approved":
       return { words: "Asking to change a step you approved", paths: [] };
+    case "play": {
+      const from = secondsOf(input.start) ?? 0;
+      const to = secondsOf(input.end);
+      return { words: to === undefined ? `Playing the cycle from ${from} s` : `Playing ${from} to ${to} s of the cycle`, paths: [], show: { from, ...(to !== undefined && { to }) } };
+    }
+    case "select_steps": {
+      const steps = Array.isArray(input.steps) ? input.steps.filter((step): step is string => typeof step === "string") : [];
+      return { words: `Choosing ${steps.length === 1 ? `step ${steps[0]}` : `${steps.length} steps`} on the timeline`, paths: [], show: { steps } };
+    }
+    case "propose_see_through": {
+      const parts = Array.isArray(input.parts) ? input.parts.filter((part): part is string => typeof part === "string") : [];
+      return { words: `Naming what hides step ${String(input.step)}`, paths: parts };
+    }
     case "WebSearch":
       return { words: typeof input.query === "string" && input.query.trim() ? `Searching the web for ${input.query.trim()}` : "Searching the web", paths: [] };
     case "WebFetch":
@@ -182,7 +201,9 @@ export class RunReader {
       if (block.type === "tool_use") {
         this.open.add(block.id);
         if (HAND_INS.has(block.name)) this.handIns.add(block.id);
-        events.push({ type: "tool", id: block.id, ...toolWords(block.name, block.input as Record<string, unknown>) });
+        const { show, ...said } = toolWords(block.name, block.input as Record<string, unknown>);
+        // Only the tool box's own show tools reach the timeline: the name alone could be any tool's.
+        events.push({ type: "tool", id: block.id, ...said, ...(show && block.name.startsWith(PREFIX) && { show }) });
       }
     }
     const { id, model, usage } = message.message;

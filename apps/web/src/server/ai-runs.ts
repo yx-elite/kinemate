@@ -1,9 +1,35 @@
 import { randomUUID } from "node:crypto";
-import { chatSoFar, type EndEvent, findClaudeCode, forgetSession, readApiKey, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, turnMessage, turnsOf } from "@kinemate/ai";
+import { chatSoFar, chosenText, type EndEvent, findClaudeCode, forgetSession, readApiKey, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
-import { type Chat, DEFAULT_RUN_CHOICE, type PlanLimit, type Proposal, type ProposalFile, type ProviderKind, type RunCost, type RunEffort, type RunEnd, type RunEvent, type RunModel, type RunNews, USAGE_ASKED_LENGTH, type UsageLine } from "@kinemate/schema";
+import {
+  CHANGE_ACCEPTED,
+  CHANGE_REJECTED,
+  type ChangedStep,
+  type Chat,
+  type ChosenStep,
+  DEFAULT_RUN_CHOICE,
+  EMPTY_MOTION,
+  kinoraChange,
+  mergeProposal,
+  type MotionFile,
+  type PlanLimit,
+  type Proposal,
+  type ProposalFile,
+  type ProviderKind,
+  type RunCost,
+  type RunEffort,
+  type RunEnd,
+  type RunEvent,
+  type RunModel,
+  type RunNews,
+  type ToolboxChange,
+  undoChanges,
+  USAGE_ASKED_LENGTH,
+  type UsageLine,
+} from "@kinemate/schema";
 import {
   addUsage,
+  changeMotion,
   chatFolder,
   closeLeftoverRuns,
   type ChatWriter,
@@ -17,6 +43,7 @@ import {
   LockLostError,
   makeChatFolder,
   makeRunFolder,
+  MotionChangeError,
   noteRun,
   readChat,
   readModuleChat,
@@ -28,6 +55,7 @@ import {
   saveProposal,
   startChat,
 } from "@kinemate/workspace";
+import { helperBuilders } from "./builders";
 import { type ModuleRef, moduleKey } from "./module-ref";
 import { AGENT } from "@/lib/agent";
 
@@ -82,11 +110,28 @@ export class AiRunGoingError extends KinemateError {
   }
 }
 
+/** There is no change of Kinora's in this chat left to undo. */
+export class NothingToUndoError extends KinemateError {
+  constructor() {
+    super("NOTHING_TO_UNDO", `There is no change of ${AGENT}'s left to undo in this chat.`);
+  }
+}
+
+/** Steps changed after Kinora's change, so undoing it would lose those edits. Nothing was undone. */
+export class UndoClashError extends KinemateError {
+  constructor(names: readonly string[]) {
+    const which = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+    super("UNDO_CLASH", `Nothing was undone: ${which} changed after ${AGENT}'s change, and undoing it would lose that edit. Change ${names.length === 1 ? "it" : "them"} by hand instead.`);
+  }
+}
+
 /** How this computer talks to Claude, and the Python that runs the tool box. */
 export type Setup = Pick<RunSettings, "program" | "mode" | "apiKey" | "python">;
 
 /** The model and effort you chose, and whether every tool use asks you first. */
 type Choice = { model: RunModel; effort: RunEffort; ask: boolean };
+
+type Turn = { message: string; find: boolean; choice: Choice; steps?: ChosenStep[] };
 
 /**
  * A module's chat: the one whose turn goes on, or the last one, until the next starts. Its id,
@@ -100,8 +145,8 @@ type Current = {
   /** The chat's first message, and whether it asked to find what moves. */
   hint: string;
   find: boolean;
-  /** The newest turn: what you sent, and how you chose to run it. */
-  turn: { message: string; find: boolean; choice: Choice };
+  /** The newest turn: what you sent, the steps you chose on the timeline with it, and how you chose to run it. */
+  turn: Turn;
   startedAt: string;
   /** Every event of every turn. */
   events: RunEvent[];
@@ -114,6 +159,10 @@ type Current = {
   run?: Run;
   /** A stop asked for while the run was starting. */
   stopWith?: Parameters<Run["stop"]>[0];
+  /** Adds an event to the chat and its file, while the turn's run is open. */
+  add?: (event: RunEvent) => void;
+  /** Answers a change of Kinora's that waits for the engineer: true to accept it. */
+  decide?: (change: string, accept: boolean) => void;
   /** Done once its usage line is written and its folder is gone. */
   finished?: Promise<void>;
 };
@@ -142,6 +191,7 @@ export function createRuns({
   lockCheckEvery = LOCK_CHECK_EVERY_MS,
   limits = { timeLimitMs: TIME_LIMIT_MS, answerWithin: ANSWER_WITHIN_S },
   kept = { chats: new Map(), readBack: new Set(), waiting: new Set() },
+  inTurn = (_, work) => work(),
 }: {
   setup?: () => Promise<Setup>;
   launch?: (settings: RunSettings) => Promise<Run>;
@@ -151,6 +201,8 @@ export function createRuns({
   lockCheckEvery?: number;
   limits?: { timeLimitMs: number; answerWithin: number };
   kept?: RunsKept;
+  /** Does work on the module's motion in its queue, so a change of Kinora's never runs at the same time as yours. */
+  inTurn?: <T>(module: ModuleRef, work: () => Promise<T>) => Promise<T>;
 } = {}) {
   /** Wakes every page that waits for news. */
   function wake() {
@@ -206,9 +258,10 @@ export function createRuns({
    * resumes the chat's Claude Code session, so Kinora remembers what it looked at and why, and
    * starts a new one from the chat so far when it can't. With `from`, you rewound the chat to turn
    * `from` (0 is the first) and sent it again, edited: the turns from there on are gone, also from
-   * Kinora's memory, and a run that goes on is stopped first.
+   * Kinora's memory, and a run that goes on is stopped first. `steps` are the steps you chose on
+   * the timeline: the message is about them, and Kinora gets each with its fields as they are now.
    */
-  async function start(held: HeldLock, message: string, choice: Choice = DEFAULT_RUN_CHOICE, { chat, find = true, from }: { chat?: string; find?: boolean; from?: number } = {}): Promise<{ id: string }> {
+  async function start(held: HeldLock, message: string, choice: Choice = DEFAULT_RUN_CHOICE, { chat, find = true, from, steps }: { chat?: string; find?: boolean; from?: number; steps?: ChosenStep[] } = {}): Promise<{ id: string }> {
     if (!find && !message.trim()) throw new EmptyMessageError();
     const key = moduleKey(held);
     if (chat !== undefined && kept.chats.get(key)?.id !== chat) await readBack(held, chat);
@@ -221,13 +274,13 @@ export function createRuns({
     }
     if (chat !== undefined && previous?.id !== chat) throw new AiRunNotFoundError("This chat has ended. Start a new one.");
     const others = [...kept.chats.values()];
-    const turn = { message, find, choice };
+    const turn: Turn = { message, find, choice, ...(steps && steps.length > 0 && { steps }) };
     const fresh = (): Current => ({ id: randomUUID(), key, moduleName: held.moduleId, hint: message, find, turn, startedAt: new Date(clock()).toISOString(), events: [], ended: false });
     const current: Current =
       previous && rewinds
         ? rewound(previous, from, turn) ?? { ...fresh(), rewound: { id: previous.id, sessions: sessionsOf(previous.events) } }
         : previous && chat !== undefined
-          ? { ...previous, turn, ended: false, run: undefined, stopWith: undefined, finished: undefined }
+          ? { ...previous, turn, ended: false, run: undefined, stopWith: undefined, finished: undefined, add: undefined, decide: undefined }
           : fresh();
     // Taken at once, before anything is awaited, so a second start at the same moment is refused.
     kept.chats.set(key, current);
@@ -243,7 +296,7 @@ export function createRuns({
       // A rewound chat starts a new session: the old one remembers the turns after the cut.
       const session = current.rewound ? undefined : sessionOf(current.events);
       const fresh = turnMessage({ ...turn, ...known });
-      const resumed = session && { message: turnMessage({ ...turn, saved: known.saved, timeline: known.timeline }), resume: session.id, before: session.total, fresh };
+      const resumed = session && { message: turnMessage({ ...turn, saved: known.saved, timeline: known.timeline, chosen: known.chosen }), resume: session.id, before: session.total, fresh };
       await begin(current, held, inputs, how, folder, { message: fresh, ...resumed, work: await makeChatFolder(current.id) });
     } catch (error) {
       if (!current.run) {
@@ -260,16 +313,20 @@ export function createRuns({
   /**
    * What the run is told before your message: the timeline as it is now, the chat so far, for a
    * run that can't resume the chat's session, and the module's newest saved proposal when the chat
-   * doesn't hold it. A file that can't be read is left out: the chat still goes on.
+   * doesn't hold it, and the steps you chose, as the timeline plays them. A file that can't be read
+   * is left out: the chat still goes on.
    */
-  async function whatIsKnown(held: HeldLock, current: Current): Promise<{ earlier?: string; saved?: string; timeline?: string }> {
+  async function whatIsKnown(held: HeldLock, current: Current): Promise<{ earlier?: string; saved?: string; timeline?: string; chosen?: string }> {
     const [listed, motion] = await Promise.all([listProposals(held.root, held.moduleId).catch(() => []), readMotion(held.root, held.moduleId).catch(() => null)]);
     const proposals = new Map<string, Proposal>(listed.map((file) => [file.id, file.proposal]));
     const inChat = new Set(current.events.flatMap((event) => (event.type === "proposal" ? [event.proposal] : [])));
     const [newest] = listed;
     const timeline = timelineNow(motion, newest);
+    const ids = current.turn.steps?.map((step) => step.id) ?? [];
+    const chosen = chosenText(newest && newest.id !== motion?.fromProposal ? mergeProposal(motion, newest.id, newest.proposal) : motion, ids);
     return {
       ...(timeline && { timeline }),
+      ...(chosen && { chosen }),
       ...(current.events.length > 0 && { earlier: chatSoFar(turnsOf(current.events, { message: current.hint, find: current.find }), proposals) }),
       ...(newest && !inChat.has(newest.id) && { saved: savedProposal(newest.id, newest.proposal) }),
     };
@@ -280,7 +337,7 @@ export function createRuns({
    * page that follows it reads it again from the start; its old file is replaced once the new one is
    * written. Undefined when you rewound to its first message: it starts again from nothing.
    */
-  function rewound(previous: Current, from: number, turn: Current["turn"]): Current | undefined {
+  function rewound(previous: Current, from: number, turn: Turn): Current | undefined {
     const starts = previous.events.flatMap((event, at) => (event.type === "turn" ? [at] : []));
     // A chat from before turns has no event for its first one: it starts at the first event.
     if (previous.events[0]?.type !== "turn") starts.unshift(0);
@@ -363,7 +420,17 @@ export function createRuns({
     };
     note();
 
+    // Kinora's changes that wait for the engineer's Accept or Reject, by id: true accepts, false rejects, null is no answer.
+    const waits = new Map<string, (accept: boolean | null) => void>();
     const onEvent = (happened: RunEvent) => {
+      // A run that ends while a change waits leaves it unmade: its card says so before the end shows.
+      if (happened.type === "end") {
+        for (const [id, resolve] of waits) {
+          waits.delete(id);
+          onEvent({ type: "change-end", id, result: "no-answer" });
+          resolve(null);
+        }
+      }
       const event = { ...happened, at: Math.round((clock() - chatStartedAt) / 100) / 10 };
       current.events.push(event);
       chat.add(event).catch((error: unknown) => console.error("Kinemate couldn't add to the chat file:", error));
@@ -404,13 +471,80 @@ export function createRuns({
       }
     };
 
-    onEvent({ type: "turn", message: current.turn.message, find: current.turn.find, model: choice.model });
+    /** Waits for the engineer's answer to change `id`, as long as a question waits. */
+    const decision = (id: string) =>
+      new Promise<boolean | null>((resolve) => {
+        const timer = setTimeout(() => waits.get(id)?.(null), limits.answerWithin * 1000);
+        timer.unref();
+        waits.set(id, (accept) => {
+          clearTimeout(timer);
+          waits.delete(id);
+          resolve(accept);
+        });
+      });
+    current.add = onEvent;
+    current.decide = (id, accept) => {
+      const resolve = waits.get(id);
+      if (!resolve) throw new AiRunNotFoundError("This change was answered already.");
+      resolve(accept);
+    };
+
+    /**
+     * A change Kinora makes to the saved motion through a step tool or `propose_see_through`. It shows
+     * in the chat as a card, and with Ask before on (Settings › AI) waits for the engineer's Accept.
+     * Steps the engineer allowed in this run don't ask again, and parts to turn see-through are only a
+     * proposal on the step's card, so they go in at once. Made through the one change path, in the
+     * module's queue, from the motion as it is then. The answer tells the tool box how it went.
+     */
+    const onChange = async (file: string, change: ToolboxChange): Promise<string | null> => {
+      // Each run counts its changes from 1, so the turn's number keeps them apart in the chat, for Undo.
+      const id = `${turnNumber}.${file}`;
+      let shown: ChangedStep[];
+      try {
+        shown = kinoraChange(await motionOf(held), change).steps;
+      } catch (error) {
+        return errorText(error);
+      }
+      if (shown.length === 0) return "Nothing changed: the steps are like that already.";
+      const allowed = new Set(change.allowed ?? []);
+      const ask = !change.seeThrough && (await loadSettings()).askBeforeChange && !shown.every((step) => allowed.has(step.id));
+      onEvent({ type: "change", id, why: change.why, steps: shown, ask });
+      if (ask) {
+        const accept = await decision(id);
+        if (current.ended) return null;
+        if (accept !== true) {
+          onEvent({ type: "change-end", id, result: accept === false ? "rejected" : "no-answer" });
+          return accept === false ? CHANGE_REJECTED : null;
+        }
+      }
+      try {
+        const steps = await inTurn(held, async () => {
+          const { changes, steps } = kinoraChange(await motionOf(held), change);
+          const saved = await changeMotion(held, changes);
+          // As saved, so Undo compares with what the file really holds.
+          return steps.map((step) => ({ ...step, after: step.after && (saved.steps.find((found) => found.id === step.id) ?? step.after) }));
+        });
+        onEvent({ type: "change-end", id, result: "applied", steps });
+        return CHANGE_ACCEPTED;
+      } catch (error) {
+        if (error instanceof LockLostError) {
+          stopCurrent(current, "lock-lost");
+          return null;
+        }
+        const why = errorText(error);
+        onEvent({ type: "change-end", id, result: "failed", why: why.slice(0, 2000) });
+        return why;
+      }
+    };
+
+    onEvent({ type: "turn", message: current.turn.message, find: current.turn.find, model: choice.model, ...(current.turn.steps && { steps: current.turn.steps }) });
+    const turnNumber = current.events.filter((event) => event.type === "turn").length;
     try {
       // With an API key, Settings › AI sets where a run stops: $2 unless you changed it or turned it off. A normal
       // run costs about $0.30, and $0.85 on a big real file. A Claude plan has its own limits, so its runs have none.
       const { spendingLimitUsd, spendingLimitOn } = await loadSettings();
       const limit = how.mode === "api-key" && spendingLimitOn ? { spendingLimitUsd } : {};
-      current.run = await launch({ ...how, ...limit, timeLimitMs: limits.timeLimitMs, folder, ...told, ...choice, onEvent, onProposal });
+      current.run = await launch({ ...how, ...limit, timeLimitMs: limits.timeLimitMs, folder, ...told, ...choice, onEvent, onProposal, onChange });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       onEvent({ type: "end", end: "failed", message, seconds: seconds(), ...cost });
@@ -466,6 +600,39 @@ export function createRuns({
     /** Answers a question of the module's run `id`. Null tells Claude to go with its best evidence. */
     answer: (module: ModuleRef, id: string, question: string, answer: string | null) => going(module, id).answer(question, answer),
 
+    /** Accepts or rejects a change to the motion the module's run `id` waits on. */
+    decide: (module: ModuleRef, id: string, change: string, accept: boolean) => {
+      going(module, id);
+      ofModule(module)?.decide?.(change, accept);
+    },
+
+    /**
+     * Takes back Kinora's changes in the module's chat `id`: the change `change`, or every one it
+     * made when left out (Undo all), in one write through the one change path, and gives the saved
+     * motion. Refuses with `UndoClashError` when a step they touched changed since, by you or by a
+     * later change of Kinora's, so no edit is ever lost. The chat notes what was undone. For the
+     * module's builder; `workspaceId` names the workspace for the chat file.
+     */
+    async undo(held: HeldLock, workspaceId: string, id: string, change?: string): Promise<MotionFile> {
+      const current = ofModule(held);
+      if (!current || current.id !== id) throw new AiRunNotFoundError("This chat has ended.");
+      const made = madeChanges(current.events).filter((found) => change === undefined || found.id === change);
+      if (made.length === 0) throw new NothingToUndoError();
+      const motion = (await readMotion(held.root, held.moduleId)) ?? EMPTY_MOTION;
+      const { changes, clashes } = undoChanges(motion, made.flatMap((found) => found.steps));
+      if (clashes.length > 0) throw new UndoClashError(clashes.map((step) => stepName(motion, made, step)));
+      const saved = changes.length > 0 ? await changeMotion(held, changes) : motion;
+      const undone: RunEvent = { type: "undone", ids: made.map((found) => found.id) };
+      if (current.add) current.add(undone);
+      else {
+        const event = { ...undone, at: Math.round((clock() - Date.parse(current.startedAt)) / 100) / 10 };
+        current.events.push(event);
+        await continueChat(workspaceId, held.moduleId, current.id).add(event);
+        wake();
+      }
+      return saved;
+    },
+
     /** Allows or denies a tool the module's run `id` asked to use. */
     permit: (module: ModuleRef, id: string, permission: string, allow: boolean) => going(module, id).permit(permission, allow),
 
@@ -505,6 +672,33 @@ export function createRuns({
     /** Ends what runs an earlier start of the helper left. Call it once when the helper starts. */
     closeLeftovers: () => closeLeftoverRuns(new Date(clock())),
   };
+}
+
+/**
+ * The saved motion Kinora's change goes into. Refused, in words Kinora can act on, while its draft
+ * waits for the engineer: then the step tools change the draft, as the tool box knows too.
+ */
+async function motionOf(held: HeldLock): Promise<MotionFile> {
+  const [motion, [newest]] = await Promise.all([readMotion(held.root, held.moduleId), listProposals(held.root, held.moduleId)]);
+  if (!motion) throw new Error("There is no saved motion yet. Hand in a proposal first.");
+  if (newest && newest.id !== motion.fromProposal) throw new Error("Your draft waits for the engineer, so change the draft instead: call the cycle tool again first.");
+  return motion;
+}
+
+/** Words for what went wrong, without the code name of Kinemate's errors. */
+const errorText = (error: unknown) => (error instanceof MotionChangeError ? error.message : error instanceof Error ? error.message : String(error));
+
+/** Kinora's changes in a chat that are in the motion and not undone yet, oldest first, with their steps as they went in. */
+export function madeChanges(events: readonly RunEvent[]): { id: string; steps: ChangedStep[] }[] {
+  const undone = new Set(events.flatMap((event) => (event.type === "undone" ? event.ids : [])));
+  return events.flatMap((event) => (event.type === "change-end" && event.result === "applied" && !undone.has(event.id) ? [{ id: event.id, steps: event.steps ?? [] }] : []));
+}
+
+/** What a step moves, by name, for the words of a clash: from the motion now, or from the change when the step is gone. */
+function stepName(motion: MotionFile, made: readonly { steps: ChangedStep[] }[], id: string): string {
+  const step = motion.steps.find((found) => found.id === id) ?? made.flatMap((found) => found.steps).find((found) => found.id === id)?.before;
+  const owner = step && (step.do === "move" ? step.group : step.belt);
+  return [...motion.groups, ...motion.belts].find((found) => found.id === owner)?.name ?? id;
 }
 
 /** Every Claude Code session a chat's runs used, for deleting them with the chat. */
@@ -562,6 +756,6 @@ export function helperRuns(): Runs {
   // What an older copy of this file kept may lack the newer lists.
   const kept: RunsKept = { chats: new Map(), readBack: new Set(), waiting: new Set(), ...store[KEY] };
   store[KEY] = kept;
-  made = createRuns({ kept });
+  made = createRuns({ kept, inTurn: (module, work) => helperBuilders().inTurn(module, work) });
   return made;
 }

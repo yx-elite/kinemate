@@ -190,8 +190,10 @@ const COST_EVERY = 500;
 /**
  * What Kinora looks at, for the parts in front of it to turn see-through: parts by path, or a space
  * from corner `low` to corner `high`, in metres, in the machine's own frame (as `fitBox` takes it).
+ * Or `glass`: exactly these parts turn see-through, wherever the camera is, such as the parts the
+ * engineer accepted for a step while it plays.
  */
-export type SeeTarget = { paths: readonly string[] } | { low: readonly number[]; high: readonly number[] };
+export type SeeTarget = { paths: readonly string[] } | { low: readonly number[]; high: readonly number[] } | { glass: readonly string[] };
 
 /** What hears a face being picked: the pick itself, whether a face can be picked, and which face the pointer is over. */
 export type FaceWatch = { pick: (face: Face) => void; fits: (face: Face) => boolean; hover?: (fits: boolean | null) => void };
@@ -1185,6 +1187,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   function lookThrough() {
     seeAgain = false;
     if (!model || !parts || !seeTarget) return;
+    if ("glass" in seeTarget) return showSeeing([...seeTarget.glass]);
     hiding.apply(parts, hidden);
     model.updateWorldMatrix(true, true);
     const looked = "paths" in seeTarget ? seeTarget.paths.flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece)) : [];
@@ -1193,7 +1196,11 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     const kept = new Set<string>();
     const key = ({ mesh, copy }: Piece) => `${mesh.id}:${copy ?? -1}`;
     for (const piece of [...looked, ...(selected === null ? alsoMarked : [selected, ...alsoMarked]).flatMap((path) => parts!.piecesOf(path))]) kept.add(key(piece));
-    const next = inTheWay(model, parts, camera.position, box, (piece) => hiding.hides(piece) || kept.has(key(piece)));
+    showSeeing(inTheWay(model, parts, camera.position, box, (piece) => hiding.hides(piece) || kept.has(key(piece))));
+  }
+
+  /** Draws the parts `next` see-through, and tells who listens when they changed. */
+  function showSeeing(next: string[]) {
     const changed = next.length !== seeing.length || next.some((path, at) => path !== seeing[at]);
     seeing = next;
     fadeToSeeing();
@@ -1408,7 +1415,8 @@ async function show(src: string, sameMachine: boolean) {
     },
     seeThrough(target) {
       seeTarget = target;
-      if (target) buildTrees();
+      // Named glass needs no rays, so no search trees.
+      if (target && !("glass" in target)) buildTrees();
       solidAgain();
     },
     watchSeeThrough(listener) {

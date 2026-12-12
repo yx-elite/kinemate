@@ -446,6 +446,32 @@
                 ],
                 "additionalProperties": false
               },
+              "seeThrough": {
+                "type": "object",
+                "properties": {
+                  "parts": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "accepted": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "parts",
+                  "why",
+                  "accepted"
+                ],
+                "additionalProperties": false
+              },
               "do": {
                 "type": "string",
                 "const": "move"
@@ -608,6 +634,32 @@
                 "required": [
                   "by",
                   "at"
+                ],
+                "additionalProperties": false
+              },
+              "seeThrough": {
+                "type": "object",
+                "properties": {
+                  "parts": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "accepted": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "parts",
+                  "why",
+                  "accepted"
                 ],
                 "additionalProperties": false
               },

@@ -25,6 +25,11 @@ When a step starts:
 A step you approved carries `approved: { "by": "Ana", "at": "<ISO time>" }`. Files from before
 approvals have no such field and stay valid.
 
+A step may carry `seeThrough: { "parts": [...], "why": "...", "accepted": false }`: parts Kinora
+named that hide its move, such as a guard over a pop-up (`propose_see_through`). Once you accept
+them (`accepted: true`), they turn see-through while that step plays, in the same grey glass as
+the chat's see-through, and solid again after it. Files without it stay valid.
+
 Steps never wait for each other in a loop. `motionProblems` says, in plain words, what doesn't fit
 together, with the same checks as a proposal (`proposalProblems`), and parsing refuses such a file.
 
@@ -144,9 +149,13 @@ Once you accepted a proposal, the window that builds can change the cycle on the
   lights up in the main colour (lime in dark mode; carbon with a lime heart in the corner's dot in
   light mode) and shows its share of the move. A profile you choose, or an undo, glides in
   (`timeline/profile-graph.tsx`).
-- **Chat with Kinora**, at the card's foot, opens the chat with the step named in its box ("About
-  the step …"), so you say what to change in your own words. Kinora changes the step with its step
-  tools, and the change comes as its draft.
+- **Chat with Kinora**, at the card's foot, opens the chat with the step as a chip above the box
+  ("Stopper 1: Extends 0 → 25 mm"), so you say what to change in your own words. Do it on more
+  cards to chat about several steps; the cross on a chip takes it off. The message carries the
+  steps, and Kinora is told to change only them, with its step tools (see
+  [ai-runs.md](ai-runs.md#changing-single-steps)).
+- **See-through while it plays**, in the card, when Kinora named parts that hide the step: the
+  parts, its reason, and **Accept** and **Remove**.
 - **A step's arrow in 3D:** while a step is chosen, a see-through lime arrow on its group shows which
   way it moves and how far: a straight arrow for a slide, an arc for a turn (`move-arrow.ts` in
   `@kinemate/viewer`).
@@ -168,8 +177,32 @@ checks and shows at once, then saves through
 the module's lock). Saves go one after another. If one fails, the page says why and reads the file
 again. **Undo** and **Redo** put the cycle back the same way, as the changes between the two
 (`changesBetween`). A step added or removed, an approval and Accept all are each one undo step of
-their own, however quickly the next change follows. Kinora's changes come as a proposal, its draft,
-which you accept the same way as the first one.
+their own, however quickly the next change follows.
+
+## Kinora's changes
+
+While Kinora's draft waits, its step changes come as a newer draft, which you accept the same way
+as the first one. Once the cycle is yours, each change Kinora makes goes into the chat:
+
+- **Ask before Kinora changes the motion** (Settings › AI, on unless you turn it off): the change
+  shows as a card, "Stopper 1: time 0.5 → 0.3 s", with Kinora's reason, **Accept** and **Reject**.
+  While it waits, the timeline and the 3D view play the motion as it would be: each changed step
+  see-through in the main colour where it would be (`bar-ghost`), its old place as a dashed outline
+  (`bar-was`), and the cycle time as it would be. You can't edit the cycle meanwhile. Accept makes
+  it; Reject drops it, and Kinora hears "The engineer rejected this change."
+- **Off:** the change goes in at once.
+
+Either way, a change in the motion is one line in the chat with **Undo**, and one step of the page's
+Undo too. **Undo all**, at the chat's end, takes back every change Kinora made in that chat, and
+only those. When a step changed since, Undo refuses in words, so your own edit is never lost.
+
+**Kinora's cursor.** A lime pointer on carbon, named Kinora, acts each change out on the timeline:
+it glides to the bar, then drags it to its new start or pulls its right edge, about half a second
+a step, while the bar, the cycle time and the 3D view follow (`timeline/kinora-cursor.tsx`, run
+by the dock). It plays the preview while a card waits, else the change itself. A click or Escape
+skips it. It takes no clicks, moves by transform only, and is not drawn when the computer asks for
+less motion. When Kinora chooses steps (`select_steps`) the timeline chooses the first; when it
+plays a part of the cycle (`play`), the timeline plays it.
 
 While you drag, the 3D view and the timeline show the change, and it is saved when you let go. With
 50 bars over the real conveyor (Apple M4, 1440 × 900, 2026-12-12), dragging a bar while the cycle

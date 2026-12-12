@@ -81,6 +81,55 @@ export const CycleStep = z.discriminatedUnion("do", [
 ]);
 export type CycleStep = z.infer<typeof CycleStep>;
 
+/** Who set a step last. */
+export const SetBy = z.enum(["you", "kinora"]);
+export type SetBy = z.infer<typeof SetBy>;
+
+/**
+ * The engineer checked a step and keeps it: who (the name they show) and when. Kinora may still move
+ * its start, but changing its time, profile or how far it goes needs the engineer's yes first, and
+ * an edit of yours to any of these takes the approval away.
+ */
+export const Approval = z.object({ by: z.string().min(1), at: z.iso.datetime() });
+export type Approval = z.infer<typeof Approval>;
+
+/**
+ * Parts that turn see-through while a step plays, so its move can be seen, such as a guard over a
+ * pop-up: Kinora names them with a reason, and they stay a proposal until the engineer accepts them.
+ */
+export const StepSeeThrough = z.object({ parts: z.array(PartPath).min(1), why: z.string().min(1), accepted: z.boolean() });
+export type StepSeeThrough = z.infer<typeof StepSeeThrough>;
+
+const motionStep = {
+  id: Id,
+  start: Start,
+  time: Seconds,
+  by: SetBy,
+  /** Why Kinora set it so. Left out for your own steps. */
+  why: z.string().min(1).optional(),
+  /** The time is Kinora's guess, until you change or confirm it. */
+  guess: z.boolean().optional(),
+  /** Left out until the engineer approves the step. */
+  approved: Approval.optional(),
+  /** Left out while nothing turns see-through for it. */
+  seeThrough: StepSeeThrough.optional(),
+};
+
+/**
+ * One step of the cycle in motion.json: a group moves to `to` (mm or degrees from its start) with a
+ * motion profile, or a belt runs, carrying its pallets to the station `to` when it names one. It lives
+ * here, not in motion.ts, because a run's change events carry steps too.
+ */
+export const MotionStep = z.discriminatedUnion("do", [
+  z.object({ ...motionStep, do: z.literal("move"), group: Id, to: z.number().min(0), profile: MoveProfile }),
+  z.object({ ...motionStep, do: z.literal("run"), belt: Id, to: z.string().min(1).optional() }),
+]);
+export type MotionStep = z.infer<typeof MotionStep>;
+
+/** One step a change of Kinora's touched: as it was, and as it is after. Null for a step that wasn't there yet, or is gone. */
+export const ChangedStep = z.object({ id: Id, before: MotionStep.nullable(), after: MotionStep.nullable() });
+export type ChangedStep = z.infer<typeof ChangedStep>;
+
 /**
  * What Claude hands in through `submit_proposal` or a step tool: what moves, and a draft of the
  * cycle. In the drawing's own axes, in mm. `allowed` names the approved steps the engineer let
@@ -204,6 +253,14 @@ export type ProposalFile = z.infer<typeof ProposalFile>;
 /** Where something is, for a run event: its id and its name, as the screens show them. */
 const Named = z.object({ id: z.string().min(1), name: z.string() });
 
+/** A step you chose on the timeline and sent with your message: its id, and the words its chip shows. */
+export const ChosenStep = z.object({ id: Id, words: z.string().min(1).max(200) });
+export type ChosenStep = z.infer<typeof ChosenStep>;
+
+/** What Kinora shows on the timeline: steps it chooses, or a part of the cycle it plays, in seconds. */
+export const TimelineShow = z.object({ steps: z.array(Id).optional(), from: z.number().min(0).optional(), to: z.number().min(0).optional() });
+export type TimelineShow = z.infer<typeof TimelineShow>;
+
 /** When a run event happened: seconds after its chat started. */
 const when = { at: z.number().nonnegative().optional() };
 
@@ -229,9 +286,10 @@ export type SessionTotal = z.infer<typeof SessionTotal>;
  */
 export const RunEvent = z.discriminatedUnion("type", [
   /** What you sent: your words, and whether you asked to find what moves (then the words are a hint). */
-  z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), model: z.string().min(1) }),
+  z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), model: z.string().min(1), steps: z.array(ChosenStep).optional() }),
   z.object({ ...when, type: z.literal("text"), text: z.string() }),
-  z.object({ ...when, type: z.literal("tool"), id: z.string().min(1), words: z.string().min(1), paths: z.array(PartPath), box: z.tuple([Vector, Vector]).optional() }),
+  /** `show` is what `play` or `select_steps` shows on the timeline once the tool ends well. */
+  z.object({ ...when, type: z.literal("tool"), id: z.string().min(1), words: z.string().min(1), paths: z.array(PartPath), box: z.tuple([Vector, Vector]).optional(), show: TimelineShow.optional() }),
   /** A tool use ended. A failed one says `why` in the tool's own words, such as what Kinemate's check refused, when it gave any. */
   z.object({ ...when, type: z.literal("tool-end"), id: z.string().min(1), failed: z.boolean(), why: z.string().max(2000).optional() }),
   z.object({ ...when, type: z.literal("question"), id: z.string().min(1), question: z.string().min(1), options: z.array(z.string()) }),
@@ -245,6 +303,19 @@ export const RunEvent = z.discriminatedUnion("type", [
   z.object({ ...when, type: z.literal("end"), end: RunEnd, message: z.string().optional(), seconds: z.number().nonnegative(), ...RunCost.shape }),
   /** The chat's Claude Code session: when a run starts a new one, and at its end with what the session cost so far. */
   z.object({ ...when, type: z.literal("session"), id: SessionId, total: SessionTotal.optional() }),
+  /**
+   * A change Kinora makes to the saved motion: each step before and after, and why. With `ask` it
+   * waits for the engineer's Accept or Reject; without, it goes in at once. A `change-end` follows.
+   */
+  z.object({ ...when, type: z.literal("change"), id: z.string().min(1), why: z.string(), steps: z.array(ChangedStep).min(1), ask: z.boolean() }),
+  /**
+   * How a change ended: in the motion, rejected by the engineer, not made (`why` says why), or no
+   * answer in time. An applied one has its steps as they went in, which Undo puts back: the engineer
+   * may have changed the motion while the card waited.
+   */
+  z.object({ ...when, type: z.literal("change-end"), id: z.string().min(1), result: z.enum(["applied", "rejected", "failed", "no-answer"]), why: z.string().max(2000).optional(), steps: z.array(ChangedStep).optional() }),
+  /** The engineer took back Kinora's changes `ids`, with Undo or Undo all. */
+  z.object({ ...when, type: z.literal("undone"), ids: z.array(z.string().min(1)).min(1) }),
 ]);
 export type RunEvent = z.infer<typeof RunEvent>;
 
@@ -330,6 +401,28 @@ export type ToolboxQuestion = z.infer<typeof ToolboxQuestion>;
 /** <id>.answer.json: the engineer's answer, or null to tell Claude to go with its best evidence. */
 export const ToolboxAnswer = z.object({ format: z.literal(1), answer: z.string().nullable() });
 export type ToolboxAnswer = z.infer<typeof ToolboxAnswer>;
+
+/**
+ * <id>.change.json: a change Kinora makes to the saved motion while the timeline is the engineer's
+ * own, written by a step tool or by `propose_see_through`. `steps` names each step it changes, adds
+ * (a new id) or takes away (null), as a draft has it; `allowed` the approved steps the engineer let
+ * it change in this run, which only the tool box writes. The helper shows it, asks the engineer first
+ * when Settings says so, makes it through the one change path, and writes <id>.answer.json: "Accept"
+ * once it is in, "Reject", or words that say why it couldn't be made.
+ */
+export const ToolboxChange = z.object({
+  format: z.literal(1),
+  why: z.string().min(1),
+  steps: z.array(z.object({ id: Id, step: CycleStep.nullable() })).optional(),
+  allowed: z.array(Id).optional(),
+  seeThrough: z.object({ step: Id, parts: z.array(PartPath).min(1) }).optional(),
+});
+export type ToolboxChange = z.infer<typeof ToolboxChange>;
+
+/** The answer to a change once it is in the motion. */
+export const CHANGE_ACCEPTED = "Accept";
+/** The answer to a change the engineer rejected. */
+export const CHANGE_REJECTED = "Reject";
 
 /** Runs added up over a stretch of time. */
 export const UsageTotal = z.object({ runs: z.int().nonnegative(), usd: z.number().nonnegative(), tokens: Tokens });
