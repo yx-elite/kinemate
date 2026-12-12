@@ -1,6 +1,6 @@
 "use client";
 
-import type { ProposalListed } from "@kinemate/schema";
+import { allowOrDeny, type ProposalListed } from "@kinemate/schema";
 import { cn } from "cn";
 import { Box, Check, Eye, HandHelping, Hand, Pencil, Search, ScanSearch, Send, Sparkle, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -306,7 +306,11 @@ function Wipe() {
   );
 }
 
-/** A question from Kinora: its options as buttons, a box for your own answer, and "use your best guess". */
+/**
+ * A question from Kinora: its options as buttons, a box for your own answer, and "use your best
+ * guess". A question that asks you to allow one thing, such as a change to a step you approved,
+ * shows only Allow and Deny, as a request to use a tool does.
+ */
 function QuestionCard({ question, live, onAnswer }: { question: Extract<ChatItem, { kind: "question" }>; live: boolean; onAnswer: Props["onAnswer"] }) {
   const [sending, setSending] = useState(false);
   const waiting = question.answer === undefined;
@@ -314,6 +318,15 @@ function QuestionCard({ question, live, onAnswer }: { question: Extract<ChatItem
     setSending(true);
     onAnswer(question.id, answer).finally(() => setSending(false));
   };
+  if (allowOrDeny(question.options))
+    return (
+      <section aria-label={`${AGENT} asks first`} className="pane-inset flex flex-col gap-2.5 p-3 text-[13px]">
+        <p className="leading-snug font-medium">{question.question}</p>
+        {waiting && live && <AllowOrDeny disabled={sending} onAnswer={(allow) => send(allow ? "Allow" : "Deny")} />}
+        {waiting && !live && <p className="text-muted-foreground">Waiting for the builder.</p>}
+        {!waiting && <p className="text-muted-foreground">{question.answer === "Allow" ? "You allowed it." : question.answer === "Deny" || question.answer === null ? "You denied it." : `You: ${question.answer}`}</p>}
+      </section>
+    );
   return (
     <section aria-label={`${AGENT} asks`} className="pane-inset flex flex-col gap-2.5 p-3 text-[13px]">
       <p className="font-medium leading-snug">{question.question}</p>
@@ -369,18 +382,23 @@ function PermissionCard({ permission, live, onPermit }: { permission: Extract<Ch
       <p className="leading-snug">
         {AGENT} asks first: <span className="font-medium">{permission.words}</span>
       </p>
-      {permission.allow === undefined && live && (
-        <div className="flex gap-1.5">
-          <Button size="sm" disabled={sending} onClick={() => answer(true)}>
-            Allow
-          </Button>
-          <Button variant="raised" size="sm" disabled={sending} onClick={() => answer(false)}>
-            Deny
-          </Button>
-        </div>
-      )}
+      {permission.allow === undefined && live && <AllowOrDeny disabled={sending} onAnswer={answer} />}
       {permission.allow === undefined && !live && <p className="text-muted-foreground">Waiting for the builder.</p>}
       {permission.allow !== undefined && <p className="text-muted-foreground">{permission.allow ? "You allowed it." : "You denied it."}</p>}
     </section>
+  );
+}
+
+/** Allow, the main button, and Deny: the answers to a request to use a tool or to change an approved step. */
+export function AllowOrDeny({ disabled, onAnswer, className }: { disabled: boolean; onAnswer: (allow: boolean) => void; className?: string }) {
+  return (
+    <div className={cn("flex flex-wrap gap-1.5", className)}>
+      <Button size="sm" disabled={disabled} onClick={() => onAnswer(true)}>
+        Allow
+      </Button>
+      <Button variant="raised" size="sm" disabled={disabled} onClick={() => onAnswer(false)}>
+        Deny
+      </Button>
+    </div>
   );
 }

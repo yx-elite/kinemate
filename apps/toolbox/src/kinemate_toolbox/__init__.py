@@ -1,5 +1,5 @@
-"""Kinemate's tool box: an MCP server that lets Claude look at one machine module, ask the engineer
-and hand in a proposal of what moves.
+"""Kinemate's tool box: an MCP server that lets Claude look at one machine module, ask the engineer,
+hand in a proposal of what moves and change single steps of the cycle.
 
 Claude Code starts it for one run as `python -m kinemate_toolbox <run folder>`. The run folder holds
 request.json (the ToolboxRequest shape in packages/schema). See docs/ai-runs.md.
@@ -21,21 +21,66 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import WithJsonSchema
 
+from . import cycle as cycles
 from . import proposal as proposals
 from .machine import Machine
-from .run_folder import ask, watch_heartbeat
+from .run_folder import ALLOW, ask, ask_for, watch_heartbeat
 
 LOOK = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 SPEAK = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
 
 
+@cache
 def _proposal_shape() -> dict[str, Any]:
-    """The Proposal shape, so Claude sees every field it must fill in."""
+    """The Proposal shape, so Claude sees every field it must fill in. Without `allowed`, which only
+    the tool box writes."""
     shape = json.loads((SCHEMAS / "Proposal.schema.json").read_text(encoding="utf-8"))
+    shape["properties"].pop("allowed", None)
     return {key: value for key, value in shape.items() if key not in ("$schema", "title")}
 
 
+def _step_shape() -> dict[str, Any]:
+    """One step of the cycle, as a proposal has it."""
+    return _proposal_shape()["properties"]["cycle"]["items"]
+
+
+def _change_shape() -> dict[str, Any]:
+    """A change to one step: its name, why, and the fields to change."""
+    move = _step_shape()["oneOf"][0]["properties"]
+    fields = {key: move[key] for key in cycles.EDITABLE}
+    return {
+        "type": "object",
+        "properties": {
+            "step": {"type": "string"},
+            "why": {"type": "string", "minLength": 1},
+            **fields,
+        },
+        "required": ["step", "why"],
+        "additionalProperties": False,
+    }
+
+
+def _approved_change_shape() -> dict[str, Any]:
+    """A change to an approved step the engineer must allow first, or its removal."""
+    move = _step_shape()["oneOf"][0]["properties"]
+    return {
+        "type": "object",
+        "properties": {
+            "time": move["time"],
+            "to": move["to"],
+            "profile": move["profile"],
+            "remove": {"type": "boolean"},
+        },
+        "additionalProperties": False,
+    }
+
+
 Proposal = Annotated[dict[str, Any], WithJsonSchema(_proposal_shape())]
+Step = Annotated[dict[str, Any], WithJsonSchema(_step_shape())]
+StepChanges = Annotated[
+    list[dict[str, Any]], WithJsonSchema({"type": "array", "items": _change_shape(), "minItems": 1})
+]
+ApprovedChange = Annotated[dict[str, Any], WithJsonSchema(_approved_change_shape())]
 
 
 def read_request(folder: Path) -> dict[str, Any]:
@@ -104,6 +149,30 @@ def make_server(request: dict[str, Any]) -> MCPServer:
             Path(request["questions"]), question, options or [], request["answerWithin"]
         )
 
+    # The changes to approved steps the engineer allowed in this run, by step name.
+    allowances: dict[str, dict[str, Any]] = {}
+
+    def read_cycle() -> cycles.Cycle:
+        try:
+            return cycles.read_cycle(request, allowances)
+        except cycles.CycleError as problem:
+            raise ToolError(str(problem)) from None
+
+    def hand_in(proposal: dict[str, Any], cycle: cycles.Cycle | None, refused: str) -> None:
+        """Checks a whole draft, the engineer's approvals too, and writes it for the helper."""
+        proposal = {key: value for key, value in proposal.items() if key != "allowed"}
+        problems = proposals.check(proposal, machine().nodes)
+        allowed: list[str] = []
+        if cycle is not None and cycle.saved is not None and not problems:
+            allowed = cycle.allowed(proposal)
+            problems = cycles.approval_problems(cycle.saved["steps"], proposal["cycle"], allowed)
+        if problems:
+            listed = "\n".join(f"- {problem}" for problem in problems[: proposals.MOST])
+            raise ToolError(f"{refused}\n{listed}")
+        if allowed:
+            proposal["allowed"] = sorted(allowed)
+        write_json(Path(request["proposal"]), proposal)
+
     @server.tool(annotations=SPEAK)
     def submit_proposal(proposal: Proposal) -> str:
         """Hands in what moves and a first draft of the cycle, in the drawing's own axes, in mm.
@@ -115,14 +184,79 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         "carried" group, such as pallets, rides `on` a belt. stations: where the machine works on
         what it carries. cycle: the steps in order. A step moves a group `to` a place or runs a
         belt, and starts first, `after` another step ends or `with` it, then `wait` seconds.
-        Every finding says why (`evidence`) and how `sure` you are. A wrong proposal comes back
-        with what to fix; hand it in again."""
-        problems = proposals.check(proposal, machine().nodes)
-        if problems:
-            listed = "\n".join(f"- {problem}" for problem in problems)
-            raise ToolError(f"Not handed in. Fix these, then hand it in again:\n{listed}")
-        write_json(Path(request["proposal"]), proposal)
+        Every finding says why (`evidence`) and how `sure` you are. Steps the engineer approved
+        must stay as they are but for their start. A wrong proposal comes back with what to fix;
+        hand it in again. To change a few steps, use change_steps, add_step or remove_step."""
+        cycle = read_cycle() if "motion" in request else None
+        hand_in(proposal, cycle, "Not handed in. Fix these, then hand it in again:")
         return "Handed in. Kinemate shows it to the engineer now."
+
+    @server.tool(annotations=LOOK)
+    def cycle() -> dict[str, Any]:
+        """The machine's cycle as the engineer sees it now: each step, when it starts and ends, and
+        whether the engineer approved it. Read it before you change steps: the engineer may have
+        approved or changed some since."""
+        return read_cycle().summary()
+
+    def edit(make: Any) -> str:
+        cycle = read_cycle()
+        if cycle.draft is None:
+            raise ToolError("There is no cycle yet. Find what moves and hand in a proposal first.")
+        try:
+            draft = make(cycle)
+        except cycles.CycleError as problem:
+            raise ToolError(str(problem)) from None
+        hand_in(draft, cycle, "Nothing changed. Fix these, then try again:")
+        return "Done. The engineer sees it on the timeline as your draft."
+
+    @server.tool(annotations=SPEAK)
+    def change_steps(changes: StepChanges) -> str:
+        """Changes fields of the steps you name and leaves every other step as it is: `start`,
+        `time` (seconds), `to` (mm or degrees) or `profile` (how it speeds up and slows down).
+        Each change names its `step` and says `why`. Use this to fix single steps, never a whole
+        new proposal. A step the engineer approved may only get a new start."""
+        return edit(lambda cycle: cycles.change_steps(cycle.draft, changes, cycle))
+
+    @server.tool(annotations=SPEAK)
+    def add_step(step: Step) -> str:
+        """Adds one step to the cycle, with its own new name."""
+        return edit(lambda cycle: cycles.add_step(cycle.draft, step))
+
+    @server.tool(annotations=SPEAK)
+    def remove_step(step: str) -> str:
+        """Takes one step out of the cycle. Steps that wait for it must wait for another first."""
+        return edit(lambda cycle: cycles.remove_step(cycle.draft, step, cycle))
+
+    @server.tool(annotations=SPEAK)
+    async def ask_to_change_approved(step: str, change: ApprovedChange, why: str) -> str:
+        """Asks the engineer to allow one change to a step they approved: its `time`, `to` or
+        `profile`, or `remove` it. Say `why` in one short sentence. Waits for Allow or Deny. After
+        Allow, make exactly that change with change_steps or remove_step."""
+        cycle = read_cycle()
+        approved = cycle.approved.get(step)
+        if approved is None:
+            raise ToolError(f'Step "{step}" isn\'t approved: change it with change_steps.')
+        keys = set(change)
+        removes = change.get("remove")
+        if not keys or removes is False or (removes and keys != {"remove"}):
+            raise ToolError('Ask for one change: "time", "to" or "profile", or {"remove": true}.')
+        if approved["do"] == "run" and keys & {"to", "profile"}:
+            raise ToolError(f'Step "{step}" runs a belt: only its time can change.')
+        things = [*cycle.saved["belts"], *cycle.saved["groups"]]
+        question = (
+            f'Kinora asks to change a step you approved, "{cycles.step_words(approved, things)}": '
+            f"{cycles.change_words(approved, change, cycle.saved['groups'])}. {why.strip()}"
+        )
+        answer = await ask_for(Path(request["questions"]), question, request["answerWithin"])
+        if answer == ALLOW:
+            allowances[step] = change
+            return (
+                "The engineer allowed it. Now make exactly that change with change_steps or "
+                "remove_step."
+            )
+        if answer is None or answer == "Deny":
+            return "The engineer kept this step as it is. Skip it."
+        return f"The engineer kept this step as it is, and said: {answer}"
 
     return server
 

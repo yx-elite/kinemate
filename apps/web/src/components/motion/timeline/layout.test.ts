@@ -1,6 +1,6 @@
 import { type MotionFile, timing } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { nextEnd, nudged, phaseAt, sectionsOf, startAt, stepBeside, stepOrder, tickEvery } from "./layout";
+import { newStep, nextEnd, nudged, phaseAt, positionAt, sectionsOf, startAt, startAtTime, stepBeside, stepOrder, tickEvery } from "./layout";
 
 const finding = { evidence: "seen", sure: "high" } as const;
 const motion: MotionFile = {
@@ -92,8 +92,8 @@ describe("dragging a step", () => {
   it("waits after the latest end or start before it anywhere else, and never after a step that waits for it", () => {
     expect(startAt(motion.steps, times, "lift-down", 3.62, 0.1)).toEqual({ after: "lift-up", wait: 0.6 });
     expect(startAt(motion.steps, times, "lift-down", 1.2, 0.1)).toEqual({ after: "stop-up", wait: 0.7 });
-    // Every other step waits for run, one way or another: it can only start first.
-    expect(startAt(motion.steps, times, "run", 3.06, 0.1)).toEqual({ first: true });
+    // Every other step waits for run, one way or another: it can only start first, and wait.
+    expect(startAt(motion.steps, times, "run", 3.06, 0.1)).toEqual({ first: true, wait: 3.05 });
     expect(startAt(motion.steps, times, "lift-up", 4.6, 0.1)).toEqual({ after: "run", wait: 2.6 });
   });
 
@@ -101,6 +101,25 @@ describe("dragging a step", () => {
     expect(nudged({ after: "a", wait: 0.2 }, 0.05)).toEqual({ after: "a", wait: 0.25 });
     expect(nudged({ after: "a", wait: 0.05 }, -0.05)).toEqual({ after: "a" });
     expect(nudged({ with: "a" }, -0.05)).toEqual({ with: "a" });
-    expect(nudged({ first: true }, 0.05)).toEqual({ first: true });
+    expect(nudged({ first: true }, 0.05)).toEqual({ first: true, wait: 0.05 });
+    expect(nudged({ first: true, wait: 0.05 }, -0.05)).toEqual({ first: true });
+  });
+});
+
+describe("adding a step", () => {
+  it("starts it after the step that ends last before then, or first with a wait", () => {
+    expect(startAtTime(motion.steps, times, 3.2)).toEqual({ after: "lift-up", wait: 0.2 });
+    expect(startAtTime(motion.steps, times, 0.5)).toEqual({ after: "stop-up" });
+    expect(startAtTime(motion.steps, times, 0.3)).toEqual({ first: true, wait: 0.3 });
+  });
+
+  it("sends a slide to the other end of its travel from where it stands then, and runs a belt", () => {
+    // The lift is drawn down; it is up from 3 s, after lift-up, and down again after lift-down.
+    expect(positionAt(motion, times, "lift", 1)).toBe(0);
+    expect(positionAt(motion, times, "lift", 3.2)).toBe(100);
+    const up = newStep(motion, times, { id: "lift", kind: "slide" }, 1);
+    expect(up).toEqual({ id: "lift-1", do: "move", group: "lift", to: 100, profile: "smooth", start: { after: "stop-up", wait: 0.5 }, time: 0.5, by: "you" });
+    expect(newStep(motion, times, { id: "lift", kind: "slide" }, 3.2)).toMatchObject({ to: 0 });
+    expect(newStep(motion, times, { id: "top", kind: "belt" }, 0)).toEqual({ id: "top-1", do: "run", belt: "top", start: { first: true }, time: 0.5, by: "you" });
   });
 });

@@ -5,12 +5,24 @@ import { estimateUsd, sumTokens } from "./run-prices.ts";
 /** The tool box's name as an MCP server. Claude Code names its tools `mcp__kinemate__<tool>`. */
 export const TOOLBOX = "kinemate";
 const PREFIX = `mcp__${TOOLBOX}__`;
-const HAND_IN = `${PREFIX}submit_proposal`;
+/** The tools that hand in a draft: a whole proposal, or a change to single steps of the cycle. */
+const HAND_INS = new Set(["submit_proposal", "change_steps", "add_step", "remove_step"].map((tool) => PREFIX + tool));
 
-/** The tool box's seven tools, all allowed without asking. */
-export const TOOLBOX_TOOLS = ["overview", "list_children", "search_parts", "parts_in_region", "part_info", "ask_engineer", "submit_proposal"].map(
-  (tool) => PREFIX + tool,
-);
+/** The tool box's twelve tools, all allowed without asking. */
+export const TOOLBOX_TOOLS = [
+  "overview",
+  "list_children",
+  "search_parts",
+  "parts_in_region",
+  "part_info",
+  "ask_engineer",
+  "submit_proposal",
+  "cycle",
+  "change_steps",
+  "add_step",
+  "remove_step",
+  "ask_to_change_approved",
+].map((tool) => PREFIX + tool);
 
 type Vector = [number, number, number];
 type ToolWords = { words: string; paths: string[]; box?: [Vector, Vector] };
@@ -37,6 +49,18 @@ export function toolWords(name: string, input: Record<string, unknown>): ToolWor
       return { words: "Asking you a question", paths: [] };
     case "submit_proposal":
       return { words: "Handing in what moves", paths: [] };
+    case "cycle":
+      return { words: "Reading the cycle", paths: [] };
+    case "change_steps": {
+      const count = Array.isArray(input.changes) ? input.changes.length : 1;
+      return { words: count === 1 ? "Changing a step" : `Changing ${count} steps`, paths: [] };
+    }
+    case "add_step":
+      return { words: "Adding a step", paths: [] };
+    case "remove_step":
+      return { words: `Removing step ${String(input.step)}`, paths: [] };
+    case "ask_to_change_approved":
+      return { words: "Asking to change a step you approved", paths: [] };
     default:
       return { words: `Using ${name}`, paths: [] };
   }
@@ -109,7 +133,7 @@ export class RunReader {
     return byModel;
   }
 
-  /** True when tool use `id` hands in a proposal. */
+  /** True when tool use `id` hands in a proposal: a whole one, or a change to single steps. */
   handsIn(id: string): boolean {
     return this.handIns.has(id);
   }
@@ -127,7 +151,7 @@ export class RunReader {
       if (block.type === "text" && block.text.trim()) events.push({ type: "text", text: block.text });
       if (block.type === "tool_use") {
         this.open.add(block.id);
-        if (block.name === HAND_IN) this.handIns.add(block.id);
+        if (HAND_INS.has(block.name)) this.handIns.add(block.id);
         events.push({ type: "tool", id: block.id, ...toolWords(block.name, block.input as Record<string, unknown>) });
       }
     }

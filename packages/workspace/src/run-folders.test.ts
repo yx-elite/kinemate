@@ -56,6 +56,8 @@ describe("runInputs", () => {
       up: "y",
       tree: cache.tree,
       parts: cache.parts,
+      motion: modulePaths(root, "infeed").motion,
+      proposals: modulePaths(root, "infeed").proposals,
     });
   });
 
@@ -68,7 +70,7 @@ describe("runInputs", () => {
 
 describe("run folders", () => {
   it("holds the tool box's request.json, on this computer's own disk", async () => {
-    const { folder, request } = await makeRunFolder({ tree: "/t/tree.json", parts: "/t/parts.json", up: "z", answerWithin: 1800 });
+    const { folder, request } = await makeRunFolder({ tree: "/t/tree.json", parts: "/t/parts.json", up: "z", answerWithin: 1800, motion: "/m/motion.json", proposals: "/m/proposals" });
 
     expect(path.dirname(folder)).toBe(localRunsFolder());
     expect(JSON.parse(await readFile(path.join(folder, "request.json"), "utf8"))).toEqual(request);
@@ -81,6 +83,8 @@ describe("run folders", () => {
       proposal: path.join(folder, "proposal.json"),
       beat: path.join(folder, "beat"),
       answerWithin: 1800,
+      motion: "/m/motion.json",
+      proposals: "/m/proposals",
     });
   });
 

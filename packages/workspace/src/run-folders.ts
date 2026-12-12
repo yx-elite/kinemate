@@ -24,6 +24,9 @@ export type RunInputs = {
   up: Up;
   tree: string;
   parts: string;
+  /** The module's motion.json and proposals folder: the step tools read the cycle from them. */
+  motion: string;
+  proposals: string;
 };
 
 /**
@@ -50,6 +53,8 @@ export async function runInputs(root: string, moduleId: string): Promise<RunInpu
     up,
     tree,
     parts,
+    motion: paths.motion,
+    proposals: paths.proposals,
   };
 }
 
@@ -58,7 +63,7 @@ export async function runInputs(root: string, moduleId: string): Promise<RunInpu
  * Questions, answers, the heartbeat and the proposal go into it too, and Claude Code starts in its
  * own empty folder inside. Remove it with `removeRunFolder` when the run ends.
  */
-export async function makeRunFolder({ tree, parts, up, answerWithin }: Pick<ToolboxRequest, "tree" | "parts" | "up" | "answerWithin">): Promise<{ folder: string; request: ToolboxRequest }> {
+export async function makeRunFolder({ tree, parts, up, answerWithin, motion, proposals }: Pick<ToolboxRequest, "tree" | "parts" | "up" | "answerWithin" | "motion" | "proposals">): Promise<{ folder: string; request: ToolboxRequest }> {
   await mkdir(localRunsFolder(), { recursive: true });
   const folder = await mkdtemp(path.join(localRunsFolder(), "run-"));
   const request: ToolboxRequest = {
@@ -70,6 +75,8 @@ export async function makeRunFolder({ tree, parts, up, answerWithin }: Pick<Tool
     proposal: path.join(folder, "proposal.json"),
     beat: path.join(folder, "beat"),
     answerWithin,
+    ...(motion && { motion }),
+    ...(proposals && { proposals }),
   };
   await writeJsonSafely(path.join(folder, "request.json"), ToolboxRequest, request);
   return { folder, request };

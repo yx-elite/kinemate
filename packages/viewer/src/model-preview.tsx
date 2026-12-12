@@ -3,6 +3,7 @@
 import { type FactoryLayout, type Light, litBy, type Materials, type MotionFile, type Placement, type PlacementChange, type Quality, type Side } from "@kinemate/schema";
 import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { Floor } from "./floor-disc.ts";
+import type { MoveArrow } from "./move-arrow.ts";
 import type { FoundMaterials } from "./part-materials.ts";
 import { type Face, type FaceKind, MM, pickedBy, sideToward } from "./placement.ts";
 import { type Cost, createStage, type Drawn, MOST_WITHOUT_CHIP, type Stage } from "./stage.ts";
@@ -106,6 +107,7 @@ export function ModelPreview({
   marked = NOTHING,
   hidden = NOTHING,
   motion = null,
+  arrow = null,
   onMiddles,
   onPick,
   pickFace,
@@ -151,6 +153,8 @@ export function ModelPreview({
   hidden?: readonly string[];
   /** The machine's cycle, which the handle plays: `play`, `pause`, `setPlayhead` and `watchPlayhead`. */
   motion?: MotionFile | null;
+  /** The chosen step's move, shown as an arrow on its group: which way and how far. */
+  arrow?: MoveArrow | null;
   /** Hears the middle of each group of `motion` as drawn, in mm in the drawing's frame, once the model and the motion are both there. */
   onMiddles?: (middles: ReadonlyMap<string, readonly [number, number, number]>) => void;
   onPick?: (path: string | null) => void;
@@ -211,6 +215,7 @@ export function ModelPreview({
   }));
   useEffect(() => stage.current?.setDark(dark), [dark]);
   useEffect(() => stage.current?.setMotion(motion), [motion]);
+  useEffect(() => stage.current?.setArrow(arrow), [arrow]);
   /** The playhead as the stage last told it, and who else hears it, through the handle. */
   const lastPlayhead = useRef<[number, boolean, number]>([0, false, 0]);
   const playheadListener = useRef<(seconds: number, playing: boolean, moved: number) => void>(undefined);

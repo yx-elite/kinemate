@@ -12,7 +12,7 @@ holds the tool box's `request.json`:
 
 - No settings, instructions, hooks or plugins of yours (`settingSources: []`), no built-in tools
   (`tools: []`), no skills, and no MCP server but the tool box (`strictMcpConfig`).
-- The tool box's seven tools are allowed by name. Any other tool would go to the engineer as a
+- The tool box's twelve tools are allowed by name. Any other tool would go to the engineer as a
   `permission` event; sealed, none exists. Never "skip permissions". With **Ask first** chosen in
   the bar, no tool is allowed by name, so every tool use, the tool box's too, goes to the engineer
   first, in the same plain words the chat uses ("Looking at Stopper Rod").
@@ -245,7 +245,8 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 
 - **The run folder** holds `request.json` (the `ToolboxRequest` shape in `packages/schema`): full
   paths to `tree.json` and `parts.json`, which axis of the drawing is up, and where questions and
-  the proposal will go. Paths never travel as command arguments, as for the worker.
+  the proposal will go. When the module has them, also `motion.json` and the module's proposals
+  folder, so the step tools can read the cycle as it stands. Paths never travel as command arguments, as for the worker.
 - **Fast to start.** It reads the part list on the first tool call, not when it starts, so Claude
   Code connects in under half a second even for a big machine. A part list of 9,000 parts takes
   about 0.1 s to read.
@@ -263,8 +264,13 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 | `part_info(path)` | Everything known about one part or assembly (below) |
 | `ask_engineer(question, options)` | Asks the engineer a question the part list can't settle, and waits for the answer |
 | `submit_proposal(proposal)` | Hands in what moves and a first draft of the cycle (below) |
+| `cycle()` | The cycle as it stands: each step with its start and end in seconds, whether it is approved, the cycle time and which steps are approved |
+| `change_steps(changes)` | Changes only the steps it names: their start, time, `to`, profile, with a reason |
+| `add_step(step)` | Adds one step to the cycle |
+| `remove_step(step, why)` | Takes one step out of the cycle |
+| `ask_to_change_approved(step, change, why)` | Asks the engineer before it changes or removes a step they approved (below) |
 
-The first five only read, and are marked so. Lengths are mm in the drawing's own axes. A path names a part from the top assembly down, as in
+The first five and `cycle` only read, and are marked so. Lengths are mm in the drawing's own axes. A path names a part from the top assembly down, as in
 the parts tree, such as `Line/Conveyor:1/Leg 870:3`.
 
 **One row per different part.** The lists group copies of one part or sub-assembly into one row,
@@ -317,6 +323,42 @@ the tool's input. Before it writes `proposal.json` into the run folder, it check
 A wrong proposal comes back as an error that lists up to ten problems, and nothing is written.
 Claude fixes them and hands in again. A later good proposal replaces the earlier one in the run
 folder, and the helper saves each into the module as its own proposal.
+
+## Changing single steps
+
+To fix one step, Kinora doesn't hand in the whole proposal again. `change_steps`, `add_step` and
+`remove_step` (`cycle.py` in the tool box) start from the newest cycle: this run's own proposal,
+else the module's newest proposal while it is not accepted whole, else the saved `motion.json`.
+They change only the steps they name, then hand in the result the same way as `submit_proposal`,
+with the same checks. So the change comes as the newest proposal, which the timeline shows as
+Kinora's draft, and the engineer accepts it like any other. Each answers "Done. The engineer sees
+it on the timeline as your draft."
+
+**Approved steps.** A step the engineer approved (see [motion.md](motion.md)) is theirs. In code,
+not only in the instructions:
+
+- Its start may change: its start rule and its wait.
+- Any other change (its time, `to`, profile, or what it moves), or taking it out, is refused, with
+  a plain reason such as `Step "lift" is approved by the engineer. You may only move its start, not
+  change "time". Ask first with ask_to_change_approved.` Nothing is written.
+- `submit_proposal` is refused the same way.
+
+The Python rule (`approval_problems`) and the TypeScript one (`approvalProblems` in
+`packages/schema`) run the same cases (`packages/schema/test/approval-problems.json`). The helper
+holds to it too: the draft never gets past an approval (`mergeProposal`).
+
+**Asking first.** `ask_to_change_approved(step, change, why)` asks the engineer: "Kinora asks to
+change a step you approved, "Stopper 1 to 25 mm": time 1 s → 0.3 s. The pallet is light." It is a
+question like `ask_engineer`'s, with exactly the options **Allow** and **Deny** (`ALLOW_OR_DENY` in
+`packages/schema`), so the chat and the dock show it as an Allow / Deny card, under "Kinora asks
+first", with the tag "Approved step". Then:
+
+- **Allow** lets that one change through, for this run: Kinora gets "The engineer allowed it. Now
+  make exactly that change with change_steps or remove_step." The proposal it hands in names the
+  step in `allowed`, which only the tool box writes, so the draft takes the change. Kinora can't
+  write `allowed` itself: the tool box drops it.
+- **Deny**, or no answer: "The engineer kept this step as it is. Skip it." Words of the engineer's
+  own come back with it.
 
 ## If the app closes mid-run
 

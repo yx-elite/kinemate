@@ -18,6 +18,8 @@ from kinemate_worker.messages import write_json
 from kinemate_worker.shapes import shape_problem
 
 NO_ANSWER = "No answer. Go with your best evidence and say how sure you are."
+ALLOW, DENY = "Allow", "Deny"
+"""The answers of a question that asks to allow one thing: ALLOW_OR_DENY in packages/schema."""
 LOOK_EVERY = 0.25
 """Seconds between looks for an answer file or a heartbeat."""
 STALE = 5.0
@@ -27,6 +29,18 @@ _numbers = itertools.count(1)
 
 
 async def ask(folder: Path, question: str, options: list[str], within: float) -> str:
+    """Asks the engineer and says what they answered, in words for Claude."""
+    answer = await _answer(folder, question, options, within)
+    return NO_ANSWER if answer is None else f"The engineer answered: {answer}"
+
+
+async def ask_for(folder: Path, question: str, within: float) -> str | None:
+    """Asks the engineer to allow one thing. Gives ALLOW, DENY, their own words, or None for no
+    answer."""
+    return await _answer(folder, question, [ALLOW, DENY], within)
+
+
+async def _answer(folder: Path, question: str, options: list[str], within: float) -> str | None:
     """Writes q<N>.question.json and waits for q<N>.answer.json from the helper."""
     folder.mkdir(parents=True, exist_ok=True)
     name = f"q{next(_numbers)}"
@@ -41,9 +55,9 @@ async def ask(folder: Path, question: str, options: list[str], within: float) ->
         problem = shape_problem("ToolboxAnswer", answer)
         if problem is not None:
             print(f"{answer_file.name} doesn't fit its shape: {problem}", file=sys.stderr)
-        elif answer["answer"] is not None:
-            return f"The engineer answered: {answer['answer']}"
-    return NO_ANSWER
+        else:
+            return answer["answer"]
+    return None
 
 
 def watch_heartbeat(beat: Path) -> None:

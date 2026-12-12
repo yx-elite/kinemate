@@ -22,11 +22,17 @@ def check(proposal: dict[str, Any], paths: Collection[str]) -> list[str]:
     if problem is not None:
         return [f"It doesn't fit the shape: {problem}."]
     findings = [*proposal["belts"], *proposal["groups"]]
-    # The one check of the shape that JSON Schema can't write.
+    # The checks of the shape that JSON Schema can't write.
     problems = [
         f'"{found["id"]}" has a direction of zero.'
         for found in findings
         if any(key in found and not any(found[key]) for key in ("direction", "axis"))
+    ]
+    problems += [
+        f'Step "{found["id"]}": speeding up and slowing down can\'t take more than the whole move.'
+        for found in proposal["cycle"]
+        if isinstance(found.get("profile"), dict)
+        and found["profile"]["speedUp"] + found["profile"]["slowDown"] > 1
     ]
     problems += proposal_problems(proposal)
     problems += [

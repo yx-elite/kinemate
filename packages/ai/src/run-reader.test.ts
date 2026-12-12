@@ -65,6 +65,15 @@ describe("the run reader", () => {
     expect(ended).toEqual([{ type: "tool-end", id: "t1", failed: true, why: 'Not handed in. Fix these, then hand it in again:\n- Group "lift" has no parts.' }]);
   });
 
+  it("counts a whole proposal and a change to single steps as hand-ins, and says each in plain words", () => {
+    const reader = new RunReader();
+    const tools = ["submit_proposal", "change_steps", "add_step", "remove_step", "cycle", "ask_to_change_approved"];
+    tools.forEach((tool, at) => reader.read(turn(`m${at}`, [{ type: "tool_use", id: `t${at}`, name: `mcp__kinemate__${tool}`, input: {} }])));
+    expect(tools.map((_, at) => reader.handsIn(`t${at}`))).toEqual([true, true, true, true, false, false]);
+    expect(toolWords("mcp__kinemate__change_steps", { changes: [{}, {}] }).words).toBe("Changing 2 steps");
+    expect(toolWords("mcp__kinemate__ask_to_change_approved", {}).words).toBe("Asking to change a step you approved");
+  });
+
   it("stops the run when the tool box didn't connect", () => {
     const reader = new RunReader();
     reader.read(message({ type: "system", subtype: "init", mcp_servers: [{ name: "kinemate", status: "failed" }] }));

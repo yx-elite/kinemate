@@ -117,6 +117,9 @@ async function lookAtStopper(page: Page) {
   return { motion, whole };
 }
 
+/** The step bars on the timeline, without each row's "Add a step" button. */
+const stepBars = (dock: Locator) => dock.getByRole("group", { name: "Steps on the timeline" }).getByRole("button", { name: /^(?!Add a step)/ });
+
 test("Kinora looks at a stopper, the camera follows, it asks you, and the group it hands in marks its parts", async ({ page, baseURL }) => {
   const [rod] = await truthGroup("stop1");
   await script([
@@ -377,6 +380,27 @@ async function draftOnTimeline(page: Page) {
   return page.getByRole("region", { name: "Timeline" });
 }
 
+/** Kinora's draft on the timeline, accepted whole: the stopper's step after the belt's, a 0.9 s cycle. */
+async function acceptedOnTimeline(page: Page) {
+  const dock = await draftOnTimeline(page);
+  await dock.getByRole("button", { name: "Accept all" }).click({ timeout: 30_000 });
+  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
+  const cycleTime = dock.getByRole("button", { name: "Cycle time" });
+  await expect(cycleTime).toContainText("Cycle 0.9 s");
+  return { dock, cycleTime };
+}
+
+/** Drags `bar` to the start of the cycle, by the mouse, past where it would snap to another step. */
+async function dragToStart(page: Page, dock: Locator, bar: Locator) {
+  const box = (await bar.boundingBox())!;
+  const ruler = (await dock.getByRole("group", { name: "Ruler" }).boundingBox())!;
+  await page.mouse.move(box.x + 6, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 40, box.y + box.height / 2, { steps: 4 });
+  await page.mouse.move(ruler.x + 9, box.y + box.height / 2, { steps: 4 });
+  await page.mouse.up();
+}
+
 test("the draft cycle plays on the timeline: scrub the ruler, step with the keys and Next step, read it as a list, and Accept all saves it", async ({ page }) => {
   const dock = await draftOnTimeline(page);
   await expect(dock.getByLabel("Cycle time")).toHaveText("Cycle 0.9 s", { timeout: 30_000 });
@@ -385,7 +409,7 @@ test("the draft cycle plays on the timeline: scrub the ruler, step with the keys
   const rows = dock.getByRole("list", { name: "Rows" });
   await expect(rows).toContainText("Belts");
   await expect(rows).toContainText("Station 1");
-  const bars = dock.getByRole("group", { name: "Steps on the timeline" }).getByRole("button");
+  const bars = stepBars(dock);
   await expect(bars).toHaveCount(2);
   await expect(bars.nth(1)).toHaveAccessibleName("Stopper 1 to 25 mm, 0.5 s, after Top belt");
   await expect(preview(page)).not.toHaveAttribute("data-moved");
@@ -439,7 +463,7 @@ test("the draft cycle plays on the timeline: scrub the ruler, step with the keys
 });
 
 /** The module's motion.json as saved on disk, once it holds what `check` waits for. */
-async function savedMotion(check: (motion: { steps: { id: string; time: number; by: string; guess?: boolean; start: object; profile?: unknown }[]; target?: number }) => boolean) {
+async function savedMotion(check: (motion: { fromProposal?: string; steps: { id: string; time: number; by: string; guess?: boolean; start: object; profile?: unknown; approved?: object }[]; target?: number }) => boolean) {
   const file = path.join(line.workspace.path, "modules", "infeed", "motion.json");
   let found;
   await expect
@@ -452,14 +476,10 @@ async function savedMotion(check: (motion: { steps: { id: string; time: number; 
 }
 
 test("you change the accepted cycle on the timeline and in the step card, each change is saved, and Undo and Redo take it back and forth", async ({ page }) => {
-  const dock = await draftOnTimeline(page);
-  await dock.getByRole("button", { name: "Accept all" }).click({ timeout: 30_000 });
-  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
-  const cycleTime = dock.getByRole("button", { name: "Cycle time" });
-  await expect(cycleTime).toContainText("Cycle 0.9 s");
+  const { dock, cycleTime } = await acceptedOnTimeline(page);
 
   // Choose the stopper's step: its card shows Kinora's guessed time.
-  const bars = dock.getByRole("group", { name: "Steps on the timeline" }).getByRole("button");
+  const bars = stepBars(dock);
   await bars.nth(1).click();
   const card = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" });
   await expect(card.getByText("guess", { exact: true })).toBeVisible();
@@ -484,13 +504,7 @@ test("you change the accepted cycle on the timeline and in the step card, each c
   await savedMotion((motion) => JSON.stringify(motion.steps[1].start) === JSON.stringify({ after: "run", wait: 0.05 }));
 
   // Drag the stopper's bar to the start: it snaps to start first, at 0 s.
-  const bar = (await bars.nth(1).boundingBox())!;
-  const ruler = (await dock.getByRole("group", { name: "Ruler" }).boundingBox())!;
-  await page.mouse.move(bar.x + 6, bar.y + bar.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(bar.x - 40, bar.y + bar.height / 2, { steps: 4 });
-  await page.mouse.move(ruler.x + 9, bar.y + bar.height / 2, { steps: 4 });
-  await page.mouse.up();
+  await dragToStart(page, dock, bars.nth(1));
   await expect(card.getByRole("radio", { name: "First" })).toBeChecked();
   await expect(cycleTime).toContainText("Cycle 1 s");
 
@@ -514,6 +528,110 @@ test("you change the accepted cycle on the timeline and in the step card, each c
   const ask = page.locator("[data-ask]");
   await expect(ask).toHaveValue(/^About the step “Stopper 1 to 25 mm, 0 to 1 s”: $/);
   await expect(ask).toBeFocused();
+});
+
+test("you approve the cycle row by row, an edit of a step's time takes its approval away and a move of its start keeps it, and Kinora must ask before it changes an approved step", async ({ page }) => {
+  const dock = await draftOnTimeline(page);
+  await expect(dock.getByLabel("Cycle time")).toHaveText("Cycle 0.9 s", { timeout: 30_000 });
+  const stopper = dock.getByRole("checkbox", { name: "Approve Stopper 1" });
+  const belt = dock.getByRole("checkbox", { name: "Approve Top belt" });
+
+  // Approving a row of the draft takes its step into the motion, approved, with the belt's step it waits for: here
+  // that is every step, so the draft is the motion.
+  await stopper.click();
+  await expect(stopper).toBeChecked();
+  await expect(stopper.locator("[data-approved]")).toHaveAttribute("data-approved", "all");
+  await expect(belt).not.toBeChecked();
+  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
+  await savedMotion((motion) => motion.fromProposal === "p001" && motion.steps[0].approved === undefined && motion.steps[1].approved !== undefined);
+  // Undo takes it back, through the same path as an edit, and the draft shows again; Redo brings it again.
+  const [undo, redo] = ["Undo", "Redo"].map((name) => page.getByRole("button", { name }));
+  await undo.click();
+  await expect(stopper).not.toBeChecked();
+  await expect(dock.getByText("Kinora\u2019s draft")).toBeVisible();
+  await redo.click();
+  await expect(stopper).toBeChecked();
+  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
+  await belt.click();
+  await expect(belt).toBeChecked();
+  await savedMotion((motion) => motion.steps.every((step) => step.approved));
+
+  // A new time takes the approval away; the bar's quiet check goes with it.
+  const bars = stepBars(dock);
+  await expect(bars.nth(1)).toHaveAccessibleName(/, approved$/);
+  await bars.nth(1).click();
+  const card = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" });
+  await expect(card.getByText("Extends 0 \u2192 25 mm")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Approve step" })).toHaveAttribute("aria-pressed", "true");
+  await card.getByRole("textbox", { name: "Time", exact: true }).fill("1");
+  await card.getByRole("textbox", { name: "Time", exact: true }).press("Enter");
+  await expect(stopper).not.toBeChecked();
+  await expect(bars.nth(1)).not.toHaveAccessibleName(/approved/);
+  await savedMotion((motion) => motion.steps[1].time === 1 && motion.steps[1].approved === undefined);
+
+  // Approved again in its card, then dragged to the start of the cycle: only its start moved, so it stays approved.
+  await card.getByRole("button", { name: "Approve step" }).click();
+  await expect(stopper).toBeChecked();
+  await dragToStart(page, dock, bars.nth(1));
+  await expect(card.getByRole("radio", { name: "First" })).toBeChecked();
+  await expect(stopper).toBeChecked();
+  await savedMotion((motion) => "first" in motion.steps[1].start && motion.steps[1].approved !== undefined);
+
+  // Kinora tries to make the approved step faster: refused, so it asks, you allow it, and the change comes as its draft.
+  const faster = { changes: [{ step: "lift", time: 0.3, why: "The pallet is light." }] };
+  await script([
+    { call: "change_steps", args: faster },
+    { call: "ask_to_change_approved", args: { step: "lift", change: { time: 0.3 }, why: "The pallet is light." } },
+    { call: "change_steps", args: faster },
+  ]);
+  const motion = page.getByRole("region", { name: "Chat", exact: true });
+  await hintBox(motion).fill("Make the stopper faster.");
+  await sendButton(motion).click();
+  await expect(steps(motion)).toContainText('Step "lift" is approved by the engineer. You may only move its start, not change "time".');
+  const asks = motion.getByRole("region", { name: "Kinora asks first" });
+  await expect(asks).toContainText('Kinora asks to change a step you approved, "Stopper 1 to 25 mm": time 1 s \u2192 0.3 s.');
+  await asks.getByRole("button", { name: "Allow" }).click();
+  await expect(asks).toContainText("You allowed it.");
+  await expect(footer(motion)).toContainText("Done");
+  await expect(dock.getByText("Kinora\u2019s draft")).toBeVisible();
+  await expect(bars.nth(1)).toHaveAccessibleName(/^Stopper 1 to 25 mm, 0\.3 s/);
+  await expect(stopper).not.toBeChecked();
+});
+
+test("you add a step on a row with none, its card says which way it goes, Delete takes it away and Undo brings it back", async ({ page }) => {
+  const { dock, cycleTime } = await acceptedOnTimeline(page);
+  const lanes = dock.getByRole("group", { name: "Steps on the timeline" });
+  const bars = lanes.getByRole("button", { name: /^Stopper 1/ });
+  const card = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" });
+
+  // The Delete key takes the chosen step away. Its row stays, empty, because the stopper still moves.
+  await bars.click();
+  await expect(card).toBeVisible();
+  await expect(dock.getByLabel("Time in the cycle")).toHaveText("0.40 / 0.9 s");
+  await page.keyboard.press("Delete");
+  await expect(bars).toHaveCount(0);
+  await expect(card).toHaveCount(0);
+  await expect(cycleTime).toContainText("Cycle 0.4 s");
+  await savedMotion((motion) => motion.steps.length === 1);
+
+  // On the empty row, the "+" at the playhead adds a step: the stopper is down, so it goes up, after the belt.
+  const name = (await dock.getByRole("list").getByText("Stopper 1", { exact: true }).boundingBox())!;
+  const box = (await lanes.boundingBox())!;
+  await page.mouse.move(box.x + box.width - 40, name.y + name.height / 2);
+  await lanes.getByRole("button", { name: "Add a step for Stopper 1 here" }).click();
+  await expect(bars).toHaveCount(1);
+  await expect(card.getByText("Extends 0 \u2192 25 mm")).toBeVisible();
+  await expect(cycleTime).toContainText("Cycle 0.9 s");
+  await savedMotion((motion) => motion.steps.length === 2 && motion.steps[1].by === "you" && JSON.stringify(motion.steps[1].start) === JSON.stringify({ after: "run" }));
+
+  // The trash in its card deletes it at once; Undo brings it back, the same step.
+  await card.getByRole("button", { name: "Delete the step" }).click();
+  await expect(bars).toHaveCount(0);
+  await expect(card).toHaveCount(0);
+  await savedMotion((motion) => motion.steps.length === 1);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(bars).toHaveCount(1);
+  await savedMotion((motion) => motion.steps.length === 2 && motion.steps[1].by === "you");
 });
 
 test("Allow and Deny answer what Kinora asks to do", async ({ page }) => {

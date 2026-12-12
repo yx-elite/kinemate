@@ -1,7 +1,7 @@
 "use client";
 
-import { applyChanges, type MotionStep, timing as timingOf } from "@kinemate/schema";
-import type { PreviewHandle } from "@kinemate/viewer";
+import { applyChanges, type MotionChange, type MotionStep, moveFrom, timing as timingOf, waitsFor } from "@kinemate/schema";
+import type { MoveArrow, PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { ChevronDown, CirclePause, Pause, Play, Repeat, SkipBack, StepForward } from "lucide-react";
 import { AnimatePresence } from "motion/react";
@@ -21,7 +21,8 @@ import { GLIDE } from "@/lib/glide";
 import { TimelineChart } from "./chart";
 import type { MotionState } from "../use-motion";
 import { CycleTime } from "./cycle-time";
-import { NUDGE, nudged, sectionsOf, stepOrder } from "./layout";
+import { approvedOf } from "./approve-check";
+import { newStep, NUDGE, nudged, type Row, sectionsOf, startAt, stepOrder } from "./layout";
 import { StepCard } from "./step-card";
 import { StepList } from "./step-list";
 import { SPEEDS, usePlayer } from "./use-player";
@@ -48,6 +49,8 @@ type Props = {
   clears: number;
   /** Marks the parts of the chosen step's group or belt in 3D. */
   onMark: (paths: readonly string[]) => void;
+  /** Shows the chosen step's move in 3D as an arrow: which way and how far. Null for none. */
+  onArrow: (arrow: MoveArrow | null) => void;
   /** On a phone the dock holds the step list only. */
   phone: boolean;
   /** Hears how tall the dock stands, so the 3D view and the cards keep above it. */
@@ -61,7 +64,7 @@ type Props = {
  * above it hears the new height at once, so everything moves together. Space plays and pauses, and
  * the arrow keys go to the step before or after, anywhere on the page but in a text field.
  */
-export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, clears, onMark, phone, onHeight }: Props) {
+export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, clears, onMark, onArrow, phone, onHeight }: Props) {
   const saved = state.motion!;
   const base = useMemo(() => timingOf(saved.steps), [saved]);
   /** The step as you drag its bar, shown on the timeline before it is saved. */
@@ -100,6 +103,23 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, 
     setSelected(null);
     onMark([]);
   };
+  /** Adds a step on `row` at `seconds`, or at the playhead, and opens its card. */
+  const add = (row: Row, seconds = player.now()) => {
+    const step = newStep(saved, base.times, row, seconds);
+    if (!state.change([{ change: "add", step }])) return;
+    setSelected(step.id);
+    onMark((row.kind === "belt" ? saved.belts : saved.groups).find((found) => found.id === row.id)?.parts ?? []);
+  };
+  /** Takes a step away. Steps that waited for it keep their place in time, waiting for another. Undo brings it back. */
+  const remove = (step: MotionStep) => {
+    const rest = saved.steps.filter((other) => other.id !== step.id);
+    const moved = rest
+      .filter((other) => waitsFor(other.start) === step.id)
+      .map((other): MotionChange => ({ change: "step", step: { ...other, start: startAt(rest, base.times, other.id, base.times.get(other.id)!.start, 1e-3) } }));
+    if (state.change([{ change: "remove", id: step.id }, ...moved])) close();
+  };
+  /** Approves a row's steps, or takes their approval away once all of them are approved. */
+  const approveRow = (row: Row) => state.approve(row.steps.map((step) => step.id), approvedOf(row.steps) !== "all");
   // Another proposal's cycle leaves nothing chosen; an edit keeps the step chosen.
   const [proposalWas, setProposalWas] = useState(saved.fromProposal);
   if (proposalWas !== saved.fromProposal) {
@@ -114,6 +134,14 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, 
   }
   const chosen = saved.steps.find((step) => step.id === selected);
   useEffect(() => () => onMark([]), [onMark]);
+  // The chosen move's arrow follows its edits: a new stroke or a new place before it.
+  const arrow = chosen?.do === "move" ? `${chosen.group}|${moveFrom(saved, base.times, chosen.id)}|${chosen.to}` : null;
+  useEffect(() => {
+    if (!arrow) return onArrow(null);
+    const [group, from, to] = arrow.split("|");
+    onArrow({ group, from: Number(from), to: Number(to) });
+  }, [arrow, onArrow]);
+  useEffect(() => () => onArrow(null), [onArrow]);
 
   const press = useEffectEvent((event: KeyboardEvent) => {
     // A focused button takes Space for itself, and a scrolling list the arrows.
@@ -122,6 +150,7 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, 
     const way = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
     if (event.shiftKey && way && chosen && state.canChange) changeStep({ ...chosen, start: nudged(chosen.start, way * NUDGE), by: "you" });
     else if (event.shiftKey) return;
+    else if ((event.key === "Delete" || event.key === "Backspace") && chosen && state.canChange) remove(chosen);
     else if (event.key === " ") player.toggle();
     else if (event.key === "ArrowRight") player.goBeside(1);
     else if (event.key === "ArrowLeft") player.goBeside(-1);
@@ -243,6 +272,8 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, 
                 : undefined
             }
             onFold={(name) => setFolded((now) => new Set(now.has(name) ? [...now].filter((other) => other !== name) : [...now, name]))}
+            onApprove={state.canApprove ? approveRow : undefined}
+            onAdd={state.canChange ? add : undefined}
           />
         )}
         </div>
@@ -258,6 +289,8 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, 
                 step={chosen}
                 words={words}
                 onChange={state.canChange ? changeStep : undefined}
+                onApprove={state.canApprove ? (on) => state.approve([chosen.id], on) : undefined}
+                onDelete={state.canChange ? () => remove(chosen) : undefined}
                 onAsk={canEdit ? onAsk : undefined}
                 onClose={close}
                 readOnlyWhy={state.canChange ? undefined : state.draft ? (canEdit ? "Accept all to change this step." : `Only the builder can accept ${AGENT}\u2019s draft.`) : "Only the builder can change the motion."}

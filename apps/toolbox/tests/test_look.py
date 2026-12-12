@@ -37,15 +37,17 @@ def _in(truth: dict[str, Any], path: str) -> str:
     return f"{truth['name']}/{path}"
 
 
-def test_offers_seven_tools_and_the_five_that_look_only_read(server: MCPServer) -> None:
+def test_offers_twelve_tools_and_the_six_that_look_only_read(server: MCPServer) -> None:
     async def tools() -> Any:
         async with Client(server) as client:
             return (await client.list_tools()).tools
 
     found = {tool.name: tool for tool in anyio.run(tools)}
-    assert set(found) == LOOK_TOOLS | {"ask_engineer", "submit_proposal"}
-    assert all(found[name].annotations.read_only_hint for name in LOOK_TOOLS)
-    assert not found["submit_proposal"].annotations.read_only_hint
+    speak = {"ask_engineer", "submit_proposal", "change_steps", "add_step", "remove_step"}
+    speak |= {"ask_to_change_approved"}
+    assert set(found) == LOOK_TOOLS | {"cycle"} | speak
+    assert all(found[name].annotations.read_only_hint for name in LOOK_TOOLS | {"cycle"})
+    assert not any(found[name].annotations.read_only_hint for name in speak)
 
 
 def test_overview_counts_every_part_of_the_truth_file(

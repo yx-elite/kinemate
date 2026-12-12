@@ -45,9 +45,9 @@ export type Group = z.infer<typeof Group>;
 export const Station = z.object({ name: z.string().min(1), at: Vector });
 export type Station = z.infer<typeof Station>;
 
-/** When a step starts: first in the cycle, or after another step ends, or with it, then `wait` seconds. */
+/** When a step starts: at the start of the cycle, or after another step ends, or with it, then `wait` seconds. */
 export const Start = z.union([
-  z.object({ first: z.literal(true) }).strict(),
+  z.object({ first: z.literal(true), wait: z.number().min(0).optional() }).strict(),
   z.object({ after: Id, wait: z.number().min(0).optional() }).strict(),
   z.object({ with: Id, wait: z.number().min(0).optional() }).strict(),
 ]);
@@ -55,23 +55,44 @@ export type Start = z.infer<typeof Start>;
 
 const step = { id: Id, start: Start, time: Seconds, why: z.string().min(1) };
 
+/** A share of a move's time, from 0 to 1. */
+const Share = z.number().min(0).max(1);
+
+/**
+ * How a move speeds up and slows down: a named one, or your own, as the share of its time spent
+ * speeding up and the share spent slowing down. In between it goes at its top speed. `soft` rounds
+ * both ramps: 0, or left out, is a straight ramp, and 1 a full S-curve, as a servo drive makes, which
+ * starts and ends each ramp gently. A soft ramp takes the same time and reaches the same top speed.
+ */
+export const MoveProfile = z.union([
+  z.enum(["air", "smooth", "even"]),
+  z.object({ speedUp: Share, slowDown: Share, soft: Share.optional() }).refine((own) => own.speedUp + own.slowDown <= 1, "Speeding up and slowing down can't take more than the whole move."),
+]);
+export type MoveProfile = z.infer<typeof MoveProfile>;
+
 /**
  * One step of the machine's cycle, as Claude drafts it. A group moves to `to` (mm or degrees from
- * its start), or a belt runs. Every time is Claude's guess until the engineer changes it.
+ * its start), or a belt runs. Every time is Claude's guess until the engineer changes it. A move
+ * keeps the profile it has on the timeline when Kinora leaves `profile` out.
  */
 export const CycleStep = z.discriminatedUnion("do", [
-  z.object({ ...step, do: z.literal("move"), group: Id, to: z.number().min(0) }),
+  z.object({ ...step, do: z.literal("move"), group: Id, to: z.number().min(0), profile: MoveProfile.optional() }),
   z.object({ ...step, do: z.literal("run"), belt: Id }),
 ]);
 export type CycleStep = z.infer<typeof CycleStep>;
 
-/** What Claude hands in through `submit_proposal`: what moves, and a first draft of the cycle. In the drawing's own axes, in mm. */
+/**
+ * What Claude hands in through `submit_proposal` or a step tool: what moves, and a draft of the
+ * cycle. In the drawing's own axes, in mm. `allowed` names the approved steps the engineer let
+ * Kinora change in it: only the tool box writes it, never Claude (see docs/motion.md).
+ */
 export const Proposal = z
   .object({
     belts: z.array(Belt),
     groups: z.array(Group),
     stations: z.array(Station),
     cycle: z.array(CycleStep),
+    allowed: z.array(Id).optional(),
   })
   .superRefine((proposal, context) => {
     for (const message of proposalProblems(proposal)) context.addIssue({ code: "custom", message });
@@ -260,7 +281,9 @@ export type UsageLine = z.infer<typeof UsageLine>;
  * Questions go into `questions` as <id>.question.json, and the helper writes <id>.answer.json next
  * to each. A good proposal goes to `proposal`. `beat` is the helper's heartbeat file, which holds
  * Claude Code's process number: when it is more than 5 s old, the helper is gone, and the tool box
- * ends Claude Code and itself.
+ * ends Claude Code and itself. `motion` and `proposals` are the module's motion.json and proposals
+ * folder, which the step tools read to see the cycle as the engineer sees it and what is approved;
+ * without them those tools say they can't work.
  */
 export const ToolboxRequest = z.object({
   format: z.literal(1),
@@ -273,8 +296,18 @@ export const ToolboxRequest = z.object({
   beat: z.string().min(1),
   /** How long a question waits for an answer, in seconds. */
   answerWithin: z.number().positive(),
+  motion: z.string().min(1).optional(),
+  proposals: z.string().min(1).optional(),
 });
 export type ToolboxRequest = z.infer<typeof ToolboxRequest>;
+
+/**
+ * The answers of a question that asks the engineer to allow one thing, such as a change to an
+ * approved step: the page shows it as an Allow and Deny card, with no box for other words.
+ */
+export const ALLOW_OR_DENY = ["Allow", "Deny"] as const;
+/** True for a question whose answers are exactly Allow and Deny. */
+export const allowOrDeny = (options: readonly string[]) => options.length === 2 && options[0] === ALLOW_OR_DENY[0] && options[1] === ALLOW_OR_DENY[1];
 
 /** <id>.question.json: a question the tool box asks the engineer. */
 export const ToolboxQuestion = z.object({ format: z.literal(1), question: z.string().min(1), options: z.array(z.string()) });

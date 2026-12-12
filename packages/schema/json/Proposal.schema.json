@@ -352,6 +352,10 @@
                       "first": {
                         "type": "boolean",
                         "const": true
+                      },
+                      "wait": {
+                        "type": "number",
+                        "minimum": 0
                       }
                     },
                     "required": [
@@ -417,6 +421,43 @@
               "to": {
                 "type": "number",
                 "minimum": 0
+              },
+              "profile": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "air",
+                      "smooth",
+                      "even"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "speedUp": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "slowDown": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "soft": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    },
+                    "required": [
+                      "speedUp",
+                      "slowDown"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
               }
             },
             "required": [
@@ -446,6 +487,10 @@
                       "first": {
                         "type": "boolean",
                         "const": true
+                      },
+                      "wait": {
+                        "type": "number",
+                        "minimum": 0
                       }
                     },
                     "required": [
@@ -520,6 +565,14 @@
             "additionalProperties": false
           }
         ]
+      }
+    },
+    "allowed": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 40,
+        "pattern": "^[a-z0-9][a-z0-9-]*$"
       }
     }
   },

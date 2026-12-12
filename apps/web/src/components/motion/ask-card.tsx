@@ -1,12 +1,13 @@
 "use client";
 
+import { allowOrDeny } from "@kinemate/schema";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { AGENT } from "@/lib/agent";
 import type { Waiting } from "./chat-items";
-import { OwnAnswer, Ticking, WorkingMark } from "./chat-steps";
+import { AllowOrDeny, OwnAnswer, Ticking, WorkingMark } from "./chat-steps";
 import { OPEN } from "./prompt-bar";
 
 /** How many cards show behind the front one, however many wait. */
@@ -88,20 +89,22 @@ function AskCard({ item, place, since, onAnswer, onPermit, onOpen }: { item: Wai
     setSending(true);
     answering.catch(() => setSending(false));
   };
-  const question = item.kind === "question";
+  // A question that asks to allow one thing, such as a change to a step you approved, answers as a tool request does.
+  const allows = item.kind === "question" && allowOrDeny(item.options);
+  const question = item.kind === "question" && !allows;
   return (
     <section aria-label={`${AGENT} needs your answer`} aria-live="polite" inert={!present} aria-hidden={!present || undefined} className="menu flex flex-col px-card pt-4 text-[13px]">
       <div className="flex h-7 items-center gap-2 text-muted-foreground">
         <WorkingMark />
         <span>{AGENT} asks</span>
-        <Tag>{question ? "Question" : "Tool request"}</Tag>
+        <Tag>{question ? "Question" : allows ? "Approved step" : "Tool request"}</Tag>
         <span className="ml-auto flex items-center gap-2 text-xs tabular-nums">
           {place && <span>{place}</span>}
           {place && since !== undefined && <span aria-hidden>·</span>}
           {since !== undefined && <Ticking from={since} />}
         </span>
       </div>
-      <p className="mt-2 mb-3.5 text-[15px] font-medium leading-snug">{question ? item.question : `${AGENT} asks first: ${item.words}`}</p>
+      <p className="mt-2 mb-3.5 text-[15px] font-medium leading-snug">{item.kind === "question" ? item.question : `${AGENT} asks first: ${item.words}`}</p>
       {question ? (
         <div className="mb-3 flex flex-col gap-2">
           {item.options.length > 0 && (
@@ -116,14 +119,7 @@ function AskCard({ item, place, since, onAnswer, onPermit, onOpen }: { item: Wai
           <OwnAnswer offered={item.options.length > 0} disabled={sending} onSend={(answer) => send(onAnswer(item.id, answer))} />
         </div>
       ) : (
-        <div className="mb-3 flex flex-wrap gap-1.5">
-          <Button size="sm" disabled={sending} onClick={() => send(onPermit(item.id, true))}>
-            Allow
-          </Button>
-          <Button variant="raised" size="sm" disabled={sending} onClick={() => send(onPermit(item.id, false))}>
-            Deny
-          </Button>
-        </div>
+        <AllowOrDeny className="mb-3" disabled={sending} onAnswer={(allow) => send(item.kind === "question" ? onAnswer(item.id, allow ? "Allow" : "Deny") : onPermit(item.id, allow))} />
       )}
       <div className="flex h-10 items-center border-t">
         {question && (

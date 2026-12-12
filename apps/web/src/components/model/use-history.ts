@@ -11,7 +11,7 @@ const ONE_ACTION_WITHIN = 50;
 const MOST_STEPS = 100;
 
 /** One step back: each group of choices it changed, such as "light", with what it held before and after, and when it last changed. */
-type Step = { changes: Record<string, { before: unknown; after: unknown }>; at: number };
+type Step = { changes: Record<string, { before: unknown; after: unknown }>; at: number; alone?: boolean };
 
 /** Undo and redo for the changes you make on the stage, such as the look. */
 export type History = ReturnType<typeof useHistory>;
@@ -24,12 +24,13 @@ export function useHistory() {
   const [apply] = useState(() => new Map<string, (value: unknown) => void>());
   const [{ done, undone }, setSteps] = useState<{ done: Step[]; undone: Step[] }>({ done: [], undone: [] });
 
-  function record(name: string, before: unknown, after: unknown) {
+  /** Tells one change. An `alone` change, such as a step you add, is always a step of its own, however quick. */
+  function record(name: string, before: unknown, after: unknown, alone = false) {
     const at = Date.now();
     setSteps(({ done }) => {
       const last = done.at(-1);
-      const joins = last && (at - last.at < ONE_ACTION_WITHIN || (name in last.changes && at - last.at < ONE_STEP_WITHIN));
-      if (!joins) return { done: [...done.slice(1 - MOST_STEPS), { changes: { [name]: { before, after } }, at }], undone: [] };
+      const joins = last && !alone && !last.alone && (at - last.at < ONE_ACTION_WITHIN || (name in last.changes && at - last.at < ONE_STEP_WITHIN));
+      if (!joins) return { done: [...done.slice(1 - MOST_STEPS), { changes: { [name]: { before, after } }, at, alone }], undone: [] };
       const kept = last.changes[name]?.before ?? before;
       return { done: [...done.slice(0, -1), { changes: { ...last.changes, [name]: { before: kept, after } }, at }], undone: [] };
     });

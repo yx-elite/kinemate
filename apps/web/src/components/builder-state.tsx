@@ -22,6 +22,8 @@ type Builder = {
   view?: LockView;
   /** True only in the window that builds. Edit controls work only then. */
   canEdit: boolean;
+  /** The name you show, while this window builds: who approved a step, for one. */
+  you?: string;
   /** True while an action runs. */
   busy: boolean;
   act: (action: LockAction) => void;
@@ -73,7 +75,8 @@ export function BuilderProvider({ workspaceId, moduleId, children }: { workspace
   }
 
   const view = state && { ...describeLock(state, secondsLeft), kind: state.kind };
-  return <BuilderContext value={{ view, canEdit: state?.kind === "mine", busy, act }}>{children}</BuilderContext>;
+  const you = state?.kind === "mine" ? shownName(state.lock.builder) : undefined;
+  return <BuilderContext value={{ view, canEdit: state?.kind === "mine", you, busy, act }}>{children}</BuilderContext>;
 }
 
 export function useBuilder(): Builder {

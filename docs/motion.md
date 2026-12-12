@@ -18,9 +18,12 @@ a belt for its time. A run may name a station in `to`: the belt carries its pall
 
 When a step starts:
 
-- `{ "first": true }`: at the start of the cycle.
+- `{ "first": true }`: at the start of the cycle, plus the wait if it has one.
 - `{ "after": "s1", "wait": 0.2 }`: when step `s1` ends, plus the wait.
 - `{ "with": "s1" }`: when step `s1` starts, plus the wait.
+
+A step you approved carries `approved: { "by": "Ana", "at": "<ISO time>" }`. Files from before
+approvals have no such field and stay valid.
 
 Steps never wait for each other in a loop. `motionProblems` says, in plain words, what doesn't fit
 together, with the same checks as a proposal (`proposalProblems`), and parsing refuses such a file.
@@ -54,8 +57,38 @@ cycle plays (`motionFromProposal`) and the timeline says **Kinora's draft**. **A
 window that builds, saves everything it found as `motion.json`: its belts, groups and stations, and
 its steps as Kinora's guesses (`acceptProposal` in `@kinemate/workspace`, through
 `POST …/modules/<module>/motion` with `{ accept: "p001" }`). After that the saved motion plays. A
-newer proposal plays as a draft again until you accept it, and accepting it replaces the motion.
-Nobody reviews group by group: you leave out or fix a group later, on the timeline.
+newer proposal plays as a draft again until you accept it.
+
+The draft is always the saved motion with Kinora's proposal laid over it (`mergeProposal`): a step
+Kinora left as it was keeps your times, profile and approval, and an approved step it changed or
+left out without your yes stays as you approved it. Accept all saves that same draft, so it never
+undoes an approval. `fromProposal` names the proposal once the motion is all of it; while you
+accept step by step it is left out.
+
+You can also accept one step at a time: approving a step of the draft takes it into `motion.json`,
+approved, with the steps it waits for (unapproved), so it never waits for a step that isn't there
+(`acceptSteps`). Once every step of the draft is in, the draft is gone.
+
+## Approving steps
+
+You approve the cycle step by step, so Kinora can't change what you checked.
+
+- **The row's check**, at the right end of each row on the timeline, approves every step of the row,
+  or takes them back once all are approved. A row with only some approved shows a dash.
+- **Approve step**, at the foot of the step card, approves one step.
+- The check draws itself in lime on a dark dot in about 300 ms (none when the computer asks for
+  less motion). An approved bar carries a small quiet check.
+- A second click takes the approval away, without asking.
+
+Each approval is a change like any other, so Undo and Redo cover it. When you change an approved
+step's time, profile, travel or what it moves, it loses its approval and the check goes out
+(`editStep`). Moving only its start (a drag, its start rule, its wait) keeps it.
+
+Kinora may move an approved step's start, but nothing else, and it may not remove one. The tool box
+refuses any other change in plain words, unless you allowed it (see `docs/ai-runs.md`). The same rule
+is written twice, once in TypeScript (`approvalProblems`) and once in Python
+(`apps/toolbox/src/kinemate_toolbox/cycle.py`), and both are checked against the same cases
+(`packages/schema/test/approval-problems.json`).
 
 ## The timeline
 
@@ -97,7 +130,8 @@ Once you accepted a proposal, the window that builds can change the cycle on the
 - **Pull a bar's right edge** to change its time, in 0.05 s steps.
 - **Shift and an arrow key** moves the chosen step 0.05 s earlier or later.
 - **The step card**, beside the 3D view while a step is chosen: what it does and when in the
-  cycle ("Moves to 100 mm · 6 to 8.5 s"), when it starts (**First**,
+  cycle, and which way, from where the group stood before: "Extends 0 → 25 mm", "Retracts 25 → 0
+  mm", "Turns 0° → 90°" or "Runs forward to Station 1", with a small arrow. When it starts (**First**,
   **After** or **With** a step you pick from a menu) and how long it waits, how far it goes, its
   time or its top speed, and its profile. The card slides in and out, and moves aside when the chat
   opens. No lines split it, as on the Look card: only its foot has one. It shows Kinora's reason, and a **guess** mark on a time Kinora guessed: confirm it with
@@ -111,18 +145,31 @@ Once you accepted a proposal, the window that builds can change the cycle on the
   light mode) and shows its share of the move. A profile you choose, or an undo, glides in
   (`timeline/profile-graph.tsx`).
 - **Chat with Kinora**, at the card's foot, opens the chat with the step named in its box ("About
-  the step …"), so you say what to change in your own words. Kinora answers; it changes the step
-  itself once it has the tools to edit the cycle.
+  the step …"), so you say what to change in your own words. Kinora changes the step with its step
+  tools, and the change comes as its draft.
+- **A step's arrow in 3D:** while a step is chosen, a see-through lime arrow on its group shows which
+  way it moves and how far: a straight arrow for a slide, an arc for a turn (`move-arrow.ts` in
+  `@kinemate/viewer`).
+- **Add a step:** every moving group has a row, also with no steps. Point at a row and a quiet **+**
+  shows at the playhead; click it, or double-click the row's empty space, to add a step there. A
+  slide goes to its other end (down to full travel, up to 0), a turn to its other end, and a belt
+  runs. It takes 0.5 s, starts after the step that ends nearest before it (with a wait), or first
+  with a wait, and is yours, not approved. Its card opens at once.
+- **Delete a step** with the trash in its card, or the Delete key. Steps that waited for it keep
+  their place in time. Undo brings it back.
 - **Cycle time**, on the bar, sets a target. The timeline shows it as a line and says how far over
   or under the cycle is.
 
 A step you change is marked as yours (`by: "you"`), and a time you set is no longer a guess. Every
-edit goes one way: a list of changes (`MotionChange` in `@kinemate/schema`, a whole step by its id,
-or the target), which the page checks and shows at once, then saves through
+edit goes one way: a list of changes (`MotionChange` in `@kinemate/schema`: a whole step by its id,
+a step added or removed, what moves, the proposal it came from, or the target), which the page
+checks and shows at once, then saves through
 `POST …/modules/<module>/motion` with `{ changes }` (`changeMotion` in `@kinemate/workspace`, under
 the module's lock). Saves go one after another. If one fails, the page says why and reads the file
 again. **Undo** and **Redo** put the cycle back the same way, as the changes between the two
-(`changesBetween`). Kinora's changes will take the same path.
+(`changesBetween`). A step added or removed, an approval and Accept all are each one undo step of
+their own, however quickly the next change follows. Kinora's changes come as a proposal, its draft,
+which you accept the same way as the first one.
 
 While you drag, the 3D view and the timeline show the change, and it is saved when you let go. With
 50 bars over the real conveyor (Apple M4, 1440 × 900, 2026-12-12), dragging a bar while the cycle

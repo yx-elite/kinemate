@@ -2,7 +2,7 @@
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { type Background, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, TreeFile } from "@kinemate/schema";
-import { type Cost, type Drawn, type FoundMaterials, ModelPreview, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
+import { type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
@@ -110,7 +110,7 @@ export function ModelStage({
   const { id: moduleId } = module;
   const voiceNames = useMemo(() => [workspace.name, module.name], [workspace.name, module.name]);
   const view = useRef<PreviewHandle>(null);
-  const { canEdit } = useBuilder();
+  const { canEdit, you } = useBuilder();
   const [tree, setTree] = useRevisionFile<TreeFile>(revision);
   const [model, setModel] = useRevisionFile<ModelFile>(revision);
   const [preview, setPreview] = useState<PreviewState>("loading");
@@ -170,13 +170,15 @@ export function ModelStage({
   const chat = useRef<ChatHandle>(null);
   /** The newest proposal, whose draft cycle plays on the Motion page until you accept it. */
   const [newest, setNewest] = useState<ProposalListed>();
-  const motionFile = useMotion(workspaceId, moduleId, newest, canEdit, history);
+  const motionFile = useMotion(workspaceId, moduleId, newest, canEdit, history, you);
   /** Where the chosen step's card goes, on the stage's right, beside the chat when it is open. */
   const [cardPlace, setCardPlace] = useState<HTMLElement | null>(null);
   /** Where each moving group stands as drawn, in mm, which puts it under its station on the timeline. */
   const [middles, setMiddles] = useState<ReadonlyMap<string, readonly [number, number, number]>>();
   /** The parts of the step chosen on the timeline, marked in 3D. */
   const [stepMarked, setStepMarked] = useState<readonly string[]>(NO_PATHS);
+  /** The chosen step's move, as an arrow on its group in 3D. */
+  const [stepArrow, setStepArrow] = useState<MoveArrow | null>(null);
   /** How tall the timeline stands at the bottom of the stage, in pixels: 0 while it doesn't show. */
   const [dockHeight, setDockHeight] = useState(0);
   const dockRoom = dockHeight ? dockHeight + EDGE : 0;
@@ -210,6 +212,7 @@ export function ModelStage({
     if (path !== null) return;
     setMarked(NO_PATHS);
     setStepMarked(NO_PATHS);
+    setStepArrow(null);
     view.current?.seeThrough(null);
     setClears((count) => count + 1);
   };
@@ -275,6 +278,7 @@ export function ModelStage({
             marked={phone ? (phoneChat ? marked : stepMarked) : chatOpen ? marked : stepMarked}
             hidden={hiding.hidden}
             motion={page === "motion" ? motionFile.motion : null}
+            arrow={page === "motion" && !chatOpen ? stepArrow : null}
             onMiddles={setMiddles}
             onSizes={measured}
             onPick={pick}
@@ -462,6 +466,7 @@ export function ModelStage({
             onAsk={(about) => chat.current?.ask(about)}
             clears={clears}
             onMark={setStepMarked}
+            onArrow={setStepArrow}
             phone={phone}
             onHeight={setDockHeight}
           />

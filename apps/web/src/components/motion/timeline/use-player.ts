@@ -71,6 +71,8 @@ export function usePlayer(view: RefObject<PreviewHandle | null>, timing: Timing,
     change,
     seek,
     goBeside,
+    /** Where the playhead is now, in seconds. */
+    now: () => at.current,
     /** Whoever moves with the playhead, each frame. Gives a way to stop hearing it. */
     onFrame(frame: (seconds: number) => void) {
       frames.current.add(frame);
