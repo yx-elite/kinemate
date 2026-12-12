@@ -1,6 +1,7 @@
 import { Share2, Video } from "lucide-react";
 import { type AnimatedIcon, still } from "@/components/still-icon";
 import { BoxIcon } from "@/components/icons/box";
+import { ChartColumnIncreasingIcon } from "@/components/icons/chart-column-increasing";
 import { FolderOpenIcon } from "@/components/icons/folder-open";
 import { GitCompareIcon } from "@/components/icons/git-compare";
 import { HistoryIcon } from "@/components/icons/history";
@@ -15,6 +16,7 @@ import { UserIcon } from "@/components/icons/user";
 export const SETTINGS_SECTIONS = [
   { slug: "profile", label: "Profile", icon: UserIcon },
   { slug: "ai", label: "AI settings", icon: SparklesIcon },
+  { slug: "usage", label: "Usage", icon: ChartColumnIncreasingIcon },
   { slug: "workspaces", label: "Workspaces", icon: FolderOpenIcon },
   { slug: "appearance", label: "Appearance", icon: SunIcon },
   { slug: "about", label: "About", icon: InfoIcon },

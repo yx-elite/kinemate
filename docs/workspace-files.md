@@ -191,13 +191,17 @@ It holds:
 - `profile`: the display name and picture you chose. Left out until you choose one.
 - `skills`: the hints you kept to ask Kinora again, each with its name (such as `belts-run-right`),
   its hint and when you saved it. See [ai-runs.md](ai-runs.md).
+- `spendingLimitUsd`: where an AI run stops, in US dollars. 2 unless you change it in Settings.
+- `spendingLimitOn`: whether that limit applies. Only an API key run uses it. True unless you turn
+  it off in Settings.
 
 Next to it, two more things stay on this computer only, never in a workspace:
 
 - `usage.jsonl`: one line per AI run that ended here (the `UsageLine` shape): when, which
   workspace and module, the way and the model, the tokens by model, the US dollars (and whether
   they are Claude Code's own number or Kinemate's estimate), how long, how it ended, and the plan's
-  limit as the run left it. Settings adds them up. A line a crash cut short is skipped.
+  limit as the run left it, and
+  `asked`, the start of what you asked (100 characters at most). Settings adds them up. A line a crash cut short is skipped.
 - `chats/<workspace id>/<module id>/<chat id>.jsonl`: each chat, with every turn. The first line
   names the workspace, the module, the revision, the first message (`hint`) and whether it asked to
   find what moves, the way, the model and when it started, so the list of past chats reads only

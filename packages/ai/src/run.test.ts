@@ -185,7 +185,8 @@ describe("a run", () => {
     const limit = { status: "allowed", rateLimitType: "five_hour", unifiedWindows: { five_hour: { utilization: 0.42, resetsAt: 1_800_000_000, status: "allowed" } } };
     const plan = await run([{ limit }]);
     await plan.run.ended;
-    expect(plan.events).toContainEqual({ type: "limit", window: "five_hour", used: 0.42, resetsAt: "2027-01-15T08:00:00.000Z", status: "allowed" });
+    const shown = { window: "five_hour", used: 0.42, resetsAt: "2027-01-15T08:00:00.000Z", status: "allowed" };
+    expect(plan.events).toContainEqual({ type: "limit", ...shown, windows: [shown] });
     const key = await run([{ limit }], { mode: "api-key", apiKey: "sk-ant-the-saved-key" });
     await key.run.ended;
     expect(kinds(key.events)).not.toContain("limit");

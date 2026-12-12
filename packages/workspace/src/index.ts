@@ -29,6 +29,6 @@ export { fastenerList, fastenerName, readFasteners, withMark } from "./fasteners
 export { cleanLeftovers } from "./leftovers.ts";
 export { importStep, type IncomingFile, latestRevision, listRevisions } from "./revisions.ts";
 export { deleteSkill, loadSettings, saveProvider, saveSettings, saveSkill, settingsPath, skipWelcome, tryLoadSettings } from "./settings-store.ts";
-export { addUsage, usagePath, usageSummary } from "./usage.ts";
+export { addUsage, USAGE_PAGE, usagePath, usageReport, usageSummary } from "./usage.ts";
 export { deleteVersion, listVersions, saveVersion } from "./versions.ts";
 export { listRecentBuilders, listRecentCards, listSearchWorkspaces, summarizeWorkspace } from "./workspace-summary.ts";

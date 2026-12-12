@@ -13,6 +13,7 @@ import { FoldContext, PANEL_DEFAULT, PANEL_MAX, PANEL_MIN, useFold } from "./app
 import type { You } from "./profile-menu";
 import { Rail } from "./rail";
 import { TopBar } from "./top-bar";
+import { UsageTracker } from "./usage-tracker";
 
 export type RailWorkspace = { id: string; name: string };
 
@@ -114,8 +115,8 @@ export function FrameShell({ panel, title, current, you, stage, children }: { pa
             className={cn("shrink-0 overflow-hidden bg-panel max-md:hidden", GLIDE, stage ? "absolute inset-y-0 left-0 z-30 transition-transform" : "relative transition-[width]", stage && folded && "-translate-x-full", dragging && "transition-none")}
           >
             {/* The panel keeps its width and hangs on the right edge, so it slides out whole, line and all. */}
-            <div style={{ width }} className="absolute inset-y-0 right-0 border-r">
-              {panel}
+            <div style={{ width }} className="absolute inset-y-0 right-0 flex flex-col border-r">
+              <PanelWithUsage panel={panel} />
             </div>
           </aside>
           {!folded && !stage && (
@@ -160,11 +161,23 @@ export function FrameShell({ panel, title, current, you, stage, children }: { pa
               exit={{ x: -PANEL_DEFAULT - 16 }}
               className="float absolute inset-y-2 left-2 w-[288px] overflow-hidden bg-panel"
             >
-              <div className="h-full w-full min-w-[200px]">{panel}</div>
+              <div className="flex h-full w-full min-w-[200px] flex-col">
+                <PanelWithUsage panel={panel} />
+              </div>
             </motion.aside>
           </motion.div>
         )}
       </AnimatePresence>
     </FoldContext>
+  );
+}
+
+/** The page's own panel, with the usage tracker at its foot. */
+function PanelWithUsage({ panel }: { panel: ReactNode }) {
+  return (
+    <>
+      <div className="min-h-0 flex-1">{panel}</div>
+      <UsageTracker />
+    </>
   );
 }

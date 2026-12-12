@@ -39,6 +39,10 @@ export const AppSettings = z.object({
   profile: Profile.optional(),
   /** The hints you saved to ask again. Older files leave it out. */
   skills: z.array(Skill).default([]),
+  /** With an API key, an AI run stops here, in US dollars. Older files leave it out. */
+  spendingLimitUsd: z.number().positive().max(100).default(2),
+  /** Whether runs with an API key stop at `spendingLimitUsd`. A Claude plan has its own limits instead. */
+  spendingLimitOn: z.boolean().default(true),
 });
 export type AppSettings = z.infer<typeof AppSettings>;
 
@@ -50,8 +54,21 @@ export const DEFAULT_SETTINGS: AppSettings = {
   recentWorkspaces: [],
   welcomed: false,
   skills: [],
+  spendingLimitUsd: 2,
+  spendingLimitOn: true,
 };
 
-/** The settings a screen may change. */
-export const SettingsChange = AppSettings.pick({ theme: true, defaultFolder: true, profile: true }).partial();
+/**
+ * The settings a screen may change. Only the fields sent: the defaults are taken off, so a change
+ * to one field never puts another back to its default.
+ */
+export const SettingsChange = z
+  .object({
+    theme: AppSettings.shape.theme,
+    defaultFolder: AppSettings.shape.defaultFolder,
+    profile: AppSettings.shape.profile,
+    spendingLimitUsd: AppSettings.shape.spendingLimitUsd.unwrap(),
+    spendingLimitOn: AppSettings.shape.spendingLimitOn.unwrap(),
+  })
+  .partial();
 export type SettingsChange = z.infer<typeof SettingsChange>;

@@ -47,6 +47,37 @@ status below, so opening a page never asks the AI anything.
 - **API key** (API key mode only): "Saved in your keychain", and **Remove key**. It asks first. Then
   it deletes the key from the keychain, and the AI goes back to "not set up".
 
+**Settings → AI settings → Account and limits.** A second card (`account-limits.tsx`). It reads
+`GET /api/usage/account`, which asks Claude Code who is signed in and how much of the plan is used.
+That question costs nothing: it opens a sealed session (`askQuietly` in `quiet-session.ts`) that
+sends no prompt, and reads the plan with `readPlan` (`plan-usage.ts`). The helper keeps the answer
+for 60 seconds.
+
+- **Signed in as** (Claude plan): the plan name, such as "Claude Max", and the email, with
+  **Read** to ask again. With an API key it says "API key · Pay as you go".
+- **Plan limits** (Claude plan): every window the plan has, such as the 5-hour limit, the weekly
+  limit and a weekly limit for one model, each with when it resets and a round bar. The bar is green
+  while under half is used, yellow from half and red from 80%. "Extra usage" says if the plan may go
+  past its limits.
+- **Spent** (API key): today, this week and this month.
+- **Spending limit per run**: a switch and $1, $2, $5 or $10. It only applies to an API key, where
+  it is on unless you turn it off (`spendingLimitOn` and `spendingLimitUsd` in `settings.json`). On a
+  Claude plan it is off and locked, because the plan's own limits stop runs.
+- **All runs**: opens the Usage page.
+
+**Settings → Usage.** Every run on this computer (`components/usage/`, from
+`GET /api/usage/report`): the last 7 days, 30 days or 12 months; filters for provider, workspace,
+model and how a run ended; totals and the split by provider; a heatmap for 30 days and bars for 7
+days and 12 months (runs, cost or tokens); and a table of runs, 15 to a page, with what you asked,
+the tokens and the cost. The provider list comes from the runs, so a new way to the AI shows up on
+its own.
+
+**The usage tracker** sits at the foot of the side panel on every page (`usage-tracker.tsx`). On a
+Claude plan it shows the plan name, the email and every window, small; with an API key, what today
+and this month cost. Clicking it opens Settings → AI. It reads `GET /api/usage` and
+`GET /api/usage/account` when a page opens, when the window comes to the front, and once a minute.
+It stays away until the AI is set up.
+
 **How the screens talk to the helper.** Screens never use `@kinemate/ai` (a lint rule checks
 this). They call these helper routes:
 
