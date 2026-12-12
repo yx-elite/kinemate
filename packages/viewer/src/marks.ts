@@ -1,5 +1,6 @@
 import { stageMark } from "@kinemate/design/tokens";
-import { CanvasTexture, Color, Group, InstancedMesh, Matrix4, Mesh, MeshMatcapMaterial, SRGBColorSpace } from "three";
+import { type CanvasTexture, MeshMatcapMaterial } from "three";
+import { createOverlay, shadingBall } from "./overlay.ts";
 import type { Piece } from "./part-index.ts";
 
 /**
@@ -17,33 +18,20 @@ const GLOW = { dim: 0.3, white: 0.12, still: 0.6, seconds: 1.4 };
  * It is not lit by the stage's sun, which would wash lime out to cream.
  */
 function glowBall(): CanvasTexture {
-  const size = 128;
-  const canvas = Object.assign(document.createElement("canvas"), { width: size, height: size });
-  const context = canvas.getContext("2d")!;
-  const lime = new Color(stageMark.lime);
-  const paler = (by: number, alpha: number) => {
-    const { r, g, b } = lime.clone().lerp(new Color(1, 1, 1), by);
-    return `rgb(${r * 255} ${g * 255} ${b * 255} / ${alpha})`;
-  };
-  const shade = context.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  shade.addColorStop(0, paler(0.35, 0.7));
-  shade.addColorStop(0.7, paler(0.1, 0.8));
-  shade.addColorStop(0.88, paler(0, 0.92));
-  shade.addColorStop(1, paler(0.25, 1));
-  context.fillStyle = shade;
-  context.fillRect(0, 0, size, size);
-  const ball = new CanvasTexture(canvas);
-  ball.colorSpace = SRGBColorSpace;
-  return ball;
+  return shadingBall(stageMark.lime, [
+    [0, 0.35, 0.7],
+    [0.7, 0.1, 0.8],
+    [0.88, 0, 0.92],
+    [1, 0.25, 1],
+  ]);
 }
 
 /**
- * The mark on the selected part: its pieces drawn once more right on top of themselves, in
- * see-through lime that glows at the outline and blinks. Its shading keeps the part's shape. The model's own
- * materials stay as they are, so taking the mark away costs nothing.
+ * The mark on the selected part: its pieces drawn once more right on top of themselves (an
+ * overlay), in see-through lime that glows at the outline and blinks. Its shading keeps the part's
+ * shape. The model's own materials stay as they are, so taking the mark away costs nothing.
  */
 export function createMarks() {
-  const group = new Group();
   const ball = glowBall();
   // The mark lies on the very surface it marks: drawn a hair toward the camera, it never flickers.
   // It leaves the depth alone, so the part's far side, hidden by the part itself, stays hidden.
@@ -66,47 +54,22 @@ export function createMarks() {
     ].join("\n");
     shader.fragmentShader = `uniform float glow;\n${shader.fragmentShader.replace("#include <opaque_fragment>", blend)}`;
   };
-  const place = new Matrix4();
-  /** Stands `mark` where `mesh` stands now, for good. */
-  const onTopOf = <Mark extends Mesh>(mark: Mark, mesh: Mesh) => Object.assign(mark, { matrixAutoUpdate: false, matrixWorldNeedsUpdate: true, matrix: mesh.matrixWorld.clone() });
-  const clear = () => {
-    for (const mark of group.children) if (mark instanceof InstancedMesh) mark.dispose();
-    group.clear();
-  };
+  const overlay = createOverlay(tint);
   return {
     /** Add this to the scene. */
-    group,
+    group: overlay.group,
     /** Whether a part is marked. */
     get shown() {
-      return group.children.length > 0;
+      return overlay.shown;
     },
     /** Sets the glow for the moment `now`, in milliseconds, on its way from dim to bright and back. */
     blink(now: number) {
       glow.value = 0.5 - 0.5 * Math.cos((2 * Math.PI * now) / 1000 / GLOW.seconds);
     },
     /** Marks `pieces`, and nothing else. The model must stand where it will be drawn. */
-    show(pieces: Piece[]) {
-      clear();
-      /** The chosen copies of each mesh that is drawn many times: one mark draws them all. */
-      const copies = new Map<InstancedMesh, number[]>();
-      for (const { mesh, copy } of pieces) {
-        if (mesh instanceof InstancedMesh && copy !== undefined) {
-          const chosen = copies.get(mesh);
-          if (chosen) chosen.push(copy);
-          else copies.set(mesh, [copy]);
-        } else group.add(onTopOf(new Mesh(mesh.geometry, tint), mesh));
-      }
-      for (const [mesh, chosen] of copies) {
-        const mark = onTopOf(new InstancedMesh(mesh.geometry, tint, chosen.length), mesh);
-        chosen.forEach((copy, at) => {
-          mesh.getMatrixAt(copy, place);
-          mark.setMatrixAt(at, place);
-        });
-        group.add(mark);
-      }
-    },
+    show: (pieces: Piece[]) => overlay.show(pieces),
     dispose() {
-      clear();
+      overlay.clear();
       tint.dispose();
       ball.dispose();
     },

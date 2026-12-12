@@ -40,11 +40,12 @@ import { fit, type Seen, seenFrom } from "./framing.ts";
 import { createHiding, type Hiding } from "./hiding.ts";
 import { createFaceMarker } from "./face-marker.ts";
 import { createMarks } from "./marks.ts";
+import { createSeeThrough, inTheWay } from "./see-through.ts";
 import { directionOf, easeInOut, turnToward, type ViewSide } from "./views.ts";
 import { createPace } from "./pace.ts";
 import { indexParts, type PartIndex, type Piece } from "./part-index.ts";
 import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
-import { type FaceHit, faceAt, pick } from "./picking.ts";
+import { type FaceHit, faceAt, pick, prepareSome } from "./picking.ts";
 import { type Direction, type Face, turnOf } from "./placement.ts";
 import { scenePhoto } from "./scenes.ts";
 
@@ -67,6 +68,10 @@ const FIELD_OF_VIEW = 35;
 const LOWEST = Math.PI * 0.495;
 /** How long the camera takes to glide to a view, in seconds. */
 const GLIDE_SECONDS = 0.45;
+/** How long the camera takes to glide when Kinora moves it, not you: slower and calmer, so you can follow where it goes. */
+const GENTLE_SECONDS = 0.9;
+/** How long the camera rests before the view looks for what is in the way again, in milliseconds. */
+const REST_MS = 200;
 /**
  * How much less of the view a fitted part fills than the whole model does: about half the free part
  * of the stage, so the machine around it shows where it is, and a card on the right leaves it clear.
@@ -109,12 +114,15 @@ const FACTORY = { clear: 14, fade: 60 };
  */
 const UNDER = { grid: 0.0005, shadow: 0.001, disc: 0.002, factory: 0.003 };
 
+/** Which pieces don't show, and where a copy stands that doesn't. */
+type Shown = Pick<Hiding, "hides" | "placeOf">;
+
 /**
  * The corners of every part's own box, each copy of a shared part too, in the scene. They hug the
  * model far closer than one box around it all, which leaves its corners empty on a long machine
  * seen at an angle. Only the parts that show, unless `all`: a hidden part counts where it stands.
  */
-function partCorners(object: Object3D, hiding: Hiding, all = false): Vector3[] {
+function partCorners(object: Object3D, hiding: Shown, all = false): Vector3[] {
   object.updateWorldMatrix(true, true);
   const pieces: Piece[] = [];
   object.traverse((mesh) => {
@@ -126,7 +134,7 @@ function partCorners(object: Object3D, hiding: Hiding, all = false): Vector3[] {
 }
 
 /** The corners of each piece's own box in the scene, a hidden copy's where it stands. Its model's places must be up to date. */
-function pieceCorners(pieces: Piece[], hiding: Hiding): Vector3[] {
+function pieceCorners(pieces: Piece[], hiding: Shown): Vector3[] {
   const corners: Vector3[] = [];
   const place = new Matrix4();
   for (const { mesh, copy } of pieces) {
@@ -175,6 +183,12 @@ const CLICK_WITHIN = 4;
 
 /** How often the cost is reported, in ms. */
 const COST_EVERY = 500;
+
+/**
+ * What Kinora looks at, for the parts in front of it to turn see-through: parts by path, or a space
+ * from corner `low` to corner `high`, in metres, in the machine's own frame (as `fitBox` takes it).
+ */
+export type SeeTarget = { paths: readonly string[] } | { low: readonly number[]; high: readonly number[] };
 
 /** What hears a face being picked: the pick itself, whether a face can be picked, and which face the pointer is over. */
 export type FaceWatch = { pick: (face: Face) => void; fits: (face: Face) => boolean; hover?: (fits: boolean | null) => void };
@@ -326,14 +340,17 @@ export type Stage = {
    * show, it frames the whole model, as `fitView` does.
    */
   fitPart(path: string): void;
-  /** Frames the parts at `paths` together, as `fitPart` frames one. */
-  fitParts(paths: readonly string[]): void;
+  /**
+   * Frames the parts at `paths` together, as `fitPart` frames one. `gentle` is for Kinora moving the
+   * camera: it glides twice as long, easing in and out, so you can follow where it goes.
+   */
+  fitParts(paths: readonly string[], gentle?: boolean): void;
   /**
    * Frames a space of the machine from the side the camera looks from now, as `fitPart` frames a
    * part: the box from corner `low` to corner `high`, in metres, in the machine's own frame (the
-   * axes of its drawing, as `pose` uses them).
+   * axes of its drawing, as `pose` uses them). `gentle` as for `fitParts`.
    */
-  fitBox(low: readonly number[], high: readonly number[]): void;
+  fitBox(low: readonly number[], high: readonly number[], gentle?: boolean): void;
   /**
    * Tells `listener` which way the camera faces with the next picture, and again each time the camera
    * turns: its right, up and back directions in the scene, three numbers each. For a view cube. Until
@@ -352,6 +369,16 @@ export type Stage = {
    * yourself it stays put, until `resetView`.
    */
   setCovered(left: number, right?: number): void;
+  /**
+   * Draws every part between the camera and `target` see-through, as faint grey glass, so you see
+   * what is looked at even inside the machine. It looks once the camera rests, and again each time
+   * the camera rests after it moved. Never what is looked at, the selected or marked parts, or a
+   * hidden part. At most 40 parts, the closest to the target first. A click goes through the glass,
+   * and Fit and Reset view still frame those parts. A click on the stage, or null, makes them solid.
+   */
+  seeThrough(target: SeeTarget | null): void;
+  /** Tells `listener` the paths of the parts drawn see-through, each time they change. Until it is called with nothing. */
+  watchSeeThrough(listener?: (paths: readonly string[]) => void): void;
   dispose(): void;
 };
 
@@ -419,7 +446,10 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let tellSquare: ((metres: number | null) => void) | undefined;
   /** The square size last told, so it is told only when it changes. */
   let square: number | null = null;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const marks = createMarks();
+  // Someone who asked for less motion sees parts turn see-through at once.
+  const glass = createSeeThrough(still ? 0 : undefined);
   const faceMarker = createFaceMarker();
   /** The face marker moved or changed: one more picture, with no new shadow. */
   let marked = false;
@@ -436,7 +466,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let ownReach = 100;
   /** How far you can zoom out from the machine, outside the factory. */
   let farthest = 10;
-  scene.add(key, key.target, fill, disc.mesh, floor, grid.mesh, marks.group, faceMarker.group, factory.group);
+  scene.add(key, key.target, fill, disc.mesh, floor, grid.mesh, marks.group, glass.group, faceMarker.group, factory.group);
 
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.01, 100);
   // Before the controls are made: they turn the camera around whatever is up at that moment.
@@ -455,7 +485,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** What the camera sees of the parts from `facing`, found once per side. */
   let facingSeen: Seen | undefined;
   /** The camera on its way to a view: where it set out from, where it goes, and how far it got, from 0 to 1. */
-  let glide: { from: { target: Vector3; position: Vector3 }; to: { target: Vector3; position: Vector3 }; done: number } | undefined;
+  let glide: { from: { target: Vector3; position: Vector3 }; to: { target: Vector3; position: Vector3 }; done: number; seconds: number } | undefined;
   controls.addEventListener("start", () => {
     yours = true;
     glide = undefined;
@@ -481,6 +511,62 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const hiding = createHiding();
   /** The paths of the parts someone hid. */
   let hidden: readonly string[] = [];
+  /** What the see-through parts are in front of, if anything. */
+  let seeTarget: SeeTarget | null = null;
+  /** The paths of the parts drawn see-through. Their own pieces are hidden, so clicks go through them. */
+  let seeing: readonly string[] = [];
+  /** The camera moved, or what is looked at changed: look again once it rests. */
+  let seeAgain = false;
+  /** When the camera last moved, in milliseconds. */
+  let movedAt = 0;
+  let tellSeeThrough: ((paths: readonly string[]) => void) | undefined;
+  /** What doesn't show for framing: hidden parts, not see-through ones, which still belong to the picture. */
+  const shownHiding: Shown = { hides: (piece) => hiding.hides(piece) && !glass.has(piece), placeOf: hiding.placeOf };
+  /** Hides the hidden parts, and those see-through or on their way, whose glass stands in. */
+  const applyHidden = () => {
+    if (!model || !parts) return;
+    hiding.apply(parts, [...hidden, ...glass.held()]);
+    dirty = true;
+  };
+  /** Fades the parts in `seeing` to glass, and every other one back to solid. */
+  const fadeToSeeing = () => {
+    if (!model || !parts) return;
+    model.updateWorldMatrix(true, true);
+    glass.set(new Map(seeing.map((path) => [path, parts!.piecesOf(path)])), hiding.placeOf);
+    applyHidden();
+  };
+  /** Whether every shape of the model has its search tree, and the next slice of building them, if one waits. */
+  let trees: { built: boolean; next?: () => void } = { built: false };
+  /**
+   * Builds the model's search trees in spare moments, a few shapes at a time, so the first look for
+   * what is in the way finds them ready: its rays cross half the machine, and building the trees of
+   * all it meets at once would hold the page for a moment. Started when there is something to look
+   * at, never while the model opens.
+   */
+  const buildTrees = () => {
+    if (trees.built || trees.next || !model) return;
+    const building = trees;
+    const later = (slice: (more: () => boolean) => void) =>
+      typeof requestIdleCallback === "function" ? requestIdleCallback((idle) => slice(() => idle.timeRemaining() > 2)) : setTimeout(() => {
+        const until = performance.now() + 4;
+        slice(() => performance.now() < until);
+      }, 16);
+    building.next = () =>
+      later((more) => {
+        if (trees !== building || !model) return;
+        building.built = prepareSome(model, more);
+        if (!building.built) building.next!();
+      });
+    building.next();
+  };
+  /** Makes the see-through parts solid again, and looks again when the camera rests if something is still looked at. */
+  const solidAgain = () => {
+    seeAgain = seeTarget !== null;
+    const had = seeing.length > 0;
+    seeing = [];
+    fadeToSeeing();
+    if (had) tellSeeThrough?.(seeing);
+  };
   /** Draws the mark on the selected part of the model as it stands now, on the pieces that show. */
   const mark = () => {
     model?.updateWorldMatrix(true, true);
@@ -596,6 +682,11 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     pressed = undefined;
     if (!from || !model || from.dragged || farFrom(from, event)) return;
     aimAt(event);
+    // A click on the stage ends the see-through: you look at something else now.
+    if (!tellFace && seeTarget) {
+      seeTarget = null;
+      solidAgain();
+    }
     if (tellFace) {
       const face = faceAt(model, raycaster, hiding.hides);
       if (!face) return;
@@ -614,7 +705,6 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** Pixels of the box's left and right sides under cards: what was asked for, and what the view shows now. */
   let covered = { left: 0, right: 0 };
   let shown = { left: 0, right: 0 };
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const canTurn = !still && !plain;
   /** The selected part blinks, at most this often: a picture every 33 ms, 30 a second. Not for someone who asked for less motion, nor without a graphics chip, where each picture costs a lot. */
   const blinks = canTurn;
@@ -629,7 +719,11 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let glowed = false;
   // The controls say when they moved the camera. They also move it between two frames, such as on
   // a scroll that zooms, which the draw loop would never see.
-  controls.addEventListener("change", () => (dirty = true));
+  controls.addEventListener("change", () => {
+    dirty = true;
+    movedAt = performance.now();
+    if (seeTarget) seeAgain = true;
+  });
   let frame = 0;
   let before = performance.now();
   let tellCost: ((cost: Cost) => void) | undefined;
@@ -684,6 +778,10 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       // Back above the floor, you stay above it, unless you may turn below it.
       if (!belowFloor && controls.maxPolarAngle > LOWEST && controls.getPolarAngle() <= LOWEST) controls.maxPolarAngle = LOWEST;
     }
+    if (seeAgain && !glide && now - movedAt >= REST_MS) lookThrough();
+    const faded = glass.step(now);
+    if (faded.fading) dirty = true;
+    if (faded.solid) applyHidden();
     if (hovered && model) {
       aimAt(hovered);
       hovered = undefined;
@@ -800,8 +898,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
 
   /** The corners of the parts that show, or of every part while all are hidden: a view always frames something. */
   function shownCorners(): Vector3[] {
-    const shown = partCorners(model!, hiding);
-    return shown.length ? shown : partCorners(model!, hiding, true);
+    const shown = partCorners(model!, shownHiding);
+    return shown.length ? shown : partCorners(model!, shownHiding, true);
   }
 
   /** What the camera sees of the parts that show from `facing`. */
@@ -852,9 +950,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     moveTo(target, target.clone().addScaledVector(from, distance), smooth);
   }
 
-  /** Sends the camera to `position`, looking at `target`. With `smooth` it glides there, unless you asked for less motion. */
-  function moveTo(target: Vector3, position: Vector3, smooth: boolean) {
-    glide = smooth && !still ? { from: { target: controls.target.clone(), position: camera.position.clone() }, to: { target, position }, done: 0 } : undefined;
+  /** Sends the camera to `position`, looking at `target`. With `smooth` it glides there in `seconds`, unless you asked for less motion. */
+  function moveTo(target: Vector3, position: Vector3, smooth: boolean, seconds = GLIDE_SECONDS) {
+    glide = smooth && !still ? { from: { target: controls.target.clone(), position: camera.position.clone() }, to: { target, position }, done: 0, seconds } : undefined;
     if (!glide) {
       controls.target.copy(target);
       camera.position.copy(position);
@@ -900,7 +998,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   function glideOn(seconds: number) {
     const going = glide!;
     const { from, to } = going;
-    going.done = Math.min(1, going.done + seconds / GLIDE_SECONDS);
+    going.done = Math.min(1, going.done + seconds / going.seconds);
     const t = easeInOut(going.done);
     const away = (at: { target: Vector3; position: Vector3 }) => at.position.clone().sub(at.target);
     const [start, end] = [away(from), away(to)];
@@ -973,32 +1071,62 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (shape) frameModel(facing, smooth);
   }
 
+  /** The corners of the space from `low` to `high`, in metres in the machine's own frame, in the scene. */
+  function spaceCorners(low: readonly number[], high: readonly number[]): Vector3[] {
+    upright.updateMatrixWorld();
+    const corners: Vector3[] = [];
+    for (const x of [low[0], high[0]]) for (const y of [low[1], high[1]]) for (const z of [low[2], high[2]]) corners.push(new Vector3(x, y, z).applyMatrix4(upright.matrixWorld));
+    return corners;
+  }
+
+  /**
+   * Finds the parts between the camera and what is looked at, from where the camera stands now, and
+   * draws them see-through. Every part is solid while it looks, so each one in the way is met.
+   */
+  function lookThrough() {
+    seeAgain = false;
+    if (!model || !parts || !seeTarget) return;
+    hiding.apply(parts, hidden);
+    model.updateWorldMatrix(true, true);
+    const looked = "paths" in seeTarget ? seeTarget.paths.flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece)) : [];
+    const box = new Box3().setFromPoints("paths" in seeTarget ? pieceCorners(looked, hiding) : spaceCorners(seeTarget.low, seeTarget.high));
+    // What is looked at, and the marked parts, stay solid: the rays go through them.
+    const kept = new Set<string>();
+    const key = ({ mesh, copy }: Piece) => `${mesh.id}:${copy ?? -1}`;
+    for (const piece of [...looked, ...(selected === null ? alsoMarked : [selected, ...alsoMarked]).flatMap((path) => parts!.piecesOf(path))]) kept.add(key(piece));
+    const next = inTheWay(model, parts, camera.position, box, (piece) => hiding.hides(piece) || kept.has(key(piece)));
+    const changed = next.length !== seeing.length || next.some((path, at) => path !== seeing[at]);
+    seeing = next;
+    fadeToSeeing();
+    if (changed) tellSeeThrough?.(seeing);
+  }
+
   /** The direction from what the camera looks at toward the camera, of length 1. */
   const lookingFrom = () => camera.position.clone().sub(controls.target).normalize();
   /** Frames the pieces of the parts at `paths` that show, or the whole model when none shows. */
-  function fitPaths(paths: readonly string[]) {
+  function fitPaths(paths: readonly string[], gentle = false) {
     if (!model || !parts || !shape) return;
-    const pieces = paths.flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece));
+    const pieces = paths.flatMap((path) => parts!.piecesOf(path)).filter((piece) => !shownHiding.hides(piece));
     if (pieces.length === 0) return aim(lookingFrom(), true);
     model.updateWorldMatrix(true, true);
-    fitCorners(pieceCorners(pieces, hiding));
+    fitCorners(pieceCorners(pieces, shownHiding), gentle);
   }
   /** Glides to frame the points `corners`, in the scene, from the side the camera looks from now, in the free part of the box. */
-  function fitCorners(corners: Vector3[]) {
+  function fitCorners(corners: Vector3[], gentle = false) {
     const centre = new Box3().setFromPoints(corners).getCenter(new Vector3());
     const from = lookingFrom();
     // Framed in the free part of the box, which `ready` points the picture at.
     ready(from);
     const { distance, shift } = fit(seenFrom(corners, centre, from), (VIEW_TAN * open) / PART_ROOM, VIEW_TAN / PART_ROOM);
-    closeIn(centre.add(shift), from, distance);
+    closeIn(centre.add(shift), from, distance, gentle);
   }
 
-  /** Glides the camera to look at `target` from `from`, `distance` away, and makes it yours. Call `ready` first. */
-  function closeIn(target: Vector3, from: Vector3, distance: number) {
+  /** Glides the camera to look at `target` from `from`, `distance` away, and makes it yours, slower when `gentle`. Call `ready` first. */
+  function closeIn(target: Vector3, from: Vector3, distance: number, gentle = false) {
     const away = Math.max(distance, CLOSEST);
     yours = true;
     allow(away);
-    moveTo(target, target.clone().addScaledVector(from, away), true);
+    moveTo(target, target.clone().addScaledVector(from, away), true, gentle ? GENTLE_SECONDS : GLIDE_SECONDS);
   }
 
 /** Puts the model at `src` on the stage. */
@@ -1044,7 +1172,13 @@ async function show(src: string, sameMachine: boolean) {
     // Measured before anything hides: a hidden copy shrinks to a point.
     const sizes = index.sizes();
     hiding.forget();
+    glass.clear();
+    seeing = [];
+    seeAgain = seeTarget !== null;
+    trees = { built: false };
+    if (seeTarget) buildTrees();
     hiding.apply(parts, hidden);
+    tellSeeThrough?.(seeing);
     used = looks.used(model, parts);
     found();
     tellSizes?.(sizes);
@@ -1091,12 +1225,9 @@ async function show(src: string, sameMachine: boolean) {
     },
     fitPart: (path) => fitPaths([path]),
     fitParts: fitPaths,
-    fitBox(low, high) {
+    fitBox(low, high, gentle) {
       if (!model || !shape) return;
-      upright.updateMatrixWorld();
-      const corners: Vector3[] = [];
-      for (const x of [low[0], high[0]]) for (const y of [low[1], high[1]]) for (const z of [low[2], high[2]]) corners.push(new Vector3(x, y, z).applyMatrix4(upright.matrixWorld));
-      fitCorners(corners);
+      fitCorners(spaceCorners(low, high), gentle);
     },
     watchView(listener) {
       tellView = listener;
@@ -1147,20 +1278,37 @@ async function show(src: string, sameMachine: boolean) {
     setSelected(path) {
       if (path === selected) return;
       selected = path;
+      if (seeTarget) seeAgain = true;
       mark();
       found();
     },
     setMarked(paths) {
       alsoMarked = paths;
+      if (seeTarget) seeAgain = true;
       mark();
     },
     setHidden(paths) {
       hidden = paths;
       if (!model || !parts) return;
-      hiding.apply(parts, hidden);
+      // Hiding is at once: every see-through part turns solid with no fade, and it looks again.
+      const had = seeing.length > 0;
+      seeing = [];
+      seeAgain = seeTarget !== null;
+      glass.clear();
+      applyHidden();
+      if (had) tellSeeThrough?.(seeing);
       if (shape) shape.fromStart = undefined;
       facingSeen = undefined;
       mark();
+    },
+    seeThrough(target) {
+      seeTarget = target;
+      if (target) buildTrees();
+      solidAgain();
+    },
+    watchSeeThrough(listener) {
+      tellSeeThrough = listener;
+      listener?.(seeing);
     },
     setMaterials(next) {
       materials = next;
@@ -1252,6 +1400,8 @@ async function show(src: string, sameMachine: boolean) {
       blur?.dispose();
       key.shadow.dispose();
       marks.dispose();
+      glass.dispose();
+      trees = { built: true };
       faceMarker.dispose();
       grid.dispose();
       disc.dispose();

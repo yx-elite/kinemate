@@ -3,7 +3,7 @@
 import type { ChatListed, ProposalListed, RunEvent } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
-import { ArrowDown, ChevronLeft, Crosshair, History, Play, Sparkle, Square, SquarePen, X } from "lucide-react";
+import { ArrowDown, ChevronLeft, Crosshair, History, Play, ScanEye, Sparkle, Square, SquarePen, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type ReactNode, type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -94,7 +94,9 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const { skills, save: saveSkill } = useSkills();
   const [followKept, keepFollow] = useKept("km-motion-follow");
   const follow = followKept !== "off";
-  const { focus, shown, showTool, showParts } = useShowing(view, onMark);
+  const [seeKept, keepSee] = useKept("km-motion-see-through");
+  const see = seeKept !== "off";
+  const { focus, shown, showTool, showParts } = useShowing(view, onMark, see);
   /** The chat's scrolling box, and whether it shows its newest words. */
 
   const chat = useMemo(() => (followed ? chatOf(followed.events) : undefined), [followed]);
@@ -122,7 +124,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const turnStart = current ? Date.parse(current.run.startedAt) + (chat?.turnAt ?? 0) * 1000 : 0;
 
   const look = going && open && page.kind === "now" ? newestLook(chat?.items ?? []) : undefined;
-  useFollow(view, look, follow);
+  useFollow(view, look, follow, see);
   // What Kinora looks at is marked as it goes, when the camera follows.
   useEffect(() => {
     if (look && follow) onMark(look.paths);
@@ -248,6 +250,9 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
             <Button variant="quiet" size="icon-sm" aria-label={`Follow what ${AGENT} looks at`} title={`Follow what ${AGENT} looks at`} aria-pressed={follow} onClick={() => keepFollow(follow ? "off" : "on")}>
               <Crosshair size={16} />
             </Button>
+            <Button variant="quiet" size="icon-sm" aria-label="See through what's in the way" title="See through what's in the way" aria-pressed={see} onClick={() => keepSee(see ? "off" : "on")}>
+              <ScanEye size={16} />
+            </Button>
             <Button variant="quiet" size="icon-sm" aria-label="Past chats" title="Past chats on this computer" aria-pressed={page.kind !== "now"} onClick={() => setPage(page.kind === "now" ? { kind: "chats" } : { kind: "now" })}>
               <History size={16} />
             </Button>
@@ -273,6 +278,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
           going={going && current.run.id === page.id}
           view={view}
           onMark={onMark}
+          see={see}
           proposals={proposals}
           onBack={() => setPage({ kind: "chats" })}
           onDeleted={() => {
@@ -620,6 +626,7 @@ function PastChat({
   going,
   view,
   onMark,
+  see,
   proposals,
   onBack,
   onDeleted,
@@ -631,6 +638,8 @@ function PastChat({
   going: boolean;
   view: RefObject<PreviewHandle | null>;
   onMark: (paths: readonly string[]) => void;
+  /** Whether a tool row shows through the parts in front of what it looked at. */
+  see: boolean;
   proposals: ProposalListed[] | undefined;
   onBack: () => void;
   onDeleted: () => void;
@@ -639,13 +648,13 @@ function PastChat({
   const chat = useMemo(() => (found ? chatOf(found.events, { message: found.head.hint, find: found.head.find }) : undefined), [found]);
   const spent = useMemo(() => found && spentOn(found.events), [found]);
   const looks = useMemo(() => chat?.items.filter((item): item is Tool => item.kind === "tool" && (item.paths.length > 0 || item.box !== undefined)) ?? [], [chat]);
-  const { focus, shown, showTool, showParts } = useShowing(view, onMark);
+  const { focus, shown, showTool, showParts } = useShowing(view, onMark, see);
   const [replaying, setReplaying] = useState<number | null>(null);
   useEffect(() => {
     if (replaying === null) return;
     const tool = looks[replaying];
     if (!tool) return;
-    showTool(tool);
+    showTool(tool, true);
     document.querySelector(`[data-chat-key="${tool.key}"]`)?.scrollIntoView({ block: "nearest" });
     const timer = setTimeout(() => setReplaying(replaying + 1 < looks.length ? replaying + 1 : null), FOLLOW_EVERY_MS);
     return () => clearTimeout(timer);
@@ -719,25 +728,28 @@ function DeleteChat({ workspaceId, moduleId, chat, disabled, className, onDelete
 
 /**
  * What shows in 3D from the chat: the tool row whose parts or space you clicked, or the proposal
- * row whose parts you clicked. Each marks its parts and frames them.
+ * row whose parts you clicked. Each marks its parts and frames them. With `see`, they show through
+ * the parts in front of them.
  */
-function useShowing(view: RefObject<PreviewHandle | null>, onMark: (paths: readonly string[]) => void) {
+function useShowing(view: RefObject<PreviewHandle | null>, onMark: (paths: readonly string[]) => void, see: boolean) {
   const [focus, setFocus] = useState<string | null>(null);
   const [shown, setShown] = useState<string | null>(null);
   return {
     focus,
     shown,
-    showTool: (tool: Tool) => {
+    /** Shows what `tool` looked at: `gentle` when Replay moves the camera, not your click. */
+    showTool: (tool: Tool, gentle = false) => {
       setFocus(tool.key);
       setShown(null);
       onMark(tool.paths);
-      showLook(view.current, tool);
+      showLook(view.current, tool, { see, gentle });
     },
     showParts: (show: Shown) => {
       setShown(show.key);
       setFocus(null);
       onMark(show.paths);
       view.current?.fitParts(show.paths);
+      view.current?.seeThrough(see ? { paths: show.paths } : null);
     },
   };
 }

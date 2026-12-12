@@ -18,7 +18,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "fitPart" | "fitParts" | "fitBox"> & { frontInView(): Side | null };
+export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "fitPart" | "fitParts" | "fitBox" | "seeThrough"> & { frontInView(): Side | null };
 
 /**
  * A plain 3D preview of a packed model.glb: it fills its box, frames the whole model, and you can
@@ -48,7 +48,9 @@ export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "
  * group, counted in `data-marked`. With
  * `onPick`, a click on the model says which part is under the pointer, or null beside the machine.
  * `hidden` are the paths of parts, or sub-assemblies, that are not drawn: a click goes through them,
- * and Fit to screen leaves them out. `data-hidden` says how many paths are hidden.
+ * and Fit to screen leaves them out. `data-hidden` says how many paths are hidden. The handle's
+ * `seeThrough` draws the parts in front of what is looked at see-through, counted in
+ * `data-see-through`.
  *
  * `data-footprint` is the floor plan the floor and the factory stand around, in mm along the
  * workspace's X and Y, such as "1200×400": the model's box as it stands, turned to its front.
@@ -181,8 +183,9 @@ export function ModelPreview({
     pose: () => stage.current?.pose() ?? null,
     goTo: (pose) => stage.current?.goTo(pose),
     fitPart: (path) => stage.current?.fitPart(path),
-    fitParts: (paths) => stage.current?.fitParts(paths),
-    fitBox: (low, high) => stage.current?.fitBox(low, high),
+    fitParts: (paths, gentle) => stage.current?.fitParts(paths, gentle),
+    fitBox: (low, high, gentle) => stage.current?.fitBox(low, high, gentle),
+    seeThrough: (target) => stage.current?.seeThrough(target),
     frontInView: () => (stage.current ? sideToward(stage.current.cameraFrom(), placement) : null),
   }));
   useEffect(() => stage.current?.setDark(dark), [dark]);
@@ -252,6 +255,11 @@ export function ModelPreview({
       setFaceHere(null);
     };
   }, [picksFace]);
+  const [seenThrough, setSeenThrough] = useState(0);
+  useEffect(() => {
+    stage.current?.watchSeeThrough((paths) => setSeenThrough(paths.length));
+    return () => stage.current?.watchSeeThrough();
+  }, []);
   useEffect(() => {
     stage.current?.watchFootprint(([x, y]) => setFootprint(`${Math.round(x * MM)}×${Math.round(y * MM)}`));
     return () => stage.current?.watchFootprint();
@@ -287,5 +295,5 @@ export function ModelPreview({
 
   useEffect(() => onState?.(state), [state, onState]);
 
-  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-detail={state === "ready" ? shown.detail : undefined} data-turning={turns} data-up={up} data-front={front} data-footprint={footprint} data-selected={selected ?? undefined} data-marked={marked.length || undefined} data-hidden={hidden.length || undefined} data-face={faceHere === null ? undefined : faceHere ? "fits" : "unfit"} className={className} />;
+  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-detail={state === "ready" ? shown.detail : undefined} data-turning={turns} data-up={up} data-front={front} data-footprint={footprint} data-selected={selected ?? undefined} data-marked={marked.length || undefined} data-hidden={hidden.length || undefined} data-see-through={seenThrough || undefined} data-face={faceHere === null ? undefined : faceHere ? "fits" : "unfit"} className={className} />;
 }

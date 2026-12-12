@@ -337,6 +337,42 @@ rest** brings back everything else, as do I again and the same button on the car
   its eye or H, ends it, and so does **Show all**.
 - Your browser does not keep it: a reload, or another revision, shows the rest again.
 
+### See through what is in the way
+
+While the camera follows what Kinora looks at, the parts in front of it turn see-through, so you see
+the part even deep inside the machine (`see-through.ts`). **See through what's in the way** in the
+chat's title turns it off, on this browser. It is on at first.
+
+- **When it looks.** Once the camera rests, rays go from the camera to 27 points spread through
+  what is looked at, a part's box or a space. Every part a ray meets before it gets there turns
+  see-through, at most 40, the closest to the target first. Turn the camera yourself and it looks
+  again from your side once the camera rests.
+- **What never turns see-through:** what is looked at, the selected and marked parts, and a hidden
+  part.
+- **Back to solid** when Kinora looks at something else (until the camera rests there), when the
+  chat ends or closes, when you switch it off, and when you click on the stage.
+- **It fades.** A part never jumps: it fades from its own look into glass in 0.35 s, easing in and
+  out, and back the same way. Meanwhile a copy in its own materials fades out as the glass fades
+  in, so the look stays the same at the start and the end. A part that fades back keeps its own
+  pieces hidden until it is solid. Hiding a part is at once, so it turns every see-through part
+  solid at once too. Someone who asked for less motion sees no fade.
+- **The look.** Faint cool grey, about 15% in the middle and fuller at the outline, the same in
+  both themes. Never lime, which marks the selected part.
+- **Built like hiding.** The parts' own pieces are hidden, so a click goes through them, and a
+  see-through copy of each is drawn where it stands. The model is never rebuilt. Like a hidden
+  part, a see-through part casts no shadow. Fit to screen and Reset view still frame it.
+- **How long it takes.** Measured on 2026-12-12 on the real conveyor (54 MB STEP, 417 parts), with
+  the graphics chip: looks at 30 parts across the machine from the whole-machine view, half a second
+  apart, two rounds. One look takes 5.5 to 5.8 ms in the middle and 14 to 16 ms at most, about one
+  frame, once each time the camera rests and never while it moves. The rays are most of it (4.4 to
+  4.8 ms); the glass and its fade take 0.1 to 2.5 ms.
+- **The rays' search trees are built ahead.** Rays find what they meet through a search tree per
+  shape, which a click builds only for the shapes near it. A look's rays cross half the machine, so
+  the first look built them all at once: 400 ms with the page held, and 30 to 50 ms for later looks
+  that met new shapes. So once Kinora looks at something, the trees are built in spare moments, a few
+  shapes at a time, while the camera still glides. On the real conveyor that took 281 ms, with no
+  task over 50 ms. Opening a model doesn't build them.
+
 ### Fasteners
 
 Screws, bolts, nuts and washers hide at first, because a machine can have thousands and they hide
