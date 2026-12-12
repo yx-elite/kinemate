@@ -36,6 +36,8 @@ export function modulePaths(root: string, moduleId: string) {
     look: path.join(folder, "look.json"),
     /** How the module's machine stands in the world: its up axis, its front and its floor. */
     placement: path.join(folder, "placement.json"),
+    /** What moves and the machine's cycle, accepted from a proposal and edited since. */
+    motion: path.join(folder, "motion.json"),
     source: path.join(folder, "source"),
     cache: path.join(folder, "cache"),
     versions: path.join(folder, "versions"),

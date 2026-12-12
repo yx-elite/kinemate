@@ -1,0 +1,169 @@
+import { z } from "zod";
+import { Belt, Group, type Proposal, ProposalId, proposalProblems, Start, Station } from "./ai-run.ts";
+
+// A module's motion: what moves, as accepted from Kinora's proposal, and the machine's cycle as
+// steps on a timeline. The timeline, the player, the cycle time and Kinora all read this one file.
+// See docs/motion.md.
+
+/** A short name for a step, such as "s1" or "stop1-down". */
+const Id = z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(40);
+/** Seconds, more than none. */
+const Seconds = z.number().positive().finite();
+/** A share of a move's time, from 0 to 1. */
+const Share = z.number().min(0).max(1);
+
+/**
+ * How a move speeds up and slows down: a named one, or your own, as the share of its time spent
+ * speeding up and the share spent slowing down. In between it goes at its top speed.
+ */
+export const MoveProfile = z.union([
+  z.enum(["air", "smooth", "even"]),
+  z.object({ speedUp: Share, slowDown: Share }).refine((own) => own.speedUp + own.slowDown <= 1, "Speeding up and slowing down can't take more than the whole move."),
+]);
+export type MoveProfile = z.infer<typeof MoveProfile>;
+
+/** The named profiles: an air cylinder leaves fast and is cushioned at its end; smooth eases both ways; even keeps one speed. */
+export const PROFILES = { air: { speedUp: 0.1, slowDown: 0.3 }, smooth: { speedUp: 0.4, slowDown: 0.4 }, even: { speedUp: 0, slowDown: 0 } } as const;
+
+/** Who set a step last. */
+export const SetBy = z.enum(["you", "kinora"]);
+export type SetBy = z.infer<typeof SetBy>;
+
+const step = {
+  id: Id,
+  start: Start,
+  time: Seconds,
+  by: SetBy,
+  /** Why Kinora set it so. Left out for your own steps. */
+  why: z.string().min(1).optional(),
+  /** The time is Kinora's guess, until you change or confirm it. */
+  guess: z.boolean().optional(),
+};
+
+/**
+ * One step of the cycle: a group moves to `to` (mm or degrees from its start) with a motion
+ * profile, or a belt runs, carrying its pallets to the station `to` when it names one.
+ */
+export const MotionStep = z.discriminatedUnion("do", [
+  z.object({ ...step, do: z.literal("move"), group: Id, to: z.number().min(0), profile: MoveProfile }),
+  z.object({ ...step, do: z.literal("run"), belt: Id, to: z.string().min(1).optional() }),
+]);
+export type MotionStep = z.infer<typeof MotionStep>;
+
+/**
+ * <workspace>/modules/<module>/motion.json, written only by the module's builder: the belts,
+ * groups and stations accepted from proposal `fromProposal`, the cycle's steps, and the cycle time
+ * you aim for, if any.
+ */
+export const MotionFile = z
+  .object({
+    format: z.literal(1),
+    fromProposal: ProposalId,
+    belts: z.array(Belt),
+    groups: z.array(Group),
+    stations: z.array(Station),
+    steps: z.array(MotionStep),
+    target: Seconds.optional(),
+  })
+  .superRefine((motion, context) => {
+    for (const message of motionProblems(motion)) context.addIssue({ code: "custom", message });
+  });
+export type MotionFile = z.infer<typeof MotionFile>;
+
+/** What doesn't fit together in a motion file: the proposal's checks, and a belt run to a station that isn't there. */
+export function motionProblems(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">): string[] {
+  const problems = proposalProblems({ belts: motion.belts, groups: motion.groups, cycle: motion.steps });
+  const stations = new Set(motion.stations.map((station) => station.name));
+  for (const found of motion.steps) {
+    if (found.do === "run" && found.to !== undefined && !stations.has(found.to)) problems.push(`Step "${found.id}" runs to "${found.to}", which is no station.`);
+  }
+  return problems;
+}
+
+/** The first motion file from a proposal: everything it found, and its draft cycle as Kinora's steps, with guessed times. */
+export function motionFromProposal(id: string, proposal: Proposal): MotionFile {
+  const steps = proposal.cycle.map((found): MotionStep => {
+    const set = { id: found.id, start: found.start, time: found.time, by: "kinora" as const, why: found.why, guess: true };
+    return found.do === "move" ? { ...set, do: "move", group: found.group, to: found.to, profile: "smooth" } : { ...set, do: "run", belt: found.belt };
+  });
+  return { format: 1, fromProposal: id, belts: proposal.belts, groups: proposal.groups, stations: proposal.stations, steps };
+}
+
+/** When a step starts and ends, in seconds from the start of the cycle. */
+export type StepTime = { start: number; end: number };
+
+/** The cycle worked out: each step's time, the cycle time, and the longest chain, the step ids that decide the cycle time, first to last. */
+export type Timing = { times: Map<string, StepTime>; cycle: number; chain: string[] };
+
+/**
+ * When each step starts and ends. A first step starts at 0; an "after" step when the step it waits
+ * for ends, a "with" step when that one starts, plus its wait. A rule that points at no step counts
+ * as first, and a loop is cut where it closes: `motionProblems` reports both.
+ */
+export function timing(steps: Pick<MotionStep, "id" | "start" | "time">[]): Timing {
+  const byId = new Map(steps.map((found) => [found.id, found]));
+  const times = new Map<string, StepTime>();
+  const busy = new Set<string>();
+  const timeOf = (id: string): StepTime => {
+    const known = times.get(id);
+    if (known) return known;
+    const found = byId.get(id)!;
+    busy.add(id);
+    const { start } = found;
+    const before = "after" in start ? start.after : "with" in start ? start.with : undefined;
+    const wait = "wait" in start ? (start.wait ?? 0) : 0;
+    let at = 0;
+    if (before !== undefined && byId.has(before) && !busy.has(before)) {
+      const other = timeOf(before);
+      at = ("after" in start ? other.end : other.start) + wait;
+    }
+    busy.delete(id);
+    const time = { start: at, end: at + found.time };
+    times.set(id, time);
+    return time;
+  };
+  for (const found of steps) timeOf(found.id);
+  const last = steps.reduce<string | undefined>((best, found) => (best === undefined || times.get(found.id)!.end > times.get(best)!.end ? found.id : best), undefined);
+  return { times, cycle: last === undefined ? 0 : times.get(last)!.end, chain: last === undefined ? [] : chainTo(last, byId) };
+}
+
+/**
+ * The steps whose times add up to the end of `last`: walking back, an "after" step brings in the
+ * step it waits for; a "with" step starts with another, so the chain goes on from that step's own
+ * rule without it.
+ */
+function chainTo(last: string, byId: Map<string, Pick<MotionStep, "id" | "start">>): string[] {
+  const chain = [last];
+  const seen = new Set(chain);
+  for (let at = byId.get(last)!.start; ; ) {
+    const before = "after" in at ? at.after : "with" in at ? at.with : undefined;
+    const found = before === undefined ? undefined : byId.get(before);
+    if (!found || seen.has(found.id)) return chain.reverse();
+    seen.add(found.id);
+    if ("after" in at) chain.push(found.id);
+    at = found.start;
+  }
+}
+
+/** A profile's shares of the time, for a named one or your own. */
+export const shares = (profile: MoveProfile) => (typeof profile === "string" ? PROFILES[profile] : profile);
+
+/**
+ * How far along a move is, from 0 to 1, at `u` of its time (0 to 1): it speeds up evenly, keeps
+ * its top speed, then slows down evenly, so it starts and ends at rest unless a share is 0.
+ */
+export function along(u: number, profile: MoveProfile): number {
+  const { speedUp: up, slowDown: down } = shares(profile);
+  const at = Math.min(1, Math.max(0, u));
+  const top = 1 / (1 - up / 2 - down / 2);
+  if (at < up) return (top * at * at) / (2 * up);
+  if (at > 1 - down) return 1 - (top * (1 - at) ** 2) / (2 * down);
+  return top * (up / 2 + at - up);
+}
+
+/** A move's top speed and how fast it speeds up, for its distance (mm or degrees) and time: per second, and per second squared. */
+export function moveSpeeds(distance: number, time: number, profile: MoveProfile): { top: number; speedUp: number } {
+  const { speedUp: up, slowDown: down } = shares(profile);
+  const top = distance / time / (1 - up / 2 - down / 2);
+  return { top, speedUp: up === 0 ? 0 : top / (up * time) };
+}

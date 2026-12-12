@@ -4,6 +4,7 @@ export * from "./cache.ts";
 export * from "./lock.ts";
 export * from "./look.ts";
 export * from "./module.ts";
+export * from "./motion.ts";
 export * from "./names.ts";
 export * from "./person.ts";
 export * from "./placement.ts";
