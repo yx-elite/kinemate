@@ -95,9 +95,10 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const [putAside, setPutAside] = useState<string>();
   /**
    * What you sent, while Kinemate starts Kinora and before its turn shows: in chat `id`, which had
-   * `turns` turns before it.
+   * `turns` turns before it. With `cut`, you rewound the chat to that turn, so the chat shows only
+   * what came before it.
    */
-  const [sent, setSent] = useState<{ message: string; find: boolean; id?: string; turns: number }>();
+  const [sent, setSent] = useState<{ message: string; find: boolean; id?: string; turns: number; cut?: number }>();
   const [draft, setDraft] = useState("");
   const [startError, setStartError] = useState<string>();
   const [choice, changeChoice] = useAgentChoice();
@@ -192,18 +193,18 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
 
   /**
    * Sends a message: the next turn of the current chat, once its turn ended, or a new chat. With
-   * `from`, it is what you sent in that turn, edited: a new chat goes on from the turns before it,
-   * and the chat you edited stays in Past chats as it was.
+   * `from`, it rewinds the current chat to that turn and sends it again, edited: the messages after
+   * it are gone, and Kinora stops first if it still works.
    */
   const send = ({ message, find }: { message: string; find: boolean }, from?: number) => {
-    if (sent || going || (!find && !message)) return;
+    const editing = current !== null && from !== undefined;
+    if (sent || (going && !editing) || (!find && !message)) return;
     const typed = draft;
     const aside = putAside;
-    const onward = current && ended ? current.run.id : undefined;
-    const editing = onward !== undefined && from !== undefined;
+    const onward = current && (ended || editing) ? current.run.id : undefined;
     setStartError(undefined);
-    setSent({ message, find, id: editing ? undefined : onward, turns: editing ? from : onward ? turns : 0 });
-    if (!onward || editing) setPutAside(current?.run.id ?? putAside);
+    setSent({ message, find, id: editing ? undefined : onward, turns: editing ? from : onward ? turns : 0, cut: editing ? from : undefined });
+    if (!onward) setPutAside(current?.run.id ?? putAside);
     setPage({ kind: "now" });
     if (!editing) setDraft("");
     if (!open) openChat();
@@ -325,7 +326,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
             {followed === undefined && <p className="px-1.5 py-1.5 text-[13px] text-muted-foreground">Reading…</p>}
             {current && chat && (
               <ChatSteps
-                items={chat.items}
+                items={sent?.cut === undefined ? chat.items : before(chat.items, sent.cut)}
                 startedAt={Date.parse(current.run.startedAt)}
                 live={canEdit && going}
                 onAnswer={run.answer}
@@ -335,8 +336,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
                 proposals={proposals}
                 shown={shown}
                 onShow={showParts}
-                waiting={going && !waitingOn(chat) && !isRunning(chat.items.at(-1)) ? "Thinking" : undefined}
-                onEdit={canEdit && ended && !sent ? (item, message) => send({ message, find: item.find }, item.turn) : undefined}
+                waiting={going && !sent && !waitingOn(chat) && !isRunning(chat.items.at(-1)) ? "Thinking" : undefined}
+                onEdit={canEdit && !sent ? (item, message) => send({ message, find: item.find }, item.turn) : undefined}
               />
             )}
             {sent && (
@@ -807,3 +808,9 @@ function spentOn(events: readonly RunEvent[]) {
 
 /** A date and time as this computer writes them, such as "12 Dec, 14:05". */
 const dateText = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** The chat's rows before what you sent in turn `turn`: what a chat rewound to that turn keeps. */
+function before(items: ChatItem[], turn: number): ChatItem[] {
+  const cut = items.findIndex((item) => item.kind === "you" && item.turn === turn);
+  return cut === -1 ? items : items.slice(0, cut);
+}
