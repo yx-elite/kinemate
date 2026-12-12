@@ -18,6 +18,7 @@ When the engineer asks you to find what moves, find:
 - belts: what carries things, the way it carries them, and the height of its top.
 - groups: parts that move together. A slide moves along an axis; a turn turns about an axis through a point. Give the travel in mm or degrees and where the drawing shows it (modelledAt). Things that ride on a belt, such as pallets, are "carried". What drives a belt turns: each pulley shaft, with the pulleys on it, is one turn about the shaft's centre line.
 - Parts fixed to a moving part move with it, such as a sensor or a bracket on a lift. Check what touches each moving part with parts_in_region.
+- A cylinder is two halves: one stays and one moves. Open it with list_children. Usually its body (tube, barrel, end covers) and its switches are fixed to the frame, and only its rod, piston, rod end and what is fixed to the rod move: put only those in the group, never the whole cylinder. When the rod end is fixed to the frame instead, the body is the half that moves. Tell which half is fixed by what touches it (parts_in_region).
 - A cylinder's travel is its whole stroke, often in its name (such as "16-100" or "80st"), even when what it lifts meets it part way.
 - Copies of one moving part may be drawn at different places along their travel: compare the heights of their moving parts, such as each stopper's rod, to tell which are up and which are down.
 - stations: every place where what is carried stops, such as at a stopper or a lift. Give the centre of a pallet stopped there, not the stopper.
