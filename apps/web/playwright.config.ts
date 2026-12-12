@@ -66,7 +66,9 @@ export default defineConfig({
         KINEMATE_HOME: testHome,
         KINEMATE_USER: "Engineer A",
         KINEMATE_COMPUTER: "Computer A",
-        ...(!realClaude && { KINEMATE_CLAUDE_PATH: fakeClaude }),
+        // The stand-in keeps its sessions under the test home, and deleting a chat looks for its
+        // session there too, never in your own Claude Code folder.
+        ...(!realClaude && { KINEMATE_CLAUDE_PATH: fakeClaude, FAKE_CLAUDE_SESSIONS: path.join(testHome, "claude-sessions"), CLAUDE_CONFIG_DIR: path.join(testHome, "claude") }),
         FAKE_CLAUDE_CASE_FILE: fakeClaudeCase,
         FAKE_CLAUDE_SIGNED_IN: fakeSignedIn,
         BROWSER: fakeBrowser,

@@ -1,6 +1,6 @@
 import type { Proposal, RunEvent } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { chatSoFar, savedProposal, turnsOf } from "./chat-so-far.ts";
+import { chatSoFar, savedProposal, sessionOf, turnsOf } from "./chat-so-far.ts";
 import { turnMessage } from "./run-prompt.ts";
 
 const end = (over: Partial<Extract<RunEvent, { type: "end" }>> = {}): RunEvent => ({
@@ -60,7 +60,7 @@ describe("chatSoFar", () => {
     expect(text).toContain("You said: Found one belt and a lifter.");
     expect(text).toContain("You handed in proposal p001: belts: Infeed belt (belt1) runs [1, 0, 0], top at 812.456 mm, 1 part.");
     expect(text).toContain("Lifter (lift1) slides along [0, 0, 1], 40 mm, drawn at 0, 2 parts; Pallet (pallet1) carried on belt1, 1 part.");
-    expect(text).toContain("stations: Stop 1 at [100, 0, 812]. cycle: 1 steps.");
+    expect(text).toContain("stations: Stop 1 at [100, 0, 812]. cycle: s1: Infeed belt (belt1) runs; first; 2 s (a guess).");
     expect(text).not.toContain("ended early");
   });
 
@@ -97,7 +97,27 @@ describe("turnMessage", () => {
   it("puts the module's newest saved proposal first, for a chat that doesn't hold it", () => {
     const saved = savedProposal("p003", proposal);
     expect(saved).toMatch(/^What moves in this machine, from the module's newest saved proposal p003: belts: Infeed belt \(belt1\)/);
+    // Its cycle is in the timeline, which says what plays now.
+    expect(saved).not.toContain("cycle");
     expect(turnMessage({ message: "how far does the lifter go?", find: false, saved })).toBe(`${saved}\n\nNow: The engineer says: how far does the lifter go?`);
     expect(turnMessage({ message: "and the belt?", find: false, saved, earlier: "Engineer: how far?" })).toBe(`${saved}\n\nThe chat so far:\n\nEngineer: how far?\n\nNow: The engineer says: and the belt?`);
+  });
+});
+
+describe("sessionOf", () => {
+  it("gives the newest session and the total it last counted", () => {
+    const total = { usd: 0.2, models: {} };
+    expect(sessionOf(find)).toBeUndefined();
+    expect(sessionOf([{ type: "session", id: "s1" }, { type: "session", id: "s1", total }, { type: "turn", message: "x", find: false, model: "m" }, { type: "session", id: "s1" }])).toEqual({ id: "s1", total });
+    // A new session counts from nothing.
+    expect(sessionOf([{ type: "session", id: "s1", total }, { type: "session", id: "s2" }])).toEqual({ id: "s2" });
+  });
+});
+
+describe("turnMessage with the timeline", () => {
+  it("puts the timeline now first, before the saved proposal and the chat so far", () => {
+    expect(turnMessage({ message: "faster?", find: false, timeline: "The timeline now: …", saved: "What moves: …", earlier: "Engineer: hi" })).toBe(
+      "The timeline now: …\n\nWhat moves: …\n\nThe chat so far:\n\nEngineer: hi\n\nNow: The engineer says: faster?",
+    );
   });
 });

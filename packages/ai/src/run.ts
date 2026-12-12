@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { type CanUseTool, type Options, query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { type CanUseTool, deleteSession, type Options, query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { stopProgram } from "@kinemate/programs";
-import { Proposal, type ProviderKind, type RunEffort, type RunEnd, type RunEvent, type Tokens, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
+import { Proposal, type ProviderKind, type RunEffort, type RunEnd, type RunEvent, type SessionTotal, type Tokens, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
 import { claudeProcess } from "./claude-process.ts";
 import { cleanEnvironment } from "./environment.ts";
 import { errorText } from "./problems.ts";
 import { RUN_INSTRUCTIONS } from "./run-prompt.ts";
-import { RunReader, TOOLBOX, TOOLBOX_TOOLS, toolWords } from "./run-reader.ts";
+import { type Ending, RunReader, TOOLBOX, TOOLBOX_TOOLS, toolWords, WEB_TOOLS } from "./run-reader.ts";
 
 export type RunSettings = {
   /** Your Claude Code. */
@@ -20,8 +20,22 @@ export type RunSettings = {
   python: string;
   /** The run folder on this computer, which already holds the tool box's request.json. */
   folder: string;
-  /** The run's first message: the chat so far and what the engineer sent, from `turnMessage`. */
+  /** The run's first message: the timeline now and what the engineer sent, from `turnMessage`. */
   message: string;
+  /**
+   * The folder Claude Code works in. Claude Code keeps its sessions by folder, so a chat gives every
+   * turn the same one. Without it, an empty folder inside the run folder.
+   */
+  work?: string;
+  /** The chat's Claude Code session, which this run goes on from, so Kinora remembers what it looked at and why. */
+  resume?: string;
+  /** What that session cost so far, as Claude Code last said: it counts a resumed session's earlier turns too. */
+  before?: SessionTotal;
+  /**
+   * The first message when the session can't go on, such as when its file is gone: the chat so far
+   * as text, so a new session starts from it. Without it, `message`.
+   */
+  fresh?: string;
   model: string;
   /** How hard the model thinks, such as "high". Without one, the model's own default. */
   effort?: RunEffort;
@@ -60,24 +74,29 @@ export type Run = {
 
 /** What each way of running Claude can do. The page reads these, never the way's name. */
 export function runCapabilities(mode: ProviderKind) {
-  return { permissionPrompts: true, planLimit: mode === "claude-code", resume: false };
+  return { permissionPrompts: true, planLimit: mode === "claude-code", resume: true };
 }
+
+/** Events that say nothing of what Claude did, so a resumed session that fails after them can still start again unseen. */
+const QUIET: ReadonlySet<RunEvent["type"]> = new Set(["cost", "limit", "session"]);
 
 const LOOK_EVERY_MS = 250;
 const BEAT_EVERY_MS = 1000;
 
 /**
- * Starts a run: your own Claude Code, sealed, with Kinemate's tool box as its only tool. The tool
- * box and this runner talk through the run folder: questions and answers, and the heartbeat that
- * tells the tool box the app is still here. See docs/ai-runs.md.
+ * Starts a run: your own Claude Code, sealed, with Kinemate's tool box and the web as its only
+ * tools. The tool box and this runner talk through the run folder: questions and answers, and the
+ * heartbeat that tells the tool box the app is still here. With `resume`, it goes on from the chat's
+ * Claude Code session, and starts a new one from `fresh` when that can't be done. See
+ * docs/ai-runs.md.
  */
 export async function startRun(settings: RunSettings): Promise<Run> {
   const request = ToolboxRequest.parse(JSON.parse(await readFile(path.join(settings.folder, "request.json"), "utf8")));
-  const work = path.join(settings.folder, "claude");
+  const work = settings.work ?? path.join(settings.folder, "claude");
   await mkdir(work, { recursive: true });
   await mkdir(request.questions, { recursive: true });
 
-  const reader = new RunReader();
+  let reader = new RunReader({ resumed: settings.resume, before: settings.before });
   const abort = new AbortController();
   const started = performance.now();
   let stderr = "";
@@ -119,8 +138,19 @@ export async function startRun(settings: RunSettings): Promise<Run> {
     }
   };
 
+  /**
+   * Events of a resumed session, held back until Claude does something: when the session can't go
+   * on, the run starts again from `fresh`, and the engineer never sees the try that failed.
+   */
+  let held: RunEvent[] | undefined = settings.resume ? [] : undefined;
   const emit = (event: RunEvent) => {
     if (ended || (event.type === "limit" && !runCapabilities(settings.mode).planLimit)) return;
+    if (held && QUIET.has(event.type)) return void held.push(event);
+    if (held) {
+      const waited = held;
+      held = undefined;
+      for (const early of waited) emit(early);
+    }
     settings.onEvent(event);
     if (event.type === "cost" && !event.usdExact && settings.spendingLimitUsd !== undefined && event.usd > settings.spendingLimitUsd) finish("spending-limit");
     if (event.type === "tool-end" && !event.failed && reader.handsIn(event.id)) handingIn = handingIn.then(handIn);
@@ -130,6 +160,9 @@ export async function startRun(settings: RunSettings): Promise<Run> {
   const endedPromise = new Promise<EndEvent>((resolve) => (resolveEnded = resolve));
   function finish(end: RunEnd, message?: string) {
     if (ended) return;
+    // A run that said nothing still tells its cost and its session.
+    for (const event of held ?? []) settings.onEvent(event);
+    held = undefined;
     for (const event of reader.closeOpen()) settings.onEvent(event);
     ended = true;
     clearInterval(beat);
@@ -160,8 +193,8 @@ export async function startRun(settings: RunSettings): Promise<Run> {
   }, LOOK_EVERY_MS);
 
   const canUseTool: CanUseTool = async (name, input, { toolUseID }) => {
-    if (!settings.ask && TOOLBOX_TOOLS.includes(name)) return { behavior: "allow", updatedInput: input };
-    // Sealed, Claude has no other tool. Should one ever be asked for, the engineer decides.
+    if (!settings.ask && (TOOLBOX_TOOLS.includes(name) || WEB_TOOLS.includes(name))) return { behavior: "allow", updatedInput: input };
+    // Claude has no other tool. Should one ever be asked for, the engineer decides.
     const id = toolUseID ?? randomUUID();
     // Ready for the answer before anyone hears the question: the answer may come at once.
     const allowed = new Promise<boolean>((resolve) => permits.set(id, resolve));
@@ -177,7 +210,8 @@ export async function startRun(settings: RunSettings): Promise<Run> {
   const options: Options = {
     pathToClaudeCodeExecutable: settings.program,
     settingSources: [],
-    tools: [],
+    // Only the web: no shell, no file editing, no agents. Kinora acts only inside the module, through the tool box.
+    tools: WEB_TOOLS,
     skills: [],
     mcpServers: {
       [TOOLBOX]: {
@@ -192,10 +226,13 @@ export async function startRun(settings: RunSettings): Promise<Run> {
     },
     strictMcpConfig: true,
     // A tool listed here runs without `canUseTool`, so asking first lists none.
-    allowedTools: settings.ask ? [] : TOOLBOX_TOOLS,
-    persistSession: false,
+    allowedTools: settings.ask ? [] : [...TOOLBOX_TOOLS, ...WEB_TOOLS],
+    // Claude Code keeps the chat's session in your Claude Code folder, so the next turn resumes it.
+    persistSession: true,
     systemPrompt: RUN_INSTRUCTIONS,
     model: settings.model,
+    // Claude thinks before it acts at every effort; the effort says how hard.
+    thinking: { type: "adaptive" },
     effort: settings.effort,
     maxBudgetUsd: settings.spendingLimitUsd,
     cwd: work,
@@ -205,18 +242,33 @@ export async function startRun(settings: RunSettings): Promise<Run> {
     spawnClaudeCodeProcess: claude.spawn,
   };
 
-  void (async () => {
+  /** One start of Claude Code, until it says how it ended. */
+  const attempt = async (prompt: string, resume?: string): Promise<Ending> => {
     try {
-      for await (const message of query({ prompt: settings.message, options })) {
+      for await (const message of query({ prompt, options: { ...options, ...(resume && { resume }) } })) {
         settings.onMessage?.(message);
         for (const event of reader.read(message)) emit(event);
-        if (reader.ending) return finish(reader.ending.end, reader.ending.message);
+        if (reader.ending) return reader.ending;
       }
-      finish("failed", stderr.trim().split("\n").at(-1) || "Claude Code ended without an answer.");
+      return { end: "failed", message: stderr.trim().split("\n").at(-1) || "Claude Code ended without an answer." };
     } catch (error) {
       // After a spending limit the SDK throws, once Claude Code has said so (measured in Step 0).
-      finish(reader.ending?.end ?? "failed", reader.ending?.message ?? errorText(error));
+      return { end: reader.ending?.end ?? "failed", message: reader.ending?.message ?? errorText(error) };
     }
+  };
+
+  void (async () => {
+    let ending = await attempt(settings.message, settings.resume);
+    // The session couldn't go on before Claude did anything, such as when its file is gone, it was
+    // kept on another computer, or the new model refused it: start a new one from the chat so far.
+    if (held && ending.end === "failed" && !ended) {
+      held = undefined;
+      await stopProgram(claude.child());
+      stderr = "";
+      reader = new RunReader();
+      ending = await attempt(settings.fresh ?? settings.message);
+    }
+    finish(ending.end, ending.message);
   })();
 
   return {
@@ -235,4 +287,13 @@ export async function startRun(settings: RunSettings): Promise<Run> {
     pid: () => claude.child()?.pid,
     models: () => Object.fromEntries(reader.byModel()),
   };
+}
+
+/**
+ * Deletes a chat's Claude Code session from your Claude Code folder once the chat is deleted, so
+ * nothing of it stays behind. `folder` is the one the chat's runs worked in. A session that is
+ * already gone, or was kept on another computer, is fine.
+ */
+export async function forgetSession(id: string, folder: string): Promise<void> {
+  await deleteSession(id, { dir: folder }).catch(() => {});
 }

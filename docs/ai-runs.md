@@ -10,24 +10,32 @@ page, and how the chat shows it.
 as the test question does (see [ai-provider.md](ai-provider.md)), with a run folder that already
 holds the tool box's `request.json`:
 
-- No settings, instructions, hooks or plugins of yours (`settingSources: []`), no built-in tools
-  (`tools: []`), no skills, and no MCP server but the tool box (`strictMcpConfig`).
-- The tool box's twelve tools are allowed by name. Any other tool would go to the engineer as a
-  `permission` event; sealed, none exists. Never "skip permissions". With **Ask first** chosen in
-  the bar, no tool is allowed by name, so every tool use, the tool box's too, goes to the engineer
-  first, in the same plain words the chat uses ("Looking at Stopper Rod").
+- No settings, instructions, hooks or plugins of yours (`settingSources: []`), no skills, and no
+  MCP server but the tool box (`strictMcpConfig`). Of Claude Code's own tools, only the two that
+  look things up on the web (`tools: ["WebSearch", "WebFetch"]`): no shell, no file editing, no
+  agents. Kinora acts only inside the module, through the tool box.
+- The tool box's twelve tools and the two web tools are allowed by name (`allowedTools`), so they run
+  without asking. Any other tool would go to the engineer as a `permission` event; none exists.
+  Never "skip permissions". With **Ask first** chosen in the bar, no tool is allowed by name, so
+  every tool use, the tool box's and the web's too, goes to the engineer first, in the same plain
+  words the chat uses ("Looking at Stopper Rod", "Searching the web for AB32-25 cylinder").
+- Claude thinks before it acts at every effort (`thinking: { type: "adaptive" }`, passed as
+  `--thinking=adaptive`). The effort you chose (`--effort`) says how hard. Claude Opus 5.5 can't
+  turn thinking off anyway; for the other current models this makes sure it stays on.
 - Kinemate's own instructions (`run-prompt.ts`) in place of Claude Code's, which are for writing
-  code. The first message (`turnMessage`) holds what the engineer sent, after the chat so far and
-  the module's newest saved proposal when there are any (see [Turns](#turns)).
-- Nothing saved in your Claude Code history, an empty `claude` folder in the run folder as its
-  folder, your environment cleaned as for the test question, and the API key only in API key mode.
+  code. The first message (`turnMessage`) holds what the engineer sent, after the timeline now, the
+  module's newest saved proposal and, for a turn that can't resume its session, the chat so far,
+  when there are any (see [Turns](#turns)).
+- Claude Code keeps the chat's session (`persistSession: true`), in one folder per chat that every
+  turn of the chat works in (see [Turns](#turns)). Your environment is cleaned as for the test
+  question, and the API key goes only in API key mode.
 - The spending limit is Claude Code's own `maxBudgetUsd`, and the tool box's per-call time limit is
   longer than a question waits.
 - Claude Code starts in its own process group, so Stop ends the tool box with it.
 
 `runCapabilities` says what each way can do: permission prompts, a plan limit bar (Claude Code
-login only), and no resume. A run never resumes a Claude Code session: each turn of a chat is a new
-run that starts from a summary. The page reads these, never the way's name.
+login only), and resume: each turn of a chat goes on from the chat's Claude Code session. The page
+reads these, never the way's name.
 
 **Events.** `RunReader` turns Claude Code's messages into `RunEvent`s: text, each tool use in plain
 words with the parts or space it looks at ("Looking inside Stopper Unit (SUB)"), its end, the cost
@@ -114,25 +122,70 @@ event. A chat file from before turns has no `turn` event: its one turn is its fi
 and it asked to find what moves. Its id stays the same for every turn, so the page follows it with
 the same long poll.
 
-Claude Code keeps nothing between runs, so each turn's run starts from text (`chat-so-far.ts` in
-`packages/ai`):
+**One Claude Code session per chat.** Kinora remembers a chat the way Claude Code does: the first
+turn starts a session that Claude Code keeps, and every next turn resumes it (`resume`), so Kinora
+still knows what it looked at, what the tool box answered, and why it decided what it did.
 
-- **The chat so far.** The newest 3 turns go in whole: what the engineer sent, up to 8 tool uses in
-  plain words, each question with its answer, the end of Kinora's words (1,500 characters), each
-  proposal it handed in (every belt, group and station, and how many cycle steps), and whether the
-  turn ended early. Older turns get one line each. Past 16,000 characters, about 4,000 tokens, the
-  oldest lines go first.
+- **The session id** is in the chat file as a `session` event: one when a run starts a new
+  session (from Claude Code's `init` message), and one at the end of each run with what the session
+  cost so far. `sessionOf` in `chat-so-far.ts` reads the newest.
+- **One folder per chat.** Claude Code keeps its sessions by the folder it ran in, so every turn of
+  a chat runs in the same folder, `chats/<chat id>/` in the local cache (see
+  [workspace-files.md](workspace-files.md)), not in the run folder. The run folder still holds the
+  run's own files: `request.json`, the questions, the heartbeat and `note.json`.
+- **Model and effort** can change from turn to turn: the resumed session goes on with them.
+- **The cost of each turn** is only its own. Claude Code's totals for a resumed session count its
+  earlier turns too, so `RunReader` takes off what the session cost at the end of the turn before.
+  When Claude Code counted again from nothing instead, such as after a stop, its total is the turn's
+  own. Whichever of the two is nearer to the tokens the turn's own messages used is the one.
+
+**What each turn is told first** (`turnMessage`), before what the engineer sent:
+
+- **The timeline now** (`timeline-text.ts`), every turn, also a resumed one: the engineer may have
+  changed the timeline by hand since the last turn. Every step of `motion.json`, one line each: its
+  id, what moves and where to, with the group's travel, when it starts (first, after or with a step,
+  and the wait), its time and whether it is a guess, when it runs in the cycle, its profile, who set
+  it, and `approved` when the step has that flag. Then the cycle time and the aim. When the newest
+  proposal isn't the one accepted, its draft follows, in the same lines; before anything is
+  accepted, the draft is the timeline. Nothing before there is a proposal.
 - **The saved proposal.** What moves belongs to the module, not to one chat. When the module has a
-  saved proposal the chat doesn't hold, such as in a new chat, the newest one goes first, in the
-  same words. Asked to find what moves again, Kinora checks it against the part list and hands in a
-  whole new proposal.
+  saved proposal the chat doesn't hold, such as in a new chat, the newest one goes in: every belt,
+  group and station. Its cycle is left out: the timeline says what plays now. Asked to find what
+  moves again, Kinora checks it against the part list and hands in a whole new proposal.
 
-Resuming the Claude Code session would send every tool result again on each turn, and part lists
-are large, so a summary costs less and works with whichever model you pick for each turn. The
-summary keeps what was asked, said and decided; for a part's details Kinora looks again.
+**When the session can't go on** (its file is gone, it was kept on another computer, the new model
+refuses it, or anything else fails before Claude does anything), the run starts a new session from
+the chat so far, at once and without an error. The runner holds back the try's events until Claude
+says or does something, so the engineer never sees the try that failed (`fresh` in `RunSettings`).
+The new session is the chat's from then on. **The chat so far** (`chat-so-far.ts`): the newest 3
+turns go in whole: what the engineer sent, up to 8 tool uses in plain words, each question with
+its answer, the end of Kinora's words (1,500 characters), each proposal it handed in (every belt,
+group and station, and every step of its cycle), and whether the turn ended early. Older turns get
+one line each. Past 16,000 characters, about 4,000 tokens, the oldest lines go first.
 
-The helper keeps the module's current chat in memory until the next starts. After a restart, a
-past chat opens read-only, and the next message starts a new chat.
+**Rewind** (`start` with `from`) starts a new session from the chat so far of the kept turns, in a
+new chat with its own folder, so Claude Code really forgets the turns after the cut. Claude Code
+can fork a session at one message (`forkSession` with `resumeSessionAt`), but the fork point must
+be exactly the last entry of the kept turn in Claude Code's own file, which Kinemate can't check
+without a real Claude Code; a summary of the kept turns is safe and costs one turn. The old chat's
+session and folder are deleted with its file.
+
+**What it costs.** A resumed session sends the whole chat again on every turn, also every tool
+answer, and part lists are large. Most of it is cached input, which costs about a tenth of new
+input (US $0.20 against $4 per million tokens on Opus 5.5), and Claude Code writes the cache for an
+hour, so a follow-up within the hour mostly reads it. After an hour, or with another model, the
+cache is written again at full price. A chat that goes on for many turns gets dearer per turn, and
+Claude Code compacts it when it gets too long. The summary was cheaper, but Kinora forgot why it
+decided what it did, and looked at the same parts again.
+
+**After a restart** the chat goes on. When the helper has no chat of the module in memory, the next
+news reads the module's newest chat back from its file (`readModuleChat`), so the page shows it,
+and the next message goes on in it, resuming its session. A message that names a chat the helper
+doesn't hold goes on from that chat's file too. Only **New chat** starts a new chat. A deleted chat
+is never read back.
+
+**Deleting a chat** (`deleteChat` on the helper) deletes its file, its folder and the Claude Code
+sessions it used (`forgetSession`, the SDK's `deleteSession`).
 
 ## The chat
 
@@ -157,9 +210,9 @@ going between them never loads the model again (`apps/web/src/components/motion/
   messages also have **Edit**, even while Kinora still works. Edit puts your words in a box; Send
   (or Enter) rewinds the chat to that message: Kinora stops if it works, the messages after it are
   removed, and Kinora answers the edited one from the turns before it. The chat stays one chat in
-  Past chats. Each turn is a fresh run fed from the chat file, so the helper writes the kept turns
-  to a new file and deletes the old one (`start` with `from`, the message's turn). A proposal handed
-  in after that message stays the module's newest, so Kinora still sees it.
+  Past chats. The helper writes the kept turns to a new file, starts a new Claude Code session from
+  them, and deletes the old file and session (`start` with `from`, the message's turn). A proposal
+  handed in after that message stays the module's newest, so Kinora still sees it.
 - **While the chat is open**, the cards stay away: Kinora's work shows on the machine itself.
   Close the chat with its X, or Escape, and the bar flows back to the dock. Escape first closes a
   menu or list that is open over the chat. Going to another page closes the
@@ -270,6 +323,12 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 | `remove_step(step, why)` | Takes one step out of the cycle |
 | `ask_to_change_approved(step, change, why)` | Asks the engineer before it changes or removes a step they approved (below) |
 
+**The web.** Besides the tool box, Kinora has Claude Code's own `WebSearch` and `WebFetch`, to look
+up a part number or a datasheet, such as an air cylinder's stroke or an electric cylinder's speed.
+The instructions say to name the site each fact came from. The chat shows them as tool rows with a
+globe: "Searching the web for AB32-25 cylinder" and "Reading example.com" (`toolWords` in
+`run-reader.ts`). A page that can't be read fails its row and says why under it, like any tool.
+
 The first five and `cycle` only read, and are marked so. Lengths are mm in the drawing's own axes. A path names a part from the top assembly down, as in
 the parts tree, such as `Line/Conveyor:1/Leg 870:3`.
 
@@ -372,7 +431,8 @@ When the helper starts again, it ends what such a run left (`closeLeftoverRuns`)
 usage line from the run's last `note.json`, ended `app-closed`, with the US dollars as Kinemate's
 estimate; adds that end to the run's chat; and deletes the run folder. Deleting the folder also
 deletes `beat`, so a Claude Code that still runs is ended by its tool box within seconds. A
-proposal handed in before the close is already saved. There is no resume.
+proposal handed in before the close is already saved. The run itself never goes on, but the chat
+does: its next turn resumes the chat's Claude Code session (see [Turns](#turns)).
 
 ## Real runs and the score
 
@@ -394,7 +454,7 @@ Its run can't be scored, and is never recorded.
 The same run through the page is one browser test. It imports the test conveyor, presses Find what
 moves in the chat, answers every question with "use your best guess", and checks that the camera
 followed, the proposal is listed, every point is right and the run cost under US $1. Then it asks a
-follow-up in the same chat, which Kinora answers from the chat so far without handing in another
+follow-up in the same chat, which Kinora answers from its resumed session without handing in another
 proposal: two runs. It keeps the
 proposal and its score in `.cache/real-runs/page-<time>/`. The browser tests use the stand-in Claude
 Code unless `KINEMATE_E2E_REAL_CLAUDE` is set, so only this command spends money:

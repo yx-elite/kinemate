@@ -37,6 +37,13 @@ describe("tool words", () => {
     });
     expect(toolWords("mcp__kinemate__search_parts", { text: "cylinder" }).words).toBe('Searching for "cylinder"');
   });
+
+  it("says what a web search looks for and which site a page is on", () => {
+    expect(toolWords("WebSearch", { query: " AB32-25 cylinder " })).toEqual({ words: "Searching the web for AB32-25 cylinder", paths: [] });
+    expect(toolWords("WebSearch", {}).words).toBe("Searching the web");
+    expect(toolWords("WebFetch", { url: "https://www.example.com/cylinders/ab32?x=1", prompt: "stroke" }).words).toBe("Reading example.com");
+    expect(toolWords("WebFetch", { url: "not a page" }).words).toBe("Reading a web page");
+  });
 });
 
 describe("the run reader", () => {
@@ -113,5 +120,28 @@ describe("the run reader", () => {
     const used = { inputTokens: 20, outputTokens: 6313, cacheReadInputTokens: 120_172, cacheCreationInputTokens: 22_668 };
     reader.read(result({ total_cost_usd: 0.3317184, modelUsage: { [OPUS]: used } }));
     expect(reader.cost()).toEqual({ tokens: { in: 20, out: 6313, cacheRead: 120_172, cacheWrite: 22_668 }, usd: 0.3317184, usdExact: true });
+  });
+
+  it("tells a new session when it starts, but not one it resumed", () => {
+    const init = (session_id: string) => message({ type: "system", subtype: "init", session_id, mcp_servers: [{ name: "kinemate", status: "connected" }] });
+    expect(new RunReader().read(init("s-new"))).toEqual([{ type: "session", id: "s-new" }]);
+    expect(new RunReader({ resumed: "s-old" }).read(init("s-old"))).toEqual([]);
+  });
+
+  it("counts only what a resumed run added to the session's totals, and all of it when Claude Code counted again from nothing", () => {
+    const before = { usd: 0.3, models: { [OPUS]: { in: 10, out: 100, cacheRead: 1000, cacheWrite: 0 } } };
+    const used = (times: number) => ({ inputTokens: 10 * times, outputTokens: 100 * times, cacheReadInputTokens: 1000 * times, cacheCreationInputTokens: 0 });
+    const read = (total: number, times: number) => {
+      const reader = new RunReader({ resumed: "s1", before });
+      reader.read(turn("m1", [{ type: "text", text: "Again" }], { input_tokens: 10, output_tokens: 100, cache_read_input_tokens: 1000, cache_creation_input_tokens: 0 }));
+      const events = reader.read(result({ session_id: "s1", total_cost_usd: total, modelUsage: { [OPUS]: used(times) } }));
+      return { cost: reader.cost(), events };
+    };
+    const resumed = read(0.6, 2);
+    expect(resumed.cost).toEqual({ tokens: { in: 10, out: 100, cacheRead: 1000, cacheWrite: 0 }, usd: expect.closeTo(0.3, 9), usdExact: true });
+    // The session's own total goes along, for the next turn.
+    expect(resumed.events).toContainEqual({ type: "session", id: "s1", total: { usd: 0.6, models: { [OPUS]: { in: 20, out: 200, cacheRead: 2000, cacheWrite: 0 } } } });
+    // Claude Code didn't keep the totals: what it says is this run's alone.
+    expect(read(0.3, 1).cost).toMatchObject({ tokens: { in: 10, out: 100, cacheRead: 1000 }, usd: 0.3 });
   });
 });

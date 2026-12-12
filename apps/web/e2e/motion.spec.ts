@@ -309,7 +309,7 @@ test("a hint you ask three times this week is offered as a skill: Not now puts i
   }
 });
 
-test("Find what moves starts a chat, a follow-up goes on in it with the chat so far, an edit rewinds it to that message, and a reload keeps it", async ({ page }) => {
+test("Find what moves starts a chat, a follow-up resumes its Claude Code session, an edit rewinds it to that message, and a reload keeps it", async ({ page }) => {
   await script([{ say: "First I look at the stopper." }, { call: "submit_proposal", args: { proposal: await proposal() } }]);
   await onMotion(page);
   const motion = card(page);
@@ -333,13 +333,16 @@ test("Find what moves starts a chat, a follow-up goes on in it with the chat so 
   await expect(steps(motion)).not.toContainText("**");
   await expect(steps(motion)).toContainText("First I look at the stopper.");
   await expect(footer(motion)).toContainText("Done");
-  // The second run started from the chat so far: what was asked, said and handed in.
-  const prompts = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").flatMap((record) => JSON.parse(record).prompt ?? []);
-  expect(prompts[0]).toBe("Find what moves in this machine.");
-  expect(prompts[1]).toContain("The chat so far:");
-  expect(prompts[1]).toContain("You said: First I look at the stopper.");
-  expect(prompts[1]).toContain("You handed in proposal p001:");
-  expect(prompts[1]).toMatch(/Now: The engineer says: which belt is faster\?$/);
+  // The second run resumed the first one's Claude Code session, in the same folder, so Claude Code
+  // remembers the chat itself: only the timeline now and the new words went.
+  const started = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").map((record) => JSON.parse(record)).filter((record) => record.prompt !== undefined);
+  expect(started[0].prompt).toBe("Find what moves in this machine.");
+  expect(started[0].resume).toBeNull();
+  expect(started[1].resume).toEqual(expect.any(String));
+  expect(started[1].cwd).toBe(started[0].cwd);
+  expect(started[1].prompt).toMatch(/^The timeline now: /);
+  expect(started[1].prompt).not.toContain("The chat so far:");
+  expect(started[1].prompt).toMatch(/Now: The engineer says: which belt is faster\?$/);
   // Kinora's answers and your messages each have Copy while you point at them.
   const answer = steps(motion).getByRole("listitem").filter({ has: page.locator("strong", { hasText: "The top belt" }) });
   await answer.hover();
@@ -357,9 +360,11 @@ test("Find what moves starts a chat, a follow-up goes on in it with the chat so 
   await expect(steps(motion)).toContainText("First I look at the stopper.");
   await expect(steps(motion)).not.toContainText("which belt is faster?");
   await expect(steps(motion)).not.toContainText("is the only one");
-  const edited = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").flatMap((record) => JSON.parse(record).prompt ?? [])[2];
-  expect(edited).toContain("You said: First I look at the stopper.");
-  expect(edited).not.toContain("which belt is faster?");
+  // The edit starts a new session from the chat so far, without the turns after it.
+  const edited = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").map((record) => JSON.parse(record)).filter((record) => record.prompt !== undefined)[2];
+  expect(edited.resume).toBeNull();
+  expect(edited.prompt).toContain("You said: First I look at the stopper.");
+  expect(edited.prompt).not.toContain("which belt is faster?");
 
   await page.reload();
   await hintBox(page).click();
@@ -635,7 +640,7 @@ test("you add a step on a row with none, its card says which way it goes, Delete
 });
 
 test("Allow and Deny answer what Kinora asks to do", async ({ page }) => {
-  await script([{ say: "I need a tool." }, { permission: "Bash" }, { say: "Thank you." }, { permission: "WebFetch" }, { say: "I go on without it." }]);
+  await script([{ say: "I need a tool." }, { permission: "Bash" }, { say: "Thank you." }, { permission: "Edit" }, { say: "I go on without it." }]);
   await onMotion(page);
   const motion = card(page);
   await startRun(page, "");
@@ -644,7 +649,7 @@ test("Allow and Deny answer what Kinora asks to do", async ({ page }) => {
   await expect(requests.first()).toContainText("Kinora asks first: Using Bash");
   await requests.first().getByRole("button", { name: "Allow" }).click();
   await expect(requests.first()).toContainText("You allowed it.");
-  await expect(requests.nth(1)).toContainText("Kinora asks first: Using WebFetch");
+  await expect(requests.nth(1)).toContainText("Kinora asks first: Using Edit");
   await requests.nth(1).getByRole("button", { name: "Deny" }).click();
   await expect(requests.nth(1)).toContainText("You denied it.");
   await expect(steps(motion)).toContainText("I go on without it.");

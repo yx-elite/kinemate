@@ -207,13 +207,25 @@ const Named = z.object({ id: z.string().min(1), name: z.string() });
 /** When a run event happened: seconds after its chat started. */
 const when = { at: z.number().nonnegative().optional() };
 
+/** A Claude Code session's id. It goes to Claude Code as an argument, so only safe letters. */
+export const SessionId = z.string().regex(/^[A-Za-z0-9-]{1,100}$/);
+
+/**
+ * What a Claude Code session cost so far, as Claude Code counts it at the end of a run. A resumed
+ * session counts its earlier turns too, so the next run's own cost is what it adds to this.
+ */
+export const SessionTotal = z.object({ usd: z.number().nonnegative(), models: z.record(z.string(), Tokens) });
+export type SessionTotal = z.infer<typeof SessionTotal>;
+
 /**
  * One thing that happened in a chat, as the helper tells the page, and as each line of a chat file
  * keeps it. A chat is a list of turns: each starts with a `turn` event (what you sent), then the
  * events of the one run that answers it, and ends with an `end` event. A chat file from before
  * turns has no `turn` event: its one turn is its head's hint. A tool use names the parts and the
  * space it looks at, so the camera can follow. `at` is when it happened, in seconds after the chat
- * started, as the helper saw it. Events Kinemate kept before it had times have none.
+ * started, as the helper saw it. Events Kinemate kept before it had times have none. A `session`
+ * event names the Claude Code session that keeps the chat, so the next turn resumes it; the page
+ * shows nothing for it.
  */
 export const RunEvent = z.discriminatedUnion("type", [
   /** What you sent: your words, and whether you asked to find what moves (then the words are a hint). */
@@ -231,6 +243,8 @@ export const RunEvent = z.discriminatedUnion("type", [
   // The limit that matters most now, and every window the event named, such as 5-hour and weekly.
   z.object({ ...when, type: z.literal("limit"), ...PlanLimit.shape, windows: z.array(PlanLimit).optional() }),
   z.object({ ...when, type: z.literal("end"), end: RunEnd, message: z.string().optional(), seconds: z.number().nonnegative(), ...RunCost.shape }),
+  /** The chat's Claude Code session: when a run starts a new one, and at its end with what the session cost so far. */
+  z.object({ ...when, type: z.literal("session"), id: SessionId, total: SessionTotal.optional() }),
 ]);
 export type RunEvent = z.infer<typeof RunEvent>;
 

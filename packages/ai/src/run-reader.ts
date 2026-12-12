@@ -1,5 +1,5 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { PlanLimit, RunCost, RunEnd, RunEvent, Tokens } from "@kinemate/schema";
+import type { PlanLimit, RunCost, RunEnd, RunEvent, SessionTotal, Tokens } from "@kinemate/schema";
 import { estimateUsd, sumTokens } from "./run-prices.ts";
 
 /** The tool box's name as an MCP server. Claude Code names its tools `mcp__kinemate__<tool>`. */
@@ -23,6 +23,13 @@ export const TOOLBOX_TOOLS = [
   "remove_step",
   "ask_to_change_approved",
 ].map((tool) => PREFIX + tool);
+
+/**
+ * Claude Code's own tools that only look things up on the web, such as a cylinder's datasheet. They
+ * read and change nothing on the computer, so they run without asking too. Kinora gets no other tool
+ * of Claude Code's: it acts only inside the module, through the tool box.
+ */
+export const WEB_TOOLS = ["WebSearch", "WebFetch"];
 
 type Vector = [number, number, number];
 type ToolWords = { words: string; paths: string[]; box?: [Vector, Vector] };
@@ -61,8 +68,21 @@ export function toolWords(name: string, input: Record<string, unknown>): ToolWor
       return { words: `Removing step ${String(input.step)}`, paths: [] };
     case "ask_to_change_approved":
       return { words: "Asking to change a step you approved", paths: [] };
+    case "WebSearch":
+      return { words: typeof input.query === "string" && input.query.trim() ? `Searching the web for ${input.query.trim()}` : "Searching the web", paths: [] };
+    case "WebFetch":
+      return { words: `Reading ${siteOf(input.url)}`, paths: [] };
     default:
       return { words: `Using ${name}`, paths: [] };
+  }
+}
+
+/** The site of a web address, such as "example.com" for "https://www.example.com/products/…", or "a web page" when it isn't one. */
+function siteOf(url: unknown): string {
+  try {
+    return new URL(String(url)).hostname.replace(/^www\./, "") || "a web page";
+  } catch {
+    return "a web page";
   }
 }
 
@@ -74,6 +94,15 @@ export type Ending = { end: RunEnd; message?: string };
  * tokens so far, the plan's usage limit and the tool uses that haven't ended.
  */
 export class RunReader {
+  /**
+   * `resumed` is the session the run goes on from, so only a new one is told. `before` is what that
+   * session cost so far: Claude Code counts a resumed session's earlier turns in its totals too.
+   */
+  private readonly session: { resumed?: string; before?: SessionTotal };
+  constructor(session: { resumed?: string; before?: SessionTotal } = {}) {
+    this.session = session;
+  }
+
   /** Tokens by the API message they came with: Claude Code repeats a message's usage with each of its parts. */
   private usage = new Map<string, { model: string; tokens: Tokens }>();
   private open = new Set<string>();
@@ -90,6 +119,7 @@ export class RunReader {
         if (message.subtype === "init") {
           const toolbox = message.mcp_servers.find((server) => server.name === TOOLBOX);
           if (toolbox?.status !== "connected") this.ending = { end: "failed", message: `The tool box didn't start (${toolbox?.status ?? "missing"}).` };
+          if (message.session_id && message.session_id !== this.session.resumed) return [{ type: "session", id: message.session_id }];
         }
         return [];
       case "assistant":
@@ -178,14 +208,46 @@ export class RunReader {
         { in: used.inputTokens, out: used.outputTokens, cacheRead: used.cacheReadInputTokens, cacheWrite: used.cacheCreationInputTokens },
       ]),
     );
-    this.exact = { usd: message.total_cost_usd, byModel: byModel.size > 0 ? byModel : this.byModel() };
+    const total = { usd: message.total_cost_usd, byModel: byModel.size > 0 ? byModel : this.byModel() };
+    this.exact = this.sinceBefore(total);
     const said = message.subtype === "success" ? message.result : message.errors.join(" ");
     if (message.subtype === "error_max_budget_usd") this.ending = { end: "spending-limit" };
     else if (!message.is_error) this.ending = { end: "done" };
     else if (this.limit?.status === "rejected") this.ending = { end: "plan-limit", message: said };
     else this.ending = { end: "failed", message: said || "Claude Code stopped with an error." };
-    return [{ type: "cost", ...this.cost() }];
+    const session: RunEvent[] = message.session_id ? [{ type: "session", id: message.session_id, total: { usd: total.usd, models: Object.fromEntries(total.byModel) } }] : [];
+    return [{ type: "cost", ...this.cost() }, ...session];
   }
+
+  /**
+   * This run's own share of Claude Code's totals. A resumed session usually goes on from the totals
+   * it saved, so its first result also counts the turns before; then this run's share is the total
+   * less `before`. When Claude Code started counting again from nothing, such as when it couldn't
+   * save its totals after a stop, the total is this run's alone. Whichever is nearer to the tokens
+   * this run's own messages said they used is the one.
+   */
+  private sinceBefore(total: { usd: number; byModel: Map<string, Tokens> }): { usd: number; byModel: Map<string, Tokens> } {
+    const { before } = this.session;
+    if (!before) return total;
+    const byModel = new Map<string, Tokens>();
+    let counting = total.usd >= before.usd;
+    for (const [model, tokens] of total.byModel) {
+      const was = before.models[model] ?? sumTokens([]);
+      const added = { in: tokens.in - was.in, out: tokens.out - was.out, cacheRead: tokens.cacheRead - was.cacheRead, cacheWrite: tokens.cacheWrite - was.cacheWrite };
+      if (Object.values(added).some((count) => count < 0)) counting = false;
+      if (Object.values(added).some((count) => count > 0)) byModel.set(model, added);
+    }
+    if (!counting) return total;
+    const since = { usd: Math.max(0, total.usd - before.usd), byModel };
+    const seen = allTokens([...this.usage.values()].map((used) => used.tokens));
+    return Math.abs(allTokens(byModel.values()) - seen) <= Math.abs(allTokens(total.byModel.values()) - seen) ? since : total;
+  }
+}
+
+/** Every token in `all`, of every kind, as one number. */
+function allTokens(all: Iterable<Tokens>): number {
+  const sum = sumTokens(all);
+  return sum.in + sum.out + sum.cacheRead + sum.cacheWrite;
 }
 
 type Window = { utilization?: number; resetsAt?: number; status?: PlanLimit["status"] };

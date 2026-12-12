@@ -134,6 +134,8 @@ Kinemate/                      the folder above
 │   └── job-<id>/              a job that runs on this computer
 ├── runs/
 │   └── run-<id>/              an AI run that goes on on this computer
+├── chats/
+│   └── <chat id>/             the folder Claude Code works in for one chat
 └── .copying-<id>              a STEP file that is still being copied in
 ```
 
@@ -146,7 +148,8 @@ Kinemate/                      the folder above
 | `steps/<SHA-256>/pieces/<key>-reopen-r2.xbf` | The fast reopen copy of one piece. | When that piece is first read |
 | `steps/<SHA-256>/pieces/.index-<id>/`, `.cutting-<id>.step` and `.saving-<id>.xbf` | What the cut job and the piece reads are still writing: the cut job's record index, a cut-out on its way to `<key>.step` and a fast reopen copy on its way to `<key>-reopen-r2.xbf`. **Cancel** stops the worker before it can delete them, so the next processing of the same file deletes any it finds. | While a cut job runs, or a piece is read |
 | `jobs/job-<id>/` | One job that runs on this computer: its request, the worker's log and what the worker made, such as each piece's part list and raw GLB. Teammates can change files in the workspace, so a job's files never go there. The job deletes its folder when it ends, and the helper deletes any that a crash left when it starts again. | While a job runs |
-| `runs/run-<id>/` | One AI run that goes on on this computer: the tool box's `request.json`, Claude's questions and the engineer's answers, the heartbeat `beat`, the proposal as handed in, the empty folder Claude Code starts in, and `note.json`, the run's usage so far. The run deletes its folder when it ends. When the helper starts, it turns any folder a crash left into an `app-closed` usage line, then deletes it. See [ai-runs.md](ai-runs.md). | While an AI run goes on |
+| `runs/run-<id>/` | One AI run that goes on on this computer: the tool box's `request.json`, Claude's questions and the engineer's answers, the heartbeat `beat`, the proposal as handed in, and `note.json`, the run's usage so far. The run deletes its folder when it ends. When the helper starts, it turns any folder a crash left into an `app-closed` usage line, then deletes it. See [ai-runs.md](ai-runs.md). | While an AI run goes on |
+| `chats/<chat id>/` | The empty folder Claude Code works in for one chat, the same for every turn: Claude Code keeps its sessions by folder, so the next turn finds the session the last one left. The session itself is in your Claude Code folder (`~/.claude/projects/`). Deleting the chat deletes both. If it goes, the next turn starts a new session from the chat so far. See [ai-runs.md](ai-runs.md#turns). | When a chat's first turn starts |
 | `.copying-<id>` | A copy on its way, from an import or from the workspace. It becomes `steps/<SHA-256>/model.step` when it is complete and checked. A crash can leave one behind. | During an import, or before a job on a file this computer didn't import |
 
 Everything here can be made again, so it is safe to delete:
@@ -208,7 +211,7 @@ Next to it, two more things stay on this computer only, never in a workspace:
   names the workspace, the module, the revision, the first message (`hint`) and whether it asked to
   find what moves, the way, the model and when it started, so the list of past chats reads only
   that. Each other line is one event, added the moment it happens: each turn starts with what you
-  sent.
+  sent, and a `session` event names the Claude Code session the next turn resumes.
   Teammates see the saved proposal, never your chat.
 
 **Your API key is never in this file.** It stays in your computer's keychain: Keychain on macOS,

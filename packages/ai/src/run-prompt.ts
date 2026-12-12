@@ -13,6 +13,7 @@ You never see the 3D model. You look at its part list through the kinemate tools
 - submit_proposal: hand in what you found, once you are done.
 - cycle, change_steps, add_step, remove_step: read the cycle and change single steps. To fix a step, change that step; never hand in a whole proposal again for it.
 - Steps the engineer approved are theirs: you may only move their start. For any other change, ask first with ask_to_change_approved.
+- WebSearch and WebFetch: look up a part number or datasheet on the web, such as an air cylinder's stroke or an electric cylinder's speed, when a name in the part list points at a real product. Say which site each fact came from.
 
 You can't change the model, its look or its settings yet. When asked to, say so in one sentence and say where the engineer does it: the Look page for materials, light, background and the factory; the Model page for placement (up, front, floor), fasteners and saved views.
 
@@ -28,18 +29,20 @@ When the engineer asks you to find what moves, find:
 
 Leave out parts that never move. Lengths are mm in the drawing's own axes. Every finding says why you think so and how sure you are. Copy part paths from the tools exactly. If submit_proposal gives problems, fix them and hand it in again.
 
-Your message may start with the module's newest saved proposal: what moves, as far as anyone knows. Answer questions from it. When asked to find what moves again, check it against the part list and hand in a whole new proposal: keep what holds, fix what doesn't.
+Your message may start with the timeline now: every step of the machine's cycle as it is at this moment, one line each. The engineer may have changed it by hand since your last turn, so trust it over what you remember. It may also hold the module's newest saved proposal: what moves, as far as anyone knows. Answer questions from them. When asked to find what moves again, check it against the part list and hand in a whole new proposal: keep what holds, fix what doesn't.
 
-For anything else, answer from the part list, the saved proposal and the chat so far, and look again only when they don't settle it. Hand in a proposal only when asked to find what moves. Be brief: the engineer reads your words as you work.`;
+For anything else, answer from the part list, the timeline, the saved proposal and the chat so far, and look again only when they don't settle it. Hand in a proposal only when asked to find what moves or to change one. Be brief: the engineer reads your words as you work.`;
 
 /**
- * The first message of the run that answers one turn: the module's newest saved proposal, when the
- * chat doesn't hold it, the chat so far, when there was any, then what the engineer sent. Finding what moves gets the task with their words as a hint.
+ * The first message of the run that answers one turn: the timeline as it is now, when there is one,
+ * the module's newest saved proposal, when the chat doesn't hold it, the chat so far, for a turn
+ * that starts a new Claude Code session, then what the engineer sent. Finding what moves gets the
+ * task with their words as a hint.
  */
-export function turnMessage({ message, find, earlier, saved }: { message: string; find: boolean; earlier?: string; saved?: string }): string {
+export function turnMessage({ message, find, earlier, saved, timeline }: { message: string; find: boolean; earlier?: string; saved?: string; timeline?: string }): string {
   const said = message.trim();
   const now = find ? (said ? `Find what moves in this machine. The engineer says: ${said}` : "Find what moves in this machine.") : `The engineer says: ${said}`;
-  const before = [saved, earlier && `The chat so far:\n\n${earlier}`].filter(Boolean);
+  const before = [timeline, saved, earlier && `The chat so far:\n\n${earlier}`].filter(Boolean);
   return before.length > 0 ? `${before.join("\n\n")}\n\nNow: ${now}` : now;
 }
 

@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { chatSoFar, type EndEvent, findClaudeCode, readApiKey, type Run, type RunSettings, savedProposal, startRun, turnMessage, turnsOf } from "@kinemate/ai";
+import { chatSoFar, type EndEvent, findClaudeCode, forgetSession, readApiKey, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
-import { DEFAULT_RUN_CHOICE, type PlanLimit, type Proposal, type ProposalFile, type ProviderKind, type RunCost, type RunEffort, type RunEnd, type RunEvent, type RunModel, type RunNews, USAGE_ASKED_LENGTH, type UsageLine } from "@kinemate/schema";
+import { type Chat, DEFAULT_RUN_CHOICE, type PlanLimit, type Proposal, type ProposalFile, type ProviderKind, type RunCost, type RunEffort, type RunEnd, type RunEvent, type RunModel, type RunNews, USAGE_ASKED_LENGTH, type UsageLine } from "@kinemate/schema";
 import {
   addUsage,
+  chatFolder,
   closeLeftoverRuns,
   type ChatWriter,
   continueChat,
@@ -14,8 +15,13 @@ import {
   listProposals,
   loadSettings,
   LockLostError,
+  makeChatFolder,
   makeRunFolder,
   noteRun,
+  readChat,
+  readModuleChat,
+  readMotion,
+  removeChatFolder,
   removeRunFolder,
   type RunInputs,
   runInputs,
@@ -84,7 +90,8 @@ type Choice = { model: RunModel; effort: RunEffort; ask: boolean };
 
 /**
  * A module's chat: the one whose turn goes on, or the last one, until the next starts. Its id,
- * first message and start stay for every turn; the rest is its newest turn's run.
+ * first message and start stay for every turn; the rest is its newest turn's run. Its Claude Code
+ * session is in its events (`sessionOf`).
  */
 type Current = {
   id: string;
@@ -98,8 +105,11 @@ type Current = {
   startedAt: string;
   /** Every event of every turn. */
   events: RunEvent[];
-  /** Set for a chat you rewound: its file still holds the turns after the cut, from chat `rewound`. */
-  rewound?: string;
+  /**
+   * Set for a chat you rewound: chat `id`'s file still holds the turns after the cut, and Claude
+   * Code still keeps its `sessions`, until the kept turns are written to the new file.
+   */
+  rewound?: { id: string; sessions: string[] };
   ended: boolean;
   run?: Run;
   /** A stop asked for while the run was starting. */
@@ -108,7 +118,12 @@ type Current = {
   finished?: Promise<void>;
 };
 
-type RunsKept = { current?: Current; waiting: Set<() => void> };
+/**
+ * What the helper keeps: each module's chat, by `moduleKey`, of which at most one runs at a time;
+ * the modules whose chats were read back from their files already, or deleted, so they aren't read
+ * again; and the pages that wait for news.
+ */
+type RunsKept = { chats: Map<string, Current>; readBack: Set<string>; waiting: Set<() => void> };
 
 export type Runs = ReturnType<typeof createRuns>;
 
@@ -122,13 +137,16 @@ export type Runs = ReturnType<typeof createRuns>;
 export function createRuns({
   setup = yourClaude,
   launch = startRun,
+  forget: forgetClaude = forgetSession,
   clock = Date.now,
   lockCheckEvery = LOCK_CHECK_EVERY_MS,
   limits = { timeLimitMs: TIME_LIMIT_MS, answerWithin: ANSWER_WITHIN_S },
-  kept = { waiting: new Set() },
+  kept = { chats: new Map(), readBack: new Set(), waiting: new Set() },
 }: {
   setup?: () => Promise<Setup>;
   launch?: (settings: RunSettings) => Promise<Run>;
+  /** Deletes a Claude Code session a deleted chat kept, given the folder its runs worked in. */
+  forget?: (session: string, folder: string) => Promise<void>;
   clock?: () => number;
   lockCheckEvery?: number;
   limits?: { timeLimitMs: number; answerWithin: number };
@@ -152,8 +170,22 @@ export function createRuns({
     });
   }
 
-  /** The module's run, if this computer runs or last ran one on it. */
-  const ofModule = (module: ModuleRef) => (kept.current?.key === moduleKey(module) ? kept.current : undefined);
+  /** The module's chat, if this computer runs or last ran one on it. */
+  const ofModule = (module: ModuleRef) => kept.chats.get(moduleKey(module));
+  /** The chat whose turn goes on, in any module: there is at most one. */
+  const goingChat = () => [...kept.chats.values()].find((chat) => !chat.ended);
+
+  /**
+   * Reads the module's chat `id`, or its newest, back from its file, as its last chat, such as after
+   * Kinemate started again: the page shows it, and the next message goes on in it. Never in place
+   * of a chat whose turn goes on.
+   */
+  async function readBack(module: ModuleRef, id?: string): Promise<void> {
+    const chat = await readModuleChat(module.root, module.moduleId, id);
+    const key = moduleKey(module);
+    if (!chat || kept.chats.get(key)?.ended === false) return;
+    kept.chats.set(key, fromFile(key, chat));
+  }
 
   /** The module's run that goes on, with run id `id`. Fails with `AiRunNotFoundError` otherwise. */
   function going(module: ModuleRef, id: string): Run {
@@ -169,44 +201,54 @@ export function createRuns({
   }
 
   /**
-   * Starts a turn: a new chat, or the next turn of chat `chat`, which must be the module's current
-   * one. Claude Code keeps nothing between runs, so the run starts from the chat so far. With
-   * `from`, you rewound the chat to turn `from` (0 is the first) and sent it again, edited: the
-   * turns from there on are gone, and a run that goes on is stopped first.
+   * Starts a turn: a new chat, or the next turn of chat `chat`, the module's last one. A chat this
+   * helper doesn't hold, such as after Kinemate started again, goes on from its file. The run
+   * resumes the chat's Claude Code session, so Kinora remembers what it looked at and why, and
+   * starts a new one from the chat so far when it can't. With `from`, you rewound the chat to turn
+   * `from` (0 is the first) and sent it again, edited: the turns from there on are gone, also from
+   * Kinora's memory, and a run that goes on is stopped first.
    */
   async function start(held: HeldLock, message: string, choice: Choice = DEFAULT_RUN_CHOICE, { chat, find = true, from }: { chat?: string; find?: boolean; from?: number } = {}): Promise<{ id: string }> {
     if (!find && !message.trim()) throw new EmptyMessageError();
-    const previous = kept.current;
     const key = moduleKey(held);
-    const rewinds = from !== undefined && chat !== undefined && previous?.id === chat && previous.key === key;
-    if (previous && !previous.ended) {
-      if (!rewinds || !previous.run) throw new AiRunBusyError(previous.moduleName);
-      previous.run.stop("stopped");
+    if (chat !== undefined && kept.chats.get(key)?.id !== chat) await readBack(held, chat);
+    const previous = kept.chats.get(key);
+    const going = goingChat();
+    const rewinds = from !== undefined && chat !== undefined && previous?.id === chat;
+    if (going) {
+      if (!rewinds || going !== previous || !going.run) throw new AiRunBusyError(going.moduleName);
+      going.run.stop("stopped");
     }
-    if (chat !== undefined && (previous?.id !== chat || previous.key !== key)) throw new AiRunNotFoundError("This chat has ended. Start a new one.");
+    if (chat !== undefined && previous?.id !== chat) throw new AiRunNotFoundError("This chat has ended. Start a new one.");
+    const others = [...kept.chats.values()];
     const turn = { message, find, choice };
     const fresh = (): Current => ({ id: randomUUID(), key, moduleName: held.moduleId, hint: message, find, turn, startedAt: new Date(clock()).toISOString(), events: [], ended: false });
     const current: Current =
       previous && rewinds
-        ? rewound(previous, from, turn) ?? { ...fresh(), rewound: previous.id }
+        ? rewound(previous, from, turn) ?? { ...fresh(), rewound: { id: previous.id, sessions: sessionsOf(previous.events) } }
         : previous && chat !== undefined
           ? { ...previous, turn, ended: false, run: undefined, stopWith: undefined, finished: undefined }
           : fresh();
     // Taken at once, before anything is awaited, so a second start at the same moment is refused.
-    kept.current = current;
+    kept.chats.set(key, current);
     wake();
     let folder: string | undefined;
     try {
       const inputs = await runInputs(held.root, held.moduleId);
       current.moduleName = inputs.module.name;
-      const said = await whatIsKnown(held, current);
+      const known = await whatIsKnown(held, current);
       const how = await setup();
-      await previous?.finished;
+      await Promise.all(others.map((other) => other.finished));
       folder = (await makeRunFolder({ ...inputs, answerWithin: limits.answerWithin })).folder;
-      await begin(current, held, inputs, how, folder, turnMessage({ ...turn, ...said }));
+      // A rewound chat starts a new session: the old one remembers the turns after the cut.
+      const session = current.rewound ? undefined : sessionOf(current.events);
+      const fresh = turnMessage({ ...turn, ...known });
+      const resumed = session && { message: turnMessage({ ...turn, saved: known.saved, timeline: known.timeline }), resume: session.id, before: session.total, fresh };
+      await begin(current, held, inputs, how, folder, { message: fresh, ...resumed, work: await makeChatFolder(current.id) });
     } catch (error) {
       if (!current.run) {
-        kept.current = previous;
+        if (previous) kept.chats.set(key, previous);
+        else kept.chats.delete(key);
         if (folder) await removeRunFolder(folder);
       }
       throw error;
@@ -216,16 +258,18 @@ export function createRuns({
   }
 
   /**
-   * What the run is told before your message: the chat so far, and the module's newest saved
-   * proposal when the chat doesn't hold it. Proposals that can't be read are left out: the chat
-   * still goes on.
+   * What the run is told before your message: the timeline as it is now, the chat so far, for a
+   * run that can't resume the chat's session, and the module's newest saved proposal when the chat
+   * doesn't hold it. A file that can't be read is left out: the chat still goes on.
    */
-  async function whatIsKnown(held: HeldLock, current: Current): Promise<{ earlier?: string; saved?: string }> {
-    const listed = await listProposals(held.root, held.moduleId).catch(() => []);
+  async function whatIsKnown(held: HeldLock, current: Current): Promise<{ earlier?: string; saved?: string; timeline?: string }> {
+    const [listed, motion] = await Promise.all([listProposals(held.root, held.moduleId).catch(() => []), readMotion(held.root, held.moduleId).catch(() => null)]);
     const proposals = new Map<string, Proposal>(listed.map((file) => [file.id, file.proposal]));
     const inChat = new Set(current.events.flatMap((event) => (event.type === "proposal" ? [event.proposal] : [])));
     const [newest] = listed;
+    const timeline = timelineNow(motion, newest);
     return {
+      ...(timeline && { timeline }),
       ...(current.events.length > 0 && { earlier: chatSoFar(turnsOf(current.events, { message: current.hint, find: current.find }), proposals) }),
       ...(newest && !inChat.has(newest.id) && { saved: savedProposal(newest.id, newest.proposal) }),
     };
@@ -243,7 +287,9 @@ export function createRuns({
     const cut = starts[from];
     if (cut === undefined) throw new AiRunNotFoundError("That message isn't in this chat.");
     if (cut === 0) return undefined;
-    return { id: randomUUID(), key: previous.key, moduleName: previous.moduleName, hint: previous.hint, find: previous.find, turn, startedAt: previous.startedAt, events: previous.events.slice(0, cut), rewound: previous.id, ended: false };
+    // The kept turns go without the old session, so no later turn resumes what was cut.
+    const events = previous.events.slice(0, cut).filter((event) => event.type !== "session");
+    return { id: randomUUID(), key: previous.key, moduleName: previous.moduleName, hint: previous.hint, find: previous.find, turn, startedAt: previous.startedAt, events, rewound: { id: previous.id, sessions: sessionsOf(previous.events) }, ended: false };
   }
 
   /**
@@ -264,13 +310,25 @@ export function createRuns({
       model: current.turn.choice.model,
     });
     for (const event of current.events) await writer.add(event);
-    if (current.rewound !== undefined) await deleteChat(inputs.workspace.id, inputs.module.id, current.rewound).catch(() => {});
+    if (current.rewound !== undefined) await dropChat(inputs.workspace.id, inputs.module.id, current.rewound.id, current.rewound.sessions).catch(() => {});
     current.rewound = undefined;
     return writer;
   }
 
-  /** Starts Claude Code on the run folder, and keeps the chat, the note, the proposal and the usage line as it goes. */
-  async function begin(current: Current, held: HeldLock, inputs: RunInputs, how: Setup, folder: string, message: string) {
+  /** Deletes a chat's file, then the Claude Code sessions it kept and the folder its runs worked in. */
+  async function dropChat(workspaceId: string, moduleId: string, id: string, sessions: readonly string[]): Promise<void> {
+    await deleteChat(workspaceId, moduleId, id);
+    const folder = chatFolder(id);
+    if (folder) await Promise.all(sessions.map((session) => forgetClaude(session, folder).catch(() => {})));
+    await removeChatFolder(id).catch(() => {});
+  }
+
+  /**
+   * Starts Claude Code on the run folder, and keeps the chat, the note, the proposal and the usage
+   * line as it goes. `told` is what the run starts from: its first message, the chat's folder, and
+   * the session it resumes, with the message for when it can't.
+   */
+  async function begin(current: Current, held: HeldLock, inputs: RunInputs, how: Setup, folder: string, told: Pick<RunSettings, "message" | "work" | "resume" | "before" | "fresh">) {
     const startedAt = clock();
     const chatStartedAt = Date.parse(current.startedAt);
     const { choice } = current.turn;
@@ -352,7 +410,7 @@ export function createRuns({
       // run costs about $0.30, and $0.85 on a big real file. A Claude plan has its own limits, so its runs have none.
       const { spendingLimitUsd, spendingLimitOn } = await loadSettings();
       const limit = how.mode === "api-key" && spendingLimitOn ? { spendingLimitUsd } : {};
-      current.run = await launch({ ...how, ...limit, timeLimitMs: limits.timeLimitMs, folder, message, ...choice, onEvent, onProposal });
+      current.run = await launch({ ...how, ...limit, timeLimitMs: limits.timeLimitMs, folder, ...told, ...choice, onEvent, onProposal });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       onEvent({ type: "end", end: "failed", message, seconds: seconds(), ...cost });
@@ -384,6 +442,12 @@ export function createRuns({
      * and again. `run` is the run the page knows: for another one, its events come from the first.
      */
     async news(module: ModuleRef, { after = 0, run, waitMs = 0 }: { after?: number; run?: string; waitMs?: number } = {}): Promise<RunNews> {
+      // After Kinemate started again, the module's newest chat shows, so a message goes on in it.
+      const key = moduleKey(module);
+      if (!ofModule(module) && !kept.readBack.has(key)) {
+        kept.readBack.add(key);
+        await readBack(module).catch(() => {});
+      }
       const shown = (): RunNews => {
         const current = ofModule(module);
         if (!current) return { run: null, events: [], next: 0 };
@@ -409,16 +473,24 @@ export function createRuns({
     stop: (module: ModuleRef, id: string) => going(module, id).stop("stopped"),
 
     /**
-     * Before the chat of run `id` is deleted: refuses while the run goes on, waits until it has
-     * written everything, and stops showing it as the module's last run.
+     * Deletes chat `id` of the module in workspace `workspaceId` from this computer, with the Claude
+     * Code sessions it kept and the folder its runs worked in. Refuses while its run goes on, waits
+     * until it has written everything, and stops showing it as the module's last chat. Fails with
+     * `ChatNotFoundError` when there is no such chat.
      */
-    async forget(module: ModuleRef, id: string): Promise<void> {
+    async deleteChat(module: ModuleRef, workspaceId: string, id: string): Promise<void> {
+      const key = moduleKey(module);
       const current = ofModule(module);
-      if (current?.id !== id) return;
-      if (!current.ended) throw new AiRunGoingError();
-      await current.finished;
-      if (kept.current === current) kept.current = undefined;
-      wake();
+      if (current?.id === id) {
+        if (!current.ended) throw new AiRunGoingError();
+        await current.finished;
+        if (kept.chats.get(key) === current) kept.chats.delete(key);
+        wake();
+      }
+      // Deleted, it isn't read back as the module's last chat either.
+      kept.readBack.add(key);
+      const events = await readChat(workspaceId, module.moduleId, id).then((chat) => chat.events, () => []);
+      await dropChat(workspaceId, module.moduleId, id, sessionsOf(events));
     },
 
     /** Stops the module's run, if one goes on, such as when this computer stops building it. */
@@ -426,13 +498,32 @@ export function createRuns({
 
     /** Stops the run that goes on, and waits until its usage line is written. For when the helper quits. */
     async stopAll(): Promise<void> {
-      const { current } = kept;
-      stopCurrent(current, "app-closed");
-      await current?.finished;
+      stopCurrent(goingChat(), "app-closed");
+      await Promise.all([...kept.chats.values()].map((chat) => chat.finished));
     },
 
     /** Ends what runs an earlier start of the helper left. Call it once when the helper starts. */
     closeLeftovers: () => closeLeftoverRuns(new Date(clock())),
+  };
+}
+
+/** Every Claude Code session a chat's runs used, for deleting them with the chat. */
+const sessionsOf = (events: readonly RunEvent[]) => [...new Set(events.flatMap((event) => (event.type === "session" ? [event.id] : [])))];
+
+/** A chat read back from its file: ended, since nothing of it runs in this helper. */
+function fromFile(key: string, { head, events }: Chat): Current {
+  const last = events.findLast((event) => event.type === "turn");
+  const turn = last?.type === "turn" ? last : undefined;
+  return {
+    id: head.id,
+    key,
+    moduleName: head.module.name,
+    hint: head.hint,
+    find: head.find,
+    turn: { message: turn?.message ?? head.hint, find: turn?.find ?? head.find, choice: { ...DEFAULT_RUN_CHOICE, model: turn?.model ?? head.model } },
+    startedAt: head.startedAt,
+    events,
+    ended: true,
   };
 }
 
@@ -466,8 +557,11 @@ let made: Runs | undefined;
 
 /** The AI runs of this helper process. What they keep lives on globalThis, like the builders' locks (see `helperBuilders`). */
 export function helperRuns(): Runs {
-  const store = globalThis as { [KEY]?: RunsKept };
-  store[KEY] ??= { waiting: new Set() };
-  made ??= createRuns({ kept: store[KEY] });
+  if (made) return made;
+  const store = globalThis as { [KEY]?: Partial<RunsKept> };
+  // What an older copy of this file kept may lack the newer lists.
+  const kept: RunsKept = { chats: new Map(), readBack: new Set(), waiting: new Set(), ...store[KEY] };
+  store[KEY] = kept;
+  made = createRuns({ kept });
   return made;
 }

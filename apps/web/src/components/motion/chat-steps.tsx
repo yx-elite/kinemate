@@ -2,7 +2,7 @@
 
 import { allowOrDeny, type ProposalListed } from "@kinemate/schema";
 import { cn } from "cn";
-import { Box, Check, Eye, HandHelping, Hand, Pencil, Search, ScanSearch, Send, Sparkle, X } from "lucide-react";
+import { Box, Check, Eye, Globe, HandHelping, Hand, Pencil, Search, ScanSearch, Send, Sparkle, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
@@ -157,6 +157,8 @@ export function Thinking({ words }: { words: string }) {
 /** The icon for a tool use, from its words. */
 function ToolIcon({ words }: { words: string }) {
   const props = { size: 14, className: "relative shrink-0 text-muted-foreground" };
+  // The web: a search, or a page read from a site, such as "Reading example.com".
+  if (words.startsWith("Searching the web") || words.startsWith("Reading ")) return <Globe {...props} />;
   if (words.startsWith("Searching")) return <Search {...props} />;
   if (words.startsWith("Looking at the parts in one place")) return <ScanSearch {...props} />;
   if (words.startsWith("Looking at the whole")) return <Box {...props} />;

@@ -2,12 +2,15 @@
 // box, which it starts from the MCP server the Agent SDK sent in `initialize`, as Claude Code does.
 // It answers in the message shapes of Claude Code 2.1.337. Set by the test:
 //   FAKE_CLAUDE_SCRIPT      a JSON file: { steps, end, usage }. Each step is one of
-//                           { say: text }, { call: tool, args }, { permission: tool, input? }, { limit: info },
+//                           { say: text }, { call: tool, args }, { web: tool, args, fails? }, { permission: tool, input? }, { limit: info },
 //                           { hang: true }, or { together: [steps] }, played at the same time. `end` is "success" (the default) or "budget".
-//                           `usage` is what each turn costs in tokens.
+//                           `usage` is what each turn costs in tokens. `web` uses one of Claude Code's own web
+//                           tools, such as WebSearch, and answers it with made-up results, or the error `fails`.
 //   FAKE_CLAUDE_RUN_RECORD  a file. It gets a line with the MCP servers sent, the tool box's process
-//                           number and the first message, then a line with the answer to each permission.
-import { appendFileSync, readFileSync } from "node:fs";
+//                           number, the first message, the session it resumed and the folder it ran in,
+//                           then a line with the answer to each permission.
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -15,12 +18,15 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 const MODEL = "claude-opus-5-5";
 const TURN = { input_tokens: 10, output_tokens: 200, cache_read_input_tokens: 2000, cache_creation_input_tokens: 500 };
 
-/** Plays the script. `send` writes one message, `ask` sends a control request and waits for its answer. */
-export async function playRun({ send, ask, servers, prompt }) {
+/**
+ * Plays the script. `send` writes one message, `ask` sends a control request and waits for its
+ * answer. `session` is the run's session: its id, the one it resumed, and where to keep it.
+ */
+export async function playRun({ send, ask, servers, prompt, session }) {
   const script = JSON.parse(readFileSync(process.env.FAKE_CLAUDE_SCRIPT, "utf8"));
   const usage = script.usage ?? TURN;
   const toolbox = await startToolbox(servers?.kinemate);
-  note({ mcpServers: servers, toolbox: toolbox.pid, prompt });
+  note({ mcpServers: servers, toolbox: toolbox.pid, prompt, resume: session?.resumed ?? null, cwd: process.cwd() });
   send({
     type: "system",
     subtype: "init",
@@ -46,6 +52,12 @@ export async function playRun({ send, ask, servers, prompt }) {
       const response = await ask({ subtype: "can_use_tool", tool_name: step.permission, input: step.input ?? {}, tool_use_id: randomUUID() });
       note({ permission: response.behavior });
     }
+    if (step.web) {
+      const id = `toolu_${turns + 1}`;
+      turn([{ type: "tool_use", id, name: step.web, input: step.args ?? {} }]);
+      const content = step.fails ? `<tool_use_error>${step.fails}</tool_use_error>` : "Made-up results from the web.";
+      send({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: !!step.fails }] }, parent_tool_use_id: null });
+    }
     if (step.call) {
       const id = `toolu_${turns + 1}`;
       turn([{ type: "tool_use", id, name: `mcp__kinemate__${step.call}`, input: step.args ?? {} }]);
@@ -55,7 +67,7 @@ export async function playRun({ send, ask, servers, prompt }) {
     }
   };
   for (const step of script.steps) await play(step);
-  send(result(script.end ?? "success", usage, turns));
+  send(result(script.end ?? "success", usage, turns, session?.keep));
   await toolbox.client?.close();
 }
 
@@ -76,14 +88,23 @@ async function startToolbox(server) {
   return { client, pid: transport.pid, tools: tools.map((tool) => `mcp__kinemate__${tool.name}`) };
 }
 
-function result(end, usage, turns) {
+/**
+ * The last message. Like Claude Code, a resumed session's totals go on from the ones it kept, so
+ * they count its earlier turns too; then the session keeps the new totals.
+ */
+function result(end, usage, turns, keep) {
+  const was = keep?.before?.tokens ?? { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 };
   const tokens = {
-    inputTokens: usage.input_tokens * turns,
-    outputTokens: usage.output_tokens * turns,
-    cacheReadInputTokens: usage.cache_read_input_tokens * turns,
-    cacheCreationInputTokens: usage.cache_creation_input_tokens * turns,
+    inputTokens: was.inputTokens + usage.input_tokens * turns,
+    outputTokens: was.outputTokens + usage.output_tokens * turns,
+    cacheReadInputTokens: was.cacheReadInputTokens + usage.cache_read_input_tokens * turns,
+    cacheCreationInputTokens: was.cacheCreationInputTokens + usage.cache_creation_input_tokens * turns,
   };
   const usd = (tokens.inputTokens * 4 + tokens.outputTokens * 20 + tokens.cacheReadInputTokens * 0.2 + tokens.cacheCreationInputTokens * 8) / 1e6;
+  if (keep) {
+    mkdirSync(path.dirname(keep.file), { recursive: true });
+    writeFileSync(keep.file, JSON.stringify({ cwd: keep.cwd, tokens }));
+  }
   const common = { type: "result", duration_ms: 900, duration_api_ms: 600, num_turns: turns, usage: {}, total_cost_usd: usd, modelUsage: { [MODEL]: { ...tokens, costUSD: usd } }, permission_denials: [] };
   if (end === "budget") return { ...common, subtype: "error_max_budget_usd", is_error: true, stop_reason: null, errors: ["Reached maximum budget"] };
   return { ...common, subtype: "success", is_error: false, stop_reason: "end_turn", result: "Handed in." };
