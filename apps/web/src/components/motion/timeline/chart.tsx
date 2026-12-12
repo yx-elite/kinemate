@@ -5,13 +5,16 @@ import { cn } from "cn";
 import { ChevronRight } from "lucide-react";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { GLIDE } from "@/lib/glide";
 import { KIND_ICONS } from "../proposal-view";
 import { NUDGE, type Row, type Section, startAt, tickEvery } from "./layout";
 import type { Phase, Player } from "./use-player";
 import { round, type wordsFor } from "./words";
 
 /** The height of one row, and of the ruler. */
-const ROW = 24;
+const ROW = 28;
+/** The room between a bar and the step that follows it on the same row, so two steps in a row read as one line with a seam. */
+const SEAM = 2;
 /** Room left of 0 s and right of the cycle's end, in pixels. */
 const PAD = 8;
 
@@ -39,6 +42,8 @@ type Props = {
 
 /** How close, in pixels, a dragged bar snaps to the end or start of another step. */
 const SNAP = 8;
+/** A row that comes into sight when its station unfolds fades in. */
+const FADE_IN = "transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none";
 /** How far, in pixels, the pointer goes before a press on a bar becomes a drag. */
 const DRAG_AFTER = 3;
 
@@ -63,6 +68,13 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
     watch.observe(box);
     return () => watch.disconnect();
   }, []);
+  // The chart itself shows at once, as every tab does: only rows that come later fade in.
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const fadeIn = shown && FADE_IN;
   // The playhead moves each frame without React: one style the line, the chip and the hatching all read.
   const clock = useRef<HTMLSpanElement>(null);
   useEffect(
@@ -118,7 +130,7 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
     const { start, end } = timing.times.get(step.id)!;
     const grabbable = onDrag && !thin;
     const left = xOf(start);
-    const long = Math.max(4, (end - start) * perSecond);
+    const long = Math.max(4, (end - start) * perSecond - SEAM);
     const name = `${words.what(step)}, ${round(end - start)} s, ${words.start(step)}`;
     return (
       <button
@@ -142,10 +154,10 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
         onPointerUp={grabbable ? drop : undefined}
         onPointerCancel={grabbable ? drop : undefined}
         style={{ left, width: long }}
-        className={cn("bar absolute flex items-center overflow-hidden text-left", thin ? "top-2 h-2" : "top-1 h-4", grabbable && "cursor-grab touch-none active:cursor-grabbing")}
+        className={cn("bar absolute flex items-center overflow-hidden text-left", thin ? "top-[9px] h-2.5" : "top-[3px] h-[22px]", grabbable && "cursor-grab touch-none active:cursor-grabbing")}
       >
         <span aria-hidden className="bar-done absolute inset-y-0 left-0" style={{ width: `clamp(0px, calc(var(--x, 0px) - ${left}px), ${long}px)` }} />
-        {!thin && long > 28 && <span className="relative truncate px-1.5 text-[11px] leading-none">{words.label(step)}</span>}
+        {!thin && long > 28 && <span className="relative truncate px-2 text-xs leading-none font-medium">{words.label(step)}</span>}
         {grabbable && <span data-edge="" aria-hidden className="absolute inset-y-0 right-0 w-1.5 cursor-ew-resize" />}
       </button>
     );
@@ -168,7 +180,7 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
               Target {round(motion.target)} s
             </span>
           )}
-          <span ref={clock} className="tag-accent absolute top-[3px] -translate-x-1/2 tabular-nums" style={{ left: "clamp(32px, var(--x, 8px), calc(100% - 32px))" }} />
+          <span ref={clock} className="tag-slim absolute top-[3px] -translate-x-1/2 tabular-nums" style={{ left: "clamp(32px, var(--x, 8px), calc(100% - 32px))" }} />
         </div>
       </div>
       <ScrollArea className="min-h-0 flex-1">
@@ -178,14 +190,14 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
               line.kind === "section" ? (
                 <li key={`section:${line.section.name}`} className="flex border-b" style={{ height: ROW }}>
                   <button type="button" aria-expanded={!line.folded} onClick={() => onFold(line.section.name)} className="item flex min-w-0 flex-1 items-center gap-1.5 px-2 font-medium">
-                    <ChevronRight aria-hidden size={14} className={cn("shrink-0 text-muted-foreground transition-transform", !line.folded && "rotate-90")} />
+                    <ChevronRight aria-hidden size={14} className={cn("shrink-0 text-muted-foreground transition-transform", GLIDE, !line.folded && "rotate-90")} />
                     <span className="truncate">{line.section.name}</span>
                     <span className="ml-auto shrink-0 text-[11px] text-muted-foreground tabular-nums">{line.section.rows.length}</span>
                     <Busy on={busy(line.section.rows)} />
                   </button>
                 </li>
               ) : (
-                <li key={`row:${line.row.id}`} className="flex items-center gap-1.5 pr-2 pl-7" style={{ height: ROW }}>
+                <li key={`row:${line.row.id}`} className={cn("flex items-center gap-1.5 pr-2 pl-7", fadeIn)} style={{ height: ROW }}>
                   <RowIcon row={line.row} />
                   <span className="truncate">{line.row.name}</span>
                   <Busy on={busy([line.row])} className="ml-auto" />
@@ -194,8 +206,8 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
             )}
           </ul>
           <div role="group" aria-label="Steps on the timeline" className="relative">
-            {lines.map((line, at) => (
-              <div key={at} className={cn("relative", line.kind === "section" && "border-b")} style={{ height: ROW }}>
+            {lines.map((line) => (
+              <div key={line.kind === "row" ? `row:${line.row.id}` : `section:${line.section.name}:${line.folded}`} className={cn("relative", line.kind === "row" && fadeIn, line.kind === "section" && "border-b")} style={{ height: ROW }}>
                 {line.kind === "row" ? line.row.steps.map((step) => bar(step, false)) : line.folded && line.section.rows.flatMap((row) => row.steps.map((step) => bar(step, true)))}
               </div>
             ))}

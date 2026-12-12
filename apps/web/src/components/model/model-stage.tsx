@@ -13,7 +13,7 @@ import { ActionButton } from "@/components/action-button";
 import { backdropOf } from "@/components/look/backdrop";
 import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
 import { ChatButton } from "@/components/motion/chat-button";
-import { MOTION_WIDTH, MotionPanel, useMotionWidth } from "@/components/motion/motion-panel";
+import { type ChatHandle, MOTION_WIDTH, MotionPanel, useMotionWidth } from "@/components/motion/motion-panel";
 import { TimelineDock } from "@/components/motion/timeline/dock";
 import { useMotion } from "@/components/motion/use-motion";
 import type { WidthRange } from "@/hooks/use-kept-width";
@@ -166,6 +166,7 @@ export function ModelStage({
    * a drawer that the Chat button opens.
    */
   const [chatOpen, setChatOpen] = useState(false);
+  const chat = useRef<ChatHandle>(null);
   /** The newest proposal, whose draft cycle plays on the Motion page until you accept it. */
   const [newest, setNewest] = useState<ProposalListed>();
   const motionFile = useMotion(workspaceId, moduleId, newest, canEdit, history);
@@ -365,6 +366,7 @@ export function ModelStage({
               dock={phone ? null : dock}
               onEngage={setEngaged}
               onNewest={setNewest}
+              handle={chat}
             />
           )}
         </SidePlace>
@@ -427,7 +429,14 @@ export function ModelStage({
           <Readouts square={square} cost={counting ? cost : undefined} counters={counters} />
         </div>
       )}
-      {page === "motion" && shown && !phone && <div ref={setCardPlace} style={{ right: chatOpen ? 2 * EDGE + motionWidth : EDGE }} className="pointer-events-none absolute top-15 bottom-[calc(var(--dock,0px)+3.5rem)] flex flex-col items-end" />}
+      {/* The chosen step's card, on the right. It glides aside as the chat opens: the room for the chat is part of
+          this row, and the row slides over it while the chat is shut, so resizing the open chat moves the card at once. */}
+      {page === "motion" && shown && !phone && (
+        <div style={{ right: EDGE, transform: chatOpen ? undefined : `translateX(${EDGE + motionWidth}px)` }} className={cn("pointer-events-none absolute top-15 bottom-[calc(var(--dock,0px)+3.5rem)] flex transition-transform", GLIDE)}>
+          <div ref={setCardPlace} className="flex h-full flex-col items-end" />
+          <div style={{ width: EDGE + motionWidth }} className="shrink-0" />
+        </div>
+      )}
       {page === "motion" && shown && motionFile.motion && !facePick.picking && (
         <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col">
           <TimelineDock
@@ -436,6 +445,7 @@ export function ModelStage({
             canEdit={canEdit}
             cardPlace={cardPlace}
             middles={middles}
+            onAsk={(about) => chat.current?.ask(about)}
             onMark={setStepMarked}
             phone={phone}
             onHeight={setDockHeight}

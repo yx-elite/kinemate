@@ -11,6 +11,8 @@ type Props = {
   max: number;
   step: number;
   onChange: (value: number) => void;
+  /** Hears the value once you let go, or after a key: for a value shown while you drag and saved after. */
+  onCommit?: (value: number) => void;
   disabled?: boolean;
   className?: string;
   /** Says the value in words, such as an effort's name, for screen readers. */
@@ -25,7 +27,7 @@ type Props = {
  * the track is 20 px tall, the bed shows the value, such as the effort's slats, and the
  * thumb is a blank button taller than the track (`thumb`).
  */
-export function Slider({ label, value, min, max, step, onChange, disabled, className, valueText, bed }: Props) {
+export function Slider({ label, value, min, max, step, onChange, onCommit, disabled, className, valueText, bed }: Props) {
   return (
     <SliderPrimitive.Root
       value={value}
@@ -35,6 +37,7 @@ export function Slider({ label, value, min, max, step, onChange, disabled, class
       disabled={disabled}
       thumbAlignment="edge"
       onValueChange={(next) => onChange(next as number)}
+      onValueCommitted={onCommit && ((next) => onCommit(next as number))}
       className={cn("w-full", className)}
     >
       <SliderPrimitive.Control className={cn("flex w-full touch-none items-center select-none data-disabled:opacity-50", bed ? "h-6" : "h-5")}>

@@ -5,7 +5,7 @@ import type { PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { ArrowDown, ChevronLeft, Crosshair, History, Play, ScanEye, Sparkle, Square, SquarePen, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { type ReactNode, type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { z } from "zod";
 import { useBuilder } from "@/components/builder-state";
@@ -33,6 +33,7 @@ import { ProposalView, type Shown } from "./proposal-view";
 import { FOLLOW_EVERY_MS, showLook, useFollow } from "./use-follow";
 import { useChats, usePastChat, useProposals, useRun } from "./use-run";
 import { AGENT, ENGINE } from "@/lib/agent";
+import { ABOUT_STEP } from "./timeline/words";
 
 /** The chat card on a desk: how wide it may be. */
 export const MOTION_WIDTH = { least: 296, start: 360, most: 560 };
@@ -41,6 +42,9 @@ export const MOTION_WIDTH = { least: 296, start: 360, most: 560 };
 export const useMotionWidth = () => useKeptWidth("km-motion-panel", MOTION_WIDTH);
 
 type Tool = Extract<ChatItem, { kind: "tool" }>;
+
+/** What the stage may ask of the chat: open it with words in its box, ready for you to go on typing. */
+export type ChatHandle = { ask: (about: string) => void };
 
 type Props = {
   workspaceId: string;
@@ -60,6 +64,8 @@ type Props = {
   onEngage?: (engaged: boolean) => void;
   /** Hears the newest proposal each time the list is read, or undefined while there is none. */
   onNewest?: (proposal: ProposalListed | undefined) => void;
+  /** Lets the stage open the chat about one thing, such as the chosen step. */
+  handle?: Ref<ChatHandle>;
 };
 
 type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
@@ -78,7 +84,7 @@ type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
  * chats on this computer open again, read-only, and Replay walks the camera through one. Only the
  * builder asks Kinora and answers it. Everyone else sees the newest proposal.
  */
-export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onNewest }: Props) {
+export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onNewest, handle }: Props) {
   const { canEdit } = useBuilder();
   const run = useRun(workspaceId, moduleId);
   const { followed } = run;
@@ -142,6 +148,20 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     barMoves();
     onClose();
   };
+  useImperativeHandle(handle, () => ({
+    ask(about) {
+      // What you typed stays, after the new words; a step named before gives way to this one.
+      setDraft((typed) => about + typed.replace(ABOUT_STEP, ""));
+      setPage({ kind: "now" });
+      if (!open) openChat();
+      // Once the box is drawn where it now stands, it takes the keys, at the end of the words.
+      requestAnimationFrame(() => {
+        const box = document.querySelector<HTMLTextAreaElement>("[data-ask]");
+        box?.focus();
+        box?.setSelectionRange(box.value.length, box.value.length);
+      });
+    },
+  }));
   // Escape shuts the open card, before the stage hears it, so a chosen part stays chosen. A menu or
   // dialog on top, or the list of commands, takes its own Escape first.
   const shut = useEffectEvent((event: KeyboardEvent) => {

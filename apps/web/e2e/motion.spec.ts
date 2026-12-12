@@ -454,7 +454,7 @@ test("you change the accepted cycle on the timeline and in the step card, each c
   await expect(cycleTime).toContainText("Cycle 1.4 s");
 
   // Shift and an arrow nudge the chosen step: it waits 0.05 s longer.
-  await card.getByText("Speed over the move").click();
+  await card.getByRole("heading").click();
   await page.keyboard.press("Shift+ArrowRight");
   await expect(card.getByRole("textbox", { name: "Wait" })).toHaveValue("0.05");
   await savedMotion((motion) => JSON.stringify(motion.steps[1].start) === JSON.stringify({ after: "run", wait: 0.05 }));
@@ -467,14 +467,14 @@ test("you change the accepted cycle on the timeline and in the step card, each c
   await page.mouse.move(bar.x - 40, bar.y + bar.height / 2, { steps: 4 });
   await page.mouse.move(ruler.x + 9, bar.y + bar.height / 2, { steps: 4 });
   await page.mouse.up();
-  await expect(card.getByRole("combobox", { name: "Starts" })).toHaveValue("first");
+  await expect(card.getByRole("radio", { name: "First" })).toBeChecked();
   await expect(cycleTime).toContainText("Cycle 1 s");
 
   // The speed graph's corner: it speeds up for longer, its own profile.
   await card.getByRole("slider", { name: "Speeds up for" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(card.getByRole("radio", { name: "Own" })).toBeChecked();
-  await savedMotion((motion) => JSON.stringify(motion.steps[1].profile) === JSON.stringify({ speedUp: 0.45, slowDown: 0.4 }));
+  await savedMotion((motion) => JSON.stringify(motion.steps[1].profile) === JSON.stringify({ speedUp: 0.45, slowDown: 0.4, soft: 1 }));
 
   // A target cycle time: the timeline says how far over it is.
   await cycleTime.click();
@@ -484,6 +484,12 @@ test("you change the accepted cycle on the timeline and in the step card, each c
   await page.keyboard.press("Escape");
   await expect(cycleTime).toContainText("0.2 s over target");
   await savedMotion((motion) => motion.target === 0.8);
+
+  // Chat with Kinora opens the chat with the step named, ready for your words.
+  await card.getByRole("button", { name: "Chat with Kinora" }).click();
+  const ask = page.locator("[data-ask]");
+  await expect(ask).toHaveValue(/^About the step “Stopper 1 to 25 mm, 0 to 1 s”: $/);
+  await expect(ask).toBeFocused();
 });
 
 test("Allow and Deny answer what Kinora asks to do", async ({ page }) => {
