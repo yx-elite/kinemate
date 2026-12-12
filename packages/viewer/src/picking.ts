@@ -29,13 +29,35 @@ function prepare(model: Object3D, raycaster: Raycaster) {
 }
 
 /** Whether a piece is hidden: the ray goes through it. */
-type Hides = (piece: Piece) => boolean;
+export type Hides = (piece: Piece) => boolean;
 
-/** What the ray meets, nearest first, but the pieces `hides` says are hidden. */
-function hits(model: Object3D, raycaster: Raycaster, hides: Hides) {
+/** What the ray meets, nearest first, up to the ray's `far`, but the pieces `hides` says are hidden. */
+export function hits(model: Object3D, raycaster: Raycaster, hides: Hides) {
   model.updateWorldMatrix(true, true);
+  return meets(model, raycaster, hides);
+}
+
+/** As `hits`, for a model whose places are up to date: for many rays at once, which update them once. */
+export function meets(model: Object3D, raycaster: Raycaster, hides: Hides) {
   prepare(model, raycaster);
   return raycaster.intersectObject(model, true).filter((hit): hit is Intersection<Mesh> => hit.object instanceof Mesh && !hides({ mesh: hit.object, copy: hit.instanceId }));
+}
+
+/**
+ * Gives the shapes of `model` their search trees ahead of time, a few at a time while `more` says
+ * there is time left. Says whether every shape has one. Many rays at once, such as those that look
+ * for what is in the way, would otherwise build the trees of half the machine in one go.
+ */
+export function prepareSome(model: Object3D, more: () => boolean): boolean {
+  const meshes: Mesh[] = [];
+  model.traverse((mesh) => {
+    if (mesh instanceof Mesh && !mesh.geometry.boundsTree) meshes.push(mesh);
+  });
+  for (const mesh of meshes) {
+    if (!more()) return false;
+    if (!mesh.geometry.boundsTree) mesh.geometry.boundsTree = new MeshBVH(mesh.geometry);
+  }
+  return true;
 }
 
 const NONE: Hides = () => false;

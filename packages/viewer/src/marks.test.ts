@@ -1,10 +1,7 @@
 import { BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial } from "three";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import "./test-canvas.ts";
 import { createMarks } from "./marks.ts";
-
-// The mark's shading is drawn on a canvas. The tests run without a browser, so a canvas that draws
-// nothing stands in.
-vi.stubGlobal("document", { createElement: () => ({ getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }) }) });
 
 const box = new BoxGeometry(1, 1, 1);
 const grey = new MeshStandardMaterial();

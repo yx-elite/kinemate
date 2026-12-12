@@ -103,6 +103,20 @@ async function startRun(place: Page | Locator, hint: string) {
   await sendButton(place).click();
 }
 
+/**
+ * Starts a run in which Kinora looks at a stopper rod and goes on working. Returns the chat card, and
+ * the picture of the whole machine from before.
+ */
+async function lookAtStopper(page: Page) {
+  const [rod] = await truthGroup("stop1");
+  await script([{ say: "First the stopper." }, { call: "part_info", args: { path: rod } }, { hang: true }]);
+  await onMotion(page);
+  const motion = card(page);
+  const whole = await stillModel(page);
+  await startRun(page, "");
+  return { motion, whole };
+}
+
 test("Kinora looks at a stopper, the camera follows, it asks you, and the group it hands in marks its parts", async ({ page, baseURL }) => {
   const [rod] = await truthGroup("stop1");
   await script([
@@ -415,12 +429,7 @@ test("a run that reaches the spending limit says so", async ({ page }) => {
 });
 
 test("a reload in the middle of a run keeps the chat, the run goes on, and the camera follows again at once", async ({ page }) => {
-  const [rod] = await truthGroup("stop1");
-  await script([{ say: "First the stopper." }, { call: "part_info", args: { path: rod } }, { hang: true }]);
-  await onMotion(page);
-  const motion = card(page);
-  const whole = await stillModel(page);
-  await startRun(page, "");
+  const { motion, whole } = await lookAtStopper(page);
   const look = steps(motion).getByRole("button", { name: /^Looking at Stopper Rod/ });
   await expect(look).toBeVisible();
   let atRod = whole;
@@ -438,6 +447,30 @@ test("a reload in the middle of a run keeps the chat, the run goes on, and the c
   // The window still builds, so it still stops the run.
   await motion.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(footer(motion)).toContainText("You stopped it");
+});
+
+test("the parts in front of what Kinora looks at turn see-through, and solid again when you switch it off or the run ends", async ({ page }) => {
+  const { motion } = await lookAtStopper(page);
+  await expect(steps(motion).getByRole("button", { name: /^Looking at Stopper Rod/ })).toBeVisible();
+  // The rod sits under the top belt: once the camera rests on it, what stands in front turns
+  // see-through.
+  await expect(preview(page)).toHaveAttribute("data-see-through", /^[1-9]/, { timeout: 10_000 });
+
+  const see = motion.getByRole("button", { name: "See through what's in the way" });
+  await expect(see).toHaveAttribute("aria-pressed", "true");
+  await see.click();
+  await expect(see).toHaveAttribute("aria-pressed", "false");
+  await expect(preview(page)).not.toHaveAttribute("data-see-through");
+  // Kept by this browser.
+  await page.reload();
+  await page.getByRole("button", { name: /^Kinora is working/ }).click();
+  await expect(see).toHaveAttribute("aria-pressed", "false");
+  await see.click();
+  await expect(preview(page)).toHaveAttribute("data-see-through", /^[1-9]/, { timeout: 10_000 });
+
+  await motion.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(footer(motion)).toContainText("You stopped it");
+  await expect(preview(page)).not.toHaveAttribute("data-see-through");
 });
 
 test("a past chat opens again read-only, and Replay shows what Kinora looked at", async ({ page }) => {

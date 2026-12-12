@@ -204,13 +204,18 @@ going between them never loads the model again (`apps/web/src/components/motion/
   card (`ask-card.tsx`): a question with its options, a box for your own words and "Skip, use your
   best guess", or Allow and Deny. More than one waits as a stack, the oldest in front and "1 of 3"
   in its corner. Answer one and the next comes forward.
-- **The camera follows** what Kinora looks at while the chat is open (`use-follow.ts`): the parts of a tool use, or the
-  space `parts_in_region` looks at. It glides at most once every 1.5 s and the newest look wins,
-  never while you drag the model, and not for 10 s after you moved the camera yourself. The parts
-  it looks at are marked. **Follow** in the card's title turns it off, on this browser.
+- **The camera follows** what Kinora looks at while the chat is open (`use-follow.ts`): the parts
+  of a tool use, or the space `parts_in_region` looks at. It glides at most once every 1.5 s and
+  the newest look wins, never while you drag the model, and not for 10 s after you moved the camera
+  yourself. Each glide takes 0.9 s, easing in and out, so you can follow where it goes; your own
+  Fit takes 0.45 s. Replay glides the same way. The parts
+  it looks at are marked, and the parts in front of them turn see-through once the camera rests
+  (see "See through what is in the way" in `viewer.md`). **Follow** in the card's title turns
+  following off, and **See through what's in the way** beside it the see-through, each on this
+  browser.
 - **What it handed in** shows as a list: belts, moving groups, stations, then the first draft of
   the cycle. Click a belt or a group, or a tool use that looked at parts, and its parts are marked
-  and framed. Reviewing them comes in Milestone 5.
+  and framed, with what is in front of them see-through. Reviewing them comes in Milestone 5.
 - **Past chats** (the clock in the card's title) is the chat's history: a search box, then this
   computer's chats of the module grouped by day (Today, Yesterday, then dates), each day with what
   its chats cost. A chat is named by its first message ("Find what moves: …" for one that found

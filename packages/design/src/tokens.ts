@@ -138,8 +138,11 @@ export const stageGrid = {
 /**
  * The mark on the selected part of a 3D model, the same on every stage: it turns lime and glows. Lime
  * means the current item. `unfit` is the cool grey of the face marker over a face that can't be picked.
+ * `glass` is the cool grey of a part drawn see-through, so you see what is behind it: never lime,
+ * which stays the mark of the selected part. A mid grey, so its outline shows on a light stage and
+ * on a dark one.
  */
-export const stageMark = { lime, unfit: "#4B515B" } as const;
+export const stageMark = { lime, unfit: "#4B515B", glass: "#A9AFBA" } as const;
 
 /** `top` laid over `base` at `amount`, as CSS `color-mix` does. Both are `#RRGGBB`. */
 export function over(base: string, top: string, amount: number): string {
