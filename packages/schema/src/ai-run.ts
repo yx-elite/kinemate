@@ -235,8 +235,9 @@ export type UsageLine = z.infer<typeof UsageLine>;
 /**
  * request.json in a run folder on this computer: what the tool box reads. Paths are full paths.
  * Questions go into `questions` as <id>.question.json, and the helper writes <id>.answer.json next
- * to each. A good proposal goes to `proposal`. `beat` is the helper's heartbeat file: when it is
- * more than 5 s old, the helper is gone, and the tool box ends Claude Code and itself.
+ * to each. A good proposal goes to `proposal`. `beat` is the helper's heartbeat file, which holds
+ * Claude Code's process number: when it is more than 5 s old, the helper is gone, and the tool box
+ * ends Claude Code and itself.
  */
 export const ToolboxRequest = z.object({
   format: z.literal(1),

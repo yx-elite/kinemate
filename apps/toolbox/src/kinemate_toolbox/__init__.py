@@ -1,4 +1,5 @@
-"""Kinemate's tool box: an MCP server that lets Claude look at one machine module.
+"""Kinemate's tool box: an MCP server that lets Claude look at one machine module, ask the engineer
+and hand in a proposal of what moves.
 
 Claude Code starts it for one run as `python -m kinemate_toolbox <run folder>`. The run folder holds
 request.json (the ToolboxRequest shape in packages/schema). See docs/ai-runs.md.
@@ -11,15 +12,30 @@ import json
 import sys
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from kinemate_worker.shapes import shape_problem
+from kinemate_worker.messages import write_json
+from kinemate_worker.shapes import SCHEMAS, shape_problem
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
+from pydantic import WithJsonSchema
 
+from . import proposal as proposals
 from .machine import Machine
+from .run_folder import ask, watch_heartbeat
 
 LOOK = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
+SPEAK = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
+
+
+def _proposal_shape() -> dict[str, Any]:
+    """The Proposal shape, so Claude sees every field it must fill in."""
+    shape = json.loads((SCHEMAS / "Proposal.schema.json").read_text(encoding="utf-8"))
+    return {key: value for key, value in shape.items() if key not in ("$schema", "title")}
+
+
+Proposal = Annotated[dict[str, Any], WithJsonSchema(_proposal_shape())]
 
 
 def read_request(folder: Path) -> dict[str, Any]:
@@ -79,6 +95,35 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         and the other parts whose centre sits on that line, such as a rod in its barrel."""
         return machine().info(path)
 
+    @server.tool(annotations=SPEAK)
+    async def ask_engineer(question: str, options: list[str] | None = None) -> str:
+        """Asks the engineer one short question that the part list can't settle, such as how far a
+        cylinder travels. Give the likely answers in `options`. Waits for the answer, up to 30
+        minutes."""
+        return await ask(
+            Path(request["questions"]), question, options or [], request["answerWithin"]
+        )
+
+    @server.tool(annotations=SPEAK)
+    def submit_proposal(proposal: Proposal) -> str:
+        """Hands in what moves and a first draft of the cycle, in the drawing's own axes, in mm.
+
+        belts: each belt, its parts, `direction` (the way it carries things) and `surface` (the
+        height of its top along the up axis). groups: parts that move together. A "slide" moves
+        along `axis` by up to `travel` mm; a "turn" turns about `axis` through `origin` by up to
+        `travel` degrees; `modelledAt` is where the drawing shows it, from 0 to `travel`. A
+        "carried" group, such as pallets, rides `on` a belt. stations: where the machine works on
+        what it carries. cycle: the steps in order. A step moves a group `to` a place or runs a
+        belt, and starts first, `after` another step ends or `with` it, then `wait` seconds.
+        Every finding says why (`evidence`) and how `sure` you are. A wrong proposal comes back
+        with what to fix; hand it in again."""
+        problems = proposals.check(proposal, machine().nodes)
+        if problems:
+            listed = "\n".join(f"- {problem}" for problem in problems)
+            raise ToolError(f"Not handed in. Fix these, then hand it in again:\n{listed}")
+        write_json(Path(request["proposal"]), proposal)
+        return "Handed in. Kinemate shows it to the engineer now."
+
     return server
 
 
@@ -94,4 +139,5 @@ def main(argv: list[str] | None = None) -> None:
         request = read_request(args.folder)
     except (OSError, ValueError) as error:
         sys.exit(f"The tool box can't start: {error}")
+    watch_heartbeat(Path(request["beat"]))
     make_server(request).run("stdio")
