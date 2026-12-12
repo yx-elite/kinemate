@@ -65,7 +65,7 @@ afterEach(async () => {
 });
 
 /** Starts a turn of the stand-in, which plays `steps`: a new chat that finds what moves, unless `turn` says otherwise. */
-async function start(steps: Step[], hint = "", turn?: { chat?: string; find?: boolean }) {
+async function start(steps: Step[], hint = "", turn?: { chat?: string; find?: boolean; from?: number }) {
   const script = path.join(scratch, `script-${Math.random()}.json`);
   await writeFile(script, JSON.stringify({ steps }));
   vi.stubEnv("FAKE_CLAUDE_SCRIPT", script);
@@ -302,6 +302,34 @@ describe("chats with more than one turn", () => {
     expect(firstAsked).toBe("Find what moves in this machine.");
     expect(asked).toMatch(/^What moves in this machine, from the module's newest saved proposal p001: /);
     expect(asked).not.toContain("The chat so far:");
+  });
+
+  it("edits an earlier message as a new chat with the turns before it, and keeps the chat you edited", async () => {
+    const record = path.join(scratch, "runs.jsonl");
+    vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
+    const { id } = await start([{ say: "Found a lifter." }], "the rod lifts");
+    const first = await follow();
+    await start([{ say: "It lifts 25 mm." }], "how far does it lift?", { chat: id, find: false });
+    const both = await follow();
+    await settled();
+
+    await expect(runs.start(held, "x", undefined, { chat: id, find: false, from: 5 })).rejects.toBeInstanceOf(AiRunNotFoundError);
+    const edited = await start([{ say: "About 25 mm up." }], "how high does it lift?", { chat: id, find: false, from: 1 });
+    expect(edited.id).not.toBe(id);
+    const after = await follow();
+    await settled();
+
+    expect(after.slice(0, first.length)).toEqual(first);
+    expect(after[first.length]).toMatchObject({ type: "turn", message: "how high does it lift?" });
+    const [, , asked] = await prompts(record);
+    expect(asked).toContain("You said: Found a lifter.");
+    expect(asked).not.toContain("how far does it lift?");
+    expect((await readChat(workspace, "infeed", edited.id)).events).toEqual(after);
+    expect((await readChat(workspace, "infeed", id)).events).toEqual(both);
+
+    const fromStart = await start([{ say: "A lifter." }], "what moves?", { chat: edited.id, find: false, from: 0 });
+    expect(fromStart.id).not.toBe(edited.id);
+    expect(kinds(await follow())).toEqual(["turn", "text", "end"]);
   });
 
   it("refuses a message with no words that doesn't ask to find what moves", async () => {
