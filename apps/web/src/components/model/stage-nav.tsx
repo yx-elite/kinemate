@@ -3,7 +3,9 @@
 import type { ModuleSummary, OpenedWorkspace } from "@kinemate/schema";
 import { cn } from "cn";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { FocusEvent, MouseEvent, ReactNode } from "react";
+import { useIconHover } from "@/components/animated-icon";
+import type { AnimatedIcon } from "@/components/still-icon";
 import { useFold } from "@/components/app-shell/app-shell";
 import { MODULE_PAGES, type ModulePage } from "@/components/app-shell/nav";
 import { ArrowLeftIcon } from "@/components/icons/arrow-left";
@@ -37,14 +39,16 @@ export function StageNav({
   children: ReactNode;
 }) {
   const { folded, toggle } = useFold();
+  const { ref: panelIcon, hover: panelHover } = useIconHover();
+  const { ref: backIcon, hover: backHover } = useIconHover();
   return (
     <div className="pointer-events-none absolute inset-x-3 top-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 *:pointer-events-auto max-md:grid-cols-1">
       <WithPanelShut shown={folded} className="menu flex max-w-full min-w-0 items-center gap-0.5 justify-self-start p-1">
-        <Tool label="Show side panel" side="bottom" render={<Button variant="quiet" size="icon-sm" onClick={toggle} />}>
-          <PanelLeftOpenIcon size={16} />
+        <Tool label="Show side panel" side="bottom" render={<Button variant="quiet" size="icon-sm" onClick={toggle} {...panelHover} />}>
+          <PanelLeftOpenIcon ref={panelIcon} size={16} />
         </Tool>
-        <Tool label={`Back to ${workspace.name}`} side="bottom" render={<Link href={workspaceHref(workspace.id)} className={buttonVariants({ variant: "quiet", size: "icon-sm" })} />}>
-          <ArrowLeftIcon size={16} />
+        <Tool label={`Back to ${workspace.name}`} side="bottom" render={<Link href={workspaceHref(workspace.id)} className={buttonVariants({ variant: "quiet", size: "icon-sm" })} {...backHover} />}>
+          <ArrowLeftIcon ref={backIcon} size={16} />
         </Tool>
         <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
         <p title={module.name} className="truncate pl-1 font-heading text-[15px] leading-7 font-semibold tracking-tight last:pr-2">
@@ -54,21 +58,31 @@ export function StageNav({
       </WithPanelShut>
       <WithPanelShut shown={folded}>
         <nav aria-label="Module pages" className="menu flex items-center gap-0.5 p-1">
-          {MODULE_PAGES.map(({ page, label, icon: Icon }) => (
-            <Link
-              key={page}
-              href={MODULE_HREFS[page](workspace.id, module.id)}
-              aria-current={page === current ? "page" : undefined}
-              className="item flex h-7 items-center gap-2 px-2.5 text-[13px] transition-[background-color,box-shadow] aria-[current=page]:font-medium"
-            >
-              <Icon size={14} />
+          {MODULE_PAGES.map(({ page, label, icon }) => (
+            <PageLink key={page} href={MODULE_HREFS[page](workspace.id, module.id)} current={page === current} icon={icon}>
               {label}
-            </Link>
+            </PageLink>
           ))}
         </nav>
       </WithPanelShut>
       <div className="justify-self-end">{children}</div>
     </div>
+  );
+}
+
+/** One module page in the bar. Its icon plays while you point at the link or it has focus. */
+function PageLink({ href, current, icon: Icon, children }: { href: string; current: boolean; icon: AnimatedIcon; children: ReactNode }) {
+  const { ref, hover } = useIconHover<MouseEvent<HTMLAnchorElement>, FocusEvent<HTMLAnchorElement>>();
+  return (
+    <Link
+      href={href}
+      aria-current={current ? "page" : undefined}
+      className="item flex h-7 items-center gap-2 px-2.5 text-[13px] transition-[background-color,box-shadow] aria-[current=page]:font-medium"
+      {...hover}
+    >
+      <Icon ref={ref} size={14} />
+      {children}
+    </Link>
   );
 }
 

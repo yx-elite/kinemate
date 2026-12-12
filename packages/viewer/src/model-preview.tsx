@@ -68,7 +68,8 @@ export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "
  * its racks as you drag them, and `onFactorySpace` hears the new space around the machine.
  *
  * With `grid`, the model stands on a floor grid at real distances from the workspace's origin, and
- * `onSquare` hears how wide its smallest squares are, in metres, as you zoom.
+ * `onSquare` hears how wide its smallest squares are, in metres, as you zoom. With `belowFloor`, you
+ * can turn the camera below the floor yourself; without it, only a view from below goes there.
  */
 export function ModelPreview({
   src,
@@ -87,6 +88,7 @@ export function ModelPreview({
   covered = 0,
   coveredRight = 0,
   grid = false,
+  belowFloor = false,
   backdrop = false,
   floor = null,
   factory = null,
@@ -125,6 +127,8 @@ export function ModelPreview({
   /** The same for the box's right side. */
   coveredRight?: number;
   grid?: boolean;
+  /** Lets you turn the camera below the floor. */
+  belowFloor?: boolean;
   backdrop?: boolean;
   floor?: Floor | null;
   factory?: FactoryLayout | null;
@@ -207,6 +211,7 @@ export function ModelPreview({
   useEffect(() => setTurns(stage.current?.setTurning(turning) ?? false), [turning]);
   useEffect(() => stage.current?.setCovered(covered, coveredRight), [covered, coveredRight]);
   useEffect(() => stage.current?.setGrid(grid), [grid]);
+  useEffect(() => stage.current?.setBelowFloor(belowFloor), [belowFloor]);
   // By value: a page may hand a new floor of the same look at each render.
   const floorKey = floor && JSON.stringify(floor);
   const factoryKey = factory && JSON.stringify(factory);

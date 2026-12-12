@@ -6,13 +6,21 @@ import { separatorClass } from "@/components/ui/dropdown-menu";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { BarCard } from "./bar-card";
+import type { Counters } from "./readouts";
+
+/** The counters, in the order they show over the stage. */
+const COUNTERS: { key: keyof Counters; label: string }[] = [
+  { key: "fps", label: "Frame rate" },
+  { key: "draws", label: "Draws" },
+  { key: "triangles", label: "Triangles" },
+];
 
 /** The sizes the small-parts slider stops at, in mm. 0 hides none. */
 const SMALL_STEPS = [0, 5, 10, 20, 30, 50, 75, 100, 150, 200, 300, 500] as const;
 
 type Props = {
-  counter: boolean;
-  onCounter: (shown: boolean) => void;
+  counters: Counters;
+  onCounters: (counters: Counters) => void;
   grid: boolean;
   onGrid: (shown: boolean) => void;
   /** The size in mm below which parts hide, or 0. */
@@ -23,11 +31,12 @@ type Props = {
 };
 
 /**
- * How the stage shows the model to you: the floor grid, the frame-rate counter, and the small parts
+ * How the stage shows the model to you: the floor grid, the counters (frame rate, draws and
+ * triangles, each on its own), and the small parts
  * hidden, never saved for anyone else. Hiding small parts makes a big machine easier to read and
  * faster to turn.
  */
-export function DisplayMenu({ counter, onCounter, grid, onGrid, smaller, small, onSmaller }: Props) {
+export function DisplayMenu({ counters, onCounters, grid, onGrid, smaller, small, onSmaller }: Props) {
   /** The stop at or just under the chosen size, so a size kept from before still lands on one. */
   const step = SMALL_STEPS.findLastIndex((size) => size <= smaller);
   return (
@@ -36,9 +45,11 @@ export function DisplayMenu({ counter, onCounter, grid, onGrid, smaller, small, 
           <Row label="Floor grid">
             <Switch label="Floor grid" checked={grid} onChange={onGrid} />
           </Row>
-          <Row label="Frame rate">
-            <Switch label="Frame rate" checked={counter} onChange={onCounter} />
-          </Row>
+          {COUNTERS.map(({ key, label }) => (
+            <Row key={key} label={label}>
+              <Switch label={label} checked={counters[key]} onChange={(on) => onCounters({ ...counters, [key]: on })} />
+            </Row>
+          ))}
         </div>
         <div aria-hidden className={separatorClass} />
         <div className="flex flex-col gap-1.5 p-2">

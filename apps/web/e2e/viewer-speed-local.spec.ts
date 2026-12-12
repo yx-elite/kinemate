@@ -30,7 +30,7 @@ async function whileMoving(page: Page, move: (step: number) => Promise<void>) {
     const text = (await counter.textContent()) ?? "";
     const rate = /^(\d+) fps/.exec(text);
     if (rate && rates.at(-1) !== Number(rate[1])) rates.push(Number(rate[1]));
-    if (rate) cost = text.replace(/^\d+ fps · /, "");
+    if (rate) cost = `${await page.getByRole("status", { name: "Draws" }).textContent()} · ${await page.getByRole("status", { name: "Triangles" }).textContent()}`;
   }
   return { rates, cost };
 }
@@ -58,7 +58,7 @@ for (const sample of samples) {
       const opening = await longTasks(fresh);
 
       await fresh.getByRole("button", { name: "Display" }).click();
-      await fresh.getByRole("dialog", { name: "Display" }).getByRole("switch", { name: "Frame rate" }).click();
+      for (const counter of ["Frame rate", "Draws", "Triangles"]) await fresh.getByRole("dialog", { name: "Display" }).getByRole("switch", { name: counter }).click();
       const box = (await preview(fresh).boundingBox())!;
       const [x, y] = [box.x + box.width * 0.6, box.y + box.height * 0.5];
       await fresh.mouse.move(x, y);

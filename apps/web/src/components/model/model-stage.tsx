@@ -2,7 +2,7 @@
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { type Background, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, type Quality, type SavedViews, TreeFile } from "@kinemate/schema";
-import { type Cost, type Drawn, type FoundMaterials, lengthText, ModelPreview, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
+import { type Cost, type Drawn, type FoundMaterials, ModelPreview, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
@@ -43,6 +43,7 @@ import { StageNav } from "./stage-nav";
 import { DisplayMenu } from "./display-menu";
 import { ViewsCard } from "./views-card";
 import { PickHint, PlacementCard, type SavedPlacement, useFacePick, usePlacement } from "./placement-card";
+import { type Counters, NO_COUNTERS, Readouts } from "./readouts";
 import { menuOpen, StageTools, Tool, typing } from "./stage-tools";
 import { useHistory } from "./use-history";
 import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
@@ -184,8 +185,18 @@ export function ModelStage({
   const [dock, setDock] = useState<HTMLElement | null>(null);
   /** Parts the chat marks, such as one moving group or what Claude looks at. */
   const [marked, setMarked] = useState<readonly string[]>(NO_PATHS);
-  /** The frame-rate counter: undefined while it is off, null until the first count comes. */
+  /** Which counters show over the stage. */
+  const [counters, setCounters] = useState<Counters>(NO_COUNTERS);
+  /** What the picture costs: undefined while no counter shows, null until the first count comes. */
   const [cost, setCost] = useState<Cost | null>();
+  const showCounters = (next: Counters) => {
+    setCounters(next);
+    const any = Object.values(next).some(Boolean);
+    setCost((now) => (any ? (now ?? null) : undefined));
+  };
+  /** Whether you may turn the camera below the floor, on this browser. Off until you turn it on. */
+  const [belowKept, keepBelow] = useKept("km-below-floor");
+  const belowFloor = belowKept === "on";
   /** The floor grid is on until you hide it, on this browser. */
   const [gridKept, keepGrid] = useKept("km-floor-grid");
   const grid = gridKept !== "off";
@@ -236,6 +247,7 @@ export function ModelStage({
             covered={besideLeft}
             coveredRight={besideRight}
             grid={grid}
+            belowFloor={belowFloor}
             selected={selected}
             marked={phone ? (phoneChat ? marked : NO_PATHS) : chatOpen ? marked : NO_PATHS}
             hidden={hiding.hidden}
@@ -379,24 +391,14 @@ export function ModelStage({
             history={history}
             selected={selected}
             views={views.chosen}
-            status={
-              (square !== null || cost) && (
-                <>
-                  {square !== null && <output aria-label="Floor grid">1 square = {lengthText(square)}</output>}
-                  {cost && (
-                    <output aria-label="Frame rate">
-                      {cost.fps === null ? "still" : `${cost.fps} fps`} · {cost.drawings.toLocaleString("en")} draws · {cost.triangles.toLocaleString("en")} triangles
-                    </output>
-                  )}
-                </>
-              )
-            }
+            belowFloor={belowFloor}
+            onBelowFloor={(on) => keepBelow(on ? "on" : "off")}
           >
             <ViewsCard views={views.chosen} canEdit={canEdit} onChange={views.change} view={view} />
             <PlacementCard chosen={placement.chosen} placed={placement.placed} onChange={(change) => void placement.change(change)} onPick={facePick.start} view={view} />
             <DisplayMenu
-              counter={cost !== undefined}
-              onCounter={(on) => setCost(on ? null : undefined)}
+              counters={counters}
+              onCounters={showCounters}
               grid={grid}
               onGrid={showGrid}
               smaller={hiding.smaller}
@@ -407,8 +409,9 @@ export function ModelStage({
         </Away>
       )}
       {shown && (
-        <div className="pointer-events-none absolute bottom-3 left-3 max-md:bottom-16">
-          <ViewCube view={view} dark={backdrop.dark} className="pointer-events-auto mb-2 ml-2" />
+        <div className="pointer-events-none absolute bottom-3 left-3 flex flex-col items-start gap-2 max-md:bottom-16">
+          <ViewCube view={view} dark={backdrop.dark} className="pointer-events-auto ml-2" />
+          <Readouts square={square} cost={cost} counters={counters} />
         </div>
       )}
       <AnimatePresence>

@@ -404,7 +404,8 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
 | View cube | 1 to 6 | Front, back, left, right, top and bottom. A click on an edge or a corner looks from there |
 | Views | Shift+1 to Shift+9 | The views the builder saved, for everyone. See [Saved views](#saved-views) |
 | Placement | | Which axis is up, which side is the front, and the floor's height. See [Placement](#placement) |
-| Display | | The floor grid, the frame-rate counter and the small parts hidden, for you only |
+| Turn below the floor | | Lets you turn the camera under the floor. Off at first; your browser remembers it |
+| Display | | The floor grid, the counters and the small parts hidden, for you only |
 
 - Front is the side at -Y, where the camera starts. From the top, the front is at the bottom of the
   picture. The machine's own front is turned to face there (see [Placement](#placement)), so the
@@ -414,9 +415,11 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
   Left and Right, it goes round the machine, never under the floor.
 - A view is framed in the free part of the stage, like the first view, and stays framed there
   when a card beside it opens or folds, until you move the camera yourself.
-- You can't turn the camera below the floor yourself. After a level view, such as Front, a drag
-  stops at the floor. The bottom view goes under it, and you stay under the floor until you turn
-  back above it.
+- You can't turn the camera below the floor yourself, unless **Turn below the floor** is on. With it
+  off, a drag after a level view, such as Front, stops at the floor. The bottom view goes under it,
+  and you stay under the floor until you turn back above it. With it on, a drag goes all the way
+  round (`setBelowFloor` in `stage.ts`). Turned off while you are under the floor, the camera stays
+  there until you turn back above it.
 - One undo step is everything saved together: a slider you drag, or a reset that changes several
   choices at once. Turning the camera is never a step, as in a CAD program. The steps last while
   the page is open.
@@ -486,7 +489,8 @@ On the Model page the machine stands on a floor with a grid. The **Floor grid** 
 
 - The lines are at real distances from the workspace's origin, in steps of ten: 100 mm squares
   inside 1 m squares, and so on. As you zoom in, the next smaller squares fade in, down to 1 mm.
-  The label at the bottom left says how big the smallest squares you can see are.
+  The measure under the view cube says how big the smallest squares you can see are, such as
+  "▢ 100 mm".
 - The floor is at the machine's lowest point. So a machine drawn above or below its own zero still
   stands on it. Another height can be picked: see [Placement](#placement).
 - It is one flat plane with a small shader (`packages/viewer/src/floor-grid.ts`), so it costs one
@@ -592,19 +596,21 @@ click beside the machine does nothing.
   guess saves the guess as the choice too.
 - `placedBy` fills in what nobody chose: the guessed up axis, its own front, the lowest point.
 
-## The frame-rate counter
+## The counters
 
-The **Frame rate** switch under **Display** on the Model page shows a small counter, for you only:
+Under **Display** on the Model page, **Frame rate**, **Draws** and **Triangles** are three
+switches, for you only. What they show sits on one line under the view cube, after the floor
+grid's square, with a dot only between two measures (`readouts.tsx`):
 
 ```
-60 fps · 260 draws · 2,530,086 triangles
+▢ 100 mm · 60 fps · 260 draws · 2.5 M triangles
 ```
 
 - **fps**: pictures a second over the last half second. It says "still" while the model doesn't
   move, because then nothing is drawn.
 - **draws**: orders to the graphics chip for one picture, shadows included. Fewer is faster. While
   only a selected part blinks, the shadow is not drawn again, so the count is lower.
-- **triangles**: what one picture holds, shadows included.
+- **triangles**: what one picture holds, shadows included, shortened to "2.5 M" or "84 K".
 
 ## How fast it is
 
