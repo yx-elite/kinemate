@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { changeSettings, readSettings, settingsFile } from "./provider";
 
 test.afterEach(async ({ request, baseURL }) => {
-  await request.post("/api/settings", { data: { theme: "system" }, headers: { origin: baseURL! } });
+  await request.post("/api/settings", { data: { theme: "system", seeThrough: true }, headers: { origin: baseURL! } });
 });
 
 test("the chosen theme is still there after a reload", async ({ page }) => {
@@ -15,6 +15,24 @@ test("the chosen theme is still there after a reload", async ({ page }) => {
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.getByRole("radio", { name: "Dark" })).toBeChecked();
+});
+
+test("See-through can be turned off, and stays off after a reload and a theme change", async ({ page }) => {
+  await page.goto("/settings/appearance");
+  const html = page.locator("html");
+  const seeThrough = page.getByRole("switch", { name: "See-through" });
+  await expect(seeThrough).toBeChecked();
+  await expect(html).not.toHaveAttribute("data-solid");
+  await seeThrough.click();
+  await expect(html).toHaveAttribute("data-solid", "");
+  await expect.poll(async () => (await readSettings()).seeThrough).toBe(false);
+
+  // Changing the theme sends only the theme: See-through stays as it was.
+  await page.getByText("Dark", { exact: true }).click();
+  await expect.poll(async () => (await readSettings()).theme).toBe("dark");
+  await page.reload();
+  await expect(html).toHaveAttribute("data-solid", "");
+  await expect(seeThrough).not.toBeChecked();
 });
 
 test("the theme can be changed with the keyboard only", async ({ page }) => {

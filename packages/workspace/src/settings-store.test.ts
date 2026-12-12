@@ -81,6 +81,14 @@ describe("settings store", () => {
     expect(await loadSettings()).toMatchObject({ spendingLimitUsd: 5, spendingLimitOn: false, theme: "dark" });
   });
 
+  it("keeps see-through off when another setting changes, and an old file has it on", async () => {
+    expect((await loadSettings()).seeThrough).toBe(true);
+    await saveSettings(SettingsChange.parse({ seeThrough: false }));
+    // What a screen sends goes through SettingsChange, which must not fill in the default.
+    await saveSettings(SettingsChange.parse({ theme: "dark" }));
+    expect(await loadSettings()).toMatchObject({ seeThrough: false, theme: "dark" });
+  });
+
   it("keeps every change when several are made at once", async () => {
     await Promise.all([saveSettings({ theme: "dark" }), saveProvider({ kind: "claude-code" }), addRecent(randomUUID(), "/machines/a"), addRecent(randomUUID(), "/machines/b")]);
     const saved = await loadSettings();

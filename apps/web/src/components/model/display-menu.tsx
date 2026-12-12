@@ -1,7 +1,9 @@
 "use client";
 
 import { SlidersHorizontal } from "lucide-react";
+import { ErrorNote } from "@/components/error-note";
 import { Row, Setting } from "@/components/look/parts";
+import { useSeeThrough } from "@/components/settings/see-through";
 import { separatorClass } from "@/components/ui/dropdown-menu";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
@@ -31,7 +33,7 @@ type Props = {
 };
 
 /**
- * How the stage shows the model to you: the floor grid, the counters (frame rate, draws and
+ * How the stage shows the model to you: the floor grid, see-through cards, the counters (frame rate, draws and
  * triangles, each on its own), and the small parts
  * hidden, never saved for anyone else. Hiding small parts makes a big machine easier to read and
  * faster to turn.
@@ -39,12 +41,17 @@ type Props = {
 export function DisplayMenu({ counters, onCounters, grid, onGrid, smaller, small, onSmaller }: Props) {
   /** The stop at or just under the chosen size, so a size kept from before still lands on one. */
   const step = SMALL_STEPS.findLastIndex((size) => size <= smaller);
+  const seeThrough = useSeeThrough();
   return (
     <BarCard label="Display" icon={<SlidersHorizontal size={16} />} className="w-68">
         <div className="px-2">
           <Row label="Floor grid">
             <Switch label="Floor grid" checked={grid} onChange={onGrid} />
           </Row>
+          <Row label="See-through" info="Frosted menus and cards, so the machine shows through. Turn it off if the view feels slow. Kept on this computer, as in Settings.">
+            <Switch label="See-through" checked={seeThrough.on} onChange={seeThrough.choose} />
+          </Row>
+          <ErrorNote className="pb-1">{seeThrough.error}</ErrorNote>
           {COUNTERS.map(({ key, label }) => (
             <Row key={key} label={label}>
               <Switch label={label} checked={counters[key]} onChange={(on) => onCounters({ ...counters, [key]: on })} />
