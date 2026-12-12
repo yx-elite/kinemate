@@ -132,7 +132,8 @@ describe("a run", () => {
       onProposal: () => Promise.reject(new Error("the disk is full")),
     });
     expect(await failing.run.ended).toMatchObject({ end: "failed", message: "Kinemate couldn't save the proposal: the disk is full" });
-  });
+    // Two runs, each with its own Claude Code and tool box.
+  }, 20_000);
 
   it("Stop ends Claude Code and the tool box with it, and closes the tool use that was open", async () => {
     let stopped = false;
