@@ -1,0 +1,71 @@
+import { appendFile, readFile } from "node:fs/promises";
+import type { UsageLine } from "@kinemate/schema";
+import { describe, expect, it } from "vitest";
+import { useTempHome } from "./test-helpers.ts";
+import { addUsage, usagePath, usageSummary } from "./usage.ts";
+
+useTempHome();
+
+const TOKENS = { in: 10, out: 200, cacheRead: 2000, cacheWrite: 500 };
+
+/** One ended run at local time `at`, such as "2026-12-16T10:00". */
+const run = (at: string, usd: number, extra: Partial<UsageLine> = {}): UsageLine => ({
+  format: 1,
+  at: new Date(at).toISOString(),
+  workspace: { id: "w1", name: "Line A" },
+  module: { id: "infeed", name: "Infeed" },
+  adapter: "claude-code",
+  model: "claude-opus-5-5",
+  tokens: TOKENS,
+  usd,
+  usdExact: true,
+  models: { "claude-opus-5-5": TOKENS },
+  seconds: 60,
+  ended: "done",
+  ...extra,
+});
+
+describe("usage", () => {
+  it("adds one line per run to usage.jsonl, next to settings.json", async () => {
+    await addUsage(run("2026-12-16T10:00", 0.3));
+    await addUsage(run("2026-12-16T11:00", 0.25));
+
+    const lines = (await readFile(usagePath(), "utf8")).trim().split("\n");
+    expect(lines.map((line) => JSON.parse(line).usd)).toEqual([0.3, 0.25]);
+    expect(usagePath().startsWith(process.env.KINEMATE_HOME!)).toBe(true);
+  });
+
+  it("adds up today, this week from Monday and this month, by this computer's clock", async () => {
+    // Wednesday 16 December 2026. Monday was the 14th.
+    const now = new Date("2026-12-16T15:00");
+    await addUsage(run("2026-11-30T10:00", 1)); // last month
+    await addUsage(run("2026-12-13T10:00", 0.5)); // Sunday, last week
+    await addUsage(run("2026-12-14T00:00", 0.25)); // Monday
+    await addUsage(run("2026-12-16T09:00", 0.125)); // today
+
+    const summary = await usageSummary(now);
+    expect([summary.today.usd, summary.week.usd, summary.month.usd]).toEqual([0.125, 0.375, 0.875]);
+    expect([summary.today.runs, summary.week.runs, summary.month.runs]).toEqual([1, 2, 3]);
+    expect(summary.month.tokens).toEqual({ in: 30, out: 600, cacheRead: 6000, cacheWrite: 1500 });
+    expect(summary.recent.map((line) => line.usd)).toEqual([0.125, 0.25, 0.5, 1]);
+  });
+
+  it("gives the plan's limit as the newest run that saw it left it", async () => {
+    const limit = { window: "five_hour", used: 0.42, resetsAt: "2026-12-16T15:10:00.000Z", status: "allowed" } as const;
+    await addUsage(run("2026-12-16T09:00", 0.3, { limit: { ...limit, used: 0.2 } }));
+    await addUsage(run("2026-12-16T10:00", 0.3, { limit }));
+    await addUsage(run("2026-12-16T11:00", 0.3, { adapter: "api-key" }));
+
+    expect((await usageSummary(new Date("2026-12-16T12:00"))).limit).toEqual(limit);
+  });
+
+  it("skips a line a crash cut short, and counts nothing before the first run", async () => {
+    expect((await usageSummary()).month).toEqual({ runs: 0, usd: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 } });
+    await addUsage(run("2026-12-16T09:00", 0.3));
+    await appendFile(usagePath(), '{"format":1,"at":"2026-12-16T10:');
+
+    const summary = await usageSummary(new Date("2026-12-16T12:00"));
+    expect(summary.today.runs).toBe(1);
+    expect(summary.limit).toBeNull();
+  });
+});

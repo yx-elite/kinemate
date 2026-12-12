@@ -1,0 +1,109 @@
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import path from "node:path";
+import { CACHE_RECIPE, guessUp, ModuleFile, placedBy, RunNote, ToolboxRequest, type Up, WorkspaceFile } from "@kinemate/schema";
+import { continueChat } from "./chats.ts";
+import { ModuleNotFoundError, NoSourceRevisionError, NotAWorkspaceError, PartListMissingError } from "./errors.ts";
+import { readRevision } from "./cache.ts";
+import { exists } from "./fs/exists.ts";
+import { readFolder } from "./fs/read-folder.ts";
+import { readJson } from "./fs/read-json.ts";
+import { writeJsonSafely } from "./fs/write-json-safely.ts";
+import { localRunsFolder, modulePaths, workspacePaths } from "./paths.ts";
+import { readPlacement } from "./placement.ts";
+import { latestRevision } from "./revisions.ts";
+import { addUsage } from "./usage.ts";
+
+/** What an AI run on a module starts from: the names the screens show, and the newest STEP file's part list. */
+export type RunInputs = {
+  workspace: { id: string; name: string };
+  module: { id: string; name: string };
+  revision: string;
+  sha256: string;
+  recipe: number;
+  /** Which axis of the drawing is up, as the builder chose or Kinemate guessed. */
+  up: Up;
+  tree: string;
+  parts: string;
+};
+
+/**
+ * What a run on the module would look at. Fails with `NoSourceRevisionError` before the first
+ * import, and with `PartListMissingError` while the newest STEP file's part list isn't made yet.
+ */
+export async function runInputs(root: string, moduleId: string): Promise<RunInputs> {
+  const paths = modulePaths(root, moduleId);
+  const [workspace, module] = await Promise.all([readJson(workspacePaths(root).file, WorkspaceFile), readJson(paths.file, ModuleFile)]);
+  if (!workspace) throw new NotAWorkspaceError(root);
+  if (!module) throw new ModuleNotFoundError();
+  const revision = await latestRevision(root, moduleId);
+  const file = revision && (await readRevision(root, moduleId, revision));
+  if (!revision || !file) throw new NoSourceRevisionError();
+  const { tree, parts } = paths.revisionCache(revision);
+  if (!(await exists(tree)) || !(await exists(parts))) throw new PartListMissingError();
+  const { up } = placedBy(await readPlacement(root, moduleId), guessUp(file.program));
+  return {
+    workspace: { id: workspace.id, name: workspace.name },
+    module: { id: moduleId, name: module.name },
+    revision,
+    sha256: file.sha256,
+    recipe: CACHE_RECIPE,
+    up,
+    tree,
+    parts,
+  };
+}
+
+/**
+ * A new folder for one AI run on this computer's own disk, holding the tool box's request.json.
+ * Questions, answers, the heartbeat and the proposal go into it too, and Claude Code starts in its
+ * own empty folder inside. Remove it with `removeRunFolder` when the run ends.
+ */
+export async function makeRunFolder({ tree, parts, up, answerWithin }: Pick<ToolboxRequest, "tree" | "parts" | "up" | "answerWithin">): Promise<{ folder: string; request: ToolboxRequest }> {
+  await mkdir(localRunsFolder(), { recursive: true });
+  const folder = await mkdtemp(path.join(localRunsFolder(), "run-"));
+  const request: ToolboxRequest = {
+    format: 1,
+    tree,
+    parts,
+    up,
+    questions: path.join(folder, "questions"),
+    proposal: path.join(folder, "proposal.json"),
+    beat: path.join(folder, "beat"),
+    answerWithin,
+  };
+  await writeJsonSafely(path.join(folder, "request.json"), ToolboxRequest, request);
+  return { folder, request };
+}
+
+/** Writes what the run cost so far, and which chat is its, into its folder: what the next start needs if the app closes now. */
+export function noteRun(folder: string, note: RunNote): Promise<void> {
+  return writeJsonSafely(path.join(folder, "note.json"), RunNote, note, { makeFolder: false });
+}
+
+/** Deletes a run's folder once it has ended. */
+export function removeRunFolder(folder: string): Promise<void> {
+  return rm(folder, { recursive: true, force: true });
+}
+
+/**
+ * Ends the runs an earlier start of the helper left behind, such as after a crash or a hard quit:
+ * each one's usage line goes into the usage file, ended "app-closed", its chat gets that end too,
+ * and its folder goes. Deleting the folder also deletes the heartbeat, so a Claude Code that still
+ * runs is ended by its tool box within seconds. Only call it when the helper starts, before any run.
+ */
+export async function closeLeftoverRuns(now = new Date()): Promise<void> {
+  const folders = (await readFolder(localRunsFolder())).filter((entry) => entry.isDirectory()).map((entry) => path.join(localRunsFolder(), entry.name));
+  for (const folder of folders) {
+    const note = await readJson(path.join(folder, "note.json"), RunNote).catch(() => undefined);
+    if (note) {
+      const { usage, chat } = note;
+      const ended = { ...usage, at: now.toISOString(), ended: "app-closed" as const };
+      await addUsage(ended);
+      const { tokens, usd, usdExact, seconds } = ended;
+      await continueChat(chat.workspace, chat.module, chat.run)
+        .add({ type: "end", end: "app-closed", seconds, tokens, usd, usdExact })
+        .catch(() => {});
+    }
+    await removeRunFolder(folder);
+  }
+}

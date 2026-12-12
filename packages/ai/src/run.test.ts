@@ -5,34 +5,12 @@ import { describe, expect, it, vi } from "vitest";
 import { type Run, type RunSettings, startRun } from "./run.ts";
 import { TOOLBOX_TOOLS } from "./run-reader.ts";
 import { FAKE_CLAUDE, PYTHON, plantLeftovers, REPO, scratchFolder, useFakeClaude } from "./test-helpers.ts";
-
-/** A machine of two parts: a rod on the centre line of its body. */
-const ROOT = "Unit";
-const ROD = `${ROOT}/Rod:1`;
-const BODY = `${ROOT}/Body:1`;
+import { ROD, TWO_PART_PROPOSAL as PROPOSAL, twoPartMachine } from "./testing.ts";
 
 /** A run folder with the tool box's request.json and a tiny part list. */
 async function runFolder(): Promise<string> {
   const folder = await scratchFolder();
-  const node = (name: string, kind: string, parent: string | null) => ({ path: parent ? `${parent}/${name}` : name, name, parent, design: `#${name}`, kind });
-  const tree = { nodes: [node(ROOT, "assembly", null), node("Rod:1", "part", ROOT), node("Body:1", "part", ROOT)] };
-  const shape = (name: string, radius: number, length: number) => ({
-    name,
-    volume: Math.PI * radius ** 2 * length,
-    area: 1,
-    moments: [1, 2, 2],
-    box: [[-radius, 0, -radius], [radius, length, radius]],
-    fastener: null,
-  });
-  const at = (y: number) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, y, 0, 1];
-  const parts = {
-    shapes: { rod: shape("Rod", 8, 80), body: shape("Body", 22, 100) },
-    parts: [
-      { path: ROD, shape: "rod", transform: at(50), box: [[-8, 50, -8], [8, 130, 8]], center: [0, 90, 0] },
-      { path: BODY, shape: "body", transform: at(0), box: [[-22, 0, -22], [22, 100, 22]], center: [0, 50, 0] },
-    ],
-    skipped: [],
-  };
+  const { tree, parts } = twoPartMachine();
   await writeFile(path.join(folder, "tree.json"), JSON.stringify(tree));
   await writeFile(path.join(folder, "parts.json"), JSON.stringify(parts));
   const request = {
@@ -48,13 +26,6 @@ async function runFolder(): Promise<string> {
   await writeFile(path.join(folder, "request.json"), JSON.stringify(request));
   return folder;
 }
-
-const PROPOSAL = {
-  belts: [],
-  groups: [{ id: "stop1", name: "Stopper", kind: "slide", parts: [ROD], axis: [0, 1, 0], travel: 25, modelledAt: 0, evidence: "A rod in its body", sure: "high" }],
-  stations: [],
-  cycle: [{ id: "s1", do: "move", group: "stop1", to: 25, start: { first: true }, time: 0.3, why: "Stops the pallet" }],
-};
 
 type Step = { say?: string; call?: string; args?: object; permission?: string; limit?: object; hang?: true };
 
@@ -121,7 +92,8 @@ describe("a run", () => {
     expect((await fake.starts())[0].env.ANTHROPIC_API_KEY).toBe("sk-ant-the-saved-key");
   });
 
-  it("tells each step in plain words, asks you, takes the proposal, and ends with Claude Code's own cost", async () => {
+  it("tells each step in plain words, asks you, saves the proposal, and ends with Claude Code's own cost", async () => {
+    const saved: unknown[] = [];
     const { run: started, events, folder } = await run(
       [
         { say: "Looking at the stopper" },
@@ -130,16 +102,36 @@ describe("a run", () => {
         { call: "ask_engineer", args: { question: "How far does it travel?", options: ["25 mm", "20 mm"] } },
         { call: "submit_proposal", args: { proposal: PROPOSAL } },
       ],
-      { onEvent: (event, run) => event.type === "question" && void run.answer(event.id, "25 mm") },
+      {
+        onEvent: (event, run) => event.type === "question" && void run.answer(event.id, "25 mm"),
+        onProposal: async (proposal) => (saved.push(proposal), "p001"),
+      },
     );
     const end = await started.ended;
-    expect(kinds(events)).toEqual(["text", "tool", "tool-end", "tool", "tool-end", "tool", "question", "answer", "tool-end", "tool", "tool-end", "end"]);
+    expect(kinds(events)).toEqual(["text", "tool", "tool-end", "tool", "tool-end", "tool", "question", "answer", "tool-end", "tool", "tool-end", "proposal", "end"]);
+    expect(events).toContainEqual({ type: "proposal", proposal: "p001" });
+    expect(saved).toEqual([PROPOSAL]);
+    expect(started.models()).toEqual({ "claude-opus-5-5": end.tokens });
     expect(events).toContainEqual({ type: "tool", id: expect.any(String), words: "Looking at Rod", paths: [ROD] });
     expect(events).toContainEqual({ type: "question", id: "q1", question: "How far does it travel?", options: ["25 mm", "20 mm"] });
     expect(events.filter((event) => event.type === "tool-end").every((event) => !event.failed)).toBe(true);
     expect(end).toMatchObject({ end: "done", usdExact: true });
     expect(end.usd).toBeGreaterThan(0);
     expect(JSON.parse(await readFile(path.join(folder, "proposal.json"), "utf8"))).toEqual(PROPOSAL);
+  });
+
+  it("saves nothing when the tool box turned the proposal down, and fails the run when saving fails", async () => {
+    const saved: unknown[] = [];
+    const wrong = { ...PROPOSAL, groups: [{ ...PROPOSAL.groups[0], parts: ["Unit/Nothing:1"] }] };
+    const turnedDown = await run([{ call: "submit_proposal", args: { proposal: wrong } }], { onProposal: async (proposal) => (saved.push(proposal), "p001") });
+    expect((await turnedDown.run.ended).end).toBe("done");
+    expect(kinds(turnedDown.events)).not.toContain("proposal");
+    expect(saved).toEqual([]);
+
+    const failing = await run([{ call: "submit_proposal", args: { proposal: PROPOSAL } }, { hang: true }], {
+      onProposal: () => Promise.reject(new Error("the disk is full")),
+    });
+    expect(await failing.run.ended).toMatchObject({ end: "failed", message: "Kinemate couldn't save the proposal: the disk is full" });
   });
 
   it("Stop ends Claude Code and the tool box with it, and closes the tool use that was open", async () => {

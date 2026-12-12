@@ -260,3 +260,51 @@ export type ToolboxQuestion = z.infer<typeof ToolboxQuestion>;
 /** <id>.answer.json: the engineer's answer, or null to tell Claude to go with its best evidence. */
 export const ToolboxAnswer = z.object({ format: z.literal(1), answer: z.string().nullable() });
 export type ToolboxAnswer = z.infer<typeof ToolboxAnswer>;
+
+/** Runs added up over a stretch of time. */
+export const UsageTotal = z.object({ runs: z.int().nonnegative(), usd: z.number().nonnegative(), tokens: Tokens });
+export type UsageTotal = z.infer<typeof UsageTotal>;
+
+/**
+ * What Settings shows about this computer's runs: totals for today, this week from Monday and this
+ * month, by this computer's clock; the newest runs, newest first; and the plan's limit as the
+ * newest run that saw it left it.
+ */
+export const UsageSummary = z.object({ today: UsageTotal, week: UsageTotal, month: UsageTotal, recent: z.array(UsageLine), limit: PlanLimit.nullable() });
+export type UsageSummary = z.infer<typeof UsageSummary>;
+
+/**
+ * A module's run as the page follows it: the run on this computer, or null when there is none, and
+ * its events from number `after` on. Ask again with `after` set to `next`. A run that ended stays
+ * here until the next one starts, so a reload still shows how it ended.
+ */
+export const RunNews = z.object({
+  run: z.object({ id: z.string().min(1), hint: z.string(), startedAt: z.iso.datetime(), ended: z.boolean() }).nullable(),
+  events: z.array(RunEvent),
+  next: z.int().nonnegative(),
+});
+export type RunNews = z.infer<typeof RunNews>;
+
+/** A past chat as the list shows it: its first line, and its run's id. */
+export const ChatListed = ChatHead.omit({ format: true }).extend({ id: z.string().min(1) });
+export type ChatListed = z.infer<typeof ChatListed>;
+
+/** One past chat: its first line, then every event the run had, as far as it got. */
+export const Chat = z.object({ head: ChatListed, events: z.array(RunEvent) });
+export type Chat = z.infer<typeof Chat>;
+
+/** A saved proposal as the list shows it: the file without its `format`, and its folder's name as `id`. */
+export const ProposalListed = ProposalFile.omit({ format: true }).extend({ id: ProposalId });
+export type ProposalListed = z.infer<typeof ProposalListed>;
+
+/**
+ * note.json in a run folder on this computer: the run's usage line so far, and which chat is its.
+ * The helper rewrites it as the run goes. When the app closes mid-run, the next start writes it to
+ * the usage file, ended "app-closed", and ends the chat.
+ */
+export const RunNote = z.object({
+  format: z.literal(1),
+  chat: z.object({ workspace: z.string().min(1), module: z.string().min(1), run: z.string().min(1) }),
+  usage: UsageLine,
+});
+export type RunNote = z.infer<typeof RunNote>;

@@ -1,0 +1,127 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { Readable } from "node:stream";
+import type { UsageLine } from "@kinemate/schema";
+import { beforeEach, describe, expect, it } from "vitest";
+import { addModule } from "./add-module.ts";
+import { readChat, startChat } from "./chats.ts";
+import { createWorkspace } from "./create-workspace.ts";
+import { NoSourceRevisionError, PartListMissingError } from "./errors.ts";
+import type { HeldLock } from "./lock/lock.ts";
+import { takeLock } from "./lock/take-lock.ts";
+import { localRunsFolder, modulePaths } from "./paths.ts";
+import { savePlacement } from "./placement.ts";
+import { importStep } from "./revisions.ts";
+import { closeLeftoverRuns, makeRunFolder, noteRun, runInputs } from "./run-folders.ts";
+import { stepText, tempFolder, useTempHome } from "./test-helpers.ts";
+import { usageSummary } from "./usage.ts";
+
+useTempHome();
+
+let root: string;
+let workspace: string;
+let held: HeldLock;
+
+beforeEach(async () => {
+  const made = await createWorkspace(await tempFolder("runs"), "Line A");
+  root = made.path;
+  workspace = made.id;
+  await addModule(root, "Infeed");
+  held = await takeLock(root, "infeed");
+});
+
+/** Imports a STEP file and, unless `listed` is false, makes its part list as the worker would. */
+async function imported({ listed = true } = {}) {
+  const { revision } = await importStep(held, { name: "line.stp", body: Readable.from([stepText("a")]) });
+  const cache = modulePaths(root, "infeed").revisionCache(revision.id);
+  if (listed) {
+    await mkdir(cache.folder, { recursive: true });
+    await Promise.all([writeFile(cache.tree, "{}"), writeFile(cache.parts, "{}")]);
+  }
+  return { revision, cache };
+}
+
+describe("runInputs", () => {
+  it("gives the names, the newest STEP file's part list and the up axis the builder chose", async () => {
+    const { revision, cache } = await imported();
+    await savePlacement(held, { format: 1, up: "y" });
+
+    expect(await runInputs(root, "infeed")).toEqual({
+      workspace: { id: workspace, name: "Line A" },
+      module: { id: "infeed", name: "Infeed" },
+      revision: revision.id,
+      sha256: revision.sha256,
+      recipe: expect.any(Number),
+      up: "y",
+      tree: cache.tree,
+      parts: cache.parts,
+    });
+  });
+
+  it("fails before the first import, and while the part list isn't made yet", async () => {
+    await expect(runInputs(root, "infeed")).rejects.toBeInstanceOf(NoSourceRevisionError);
+    await imported({ listed: false });
+    await expect(runInputs(root, "infeed")).rejects.toBeInstanceOf(PartListMissingError);
+  });
+});
+
+describe("run folders", () => {
+  it("holds the tool box's request.json, on this computer's own disk", async () => {
+    const { folder, request } = await makeRunFolder({ tree: "/t/tree.json", parts: "/t/parts.json", up: "z", answerWithin: 1800 });
+
+    expect(path.dirname(folder)).toBe(localRunsFolder());
+    expect(JSON.parse(await readFile(path.join(folder, "request.json"), "utf8"))).toEqual(request);
+    expect(request).toEqual({
+      format: 1,
+      tree: "/t/tree.json",
+      parts: "/t/parts.json",
+      up: "z",
+      questions: path.join(folder, "questions"),
+      proposal: path.join(folder, "proposal.json"),
+      beat: path.join(folder, "beat"),
+      answerWithin: 1800,
+    });
+  });
+
+  it("ends a run the app closed in the middle of: its usage line, the end of its chat, and its folder gone", async () => {
+    const run = randomUUID();
+    const chat = await startChat(workspace, "infeed", run, {
+      format: 1,
+      startedAt: "2026-12-16T10:00:00.000Z",
+      workspace: { id: workspace, name: "Line A" },
+      module: { id: "infeed", name: "Infeed" },
+      revision: "rev01",
+      hint: "",
+      adapter: "claude-code",
+      model: "claude-opus-5-5",
+    });
+    await chat.add({ type: "text", text: "Looking." });
+    const tokens = { in: 10, out: 200, cacheRead: 2000, cacheWrite: 500 };
+    const usage: UsageLine = {
+      format: 1,
+      at: "2026-12-16T10:00:30.000Z",
+      workspace: { id: workspace, name: "Line A" },
+      module: { id: "infeed", name: "Infeed" },
+      adapter: "claude-code",
+      model: "claude-opus-5-5",
+      tokens,
+      usd: 0.12,
+      usdExact: false,
+      models: { "claude-opus-5-5": tokens },
+      seconds: 30,
+      ended: "app-closed",
+    };
+    const { folder } = await makeRunFolder({ tree: "t", parts: "p", up: "z", answerWithin: 1800 });
+    await noteRun(folder, { format: 1, chat: { workspace, module: "infeed", run }, usage });
+    // A folder from a run that ended before it wrote its first note.
+    await makeRunFolder({ tree: "t", parts: "p", up: "z", answerWithin: 1800 });
+
+    const now = new Date("2026-12-16T11:00:00.000Z");
+    await closeLeftoverRuns(now);
+
+    expect(await readdir(localRunsFolder())).toEqual([]);
+    expect((await usageSummary(now)).recent).toEqual([{ ...usage, at: now.toISOString() }]);
+    expect((await readChat(workspace, "infeed", run)).events.at(-1)).toEqual({ type: "end", end: "app-closed", seconds: 30, tokens, usd: 0.12, usdExact: false });
+  });
+});

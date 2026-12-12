@@ -164,6 +164,20 @@ export class VersionNotFoundError extends KinemateError {
   }
 }
 
+/** A past chat isn't on this computer. Chats stay on the computer that ran them. */
+export class ChatNotFoundError extends KinemateError {
+  constructor() {
+    super("CHAT_NOT_FOUND", "This chat isn't on this computer. Chats stay on the computer that ran them.");
+  }
+}
+
+/** An AI run looks at the newest STEP file's part list, and it isn't made yet. Nothing started. */
+export class PartListMissingError extends KinemateError {
+  constructor() {
+    super("PART_LIST_MISSING", "Kinemate is still reading the newest STEP file. Find what moves once it has listed its parts.");
+  }
+}
+
 /** A version is made from a STEP file, and the module has none yet. Nothing was saved. */
 export class NoSourceRevisionError extends KinemateError {
   constructor() {

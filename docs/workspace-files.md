@@ -37,6 +37,9 @@ Line A.kinemate/
         │   ├── v001/
         │   │   └── version.json
         │   └── v002/
+        ├── proposals/
+        │   └── p001/
+        │       └── proposal.json
         └── cache/
             └── rev01/
                 └── r3/
@@ -62,6 +65,7 @@ Line A.kinemate/
 | `source/revNN/revision.json` | The file's original name, its size, its SHA-256, who imported it and when, and the design program its header names, such as "Autodesk Inventor 2025". The same file is never saved twice. | Once, with the STEP file |
 | `versions/vNNN/version.json` | A saved version: which revision it was made from, and who saved it and when. Later milestones add the motion here. | Once, when you save a version |
 | `versions/vNNN/deleted.json` | A deleted version. The folder stays, so its number is never used again. | When you delete a version |
+| `proposals/pNNN/proposal.json` | What one AI run handed in: what moves (belts, moving groups, stations) and a first draft of the cycle, with the part list it was made from (revision, SHA-256, recipe), who ran it and when, the model, the cost and time so far, the engineer's hint, and every question Claude asked with the answer. Everyone can read it; the chat that led to it stays on the computer that ran it. See [ai-runs.md](ai-runs.md). | Once, by the builder's computer, the moment Claude hands it in |
 | `cache/` | Results the computer can make again from the source files. Safe to delete. The parts tree and the part list are written on one line, without spaces, because a part list can be tens of MB. | When a STEP file is processed |
 | `cache/revNN/rN/tree.json` | The parts tree of one revision: every part's path, name and design. It also holds the STEP file's SHA-256 and the recipe number `rN`, so a stale result is never used. See [geometry.md](geometry.md). | Right after the import, by the builder's computer |
 | `cache/revNN/rN/parts.json` | The part list: every placed part that has a solid shape, with its path, where it sits and its box, and each different shape measured once (volume, area, moments, colour, and whether it is a fastener: `sure` by its name, `maybe` by its shape). All in mm, whatever unit the STEP file uses. Parts with no volume, such as surfaces, are listed under `skipped`. It names the STEP's SHA-256 and the recipe, like `tree.json`. | When the builder's computer has read the STEP file in full |
@@ -126,6 +130,8 @@ Kinemate/                      the folder above
 │           └── .saving-<id>.xbf      a piece's fast reopen copy that is still being saved
 ├── jobs/
 │   └── job-<id>/              a job that runs on this computer
+├── runs/
+│   └── run-<id>/              an AI run that goes on on this computer
 └── .copying-<id>              a STEP file that is still being copied in
 ```
 
@@ -138,6 +144,7 @@ Kinemate/                      the folder above
 | `steps/<SHA-256>/pieces/<key>-reopen-r1.xbf` | The fast reopen copy of one piece. | When that piece is first read |
 | `steps/<SHA-256>/pieces/.index-<id>/`, `.cutting-<id>.step` and `.saving-<id>.xbf` | What the cut job and the piece reads are still writing: the cut job's record index, a cut-out on its way to `<key>.step` and a fast reopen copy on its way to `<key>-reopen-r1.xbf`. **Cancel** stops the worker before it can delete them, so the next processing of the same file deletes any it finds. | While a cut job runs, or a piece is read |
 | `jobs/job-<id>/` | One job that runs on this computer: its request, the worker's log and what the worker made, such as each piece's part list and raw GLB. Teammates can change files in the workspace, so a job's files never go there. The job deletes its folder when it ends, and the helper deletes any that a crash left when it starts again. | While a job runs |
+| `runs/run-<id>/` | One AI run that goes on on this computer: the tool box's `request.json`, Claude's questions and the engineer's answers, the heartbeat `beat`, the proposal as handed in, the empty folder Claude Code starts in, and `note.json`, the run's usage so far. The run deletes its folder when it ends. When the helper starts, it turns any folder a crash left into an `app-closed` usage line, then deletes it. See [ai-runs.md](ai-runs.md). | While an AI run goes on |
 | `.copying-<id>` | A copy on its way, from an import or from the workspace. It becomes `steps/<SHA-256>/model.step` when it is complete and checked. A crash can leave one behind. | During an import, or before a job on a file this computer didn't import |
 
 Everything here can be made again, so it is safe to delete:
@@ -182,6 +189,17 @@ It holds:
   when you last opened it.
 - `welcomed`: true once you have finished the welcome page.
 - `profile`: the display name and picture you chose. Left out until you choose one.
+
+Next to it, two more things stay on this computer only, never in a workspace:
+
+- `usage.jsonl`: one line per AI run that ended here (the `UsageLine` shape): when, which
+  workspace and module, the way and the model, the tokens by model, the US dollars (and whether
+  they are Claude Code's own number or Kinemate's estimate), how long, how it ended, and the plan's
+  limit as the run left it. Settings adds them up. A line a crash cut short is skipped.
+- `chats/<workspace id>/<module id>/<run id>.jsonl`: each run's chat. The first line names the
+  workspace, the module, the revision, the hint, the way, the model and when it started, so the
+  list of past chats reads only that. Each other line is one event, added the moment it happens.
+  Teammates see the saved proposal, never your chat.
 
 **Your API key is never in this file.** It stays in your computer's keychain: Keychain on macOS,
 Credential Manager on Windows.

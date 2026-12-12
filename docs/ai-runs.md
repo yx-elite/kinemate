@@ -1,8 +1,8 @@
 # AI runs
 
 For contributors. How Kinemate starts your own Claude Code for an AI run, and how Claude looks at a
-machine, asks the engineer and hands in a proposal of what moves. How the screens show a run comes
-later in Milestone 4.
+machine, asks the engineer and hands in a proposal of what moves, and how the helper runs it for
+the page. How the screens show a run comes later in Milestone 4.
 
 ## Starting a run
 
@@ -52,6 +52,48 @@ run mode (`fake-claude-run.mjs`): it reads the tool box's settings from the SDK'
 message, as Claude Code does, starts the **real** Python tool box, and plays a short script (say
 this, call that tool, ask permission, hang). So CI checks every run on macOS and Windows for free.
 The run tests need the tool box installed: run `uv sync` first.
+
+## The helper runs it
+
+`apps/web/src/server/ai-runs.ts` runs one AI run at a time on this computer, so two runs never
+share your plan's limit by surprise. Only the window that builds the module can start, answer or
+stop one (`Builders.asBuilder`), and only once the newest STEP file has its part list. A run uses
+Claude Opus 5.5, a US $2 spending limit, a 15-minute time limit and 30 minutes for each answer.
+
+1. **Start.** The helper makes a run folder on this computer (`runs/run-<id>/` in the local cache)
+   with the tool box's `request.json`, starts the run's chat file, and starts your Claude Code with
+   `startRun`, the way Settings says: your login or your API key.
+2. **As it goes.** Each event is kept for the page and added to the chat file the moment it
+   happens, so a crash keeps the chat up to that point. After each cost or limit event, the helper
+   rewrites `note.json` in the run folder: the usage line so far, and which chat is the run's.
+   Every 5 seconds it checks that this computer still builds the module.
+3. **The proposal.** The moment the tool box takes a proposal, the helper saves it into the module
+   as `proposals/pNNN/proposal.json`, with the part list it came from, who ran it, the hint, the
+   cost so far and every question with its answer. It checks the lock right before it writes. Each
+   good hand-in is its own proposal; the page shows the newest.
+4. **The end.** The helper adds one line to `usage.jsonl` and deletes the run folder. The run stays
+   for the page until the next one starts, so a reload still shows how it ended.
+
+**The builder lock.** Stop building, a takeover, deleting the module, or a lock that turns out not
+to be yours any more all stop the run at once, ended `lock-lost`. A proposal handed in after that
+is not saved. When Kinemate quits, the run stops first, ended `app-closed`, and its usage line is
+written before the locks are freed.
+
+**Routes**, all through `defineRoute`, under `/api/workspaces/<id>/modules/<module>/`:
+
+| Route | What it does |
+| --- | --- |
+| `POST ai/runs` | Starts a run: `{ window, hint }`. Fails with `AI_RUN_BUSY` while another runs, `NOT_BUILDING` from another window, `PART_LIST_MISSING` before the part list is made, and `AI_NOT_SET_UP` or `CLAUDE_CODE_MISSING` without the AI |
+| `GET ai/runs/current?after=<n>&run=<id>&wait` | The module's run (`RunNews`) and its events from number `n`. With `wait`, an answer with nothing new holds on up to 25 s for news (a long poll, like sign-in). `run` is the run the page follows: for another, the events come from the first. A reload starts again from 0 and never stops the run |
+| `POST ai/runs/<run>/answer` | `{ window, id, answer }` answers a question, null for "go with your best evidence"; `{ window, id, allow }` answers a permission |
+| `DELETE ai/runs/<run>` | Stop: `{ window }` |
+| `GET ai/chats` and `GET ai/chats/<run>` | This computer's past chats of the module, newest first, and one of them |
+| `GET proposals` | The module's saved proposals, newest first, for everyone |
+
+`GET /api/usage` gives this computer's totals for today, this week from Monday and this month, the
+newest 20 runs and the plan's limit as the newest run left it (`UsageSummary`), for Settings.
+
+Where each file lives is in [workspace-files.md](workspace-files.md).
 
 ## The tool box
 
@@ -132,7 +174,8 @@ the tool's input. Before it writes `proposal.json` into the run folder, it check
 3. **Every path** is in the part list.
 
 A wrong proposal comes back as an error that lists up to ten problems, and nothing is written.
-Claude fixes them and hands in again. A later good proposal replaces the earlier one.
+Claude fixes them and hands in again. A later good proposal replaces the earlier one in the run
+folder, and the helper saves each into the module as its own proposal.
 
 ## If the app closes mid-run
 
@@ -141,6 +184,12 @@ would leave it running and spending. Every second the helper writes Claude Code'
 into `beat` in the run folder. The tool box watches it, and once it is more than 5 seconds old, or
 never came, it ends that process, then itself. It doesn't simply end its parent: on Windows that is
 the `.venv` launcher that started the tool box's Python, not Claude Code.
+
+When the helper starts again, it ends what such a run left (`closeLeftoverRuns`): it writes the
+usage line from the run's last `note.json`, ended `app-closed`, with the US dollars as Kinemate's
+estimate; adds that end to the run's chat; and deletes the run folder. Deleting the folder also
+deletes `beat`, so a Claude Code that still runs is ended by its tool box within seconds. A
+proposal handed in before the close is already saved. There is no resume.
 
 ## Real runs and the score
 

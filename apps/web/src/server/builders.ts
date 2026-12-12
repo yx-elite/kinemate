@@ -24,6 +24,7 @@ import {
   watchLock,
   WorkspaceInUseError,
 } from "@kinemate/workspace";
+import { helperRuns, type Runs } from "./ai-runs";
 import { helperJobs, type Jobs } from "./jobs";
 import { type ModuleRef, moduleKey } from "@/server/module-ref";
 
@@ -60,9 +61,17 @@ export type Builders = ReturnType<typeof createBuilders>;
 export function createBuilders({
   you,
   jobs = helperJobs(),
+  runs = helperRuns(),
   entries = new Map(),
   ...options
-}: { clock?: () => number; timing?: LockTiming; you?: Person; jobs?: Pick<Jobs, "start" | "cancel" | "cancelModule">; entries?: Map<string, Entry> } = {}) {
+}: {
+  clock?: () => number;
+  timing?: LockTiming;
+  you?: Person;
+  jobs?: Pick<Jobs, "start" | "cancel" | "cancelModule">;
+  runs?: Pick<Runs, "stopModule">;
+  entries?: Map<string, Entry>;
+} = {}) {
   /** Who a new lock names, read at each take, so a changed profile shows from the next build. Tests pass `you`. */
   const yourself = async () => you ?? (await currentPersonWithProfile());
 
@@ -91,8 +100,11 @@ export function createBuilders({
     const { building } = entry;
     entry.building = undefined;
     building?.imports.abort();
-    // Only the builder processes, so its jobs stop with it.
-    if (building) await jobs.cancelModule(building.held);
+    // Only the builder processes and runs the AI, so its jobs and its run stop with it.
+    if (building) {
+      runs.stopModule(building.held);
+      await jobs.cancelModule(building.held);
+    }
     await building?.heartbeat.stop();
   }
 
@@ -198,6 +210,13 @@ export function createBuilders({
         await jobs.cancel(module, id);
       }),
 
+    /**
+     * Does `work` with the module's lock, for the window that builds, such as starting or stopping
+     * an AI run. It waits its turn in the module's queue, so building can't end halfway through.
+     */
+    asBuilder: <T>(module: ModuleRef, window: string, work: (held: HeldLock) => Promise<T> | T) =>
+      inOrder(module, async (entry) => work((await buildingIn(entry, window)).held)),
+
     /** Saves the module as its next version, for the window that builds. It is quick, so it waits its turn in the module's queue. */
     saveVersion: (module: ModuleRef, window: string) => inOrder(module, async (entry) => saveVersion((await buildingIn(entry, window)).held)),
 
@@ -291,8 +310,9 @@ export function helperBuilders(): Builders {
  * A helper that crashes frees nothing: others take over once its heartbeat has stood still.
  */
 export function freeLocksOnQuit(): void {
-  // Workers stop first, so none writes into a module after its lock is free.
-  const freed = () => Promise.race([helperJobs().stopAll().then(() => helperBuilders().releaseAll()), sleep(QUIT_WAIT)]);
+  // Workers and the AI run stop first, so none writes into a module after its lock is free.
+  const stopWork = () => Promise.all([helperJobs().stopAll(), helperRuns().stopAll()]);
+  const freed = () => Promise.race([stopWork().then(() => helperBuilders().releaseAll()), sleep(QUIT_WAIT)]);
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
       const done = freed();

@@ -5,6 +5,7 @@ import { estimateUsd, sumTokens } from "./run-prices.ts";
 /** The tool box's name as an MCP server. Claude Code names its tools `mcp__kinemate__<tool>`. */
 export const TOOLBOX = "kinemate";
 const PREFIX = `mcp__${TOOLBOX}__`;
+const HAND_IN = `${PREFIX}submit_proposal`;
 
 /** The tool box's seven tools, all allowed without asking. */
 export const TOOLBOX_TOOLS = ["overview", "list_children", "search_parts", "parts_in_region", "part_info", "ask_engineer", "submit_proposal"].map(
@@ -52,6 +53,8 @@ export class RunReader {
   /** Tokens by the API message they came with: Claude Code repeats a message's usage with each of its parts. */
   private usage = new Map<string, { model: string; tokens: Tokens }>();
   private open = new Set<string>();
+  /** The tool uses that hand in a proposal. */
+  private handIns = new Set<string>();
   private exact?: { usd: number; byModel: Map<string, Tokens> };
   limit?: PlanLimit;
   /** Set when Claude Code has said how the run ended, or that the tool box didn't start. */
@@ -103,6 +106,11 @@ export class RunReader {
     return byModel;
   }
 
+  /** True when tool use `id` hands in a proposal. */
+  handsIn(id: string): boolean {
+    return this.handIns.has(id);
+  }
+
   /** Ends every tool use still open, as failed: the run ended in the middle of it. */
   closeOpen(): RunEvent[] {
     const ends: RunEvent[] = [...this.open].map((id) => ({ type: "tool-end", id, failed: true }));
@@ -116,6 +124,7 @@ export class RunReader {
       if (block.type === "text" && block.text.trim()) events.push({ type: "text", text: block.text });
       if (block.type === "tool_use") {
         this.open.add(block.id);
+        if (block.name === HAND_IN) this.handIns.add(block.id);
         events.push({ type: "tool", id: block.id, ...toolWords(block.name, block.input as Record<string, unknown>) });
       }
     }
