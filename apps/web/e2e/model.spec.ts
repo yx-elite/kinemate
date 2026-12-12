@@ -140,6 +140,12 @@ test("the machine stands upright by the program its STEP file names, and the bui
   await expect(page.getByRole("status", { name: "Frame rate" })).toHaveCount(0);
   await expect(page.getByRole("status", { name: "Draws" })).toBeVisible();
   await expect.poll(spare).toBe(0);
+  // The switches are saved on this computer: after a reload the same counters show.
+  await expect.poll(async () => (await readSettings()).counters).toEqual({ fps: false, draws: true, triangles: true });
+  await page.reload();
+  await expect(page.getByRole("status", { name: "Draws" })).toHaveText(/^[\d,]+ draws$/, { timeout: 30_000 });
+  await expect(page.getByRole("status", { name: "Frame rate" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Display" }).click();
   await displayCard(page).getByRole("switch", { name: "Draws" }).click();
   await expect(page.getByRole("status", { name: "Draws" })).toHaveCount(0);
   await expect.poll(spare).toBe(0);
@@ -209,7 +215,7 @@ async function pickFaceFor(page: Page, row: keyof typeof QUESTIONS) {
 
 test("the machine stands on a floor grid that says how big a square is, until you hide it, you may turn below the floor, and See-through can be turned off", async ({ page }) => {
   test.setTimeout(60_000);
-  await openAndBuild(page, line.workspace.id, true);
+  await openAndBuild(page, line.workspace.id, { floorGrid: true });
   await choose(page, conveyor);
   await expect(ready(page)).toBeVisible({ timeout: 60_000 });
   await page.getByRole("link", { name: "Model" }).click();
@@ -1436,7 +1442,7 @@ async function standInFile(mode: string): Promise<string> {
 async function importOnSecond(browser: Browser, mode: string): Promise<Page> {
   await ask(secondHelper, "workspaces/open", { path: line.workspace.path });
   const page = await (await browser.newContext({ baseURL: secondHelper })).newPage();
-  await openAndBuild(page, line.workspace.id);
+  await openAndBuild(page, line.workspace.id, { helper: secondHelper });
   await choose(page, await standInFile(mode));
   await expect(page.getByText("Imported as rev01")).toBeVisible();
   return page;

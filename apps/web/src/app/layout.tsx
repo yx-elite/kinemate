@@ -3,6 +3,7 @@ import { KinemateError, tryLoadSettings } from "@kinemate/workspace";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Unbounded } from "next/font/google";
 import { connection } from "next/server";
+import { SavedChoices } from "@/components/saved-choices";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -34,7 +35,7 @@ async function savedLook() {
 }
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const { theme, seeThrough } = await savedLook();
+  const { theme, seeThrough, floorGrid, counters } = await savedLook();
   return (
     <html
       lang="en"
@@ -42,7 +43,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       data-solid={seeThrough ? undefined : ""}
       className={`${geistSans.variable} ${geistMono.variable} ${unbounded.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        <SavedChoices saved={{ seeThrough, floorGrid, counters }}>{children}</SavedChoices>
+      </body>
     </html>
   );
 }

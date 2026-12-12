@@ -181,6 +181,13 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
   hex colours in `apps/web/src`. `/brand` shows the logo, colours and motion kit.
 - Screen code never touches the disk. A lint rule stops `apps/web/src` from importing
   `node:fs`. Disk work goes through `@kinemate/workspace`.
+- A setting you switch, such as the theme or the Display card's switches, is saved in
+  settings.json on this computer, never only in the page's memory. It must still be there
+  after a reload, a restart or another port. Add it to `AppSettings` and `SettingsChange`
+  (no default there), and read it through `SavedChoices`. Only how the page is laid out,
+  such as a panel's width or a fold, stays in the browser (`useKept`).
+- Words beside a setting are short: one line, about ten words at most, such as "Frosted
+  cards over the 3D view. Off is lighter." Say what it does, not how it works.
 - Every colour comes from `@kinemate/design`. `uiColors` in `src/tokens.ts` holds the
   surface and text colours for light and dark, and `theme.css` is generated from it.
   `globals.css` only points shadcn's names (such as `--border`) at `--km-*` tokens. A test

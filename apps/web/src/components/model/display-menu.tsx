@@ -1,14 +1,15 @@
 "use client";
 
+import type { Counters } from "@kinemate/schema";
 import { SlidersHorizontal } from "lucide-react";
 import { ErrorNote } from "@/components/error-note";
 import { Row, Setting } from "@/components/look/parts";
-import { useSeeThrough } from "@/components/settings/see-through";
+import { useSavedChoices } from "@/components/saved-choices";
 import { separatorClass } from "@/components/ui/dropdown-menu";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { BarCard } from "./bar-card";
-import type { Counters } from "./readouts";
+
 
 /** The counters, in the order they show over the stage. */
 const COUNTERS: { key: keyof Counters; label: string }[] = [
@@ -33,34 +34,34 @@ type Props = {
 };
 
 /**
- * How the stage shows the model to you: the floor grid, see-through cards, the counters (frame rate, draws and
- * triangles, each on its own), and the small parts
- * hidden, never saved for anyone else. Hiding small parts makes a big machine easier to read and
- * faster to turn.
+ * How the stage shows the model to you: the floor grid, see-through cards and the counters (frame
+ * rate, draws and triangles, each on its own), saved on this computer; and the small parts hidden,
+ * on this browser. Never saved for anyone else. Hiding small parts makes a big machine easier to
+ * read and faster to turn.
  */
 export function DisplayMenu({ counters, onCounters, grid, onGrid, smaller, small, onSmaller }: Props) {
   /** The stop at or just under the chosen size, so a size kept from before still lands on one. */
   const step = SMALL_STEPS.findLastIndex((size) => size <= smaller);
-  const seeThrough = useSeeThrough();
+  const { choices, choose, error } = useSavedChoices();
   return (
     <BarCard label="Display" icon={<SlidersHorizontal size={16} />} className="w-68">
         <div className="px-2">
           <Row label="Floor grid">
             <Switch label="Floor grid" checked={grid} onChange={onGrid} />
           </Row>
-          <Row label="See-through" info="Frosted menus and cards, so the machine shows through. Turn it off if the view feels slow. Kept on this computer, as in Settings.">
-            <Switch label="See-through" checked={seeThrough.on} onChange={seeThrough.choose} />
+          <Row label="See-through" info="Frosted cards. Off is lighter for a slow computer.">
+            <Switch label="See-through" checked={choices.seeThrough} onChange={(on) => choose({ seeThrough: on })} />
           </Row>
-          <ErrorNote className="pb-1">{seeThrough.error}</ErrorNote>
           {COUNTERS.map(({ key, label }) => (
             <Row key={key} label={label}>
               <Switch label={label} checked={counters[key]} onChange={(on) => onCounters({ ...counters, [key]: on })} />
             </Row>
           ))}
+          <ErrorNote className="pb-1">{error}</ErrorNote>
         </div>
         <div aria-hidden className={separatorClass} />
         <div className="flex flex-col gap-1.5 p-2">
-          <Setting label="Hide small parts" value={smaller ? `Under ${smaller} mm` : "Off"} info="Hides every part shorter than this on its longest side. Only on this browser.">
+          <Setting label="Hide small parts" value={smaller ? `Under ${smaller} mm` : "Off"} info="Hides parts smaller than this. Only on this browser.">
             <Slider label="Hide small parts" value={step} min={0} max={SMALL_STEPS.length - 1} step={1} onChange={(at) => onSmaller(SMALL_STEPS[at])} />
           </Setting>
           {/* Always there, so a screen reader hears the first count too; empty at Off, where it takes no room. */}
