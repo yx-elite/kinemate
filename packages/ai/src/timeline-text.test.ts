@@ -26,7 +26,7 @@ describe("the timeline now", () => {
       [
         "The timeline now: nothing accepted yet, so it plays your draft from proposal p001: 2 steps, a cycle of 1 s.",
         "- run: Top belt (top) runs; first; 0.4 s (a guess), at 0 to 0.4 s; set by you",
-        "- up: Stopper 1 (stop1) moves to 20 mm (travel 0 to 20 mm); after run + 0.1 s; 0.5 s (a guess), at 0.5 to 1 s; smooth profile; set by you",
+        "- up: Stopper 1 (stop1) moves from 0 to 20 mm (travel 0 to 20 mm); after run + 0.1 s; 0.5 s (a guess), at 0.5 to 1 s; smooth profile; set by you",
       ].join("\n"),
     );
   });
@@ -48,8 +48,8 @@ describe("the timeline now", () => {
       [
         "The timeline now (motion.json, accepted from proposal p001): 3 steps, a cycle of 1.5 s, aiming for 2 s.",
         "- run: Top belt (top) runs; first; 0.4 s, at 0 to 0.4 s; set by the engineer; approved: only its start may move",
-        "- up: Stopper 1 (stop1) moves to 20 mm (travel 0 to 20 mm); after run + 0.1 s; 0.3 s, at 0.5 to 0.8 s; own profile: speeds up 20%, slows down 30%, soft 0.5; set by the engineer",
-        "- spin: Turntable (turn1) moves to 90 degrees (travel 0 to 90 degrees); with up; 1 s (a guess), at 0.5 to 1.5 s; air profile; set by you",
+        "- up: Stopper 1 (stop1) moves from 0 to 20 mm (travel 0 to 20 mm); after run + 0.1 s; 0.3 s, at 0.5 to 0.8 s; own profile: speeds up 20%, slows down 30%, soft 0.5; set by the engineer",
+        "- spin: Turntable (turn1) moves from 0 to 90 degrees (travel 0 to 90 degrees); with up; 1 s (a guess), at 0.5 to 1.5 s; air profile; set by you",
       ].join("\n"),
     );
     expect(draft).toMatch(/^Your newest draft, proposal p002, not accepted yet: 2 steps/);

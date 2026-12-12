@@ -389,7 +389,7 @@ describe("chats with more than one turn", () => {
     await follow();
     await settled();
     const [, asked] = await prompts(record);
-    expect(asked).toMatch(/^The timeline now \(motion.json, accepted from proposal p001\): 1 steps, a cycle of 0.4 s.\n- s1: Stopper \(stop1\) moves to 20 mm \(travel 0 to 25 mm\); first; 0.4 s, at 0 to 0.4 s; air profile; set by the engineer\n/);
+    expect(asked).toMatch(/^The timeline now \(motion.json, accepted from proposal p001\): 1 steps, a cycle of 0.4 s.\n- s1: Stopper \(stop1\) moves from 0 to 20 mm \(travel 0 to 25 mm\); first; 0.4 s, at 0 to 0.4 s; air profile; set by the engineer\n/);
   });
 
   it("tells a new chat what moves, from the module's newest saved proposal", async () => {
@@ -404,7 +404,7 @@ describe("chats with more than one turn", () => {
 
     const [firstAsked, asked] = await prompts(record);
     expect(firstAsked).toBe("Find what moves in this machine.");
-    expect(asked).toMatch(/^The timeline now: nothing accepted yet, so it plays your draft from proposal p001: [^\n]*\n- s1: Stopper \(stop1\) moves to 25 mm/);
+    expect(asked).toMatch(/^The timeline now: nothing accepted yet, so it plays your draft from proposal p001: [^\n]*\n- s1: Stopper \(stop1\) moves from 0 to 25 mm/);
     expect(asked).toContain("\n\nWhat moves in this machine, from the module's newest saved proposal p001: ");
     expect(asked).not.toContain("The chat so far:");
   });

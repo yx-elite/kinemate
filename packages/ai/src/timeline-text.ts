@@ -1,4 +1,4 @@
-import { type Belt, type CycleStep, type Group, type MotionFile, type MotionStep, type MoveProfile, motionFromProposal, type Proposal, timing } from "@kinemate/schema";
+import { type Belt, type CycleStep, type Group, type MotionFile, type MotionStep, type MoveProfile, motionFromProposal, moveFrom, type Proposal, timing } from "@kinemate/schema";
 
 /** A step of the timeline or of a proposal's draft cycle: what both have, and what only the timeline's steps have. */
 type AnyStep = CycleStep | (MotionStep & { approved?: unknown });
@@ -25,15 +25,18 @@ const startText = (start: AnyStep["start"]) =>
 
 /**
  * One step on one line: its id, what moves and where to, when it starts, its time and, for the
- * timeline's steps, when it runs in the cycle, its profile, who set it and whether it is approved.
+ * timeline's steps, when it runs in the cycle, where its group stands as it starts (`at.from`), its
+ * profile, who set it and whether it is approved.
  */
-function stepText(step: AnyStep, names: ReturnType<typeof namesOf>, at?: { start: number; end: number }): string {
+function stepText(step: AnyStep, names: ReturnType<typeof namesOf>, at?: { start: number; end: number; from?: number }): string {
   const parts: string[] = [];
   if (step.do === "move") {
     const moved = names.get(step.group);
     const unit = moved?.unit ?? "mm";
     const travel = moved?.travel === undefined ? "" : ` (travel 0 to ${round(moved.travel)} ${unit})`;
-    parts.push(`${step.id}: ${moved?.name ?? step.group} (${step.group}) moves to ${round(step.to)} ${unit}${travel}`);
+    // Where it starts from shows a move to where the group stands already, such as a lift drawn up.
+    const from = at?.from === undefined ? "" : `from ${round(at.from)} `;
+    parts.push(`${step.id}: ${moved?.name ?? step.group} (${step.group}) moves ${from}to ${round(step.to)} ${unit}${travel}`);
   } else {
     const belt = names.get(step.belt);
     const to = "by" in step && step.to ? ` to ${step.to}` : "";
@@ -53,10 +56,10 @@ function stepText(step: AnyStep, names: ReturnType<typeof namesOf>, at?: { start
   return `- ${parts.join("; ")}`;
 }
 
-/** The timeline's steps, one line each, with when each runs in the cycle. */
-function stepLines(steps: readonly MotionStep[], names: ReturnType<typeof namesOf>): { lines: string[]; cycle: number } {
-  const { times, cycle } = timing([...steps]);
-  return { lines: steps.map((step) => stepText(step, names, times.get(step.id))), cycle };
+/** The timeline's steps, one line each, with when each runs in the cycle and where each move starts from. */
+function stepLines(motion: Pick<MotionFile, "groups" | "steps">, names: ReturnType<typeof namesOf>): { lines: string[]; cycle: number } {
+  const { times, cycle } = timing([...motion.steps]);
+  return { lines: motion.steps.map((step) => stepText(step, names, { ...times.get(step.id)!, from: step.do === "move" ? moveFrom(motion, times, step.id) : undefined })), cycle };
 }
 
 /** A proposal's draft cycle, one step after another, on one line, for the chat so far. */
@@ -73,13 +76,13 @@ export function cycleText(proposal: Proposal): string {
 export function timelineNow(motion: MotionFile | null, newest?: { id: string; proposal: Proposal }): string | undefined {
   const blocks: string[] = [];
   if (motion) {
-    const { lines, cycle } = stepLines(motion.steps, namesOf(motion.belts, motion.groups));
+    const { lines, cycle } = stepLines(motion, namesOf(motion.belts, motion.groups));
     const aim = motion.target === undefined ? "" : `, aiming for ${seconds(motion.target)}`;
     blocks.push(`The timeline now (motion.json, accepted from proposal ${motion.fromProposal}): ${motion.steps.length} steps, a cycle of ${seconds(cycle)}${aim}.\n${lines.join("\n")}`);
   }
   if (newest && newest.id !== motion?.fromProposal) {
     const draft = motionFromProposal(newest.id, newest.proposal);
-    const { lines, cycle } = stepLines(draft.steps, namesOf(draft.belts, draft.groups));
+    const { lines, cycle } = stepLines(draft, namesOf(draft.belts, draft.groups));
     const head = motion ? `Your newest draft, proposal ${newest.id}, not accepted yet` : `The timeline now: nothing accepted yet, so it plays your draft from proposal ${newest.id}`;
     blocks.push(`${head}: ${draft.steps.length} steps, a cycle of ${seconds(cycle)}.\n${lines.join("\n")}`);
   }

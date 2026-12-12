@@ -17,11 +17,11 @@ const host = await localServer((request, response) => {
 
 describe("a cloud speech service", () => {
   it("gets a WAV file, the model, the language and the words, and its text comes back", async () => {
-    const text = await transcribeCloud({ baseUrl: `${host}/v1/`, model: "gpt-transcribe", apiKey: "sk-test", language: "en", words: ["Festo", "Infeed"] }, new Float32Array(1600));
+    const text = await transcribeCloud({ baseUrl: `${host}/v1/`, model: "gpt-transcribe", apiKey: "sk-test", language: "en", words: ["Vexlo", "Infeed"] }, new Float32Array(1600));
     expect(text).toBe("Lift the pallet.");
     expect(last.url).toBe("/v1/audio/transcriptions");
     expect(last.authorization).toBe("Bearer sk-test");
-    for (const part of ["RIFF", "gpt-transcribe", 'name="language"', "Festo, Infeed"]) expect(last.body).toContain(part);
+    for (const part of ["RIFF", "gpt-transcribe", 'name="language"', "Vexlo, Infeed"]) expect(last.body).toContain(part);
   });
 
   it("sends no key when none is saved, and says when a key is refused", async () => {

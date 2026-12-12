@@ -134,7 +134,7 @@ def make_server(request: dict[str, Any]) -> MCPServer:
     @server.tool(annotations=LOOK)
     def search_parts(text: str) -> dict[str, Any]:
         """Parts and assemblies whose name holds `text`, any case, such as 'cylinder', 'stopper'
-        or 'SMC'. One row per different part, with every copy's path."""
+        or 'valve'. One row per different part, with every copy's path."""
         return machine().search(text)
 
     @server.tool(annotations=LOOK)
@@ -209,10 +209,12 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         belts: each belt, its parts, `direction` (the way it carries things) and `surface` (the
         height of its top along the up axis). groups: parts that move together. A "slide" moves
         along `axis` by up to `travel` mm; a "turn" turns about `axis` through `origin` by up to
-        `travel` degrees; `modelledAt` is where the drawing shows it, from 0 to `travel`. A
+        `travel` degrees; `modelledAt` is where the drawing shows it, from 0 to `travel`: for a
+        cylinder, how far its rod is out of its body, not how high what it lifts stands. A
         "carried" group, such as pallets, rides `on` a belt. stations: where the machine works on
         what it carries. cycle: the steps in order. A step moves a group `to` a place or runs a
-        belt, and starts first, `after` another step ends or `with` it, then `wait` seconds.
+        belt, and starts first, `after` another step ends or `with` it, then `wait` seconds. Each
+        group starts the cycle where the drawing shows it (`modelledAt`).
         Every finding says why (`evidence`) and how `sure` you are. Steps the engineer approved
         must stay as they are but for their start. A wrong proposal comes back with what to fix;
         hand it in again. To change a few steps, use change_steps, add_step or remove_step."""

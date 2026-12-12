@@ -15,13 +15,13 @@ describe("filler words", () => {
 
 describe("heard as", () => {
   it("writes your word where the model wrote another, as whole words in any case", () => {
-    const vocabulary = [{ word: "Festo", heard: "fest oh" }, { word: "pneumatic" }];
-    expect(applyHeardAs("The Fest Oh valve, not fest ohs.", vocabulary)).toBe("The Festo valve, not fest ohs.");
+    const vocabulary = [{ word: "Vexlo", heard: "vex low" }, { word: "pneumatic" }];
+    expect(applyHeardAs("The Vex Low valve, not vex lows.", vocabulary)).toBe("The Vexlo valve, not vex lows.");
   });
 });
 
 describe("hint words", () => {
   it("put your words first, then the names, each once", () => {
-    expect(hintWords([{ word: "Festo" }, { word: "infeed" }], ["Line 3", "Infeed", " "])).toEqual(["Festo", "Infeed", "Line 3"]);
+    expect(hintWords([{ word: "Vexlo" }, { word: "infeed" }], ["Line 3", "Infeed", " "])).toEqual(["Vexlo", "Infeed", "Line 3"]);
   });
 });

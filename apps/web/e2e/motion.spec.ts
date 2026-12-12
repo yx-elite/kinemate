@@ -1,15 +1,14 @@
-import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testMachines, testWorkspaces } from "../playwright.config";
-import { ask, choose, closeWindows, drift, makeLine, openAndBuild, preview, ready, stillModel } from "./helpers";
+import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testWorkspaces } from "../playwright.config";
+import { ask, closeWindows, drift, makeLine, preview, stillModel } from "./helpers";
+import { bar, card, conveyorTruth, dragToStart, findButton, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, scoreProposal, sendButton, stepBars, steps, welcome } from "./motion-page";
 import { changeSettings, fakeSays } from "./provider";
 
 // The Motion page, with the stand-in Claude Code: it plays a script against the real tool box, so
 // no test spends money. Each test writes its script before it sends.
 
-const conveyor = path.join(testMachines, "test-conveyor.step");
 const line = { parent: "", workspace: { id: "", path: "" } };
 
 /** One step the stand-in plays: see packages/ai/test/fake-claude-run.mjs. */
@@ -17,7 +16,7 @@ type Step = { say: string } | { call: string; args?: object } | { permission: st
 
 test.beforeAll(() => {
   // Built from code with its answer key, so no customer file is needed.
-  execFileSync("uv", ["run", "kinemate-make-test-machine", "conveyor", "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
+  makeConveyor();
 });
 
 test.beforeEach(async ({ baseURL }, testInfo) => {
@@ -52,7 +51,7 @@ const script = (steps: Step[], end: "success" | "budget" = "success") => writeFi
 
 /** The paths of a moving group of the conveyor, from its answer key, as the parts tree names them. */
 async function truthGroup(group: "stop1" | "pulleyTop"): Promise<string[]> {
-  const truth = JSON.parse(await readFile(path.join(testMachines, "test-conveyor.truth.json"), "utf8"));
+  const truth = JSON.parse(await readFile(conveyorTruth, "utf8"));
   return (truth.groups[group] as string[]).map((part) => `${truth.name}/${part}`);
 }
 
@@ -68,34 +67,7 @@ async function proposal() {
 }
 
 const motionUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`;
-const card = (page: Page) => page.getByRole("region", { name: "Chat", exact: true });
-/** The bar where you ask Kinora: on the dock at the bottom of the stage while the chat is shut, then in the chat. */
-const bar = (place: Page | Locator) => place.getByRole("form", { name: "Ask Kinora" });
-const hintBox = (place: Page | Locator) => place.getByRole("textbox", { name: "Message Kinora" });
-const sendButton = (place: Page | Locator) => place.getByRole("button", { name: "Send" });
-/** The quick button in the welcome, which asks Kinora to find what moves. */
-const findButton = (place: Page | Locator) => place.getByRole("button", { name: "Find what moves" });
-/** What the chat card says before a chat starts. */
-const welcome = (place: Locator) => place.getByRole("region", { name: "Meet Kinora" });
-/** The line under the chat: what it cost so far, or how the run ended. */
-const footer = (place: Locator) => place.getByRole("status");
-const steps = (place: Locator) => place.getByRole("list", { name: "What Kinora did" });
-
-/**
- * Imports the conveyor into the fresh module and waits until the real worker has processed it, then
- * opens the Motion page from the side panel. The worker starts Python and builds every shape,
- * so these tests get twice the usual time.
- */
-async function onMotion(page: Page) {
-  test.setTimeout(60_000);
-  await openAndBuild(page, line.workspace.id);
-  await choose(page, conveyor);
-  await expect(ready(page)).toBeVisible({ timeout: 60_000 });
-  await page.getByRole("complementary", { name: "Side panel" }).getByRole("link", { name: "Motion" }).click();
-  await page.waitForURL(/view=motion$/);
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
-  await expect(page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Motion" })).toHaveAttribute("aria-current", "page");
-}
+const onMotion = (page: Page) => openMotion(page, line.workspace.id);
 
 /** Asks Kinora to find what moves with `/find` and the hint, and sends, wherever the bar is. */
 async function startRun(place: Page | Locator, hint: string) {
@@ -116,9 +88,6 @@ async function lookAtStopper(page: Page) {
   await startRun(page, "");
   return { motion, whole };
 }
-
-/** The step bars on the timeline, without each row's "Add a step" button. */
-const stepBars = (dock: Locator) => dock.getByRole("group", { name: "Steps on the timeline" }).getByRole("button", { name: /^(?!Add a step)/ });
 
 test("Kinora looks at a stopper, the camera follows, it asks you, and the group it hands in marks its parts", async ({ page, baseURL }) => {
   const [rod] = await truthGroup("stop1");
@@ -393,17 +362,6 @@ async function acceptedOnTimeline(page: Page) {
   const cycleTime = dock.getByRole("button", { name: "Cycle time" });
   await expect(cycleTime).toContainText("Cycle 0.9 s");
   return { dock, cycleTime };
-}
-
-/** Drags `bar` to the start of the cycle, by the mouse, past where it would snap to another step. */
-async function dragToStart(page: Page, dock: Locator, bar: Locator) {
-  const box = (await bar.boundingBox())!;
-  const ruler = (await dock.getByRole("group", { name: "Ruler" }).boundingBox())!;
-  await page.mouse.move(box.x + 6, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x - 40, box.y + box.height / 2, { steps: 4 });
-  await page.mouse.move(ruler.x + 9, box.y + box.height / 2, { steps: 4 });
-  await page.mouse.up();
 }
 
 test("the draft cycle plays on the timeline: scrub the ruler, step with the keys and Next step, read it as a list, and Accept all saves it", async ({ page }) => {
@@ -1084,11 +1042,9 @@ test("@local your real Claude Code finds what moves through the page, its propos
   const [saved] = await (await fetch(`${baseURL}/api/workspaces/${line.workspace.id}/modules/infeed/proposals`)).json();
   const folder = path.resolve("..", "..", ".cache", "real-runs", `page-${new Date().toISOString().replace(/[:.]/g, "-")}`);
   await mkdir(folder, { recursive: true });
-  await writeFile(path.join(folder, "proposal.json"), JSON.stringify(saved.proposal, null, 2));
-  const scored = spawnSync("uv", ["run", "kinemate-score", path.join(folder, "proposal.json"), path.join(testMachines, "test-conveyor.truth.json")], { cwd: path.resolve("..", ".."), encoding: "utf8" });
-  await writeFile(path.join(folder, "score.txt"), scored.stdout);
-  console.log(`${saved.run.model}: ${saved.run.seconds.toFixed(0)} s, US $${saved.run.usd.toFixed(2)}${saved.run.usdExact ? "" : " (estimate)"}, ${saved.questions.length} questions\n${scored.stdout}Kept in ${folder}`);
-  expect(scored.status, "not every point is right").toBe(0);
+  const scored = await scoreProposal(folder, saved.proposal);
+  console.log(`${saved.run.model}: ${saved.run.seconds.toFixed(0)} s, US $${saved.run.usd.toFixed(2)}${saved.run.usdExact ? "" : " (estimate)"}, ${saved.questions.length} questions\n${scored.words}Kept in ${folder}`);
+  expect(scored.right, "not every point is right").toBe(true);
   expect(saved.run.usd).toBeLessThan(1);
 
   // A follow-up goes on in the same chat: Kinora answers from what it found, and hands in nothing new.
@@ -1100,9 +1056,8 @@ test("@local your real Claude Code finds what moves through the page, its propos
     await page.waitForTimeout(1_000);
   }
   await expect(footer(motion)).toContainText("Done");
-  const chats = await (await fetch(`${baseURL}/api/workspaces/${line.workspace.id}/modules/infeed/ai/chats`)).json();
-  const chat = await (await fetch(`${baseURL}/api/workspaces/${line.workspace.id}/modules/infeed/ai/chats/${chats[0].id}`)).json();
-  const answer = chat.events.slice(chat.events.findLastIndex((event: { type: string }) => event.type === "turn")).filter((event: { type: string }) => event.type === "text").map((event: { text: string }) => event.text).join(" ");
+  const { chats, chat } = await newestChat(baseURL!, line.workspace.id);
+  const answer = lastWords(chat);
   await writeFile(path.join(folder, "follow-up.txt"), `${answer}\n\n${chats[0].ended.usd.toFixed(2)} USD for both turns\n`);
   console.log(`Follow-up: ${answer}\nBoth turns: US $${chats[0].ended.usd.toFixed(2)}`);
   expect(chats).toHaveLength(1);

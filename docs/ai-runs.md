@@ -143,7 +143,8 @@ still knows what it looked at, what the tool box answered, and why it decided wh
 
 - **The timeline now** (`timeline-text.ts`), every turn, also a resumed one: the engineer may have
   changed the timeline by hand since the last turn. Every step of `motion.json`, one line each: its
-  id, what moves and where to, with the group's travel, when it starts (first, after or with a step,
+  id, what moves, from where and where to (a group starts the cycle where the drawing shows it, so a
+  move to where it stands already shows as one), with the group's travel, when it starts (first, after or with a step,
   and the wait), its time and whether it is a guess, when it runs in the cycle, its profile, who set
   it, and `approved` when the step has that flag. Then the cycle time and the aim. When the newest
   proposal isn't the one accepted, its draft follows, in the same lines; before anything is
@@ -547,6 +548,77 @@ What tuning changed:
   stroke, and called every stopper up.
 - Each row of copies now gives every copy's own place. Before, a row gave the first copy's place
   and five paths, so Claude guessed where the sixth pallet was.
+- The `submit_proposal` tool says that a cylinder's `modelledAt` is how far its rod is out of its
+  body, not how high what it lifts stands, and that each group starts the cycle there. A lift drawn
+  at full stroke, holding a pallet 70 mm over the belt, was handed in as drawn at 70.
+
+## Real tries on the Motion page
+
+The score checks one hand-in. `e2e/kinora-real.spec.ts` checks the whole way an engineer works with
+Kinora on the test conveyor, through the page, with your own Claude Code: the chat bar, **Chat with
+Kinora** on a step's card, Accept on change cards, the row's approval check, Allow or Deny, a reload
+and a restart of the helper. Each request is checked against the truth file and motion.json, never
+against fixed numbers:
+
+1. Find what moves: the proposal gets every point, the draft plays, Accept all.
+2. On the slowest step of a slide, "This step is too slow, make it 0.3 s": one change card, and only
+   that step's time changed.
+3. One row approved, then "Make the whole cycle about 20% faster": Deny when Kinora asks to change an
+   approved step. Approved steps keep their time and travel, and the cycle is shorter.
+4. The engineer drags the pop-up's lift to the start by mistake, then says the pallet must stop at
+   the third stopper before the lift goes up: when the lift starts, that stopper stands up.
+5. "What did you change in my last two messages, and why?" names the steps. After a reload, and
+   after the helper starts again, Kinora still tells numbers that only the chat holds (the cycle time
+   before, and a step's time before), in one chat and one Claude Code session.
+6. A web lookup of a cylinder's stroke: a web tool row shows and the answer names the site. It names
+   a real product, so its words come from outside the repository (`KINEMATE_KINORA_WEB_ASK`).
+7. A step added by hand on an empty row (the engineer empties a stopper's row first when none is),
+   then "Set this step's time to match its neighbour": only that step changes, to a neighbour's time.
+
+```sh
+KINEMATE_E2E_REAL_CLAUDE=1 pnpm e2e:local --grep "Kinora takes"
+```
+
+`KINEMATE_KINORA_ONLY=4,7` runs some requests only; without 1, `KINEMATE_KINORA_SEED` names a
+`proposal-file.json` an earlier try kept, which stands in for finding what moves.
+`KINEMATE_KINORA_EFFORT=High` picks the effort in the bar (Medium unless you say). Every run's usage
+line goes into `.cache/real-runs/kinora-ledger.jsonl`, and no request starts once the ledger is
+within US $0.75 of US $9.50. Each try keeps its proposal, score, motions and Kinora's words in
+`.cache/real-runs/kinora-<time>/`.
+
+**Measured** (Claude Opus 5.5 on a plan login, Claude Code 2.1.337, 13 December 2026). Every
+request ran from the page with Opus 5.5 at Medium chosen in the bar; a step request is one run of a
+resumed session, so most of its input is cache reads:
+
+| Request | Medium runs | Passed | Seconds | US dollars | Output tokens |
+| --- | --- | --- | --- | --- | --- |
+| 1. Find what moves | 5 | 3 (11/12 twice) | 74 to 113 | 0.28 to 0.54 | 8,019 to 12,814 |
+| 2. One step to 0.3 s | 3 | 3 | 6 to 9 | 0.03 to 0.05 | 194 to 314 |
+| 3. 20% faster, a row approved | 3 | 3 | 21 to 24 | 0.07 to 0.09 | 1,604 to 1,758 |
+| 4. Stop before the lift | 3 | 3 (one read by hand: the test then picked the wrong step) | 11 to 20 | 0.06 to 0.10 | 481 to 1,399 |
+| 5. Memory, reload, restart | 2 tries of 3 runs | 2 | 4 to 9 a run | 0.02 to 0.03 a run | 66 to 686 |
+| 6. A stroke from the web | 1 | 1 | 15 | 0.08 | 1,468 |
+| 7. Match the neighbour | 2 | 2 | 7 to 13 | 0.04 to 0.06 | 324 to 609 |
+
+Request 1 at High, once, for the miss: 12/12, 102 s, US $0.39. All the tries together, with the
+ones that found mistakes in the test itself, spent US $3.37 in 24 runs.
+
+What the tries showed:
+
+- **Finding what moves** at Medium missed one point twice in five runs: it took the pop-up as drawn
+  70 mm up, because the pallet stands 70 mm over the belt, though the cylinder is out its full
+  80 mm. Its other runs, and the run at High, reasoned the same facts to 80. The tool description
+  above helped in some runs but not every one, so it is a limit of Medium.
+- **Step requests** passed at Medium every time, in under 25 s and for US $0.02 to $0.10 each. Kinora
+  changed only the steps asked, moved only the start of approved steps, asked before anything else
+  (and took a Deny), said when it couldn't reach 20% because of approved steps, and offered a way.
+- **Its memory** held after a reload and a restart: every turn resumed the one session.
+- It noticed a step the engineer had moved by hand, and asked whether to put it back.
+- Its first draft can hold a move to where a group stands already, such as a lift drawn up that the
+  first step "lifts". The timeline now shows where each move starts, so a later turn sees it.
+
+So High stays the default for finding what moves. Medium is enough for changing single steps and
+for questions, at about the same price per run.
 
 **The recording.** With `KINEMATE_RECORD_RUN=1`, a run that gets 12/12 is saved to
 `packages/ai/test/recordings/run-test-conveyor.jsonl`, with only the fields Kinemate reads (see
