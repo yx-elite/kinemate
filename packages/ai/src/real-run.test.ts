@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 import { findClaudeCode } from "./find-claude-code.ts";
 import { RUN_RECORDING, recordingText } from "./recording.ts";
 import { type Run, startRun } from "./run.ts";
+import { runMessage } from "./run-prompt.ts";
 import { PYTHON, REPO } from "./test-helpers.ts";
 
 // @local: one real run of your Claude Code (about US $0.30 of your plan). It prints what Claude
@@ -76,7 +77,7 @@ it.skipIf(!WHAT)(
       mode: "claude-code",
       python: PYTHON,
       folder: run,
-      hint: "",
+      message: runMessage(""),
       model: MODEL,
       spendingLimitUsd: SPENDING_LIMIT_USD,
       timeLimitMs: TIME_LIMIT_MS,

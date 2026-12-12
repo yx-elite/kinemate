@@ -69,8 +69,11 @@ describe("files on this computer", () => {
     const tokens = { in: 1, out: 2, cacheRead: 3, cacheWrite: 4 };
     const usage = { format: 1, at: "2026-12-20T10:15:02Z", ...where, adapter: "claude-code", model: "claude-opus-5-5", tokens, usd: 0.33, usdExact: true, models: { "claude-opus-5-5": tokens }, seconds: 62, ended: "done" };
     expect(UsageLine.parse(usage)).toEqual(usage);
-    const head = { format: 1, startedAt: "2026-12-20T10:14:00Z", ...where, revision: "rev01", hint: "", adapter: "api-key", model: "claude-opus-5-5" };
+    const head = { format: 1, startedAt: "2026-12-20T10:14:00Z", ...where, revision: "rev01", hint: "", find: false, adapter: "api-key", model: "claude-opus-5-5" };
     expect(ChatHead.parse(head)).toEqual(head);
+    // Chats from before turns all asked to find what moves.
+    const { find: _, ...old } = head;
+    expect(ChatHead.parse(old).find).toBe(true);
   });
 
   it("gives the tool box full paths and the drawing's up axis", () => {

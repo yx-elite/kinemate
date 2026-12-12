@@ -22,7 +22,7 @@ export function repeatedAsk(chats: readonly ChatListed[], skills: readonly Skill
   for (const chat of chats) {
     const at = Date.parse(chat.startedAt);
     const words = sameWords(chat.hint);
-    if (!words || kept.has(words) || now - at > WEEK_MS) continue;
+    if (!chat.find || !words || kept.has(words) || now - at > WEEK_MS) continue;
     const seen = asked.get(words);
     if (!seen) asked.set(words, { hint: chat.hint.trim(), times: 1, last: at });
     else asked.set(words, { hint: at > seen.last ? chat.hint.trim() : seen.hint, times: seen.times + 1, last: Math.max(at, seen.last) });

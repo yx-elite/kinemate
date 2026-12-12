@@ -1,18 +1,20 @@
 "use client";
 
-import type { ChatListed, ProposalListed } from "@kinemate/schema";
+import type { ChatListed, ProposalListed, RunEvent } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
-import { ChevronLeft, Crosshair, History, Play, Sparkle, Square, SquarePen, X } from "lucide-react";
-import { motion } from "motion/react";
-import { type RefObject, useEffect, useMemo, useState } from "react";
+import { ArrowDown, ChevronLeft, Crosshair, History, Play, Sparkle, Square, SquarePen, X } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { z } from "zod";
 import { useBuilder } from "@/components/builder-state";
 import { DeleteButton } from "@/components/delete-button";
+import { SearchField } from "@/components/search-field";
 import { XIcon } from "@/components/icons/x";
 import { CARD_TITLE, CARD_TITLE_ROW } from "@/components/model/stage-card";
 import { menuOpen, typing } from "@/components/model/stage-tools";
+import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useKept } from "@/hooks/use-kept";
@@ -20,8 +22,9 @@ import { useKeptWidth } from "@/hooks/use-kept-width";
 import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { END_WORDS, secondsText, tokensText, usdText } from "@/lib/run-text";
-import { type ChatItem, type ChatState, chatOf, newestLook, waitingOn } from "./chat-items";
-import { ChatSteps, Thinking, WorkingMark, YouSaid } from "./chat-steps";
+import { AskStack } from "./ask-card";
+import { allWaiting, askedText, type ChatItem, type ChatState, chatOf, messageOf, newestLook, waitingOn } from "./chat-items";
+import { ChatSteps, Thinking, Ticking, WorkingMark, YouSaid } from "./chat-steps";
 import { useAgentChoice } from "./agent-choice";
 import { barMoves, DockNews, PromptBar } from "./prompt-bar";
 import { repeatedAsk, sameWords, skillName } from "./skill-words";
@@ -57,16 +60,16 @@ type Props = {
   onEngage?: (engaged: boolean) => void;
 };
 
-const HINT_EXAMPLE = "Such as: the two belts run right to left on top, and the pallets come back underneath.";
-
 type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
 
 /**
- * The chat with Kinora, on every page with the 3D view. For now Kinora finds what moves.
+ * The chat with Kinora, on every page with the 3D view. Kinora finds what moves (**Find what
+ * moves**, or `/find` with a hint), and answers questions about the machine. Each message after the
+ * first goes on in the same chat, until **New chat**.
  *
  * While the card is shut, a small bar waits on the dock at the bottom of the stage. Once you send,
- * the bar flows into the card, and the card shows Kinora's run as it goes, with its questions, then
- * what it handed in. Shut the card and the bar flows back to the dock; while Kinora works, or once
+ * the bar flows into the card, and the card shows each turn as it goes: what you sent, then
+ * Kinora's run, with its questions, and what it handed in. Shut the card and the bar flows back to the dock; while Kinora works, or once
  * it ended while the card was shut, the dock says so instead, and opens the card when clicked.
  *
  * The camera follows what Kinora looks at while the card is open, unless you turn Follow off. Past
@@ -80,8 +83,11 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const [page, setPage] = useState<Page>({ kind: "now" });
   /** The run you put aside with **New chat**, so the bar waits for a new one. */
   const [putAside, setPutAside] = useState<string>();
-  /** What you sent, while Kinemate starts Kinora and before its run shows. */
-  const [sent, setSent] = useState<{ hint: string; id?: string }>();
+  /**
+   * What you sent, while Kinemate starts Kinora and before its turn shows: in chat `id`, which had
+   * `turns` turns before it.
+   */
+  const [sent, setSent] = useState<{ message: string; find: boolean; id?: string; turns: number }>();
   const [draft, setDraft] = useState("");
   const [startError, setStartError] = useState<string>();
   const [choice, changeChoice] = useAgentChoice();
@@ -89,12 +95,14 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const [followKept, keepFollow] = useKept("km-motion-follow");
   const follow = followKept !== "off";
   const { focus, shown, showTool, showParts } = useShowing(view, onMark);
+  /** The chat's scrolling box, and whether it shows its newest words. */
 
   const chat = useMemo(() => (followed ? chatOf(followed.events) : undefined), [followed]);
   const ended = chat?.end !== undefined;
+  const turns = chat?.turns ?? 0;
   const handedIn = chat?.items.filter((item) => item.kind === "proposal").length ?? 0;
-  // Read again each time a run starts, hands in or ends.
-  const again = `${followed?.run.id}:${handedIn}:${ended}`;
+  // Read again each time a turn starts, hands in or ends.
+  const again = `${followed?.run.id}:${turns}:${handedIn}:${ended}`;
   const proposals = useProposals(workspaceId, moduleId, again);
   /** How many chats you deleted here, so the list is read again after each. */
   const [deleted, setDeleted] = useState(0);
@@ -102,14 +110,16 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const onDeleted = () => setDeleted((count) => count + 1);
   const current = followed && followed.run.id !== putAside ? followed : null;
   const going = current !== null && !ended;
-  // Once the run you started shows, it tells its own story.
-  if (sent?.id !== undefined && followed?.run.id === sent.id) setSent(undefined);
-  const starting = current ? undefined : sent;
-  /** The run you saw going here, and whether you saw how it ended: the dock has news until you do. */
-  const [watched, setWatched] = useState<{ id: string; seen: boolean }>();
-  if (going && watched?.id !== current.run.id) setWatched({ id: current.run.id, seen: false });
-  if (open && ended && watched?.id === current?.run.id && watched && !watched.seen) setWatched({ ...watched, seen: true });
-  const fresh = ended && current !== null && watched?.id === current.run.id && !watched.seen;
+  // Once the turn you sent shows, it tells its own story.
+  if (sent?.id !== undefined && followed?.run.id === sent.id && turns > sent.turns) setSent(undefined);
+  /** The turn you saw going here, and whether you saw how it ended: the dock has news until you do. */
+  const [watched, setWatched] = useState<{ turn: string; seen: boolean }>();
+  const turn = current && `${current.run.id}:${turns}`;
+  if (going && turn && watched?.turn !== turn) setWatched({ turn, seen: false });
+  if (open && ended && watched?.turn === turn && watched && !watched.seen) setWatched({ ...watched, seen: true });
+  const fresh = ended && current !== null && watched?.turn === turn && !watched.seen;
+  /** When the newest turn started, for the clock that counts up. */
+  const turnStart = current ? Date.parse(current.run.startedAt) + (chat?.turnAt ?? 0) * 1000 : 0;
 
   const look = going && open && page.kind === "now" ? newestLook(chat?.items ?? []) : undefined;
   useFollow(view, look, follow);
@@ -126,6 +136,19 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     barMoves();
     onClose();
   };
+  // Escape shuts the open card, before the stage hears it, so a chosen part stays chosen. A menu or
+  // dialog on top, or the list of commands, takes its own Escape first.
+  const shut = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented || menuOpen() || document.querySelector('[role="listbox"]')) return;
+    event.preventDefault();
+    closeChat();
+  });
+  useEffect(() => {
+    if (!open) return;
+    const press = (event: KeyboardEvent) => shut(event);
+    window.addEventListener("keydown", press, { capture: true });
+    return () => window.removeEventListener("keydown", press, { capture: true });
+  }, [open]);
   // Press / to ask: the bar on the dock opens wide, or the one in the card takes the words.
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
@@ -139,21 +162,24 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     return () => window.removeEventListener("keydown", press);
   }, []);
 
-  const send = () => {
-    const hint = draft.trim();
+  /** Sends a message: the next turn of the current chat, once its turn ended, or a new chat. */
+  const send = ({ message, find }: { message: string; find: boolean }) => {
+    if (sent || going || (!find && !message)) return;
+    const typed = draft;
     const aside = putAside;
+    const onward = current && ended ? current.run.id : undefined;
     setStartError(undefined);
-    setSent({ hint });
-    setPutAside(current?.run.id ?? putAside);
+    setSent({ message, find, id: onward, turns: onward ? turns : 0 });
+    if (!onward) setPutAside(current?.run.id ?? putAside);
     setPage({ kind: "now" });
     setDraft("");
     if (!open) openChat();
-    run.start(hint, choice).then(
+    run.start({ message, find, chat: onward }, choice).then(
       ({ id }) => setSent((now) => now && { ...now, id }),
       (failed: unknown) => {
         setSent(undefined);
         setPutAside(aside);
-        setDraft(hint);
+        setDraft(typed);
         setStartError(failed instanceof Error ? failed.message : `Kinemate couldn't start ${AGENT}.`);
       },
     );
@@ -198,9 +224,9 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       onText={setDraft}
       busy={going}
       where={where}
-      placeholder={going ? `${AGENT} is working…` : skills?.length ? `Ask ${AGENT}, or type / for your skills` : where === "dock" ? `Ask ${AGENT} to find what moves` : ended && current ? "Find what moves again, with a new hint" : HINT_EXAMPLE}
+      placeholder={going ? `${AGENT} is working…` : current && ended ? "Ask a follow-up, or type /" : `Ask ${AGENT} about this machine, or type /`}
       error={startError}
-      onSend={send}
+      onSend={() => send(messageOf(draft))}
       onStop={run.stop}
       choice={choice}
       onChoice={changeChoice}
@@ -217,7 +243,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       {titled && (
         <div className={CARD_TITLE_ROW}>
           <h2 className={CARD_TITLE}>Chat</h2>
-          {(going || starting) && <WorkingMark />}
+          {(going || sent) && <WorkingMark />}
           <div className="ml-auto flex items-center gap-0.5">
             <Button variant="quiet" size="icon-sm" aria-label={`Follow what ${AGENT} looks at`} title={`Follow what ${AGENT} looks at`} aria-pressed={follow} onClick={() => keepFollow(follow ? "off" : "on")}>
               <Crosshair size={16} />
@@ -237,7 +263,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
         </div>
       )}
       {page.kind === "chats" && (
-        <PastChats workspaceId={workspaceId} moduleId={moduleId} chats={chats} going={going ? current.run.id : undefined} onOpen={(id) => setPage({ kind: "chat", id })} onBack={() => setPage({ kind: "now" })} onDeleted={onDeleted} />
+        <PastChats workspaceId={workspaceId} moduleId={moduleId} chats={chats} going={going ? current.run.id : undefined} onOpen={(id) => setPage({ kind: "chat", id })} onBack={() => setPage({ kind: "now" })} onNew={canEdit && !going && !sent ? newChat : undefined} onDeleted={onDeleted} />
       )}
       {page.kind === "chat" && (
         <PastChat
@@ -257,31 +283,35 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       )}
       {page.kind === "now" && (
         <>
-          <ScrollArea className="min-h-0 flex-auto border-t" viewportClassName="flex flex-col">
-            <div className="flex flex-col gap-2 p-2">
-              {followed === undefined && <p className="px-1.5 py-1.5 text-[13px] text-muted-foreground">Reading…</p>}
-              {(current || starting) && <YouSaid text={current ? current.run.hint : (starting?.hint ?? "")} />}
-              {current && chat && (
-                <ChatSteps
-                  items={chat.items}
-                  live={canEdit && going}
-                  onAnswer={run.answer}
-                  onPermit={run.permit}
-                  focus={focus}
-                  onTool={showTool}
-                  proposals={proposals}
-                  shown={shown}
-                  onShow={showParts}
-                  waiting={going && !waitingOn(chat) && !isRunning(chat.items.at(-1)) ? "Thinking" : undefined}
-                />
-              )}
-              {!current && starting && <Thinking words={`Starting ${AGENT}`} />}
-              {followed !== undefined && !current && !starting && (canEdit ? <Welcome /> : <OnlyBuilder />)}
-              {followed !== undefined && !current && !starting && <Newest proposal={proposals?.[0]} shown={shown} onShow={showParts} />}
-            </div>
-          </ScrollArea>
+          <ChatScroll stick>
+            {followed === undefined && <p className="px-1.5 py-1.5 text-[13px] text-muted-foreground">Reading…</p>}
+            {current && chat && (
+              <ChatSteps
+                items={chat.items}
+                live={canEdit && going}
+                onAnswer={run.answer}
+                onPermit={run.permit}
+                focus={focus}
+                onTool={showTool}
+                proposals={proposals}
+                shown={shown}
+                onShow={showParts}
+                waiting={going && !waitingOn(chat) && !isRunning(chat.items.at(-1)) ? "Thinking" : undefined}
+              />
+            )}
+            {sent && (
+              <>
+                <div className="flex py-1">
+                  <YouSaid message={sent.message} find={sent.find} />
+                </div>
+                <Thinking words={`Starting ${AGENT}`} />
+              </>
+            )}
+            {followed !== undefined && !current && !sent && (canEdit ? <Welcome onFind={() => send({ message: draft.trim(), find: true })} /> : <OnlyBuilder />)}
+            {followed !== undefined && !current && !sent && <Newest proposal={proposals?.[0]} shown={shown} onShow={showParts} />}
+          </ChatScroll>
           {asking && open && <div className="shrink-0 px-2 pb-2">{bar("card")}</div>}
-          {current && chat && <RunStatus chat={chat} going={going} startedAt={current.run.startedAt} />}
+          {current && chat && <RunStatus chat={chat} going={going} startedAt={turnStart} />}
         </>
       )}
       {dock && !open && followed !== undefined && createPortal(docked(), dock)}
@@ -290,10 +320,19 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
 
   /** What waits at the bottom of the stage while the card is shut. */
   function docked() {
-    if (going) return <DockNews mark={<WorkingMark />} words={`${AGENT} is working`} meta={<Ticking from={current.run.startedAt} />} onOpen={openChat} />;
+    if (going) {
+      const waiting = canEdit && chat ? allWaiting(chat) : [];
+      return (
+        <div className="flex w-full flex-col items-center gap-2">
+          <AskStack waiting={waiting} chatStart={Date.parse(current.run.startedAt)} onAnswer={run.answer} onPermit={run.permit} onOpen={openChat} />
+          <DockNews mark={<WorkingMark />} words={waiting.length > 0 ? `${AGENT} needs your answer` : `${AGENT} is working`} meta={<Ticking from={turnStart} />} onOpen={openChat} />
+        </div>
+      );
+    }
     if (fresh && chat?.end) {
       const bad = chat.end.end !== "done";
-      const words = bad ? END_WORDS[chat.end.end] : handedIn > 0 ? `${AGENT} found what moves` : `${AGENT} is done`;
+      const handedInNow = chat.items.slice(chat.items.findLastIndex((item) => item.kind === "you") + 1).some((item) => item.kind === "proposal");
+      const words = bad ? END_WORDS[chat.end.end] : handedInNow ? `${AGENT} found what moves` : `${AGENT} is done`;
       return <DockNews mark={<RunMark state={bad ? "bad" : "done"} />} words={words} meta={secondsText(chat.end.seconds)} onOpen={openChat} />;
     }
     if (asking) return bar("dock");
@@ -311,21 +350,59 @@ function keptList(kept: string | undefined | null): string[] {
   }
 }
 
+/**
+ * The box a chat scrolls in, the live one and a past one alike. While the newest words are out of
+ * sight, a small button at its foot glides back down to them. With `stick` it follows new words.
+ */
+function ChatScroll({ stick, children }: { stick?: boolean; children: ReactNode }) {
+  const box = useRef<HTMLElement>(null);
+  const [atBottom, setAtBottom] = useState(true);
+  const still = useReducedMotion();
+  return (
+    <div className="relative flex min-h-0 flex-auto flex-col border-t">
+      <ScrollArea className="min-h-0 flex-auto" viewportClassName="flex flex-col" viewportRef={box} fade stick={stick} onBottom={setAtBottom}>
+        <div className="flex flex-col gap-2 p-2">{children}</div>
+      </ScrollArea>
+      <AnimatePresence initial={false}>
+        {!atBottom && (
+          <motion.div
+            key="to-bottom"
+            initial={{ opacity: 0, y: 6, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6, scale: 0.9 }}
+            transition={still ? { duration: 0 } : { duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+            className="absolute bottom-2 left-1/2 z-10 -translate-x-1/2"
+          >
+            <Button variant="raised" size="icon-sm" aria-label="Scroll to the newest" title="Scroll to the newest" onClick={() => box.current?.scrollTo({ top: box.current.scrollHeight, behavior: still ? "auto" : "smooth" })}>
+              <ArrowDown size={16} />
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 const isRunning = (item: ChatItem | undefined) => item?.kind === "tool" && item.state === "running";
 
 function OnlyBuilder() {
-  return <p className="px-1.5 py-1.5 text-[13px] leading-relaxed text-muted-foreground">Only the builder can ask {AGENT} to find what moves. You see what it found.</p>;
+  return <p className="px-1.5 py-1.5 text-[13px] leading-relaxed text-muted-foreground">Only the builder can chat with {AGENT}. You see what it found.</p>;
 }
 
-/** What the card says before a chat starts: what Kinora does, and what it runs on. */
-function Welcome() {
+/** What the card says before a chat starts: what Kinora does, a way to start finding what moves, and what it runs on. */
+function Welcome({ onFind }: { onFind: () => void }) {
   return (
-    <section aria-label={`Ask ${AGENT} to find what moves`} className="flex flex-col gap-1.5 px-1.5 pt-3 pb-2">
+    <section aria-label={`Meet ${AGENT}`} className="flex flex-col gap-1.5 px-1.5 pt-3 pb-2">
       <h3 className="font-heading text-[15px] font-medium tracking-tight">What moves on this machine?</h3>
       <p className="text-[13px] leading-relaxed text-muted-foreground">
-        {AGENT} looks through the parts for belts, slides and turns, and where pallets stop. It asks you when it isn&apos;t sure, and the camera follows what it looks at.
+        {AGENT} looks through the parts for belts, slides and turns, and where pallets stop. It asks you when it isn&apos;t sure, and the camera follows what it looks at. Ask it about the machine, too.
       </p>
-      <p className="text-xs text-muted-foreground">Runs on {ENGINE}</p>
+      <div className="flex items-center gap-3 pt-1.5">
+        <Button size="sm" onClick={onFind} title="What you wrote below goes with it, as a hint">
+          Find what moves
+        </Button>
+        <p className="text-xs text-muted-foreground">Runs on {ENGINE}</p>
+      </div>
     </section>
   );
 }
@@ -343,24 +420,8 @@ function Newest({ proposal, shown, onShow }: { proposal: ProposalListed | undefi
   );
 }
 
-/** Seconds since `from`, counting up. */
-function Ticking({ from }: { from: string }) {
-  const now = useNow();
-  return <>{secondsText(Math.max(0, (now - Date.parse(from)) / 1000))}</>;
-}
-
-/** Ticks every second, for a clock that counts up. */
-function useNow() {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
-
 /** The line under the chat: while the run goes on, how long and what it cost so far; once it ends, how it ended. */
-function RunStatus({ chat, going, startedAt }: { chat: ChatState; going: boolean; startedAt: string }) {
+function RunStatus({ chat, going, startedAt }: { chat: ChatState; going: boolean; startedAt: number }) {
   const { cost, end } = chat;
   const spent = cost && `${usdText(cost)} · ${tokensText(cost)}`;
   const bad = end !== undefined && end.end !== "done";
@@ -402,7 +463,7 @@ function RunMark({ state }: { state: "going" | "done" | "bad" }) {
   );
 }
 
-/** This computer's earlier runs for the module, newest first. */
+/** This computer's earlier chats for the module, newest first, by day, with a search over what each asked. */
 function PastChats({
   workspaceId,
   moduleId,
@@ -410,6 +471,7 @@ function PastChats({
   going,
   onOpen,
   onBack,
+  onNew,
   onDeleted,
 }: {
   workspaceId: string;
@@ -419,37 +481,133 @@ function PastChats({
   going: string | undefined;
   onOpen: (id: string) => void;
   onBack: () => void;
+  /** Starts an empty chat. Left out while one can't start, such as in a teammate's window. */
+  onNew?: () => void;
   onDeleted: () => void;
 }) {
+  const [query, setQuery] = useState("");
+  const all = chats ?? [];
+  const words = query.trim().toLowerCase();
+  const found = words ? all.filter((chat) => askedText(chat.hint, chat.find).toLowerCase().includes(words)) : all;
+  const days = byDay(found);
+  const clearable = all.filter((chat) => chat.id !== going);
   return (
-    <ScrollArea className="min-h-0 flex-auto border-t">
-      <div className="px-1.5 pt-1.5">
+    <>
+      <div className="flex h-11 shrink-0 items-center gap-1 border-t pr-3 pl-1.5">
         <Button variant="link" size="sm" className="px-1.5" onClick={onBack}>
           <ChevronLeft size={14} />
           Chat
         </Button>
+        <h3 className="text-[13px] font-medium">
+          History{chats && <span className="font-normal text-muted-foreground"> · {all.length}</span>}
+        </h3>
       </div>
-      {chats?.length === 0 && <p className="px-3 py-2 text-[13px] text-muted-foreground">No chats on this computer yet.</p>}
-      <ul aria-label="Past chats" className="flex flex-col px-1.5 pb-1.5">
-        {chats?.map((chat) => (
-          <li key={chat.id} className="flex min-h-12 items-stretch gap-0.5">
-            <Button variant="quiet" size="sm" className="h-auto min-w-0 flex-1 flex-col items-start justify-center gap-0.5 py-1.5 pl-1.5 font-normal" onClick={() => onOpen(chat.id)}>
-              <span className="flex w-full items-center gap-2">
-                <span className="truncate text-foreground">{chat.hint || "No hint"}</span>
-                {chat.ended && <span className="ml-auto shrink-0 text-muted-foreground tabular-nums">{usdText(chat.ended)}</span>}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {dateText(chat.startedAt)}
-                {chat.ended ? ` · ${END_WORDS[chat.ended.end]}` : " · Didn't end"}
-              </span>
-            </Button>
-            <DeleteChat workspaceId={workspaceId} moduleId={moduleId} chat={chat} disabled={chat.id === going} className="self-center" onDeleted={onDeleted} />
-          </li>
+      {all.length > 0 && (
+        <SearchField label="Search chats" value={query} onChange={setQuery} className="shrink-0 px-2.5 pb-2.5" />
+      )}
+      <ScrollArea className="min-h-0 flex-auto border-t" fade>
+        {chats?.length === 0 && <p className="px-3 py-3 text-[13px] text-muted-foreground">No chats on this computer yet.</p>}
+        {words && found.length === 0 && <p className="px-3 py-3 text-[13px] text-muted-foreground">No chat asked &ldquo;{query.trim()}&rdquo;.</p>}
+        <section aria-label="Past chats">
+        {days.map(({ day, chats: those }) => (
+          <div key={day} className="pt-1.5 pb-1">
+            <div className="flex h-7 items-center justify-between px-3 text-xs text-muted-foreground">
+              <span className="font-medium">{day}</span>
+              <span className="tabular-nums">{usdText(costOf(those))}</span>
+            </div>
+            <ul aria-label={day} className="flex flex-col gap-0.5 px-1.5">
+              {those.map((chat) => (
+                <li key={chat.id} className="relative">
+                  <Button variant="quiet" size="sm" className="h-auto w-full flex-col items-start gap-0.5 py-2 pr-24 pl-1.5 font-normal" onClick={() => onOpen(chat.id)}>
+                    <span className="w-full truncate text-left text-foreground">{askedText(chat.hint, chat.find)}</span>
+                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      {timeText(chat.startedAt)}
+                      <span aria-hidden>·</span>
+                      <ChatDot chat={chat} going={chat.id === going} />
+                    </span>
+                  </Button>
+                  {/* The cost and the trash sit on the row, so pointing anywhere on it lights the whole row. */}
+                  <div className="pointer-events-none absolute inset-y-0 right-1 flex items-center gap-1">
+                    {chat.ended && <span className="text-xs text-muted-foreground tabular-nums">{usdText(chat.ended)}</span>}
+                    <DeleteChat workspaceId={workspaceId} moduleId={moduleId} chat={chat} disabled={chat.id === going} className="pointer-events-auto" onDeleted={onDeleted} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
         ))}
-      </ul>
-    </ScrollArea>
+        </section>
+      </ScrollArea>
+      {(onNew || all.length > 0) && (
+        <div className="flex shrink-0 flex-col gap-1 border-t px-2.5 pt-2.5 pb-1">
+          {onNew && (
+            <Button className="w-full" onClick={onNew}>
+              <SquarePen size={14} />
+              New chat
+            </Button>
+          )}
+          {all.length > 0 && (
+            <div className="flex h-9 items-center">
+              <DeleteButton
+                label="Clear history"
+                words
+                submitLabel="Delete chats"
+                disabled={clearable.length === 0}
+                className="-ml-2"
+                title="Clear the history?"
+                description={`${clearable.length} ${clearable.length === 1 ? "chat" : "chats"} on this computer`}
+                onDelete={() => Promise.all(clearable.map((chat) => api.delete(moduleApi(workspaceId, moduleId, `ai/chats/${chat.id}`))))}
+                done="History cleared"
+                onDone={onDeleted}
+              >
+                Kinemate deletes every chat about this module from this computer, with every step {AGENT} took{going ? ", except the one still working" : ""}. What it handed in stays with the module, for everyone.
+              </DeleteButton>
+              <span className="ml-auto pr-0.5 text-xs text-muted-foreground tabular-nums">
+                {all.length} {all.length === 1 ? "chat" : "chats"} · {usdText(costOf(all))}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+    </>
   );
 }
+
+/** How a past chat ended, as a small dot and a word: done, working still, or stopped. */
+function ChatDot({ chat, going }: { chat: ChatListed; going: boolean }) {
+  if (going) return <StatusDot state="busy">Working</StatusDot>;
+  if (!chat.ended) return <StatusDot state="empty">Didn&apos;t end</StatusDot>;
+  return <StatusDot state={chat.ended.end === "done" ? "ok" : chat.ended.end === "stopped" ? "empty" : "bad"}>{END_WORDS[chat.ended.end]}</StatusDot>;
+}
+
+/** What chats cost together. Exact only when each one's cost is. */
+function costOf(chats: readonly ChatListed[]) {
+  return { usd: chats.reduce((sum, chat) => sum + (chat.ended?.usd ?? 0), 0), usdExact: chats.every((chat) => chat.ended?.usdExact ?? true) };
+}
+
+/** Chats, newest first, split by the day they started on this computer's clock: Today, Yesterday, then the date. */
+function byDay(chats: readonly ChatListed[]) {
+  const days: { day: string; chats: ChatListed[] }[] = [];
+  for (const chat of chats) {
+    const day = dayText(chat.startedAt);
+    if (days.at(-1)?.day === day) days.at(-1)!.chats.push(chat);
+    else days.push({ day, chats: [chat] });
+  }
+  return days;
+}
+
+function dayText(iso: string) {
+  const start = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+  const date = start.toLocaleDateString(undefined, { day: "numeric", month: "short", year: start.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+  if (same(start, today)) return "Today";
+  if (same(start, yesterday)) return "Yesterday";
+  return date;
+}
+
+const timeText = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 
 /**
  * One past chat, read-only. Its tool uses still show their parts. **Replay** walks the camera
@@ -478,7 +636,8 @@ function PastChat({
   onDeleted: () => void;
 }) {
   const found = usePastChat(workspaceId, moduleId, id);
-  const chat = useMemo(() => (found ? chatOf(found.events) : undefined), [found]);
+  const chat = useMemo(() => (found ? chatOf(found.events, { message: found.head.hint, find: found.head.find }) : undefined), [found]);
+  const spent = useMemo(() => found && spentOn(found.events), [found]);
   const looks = useMemo(() => chat?.items.filter((item): item is Tool => item.kind === "tool" && (item.paths.length > 0 || item.box !== undefined)) ?? [], [chat]);
   const { focus, shown, showTool, showParts } = useShowing(view, onMark);
   const [replaying, setReplaying] = useState<number | null>(null);
@@ -507,13 +666,13 @@ function PastChat({
         )}
         {found && <DeleteChat workspaceId={workspaceId} moduleId={moduleId} chat={found.head} disabled={going} className={cn("-mr-1.5", looks.length === 0 && "ml-auto")} onDeleted={onDeleted} />}
       </div>
-      <ScrollArea className="min-h-0 flex-auto border-t">
-        {found === undefined && <p className="px-3 py-3 text-[13px] text-muted-foreground">Reading…</p>}
-        {found === null && <p className="px-3 py-3 text-[13px] text-muted-foreground">Kinemate couldn&apos;t read this chat.</p>}
+      <ChatScroll>
+        {found === undefined && <p className="px-1.5 py-1.5 text-[13px] text-muted-foreground">Reading…</p>}
+        {found === null && <p className="px-1.5 py-1.5 text-[13px] text-muted-foreground">Kinemate couldn&apos;t read this chat.</p>}
         {found && chat && (
           <>
-            <p className="px-3 pt-3 text-xs text-muted-foreground">
-              {dateText(found.head.startedAt)} · {found.head.hint ? `"${found.head.hint}"` : "No hint"}
+            <p className="px-1.5 pt-1 text-xs text-muted-foreground">
+              {dateText(found.head.startedAt)}
             </p>
             <ChatSteps
               items={chat.items}
@@ -528,10 +687,10 @@ function PastChat({
             />
           </>
         )}
-      </ScrollArea>
-      {chat?.end && (
+      </ChatScroll>
+      {chat?.end && spent && (
         <div className="flex h-11 shrink-0 items-center border-t px-3 text-[13px] text-muted-foreground">
-          {END_WORDS[chat.end.end]} · {secondsText(chat.end.seconds)} · {usdText(chat.end)}
+          {END_WORDS[chat.end.end]} · {secondsText(spent.seconds)} · {usdText(spent)}
         </div>
       )}
     </>
@@ -540,20 +699,20 @@ function PastChat({
 
 /** Deletes one chat on this computer, after asking. The proposal it handed in stays. */
 function DeleteChat({ workspaceId, moduleId, chat, disabled, className, onDeleted }: { workspaceId: string; moduleId: string; chat: ChatListed; disabled: boolean; className?: string; onDeleted: () => void }) {
-  const name = chat.hint ? `"${chat.hint}"` : "this chat";
+  const title = askedText(chat.hint, chat.find);
   return (
     <DeleteButton
-      label={`Delete chat: ${chat.hint || dateText(chat.startedAt)}`}
+      label={`Delete chat: ${title}`}
       submitLabel="Delete chat"
       disabled={disabled}
       className={className}
       title="Delete this chat?"
-      description={`${dateText(chat.startedAt)} · ${chat.hint || "No hint"}`}
+      description={`${dateText(chat.startedAt)} · ${title}`}
       onDelete={() => api.delete(moduleApi(workspaceId, moduleId, `ai/chats/${chat.id}`))}
       done="Chat deleted"
       onDone={onDeleted}
     >
-      Kinemate deletes {name} from this computer, with every step {AGENT} took. What it handed in stays with the module, for everyone.
+      Kinemate deletes &ldquo;{title}&rdquo; from this computer, with every step {AGENT} took. What it handed in stays with the module, for everyone.
     </DeleteButton>
   );
 }
@@ -581,6 +740,12 @@ function useShowing(view: RefObject<PreviewHandle | null>, onMark: (paths: reado
       view.current?.fitParts(show.paths);
     },
   };
+}
+
+/** The time and cost of every turn of a chat, added up. */
+function spentOn(events: readonly RunEvent[]) {
+  const ends = events.flatMap((event) => (event.type === "end" ? [event] : []));
+  return { seconds: ends.reduce((sum, end) => sum + end.seconds, 0), usd: ends.reduce((sum, end) => sum + end.usd, 0), usdExact: ends.every((end) => end.usdExact) };
 }
 
 /** A date and time as this computer writes them, such as "12 Dec, 14:05". */

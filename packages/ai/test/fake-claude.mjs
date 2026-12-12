@@ -137,7 +137,7 @@ function converse() {
     }
     if (message.type === "control_response") waiting.get(message.response.request_id)?.(message.response.response);
     if (message.type !== "user") return;
-    if (process.env.FAKE_CLAUDE_SCRIPT && servers?.kinemate) (await import("./fake-claude-run.mjs")).playRun({ send, ask, servers });
+    if (process.env.FAKE_CLAUDE_SCRIPT && servers?.kinemate) (await import("./fake-claude-run.mjs")).playRun({ send, ask, servers, prompt: textOf(message.message?.content) });
     else reply(send);
   });
   lines.on("close", () => {
@@ -227,4 +227,9 @@ function caseFromFile() {
   } catch {
     return "";
   }
+}
+
+/** The words of a message's content, which the Agent SDK sends as a string or as blocks. */
+function textOf(content) {
+  return typeof content === "string" ? content : (content ?? []).map((block) => block.text ?? "").join("");
 }

@@ -46,7 +46,7 @@ const runParams = () => ({ params: Promise.resolve({ id: workspace, module: "inf
 it("lets only the window that builds start, answer or stop a run", async () => {
   const window = crypto.randomUUID();
   for (const answered of [
-    await startRun(request("POST", { window, hint: "" }), params()),
+    await startRun(request("POST", { window, message: "", find: true }), params()),
     await answer(request("POST", { window, id: "q1", answer: "25 mm" }), runParams()),
     await stop(request("DELETE", { window }), runParams()),
   ]) {
@@ -55,9 +55,9 @@ it("lets only the window that builds start, answer or stop a run", async () => {
   }
 });
 
-it("refuses a start without a window, or with a hint too long to be one", async () => {
-  expect((await startRun(request("POST", { hint: "" }), params())).status).toBe(400);
-  expect((await startRun(request("POST", { window: crypto.randomUUID(), hint: "x".repeat(2001) }), params())).status).toBe(400);
+it("refuses a start without a window, or with a message too long to be one", async () => {
+  expect((await startRun(request("POST", { message: "", find: true }), params())).status).toBe(400);
+  expect((await startRun(request("POST", { window: crypto.randomUUID(), message: "x".repeat(2001) }), params())).status).toBe(400);
 });
 
 it("says there is no run, no chat and no proposal yet, and usage of nothing", async () => {

@@ -17,7 +17,8 @@ holds the tool box's `request.json`:
   the bar, no tool is allowed by name, so every tool use, the tool box's too, goes to the engineer
   first, in the same plain words the chat uses ("Looking at Stopper Rod").
 - Kinemate's own instructions (`run-prompt.ts`) in place of Claude Code's, which are for writing
-  code. The engineer's hint goes into the first message.
+  code. The first message (`turnMessage`) holds what the engineer sent, after the chat so far and
+  the module's newest saved proposal when there are any (see [Turns](#turns)).
 - Nothing saved in your Claude Code history, an empty `claude` folder in the run folder as its
   folder, your environment cleaned as for the test question, and the API key only in API key mode.
 - The spending limit is Claude Code's own `maxBudgetUsd`, and the tool box's per-call time limit is
@@ -25,7 +26,8 @@ holds the tool box's `request.json`:
 - Claude Code starts in its own process group, so Stop ends the tool box with it.
 
 `runCapabilities` says what each way can do: permission prompts, a plan limit bar (Claude Code
-login only), and no resume. The page reads these, never the way's name.
+login only), and no resume. A run never resumes a Claude Code session: each turn of a chat is a new
+run that starts from a summary. The page reads these, never the way's name.
 
 **Events.** `RunReader` turns Claude Code's messages into `RunEvent`s: text, each tool use in plain
 words with the parts or space it looks at ("Looking inside Stopper Unit (SUB)"), its end, the cost
@@ -87,7 +89,7 @@ written before the locks are freed.
 
 | Route | What it does |
 | --- | --- |
-| `POST ai/runs` | Starts a run: `{ window, hint, model, effort, ask }`. Fails with `AI_RUN_BUSY` while another runs, `NOT_BUILDING` from another window, `PART_LIST_MISSING` before the part list is made, and `AI_NOT_SET_UP` or `CLAUDE_CODE_MISSING` without the AI |
+| `POST ai/runs` | Sends a message: `{ window, message, find, chat, model, effort, ask }`. Without `chat` it starts a new chat; with it, the next turn of that chat, which must be the module's current one (else `AI_RUN_NOT_FOUND`). With `find`, it asks to find what moves and the message is a hint; without, a message with no words fails with `EMPTY_MESSAGE`. Fails with `AI_RUN_BUSY` while another runs, `NOT_BUILDING` from another window, `PART_LIST_MISSING` before the part list is made, and `AI_NOT_SET_UP` or `CLAUDE_CODE_MISSING` without the AI |
 | `GET ai/runs/current?after=<n>&run=<id>&wait` | The module's run (`RunNews`) and its events from number `n`. With `wait`, an answer with nothing new holds on up to 25 s for news (a long poll, like sign-in). `run` is the run the page follows: for another, the events come from the first. A reload starts again from 0 and never stops the run |
 | `POST ai/runs/<run>/answer` | `{ window, id, answer }` answers a question, null for "go with your best evidence"; `{ window, id, allow }` answers a permission |
 | `DELETE ai/runs/<run>` | Stop: `{ window }` |
@@ -99,9 +101,38 @@ newest 20 runs and the plan's limit as the newest run left it (`UsageSummary`), 
 
 Where each file lives is in [workspace-files.md](workspace-files.md).
 
-Each event carries `at`: when it happened, in seconds after the run started, as the helper saw it.
+Each event carries `at`: when it happened, in seconds after the chat started, as the helper saw it.
 The page shows how long each tool use took from it. Chats kept before it had times have none.
-`GET ai/chats` lists each chat with how its run ended and what it cost, once it has.
+`GET ai/chats` lists each chat with how its newest turn ended, and the time and cost of all its
+turns, once it has.
+
+## Turns
+
+A chat is a list of turns. Each starts with a `turn` event (what you sent, whether it asked to find
+what moves, and the model), then the events of the one run that answers it, and ends with an `end`
+event. A chat file from before turns has no `turn` event: its one turn is its first line's hint,
+and it asked to find what moves. Its id stays the same for every turn, so the page follows it with
+the same long poll.
+
+Claude Code keeps nothing between runs, so each turn's run starts from text (`chat-so-far.ts` in
+`packages/ai`):
+
+- **The chat so far.** The newest 3 turns go in whole: what the engineer sent, up to 8 tool uses in
+  plain words, each question with its answer, the end of Kinora's words (1,500 characters), each
+  proposal it handed in (every belt, group and station, and how many cycle steps), and whether the
+  turn ended early. Older turns get one line each. Past 16,000 characters, about 4,000 tokens, the
+  oldest lines go first.
+- **The saved proposal.** What moves belongs to the module, not to one chat. When the module has a
+  saved proposal the chat doesn't hold, such as in a new chat, the newest one goes first, in the
+  same words. Asked to find what moves again, Kinora checks it against the part list and hands in a
+  whole new proposal.
+
+Resuming the Claude Code session would send every tool result again on each turn, and part lists
+are large, so a summary costs less and works with whichever model you pick for each turn. The
+summary keeps what was asked, said and decided; for a part's details Kinora looks again.
+
+The helper keeps the module's current chat in memory until the next starts. After a restart, a
+past chat opens read-only, and the next message starts a new chat.
 
 ## The chat
 
@@ -112,22 +143,30 @@ The chat is on every page with the 3D view: Model, Look and Motion. They are the
 going between them never loads the model again (`apps/web/src/components/motion/`).
 
 - **The dock.** While the chat is shut, a small bar waits at the bottom middle of the stage: "Ask
-  Kinora to find what moves". Click it or press **/** and it opens wide, with room for three lines,
+  Kinora about this machine, or type /". Click it or press **/** and it opens wide, with room for three lines,
   and the cards on the stage (Parts, the selected part, Look, the tools bar) fade away, so the bar
   and the machine have the stage. Escape or a click elsewhere makes it small again and brings the
-  cards back as they were. Where the stage is narrow, the dock stands above the tools bar.
-- **Send** and the bar flows in a soft arc into the chat card, which unfolds upward from its foot on
+  cards back as they were. While you write, a thin light runs round the bar (`glow-ring`): lime in
+  dark mode, the text colour in light mode. Where the stage is narrow, the dock stands above the tools bar.
+- **Send** (or Enter) sends what you wrote. It is grey while the box is empty. `/find` at the
+  start asks Kinora to find what moves, with the rest as a hint; anything else is a question.
+  Once a turn ended, the next message goes on in the same chat ("Ask a follow-up, or type /"),
+  until **New chat**. The bar flows in a soft arc into the chat card, which unfolds upward from its foot on
   the right. **Open the chat**, in the wide bar, opens the card without sending, for past chats.
 - **While the chat is open**, the cards stay away: Kinora's work shows on the machine itself.
-  Close the chat with its X and the bar flows back to the dock. Going to another page closes the
+  Close the chat with its X, or Escape, and the bar flows back to the dock. Escape first closes a
+  menu or list that is open over the chat. Going to another page closes the
   chat too, so that page shows its own cards. A reload opens with the chat shut.
 - **News on the dock.** While Kinora works and the chat is shut, the dock says "Kinora is working"
   with the seconds. When the run ends while the chat is shut, it says how it ended until you open
   the chat. Clicking it opens the chat. Someone who isn't the builder sees "See what Kinora found"
   once there is a proposal.
-- **Model and effort.** The wide bar, and the bar in the card, show the model and effort of the
-  next run, such as "Opus 5.5 · High". Its menu lists the models your own Claude Code offers, with
-  its own words for each, so a new model such as Fable shows without a change to Kinemate.
+- **Model and effort.** The wide bar, and the bar in the card, show the provider's mark and the
+  model and effort of the next run, such as "Opus 5.5 · High". It opens a card with a search box,
+  the models your own Claude Code offers (five show, the rest scroll or come up by name), and an
+  Effort slider. The slider's bed is two rows of small slats that light up to the handle and ripple
+  faster at a higher effort, with a lime shimmer at Max (`effort-slats.tsx`); with less motion it
+  holds still. A new model such as Fable shows without a change to Kinemate.
   `GET /api/ai/models` asks Claude Code for its list (`listModels` in `packages/ai`): it starts
   sealed and sends the list when it starts, before any message, so asking costs nothing. The
   helper keeps the list for 10 minutes, and shows Opus, Sonnet and Haiku 5.5 when Claude Code
@@ -144,18 +183,27 @@ going between them never loads the model again (`apps/web/src/components/motion/
   (the chats on this computer, the same words whatever the case and marks) and a note slides out
   from behind the top of the bar: "Turn this into a skill?", with **Not now** and **Yes**. Yes
   names it from its first words, such as `/belts-run-right`, saves it and says "Saved. Type / to
-  use it." Not now never offers that hint again, on this browser. Type **/** in the bar and your
-  skills show above it: pick one with the arrows and Enter, or a click, and its hint is written
-  into the box. **Settings › AI** lists your skills, each with a trash button that asks first.
+  use it." Only chats that start by finding what moves count, by their hint. Not now never offers
+  that hint again, on this browser. Type **/** in the bar and the commands show above it: `/find`
+  first, then your skills. Pick one with the arrows and Enter, or a click: `/find` is written into
+  the box, and a skill as `/find` with its hint. **Settings › AI** lists your skills, each with a trash button that asks first.
   Skills live in `settings.json` (see [workspace-files.md](workspace-files.md)) and
   go through `/api/skills` (`skill-words.ts`, `skills.tsx`).
 - **On a phone** there is no dock: **Chat** in the top bar opens the chat as a drawer.
-- **Before a run**, the card says what Kinora does, and the builder has the bar at its foot.
+- **Before a chat**, the card says what Kinora does, with a **Find what moves** button that sends
+  what is in the box as a hint, and the builder has the bar at its foot.
   Under it, everyone sees the newest proposal. Everyone but the builder sees no bar.
-- **While it runs**, the card shows Kinora's words and each tool use in plain words, with how long
+- **While it runs**, the card shows what you sent on the right, then Kinora's words and each tool use in plain words, with how long
   it took, a bar that fills on the one that goes on, what it cost so far and **Stop**. A question
   shows as a card with its options as buttons, a box for your own words and "Skip, use your best
   guess". A request to use a tool outside the tool box shows **Allow** and **Deny**.
+- **Kinora's words** show as Markdown (bold, lists, headings, tables, code) with maths in LaTeX
+  (`rich-text.tsx`). Anything wider than the chat, such as a table, scrolls sideways in its own
+  box. Raw HTML shows as text, and only `https://` links open, in a new tab.
+- **Answers from the dock.** While the chat is shut, what Kinora waits on rises from the dock as a
+  card (`ask-card.tsx`): a question with its options, a box for your own words and "Skip, use your
+  best guess", or Allow and Deny. More than one waits as a stack, the oldest in front and "1 of 3"
+  in its corner. Answer one and the next comes forward.
 - **The camera follows** what Kinora looks at while the chat is open (`use-follow.ts`): the parts of a tool use, or the
   space `parts_in_region` looks at. It glides at most once every 1.5 s and the newest look wins,
   never while you drag the model, and not for 10 s after you moved the camera yourself. The parts
@@ -163,11 +211,15 @@ going between them never loads the model again (`apps/web/src/components/motion/
 - **What it handed in** shows as a list: belts, moving groups, stations, then the first draft of
   the cycle. Click a belt or a group, or a tool use that looked at parts, and its parts are marked
   and framed. Reviewing them comes in Milestone 5.
-- **Past chats** (the clock in the card's title) lists this computer's earlier runs of the module,
-  with their hint, how they ended and what they cost. One opens read-only, its tool uses still
+- **Past chats** (the clock in the card's title) is the chat's history: a search box, then this
+  computer's chats of the module grouped by day (Today, Yesterday, then dates), each day with what
+  its chats cost. A chat is named by its first message ("Find what moves: …" for one that found
+  what moves), with a dot for how its newest turn ended, its time and what all its turns cost. One
+  opens read-only in the same view as the live chat, every turn in it, its tool uses still
   clickable, and **Replay** walks the camera through what Kinora looked at, one look every 1.5 s.
-  The trash on a chat deletes it from this computer after asking, once its run has ended. What it
-  handed in stays with the module.
+  The trash on a chat deletes it from this computer after asking, once its run has ended. At the
+  foot, **New chat**, **Clear history** (every chat but one still going, after asking) and how many
+  chats and what they cost. What a chat handed in stays with the module.
 - **The page follows the run** with the long poll above (`use-run.ts`): its first question answers
   at once, and each one after waits for news. A reload, or another window, starts from the first
   event and shows the same chat.
@@ -287,7 +339,9 @@ Its run can't be scored, and is never recorded.
 
 The same run through the page is one browser test. It imports the test conveyor, presses Find what
 moves in the chat, answers every question with "use your best guess", and checks that the camera
-followed, the proposal is listed, every point is right and the run cost under US $1. It keeps the
+followed, the proposal is listed, every point is right and the run cost under US $1. Then it asks a
+follow-up in the same chat, which Kinora answers from the chat so far without handing in another
+proposal: two runs. It keeps the
 proposal and its score in `.cache/real-runs/page-<time>/`. The browser tests use the stand-in Claude
 Code unless `KINEMATE_E2E_REAL_CLAUDE` is set, so only this command spends money:
 

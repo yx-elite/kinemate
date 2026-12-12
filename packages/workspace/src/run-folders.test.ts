@@ -93,6 +93,7 @@ describe("run folders", () => {
       module: { id: "infeed", name: "Infeed" },
       revision: "rev01",
       hint: "",
+      find: true,
       adapter: "claude-code",
       model: "claude-opus-5-5",
     });

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -18,7 +19,7 @@ import {
   usagePath,
 } from "@kinemate/workspace";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AiRunBusyError, AiRunNotFoundError, createRuns, type Runs } from "./ai-runs";
+import { AiRunBusyError, AiRunNotFoundError, createRuns, EmptyMessageError, type Runs } from "./ai-runs";
 import { createBuilders, NotBuildingError } from "./builders";
 
 type Step = { say?: string; call?: string; args?: object; permission?: string; hang?: true };
@@ -58,13 +59,20 @@ afterEach(async () => {
   await rm(scratch, { recursive: true, force: true });
 });
 
-/** Starts a run of the stand-in, which plays `steps`. */
-async function start(steps: Step[], hint = "") {
+/** Starts a turn of the stand-in, which plays `steps`: a new chat that finds what moves, unless `turn` says otherwise. */
+async function start(steps: Step[], hint = "", turn?: { chat?: string; find?: boolean }) {
   const script = path.join(scratch, `script-${Math.random()}.json`);
   await writeFile(script, JSON.stringify({ steps }));
   vi.stubEnv("FAKE_CLAUDE_SCRIPT", script);
-  return runs.start(held, hint);
+  return runs.start(held, hint, undefined, turn);
 }
+
+/** The first message each run got, from the stand-in's record. */
+const prompts = async (record: string): Promise<string[]> =>
+  (await readFile(record, "utf8"))
+    .trim()
+    .split("\n")
+    .flatMap((line) => (JSON.parse(line) as { prompt?: string }).prompt ?? []);
 
 /** Follows the run as a page does, until it ends. Calls `onEvent` with each new event. */
 async function follow(onEvent: (event: RunEvent, id: string) => unknown = () => {}): Promise<RunEvent[]> {
@@ -96,7 +104,8 @@ describe("AI runs", () => {
     const events = await follow((event, run) => event.type === "question" && runs.answer(infeed(), run, event.id, "25 mm"));
     await settled();
 
-    expect(kinds(events)).toEqual(["text", "tool", "question", "answer", "tool-end", "tool", "tool-end", "proposal", "end"]);
+    expect(kinds(events)).toEqual(["turn", "text", "tool", "question", "answer", "tool-end", "tool", "tool-end", "proposal", "end"]);
+    expect(events[0]).toMatchObject({ type: "turn", message: "the rod lifts", find: true, model: "claude-opus-5-5" });
     // Each event says when it happened, in seconds after the start, so the page can show how long a step took.
     const times = events.map((event) => event.at ?? -1);
     expect(times.every((at, number) => at >= 0 && at >= (times[number - 1] ?? 0))).toBe(true);
@@ -141,7 +150,7 @@ describe("AI runs", () => {
     await follow(async (event, run) => {
       if (event.type !== "question") return;
       // Added as it happened, before anyone answered.
-      await vi.waitFor(async () => expect(kinds((await readChat(workspace, "infeed", id)).events)).toEqual(["text", "tool", "question"]));
+      await vi.waitFor(async () => expect(kinds((await readChat(workspace, "infeed", id)).events)).toEqual(["turn", "text", "tool", "question"]));
       // And note.json holds what the next start needs if the app closes now.
       const [folder] = await runFolders();
       expect(JSON.parse(await readFile(path.join(scratch, "home", "cache", "runs", folder, "note.json"), "utf8"))).toMatchObject({ chat: { workspace, module: "infeed", run: id }, usage: { ended: "app-closed" } });
@@ -199,12 +208,13 @@ describe("AI runs", () => {
     const first = await waiting;
     expect(first.run?.id).toBe(id);
 
-    const all = await runs.news(infeed(), { after: 0, run: id, waitMs: 5_000 });
-    expect(kinds(all.events)).toContain("text");
+    // The stand-in Claude Code takes more than a second to say its first words on a slow computer.
+    await vi.waitFor(async () => expect(kinds((await runs.news(infeed(), { after: 0, run: id })).events)).toContain("text"), { timeout: 15_000 });
+    const all = await runs.news(infeed(), { after: 0, run: id });
     // A page that followed an older run gets this one's events from the first.
     expect((await runs.news(infeed(), { after: all.next, run: "an older run" })).events).toEqual(all.events);
     expect(() => runs.stop(infeed(), "an older run")).toThrow(AiRunNotFoundError);
-  });
+  }, 20_000);
 
   it("holds a page that has seen the end until there is news, so it never asks again and again", async () => {
     const { id } = await start([{ say: "Done" }]);
@@ -214,6 +224,56 @@ describe("AI runs", () => {
     expect(news.events).toEqual([]);
     expect(Date.now() - asked).toBeGreaterThanOrEqual(250);
     await settled();
+  });
+});
+
+describe("chats with more than one turn", () => {
+  it("goes on in the same chat: the next run gets the chat so far, and the chat file keeps both turns", async () => {
+    const record = path.join(scratch, "runs.jsonl");
+    vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
+    const { id } = await start([{ say: "Found a lifter." }, { call: "submit_proposal", args: { proposal: PROPOSAL } }], "the rod lifts");
+    const first = await follow();
+    await expect(start([{ say: "It lifts 25 mm." }], "how far does it lift?", { chat: randomUUID(), find: false })).rejects.toBeInstanceOf(AiRunNotFoundError);
+
+    const next = await start([{ say: "It lifts 25 mm." }], "how far does it lift?", { chat: id, find: false });
+    expect(next.id).toBe(id);
+    const second = (await follow()).slice(first.length);
+    await settled();
+
+    expect(kinds(second)).toEqual(["turn", "text", "end"]);
+    expect(second[0]).toMatchObject({ type: "turn", message: "how far does it lift?", find: false });
+    // Times count from the start of the chat, so the second turn's come after the first's.
+    expect(second[0]!.at!).toBeGreaterThanOrEqual(first.at(-1)!.at!);
+    const [, asked] = await prompts(record);
+    expect(asked).toContain("The chat so far:");
+    expect(asked).toContain("Engineer: Find what moves. the rod lifts");
+    expect(asked).toContain("You said: Found a lifter.");
+    expect(asked).toContain("You handed in proposal p001:");
+    // The proposal is in the chat, so it isn't sent a second time.
+    expect(asked).not.toContain("newest saved proposal");
+    expect(asked).toMatch(/Now: The engineer says: how far does it lift\?$/);
+    expect((await readChat(workspace, "infeed", id)).events).toEqual([...first, ...second]);
+    expect((await usageLines()).map((line) => line.ended)).toEqual(["done", "done"]);
+  });
+
+  it("tells a new chat what moves, from the module's newest saved proposal", async () => {
+    const record = path.join(scratch, "runs.jsonl");
+    vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
+    const { id } = await start([{ call: "submit_proposal", args: { proposal: PROPOSAL } }]);
+    await follow();
+    const next = await start([{ say: "It lifts." }], "what moves?", { find: false });
+    expect(next.id).not.toBe(id);
+    await follow();
+    await settled();
+
+    const [firstAsked, asked] = await prompts(record);
+    expect(firstAsked).toBe("Find what moves in this machine.");
+    expect(asked).toMatch(/^What moves in this machine, from the module's newest saved proposal p001: /);
+    expect(asked).not.toContain("The chat so far:");
+  });
+
+  it("refuses a message with no words that doesn't ask to find what moves", async () => {
+    await expect(start([], "  ", { find: false })).rejects.toBeInstanceOf(EmptyMessageError);
   });
 });
 

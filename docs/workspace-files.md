@@ -65,7 +65,7 @@ Line A.kinemate/
 | `source/revNN/revision.json` | The file's original name, its size, its SHA-256, who imported it and when, and the design program its header names, such as "Autodesk Inventor 2025". The same file is never saved twice. | Once, with the STEP file |
 | `versions/vNNN/version.json` | A saved version: which revision it was made from, and who saved it and when. Later milestones add the motion here. | Once, when you save a version |
 | `versions/vNNN/deleted.json` | A deleted version. The folder stays, so its number is never used again. | When you delete a version |
-| `proposals/pNNN/proposal.json` | What one AI run handed in: what moves (belts, moving groups, stations) and a first draft of the cycle, with the part list it was made from (revision, SHA-256, recipe), who ran it and when, the model, the cost and time so far, the engineer's hint, and every question Claude asked with the answer. Everyone can read it; the chat that led to it stays on the computer that ran it. See [ai-runs.md](ai-runs.md). | Once, by the builder's computer, the moment Claude hands it in |
+| `proposals/pNNN/proposal.json` | What one AI run handed in: what moves (belts, moving groups, stations) and a first draft of the cycle, with the part list it was made from (revision, SHA-256, recipe), who ran it and when, the model, the cost and time so far, the engineer's message that turn, and every question Claude asked with the answer. Everyone can read it; the chat that led to it stays on the computer that ran it. See [ai-runs.md](ai-runs.md). | Once, by the builder's computer, the moment Claude hands it in |
 | `cache/` | Results the computer can make again from the source files. Safe to delete. The parts tree and the part list are written on one line, without spaces, because a part list can be tens of MB. | When a STEP file is processed |
 | `cache/revNN/rN/tree.json` | The parts tree of one revision: every part's path, name and design. It also holds the STEP file's SHA-256 and the recipe number `rN`, so a stale result is never used. See [geometry.md](geometry.md). | Right after the import, by the builder's computer |
 | `cache/revNN/rN/parts.json` | The part list: every placed part that has a solid shape, with its path, where it sits and its box, and each different shape measured once (volume, area, moments, colour, and whether it is a fastener: `sure` by its name, `maybe` by its shape). All in mm, whatever unit the STEP file uses. Parts with no volume, such as surfaces, are listed under `skipped`. It names the STEP's SHA-256 and the recipe, like `tree.json`. | When the builder's computer has read the STEP file in full |
@@ -198,9 +198,11 @@ Next to it, two more things stay on this computer only, never in a workspace:
   workspace and module, the way and the model, the tokens by model, the US dollars (and whether
   they are Claude Code's own number or Kinemate's estimate), how long, how it ended, and the plan's
   limit as the run left it. Settings adds them up. A line a crash cut short is skipped.
-- `chats/<workspace id>/<module id>/<run id>.jsonl`: each run's chat. The first line names the
-  workspace, the module, the revision, the hint, the way, the model and when it started, so the
-  list of past chats reads only that. Each other line is one event, added the moment it happens.
+- `chats/<workspace id>/<module id>/<chat id>.jsonl`: each chat, with every turn. The first line
+  names the workspace, the module, the revision, the first message (`hint`) and whether it asked to
+  find what moves, the way, the model and when it started, so the list of past chats reads only
+  that. Each other line is one event, added the moment it happens: each turn starts with what you
+  sent.
   Teammates see the saved proposal, never your chat.
 
 **Your API key is never in this file.** It stays in your computer's keychain: Keychain on macOS,

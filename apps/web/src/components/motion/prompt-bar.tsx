@@ -19,8 +19,8 @@ const EASE = [0.23, 1, 0.32, 1] as const;
 const FLUID = [0.22, 1, 0.36, 1] as const;
 /** How long the bar takes to flow between the dock and the chat card. */
 const FLOW_S = 0.8;
-/** How the dock opens wide and closes again. */
-const OPEN = { duration: 0.42, ease: EASE };
+/** How the dock opens wide and closes again, and how the ask card rises from it. */
+export const OPEN = { duration: 0.42, ease: EASE };
 
 /** The dock's width while it waits, and while you use it. */
 const DOCK_SMALL = 380;
@@ -114,10 +114,21 @@ type Props = {
   onOpen?: () => void;
 };
 
+/** A row of the / list: the built-in `/find`, or one of your skills, and what picking it writes. */
+type Command = { name: string; about: string; text: string };
+const FIND: Command = { name: "find", about: "Find what moves", text: "/find " };
+
+/** The / list for what follows the /: `/find` when it fits, then your skills, which each find what moves with their hint. */
+function commandsFor(typed: string, skills: readonly Skill[]): Command[] {
+  const skilled = skillsFor(typed, skills).map((skill) => ({ name: skill.name, about: skill.hint, text: `/find ${skill.hint}` }));
+  return [...(FIND.name.startsWith(typed.toLowerCase()) ? [FIND] : []), ...skilled];
+}
+
 /**
  * Where you ask Kinora: a box that grows with what you write, the model and effort, a microphone,
  * and the send arrow, which turns into Stop while Kinora works. Enter sends, Shift+Enter starts a
- * new line. Type / and your skills show above the bar: pick one and its hint is written in.
+ * new line. Type / and the commands show above the bar: `/find`, then your skills. Pick one and it
+ * is written in.
  *
  * On the dock it waits small at the bottom of the stage. Click it or press / and it opens wide,
  * with room for three lines: its frame grows while the words stay put, so nothing jumps. Escape,
@@ -149,14 +160,15 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
   const typed = /^\/([a-z0-9-]*)$/.exec(text)?.[1];
   const [hiddenAt, setHiddenAt] = useState<string>();
   const listing = typed !== undefined && hiddenAt !== text && focused;
-  const found = listing ? skillsFor(typed, skills) : [];
+  const found = listing ? commandsFor(typed, skills) : [];
   const [active, setActive] = useState(0);
   const at = Math.min(active, Math.max(0, found.length - 1));
-  const pick = (skill: Skill) => {
-    onText(skill.hint);
+  const pick = (command: Command) => {
+    onText(command.text);
     setActive(0);
-    requestAnimationFrame(() => box.current?.setSelectionRange(skill.hint.length, skill.hint.length));
+    requestAnimationFrame(() => box.current?.setSelectionRange(command.text.length, command.text.length));
   };
+  const empty = !text.trim();
 
   // The box grows with all its words; past 132 px the frame around it scrolls. Small on the dock, it shows one line.
   useLayoutEffect(() => {
@@ -184,7 +196,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
       else if (found[at]) pick(found[at]);
     } else if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      if (!busy) submit();
+      if (!busy && !empty) submit();
     } else if (event.key === "Escape" && dock) {
       event.preventDefault();
       event.currentTarget.blur();
@@ -208,7 +220,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
           onChange={(event) => onText(event.target.value)}
           onKeyDown={onKey}
           maxLength={2000}
-          aria-label={`Anything ${AGENT} should know?`}
+          aria-label={`Message ${AGENT}`}
           aria-autocomplete="list"
           aria-controls={listing ? listId : undefined}
           aria-activedescendant={listing && found[at] ? `${listId}-${at}` : undefined}
@@ -220,7 +232,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
     </ScrollArea>
   );
   const send = (
-    <Button type="submit" size="icon-sm" aria-label={busy ? "Stop" : "Find what moves"} title={busy ? `Stop ${AGENT}` : "Send"} disabled={stopping} className="relative">
+    <Button type="submit" size="icon-sm" aria-label={busy ? "Stop" : "Send"} title={busy ? `Stop ${AGENT}` : "Send"} disabled={busy ? stopping : empty} className="relative">
       <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={busy ? { opacity: 0, scale: 0.5, rotate: 45 } : { opacity: 1, scale: 1, rotate: 0 }} transition={{ duration: 0.22, ease: EASE }}>
         <ArrowUp size={16} />
       </motion.span>
@@ -258,26 +270,23 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
         )}
       </AnimatePresence>
       {listing && (
-        <div id={listId} role="listbox" aria-label="Skills" className="menu absolute bottom-full left-0 z-20 mb-2 w-full max-w-sm p-1">
-          {found.length === 0 && (
-            <p className="px-2 py-1.5 text-xs leading-relaxed text-muted-foreground">
-              {skills.length > 0 ? "No skill has that name." : `No skills yet. When you ask the same thing again and again, ${AGENT} offers to keep it as one.`}
-            </p>
-          )}
-          {found.map((skill, index) => (
+        <div id={listId} role="listbox" aria-label="Commands" className="menu absolute bottom-full left-0 z-20 mb-2 w-full max-w-sm p-1">
+          {found.length === 0 && <p className="px-2 py-1.5 text-xs leading-relaxed text-muted-foreground">No command or skill has that name.</p>}
+          {skills.length === 0 && found.length > 0 && <p className="px-2 py-1.5 text-xs leading-relaxed text-muted-foreground">No skills yet. When you ask {AGENT} to find what moves with the same words again and again, it offers to keep them as one.</p>}
+          {found.map((command, index) => (
             <div
-              key={skill.name}
+              key={command.text}
               id={`${listId}-${index}`}
               role="option"
               aria-selected={index === at}
               data-highlighted={index === at ? "" : undefined}
               onMouseDown={(event) => event.preventDefault()}
               onMouseEnter={() => setActive(index)}
-              onClick={() => pick(skill)}
+              onClick={() => pick(command)}
               className={cn(itemClass, "h-auto flex-col items-start gap-0 py-1.5")}
             >
-              <span className="font-medium">/{skill.name}</span>
-              <span className="w-full truncate text-xs text-muted-foreground">{skill.hint}</span>
+              <span className="font-medium">/{command.name}</span>
+              <span className="w-full truncate text-xs text-muted-foreground">{command.about}</span>
             </div>
           ))}
         </div>
@@ -290,7 +299,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
       <div className="flex flex-col gap-1.5">
         <div className="relative" {...focusMoves}>
           {above}
-          <form ref={ref} aria-label={`Ask ${AGENT}`} onSubmit={submit} className="field relative z-10 flex cursor-text flex-col gap-1 px-2.5 pt-2.5 pb-1.5" onClick={toBox}>
+          <form ref={ref} aria-label={`Ask ${AGENT}`} onSubmit={submit} data-glow={focused ? "" : undefined} className="field-inset glow-ring relative z-10 flex cursor-text flex-col gap-1 px-2.5 pt-2.5 pb-1.5" onClick={toBox}>
             <div className="px-1">{words}</div>
             <div className="relative flex h-7 items-center gap-0.5">
               {recording ? (
@@ -324,7 +333,8 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
           initial={false}
           animate={{ width: wide ? DOCK_WIDE : DOCK_SMALL, height: wide ? "auto" : 2 * LINE, borderRadius: wide ? CORNER_WIDE : CORNER_SMALL }}
           transition={still ? { duration: 0 } : OPEN}
-          className="menu relative z-10 max-w-full cursor-text overflow-hidden"
+          data-glow={wide ? "" : undefined}
+          className="menu glow-ring relative z-10 max-w-full cursor-text overflow-hidden"
         >
           <motion.div initial={false} animate={{ y: wide ? WIDE_DROP : 0 }} transition={still ? { duration: 0 } : OPEN} onClick={toBox} className={cn("relative pt-2.5 pl-9", wide ? "pr-4 pb-12" : "pr-[100px] pb-2.5")}>
             <Sparkle aria-hidden size={14} className="pointer-events-none absolute top-[13px] left-3.5 text-muted-foreground" />

@@ -4,7 +4,7 @@ import { repeatedAsk, skillName, skillsFor } from "./skill-words";
 
 const NOW = Date.parse("2026-12-12T12:00:00Z");
 const daysAgo = (days: number) => new Date(NOW - days * 24 * 60 * 60 * 1000).toISOString();
-const chat = (hint: string, days: number): ChatListed => ({ id: `${hint}-${days}`, hint, startedAt: daysAgo(days) }) as ChatListed;
+const chat = (hint: string, days: number, find = true): ChatListed => ({ id: `${hint}-${days}`, hint, find, startedAt: daysAgo(days) }) as ChatListed;
 const skill = (name: string, hint: string): Skill => ({ name, hint, savedAt: daysAgo(30) });
 
 describe("repeatedAsk", () => {
@@ -13,8 +13,9 @@ describe("repeatedAsk", () => {
     expect(repeatedAsk(chats, [], [], NOW)).toEqual({ hint: "The stoppers rise.", times: 3 });
   });
 
-  it("counts only this week, and never an empty hint", () => {
+  it("counts only this week, only chats that found what moves, and never an empty hint", () => {
     expect(repeatedAsk([chat("Belts", 0), chat("Belts", 1), chat("Belts", 9)], [], [], NOW)).toBeUndefined();
+    expect(repeatedAsk([chat("Belts", 0), chat("Belts", 1), chat("Belts", 2, false)], [], [], NOW)).toBeUndefined();
     expect(repeatedAsk([chat("", 0), chat("", 1), chat("", 2)], [], [], NOW)).toBeUndefined();
   });
 

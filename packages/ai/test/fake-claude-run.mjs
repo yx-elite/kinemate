@@ -3,10 +3,10 @@
 // It answers in the message shapes of Claude Code 2.1.337. Set by the test:
 //   FAKE_CLAUDE_SCRIPT      a JSON file: { steps, end, usage }. Each step is one of
 //                           { say: text }, { call: tool, args }, { permission: tool, input? }, { limit: info },
-//                           { hang: true }. `end` is "success" (the default) or "budget".
+//                           { hang: true }, or { together: [steps] }, played at the same time. `end` is "success" (the default) or "budget".
 //                           `usage` is what each turn costs in tokens.
-//   FAKE_CLAUDE_RUN_RECORD  a file. It gets a line with the MCP servers sent and the tool box's
-//                           process number, then a line with the answer to each permission.
+//   FAKE_CLAUDE_RUN_RECORD  a file. It gets a line with the MCP servers sent, the tool box's process
+//                           number and the first message, then a line with the answer to each permission.
 import { appendFileSync, readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -16,11 +16,11 @@ const MODEL = "claude-opus-5-5";
 const TURN = { input_tokens: 10, output_tokens: 200, cache_read_input_tokens: 2000, cache_creation_input_tokens: 500 };
 
 /** Plays the script. `send` writes one message, `ask` sends a control request and waits for its answer. */
-export async function playRun({ send, ask, servers }) {
+export async function playRun({ send, ask, servers, prompt }) {
   const script = JSON.parse(readFileSync(process.env.FAKE_CLAUDE_SCRIPT, "utf8"));
   const usage = script.usage ?? TURN;
   const toolbox = await startToolbox(servers?.kinemate);
-  note({ mcpServers: servers, toolbox: toolbox.pid });
+  note({ mcpServers: servers, toolbox: toolbox.pid, prompt });
   send({
     type: "system",
     subtype: "init",
@@ -37,7 +37,8 @@ export async function playRun({ send, ask, servers }) {
     turns += 1;
     send({ type: "assistant", message: { id: `msg_${turns}`, type: "message", role: "assistant", model: MODEL, content, usage }, parent_tool_use_id: null });
   };
-  for (const step of script.steps) {
+  const play = async (step) => {
+    if (step.together) await Promise.all(step.together.map(play));
     if (step.say) turn([{ type: "text", text: step.say }]);
     if (step.limit) send({ type: "rate_limit_event", rate_limit_info: step.limit });
     if (step.hang) await new Promise(() => {});
@@ -52,7 +53,8 @@ export async function playRun({ send, ask, servers }) {
       const content = [{ type: "tool_result", tool_use_id: id, content: result.content, is_error: result.isError === true }];
       send({ type: "user", message: { role: "user", content }, parent_tool_use_id: null });
     }
-  }
+  };
+  for (const step of script.steps) await play(step);
   send(result(script.end ?? "success", usage, turns));
   await toolbox.client?.close();
 }
