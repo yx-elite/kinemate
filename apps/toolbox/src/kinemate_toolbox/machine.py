@@ -19,9 +19,10 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 SIZE = 20_000
 """About how many characters of rows one answer gives, about 5,000 tokens. Paths in a deep tree are
-long, so a count of rows says little about the cost. A guess: PR 6 measures what answers cost."""
-PATHS = 5
-"""The most paths one row lists. The rest are counted."""
+long, so a count of rows says little about the cost. On the test conveyor no answer passed 2,800
+characters (docs/ai-runs.md)."""
+PATHS = 10
+"""The most copies one row lists, each with its place. The rest are counted."""
 SAME_LINE = 20
 """The most parts `info` lists on a part's centre line."""
 LONG = 1.5
@@ -126,16 +127,21 @@ class Machine:
             first = self.nodes[members[0]]
             row: dict[str, Any] = {"name": _COPY.sub("", first.name), "kind": first.kind}
             row["copies"] = len(members)
-            row["paths"] = members[:PATHS]
+            if first.box is not None:
+                row["size"] = first.box.facts()["size"]
+            # Each copy's own place: copies of one design sit in different places.
+            row["paths"] = [self._place(path) for path in members[:PATHS]]
             if len(members) > PATHS:
                 row["morePaths"] = len(members) - PATHS
-            if first.box is not None:
-                row |= first.box.facts()
             size += len(json.dumps(row, ensure_ascii=False))
             if size > SIZE and rows:
                 break
             rows.append(row)
         return _limited(rows, len(groups) - len(rows))
+
+    def _place(self, path: str) -> dict[str, Any]:
+        box = self.nodes[path].box
+        return {"path": path} | ({"at": box.facts()["at"]} if box is not None else {})
 
     def overview(self) -> dict[str, Any]:
         whole = _Box([math.inf] * 3, [-math.inf] * 3)

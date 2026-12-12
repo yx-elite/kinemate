@@ -65,7 +65,7 @@ def test_search_finds_a_stopper_unit_at_each_station(
 ) -> None:
     rows = answer(server, "search_parts", text="STOPPER unit")["rows"]
     # A raised stopper is a different design from a lowered one, so the units take two rows.
-    units = [path for row in rows for path in row["paths"]]
+    units = [copy["path"] for row in rows for copy in row["paths"]]
     assert len(units) == len(truth["stations"])
     assert all(path.endswith(tuple(f"Stopper Unit (SUB):{n}" for n in (1, 2, 3))) for path in units)
 
@@ -78,8 +78,17 @@ def test_the_region_around_the_last_station_holds_the_pop_up(
     region = answer(
         server, "parts_in_region", low=[x - 150, y - 400, -300], high=[x + 150, y + 100, 300]
     )
-    found = {path for row in region["rows"] for path in row["paths"]}
+    found = {copy["path"] for row in region["rows"] for copy in row["paths"]}
     assert {_in(truth, path) for path in truth["groups"]["popup"]} <= found
+
+
+def test_each_copy_says_where_it_is(server: MCPServer, truth: dict[str, Any]) -> None:
+    rows = answer(server, "search_parts", text="Pallet (SUB)")["rows"]
+    places = {copy["path"]: copy["at"] for copy in rows[0]["paths"]}
+    for pallet in truth["pallets"]:
+        x, y, _ = places[_in(truth, pallet["path"])]
+        assert x == pallet["x"]
+        assert y > pallet["y"], "the centre of a pallet is above its belt"
 
 
 def test_a_stopper_rod_is_long_and_round_with_its_body_on_its_centre_line(

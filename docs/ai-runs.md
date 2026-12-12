@@ -85,7 +85,7 @@ The first five only read, and are marked so. Lengths are mm in the drawing's own
 the parts tree, such as `Line/Conveyor:1/Leg 870:3`.
 
 **One row per different part.** The lists group copies of one part or sub-assembly into one row,
-with how many copies there are, up to five of their paths, and the size and centre of the first.
+with how many copies there are, their size, and up to ten of their paths, each with its own centre.
 
 **Short answers.** A list stops at about 20,000 characters, about 5,000 tokens, and ends with
 "and 1,830 more, narrow your search". A count of rows would say little: paths in a deep tree are
@@ -141,3 +141,77 @@ would leave it running and spending. Every second the helper writes Claude Code'
 into `beat` in the run folder. The tool box watches it, and once it is more than 5 seconds old, or
 never came, it ends that process, then itself. It doesn't simply end its parent: on Windows that is
 the `.venv` launcher that started the tool box's Python, not Claude Code.
+
+## Real runs and the score
+
+Tests never spend money, but the prompt and the tool answers are only right when a real Claude
+finds what moves. `real-run.test.ts` in `packages/ai` runs your own Claude Code once, signed in,
+on the test conveyor. It builds the conveyor, makes its part list with the worker as the helper
+does, starts a run, and gives no answer to questions, so Claude goes with its evidence. It prints
+what Claude does, the time, the cost and the score, and keeps everything in `.cache/real-runs/`.
+CI never runs it. Each run spends real money from your plan or key: about US $0.30 on the test
+conveyor, and the run stops at a US $2 spending limit.
+
+```sh
+KINEMATE_REAL_RUN=conveyor pnpm exec vitest run packages/ai/src/real-run.test.ts --silent=false
+```
+
+`KINEMATE_REAL_RUN` can also be a STEP file of your own (add `KINEMATE_REAL_RUN_UP=z` when Z is up).
+Its run can't be scored, and is never recorded.
+
+**The score** (`kinemate-score <proposal.json> <truth.json>`, in `packages/test-machines`)
+compares the proposal with the test conveyor's truth file, point by point:
+
+| Points | Right when |
+| --- | --- |
+| 2 belts | a belt's top is within 30 mm of the truth's, and it runs the truth's way |
+| 3 stations | a station is within 30 mm of where a pallet stops, along the flow |
+| 3 stoppers and the pop-up | one slide holds exactly the parts that move (fasteners may come along), along the truth's axis, and reaches the same places within 5 mm. A slide along +Y drawn at 0 and one along -Y drawn at its travel are the same |
+| 2 drive pulleys | one turn holds the shaft at the motor end and its pulleys, about Z, through the shaft's centre line within 30 mm |
+| 1 for the pallets | every pallet rides on its own layer's belt |
+
+The draft cycle is checked too, outside the 12 points: it should move every slide and run both
+belts. The truth file has no times, and the engineer changes the cycle anyway.
+
+**Measured** (Claude Opus 5.5 on a plan login, Claude Code 2.1.337, 12 December 2026):
+
+| Runs | Score | Tool calls | Time | US dollars | Longest tool answer |
+| --- | --- | --- | --- | --- | --- |
+| First prompt, 2 runs | 9/12 | 17 to 18 | 57 to 62 s | 0.33 to 0.35 | 6,655 characters |
+| Tuned, 4 runs in a row | 12/12 | 9 to 12 | 55 to 80 s | 0.25 to 0.33 | 2,777 characters |
+| A real 53 MB conveyor, 3 runs | 12/12 by eye in the last 2 | 14 to 17 | 107 to 170 s | 0.62 to 0.84 | 7,241 characters |
+
+A real file costs more: it has more different parts to look at, and Claude thinks longer. Its
+runs are checked by eye against notes on what really moves, since it has no truth file.
+
+What tuning changed:
+
+- The prompt says that a belt's pulley shafts turn, and that parts fixed to a moving part move
+  with it.
+- It says that a station is where a pallet's centre stops, not the stopper.
+- It says that a cylinder's travel is its whole stroke, often in its name, and that copies of one
+  moving part may be drawn up or down. Before, Claude took how far the pallet was lifted as the
+  stroke, and called every stopper up.
+- Each row of copies now gives every copy's own place. Before, a row gave the first copy's place
+  and five paths, so Claude guessed where the sixth pallet was.
+
+**The recording.** With `KINEMATE_RECORD_RUN=1`, a run that gets 12/12 is saved to
+`packages/ai/test/recordings/run-test-conveyor.jsonl`, with only the fields Kinemate reads (see
+the recorder in [ai-provider.md](ai-provider.md)): tool uses and token counts, never the words
+of tool answers. A unit test plays it back through `RunReader`. Look at it by eye before you
+commit it. Record it again after updating the Agent SDK, as with the test question.
+
+Each line is one message Claude Code sent, in order, cut down to the fields Kinemate reads:
+
+| Line | What it is |
+| --- | --- |
+| `system`, `init` | The start: model, Claude Code version, the tools Claude may use, and whether the tool box connected |
+| `assistant` | One of Claude's turns: its tool calls with what it asked, or its text, and the turn's token counts |
+| `user` | A tool's answer going back to Claude (the "user" turn in Claude's message format, not the engineer). Only which call it answers and whether it failed |
+| `system`, `thinking_tokens` | A sign that Claude is thinking, without the thinking |
+| `rate_limit_event` | Whether the plan's limit still allows work, and when it resets |
+| `result` | The end: how the run ended, Claude's last message, the cost, the time and the token totals |
+
+Real ids are long and change every run, so the recorder renames them with one counter: `m1`,
+`m3` for Claude's turns (messages) and `t2`, `t4` for tool calls. A turn that calls several tools
+at once comes as several `assistant` lines with the same `m` id, each followed by its answer.
