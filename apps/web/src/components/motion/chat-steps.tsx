@@ -8,8 +8,9 @@ import { type FormEvent, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { secondsText } from "@/lib/run-text";
-import type { ChatItem } from "./chat-items";
+import { askedText, type ChatItem } from "./chat-items";
 import { ProposalView, type Shown } from "./proposal-view";
+import { RichText } from "./rich-text";
 import { AGENT } from "@/lib/agent";
 
 type Tool = Extract<ChatItem, { kind: "tool" }>;
@@ -36,9 +37,25 @@ function useTicking() {
   return (now - started) / 1000;
 }
 
+/** Seconds since `from`, in milliseconds since 1970, counting up. */
+export function Ticking({ from }: { from: number }) {
+  const now = useNow();
+  return <>{secondsText(Math.max(0, (now - from) / 1000))}</>;
+}
+
+/** Ticks every second, for a clock that counts up. */
+function useNow() {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
 /** What you asked Kinora, on the right of the chat. */
-export function YouSaid({ text }: { text: string }) {
-  return <p className="bubble ml-auto max-w-[86%] px-2.5 py-1.5 text-[13px] leading-snug whitespace-pre-wrap">{text || "Find what moves."}</p>;
+export function YouSaid({ message, find }: { message: string; find: boolean }) {
+  return <p className="bubble ml-auto max-w-[86%] px-2.5 py-1.5 text-[13px] leading-snug whitespace-pre-wrap">{askedText(message, find)}</p>;
 }
 
 /** Kinora thinks between two steps: a light sweeps across the word, and the seconds count up. */
@@ -90,10 +107,16 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
     <ol aria-label={`What ${AGENT} did`} className="flex flex-col gap-0.5">
       {items.map((item) => {
         switch (item.kind) {
+          case "you":
+            return (
+              <li key={item.key} className="flex py-1">
+                <YouSaid message={item.message} find={item.find} />
+              </li>
+            );
           case "text":
             return (
-              <li key={item.key} className="px-1.5 py-1.5 text-[13px] leading-relaxed whitespace-pre-wrap">
-                {item.text}
+              <li key={item.key} className="px-1.5 py-1.5">
+                <RichText text={item.text} />
               </li>
             );
           case "tool":
@@ -188,19 +211,14 @@ function Wipe() {
 
 /** A question from Kinora: its options as buttons, a box for your own answer, and "use your best guess". */
 function QuestionCard({ question, live, onAnswer }: { question: Extract<ChatItem, { kind: "question" }>; live: boolean; onAnswer: Props["onAnswer"] }) {
-  const [own, setOwn] = useState("");
   const [sending, setSending] = useState(false);
   const waiting = question.answer === undefined;
   const send = (answer: string | null) => {
     setSending(true);
     onAnswer(question.id, answer).finally(() => setSending(false));
   };
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (own.trim()) send(own.trim());
-  };
   return (
-    <section aria-label={`${AGENT} asks`} className="pane flex flex-col gap-2.5 p-3 text-[13px]">
+    <section aria-label={`${AGENT} asks`} className="pane-inset flex flex-col gap-2.5 p-3 text-[13px]">
       <p className="font-medium leading-snug">{question.question}</p>
       {waiting && live && (
         <>
@@ -213,12 +231,7 @@ function QuestionCard({ question, live, onAnswer }: { question: Extract<ChatItem
               ))}
             </div>
           )}
-          <form onSubmit={submit} className="flex gap-1.5">
-            <Input aria-label="Your own answer" placeholder="Or say it in your words" maxLength={2000} value={own} onChange={(event) => setOwn(event.target.value)} disabled={sending} className="h-7" />
-            <Button type="submit" size="icon-sm" aria-label="Send your answer" disabled={sending || !own.trim()}>
-              <Send size={14} />
-            </Button>
-          </form>
+          <OwnAnswer offered={question.options.length > 0} disabled={sending} onSend={send} />
           <Button variant="link" size="sm" disabled={sending} className="-ml-0.5 self-start px-0.5" onClick={() => send(null)}>
             Skip, use your best guess
           </Button>
@@ -230,6 +243,23 @@ function QuestionCard({ question, live, onAnswer }: { question: Extract<ChatItem
   );
 }
 
+/** A box for your own answer to a question, in the chat and on the card that rises from the dock. */
+export function OwnAnswer({ offered, disabled, onSend }: { offered: boolean; disabled: boolean; onSend: (answer: string) => void }) {
+  const [own, setOwn] = useState("");
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (own.trim()) onSend(own.trim());
+  };
+  return (
+    <form onSubmit={submit} className="flex gap-1.5">
+      <Input aria-label="Your own answer" placeholder={offered ? "Or say it in your words" : "Your answer"} maxLength={2000} value={own} onChange={(event) => setOwn(event.target.value)} disabled={disabled} className="h-7" />
+      <Button type="submit" size="icon-sm" aria-label="Send your answer" disabled={disabled || !own.trim()}>
+        <Send size={14} />
+      </Button>
+    </form>
+  );
+}
+
 /** Kinora asks before a tool use: one its tool box doesn't cover, or any while you chose Ask first. Allow is the main button. */
 function PermissionCard({ permission, live, onPermit }: { permission: Extract<ChatItem, { kind: "permission" }>; live: boolean; onPermit: Props["onPermit"] }) {
   const [sending, setSending] = useState(false);
@@ -238,7 +268,7 @@ function PermissionCard({ permission, live, onPermit }: { permission: Extract<Ch
     onPermit(permission.id, allow).finally(() => setSending(false));
   };
   return (
-    <section aria-label={`${AGENT} asks first`} className="pane flex flex-col gap-2.5 p-3 text-[13px]">
+    <section aria-label={`${AGENT} asks first`} className="pane-inset flex flex-col gap-2.5 p-3 text-[13px]">
       <p className="leading-snug">
         {AGENT} asks first: <span className="font-medium">{permission.words}</span>
       </p>

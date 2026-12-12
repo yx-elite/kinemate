@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { type EndEvent, findClaudeCode, readApiKey, type Run, type RunSettings, startRun } from "@kinemate/ai";
+import { chatSoFar, type EndEvent, findClaudeCode, readApiKey, type Run, type RunSettings, savedProposal, startRun, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
-import { DEFAULT_RUN_CHOICE, type PlanLimit, type ProposalFile, type ProviderKind, type RunCost, type RunEffort, type RunEnd, type RunEvent, type RunModel, type RunNews, type UsageLine } from "@kinemate/schema";
+import { DEFAULT_RUN_CHOICE, type PlanLimit, type Proposal, type ProposalFile, type ProviderKind, type RunCost, type RunEffort, type RunEnd, type RunEvent, type RunModel, type RunNews, type UsageLine } from "@kinemate/schema";
 import {
   addUsage,
   closeLeftoverRuns,
+  type ChatWriter,
+  continueChat,
   type HeldLock,
   isStillMine,
   KinemateError,
+  listProposals,
   loadSettings,
   LockLostError,
   makeRunFolder,
@@ -35,7 +38,7 @@ export const RUN_NEWS_WAIT_MS = 25_000;
 /** Another run goes on. Nothing started. */
 export class AiRunBusyError extends KinemateError {
   constructor(module: string) {
-    super("AI_RUN_BUSY", `${AGENT} is already finding what moves in ${module}. This computer runs one at a time.`);
+    super("AI_RUN_BUSY", `${AGENT} is already working in ${module}. This computer runs one at a time.`);
   }
 }
 
@@ -55,8 +58,15 @@ export class ClaudeCodeMissingError extends KinemateError {
 
 /** The run asked about isn't going on any more, or never was. */
 export class AiRunNotFoundError extends KinemateError {
+  constructor(message = "This run has ended.") {
+    super("AI_RUN_NOT_FOUND", message);
+  }
+}
+
+/** A message with no words that doesn't ask to find what moves: nothing to send. */
+export class EmptyMessageError extends KinemateError {
   constructor() {
-    super("AI_RUN_NOT_FOUND", "This run has ended.");
+    super("EMPTY_MESSAGE", `Write something for ${AGENT} first.`);
   }
 }
 
@@ -70,15 +80,24 @@ export class AiRunGoingError extends KinemateError {
 /** How this computer talks to Claude, and the Python that runs the tool box. */
 export type Setup = Pick<RunSettings, "program" | "mode" | "apiKey" | "python">;
 
-/** A module's run: the one going on, or the last one, until the next starts. */
+/** The model and effort you chose, and whether every tool use asks you first. */
+type Choice = { model: RunModel; effort: RunEffort; ask: boolean };
+
+/**
+ * A module's chat: the one whose turn goes on, or the last one, until the next starts. Its id,
+ * first message and start stay for every turn; the rest is its newest turn's run.
+ */
 type Current = {
   id: string;
   key: string;
   moduleName: string;
+  /** The chat's first message, and whether it asked to find what moves. */
   hint: string;
-  /** The model and effort you chose for it, and whether every tool use asks you first. */
-  choice: { model: RunModel; effort: RunEffort; ask: boolean };
+  find: boolean;
+  /** The newest turn: what you sent, and how you chose to run it. */
+  turn: { message: string; find: boolean; choice: Choice };
   startedAt: string;
+  /** Every event of every turn. */
   events: RunEvent[];
   ended: boolean;
   run?: Run;
@@ -148,11 +167,20 @@ export function createRuns({
     else current.stopWith = end;
   }
 
-  async function start(held: HeldLock, hint: string, choice = DEFAULT_RUN_CHOICE): Promise<{ id: string }> {
+  /**
+   * Starts a turn: a new chat, or the next turn of chat `chat`, which must be the module's current
+   * one. Claude Code keeps nothing between runs, so the run starts from the chat so far.
+   */
+  async function start(held: HeldLock, message: string, choice: Choice = DEFAULT_RUN_CHOICE, { chat, find = true }: { chat?: string; find?: boolean } = {}): Promise<{ id: string }> {
+    if (!find && !message.trim()) throw new EmptyMessageError();
     const previous = kept.current;
     if (previous && !previous.ended) throw new AiRunBusyError(previous.moduleName);
-    const id = randomUUID();
-    const current: Current = { id, key: moduleKey(held), moduleName: held.moduleId, hint, choice, startedAt: new Date(clock()).toISOString(), events: [], ended: false };
+    const key = moduleKey(held);
+    if (chat !== undefined && (previous?.id !== chat || previous.key !== key)) throw new AiRunNotFoundError("This chat has ended. Start a new one.");
+    const turn = { message, find, choice };
+    const current: Current = previous && chat !== undefined
+      ? { ...previous, turn, ended: false, run: undefined, stopWith: undefined, finished: undefined }
+      : { id: randomUUID(), key, moduleName: held.moduleId, hint: message, find, turn, startedAt: new Date(clock()).toISOString(), events: [], ended: false };
     // Taken at once, before anything is awaited, so a second start at the same moment is refused.
     kept.current = current;
     wake();
@@ -160,9 +188,11 @@ export function createRuns({
     try {
       const inputs = await runInputs(held.root, held.moduleId);
       current.moduleName = inputs.module.name;
+      const said = await whatIsKnown(held, current);
       const how = await setup();
+      await previous?.finished;
       folder = (await makeRunFolder({ ...inputs, answerWithin: limits.answerWithin })).folder;
-      await begin(current, held, inputs, how, folder);
+      await begin(current, held, inputs, how, folder, turnMessage({ ...turn, ...said }));
     } catch (error) {
       if (!current.run) {
         kept.current = previous;
@@ -171,22 +201,47 @@ export function createRuns({
       throw error;
     }
     wake();
-    return { id };
+    return { id: current.id };
   }
 
-  /** Starts Claude Code on the run folder, and keeps the chat, the note, the proposal and the usage line as it goes. */
-  async function begin(current: Current, held: HeldLock, inputs: RunInputs, how: Setup, folder: string) {
-    const startedAt = clock();
-    const chat = await startChat(inputs.workspace.id, inputs.module.id, current.id, {
+  /**
+   * What the run is told before your message: the chat so far, and the module's newest saved
+   * proposal when the chat doesn't hold it. Proposals that can't be read are left out: the chat
+   * still goes on.
+   */
+  async function whatIsKnown(held: HeldLock, current: Current): Promise<{ earlier?: string; saved?: string }> {
+    const listed = await listProposals(held.root, held.moduleId).catch(() => []);
+    const proposals = new Map<string, Proposal>(listed.map((file) => [file.id, file.proposal]));
+    const inChat = new Set(current.events.flatMap((event) => (event.type === "proposal" ? [event.proposal] : [])));
+    const [newest] = listed;
+    return {
+      ...(current.events.length > 0 && { earlier: chatSoFar(turnsOf(current.events, { message: current.hint, find: current.find }), proposals) }),
+      ...(newest && !inChat.has(newest.id) && { saved: savedProposal(newest.id, newest.proposal) }),
+    };
+  }
+
+  /** Opens the chat file: a new one with its first line, or the current one for its next turn. */
+  function openChat(current: Current, inputs: RunInputs, how: Setup): Promise<ChatWriter> | ChatWriter {
+    if (current.events.length > 0) return continueChat(inputs.workspace.id, inputs.module.id, current.id);
+    return startChat(inputs.workspace.id, inputs.module.id, current.id, {
       format: 1,
       startedAt: current.startedAt,
       workspace: inputs.workspace,
       module: inputs.module,
       revision: inputs.revision,
       hint: current.hint,
+      find: current.find,
       adapter: how.mode,
-      model: current.choice.model,
+      model: current.turn.choice.model,
     });
+  }
+
+  /** Starts Claude Code on the run folder, and keeps the chat, the note, the proposal and the usage line as it goes. */
+  async function begin(current: Current, held: HeldLock, inputs: RunInputs, how: Setup, folder: string, message: string) {
+    const startedAt = clock();
+    const chatStartedAt = Date.parse(current.startedAt);
+    const { choice } = current.turn;
+    const chat = await openChat(current, inputs, how);
     let cost: RunCost = { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0, usdExact: false };
     let limit: PlanLimit | undefined;
     const questions = new Map<string, ProposalFile["questions"][number]>();
@@ -197,7 +252,7 @@ export function createRuns({
       workspace: inputs.workspace,
       module: inputs.module,
       adapter: how.mode,
-      model: current.choice.model,
+      model: choice.model,
       tokens: end.tokens,
       usd: end.usd,
       usdExact: end.usdExact,
@@ -214,7 +269,7 @@ export function createRuns({
     note();
 
     const onEvent = (happened: RunEvent) => {
-      const event = { ...happened, at: Math.round(seconds() * 10) / 10 };
+      const event = { ...happened, at: Math.round((clock() - chatStartedAt) / 100) / 10 };
       current.events.push(event);
       chat.add(event).catch((error: unknown) => console.error("Kinemate couldn't add to the chat file:", error));
       if (event.type === "cost") cost = { tokens: event.tokens, usd: event.usd, usdExact: event.usdExact };
@@ -237,8 +292,8 @@ export function createRuns({
         recipe: inputs.recipe,
         madeAt: new Date(clock()).toISOString(),
         madeBy: held.lock.builder,
-        run: { adapter: how.mode, model: current.choice.model, usd: cost.usd, usdExact: cost.usdExact, seconds: seconds() },
-        hint: current.hint,
+        run: { adapter: how.mode, model: choice.model, usd: cost.usd, usdExact: cost.usdExact, seconds: seconds() },
+        hint: current.turn.message,
         proposal,
         questions: [...questions.values()],
       };
@@ -251,9 +306,10 @@ export function createRuns({
       }
     };
 
+    onEvent({ type: "turn", message: current.turn.message, find: current.turn.find, model: choice.model });
     try {
       const { spendingLimitUsd, timeLimitMs } = limits;
-      current.run = await launch({ ...how, spendingLimitUsd, timeLimitMs, folder, hint: current.hint, ...current.choice, onEvent, onProposal });
+      current.run = await launch({ ...how, spendingLimitUsd, timeLimitMs, folder, message, ...choice, onEvent, onProposal });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       onEvent({ type: "end", end: "failed", message, seconds: seconds(), ...cost });
@@ -276,7 +332,7 @@ export function createRuns({
   }
 
   return {
-    /** Starts a run on the module whose lock `held` is, with the engineer's hint, and the model and effort they chose. Fails with `AiRunBusyError` while another run goes on. */
+    /** Starts a turn on the module whose lock `held` is: a new chat, or the next turn of its current one. Fails with `AiRunBusyError` while another run goes on. */
     start,
 
     /**

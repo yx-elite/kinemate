@@ -7,7 +7,7 @@ import { Proposal, type ProviderKind, type RunEffort, type RunEnd, type RunEvent
 import { claudeProcess } from "./claude-process.ts";
 import { cleanEnvironment } from "./environment.ts";
 import { errorText } from "./problems.ts";
-import { RUN_INSTRUCTIONS, runMessage } from "./run-prompt.ts";
+import { RUN_INSTRUCTIONS } from "./run-prompt.ts";
 import { RunReader, TOOLBOX, TOOLBOX_TOOLS, toolWords } from "./run-reader.ts";
 
 export type RunSettings = {
@@ -20,7 +20,8 @@ export type RunSettings = {
   python: string;
   /** The run folder on this computer, which already holds the tool box's request.json. */
   folder: string;
-  hint: string;
+  /** The run's first message: the chat so far and what the engineer sent, from `turnMessage`. */
+  message: string;
   model: string;
   /** How hard the model thinks, such as "high". Without one, the model's own default. */
   effort?: RunEffort;
@@ -205,7 +206,7 @@ export async function startRun(settings: RunSettings): Promise<Run> {
 
   void (async () => {
     try {
-      for await (const message of query({ prompt: runMessage(settings.hint), options })) {
+      for await (const message of query({ prompt: settings.message, options })) {
         settings.onMessage?.(message);
         for (const event of reader.read(message)) emit(event);
         if (reader.ending) return finish(reader.ending.end, reader.ending.message);

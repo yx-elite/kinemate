@@ -180,16 +180,20 @@ export type ProposalFile = z.infer<typeof ProposalFile>;
 /** Where something is, for a run event: its id and its name, as the screens show them. */
 const Named = z.object({ id: z.string().min(1), name: z.string() });
 
-/** When a run event happened: seconds after its run started. */
+/** When a run event happened: seconds after its chat started. */
 const when = { at: z.number().nonnegative().optional() };
 
 /**
- * One thing that happened in a run, as the helper tells the page, and as each line of a chat file
- * keeps it. A tool use names the parts and the space it looks at, so the camera can follow. `at` is
- * when it happened, in seconds after the run started, as the helper saw it. Events Kinemate kept
- * before it had times have none.
+ * One thing that happened in a chat, as the helper tells the page, and as each line of a chat file
+ * keeps it. A chat is a list of turns: each starts with a `turn` event (what you sent), then the
+ * events of the one run that answers it, and ends with an `end` event. A chat file from before
+ * turns has no `turn` event: its one turn is its head's hint. A tool use names the parts and the
+ * space it looks at, so the camera can follow. `at` is when it happened, in seconds after the chat
+ * started, as the helper saw it. Events Kinemate kept before it had times have none.
  */
 export const RunEvent = z.discriminatedUnion("type", [
+  /** What you sent: your words, and whether you asked to find what moves (then the words are a hint). */
+  z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), model: z.string().min(1) }),
   z.object({ ...when, type: z.literal("text"), text: z.string() }),
   z.object({ ...when, type: z.literal("tool"), id: z.string().min(1), words: z.string().min(1), paths: z.array(PartPath), box: z.tuple([Vector, Vector]).optional() }),
   z.object({ ...when, type: z.literal("tool-end"), id: z.string().min(1), failed: z.boolean() }),
@@ -205,8 +209,9 @@ export const RunEvent = z.discriminatedUnion("type", [
 export type RunEvent = z.infer<typeof RunEvent>;
 
 /**
- * The first line of a chat file, which keeps one run's events on this computer only, next to
- * settings.json. It says enough to list past chats without reading the rest.
+ * The first line of a chat file, which keeps one chat's events on this computer only, next to
+ * settings.json. It says enough to list past chats without reading the rest: its first message
+ * (`hint`), and whether that asked to find what moves. Chats from before turns all did.
  */
 export const ChatHead = z.object({
   format: z.literal(1),
@@ -215,6 +220,7 @@ export const ChatHead = z.object({
   module: Named,
   revision: RevisionId,
   hint: z.string(),
+  find: z.boolean().default(true),
   adapter: ProviderKind,
   model: z.string().min(1),
 });
@@ -279,9 +285,10 @@ export const UsageSummary = z.object({ today: UsageTotal, week: UsageTotal, mont
 export type UsageSummary = z.infer<typeof UsageSummary>;
 
 /**
- * A module's run as the page follows it: the run on this computer, or null when there is none, and
- * its events from number `after` on. Ask again with `after` set to `next`. A run that ended stays
- * here until the next one starts, so a reload still shows how it ended.
+ * A module's chat as the page follows it: the chat on this computer, or null when there is none,
+ * and its events from number `after` on. Ask again with `after` set to `next`. `id` is the chat's,
+ * `hint` its first message, `startedAt` when it started, and `ended` whether its newest turn ended.
+ * A chat stays here until the next one starts, so a reload still shows how it ended.
  */
 export const RunNews = z.object({
   run: z.object({ id: z.string().min(1), hint: z.string(), startedAt: z.iso.datetime(), ended: z.boolean() }).nullable(),
@@ -290,7 +297,7 @@ export const RunNews = z.object({
 });
 export type RunNews = z.infer<typeof RunNews>;
 
-/** A past chat as the list shows it: its first line, its run's id, and how the run ended and what it cost, once it has. */
+/** A past chat as the list shows it: its first line, its id, and how its newest turn ended, with the time and cost of all its turns, once it has. */
 export const ChatListed = ChatHead.omit({ format: true }).extend({
   id: z.string().min(1),
   ended: z.object({ end: RunEnd, seconds: z.number().nonnegative(), usd: z.number().nonnegative(), usdExact: z.boolean() }).optional(),

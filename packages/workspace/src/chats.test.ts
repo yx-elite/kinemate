@@ -17,6 +17,7 @@ const head = (startedAt: string, hint = ""): ChatHead => ({
   module: { id: "infeed", name: "Infeed" },
   revision: "rev01",
   hint,
+  find: true,
   adapter: "claude-code",
   model: "claude-opus-5-5",
 });
@@ -58,6 +59,26 @@ describe("chats", () => {
 
     const listed = await listChats(WORKSPACE, "press");
     expect(listed.map((found) => found.ended)).toEqual([{ end: "done", seconds: 102, usd: 0.31, usdExact: true }, undefined]);
+  });
+
+  it("lists how a chat's newest turn ended, with the time and cost of all its turns", async () => {
+    const id = randomUUID();
+    const chat = await startChat(WORKSPACE, "stacker", id, head("2026-12-16T10:00:00.000Z"));
+    const tokens = { in: 1, out: 2, cacheRead: 3, cacheWrite: 4 };
+    await chat.add({ type: "turn", message: "", find: true, model: "claude-opus-5-5" });
+    await chat.add({ type: "end", end: "done", seconds: 100, tokens, usd: 0.25, usdExact: true });
+    await chat.add({ type: "turn", message: "which belt is faster?", find: false, model: "claude-opus-5-5" });
+
+    expect((await listChats(WORKSPACE, "stacker"))[0]?.ended).toBeUndefined();
+    await chat.add({ type: "end", end: "stopped", seconds: 20, tokens, usd: 0.5, usdExact: false });
+    expect((await listChats(WORKSPACE, "stacker"))[0]?.ended).toEqual({ end: "stopped", seconds: 120, usd: 0.75, usdExact: false });
+  });
+
+  it("reads a chat from before turns as asking to find what moves", async () => {
+    const id = randomUUID();
+    const { find: _, ...old } = head("2026-12-16T10:00:00.000Z", "two belts");
+    await startChat(WORKSPACE, "lifter", id, old as ChatHead);
+    expect((await readChat(WORKSPACE, "lifter", id)).head.find).toBe(true);
   });
 
   it("keeps the chat up to a crash: a line cut short is skipped", async () => {

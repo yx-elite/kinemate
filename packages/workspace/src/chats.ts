@@ -8,12 +8,12 @@ import { retryWhileBusy } from "./fs/retry-while-busy.ts";
 import { appendJsonLine, readJsonLines } from "./fs/json-lines.ts";
 import { settingsFolder } from "./settings-store.ts";
 
-/** A run's id, which names its chat file. */
+/** A chat's id, which names its file. */
 const RunId = z.uuid();
 
 /**
  * The chats of one module on this computer, next to settings.json, never in the workspace:
- * chats/<workspace id>/<module id>/. Each run's chat is <run id>.jsonl in it.
+ * chats/<workspace id>/<module id>/. Each chat is <chat id>.jsonl in it, with every turn's run.
  */
 function chatsFolder(workspaceId: string, moduleId: string): string {
   return path.join(settingsFolder(), "chats", workspaceId, moduleId);
@@ -31,8 +31,8 @@ export type ChatWriter = {
 };
 
 /**
- * Starts the chat of run `runId`, a new uuid, with its first line, and gives what adds each event
- * the moment it happens. So a crash keeps the chat up to that point.
+ * Starts the chat `runId`, a new uuid, with its first line, and gives what adds each event the
+ * moment it happens. So a crash keeps the chat up to that point.
  */
 export async function startChat(workspaceId: string, moduleId: string, runId: string, head: ChatHead): Promise<ChatWriter> {
   const file = chatFile(workspaceId, moduleId, runId);
@@ -41,7 +41,7 @@ export async function startChat(workspaceId: string, moduleId: string, runId: st
   return writer(file);
 }
 
-/** Adds to a chat that was started before, such as the end of a run the app closed in the middle of. */
+/** Adds to a chat that was started before: its next turn, or the end of a run the app closed in the middle of. */
 export function continueChat(workspaceId: string, moduleId: string, runId: string): ChatWriter {
   const file = chatFile(workspaceId, moduleId, runId);
   if (!file) throw new ChatNotFoundError();
@@ -71,9 +71,8 @@ export async function listChats(workspaceId: string, moduleId: string): Promise<
       const [head, ...events] = file ? await readJsonLines(file, z.unknown()) : [];
       const parsed = ChatHead.safeParse(head);
       if (!parsed.success) return [];
-      const end = events.map((event) => RunEvent.safeParse(event).data).findLast((event) => event?.type === "end");
-      const listed = listedHead(id, parsed.data);
-      return [end?.type === "end" ? { ...listed, ended: { end: end.end, seconds: end.seconds, usd: end.usd, usdExact: end.usdExact } } : listed];
+      const ended = endedOf(events.flatMap((event) => RunEvent.safeParse(event).data ?? []));
+      return [{ ...listedHead(id, parsed.data), ...(ended && { ended }) }];
     }),
   );
   return listed.flat().sort((a, b) => b.startedAt.localeCompare(a.startedAt));
@@ -98,6 +97,19 @@ export async function deleteChat(workspaceId: string, moduleId: string, runId: s
     if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new ChatNotFoundError();
     throw error;
   }
+}
+
+/** How the newest turn ended, once it has, with the time and cost of every turn added up. */
+function endedOf(events: readonly RunEvent[]): ChatListed["ended"] {
+  const ends = events.flatMap((event) => (event.type === "end" ? [event] : []));
+  const last = events.findLast((event) => event.type === "end" || event.type === "turn");
+  if (last?.type !== "end") return undefined;
+  return {
+    end: last.end,
+    seconds: ends.reduce((sum, end) => sum + end.seconds, 0),
+    usd: ends.reduce((sum, end) => sum + end.usd, 0),
+    usdExact: ends.every((end) => end.usdExact),
+  };
 }
 
 function listedHead(id: string, { format: _, ...head }: ChatHead): ChatListed {

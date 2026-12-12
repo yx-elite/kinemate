@@ -50,8 +50,9 @@ export function useRun(workspaceId: string, moduleId: string) {
   const runRoute = (more = "") => moduleApi(workspaceId, moduleId, `ai/runs/${runId}${more}`);
   return {
     followed,
-    /** Starts finding what moves, with your hint. */
-    start: (hint: string, choice: { model: string; effort: string; ask: boolean }) => api.post(moduleApi(workspaceId, moduleId, "ai/runs"), z.object({ id: z.string() }), { window: windowId(), hint, ...choice }),
+    /** Sends your message: a new chat, or the next turn of `chat`. With `find`, it asks to find what moves, and the message is a hint. */
+    start: (turn: { message: string; find: boolean; chat?: string }, choice: { model: string; effort: string; ask: boolean }) =>
+      api.post(moduleApi(workspaceId, moduleId, "ai/runs"), z.object({ id: z.string() }), { window: windowId(), ...turn, ...choice }),
     /** Stops the run at once. */
     stop: () => api.delete(runRoute(), { window: windowId() }),
     /** Answers a question: your words, or null for Kinora's best guess. */

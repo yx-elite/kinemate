@@ -1,6 +1,6 @@
 import type { RunEvent } from "@kinemate/schema";
 import { describe, expect, test } from "vitest";
-import { chatOf, newestLook, waitingOn } from "./chat-items";
+import { allWaiting, askedText, chatOf, messageOf, newestLook, waitingOn } from "./chat-items";
 
 const cost = { tokens: { in: 10, out: 200, cacheRead: 2000, cacheWrite: 500 }, usd: 0.31, usdExact: true };
 
@@ -48,9 +48,53 @@ describe("chatOf", () => {
     expect(chat.end).toMatchObject({ end: "stopped" });
   });
 
+  test("each thing you sent starts a turn, with its own cost and end", () => {
+    const chat = chatOf([
+      { type: "turn", message: "", find: true, model: "m", at: 0 },
+      { type: "question", id: "q1", question: "Which way?", options: [] },
+      { type: "tool", id: "t1", words: "Looking at the whole machine", paths: [] },
+      { type: "end", end: "stopped", seconds: 12, ...cost },
+      { type: "turn", message: "which belt is faster?", find: false, model: "m", at: 40 },
+      { type: "tool", id: "t2", words: "Looking at Belt", paths: [] },
+    ]);
+    expect(chat.items.map((item) => item.kind)).toEqual(["you", "question", "tool", "you", "tool"]);
+    expect(chat.items[3]).toMatchObject({ message: "which belt is faster?", find: false });
+    expect(chat).toMatchObject({ turns: 2, turnAt: 40, end: undefined, cost: undefined });
+    // The first turn's tool ended with it; its unanswered question doesn't hold up the second.
+    expect(chat.items[2]).toMatchObject({ state: "failed" });
+    expect(chat.items[4]).toMatchObject({ state: "running" });
+    expect(waitingOn(chat)).toBeUndefined();
+  });
+
+  test("lists every request the newest turn waits on, oldest first", () => {
+    const chat = chatOf([
+      { type: "question", id: "q1", question: "Which way?", options: [] },
+      { type: "permission", id: "p1", words: "Using Bash" },
+      { type: "question", id: "q2", question: "How far?", options: [] },
+      { type: "answer", id: "q1", answer: "Left" },
+    ]);
+    expect(allWaiting(chat).map((item) => item.id)).toEqual(["p1", "q2"]);
+    expect(waitingOn(chat)).toMatchObject({ id: "q2" });
+  });
+
+  test("shows what a chat from before turns asked, from its first line", () => {
+    const chat = chatOf([{ type: "text", text: "Looking." }], { message: "two belts", find: true });
+    expect(chat.items[0]).toMatchObject({ kind: "you", message: "two belts", find: true });
+    expect(chat.turns).toBe(1);
+    expect(chatOf([{ type: "turn", message: "hi", find: false, model: "m" }], { message: "hi", find: false }).items).toHaveLength(1);
+  });
+
   test("leaves out empty words and the end of a tool use it never saw start", () => {
     expect(chatOf([{ type: "text", text: "  " }, { type: "tool-end", id: "t9", failed: false }]).items).toEqual([]);
   });
+});
+
+test("/find at the start asks to find what moves, with the rest as a hint", () => {
+  expect(messageOf("/find two belts ")).toEqual({ message: "two belts", find: true });
+  expect(messageOf("/find")).toEqual({ message: "", find: true });
+  expect(messageOf("/finder")).toEqual({ message: "/finder", find: false });
+  expect(messageOf(" which belt is faster? ")).toEqual({ message: "which belt is faster?", find: false });
+  expect([askedText("", true), askedText("two belts", true), askedText("hi", false)]).toEqual(["Find what moves", "Find what moves: two belts", "hi"]);
 });
 
 test("newestLook finds the newest tool use that looks at parts or at a space", () => {

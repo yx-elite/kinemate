@@ -7,13 +7,13 @@ import { ask, choose, closeWindows, drift, makeLine, openAndBuild, preview, read
 import { changeSettings, fakeSays } from "./provider";
 
 // The Motion page, with the stand-in Claude Code: it plays a script against the real tool box, so
-// no test spends money. Each test writes its script before it presses Find what moves.
+// no test spends money. Each test writes its script before it sends.
 
 const conveyor = path.join(testMachines, "test-conveyor.step");
 const line = { parent: "", workspace: { id: "", path: "" } };
 
 /** One step the stand-in plays: see packages/ai/test/fake-claude-run.mjs. */
-type Step = { say: string } | { call: string; args?: object } | { permission: string } | { hang: true };
+type Step = { say: string } | { call: string; args?: object } | { permission: string } | { hang: true } | { together: Step[] };
 
 test.beforeAll(() => {
   // Built from code with its answer key, so no customer file is needed.
@@ -68,13 +68,15 @@ async function proposal() {
 }
 
 const motionUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`;
-const card = (page: Page) => page.getByRole("region", { name: "Chat" });
+const card = (page: Page) => page.getByRole("region", { name: "Chat", exact: true });
 /** The bar where you ask Kinora: on the dock at the bottom of the stage while the chat is shut, then in the chat. */
 const bar = (place: Page | Locator) => place.getByRole("form", { name: "Ask Kinora" });
-const hintBox = (place: Page | Locator) => place.getByRole("textbox", { name: "Anything Kinora should know?" });
+const hintBox = (place: Page | Locator) => place.getByRole("textbox", { name: "Message Kinora" });
+const sendButton = (place: Page | Locator) => place.getByRole("button", { name: "Send" });
+/** The quick button in the welcome, which asks Kinora to find what moves. */
 const findButton = (place: Page | Locator) => place.getByRole("button", { name: "Find what moves" });
 /** What the chat card says before a chat starts. */
-const welcome = (place: Locator) => place.getByRole("region", { name: "Ask Kinora to find what moves" });
+const welcome = (place: Locator) => place.getByRole("region", { name: "Meet Kinora" });
 /** The line under the chat: what it cost so far, or how the run ended. */
 const footer = (place: Locator) => place.getByRole("status");
 const steps = (place: Locator) => place.getByRole("list", { name: "What Kinora did" });
@@ -95,10 +97,10 @@ async function onMotion(page: Page) {
   await expect(page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Motion" })).toHaveAttribute("aria-current", "page");
 }
 
-/** Types the hint and presses Find what moves, wherever the bar is. */
+/** Asks Kinora to find what moves with `/find` and the hint, and sends, wherever the bar is. */
 async function startRun(place: Page | Locator, hint: string) {
-  await hintBox(place).fill(hint);
-  await findButton(place).click();
+  await hintBox(place).fill(`/find ${hint}`);
+  await sendButton(place).click();
 }
 
 test("Kinora looks at a stopper, the camera follows, it asks you, and the group it hands in marks its parts", async ({ page, baseURL }) => {
@@ -168,7 +170,7 @@ test("the bar waits small on the dock, opens wide and clears the cards while you
   await expect(recording).toBeHidden();
   await expect(hintBox(page)).toHaveValue(/the pallets come back underneath\.$/);
 
-  await findButton(page).click();
+  await sendButton(page).click();
   await expect(hintBox(motion)).toBeVisible();
   await expect(bar(page)).toHaveCount(1);
   await expect(motion).toContainText("The two belts run right to left on top");
@@ -190,17 +192,26 @@ test("you choose the model, effort and tool use of the next run from your Claude
   const choice = bar(page).getByRole("button", { name: /^Model and effort/ });
   await expect(choice).toHaveAccessibleName("Model and effort: Opus 5.5, High");
   await choice.click();
-  // The models the stand-in's menu lists, Fable too, and no "Default" twice.
-  const models = page.getByRole("group", { name: "Model" }).getByRole("menuitemradio");
+  // The models the stand-in's menu lists, Fable too, and no "Default" twice. A search finds one.
+  const models = page.getByRole("radiogroup", { name: "Model" }).getByRole("radio");
   await expect(models).toHaveText([/^Opus 5\.5/, /^Fable 5\.2/, /^Sonnet 5\.5/, /^Haiku 5\.5/]);
-  await page.getByRole("group", { name: "Effort" }).getByRole("menuitemradio", { name: "Max" }).click();
+  const search = page.getByRole("searchbox", { name: "Search models" });
+  await search.fill("son");
+  await expect(models).toHaveText([/^Sonnet 5\.5/]);
+  await search.fill("");
+  // The effort slides along the efforts the model takes.
+  const effort = page.getByRole("slider", { name: "Effort" });
+  await effort.focus();
+  await page.keyboard.press("End");
+  await expect(effort).toHaveAttribute("aria-valuetext", "Max");
   await models.filter({ hasText: "Haiku 5.5" }).click();
   // Haiku takes no Max, so the effort steps down to the highest it takes.
   await expect(choice).toHaveAccessibleName("Model and effort: Haiku 5.5, High");
-  await choice.click();
+  await expect(models.filter({ hasText: "Haiku 5.5" })).toBeChecked();
   await models.filter({ hasText: "Sonnet 5.5" }).click();
-  await choice.click();
-  await page.getByRole("group", { name: "Effort" }).getByRole("menuitemradio", { name: "Low" }).click();
+  await effort.focus();
+  await page.keyboard.press("Home");
+  await expect(effort).toHaveAttribute("aria-valuetext", "Low");
   await page.keyboard.press("Escape");
   await expect(choice).toHaveAccessibleName("Model and effort: Sonnet 5.5, Low");
 
@@ -229,12 +240,19 @@ test("a hint you ask three times this week is offered as a skill: Not now puts i
   await onMotion(page);
   const motion = card(page);
   const note = page.getByRole("region", { name: "Skill" });
-  const ask = async (hint: string, place: Page | Locator = motion) => {
-    await startRun(place, hint);
+  // Skills count chats that start by finding what moves, so each ask starts a new chat in the card.
+  const ask = async (hint: string) => {
+    if (!(await motion.isVisible())) {
+      await hintBox(page).click();
+      await bar(page).getByRole("button", { name: "Open the chat" }).click();
+    }
+    const fresh = motion.getByRole("button", { name: "New chat" });
+    if (await fresh.isVisible()) await fresh.click();
+    await startRun(motion, hint);
     await expect(footer(motion)).toContainText("Done");
   };
   try {
-    await ask("Only the stoppers move.", page);
+    await ask("Only the stoppers move.");
     await ask("Only the stoppers move.");
     await expect(note).toBeHidden();
     await ask("only the STOPPERS move");
@@ -246,26 +264,69 @@ test("a hint you ask three times this week is offered as a skill: Not now puts i
     await expect(hintBox(page)).toBeVisible();
     await expect(note).toBeHidden();
 
-    await ask("The belts run right to left.", page);
+    await ask("The belts run right to left.");
     for (let time = 0; time < 2; time++) await ask("The belts run right to left.");
     await note.getByRole("button", { name: "Yes" }).click();
     await expect(note).toContainText("/belts-run-right");
     await expect(note).toContainText("Saved. Type / to use it.");
 
-    // Type / and the skill shows above the bar: Enter writes its hint in.
+    // Type / and the skill shows above the bar: Enter writes it in, to find what moves with its hint.
     await hintBox(motion).fill("/bel");
-    const list = page.getByRole("listbox", { name: "Skills" });
+    const list = page.getByRole("listbox", { name: "Commands" });
     await expect(list.getByRole("option")).toHaveText([/\/belts-run-right/]);
     await page.keyboard.press("Enter");
     await expect(list).toBeHidden();
-    await expect(hintBox(motion)).toHaveValue("The belts run right to left.");
+    await expect(hintBox(motion)).toHaveValue("/find The belts run right to left.");
+    // A / alone lists /find first, then the skills.
     await hintBox(motion).fill("/");
-    await expect(list).toBeVisible();
+    await expect(list.getByRole("option")).toHaveText([/^\/find/, /\/belts-run-right/]);
     await page.keyboard.press("Escape");
     await expect(list).toBeHidden();
   } finally {
     await fetch(`${baseURL}/api/skills`, { method: "DELETE", headers: { origin: baseURL!, "content-type": "application/json" }, body: JSON.stringify({ name: "belts-run-right" }) });
   }
+});
+
+test("Find what moves starts a chat, a follow-up goes on in it with the chat so far, and a reload keeps both turns", async ({ page }) => {
+  await script([{ say: "First I look at the stopper." }, { call: "submit_proposal", args: { proposal: await proposal() } }]);
+  await onMotion(page);
+  const motion = card(page);
+  await hintBox(page).click();
+  await bar(page).getByRole("button", { name: "Open the chat" }).click();
+  // Nothing to send yet, so only the welcome's button starts.
+  await expect(sendButton(motion)).toBeDisabled();
+  await findButton(welcome(motion)).click();
+  await expect(steps(motion)).toContainText("Find what moves");
+  await expect(footer(motion)).toContainText("Done");
+
+  await script([{ say: "**The top belt** is the only one: part `Belt:1`, at $v = 0.2$ m/s." }]);
+  await expect(hintBox(motion)).toHaveAttribute("placeholder", "Ask a follow-up, or type /");
+  await hintBox(motion).fill("which belt is faster?");
+  await sendButton(motion).click();
+  await expect(steps(motion)).toContainText("which belt is faster?");
+  // Kinora's words show as it formatted them: bold, code and maths, never the marks themselves.
+  await expect(steps(motion).locator("strong", { hasText: "The top belt" })).toBeVisible();
+  await expect(steps(motion).locator("code", { hasText: "Belt:1" })).toBeVisible();
+  await expect(steps(motion).locator(".katex")).toBeVisible();
+  await expect(steps(motion)).not.toContainText("**");
+  await expect(steps(motion)).toContainText("First I look at the stopper.");
+  await expect(footer(motion)).toContainText("Done");
+  // The second run started from the chat so far: what was asked, said and handed in.
+  const prompts = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").flatMap((record) => JSON.parse(record).prompt ?? []);
+  expect(prompts[0]).toBe("Find what moves in this machine.");
+  expect(prompts[1]).toContain("The chat so far:");
+  expect(prompts[1]).toContain("You said: First I look at the stopper.");
+  expect(prompts[1]).toContain("You handed in proposal p001:");
+  expect(prompts[1]).toMatch(/Now: The engineer says: which belt is faster\?$/);
+
+  await page.reload();
+  await hintBox(page).click();
+  await bar(page).getByRole("button", { name: "Open the chat" }).click();
+  await expect(steps(motion).getByText("which belt is faster?")).toBeVisible();
+  await expect(steps(motion).locator("strong", { hasText: "The top belt" })).toBeVisible();
+  await expect(steps(motion)).toContainText("First I look at the stopper.");
+  await motion.getByRole("button", { name: "Past chats" }).click();
+  await expect(motion.getByRole("region", { name: "Past chats" }).getByRole("listitem")).toHaveCount(1);
 });
 
 test("Allow and Deny answer what Kinora asks to do", async ({ page }) => {
@@ -287,6 +348,43 @@ test("Allow and Deny answer what Kinora asks to do", async ({ page }) => {
   // The stand-in heard both answers.
   const heard = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").map((record) => JSON.parse(record));
   expect(heard.filter((record) => "permission" in record)).toEqual([{ permission: "allow" }, { permission: "deny" }]);
+});
+
+test("with the chat shut, what Kinora waits on rises from the dock as a stack: answer one, in your own words too, and the next comes forward", async ({ page }) => {
+  await script([
+    { together: [{ call: "ask_engineer", args: { question: "Which way do the belts run?", options: ["Right to left", "Left to right"] } }, { permission: "Bash" }] },
+    { say: "Thank you, I go on." },
+  ]);
+  await onMotion(page);
+  const motion = card(page);
+  await startRun(page, "");
+  await expect(motion.getByRole("region", { name: "Kinora asks first" })).toBeVisible();
+  await motion.getByRole("button", { name: "Close the chat" }).click();
+
+  const ask = page.getByRole("region", { name: "Kinora needs your answer" });
+  await expect(ask).toContainText("1 of 2");
+  await expect(page.getByRole("button", { name: /^Kinora needs your answer/ })).toBeVisible();
+  const first = await ask.textContent();
+  const question = first?.includes("Which way do the belts run?");
+  // Whichever came first is in front; answer it, and the other comes forward on its own. The
+  // question takes your own words as well as its options.
+  const ownWords = async () => {
+    await ask.getByRole("textbox", { name: "Your own answer" }).fill("Right to left, seen from the motor");
+    await ask.getByRole("button", { name: "Send your answer" }).click();
+  };
+  if (question) await ownWords();
+  else await ask.getByRole("button", { name: "Allow" }).click();
+  await expect(ask).not.toContainText("1 of 2");
+  await expect(ask).toContainText(question ? "Kinora asks first: Using Bash" : "Which way do the belts run?");
+  if (question) await ask.getByRole("button", { name: "Allow" }).click();
+  else await ownWords();
+  await expect(ask).toBeHidden();
+
+  // Open the chat: both answers are in it, and Kinora went on.
+  await page.getByRole("button", { name: /^Kinora/ }).first().click();
+  await expect(steps(motion)).toContainText("You: Right to left, seen from the motor");
+  await expect(steps(motion)).toContainText("You allowed it.");
+  await expect(steps(motion)).toContainText("Thank you, I go on.");
 });
 
 test("Stop ends a run at once, and New chat starts an empty one", async ({ page }) => {
@@ -351,9 +449,9 @@ test("a past chat opens again read-only, and Replay shows what Kinora looked at"
   await expect(footer(motion)).toContainText("Done");
 
   await motion.getByRole("button", { name: "Past chats" }).click();
-  await motion.getByRole("list", { name: "Past chats" }).getByRole("button", { name: /^Only the stopper/ }).click();
+  await motion.getByRole("region", { name: "Past chats" }).getByRole("button", { name: /^Find what moves: Only the stopper/ }).click();
   await expect(steps(motion)).toContainText("One look at the stopper.");
-  await expect(motion).toContainText('"Only the stopper"');
+  await expect(steps(motion)).toContainText("Find what moves: Only the stopper");
   const look = steps(motion).getByRole("button", { name: /^Looking at Stopper Rod/ });
   await expect(look).toHaveAttribute("aria-pressed", "false");
   await motion.getByRole("button", { name: "Replay" }).click();
@@ -367,9 +465,9 @@ test("deleting a chat asks first, and once deleted it leaves the list and the ca
   const motion = card(page);
   await startRun(page, "Short look");
   await expect(steps(motion)).toContainText("A short look.");
-  const list = motion.getByRole("list", { name: "Past chats" });
-  const row = list.getByRole("button", { name: /^Short look/ });
-  const remove = list.getByRole("button", { name: "Delete chat: Short look" });
+  const list = motion.getByRole("region", { name: "Past chats" });
+  const row = list.getByRole("button", { name: /^Find what moves: Short look/ });
+  const remove = list.getByRole("button", { name: "Delete chat: Find what moves: Short look" });
   // While Kinora works in it, the chat can't be deleted.
   await motion.getByRole("button", { name: "Past chats" }).click();
   await expect(remove).toBeDisabled();
@@ -392,6 +490,32 @@ test("deleting a chat asks first, and once deleted it leaves the list and the ca
   await expect(hintBox(motion)).toBeVisible();
 });
 
+test("the history groups chats by day, a search finds one by its words, and Clear history deletes them all after asking", async ({ page }) => {
+  await script([{ say: "A short look." }]);
+  await onMotion(page);
+  const motion = card(page);
+  await startRun(page, "Belt");
+  await expect(footer(motion)).toContainText("Done");
+  await motion.getByRole("button", { name: "New chat" }).click();
+  await startRun(page, "Gripper");
+  await expect(footer(motion)).toContainText("Done");
+
+  await motion.getByRole("button", { name: "Past chats" }).click();
+  const history = motion.getByRole("region", { name: "Past chats" });
+  await expect(history.getByRole("list", { name: /^Today/ }).getByRole("listitem")).toHaveCount(2);
+  const search = motion.getByRole("searchbox", { name: "Search chats" });
+  await search.fill("grip");
+  await expect(history.getByRole("listitem")).toHaveCount(1);
+  await expect(history).toContainText("Find what moves: Gripper");
+  await search.fill("nothing like it");
+  await expect(motion.getByText(/No chat asked/)).toBeVisible();
+  await search.fill("");
+
+  await motion.getByRole("button", { name: "Clear history" }).click();
+  await page.getByRole("dialog", { name: "Clear the history?" }).getByRole("button", { name: "Delete chats" }).click();
+  await expect(motion.getByText("No chats on this computer yet.")).toBeVisible();
+});
+
 test("a teammate's window sees the newest proposal, but no Find what moves and none of your chats", async ({ page, browser }) => {
   await script([{ call: "submit_proposal", args: { proposal: await proposal() } }]);
   await onMotion(page);
@@ -404,9 +528,10 @@ test("a teammate's window sees the newest proposal, but no Find what moves and n
   await teammate.goto(motionUrl());
   const motion = card(teammate);
   await teammate.getByRole("button", { name: "See what Kinora found" }).click();
-  await expect(motion).toContainText("Only the builder can ask Kinora to find what moves.");
+  await expect(motion).toContainText("Only the builder can chat with Kinora.");
   await expect(motion.getByRole("region", { name: "Newest proposal" }).getByRole("button", { name: /^Stopper 1/ })).toBeVisible();
   await expect(findButton(teammate)).toHaveCount(0);
+  await expect(sendButton(teammate)).toHaveCount(0);
   await expect(hintBox(teammate)).toHaveCount(0);
   await motion.getByRole("button", { name: "Past chats" }).click();
   await expect(motion).toContainText("No chats on this computer yet.");
@@ -452,7 +577,7 @@ test("the look settings step aside while the chat is open, and going to another 
   await expect(page.getByRole("region", { name: "Parts tree" })).toBeVisible();
 });
 
-test("the keyboard alone reaches the hint box and starts a run", async ({ page }) => {
+test("the keyboard alone reaches the message box and sends, and Escape shuts the chat", async ({ page }) => {
   await script([{ say: "Started from the keyboard." }]);
   await onMotion(page);
   const motion = card(page);
@@ -473,18 +598,24 @@ test("the keyboard alone reaches the hint box and starts a run", async ({ page }
   await page.keyboard.press("Enter");
   await expect(steps(motion)).toContainText("Started from the keyboard.");
   await expect(footer(motion)).toContainText("Done");
+  // Escape shuts the open chat, wherever the focus is.
+  await page.keyboard.press("Escape");
+  await expect(motion).toBeHidden();
 });
 
 // Costs real money: your own Claude Code, signed in, finds what moves on the test conveyor through
-// the page (about US $0.30 of your plan). CI never runs it. It answers every question with "use
+// the page, then answers a follow-up in the same chat (about US $0.40 of your plan). CI never runs it. It answers every question with "use
 // your best guess", as real-run.test.ts does, and keeps the proposal and its score in
 // .cache/real-runs/. Run it with `KINEMATE_E2E_REAL_CLAUDE=1 pnpm e2e:local --grep "real Claude"`.
-test("@local your real Claude Code finds what moves through the page, and its proposal gets every point under US $1", async ({ page, baseURL }) => {
+test("@local your real Claude Code finds what moves through the page, its proposal gets every point under US $1, and it answers a follow-up", async ({ page, baseURL }) => {
   test.skip(!realClaude, "Set KINEMATE_E2E_REAL_CLAUDE=1 to pay for a real run");
   await onMotion(page);
   test.setTimeout(20 * 60_000);
   const motion = card(page);
-  await startRun(page, "");
+  // Through the welcome's quick button, as a person starts.
+  await hintBox(page).click();
+  await bar(page).getByRole("button", { name: "Open the chat" }).click();
+  await findButton(welcome(motion)).click();
   const stop = motion.getByRole("button", { name: "Stop", exact: true });
   await expect(stop).toBeVisible();
 
@@ -509,4 +640,22 @@ test("@local your real Claude Code finds what moves through the page, and its pr
   console.log(`${saved.run.model}: ${saved.run.seconds.toFixed(0)} s, US $${saved.run.usd.toFixed(2)}${saved.run.usdExact ? "" : " (estimate)"}, ${saved.questions.length} questions\n${scored.stdout}Kept in ${folder}`);
   expect(scored.status, "not every point is right").toBe(0);
   expect(saved.run.usd).toBeLessThan(1);
+
+  // A follow-up goes on in the same chat: Kinora answers from what it found, and hands in nothing new.
+  await hintBox(motion).fill("Which belt is faster, and why do you think so?");
+  await sendButton(motion).click();
+  await expect(stop).toBeVisible();
+  while (await stop.isVisible()) {
+    if (await skip.count()) await skip.first().click();
+    await page.waitForTimeout(1_000);
+  }
+  await expect(footer(motion)).toContainText("Done");
+  const chats = await (await fetch(`${baseURL}/api/workspaces/${line.workspace.id}/modules/infeed/ai/chats`)).json();
+  const chat = await (await fetch(`${baseURL}/api/workspaces/${line.workspace.id}/modules/infeed/ai/chats/${chats[0].id}`)).json();
+  const answer = chat.events.slice(chat.events.findLastIndex((event: { type: string }) => event.type === "turn")).filter((event: { type: string }) => event.type === "text").map((event: { text: string }) => event.text).join(" ");
+  await writeFile(path.join(folder, "follow-up.txt"), `${answer}\n\n${chats[0].ended.usd.toFixed(2)} USD for both turns\n`);
+  console.log(`Follow-up: ${answer}\nBoth turns: US $${chats[0].ended.usd.toFixed(2)}`);
+  expect(chats).toHaveLength(1);
+  expect(answer).toMatch(/belt/i);
+  expect(await (await fetch(`${baseURL}/api/workspaces/${line.workspace.id}/modules/infeed/proposals`)).json()).toHaveLength(1);
 });

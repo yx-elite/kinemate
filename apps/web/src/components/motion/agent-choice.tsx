@@ -3,24 +3,29 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { type AiModel, AiModels, DEFAULT_RUN_CHOICE, KNOWN_MODELS, RunEffort, RunModel } from "@kinemate/schema";
 import { cn } from "cn";
-import { Check, ChevronDown, Shield, ShieldCheck, Signal, SignalHigh, SignalLow, SignalMedium } from "lucide-react";
+import { Check, ChevronDown, Shield, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
-import { SEGMENT_SM, segment } from "@/components/segmented";
+import { ProviderMark } from "@/components/provider-mark";
+import { SearchField } from "@/components/search-field";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, itemClass } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, itemClass } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Slider } from "@/components/ui/slider";
 import { useKept } from "@/hooks/use-kept";
-import { AGENT, ENGINE } from "@/lib/agent";
+import { AGENT } from "@/lib/agent";
 import { api } from "@/lib/api";
 import { modelName } from "@/lib/run-text";
+import { EffortSlats } from "./effort-slats";
 
 export type AgentChoice = { model: RunModel; effort: RunEffort; ask: boolean };
 
-const EFFORTS: Record<RunEffort, { name: string; icon: typeof Signal }> = {
-  low: { name: "Low", icon: SignalLow },
-  medium: { name: "Medium", icon: SignalMedium },
-  high: { name: "High", icon: SignalHigh },
-  xhigh: { name: "Extra", icon: Signal },
-  max: { name: "Max", icon: Signal },
+const EFFORTS: Record<RunEffort, { name: string }> = {
+  low: { name: "Low" },
+  medium: { name: "Medium" },
+  high: { name: "High" },
+  xhigh: { name: "Extra" },
+  max: { name: "Max" },
 };
 
 /** The model list, asked once a page load and shared by every bar. */
@@ -76,56 +81,85 @@ function effortFor(effort: RunEffort, model: AiModel | undefined): RunEffort {
 type MenuProps = { choice: AgentChoice; onChoice: (change: Partial<AgentChoice>) => void; onOpenChange?: (open: boolean) => void };
 
 /**
- * The model and effort of the next run, in the bar: the button says both, and its menu picks them,
- * from the models your Claude Code offers. More effort and a bigger model find more, and cost more.
+ * The model and effort of the next run, in the bar: the button shows the model's provider and
+ * says both, and its card picks them from the models your Claude Code offers, by name only. A
+ * search finds a model by its name, and pointing at one says what it is for. The effort is a slider over the efforts the model takes, its slats brighter and livelier the
+ * more effort. More effort and a bigger model find more, and cost more.
  */
 export function ChoiceMenu({ choice, onChoice, onOpenChange }: MenuProps) {
   const models = useModels();
+  const [query, setQuery] = useState("");
   const current = models.find((model) => model.id === choice.model);
   const name = current?.name ?? modelName(choice.model);
-  const Effort = EFFORTS[choice.effort].icon;
   const pick = (id: string) => onChoice({ model: id, effort: effortFor(choice.effort, models.find((model) => model.id === id)) });
+  const words = query.trim().toLowerCase();
+  const found = words ? models.filter((model) => model.name.toLowerCase().includes(words)) : models;
+  const efforts = effortsOf(current);
+  const at = Math.max(0, efforts.indexOf(choice.effort));
   return (
-    <DropdownMenu onOpenChange={onOpenChange}>
-      <DropdownMenuTrigger
+    <Popover
+      onOpenChange={(open) => {
+        if (!open) setQuery("");
+        onOpenChange?.(open);
+      }}
+    >
+      <PopoverTrigger
         render={<Button type="button" variant="quiet" size="sm" className="min-w-0 gap-1.5 px-2 font-normal text-muted-foreground" aria-label={`Model and effort: ${name}, ${EFFORTS[choice.effort].name}`} />}
       >
-        <Effort size={14} className="shrink-0" />
+        <ProviderMark provider="claude" />
         <span className="truncate">
           {name} · {EFFORTS[choice.effort].name}
         </span>
         <ChevronDown size={12} className="shrink-0" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-80">
-        <p className="px-2 pt-1 pb-1 text-xs text-muted-foreground">Model</p>
-        <DropdownMenuRadioGroup aria-label="Model" value={choice.model} onValueChange={pick}>
-          {models.map((model) => (
-            <DropdownMenuRadioItem key={model.id} value={model.id} closeOnClick className={cn(itemClass, "h-auto py-1.5")}>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span>{model.name}</span>
-                {model.about && <span className="text-xs text-muted-foreground">{model.about}</span>}
-              </span>
-              <MenuPrimitive.RadioItemIndicator>
-                <Check size={14} />
-              </MenuPrimitive.RadioItemIndicator>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <div className="flex h-8 items-center gap-2 px-2 text-[13px]">
-          Effort
-          <DropdownMenuRadioGroup aria-label="Effort" value={choice.effort} onValueChange={(effort) => onChoice({ effort: effort as RunEffort })} className="track ml-auto flex gap-0.5">
-            {effortsOf(current).map((effort) => (
-              <DropdownMenuRadioItem key={effort} value={effort} className={cn(segment, SEGMENT_SM, "px-2 text-xs")}>
-                {EFFORTS[effort].name}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="start" sideOffset={8} aria-label="Model and effort" className="w-80 gap-0 p-0">
+        {/* Every box in the card (the search, the chosen model, the slider) keeps 8 px from its edge,
+            and every word 16 px, so they line up. */}
+        <div className="flex flex-col gap-2 px-2 pt-2.5 pb-2.5">
+          <p className="px-2 text-xs text-muted-foreground">Model</p>
+          <SearchField label="Search models" value={query} onChange={setQuery} />
         </div>
-        <DropdownMenuSeparator />
-        <p className="px-2 pt-0.5 pb-1 text-xs leading-relaxed text-muted-foreground">More effort finds more, and costs more. Runs on {ENGINE}.</p>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        {/* Five models show at once; the rest scroll, or the search finds them. */}
+        <ScrollArea className="max-h-40 border-t" fade>
+          <div role="radiogroup" aria-label="Model" className="flex flex-col gap-0.5 px-2 py-1.5">
+            {found.map((model) => (
+              <button
+                key={model.id}
+                type="button"
+                role="radio"
+                aria-checked={model.id === choice.model}
+                data-checked={model.id === choice.model ? "" : undefined}
+                title={model.about}
+                className={cn(itemClass, "w-full text-left")}
+                onClick={() => pick(model.id)}
+              >
+                <ProviderMark provider="claude" className="text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">{model.name}</span>
+                {model.id === choice.model && <Check size={14} />}
+              </button>
+            ))}
+            {found.length === 0 && <p className="px-2 py-1.5 text-[13px] text-muted-foreground">No model is called &ldquo;{query.trim()}&rdquo;.</p>}
+          </div>
+        </ScrollArea>
+        <div className="flex flex-col gap-2 border-t px-2 pt-2.5 pb-3">
+          <div className="flex items-center px-2 text-[13px]">
+            Effort
+            <span className="ml-auto text-muted-foreground">{EFFORTS[choice.effort].name}</span>
+          </div>
+          <Slider
+            label="Effort"
+            min={0}
+            max={Math.max(1, efforts.length - 1)}
+            step={1}
+            value={at}
+            onChange={(index) => onChoice({ effort: efforts[index] ?? choice.effort })}
+            valueText={(index) => EFFORTS[efforts[index] ?? choice.effort].name}
+            disabled={efforts.length < 2}
+            bed={<EffortSlats level={RunEffort.options.indexOf(choice.effort) / (RunEffort.options.length - 1)} filled={efforts.length < 2 ? 1 : at / (efforts.length - 1)} />}
+          />
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 

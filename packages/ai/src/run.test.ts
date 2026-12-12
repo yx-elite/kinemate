@@ -43,7 +43,7 @@ async function run(steps: Step[], { end, onEvent, ...options }: Partial<Omit<Run
     mode: "claude-code",
     python: PYTHON,
     folder,
-    hint: "",
+    message: "Find what moves in this machine.",
     model: "opus",
     spendingLimitUsd: 2,
     timeLimitMs: 60_000,
@@ -149,8 +149,10 @@ describe("a run", () => {
     expect(end).toMatchObject({ end: "stopped", usdExact: false });
     expect(events.at(-2)).toEqual({ type: "tool-end", id: expect.any(String), failed: true });
     const [{ toolbox }] = await records();
-    expect(gone(claude!)).toBe(true);
-    expect(gone(toolbox)).toBe(true);
+    // The run ends once Claude Code exits. The tool box got the same signal, but on a busy computer
+    // it may take a moment longer to exit.
+    await expect.poll(() => gone(claude!), { timeout: 5000 }).toBe(true);
+    await expect.poll(() => gone(toolbox), { timeout: 5000 }).toBe(true);
   });
 
   it("ends at the spending limit, whether Claude Code says so or the estimate gets there first", async () => {

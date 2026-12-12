@@ -264,6 +264,8 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
       `BarCard` in `components/model/bar-card.tsx`. When it has a title it starts with
       `CardTop`: a 44 px row, the title in the main font, and what the card is for behind an
       "i", never as lines of text. Its list rows line up their words with the title.
+    - `bed` and `thumb`: a slider with a bed, such as the effort slider. `bed` is its 20 px track,
+      with the same 4 px corner as its handle; `thumb` its handle, a slim blank `raised` button, white in dark mode.
     - `tip`: tooltips.
     - `scrollbar`: the bar of a `<ScrollArea>` (`components/ui/scroll-area.tsx`). Every box that
       scrolls uses it, never `overflow-auto`, so every bar looks the same: a 3 px line, 4 px in from
@@ -314,6 +316,8 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
     at its outline and blinks (`marks.ts`), as in the product prototype. The view cube marks the piece
     under the pointer in see-through lime, and so does the marker on the face under the pointer while
     you pick a face (`face-marker.ts`), cool grey on a face that can't be picked.
+  - In dark mode the light that runs round the chat's bar while you write (`glow-ring` in
+    `globals.css`) is lime. In light mode it is the text colour.
   - The shadcn `--primary` is carbon in light mode and lime in dark mode. In dark mode the
     main button stays flat: no shine and no shadow.
 - Logo motion is CSS in `@kinemate/design`, because it must run before hydration. Use

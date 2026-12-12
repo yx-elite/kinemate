@@ -90,9 +90,15 @@
   --line-stage: color-mix(in oklab, var(--km-carbon) 6%, transparent);
   /* The frosted menus and stage cards: more shows through in light mode, where light over light hides the frost. */
   --fill-frost: color-mix(in oklab, var(--km-surface) 65%, transparent);
+  /* The light that runs round the chat's bar (`glow-ring`): the text colour in light mode, where lime may not sit on white. */
+  --glow: color-mix(in oklab, var(--km-ink) 70%, transparent);
+  --glow-soft: color-mix(in oklab, var(--km-ink) 35%, transparent);
 
   @variant dark {
     --fill-frost: color-mix(in oklab, var(--km-surface) 75%, transparent);
+    /* Lime in dark mode: the one glow round lime, on the chat's bar. */
+    --glow: var(--km-lime);
+    --glow-soft: color-mix(in oklab, var(--km-lime) 55%, transparent);
     --edge: color-mix(in oklab, var(--km-paper) 9%, transparent);
     --edge-strong: color-mix(in oklab, var(--km-paper) 16%, transparent);
     --fill-raised: color-mix(in oklab, var(--km-paper) 13%, var(--km-surface));
@@ -360,6 +366,28 @@
   box-shadow: var(--shadow-track);
 }
 
+/* The track of a slider with a bed, such as the effort's slats: the `track` holder with its
+   handle's tight corner, and no padding, so the bed fills it. */
+@utility bed {
+  @apply track;
+  border-radius: calc(var(--radius-md) - 2px);
+  padding: 0;
+}
+
+/* The handle you drag on a slider with a bed, such as the effort's slats: a small blank button with
+   the raised button's light. In dark mode it is the text colour, white, so it stands out from the slats. */
+@utility thumb {
+  @apply raised;
+  /* Slim, so a tag's corner would make it a pill: 2 px tighter keeps its corners square-ish. */
+  border-radius: calc(var(--radius-md) - 2px);
+  @variant dark {
+    background-color: var(--km-ink);
+    &:hover {
+      background-color: var(--km-ink);
+    }
+  }
+}
+
 /* A short note that floats on the 3D stage, such as "Trying a look" or "Click a face": a see-through
    tint, so the machine stays in sight. No blur. The words use the full text colour, because what shows
    through changes. Only for one line of words and a button; menus and cards use `menu`, frosted on a stage. */
@@ -414,6 +442,89 @@
   border-radius: var(--radius-lg);
   border: 1px solid var(--edge);
   background-color: var(--km-surface);
+}
+
+/* A field or a pane 8 px inside a card, such as the chat's bar and Kinora's questions in the chat card: its corner is
+   the card's 20 px less those 8 px, so the two corners stay parallel. */
+@utility field-inset {
+  @apply field;
+  border-radius: calc(var(--radius-lg) + 4px);
+}
+@utility pane-inset {
+  @apply pane;
+  border-radius: calc(var(--radius-lg) + 4px);
+}
+
+/* Inline code in Kinora's words, such as a part name: a quiet chip that wraps with the line. */
+@utility code {
+  border-radius: var(--radius-md);
+  background-color: var(--km-hover);
+  box-shadow: 0 0 0 1px var(--edge);
+  padding: 0 4px;
+  font-family: var(--font-geist-mono);
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}
+
+/* A soft light that runs round the chat's bar while you write in it (`data-glow`): a thin ring with a faint halo,
+   in `--glow`: the text colour in light mode, lime in dark mode (the exception in AGENTS.md). It stands still when the computer asks for less motion. The box needs
+   `position: relative`; the ring follows its corner. */
+@utility glow-ring {
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    padding: 1.5px;
+    pointer-events: none;
+    background: conic-gradient(
+      from var(--glow-turn),
+      transparent 0deg,
+      var(--glow) 60deg,
+      transparent 130deg,
+      transparent 180deg,
+      var(--glow-soft) 240deg,
+      transparent 310deg
+    );
+    mask:
+      linear-gradient(currentColor 0 0) content-box exclude,
+      linear-gradient(currentColor 0 0);
+    opacity: 0;
+    transition: opacity 0.4s ease;
+    animation: glow-turn 4s linear infinite;
+  }
+  &::after {
+    filter: blur(3px);
+  }
+  &[data-glow]::before {
+    opacity: 1;
+  }
+  &[data-glow]::after {
+    opacity: 0.4;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::before,
+    &::after {
+      animation: none;
+    }
+  }
+}
+
+/* A box that scrolls: words fade out at an edge while there is more past it (`data-fade-top`, `data-fade-bottom`),
+   instead of a hard cut. See `ScrollArea`'s `fade`. */
+@utility scroll-fade {
+  mask-image: linear-gradient(to bottom, transparent, currentColor var(--fade-top), currentColor calc(100% - var(--fade-bottom)), transparent);
+  transition:
+    --fade-top 0.25s ease,
+    --fade-bottom 0.25s ease;
+  &[data-fade-top] {
+    --fade-top: 28px;
+  }
+  &[data-fade-bottom] {
+    --fade-bottom: 28px;
+  }
 }
 
 /* A whole card you can click: it lifts a little more on hover. */
@@ -638,4 +749,26 @@ html[data-theme-transition]::view-transition-old(root),
 html[data-theme-transition]::view-transition-new(root) {
   animation-duration: 180ms;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Where the light of `glow-ring` is, and how far `scroll-fade` fades: registered, so they can move smoothly. */
+@property --glow-turn {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@property --fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes glow-turn {
+  to {
+    --glow-turn: 360deg;
+  }
 }

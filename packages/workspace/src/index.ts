@@ -1,5 +1,5 @@
 export { addModule } from "./add-module.ts";
-export { type ChatWriter, deleteChat, listChats, readChat, startChat } from "./chats.ts";
+export { type ChatWriter, continueChat, deleteChat, listChats, readChat, startChat } from "./chats.ts";
 export { type CacheKind, makeJobFolder, MODEL_FILES, openModelFile, publishCache, publishModel, readCache, readPartCounts, readRevision } from "./cache.ts";
 export { createWorkspace } from "./create-workspace.ts";
 export { deleteModule, deleteWorkspace } from "./delete.ts";
