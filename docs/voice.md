@@ -1,12 +1,14 @@
 # Voice
 
 You can talk to Kinora instead of typing. Press the microphone in the chat's bar, or ⌘E (Ctrl+E
-on Windows), and say what you want. When you stop, a speech model writes down what you said, and
-the words go at the end of what you typed. Nothing is sent until you press Send.
+on Windows), and say what you want. A speech model writes down what you say while you speak: the
+words show in the box after what you typed, the last few in grey while they may still change.
+Press the check (or ⌘E again) and they stay; throw the recording away and the box is as it was.
+Nothing is sent until you press Send.
 
 The code lives in `packages/speech` (`@kinemate/speech`). Only the local helper uses it, never a
 screen: it loads native code and reads the keychain. The shapes it hands to screens
-(`SpeechState`, `Transcript`) are in `packages/schema/src/speech.ts`, and your choices
+(`SpeechState`, `LiveText`, `Transcript`) are in `packages/schema/src/speech.ts`, and your choices
 (`VoiceSettings`) are in `packages/schema/src/settings.ts`.
 
 ## How it works
@@ -16,13 +18,34 @@ screen: it loads native code and reads the keychain. The shapes it hands to scre
    It makes the sound 16,000 samples a second, one channel, which every speech model takes, and
    hands the page a tenth of a second at a time. A browser that won't record at that rate records
    at its own, and the sound program averages it down.
-3. While you talk, the wave shows how loud you are. After the quiet you chose in **Stop after
-   silence**, the recording ends by itself.
-4. The page sends the recording to the helper, `POST /api/speech/transcribe`, as raw 32-bit
-   samples. Ten minutes at most.
-5. The helper writes it down with the chosen model, leaves out um and uh if you asked, and writes
-   your own words as you spell them (see **Words**). While it works, the bar shows "Writing down
-   what you said…".
+3. While you talk, the wave and the red dot show how loud you are. Loudness follows decibels
+   (-55 dB is a quiet room, -15 dB is speaking up close), so soft speech moves them too. With less
+   motion asked for, they stay still. After the quiet you chose in **Stop after silence**, the
+   recording ends by itself.
+4. When the microphone opens, the page starts a dictation at the helper, `POST /api/speech/live`,
+   which loads the model meanwhile. Then it sends the sound to `POST /api/speech/live/<id>` as raw
+   32-bit samples, about every 0.3 s, one request at a time: sound that comes while one is on its
+   way waits and goes with the next. Each answer is the words so far, `{ committed, tentative }`.
+5. When you are done, `POST /api/speech/live/<id>/end` writes down the rest and answers all of it.
+   Only this short last step shows "Writing down what you said…". Throwing it away sends `DELETE`.
+6. The helper keeps one dictation at a time: a new one ends the one before, and one that gets no
+   sound for a minute ends by itself, such as when its page was closed. Ten minutes at most.
+
+How the words come while you speak depends on the model:
+
+- **Models that write as you speak** (such as Parakeet Unified EN): each piece of sound goes
+  straight in, and the words come back as they are heard. Parakeet Unified EN hears 0.4 s at a
+  time with 0.4 s after it (`live` in `catalog.ts`), so a word shows about half a second after you
+  say it.
+- **Other models on this computer**: a small pause finder (Silero VAD, 1.2 MB, MIT licence) hears
+  where you pause. A pause of a quarter of a second ends a phrase, and the phrase is written down
+  at once. A phrase is written down after 30 s even if you don't pause. The pause finder comes
+  with the first model you download, or before the first dictation if it is missing, and runs on
+  the processor. If it can't be downloaded or loaded, the words come at the end, and the terminal
+  says why.
+- **Cloud services**: the words come at the end, all at once.
+
+Um and uh, your **Heard as** words and numbers as digits apply to the words while you speak, too.
 
 **Mode** says how the key and the button work:
 
@@ -117,6 +140,10 @@ choices send audio, and the Voice page says so on each of them.
   Chromium's pretend microphone.
 - Downloads are tested against a small web server on the computer, with a file of known size and
   hash, also a wrong one. No test downloads a real model.
+- The stand-in "hears" one more word of its text for each piece of sound, the last one in grey, so
+  the browser tests see the words grow before the check is pressed.
 - `KINEMATE_SPEECH_TEST_MODEL=/path/to/whisper-tiny-Q8_0.gguf pnpm exec vitest run packages/speech`
   also runs the real engine with Whisper Tiny. A `hello.wav` (16 kHz, 16-bit, one channel) beside
-  the file is written down too.
+  the file is streamed in quarter seconds, with `silero-vad-v6.2-F32.gguf` beside it to find the
+  pauses. `KINEMATE_SPEECH_TEST_STREAMING=/path/to/parakeet-unified-en-0.6b-Q8_0.gguf` adds a model
+  that writes as you speak.

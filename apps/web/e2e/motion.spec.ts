@@ -178,10 +178,13 @@ test("the bar waits small on the dock, opens wide and clears the cards while you
   await expect(parts).toBeVisible();
   await expect(async () => expect((await bar(page).boundingBox())!.height).toBe(small.height)).toPass();
 
-  // The microphone records Chromium's pretend microphone, and the helper writes down what it heard.
+  // The microphone records Chromium's pretend microphone, and the helper writes down what it heard
+  // while it hears it: the stand-in hears one more word for each piece of sound.
   await bar(page).getByRole("button", { name: "Speak" }).click();
   const recording = page.getByRole("group", { name: "Recording" });
   await expect(recording).toBeVisible();
+  await expect(hintBox(page)).toHaveValue(/^The two belts/);
+  await expect(hintBox(page)).not.toHaveValue(fakeHeard);
   await recording.getByRole("button", { name: "Use what I said" }).click();
   await expect(recording).toBeHidden();
   await expect(hintBox(page)).toHaveValue(fakeHeard);

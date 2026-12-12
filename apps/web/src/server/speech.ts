@@ -1,6 +1,6 @@
 import { deleteSecret, KeychainError, readSecret, saveSecret, type Secret } from "@kinemate/ai";
 import type { CloudSpeech, SpeechState } from "@kinemate/schema";
-import { deleteModelFiles, downloadModel, installedModels, isReady, SPEECH_MODELS, SpeechError, speechModel, unloadModel } from "@kinemate/speech";
+import { deleteModelFiles, downloadModel, fetchPauseFinder, installedModels, isReady, SPEECH_MODELS, SpeechError, speechModel, unloadModel, warmModel } from "@kinemate/speech";
 import { KinemateError, loadSettings, saveVoice } from "@kinemate/workspace";
 
 /** The keychain entry of each cloud service's key. */
@@ -73,7 +73,11 @@ export function startDownload(id: string): void {
   const going: Download = { done: 0, controller: new AbortController() };
   downloads.set(id, going);
   downloadModel(model, { signal: going.controller.signal, onProgress: (done) => (going.done = done) })
-    .then(() => chooseIfNone(id))
+    .then(() => {
+      // The pause finder comes with the first model, so live words work on the first try.
+      fetchPauseFinder().catch((error: unknown) => console.warn("Kinemate couldn't download the pause finder. It tries again when you speak.", error));
+      return chooseIfNone(id);
+    })
     .catch((error: unknown) => {
       if (going.controller.signal.aborted) return;
       if (!(error instanceof SpeechError)) console.error(error);
@@ -105,4 +109,15 @@ export async function removeCloud(service: CloudSpeech): Promise<void> {
   await deleteSpeechKey(service);
   const { voice } = await loadSettings();
   await saveVoice({ ...(service === "compatible" && { service: null }), ...(voice.model === service && { model: null }) });
+}
+
+/**
+ * Loads the chosen model on this computer, if it is downloaded, so the first words show at once.
+ * Answers at once; a model that can't load says so when you speak.
+ */
+export async function warmSpeech(): Promise<void> {
+  const { voice } = await loadSettings();
+  const model = voice.on && voice.model ? speechModel(voice.model) : undefined;
+  if (!model || !(await installedModels()).has(model.id)) return;
+  void warmModel(model).catch(() => undefined);
 }

@@ -7,7 +7,7 @@ import { ProgressBar } from "@/components/progress-bar";
 import { SelectMenu, type SelectOption } from "@/components/select-menu";
 import { SettingsCard, SettingsRow } from "@/components/settings/settings-card";
 import { Button } from "@/components/ui/button";
-import { type Capture, listMicrophones, loudness, microphoneProblem, startCapture } from "@/lib/microphone";
+import { type Capture, levelOf, listMicrophones, microphoneProblem, startCapture } from "@/lib/microphone";
 
 /** How long Test listens. */
 const TEST_MS = 5_000;
@@ -39,7 +39,7 @@ export function MicrophoneCard({ voice, change }: { voice: VoiceSettings; change
   const test = async () => {
     setProblem(undefined);
     try {
-      capture.current = await startCapture(voice.microphone, (chunk) => setLevel(Math.min(1, Math.sqrt(loudness(chunk) * 6))));
+      capture.current = await startCapture(voice.microphone, (chunk) => setLevel(levelOf(chunk)));
       setLevel(0);
       setMicrophones(await listMicrophones());
       setTimeout(() => {

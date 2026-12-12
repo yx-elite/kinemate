@@ -1,10 +1,13 @@
 "use client";
 
-import { SpeechState, Transcript } from "@kinemate/schema";
+import type { LiveText } from "@kinemate/schema";
+import { SpeechState } from "@kinemate/schema";
 import { type PointerEvent, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import { z } from "zod";
 import { api } from "@/lib/api";
-import { type Capture, joinChunks, loudness, microphoneProblem, QUIET, startCapture } from "@/lib/microphone";
+import { type Capture, levelOf, microphoneProblem, QUIET, startCapture } from "@/lib/microphone";
 import { VOICE_SHORTCUT } from "@/lib/shortcuts";
+import { type Dictation, startDictation } from "./dictation";
 
 /** A press longer than this is a hold, and letting go ends the recording. A shorter one is a tap, which leaves it going. */
 const HOLD_MS = 400;
@@ -17,9 +20,11 @@ export type Voice = {
   on: boolean;
   /** When the recording started, while it goes on. */
   recording: number | null;
-  /** The helper writes down what you said. */
+  /** The helper writes down the last of what you said. */
   writing: boolean;
-  /** How loud the newest tenth of a second was, for the wave. */
+  /** The words written down so far while you speak, until they go into the box. */
+  live: LiveText | null;
+  /** How loud the newest tenth of a second was, from 0 to 1, for the wave. */
   level: RefObject<number>;
   error?: string;
   /** The note that says to pick a speech model first. */
@@ -35,7 +40,8 @@ export type Voice = {
 
 /**
  * The chat's microphone: records with the microphone and the speech model chosen in Settings ›
- * Voice, has the helper write it down, and hands the words to `onHeard`. ⌘E (Ctrl+E on Windows)
+ * Voice, and has the helper write it down while you speak. The words so far are in `live`; once
+ * you are done they go to `onHeard`. ⌘E (Ctrl+E on Windows)
  * starts and stops it while the bar is on screen. `names`, the workspace's and module's, help the
  * model spell them.
  */
@@ -43,10 +49,11 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
   const [speech, setSpeech] = useState<SpeechState>();
   const [recording, setRecording] = useState<number | null>(null);
   const [writing, setWriting] = useState(false);
+  const [live, setLive] = useState<LiveText | null>(null);
   const [error, setError] = useState<string>();
   const [note, setNote] = useState(false);
   const capture = useRef<Capture | null>(null);
-  const chunks = useRef<Float32Array[]>([]);
+  const dictation = useRef<Dictation | null>(null);
   const level = useRef(0);
   const lastLoud = useRef(0);
   /** When the key or button went down, until it goes up. */
@@ -63,7 +70,10 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
 
   useEffect(() => {
     const asked = new AbortController();
-    api.get("speech", SpeechState, asked.signal).then(setSpeech, () => undefined);
+    api.get("speech", SpeechState, asked.signal).then((state) => {
+      setSpeech(state);
+      if (state.ready && state.voice.on) void api.post("speech/warm", z.unknown(), {}).catch(() => undefined);
+    }, () => undefined);
     const bar = me.current;
     bars.push(bar);
     return () => {
@@ -71,27 +81,32 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
       bars.splice(bars.indexOf(bar), 1);
       capture.current?.stop();
       capture.current = null;
+      dictation.current?.cancel();
     };
   }, []);
 
   const finish = async (use: boolean) => {
     const going = capture.current;
-    if (!going) return;
+    const said = dictation.current;
+    if (!going || !said) return;
     capture.current = null;
+    dictation.current = null;
     going.stop();
     setRecording(null);
-    const samples = joinChunks(chunks.current);
-    chunks.current = [];
-    if (!use) return;
+    if (!use) {
+      said.cancel();
+      setLive(null);
+      return;
+    }
     setWriting(true);
     try {
-      const query = voice?.namesAsHint && names.length ? `?names=${encodeURIComponent(JSON.stringify(names))}` : "";
-      const { text } = await api.postBytes(`speech/transcribe${query}`, Transcript, samples);
-      if (text.trim()) heard.current(text.trim());
+      const text = (await said.end()).trim();
+      if (text) heard.current(text);
       else setError("Nothing was heard. Check your microphone in Settings › Voice.");
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
+      setLive(null);
       setWriting(false);
     }
   };
@@ -102,18 +117,28 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
     if (!speech.ready) return setNote(true);
     const begun = { stop: false };
     starting.current = begun;
-    chunks.current = [];
     lastLoud.current = Date.now();
+    // The helper starts loading the speech model while the microphone opens.
+    const said = startDictation(names, {
+      onText: setLive,
+      onFail: (failure) => {
+        setError(failure.message);
+        void finish(false);
+      },
+    });
     try {
       capture.current = await startCapture(voice.microphone, (chunk) => {
-        chunks.current.push(chunk);
-        level.current = loudness(chunk);
+        said.hear(chunk);
+        level.current = levelOf(chunk);
         if (level.current > QUIET) lastLoud.current = Date.now();
         else if (voice.stopAfterSilence !== null && Date.now() - lastLoud.current > voice.stopAfterSilence * 1000) void finish(true);
       });
+      dictation.current = said;
+      setLive({ committed: "", tentative: "" });
       setRecording(Date.now());
       if (begun.stop) void finish(true);
     } catch (failure) {
+      said.cancel();
       setError(microphoneProblem(failure));
     } finally {
       starting.current = null;
@@ -163,6 +188,7 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
     on: voice?.on ?? true,
     recording,
     writing,
+    live,
     level,
     error,
     note,

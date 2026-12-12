@@ -6,7 +6,7 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeStream } from "node:stream/web";
-import { modelUrl, SPEECH_MODELS, type SpeechModel } from "./catalog.ts";
+import { type ModelFile, modelUrl, SPEECH_MODELS, VAD_MODEL } from "./catalog.ts";
 import { SpeechError } from "./errors.ts";
 
 /**
@@ -22,22 +22,22 @@ export function speechModelsFolder(): string {
 }
 
 /** Where a model's file is once downloaded. */
-export const modelPath = (model: SpeechModel) => path.join(speechModelsFolder(), model.id, model.file);
+export const modelPath = (model: ModelFile) => path.join(speechModelsFolder(), model.id, model.file);
 
 /** Whether this model's file is here, whole. A file of the wrong size is a broken one. */
-export async function isInstalled(model: SpeechModel): Promise<boolean> {
+export async function isInstalled(model: ModelFile): Promise<boolean> {
   const found = await stat(modelPath(model)).catch(() => null);
   return found?.isFile() === true && found.size === model.size;
 }
 
 /** The ids of the models downloaded to this computer. */
-export async function installedModels(models: readonly SpeechModel[] = SPEECH_MODELS): Promise<Set<string>> {
+export async function installedModels(models: readonly ModelFile[] = SPEECH_MODELS): Promise<Set<string>> {
   const here = await Promise.all(models.map(async (model) => ((await isInstalled(model)) ? [model.id] : [])));
   return new Set(here.flat());
 }
 
 /** Deletes a model's folder. Deleting one that is not here is fine. */
-export async function deleteModelFiles(model: SpeechModel): Promise<void> {
+export async function deleteModelFiles(model: ModelFile): Promise<void> {
   await rm(path.join(speechModelsFolder(), model.id), { recursive: true, force: true });
 }
 
@@ -54,7 +54,7 @@ type DownloadOptions = {
  * hash and only then names it as the real file. So a model file is always whole: a failed or
  * cancelled download deletes its `.part`, and the old file, if any, stays as it was.
  */
-export async function downloadModel(model: SpeechModel, { onProgress, signal, host }: DownloadOptions = {}): Promise<void> {
+export async function downloadModel(model: ModelFile, { onProgress, signal, host }: DownloadOptions = {}): Promise<void> {
   const target = modelPath(model);
   const part = `${target}.part`;
   await mkdir(path.dirname(target), { recursive: true });
@@ -81,4 +81,20 @@ export async function downloadModel(model: SpeechModel, { onProgress, signal, ho
   } finally {
     await rm(part, { force: true });
   }
+}
+
+const FETCHING = Symbol.for("kinemate.pause-finder-download");
+
+/**
+ * Downloads the pause finder when it is not here yet. It is small, and every model on this computer
+ * that can't write as you speak needs it to show words while you talk. One download at a time, even
+ * when the Voice page and a dictation ask together. Kept on globalThis, because Next.js may load this
+ * file more than once.
+ */
+export function fetchPauseFinder(): Promise<void> {
+  const global = globalThis as { [FETCHING]?: Promise<void> };
+  global[FETCHING] ??= (async () => {
+    if (!(await isInstalled(VAD_MODEL))) await downloadModel(VAD_MODEL);
+  })().finally(() => (global[FETCHING] = undefined));
+  return global[FETCHING];
 }

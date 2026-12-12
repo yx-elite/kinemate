@@ -1,7 +1,8 @@
-export { modelUrl, SPEECH_MODELS, type SpeechModel, speechModel } from "./catalog.ts";
+export { modelUrl, type ModelFile, SPEECH_MODELS, type SpeechModel, speechModel, VAD_MODEL } from "./catalog.ts";
 export { OPENAI, serviceUrlProblem } from "./cloud.ts";
-export { unloadModel } from "./engine.ts";
+export { unloadModel, warmModel } from "./engine.ts";
 export { SpeechError } from "./errors.ts";
-export { deleteModelFiles, downloadModel, installedModels, modelPath, speechModelsFolder } from "./files.ts";
-export { isReady, type ReadKey, transcribe } from "./transcribe.ts";
+export { deleteModelFiles, downloadModel, fetchPauseFinder, installedModels, isInstalled, modelPath, speechModelsFolder } from "./files.ts";
+export { type Live, startLive } from "./live.ts";
+export { type Hearing, isReady, type ReadKey } from "./transcribe.ts";
 export { SAMPLE_RATE } from "./wav.ts";

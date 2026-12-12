@@ -66,15 +66,24 @@ export async function startCapture(deviceId: string | null, onChunk: (samples: F
   };
 }
 
-/** How loud a chunk is, from 0 (still) up. Speech is about 0.02 to 0.2. */
-export function loudness(samples: Float32Array): number {
+/** The softest and loudest sound the level shows, in decibels: a quiet room and speaking up close. */
+const SOFTEST_DB = -55;
+const LOUDEST_DB = -15;
+
+/**
+ * How loud a chunk is, from 0 (a quiet room) to 1 (speaking up close). Ears hear loudness in
+ * steps of ten times more sound, so the level follows decibels: soft speech then moves the wave as
+ * much as loud speech does.
+ */
+export function levelOf(samples: Float32Array): number {
   let sum = 0;
   for (const sample of samples) sum += sample * sample;
-  return Math.sqrt(sum / Math.max(1, samples.length));
+  const decibels = 10 * Math.log10(sum / Math.max(1, samples.length) + 1e-12);
+  return Math.min(1, Math.max(0, (decibels - SOFTEST_DB) / (LOUDEST_DB - SOFTEST_DB)));
 }
 
-/** Below this loudness a chunk counts as quiet, for "Stop after silence". */
-export const QUIET = 0.01;
+/** Below this level, about -40 dB, a chunk counts as quiet, for "Stop after silence". */
+export const QUIET = 0.375;
 
 /** The microphones on this computer. Their names show only once the page may use the microphone. */
 export async function listMicrophones(): Promise<{ value: string; label: string }[]> {

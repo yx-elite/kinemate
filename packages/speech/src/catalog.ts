@@ -1,23 +1,48 @@
 /**
- * A speech model Kinemate can download: one GGUF file on Hugging Face, pinned to one revision, so
+ * A model file Kinemate can download: one GGUF file on Hugging Face, pinned to one revision, so
  * the file never changes under us. `size` and `sha256` are checked after every download.
  */
-export type SpeechModel = {
+export type ModelFile = {
   id: string;
   name: string;
-  /** One line on what it is good at. */
-  note: string;
   repo: string;
   revision: string;
   file: string;
   /** In bytes. */
   size: number;
   sha256: string;
+};
+
+/** A speech model, as the Voice page lists it. */
+export type SpeechModel = ModelFile & {
+  /** One line on what it is good at. */
+  note: string;
   /** How well it writes down English, from Fair to Excellent. */
   quality: "Fair" | "Good" | "Very good" | "Excellent";
   licence: string;
   /** It only understands English. */
   englishOnly: boolean;
+  /**
+   * For a model that writes down as you speak: how much sound it hears at once, how much after it
+   * before it writes, and how much before it it remembers, in milliseconds (multiples of 80). Its
+   * own setting waits about a second before each word; this one shows words sooner.
+   */
+  live?: { chunkMs: number; rightMs: number; leftMs: number };
+};
+
+/**
+ * The small model that hears where you pause (Silero VAD, MIT licence), so a model that can't
+ * write down as you speak writes each phrase as soon as it ends. It comes with the first speech
+ * model, and is not on the Voice page.
+ */
+export const VAD_MODEL: ModelFile = {
+  id: "silero-vad-v6.2",
+  name: "the pause finder",
+  repo: "handy-computer/silero-vad-v6.2-gguf",
+  revision: "97bbd75179f535e4708bccdf61e9278b8b60dfc7",
+  file: "silero-vad-v6.2-F32.gguf",
+  size: 1241056,
+  sha256: "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6",
 };
 
 /** Every model you can download, in the order the Voice page lists them. */
@@ -47,6 +72,7 @@ export const SPEECH_MODELS: readonly SpeechModel[] = [
     quality: "Excellent",
     licence: "NVIDIA Open Model License",
     englishOnly: true,
+    live: { chunkMs: 400, rightMs: 400, leftMs: 5600 },
   },
   {
     id: "parakeet-tdt-0.6b-v2",
@@ -119,6 +145,6 @@ export const SPEECH_MODELS: readonly SpeechModel[] = [
 export const speechModel = (id: string): SpeechModel | undefined => SPEECH_MODELS.find((model) => model.id === id);
 
 /** Where a model's file is downloaded from. Tests pass their own `host`, which serves the same paths. */
-export function modelUrl({ repo, revision, file }: SpeechModel, host = "https://huggingface.co"): string {
+export function modelUrl({ repo, revision, file }: ModelFile, host = "https://huggingface.co"): string {
   return `${host}/${repo}/resolve/${revision}/${encodeURIComponent(file)}?download=true`;
 }

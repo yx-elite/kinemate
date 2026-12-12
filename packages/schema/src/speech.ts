@@ -35,3 +35,18 @@ export type SpeechState = z.infer<typeof SpeechState>;
 /** What you said, written down. */
 export const Transcript = z.object({ text: z.string() });
 export type Transcript = z.infer<typeof Transcript>;
+
+/** A dictation the helper has started: the page sends its sound to `/api/speech/live/<id>`. */
+export const LiveStart = z.object({ id: z.uuid() });
+export type LiveStart = z.infer<typeof LiveStart>;
+
+/** What the helper asks for to start a dictation: the workspace's and module's names, to help spell them. */
+export const LiveAsk = z.object({ names: z.array(z.string().max(100)).max(4).default([]) });
+export type LiveAsk = z.infer<typeof LiveAsk>;
+
+/**
+ * What is written down so far while you speak. `committed` stays as it is; `tentative` may still
+ * change, so the bar shows it greyed.
+ */
+export const LiveText = z.object({ committed: z.string(), tentative: z.string() });
+export type LiveText = z.infer<typeof LiveText>;

@@ -1,12 +1,15 @@
 import { rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { SpeechState } from "@kinemate/schema";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { LiveStart, LiveText, SpeechState } from "@kinemate/schema";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PUT as setUpService } from "@/app/api/speech/cloud/compatible/route";
 import { DELETE as cancelOrDelete, POST as download } from "@/app/api/speech/models/[id]/route";
 import { GET as state, POST as changeVoice } from "@/app/api/speech/route";
-import { POST as transcribe } from "@/app/api/speech/transcribe/route";
+import { DELETE as cancelLive, POST as feedLive } from "@/app/api/speech/live/[id]/route";
+import { POST as endLive } from "@/app/api/speech/live/[id]/end/route";
+import { POST as startLive } from "@/app/api/speech/live/route";
+import { LIVE_TIMEOUT_MS } from "./speech-live";
 
 // The voice routes with the speech stand-in: no model is downloaded and no engine is loaded.
 
@@ -30,6 +33,7 @@ function request(method: string, body?: BodyInit, query = "", type = "applicatio
 }
 const none = { params: Promise.resolve({}) };
 const model = (id: string) => ({ params: Promise.resolve({ id }) });
+const state_ = () => state(request("GET"), none);
 
 it("lists the seven models, with nothing chosen at first", async () => {
   const answer = SpeechState.parse(await (await state(request("GET"), none)).json());
@@ -50,14 +54,57 @@ it("refuses a model it doesn't know, and a service address with a password in it
   expect((await refused.json()).error.message).toMatch(/name and password/);
 });
 
-it("sets up a compatible service, chooses it, and writes down a recording with the stand-in", async () => {
-  vi.stubEnv("KINEMATE_SPEECH_FAKE", "Find the cylinder.");
-  const set = SpeechState.parse(await (await setUpService(request("PUT", JSON.stringify({ baseUrl: "https://example.com/v1", model: "whisper" })), none)).json());
-  expect(set).toMatchObject({ ready: true, voice: { model: "compatible", service: { baseUrl: "https://example.com/v1", model: "whisper" } } });
-  const heard = await transcribe(request("POST", new Float32Array(16_000).buffer, `/transcribe?names=${encodeURIComponent('["Line A"]')}`, "application/octet-stream"), none);
-  expect(await heard.json()).toEqual({ text: "Find the cylinder." });
-});
+/** Starts a dictation with the stand-in and a compatible service, and returns its id. */
+async function startDictation(names: string[] = []) {
+  const answer = await startLive(request("POST", JSON.stringify({ names }), "/live"), none);
+  return LiveStart.parse(await answer.json()).id;
+}
+const sound = (seconds: number) => new Float32Array(seconds * 16_000).buffer;
+const feed = (id: string, body: BodyInit = sound(0.25)) => feedLive(request("POST", body, `/live/${id}`, "application/octet-stream"), model(id));
+const end = (id: string) => endLive(request("POST", undefined, `/live/${id}/end`), model(id));
 
-it("refuses a recording that is not whole samples", async () => {
-  expect((await transcribe(request("POST", new Uint8Array(5), "/transcribe", "application/octet-stream"), none)).status).toBe(400);
+describe("a dictation", () => {
+  beforeEach(async () => {
+    vi.stubEnv("KINEMATE_SPEECH_FAKE", "Find the cylinder.");
+    await setUpService(request("PUT", JSON.stringify({ baseUrl: "https://example.com/v1", model: "whisper" })), none);
+  });
+
+  it("sets up a compatible service, and shows the words growing while you speak, then all of them", async () => {
+    const state = SpeechState.parse(await (await state_()).json());
+    expect(state).toMatchObject({ ready: true, voice: { model: "compatible", service: { baseUrl: "https://example.com/v1", model: "whisper" } } });
+    const id = await startDictation(["Line A"]);
+    expect(LiveText.parse(await (await feed(id)).json())).toEqual({ committed: "", tentative: "Find" });
+    expect(LiveText.parse(await (await feed(id)).json())).toEqual({ committed: "Find", tentative: "the" });
+    expect(await (await end(id)).json()).toEqual({ text: "Find the cylinder." });
+    // It has ended: nothing more reaches it.
+    expect((await feed(id)).status).toBe(409);
+  });
+
+  it("is thrown away on Cancel, and when a new one starts", async () => {
+    const first = await startDictation();
+    const second = await startDictation();
+    expect((await feed(first)).status).toBe(409);
+    expect((await feed(second)).status).toBe(200);
+    expect((await cancelLive(request("DELETE", undefined, `/live/${second}`), model(second))).status).toBe(200);
+    expect((await end(second)).status).toBe(409);
+  });
+
+  it("ends by itself after a minute without sound", async () => {
+    vi.useFakeTimers();
+    try {
+      const id = await startDictation();
+      await vi.advanceTimersByTimeAsync(LIVE_TIMEOUT_MS - 1000);
+      expect((await feed(id)).status).toBe(200);
+      await vi.advanceTimersByTimeAsync(LIVE_TIMEOUT_MS + 1000);
+      expect((await feed(id)).status).toBe(409);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses sound that is not whole samples, and a dictation that doesn't exist", async () => {
+    const id = await startDictation();
+    expect((await feed(id, new Uint8Array(5))).status).toBe(400);
+    expect((await feed(crypto.randomUUID())).status).toBe(409);
+  });
 });

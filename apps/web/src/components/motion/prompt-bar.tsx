@@ -1,6 +1,6 @@
 "use client";
 
-import type { Skill } from "@kinemate/schema";
+import type { LiveText, Skill } from "@kinemate/schema";
 import { cn } from "cn";
 import { ArrowUp, Check, ChevronUp, MessagesSquare, Mic, Sparkle, Square, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -120,6 +120,16 @@ type Props = {
   names?: readonly string[];
 };
 
+/**
+ * The box's words while you speak: what you wrote, then what you said so far, split where the
+ * grey part starts. `shown` is all of it, the same words `onHeard` writes in once you are done.
+ */
+function liveWords(text: string, { committed, tentative }: LiveText) {
+  const before = text.trim() && (committed || tentative) ? `${text.trimEnd()} ` : text.trim() ? text.trimEnd() : "";
+  const sure = committed && tentative ? `${committed} ` : committed;
+  return { before, committed: sure, tentative, shown: before + sure + tentative };
+}
+
 /** A row of the / list: the built-in `/find`, or one of your skills, and what picking it writes. */
 type Command = { name: string; about: string; text: string };
 const FIND: Command = { name: "find", about: "Find what moves", text: "/find " };
@@ -160,6 +170,8 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
     },
   });
   const shownError = voice.error ?? error;
+  // While you speak, the words so far show after what you wrote, the part that may still change in grey.
+  const live = voice.live && liveWords(text, voice.live);
   useFlowIn(ref);
   const dock = where === "dock";
   const recording = voice.recording !== null;
@@ -190,7 +202,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
     area.style.height = "auto";
     const least = dock ? (wide ? 3 * LINE : LINE) : 2 * LINE;
     area.style.height = `${dock && !wide ? LINE : Math.max(area.scrollHeight, least)}px`;
-  }, [text, wide, dock]);
+  }, [text, wide, dock, live?.shown]);
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
@@ -200,6 +212,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
     } else onSend();
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (live) return;
     if (listing && ["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(event.key)) {
       event.preventDefault();
       const count = Math.max(1, found.length);
@@ -229,7 +242,8 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
           ref={box}
           data-ask=""
           rows={1}
-          value={text}
+          value={live ? live.shown : text}
+          readOnly={!!live}
           onChange={(event) => onText(event.target.value)}
           onKeyDown={onKey}
           maxLength={2000}
@@ -237,11 +251,18 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
           aria-autocomplete="list"
           aria-controls={listing ? listId : undefined}
           aria-activedescendant={listing && found[at] ? `${listId}-${at}` : undefined}
-          placeholder={voice.writing ? "" : placeholder}
-          className={cn("block w-full resize-none overflow-hidden bg-transparent leading-5 outline-none placeholder:text-muted-foreground", dock ? "text-sm" : "text-[13px]")}
+          placeholder={voice.writing || live ? "" : placeholder}
+          className={cn("block w-full resize-none overflow-hidden bg-transparent leading-5 outline-none placeholder:text-muted-foreground", live && "text-transparent caret-transparent", dock ? "text-sm" : "text-[13px]")}
         />
+        {live && (
+          <div aria-hidden className={cn("pointer-events-none absolute inset-0 leading-5 break-words whitespace-pre-wrap", dock ? "text-sm" : "text-[13px]")}>
+            {live.before}
+            {live.committed}
+            <span className="text-muted-foreground">{live.tentative}</span>
+          </div>
+        )}
         {/* In place of the hint while the box is empty; under your words when you wrote some, where what you said will go. */}
-        {voice.writing && <span className={cn("shimmer-text pointer-events-none leading-5", text ? "block" : "absolute top-0 left-0", dock ? "text-sm" : "text-[13px]")}>Writing down what you said…</span>}
+        {voice.writing && <span className={cn("shimmer-text pointer-events-none leading-5", (live?.shown ?? text) ? "block" : "absolute top-0 left-0", dock ? "text-sm" : "text-[13px]")}>Writing down what you said…</span>}
       </div>
     </ScrollArea>
   );
@@ -436,27 +457,35 @@ export function DockNews({ mark, words, meta, onOpen }: { mark: ReactNode; words
 }
 
 const BARS = 48;
+/** A bar's height in quiet, as a part of the tallest, so the wave still shows as a line. */
+const LOWEST = 0.12;
 
 /**
  * The recording row, in place of the bar's buttons: throw away, a red dot and the time, the wave of
  * your voice, and the main button to use what you said. No fill of its own, so the bar stays calm.
- * The wave moves left, a bar for each tenth of a second, as tall as you were loud.
+ * The wave moves left, a bar for each tenth of a second, as tall as you were loud, and the dot
+ * swells with your voice. With less motion asked for, both stay still.
  */
 function VoiceStrip({ started, level, onCancel, onDone, className }: { started: number; level: RefObject<number>; onCancel: () => void; onDone: () => void; className: string }) {
   const wave = useRef<HTMLSpanElement>(null);
+  const dot = useRef<HTMLSpanElement>(null);
   const done = useRef<HTMLButtonElement>(null);
   const [seconds, setSeconds] = useState(0);
   const still = useReducedMotion();
   useEffect(() => {
     done.current?.focus();
-    const heights: number[] = Array.from({ length: BARS }, () => 0.12);
+    const heights: number[] = Array.from({ length: BARS }, () => LOWEST);
+    let smooth = 0;
     const timer = setInterval(() => {
       setSeconds(Math.floor((Date.now() - started) / 1000));
       if (still) return;
-      // Speech is quiet as numbers go: about 0.02 to 0.2. The square root lifts the quiet parts so they show.
+      // A little smoothing, so one loud click doesn't jump out, but each word still shows.
+      smooth = smooth * 0.35 + level.current * 0.65;
       heights.shift();
-      heights.push(0.12 + 0.88 * Math.min(1, Math.sqrt(level.current * 6)));
-      wave.current?.childNodes.forEach((bar, at) => ((bar as HTMLElement).style.transform = `scaleY(${heights[at].toFixed(2)})`));
+      heights.push(LOWEST + (1 - LOWEST) * smooth);
+      // Height through `scale` only: a class that sets it too would multiply with it and flatten the wave.
+      wave.current?.childNodes.forEach((bar, at) => ((bar as HTMLElement).style.scale = `1 ${heights[at].toFixed(2)}`));
+      if (dot.current) dot.current.style.scale = String(1 + smooth);
     }, 100);
     return () => clearInterval(timer);
   }, [started, still, level]);
@@ -472,13 +501,13 @@ function VoiceStrip({ started, level, onCancel, onDone, className }: { started: 
       <Button type="button" variant="quiet" size="icon-sm" aria-label="Throw away" title="Throw away" onClick={onCancel}>
         <X size={16} />
       </Button>
-      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-bad motion-safe:animate-pulse" />
+      <span ref={dot} aria-hidden className="size-1.5 shrink-0 rounded-full bg-bad transition-[scale] duration-100 ease-linear" />
       <span className="min-w-8 text-xs text-muted-foreground tabular-nums">
         {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
       </span>
       <span ref={wave} aria-hidden className="flex h-5 min-w-0 flex-1 items-center gap-[3px] overflow-hidden">
         {Array.from({ length: BARS }, (_, at) => (
-          <i key={at} className="h-full max-w-[2px] min-w-0.5 flex-1 scale-y-[0.12] bg-foreground transition-transform duration-100 ease-linear" />
+          <i key={at} style={{ scale: `1 ${LOWEST}` }} className="h-full max-w-[2px] min-w-0.5 flex-1 bg-foreground transition-[scale] duration-100 ease-linear" />
         ))}
       </span>
       <Button ref={done} type="button" size="icon-sm" aria-label="Use what I said" title="Use what I said" onClick={onDone}>

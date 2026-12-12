@@ -1,5 +1,5 @@
 import type { CloudSpeech, VoiceSettings } from "@kinemate/schema";
-import { speechModel } from "./catalog.ts";
+import { type SpeechModel, speechModel } from "./catalog.ts";
 import { OPENAI, serviceUrlProblem, transcribeCloud } from "./cloud.ts";
 import { transcribeLocal } from "./engine.ts";
 import { SpeechError } from "./errors.ts";
@@ -9,6 +9,9 @@ import { applyHeardAs, hintWords, removeFillers } from "./words.ts";
 /** Reads a cloud service's key from the keychain, or null when none is saved. */
 export type ReadKey = (service: CloudSpeech) => Promise<string | null>;
 
+/** What a recording is written down with: your choices, and the names that help spell. */
+export type Hearing = { voice: VoiceSettings; names: readonly string[]; readKey: ReadKey };
+
 /** Whether the chosen speech model can write down what you say now. */
 export function isReady(voice: VoiceSettings, { installed, keys }: { installed: ReadonlySet<string>; keys: Record<CloudSpeech, boolean> }): boolean {
   if (voice.model === "openai") return keys.openai;
@@ -16,36 +19,42 @@ export function isReady(voice: VoiceSettings, { installed, keys }: { installed: 
   return voice.model !== null && installed.has(voice.model);
 }
 
-/** Writes down what was said in `samples` with the speech model chosen in `voice`. */
-async function heard(samples: Float32Array, voice: VoiceSettings, words: string[], readKey: ReadKey): Promise<{ text: string; cleaned: boolean }> {
-  // The stand-in for tests, like the stand-in Claude Code: it "hears" this text and loads no engine.
-  const fake = process.env.KINEMATE_SPEECH_FAKE;
-  if (fake) return { text: fake, cleaned: false };
+/** The words to tell the model about: yours, and the names when you asked for them. */
+export const wordsFor = ({ voice, names }: Hearing) => hintWords(voice.vocabulary, voice.namesAsHint ? names : []);
+
+/** The stand-in for tests, like the stand-in Claude Code: it "hears" this text and loads no engine. */
+export const fakeHeard = () => process.env.KINEMATE_SPEECH_FAKE || undefined;
+
+/** The chosen model on this computer, once downloaded. */
+export async function chosenLocalModel(voice: VoiceSettings): Promise<SpeechModel> {
+  const model = voice.model ? speechModel(voice.model) : undefined;
+  if (!model || !(await isInstalled(model))) throw new SpeechError("Pick a speech model in Settings › Voice first.");
+  return model;
+}
+
+/** Writes down a recording with the chosen cloud service. */
+export async function transcribeWithCloud(samples: Float32Array, hearing: Hearing): Promise<string> {
+  const { voice, readKey } = hearing;
   const language = voice.language === "auto" ? undefined : voice.language;
   if (voice.model === "openai") {
     const apiKey = await readKey("openai");
     if (!apiKey) throw new SpeechError("Add your OpenAI API key in Settings › Voice first.");
-    return { text: await transcribeCloud({ ...OPENAI, apiKey, language, words }, samples), cleaned: false };
+    return transcribeCloud({ ...OPENAI, apiKey, language, words: wordsFor(hearing) }, samples);
   }
-  if (voice.model === "compatible") {
-    const service = voice.service;
-    if (!service) throw new SpeechError("Set up the speech service in Settings › Voice first.");
-    const problem = serviceUrlProblem(service.baseUrl);
-    if (problem) throw new SpeechError(problem);
-    return { text: await transcribeCloud({ ...service, apiKey: await readKey("compatible"), language, words }, samples), cleaned: false };
-  }
-  const model = voice.model ? speechModel(voice.model) : undefined;
-  if (!model || !(await isInstalled(model))) throw new SpeechError("Pick a speech model in Settings › Voice first.");
-  return transcribeLocal(model, samples, { language: voice.language, words, clean: voice.removeFillers });
+  const service = voice.service;
+  if (!service) throw new SpeechError("Set up the speech service in Settings › Voice first.");
+  const problem = serviceUrlProblem(service.baseUrl);
+  if (problem) throw new SpeechError(problem);
+  return transcribeCloud({ ...service, apiKey: await readKey("compatible"), language, words: wordsFor(hearing) }, samples);
 }
 
+/** Whether the chosen speech model is a cloud service. */
+export const isCloud = (voice: VoiceSettings) => voice.model === "openai" || voice.model === "compatible";
+
 /**
- * What you said, ready for the chat's box: written down by the chosen model, with um and uh left
- * out if you asked and the model didn't do it itself, and your words written as you spell them.
- * `names` are the workspace's and module's names, a hint when `namesAsHint` is on.
+ * What the model wrote, ready for the chat's box: um and uh left out if you asked and the model
+ * didn't do it itself, and your words written as you spell them.
  */
-export async function transcribe(samples: Float32Array, voice: VoiceSettings, { names, readKey }: { names: readonly string[]; readKey: ReadKey }): Promise<string> {
-  const words = hintWords(voice.vocabulary, voice.namesAsHint ? names : []);
-  const { text, cleaned } = await heard(samples, voice, words, readKey);
+export function polish(text: string, voice: VoiceSettings, cleaned: boolean): string {
   return applyHeardAs(voice.removeFillers && !cleaned ? removeFillers(text) : text, voice.vocabulary);
 }
