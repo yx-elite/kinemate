@@ -75,7 +75,7 @@ One folder per model: `speech-models/<model id>/<file>`.
 
 On Windows the models go in Local, not Roaming: a 700 MB file must never be copied to every
 computer you sign in to. Tests and trials set `KINEMATE_HOME`, which puts them in
-`$KINEMATE_HOME/speech-models`. The Voice page shows the folder.
+`$KINEMATE_HOME/speech-models`.
 
 ### Windows
 

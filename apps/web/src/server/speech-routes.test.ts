@@ -31,10 +31,9 @@ function request(method: string, body?: BodyInit, query = "", type = "applicatio
 const none = { params: Promise.resolve({}) };
 const model = (id: string) => ({ params: Promise.resolve({ id }) });
 
-it("lists the seven models and the folder they go in, with nothing chosen at first", async () => {
+it("lists the seven models, with nothing chosen at first", async () => {
   const answer = SpeechState.parse(await (await state(request("GET"), none)).json());
   expect(answer.models).toHaveLength(7);
-  expect(answer.folder).toBe(path.join(home, "speech-models"));
   expect(answer).toMatchObject({ ready: false, voice: { model: null, on: true, mode: "auto" }, keys: { openai: false, service: false } });
 });
 

@@ -1,6 +1,6 @@
 import { deleteSecret, KeychainError, readSecret, saveSecret, type Secret } from "@kinemate/ai";
 import type { CloudSpeech, SpeechState } from "@kinemate/schema";
-import { deleteModelFiles, downloadModel, installedModels, isReady, SPEECH_MODELS, SpeechError, speechModel, speechModelsFolder, unloadModel } from "@kinemate/speech";
+import { deleteModelFiles, downloadModel, installedModels, isReady, SPEECH_MODELS, SpeechError, speechModel, unloadModel } from "@kinemate/speech";
 import { KinemateError, loadSettings, saveVoice } from "@kinemate/workspace";
 
 /** The keychain entry of each cloud service's key. */
@@ -41,7 +41,6 @@ export async function speechState(): Promise<SpeechState> {
   const { downloads, problems } = store();
   const [{ voice }, installed, openai, service] = await Promise.all([loadSettings(), installedModels(), hasKey("openai"), hasKey("compatible")]);
   return {
-    folder: speechModelsFolder(),
     models: SPEECH_MODELS.map(({ id, name, note, quality, size, licence, englishOnly }) => {
       const going = downloads.get(id);
       return { id, name, note, quality, size, licence, englishOnly, installed: installed.has(id) && !going, download: going ? { done: going.done, total: size } : null, problem: problems.get(id) };

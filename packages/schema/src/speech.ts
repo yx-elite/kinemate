@@ -23,8 +23,6 @@ export type SpeechModelState = z.infer<typeof SpeechModelState>;
 
 /** What the helper says about voice input: the models, where they are kept, and your choices. */
 export const SpeechState = z.object({
-  /** The folder the models are downloaded to. */
-  folder: z.string(),
   models: z.array(SpeechModelState),
   voice: VoiceSettings,
   /** Which keys are saved in the keychain. The keys themselves never leave the helper. */

@@ -92,9 +92,6 @@ export function VoiceSettings({ initial }: { initial: SpeechState }) {
           description={chosen?.englishOnly ? `${chosen.name} only understands English.` : "Auto-detect suits most speech. Pick a language if it guesses wrong."}
           action={<SelectMenu label="Language" value={voice.language} options={LANGUAGES} onChange={(language) => change({ language })} />}
         />
-        <SettingsRow label="Models folder" description="Downloaded models are kept here, on this computer only.">
-          <code className="pane inline-block max-w-full px-2.5 py-1.5 font-mono text-[13px] break-all">{state.folder}</code>
-        </SettingsRow>
       </SettingsCard>
 
       <MicrophoneCard voice={voice} change={change} />
