@@ -136,7 +136,7 @@ into `step`, such as:
 ```json
 {"format": 1, "job": "process", "step": "/full/path/model.step", "out": "/full/path/job",
  "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "recipe": 1,
- "reopen": "/full/path/reopen-r1.xbf"}
+ "reopen": "/full/path/reopen-r2.xbf"}
 ```
 
 ## Where the code lives

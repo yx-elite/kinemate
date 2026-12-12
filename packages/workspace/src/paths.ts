@@ -126,7 +126,8 @@ export const localRunsFolder = () => path.join(localCacheFolder(), "runs");
  * the old way is ever opened. Making the 3D files differently doesn't change it: that is the cache
  * recipe, and the copy still saves time.
  */
-const READ_RECIPE = 1;
+// 2: old raw letters in names are read as CP1252 (`text_page`).
+const READ_RECIPE = 2;
 
 /** The local files of one STEP file, by its SHA-256. The same file imported twice shares them. */
 export function localPaths(sha256: string) {

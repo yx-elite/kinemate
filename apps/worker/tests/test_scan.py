@@ -38,10 +38,11 @@ DOCUMENT = (
 @pytest.fixture(scope="module")
 def conveyor_with_a_drawing(conveyor: tuple[Path, dict]) -> Path:
     step, _ = conveyor
-    text = step.read_text(encoding="utf-8")
-    at = text.rindex("ENDSEC;")
+    # As bytes: the conveyor writes one name the old way, in CP1252.
+    data = step.read_bytes()
+    at = data.rindex(b"ENDSEC;")
     path = step.with_name("with-a-drawing.step")
-    path.write_text(text[:at] + DOCUMENT + text[at:], encoding="utf-8")
+    path.write_bytes(data[:at] + DOCUMENT.encode("ascii") + data[at:])
     return path
 
 
@@ -110,6 +111,24 @@ def test_small_pieces_give_the_same_tree(
     for size in (997, 4096):
         monkeypatch.setattr(scan_module, "PIECE", size)
         assert scan(step) == whole
+
+
+@pytest.mark.parametrize(
+    ("text", "letters"),
+    [
+        (b"Plain", "utf-8"),
+        ("Förderband 输送带".encode(), "utf-8"),
+        ("Timing Belt \u2013 Förderband".encode("cp1252"), "cp1252"),
+    ],
+)
+def test_reads_raw_letters_as_utf8_or_else_cp1252(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: bytes, letters: str
+) -> None:
+    """One letter set for the whole file, also when a UTF-8 letter is cut between two pieces."""
+    monkeypatch.setattr(scan_module, "PIECE", 3)
+    step = tmp_path / "names.step"
+    step.write_bytes(b"ISO-10303-21;" + text)
+    assert scan_module.text_page(step) == letters
 
 
 def test_reads_the_step_ways_of_writing_text(tmp_path: Path) -> None:

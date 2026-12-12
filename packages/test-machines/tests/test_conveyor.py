@@ -64,7 +64,9 @@ def test_popup_lifts_its_pallet(machine: Machine, truth: dict) -> None:
 
 
 def test_motors_sit_at_the_end_each_belt_runs_to(machine: Machine, truth: dict) -> None:
-    motors = sorted(_leaves(machine, "Gear Motor 90W").values(), key=lambda leaf: leaf.bbox[1])
+    motors = sorted(
+        _leaves(machine, conveyor.OLD_LETTERS_NAME).values(), key=lambda leaf: leaf.bbox[1]
+    )
     bottom, top = motors
     layers = {layer["name"]: layer for layer in truth["layers"]}
     assert layers["top"]["motorEnd"] == "-X" and top.bbox[3] < -1000
@@ -75,7 +77,7 @@ def test_motors_sit_at_the_end_each_belt_runs_to(machine: Machine, truth: dict) 
 def test_colours_including_one_per_face(machine: Machine) -> None:
     for belt in _leaves(machine, "Timing Belt 60").values():
         assert {belt.color, *belt.face_colors} - {None} == {conveyor.BELT_BLACK}
-    for motor in _leaves(machine, "Gear Motor 90W").values():
+    for motor in _leaves(machine, conveyor.OLD_LETTERS_NAME).values():
         assert conveyor.COVER_GREY in motor.face_colors
         assert conveyor.MOTOR_BLUE in motor.face_colors
 

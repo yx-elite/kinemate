@@ -12,11 +12,13 @@ needs these kinds:
   that sits in nothing, places nothing and has no shape, such as a linked drawing.
 
 The file is read in 16 MB pieces, so a 2 GB file never sits in memory. Names follow OpenCascade's
-rules exactly, so a part has the same path here as after the full read (see `TreePaths`).
+rules exactly, so a part has the same path here as after the full read (see `TreePaths`), and
+letters outside plain English are read by the same rule (see `text_page`).
 """
 
 from __future__ import annotations
 
+import codecs
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -35,6 +37,10 @@ LONGEST_RECORD = 1 << 20
 # Enough text before a record's name to hold its number, such as "#12345678=".
 TAIL = 256
 STEP_START = b"ISO-10303-21;"
+# How a file's raw letters are read: as UTF-8, or the way old design programs wrote them, one byte
+# per letter in Windows Western (CP1252).
+UTF8 = "utf-8"
+OLD_LETTERS = "cp1252"
 
 _KINDS = {
     b"PRODUCT": "product",
@@ -154,12 +160,29 @@ def scan(path: Path) -> list[dict[str, Any]]:
     return [found.node for found in tree(read_records(path))]
 
 
+def text_page(path: Path) -> str:
+    """How the file's raw letters are read: UTF-8 when all of its text is valid UTF-8, else CP1252.
+    `read_step` tells OpenCascade the same, so a name gives one path in both reads."""
+    decoder = codecs.getincrementaldecoder(UTF8)()
+    with path.open("rb") as file:
+        try:
+            while piece := file.read(PIECE):
+                # Plain English letters are valid either way, unless a letter was cut in two.
+                if not piece.isascii() or decoder.getstate()[0]:
+                    decoder.decode(piece)
+            decoder.decode(b"", final=True)
+        except UnicodeDecodeError:
+            return OLD_LETTERS
+    return UTF8
+
+
 def read_records(path: Path) -> Records:
     """The records that make the tree."""
     records = Records({}, {}, {}, [], set())
+    letters = text_page(path)
     for number, kind, values in _records(path):
         if kind == "product":
-            records.products[number] = _shown_name(values[1], values[0])
+            records.products[number] = _shown_name(values[1], values[0], letters)
         elif kind == "formation":
             records.formations[number] = _reference(values[2])
         elif kind == "definition":
@@ -169,7 +192,7 @@ def read_records(path: Path) -> Records:
         else:
             relating, related = _reference(values[3]), _reference(values[4])
             records.usages.append(
-                Usage(number, _shown_name(values[1], values[0]), relating, related)
+                Usage(number, _shown_name(values[1], values[0], letters), relating, related)
             )
     if not records.definitions:
         raise JobError("READ_FAILED", "This STEP file lists no parts.")
@@ -231,17 +254,18 @@ def _reference(value: bytes) -> int:
     return int(value[1:]) if value.startswith(b"#") else -1
 
 
-def _shown_name(name: bytes, fallback: bytes) -> str:
+def _shown_name(name: bytes, fallback: bytes, letters: str) -> str:
     """The name OpenCascade shows: the name, or the id when the name is blank or unset."""
-    text = _text(name)
-    return text if text.strip() else _text(fallback)
+    text = _text(name, letters)
+    return text if text.strip() else _text(fallback, letters)
 
 
-def _text(value: bytes) -> str:
-    """A STEP string as text. Line breaks inside it don't count, as the standard says."""
+def _text(value: bytes, letters: str) -> str:
+    """A STEP string as text, its raw letters read as `letters`. Line breaks inside it don't count,
+    as the standard says."""
     if not value.startswith(b"'"):
         return ""
-    raw = value[1:-1].replace(b"\r", b"").replace(b"\n", b"").decode("utf-8", errors="replace")
+    raw = value[1:-1].replace(b"\r", b"").replace(b"\n", b"").decode(letters, errors="replace")
     out: list[str] = []
     page = "latin-1"
     at = 0

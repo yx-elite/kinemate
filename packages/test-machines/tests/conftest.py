@@ -11,6 +11,7 @@ from kinemate_test_machines import conveyor
 from kinemate_test_machines.cad import new_document, quiet
 from OCP.Bnd import Bnd_Box
 from OCP.BRepBndLib import BRepBndLib
+from OCP.Interface import Interface_Static
 from OCP.OCP.collections import Sequence_TDF_Label
 from OCP.Quantity import Quantity_Color, Quantity_TOC_sRGB
 from OCP.STEPCAFControl import STEPCAFControl_Reader
@@ -51,6 +52,9 @@ def read_machine(path: Path) -> Machine:
     quiet()
     doc = new_document()
     reader = STEPCAFControl_Reader()
+    # The machines write some names the old way, in CP1252 (see `old_letters`), and the rest in
+    # plain ASCII, which reads the same either way.
+    Interface_Static.SetCVal_s("read.step.codepage", "CP1252")
     reader.SetColorMode(True)
     reader.SetNameMode(True)
     assert reader.ReadFile(str(path)) == 1, f"could not read {path}"

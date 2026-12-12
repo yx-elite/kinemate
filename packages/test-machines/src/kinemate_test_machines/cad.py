@@ -128,6 +128,8 @@ class Assembly:
         self._children: dict[int, list[tuple[str, TDF_Label]]] = {}
         # Names outside ASCII, by the stand-in name the document holds until the file is written.
         self._wide_names: dict[str, str] = {}
+        # The stand-ins of names written the old way: raw Windows Western (CP1252) bytes.
+        self._old_names: set[str] = set()
 
     def part(
         self,
@@ -135,9 +137,12 @@ class Assembly:
         shape: TopoDS_Shape,
         color: RGB,
         faces: Sequence[tuple[TopoDS_Shape, RGB]] = (),
+        old_letters: bool = False,
     ) -> TDF_Label:
+        """A part. With `old_letters`, its name is written the way old European design programs
+        write it: one raw Windows Western (CP1252) byte per letter, instead of a STEP code."""
         label = self.shapes.AddShape(shape, False)
-        self._name(label, name)
+        self._name(label, name, old_letters)
         self._color(label, color)
         for face, face_color in faces:
             sub = self.shapes.AddSubShape(label, face)
@@ -198,15 +203,23 @@ class Assembly:
         for stand_in, name in self._wide_names.items():
             # The writer may break a long line inside a name, so allow a line break anywhere.
             pattern = "\n?".join(re.escape(char) for char in stand_in)
-            text = re.sub(pattern, lambda _, name=name: _step_text(name), text)
-        path.write_text(text, encoding="ascii", newline="\n")
+            text = re.sub(
+                pattern,
+                lambda _, name=name, old=stand_in in self._old_names: _step_text(name, old),
+                text,
+            )
+        # Plain ASCII but for the old names, which are CP1252.
+        path.write_text(text, encoding="cp1252", newline="\n")
 
-    def _name(self, label: TDF_Label, name: str) -> None:
+    def _name(self, label: TDF_Label, name: str, old_letters: bool = False) -> None:
         """OpenCascade's STEP writer garbles names outside ASCII. So the document holds a stand-in
-        until the file is written, and `write_step` puts the name in the standard STEP way."""
+        until the file is written, and `write_step` puts the name in the standard STEP way, or in
+        the old way."""
         if not name.isascii():
             stand_in = f"~{len(self._wide_names)}~"
             self._wide_names[stand_in] = name
+            if old_letters:
+                self._old_names.add(stand_in)
             name = stand_in
         _name(label, name)
 
@@ -220,11 +233,12 @@ def _name(label: TDF_Label, name: str) -> None:
     TDataStd_Name.Set_s(label, TCollection_ExtendedString(name))
 
 
-def _step_text(name: str) -> str:
-    """`name` as STEP writes it inside quotes: other letters as \\X2\\ codes, as CAD programs do."""
+def _step_text(name: str, old_letters: bool = False) -> str:
+    """`name` as STEP writes it inside quotes: other letters as \\X2\\ codes, as CAD programs do,
+    or with `old_letters` as they are, for a file written in CP1252."""
     out = []
     for run in re.findall(r"[\x00-\x7f]+|[^\x00-\x7f]+", name):
-        if run.isascii():
+        if run.isascii() or old_letters:
             out.append(run.replace("\\", "\\\\").replace("'", "''"))
         else:
             hex_text = run.encode("utf-16-be").hex().upper()
