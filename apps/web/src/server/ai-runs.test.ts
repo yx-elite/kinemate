@@ -22,6 +22,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AiRunBusyError, AiRunNotFoundError, createRuns, EmptyMessageError, type Runs } from "./ai-runs";
 import { createBuilders, NotBuildingError } from "./builders";
 
+// Every test starts the stand-in Claude Code and the real tool box. On a slow computer, such as the
+// CI machines, that takes seconds, more than the usual 5 s limit.
+vi.setConfig({ testTimeout: 20_000 });
+
 type Step = { say?: string; call?: string; args?: object; permission?: string; hang?: true };
 
 let scratch: string;
@@ -214,7 +218,7 @@ describe("AI runs", () => {
     // A page that followed an older run gets this one's events from the first.
     expect((await runs.news(infeed(), { after: all.next, run: "an older run" })).events).toEqual(all.events);
     expect(() => runs.stop(infeed(), "an older run")).toThrow(AiRunNotFoundError);
-  }, 20_000);
+  });
 
   it("holds a page that has seen the end until there is news, so it never asks again and again", async () => {
     const { id } = await start([{ say: "Done" }]);
