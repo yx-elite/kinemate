@@ -764,6 +764,26 @@
   }
 }
 
+/*
+ * A line between two steps on the motion timeline while the cycle plays: short dashes in the main
+ * colour, carbon or lime, flow along it to the step that waits, over a faint wide line of the same
+ * colour. Lime means "live", and this is the cycle running.
+ */
+@utility link-flow {
+  stroke: var(--km-primary);
+  stroke-dasharray: 6 12;
+  filter: drop-shadow(0 0 2px color-mix(in oklab, var(--km-primary) 60%, transparent));
+  animation: link-flow 0.6s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes link-flow {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+
 @utility bar-done {
   background-image: repeating-linear-gradient(135deg, var(--km-line-strong) 0 1px, transparent 1px 5px);
 }

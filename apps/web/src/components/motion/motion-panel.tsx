@@ -389,7 +389,7 @@ function ChatScroll({ stick, children }: { stick?: boolean; children: ReactNode 
   const [atBottom, setAtBottom] = useState(true);
   const still = useReducedMotion();
   return (
-    <div className="relative flex min-h-0 flex-auto flex-col border-t">
+    <div className="relative flex min-h-0 flex-auto flex-col">
       <ScrollArea className="min-h-0 flex-auto" viewportClassName="flex flex-col" viewportRef={box} fade stick={stick} onBottom={setAtBottom}>
         <div className="flex flex-col gap-2 p-2">{children}</div>
       </ScrollArea>
@@ -523,7 +523,7 @@ function PastChats({
   const clearable = all.filter((chat) => chat.id !== going);
   return (
     <>
-      <div className="flex h-11 shrink-0 items-center gap-1 border-t pr-3 pl-1.5">
+      <div className="flex h-11 shrink-0 items-center gap-1 pr-3 pl-1.5">
         <Button variant="link" size="sm" className="px-1.5" onClick={onBack}>
           <ChevronLeft size={14} />
           Chat
@@ -686,7 +686,7 @@ function PastChat({
 
   return (
     <>
-      <div className="flex h-11 shrink-0 items-center gap-2 border-t pr-2.5 pl-1.5">
+      <div className="flex h-11 shrink-0 items-center gap-2 pr-2.5 pl-1.5">
         <Button variant="link" size="sm" className="px-1.5" onClick={onBack}>
           <ChevronLeft size={14} />
           Past chats

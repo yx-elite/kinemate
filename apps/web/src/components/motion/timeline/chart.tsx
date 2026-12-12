@@ -211,7 +211,7 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
                 {line.kind === "row" ? line.row.steps.map((step) => bar(step, false)) : line.folded && line.section.rows.flatMap((row) => row.steps.map((step) => bar(step, true)))}
               </div>
             ))}
-            <Links motion={motion} timing={timing} lineOf={lineOf} xOf={xOf} done={phase.done} selected={selected} height={lines.length * ROW} />
+            <Links motion={motion} timing={timing} lineOf={lineOf} xOf={xOf} phase={phase} playing={player.playing} selected={selected} height={lines.length * ROW} />
             <span aria-hidden className="pointer-events-none absolute inset-y-0 w-px bg-primary" style={{ left: "var(--x, 8px)" }} />
           </div>
         </div>
@@ -220,8 +220,45 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
   );
 }
 
-/** The lines from each step to the steps that wait for it, with a dot where one step starts several. */
-function Links({ motion, timing, lineOf, xOf, done, selected, height }: { motion: MotionFile; timing: Timing; lineOf: ReadonlyMap<string, number>; xOf: (seconds: number) => number; done: ReadonlySet<string>; selected: string | null; height: number }) {
+/** How round a line between two steps turns, in pixels, where it has the room. */
+const TURN = 12;
+/** How far a line swings out of a bar, in pixels, to turn where the next bar leaves it no room. */
+const SWING = 20;
+/** How far left of two bars that start together their line runs, in pixels. */
+const ASIDE = 7;
+
+/**
+ * The line from one step, at `x1` on the row at `y1`, to the start of the step that waits for it, at
+ * `x2` on the row at `y2`. It always leaves its bar level and comes into the next one level, with a
+ * round turn at both ends, so both ends look alike:
+ *
+ * - after a wait, level out of the first bar's end, straight down or up half way between the two
+ *   bars, and level into the second;
+ * - with no wait there is no room between the bars, so the line swings out of the first bar's end,
+ *   turns back onto the instant both share, runs straight, and swings into the second from its left;
+ * - two steps that start together (`together`) are joined on their left, like a bracket.
+ */
+function linkPath(x1: number, y1: number, x2: number, y2: number, together: boolean): string {
+  if (y1 === y2) return `M${x1},${y1}H${x2}`;
+  const down = Math.sign(y2 - y1);
+  const turn = Math.min(TURN, Math.abs(y2 - y1) / 2);
+  if (together) {
+    const aside = x1 - ASIDE;
+    return `M${x1},${y1}Q${aside},${y1} ${aside},${y1 + down * turn}V${y2 - down * turn}Q${aside},${y2} ${x1},${y2}H${x2}`;
+  }
+  const middle = (x1 + x2) / 2;
+  if (middle - x1 >= turn) return `M${x1},${y1}H${middle - turn}Q${middle},${y1} ${middle},${y1 + down * turn}V${y2 - down * turn}Q${middle},${y2} ${middle + turn},${y2}H${x2}`;
+  return `M${x1},${y1}C${x1 + SWING},${y1} ${middle},${y1} ${middle},${y1 + down * turn}V${y2 - down * turn}C${middle},${y2} ${x2 - SWING},${y2} ${x2},${y2}`;
+}
+
+/**
+ * The lines from each step to the steps that wait for it, with a dot where one step starts several:
+ * faint until the first step is done, darker after. While the cycle plays, dashes in the main colour
+ * flow along a line whose first step runs, or whose second step still waits after it: you see what
+ * comes next.
+ */
+function Links({ motion, timing, lineOf, xOf, phase, playing, selected, height }: { motion: MotionFile; timing: Timing; lineOf: ReadonlyMap<string, number>; xOf: (seconds: number) => number; phase: Phase; playing: boolean; selected: string | null; height: number }) {
+  const { running, done } = phase;
   const starts = new Map<string, number>();
   const paths = motion.steps.flatMap((step) => {
     const { start } = step;
@@ -235,19 +272,19 @@ function Links({ motion, timing, lineOf, xOf, done, selected, height }: { motion
     const x1 = xOf("after" in start ? other.end : other.start);
     const x2 = xOf(timing.times.get(step.id)!.start);
     const [y1, y2] = [from * ROW + ROW / 2, to * ROW + ROW / 2];
-    const bend = Math.min(4, Math.abs(y2 - y1) / 2, Math.max(0, x2 - x1));
-    const down = Math.sign(y2 - y1);
-    const d = y1 === y2 ? `M${x1},${y1}H${x2}` : bend > 0 ? `M${x1},${y1}V${y2 - down * bend}Q${x1},${y2} ${x1 + bend},${y2}H${x2}` : `M${x1},${y1}V${y2}H${x2}`;
-    return [{ key: step.id, d, done: done.has(before), strong: selected === step.id || selected === before, x1, y1, before }];
+    const waits = !running.has(step.id) && !done.has(step.id);
+    const flows = playing && waits && (running.has(before) || done.has(before));
+    return [{ key: step.id, d: linkPath(x1, y1, x2, y2, "with" in start), done: done.has(before), strong: selected === step.id || selected === before, flows, x1, y1, before }];
   });
   return (
     <svg aria-hidden className="pointer-events-none absolute inset-x-0 top-0 overflow-visible" style={{ height }} width="100%" height={height}>
       {paths.map((path) => (
-        <path key={path.key} d={path.d} fill="none" strokeWidth={1} strokeDasharray={path.done ? undefined : "2 3"} className={path.strong ? "stroke-foreground" : "stroke-foreground/30"} />
+        <path key={path.key} d={path.d} fill="none" strokeWidth={1} strokeLinecap="round" className={cn("transition-[stroke] duration-200 motion-reduce:transition-none", path.strong ? "stroke-foreground" : path.done ? "stroke-foreground/60" : "stroke-foreground/25")} />
       ))}
+      {paths.map((path) => path.flows && <path key={path.key} d={path.d} fill="none" strokeWidth={2} strokeLinecap="round" className="link-flow" />)}
       {[...starts].map(([id, count]) => {
         const first = paths.find((path) => path.before === id);
-        return count > 1 && first ? <circle key={`dot:${id}`} cx={first.x1} cy={first.y1} r={2.5} strokeWidth={1} className="fill-background stroke-foreground/50" /> : null;
+        return count > 1 && first ? <circle key={`dot:${id}`} cx={first.x1} cy={first.y1} r={3} strokeWidth={1} className="fill-background stroke-foreground/50" /> : null;
       })}
     </svg>
   );

@@ -268,7 +268,9 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
       turn **See-through** off (Settings › Appearance, or Display on the stage). That puts
       `data-solid` on `<html>`, which also makes `veil` and `glass` solid. A card's title
       row is `CARD_TITLE_ROW` in `components/model/stage-card.ts`: 48 px, its button 10 px
-      from the top and the side, and the name in the display font (`CARD_TITLE`).
+      from the top and the side, and the name in the display font (`CARD_TITLE`). No line
+      stands under a card's title, and none splits its parts: they stand apart by space. Only a
+      foot that stays while the card scrolls, such as Reset or Chat with Kinora, has a line.
       A small card that opens from the stage's bar, such as Views or Check fasteners, is
       `BarCard` in `components/model/bar-card.tsx`. When it has a title it starts with
       `CardTop`: a 44 px row, the title in the main font, and what the card is for behind an
@@ -279,6 +281,8 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
       row, with the slim 3 px corner; steps side by side stand 2 px apart. The chosen one rises, a
       step that runs now has an edge in the main colour, and `bar-done` hatches the part already
       played. `tag-slim` is the time over the playhead: the accent tag with the same corner.
+      `link-flow` is a line between two steps while the cycle plays: dashes in the main colour
+      that flow to the step that comes next.
     - `tip`: tooltips.
     - `meter`: a meter's track and fill, round at both ends. A plan limit's fill says how much is
       left: `ok` while under half is used, `busy` from half, `bad` from 80%. Any other meter is
@@ -340,7 +344,9 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
     under the pointer in see-through lime, and so does the marker on the face under the pointer while
     you pick a face (`face-marker.ts`), cool grey on a face that can't be picked.
   - In dark mode the light that runs round the chat's bar while you write (`glow-ring` in
-    `globals.css`) is lime. In light mode it is the text colour.
+    `globals.css`) is lime. In light mode it is the text colour. The same goes for the dashes that
+    flow along the timeline's lines while the cycle plays (`link-flow`), with a soft 2 px edge:
+    the cycle is running, which is what lime means.
   - The shadcn `--primary` is carbon in light mode and lime in dark mode. In dark mode the
     main button stays flat: no shine and no shadow.
 - Logo motion is CSS in `@kinemate/design`, because it must run before hydration. Use
