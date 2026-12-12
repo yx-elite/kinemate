@@ -82,7 +82,8 @@ export class RunReader {
         const limit = planLimit(message.rate_limit_info);
         if (!limit) return [];
         this.limit = limit;
-        return [{ type: "limit", ...limit }];
+        const windows = planWindows(message.rate_limit_info);
+        return [{ type: "limit", ...limit, ...(windows.length > 0 && { windows }) }];
       }
       case "result":
         return this.result(message);
@@ -163,15 +164,36 @@ export class RunReader {
 
 type Window = { utilization?: number; resetsAt?: number; status?: PlanLimit["status"] };
 
+/** The windows of a plan's limit, shortest first: 5-hour, then weekly, then any other by name. */
+const WINDOW_ORDER = ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet"];
+const windowRank = (name: string) => (WINDOW_ORDER.includes(name) ? WINDOW_ORDER.indexOf(name) : WINDOW_ORDER.length);
+
+/** The windows in a rate limit event, each the way `planLimit` reads one. */
+function usedWindows(info: object): [string, Window][] {
+  return Object.entries(((info as { unifiedWindows?: Record<string, Window> }).unifiedWindows ?? {}) as Record<string, Window>).filter(
+    ([, window]) => typeof window.utilization === "number",
+  );
+}
+
+/** Every window a rate limit event names, such as 5-hour and weekly, shortest first. */
+function planWindows(info: { status: PlanLimit["status"] }): PlanLimit[] {
+  return usedWindows(info)
+    .sort(([a], [b]) => windowRank(a) - windowRank(b) || a.localeCompare(b))
+    .map(([window, { utilization, resetsAt, status }]) => ({
+      window,
+      used: utilization ?? 0,
+      resetsAt: resetsAt === undefined ? null : new Date(resetsAt * 1000).toISOString(),
+      status: status ?? info.status,
+    }));
+}
+
 /**
  * The plan's usage limit from a rate limit event. On a plan login the share used is in
  * `unifiedWindows` (measured in Step 0), so that comes first: the window the event names, else
  * the fullest. Older events have it in `utilization`.
  */
 function planLimit(info: { status: PlanLimit["status"]; resetsAt?: number; rateLimitType?: string; utilization?: number }): PlanLimit | undefined {
-  const windows = Object.entries(((info as { unifiedWindows?: Record<string, Window> }).unifiedWindows ?? {}) as Record<string, Window>).filter(
-    ([, window]) => typeof window.utilization === "number",
-  );
+  const windows = usedWindows(info);
   const named = windows.find(([name]) => name === info.rateLimitType);
   const fullest = windows.sort(([, a], [, b]) => (b.utilization ?? 0) - (a.utilization ?? 0))[0];
   const [name, window] = named ?? fullest ?? [info.rateLimitType ?? "five_hour", info];

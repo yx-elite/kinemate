@@ -191,6 +191,7 @@ It holds:
 - `profile`: the display name and picture you chose. Left out until you choose one.
 - `skills`: the hints you kept to ask Kinora again, each with its name (such as `belts-run-right`),
   its hint and when you saved it. See [ai-runs.md](ai-runs.md).
+- `spendingLimitUsd`: where an AI run stops, in US dollars. 2 unless you change it in Settings.
 
 Next to it, two more things stay on this computer only, never in a workspace:
 

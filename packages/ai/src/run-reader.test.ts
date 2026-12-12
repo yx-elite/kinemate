@@ -74,6 +74,9 @@ describe("the run reader", () => {
       { type: "limit", window: "five_hour", used: 0.9, resetsAt: "2027-01-15T08:00:00.000Z", status: "allowed_warning" },
     ]);
     expect(read({ status: "allowed" })).toEqual([]);
+    // Every window the event names goes along, shortest first, for the usage tracker.
+    const [both] = read({ status: "allowed", rateLimitType: "five_hour", unifiedWindows: { seven_day: windows.seven_day, five_hour: windows.five_hour } });
+    expect(both).toMatchObject({ window: "five_hour", windows: [{ window: "five_hour", used: 0.04 }, { window: "seven_day", used: 0.57, status: "allowed" }] });
     expect(read({ status: "rejected", rateLimitType: "five_hour", resetsAt })).toMatchObject([{ used: 1, status: "rejected" }]);
   });
 

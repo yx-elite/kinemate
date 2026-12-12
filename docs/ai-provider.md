@@ -47,6 +47,27 @@ status below, so opening a page never asks the AI anything.
 - **API key** (API key mode only): "Saved in your keychain", and **Remove key**. It asks first. Then
   it deletes the key from the keychain, and the AI goes back to "not set up".
 
+**Settings → AI settings → Usage.** A second card, for the AI runs on this computer
+(`usage-card.tsx`, from `GET /api/usage`):
+
+- **Spending limit**: $1, $2, $5 or $10, saved at once. Each run stops there, at API prices. $2
+  unless you change it (`spendingLimitUsd` in `settings.json`).
+- **Plan limit** (Claude plan logins only): each window, such as "5-hour limit · resets 3:10 PM
+  42%" and the weekly limit, with a bar, and "As of your last run, 10:15". It comes from the newest
+  rate limit event a run saw, which names every window. Kinemate never asks Claude anything just
+  to check it. A window that reset since shows 0%. A dot says when one is close or reached.
+- **Totals** for today, this week from Monday and this month: US dollars, runs and tokens.
+- **Recent runs**, newest first, up to 20: workspace and module, when, the model, tokens, how it
+  ended, and the cost. A plan run says "about $0.31" and "in your plan", because the plan pays for
+  it and the number is at API prices. An API key run says what the key paid.
+- **No runs yet** while the usage file is empty.
+
+**The usage tracker** sits at the foot of the side panel on every page (`usage-tracker.tsx`). On a
+Claude plan it shows the same windows, small; with an API key, what today and this month cost. It
+follows the way of your newest run, and clicking it opens Settings → AI. It reads `GET /api/usage`
+when a page opens, when the window comes to the front, and once a minute. It stays away until this
+computer has a run.
+
 **How the screens talk to the helper.** Screens never use `@kinemate/ai` (a lint rule checks
 this). They call these helper routes:
 

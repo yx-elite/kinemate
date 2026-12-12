@@ -24,8 +24,6 @@ import {
 import { type ModuleRef, moduleKey } from "./module-ref";
 import { AGENT } from "@/lib/agent";
 
-/** A run ends here, in US dollars. A normal run costs about $0.30, and $0.85 on a big real file. */
-const SPENDING_LIMIT_USD = 2;
 /** Time Claude works, not counting time it waits for you. Normal runs take 1 to 3 minutes. */
 const TIME_LIMIT_MS = 15 * 60_000;
 /** How long a question waits for your answer, in seconds. Then Claude goes with its best evidence. */
@@ -123,14 +121,14 @@ export function createRuns({
   launch = startRun,
   clock = Date.now,
   lockCheckEvery = LOCK_CHECK_EVERY_MS,
-  limits = { spendingLimitUsd: SPENDING_LIMIT_USD, timeLimitMs: TIME_LIMIT_MS, answerWithin: ANSWER_WITHIN_S },
+  limits = { timeLimitMs: TIME_LIMIT_MS, answerWithin: ANSWER_WITHIN_S },
   kept = { waiting: new Set() },
 }: {
   setup?: () => Promise<Setup>;
   launch?: (settings: RunSettings) => Promise<Run>;
   clock?: () => number;
   lockCheckEvery?: number;
-  limits?: { spendingLimitUsd: number; timeLimitMs: number; answerWithin: number };
+  limits?: { timeLimitMs: number; answerWithin: number };
   kept?: RunsKept;
 } = {}) {
   /** Wakes every page that waits for news. */
@@ -244,6 +242,7 @@ export function createRuns({
     const chat = await openChat(current, inputs, how);
     let cost: RunCost = { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0, usdExact: false };
     let limit: PlanLimit | undefined;
+    let windows: PlanLimit[] | undefined;
     const questions = new Map<string, ProposalFile["questions"][number]>();
     const seconds = () => (clock() - startedAt) / 1000;
     const usage = (ended: RunEnd, end: RunCost & { seconds: number } = { ...cost, seconds: seconds() }): UsageLine => ({
@@ -260,6 +259,7 @@ export function createRuns({
       seconds: end.seconds,
       ended,
       ...(limit && { limit }),
+      ...(windows && { windows }),
     });
     // What the next start needs if the app closes now. One write at a time, and none once the folder is gone.
     let noting = Promise.resolve();
@@ -273,7 +273,10 @@ export function createRuns({
       current.events.push(event);
       chat.add(event).catch((error: unknown) => console.error("Kinemate couldn't add to the chat file:", error));
       if (event.type === "cost") cost = { tokens: event.tokens, usd: event.usd, usdExact: event.usdExact };
-      if (event.type === "limit") limit = { window: event.window, used: event.used, resetsAt: event.resetsAt, status: event.status };
+      if (event.type === "limit") {
+        limit = { window: event.window, used: event.used, resetsAt: event.resetsAt, status: event.status };
+        windows = event.windows;
+      }
       if (event.type === "cost" || event.type === "limit") note();
       if (event.type === "question") questions.set(event.id, { question: event.question, options: event.options, answer: null });
       if (event.type === "answer") {
@@ -308,8 +311,9 @@ export function createRuns({
 
     onEvent({ type: "turn", message: current.turn.message, find: current.turn.find, model: choice.model });
     try {
-      const { spendingLimitUsd, timeLimitMs } = limits;
-      current.run = await launch({ ...how, spendingLimitUsd, timeLimitMs, folder, message, ...choice, onEvent, onProposal });
+      // Settings › AI sets it: $2 unless you changed it. A normal run costs about $0.30, and $0.85 on a big real file.
+      const { spendingLimitUsd } = await loadSettings();
+      current.run = await launch({ ...how, spendingLimitUsd, timeLimitMs: limits.timeLimitMs, folder, message, ...choice, onEvent, onProposal });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       onEvent({ type: "end", end: "failed", message, seconds: seconds(), ...cost });

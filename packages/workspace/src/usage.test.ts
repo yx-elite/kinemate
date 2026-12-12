@@ -56,7 +56,16 @@ describe("usage", () => {
     await addUsage(run("2026-12-16T10:00", 0.3, { limit }));
     await addUsage(run("2026-12-16T11:00", 0.3, { adapter: "api-key" }));
 
-    expect((await usageSummary(new Date("2026-12-16T12:00"))).limit).toEqual(limit);
+    const seenAt = new Date("2026-12-16T10:00").toISOString();
+    expect((await usageSummary(new Date("2026-12-16T12:00"))).limits).toEqual([{ ...limit, seenAt }]);
+
+    // A newer run that saw every window gives them all.
+    const weekly = { ...limit, window: "seven_day", used: 0.52 };
+    await addUsage(run("2026-12-16T11:30", 0.3, { limit, windows: [limit, weekly] }));
+    expect((await usageSummary(new Date("2026-12-16T12:00"))).limits).toEqual([
+      { ...limit, seenAt: new Date("2026-12-16T11:30").toISOString() },
+      { ...weekly, seenAt: new Date("2026-12-16T11:30").toISOString() },
+    ]);
   });
 
   it("skips a line a crash cut short, and counts nothing before the first run", async () => {
@@ -66,6 +75,6 @@ describe("usage", () => {
 
     const summary = await usageSummary(new Date("2026-12-16T12:00"));
     expect(summary.today.runs).toBe(1);
-    expect(summary.limit).toBeNull();
+    expect(summary.limits).toEqual([]);
   });
 });

@@ -203,7 +203,8 @@ export const RunEvent = z.discriminatedUnion("type", [
   z.object({ ...when, type: z.literal("permitted"), id: z.string().min(1), allow: z.boolean() }),
   z.object({ ...when, type: z.literal("proposal"), proposal: ProposalId }),
   z.object({ ...when, type: z.literal("cost"), ...RunCost.shape }),
-  z.object({ ...when, type: z.literal("limit"), ...PlanLimit.shape }),
+  // The limit that matters most now, and every window the event named, such as 5-hour and weekly.
+  z.object({ ...when, type: z.literal("limit"), ...PlanLimit.shape, windows: z.array(PlanLimit).optional() }),
   z.object({ ...when, type: z.literal("end"), end: RunEnd, message: z.string().optional(), seconds: z.number().nonnegative(), ...RunCost.shape }),
 ]);
 export type RunEvent = z.infer<typeof RunEvent>;
@@ -240,6 +241,8 @@ export const UsageLine = z.object({
   seconds: z.number().nonnegative(),
   ended: RunEnd,
   limit: PlanLimit.optional(),
+  /** Every window of the plan's limit as the run left it, such as 5-hour and weekly. */
+  windows: z.array(PlanLimit).optional(),
 });
 export type UsageLine = z.infer<typeof UsageLine>;
 
@@ -281,7 +284,11 @@ export type UsageTotal = z.infer<typeof UsageTotal>;
  * month, by this computer's clock; the newest runs, newest first; and the plan's limit as the
  * newest run that saw it left it.
  */
-export const UsageSummary = z.object({ today: UsageTotal, week: UsageTotal, month: UsageTotal, recent: z.array(UsageLine), limit: PlanLimit.nullable() });
+/** One window of the plan's limit as the newest run that saw it left it, and when that run ended. */
+export const SeenLimit = PlanLimit.extend({ seenAt: z.iso.datetime() });
+export type SeenLimit = z.infer<typeof SeenLimit>;
+
+export const UsageSummary = z.object({ today: UsageTotal, week: UsageTotal, month: UsageTotal, recent: z.array(UsageLine), limits: z.array(SeenLimit) });
 export type UsageSummary = z.infer<typeof UsageSummary>;
 
 /**

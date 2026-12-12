@@ -39,6 +39,8 @@ export const AppSettings = z.object({
   profile: Profile.optional(),
   /** The hints you saved to ask again. Older files leave it out. */
   skills: z.array(Skill).default([]),
+  /** An AI run stops here, in US dollars. Older files leave it out. */
+  spendingLimitUsd: z.number().positive().max(100).default(2),
 });
 export type AppSettings = z.infer<typeof AppSettings>;
 
@@ -50,8 +52,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   recentWorkspaces: [],
   welcomed: false,
   skills: [],
+  spendingLimitUsd: 2,
 };
 
 /** The settings a screen may change. */
-export const SettingsChange = AppSettings.pick({ theme: true, defaultFolder: true, profile: true }).partial();
+export const SettingsChange = AppSettings.pick({ theme: true, defaultFolder: true, profile: true, spendingLimitUsd: true }).partial();
 export type SettingsChange = z.infer<typeof SettingsChange>;

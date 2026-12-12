@@ -15,6 +15,7 @@ import {
   PartListMissingError,
   readChat,
   releaseLock,
+  saveSettings,
   takeLock,
   usagePath,
 } from "@kinemate/workspace";
@@ -99,6 +100,14 @@ const usageLines = async (): Promise<UsageLine[]> => (await readFile(usagePath()
 const kinds = (events: RunEvent[]) => events.filter((event) => event.type !== "cost").map((event) => event.type);
 const runFolders = () => readdir(path.join(scratch, "home", "cache", "runs")).catch(() => []);
 
+/** What Claude Code was started with, from the stand-in's `record`, once the run has ended. */
+async function startedWith(record: string): Promise<string[]> {
+  await follow();
+  await settled();
+  const [{ args }] = (await readFile(record, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as { args: string[] });
+  return args;
+}
+
 describe("AI runs", () => {
   it("runs, asks you, saves the proposal into the module, and keeps the chat and the usage line", async () => {
     const { id } = await start(
@@ -140,13 +149,19 @@ describe("AI runs", () => {
     await writeFile(script, JSON.stringify({ steps: [{ say: "Quick look" }] }));
     vi.stubEnv("FAKE_CLAUDE_SCRIPT", script);
     const { id } = await runs.start(held, "", { model: "claude-sonnet-5-5", effort: "low", ask: false });
-    await follow();
-    await settled();
-
-    const [{ args }] = (await readFile(record, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as { args: string[] });
+    const args = await startedWith(record);
     expect(args).toEqual(expect.arrayContaining(["--model=claude-sonnet-5-5", "--effort=low"]));
     expect((await readChat(workspace, "infeed", id)).head).toMatchObject({ model: "claude-sonnet-5-5" });
     expect((await usageLines())[0]).toMatchObject({ model: "claude-sonnet-5-5" });
+  });
+
+  it("stops at the spending limit you set in Settings", async () => {
+    await saveSettings({ spendingLimitUsd: 5 });
+    const record = path.join(scratch, "starts.jsonl");
+    vi.stubEnv("FAKE_CLAUDE_RECORD", record);
+    await start([{ say: "Quick look" }]);
+    const args = await startedWith(record);
+    expect(args).toContain("--max-budget-usd=5");
   });
 
   it("keeps the chat file up to date while the run goes on, so a crash keeps it", async () => {
