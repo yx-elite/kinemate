@@ -199,7 +199,8 @@ export const RunEvent = z.discriminatedUnion("type", [
   z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), model: z.string().min(1) }),
   z.object({ ...when, type: z.literal("text"), text: z.string() }),
   z.object({ ...when, type: z.literal("tool"), id: z.string().min(1), words: z.string().min(1), paths: z.array(PartPath), box: z.tuple([Vector, Vector]).optional() }),
-  z.object({ ...when, type: z.literal("tool-end"), id: z.string().min(1), failed: z.boolean() }),
+  /** A tool use ended. A failed one says `why` in the tool's own words, such as what Kinemate's check refused, when it gave any. */
+  z.object({ ...when, type: z.literal("tool-end"), id: z.string().min(1), failed: z.boolean(), why: z.string().max(2000).optional() }),
   z.object({ ...when, type: z.literal("question"), id: z.string().min(1), question: z.string().min(1), options: z.array(z.string()) }),
   z.object({ ...when, type: z.literal("answer"), id: z.string().min(1), answer: z.string().nullable() }),
   z.object({ ...when, type: z.literal("permission"), id: z.string().min(1), words: z.string().min(1) }),

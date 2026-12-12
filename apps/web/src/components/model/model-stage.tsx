@@ -201,6 +201,17 @@ export function ModelStage({
   const [dock, setDock] = useState<HTMLElement | null>(null);
   /** Parts the chat marks, such as one moving group or what Claude looks at. */
   const [marked, setMarked] = useState<readonly string[]>(NO_PATHS);
+  /** Counts the clicks beside the machine: each one clears everything chosen or marked, in the chat and on the timeline too. */
+  const [clears, setClears] = useState(0);
+  /** A click on the model chooses its part. Beside the machine it clears everything: no part, no marked group, no chosen step, nothing see-through. */
+  const pick = (path: string | null) => {
+    select(path);
+    if (path !== null) return;
+    setMarked(NO_PATHS);
+    setStepMarked(NO_PATHS);
+    view.current?.seeThrough(null);
+    setClears((count) => count + 1);
+  };
   /** The Display card's switches, saved on this computer. */
   const { choices, choose } = useSavedChoices();
   const { counters, floorGrid: grid } = choices;
@@ -265,7 +276,7 @@ export function ModelStage({
             motion={page === "motion" ? motionFile.motion : null}
             onMiddles={setMiddles}
             onSizes={measured}
-            onPick={select}
+            onPick={pick}
             onSquare={setSquare}
             onState={setPreview}
             onCost={counting ? setCost : undefined}
@@ -367,6 +378,7 @@ export function ModelStage({
               onEngage={setEngaged}
               onNewest={setNewest}
               handle={chat}
+              clears={clears}
             />
           )}
         </SidePlace>
@@ -446,6 +458,7 @@ export function ModelStage({
             cardPlace={cardPlace}
             middles={middles}
             onAsk={(about) => chat.current?.ask(about)}
+            clears={clears}
             onMark={setStepMarked}
             phone={phone}
             onHeight={setDockHeight}

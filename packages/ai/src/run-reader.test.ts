@@ -57,6 +57,14 @@ describe("the run reader", () => {
     expect(reader.closeOpen()).toEqual([{ type: "tool-end", id: "t2", failed: true }]);
   });
 
+  it("keeps why a tool failed, in the tool's own words", () => {
+    const reader = new RunReader();
+    reader.read(turn("m1", [{ type: "tool_use", id: "t1", name: "mcp__kinemate__submit_proposal", input: {} }]));
+    const refused = [{ type: "text", text: "<tool_use_error>Not handed in. Fix these, then hand it in again:\n- Group \"lift\" has no parts.</tool_use_error>" }];
+    const ended = reader.read(message({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", is_error: true, content: refused }] } }));
+    expect(ended).toEqual([{ type: "tool-end", id: "t1", failed: true, why: 'Not handed in. Fix these, then hand it in again:\n- Group "lift" has no parts.' }]);
+  });
+
   it("stops the run when the tool box didn't connect", () => {
     const reader = new RunReader();
     reader.read(message({ type: "system", subtype: "init", mcp_servers: [{ name: "kinemate", status: "failed" }] }));
