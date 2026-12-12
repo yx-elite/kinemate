@@ -343,33 +343,70 @@ test("Find what moves starts a chat, a follow-up goes on in it with the chat so 
   await expect(motion.getByRole("region", { name: "Past chats" }).getByRole("listitem")).toHaveCount(1);
 });
 
-test("the draft cycle Kinora hands in plays in 3D: drag through it and the stopper moves, Play runs the clock, and the Model page shows the machine as drawn", async ({ page }) => {
-  await script([{ call: "submit_proposal", args: { proposal: await proposal() } }]);
+test("the draft cycle plays on the timeline: scrub the ruler, step with the keys and Next step, read it as a list, and Accept all saves it", async ({ page }) => {
+  // The belt runs first, then the stopper rises: 0.4 s and 0.5 s, a cycle of 0.9 s.
+  const found = await proposal();
+  const cycle = [{ id: "run", do: "run", belt: "top", start: { first: true }, time: 0.4, why: "The pallet comes in." }, { ...found.cycle[0], start: { after: "run" } }];
+  await script([{ call: "submit_proposal", args: { proposal: { ...found, cycle } } }]);
   await onMotion(page);
   await startRun(page, "");
-  const play = page.getByRole("region", { name: "Play the cycle" });
-  await expect(play).toContainText("0.0 / 0.5 s");
-  // At the start the stopper stands where the drawing shows it.
+  const dock = page.getByRole("region", { name: "Timeline" });
+  await expect(dock.getByLabel("Cycle time")).toHaveText("Cycle 0.9 s", { timeout: 30_000 });
+  await expect(dock.getByText("Kinora\u2019s draft")).toBeVisible();
+  // A row for the belt, and the stopper under the station nearest to it, one bar for each step.
+  const rows = dock.getByRole("list", { name: "Rows" });
+  await expect(rows).toContainText("Belts");
+  await expect(rows).toContainText("Station 1");
+  const bars = dock.getByRole("group", { name: "Steps on the timeline" }).getByRole("button");
+  await expect(bars).toHaveCount(2);
+  await expect(bars.nth(1)).toHaveAccessibleName("Stopper 1 to 25 mm, 0.5 s, after Top belt");
   await expect(preview(page)).not.toHaveAttribute("data-moved");
 
-  const time = play.getByRole("slider", { name: "Time in the cycle" });
-  await time.focus();
-  await page.keyboard.press("End");
-  await expect(play).toContainText("0.5 / 0.5 s");
+  // Click the ruler near its end: the stopper has risen.
+  const ruler = dock.getByRole("group", { name: "Ruler" });
+  const box = (await ruler.boundingBox())!;
+  await page.mouse.click(box.x + box.width - 9, box.y + box.height / 2);
   await expect(preview(page)).toHaveAttribute("data-moved", "1");
-  await page.keyboard.press("Home");
+  await page.mouse.click(box.x + 9, box.y + box.height / 2);
   await expect(preview(page)).not.toHaveAttribute("data-moved");
 
-  // Played once through, it stops at the end with the stopper up.
-  await play.getByRole("button", { name: "Go round again" }).click();
-  await expect(play.getByRole("button", { name: "Go round again" })).toHaveAttribute("aria-pressed", "false");
-  await play.getByRole("button", { name: "Play" }).click();
-  await expect(play.getByRole("button", { name: "Play" })).toBeVisible();
-  await expect(play).toContainText("0.5 / 0.5 s");
+  // The arrows go from step to step; Next step plays the next one and stops at its end.
+  const time = dock.getByLabel("Time in the cycle");
+  await dock.getByLabel("Cycle time").click();
+  await page.keyboard.press("ArrowRight");
+  await expect(time).toHaveText("0.40 / 0.9 s");
+  await page.keyboard.press("ArrowLeft");
+  await expect(time).toHaveText("0.00 / 0.9 s");
+  await dock.getByRole("button", { name: "Next step" }).click();
+  await expect(time).toHaveText("0.90 / 0.9 s");
+  await expect(dock.getByRole("button", { name: "Play", exact: true })).toBeVisible();
   await expect(preview(page)).toHaveAttribute("data-moved", "1");
+  // Space plays from the start again, and goes round until Space pauses it.
+  await dock.getByLabel("Cycle time").click();
+  await page.keyboard.press(" ");
+  await expect(dock.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  await page.keyboard.press(" ");
+  await expect(dock.getByRole("button", { name: "Play", exact: true })).toBeVisible();
 
+  // The same cycle as a numbered list.
+  await dock.getByRole("radio", { name: "Steps" }).click();
+  const list = dock.getByRole("list", { name: "Steps" }).getByRole("listitem");
+  await expect(list).toHaveCount(2);
+  await expect(list.first()).toContainText("Top belt runs · first");
+  await dock.getByRole("radio", { name: "Timeline" }).click();
+
+  // Accept all saves it as the module's motion: it stays after a reload, no longer a draft.
+  await dock.getByRole("button", { name: "Accept all" }).click();
+  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
+  const saved = JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "motion.json"), "utf8"));
+  expect(saved).toMatchObject({ fromProposal: "p001", steps: [{ id: "run", by: "kinora", guess: true }, { id: "lift" }] });
+  await page.reload();
+  await expect(dock.getByLabel("Cycle time")).toHaveText("Cycle 0.9 s", { timeout: 30_000 });
+  await expect(dock.getByRole("button", { name: "Accept all" })).toHaveCount(0);
+
+  // The Model page shows the machine as drawn, with no timeline.
   await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Model" }).click();
-  await expect(play).toHaveCount(0);
+  await expect(dock).toHaveCount(0);
   await expect(preview(page)).not.toHaveAttribute("data-moved");
 });
 

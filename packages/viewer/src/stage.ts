@@ -366,11 +366,11 @@ export type Stage = {
    */
   setTurning(on: boolean): boolean;
   /**
-   * Says how many pixels of the box's left and right sides lie under cards. The model is framed in
-   * the free part between them, and glides there when a card changes. Once you moved the camera
-   * yourself it stays put, until `resetView`.
+   * Says how many pixels of the box's left, right and bottom sides lie under cards, such as the
+   * timeline under the view. The model is framed in the free part between them, and glides there
+   * when a card changes. Once you moved the camera yourself it stays put, until `resetView`.
    */
-  setCovered(left: number, right?: number): void;
+  setCovered(left: number, right?: number, bottom?: number): void;
   /**
    * Draws every part between the camera and `target` see-through, as faint grey glass, so you see
    * what is looked at even inside the machine. It looks once the camera rests, and again each time
@@ -388,8 +388,11 @@ export type Stage = {
   setMotion(motion: MotionFile | null): void;
   /** Puts the cycle at `seconds` from its start, and the machine where it is then. It keeps playing if it played. */
   setPlayhead(seconds: number): void;
-  /** Plays the cycle from the playhead, `speed` times as fast as real time. At the end it starts again when `loop`, or else stops. */
-  play(speed: number, loop: boolean): void;
+  /**
+   * Plays the cycle from the playhead, `speed` times as fast as real time. At the end it starts
+   * again when `loop`, or else stops. With `until`, it stops there, such as at the end of a step.
+   */
+  play(speed: number, loop: boolean, until?: number): void;
   /** Stops playing, with the machine where it is. */
   pause(): void;
   /**
@@ -397,6 +400,11 @@ export type Stage = {
    * where the drawing shows them, each frame it moves. Until it is called with nothing.
    */
   watchPlayhead(listener?: (seconds: number, playing: boolean, moved: number) => void): void;
+  /**
+   * Tells `listener` the middle of each group of the cycle as drawn, in mm in the drawing's frame,
+   * each time the cycle or the model changes. Until it is called with nothing.
+   */
+  watchMiddles(listener?: (middles: ReadonlyMap<string, Vector3>) => void): void;
   dispose(): void;
 };
 
@@ -528,10 +536,11 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let alsoMarked: readonly string[] = [];
   const hiding = createHiding();
   const moving = createMoving();
-  /** The cycle that plays, worked out once, with the parts of each moving group and the middles of the carried ones, in mm. */
+  /** The cycle that plays, worked out once, with the parts of each moving group and their middles as drawn, in mm. */
   let cycle: (Cycle & { paths: Map<string, readonly string[]>; middles: Map<string, Vector3> }) | null = null;
   let playhead = 0;
-  let playing: { speed: number; loop: boolean } | null = null;
+  let playing: { speed: number; loop: boolean; until?: number } | null = null;
+  let tellMiddles: ((middles: ReadonlyMap<string, Vector3>) => void) | undefined;
   let tellPlayhead: ((seconds: number, playing: boolean, moved: number) => void) | undefined;
   /** How many groups stand away from where the drawing shows them. */
   let movedGroups = 0;
@@ -544,16 +553,17 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (selected !== null || alsoMarked.length > 0) mark();
     dirty = true;
   };
-  /** Works out the cycle of `motion` for the model on the stage: its groups' parts, and the carried groups' middles as drawn. */
+  /** Works out the cycle of `motion` for the model on the stage: its groups' parts, and their middles as drawn. */
   const cycleFor = (motion: MotionFile) => {
     const paths = new Map(motion.groups.map((group) => [group.id, group.parts]));
     const middles = new Map<string, Vector3>();
     if (model && parts) {
       moving.apply(model, parts, [], hiding.hides);
       for (const group of motion.groups) {
-        const middle = group.kind === "carried" ? middleOf(model, parts, group.parts) : undefined;
+        const middle = middleOf(model, parts, group.parts);
         if (middle) middles.set(group.id, middle);
       }
+      tellMiddles?.(middles);
     }
     return { ...cycleOf(motion), paths, middles };
   };
@@ -752,9 +762,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
    * framing it again costs little.
    */
   let shape: { box: Box3; centre: Vector3; radius: number; fromStart?: Seen } | undefined;
-  /** Pixels of the box's left and right sides under cards: what was asked for, and what the view shows now. */
-  let covered = { left: 0, right: 0 };
-  let shown = { left: 0, right: 0 };
+  /** Pixels of the box's sides under cards: what was asked for, and what the view shows now. */
+  let covered = { left: 0, right: 0, bottom: 0 };
+  let shown = { left: 0, right: 0, bottom: 0 };
   const canTurn = !still && !plain;
   /** The selected part blinks, at most this often: a picture every 33 ms, 30 a second. Not for someone who asked for less motion, nor without a graphics chip, where each picture costs a lot. */
   const blinks = canTurn;
@@ -825,7 +835,10 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (playing && cycle) {
       const length = cycle.timing.cycle;
       playhead += Math.min(seconds, 0.1) * playing.speed;
-      if (playhead >= length) {
+      if (playing.until !== undefined && playhead >= playing.until) {
+        playhead = playing.until;
+        playing = null;
+      } else if (playhead >= length) {
         if (playing.loop && length > 0) playhead %= length;
         else {
           playhead = length;
@@ -885,7 +898,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** Picks the grid's squares for how close the camera is, and says so when their size changes. */
   function zoomGrid() {
     grid.mesh.visible = gridOn && shape !== undefined;
-    const height = container.clientHeight;
+    // The camera's picture is as tall as the box and the card along its bottom.
+    const height = container.clientHeight + shown.bottom;
     const seen = grid.mesh.visible && height ? grid.zoom((2 * camera.position.distanceTo(controls.target) * HALF_VIEW_TAN) / height) : null;
     if (seen === square) return;
     square = seen;
@@ -894,6 +908,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
 
   /** How wide the box is for its height. */
   let open = 1;
+  /** The same for the free part's height: 1 with nothing along the bottom. */
+  let openHigh = 1;
   const resize = () => {
     const { clientWidth: width, clientHeight: height } = container;
     if (!width || !height) return;
@@ -905,21 +921,25 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   };
 
   /** A card that leaves no room beside it lies over the model: the whole box counts as free. */
-  const besideCards = () => (container.clientWidth - covered.left - covered.right >= LEAST_FREE ? covered : { left: 0, right: 0 });
+  const besideCards = () => ({
+    ...(container.clientWidth - covered.left - covered.right >= LEAST_FREE ? covered : { left: 0, right: 0 }),
+    bottom: container.clientHeight - covered.bottom >= LEAST_FREE ? covered.bottom : 0,
+  });
 
   /**
    * Points the camera's picture at the free part of the box, between the cards: the camera sees a
    * frame that is wider than the box by both cards, and the box shows the part of it that starts
    * one right card in. So the middle of the view is the middle of the free part, and a model turns
-   * around that point.
+   * around that point. A card along the bottom does the same up and down.
    */
   function look() {
     const { clientWidth: width, clientHeight: height } = container;
     if (!width || !height) return;
-    const { left, right } = shown;
-    camera.aspect = (width + left + right) / height;
-    camera.setViewOffset(width + left + right, height, right, 0, width, height);
-    open = (width - left - right) / height;
+    const { left, right, bottom } = shown;
+    camera.aspect = (width + left + right) / (height + bottom);
+    camera.setViewOffset(width + left + right, height + bottom, right, bottom, width, height);
+    open = (width - left - right) / (height + bottom);
+    openHigh = (height - bottom) / (height + bottom);
     camera.updateProjectionMatrix();
     dirty = true;
   }
@@ -932,13 +952,13 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** Moves the view a step toward the free part, unless the camera is yours. */
   function follow(seconds: number) {
     const wanted = besideCards();
-    if (yours || (shown.left === wanted.left && shown.right === wanted.right)) return;
+    if (yours || (shown.left === wanted.left && shown.right === wanted.right && shown.bottom === wanted.bottom)) return;
     const jump = still || !shape;
     const toward = (now: number, goal: number) => {
       const next = now + (goal - now) * (1 - Math.exp(-seconds * FOLLOW));
       return jump || Math.abs(goal - next) < 0.5 ? goal : next;
     };
-    shown = { left: toward(shown.left, wanted.left), right: toward(shown.right, wanted.right) };
+    shown = { left: toward(shown.left, wanted.left), right: toward(shown.right, wanted.right), bottom: toward(shown.bottom, wanted.bottom) };
     look();
     refit();
   }
@@ -1001,7 +1021,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     haze.near = Math.max(radius * 6, FACTORY.clear);
     haze.far = haze.near + FACTORY.fade;
 
-    const { distance, shift } = fit(roomToTurn ? seenFrom(sweptCorners(box, centre), centre, from) : seenFacing(), VIEW_TAN * open, VIEW_TAN);
+    const { distance, shift } = fit(roomToTurn ? seenFrom(sweptCorners(box, centre), centre, from) : seenFacing(), VIEW_TAN * open, VIEW_TAN * openHigh);
     controls.minDistance = radius * 0.05;
     farthest = distance * 4;
     // The view reaches behind the model and its floor from as far out as you can zoom. In a thin
@@ -1180,7 +1200,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     const from = lookingFrom();
     // Framed in the free part of the box, which `ready` points the picture at.
     ready(from);
-    const { distance, shift } = fit(seenFrom(corners, centre, from), (VIEW_TAN * open) / PART_ROOM, VIEW_TAN / PART_ROOM);
+    const { distance, shift } = fit(seenFrom(corners, centre, from), (VIEW_TAN * open) / PART_ROOM, (VIEW_TAN * openHigh) / PART_ROOM);
     closeIn(centre.add(shift), from, distance, gentle);
   }
 
@@ -1310,8 +1330,8 @@ async function show(src: string, sameMachine: boolean) {
       }
       return controls.autoRotate;
     },
-    setCovered(left, right = 0) {
-      covered = { left: Math.max(0, left), right: Math.max(0, right) };
+    setCovered(left, right = 0, bottom = 0) {
+      covered = { left: Math.max(0, left), right: Math.max(0, right), bottom: Math.max(0, bottom) };
       dirty = true;
     },
     setPlacement(up, front) {
@@ -1390,10 +1410,10 @@ async function show(src: string, sameMachine: boolean) {
       pose();
       tellPlayhead?.(playhead, playing !== null, movedGroups);
     },
-    play(speed, loop) {
+    play(speed, loop, until) {
       if (!cycle || cycle.timing.cycle === 0) return;
       if (playhead >= cycle.timing.cycle) playhead = 0;
-      playing = { speed, loop };
+      playing = { speed, loop, until: until !== undefined && until > playhead ? until : undefined };
       tellPlayhead?.(playhead, true, movedGroups);
     },
     pause() {
@@ -1420,6 +1440,10 @@ async function show(src: string, sameMachine: boolean) {
     watchMaterials(listener) {
       tellMaterials = listener;
       found();
+    },
+    watchMiddles(listener) {
+      tellMiddles = listener;
+      if (listener && cycle && model) listener(cycle.middles);
     },
     watchSizes(listener) {
       tellSizes = listener;

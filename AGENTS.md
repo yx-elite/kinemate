@@ -266,6 +266,9 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
       "i", never as lines of text. Its list rows line up their words with the title.
     - `bed` and `thumb`: a slider with a bed, such as the effort slider. `bed` is its 20 px track,
       with the same 4 px corner as its handle; `thumb` its handle, a slim blank `raised` button, white in dark mode.
+    - `bar` and `bar-done`: a step on the motion timeline, a flat grey bar 16 px high; the chosen
+      one rises, a step that runs now has an edge in the main colour, and `bar-done` hatches the part
+      already played.
     - `tip`: tooltips.
     - `meter`: a meter's track and fill, round at both ends. A plan limit's fill says how much is
       left: `ok` while under half is used, `busy` from half, `bad` from 80%. Any other meter is

@@ -41,12 +41,42 @@ your own shares. In between it keeps its top speed. `along(u, profile)` gives ho
 is at `u` of its time, from 0 to 1; `moveSpeeds(distance, time, profile)` gives its top speed and how
 fast it speeds up, for sizing a motor.
 
-## Playing the cycle
+## Accepting a proposal
 
-On the Motion page, the newest proposal from Kinora plays as a draft cycle in the 3D view
-(`motionFromProposal`). The **Play the cycle** bar under the view has Play and Pause, a time slider
-you drag through the cycle, the time ("8.0 / 21.0 s"), **Go round again** (on at first), and the
-speed: 0.25×, 0.5×, 1× or 2×. The Model page always shows the machine as drawn.
+On the Motion page, while the newest proposal from Kinora is not the one you accepted, its draft
+cycle plays (`motionFromProposal`) and the timeline says **Kinora's draft**. **Accept all**, in the
+window that builds, saves everything it found as `motion.json`: its belts, groups and stations, and
+its steps as Kinora's guesses (`acceptProposal` in `@kinemate/workspace`, through
+`POST …/modules/<module>/motion` with `{ accept: "p001" }`). After that the saved motion plays. A
+newer proposal plays as a draft again until you accept it, and accepting it replaces the motion.
+Nobody reviews group by group: you leave out or fix a group later, on the timeline.
+
+## The timeline
+
+A dock under the 3D view on the Motion page (`components/motion/timeline/`). Drag its top edge to
+make it taller, or fold it to its bar; this browser keeps both. The 3D view frames the machine in
+the free part above it, and the view cube, the tools bar and the chat move up out of its way.
+
+- **The bar:** to the start, Play and Pause, **Go round again**, the speed (0.25× to 2×), the time,
+  **Next step** (plays the next step and stops at its end), **Pause after each step**, **Find a
+  part** (keeps the rows whose name or parts match), the cycle time, and **Timeline** or **Steps**.
+- **The timeline:** the belts first, then each station with the groups nearest to it (by the
+  group's middle as drawn, which the 3D view measures), then the groups near none. Carried groups
+  have no row: they ride their belt. 24 px rows, one grey bar for each step, labelled with where it
+  goes. A station folds to one row that shows when it is busy. The steps on the longest chain have
+  a thin dark edge, the steps that run now one in the main colour, and the part already played is
+  hatched. A line runs from each step to the step that waits for it: solid once that step is done,
+  dashed before, with a small circle where one step starts several. Click a bar to choose its step:
+  its parts are marked in 3D and the playhead goes to its start. Click or drag along the ruler to
+  move the playhead.
+- **Steps:** the same cycle as a numbered list, in the order the steps start: the steps that run now
+  lit, those done ticked. On a phone the dock holds only this list.
+- **Keys**, anywhere on the page but in a text field: Space plays and pauses, the arrow keys go to
+  the start of the step before or after.
+
+Read-only for now: editing comes next.
+
+## Playing the cycle
 
 `posesAt(cycle, t, middles)` in `packages/viewer/src/poses.ts` gives where every group is at `t`
 seconds, as one matrix per group in the drawing's frame, in metres:
@@ -60,11 +90,13 @@ seconds, as one matrix per group in the drawing's frame, in metres:
 
 `createMoving()` in `packages/viewer/src/moving.ts` puts each piece of a group where its matrix says,
 from where it was first drawn, so small errors never add up. Hidden pieces are skipped. The clock
-runs in the view's own draw loop, so playing costs no React work: the time reaches the bar through
-`watchPlayhead`.
+runs in the view's own draw loop, so playing costs no React work. The time reaches the page through
+`watchPlayhead`: the playhead line, the time and the hatching follow it through one style value
+each frame, and React draws the timeline again only when a step starts or ends.
 
 On the real conveyor (Apple M4, 1440 × 900, 2026-12-12), playing stayed at 60 fps with no long task,
-hands off and while turning the model: the same as turning while still.
+hands off and while turning the model: the same as turning while still. The same with the timeline
+open, measured again on the development server.
 
-Not yet: see-through glass doesn't follow moving parts, pulleys don't spin, a belt carries one
-group at a time, and phones get no play bar yet.
+Not yet: see-through glass doesn't follow moving parts, pulleys don't spin, and a belt carries one
+group at a time.

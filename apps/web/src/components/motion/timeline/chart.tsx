@@ -1,0 +1,204 @@
+"use client";
+
+import type { MotionFile, MotionStep, Timing } from "@kinemate/schema";
+import { cn } from "cn";
+import { ChevronRight } from "lucide-react";
+import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { KIND_ICONS } from "../proposal-view";
+import { type Row, type Section, tickEvery } from "./layout";
+import type { Phase, Player } from "./use-player";
+import { round, type wordsFor } from "./words";
+
+/** The height of one row, and of the ruler. */
+const ROW = 24;
+/** Room left of 0 s and right of the cycle's end, in pixels. */
+const PAD = 8;
+
+/** One line of the timeline: a station's heading, or one belt's or group's row under it. */
+type Line = { kind: "section"; section: Section; folded: boolean } | { kind: "row"; row: Row };
+
+type Props = {
+  motion: MotionFile;
+  timing: Timing;
+  sections: readonly Section[];
+  phase: Phase;
+  player: Player;
+  words: ReturnType<typeof wordsFor>;
+  selected: string | null;
+  onSelect: (step: MotionStep) => void;
+  folded: ReadonlySet<string>;
+  onFold: (section: string) => void;
+};
+
+/**
+ * The cycle as a timing chart: a row for each belt and group, under its station, a grey bar for
+ * each step, the ruler in seconds, and the playhead. Lines run from a step to the one that waits for
+ * it: solid once it is done, dashed before. A folded station shows all its steps on one row. Click
+ * a bar to choose its step, or the ruler to move the playhead; drag along the ruler to scrub.
+ */
+export function TimelineChart({ motion, timing, sections, phase, player, words, selected, onSelect, folded, onFold }: Props) {
+  const root = useRef<HTMLDivElement>(null);
+  const lanes = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const span = Math.max(timing.cycle, motion.target ?? 0) || 1;
+  const perSecond = Math.max(0, width - 2 * PAD) / span;
+  const xOf = (seconds: number) => PAD + seconds * perSecond;
+
+  useEffect(() => {
+    const box = lanes.current!;
+    const watch = new ResizeObserver(() => setWidth(box.clientWidth));
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, []);
+  // The playhead moves each frame without React: one style the line, the chip and the hatching all read.
+  const clock = useRef<HTMLSpanElement>(null);
+  useEffect(
+    () =>
+      player.onFrame((seconds) => {
+        root.current?.style.setProperty("--x", `${PAD + seconds * perSecond}px`);
+        if (clock.current) clock.current.textContent = `${seconds.toFixed(2)} s`;
+      }),
+    [player, perSecond],
+  );
+
+  const lines: Line[] = sections.flatMap((section): Line[] => (folded.has(section.name) ? [{ kind: "section", section, folded: true }] : [{ kind: "section", section, folded: false }, ...section.rows.map((row): Line => ({ kind: "row", row }))]));
+  /** Where each step's bar is drawn: its line, for the lines between steps. */
+  const lineOf = new Map<string, number>();
+  lines.forEach((line, at) => {
+    const rows = line.kind === "row" ? [line.row] : line.folded ? line.section.rows : [];
+    for (const row of rows) for (const step of row.steps) lineOf.set(step.id, at);
+  });
+  const chain = new Set(timing.chain);
+  const busy = (rows: readonly Row[]) => rows.some((row) => row.steps.some((step) => phase.running.has(step.id)));
+
+  const scrub = (event: PointerEvent<HTMLElement>) => {
+    const box = lanes.current!.getBoundingClientRect();
+    player.seek(Math.min(span, Math.max(0, (event.clientX - box.left - PAD) / (perSecond || 1))));
+  };
+  const every = tickEvery(perSecond || 1);
+  const ticks = Array.from({ length: Math.floor(span / every + 1e-9) + 1 }, (_, at) => at * every);
+
+  const bar = (step: MotionStep, thin: boolean) => {
+    const { start, end } = timing.times.get(step.id)!;
+    const left = xOf(start);
+    const long = Math.max(4, (end - start) * perSecond);
+    const name = `${words.what(step)}, ${round(end - start)} s, ${words.start(step)}`;
+    return (
+      <button
+        key={step.id}
+        type="button"
+        aria-label={name}
+        title={name}
+        aria-pressed={selected === step.id}
+        data-running={phase.running.has(step.id) || undefined}
+        data-chain={chain.has(step.id) || undefined}
+        onClick={() => onSelect(step)}
+        style={{ left, width: long }}
+        className={cn("bar absolute flex items-center overflow-hidden text-left", thin ? "top-2 h-2" : "top-1 h-4")}
+      >
+        <span aria-hidden className="bar-done absolute inset-y-0 left-0" style={{ width: `clamp(0px, calc(var(--x, 0px) - ${left}px), ${long}px)` }} />
+        {!thin && long > 28 && <span className="relative truncate px-1.5 text-[11px] leading-none">{words.label(step)}</span>}
+      </button>
+    );
+  };
+
+  return (
+    <div ref={root} className="flex min-h-0 flex-1 flex-col text-[13px]">
+      <div className="grid h-6 shrink-0 grid-cols-[13rem_1fr] border-b">
+        <span className="truncate px-3 leading-6 text-muted-foreground">
+          {sections.reduce((count, section) => count + section.rows.length, 0)} moving groups
+        </span>
+        <div ref={lanes} role="group" aria-label="Ruler" title="Click or drag to move the playhead" className="relative cursor-ew-resize touch-none overflow-hidden select-none" onPointerDown={(event) => (event.currentTarget.setPointerCapture(event.pointerId), scrub(event))} onPointerMove={(event) => event.currentTarget.hasPointerCapture(event.pointerId) && scrub(event)}>
+          {ticks.map((tick) => (
+            <span key={tick} className="absolute top-0 h-6 border-l pl-1 text-[11px] leading-6 text-muted-foreground tabular-nums" style={{ left: xOf(tick) }}>
+              {round(tick)} s
+            </span>
+          ))}
+          {motion.target !== undefined && (
+            <span className="absolute top-0 h-6 border-l border-foreground/40 pl-1 text-[11px] leading-6 text-muted-foreground" style={{ left: xOf(motion.target) }}>
+              Target {round(motion.target)} s
+            </span>
+          )}
+          <span ref={clock} className="tag-accent absolute top-[3px] -translate-x-1/2 tabular-nums" style={{ left: "clamp(32px, var(--x, 8px), calc(100% - 32px))" }} />
+        </div>
+      </div>
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="relative grid grid-cols-[13rem_1fr]">
+          <ul aria-label="Rows" className="flex flex-col">
+            {lines.map((line) =>
+              line.kind === "section" ? (
+                <li key={`section:${line.section.name}`} className="flex border-b" style={{ height: ROW }}>
+                  <button type="button" aria-expanded={!line.folded} onClick={() => onFold(line.section.name)} className="item flex min-w-0 flex-1 items-center gap-1.5 px-2 font-medium">
+                    <ChevronRight aria-hidden size={14} className={cn("shrink-0 text-muted-foreground transition-transform", !line.folded && "rotate-90")} />
+                    <span className="truncate">{line.section.name}</span>
+                    <span className="ml-auto shrink-0 text-[11px] text-muted-foreground tabular-nums">{line.section.rows.length}</span>
+                    <Busy on={busy(line.section.rows)} />
+                  </button>
+                </li>
+              ) : (
+                <li key={`row:${line.row.id}`} className="flex items-center gap-1.5 pr-2 pl-7" style={{ height: ROW }}>
+                  <RowIcon row={line.row} />
+                  <span className="truncate">{line.row.name}</span>
+                  <Busy on={busy([line.row])} className="ml-auto" />
+                </li>
+              ),
+            )}
+          </ul>
+          <div role="group" aria-label="Steps on the timeline" className="relative">
+            {lines.map((line, at) => (
+              <div key={at} className={cn("relative", line.kind === "section" && "border-b")} style={{ height: ROW }}>
+                {line.kind === "row" ? line.row.steps.map((step) => bar(step, false)) : line.folded && line.section.rows.flatMap((row) => row.steps.map((step) => bar(step, true)))}
+              </div>
+            ))}
+            <Links motion={motion} timing={timing} lineOf={lineOf} xOf={xOf} done={phase.done} selected={selected} height={lines.length * ROW} />
+            <span aria-hidden className="pointer-events-none absolute inset-y-0 w-px bg-primary" style={{ left: "var(--x, 8px)" }} />
+          </div>
+        </div>
+      </ScrollArea>
+    </div>
+  );
+}
+
+/** The lines from each step to the steps that wait for it, with a dot where one step starts several. */
+function Links({ motion, timing, lineOf, xOf, done, selected, height }: { motion: MotionFile; timing: Timing; lineOf: ReadonlyMap<string, number>; xOf: (seconds: number) => number; done: ReadonlySet<string>; selected: string | null; height: number }) {
+  const starts = new Map<string, number>();
+  const paths = motion.steps.flatMap((step) => {
+    const { start } = step;
+    if ("first" in start) return [];
+    const before = "after" in start ? start.after : start.with;
+    const from = lineOf.get(before);
+    const to = lineOf.get(step.id);
+    const other = timing.times.get(before);
+    if (from === undefined || to === undefined || !other) return [];
+    starts.set(before, (starts.get(before) ?? 0) + 1);
+    const x1 = xOf("after" in start ? other.end : other.start);
+    const x2 = xOf(timing.times.get(step.id)!.start);
+    const [y1, y2] = [from * ROW + ROW / 2, to * ROW + ROW / 2];
+    const bend = Math.min(4, Math.abs(y2 - y1) / 2, Math.max(0, x2 - x1));
+    const down = Math.sign(y2 - y1);
+    const d = y1 === y2 ? `M${x1},${y1}H${x2}` : bend > 0 ? `M${x1},${y1}V${y2 - down * bend}Q${x1},${y2} ${x1 + bend},${y2}H${x2}` : `M${x1},${y1}V${y2}H${x2}`;
+    return [{ key: step.id, d, done: done.has(before), strong: selected === step.id || selected === before, x1, y1, before }];
+  });
+  return (
+    <svg aria-hidden className="pointer-events-none absolute inset-x-0 top-0 overflow-visible" style={{ height }} width="100%" height={height}>
+      {paths.map((path) => (
+        <path key={path.key} d={path.d} fill="none" strokeWidth={1} strokeDasharray={path.done ? undefined : "2 3"} className={path.strong ? "stroke-foreground" : "stroke-foreground/30"} />
+      ))}
+      {[...starts].map(([id, count]) => {
+        const first = paths.find((path) => path.before === id);
+        return count > 1 && first ? <circle key={`dot:${id}`} cx={first.x1} cy={first.y1} r={2.5} strokeWidth={1} className="fill-background stroke-foreground/50" /> : null;
+      })}
+    </svg>
+  );
+}
+
+function RowIcon({ row }: { row: Row }) {
+  const Icon = KIND_ICONS[row.kind];
+  return <Icon aria-hidden size={14} className="shrink-0 text-muted-foreground" />;
+}
+
+/** A small dot in the main colour while something on the row moves. */
+function Busy({ on, className }: { on: boolean; className?: string }) {
+  return <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full bg-primary transition-opacity", !on && "opacity-0", className)} />;
+}

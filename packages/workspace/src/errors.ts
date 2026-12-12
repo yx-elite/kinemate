@@ -164,6 +164,13 @@ export class VersionNotFoundError extends KinemateError {
   }
 }
 
+/** The module has no proposal with this id. */
+export class ProposalNotFoundError extends KinemateError {
+  constructor(id: string) {
+    super("PROPOSAL_NOT_FOUND", `There is no proposal ${id}. Find what moves again.`);
+  }
+}
+
 /** A past chat isn't on this computer. Chats stay on the computer that ran them. */
 export class ChatNotFoundError extends KinemateError {
   constructor() {

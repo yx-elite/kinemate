@@ -1,20 +1,21 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { type Background, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, motionFromProposal, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, timing, TreeFile } from "@kinemate/schema";
+import { type Background, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, TreeFile } from "@kinemate/schema";
 import { type Cost, type Drawn, type FoundMaterials, ModelPreview, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { ChevronDown, ChevronsDownUp, Eye, Search } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { type KeyboardEvent as KeyEvent, type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent as KeyEvent, type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { backdropOf } from "@/components/look/backdrop";
 import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
 import { ChatButton } from "@/components/motion/chat-button";
 import { MOTION_WIDTH, MotionPanel, useMotionWidth } from "@/components/motion/motion-panel";
-import { PlayBar } from "@/components/motion/play-bar";
+import { TimelineDock } from "@/components/motion/timeline/dock";
+import { useMotion } from "@/components/motion/use-motion";
 import type { WidthRange } from "@/hooks/use-kept-width";
 import { partCopies } from "@/components/look/part-copies";
 import { useChoice } from "@/components/look/use-choice";
@@ -39,7 +40,7 @@ import { FastenerNote, useFasteners } from "./fasteners";
 import { useHiddenParts } from "./use-hidden-parts";
 import { PartsTree, partCount, usePartsTree } from "./parts-tree";
 import { SelectedPart } from "./selected-part";
-import { CARD_TITLE, CARD_TITLE_ROW, STAGE_NOTE } from "./stage-card";
+import { ABOVE_DOCK, CARD_TITLE, CARD_TITLE_ROW, STAGE_NOTE } from "./stage-card";
 import { StageNav } from "./stage-nav";
 import { DisplayMenu } from "./display-menu";
 import { ViewsCard } from "./views-card";
@@ -164,10 +165,16 @@ export function ModelStage({
    * a drawer that the Chat button opens.
    */
   const [chatOpen, setChatOpen] = useState(false);
-  /** The newest proposal, whose draft cycle plays on the Motion page until a motion file is saved. */
+  /** The newest proposal, whose draft cycle plays on the Motion page until you accept it. */
   const [newest, setNewest] = useState<ProposalListed>();
-  const drafted = useMemo(() => (newest ? motionFromProposal(newest.id, newest.proposal) : null), [newest]);
-  const cycleTime = useMemo(() => (drafted ? timing(drafted.steps).cycle : 0), [drafted]);
+  const motionFile = useMotion(workspaceId, moduleId, newest);
+  /** Where each moving group stands as drawn, in mm, which puts it under its station on the timeline. */
+  const [middles, setMiddles] = useState<ReadonlyMap<string, readonly [number, number, number]>>();
+  /** The parts of the step chosen on the timeline, marked in 3D. */
+  const [stepMarked, setStepMarked] = useState<readonly string[]>(NO_PATHS);
+  /** How tall the timeline stands at the bottom of the stage, in pixels: 0 while it doesn't show. */
+  const [dockHeight, setDockHeight] = useState(0);
+  const dockRoom = dockHeight ? dockHeight + EDGE : 0;
   const [phoneChat, setPhoneChat] = useState(false);
   /** Whether you use the bar on the dock now. */
   const [engaged, setEngaged] = useState(false);
@@ -225,7 +232,7 @@ export function ModelStage({
   const shown = model && preview === "ready" && fasteners.ready;
 
   return (
-    <div style={backdrop.style} className={cn(grid && shown ? "stage-floor" : "stage", "@container/stage absolute inset-0 overflow-hidden max-md:top-band")}>
+    <div style={{ ...backdrop.style, "--dock": `${dockRoom}px` } as CSSProperties} className={cn(grid && shown ? "stage-floor" : "stage", "@container/stage absolute inset-0 overflow-hidden max-md:top-band")}>
       {model && revision && (
         <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: shown ? 1 : 0 }} transition={{ duration: 0.4, ease: "easeOut" }}>
           <ModelPreview
@@ -251,12 +258,14 @@ export function ModelStage({
             onDrawn={setDrawn}
             covered={besideLeft}
             coveredRight={besideRight}
+            coveredBottom={dockRoom}
             grid={grid}
             belowFloor={belowFloor}
             selected={selected}
-            marked={phone ? (phoneChat ? marked : NO_PATHS) : chatOpen ? marked : NO_PATHS}
+            marked={phone ? (phoneChat ? marked : stepMarked) : chatOpen ? marked : stepMarked}
             hidden={hiding.hidden}
-            motion={page === "motion" ? drafted : null}
+            motion={page === "motion" ? motionFile.motion : null}
+            onMiddles={setMiddles}
             onSizes={measured}
             onPick={select}
             onSquare={setSquare}
@@ -365,13 +374,12 @@ export function ModelStage({
       )}
       {/* The dock: the chat's bar at the bottom middle, with the fastener note above it. Lifted over the tools bar where the stage is narrow. */}
       {shown && !phone && (
-        <div className={cn("pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2 @max-[1200px]/stage:bottom-14", job && isLive(job) && "invisible")}>
+        <div className={cn("pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2 @max-[1200px]/stage:bottom-14", ABOVE_DOCK, GLIDE, job && isLive(job) && "invisible")}>
           {page === "model" && !facePick.picking && (
             <Away away={quiet}>
               <FastenerNote fasteners={fasteners} hidden={hiding.fasteners} canEdit={canEdit} covered={selected !== null} onShow={hiding.showFasteners} onSelect={select} docked />
             </Away>
           )}
-          {page === "motion" && drafted && <PlayBar view={view} cycle={cycleTime} />}
           <div ref={setDock} className="flex w-full justify-center" />
         </div>
       )}
@@ -417,9 +425,24 @@ export function ModelStage({
         </Away>
       )}
       {shown && (
-        <div className="pointer-events-none absolute bottom-3 left-3 flex flex-col items-start gap-2 max-md:bottom-16">
+        <div className={cn("pointer-events-none absolute bottom-3 left-3 flex flex-col items-start gap-2 max-md:bottom-16", ABOVE_DOCK, GLIDE)}>
           <ViewCube view={view} dark={backdrop.dark} className="pointer-events-auto ml-2" />
           <Readouts square={square} cost={cost} counters={counters} />
+        </div>
+      )}
+      {page === "motion" && shown && motionFile.motion && !facePick.picking && (
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col">
+          <TimelineDock
+            view={view}
+            motion={motionFile.motion}
+            draft={motionFile.draft}
+            onAccept={canEdit ? () => void motionFile.accept() : undefined}
+            accepting={motionFile.accepting}
+            middles={middles}
+            onMark={setStepMarked}
+            phone={phone}
+            onHeight={setDockHeight}
+          />
         </div>
       )}
       <AnimatePresence>
@@ -756,7 +779,7 @@ function SidePlace({
         animate={open === undefined ? undefined : open ? UNFOLDED : FOLDED}
         transition={still ? { duration: 0 } : open ? { clipPath: { duration: 0.75, ease: FLUID, delay: 0.05 }, opacity: { duration: 0.2 } } : { clipPath: { duration: 0.6, ease: FLUID }, opacity: { duration: 0.25, delay: 0.3 } }}
         onAnimationComplete={() => open === false && setGone(true)}
-        className={cn("menu absolute top-15 flex flex-col overflow-hidden p-0", tall ? "bottom-14" : "max-h-[calc(100%-7.25rem)]", gone && "invisible", dragging && "select-none")}
+        className={cn("menu absolute top-15 flex flex-col overflow-hidden p-0", tall ? "bottom-[calc(var(--dock,0px)+3.5rem)]" : "max-h-[calc(100%-7.25rem-var(--dock,0px))]", gone && "invisible", dragging && "select-none")}
       >
         {children(true)}
         <div {...edge} className="focus-ring absolute inset-y-3 left-0 w-2 cursor-col-resize touch-none" />

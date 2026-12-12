@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { motionFromProposal, Proposal } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
-import { InvalidFileError, LockLostError } from "./errors.ts";
+import { InvalidFileError, LockLostError, ProposalNotFoundError } from "./errors.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
-import { readMotion, saveMotion } from "./motion.ts";
+import { acceptProposal, readMotion, saveMotion } from "./motion.ts";
+import { saveProposal } from "./proposals.ts";
 import { modulePaths } from "./paths.ts";
 import { tempFolder } from "./test-helpers.ts";
 
@@ -38,5 +39,16 @@ describe("motion.json", () => {
     loop.steps[0].start = { after: "s3" };
     await writeFile(modulePaths(root, "infeed").motion, JSON.stringify(loop));
     await expect(readMotion(root, "infeed")).rejects.toBeInstanceOf(InvalidFileError);
+  });
+
+  it("accepts everything a proposal found, its draft cycle as Kinora's guesses, and refuses one that isn't there", async () => {
+    const held = await takeLock(root, "infeed");
+    const run = { adapter: "claude-code", model: "claude-opus-5-5", usd: 0.3, usdExact: false, seconds: 50 } as const;
+    const id = await saveProposal(held, { format: 1, revision: "rev01", sha256: "a".repeat(64), recipe: 1, madeAt: "2026-12-12T10:00:00.000Z", madeBy: held.lock.builder, run, hint: "", proposal, questions: [] });
+    const saved = await acceptProposal(held, id);
+    expect(saved).toEqual(motionFromProposal(id, proposal));
+    expect(await readMotion(root, "infeed")).toEqual(saved);
+    expect(saved.steps.every((step) => step.by === "kinora" && step.guess)).toBe(true);
+    await expect(acceptProposal(held, "p999")).rejects.toBeInstanceOf(ProposalNotFoundError);
   });
 });

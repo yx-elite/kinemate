@@ -25,7 +25,8 @@ export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "
  * turn it, move it and zoom. No selection and no settings. The box behind it shows through, so put
  * it on the page's stage. `dark` follows the page's theme. The element carries `data-state` and,
  * once ready, `data-drawings`: how many draw calls the model takes. `covered` is how many pixels of
- * the box's left side lie under a floating card: the model is framed in the free part beside it.
+ * the box's left side lie under a floating card, and `coveredRight` and `coveredBottom` the same
+ * for its right side and bottom: the model is framed in the free part beside them.
  * Other things that open over the box cover the model and never move it. While `turning`, the
  * model turns slowly by itself, for a preview nobody is handling, and `data-turning` says so. It
  * stays still for a person who asked for less motion, and on a computer without a graphics chip.
@@ -93,6 +94,7 @@ export function ModelPreview({
   turning = false,
   covered = 0,
   coveredRight = 0,
+  coveredBottom = 0,
   grid = false,
   belowFloor = false,
   backdrop = false,
@@ -104,6 +106,7 @@ export function ModelPreview({
   marked = NOTHING,
   hidden = NOTHING,
   motion = null,
+  onMiddles,
   onPick,
   pickFace,
   onFacePick,
@@ -133,6 +136,8 @@ export function ModelPreview({
   covered?: number;
   /** The same for the box's right side. */
   coveredRight?: number;
+  /** The same for the box's bottom, such as under the timeline. */
+  coveredBottom?: number;
   grid?: boolean;
   /** Lets you turn the camera below the floor. */
   belowFloor?: boolean;
@@ -146,6 +151,8 @@ export function ModelPreview({
   hidden?: readonly string[];
   /** The machine's cycle, which the handle plays: `play`, `pause`, `setPlayhead` and `watchPlayhead`. */
   motion?: MotionFile | null;
+  /** Hears the middle of each group of `motion` as drawn, in mm in the drawing's frame, once the model and the motion are both there. */
+  onMiddles?: (middles: ReadonlyMap<string, readonly [number, number, number]>) => void;
   onPick?: (path: string | null) => void;
   pickFace?: FaceKind;
   onFacePick?: (change: PlacementChange | null) => void;
@@ -194,7 +201,7 @@ export function ModelPreview({
     fitBox: (low, high, gentle) => stage.current?.fitBox(low, high, gentle),
     seeThrough: (target) => stage.current?.seeThrough(target),
     setPlayhead: (seconds) => stage.current?.setPlayhead(seconds),
-    play: (speed, loop) => stage.current?.play(speed, loop),
+    play: (speed, loop, until) => stage.current?.play(speed, loop, until),
     pause: () => stage.current?.pause(),
     watchPlayhead: (listener) => {
       playheadListener.current = listener;
@@ -241,7 +248,11 @@ export function ModelPreview({
     return () => stage.current?.watchCost();
   }, [onCost]);
   useEffect(() => setTurns(stage.current?.setTurning(turning) ?? false), [turning]);
-  useEffect(() => stage.current?.setCovered(covered, coveredRight), [covered, coveredRight]);
+  useEffect(() => stage.current?.setCovered(covered, coveredRight, coveredBottom), [covered, coveredRight, coveredBottom]);
+  useEffect(() => {
+    stage.current?.watchMiddles(onMiddles && ((middles) => onMiddles(new Map([...middles].map(([id, at]) => [id, [at.x, at.y, at.z] as const])))));
+    return () => stage.current?.watchMiddles();
+  }, [onMiddles]);
   useEffect(() => stage.current?.setGrid(grid), [grid]);
   useEffect(() => stage.current?.setBelowFloor(belowFloor), [belowFloor]);
   // By value: a page may hand a new floor of the same look at each render.

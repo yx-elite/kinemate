@@ -683,6 +683,39 @@
 }
 
 /*
+ * One step on the motion timeline: a flat grey bar, 16 px high. The chosen one rises like `item`.
+ * A step that runs now has an edge in the main colour, carbon or lime, because lime means "live";
+ * a step on the longest chain a thin dark one. `bar-done` hatches the part already played.
+ */
+@utility bar {
+  border-radius: var(--radius-md);
+  background-color: var(--km-hover);
+  box-shadow: inset 0 0 0 1px var(--km-line-strong);
+  color: var(--km-ink);
+  &:hover {
+    box-shadow: inset 0 0 0 1px var(--km-muted);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  &[data-chain] {
+    box-shadow: inset 0 0 0 1px var(--km-ink);
+  }
+  &[aria-pressed="true"] {
+    background-color: var(--fill-raised);
+    box-shadow: inset 0 0 0 1px var(--km-ink), var(--shadow-raised);
+  }
+  &[data-running] {
+    box-shadow: inset 0 0 0 2px var(--km-primary);
+  }
+}
+
+@utility bar-done {
+  background-image: repeating-linear-gradient(135deg, var(--km-line-strong) 0 1px, transparent 1px 5px);
+}
+
+/*
  * The bar of every <ScrollArea>: a 3 px line, 4 px in from the box's edge, that floats over the
  * content. Hidden at rest, shown while you scroll or point inside, a little darker while you point at
  * it. It fades out slower than it comes. Its thumb is 10 px across, wider than the line, so it is

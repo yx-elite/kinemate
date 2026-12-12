@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { type JobKind, type LockAction, type LockState, type LookFile, type Person, type PlacementFile, type WindowLockState } from "@kinemate/schema";
 import {
+  acceptProposal,
   changeLook,
   cleanLeftovers,
   type Heartbeat,
@@ -226,6 +227,9 @@ export function createBuilders({
 
     /** Saves the module's placement.json, for the window that builds. */
     savePlacement: (module: ModuleRef, window: string, file: PlacementFile) => inOrder(module, async (entry) => savePlacement((await buildingIn(entry, window)).held, file)),
+
+    /** Accepts everything proposal `id` found as the module's motion.json, for the window that builds, and gives the saved file. */
+    acceptProposal: (module: ModuleRef, window: string, id: string) => inOrder(module, async (entry) => acceptProposal((await buildingIn(entry, window)).held, id)),
 
     /** Deletes version `id`, for the window that builds. */
     deleteVersion: (module: ModuleRef, window: string, id: string) => inOrder(module, async (entry) => deleteVersion((await buildingIn(entry, window)).held, id)),
