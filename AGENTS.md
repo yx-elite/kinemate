@@ -10,7 +10,8 @@ libraries that apps import.
 
 - `apps/web/`: Next.js app (screens and local helper)
 - `apps/worker/`: Python geometry worker (`kinemate-worker`), started by the web app
-- `apps/toolbox/`: Python MCP tool box (`kinemate-toolbox`), started by Claude Code
+- `apps/toolbox/`: Python MCP tool box (`kinemate-toolbox`), started by Claude Code for one AI
+  run. Its tools let Claude look at a machine through its part list. See `docs/ai-runs.md`
 - `packages/design/`: design system (`@kinemate/design`) with brand tokens, the logo and
   its motion
 - `packages/test-machines/`: Python generator for test machines
@@ -76,8 +77,8 @@ Run commands from the repo root:
 - `uv sync`: install everything
 - `uv run kinemate-worker` / `uv run kinemate-toolbox`: run a program
 - `uv add --package kinemate-worker <package>`: add a dependency to one member
-- `uv run --project <repo> kinemate-toolbox`: how an MCP client starts the tool box from
-  any folder
+- `uv run python -m kinemate_toolbox <run folder>`: start the tool box by hand, as Claude Code
+  starts it for a run. The run folder holds `request.json`. See `docs/ai-runs.md`.
 - `uv run ruff check`, `uv run ruff format` and `uv run pytest`: lint, format and test.
   Settings live once in the root `pyproject.toml`.
 - `uv run python -m kinemate_worker <job folder>`: run one worker job by hand. The job folder

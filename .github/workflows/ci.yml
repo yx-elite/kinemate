@@ -97,4 +97,4 @@ jobs:
       - name: Run Python apps
         run: |
           uv run kinemate-worker --help
-          uv run kinemate-toolbox
+          uv run kinemate-toolbox --help
