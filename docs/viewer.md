@@ -260,7 +260,16 @@ of the parts tree selects that part or sub-assembly. Both show the same selectio
   graphics chip, where each picture costs a lot, it holds still. A sub-assembly marks every part
   inside it.
 - The tree opens the rows above the selected part, scrolls to its row and raises it. The arrow
-  before a row opens and closes it; the row itself selects.
+  before a row opens and closes it, and with Alt every row inside it too; the row itself selects.
+  Nothing closes by itself. **Collapse all** in the tree's title closes every row below the top
+  level.
+- **Search parts** in the tree's title, or ⌘F or Ctrl+F while you work in the card, pops a search
+  box open below the title. It keeps the rows whose name has the words, with the levels above them
+  opened, marks the words and says how many it found. A row of copies stays as you left it, and
+  opens to only the copies found. The filter in the box keeps all parts, the ones that show or the
+  hidden ones. Enter selects the first row found. Escape clears the words, then shuts the box. An
+  empty box also shuts a moment after the pointer leaves the card, unless its filter menu is open.
+  Shut, the box forgets its words and filter.
 - A card on the right says what is selected: its name, whether it is a part or a sub-assembly of
   how many parts, how many copies of its design the machine has, and what it sits inside.
 - **Escape**, the card's close button, or a click beside the machine selects nothing. A drag turns
@@ -291,17 +300,17 @@ is saved in the workspace. Builders and viewers can both do it, and nobody else 
 
 | Where | How |
 | --- | --- |
-| Parts tree | The eye at the end of a row, which shows while you point at the row or it has focus, and always on a touch screen |
+| Parts tree | The eye at the end of every row: bright while the part shows |
 | Selected part's card | The eye after **Material**. Its tooltip says **Show** while the part is hidden |
 | Keys | H hides the selected part, or shows it again. Shift+H shows every hidden part. I shows only the selected part |
 
 - Hiding a sub-assembly hides every part inside it. A row that stands for several copies hides
   them all.
-- A hidden row stays in the tree, greyed, with a crossed eye that always shows, so you can bring it
+- A hidden row stays in the tree, greyed, with a dim crossed eye, so you can bring it
   back. The rows inside a hidden sub-assembly read as hidden too. Showing one of them brings back
   that part alone: the parts beside it stay hidden.
-- While anything is hidden, **Show all** in the tree's title says how many parts are hidden, and
-  shows them all again.
+- While anything is hidden, **Show all** in the tree's title, an eye and a number, says how many
+  parts are hidden, and shows them all again. Its tooltip says it in words.
 - A hidden part stays selected, so **Show** on its card or H brings it back. It is not marked while
   it is hidden.
 - In 3D a hidden part is not drawn and casts no shadow. A click goes through it to the part behind,

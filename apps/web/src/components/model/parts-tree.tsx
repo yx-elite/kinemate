@@ -1,13 +1,16 @@
 "use client";
 
 import type { TreeNode } from "@kinemate/schema";
-import { Box, Boxes, ChevronRight, Eye, EyeOff } from "lucide-react";
+import { Box, Boxes, Check, ChevronRight, Eye, EyeOff, ListFilter, X } from "lucide-react";
 import { cn } from "cn";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
-import { indexTree, rowsAbove, startOpen, type TreeRow, visibleRows } from "./tree-rows";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, itemClass } from "@/components/ui/dropdown-menu";
+import { SearchField } from "@/components/search-field";
+import { GLIDE as GLIDE_CLASS } from "@/lib/glide";
+import { findRows, indexTree, rowsAbove, rowsBelow, startOpen, type TreeRow, visibleRows } from "./tree-rows";
 
 /** Every row has the same height, so the list can draw only the rows in view. */
 const ROW = 28;
@@ -26,47 +29,118 @@ const GLIDE = 300;
 /** How many parts a tree has, for the card's title. */
 export const partCount = (nodes: TreeNode[]) => nodes.filter((node) => node.kind === "part").length;
 
+/** Which parts a search keeps by whether they show. */
+type FindFilter = "all" | "visible" | "hidden";
+
+/**
+ * The state of the parts tree: which rows are open, and the search. The card's title row and the
+ * tree share it, as the title holds the buttons that search and close every row.
+ *
+ * The rows above the selected part open as it is selected, so a part chosen in the 3D view is found
+ * here. Closing one of them later stays closed. Nothing else ever closes by itself.
+ */
+export function usePartsTree(nodes: TreeNode[], selected: string | null, isHidden: (path: string) => boolean) {
+  const index = useMemo(() => indexTree(nodes), [nodes]);
+  const first = useMemo(() => startOpen(index), [index]);
+  const [open, setOpen] = useState(first);
+  const [shownFor, setShownFor] = useState<string | null>(null);
+  if (selected !== shownFor) {
+    setShownFor(selected);
+    if (selected !== null) setOpen((current) => new Set([...current, ...rowsAbove(index, selected)]));
+  }
+  const [finding, setFinding] = useState(false);
+  const [words, setWords] = useState("");
+  const [filter, setFilter] = useState<FindFilter>("all");
+  // Typing stays quick on a tree of 16,680 parts: the list catches up a moment later.
+  const typed = useDeferredValue(words.trim().toLowerCase());
+  const found = useMemo(() => {
+    if (!typed && filter === "all") return null;
+    return findRows(index, (node) => (!typed || node.name.toLowerCase().includes(typed)) && (filter === "all" || isHidden(node.path) === (filter === "hidden")));
+  }, [index, typed, filter, isHidden]);
+  const rows = useMemo(() => visibleRows(index, open, found?.keep), [index, open, found]);
+  const [fresh, setFresh] = useState<string | null>(null);
+  const forget = useCallback(() => setFresh(null), []);
+  return {
+    index,
+    rows,
+    open,
+    /** The row opened last: its rows fade in while the rows below glide down. */
+    fresh,
+    forget,
+    /** Opens or closes a row, or with `all` the row and every row inside it. */
+    toggle(row: TreeRow, all = false) {
+      setFresh(row.open ? null : row.key);
+      setOpen((current) => {
+        const next = new Set(current);
+        for (const key of all ? rowsBelow(index, row.key) : [row.key]) {
+          if (row.open) next.delete(key);
+          else next.add(key);
+        }
+        return next;
+      });
+    },
+    /** Whether a row below the top level is open, so Collapse all has something to do. */
+    canCollapse: found === null && [...open].some((key) => !first.has(key)),
+    collapse: () => setOpen(first),
+    find: {
+      shown: finding,
+      words,
+      typed,
+      filter,
+      /** How many parts and sub-assemblies the search finds, or null while it finds everything. */
+      found: found?.found ?? null,
+      /** Opens the search, or closes it and forgets the words and the filter. */
+      show(shown: boolean) {
+        setFinding(shown);
+        if (!shown) {
+          setWords("");
+          setFilter("all");
+        }
+      },
+      setWords,
+      setFilter,
+    },
+  };
+}
+
+type PartsTreeState = ReturnType<typeof usePartsTree>;
+
 /**
  * The parts tree, folded below the top assembly at first. The 2 GB file has 16,680 parts, so the
  * list draws only the rows you can see. It fills its parent's height and scrolls inside it.
  *
- * A click on a row selects its part or sub-assembly, and the arrow before it opens and closes it. A
- * click on a row of copies opens or closes it. `selected` is the path of the selected one: its row
- * is raised, the rows above it open, and the list scrolls to it, so a part chosen in the 3D view is
- * found here.
+ * A click on a row selects its part or sub-assembly, and the arrow before it opens and closes it,
+ * with Alt every row inside it too. A click on a row of copies opens or closes it. `selected` is the
+ * path of the selected one: its row is raised and the list scrolls to it.
  *
- * An eye at the end of a row hides its part, sub-assembly or copies in the 3D view, and shows them
- * again with `onHide`. It shows while you point at the row or it has focus, and always on a touch
- * screen. A hidden row stays, greyed, with a crossed eye that always shows. `isHidden` says
- * whether a part is hidden, also by a sub-assembly it sits in.
+ * The search opens below the title with a small pop. It keeps the rows whose name has the words,
+ * with the levels above them, and marks the words. Its filter keeps the parts that show or the
+ * hidden ones. Enter selects the first row found, and Escape clears the words, then closes it.
+ *
+ * An eye at the end of every row hides its part, sub-assembly or copies in the 3D view, and shows
+ * them again with `onHide`. The eye of a part that shows is bright. A hidden row stays, greyed, with
+ * a dim crossed eye. `isHidden` says whether
+ * a part is hidden, also by a sub-assembly it sits in.
  *
  * To screen readers it is a list, whose rows say their depth and place. A row that opens holds a
  * button that says whether it is open. Tab moves between the buttons.
  */
 export function PartsTree({
-  nodes,
+  tree,
   label,
   selected,
   onSelect,
   isHidden,
   onHide,
 }: {
-  nodes: TreeNode[];
+  tree: PartsTreeState;
   label: string;
   selected: string | null;
   onSelect: (path: string) => void;
   isHidden: (path: string) => boolean;
   onHide: (paths: string[]) => void;
 }) {
-  const index = useMemo(() => indexTree(nodes), [nodes]);
-  const [open, setOpen] = useState(() => startOpen(index));
-  // The rows above the selected part open as it is selected. Closing one of them later stays closed.
-  const [shownFor, setShownFor] = useState<string | null>(null);
-  if (selected !== shownFor) {
-    setShownFor(selected);
-    if (selected !== null) setOpen((current) => new Set([...current, ...rowsAbove(index, selected)]));
-  }
-  const rows = useMemo(() => visibleRows(index, open), [index, open]);
+  const { rows, fresh, forget, find } = tree;
   const { ref, first, last } = useRowsInView(rows.length);
   // The selected row comes into view, with a row to spare on each side.
   const selectedAt = useMemo(() => (selected === null ? -1 : rows.findIndex((row) => row.path === selected)), [rows, selected]);
@@ -79,44 +153,129 @@ export function PartsTree({
     // Only when another part is selected: opening and closing rows never moves the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected]);
+  // New words start the list from its top.
+  useEffect(() => {
+    if (ref.current) ref.current.scrollTop = 0;
+  }, [ref, find.typed, find.filter]);
 
-  // The row opened last: its rows fade in while the rows below glide down. Rows that only scroll
-  // into view never fade, so it is forgotten once the glide ends.
-  const [fresh, setFresh] = useState<string | null>(null);
+  // Rows that only scroll into view never fade, so the fresh row is forgotten once the glide ends.
   useEffect(() => {
     if (fresh === null) return;
-    const done = setTimeout(() => setFresh(null), GLIDE + 100);
+    const done = setTimeout(forget, GLIDE + 100);
     return () => clearTimeout(done);
-  }, [fresh]);
+  }, [fresh, forget]);
 
-  const toggle = (row: TreeRow) => {
-    setFresh(row.open ? null : row.key);
-    setOpen((current) => {
-      const next = new Set(current);
-      if (!next.delete(row.key)) next.add(row.key);
-      return next;
-    });
+  const pickFirst = () => {
+    const words = find.typed;
+    const hit = rows.find((row) => row.path !== null && row.label.toLowerCase().includes(words));
+    if (hit?.path) onSelect(hit.path);
   };
 
   return (
-    <ScrollArea viewportRef={ref} className="flex-auto" viewportClassName="px-2 pb-2">
-      <div role="list" aria-label={label} className="relative" style={{ height: rows.length * ROW }}>
-        {rows.slice(first, last).map((row, at) => (
-          <Row
-            key={row.key}
-            row={row}
-            at={first + at}
-            count={rows.length}
-            fresh={fresh !== null && row.parent === fresh}
-            onToggle={() => toggle(row)}
-            selected={row.path !== null && row.path === selected}
-            onSelect={onSelect}
-            hidden={row.paths.every(isHidden)}
-            onHide={() => onHide(row.paths)}
-          />
-        ))}
+    <>
+      <FindRow find={find} onEnter={pickFirst} />
+      {find.found === 0 ? (
+        <p className="px-4 pb-3 text-[13px] text-muted-foreground">{find.typed ? `No part named “${find.words.trim()}”.` : "No part here."}</p>
+      ) : (
+        <ScrollArea viewportRef={ref} className="flex-auto" viewportClassName="px-2 pb-2">
+          <div role="list" aria-label={label} className="relative" style={{ height: rows.length * ROW }}>
+            {rows.slice(first, last).map((row, at) => (
+              <Row
+                key={row.key}
+                row={row}
+                at={first + at}
+                count={rows.length}
+                words={find.typed}
+                fresh={fresh !== null && row.parent === fresh}
+                onToggle={(all) => tree.toggle(row, all)}
+                selected={row.path !== null && row.path === selected}
+                onSelect={onSelect}
+                hidden={row.paths.every(isHidden)}
+                onHide={() => onHide(row.paths)}
+              />
+            ))}
+          </div>
+        </ScrollArea>
+      )}
+    </>
+  );
+}
+
+const FILTERS: { value: FindFilter; label: string }[] = [
+  { value: "all", label: "All parts" },
+  { value: "visible", label: "Showing" },
+  { value: "hidden", label: "Hidden" },
+];
+
+/**
+ * The search box below the card's title. Its row's height opens like the card folds, and the box
+ * pops down into it, a little small at first. Shut, it is gone for readers and for Tab.
+ */
+function FindRow({ find, onEnter }: { find: PartsTreeState["find"]; onEnter: () => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (find.shown) input.current?.focus();
+  }, [find.shown]);
+  return (
+    <div inert={!find.shown} className={cn("grid shrink-0 transition-[grid-template-rows]", GLIDE_CLASS, find.shown ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
+      {/* Shut, it is gone once the fold ends. Open, it shows at once, so it can take focus. */}
+      <div className={cn("min-h-0 overflow-hidden", !find.shown && "invisible transition-[visibility] duration-300")}>
+        <SearchField
+          label="Search parts"
+          value={find.words}
+          onChange={find.setWords}
+          inputRef={input}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") onEnter();
+            else if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (find.words) find.setWords("");
+            else find.show(false);
+          }}
+          className={cn("origin-top-right px-2.5 pt-0.5 pb-2.5 transition-[translate,scale,opacity] duration-300 ease-(--ease-pop) motion-reduce:transition-none", !find.shown && "-translate-y-2 scale-95 opacity-0")}
+          end={
+            <>
+              {find.found !== null && <span className="px-1 text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">{find.found.toLocaleString("en")} found</span>}
+              {find.words && (
+                <Button variant="quiet" size="icon-sm" aria-label="Clear the search" onClick={() => { find.setWords(""); input.current?.focus(); }}>
+                  <X />
+                </Button>
+              )}
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button variant="quiet" size="icon-sm" aria-label={`Filter: ${FILTERS.find((f) => f.value === find.filter)?.label}`} className="relative" />}>
+                  <ListFilter />
+                  {find.filter !== "all" && <span aria-hidden className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-foreground" />}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-36">
+                  <DropdownMenuRadioGroup aria-label="Keep" value={find.filter} onValueChange={(value) => find.setFilter(value as FindFilter)}>
+                    {FILTERS.map(({ value, label }) => (
+                      <DropdownMenuRadioItem key={value} value={value} className={itemClass}>
+                        <Check aria-hidden className={cn(find.filter !== value && "invisible")} />
+                        {label}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
+          }
+        />
       </div>
-    </ScrollArea>
+    </div>
+  );
+}
+
+/** The row's name, with the searched words marked. */
+function Marked({ text, words }: { text: string; words: string }) {
+  const at = words ? text.toLowerCase().indexOf(words) : -1;
+  if (at < 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <mark className="bg-transparent font-semibold text-inherit underline underline-offset-2">{text.slice(at, at + words.length)}</mark>
+      {text.slice(at + words.length)}
+    </>
   );
 }
 
@@ -150,6 +309,7 @@ function Row({
   row,
   at,
   count,
+  words,
   fresh,
   onToggle,
   selected,
@@ -160,8 +320,9 @@ function Row({
   row: TreeRow;
   at: number;
   count: number;
+  words: string;
   fresh: boolean;
-  onToggle: () => void;
+  onToggle: (all: boolean) => void;
   selected: boolean;
   onSelect: (path: string) => void;
   hidden: boolean;
@@ -172,7 +333,9 @@ function Row({
   const content = (
     <>
       <Icon aria-hidden className={cn("size-3.5 shrink-0 text-muted-foreground", hidden && "opacity-50")} />
-      <span className={cn("truncate", hidden && "text-muted-foreground")}>{row.label}</span>
+      <span className={cn("truncate", hidden && "text-muted-foreground")}>
+        <Marked text={row.label} words={words} />
+      </span>
       {row.copies > 1 && <Tag className="ml-auto">×{row.copies}</Tag>}
     </>
   );
@@ -199,14 +362,14 @@ function Row({
             {content}
           </button>
           {row.canOpen && (
-            <button type="button" aria-expanded={row.open} aria-label={`${row.open ? "Close" : "Open"} ${row.label}`} onClick={onToggle} className="focus-ring absolute top-0 grid h-full w-5 place-items-center" style={{ left: indent.paddingLeft - 3 }}>
+            <button type="button" aria-expanded={row.open} aria-label={`${row.open ? "Close" : "Open"} ${row.label}`} onClick={(event) => onToggle(event.altKey)} className="focus-ring absolute top-0 grid h-full w-5 place-items-center" style={{ left: indent.paddingLeft - 3 }}>
               {arrow}
             </button>
           )}
         </>
       ) : (
         // A row of copies stands for no one part, so a click only opens or closes it.
-        <button type="button" aria-expanded={row.open} onClick={onToggle} className={`item ${shared}`} style={indent}>
+        <button type="button" aria-expanded={row.open} onClick={(event) => onToggle(event.altKey)} className={`item ${shared}`} style={indent}>
           {arrow}
           {content}
         </button>
@@ -217,7 +380,7 @@ function Row({
         size="icon-sm"
         aria-label={`${hidden ? "Show" : "Hide"} ${name}`}
         onClick={onHide}
-        className={cn("absolute top-0 right-0.5", !hidden && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100")}
+        className={cn("absolute top-0 right-0.5", hidden ? "text-muted-foreground/60" : "text-foreground")}
       >
         {hidden ? <EyeOff /> : <Eye />}
       </Button>

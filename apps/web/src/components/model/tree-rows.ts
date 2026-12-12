@@ -53,10 +53,23 @@ function push<K>(map: Map<K, TreeNode[]>, key: K, node: TreeNode) {
   else map.set(key, [node]);
 }
 
-/** The rows to show, top to bottom, with the rows in `open` opened. */
-export function visibleRows(index: TreeIndex, open: ReadonlySet<string>): TreeRow[] {
+/**
+ * The rows to show, top to bottom, with the rows in `open` opened. With `keep`, from `findRows`, only
+ * the rows it holds show, and every row with one of them inside opens. A row of copies stays as you
+ * left it, and opens to only the copies it holds, so a search for one leg never lists every leg.
+ */
+export function visibleRows(index: TreeIndex, open: ReadonlySet<string>, keep?: ReadonlySet<string>): TreeRow[] {
   const rows: TreeRow[] = [];
-  const add = (entries: Entry[], depth: number, parent: string | null, above: boolean[]) => {
+  const kept = (entries: Entry[]): Entry[] =>
+    keep === undefined
+      ? entries
+      : entries.flatMap((entry): Entry[] => {
+          if (entry.kind === "node") return keep.has(entry.node.path) ? [entry] : [];
+          const nodes = entry.nodes.filter((node) => keep.has(node.path));
+          return nodes.length ? [{ ...entry, nodes }] : [];
+        });
+  const add = (all: Entry[], depth: number, parent: string | null, above: boolean[]) => {
+    const entries = kept(all);
     for (const [at, entry] of entries.entries()) {
       // The top rows hang from nothing, so they have no line.
       const lines = depth === 0 ? [] : [...above, at < entries.length - 1];
@@ -67,7 +80,7 @@ export function visibleRows(index: TreeIndex, open: ReadonlySet<string>): TreeRo
         if (isOpen) add(entry.nodes.map((node) => ({ kind: "node", node })), depth + 1, entry.key, lines);
       } else {
         const inside = index.children.get(entry.node.path) ?? [];
-        const isOpen = open.has(entry.node.path);
+        const isOpen = keep === undefined ? open.has(entry.node.path) : kept(inside).length > 0;
         rows.push({ key: entry.node.path, path: entry.node.path, paths: [entry.node.path], depth, label: entry.node.name, kind: entry.node.kind, copies: 1, canOpen: inside.length > 0, open: isOpen, parent, lines });
         if (isOpen) add(inside, depth + 1, entry.node.path, lines);
       }
@@ -89,6 +102,48 @@ export function rowsAbove(index: TreeIndex, path: string): string[] {
     const gathered = beside.find((entry) => entry.kind === "copies" && entry.nodes.some((copy) => copy.path === own));
     if (gathered?.kind === "copies") keys.push(gathered.key);
     if (parent !== null) keys.push(parent);
+  }
+  return keys;
+}
+
+/**
+ * What a search finds: the paths of the parts and sub-assemblies that `matches`, how many, and, in
+ * `keep`, those paths with every level above them, so each found row shows where it sits.
+ */
+export function findRows(index: TreeIndex, matches: (node: TreeNode) => boolean): { keep: Set<string>; found: number } {
+  const keep = new Set<string>();
+  let found = 0;
+  for (const node of index.nodes.values()) {
+    if (!matches(node)) continue;
+    found += 1;
+    for (let at: TreeNode | undefined = node; at && !keep.has(at.path); at = at.parent === null ? undefined : index.nodes.get(at.parent)) keep.add(at.path);
+  }
+  return { keep, found };
+}
+
+/** The row at `key` and every row inside it that opens, for opening or closing a whole branch at once. */
+export function rowsBelow(index: TreeIndex, key: string): string[] {
+  const keys: string[] = [];
+  const entries = (list: Entry[]) => {
+    for (const entry of list) {
+      if (entry.kind === "copies") {
+        keys.push(entry.key);
+        entry.nodes.forEach(node);
+      } else node(entry.node);
+    }
+  };
+  const node = (at: TreeNode) => {
+    const inside = index.children.get(at.path);
+    if (!inside?.length) return;
+    keys.push(at.path);
+    entries(inside);
+  };
+  const own = index.nodes.get(key);
+  if (own) node(own);
+  else {
+    // A row of copies: its key is its parent's path, then its design.
+    const parent = key.slice(0, key.indexOf("\u0000"));
+    entries((parent === "" ? index.tops : (index.children.get(parent) ?? [])).filter((entry) => entry.kind === "copies" && entry.key === key));
   }
   return keys;
 }

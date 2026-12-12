@@ -6,9 +6,9 @@ import { type Cost, type Drawn, type FoundMaterials, ModelPreview, type PreviewH
 import { cn } from "cn";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronsDownUp, Eye, Search } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent as KeyEvent, type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { backdropOf } from "@/components/look/backdrop";
 import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
@@ -36,7 +36,7 @@ import { ProcessingCard, STEP_WORDS } from "@/components/workspace/processing-ca
 import { isLive, revisionJob, useModuleJobs } from "@/components/workspace/use-module-jobs";
 import { FastenerNote, useFasteners } from "./fasteners";
 import { useHiddenParts } from "./use-hidden-parts";
-import { PartsTree, partCount } from "./parts-tree";
+import { PartsTree, partCount, usePartsTree } from "./parts-tree";
 import { SelectedPart } from "./selected-part";
 import { CARD_TITLE, CARD_TITLE_ROW, STAGE_NOTE } from "./stage-card";
 import { StageNav } from "./stage-nav";
@@ -567,10 +567,13 @@ function OnlyNote({ name, onEnd }: { name: string; onEnd: () => void }) {
   );
 }
 
+/** How long an empty parts search waits after the pointer leaves the card, in ms. */
+const LEAVE_MS = 400;
+
 /**
  * The parts tree: a card floating on the left of the stage, or a drawer on a phone. The card folds
  * down to its title, and you drag its right edge to make it wider. Both are remembered. While
- * parts are hidden, **Show all** in its title shows them again.
+ * parts are hidden, **Show all** in its title, an eye and their count, shows them again.
  */
 function TreePlace({
   nodes,
@@ -600,27 +603,71 @@ function TreePlace({
       <Tag>{parts}</Tag>
     </>
   );
+  // An eye and how many parts are hidden, so the title keeps room for a count in the thousands.
+  // The tooltip and the button's name say it in words.
   const showAll = hiding.hidden.length > 0 && (
-    <Tool label={`Show all (${hiding.count.toLocaleString("en")})`} keys={["⇧H", "Shift+H"]} side="bottom" render={<Button variant="link" size="sm" className="ml-auto" onClick={hiding.showAll} />}>
-      Show all ({hiding.count.toLocaleString("en")})
+    <Tool label={`Show all (${hiding.count.toLocaleString("en")})`} keys={["⇧H", "Shift+H"]} side="bottom" render={<Button variant="link" size="sm" className="ml-auto tabular-nums" onClick={hiding.showAll} />}>
+      <Eye aria-hidden />
+      {hiding.count.toLocaleString("en")}
     </Tool>
   );
-  const tree = <PartsTree nodes={nodes} label={`Parts of ${revision}`} selected={selected} onSelect={onSelect} isHidden={hiding.isHidden} onHide={hiding.toggle} />;
+  const state = usePartsTree(nodes, selected, hiding.isHidden);
+  const { find } = state;
+  const openFind = (shown: boolean) => {
+    if (shown && look.shut) change({ shut: false });
+    find.show(shown);
+  };
+  const tools = (
+    <>
+      <Tool label="Collapse all" side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={!state.canCollapse} onClick={state.collapse} />}>
+        <ChevronsDownUp />
+      </Tool>
+      <Tool label="Search parts" keys={["⌘F", "Ctrl+F"]} side="bottom" render={<Button variant="quiet" size="icon-sm" aria-pressed={find.shown} onClick={() => openFind(!find.shown)} />}>
+        <Search />
+      </Tool>
+    </>
+  );
+  // An empty search shuts a moment after the pointer leaves the card, unless its filter menu is
+  // open. Once it holds words or a filter it stays, so you can look at what it found in 3D.
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const stay = () => clearTimeout(leaving.current);
+  const leave = () => {
+    stay();
+    if (!find.shown || find.words || find.filter !== "all") return;
+    leaving.current = setTimeout(() => {
+      if (!menuOpen()) find.show(false);
+    }, LEAVE_MS);
+  };
+  useEffect(() => stay, []);
+  // ⌘F or Ctrl+F searches the parts while you work in the card, in place of the browser's own search.
+  const findKey = (event: KeyEvent) => {
+    if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "f") return;
+    event.preventDefault();
+    openFind(true);
+  };
+  const tree = <PartsTree tree={state} label={`Parts of ${revision}`} selected={selected} onSelect={onSelect} isHidden={hiding.isHidden} onHide={hiding.toggle} />;
 
   if (!phone) {
     return (
       // The open side panel lies over the stage, so the tree steps out from under it, and gets no wider than the stage that is left.
       <section
         aria-label="Parts tree"
+        onKeyDown={findKey}
+        onPointerEnter={stay}
+        onPointerLeave={leave}
         style={{ width: look.width, maxWidth: `calc(100% - ${2 * EDGE + (folded ? 0 : panelWidth)}px)`, transform: folded ? undefined : `translateX(${panelWidth}px)` }}
         className={cn("menu absolute top-15 left-3 flex max-h-[calc(100%-256px)] flex-col overflow-hidden transition-transform", GLIDE, dragging && "select-none")}
       >
         <div className={CARD_TITLE_ROW}>
           {title}
           {showAll}
-          <Button variant="quiet" size="icon-sm" aria-label={look.shut ? "Show the parts" : "Fold the parts"} aria-expanded={!look.shut} className={showAll ? undefined : "ml-auto"} onClick={() => change({ shut: !look.shut })}>
-            <ChevronDown className={cn("transition-transform", GLIDE, look.shut && "-rotate-90")} />
-          </Button>
+          {/* The buttons sit side by side at the end, so Show all keeps room for a long count. */}
+          <div className={cn("flex shrink-0 items-center", !showAll && "ml-auto")}>
+            {tools}
+            <Button variant="quiet" size="icon-sm" aria-label={look.shut ? "Show the parts" : "Fold the parts"} aria-expanded={!look.shut} onClick={() => change({ shut: !look.shut })}>
+              <ChevronDown className={cn("transition-transform", GLIDE, look.shut && "-rotate-90")} />
+            </Button>
+          </div>
         </div>
         {/* One grid row that goes from all the room to none, so the card folds smoothly at any height. Folded, the rows are gone for readers too, once the fold ends. */}
         <div inert={look.shut} className={cn("grid min-h-0 flex-auto transition-[grid-template-rows]", GLIDE, look.shut ? "grid-rows-[0fr]" : "grid-rows-[1fr]")}>
@@ -640,6 +687,7 @@ function TreePlace({
         <>
           {title}
           {showAll}
+          <div className={cn("flex shrink-0 items-center", !showAll && "ml-auto")}>{tools}</div>
         </>
       }
     >

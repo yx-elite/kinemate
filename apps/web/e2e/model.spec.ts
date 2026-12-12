@@ -418,6 +418,72 @@ test("a tree row marks its part in 3D, a click on the part finds its row, and a 
   }).toPass();
 });
 
+test("the search pops open below the parts title, finds rows with the levels above them, and Collapse all folds the tree", async ({ page }) => {
+  await processed(page, conveyor);
+  await page.getByRole("link", { name: "Model" }).click();
+  await page.waitForURL(/\/model$/);
+  const tree = parts(page).getByRole("list");
+  const rows = tree.getByRole("listitem");
+  const search = parts(page).getByRole("searchbox", { name: "Search parts" });
+  const collapse = parts(page).getByRole("button", { name: "Collapse all" });
+  await expect(rows.first()).toBeVisible({ timeout: 30_000 });
+  const atStart = await rows.count();
+  await expect(search).toBeHidden();
+  await expect(collapse).toBeDisabled();
+
+  // Alt and a click on an arrow opens the row and every row inside it. Collapse all folds them back.
+  const pallets = tree.getByRole("button", { name: /^Pallet \(SUB\) ×/ });
+  await pallets.click({ modifiers: ["Alt"] });
+  await expect.poll(() => rows.count()).toBeGreaterThan(atStart + 1);
+  await expect(collapse).toBeEnabled();
+  await collapse.click();
+  await expect.poll(() => rows.count()).toBe(atStart);
+  await expect(collapse).toBeDisabled();
+
+  // The search button opens the box, ready to type. Only the cable tray and the levels above it stay.
+  await parts(page).getByRole("button", { name: "Search parts" }).click();
+  await expect(search).toBeFocused();
+  await search.fill("cable tray");
+  await expect(parts(page).getByText("1 found")).toBeVisible();
+  await expect(rows).toHaveCount(2);
+  await expect(tree.getByRole("button", { name: /^Cable Tray / })).toBeVisible();
+  // Enter selects the first row found.
+  await search.press("Enter");
+  await expect(preview(page)).toHaveAttribute("data-selected", /\/Cable Tray [^/]+$/);
+
+  // The filter keeps the hidden parts: the fasteners, which the conveyor opens with hidden.
+  await search.fill("");
+  const hidden = (await parts(page).getByRole("button", { name: /^Show all/ }).textContent())!.match(/\d+/)![0];
+  await parts(page).getByRole("button", { name: /^Filter:/ }).click();
+  await page.getByRole("menuitemradio", { name: "Hidden" }).click();
+  await expect(parts(page).getByText(`${hidden} found`)).toBeVisible();
+  await search.fill("no such part");
+  await expect(parts(page).getByText("No part named “no such part”.")).toBeVisible();
+
+  // Escape clears the words, then shuts the box and forgets the filter, and the tree is as it was.
+  await search.fill("roller");
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await search.press("Escape");
+  await expect(search).toBeHidden();
+  await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(atStart);
+  // ⌘F or Ctrl+F in the card opens it again.
+  await tree.getByRole("button").first().focus();
+  await page.keyboard.press("ControlOrMeta+f");
+  await expect(search).toBeFocused();
+  // With words in it, it stays when the pointer leaves the card. Empty, it shuts.
+  const stage = (await preview(page).boundingBox())!;
+  await search.fill("roller");
+  await parts(page).hover();
+  await page.mouse.move(stage.x + stage.width - 40, stage.y + stage.height - 120);
+  await page.waitForTimeout(600);
+  await expect(search).toBeVisible();
+  await search.fill("");
+  await parts(page).hover();
+  await page.mouse.move(stage.x + stage.width - 40, stage.y + stage.height - 120);
+  await expect(search).toBeHidden();
+});
+
 const lookPanel = (page: Page) => page.getByRole("region", { name: "Look" });
 const savedLook = async () => JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").look, "utf8").catch(() => "{}"));
 const savedLight = async () => (await savedLook()).light;
@@ -748,7 +814,7 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
   const note = page.getByRole("status").filter({ hasText: /^(\d+ fasteners hidden|Fasteners shown)/ });
   await expect(note).toContainText(`${fasteners.length} fasteners hidden`);
   await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
-  await expect(parts(page).getByRole("button", { name: /^Show all/ })).toHaveText(`Show all (${fasteners.length})`);
+  await expect(parts(page).getByRole("button", { name: /^Show all/ })).toHaveAccessibleName(`Show all (${fasteners.length})`);
 
   // The note shows them all, and hides them all again.
   await note.getByRole("button", { name: "Show" }).click();
@@ -1460,20 +1526,17 @@ test("you hide a part from the tree, its card or with H, a reload keeps it hidde
   await page.keyboard.press("h");
   await expect(preview(page)).toHaveAttribute("data-hidden", "1");
 
-  // Shift+H shows every part. Then the tree's eye, which shows while you point at the row, hides it.
+  // Shift+H shows every part. Then the tree's eye, which every row shows, hides it.
   await page.keyboard.press("Shift+H");
   await expect(preview(page)).not.toHaveAttribute("data-hidden");
   await expect(showAll).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
   const eye = row.getByRole("button", { name: "Hide Stand-in" });
-  await page.mouse.move(x, y);
-  await expect(eye).toHaveCSS("opacity", "0");
-  await row.hover();
-  await expect(eye).toHaveCSS("opacity", "1");
+  await expect(eye).toBeVisible();
   await eye.click();
   await expect(preview(page)).toHaveAttribute("data-hidden", "1");
-  await expect(showAll).toHaveText("Show all (1)");
+  await expect(showAll).toHaveAccessibleName("Show all (1)");
   await expect.poll(drawn).toBe(false);
   // A click where the cube stood goes through it: nothing is selected. The pick is made as the
   // button comes up, so a part it selected would show by the time the click has ended.
