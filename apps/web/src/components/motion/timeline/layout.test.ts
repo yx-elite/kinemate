@@ -1,6 +1,6 @@
 import { type MotionFile, timing } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { nextEnd, phaseAt, sectionsOf, stepBeside, stepOrder, tickEvery } from "./layout";
+import { nextEnd, nudged, phaseAt, sectionsOf, startAt, stepBeside, stepOrder, tickEvery } from "./layout";
 
 const finding = { evidence: "seen", sure: "high" } as const;
 const motion: MotionFile = {
@@ -77,5 +77,30 @@ describe("going through the steps", () => {
     expect(tickEvery(100)).toBe(1);
     expect(tickEvery(400)).toBe(0.2);
     expect(tickEvery(20)).toBe(5);
+  });
+});
+
+describe("dragging a step", () => {
+  // run 0 to 2, stop-up 0 to 0.5, lift-up 2 to 3, lift-down 3.5 to 4.5.
+  it("snaps to the end of a step, to its start, or to 0, within reach", () => {
+    expect(startAt(motion.steps, times, "lift-down", 3.04, 0.1)).toEqual({ after: "lift-up" });
+    expect(startAt(motion.steps, times, "lift-down", 0.46, 0.1)).toEqual({ after: "stop-up" });
+    expect(startAt(motion.steps, times, "stop-up", 2.05, 0.1)).toEqual({ after: "run" });
+    expect(startAt(motion.steps, times, "lift-down", 0.04, 0.1)).toEqual({ first: true });
+  });
+
+  it("waits after the latest end or start before it anywhere else, and never after a step that waits for it", () => {
+    expect(startAt(motion.steps, times, "lift-down", 3.62, 0.1)).toEqual({ after: "lift-up", wait: 0.6 });
+    expect(startAt(motion.steps, times, "lift-down", 1.2, 0.1)).toEqual({ after: "stop-up", wait: 0.7 });
+    // Every other step waits for run, one way or another: it can only start first.
+    expect(startAt(motion.steps, times, "run", 3.06, 0.1)).toEqual({ first: true });
+    expect(startAt(motion.steps, times, "lift-up", 4.6, 0.1)).toEqual({ after: "run", wait: 2.6 });
+  });
+
+  it("nudges a wait by a twentieth of a second, never below none", () => {
+    expect(nudged({ after: "a", wait: 0.2 }, 0.05)).toEqual({ after: "a", wait: 0.25 });
+    expect(nudged({ after: "a", wait: 0.05 }, -0.05)).toEqual({ after: "a" });
+    expect(nudged({ with: "a" }, -0.05)).toEqual({ with: "a" });
+    expect(nudged({ first: true }, 0.05)).toEqual({ first: true });
   });
 });

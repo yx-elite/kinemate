@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { Proposal } from "./ai-run.ts";
-import { along, MotionFile, motionFromProposal, type MotionStep, moveSpeeds, PROFILES, timing } from "./motion.ts";
+import { along, applyChanges, changesBetween, MotionFile, motionFromProposal, type MotionStep, moveFrom, moveSpeeds, PROFILES, timing, waitingOn } from "./motion.ts";
 
 /** The sample conveyor the proposal tests use: a belt brings a pallet in, a stopper drops, an arm swings out with it. */
 const proposal = Proposal.parse(JSON.parse(readFileSync(new URL("../test/proposal-problems.json", import.meta.url), "utf-8")).proposal);
@@ -86,5 +86,34 @@ describe("moveSpeeds", () => {
     const smooth = moveSpeeds(100, 1, "smooth");
     expect(smooth.top).toBeCloseTo(100 / 0.6);
     expect(smooth.speedUp).toBeCloseTo(100 / 0.6 / 0.4);
+  });
+});
+
+describe("changes", () => {
+  it("puts a step in place of the one with its id and sets the target, and refuses a step no file has", () => {
+    const later = { ...motion.steps[1], time: 0.5, by: "you" as const, guess: undefined };
+    const changed = applyChanges(motion, [{ change: "step", step: later }, { change: "target", target: 4 }]);
+    expect(changed.steps[1]).toEqual(later);
+    expect(changed.target).toBe(4);
+    expect(applyChanges(changed, [{ change: "target", target: null }])).not.toHaveProperty("target");
+    expect(motion.steps[1].time).toBe(0.3);
+    expect(() => applyChanges(motion, [{ change: "step", step: { ...later, id: "s9" } }])).toThrow('The motion has no step "s9".');
+  });
+
+  it("finds the changes between two files both ways, so undo and redo take the same path as an edit", () => {
+    const changed = applyChanges(motion, [{ change: "step", step: { ...motion.steps[2], time: 2 } }, { change: "target", target: 4 }]);
+    expect(applyChanges(changed, changesBetween(changed, motion))).toEqual(motion);
+    expect(applyChanges(motion, changesBetween(motion, changed))).toEqual(changed);
+    expect(changesBetween(motion, motion)).toEqual([]);
+  });
+
+  it("says where a group stands as a move starts, and which steps would wait in a loop", () => {
+    const { times } = timing(motion.steps);
+    // The stopper is drawn up, at 20 mm; a second move of it starts where the first left it.
+    expect(moveFrom(motion, times, "s2")).toBe(20);
+    const twice = { ...motion, steps: [...motion.steps, { ...motion.steps[1], id: "s4", to: 20, start: { after: "s2" } } as MotionStep] };
+    expect(moveFrom(twice, timing(twice.steps).times, "s4")).toBe(0);
+    expect([...waitingOn(motion.steps, "s1")].sort()).toEqual(["s1", "s2", "s3"]);
+    expect([...waitingOn(motion.steps, "s3")]).toEqual(["s3"]);
   });
 });

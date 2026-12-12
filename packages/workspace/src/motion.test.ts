@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { motionFromProposal, Proposal } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
-import { InvalidFileError, LockLostError, ProposalNotFoundError } from "./errors.ts";
+import { InvalidFileError, LockLostError, MotionChangeError, ProposalNotFoundError } from "./errors.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
-import { acceptProposal, readMotion, saveMotion } from "./motion.ts";
+import { acceptProposal, changeMotion, readMotion, saveMotion } from "./motion.ts";
 import { saveProposal } from "./proposals.ts";
 import { modulePaths } from "./paths.ts";
 import { tempFolder } from "./test-helpers.ts";
@@ -50,5 +50,19 @@ describe("motion.json", () => {
     expect(await readMotion(root, "infeed")).toEqual(saved);
     expect(saved.steps.every((step) => step.by === "kinora" && step.guess)).toBe(true);
     await expect(acceptProposal(held, "p999")).rejects.toBeInstanceOf(ProposalNotFoundError);
+  });
+
+  it("makes changes in one write, and refuses, saving nothing, before an accept and when steps would wait in a loop", async () => {
+    const held = await takeLock(root, "infeed");
+    const slower = { ...motion.steps[2], time: 2, by: "you" as const, guess: undefined };
+    await expect(changeMotion(held, [{ change: "step", step: slower }])).rejects.toBeInstanceOf(MotionChangeError);
+    await saveMotion(held, motion);
+    const saved = await changeMotion(held, [{ change: "step", step: slower }, { change: "target", target: 4 }]);
+    expect(await readMotion(root, "infeed")).toEqual(saved);
+    expect(saved.steps[2]).toEqual(slower);
+    const loop = { ...motion.steps[0], start: { after: "s3" } };
+    await expect(changeMotion(held, [{ change: "step", step: loop }])).rejects.toThrow(/in a loop/);
+    await expect(changeMotion(held, [{ change: "step", step: { ...slower, id: "s9" } }])).rejects.toThrow(/no step "s9"/);
+    expect(await readMotion(root, "infeed")).toEqual(saved);
   });
 });

@@ -382,8 +382,9 @@ export type Stage = {
   /** Tells `listener` the paths of the parts drawn see-through, each time they change. Until it is called with nothing. */
   watchSeeThrough(listener?: (paths: readonly string[]) => void): void;
   /**
-   * The machine's cycle to play, or null: every part goes back where the drawing shows it. The
-   * playhead goes back to the start, and it stops playing.
+   * The machine's cycle to play, or null: every part goes back where the drawing shows it. A new
+   * cycle of the same steps, such as after an edit, keeps the playhead where it is and goes on
+   * playing; another one starts from the beginning, stopped.
    */
   setMotion(motion: MotionFile | null): void;
   /** Puts the cycle at `seconds` from its start, and the machine where it is then. It keeps playing if it played. */
@@ -1399,9 +1400,11 @@ async function show(src: string, sameMachine: boolean) {
       listener?.(seeing);
     },
     setMotion(motion) {
+      const same = cycle !== null && motion !== null && cycle.motion.fromProposal === motion.fromProposal;
       cycle = motion ? cycleFor(motion) : null;
-      playhead = 0;
-      playing = null;
+      playhead = same ? Math.min(playhead, cycle!.timing.cycle) : 0;
+      if (!same) playing = null;
+      else if (playing?.until !== undefined) playing = { ...playing, until: undefined };
       pose();
       tellPlayhead?.(playhead, false, movedGroups);
     },

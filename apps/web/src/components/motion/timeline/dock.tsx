@@ -1,10 +1,11 @@
 "use client";
 
-import { type MotionFile, type MotionStep, timing as timingOf } from "@kinemate/schema";
+import { applyChanges, type MotionStep, timing as timingOf } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { ChevronDown, CirclePause, Pause, Play, Repeat, SkipBack, StepForward } from "lucide-react";
 import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AGENT } from "@/lib/agent";
 import { menuOpen, typing } from "@/components/model/stage-tools";
 import { SearchField } from "@/components/search-field";
@@ -15,7 +16,10 @@ import { useKept } from "@/hooks/use-kept";
 import { useKeptWidth } from "@/hooks/use-kept-width";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { TimelineChart } from "./chart";
-import { sectionsOf, stepOrder } from "./layout";
+import type { MotionState } from "../use-motion";
+import { CycleTime } from "./cycle-time";
+import { NUDGE, nudged, sectionsOf, stepOrder } from "./layout";
+import { StepCard } from "./step-card";
 import { StepList } from "./step-list";
 import { SPEEDS, usePlayer } from "./use-player";
 import { round, wordsFor } from "./words";
@@ -25,12 +29,12 @@ const HEIGHT = { least: 132, start: 248, most: 560 };
 
 type Props = {
   view: RefObject<PreviewHandle | null>;
-  motion: MotionFile;
-  /** Whether `motion` is Kinora's newest draft, not the saved motion. */
-  draft: boolean;
-  /** Saves the draft as the module's motion, in the window that builds; undefined elsewhere. */
-  onAccept?: () => void;
-  accepting: boolean;
+  /** The motion that plays, a draft or saved, and the one path to change it. Shows only with a motion. */
+  state: MotionState;
+  /** Whether this window builds: it accepts a draft and changes the motion. */
+  canEdit: boolean;
+  /** Where the chosen step's card goes, on the stage's right. */
+  cardPlace: HTMLElement | null;
   /** Where each group stands as drawn, in mm, once the 3D view knows: it puts each group under its nearest station. */
   middles?: ReadonlyMap<string, readonly [number, number, number]>;
   /** Marks the parts of the chosen step's group or belt in 3D. */
@@ -47,11 +51,17 @@ type Props = {
  * list. Drag its top edge to make it taller, or fold it to its bar. Space plays and pauses, and the
  * arrow keys go to the step before or after, anywhere on the page but in a text field.
  */
-export function TimelineDock({ view, motion, draft, onAccept, accepting, middles, onMark, phone, onHeight }: Props) {
-  const timing = useMemo(() => timingOf(motion.steps), [motion]);
-  const order = useMemo(() => stepOrder(motion.steps, timing.times), [motion, timing]);
-  const words = useMemo(() => wordsFor(motion, motion.steps), [motion]);
-  const player = usePlayer(view, timing, order);
+export function TimelineDock({ view, state, canEdit, cardPlace, middles, onMark, phone, onHeight }: Props) {
+  const saved = state.motion!;
+  const base = useMemo(() => timingOf(saved.steps), [saved]);
+  /** The step as you drag its bar, shown on the timeline before it is saved. */
+  const [preview, setPreview] = useState<MotionStep | null>(null);
+  const motion = useMemo(() => (preview ? applyChanges(saved, [{ change: "step", step: preview }]) : saved), [saved, preview]);
+  const timing = useMemo(() => (preview ? timingOf(motion.steps) : base), [motion, preview, base]);
+  const order = useMemo(() => stepOrder(saved.steps, base.times), [saved, base]);
+  const words = useMemo(() => wordsFor(saved, saved.steps), [saved]);
+  const player = usePlayer(view, base, order);
+  const changeStep = (step: MotionStep) => state.change([{ change: "step", step }]);
   const [find, setFind] = useState("");
   const sections = useMemo(() => {
     const all = sectionsOf(motion, timing.times, middles);
@@ -72,23 +82,31 @@ export function TimelineDock({ view, motion, draft, onAccept, accepting, middles
 
   const choose = (step: MotionStep) => {
     setSelected(step.id);
-    const owner = step.do === "move" ? motion.groups.find((group) => group.id === step.group) : motion.belts.find((belt) => belt.id === step.belt);
+    const owner = step.do === "move" ? saved.groups.find((group) => group.id === step.group) : saved.belts.find((belt) => belt.id === step.belt);
     onMark(owner?.parts ?? []);
-    player.seek(timing.times.get(step.id)!.start);
+    player.seek(base.times.get(step.id)!.start);
   };
-  // A new cycle leaves nothing chosen.
-  const [motionWas, setMotionWas] = useState(motion);
-  if (motionWas !== motion) {
-    setMotionWas(motion);
+  const close = () => {
+    setSelected(null);
+    onMark([]);
+  };
+  // Another proposal's cycle leaves nothing chosen; an edit keeps the step chosen.
+  const [proposalWas, setProposalWas] = useState(saved.fromProposal);
+  if (proposalWas !== saved.fromProposal) {
+    setProposalWas(saved.fromProposal);
     setSelected(null);
   }
+  const chosen = saved.steps.find((step) => step.id === selected);
   useEffect(() => () => onMark([]), [onMark]);
 
   const press = useEffectEvent((event: KeyboardEvent) => {
     // A focused button takes Space for itself, and a scrolling list the arrows.
     if (typing(event.target) || menuOpen() || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.target instanceof HTMLButtonElement && event.key === " ") return;
-    if (event.key === " ") player.toggle();
+    const way = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (event.shiftKey && way && chosen && state.canChange) changeStep({ ...chosen, start: nudged(chosen.start, way * NUDGE), by: "you" });
+    else if (event.shiftKey) return;
+    else if (event.key === " ") player.toggle();
     else if (event.key === "ArrowRight") player.goBeside(1);
     else if (event.key === "ArrowLeft") player.goBeside(-1);
     else return;
@@ -148,20 +166,18 @@ export function TimelineDock({ view, motion, draft, onAccept, accepting, middles
           </Button>
         )}
         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
-          {draft && (
+          {state.draft && (
             <>
               <Tag className="max-md:hidden">{AGENT}&rsquo;s draft</Tag>
-              {onAccept && (
-                <Button size="sm" disabled={accepting} onClick={onAccept} title="Save every belt, group and step Kinora found as this module's motion">
+              {canEdit && (
+                <Button size="sm" disabled={state.accepting} onClick={() => void state.accept()} title={`Save every belt, group and step ${AGENT} found as this module's motion`}>
                   Accept all
                 </Button>
               )}
             </>
           )}
           {!phone && <SearchField label="Find a part" value={find} onChange={setFind} className="w-40 @max-[900px]/stage:hidden" />}
-          <span className="px-1.5 text-[13px] whitespace-nowrap" aria-label="Cycle time">
-            Cycle <span className="font-medium tabular-nums">{round(timing.cycle)} s</span>
-          </span>
+          <CycleTime cycle={timing.cycle} target={saved.target} onTarget={state.canChange ? (target) => state.change([{ change: "target", target }]) : undefined} />
           {!phone && !shut && (
             <Segmented
               size="sm"
@@ -193,9 +209,34 @@ export function TimelineDock({ view, motion, draft, onAccept, accepting, middles
             selected={selected}
             onSelect={choose}
             folded={folded}
+            base={base}
+            onDrag={
+              state.canChange
+                ? (step, done) => {
+                    setPreview(done ? null : step);
+                    if (done) changeStep(step);
+                  }
+                : undefined
+            }
             onFold={(name) => setFolded((now) => new Set(now.has(name) ? [...now].filter((other) => other !== name) : [...now, name]))}
           />
         ))}
+      {cardPlace &&
+        chosen &&
+        !phone &&
+        createPortal(
+          <StepCard
+            key={chosen.id}
+            motion={saved}
+            timing={base}
+            step={chosen}
+            words={words}
+            onChange={state.canChange ? changeStep : undefined}
+            onClose={close}
+            readOnlyWhy={state.canChange ? undefined : state.draft ? (canEdit ? "Accept all to change this step." : `This is ${AGENT}'s draft. Only the builder can accept it.`) : "Only the builder can change the motion."}
+          />,
+          cardPlace,
+        )}
     </section>
   );
 }

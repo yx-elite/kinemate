@@ -167,7 +167,9 @@ export function ModelStage({
   const [chatOpen, setChatOpen] = useState(false);
   /** The newest proposal, whose draft cycle plays on the Motion page until you accept it. */
   const [newest, setNewest] = useState<ProposalListed>();
-  const motionFile = useMotion(workspaceId, moduleId, newest);
+  const motionFile = useMotion(workspaceId, moduleId, newest, canEdit, history);
+  /** Where the chosen step's card goes, on the stage's right, beside the chat when it is open. */
+  const [cardPlace, setCardPlace] = useState<HTMLElement | null>(null);
   /** Where each moving group stands as drawn, in mm, which puts it under its station on the timeline. */
   const [middles, setMiddles] = useState<ReadonlyMap<string, readonly [number, number, number]>>();
   /** The parts of the step chosen on the timeline, marked in 3D. */
@@ -430,14 +432,14 @@ export function ModelStage({
           <Readouts square={square} cost={cost} counters={counters} />
         </div>
       )}
+      {page === "motion" && shown && !phone && <div ref={setCardPlace} style={{ right: chatOpen ? 2 * EDGE + motionWidth : EDGE }} className="pointer-events-none absolute top-15 bottom-[calc(var(--dock,0px)+3.5rem)] flex flex-col items-end" />}
       {page === "motion" && shown && motionFile.motion && !facePick.picking && (
         <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col">
           <TimelineDock
             view={view}
-            motion={motionFile.motion}
-            draft={motionFile.draft}
-            onAccept={canEdit ? () => void motionFile.accept() : undefined}
-            accepting={motionFile.accepting}
+            state={motionFile}
+            canEdit={canEdit}
+            cardPlace={cardPlace}
             middles={middles}
             onMark={setStepMarked}
             phone={phone}

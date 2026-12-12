@@ -171,6 +171,13 @@ export class ProposalNotFoundError extends KinemateError {
   }
 }
 
+/** A change to the motion before any was accepted, or one that doesn't fit, such as a loop. Nothing was saved. */
+export class MotionChangeError extends KinemateError {
+  constructor(problem: string) {
+    super("MOTION_CHANGE_REFUSED", problem);
+  }
+}
+
 /** A past chat isn't on this computer. Chats stay on the computer that ran them. */
 export class ChatNotFoundError extends KinemateError {
   constructor() {

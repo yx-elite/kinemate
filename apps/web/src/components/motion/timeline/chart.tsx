@@ -6,7 +6,7 @@ import { ChevronRight } from "lucide-react";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { KIND_ICONS } from "../proposal-view";
-import { type Row, type Section, tickEvery } from "./layout";
+import { NUDGE, type Row, type Section, startAt, tickEvery } from "./layout";
 import type { Phase, Player } from "./use-player";
 import { round, type wordsFor } from "./words";
 
@@ -29,7 +29,18 @@ type Props = {
   onSelect: (step: MotionStep) => void;
   folded: ReadonlySet<string>;
   onFold: (section: string) => void;
+  /**
+   * For a cycle you may change: hears the step as you drag its bar or pull its right edge, and once
+   * more with `done` when you let go. `base` is the cycle as saved, which the step snaps against.
+   */
+  onDrag?: (step: MotionStep, done: boolean) => void;
+  base: Timing;
 };
+
+/** How close, in pixels, a dragged bar snaps to the end or start of another step. */
+const SNAP = 8;
+/** How far, in pixels, the pointer goes before a press on a bar becomes a drag. */
+const DRAG_AFTER = 3;
 
 /**
  * The cycle as a timing chart: a row for each belt and group, under its station, a grey bar for
@@ -37,11 +48,12 @@ type Props = {
  * it: solid once it is done, dashed before. A folded station shows all its steps on one row. Click
  * a bar to choose its step, or the ruler to move the playhead; drag along the ruler to scrub.
  */
-export function TimelineChart({ motion, timing, sections, phase, player, words, selected, onSelect, folded, onFold }: Props) {
+export function TimelineChart({ motion, timing, sections, phase, player, words, selected, onSelect, folded, onFold, onDrag, base }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const lanes = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const span = Math.max(timing.cycle, motion.target ?? 0) || 1;
+  // The scale holds while you drag: a shorter cycle never zooms the bars out from under the pointer.
+  const span = Math.max(timing.cycle, base.cycle, motion.target ?? 0) || 1;
   const perSecond = Math.max(0, width - 2 * PAD) / span;
   const xOf = (seconds: number) => PAD + seconds * perSecond;
 
@@ -79,8 +91,32 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
   const every = tickEvery(perSecond || 1);
   const ticks = Array.from({ length: Math.floor(span / every + 1e-9) + 1 }, (_, at) => at * every);
 
+  /** The bar you hold: where the pointer went down, and whether you pull its edge. */
+  const held = useRef<{ step: MotionStep; x: number; perSecond: number; edge: boolean; moved: boolean; last?: MotionStep }>(undefined);
+  const drag = (event: PointerEvent<HTMLElement>) => {
+    const grab = held.current;
+    if (!grab || !onDrag || !grab.perSecond) return;
+    const dx = event.clientX - grab.x;
+    if (!grab.moved && Math.abs(dx) < DRAG_AFTER) return;
+    grab.moved = true;
+    const was = base.times.get(grab.step.id)!;
+    const next: MotionStep = grab.edge
+      ? { ...grab.step, time: Number(Math.max(NUDGE, Math.round((was.end - was.start + dx / grab.perSecond) / NUDGE) * NUDGE).toFixed(2)), by: "you", guess: undefined }
+      : { ...grab.step, start: startAt(motion.steps, base.times, grab.step.id, was.start + dx / grab.perSecond, SNAP / grab.perSecond), by: "you" };
+    if (next.guess === undefined) delete next.guess;
+    grab.last = next;
+    onDrag(next, false);
+  };
+  const drop = (event: PointerEvent<HTMLElement>) => {
+    const grab = held.current;
+    held.current = undefined;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    if (grab?.moved && grab.last) onDrag?.(grab.last, true);
+  };
+
   const bar = (step: MotionStep, thin: boolean) => {
     const { start, end } = timing.times.get(step.id)!;
+    const grabbable = onDrag && !thin;
     const left = xOf(start);
     const long = Math.max(4, (end - start) * perSecond);
     const name = `${words.what(step)}, ${round(end - start)} s, ${words.start(step)}`;
@@ -94,11 +130,23 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
         data-running={phase.running.has(step.id) || undefined}
         data-chain={chain.has(step.id) || undefined}
         onClick={() => onSelect(step)}
+        onPointerDown={
+          grabbable
+            ? (event) => {
+                event.currentTarget.setPointerCapture(event.pointerId);
+                held.current = { step: motion.steps.find((found) => found.id === step.id)!, x: event.clientX, perSecond, edge: event.target instanceof HTMLElement && event.target.dataset.edge !== undefined, moved: false };
+              }
+            : undefined
+        }
+        onPointerMove={grabbable ? drag : undefined}
+        onPointerUp={grabbable ? drop : undefined}
+        onPointerCancel={grabbable ? drop : undefined}
         style={{ left, width: long }}
-        className={cn("bar absolute flex items-center overflow-hidden text-left", thin ? "top-2 h-2" : "top-1 h-4")}
+        className={cn("bar absolute flex items-center overflow-hidden text-left", thin ? "top-2 h-2" : "top-1 h-4", grabbable && "cursor-grab touch-none active:cursor-grabbing")}
       >
         <span aria-hidden className="bar-done absolute inset-y-0 left-0" style={{ width: `clamp(0px, calc(var(--x, 0px) - ${left}px), ${long}px)` }} />
         {!thin && long > 28 && <span className="relative truncate px-1.5 text-[11px] leading-none">{words.label(step)}</span>}
+        {grabbable && <span data-edge="" aria-hidden className="absolute inset-y-0 right-0 w-1.5 cursor-ew-resize" />}
       </button>
     );
   };

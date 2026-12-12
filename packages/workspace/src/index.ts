@@ -20,7 +20,7 @@ export { watchLock, type LockWatch } from "./lock/watch-lock.ts";
 export { type JobWatch, startJobBeat, watchJobs } from "./job-file.ts";
 export { openWorkspace, openWorkspaceById } from "./open-workspace.ts";
 export { localPaths, modulePaths } from "./paths.ts";
-export { acceptProposal, readMotion, saveMotion } from "./motion.ts";
+export { acceptProposal, changeMotion, readMotion, saveMotion } from "./motion.ts";
 export { readPlacement, savePlacement } from "./placement.ts";
 export { listProposals, saveProposal } from "./proposals.ts";
 export { closeLeftoverRuns, makeRunFolder, noteRun, removeRunFolder, type RunInputs, runInputs } from "./run-folders.ts";

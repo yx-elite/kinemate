@@ -1,5 +1,5 @@
-import { MotionFile, motionFromProposal, ProposalFile } from "@kinemate/schema";
-import { ProposalNotFoundError } from "./errors.ts";
+import { applyChanges, type MotionChange, MotionFile, motionFromProposal, ProposalFile } from "@kinemate/schema";
+import { MotionChangeError, ProposalNotFoundError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { assertStillMine, type HeldLock } from "./lock/lock.ts";
@@ -26,4 +26,24 @@ export async function acceptProposal(held: HeldLock, id: string): Promise<Motion
   const motion = motionFromProposal(id, found.proposal);
   await saveMotion(held, motion);
   return motion;
+}
+
+/**
+ * Makes `changes` to the module's motion.json, yours or Kinora's, in one write, and gives the saved
+ * file. Refuses them, saving nothing, before a proposal was accepted, and when the result doesn't
+ * fit together, such as steps that wait in a loop.
+ */
+export async function changeMotion(held: HeldLock, changes: readonly MotionChange[]): Promise<MotionFile> {
+  const motion = await readMotion(held.root, held.moduleId);
+  if (!motion) throw new MotionChangeError("Accept what Kinora found before you change the motion.");
+  let changed: unknown;
+  try {
+    changed = applyChanges(motion, changes);
+  } catch (failure) {
+    throw new MotionChangeError((failure as Error).message);
+  }
+  const checked = MotionFile.safeParse(changed);
+  if (!checked.success) throw new MotionChangeError(checked.error.issues.map((issue) => issue.message).join(" "));
+  await saveMotion(held, checked.data);
+  return checked.data;
 }

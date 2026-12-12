@@ -74,7 +74,34 @@ the free part above it, and the view cube, the tools bar and the chat move up ou
 - **Keys**, anywhere on the page but in a text field: Space plays and pauses, the arrow keys go to
   the start of the step before or after.
 
-Read-only for now: editing comes next.
+## Changing the cycle
+
+Once you accepted a proposal, the window that builds can change the cycle on the timeline:
+
+- **Drag a bar** to move its step. It snaps to the start of the cycle, to the start of another
+  step (starts **with** it) or to its end (starts **after** it). Dropped anywhere else, it waits
+  after the step that ends last before it, in 0.05 s steps (`startAt` in `timeline/layout.ts`). A
+  step never snaps to a step that waits for it.
+- **Pull a bar's right edge** to change its time, in 0.05 s steps.
+- **Shift and an arrow key** moves the chosen step 0.05 s earlier or later.
+- **The step card**, beside the 3D view while a step is chosen: when it starts and how long it
+  waits, how far it goes, its time or its top speed, and its profile. Drag a corner of the speed
+  graph to set how long it speeds up and slows down for (**Own**). The card shows Kinora's reason,
+  and a **Guess** mark on a time Kinora guessed: **Confirm** it, or type your own.
+- **Cycle time**, on the bar, sets a target. The timeline shows it as a line and says how far over
+  or under the cycle is.
+
+A step you change is marked as yours (`by: "you"`), and a time you set is no longer a guess. Every
+edit goes one way: a list of changes (`MotionChange` in `@kinemate/schema`, a whole step by its id,
+or the target), which the page checks and shows at once, then saves through
+`POST …/modules/<module>/motion` with `{ changes }` (`changeMotion` in `@kinemate/workspace`, under
+the module's lock). Saves go one after another. If one fails, the page says why and reads the file
+again. **Undo** and **Redo** put the cycle back the same way, as the changes between the two
+(`changesBetween`). Kinora's changes will take the same path.
+
+While you drag, the 3D view and the timeline show the change, and it is saved when you let go. With
+50 bars over the real conveyor (Apple M4, 1440 × 900, 2026-12-12), dragging a bar while the cycle
+plays stayed at 60 fps with no long task.
 
 ## Playing the cycle
 

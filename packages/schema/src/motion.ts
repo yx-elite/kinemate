@@ -80,6 +80,69 @@ export function motionProblems(motion: Pick<MotionFile, "belts" | "groups" | "st
   return problems;
 }
 
+/**
+ * One edit to a motion file, yours or Kinora's: a step put in place of the step with the same id,
+ * or the cycle time you aim for (null for none). Every edit, its undo and redo, takes this one path,
+ * so the same change can be saved, checked and played as a gesture on the timeline.
+ */
+export const MotionChange = z.discriminatedUnion("change", [z.object({ change: z.literal("step"), step: MotionStep }), z.object({ change: z.literal("target"), target: Seconds.nullable() })]);
+export type MotionChange = z.infer<typeof MotionChange>;
+
+/**
+ * The motion file with `changes` made, in order. Not checked: parse the result with `MotionFile` to
+ * refuse a change that makes a loop or moves past a group's travel. A step no file has is an error.
+ */
+export function applyChanges(motion: MotionFile, changes: readonly MotionChange[]): MotionFile {
+  let next = motion;
+  for (const change of changes) {
+    if (change.change === "target") {
+      const { target: _, ...rest } = next;
+      next = change.target === null ? rest : { ...rest, target: change.target };
+      continue;
+    }
+    if (!next.steps.some((found) => found.id === change.step.id)) throw new Error(`The motion has no step "${change.step.id}".`);
+    next = { ...next, steps: next.steps.map((found) => (found.id === change.step.id ? change.step : found)) };
+  }
+  return next;
+}
+
+/** The changes that make `from` into `to`, two files of the same steps: how undo and redo go back and forth. */
+export function changesBetween(from: MotionFile, to: MotionFile): MotionChange[] {
+  const before = new Map(from.steps.map((found) => [found.id, JSON.stringify(found)]));
+  const changes: MotionChange[] = to.steps.filter((found) => before.get(found.id) !== JSON.stringify(found)).map((found) => ({ change: "step", step: found }));
+  if (from.target !== to.target) changes.push({ change: "target", target: to.target ?? null });
+  return changes;
+}
+
+/** Where a group stands as a move starts, in mm or degrees: where its moves before left it, or where the drawing shows it. */
+export function moveFrom(motion: Pick<MotionFile, "groups" | "steps">, times: ReadonlyMap<string, StepTime>, id: string): number {
+  const step = motion.steps.find((found) => found.id === id);
+  if (step?.do !== "move") return 0;
+  const group = motion.groups.find((found) => found.id === step.group);
+  const start = times.get(id)?.start ?? 0;
+  const before = motion.steps
+    .filter((found): found is Extract<MotionStep, { do: "move" }> => found.do === "move" && found.group === step.group && found.id !== id && (times.get(found.id)?.start ?? 0) < start)
+    .sort((a, b) => times.get(a.id)!.start - times.get(b.id)!.start);
+  return before.at(-1)?.to ?? (group && group.kind !== "carried" ? group.modelledAt : 0);
+}
+
+/** The steps that wait for `id`, one after another: a step can't start after or with any of them, or they would wait in a loop. */
+export function waitingOn(steps: readonly Pick<MotionStep, "id" | "start">[], id: string): Set<string> {
+  const found = new Set([id]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const step of steps) {
+      const { start } = step;
+      const before = "after" in start ? start.after : "with" in start ? start.with : undefined;
+      if (before !== undefined && found.has(before) && !found.has(step.id)) {
+        found.add(step.id);
+        grew = true;
+      }
+    }
+  }
+  return found;
+}
+
 /** The first motion file from a proposal: everything it found, and its draft cycle as Kinora's steps, with guessed times. */
 export function motionFromProposal(id: string, proposal: Proposal): MotionFile {
   const steps = proposal.cycle.map((found): MotionStep => {

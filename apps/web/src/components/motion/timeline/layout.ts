@@ -1,4 +1,4 @@
-import type { MotionFile, MotionStep, StepTime } from "@kinemate/schema";
+import { type MotionFile, type MotionStep, type Start, type StepTime, waitingOn } from "@kinemate/schema";
 
 /** One row of the timeline: a belt, or a group that slides or turns, with its steps first to last. */
 export type Row = { id: string; name: string; kind: "belt" | "slide" | "turn"; steps: MotionStep[] };
@@ -84,3 +84,41 @@ export function nextEnd(times: ReadonlyMap<string, StepTime>, seconds: number): 
   for (const { end } of times.values()) if (end > seconds + EPSILON && (found === undefined || end < found)) found = end;
   return found;
 }
+
+/** Seconds a dragged step moves in: its wait goes in twentieths of a second. */
+export const NUDGE = 0.05;
+const roundTo = (value: number, every: number) => Math.round(value / every) * every;
+
+/**
+ * The start rule for step `id` dropped at `seconds`. Within `near` seconds of another step's end it
+ * starts after that step, of its start with it, and of 0 first. Anywhere else it waits after the
+ * latest end or start before it, in steps of `NUDGE`. Never after or with a step that waits for it,
+ * which would make a loop.
+ */
+export function startAt(steps: readonly MotionStep[], times: ReadonlyMap<string, StepTime>, id: string, seconds: number, near: number): Start {
+  const blocked = waitingOn(steps, id);
+  const anchors: { at: number; start: Start; rank: number }[] = [{ at: 0, start: { first: true }, rank: 0 }];
+  for (const step of steps) {
+    const time = times.get(step.id);
+    if (blocked.has(step.id) || !time) continue;
+    anchors.push({ at: time.end, start: { after: step.id }, rank: 2 }, { at: time.start, start: { with: step.id }, rank: 1 });
+  }
+  const at = Math.max(0, seconds);
+  const snapped = anchors.filter((anchor) => Math.abs(anchor.at - at) <= near).sort((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at) || (a.at === 0 ? a.rank - b.rank : b.rank - a.rank))[0];
+  if (snapped) return snapped.start;
+  const before = anchors.filter((anchor) => anchor.at <= at && !("first" in anchor.start)).sort((a, b) => b.at - a.at || b.rank - a.rank)[0];
+  if (!before) return { first: true };
+  const wait = roundTo(at - before.at, NUDGE);
+  return wait > 0 ? { ...before.start, wait: Number(wait.toFixed(2)) } : before.start;
+}
+
+/** A step's start rule waiting `wait` seconds, or not at all at 0. A first step has no wait to change. */
+export function waiting(start: Start, wait: number): Start {
+  if ("first" in start) return start;
+  const rule = { ...start };
+  delete rule.wait;
+  return wait > 0 ? { ...rule, wait: Number(wait.toFixed(2)) } : rule;
+}
+
+/** A step's start rule with its wait `by` seconds longer or shorter, never below none. */
+export const nudged = (start: Start, by: number): Start => waiting(start, "first" in start ? 0 : Math.max(0, (start.wait ?? 0) + by));
