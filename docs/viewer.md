@@ -641,6 +641,14 @@ click beside the machine does nothing.
   guess saves the guess as the choice too.
 - `placedBy` fills in what nobody chose: the guessed up axis, its own front, the lowest point.
 
+## Playing motion
+
+`<ModelPreview motion={file}>` plays a `MotionFile` (see `docs/motion.md`). Without one, every
+part stays where it was drawn. Its handle adds `setPlayhead(seconds)`, `play(speed, loop)`,
+`pause()` and `watchPlayhead(listener)`, which hears the time, whether it plays, and whether a part
+has left its drawn place. The clock runs in the stage's draw loop. The preview box carries
+`data-moved="1"` while any part is out of its drawn place, for tests.
+
 ## The counters
 
 Under **Display** on the Model page, **Frame rate**, **Draws** and **Triangles** are three

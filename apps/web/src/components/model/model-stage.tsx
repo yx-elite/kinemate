@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { type Background, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, type Quality, type SavedViews, TreeFile } from "@kinemate/schema";
+import { type Background, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, motionFromProposal, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, timing, TreeFile } from "@kinemate/schema";
 import { type Cost, type Drawn, type FoundMaterials, ModelPreview, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -14,6 +14,7 @@ import { backdropOf } from "@/components/look/backdrop";
 import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
 import { ChatButton } from "@/components/motion/chat-button";
 import { MOTION_WIDTH, MotionPanel, useMotionWidth } from "@/components/motion/motion-panel";
+import { PlayBar } from "@/components/motion/play-bar";
 import type { WidthRange } from "@/hooks/use-kept-width";
 import { partCopies } from "@/components/look/part-copies";
 import { useChoice } from "@/components/look/use-choice";
@@ -163,6 +164,10 @@ export function ModelStage({
    * a drawer that the Chat button opens.
    */
   const [chatOpen, setChatOpen] = useState(false);
+  /** The newest proposal, whose draft cycle plays on the Motion page until a motion file is saved. */
+  const [newest, setNewest] = useState<ProposalListed>();
+  const drafted = useMemo(() => (newest ? motionFromProposal(newest.id, newest.proposal) : null), [newest]);
+  const cycleTime = useMemo(() => (drafted ? timing(drafted.steps).cycle : 0), [drafted]);
   const [phoneChat, setPhoneChat] = useState(false);
   /** Whether you use the bar on the dock now. */
   const [engaged, setEngaged] = useState(false);
@@ -251,6 +256,7 @@ export function ModelStage({
             selected={selected}
             marked={phone ? (phoneChat ? marked : NO_PATHS) : chatOpen ? marked : NO_PATHS}
             hidden={hiding.hidden}
+            motion={page === "motion" ? drafted : null}
             onSizes={measured}
             onPick={select}
             onSquare={setSquare}
@@ -352,6 +358,7 @@ export function ModelStage({
               onClose={() => (phone ? setPhoneChat(false) : setChatOpen(false))}
               dock={phone ? null : dock}
               onEngage={setEngaged}
+              onNewest={setNewest}
             />
           )}
         </SidePlace>
@@ -364,6 +371,7 @@ export function ModelStage({
               <FastenerNote fasteners={fasteners} hidden={hiding.fasteners} canEdit={canEdit} covered={selected !== null} onShow={hiding.showFasteners} onSelect={select} docked />
             </Away>
           )}
+          {page === "motion" && drafted && <PlayBar view={view} cycle={cycleTime} />}
           <div ref={setDock} className="flex w-full justify-center" />
         </div>
       )}

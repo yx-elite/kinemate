@@ -1,6 +1,6 @@
 "use client";
 
-import { type FactoryLayout, type Light, litBy, type Materials, type Placement, type PlacementChange, type Quality, type Side } from "@kinemate/schema";
+import { type FactoryLayout, type Light, litBy, type Materials, type MotionFile, type Placement, type PlacementChange, type Quality, type Side } from "@kinemate/schema";
 import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { Floor } from "./floor-disc.ts";
 import type { FoundMaterials } from "./part-materials.ts";
@@ -18,7 +18,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "fitPart" | "fitParts" | "fitBox" | "seeThrough"> & { frontInView(): Side | null };
+export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setPlayhead" | "play" | "pause" | "watchPlayhead"> & { frontInView(): Side | null };
 
 /**
  * A plain 3D preview of a packed model.glb: it fills its box, frames the whole model, and you can
@@ -51,6 +51,10 @@ export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "
  * and Fit to screen leaves them out. `data-hidden` says how many paths are hidden. The handle's
  * `seeThrough` draws the parts in front of what is looked at see-through, counted in
  * `data-see-through`.
+ *
+ * `motion` is the machine's cycle. The handle plays it (`play`, `pause`, `setPlayhead`, and
+ * `watchPlayhead` to hear the time), and `data-moved` counts the groups that stand away from where
+ * the drawing shows them at the playhead.
  *
  * `data-footprint` is the floor plan the floor and the factory stand around, in mm along the
  * workspace's X and Y, such as "1200×400": the model's box as it stands, turned to its front.
@@ -99,6 +103,7 @@ export function ModelPreview({
   selected = null,
   marked = NOTHING,
   hidden = NOTHING,
+  motion = null,
   onPick,
   pickFace,
   onFacePick,
@@ -139,6 +144,8 @@ export function ModelPreview({
   selected?: string | null;
   marked?: readonly string[];
   hidden?: readonly string[];
+  /** The machine's cycle, which the handle plays: `play`, `pause`, `setPlayhead` and `watchPlayhead`. */
+  motion?: MotionFile | null;
   onPick?: (path: string | null) => void;
   pickFace?: FaceKind;
   onFacePick?: (change: PlacementChange | null) => void;
@@ -186,9 +193,31 @@ export function ModelPreview({
     fitParts: (paths, gentle) => stage.current?.fitParts(paths, gentle),
     fitBox: (low, high, gentle) => stage.current?.fitBox(low, high, gentle),
     seeThrough: (target) => stage.current?.seeThrough(target),
+    setPlayhead: (seconds) => stage.current?.setPlayhead(seconds),
+    play: (speed, loop) => stage.current?.play(speed, loop),
+    pause: () => stage.current?.pause(),
+    watchPlayhead: (listener) => {
+      playheadListener.current = listener;
+      listener?.(...lastPlayhead.current);
+    },
     frontInView: () => (stage.current ? sideToward(stage.current.cameraFrom(), placement) : null),
   }));
   useEffect(() => stage.current?.setDark(dark), [dark]);
+  useEffect(() => stage.current?.setMotion(motion), [motion]);
+  /** The playhead as the stage last told it, and who else hears it, through the handle. */
+  const lastPlayhead = useRef<[number, boolean, number]>([0, false, 0]);
+  const playheadListener = useRef<(seconds: number, playing: boolean, moved: number) => void>(undefined);
+  useEffect(() => {
+    const made = stage.current;
+    made?.watchPlayhead((seconds, plays, moved) => {
+      lastPlayhead.current = [seconds, plays, moved];
+      // Written straight on the box: it changes every frame while the cycle plays, and nothing else on the page needs it.
+      if (moved) box.current?.setAttribute("data-moved", String(moved));
+      else box.current?.removeAttribute("data-moved");
+      playheadListener.current?.(seconds, plays, moved);
+    });
+    return () => made?.watchPlayhead();
+  }, []);
   const { up, front, floor: height } = placement;
   useEffect(() => stage.current?.setPlacement(up, front), [up, front]);
   const lit = useMemo(() => litBy(light), [light]);

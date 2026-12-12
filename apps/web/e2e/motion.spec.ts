@@ -343,6 +343,36 @@ test("Find what moves starts a chat, a follow-up goes on in it with the chat so 
   await expect(motion.getByRole("region", { name: "Past chats" }).getByRole("listitem")).toHaveCount(1);
 });
 
+test("the draft cycle Kinora hands in plays in 3D: drag through it and the stopper moves, Play runs the clock, and the Model page shows the machine as drawn", async ({ page }) => {
+  await script([{ call: "submit_proposal", args: { proposal: await proposal() } }]);
+  await onMotion(page);
+  await startRun(page, "");
+  const play = page.getByRole("region", { name: "Play the cycle" });
+  await expect(play).toContainText("0.0 / 0.5 s");
+  // At the start the stopper stands where the drawing shows it.
+  await expect(preview(page)).not.toHaveAttribute("data-moved");
+
+  const time = play.getByRole("slider", { name: "Time in the cycle" });
+  await time.focus();
+  await page.keyboard.press("End");
+  await expect(play).toContainText("0.5 / 0.5 s");
+  await expect(preview(page)).toHaveAttribute("data-moved", "1");
+  await page.keyboard.press("Home");
+  await expect(preview(page)).not.toHaveAttribute("data-moved");
+
+  // Played once through, it stops at the end with the stopper up.
+  await play.getByRole("button", { name: "Go round again" }).click();
+  await expect(play.getByRole("button", { name: "Go round again" })).toHaveAttribute("aria-pressed", "false");
+  await play.getByRole("button", { name: "Play" }).click();
+  await expect(play.getByRole("button", { name: "Play" })).toBeVisible();
+  await expect(play).toContainText("0.5 / 0.5 s");
+  await expect(preview(page)).toHaveAttribute("data-moved", "1");
+
+  await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Model" }).click();
+  await expect(play).toHaveCount(0);
+  await expect(preview(page)).not.toHaveAttribute("data-moved");
+});
+
 test("Allow and Deny answer what Kinora asks to do", async ({ page }) => {
   await script([{ say: "I need a tool." }, { permission: "Bash" }, { say: "Thank you." }, { permission: "WebFetch" }, { say: "I go on without it." }]);
   await onMotion(page);

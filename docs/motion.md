@@ -40,3 +40,31 @@ end: 10% of the time speeding up, 30% slowing down), `smooth` (40% and 40%), `ev
 your own shares. In between it keeps its top speed. `along(u, profile)` gives how far along the move
 is at `u` of its time, from 0 to 1; `moveSpeeds(distance, time, profile)` gives its top speed and how
 fast it speeds up, for sizing a motor.
+
+## Playing the cycle
+
+On the Motion page, the newest proposal from Kinora plays as a draft cycle in the 3D view
+(`motionFromProposal`). The **Play the cycle** bar under the view has Play and Pause, a time slider
+you drag through the cycle, the time ("8.0 / 21.0 s"), **Go round again** (on at first), and the
+speed: 0.25×, 0.5×, 1× or 2×. The Model page always shows the machine as drawn.
+
+`posesAt(cycle, t, middles)` in `packages/viewer/src/poses.ts` gives where every group is at `t`
+seconds, as one matrix per group in the drawing's frame, in metres:
+
+- Every group starts where the drawing shows it. A move takes it from where it was to `to`, with
+  its profile.
+- A slide moves along its axis by how far it is from where it was drawn (`modelledAt`). A turn
+  turns about its axis.
+- A group a belt carries rides to the run's `to` station, or else to the next station ahead, with
+  the smooth profile. This needs the group's middle as drawn, which the view measures once.
+
+`createMoving()` in `packages/viewer/src/moving.ts` puts each piece of a group where its matrix says,
+from where it was first drawn, so small errors never add up. Hidden pieces are skipped. The clock
+runs in the view's own draw loop, so playing costs no React work: the time reaches the bar through
+`watchPlayhead`.
+
+On the real conveyor (Apple M4, 1440 × 900, 2026-12-12), playing stayed at 60 fps with no long task,
+hands off and while turning the model: the same as turning while still.
+
+Not yet: see-through glass doesn't follow moving parts, pulleys don't spin, a belt carries one
+group at a time, and phones get no play bar yet.

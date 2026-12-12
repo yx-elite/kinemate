@@ -1,5 +1,5 @@
 import { stageLights } from "@kinemate/design/tokens";
-import { type FactoryLayout, type FactorySide, gradedBy, type Level, type Lit, type Materials, type Quality, type Scene as SceneName, type Side, type Up } from "@kinemate/schema";
+import { type FactoryLayout, type FactorySide, gradedBy, type Level, type Lit, type Materials, type MotionFile, type Quality, type Scene as SceneName, type Side, type Up } from "@kinemate/schema";
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
@@ -40,9 +40,11 @@ import { fit, type Seen, seenFrom } from "./framing.ts";
 import { createHiding, type Hiding } from "./hiding.ts";
 import { createFaceMarker } from "./face-marker.ts";
 import { createMarks } from "./marks.ts";
+import { createMoving, middleOf } from "./moving.ts";
 import { createSeeThrough, inTheWay } from "./see-through.ts";
 import { directionOf, easeInOut, turnToward, type ViewSide } from "./views.ts";
 import { createPace } from "./pace.ts";
+import { type Cycle, cycleOf, posesAt } from "./poses.ts";
 import { indexParts, type PartIndex, type Piece } from "./part-index.ts";
 import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
 import { type FaceHit, faceAt, pick, prepareSome } from "./picking.ts";
@@ -379,6 +381,22 @@ export type Stage = {
   seeThrough(target: SeeTarget | null): void;
   /** Tells `listener` the paths of the parts drawn see-through, each time they change. Until it is called with nothing. */
   watchSeeThrough(listener?: (paths: readonly string[]) => void): void;
+  /**
+   * The machine's cycle to play, or null: every part goes back where the drawing shows it. The
+   * playhead goes back to the start, and it stops playing.
+   */
+  setMotion(motion: MotionFile | null): void;
+  /** Puts the cycle at `seconds` from its start, and the machine where it is then. It keeps playing if it played. */
+  setPlayhead(seconds: number): void;
+  /** Plays the cycle from the playhead, `speed` times as fast as real time. At the end it starts again when `loop`, or else stops. */
+  play(speed: number, loop: boolean): void;
+  /** Stops playing, with the machine where it is. */
+  pause(): void;
+  /**
+   * Tells `listener` the playhead, in seconds, whether it plays, and how many groups stand away from
+   * where the drawing shows them, each frame it moves. Until it is called with nothing.
+   */
+  watchPlayhead(listener?: (seconds: number, playing: boolean, moved: number) => void): void;
   dispose(): void;
 };
 
@@ -509,6 +527,36 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let selected: string | null = null;
   let alsoMarked: readonly string[] = [];
   const hiding = createHiding();
+  const moving = createMoving();
+  /** The cycle that plays, worked out once, with the parts of each moving group and the middles of the carried ones, in mm. */
+  let cycle: (Cycle & { paths: Map<string, readonly string[]>; middles: Map<string, Vector3> }) | null = null;
+  let playhead = 0;
+  let playing: { speed: number; loop: boolean } | null = null;
+  let tellPlayhead: ((seconds: number, playing: boolean, moved: number) => void) | undefined;
+  /** How many groups stand away from where the drawing shows them. */
+  let movedGroups = 0;
+  /** Puts the moving groups where the cycle has them at the playhead, and the mark on them. */
+  const pose = () => {
+    if (!model || !parts || (!cycle && !moving.moved)) return;
+    const poses = cycle ? posesAt(cycle, playhead, cycle.middles) : new Map<string, Matrix4>();
+    movedGroups = poses.size;
+    moving.apply(model, parts, [...poses].map(([id, place]) => ({ paths: cycle!.paths.get(id) ?? [], pose: place })), hiding.hides);
+    if (selected !== null || alsoMarked.length > 0) mark();
+    dirty = true;
+  };
+  /** Works out the cycle of `motion` for the model on the stage: its groups' parts, and the carried groups' middles as drawn. */
+  const cycleFor = (motion: MotionFile) => {
+    const paths = new Map(motion.groups.map((group) => [group.id, group.parts]));
+    const middles = new Map<string, Vector3>();
+    if (model && parts) {
+      moving.apply(model, parts, [], hiding.hides);
+      for (const group of motion.groups) {
+        const middle = group.kind === "carried" ? middleOf(model, parts, group.parts) : undefined;
+        if (middle) middles.set(group.id, middle);
+      }
+    }
+    return { ...cycleOf(motion), paths, middles };
+  };
   /** The paths of the parts someone hid. */
   let hidden: readonly string[] = [];
   /** What the see-through parts are in front of, if anything. */
@@ -526,6 +574,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const applyHidden = () => {
     if (!model || !parts) return;
     hiding.apply(parts, [...hidden, ...glass.held()]);
+    // A part shown again stands where it was when it hid: the cycle puts it where it is now.
+    pose();
     dirty = true;
   };
   /** Fades the parts in `seeing` to glass, and every other one back to solid. */
@@ -772,6 +822,19 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     const seconds = (now - before) / 1000;
     before = now;
     follow(seconds);
+    if (playing && cycle) {
+      const length = cycle.timing.cycle;
+      playhead += Math.min(seconds, 0.1) * playing.speed;
+      if (playhead >= length) {
+        if (playing.loop && length > 0) playhead %= length;
+        else {
+          playhead = length;
+          playing = null;
+        }
+      }
+      pose();
+      tellPlayhead?.(playhead, playing !== null, movedGroups);
+    }
     if (glide) glideOn(seconds);
     else {
       controls.update(Math.min(seconds, 0.1));
@@ -1172,12 +1235,17 @@ async function show(src: string, sameMachine: boolean) {
     // Measured before anything hides: a hidden copy shrinks to a point.
     const sizes = index.sizes();
     hiding.forget();
+    moving.forget();
     glass.clear();
     seeing = [];
     seeAgain = seeTarget !== null;
     trees = { built: false };
     if (seeTarget) buildTrees();
     hiding.apply(parts, hidden);
+    if (cycle) {
+      cycle = cycleFor(cycle.motion);
+      pose();
+    }
     tellSeeThrough?.(seeing);
     used = looks.used(model, parts);
     found();
@@ -1309,6 +1377,32 @@ async function show(src: string, sameMachine: boolean) {
     watchSeeThrough(listener) {
       tellSeeThrough = listener;
       listener?.(seeing);
+    },
+    setMotion(motion) {
+      cycle = motion ? cycleFor(motion) : null;
+      playhead = 0;
+      playing = null;
+      pose();
+      tellPlayhead?.(playhead, false, movedGroups);
+    },
+    setPlayhead(seconds) {
+      playhead = Math.min(Math.max(seconds, 0), cycle?.timing.cycle ?? 0);
+      pose();
+      tellPlayhead?.(playhead, playing !== null, movedGroups);
+    },
+    play(speed, loop) {
+      if (!cycle || cycle.timing.cycle === 0) return;
+      if (playhead >= cycle.timing.cycle) playhead = 0;
+      playing = { speed, loop };
+      tellPlayhead?.(playhead, true, movedGroups);
+    },
+    pause() {
+      playing = null;
+      tellPlayhead?.(playhead, false, movedGroups);
+    },
+    watchPlayhead(listener) {
+      tellPlayhead = listener;
+      listener?.(playhead, playing !== null, movedGroups);
     },
     setMaterials(next) {
       materials = next;
