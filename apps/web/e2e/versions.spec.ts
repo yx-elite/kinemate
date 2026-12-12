@@ -59,6 +59,7 @@ test("deletes a version after asking, and never uses its number again", async ({
   await versionsCard(page).getByRole("button", { name: "Delete v002" }).click();
   await dialog.getByRole("button", { name: "Delete version" }).click();
   await expect(page.getByText("Deleted v002")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
   await expect(rows(page)).toHaveCount(1);
   expect(await readdir(path.join(versionsFolder(), "v002"))).toEqual(["deleted.json"]);
 

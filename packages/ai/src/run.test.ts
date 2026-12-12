@@ -27,7 +27,7 @@ async function runFolder(): Promise<string> {
   return folder;
 }
 
-type Step = { say?: string; call?: string; args?: object; permission?: string; limit?: object; hang?: true };
+type Step = { say?: string; call?: string; args?: object; permission?: string; input?: object; limit?: object; hang?: true };
 
 /** Starts a run of the stand-in Claude Code, which plays `steps` against the real tool box. */
 async function run(steps: Step[], { end, onEvent, ...options }: Partial<Omit<RunSettings, "onEvent">> & { end?: string; onEvent?: (event: RunEvent, run: Run) => void } = {}) {
@@ -193,9 +193,22 @@ describe("a run", () => {
       onEvent: (event, run) => event.type === "permission" && run.permit(event.id, false),
     });
     await started.ended;
-    expect(events).toContainEqual({ type: "permission", id: expect.any(String), words: "Use Bash" });
+    expect(events).toContainEqual({ type: "permission", id: expect.any(String), words: "Using Bash" });
     expect(events).toContainEqual({ type: "permitted", id: expect.any(String), allow: false });
     expect((await records()).at(-1)).toEqual({ permission: "deny" });
+  });
+
+  it("with Ask first, asks you before the tool box's own tools too, in plain words", async () => {
+    const tool = "mcp__kinemate__part_info";
+    const { run: started, events, records } = await run([{ permission: tool, input: { path: "Line/Stopper Rod" } }], {
+      ask: true,
+      onEvent: (event, run) => event.type === "permission" && run.permit(event.id, true),
+    });
+    await started.ended;
+    expect(events).toContainEqual({ type: "permission", id: expect.any(String), words: "Looking at Stopper Rod" });
+    expect((await records()).at(-1)).toEqual({ permission: "allow" });
+    const [start] = await fake.starts();
+    expect(start.args.join(" ")).not.toContain(tool);
   });
 
   it("keeps the heartbeat fresh while it runs", async () => {

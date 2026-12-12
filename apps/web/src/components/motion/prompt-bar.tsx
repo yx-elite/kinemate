@@ -1,0 +1,483 @@
+"use client";
+
+import type { Skill } from "@kinemate/schema";
+import { cn } from "cn";
+import { ArrowUp, Check, ChevronUp, MessagesSquare, Mic, Sparkle, Square, X } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { type FocusEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { ErrorNote } from "@/components/error-note";
+import { Button } from "@/components/ui/button";
+import { itemClass } from "@/components/ui/dropdown-menu";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { AGENT } from "@/lib/agent";
+import { type AgentChoice, AskMenu, ChoiceMenu } from "./agent-choice";
+import { skillsFor } from "./skill-words";
+
+/** A quick start and a long soft stop. */
+const EASE = [0.23, 1, 0.32, 1] as const;
+/** The slower curve the bar flows on between the dock and the chat card. */
+const FLUID = [0.22, 1, 0.36, 1] as const;
+/** How long the bar takes to flow between the dock and the chat card. */
+const FLOW_S = 0.8;
+/** How the dock opens wide and closes again. */
+const OPEN = { duration: 0.42, ease: EASE };
+
+/** The dock's width while it waits, and while you use it. */
+const DOCK_SMALL = 380;
+const DOCK_WIDE = 560;
+/** The dock's corner: a menu's while small, a card's once wide. */
+const CORNER_SMALL = 12;
+const CORNER_WIDE = 20;
+/** How far the words move down as the dock opens wide, so they get room under its top edge. */
+const WIDE_DROP = 6;
+/** What shows once the dock opened wide: it fades in as the frame finishes growing. */
+const AFTER_WIDE = { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.2, delay: 0.16 } };
+/** One line of words in the bar. */
+const LINE = 20;
+
+/**
+ * The bar on screen now, and where it was just before it moved, so the next one flows from there.
+ * One object, changed in place: the React Compiler drops a hook's writes to a module `let`.
+ */
+const moving: { showing: Set<HTMLElement>; from: DOMRect | null } = { showing: new Set(), from: null };
+
+/** Notes where the bar is, just before it moves between the dock and the chat card. */
+export function barMoves() {
+  const [bar] = moving.showing;
+  moving.from = bar?.getBoundingClientRect() ?? null;
+  // A note no bar took, such as when the chat has no bar for you, is forgotten.
+  requestAnimationFrame(() => requestAnimationFrame(() => (moving.from = null)));
+}
+
+/**
+ * When the bar moved, a plain copy of its frame flows from where it was to where it is now, in a
+ * soft arc above every card, and the bar itself fades in as it lands.
+ */
+function useFlowIn(ref: RefObject<HTMLElement | null>) {
+  const still = useReducedMotion();
+  useLayoutEffect(() => {
+    const bar = ref.current;
+    if (!bar) return;
+    moving.showing.add(bar);
+    const from = moving.from;
+    moving.from = null;
+    if (from && !still) flow(bar, from);
+    return () => {
+      moving.showing.delete(bar);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+function flow(bar: HTMLElement, from: DOMRect) {
+  const to = bar.getBoundingClientRect();
+  const ghost = bar.cloneNode(false) as HTMLElement;
+  ghost.removeAttribute("aria-label");
+  ghost.setAttribute("aria-hidden", "true");
+  Object.assign(ghost.style, { position: "fixed", left: `${to.left}px`, top: `${to.top}px`, margin: "0", zIndex: "60", pointerEvents: "none" });
+  document.body.append(ghost);
+  const dx = from.left - to.left;
+  const dy = from.top - to.top;
+  // It lifts a little on its way, like something poured, not slid. The browser plays it, so a busy page never holds it up.
+  const lift = Math.min(96, Math.abs(dx) * 0.2);
+  const at = (part: number, lifted: number) => ({
+    transform: `translate(${dx * (1 - part)}px, ${dy * (1 - part) - lifted}px)`,
+    width: `${from.width + (to.width - from.width) * part}px`,
+    height: `${from.height + (to.height - from.height) * part}px`,
+  });
+  const ms = FLOW_S * 1000;
+  ghost.animate([at(0, 0), { ...at(0.55, lift), offset: 0.45 }, at(1, 0)], { duration: ms, easing: `cubic-bezier(${FLUID.join(",")})`, fill: "forwards" });
+  ghost.animate([{ opacity: 1 }, { opacity: 1, offset: 0.86 }, { opacity: 0 }], { duration: ms + 120, fill: "forwards" }).finished.then(() => ghost.remove());
+  bar.animate([{ opacity: 0 }, { opacity: 0, offset: 0.72 }, { opacity: 1 }], { duration: ms + 100 });
+}
+
+type Props = {
+  text: string;
+  onText: (text: string) => void;
+  /** A run goes on: the arrow turns into Stop. */
+  busy: boolean;
+  /** On the stage's dock, or at the foot of the chat card. */
+  where: "dock" | "card";
+  placeholder: string;
+  error?: string;
+  onSend: () => void;
+  onStop: () => Promise<unknown>;
+  /** The model and effort of the next run. */
+  choice: AgentChoice;
+  onChoice: (change: Partial<AgentChoice>) => void;
+  /** The skills / lists. */
+  skills: readonly Skill[];
+  /** A note tucked behind the bar's top edge, such as the offer to keep a hint as a skill. */
+  note?: ReactNode;
+  /** Tells whether you use the dock now: it opens wide while it has focus or hears you. */
+  onWide?: (wide: boolean) => void;
+  /** Opens the chat card from the dock without sending, such as for past chats. */
+  onOpen?: () => void;
+};
+
+/**
+ * Where you ask Kinora: a box that grows with what you write, the model and effort, a microphone,
+ * and the send arrow, which turns into Stop while Kinora works. Enter sends, Shift+Enter starts a
+ * new line. Type / and your skills show above the bar: pick one and its hint is written in.
+ *
+ * On the dock it waits small at the bottom of the stage. Click it or press / and it opens wide,
+ * with room for three lines: its frame grows while the words stay put, so nothing jumps. Escape,
+ * or a click elsewhere, makes it small again. In the chat card it sits at the foot, with room for
+ * two lines.
+ */
+export function PromptBar({ text, onText, busy, where, placeholder, error, onSend, onStop, choice, onChoice, skills, note, onWide, onOpen }: Props) {
+  const ref = useRef<HTMLFormElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const listId = useId();
+  const [stopping, setStopping] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const still = useReducedMotion();
+  const voice = useMockVoice((heard) => {
+    onText(heard);
+    box.current?.focus();
+  });
+  useFlowIn(ref);
+  const dock = where === "dock";
+  const recording = voice.recording !== null;
+  const wide = dock && (focused || choosing || recording || voice.writing);
+  useEffect(() => {
+    onWide?.(wide);
+    return () => onWide?.(false);
+  }, [wide]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Type / and the skills show, those whose name has what follows it. Escape hides them until you type on.
+  const typed = /^\/([a-z0-9-]*)$/.exec(text)?.[1];
+  const [hiddenAt, setHiddenAt] = useState<string>();
+  const listing = typed !== undefined && hiddenAt !== text && focused;
+  const found = listing ? skillsFor(typed, skills) : [];
+  const [active, setActive] = useState(0);
+  const at = Math.min(active, Math.max(0, found.length - 1));
+  const pick = (skill: Skill) => {
+    onText(skill.hint);
+    setActive(0);
+    requestAnimationFrame(() => box.current?.setSelectionRange(skill.hint.length, skill.hint.length));
+  };
+
+  // The box grows with all its words; past 132 px the frame around it scrolls. Small on the dock, it shows one line.
+  useLayoutEffect(() => {
+    const area = box.current;
+    if (!area) return;
+    area.style.height = "auto";
+    const least = dock ? (wide ? 3 * LINE : LINE) : 2 * LINE;
+    area.style.height = `${dock && !wide ? LINE : Math.max(area.scrollHeight, least)}px`;
+  }, [text, wide, dock]);
+
+  const submit = (event?: FormEvent) => {
+    event?.preventDefault();
+    if (busy) {
+      setStopping(true);
+      onStop().finally(() => setStopping(false));
+    } else onSend();
+  };
+  const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (listing && ["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(event.key)) {
+      event.preventDefault();
+      const count = Math.max(1, found.length);
+      if (event.key === "ArrowDown") setActive((at + 1) % count);
+      else if (event.key === "ArrowUp") setActive((at - 1 + count) % count);
+      else if (event.key === "Escape") setHiddenAt(text);
+      else if (found[at]) pick(found[at]);
+    } else if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      if (!busy) submit();
+    } else if (event.key === "Escape" && dock) {
+      event.preventDefault();
+      event.currentTarget.blur();
+    }
+  };
+  // The bar, its note and the skills count as one place: moving between them keeps the dock open.
+  const focusMoves = {
+    onFocus: () => setFocused(true),
+    onBlur: (event: FocusEvent<HTMLElement>) => !event.currentTarget.contains(event.relatedTarget) && setFocused(false),
+  };
+  const toBox = (event: { target: EventTarget; currentTarget: EventTarget }) => event.target === event.currentTarget && box.current?.focus();
+
+  const words = (
+    <ScrollArea className="max-h-[132px]">
+      <div className="relative">
+        <textarea
+          ref={box}
+          data-ask=""
+          rows={1}
+          value={text}
+          onChange={(event) => onText(event.target.value)}
+          onKeyDown={onKey}
+          maxLength={2000}
+          aria-label={`Anything ${AGENT} should know?`}
+          aria-autocomplete="list"
+          aria-controls={listing ? listId : undefined}
+          aria-activedescendant={listing && found[at] ? `${listId}-${at}` : undefined}
+          placeholder={voice.writing ? "" : placeholder}
+          className={cn("block w-full resize-none overflow-hidden bg-transparent leading-5 outline-none placeholder:text-muted-foreground", dock ? "text-sm" : "text-[13px]")}
+        />
+        {voice.writing && <span className={cn("shimmer-text pointer-events-none absolute top-0 left-0 leading-5", dock ? "text-sm" : "text-[13px]")}>Writing down what you said…</span>}
+      </div>
+    </ScrollArea>
+  );
+  const send = (
+    <Button type="submit" size="icon-sm" aria-label={busy ? "Stop" : "Find what moves"} title={busy ? `Stop ${AGENT}` : "Send"} disabled={stopping} className="relative">
+      <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={busy ? { opacity: 0, scale: 0.5, rotate: 45 } : { opacity: 1, scale: 1, rotate: 0 }} transition={{ duration: 0.22, ease: EASE }}>
+        <ArrowUp size={16} />
+      </motion.span>
+      <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={busy ? { opacity: 1, scale: 1, rotate: 0 } : { opacity: 0, scale: 0.5, rotate: -45 }} transition={{ duration: 0.22, ease: EASE }}>
+        <Square size={11} fill="currentColor" strokeWidth={0} />
+      </motion.span>
+    </Button>
+  );
+  const mic = (
+    <Button type="button" variant="quiet" size="icon-sm" aria-label="Speak" title="Speak (a stand-in for now: no microphone is used)" disabled={busy} onClick={voice.start}>
+      <Mic size={16} />
+    </Button>
+  );
+  const choiceMenu = (
+    <div className="flex min-w-0 items-center">
+      <ChoiceMenu choice={choice} onChoice={onChoice} onOpenChange={setChoosing} />
+      <AskMenu choice={choice} onChoice={onChoice} onOpenChange={setChoosing} />
+    </div>
+  );
+  const strip = (className: string) => voice.recording !== null && <VoiceStrip started={voice.recording} onCancel={voice.cancel} onDone={voice.done} className={className} />;
+  const above = (
+    <>
+      <AnimatePresence>
+        {note && !listing && (
+          <motion.div
+            key="note"
+            initial={{ y: "100%", opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: "100%", opacity: 0 }}
+            transition={still ? { duration: 0 } : { duration: 0.36, ease: EASE }}
+            className={cn("absolute inset-x-3 bottom-full -mb-3 px-3 pt-2.5 pb-[22px]", dock ? "menu" : "pane")}
+          >
+            {note}
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {listing && (
+        <div id={listId} role="listbox" aria-label="Skills" className="menu absolute bottom-full left-0 z-20 mb-2 w-full max-w-sm p-1">
+          {found.length === 0 && (
+            <p className="px-2 py-1.5 text-xs leading-relaxed text-muted-foreground">
+              {skills.length > 0 ? "No skill has that name." : `No skills yet. When you ask the same thing again and again, ${AGENT} offers to keep it as one.`}
+            </p>
+          )}
+          {found.map((skill, index) => (
+            <div
+              key={skill.name}
+              id={`${listId}-${index}`}
+              role="option"
+              aria-selected={index === at}
+              data-highlighted={index === at ? "" : undefined}
+              onMouseDown={(event) => event.preventDefault()}
+              onMouseEnter={() => setActive(index)}
+              onClick={() => pick(skill)}
+              className={cn(itemClass, "h-auto flex-col items-start gap-0 py-1.5")}
+            >
+              <span className="font-medium">/{skill.name}</span>
+              <span className="w-full truncate text-xs text-muted-foreground">{skill.hint}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+
+  if (!dock) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <div className="relative" {...focusMoves}>
+          {above}
+          <form ref={ref} aria-label={`Ask ${AGENT}`} onSubmit={submit} className="field relative z-10 flex cursor-text flex-col gap-1 px-2.5 pt-2.5 pb-1.5" onClick={toBox}>
+            <div className="px-1">{words}</div>
+            <div className="relative flex h-7 items-center gap-0.5">
+              {recording ? (
+                strip("inset-0")
+              ) : (
+                <>
+                  <div className="-ml-1 min-w-0">{choiceMenu}</div>
+                  <div className="ml-auto flex items-center gap-0.5">
+                    {mic}
+                    {send}
+                  </div>
+                </>
+              )}
+            </div>
+          </form>
+        </div>
+        <ErrorNote>{error}</ErrorNote>
+      </div>
+    );
+  }
+  return (
+    <div className="flex w-full flex-col items-center gap-2">
+      {error && <ErrorNote className="veil pointer-events-auto px-3 py-1.5 text-bad">{error}</ErrorNote>}
+      <div className="pointer-events-auto relative max-w-full" {...focusMoves}>
+        {above}
+        <motion.form
+          ref={ref}
+          aria-label={`Ask ${AGENT}`}
+          onSubmit={submit}
+          onClick={toBox}
+          initial={false}
+          animate={{ width: wide ? DOCK_WIDE : DOCK_SMALL, height: wide ? "auto" : 2 * LINE, borderRadius: wide ? CORNER_WIDE : CORNER_SMALL }}
+          transition={still ? { duration: 0 } : OPEN}
+          className="menu relative z-10 max-w-full cursor-text overflow-hidden"
+        >
+          <motion.div initial={false} animate={{ y: wide ? WIDE_DROP : 0 }} transition={still ? { duration: 0 } : OPEN} onClick={toBox} className={cn("relative pt-2.5 pl-9", wide ? "pr-4 pb-12" : "pr-[100px] pb-2.5")}>
+            <Sparkle aria-hidden size={14} className="pointer-events-none absolute top-[13px] left-3.5 text-muted-foreground" />
+            {words}
+          </motion.div>
+          {wide && !recording && (
+            <motion.div {...AFTER_WIDE} className="absolute bottom-2 left-2">
+              {choiceMenu}
+            </motion.div>
+          )}
+          {!recording && (
+            <div className="absolute right-2 bottom-2 flex items-center gap-0.5">
+              {/* Small, it shows its key; wide, a way into the chat in the same place. */}
+              <span className="relative grid size-7 place-items-center">
+                <Faded shown={!wide} className="tag font-mono text-[11px] text-muted-foreground">
+                  /
+                </Faded>
+                {wide && onOpen && (
+                  <motion.span {...AFTER_WIDE} className="absolute inset-0">
+                    <Button type="button" variant="quiet" size="icon-sm" aria-label="Open the chat" title="Open the chat, with your past chats" onClick={onOpen}>
+                      <MessagesSquare size={16} />
+                    </Button>
+                  </motion.span>
+                )}
+              </span>
+              {mic}
+              {send}
+            </div>
+          )}
+          {strip("inset-x-2 bottom-2 h-7")}
+        </motion.form>
+      </div>
+    </div>
+  );
+}
+
+/** Something that fades in after the dock opened wide, and out at once when it closes. */
+function Faded({ shown, className, children }: { shown: boolean; className: string; children: ReactNode }) {
+  return (
+    <motion.span aria-hidden={!shown} initial={false} animate={{ opacity: shown ? 1 : 0 }} transition={shown ? AFTER_WIDE.transition : { duration: 0.1 }} className={className}>
+      {children}
+    </motion.span>
+  );
+}
+
+/**
+ * The dock while the chat is shut and Kinora has news: it works, or it ended while you weren't
+ * looking. Clicking it opens the chat. The bar flows from it into the card like the bar itself.
+ */
+export function DockNews({ mark, words, meta, onOpen }: { mark: ReactNode; words: string; meta?: ReactNode; onOpen: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useFlowIn(ref);
+  return (
+    <motion.button
+      ref={ref}
+      type="button"
+      onClick={onOpen}
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={OPEN}
+      style={{ width: DOCK_SMALL }}
+      className="menu group pointer-events-auto flex h-10 max-w-full items-center gap-2.5 pr-2.5 pl-3.5 text-left text-[13px]"
+    >
+      <span aria-hidden className="grid shrink-0 place-items-center">
+        {mark}
+      </span>
+      <span className="min-w-0 flex-1 truncate">{words}</span>
+      {meta && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{meta}</span>}
+      <ChevronUp aria-hidden size={16} className="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
+    </motion.button>
+  );
+}
+
+/** What the stand-in microphone "hears": a hint any machine with belts could use. */
+const HEARD = "The two belts run right to left on top, and the pallets come back underneath.";
+
+/**
+ * A stand-in for speech to text, so the bar can be tried before the real model is built in: it
+ * records nothing, shows a moving wave while you "speak", then writes a fixed sentence into the box.
+ */
+function useMockVoice(onHeard: (text: string) => void) {
+  const [recording, setRecording] = useState<number | null>(null);
+  const [writing, setWriting] = useState(false);
+  const still = useReducedMotion();
+  const timers = useRef<number[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const later = (ms: number, then: () => void) => timers.current.push(window.setTimeout(then, still ? 0 : ms));
+  return {
+    recording,
+    writing,
+    start: () => setRecording(Date.now()),
+    cancel: () => setRecording(null),
+    done: () => {
+      setRecording(null);
+      setWriting(true);
+      later(1100, () => {
+        setWriting(false);
+        if (still) return onHeard(HEARD);
+        for (let shown = 3; shown < HEARD.length + 3; shown += 3) later((shown / 3) * 14, () => onHeard(HEARD.slice(0, shown)));
+      });
+    },
+  };
+}
+
+const BARS = 48;
+
+/**
+ * The recording row, in place of the bar's buttons: throw away, a red dot and the time, the wave of
+ * your voice, and the main button to use what you said. No fill of its own, so the bar stays calm.
+ */
+function VoiceStrip({ started, onCancel, onDone, className }: { started: number; onCancel: () => void; onDone: () => void; className: string }) {
+  const wave = useRef<HTMLSpanElement>(null);
+  const done = useRef<HTMLButtonElement>(null);
+  const [seconds, setSeconds] = useState(0);
+  const still = useReducedMotion();
+  useEffect(() => {
+    done.current?.focus();
+    let phase = 0;
+    const timer = setInterval(() => {
+      phase += 0.35;
+      setSeconds(Math.floor((Date.now() - started) / 1000));
+      if (still) return;
+      wave.current?.childNodes.forEach((bar, at) => {
+        const speaking = 0.5 + 0.5 * Math.sin(phase + at * 0.45);
+        (bar as HTMLElement).style.transform = `scaleY(${(0.12 + Math.random() * 0.75 * speaking).toFixed(2)})`;
+      });
+    }, 90);
+    return () => clearInterval(timer);
+  }, [started, still]);
+  return (
+    <motion.div
+      role="group"
+      aria-label="Recording"
+      className={cn("absolute flex items-center gap-2", className)}
+      initial={{ opacity: 0, x: 8 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={still ? { duration: 0 } : { duration: 0.28, ease: EASE }}
+    >
+      <Button type="button" variant="quiet" size="icon-sm" aria-label="Throw away" title="Throw away" onClick={onCancel}>
+        <X size={16} />
+      </Button>
+      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-bad motion-safe:animate-pulse" />
+      <span className="min-w-8 text-xs text-muted-foreground tabular-nums">
+        {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+      </span>
+      <span ref={wave} aria-hidden className="flex h-5 min-w-0 flex-1 items-center gap-[3px] overflow-hidden">
+        {Array.from({ length: BARS }, (_, at) => (
+          <i key={at} className="h-full max-w-[2px] min-w-0.5 flex-1 scale-y-[0.12] bg-foreground transition-transform duration-[90ms] ease-linear" />
+        ))}
+      </span>
+      <Button ref={done} type="button" size="icon-sm" aria-label="Use what I said" title="Use what I said" onClick={onDone}>
+        <Check size={16} />
+      </Button>
+    </motion.div>
+  );
+}

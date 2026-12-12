@@ -1,13 +1,13 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fakeBrowserRecord, fakeClaudeCase, fakeSignedIn, secondHome, testHome, testWorkspaces } from "../playwright.config";
+import { fakeBrowserRecord, fakeClaudeCase, fakeClaudeScript, fakeRunRecord, fakeSignedIn, secondHome, testHome, testWorkspaces } from "../playwright.config";
 import { forgetTestKey } from "./provider";
 
 export default async function globalSetup() {
   await rm(testHome, { recursive: true, force: true });
   await rm(secondHome, { recursive: true, force: true });
   await rm(testWorkspaces, { recursive: true, force: true });
-  for (const file of [fakeClaudeCase, fakeSignedIn, fakeBrowserRecord]) await rm(file, { force: true });
+  for (const file of [fakeClaudeCase, fakeSignedIn, fakeBrowserRecord, fakeClaudeScript, fakeRunRecord]) await rm(file, { force: true });
   await forgetTestKey();
   // Both helpers start past the welcome page. The welcome tests bring it back for themselves.
   for (const home of [testHome, secondHome]) {

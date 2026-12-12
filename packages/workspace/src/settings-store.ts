@@ -1,6 +1,6 @@
 import os from "node:os";
 import path from "node:path";
-import { AppSettings, DEFAULT_SETTINGS, type Provider, type SettingsChange } from "@kinemate/schema";
+import { AppSettings, DEFAULT_SETTINGS, type Provider, type SettingsChange, type Skill } from "@kinemate/schema";
 import { catchKinemateError, type KinemateError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
@@ -49,6 +49,16 @@ export function updateSettings(change: (settings: AppSettings) => AppSettings): 
 
 export function saveSettings(change: SettingsChange): Promise<AppSettings> {
   return updateSettings((settings) => ({ ...settings, ...change }));
+}
+
+/** Saves a skill, in place of one with the same name. */
+export function saveSkill(skill: Skill): Promise<AppSettings> {
+  return updateSettings((settings) => ({ ...settings, skills: [...settings.skills.filter((kept) => kept.name !== skill.name), skill] }));
+}
+
+/** Deletes the skill with this name. Deleting one that is gone already changes nothing. */
+export function deleteSkill(name: string): Promise<AppSettings> {
+  return updateSettings((settings) => ({ ...settings, skills: settings.skills.filter((kept) => kept.name !== name) }));
 }
 
 /** Saves how Kinemate talks to the AI. `null` means not chosen. Either way, the welcome page is done. */

@@ -1,0 +1,512 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { fakeClaudeScript, fakeRunRecord, realClaude, secondHelper, testMachines, testWorkspaces } from "../playwright.config";
+import { ask, choose, closeWindows, drift, makeLine, openAndBuild, preview, ready, stillModel } from "./helpers";
+import { changeSettings, fakeSays } from "./provider";
+
+// The Motion page, with the stand-in Claude Code: it plays a script against the real tool box, so
+// no test spends money. Each test writes its script before it presses Find what moves.
+
+const conveyor = path.join(testMachines, "test-conveyor.step");
+const line = { parent: "", workspace: { id: "", path: "" } };
+
+/** One step the stand-in plays: see packages/ai/test/fake-claude-run.mjs. */
+type Step = { say: string } | { call: string; args?: object } | { permission: string } | { hang: true };
+
+test.beforeAll(() => {
+  // Built from code with its answer key, so no customer file is needed.
+  execFileSync("uv", ["run", "kinemate-make-test-machine", "conveyor", "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
+});
+
+test.beforeEach(async ({ baseURL }, testInfo) => {
+  // Each test has its own folder: the helper knows a module's last run by its folder, so a new
+  // workspace in the folder of the test before would show that test's run.
+  line.parent = path.join(testWorkspaces, `motion-${testInfo.title.replace(/\W+/g, "-").slice(0, 40)}`);
+  line.workspace = await makeLine(baseURL!, line.parent);
+  await fakeSays("ok");
+  await changeSettings({ provider: { kind: "claude-code" } });
+  await rm(fakeRunRecord, { force: true });
+});
+
+test.afterEach(async ({ page, browser, baseURL }) => {
+  // This computer runs one run at a time, so a run a failed test left going is stopped here.
+  await stopLeftRun(page, baseURL!).catch(() => undefined);
+  await closeWindows(browser);
+  await rm(line.parent, { recursive: true, force: true });
+  await changeSettings({ provider: null });
+});
+
+/** Stops the module's run if it still goes on, as the page's Stop does. */
+async function stopLeftRun(page: Page, baseURL: string) {
+  const runs = `${baseURL}/api/workspaces/${line.workspace.id}/modules/infeed/ai/runs`;
+  const { run } = await (await fetch(`${runs}/current`)).json();
+  if (!run || run.ended) return;
+  const window = await page.evaluate(() => sessionStorage.getItem("kinemate.window"));
+  await fetch(`${runs}/${run.id}`, { method: "DELETE", headers: { origin: baseURL, "content-type": "application/json" }, body: JSON.stringify({ window }) });
+}
+
+/** What the stand-in plays in the next run. "budget" ends it at the spending limit. */
+const script = (steps: Step[], end: "success" | "budget" = "success") => writeFile(fakeClaudeScript, JSON.stringify({ steps, end }));
+
+/** The paths of a moving group of the conveyor, from its answer key, as the parts tree names them. */
+async function truthGroup(group: "stop1" | "pulleyTop"): Promise<string[]> {
+  const truth = JSON.parse(await readFile(path.join(testMachines, "test-conveyor.truth.json"), "utf8"));
+  return (truth.groups[group] as string[]).map((part) => `${truth.name}/${part}`);
+}
+
+/** A proposal with one belt, one moving group, one station and one step, of parts that exist. */
+async function proposal() {
+  const [stopper, pulleys] = await Promise.all([truthGroup("stop1"), truthGroup("pulleyTop")]);
+  return {
+    belts: [{ id: "top", name: "Top belt", parts: pulleys, evidence: "Its pulleys turn.", sure: "medium", direction: [-1, 0, 0], surface: 900 }],
+    groups: [{ id: "stop1", name: "Stopper 1", parts: stopper, evidence: "A rod in a cylinder.", sure: "high", kind: "slide", axis: [0, 1, 0], travel: 25, modelledAt: 0 }],
+    stations: [{ name: "Station 1", at: [1000, 900, 0] }],
+    cycle: [{ id: "lift", do: "move", group: "stop1", to: 25, start: { first: true }, time: 0.5, why: "It stops the pallet." }],
+  };
+}
+
+const motionUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`;
+const card = (page: Page) => page.getByRole("region", { name: "Chat" });
+/** The bar where you ask Kinora: on the dock at the bottom of the stage while the chat is shut, then in the chat. */
+const bar = (place: Page | Locator) => place.getByRole("form", { name: "Ask Kinora" });
+const hintBox = (place: Page | Locator) => place.getByRole("textbox", { name: "Anything Kinora should know?" });
+const findButton = (place: Page | Locator) => place.getByRole("button", { name: "Find what moves" });
+/** What the chat card says before a chat starts. */
+const welcome = (place: Locator) => place.getByRole("region", { name: "Ask Kinora to find what moves" });
+/** The line under the chat: what it cost so far, or how the run ended. */
+const footer = (place: Locator) => place.getByRole("status");
+const steps = (place: Locator) => place.getByRole("list", { name: "What Kinora did" });
+
+/**
+ * Imports the conveyor into the fresh module and waits until the real worker has processed it, then
+ * opens the Motion page from the side panel. The worker starts Python and builds every shape,
+ * so these tests get twice the usual time.
+ */
+async function onMotion(page: Page) {
+  test.setTimeout(60_000);
+  await openAndBuild(page, line.workspace.id);
+  await choose(page, conveyor);
+  await expect(ready(page)).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("complementary", { name: "Side panel" }).getByRole("link", { name: "Motion" }).click();
+  await page.waitForURL(/view=motion$/);
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expect(page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Motion" })).toHaveAttribute("aria-current", "page");
+}
+
+/** Types the hint and presses Find what moves, wherever the bar is. */
+async function startRun(place: Page | Locator, hint: string) {
+  await hintBox(place).fill(hint);
+  await findButton(place).click();
+}
+
+test("Kinora looks at a stopper, the camera follows, it asks you, and the group it hands in marks its parts", async ({ page, baseURL }) => {
+  const [rod] = await truthGroup("stop1");
+  await script([
+    { say: "First I look at a stopper." },
+    { call: "part_info", args: { path: rod } },
+    { call: "ask_engineer", args: { question: "Does the stopper rise to stop a pallet?", options: ["Yes, it rises", "No, it is fixed"] } },
+    { call: "submit_proposal", args: { proposal: await proposal() } },
+  ]);
+  await onMotion(page);
+  const motion = card(page);
+  const whole = await stillModel(page);
+  await startRun(page, "The stoppers rise.");
+
+  await expect(steps(motion)).toContainText("First I look at a stopper.");
+  await expect(steps(motion).getByRole("button", { name: /^Looking at Stopper Rod/ })).toBeVisible();
+  // The camera follows what Kinora looks at: it marks the rod and frames it.
+  await expect(preview(page)).toHaveAttribute("data-marked", "1");
+  await expect(async () => expect(drift(await stillModel(page), whole)).toBeGreaterThan(40)).toPass({ timeout: 15_000 });
+
+  const asks = motion.getByRole("region", { name: "Kinora asks" });
+  await expect(asks).toContainText("Does the stopper rise to stop a pallet?");
+  await expect(motion.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+  await asks.getByRole("button", { name: "Yes, it rises" }).click();
+  await expect(asks).toContainText("You: Yes, it rises");
+
+  for (const section of ["Belts", "Moving groups", "Stations", "First draft of the cycle"]) await expect(motion.getByRole("region", { name: section })).toBeVisible();
+  await expect(footer(motion)).toContainText("Done");
+  await expect(motion.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+
+  // The group's row marks its two parts.
+  const group = motion.getByRole("region", { name: "Moving groups" }).getByRole("button", { name: /^Stopper 1/ });
+  await group.click();
+  await expect(group).toHaveAttribute("aria-pressed", "true");
+  await expect(preview(page)).toHaveAttribute("data-marked", "2");
+
+  // Saved into the module for everyone, with your answer.
+  const saved = await (await fetch(`${baseURL}/api/workspaces/${line.workspace.id}/modules/infeed/proposals`)).json();
+  expect(saved).toMatchObject([{ hint: "The stoppers rise.", questions: [{ question: "Does the stopper rise to stop a pallet?", answer: "Yes, it rises" }] }]);
+});
+
+test("the bar waits small on the dock, opens wide and clears the cards while you use it, flows into the chat when you send, and the voice stand-in writes into it", async ({ page }) => {
+  await script([{ say: "I heard you." }, { call: "part_info", args: { path: (await truthGroup("stop1"))[0] } }, { say: "The stopper rod slides up to stop a pallet." }, { call: "submit_proposal", args: { proposal: await proposal() } }]);
+  await onMotion(page);
+  await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Model" }).click();
+  const parts = page.getByRole("region", { name: "Parts tree" });
+  const motion = card(page);
+  await expect(parts).toBeVisible();
+  await expect(motion).toBeHidden();
+  const small = (await bar(page).boundingBox())!;
+
+  // Clicking the bar opens it wide, and the cards step aside until you leave it.
+  await hintBox(page).click();
+  await expect(async () => expect((await bar(page).boundingBox())!.height).toBeGreaterThan(small.height + 40)).toPass();
+  expect((await bar(page).boundingBox())!.width).toBeGreaterThan(small.width);
+  await expect(parts).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(parts).toBeVisible();
+  await expect(async () => expect((await bar(page).boundingBox())!.height).toBe(small.height)).toPass();
+
+  // The microphone is a stand-in for now: it records nothing and writes one fixed sentence.
+  await bar(page).getByRole("button", { name: "Speak" }).click();
+  const recording = page.getByRole("group", { name: "Recording" });
+  await expect(recording).toBeVisible();
+  await recording.getByRole("button", { name: "Use what I said" }).click();
+  await expect(recording).toBeHidden();
+  await expect(hintBox(page)).toHaveValue(/the pallets come back underneath\.$/);
+
+  await findButton(page).click();
+  await expect(hintBox(motion)).toBeVisible();
+  await expect(bar(page)).toHaveCount(1);
+  await expect(motion).toContainText("The two belts run right to left on top");
+  await expect(steps(motion)).toContainText("I heard you.");
+  await expect(footer(motion)).toContainText("Done");
+  await expect(motion.getByRole("button", { name: "New chat" })).toBeVisible();
+  // While the chat is open the parts stay aside. Closed, they come back, and the bar flows back to the dock.
+  await expect(parts).toBeHidden();
+  await motion.getByRole("button", { name: "Close the chat" }).click();
+  await expect(motion).toBeHidden();
+  await expect(parts).toBeVisible();
+  await expect(hintBox(page)).toBeVisible();
+});
+
+test("you choose the model, effort and tool use of the next run from your Claude Code's own models, the run gets them, and this computer remembers them", async ({ page }) => {
+  await script([{ say: "A quick look." }]);
+  await onMotion(page);
+  await hintBox(page).click();
+  const choice = bar(page).getByRole("button", { name: /^Model and effort/ });
+  await expect(choice).toHaveAccessibleName("Model and effort: Opus 5.5, High");
+  await choice.click();
+  // The models the stand-in's menu lists, Fable too, and no "Default" twice.
+  const models = page.getByRole("group", { name: "Model" }).getByRole("menuitemradio");
+  await expect(models).toHaveText([/^Opus 5\.5/, /^Fable 5\.2/, /^Sonnet 5\.5/, /^Haiku 5\.5/]);
+  await page.getByRole("group", { name: "Effort" }).getByRole("menuitemradio", { name: "Max" }).click();
+  await models.filter({ hasText: "Haiku 5.5" }).click();
+  // Haiku takes no Max, so the effort steps down to the highest it takes.
+  await expect(choice).toHaveAccessibleName("Model and effort: Haiku 5.5, High");
+  await choice.click();
+  await models.filter({ hasText: "Sonnet 5.5" }).click();
+  await choice.click();
+  await page.getByRole("group", { name: "Effort" }).getByRole("menuitemradio", { name: "Low" }).click();
+  await page.keyboard.press("Escape");
+  await expect(choice).toHaveAccessibleName("Model and effort: Sonnet 5.5, Low");
+
+  const asking = bar(page).getByRole("button", { name: /^Tool use/ });
+  await expect(asking).toHaveAccessibleName("Tool use: Auto");
+  await asking.click();
+  await page.getByRole("menuitemradio", { name: /^Ask first/ }).click();
+  await expect(asking).toHaveAccessibleName("Tool use: Ask first");
+
+  const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/ai/runs"));
+  await startRun(page, "");
+  expect((await sent).postDataJSON()).toMatchObject({ model: "claude-sonnet-5-5", effort: "low", ask: true });
+  await expect(footer(card(page))).toContainText("Done");
+
+  // After a reload the chat is shut, and the bar waits on the dock with the same choices.
+  await page.reload();
+  await hintBox(page).click();
+  await expect(choice).toHaveAccessibleName("Model and effort: Sonnet 5.5, Low");
+  await expect(asking).toHaveAccessibleName("Tool use: Ask first");
+});
+
+test("a hint you ask three times this week is offered as a skill: Not now puts it off, Yes keeps it, and / writes it in", async ({ page, baseURL }) => {
+  // Six short runs, each a real start of the stand-in.
+  test.setTimeout(90_000);
+  await script([{ say: "A quick look." }]);
+  await onMotion(page);
+  const motion = card(page);
+  const note = page.getByRole("region", { name: "Skill" });
+  const ask = async (hint: string, place: Page | Locator = motion) => {
+    await startRun(place, hint);
+    await expect(footer(motion)).toContainText("Done");
+  };
+  try {
+    await ask("Only the stoppers move.", page);
+    await ask("Only the stoppers move.");
+    await expect(note).toBeHidden();
+    await ask("only the STOPPERS move");
+    await expect(note).toContainText("Turn this into a skill?");
+    await expect(note).toContainText("You asked this 3 times this week: “only the STOPPERS move”");
+    await note.getByRole("button", { name: "Not now" }).click();
+    await expect(note).toBeHidden();
+    await page.reload();
+    await expect(hintBox(page)).toBeVisible();
+    await expect(note).toBeHidden();
+
+    await ask("The belts run right to left.", page);
+    for (let time = 0; time < 2; time++) await ask("The belts run right to left.");
+    await note.getByRole("button", { name: "Yes" }).click();
+    await expect(note).toContainText("/belts-run-right");
+    await expect(note).toContainText("Saved. Type / to use it.");
+
+    // Type / and the skill shows above the bar: Enter writes its hint in.
+    await hintBox(motion).fill("/bel");
+    const list = page.getByRole("listbox", { name: "Skills" });
+    await expect(list.getByRole("option")).toHaveText([/\/belts-run-right/]);
+    await page.keyboard.press("Enter");
+    await expect(list).toBeHidden();
+    await expect(hintBox(motion)).toHaveValue("The belts run right to left.");
+    await hintBox(motion).fill("/");
+    await expect(list).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(list).toBeHidden();
+  } finally {
+    await fetch(`${baseURL}/api/skills`, { method: "DELETE", headers: { origin: baseURL!, "content-type": "application/json" }, body: JSON.stringify({ name: "belts-run-right" }) });
+  }
+});
+
+test("Allow and Deny answer what Kinora asks to do", async ({ page }) => {
+  await script([{ say: "I need a tool." }, { permission: "Bash" }, { say: "Thank you." }, { permission: "WebFetch" }, { say: "I go on without it." }]);
+  await onMotion(page);
+  const motion = card(page);
+  await startRun(page, "");
+
+  const requests = motion.getByRole("region", { name: "Kinora asks first" });
+  await expect(requests.first()).toContainText("Kinora asks first: Using Bash");
+  await requests.first().getByRole("button", { name: "Allow" }).click();
+  await expect(requests.first()).toContainText("You allowed it.");
+  await expect(requests.nth(1)).toContainText("Kinora asks first: Using WebFetch");
+  await requests.nth(1).getByRole("button", { name: "Deny" }).click();
+  await expect(requests.nth(1)).toContainText("You denied it.");
+  await expect(steps(motion)).toContainText("I go on without it.");
+  await expect(footer(motion)).toContainText("Done");
+
+  // The stand-in heard both answers.
+  const heard = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").map((record) => JSON.parse(record));
+  expect(heard.filter((record) => "permission" in record)).toEqual([{ permission: "allow" }, { permission: "deny" }]);
+});
+
+test("Stop ends a run at once, and New chat starts an empty one", async ({ page }) => {
+  await script([{ say: "I look around." }, { hang: true }]);
+  await onMotion(page);
+  const motion = card(page);
+  await startRun(page, "");
+  await expect(steps(motion)).toContainText("I look around.");
+  await motion.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(footer(motion)).toContainText("You stopped it");
+
+  await motion.getByRole("button", { name: "New chat" }).click();
+  await expect(welcome(motion)).toBeVisible();
+  await expect(steps(motion)).toHaveCount(0);
+  await expect(findButton(motion)).toBeEnabled();
+  // Shut, the chat put aside has no news: the dock waits for a new question.
+  await motion.getByRole("button", { name: "Close the chat" }).click();
+  await expect(hintBox(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Kinora/ })).toHaveCount(0);
+});
+
+test("a run that reaches the spending limit says so", async ({ page }) => {
+  await script([{ say: "This costs a lot." }], "budget");
+  await onMotion(page);
+  const motion = card(page);
+  await startRun(page, "");
+  await expect(footer(motion)).toContainText("Stopped at the spending limit");
+});
+
+test("a reload in the middle of a run keeps the chat, the run goes on, and the camera follows again at once", async ({ page }) => {
+  const [rod] = await truthGroup("stop1");
+  await script([{ say: "First the stopper." }, { call: "part_info", args: { path: rod } }, { hang: true }]);
+  await onMotion(page);
+  const motion = card(page);
+  const whole = await stillModel(page);
+  await startRun(page, "");
+  const look = steps(motion).getByRole("button", { name: /^Looking at Stopper Rod/ });
+  await expect(look).toBeVisible();
+  let atRod = whole;
+  await expect(async () => expect(drift((atRod = await stillModel(page)), whole)).toBeGreaterThan(40)).toPass({ timeout: 15_000 });
+
+  await page.reload();
+  // The chat opens shut after a reload, and the dock says Kinora works on.
+  await page.getByRole("button", { name: /^Kinora is working/ }).click();
+  await expect(steps(motion)).toContainText("First the stopper.");
+  await expect(look).toBeVisible();
+  await expect(motion.getByText("Working")).toBeVisible();
+  // The page starts with the whole machine, then glides back to what Kinora looks at. You never
+  // moved the camera, so it doesn't wait first.
+  await expect(async () => expect(drift(await stillModel(page), atRod)).toBeLessThan(3)).toPass({ timeout: 6_000 });
+  // The window still builds, so it still stops the run.
+  await motion.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(footer(motion)).toContainText("You stopped it");
+});
+
+test("a past chat opens again read-only, and Replay shows what Kinora looked at", async ({ page }) => {
+  const [rod] = await truthGroup("stop1");
+  await script([{ say: "One look at the stopper." }, { call: "part_info", args: { path: rod } }]);
+  await onMotion(page);
+  const motion = card(page);
+  await startRun(page, "Only the stopper");
+  await expect(footer(motion)).toContainText("Done");
+
+  await motion.getByRole("button", { name: "Past chats" }).click();
+  await motion.getByRole("list", { name: "Past chats" }).getByRole("button", { name: /^Only the stopper/ }).click();
+  await expect(steps(motion)).toContainText("One look at the stopper.");
+  await expect(motion).toContainText('"Only the stopper"');
+  const look = steps(motion).getByRole("button", { name: /^Looking at Stopper Rod/ });
+  await expect(look).toHaveAttribute("aria-pressed", "false");
+  await motion.getByRole("button", { name: "Replay" }).click();
+  await expect(look).toHaveAttribute("aria-pressed", "true");
+  await expect(hintBox(page)).toHaveCount(0);
+});
+
+test("deleting a chat asks first, and once deleted it leaves the list and the card", async ({ page }) => {
+  await script([{ say: "A short look." }, { hang: true }]);
+  await onMotion(page);
+  const motion = card(page);
+  await startRun(page, "Short look");
+  await expect(steps(motion)).toContainText("A short look.");
+  const list = motion.getByRole("list", { name: "Past chats" });
+  const row = list.getByRole("button", { name: /^Short look/ });
+  const remove = list.getByRole("button", { name: "Delete chat: Short look" });
+  // While Kinora works in it, the chat can't be deleted.
+  await motion.getByRole("button", { name: "Past chats" }).click();
+  await expect(remove).toBeDisabled();
+  await motion.getByRole("button", { name: "Past chats" }).click();
+  await motion.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(footer(motion)).toContainText("You stopped it");
+
+  await motion.getByRole("button", { name: "Past chats" }).click();
+  await remove.click();
+  const ask = page.getByRole("dialog", { name: "Delete this chat?" });
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(row).toBeVisible();
+  await remove.click();
+  await ask.getByRole("button", { name: "Delete chat" }).click();
+  await expect(row).toHaveCount(0);
+  await expect(motion.getByText("No chats on this computer yet.")).toBeVisible();
+  // It was the module's last run, so the chat waits for a new one.
+  await motion.getByRole("button", { name: "Past chats" }).click();
+  await expect(welcome(motion)).toBeVisible();
+  await expect(hintBox(motion)).toBeVisible();
+});
+
+test("a teammate's window sees the newest proposal, but no Find what moves and none of your chats", async ({ page, browser }) => {
+  await script([{ call: "submit_proposal", args: { proposal: await proposal() } }]);
+  await onMotion(page);
+  await startRun(page, "For the team");
+  await expect(footer(card(page))).toContainText("Done");
+
+  // Engineer B on Computer B opens the same folder, as on a shared drive.
+  await ask(secondHelper, "workspaces/open", { path: line.workspace.path });
+  const teammate = await (await browser.newContext({ baseURL: secondHelper })).newPage();
+  await teammate.goto(motionUrl());
+  const motion = card(teammate);
+  await teammate.getByRole("button", { name: "See what Kinora found" }).click();
+  await expect(motion).toContainText("Only the builder can ask Kinora to find what moves.");
+  await expect(motion.getByRole("region", { name: "Newest proposal" }).getByRole("button", { name: /^Stopper 1/ })).toBeVisible();
+  await expect(findButton(teammate)).toHaveCount(0);
+  await expect(hintBox(teammate)).toHaveCount(0);
+  await motion.getByRole("button", { name: "Past chats" }).click();
+  await expect(motion).toContainText("No chats on this computer yet.");
+});
+
+test("on a phone the chat opens as a drawer", async ({ page }) => {
+  await script([{ say: "Hello on a small screen." }]);
+  await onMotion(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(card(page)).toBeHidden();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Chat" });
+  await startRun(page, "");
+  await expect(steps(drawer)).toContainText("Hello on a small screen.");
+  await expect(footer(drawer)).toContainText("Done");
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+});
+
+test("the look settings step aside while the chat is open, and going to another page shuts the chat", async ({ page }) => {
+  await onMotion(page);
+  const pages = page.getByRole("navigation", { name: "Module pages" });
+  await expect(page.getByRole("button", { name: "Chat", exact: true })).toHaveCount(0);
+  await pages.getByRole("link", { name: "Look" }).click();
+  const look = page.getByRole("region", { name: "Look" });
+  await expect(look).toBeVisible();
+
+  await hintBox(page).click();
+  await expect(look).toBeHidden();
+  await bar(page).getByRole("button", { name: "Open the chat" }).click();
+  await expect(card(page)).toBeVisible();
+  await expect(welcome(card(page))).toBeVisible();
+  await expect(look).toBeHidden();
+  await card(page).getByRole("button", { name: "Close the chat" }).click();
+  await expect(card(page)).toBeHidden();
+  await expect(look).toBeVisible();
+
+  await hintBox(page).click();
+  await bar(page).getByRole("button", { name: "Open the chat" }).click();
+  await expect(card(page)).toBeVisible();
+  await pages.getByRole("link", { name: "Model" }).click();
+  await expect(card(page)).toBeHidden();
+  await expect(page.getByRole("region", { name: "Parts tree" })).toBeVisible();
+});
+
+test("the keyboard alone reaches the hint box and starts a run", async ({ page }) => {
+  await script([{ say: "Started from the keyboard." }]);
+  await onMotion(page);
+  const motion = card(page);
+  const hint = hintBox(page);
+  // / goes to the bar from anywhere on the page, and Tab reaches it too.
+  await page.keyboard.press("/");
+  await expect(hint).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(hint).not.toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(hint).toBeFocused();
+  await page.keyboard.type("Typed hint");
+  // Enter sends, as in every chat. Shift+Enter starts a new line instead.
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("on two lines");
+  await expect(hint).toHaveValue("Typed hint\non two lines");
+  await page.keyboard.press("Enter");
+  await expect(steps(motion)).toContainText("Started from the keyboard.");
+  await expect(footer(motion)).toContainText("Done");
+});
+
+// Costs real money: your own Claude Code, signed in, finds what moves on the test conveyor through
+// the page (about US $0.30 of your plan). CI never runs it. It answers every question with "use
+// your best guess", as real-run.test.ts does, and keeps the proposal and its score in
+// .cache/real-runs/. Run it with `KINEMATE_E2E_REAL_CLAUDE=1 pnpm e2e:local --grep "real Claude"`.
+test("@local your real Claude Code finds what moves through the page, and its proposal gets every point under US $1", async ({ page, baseURL }) => {
+  test.skip(!realClaude, "Set KINEMATE_E2E_REAL_CLAUDE=1 to pay for a real run");
+  await onMotion(page);
+  test.setTimeout(20 * 60_000);
+  const motion = card(page);
+  await startRun(page, "");
+  const stop = motion.getByRole("button", { name: "Stop", exact: true });
+  await expect(stop).toBeVisible();
+
+  // Watch the run: skip each question and note whether the camera ever marked what Kinora looked at.
+  const skip = motion.getByRole("button", { name: "Skip, use your best guess" });
+  let followed = false;
+  while (await stop.isVisible()) {
+    if (await skip.count()) await skip.first().click();
+    followed ||= Number(await preview(page).getAttribute("data-marked")) > 0;
+    await page.waitForTimeout(1_000);
+  }
+  await expect(footer(motion)).toContainText("Done");
+  for (const section of ["Belts", "Moving groups", "Stations", "First draft of the cycle"]) await expect(motion.getByRole("region", { name: section })).toBeVisible();
+  expect(followed, "the camera never followed what Kinora looked at").toBe(true);
+
+  const [saved] = await (await fetch(`${baseURL}/api/workspaces/${line.workspace.id}/modules/infeed/proposals`)).json();
+  const folder = path.resolve("..", "..", ".cache", "real-runs", `page-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+  await mkdir(folder, { recursive: true });
+  await writeFile(path.join(folder, "proposal.json"), JSON.stringify(saved.proposal, null, 2));
+  const scored = spawnSync("uv", ["run", "kinemate-score", path.join(folder, "proposal.json"), path.join(testMachines, "test-conveyor.truth.json")], { cwd: path.resolve("..", ".."), encoding: "utf8" });
+  await writeFile(path.join(folder, "score.txt"), scored.stdout);
+  console.log(`${saved.run.model}: ${saved.run.seconds.toFixed(0)} s, US $${saved.run.usd.toFixed(2)}${saved.run.usdExact ? "" : " (estimate)"}, ${saved.questions.length} questions\n${scored.stdout}Kept in ${folder}`);
+  expect(scored.status, "not every point is right").toBe(0);
+  expect(saved.run.usd).toBeLessThan(1);
+});

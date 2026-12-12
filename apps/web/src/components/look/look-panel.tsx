@@ -8,7 +8,7 @@ import { XIcon } from "@/components/icons/x";
 import { CARD_TITLE, CARD_TITLE_ROW } from "@/components/model/stage-card";
 import { Tag } from "@/components/tag";
 import { buttonVariants } from "@/components/ui/button";
-import { useKept } from "@/hooks/use-kept";
+import { useKeptWidth } from "@/hooks/use-kept-width";
 import { MaterialsSettings } from "./materials-settings";
 import { EVEN } from "./parts";
 import { QualitySettings } from "./quality-settings";
@@ -17,14 +17,8 @@ import { SceneSettings } from "./scene-settings";
 /** The panel on a desk: how wide it may be. Every tab has the same width. */
 export const LOOK_WIDTH = { least: 296, start: 320, most: 480 };
 
-const KEPT = "km-look-panel";
-
 /** How wide you left the panel on this browser, and a way to change it. The first HTML shows it as new. */
-export function useLookWidth(): [number, (width: number) => void] {
-  const [kept, keep] = useKept(KEPT);
-  const width = Math.min(LOOK_WIDTH.most, Math.max(LOOK_WIDTH.least, Math.round(Number(kept)) || LOOK_WIDTH.start));
-  return [width, (next) => keep(String(Math.min(LOOK_WIDTH.most, Math.max(LOOK_WIDTH.least, Math.round(next)))))];
-}
+export const useLookWidth = () => useKeptWidth("km-look-panel", LOOK_WIDTH);
 
 /** Whether what you see is saved for everyone, on its way there, or only yours to try. */
 export type LookState = "saved" | "saving" | "trying";

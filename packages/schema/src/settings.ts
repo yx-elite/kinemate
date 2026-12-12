@@ -15,6 +15,18 @@ export const RecentWorkspace = z.object({ id: z.uuid(), path: z.string(), lastOp
 export type RecentWorkspace = z.infer<typeof RecentWorkspace>;
 
 /** Your own settings, in settings.json. Never inside a workspace. */
+/**
+ * A hint you saved to ask Kinora again: type / in the chat's bar and pick it by its name. Kept on
+ * this computer, for every workspace.
+ */
+export const Skill = z.object({
+  /** Short words joined by dashes, such as "belts-on-top". */
+  name: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(40),
+  hint: z.string().min(1).max(2000),
+  savedAt: z.iso.datetime(),
+});
+export type Skill = z.infer<typeof Skill>;
+
 export const AppSettings = z.object({
   format: z.literal(1),
   provider: Provider.nullable(),
@@ -25,6 +37,8 @@ export const AppSettings = z.object({
   welcomed: z.boolean().default(false),
   /** How teammates see you. Older files leave it out. */
   profile: Profile.optional(),
+  /** The hints you saved to ask again. Older files leave it out. */
+  skills: z.array(Skill).default([]),
 });
 export type AppSettings = z.infer<typeof AppSettings>;
 
@@ -35,6 +49,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: "system",
   recentWorkspaces: [],
   welcomed: false,
+  skills: [],
 };
 
 /** The settings a screen may change. */

@@ -2,16 +2,13 @@
 
 import { CheckResult, type Provider } from "@kinemate/schema";
 import { useRouter } from "next/navigation";
-import { cn } from "cn";
-import { toast } from "sonner";
-import { AppDialog, DialogHeading, FormFooter } from "@/components/app-dialog";
-import { ErrorNote } from "@/components/error-note";
+import { AppDialog, DialogHeading } from "@/components/app-dialog";
+import { DeleteButton } from "@/components/delete-button";
 import { SettingsCard, SettingsRow, SettingsStatus } from "@/components/settings/settings-card";
 import { StatusDot } from "@/components/status-dot";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { DialogBody, DialogClose, DialogFooter, DialogSheet } from "@/components/ui/dialog";
-import { useAction } from "@/hooks/use-action";
 import { api } from "@/lib/api";
 import { KIND_NAMES, statusDot, statusLine, useProviderStatus } from "./ai-status";
 import { CheckList, useProviderChecks } from "./provider-checks";
@@ -150,15 +147,9 @@ function ChooseProvider({ label, primary }: { label: string; primary?: boolean }
 /** Removes the key from the keychain, after asking. The AI then goes back to not chosen. */
 function RemoveKey() {
   return (
-    <AskFirst
-      label="Remove key"
-      title="Remove your API key?"
-      description="Kinemate deletes it from this computer's keychain."
-      warning="The AI stops working until you set it up again."
-      done="API key removed"
-      atEdge
-      run={() => api.delete("provider/key")}
-    />
+    <AskFirst label="Remove key" title="Remove your API key?" description="Kinemate deletes it from this computer's keychain." done="API key removed" atEdge run={() => api.delete("provider/key")}>
+      The AI stops working until you set it up again.
+    </AskFirst>
   );
 }
 
@@ -172,55 +163,37 @@ function SignOut({ onSignedOut }: { onSignedOut: () => void }) {
       label="Sign out"
       title="Sign out of Claude Code?"
       description="Kinemate runs claude auth logout in your own Claude Code."
-      warning="This signs Claude Code out on this computer, including in your terminal and other apps. You can sign in again any time."
       done="Signed out of Claude Code"
       run={async () => {
         const check = await api.post("provider/sign-out", CheckResult, {});
         if (!check.ok && check.problem !== "signed-out") throw new Error(check.message);
         onSignedOut();
       }}
-    />
+    >
+      This signs Claude Code out on this computer, including in your terminal and other apps. You can sign in again any time.
+    </AskFirst>
   );
 }
 
-/** A quiet button that asks first in a dialog, then runs `run`. Its red button confirms. */
-function AskFirst({ label, title, description, warning, done, run, atEdge }: { label: string; title: string; description: string; warning: string; done: string; run: () => Promise<unknown>; atEdge?: boolean }) {
+/** The red-when-pointed button that asks first, then runs `run` and reads the AI status again. */
+function AskFirst({ label, title, description, done, run, atEdge, children }: { label: string; title: string; description: string; done: string; run: () => Promise<unknown>; atEdge?: boolean; children: string }) {
   const router = useRouter();
   const { refresh } = useProviderStatus();
-  const action = useAction();
   return (
-    <AppDialog
-      trigger={
-        <Button variant="quiet" size="sm" className={cn("hover:text-bad aria-expanded:text-bad", atEdge && "-my-1 -mr-2.5")}>
-          {label}
-        </Button>
-      }
+    <DeleteButton
+      words
+      label={label}
+      className={atEdge ? "-my-1 -mr-2.5" : undefined}
+      title={title}
+      description={description}
+      onDelete={async () => {
+        await run();
+        await refresh();
+      }}
+      done={done}
+      onDone={router.refresh}
     >
-      {(close) => (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            action.run(async () => {
-              await run();
-              await refresh();
-              return () => {
-                close();
-                toast.success(done);
-                router.refresh();
-              };
-            });
-          }}
-        >
-          <DialogSheet>
-            <DialogHeading title={title} description={description} />
-            <DialogBody>
-              <p className="text-sm">{warning}</p>
-              <ErrorNote>{action.error}</ErrorNote>
-            </DialogBody>
-          </DialogSheet>
-          <FormFooter submitLabel={label} disabled={action.pending} destructive />
-        </form>
-      )}
-    </AppDialog>
+      {children}
+    </DeleteButton>
   );
 }

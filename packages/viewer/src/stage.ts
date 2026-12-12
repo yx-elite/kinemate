@@ -218,6 +218,11 @@ export type Stage = {
    */
   setSelected(path: string | null): void;
   /**
+   * Marks the parts at `paths` too, with the same mark as the selection, such as the parts of one
+   * moving group. Kept for the next model shown, like the selection. A hidden part is never marked.
+   */
+  setMarked(paths: readonly string[]): void;
+  /**
    * Hides the parts at `paths`, with every part inside a sub-assembly among them, and shows every
    * other. A hidden part is not drawn, casts no shadow, lets a click through and is left out when
    * the view frames the model. The floor stays under the whole machine. Kept for the next model
@@ -316,6 +321,14 @@ export type Stage = {
    * show, it frames the whole model, as `fitView` does.
    */
   fitPart(path: string): void;
+  /** Frames the parts at `paths` together, as `fitPart` frames one. */
+  fitParts(paths: readonly string[]): void;
+  /**
+   * Frames a space of the machine from the side the camera looks from now, as `fitPart` frames a
+   * part: the box from corner `low` to corner `high`, in metres, in the machine's own frame (the
+   * axes of its drawing, as `pose` uses them).
+   */
+  fitBox(low: readonly number[], high: readonly number[]): void;
   /**
    * Tells `listener` which way the camera faces with the next picture, and again each time the camera
    * turns: its right, up and back directions in the scene, three numbers each. For a view cube. Until
@@ -457,13 +470,15 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** Which pieces of the model belong to which part. */
   let parts: PartIndex | undefined;
   let selected: string | null = null;
+  let alsoMarked: readonly string[] = [];
   const hiding = createHiding();
   /** The paths of the parts someone hid. */
   let hidden: readonly string[] = [];
   /** Draws the mark on the selected part of the model as it stands now, on the pieces that show. */
   const mark = () => {
     model?.updateWorldMatrix(true, true);
-    marks.show(parts && selected !== null ? parts.piecesOf(selected).filter((piece) => !hiding.hides(piece)) : []);
+    const paths = selected === null ? alsoMarked : [selected, ...alsoMarked];
+    marks.show(parts ? paths.flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece)) : []);
     dirty = true;
   };
   let tellPick: ((path: string | null) => void) | undefined;
@@ -953,6 +968,23 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
 
   /** The direction from what the camera looks at toward the camera, of length 1. */
   const lookingFrom = () => camera.position.clone().sub(controls.target).normalize();
+  /** Frames the pieces of the parts at `paths` that show, or the whole model when none shows. */
+  function fitPaths(paths: readonly string[]) {
+    if (!model || !parts || !shape) return;
+    const pieces = paths.flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece));
+    if (pieces.length === 0) return aim(lookingFrom(), true);
+    model.updateWorldMatrix(true, true);
+    fitCorners(pieceCorners(pieces, hiding));
+  }
+  /** Glides to frame the points `corners`, in the scene, from the side the camera looks from now, in the free part of the box. */
+  function fitCorners(corners: Vector3[]) {
+    const centre = new Box3().setFromPoints(corners).getCenter(new Vector3());
+    const from = lookingFrom();
+    // Framed in the free part of the box, which `ready` points the picture at.
+    ready(from);
+    const { distance, shift } = fit(seenFrom(corners, centre, from), (VIEW_TAN * open) / PART_ROOM, VIEW_TAN / PART_ROOM);
+    closeIn(centre.add(shift), from, distance);
+  }
 
   /** Glides the camera to look at `target` from `from`, `distance` away, and makes it yours. Call `ready` first. */
   function closeIn(target: Vector3, from: Vector3, distance: number) {
@@ -1050,18 +1082,14 @@ async function show(src: string, sameMachine: boolean) {
       ready(from);
       closeIn(target, from, distance);
     },
-    fitPart(path) {
-      if (!model || !parts || !shape) return;
-      const pieces = parts.piecesOf(path).filter((piece) => !hiding.hides(piece));
-      if (pieces.length === 0) return aim(lookingFrom(), true);
-      model.updateWorldMatrix(true, true);
-      const corners = pieceCorners(pieces, hiding);
-      const centre = new Box3().setFromPoints(corners).getCenter(new Vector3());
-      const from = lookingFrom();
-      // Framed in the free part of the box, which `ready` points the picture at.
-      ready(from);
-      const { distance, shift } = fit(seenFrom(corners, centre, from), (VIEW_TAN * open) / PART_ROOM, VIEW_TAN / PART_ROOM);
-      closeIn(centre.add(shift), from, distance);
+    fitPart: (path) => fitPaths([path]),
+    fitParts: fitPaths,
+    fitBox(low, high) {
+      if (!model || !shape) return;
+      upright.updateMatrixWorld();
+      const corners: Vector3[] = [];
+      for (const x of [low[0], high[0]]) for (const y of [low[1], high[1]]) for (const z of [low[2], high[2]]) corners.push(new Vector3(x, y, z).applyMatrix4(upright.matrixWorld));
+      fitCorners(corners);
     },
     watchView(listener) {
       tellView = listener;
@@ -1114,6 +1142,10 @@ async function show(src: string, sameMachine: boolean) {
       selected = path;
       mark();
       found();
+    },
+    setMarked(paths) {
+      alsoMarked = paths;
+      mark();
     },
     setHidden(paths) {
       hidden = paths;

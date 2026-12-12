@@ -912,7 +912,9 @@ test("the builder saves views for everyone, renames and moves them, and Shift an
   await page.reload();
   await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
   await page.getByRole("button", { name: "Views" }).click();
+  // Deleting asks first, like every delete.
   await views.getByRole("button", { name: "Delete Right end" }).click();
+  await page.getByRole("dialog", { name: "Delete Right end?" }).getByRole("button", { name: "Delete view" }).click();
   await expect.poll(names).toEqual(["From above"]);
   await page.keyboard.press("Escape");
   await page.keyboard.press("ControlOrMeta+z");
@@ -1593,8 +1595,10 @@ test("Settings shows how much disk the local copies use, and clears them", async
   const row = page.getByRole("definition").filter({ hasText: path.join(secondHome, "cache") });
   await expect(row).toContainText(/\d+ STEP files? · [\d.,]+ (kB|MB|GB)/);
   await page.getByRole("button", { name: "Clear local copies" }).click();
+  await page.getByRole("dialog", { name: "Clear the local copies?" }).getByRole("button", { name: "Clear local copies" }).click();
   await expect(page.getByText("Local copies cleared")).toBeVisible();
   await expect(row).toContainText("Empty");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Clear local copies" })).toBeDisabled();
 });
 

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { type EndEvent, findClaudeCode, readApiKey, type Run, type RunSettings, startRun } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
-import type { PlanLimit, ProposalFile, ProviderKind, RunCost, RunEnd, RunEvent, RunNews, UsageLine } from "@kinemate/schema";
+import { DEFAULT_RUN_CHOICE, type PlanLimit, type ProposalFile, type ProviderKind, type RunCost, type RunEffort, type RunEnd, type RunEvent, type RunModel, type RunNews, type UsageLine } from "@kinemate/schema";
 import {
   addUsage,
   closeLeftoverRuns,
@@ -19,9 +19,8 @@ import {
   startChat,
 } from "@kinemate/workspace";
 import { type ModuleRef, moduleKey } from "./module-ref";
+import { AGENT } from "@/lib/agent";
 
-/** The model that finds what moves: measured to get every point of the test conveyor (docs/ai-runs.md). */
-const MODEL = "claude-opus-5-5";
 /** A run ends here, in US dollars. A normal run costs about $0.30, and $0.85 on a big real file. */
 const SPENDING_LIMIT_USD = 2;
 /** Time Claude works, not counting time it waits for you. Normal runs take 1 to 3 minutes. */
@@ -36,7 +35,7 @@ export const RUN_NEWS_WAIT_MS = 25_000;
 /** Another run goes on. Nothing started. */
 export class AiRunBusyError extends KinemateError {
   constructor(module: string) {
-    super("AI_RUN_BUSY", `Claude is already finding what moves in ${module}. This computer runs one at a time.`);
+    super("AI_RUN_BUSY", `${AGENT} is already finding what moves in ${module}. This computer runs one at a time.`);
   }
 }
 
@@ -61,6 +60,13 @@ export class AiRunNotFoundError extends KinemateError {
   }
 }
 
+/** The chat's run still goes on, so its chat can't be deleted yet. */
+export class AiRunGoingError extends KinemateError {
+  constructor() {
+    super("AI_RUN_GOING", `${AGENT} is still working in this chat. Stop it first, then delete the chat.`);
+  }
+}
+
 /** How this computer talks to Claude, and the Python that runs the tool box. */
 export type Setup = Pick<RunSettings, "program" | "mode" | "apiKey" | "python">;
 
@@ -70,6 +76,8 @@ type Current = {
   key: string;
   moduleName: string;
   hint: string;
+  /** The model and effort you chose for it, and whether every tool use asks you first. */
+  choice: { model: RunModel; effort: RunEffort; ask: boolean };
   startedAt: string;
   events: RunEvent[];
   ended: boolean;
@@ -140,13 +148,14 @@ export function createRuns({
     else current.stopWith = end;
   }
 
-  async function start(held: HeldLock, hint: string): Promise<{ id: string }> {
+  async function start(held: HeldLock, hint: string, choice = DEFAULT_RUN_CHOICE): Promise<{ id: string }> {
     const previous = kept.current;
     if (previous && !previous.ended) throw new AiRunBusyError(previous.moduleName);
     const id = randomUUID();
-    const current: Current = { id, key: moduleKey(held), moduleName: held.moduleId, hint, startedAt: new Date(clock()).toISOString(), events: [], ended: false };
+    const current: Current = { id, key: moduleKey(held), moduleName: held.moduleId, hint, choice, startedAt: new Date(clock()).toISOString(), events: [], ended: false };
     // Taken at once, before anything is awaited, so a second start at the same moment is refused.
     kept.current = current;
+    wake();
     let folder: string | undefined;
     try {
       const inputs = await runInputs(held.root, held.moduleId);
@@ -176,7 +185,7 @@ export function createRuns({
       revision: inputs.revision,
       hint: current.hint,
       adapter: how.mode,
-      model: MODEL,
+      model: current.choice.model,
     });
     let cost: RunCost = { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0, usdExact: false };
     let limit: PlanLimit | undefined;
@@ -188,7 +197,7 @@ export function createRuns({
       workspace: inputs.workspace,
       module: inputs.module,
       adapter: how.mode,
-      model: MODEL,
+      model: current.choice.model,
       tokens: end.tokens,
       usd: end.usd,
       usdExact: end.usdExact,
@@ -204,7 +213,8 @@ export function createRuns({
     };
     note();
 
-    const onEvent = (event: RunEvent) => {
+    const onEvent = (happened: RunEvent) => {
+      const event = { ...happened, at: Math.round(seconds() * 10) / 10 };
       current.events.push(event);
       chat.add(event).catch((error: unknown) => console.error("Kinemate couldn't add to the chat file:", error));
       if (event.type === "cost") cost = { tokens: event.tokens, usd: event.usd, usdExact: event.usdExact };
@@ -227,7 +237,7 @@ export function createRuns({
         recipe: inputs.recipe,
         madeAt: new Date(clock()).toISOString(),
         madeBy: held.lock.builder,
-        run: { adapter: how.mode, model: MODEL, usd: cost.usd, usdExact: cost.usdExact, seconds: seconds() },
+        run: { adapter: how.mode, model: current.choice.model, usd: cost.usd, usdExact: cost.usdExact, seconds: seconds() },
         hint: current.hint,
         proposal,
         questions: [...questions.values()],
@@ -243,7 +253,7 @@ export function createRuns({
 
     try {
       const { spendingLimitUsd, timeLimitMs } = limits;
-      current.run = await launch({ ...how, spendingLimitUsd, timeLimitMs, folder, hint: current.hint, model: MODEL, onEvent, onProposal });
+      current.run = await launch({ ...how, spendingLimitUsd, timeLimitMs, folder, hint: current.hint, ...current.choice, onEvent, onProposal });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       onEvent({ type: "end", end: "failed", message, seconds: seconds(), ...cost });
@@ -266,13 +276,13 @@ export function createRuns({
   }
 
   return {
-    /** Starts a run on the module whose lock `held` is, with the engineer's hint. Fails with `AiRunBusyError` while another run goes on. */
+    /** Starts a run on the module whose lock `held` is, with the engineer's hint, and the model and effort they chose. Fails with `AiRunBusyError` while another run goes on. */
     start,
 
     /**
-     * The module's run and its events after number `after`. With `waitMs`, when there is nothing new
-     * and the run hasn't ended, it waits up to that long for news. `run` is the run the page knows:
-     * for another one, its events come from the first.
+     * The module's run and its events after number `after`. With `waitMs`, when the page already
+     * knows everything, also the end, it waits up to that long for news, so a page never asks again
+     * and again. `run` is the run the page knows: for another one, its events come from the first.
      */
     async news(module: ModuleRef, { after = 0, run, waitMs = 0 }: { after?: number; run?: string; waitMs?: number } = {}): Promise<RunNews> {
       const shown = (): RunNews => {
@@ -286,7 +296,7 @@ export function createRuns({
         };
       };
       const now = shown();
-      if (waitMs > 0 && now.events.length === 0 && !now.run?.ended) await newsOrTimeout(waitMs);
+      if (waitMs > 0 && now.events.length === 0 && now.run?.id === run) await newsOrTimeout(waitMs);
       return shown();
     },
 
@@ -298,6 +308,19 @@ export function createRuns({
 
     /** Stops the module's run `id` at once. */
     stop: (module: ModuleRef, id: string) => going(module, id).stop("stopped"),
+
+    /**
+     * Before the chat of run `id` is deleted: refuses while the run goes on, waits until it has
+     * written everything, and stops showing it as the module's last run.
+     */
+    async forget(module: ModuleRef, id: string): Promise<void> {
+      const current = ofModule(module);
+      if (current?.id !== id) return;
+      if (!current.ended) throw new AiRunGoingError();
+      await current.finished;
+      if (kept.current === current) kept.current = undefined;
+      wake();
+    },
 
     /** Stops the module's run, if one goes on, such as when this computer stops building it. */
     stopModule: (module: ModuleRef, end: "lock-lost" = "lock-lost") => stopCurrent(ofModule(module), end),
@@ -314,15 +337,20 @@ export function createRuns({
   };
 }
 
-/** Your own Claude Code, the way Settings says to use it, and the Python of the Kinemate folder. */
-async function yourClaude(): Promise<Setup> {
+/** Your own Claude Code, the way Settings says to use it. */
+export async function yourClaudeCode(): Promise<Omit<Setup, "python">> {
   const { provider } = await loadSettings();
   if (!provider) throw new AiNotSetUpError();
   const program = await findClaudeCode();
   if (!program) throw new ClaudeCodeMissingError();
   const apiKey = provider.kind === "api-key" ? await readApiKey() : undefined;
   if (provider.kind === "api-key" && !apiKey) throw new ClaudeCodeMissingError("No API key is saved. Add yours in Settings.");
-  return { program, mode: provider.kind satisfies ProviderKind, ...(apiKey && { apiKey }), python: await findPython() };
+  return { program, mode: provider.kind satisfies ProviderKind, ...(apiKey && { apiKey }) };
+}
+
+/** Your own Claude Code, and the Python of the Kinemate folder for the tool box. */
+async function yourClaude(): Promise<Setup> {
+  return { ...(await yourClaudeCode()), python: await findPython() };
 }
 
 const KEY = Symbol.for("kinemate.ai-runs.kept");

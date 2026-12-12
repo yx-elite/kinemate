@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { InvalidFileError } from "./errors.ts";
 import { addRecent } from "./recent.ts";
-import { loadSettings, saveProvider, saveSettings, settingsPath, skipWelcome, tryLoadSettings, updateSettings } from "./settings-store.ts";
+import { deleteSkill, loadSettings, saveProvider, saveSettings, saveSkill, settingsPath, skipWelcome, tryLoadSettings, updateSettings } from "./settings-store.ts";
 
 beforeEach(async () => {
   process.env.KINEMATE_HOME = await mkdtemp(path.join(os.tmpdir(), "km-home-"));
@@ -32,6 +32,26 @@ describe("settings store", () => {
     const { welcomed: _, ...older } = { ...DEFAULT_SETTINGS, theme: "dark" as const };
     await writeFile(settingsPath(), JSON.stringify(older));
     expect(await loadSettings()).toEqual({ ...older, welcomed: false });
+  });
+
+  it("keeps skills by name: a second save with one name replaces it, and a delete twice is fine", async () => {
+    const savedAt = new Date(0).toISOString();
+    await saveSkill({ name: "belts-on-top", hint: "Two belts on top.", savedAt });
+    await saveSkill({ name: "stoppers", hint: "The stoppers rise.", savedAt });
+    await saveSkill({ name: "belts-on-top", hint: "Two belts on top, pallets back underneath.", savedAt });
+    expect((await loadSettings()).skills.map(({ name, hint }) => [name, hint])).toEqual([
+      ["stoppers", "The stoppers rise."],
+      ["belts-on-top", "Two belts on top, pallets back underneath."],
+    ]);
+    await deleteSkill("stoppers");
+    await deleteSkill("stoppers");
+    expect((await loadSettings()).skills.map((skill) => skill.name)).toEqual(["belts-on-top"]);
+  });
+
+  it("reads a file saved before Kinemate kept skills", async () => {
+    const { skills: _, ...older } = DEFAULT_SETTINGS;
+    await writeFile(settingsPath(), JSON.stringify(older));
+    expect((await loadSettings()).skills).toEqual([]);
   });
 
   it("marks the welcome page done when a provider is chosen or set up later", async () => {

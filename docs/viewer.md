@@ -470,7 +470,10 @@ going. `goTo(pose)` turns the pose back into the scene and glides there the same
 or jumps for someone who asked for less motion. A pose from below the floor stays there, as the
 bottom view does. `fitPart(path)` frames the pieces of one part, or of every part in a
 sub-assembly, from the side the camera looks from now, with the same framing as Fit to screen
-(`framing.ts`) and in the free part beside the cards. Hidden pieces don't count, and when nothing
+(`framing.ts`) and in the free part beside the cards. `fitParts(paths)` frames several together,
+such as one moving group, and `fitBox(low, high)` frames a space of the machine, given in metres
+in the machine's own frame, as `pose` uses it. The Motion page uses both to follow what Claude
+looks at. `marked` gives parts the selection's mark as well, such as the parts of one moving group. Hidden pieces don't count, and when nothing
 of it shows it does what `fitView` does. After `goTo` and `fitPart` the camera is yours: it stays
 put when a card opens or folds, until Reset view, Fit to screen, a view or a new machine frames it
 again. The zoom limits and how far the camera sees grow for the new distance, so a pose far out is

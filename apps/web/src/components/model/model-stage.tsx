@@ -4,7 +4,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { type Background, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, type OpenedWorkspace, type Quality, type SavedViews, TreeFile } from "@kinemate/schema";
 import { type Cost, type Drawn, type FoundMaterials, lengthText, ModelPreview, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -12,6 +12,9 @@ import { type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef
 import { ActionButton } from "@/components/action-button";
 import { backdropOf } from "@/components/look/backdrop";
 import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
+import { ChatButton } from "@/components/motion/chat-button";
+import { MOTION_WIDTH, MotionPanel, useMotionWidth } from "@/components/motion/motion-panel";
+import type { WidthRange } from "@/hooks/use-kept-width";
 import { partCopies } from "@/components/look/part-copies";
 import { useChoice } from "@/components/look/use-choice";
 import { useFold } from "@/components/app-shell/app-shell";
@@ -47,6 +50,8 @@ import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
 /** A tree not read yet. */
 const NO_NODES: TreeFile["nodes"] = [];
 const NO_SIZES: ReadonlyMap<string, number> = new Map();
+/** No parts marked. */
+const NO_PATHS: readonly string[] = [];
 /** No saved views: a list, so the first save keeps the shape the file has. */
 const NO_VIEWS: SavedViews = [];
 
@@ -54,9 +59,9 @@ const NO_VIEWS: SavedViews = [];
 const EDGE = 12;
 
 /**
- * The Model page and the Look page: one 3D stage for both, so going from one to the other never
+ * The Model, Look and Motion pages: one 3D stage for all three, so going from one to another never
  * loads the model again. `view` says which: "model" has the parts tree on the left, "look" has the
- * light and quality settings on the right.
+ * light and quality settings on the right, and "motion" the chat that finds what moves.
  *
  * The 3D stage fills the whole shell, and the controls float on it. A bar floats
  * along the top, and the parts tree floats under it on the left, or opens as a drawer on a phone.
@@ -95,7 +100,7 @@ export function ModelStage({
   views?: SavedViews;
   /** The path of the part the address names: it opens selected. */
   part?: string;
-  view: "model" | "look";
+  view: "model" | "look" | "motion";
 }) {
   const { id: workspaceId } = workspace;
   const { id: moduleId } = module;
@@ -149,8 +154,36 @@ export function ModelStage({
   /** The parts you hid, on this browser only, for this revision. */
   const hiding = useHiddenParts(`km-hidden:${workspaceId}/${moduleId}/${revision}`, tree?.nodes ?? NO_NODES, groups);
   useHideKeys(selected, hiding);
-  const lookBeside = page === "look" && !phone;
   const [lookWidth, setLookWidth] = useLookWidth();
+  const [motionWidth, setMotionWidth] = useMotionWidth();
+  /**
+   * The chat with Kinora, on every page with the 3D view. On a desk its bar waits on the dock at the
+   * bottom of the stage, and the card opens once you send or click the dock. On a phone the chat is
+   * a drawer that the Chat button opens.
+   */
+  const [chatOpen, setChatOpen] = useState(false);
+  const [phoneChat, setPhoneChat] = useState(false);
+  /** Whether you use the bar on the dock now. */
+  const [engaged, setEngaged] = useState(false);
+  // Going to another page shuts the chat, so the page shows its own cards.
+  const [pageWas, setPageWas] = useState(page);
+  if (pageWas !== page) {
+    setPageWas(page);
+    setChatOpen(false);
+  }
+  /**
+   * While you ask Kinora or read the chat, the cards step aside, so the chat and the machine have the
+   * stage. They come back as they were. Kinora's changes show on the machine itself.
+   */
+  const quiet = !phone && (chatOpen || engaged);
+  /** How much of the stage's right side the cards cover: the chat card, or the look settings. */
+  const besideRight = phone ? 0 : chatOpen ? EDGE + motionWidth : page === "look" ? EDGE + lookWidth : 0;
+  /** How much of the stage's left side the parts card covers. */
+  const besideLeft = page === "model" && tree && !phone && !look.shut && !chatOpen ? EDGE + look.width : 0;
+  /** The dock at the bottom of the stage, where the chat's bar waits while the card is shut. */
+  const [dock, setDock] = useState<HTMLElement | null>(null);
+  /** Parts the chat marks, such as one moving group or what Claude looks at. */
+  const [marked, setMarked] = useState<readonly string[]>(NO_PATHS);
   /** The frame-rate counter: undefined while it is off, null until the first count comes. */
   const [cost, setCost] = useState<Cost | null>();
   /** The floor grid is on until you hide it, on this browser. */
@@ -176,7 +209,7 @@ export function ModelStage({
   const shown = model && preview === "ready" && fasteners.ready;
 
   return (
-    <div style={backdrop.style} className={cn(grid && shown ? "stage-floor" : "stage", "absolute inset-0 overflow-hidden max-md:top-band")}>
+    <div style={backdrop.style} className={cn(grid && shown ? "stage-floor" : "stage", "@container/stage absolute inset-0 overflow-hidden max-md:top-band")}>
       {model && revision && (
         <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: shown ? 1 : 0 }} transition={{ duration: 0.4, ease: "easeOut" }}>
           <ModelPreview
@@ -200,10 +233,11 @@ export function ModelStage({
             materials={materials.chosen}
             onMaterials={setFound}
             onDrawn={setDrawn}
-            covered={page === "model" && tree && !phone && !look.shut ? EDGE + look.width : 0}
-            coveredRight={lookBeside ? EDGE + lookWidth : 0}
+            covered={besideLeft}
+            coveredRight={besideRight}
             grid={grid}
             selected={selected}
+            marked={phone ? (phoneChat ? marked : NO_PATHS) : chatOpen ? marked : NO_PATHS}
             hidden={hiding.hidden}
             onSizes={measured}
             onPick={select}
@@ -216,27 +250,112 @@ export function ModelStage({
       )}
       {!shown && <Waiting>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId) })}</Waiting>}
       <StageNav workspace={workspace} module={module} revision={revision} current={page}>
-        <BuilderChip size="default" />
+        <div className="flex items-center gap-2">
+          {phone && <ChatButton open={phoneChat} onToggle={() => setPhoneChat(!phoneChat)} />}
+          <BuilderChip size="default" />
+        </div>
       </StageNav>
-      {page === "model" && tree && revision && <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} selected={selected} onSelect={select} hiding={hiding} />}
-      {page === "model" && tree && revision && shown && selected !== null && (
-        <SelectedPart
-          nodes={tree.nodes}
-          path={selected}
-          revision={revision}
-          materialHref={lookHref(workspaceId, moduleId, asked)}
-          hidden={hiding.isHidden(selected)}
-          only={hiding.only === selected}
-          fastener={fasteners.factsOf(selected)}
-          onMark={canEdit ? (fastener) => void fasteners.mark(selected, fastener) : undefined}
-          onHide={() => hiding.toggle([selected])}
-          onOnly={() => hiding.showOnly(hiding.only === selected ? null : selected)}
-          onFit={() => view.current?.fitPart(selected)}
-          onClear={() => select(null)}
-        />
+      {page === "model" && tree && revision && (
+        <Away away={quiet}>
+          <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} selected={selected} onSelect={select} hiding={hiding} />
+        </Away>
       )}
-      {page === "look" && shown && <LookPlace phone={phone} width={lookWidth} onWidth={setLookWidth} light={light.chosen} onLight={light.change} background={background.chosen} onBackground={background.change} materials={materials.chosen} onMaterials={materials.change} found={found} selected={selected} copies={copies} onFactoryHandles={setFactoryHandles} quality={quality.chosen} onQuality={quality.change} drawn={drawn} grid={grid} onGrid={showGrid} state={lookState} closeHref={modelHref(workspaceId, moduleId, asked)} />}
-      {page === "model" && shown && !facePick.picking && !(job && isLive(job)) && <FastenerNote fasteners={fasteners} hidden={hiding.fasteners} canEdit={canEdit} covered={selected !== null} onShow={hiding.showFasteners} onSelect={select} />}
+      {page === "model" && tree && revision && shown && selected !== null && (
+        <Away away={quiet}>
+          <SelectedPart
+            nodes={tree.nodes}
+            path={selected}
+            revision={revision}
+            materialHref={lookHref(workspaceId, moduleId, asked)}
+            hidden={hiding.isHidden(selected)}
+            only={hiding.only === selected}
+            fastener={fasteners.factsOf(selected)}
+            onMark={canEdit ? (fastener) => void fasteners.mark(selected, fastener) : undefined}
+            onHide={() => hiding.toggle([selected])}
+            onOnly={() => hiding.showOnly(hiding.only === selected ? null : selected)}
+            onFit={() => view.current?.fitPart(selected)}
+            onClear={() => select(null)}
+          />
+        </Away>
+      )}
+      {page === "look" && shown && (
+        <Away away={quiet}>
+          <SidePlace
+            label="Look"
+            resize="Resize the look settings"
+            phone={phone}
+            width={lookWidth}
+            onWidth={setLookWidth}
+            range={LOOK_WIDTH}
+            drawerTitle={<LookTitle state={lookState} />}
+          >
+            {(titled) => (
+              <LookPanel
+                light={light.chosen}
+                onLight={light.change}
+                background={background.chosen}
+                onBackground={background.change}
+                materials={materials.chosen}
+                onMaterials={materials.change}
+                found={found}
+                selected={selected}
+                copies={copies}
+                onFactoryHandles={setFactoryHandles}
+                quality={quality.chosen}
+                onQuality={quality.change}
+                drawn={drawn}
+                grid={grid}
+                onGrid={showGrid}
+                state={lookState}
+                titled={titled}
+                closeHref={modelHref(workspaceId, moduleId, asked)}
+              />
+            )}
+          </SidePlace>
+        </Away>
+      )}
+      {/* One place for the chat on every page, so it stays the same card when you go between them. */}
+      {shown && (
+        <SidePlace
+          label="Chat"
+          resize="Resize the chat"
+          phone={phone}
+          width={motionWidth}
+          onWidth={setMotionWidth}
+          range={MOTION_WIDTH}
+          open={phone || chatOpen}
+          tall
+          drawer={{ open: phoneChat, onOpenChange: setPhoneChat }}
+          drawerTitle={<h2 className={CARD_TITLE}>Chat</h2>}
+        >
+          {(titled) => (
+            <MotionPanel
+              workspaceId={workspaceId}
+              moduleId={moduleId}
+              view={view}
+              onMark={setMarked}
+              titled={titled}
+              open={phone || chatOpen}
+              onOpen={() => (phone ? setPhoneChat(true) : setChatOpen(true))}
+              onClose={() => (phone ? setPhoneChat(false) : setChatOpen(false))}
+              dock={phone ? null : dock}
+              onEngage={setEngaged}
+            />
+          )}
+        </SidePlace>
+      )}
+      {/* The dock: the chat's bar at the bottom middle, with the fastener note above it. Lifted over the tools bar where the stage is narrow. */}
+      {shown && !phone && (
+        <div className={cn("pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2 @max-[1200px]/stage:bottom-14", job && isLive(job) && "invisible")}>
+          {page === "model" && !facePick.picking && (
+            <Away away={quiet}>
+              <FastenerNote fasteners={fasteners} hidden={hiding.fasteners} canEdit={canEdit} covered={selected !== null} onShow={hiding.showFasteners} onSelect={select} docked />
+            </Away>
+          )}
+          <div ref={setDock} className="flex w-full justify-center" />
+        </div>
+      )}
+      {page === "model" && shown && phone && !facePick.picking && !(job && isLive(job)) && <FastenerNote fasteners={fasteners} hidden={hiding.fasteners} canEdit={canEdit} covered={selected !== null} onShow={hiding.showFasteners} onSelect={select} />}
       {page === "model" && tree && shown && hiding.only !== null && !facePick.picking && <OnlyNote name={tree.nodes.find((node) => node.path === hiding.only)?.name ?? hiding.only} onEnd={() => hiding.showOnly(null)} />}
       {shown && facePick.picking && <PickHint picking={facePick.picking} onStop={facePick.stop} />}
       {page === "look" && shown && lookState === "trying" && !canEdit && !facePick.picking && (
@@ -254,36 +373,38 @@ export function ModelStage({
         </div>
       )}
       {shown && (
-        <StageTools
-          view={view}
-          history={history}
-          selected={selected}
-          views={views.chosen}
-          status={
-            (square !== null || cost) && (
-              <>
-                {square !== null && <output aria-label="Floor grid">1 square = {lengthText(square)}</output>}
-                {cost && (
-                  <output aria-label="Frame rate">
-                    {cost.fps === null ? "still" : `${cost.fps} fps`} · {cost.drawings.toLocaleString("en")} draws · {cost.triangles.toLocaleString("en")} triangles
-                  </output>
-                )}
-              </>
-            )
-          }
-        >
-          <ViewsCard views={views.chosen} canEdit={canEdit} onChange={views.change} view={view} />
-          <PlacementCard chosen={placement.chosen} placed={placement.placed} onChange={(change) => void placement.change(change)} onPick={facePick.start} view={view} />
-          <DisplayMenu
-            counter={cost !== undefined}
-            onCounter={(on) => setCost(on ? null : undefined)}
-            grid={grid}
-            onGrid={showGrid}
-            smaller={hiding.smaller}
-            small={hiding.small}
-            onSmaller={hiding.hideSmaller}
-          />
-        </StageTools>
+        <Away away={!phone && engaged}>
+          <StageTools
+            view={view}
+            history={history}
+            selected={selected}
+            views={views.chosen}
+            status={
+              (square !== null || cost) && (
+                <>
+                  {square !== null && <output aria-label="Floor grid">1 square = {lengthText(square)}</output>}
+                  {cost && (
+                    <output aria-label="Frame rate">
+                      {cost.fps === null ? "still" : `${cost.fps} fps`} · {cost.drawings.toLocaleString("en")} draws · {cost.triangles.toLocaleString("en")} triangles
+                    </output>
+                  )}
+                </>
+              )
+            }
+          >
+            <ViewsCard views={views.chosen} canEdit={canEdit} onChange={views.change} view={view} />
+            <PlacementCard chosen={placement.chosen} placed={placement.placed} onChange={(change) => void placement.change(change)} onPick={facePick.start} view={view} />
+            <DisplayMenu
+              counter={cost !== undefined}
+              onCounter={(on) => setCost(on ? null : undefined)}
+              grid={grid}
+              onGrid={showGrid}
+              smaller={hiding.smaller}
+              small={hiding.small}
+              onSmaller={hiding.hideSmaller}
+            />
+          </StageTools>
+        </Away>
       )}
       {shown && (
         <div className="pointer-events-none absolute bottom-3 left-3 max-md:bottom-16">
@@ -525,35 +646,97 @@ function TreePlace({
 }
 
 /**
- * The light and quality settings: a card floating on the right of the stage, or a drawer on a
- * phone. Every tab has the same width. You drag the card's left edge to change it, and the browser
- * remembers it.
+ * A card floating on the right of the stage, such as the look settings or the Motion chat, or a
+ * drawer on a phone. You drag the card's left edge, named `resize`, to change its width within `range`, and the
+ * browser remembers it. `children` draws what is inside, with its own title row or without, in a
+ * drawer, which has `drawerTitle`.
  */
-function LookPlace({ phone, width, onWidth, ...panel }: { phone: boolean; width: number; onWidth: (width: number) => void } & Parameters<typeof LookPanel>[0]) {
-  const { dragging, edge } = useResizeEdge({ label: "Resize the look settings", side: "left", width, least: LOOK_WIDTH.least, most: LOOK_WIDTH.most, onWidth, onReset: () => onWidth(LOOK_WIDTH.start) });
+function SidePlace({
+  label,
+  resize,
+  phone,
+  width,
+  onWidth,
+  range,
+  right = EDGE,
+  open,
+  tall = false,
+  drawer,
+  drawerTitle,
+  children,
+}: {
+  label: string;
+  resize: string;
+  phone: boolean;
+  width: number;
+  onWidth: (width: number) => void;
+  range: WidthRange;
+  /** How far the card stands from the stage's right edge, in pixels: further when another card is right of it. */
+  right?: number;
+  /** For a card that opens and shuts, such as the chat: it unfolds upward from its foot, and folds back down. */
+  open?: boolean;
+  /** Whether the card always reaches down to the tools bar, not only as far as what is inside. */
+  tall?: boolean;
+  /** For a drawer that something else opens, such as the Chat button, in place of its own button. */
+  drawer?: { open: boolean; onOpenChange: (open: boolean) => void };
+  drawerTitle: ReactNode;
+  children: (titled: boolean) => ReactNode;
+}) {
+  const { dragging, edge } = useResizeEdge({ label: resize, side: "left", width, least: range.least, most: range.most, onWidth, onReset: () => onWidth(range.start) });
+  const still = useReducedMotion();
+  /** Shut and done folding, so it is out of sight. */
+  const [gone, setGone] = useState(open === false);
+  if (open && gone) setGone(false);
   if (!phone) {
     return (
-      <section aria-label="Look" style={{ width, maxWidth: `calc(100% - ${2 * EDGE}px)` }} className={cn("menu absolute top-15 right-3 flex max-h-[calc(100%-7.25rem)] flex-col overflow-hidden p-0", dragging && "select-none")}>
-        <LookPanel {...panel} />
+      <motion.section
+        aria-label={label}
+        inert={open === false}
+        style={{ width, right, maxWidth: `calc(100% - ${right + EDGE}px)` }}
+        initial={false}
+        animate={open === undefined ? undefined : open ? UNFOLDED : FOLDED}
+        transition={still ? { duration: 0 } : open ? { clipPath: { duration: 0.75, ease: FLUID, delay: 0.05 }, opacity: { duration: 0.2 } } : { clipPath: { duration: 0.6, ease: FLUID }, opacity: { duration: 0.25, delay: 0.3 } }}
+        onAnimationComplete={() => open === false && setGone(true)}
+        className={cn("menu absolute top-15 flex flex-col overflow-hidden p-0", tall ? "bottom-14" : "max-h-[calc(100%-7.25rem)]", gone && "invisible", dragging && "select-none")}
+      >
+        {children(true)}
         <div {...edge} className="focus-ring absolute inset-y-3 left-0 w-2 cursor-col-resize touch-none" />
-      </section>
+      </motion.section>
     );
   }
   return (
-    <StageDrawer label="Look" trigger="Look" title={<LookTitle state={panel.state} />}>
-      <LookPanel {...panel} titled={false} />
+    <StageDrawer label={label} trigger={drawer ? undefined : label} title={drawerTitle} {...drawer}>
+      {children(false)}
     </StageDrawer>
   );
 }
 
+/** The curve a card unfolds on: a quick start and a long, fluid stop. */
+const FLUID = [0.22, 1, 0.36, 1] as const;
+/** An open card's clip reaches past its edges, so its shadow shows whole. Shut, only its foot is left, where the bar was. */
+const UNFOLDED = { clipPath: "inset(-10% -48px -48px -48px round 12px)", opacity: 1 };
+const FOLDED = { clipPath: "inset(90% 0px 0px 0px round 12px)", opacity: 0 };
+
 /**
- * A drawer over the stage on a phone, opened by a button at the bottom left. A dialog, so Escape
- * closes it and focus stays inside while it is open.
+ * Cards that step aside while you ask Kinora or read the chat: they fade out, and come back as they
+ * were. Only see-through-ness changes, so the 3D view never stutters, and the cards keep their place.
  */
-function StageDrawer({ label, trigger, title, children }: { label: string; trigger: ReactNode; title?: ReactNode; children: ReactNode }) {
+function Away({ away, children }: { away: boolean; children: ReactNode }) {
   return (
-    <Dialog>
-      <DialogTrigger render={<Button variant="raised" size="sm" className="absolute bottom-3 left-3" />}>{trigger}</DialogTrigger>
+    <div inert={away} className={cn("transition-[opacity,visibility]", GLIDE, away && "invisible opacity-0")}>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A drawer over the stage on a phone, opened by a button at the bottom left, or by something else
+ * through `open`. A dialog, so Escape closes it and focus stays inside while it is open.
+ */
+function StageDrawer({ label, trigger, title, open, onOpenChange, children }: { label: string; trigger?: ReactNode; title?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {trigger && <DialogTrigger render={<Button variant="raised" size="sm" className="absolute bottom-3 left-3" />}>{trigger}</DialogTrigger>}
       <DialogPortal>
         <DialogOverlay />
         <DialogPrimitive.Popup

@@ -12,10 +12,13 @@ export class ApiError extends Error {
   }
 }
 
+const CRASHED = { code: "INTERNAL", message: "Kinemate hit a problem it didn't expect. Try again, or restart Kinemate." };
+
 async function call<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/${path}`, init);
-  const body: unknown = await response.json();
-  if (!response.ok) throw new ApiError((body as ApiErrorBody).error);
+  // A helper that crashed answers with a page, not JSON: say so in words, not as a parse error.
+  const body: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) throw new ApiError((body as ApiErrorBody | undefined)?.error ?? CRASHED);
   return schema.parse(body);
 }
 
@@ -44,7 +47,7 @@ function upload<T>(path: string, schema: z.ZodType<T>, file: Blob, { onProgress,
 
 /** The one way screens call the helper. Every answer is checked against its shape. */
 export const api = {
-  get: <T>(path: string, schema: z.ZodType<T>) => call(path, schema),
+  get: <T>(path: string, schema: z.ZodType<T>, signal?: AbortSignal) => call(path, schema, signal && { signal }),
   post: <T>(path: string, schema: z.ZodType<T>, body: unknown) =>
     call(path, schema, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   delete: (path: string, body?: unknown) =>

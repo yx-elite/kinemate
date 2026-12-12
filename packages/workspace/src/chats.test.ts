@@ -3,7 +3,7 @@ import { appendFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import type { ChatHead, RunEvent } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { listChats, readChat, startChat } from "./chats.ts";
+import { deleteChat, listChats, readChat, startChat } from "./chats.ts";
 import { ChatNotFoundError } from "./errors.ts";
 import { useTempHome } from "./test-helpers.ts";
 
@@ -49,6 +49,17 @@ describe("chats", () => {
     expect(await listChats(randomUUID(), "infeed")).toEqual([]);
   });
 
+  it("lists how each chat's run ended and what it cost, once it has", async () => {
+    const [going, ended] = [randomUUID(), randomUUID()];
+    await startChat(WORKSPACE, "press", going, head("2026-12-15T10:00:00.000Z"));
+    const chat = await startChat(WORKSPACE, "press", ended, head("2026-12-16T10:00:00.000Z"));
+    const tokens = { in: 1, out: 2, cacheRead: 3, cacheWrite: 4 };
+    await chat.add({ type: "end", end: "done", seconds: 102, tokens, usd: 0.31, usdExact: true });
+
+    const listed = await listChats(WORKSPACE, "press");
+    expect(listed.map((found) => found.ended)).toEqual([{ end: "done", seconds: 102, usd: 0.31, usdExact: true }, undefined]);
+  });
+
   it("keeps the chat up to a crash: a line cut short is skipped", async () => {
     const id = randomUUID();
     const chat = await startChat(WORKSPACE, "infeed", id, head("2026-12-16T10:00:00.000Z"));
@@ -62,5 +73,19 @@ describe("chats", () => {
     await expect(readChat(WORKSPACE, "infeed", randomUUID())).rejects.toBeInstanceOf(ChatNotFoundError);
     await expect(readChat(WORKSPACE, "infeed", "../../settings")).rejects.toBeInstanceOf(ChatNotFoundError);
     await expect(readChat("..", "infeed", randomUUID())).rejects.toBeInstanceOf(ChatNotFoundError);
+  });
+
+  it("deletes one chat and leaves the others, and says so for one that isn't there", async () => {
+    const kept = randomUUID();
+    const gone = randomUUID();
+    await startChat(WORKSPACE, "infeed", kept, head("2026-12-12T08:00:00.000Z", "kept"));
+    await startChat(WORKSPACE, "infeed", gone, head("2026-12-12T09:00:00.000Z", "gone"));
+
+    await deleteChat(WORKSPACE, "infeed", gone);
+
+    expect((await listChats(WORKSPACE, "infeed")).map((chat) => chat.id)).not.toContain(gone);
+    expect((await listChats(WORKSPACE, "infeed")).map((chat) => chat.id)).toContain(kept);
+    await expect(deleteChat(WORKSPACE, "infeed", gone)).rejects.toBeInstanceOf(ChatNotFoundError);
+    await expect(deleteChat(WORKSPACE, "infeed", "../settings")).rejects.toBeInstanceOf(ChatNotFoundError);
   });
 });

@@ -97,9 +97,21 @@ function signInFile() {
   }
 }
 
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+/** The model menu Claude Code 2.1.337 sends in its answer to `initialize`, cut short. */
+const MODELS = [
+  { value: "default", resolvedModel: "claude-opus-5-5", displayName: "Default (recommended)", description: "Opus 5.5 · Best for everyday, complex tasks", supportedEffortLevels: EFFORTS },
+  { value: "opus", resolvedModel: "claude-opus-5-5", displayName: "Opus 5.5", description: "For complex work and everyday tasks", supportedEffortLevels: EFFORTS },
+  { value: "fable", resolvedModel: "claude-fable-5-2", displayName: "Fable 5.2", description: "For your toughest challenges", supportedEffortLevels: EFFORTS },
+  { value: "sonnet", resolvedModel: "claude-sonnet-5-5", displayName: "Sonnet 5.5", description: "Most efficient for simpler tasks", supportedEffortLevels: EFFORTS },
+  { value: "haiku", resolvedModel: "claude-haiku-5-5", displayName: "Haiku 5.5", description: "Fastest for quick answers", supportedEffortLevels: ["low", "medium", "high"] },
+];
+
 /**
  * The SDK's side: one `initialize` request, then one user message, then stdin closes. With
- * FAKE_CLAUDE_SCRIPT set, the user message starts a run instead (fake-claude-run.mjs).
+ * FAKE_CLAUDE_SCRIPT set and a tool box sent in `initialize`, the user message starts a run instead
+ * (fake-claude-run.mjs). The test question sends no tool box, so it still gets its short answer
+ * while a browser test's helper has a script set.
  */
 function converse() {
   const session = randomUUID();
@@ -119,12 +131,13 @@ function converse() {
     if (message.type === "control_request") {
       // Claude Code 2.1.326 and newer take MCP servers in `initialize`, and say they did.
       const applied = "mcpServers" in message.request ? { mcp_servers_applied: true } : {};
-      if (message.request.subtype === "initialize") servers = message.request.mcpServers;
-      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: applied } });
+      const initialize = message.request.subtype === "initialize";
+      if (initialize) servers = message.request.mcpServers;
+      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: initialize ? { ...applied, models: MODELS } : applied } });
     }
     if (message.type === "control_response") waiting.get(message.response.request_id)?.(message.response.response);
     if (message.type !== "user") return;
-    if (process.env.FAKE_CLAUDE_SCRIPT) (await import("./fake-claude-run.mjs")).playRun({ send, ask, servers });
+    if (process.env.FAKE_CLAUDE_SCRIPT && servers?.kinemate) (await import("./fake-claude-run.mjs")).playRun({ send, ask, servers });
     else reply(send);
   });
   lines.on("close", () => {

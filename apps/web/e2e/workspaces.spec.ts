@@ -207,7 +207,9 @@ test("Settings sets the default folder and clears the recent list", async ({ pag
   await expect(main(page).getByText(elsewhere, { exact: true })).toBeVisible();
 
   await main(page).getByRole("button", { name: "Clear recent list" }).click();
+  await dialog(page).getByRole("button", { name: "Clear recent list" }).click();
   await expect(main(page).getByText("Empty", { exact: true })).toBeVisible();
+  await expect(dialog(page)).toHaveCount(0);
   await page.goto("/");
   await expect(main(page).getByText("No workspaces yet")).toBeVisible();
   expect(await onDisk(path.join(workspace.path, "workspace.json"))).toBe(true);
