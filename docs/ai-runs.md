@@ -1,8 +1,57 @@
 # AI runs
 
-For contributors. How Claude looks at a machine in an AI run, asks the engineer and hands in a
-proposal of what moves. How the helper starts the run, and how the screens show it, comes later in
-Milestone 4.
+For contributors. How Kinemate starts your own Claude Code for an AI run, and how Claude looks at a
+machine, asks the engineer and hands in a proposal of what moves. How the screens show a run comes
+later in Milestone 4.
+
+## Starting a run
+
+`startRun` in `packages/ai` (`run.ts`) starts your own Claude Code through the Agent SDK, sealed,
+as the test question does (see [ai-provider.md](ai-provider.md)), with a run folder that already
+holds the tool box's `request.json`:
+
+- No settings, instructions, hooks or plugins of yours (`settingSources: []`), no built-in tools
+  (`tools: []`), no skills, and no MCP server but the tool box (`strictMcpConfig`).
+- The tool box's seven tools are allowed by name. Any other tool would go to the engineer as a
+  `permission` event; sealed, none exists. Never "skip permissions".
+- Kinemate's own instructions (`run-prompt.ts`) in place of Claude Code's, which are for writing
+  code. The engineer's hint goes into the first message.
+- Nothing saved in your Claude Code history, an empty `claude` folder in the run folder as its
+  folder, your environment cleaned as for the test question, and the API key only in API key mode.
+- The spending limit is Claude Code's own `maxBudgetUsd`, and the tool box's per-call time limit is
+  longer than a question waits.
+- Claude Code starts in its own process group, so Stop ends the tool box with it.
+
+`runCapabilities` says what each way can do: permission prompts, a plan limit bar (Claude Code
+login only), and no resume. The page reads these, never the way's name.
+
+**Events.** `RunReader` turns Claude Code's messages into `RunEvent`s: text, each tool use in plain
+words with the parts or space it looks at ("Looking inside Stopper Unit (SUB)"), its end, the cost
+so far and the plan's usage limit. Claude Code repeats a message's usage with each of its parts, so
+tokens are counted once per message. While the run goes on, the cost is an estimate from a price
+list (`run-prices.ts`); Claude Code's own `total_cost_usd` replaces it at the end. On a plan login
+the share of the limit used is in `unifiedWindows` (measured), so that is read first.
+
+**The run folder.** Every 250 ms the runner looks for new questions and turns each into a
+`question` event; `answer` writes the answer file. Every second it touches the heartbeat.
+
+**Endings.** Every ending closes the tool uses still open, ends Claude Code and the tool box, then
+sends one `end` event with the time and the cost:
+
+| End | When |
+| --- | --- |
+| `done` | Claude Code finished |
+| `stopped` / `lock-lost` | `stop()`, by the engineer or because the builder lock went |
+| `spending-limit` | Claude Code's own limit, or Kinemate's estimate passed it first |
+| `time-limit` | Claude worked longer than the limit. Time a question or a permission waits for you doesn't count |
+| `plan-limit` | Your plan's usage limit was reached |
+| `failed` | Anything else, also a tool box that didn't connect: Claude Code only marks it `failed` and goes on without it (measured), so the runner stops the run itself |
+
+**The stand-in.** Tests never run the real Claude Code. `packages/ai/test/fake-claude.mjs` has a
+run mode (`fake-claude-run.mjs`): it reads the tool box's settings from the SDK's `initialize`
+message, as Claude Code does, starts the **real** Python tool box, and plays a short script (say
+this, call that tool, ask permission, hang). So CI checks every run on macOS and Windows for free.
+The run tests need the tool box installed: run `uv sync` first.
 
 ## The tool box
 
