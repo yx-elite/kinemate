@@ -160,7 +160,9 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
 
 /**
  * One tool use. While it runs, a fill wipes slowly across the row and its seconds count up. Then it
- * shows how long it took, with a check, or a cross in red when it failed.
+ * shows how long it took, with a check, or a cross in red when it failed. A failed one says why under
+ * it, in the tool's words, such as what Kinemate's check refused: Kinora reads the same words and
+ * usually fixes it at once.
  */
 function ToolRow({ tool, focused, onTool }: { tool: Tool; focused: boolean; onTool: (tool: Tool) => void }) {
   const running = tool.state === "running";
@@ -178,7 +180,8 @@ function ToolRow({ tool, focused, onTool }: { tool: Tool; focused: boolean; onTo
   );
   const looks = tool.paths.length > 0 || tool.box !== undefined;
   return (
-    <li data-chat-key={tool.key} className="flex h-7 items-center">
+    <li data-chat-key={tool.key} className="flex flex-col">
+      <div className="flex h-7 items-center">
       {looks ? (
         <Button variant="quiet" size="sm" aria-pressed={focused} title={`${tool.words}: show in 3D`} className="relative min-w-0 flex-1 justify-start gap-2 overflow-hidden pl-1.5 font-normal text-foreground" onClick={() => onTool(tool)}>
           {words}
@@ -186,6 +189,8 @@ function ToolRow({ tool, focused, onTool }: { tool: Tool; focused: boolean; onTo
       ) : (
         <div className="relative flex h-7 min-w-0 flex-1 items-center gap-2 overflow-hidden px-1.5 text-[13px]">{words}</div>
       )}
+      </div>
+      {failed && tool.why && <p className="mb-1 ml-7 line-clamp-4 text-xs leading-5 whitespace-pre-line text-muted-foreground">{tool.why}</p>}
     </li>
   );
 }

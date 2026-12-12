@@ -73,9 +73,11 @@ export class RunReader {
       case "user": {
         const content = message.message.content;
         if (!Array.isArray(content)) return [];
-        return content.flatMap((block) => {
+        return content.flatMap((block): RunEvent[] => {
           if (block.type !== "tool_result" || !this.open.delete(block.tool_use_id)) return [];
-          return [{ type: "tool-end", id: block.tool_use_id, failed: block.is_error === true }];
+          if (block.is_error !== true) return [{ type: "tool-end", id: block.tool_use_id, failed: false }];
+          const why = resultText(block.content);
+          return [{ type: "tool-end", id: block.tool_use_id, failed: true, ...(why && { why }) }];
         });
       }
       case "rate_limit_event": {
@@ -205,4 +207,11 @@ function planLimit(info: { status: PlanLimit["status"]; resetsAt?: number; rateL
     resetsAt: resetsAt === undefined ? null : new Date(resetsAt * 1000).toISOString(),
     status: window.status ?? info.status,
   };
+}
+
+/** The words a failed tool gave back, as one short text, or undefined when it gave none. */
+function resultText(content: unknown): string | undefined {
+  const parts = typeof content === "string" ? [content] : Array.isArray(content) ? content.flatMap((part) => (part && typeof part === "object" && "text" in part && typeof part.text === "string" ? [part.text] : [])) : [];
+  const text = parts.join("\n").replace(/<\/?tool_use_error>/g, "").trim();
+  return text ? text.slice(0, 2000) : undefined;
 }

@@ -66,6 +66,8 @@ type Props = {
   onNewest?: (proposal: ProposalListed | undefined) => void;
   /** Lets the stage open the chat about one thing, such as the chosen step. */
   handle?: Ref<ChatHandle>;
+  /** Counts the clicks beside the machine: each one leaves no row of the chat chosen. */
+  clears?: number;
 };
 
 type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
@@ -84,7 +86,7 @@ type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
  * chats on this computer open again, read-only, and Replay walks the camera through one. Only the
  * builder asks Kinora and answers it. Everyone else sees the newest proposal.
  */
-export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onNewest, handle }: Props) {
+export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onNewest, handle, clears = 0 }: Props) {
   const { canEdit } = useBuilder();
   const run = useRun(workspaceId, moduleId);
   const { followed } = run;
@@ -104,7 +106,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const follow = followKept !== "off";
   const [seeKept, keepSee] = useKept("km-motion-see-through");
   const see = seeKept !== "off";
-  const { focus, shown, showTool, showParts } = useShowing(view, onMark, see);
+  const { focus, shown, showTool, showParts } = useShowing(view, onMark, see, clears);
   /** The chat's scrolling box, and whether it shows its newest words. */
 
   const chat = useMemo(() => (followed ? chatOf(followed.events) : undefined), [followed]);
@@ -303,6 +305,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
           view={view}
           onMark={onMark}
           see={see}
+          clears={clears}
           proposals={proposals}
           onBack={() => setPage({ kind: "chats" })}
           onDeleted={() => {
@@ -651,6 +654,7 @@ function PastChat({
   view,
   onMark,
   see,
+  clears,
   proposals,
   onBack,
   onDeleted,
@@ -664,6 +668,8 @@ function PastChat({
   onMark: (paths: readonly string[]) => void;
   /** Whether a tool row shows through the parts in front of what it looked at. */
   see: boolean;
+  /** Counts the clicks beside the machine, which leave no row chosen. */
+  clears: number;
   proposals: ProposalListed[] | undefined;
   onBack: () => void;
   onDeleted: () => void;
@@ -672,7 +678,7 @@ function PastChat({
   const chat = useMemo(() => (found ? chatOf(found.events, { message: found.head.hint, find: found.head.find }) : undefined), [found]);
   const spent = useMemo(() => found && spentOn(found.events), [found]);
   const looks = useMemo(() => chat?.items.filter((item): item is Tool => item.kind === "tool" && (item.paths.length > 0 || item.box !== undefined)) ?? [], [chat]);
-  const { focus, shown, showTool, showParts } = useShowing(view, onMark, see);
+  const { focus, shown, showTool, showParts } = useShowing(view, onMark, see, clears);
   const [replaying, setReplaying] = useState<number | null>(null);
   useEffect(() => {
     if (replaying === null) return;
@@ -755,9 +761,16 @@ function DeleteChat({ workspaceId, moduleId, chat, disabled, className, onDelete
  * row whose parts you clicked. Each marks its parts and frames them. With `see`, they show through
  * the parts in front of them.
  */
-function useShowing(view: RefObject<PreviewHandle | null>, onMark: (paths: readonly string[]) => void, see: boolean) {
+function useShowing(view: RefObject<PreviewHandle | null>, onMark: (paths: readonly string[]) => void, see: boolean, clears: number) {
   const [focus, setFocus] = useState<string | null>(null);
   const [shown, setShown] = useState<string | null>(null);
+  // A click beside the machine leaves no row chosen. The stage clears the marks itself.
+  const [clearsSeen, setClearsSeen] = useState(clears);
+  if (clearsSeen !== clears) {
+    setClearsSeen(clears);
+    setFocus(null);
+    setShown(null);
+  }
   return {
     focus,
     shown,

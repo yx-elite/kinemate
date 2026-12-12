@@ -11,7 +11,7 @@ type Event<T extends RunEvent["type"]> = Extract<RunEvent, { type: T }>;
 export type ChatItem =
   | { kind: "you"; key: string; at?: number; message: string; find: boolean }
   | { kind: "text"; key: string; at?: number; text: string }
-  | { kind: "tool"; key: string; at?: number; id: string; words: string; paths: string[]; box?: Event<"tool">["box"]; state: "running" | "done" | "failed"; seconds?: number }
+  | { kind: "tool"; key: string; at?: number; id: string; words: string; paths: string[]; box?: Event<"tool">["box"]; state: "running" | "done" | "failed"; seconds?: number; why?: string }
   | { kind: "question"; key: string; at?: number; id: string; question: string; options: string[]; answer?: string | null }
   | { kind: "permission"; key: string; at?: number; id: string; words: string; allow?: boolean }
   | { kind: "proposal"; key: string; at?: number; proposal: string };
@@ -59,6 +59,7 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
         const tool = byId.get(`tool:${event.id}`);
         if (tool?.kind !== "tool") break;
         tool.state = event.failed ? "failed" : "done";
+        if (event.why) tool.why = event.why;
         if (tool.at !== undefined && event.at !== undefined) tool.seconds = Math.max(0, Math.round((event.at - tool.at) * 10) / 10);
         break;
       }

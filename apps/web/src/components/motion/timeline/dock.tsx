@@ -44,6 +44,8 @@ type Props = {
   middles?: ReadonlyMap<string, readonly [number, number, number]>;
   /** Opens the chat with Kinora with these words in its box, to ask about the chosen step. */
   onAsk: (about: string) => void;
+  /** Counts the clicks beside the machine: each one leaves no step chosen. */
+  clears: number;
   /** Marks the parts of the chosen step's group or belt in 3D. */
   onMark: (paths: readonly string[]) => void;
   /** On a phone the dock holds the step list only. */
@@ -59,7 +61,7 @@ type Props = {
  * above it hears the new height at once, so everything moves together. Space plays and pauses, and
  * the arrow keys go to the step before or after, anywhere on the page but in a text field.
  */
-export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, onMark, phone, onHeight }: Props) {
+export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, clears, onMark, phone, onHeight }: Props) {
   const saved = state.motion!;
   const base = useMemo(() => timingOf(saved.steps), [saved]);
   /** The step as you drag its bar, shown on the timeline before it is saved. */
@@ -102,6 +104,12 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, 
   const [proposalWas, setProposalWas] = useState(saved.fromProposal);
   if (proposalWas !== saved.fromProposal) {
     setProposalWas(saved.fromProposal);
+    setSelected(null);
+  }
+  // A click beside the machine leaves no step chosen. The stage clears the marks itself.
+  const [clearsSeen, setClearsSeen] = useState(clears);
+  if (clearsSeen !== clears) {
+    setClearsSeen(clears);
     setSelected(null);
   }
   const chosen = saved.steps.find((step) => step.id === selected);
