@@ -4,12 +4,16 @@ import type { Skill } from "@kinemate/schema";
 import { cn } from "cn";
 import { ArrowUp, Check, ChevronUp, MessagesSquare, Mic, Sparkle, Square, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import Link from "next/link";
 import { type FocusEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ErrorNote } from "@/components/error-note";
 import { Button } from "@/components/ui/button";
 import { itemClass } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useVoice } from "@/components/voice/use-voice";
 import { AGENT } from "@/lib/agent";
+import { keysOf, useMac, VOICE_SHORTCUT } from "@/lib/shortcuts";
 import { type AgentChoice, AskMenu, ChoiceMenu } from "./agent-choice";
 import { skillsFor } from "./skill-words";
 
@@ -112,6 +116,8 @@ type Props = {
   onWide?: (wide: boolean) => void;
   /** Opens the chat card from the dock without sending, such as for past chats. */
   onOpen?: () => void;
+  /** The workspace's and module's names, so the speech model spells them right. */
+  names?: readonly string[];
 };
 
 /** A row of the / list: the built-in `/find`, or one of your skills, and what picking it writes. */
@@ -135,7 +141,7 @@ function commandsFor(typed: string, skills: readonly Skill[]): Command[] {
  * or a click elsewhere, makes it small again. In the chat card it sits at the foot, with room for
  * two lines.
  */
-export function PromptBar({ text, onText, busy, where, placeholder, error, onSend, onStop, choice, onChoice, skills, note, onWide, onOpen }: Props) {
+export function PromptBar({ text, onText, busy, where, placeholder, error, onSend, onStop, choice, onChoice, skills, note, onWide, onOpen, names = [] }: Props) {
   const ref = useRef<HTMLFormElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const listId = useId();
@@ -143,10 +149,17 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
   const [focused, setFocused] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const still = useReducedMotion();
-  const voice = useMockVoice((heard) => {
-    onText(heard);
-    box.current?.focus();
+  const micButton = useRef<HTMLButtonElement>(null);
+  const mac = useMac();
+  // What you said goes at the end of what you wrote.
+  const voice = useVoice({
+    names,
+    onHeard: (heard) => {
+      onText(text.trim() ? `${text.trimEnd()} ${heard}` : heard);
+      box.current?.focus();
+    },
   });
+  const shownError = voice.error ?? error;
   useFlowIn(ref);
   const dock = where === "dock";
   const recording = voice.recording !== null;
@@ -227,7 +240,8 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
           placeholder={voice.writing ? "" : placeholder}
           className={cn("block w-full resize-none overflow-hidden bg-transparent leading-5 outline-none placeholder:text-muted-foreground", dock ? "text-sm" : "text-[13px]")}
         />
-        {voice.writing && <span className={cn("shimmer-text pointer-events-none absolute top-0 left-0 leading-5", dock ? "text-sm" : "text-[13px]")}>Writing down what you said…</span>}
+        {/* In place of the hint while the box is empty; under your words when you wrote some, where what you said will go. */}
+        {voice.writing && <span className={cn("shimmer-text pointer-events-none leading-5", text ? "block" : "absolute top-0 left-0", dock ? "text-sm" : "text-[13px]")}>Writing down what you said…</span>}
       </div>
     </ScrollArea>
   );
@@ -241,10 +255,23 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
       </motion.span>
     </Button>
   );
-  const mic = (
-    <Button type="button" variant="quiet" size="icon-sm" aria-label="Speak" title="Speak (a stand-in for now: no microphone is used)" disabled={busy} onClick={voice.start}>
-      <Mic size={16} />
-    </Button>
+  const mic = voice.on && (
+    <>
+      <Button ref={micButton} type="button" variant="quiet" size="icon-sm" aria-label="Speak" title={`Speak (${keysOf(VOICE_SHORTCUT, mac)})`} disabled={busy || voice.writing} onPointerDown={voice.onPointerDown} onClick={voice.onClick}>
+        <Mic size={16} />
+      </Button>
+      <Popover open={voice.note} onOpenChange={(open) => !open && voice.closeNote()}>
+        <PopoverContent anchor={micButton} side="top" align="end" sideOffset={8} className="w-auto px-3 py-2 text-[13px] leading-5 whitespace-nowrap">
+          <p>
+            Pick a speech model in{" "}
+            <Link href="/settings/voice" className="font-medium underline underline-offset-4">
+              Settings › Voice
+            </Link>{" "}
+            first.
+          </p>
+        </PopoverContent>
+      </Popover>
+    </>
   );
   const choiceMenu = (
     <div className="flex min-w-0 items-center">
@@ -252,7 +279,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
       <AskMenu choice={choice} onChoice={onChoice} onOpenChange={setChoosing} />
     </div>
   );
-  const strip = (className: string) => voice.recording !== null && <VoiceStrip started={voice.recording} onCancel={voice.cancel} onDone={voice.done} className={className} />;
+  const strip = (className: string) => voice.recording !== null && <VoiceStrip started={voice.recording} level={voice.level} onCancel={voice.cancel} onDone={voice.done} className={className} />;
   const above = (
     <>
       <AnimatePresence>
@@ -316,13 +343,13 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
             </div>
           </form>
         </div>
-        <ErrorNote>{error}</ErrorNote>
+        <ErrorNote>{shownError}</ErrorNote>
       </div>
     );
   }
   return (
     <div className="flex w-full flex-col items-center gap-2">
-      {error && <ErrorNote className="veil pointer-events-auto px-3 py-1.5 text-bad">{error}</ErrorNote>}
+      {shownError && <ErrorNote className="veil pointer-events-auto px-3 py-1.5 text-bad">{shownError}</ErrorNote>}
       <div className="pointer-events-auto relative max-w-full" {...focusMoves}>
         {above}
         <motion.form
@@ -408,62 +435,31 @@ export function DockNews({ mark, words, meta, onOpen }: { mark: ReactNode; words
   );
 }
 
-/** What the stand-in microphone "hears": a hint any machine with belts could use. */
-const HEARD = "The two belts run right to left on top, and the pallets come back underneath.";
-
-/**
- * A stand-in for speech to text, so the bar can be tried before the real model is built in: it
- * records nothing, shows a moving wave while you "speak", then writes a fixed sentence into the box.
- */
-function useMockVoice(onHeard: (text: string) => void) {
-  const [recording, setRecording] = useState<number | null>(null);
-  const [writing, setWriting] = useState(false);
-  const still = useReducedMotion();
-  const timers = useRef<number[]>([]);
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
-  const later = (ms: number, then: () => void) => timers.current.push(window.setTimeout(then, still ? 0 : ms));
-  return {
-    recording,
-    writing,
-    start: () => setRecording(Date.now()),
-    cancel: () => setRecording(null),
-    done: () => {
-      setRecording(null);
-      setWriting(true);
-      later(1100, () => {
-        setWriting(false);
-        if (still) return onHeard(HEARD);
-        for (let shown = 3; shown < HEARD.length + 3; shown += 3) later((shown / 3) * 14, () => onHeard(HEARD.slice(0, shown)));
-      });
-    },
-  };
-}
-
 const BARS = 48;
 
 /**
  * The recording row, in place of the bar's buttons: throw away, a red dot and the time, the wave of
  * your voice, and the main button to use what you said. No fill of its own, so the bar stays calm.
+ * The wave moves left, a bar for each tenth of a second, as tall as you were loud.
  */
-function VoiceStrip({ started, onCancel, onDone, className }: { started: number; onCancel: () => void; onDone: () => void; className: string }) {
+function VoiceStrip({ started, level, onCancel, onDone, className }: { started: number; level: RefObject<number>; onCancel: () => void; onDone: () => void; className: string }) {
   const wave = useRef<HTMLSpanElement>(null);
   const done = useRef<HTMLButtonElement>(null);
   const [seconds, setSeconds] = useState(0);
   const still = useReducedMotion();
   useEffect(() => {
     done.current?.focus();
-    let phase = 0;
+    const heights: number[] = Array.from({ length: BARS }, () => 0.12);
     const timer = setInterval(() => {
-      phase += 0.35;
       setSeconds(Math.floor((Date.now() - started) / 1000));
       if (still) return;
-      wave.current?.childNodes.forEach((bar, at) => {
-        const speaking = 0.5 + 0.5 * Math.sin(phase + at * 0.45);
-        (bar as HTMLElement).style.transform = `scaleY(${(0.12 + Math.random() * 0.75 * speaking).toFixed(2)})`;
-      });
-    }, 90);
+      // Speech is quiet as numbers go: about 0.02 to 0.2. The square root lifts the quiet parts so they show.
+      heights.shift();
+      heights.push(0.12 + 0.88 * Math.min(1, Math.sqrt(level.current * 6)));
+      wave.current?.childNodes.forEach((bar, at) => ((bar as HTMLElement).style.transform = `scaleY(${heights[at].toFixed(2)})`));
+    }, 100);
     return () => clearInterval(timer);
-  }, [started, still]);
+  }, [started, still, level]);
   return (
     <motion.div
       role="group"
@@ -482,7 +478,7 @@ function VoiceStrip({ started, onCancel, onDone, className }: { started: number;
       </span>
       <span ref={wave} aria-hidden className="flex h-5 min-w-0 flex-1 items-center gap-[3px] overflow-hidden">
         {Array.from({ length: BARS }, (_, at) => (
-          <i key={at} className="h-full max-w-[2px] min-w-0.5 flex-1 scale-y-[0.12] bg-foreground transition-transform duration-[90ms] ease-linear" />
+          <i key={at} className="h-full max-w-[2px] min-w-0.5 flex-1 scale-y-[0.12] bg-foreground transition-transform duration-100 ease-linear" />
         ))}
       </span>
       <Button ref={done} type="button" size="icon-sm" aria-label="Use what I said" title="Use what I said" onClick={onDone}>

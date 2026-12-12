@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { fakeClaudeScript, fakeRunRecord, realClaude, secondHelper, testMachines, testWorkspaces } from "../playwright.config";
+import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testMachines, testWorkspaces } from "../playwright.config";
 import { ask, choose, closeWindows, drift, makeLine, openAndBuild, preview, ready, stillModel } from "./helpers";
 import { changeSettings, fakeSays } from "./provider";
 
@@ -35,7 +35,7 @@ test.afterEach(async ({ page, browser, baseURL }) => {
   await stopLeftRun(page, baseURL!).catch(() => undefined);
   await closeWindows(browser);
   await rm(line.parent, { recursive: true, force: true });
-  await changeSettings({ provider: null });
+  await changeSettings({ provider: null, voice: undefined });
 });
 
 /** Stops the module's run if it still goes on, as the page's Stop does. */
@@ -157,7 +157,9 @@ test("Kinora looks at a stopper, the camera follows, it asks you, and the group 
   expect(saved).toMatchObject([{ hint: "The stoppers rise.", questions: [{ question: "Does the stopper rise to stop a pallet?", answer: "Yes, it rises" }] }]);
 });
 
-test("the bar waits small on the dock, opens wide and clears the cards while you use it, flows into the chat when you send, and the voice stand-in writes into it", async ({ page }) => {
+test("the bar waits small on the dock, opens wide and clears the cards while you use it, flows into the chat when you send, and what you say is written into it", async ({ page }) => {
+  // A speech service is set up, so the microphone works. The speech stand-in writes down every recording, so nothing is sent to it.
+  await changeSettings({ voice: { model: "compatible", service: { baseUrl: "https://speech.example/v1", model: "stand-in" } } });
   await script([{ say: "I heard you." }, { call: "part_info", args: { path: (await truthGroup("stop1"))[0] } }, { say: "The stopper rod slides up to stop a pallet." }, { call: "submit_proposal", args: { proposal: await proposal() } }]);
   await onMotion(page);
   await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Model" }).click();
@@ -176,13 +178,13 @@ test("the bar waits small on the dock, opens wide and clears the cards while you
   await expect(parts).toBeVisible();
   await expect(async () => expect((await bar(page).boundingBox())!.height).toBe(small.height)).toPass();
 
-  // The microphone is a stand-in for now: it records nothing and writes one fixed sentence.
+  // The microphone records Chromium's pretend microphone, and the helper writes down what it heard.
   await bar(page).getByRole("button", { name: "Speak" }).click();
   const recording = page.getByRole("group", { name: "Recording" });
   await expect(recording).toBeVisible();
   await recording.getByRole("button", { name: "Use what I said" }).click();
   await expect(recording).toBeHidden();
-  await expect(hintBox(page)).toHaveValue(/the pallets come back underneath\.$/);
+  await expect(hintBox(page)).toHaveValue(fakeHeard);
 
   await sendButton(page).click();
   await expect(hintBox(motion)).toBeVisible();

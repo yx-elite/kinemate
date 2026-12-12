@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deleteApiKey, readApiKey, saveApiKey } from "./keychain.ts";
+import { deleteApiKey, deleteSecret, readApiKey, readSecret, saveApiKey, saveSecret } from "./keychain.ts";
 import { useFakeClaude } from "./test-helpers.ts";
 
 // These use this computer's real keychain (Mac Keychain, Windows Credential Manager), under a
@@ -19,5 +19,20 @@ describe("the keychain", () => {
 
   it("deleting a key that isn't there is fine", async () => {
     await expect(deleteApiKey()).resolves.toBeUndefined();
+  });
+});
+
+describe("the speech keys", () => {
+  useFakeClaude();
+
+  it("are kept apart from the Anthropic key", async () => {
+    await saveApiKey("sk-ant-mine");
+    await saveSecret("openai-api-key", "sk-openai-mine");
+    expect(await readSecret("openai-api-key")).toBe("sk-openai-mine");
+    expect(await readSecret("speech-service-api-key")).toBeNull();
+    await deleteSecret("openai-api-key");
+    expect(await readSecret("openai-api-key")).toBeNull();
+    expect(await readApiKey()).toBe("sk-ant-mine");
+    await deleteApiKey();
   });
 });

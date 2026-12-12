@@ -2,13 +2,11 @@
 
 import { type ProviderKind, type RunEnd, RunEnd as RunEnds, type UsageQuery, type UsageRange, UsageReport, type UsageTotal } from "@kinemate/schema";
 import { cn } from "cn";
-import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { KIND_NAMES } from "@/components/provider/ai-status";
 import { SectionCard } from "@/components/section-card";
 import { Segmented } from "@/components/segmented";
-import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuCheckItem, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { type SelectOption, SelectMenu } from "@/components/select-menu";
 import { api } from "@/lib/api";
 import { countText, END_SHORT, modelName, secondsText, usdText } from "@/lib/run-text";
 import { type Metric, METRICS, UsageChart } from "./usage-chart";
@@ -140,23 +138,6 @@ function ByProvider({ rows, chosen }: { rows: UsageReport["byProvider"]; chosen?
 }
 
 /** One filter: a button that shows what it keeps, and a menu to choose another. "All" keeps everything. */
-function Filter({ label, all, value, options, onChange }: { label: string; all: string; value?: string; options: { value: string; label: string }[]; onChange: (value: string | undefined) => void }) {
-  const current = options.find((option) => option.value === value)?.label ?? all;
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="raised" size="sm" aria-label={`${label}: ${current}`} />}>
-        <span className="max-w-40 truncate">{current}</span>
-        <ChevronDown size={12} />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto min-w-44">
-        <DropdownMenuRadioGroup aria-label={label} value={value ?? ""} onValueChange={(next: string) => onChange(next || undefined)}>
-          {[{ value: "", label: all }, ...options].map((option) => (
-            <DropdownMenuCheckItem key={option.value} value={option.value}>
-              <span className="min-w-0 flex-1 truncate">{option.label}</span>
-            </DropdownMenuCheckItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+function Filter({ label, all, value, options, onChange }: { label: string; all: string; value?: string; options: SelectOption<string>[]; onChange: (value: string | undefined) => void }) {
+  return <SelectMenu label={label} value={value ?? ""} options={[{ value: "", label: all }, ...options]} onChange={(next) => onChange(next || undefined)} />;
 }

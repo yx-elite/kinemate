@@ -32,6 +32,10 @@ libraries that apps import.
   `<ModelPreview>`, a plain preview you can turn and zoom. It never touches the disk. Its scene is
   the workspace's frame: Z up, metres. See `docs/viewer.md`, also for how fast it is and how to
   measure that again (`pnpm e2e:local`)
+- `packages/speech/`: voice input (`@kinemate/speech`): the speech models you can download, their
+  folder, downloads, writing down what you said with the model on this computer
+  (`transcribe-cpp`) or a cloud service, and the speech stand-in for tests
+  (`KINEMATE_SPEECH_FAKE`). See `docs/voice.md`
 - `private/`: local-only notes and test files. Gitignored. Never commit it, and never
   copy its contents into tracked files.
 
@@ -145,8 +149,9 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
 - The chat agent is **Kinora** on screen: use `AGENT` from `apps/web/src/lib/agent.ts`, never the
   name written out. Write "Claude" (`ENGINE`) only where the engine matters: the AI settings,
   sign-in, and "Runs on Claude". Other AI providers may come later.
-- Screens never import `@kinemate/ai`, `@kinemate/geometry` or `@kinemate/programs`. Only the helper (route handlers
-  and `src/server`) uses them, because they start programs and read the keychain.
+- Screens never import `@kinemate/ai`, `@kinemate/geometry`, `@kinemate/programs` or `@kinemate/speech`. Only the
+  helper (route handlers and `src/server`) uses them, because they start programs, read the keychain and load
+  native code.
 - `@anthropic-ai/claude-agent-sdk` and its peers are pinned exactly. Kinemate always runs the
   person's own Claude Code, so `pnpm-workspace.yaml` blocks the copies the SDK would install.
   After updating the SDK, record the real test question again (see `docs/ai-provider.md`), and

@@ -1,0 +1,22 @@
+{
+  "name": "@kinemate/speech",
+  "description": "Speech to text for the chat: speech models on this computer, downloads, and cloud services",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kinemate/schema": "workspace:*",
+    "@kinemate/workspace": "workspace:*",
+    "transcribe-cpp": "0.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^5.9.3"
+  }
+}

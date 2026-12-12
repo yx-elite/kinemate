@@ -21,6 +21,7 @@
     "@kinemate/design": "workspace:*",
     "@kinemate/geometry": "workspace:*",
     "@kinemate/schema": "workspace:*",
+    "@kinemate/speech": "workspace:*",
     "@kinemate/viewer": "workspace:*",
     "@kinemate/workspace": "workspace:*",
     "class-variance-authority": "^0.7.1",

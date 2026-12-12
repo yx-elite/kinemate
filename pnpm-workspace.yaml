@@ -5,6 +5,8 @@ packages:
 allowBuilds:
   sharp: false
   unrs-resolver: false
+  # koffi ships ready-made native files for every platform, so its build script is not needed.
+  koffi: false
 
 # The Agent SDK ships its own copy of Claude Code for every platform (about 400 MB).
 # Kinemate always runs your own Claude Code, so these copies are never installed.

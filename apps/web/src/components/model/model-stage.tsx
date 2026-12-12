@@ -108,6 +108,7 @@ export function ModelStage({
 }) {
   const { id: workspaceId } = workspace;
   const { id: moduleId } = module;
+  const voiceNames = useMemo(() => [workspace.name, module.name], [workspace.name, module.name]);
   const view = useRef<PreviewHandle>(null);
   const { canEdit } = useBuilder();
   const [tree, setTree] = useRevisionFile<TreeFile>(revision);
@@ -378,6 +379,7 @@ export function ModelStage({
               onEngage={setEngaged}
               onNewest={setNewest}
               handle={chat}
+              names={voiceNames}
               clears={clears}
             />
           )}

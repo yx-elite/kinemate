@@ -32,6 +32,69 @@ export const Counters = z.object({ fps: z.boolean(), draws: z.boolean(), triangl
 export type Counters = z.infer<typeof Counters>;
 export const NO_COUNTERS: Counters = { fps: false, draws: false, triangles: false };
 
+/** The two speech services on the internet. Every other speech model id is one in the catalog, on this computer. */
+export const CLOUD_SPEECH = ["openai", "compatible"] as const;
+export type CloudSpeech = (typeof CLOUD_SPEECH)[number];
+
+/** A word the speech model should know, such as a part name, and what it wrote instead, if anything. */
+export const VoiceWord = z.object({
+  word: z.string().trim().min(1).max(60),
+  /** What the model writes instead, such as "pneumatic" for "pneumatik". It is changed to `word` after. */
+  heard: z.string().trim().min(1).max(60).optional(),
+});
+export type VoiceWord = z.infer<typeof VoiceWord>;
+
+/** An OpenAI-compatible speech service, such as one you run yourself. Its key, if any, is in the keychain. */
+export const SpeechService = z.object({
+  /** Such as https://api.groq.com/openai/v1. Kinemate adds /audio/transcriptions. */
+  baseUrl: z.string().max(500),
+  model: z.string().trim().min(1).max(100),
+});
+export type SpeechService = z.infer<typeof SpeechService>;
+
+/** Talking to Kinora instead of typing: Settings › Voice. */
+const voiceFields = {
+  on: z.boolean(),
+  /** A speech model id from the catalog, or one of `CLOUD_SPEECH`. None until one is downloaded or set up. */
+  model: z.string().max(60).nullable(),
+  /** Auto: a short tap starts and stops, holding talks while held. Hold: only while held. Toggle: tap to start, tap to stop. */
+  mode: z.enum(["auto", "hold", "toggle"]),
+  /** "auto", or a language code such as "en". */
+  language: z.string().max(10),
+  /** The browser's id of the microphone, or null for the system's default. */
+  microphone: z.string().max(200).nullable(),
+  /** Recording stops after this many seconds of quiet. Null never stops. */
+  stopAfterSilence: z.number().int().positive().max(600).nullable(),
+  /** Drops um, uh and the like. */
+  removeFillers: z.boolean(),
+  vocabulary: z.array(VoiceWord).max(200),
+  /** Adds the workspace's and module's names to the words the model should know. */
+  namesAsHint: z.boolean(),
+  /** The OpenAI-compatible service, once set up. */
+  service: SpeechService.nullable(),
+};
+type VoiceFields = typeof voiceFields;
+export type VoiceSettings = z.infer<z.ZodObject<VoiceFields>>;
+export const DEFAULT_VOICE: VoiceSettings = {
+  on: true,
+  model: null,
+  mode: "auto",
+  language: "auto",
+  microphone: null,
+  stopAfterSilence: 30,
+  removeFillers: true,
+  vocabulary: [],
+  namesAsHint: true,
+  service: null,
+};
+/** Each field a file leaves out takes its default, so a file saved before a field was added still reads. */
+export const VoiceSettings = z.object(
+  Object.fromEntries(Object.entries(voiceFields).map(([key, field]) => [key, (field as z.ZodType).default(DEFAULT_VOICE[key as keyof VoiceSettings])])) as { [K in keyof VoiceFields]: z.ZodDefault<VoiceFields[K]> },
+);
+/** Some voice settings to change. The fields left out stay as they are: none take a default. */
+export const VoiceChange = z.object(voiceFields).partial();
+export type VoiceChange = z.infer<typeof VoiceChange>;
+
 export const AppSettings = z.object({
   format: z.literal(1),
   provider: Provider.nullable(),
@@ -53,6 +116,8 @@ export const AppSettings = z.object({
   seeThrough: z.boolean().default(true),
   floorGrid: z.boolean().default(true),
   counters: Counters.default(NO_COUNTERS),
+  /** Voice input. Older files leave it out. */
+  voice: VoiceSettings.default(DEFAULT_VOICE),
 });
 export type AppSettings = z.infer<typeof AppSettings>;
 
@@ -69,6 +134,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   seeThrough: true,
   floorGrid: true,
   counters: NO_COUNTERS,
+  voice: DEFAULT_VOICE,
 };
 
 /**
@@ -85,6 +151,7 @@ export const SettingsChange = z
     seeThrough: AppSettings.shape.seeThrough.unwrap(),
     floorGrid: AppSettings.shape.floorGrid.unwrap(),
     counters: AppSettings.shape.counters.unwrap(),
+    voice: AppSettings.shape.voice.unwrap(),
   })
   .partial();
 export type SettingsChange = z.infer<typeof SettingsChange>;
