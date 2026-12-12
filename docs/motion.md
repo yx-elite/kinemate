@@ -72,8 +72,13 @@ the free part above it, and the view cube, the tools bar and the chat move up ou
   slim 3 px corner, labelled with where it goes. Steps that follow each other on a row stand 2 px
   apart, so they read as one line. A station folds to one row that shows when it is busy. The steps on the longest chain have
   a thin dark edge, the steps that run now one in the main colour, and the part already played is
-  hatched. A line runs from each step to the step that waits for it: solid once that step is done,
-  dashed before, with a small circle where one step starts several. Click a bar to choose its step:
+  hatched. A line runs from each step to the step that waits for it, faint until that step is
+  done and darker after, with a small circle where one step starts several. A line always leaves
+  its bar level and comes into the next one level, with round turns: after a wait it goes level,
+  straight down half way between the two bars, and level again; with no wait it swings out of the
+  first bar and into the second; steps that start together are joined on their left, like a
+  bracket (`linkPath` in `timeline/chart.tsx`). While the cycle plays, dashes in the main colour
+  flow along the lines to the steps that come next. Click a bar to choose its step:
   its parts are marked in 3D and the playhead goes to its start. Click or drag along the ruler to
   move the playhead; the time stands over it in a small chip with the bars' corner.
 - **Steps:** the same cycle as a numbered list, in the order the steps start: the steps that run now
@@ -91,10 +96,11 @@ Once you accepted a proposal, the window that builds can change the cycle on the
   step never snaps to a step that waits for it.
 - **Pull a bar's right edge** to change its time, in 0.05 s steps.
 - **Shift and an arrow key** moves the chosen step 0.05 s earlier or later.
-- **The step card**, beside the 3D view while a step is chosen: when it starts (**First**,
+- **The step card**, beside the 3D view while a step is chosen: what it does and when in the
+  cycle ("Moves to 100 mm · 6 to 8.5 s"), when it starts (**First**,
   **After** or **With** a step you pick from a menu) and how long it waits, how far it goes, its
   time or its top speed, and its profile. The card slides in and out, and moves aside when the chat
-  opens. It shows Kinora's reason, and a **guess** mark on a time Kinora guessed: confirm it with
+  opens. No lines split it, as on the Look card: only its foot has one. It shows Kinora's reason, and a **guess** mark on a time Kinora guessed: confirm it with
   the tick, or type your own.
 - **The speed graph**, in the card: speed over the move's time, with the top speed over the line
   and the time of each part (speeding up, holding, slowing down) under it. Drag a corner to set how
