@@ -1,6 +1,6 @@
 import type { TreeNode } from "@kinemate/schema";
 import { expect, test } from "vitest";
-import { indexTree, rowsAbove, startOpen, visibleRows } from "./tree-rows";
+import { findRows, indexTree, rowsAbove, rowsBelow, startOpen, visibleRows } from "./tree-rows";
 
 const node = (path: string, design: string, kind: TreeNode["kind"] = "part"): TreeNode => {
   const at = path.lastIndexOf("/");
@@ -16,7 +16,7 @@ const nodes = [
   node("Line/Motor:1", "#5"),
 ];
 const index = indexTree(nodes);
-const shown = (open: Set<string>) => visibleRows(index, open).map((row) => `${"  ".repeat(row.depth)}${row.label}${row.copies > 1 ? ` ×${row.copies}` : ""}`);
+const shown = (open: Set<string>, keep?: Set<string>) => visibleRows(index, open, keep).map((row) => `${"  ".repeat(row.depth)}${row.label}${row.copies > 1 ? ` ×${row.copies}` : ""}`);
 
 test("starts with the top assembly open and the rest folded", () => {
   expect(shown(startOpen(index))).toEqual(["Line", "  Frame:1", "  Motor:1"]);
@@ -48,4 +48,24 @@ test("says which rows to open to show a part: every level above, and the row of 
   expect(rowsAbove(index, "Line/Motor:1")).toEqual(["Line"]);
   expect(rowsAbove(index, "Line")).toEqual([]);
   expect(rowsAbove(index, "Line/Nothing:1")).toEqual([]);
+});
+
+test("a search keeps what it finds and every level above it, opened", () => {
+  const { keep, found } = findRows(index, (node) => node.name.includes("Rail"));
+  expect(found).toBe(1);
+  expect(shown(startOpen(index), keep)).toEqual(["Line", "  Frame:1", "    Rail:1"]);
+});
+
+test("a search leaves a row of copies as it was, and opens it to only the copies it finds", () => {
+  const { keep } = findRows(index, (node) => node.name === "Leg 870:2");
+  expect(shown(startOpen(index), keep)).toEqual(["Line", "  Frame:1", "    Leg 870"]);
+  const copies = visibleRows(index, startOpen(index), keep).find((row) => row.path === null)!;
+  expect(shown(new Set([...startOpen(index), copies.key]), keep)).toEqual(["Line", "  Frame:1", "    Leg 870", "      Leg 870:2"]);
+});
+
+test("names every row that opens inside a row, itself first", () => {
+  const copies = visibleRows(index, new Set([...startOpen(index), "Line/Frame:1"])).find((row) => row.copies === 2)!;
+  expect(rowsBelow(index, "Line")).toEqual(["Line", "Line/Frame:1", copies.key]);
+  expect(rowsBelow(index, copies.key)).toEqual([copies.key]);
+  expect(rowsBelow(index, "Line/Motor:1")).toEqual([]);
 });
