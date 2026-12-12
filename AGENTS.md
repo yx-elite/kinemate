@@ -95,9 +95,9 @@ Run commands from the repo root:
 ## Automatic checks
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request, on
-macOS and Windows: `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm build`,
-`pnpm test`, `pnpm test:race`, `uv sync --locked`, `ruff check`, `ruff format --check`,
-`pytest`, `pnpm e2e`, then both Python apps. On Windows it also runs the lock race and the
+macOS and Windows: `pnpm install --frozen-lockfile`, `uv sync --locked` (the AI run tests
+start the Python tool box), `pnpm lint`, `pnpm build`, `pnpm test`, `pnpm test:race`,
+`ruff check`, `ruff format --check`, `pytest`, `pnpm e2e`, then both Python apps. On Windows it also runs the lock race and the
 `@share` browser tests on a network share.
 Run the same commands locally before pushing.
 

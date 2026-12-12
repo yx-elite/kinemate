@@ -1,0 +1,206 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { type CanUseTool, type Options, query } from "@anthropic-ai/claude-agent-sdk";
+import { stopProgram } from "@kinemate/programs";
+import { type ProviderKind, type RunEnd, type RunEvent, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
+import { claudeProcess } from "./claude-process.ts";
+import { cleanEnvironment } from "./environment.ts";
+import { errorText } from "./problems.ts";
+import { RUN_INSTRUCTIONS, runMessage } from "./run-prompt.ts";
+import { RunReader, TOOLBOX, TOOLBOX_TOOLS } from "./run-reader.ts";
+
+export type RunSettings = {
+  /** Your Claude Code. */
+  program: string;
+  mode: ProviderKind;
+  /** API key mode only. */
+  apiKey?: string;
+  /** The Python that runs the tool box: the worker's, in `.venv`. */
+  python: string;
+  /** The run folder on this computer, which already holds the tool box's request.json. */
+  folder: string;
+  hint: string;
+  model: string;
+  spendingLimitUsd: number;
+  /** Time Claude works, not counting time it waits for you. */
+  timeLimitMs: number;
+  onEvent: (event: RunEvent) => void;
+};
+
+export type EndEvent = Extract<RunEvent, { type: "end" }>;
+
+export type Run = {
+  /** The end event, once the run ended and Claude Code and the tool box are gone. */
+  ended: Promise<EndEvent>;
+  /** Ends the run at once: "stopped", or "lock-lost" when the builder lock went. */
+  stop(end?: Extract<RunEnd, "stopped" | "lock-lost">): void;
+  /** Answers a question the tool box asked. Null tells Claude to go with its best evidence. */
+  answer(id: string, answer: string | null): Promise<void>;
+  /** Allows or denies a tool Claude asked to use. */
+  permit(id: string, allow: boolean): void;
+  /** Claude Code's process number, once it runs. */
+  pid(): number | undefined;
+};
+
+/** What each way of running Claude can do. The page reads these, never the way's name. */
+export function runCapabilities(mode: ProviderKind) {
+  return { permissionPrompts: true, planLimit: mode === "claude-code", resume: false };
+}
+
+const LOOK_EVERY_MS = 250;
+const BEAT_EVERY_MS = 1000;
+
+/**
+ * Starts a run: your own Claude Code, sealed, with Kinemate's tool box as its only tool. The tool
+ * box and this runner talk through the run folder: questions and answers, and the heartbeat that
+ * tells the tool box the app is still here. See docs/ai-runs.md.
+ */
+export async function startRun(settings: RunSettings): Promise<Run> {
+  const request = ToolboxRequest.parse(JSON.parse(await readFile(path.join(settings.folder, "request.json"), "utf8")));
+  const work = path.join(settings.folder, "claude");
+  await mkdir(work, { recursive: true });
+  await mkdir(request.questions, { recursive: true });
+
+  const reader = new RunReader();
+  const abort = new AbortController();
+  const started = performance.now();
+  let stderr = "";
+  const claude = claudeProcess((text) => (stderr += text));
+  const asked = new Set<string>();
+  const permits = new Map<string, (allow: boolean) => void>();
+  let ended = false;
+
+  /** Questions and permissions the engineer hasn't answered. The time limit stands still while there are any. */
+  const waiting = new Set<string>();
+  let waited = 0;
+  let waitingSince: number | undefined;
+  const wait = (id: string) => {
+    if (waiting.size === 0) waitingSince = performance.now();
+    waiting.add(id);
+  };
+  const answered = (id: string) => {
+    if (!waiting.delete(id)) return false;
+    if (waiting.size === 0 && waitingSince !== undefined) {
+      waited += performance.now() - waitingSince;
+      waitingSince = undefined;
+    }
+    return true;
+  };
+  const worked = () => {
+    const now = performance.now();
+    return now - started - waited - (waitingSince === undefined ? 0 : now - waitingSince);
+  };
+
+  const emit = (event: RunEvent) => {
+    if (ended || (event.type === "limit" && !runCapabilities(settings.mode).planLimit)) return;
+    settings.onEvent(event);
+    if (event.type === "cost" && !event.usdExact && event.usd > settings.spendingLimitUsd) finish("spending-limit");
+  };
+
+  let resolveEnded: (event: EndEvent) => void = () => {};
+  const endedPromise = new Promise<EndEvent>((resolve) => (resolveEnded = resolve));
+  function finish(end: RunEnd, message?: string) {
+    if (ended) return;
+    for (const event of reader.closeOpen()) settings.onEvent(event);
+    ended = true;
+    clearInterval(beat);
+    clearInterval(look);
+    abort.abort();
+    for (const deny of permits.values()) deny(false);
+    void stopProgram(claude.child()).finally(() => {
+      const event: EndEvent = { type: "end", end, ...(message && { message }), seconds: (performance.now() - started) / 1000, ...reader.cost() };
+      settings.onEvent(event);
+      resolveEnded(event);
+    });
+  }
+
+  // Claude Code's process number: on Windows the tool box can't find it as its parent.
+  const touch = () => writeFile(request.beat, String(claude.child()?.pid ?? "")).catch(() => {});
+  await touch();
+  const beat = setInterval(touch, BEAT_EVERY_MS);
+  const look = setInterval(async () => {
+    if (worked() > settings.timeLimitMs) return finish("time-limit");
+    for (const file of await readdir(request.questions).catch(() => [])) {
+      const id = /^(.+)\.question\.json$/.exec(file)?.[1];
+      if (!id || asked.has(id)) continue;
+      asked.add(id);
+      const question = ToolboxQuestion.parse(JSON.parse(await readFile(path.join(request.questions, file), "utf8")));
+      wait(id);
+      emit({ type: "question", id, question: question.question, options: question.options });
+    }
+  }, LOOK_EVERY_MS);
+
+  const canUseTool: CanUseTool = async (name, input, { toolUseID }) => {
+    if (TOOLBOX_TOOLS.includes(name)) return { behavior: "allow", updatedInput: input };
+    // Sealed, Claude has no other tool. Should one ever be asked for, the engineer decides.
+    const id = toolUseID ?? randomUUID();
+    // Ready for the answer before anyone hears the question: the answer may come at once.
+    const allowed = new Promise<boolean>((resolve) => permits.set(id, resolve));
+    wait(id);
+    emit({ type: "permission", id, words: `Use ${name}` });
+    const allow = await allowed;
+    permits.delete(id);
+    answered(id);
+    emit({ type: "permitted", id, allow });
+    return allow ? { behavior: "allow", updatedInput: input } : { behavior: "deny", message: "The engineer said no." };
+  };
+
+  const options: Options = {
+    pathToClaudeCodeExecutable: settings.program,
+    settingSources: [],
+    tools: [],
+    skills: [],
+    mcpServers: {
+      [TOOLBOX]: {
+        type: "stdio",
+        command: settings.python,
+        args: ["-m", "kinemate_toolbox", settings.folder],
+        env: { PYTHONUTF8: "1" },
+        // A tool call may wait for the engineer's answer as long as a question waits, and more.
+        timeout: (request.answerWithin + 300) * 1000,
+        alwaysLoad: true,
+      },
+    },
+    strictMcpConfig: true,
+    allowedTools: TOOLBOX_TOOLS,
+    persistSession: false,
+    systemPrompt: RUN_INSTRUCTIONS,
+    model: settings.model,
+    maxBudgetUsd: settings.spendingLimitUsd,
+    cwd: work,
+    env: cleanEnvironment(settings.mode, settings.apiKey),
+    abortController: abort,
+    canUseTool,
+    spawnClaudeCodeProcess: claude.spawn,
+  };
+
+  void (async () => {
+    try {
+      for await (const message of query({ prompt: runMessage(settings.hint), options })) {
+        for (const event of reader.read(message)) emit(event);
+        if (reader.ending) return finish(reader.ending.end, reader.ending.message);
+      }
+      finish("failed", stderr.trim().split("\n").at(-1) || "Claude Code ended without an answer.");
+    } catch (error) {
+      // After a spending limit the SDK throws, once Claude Code has said so (measured in Step 0).
+      finish(reader.ending?.end ?? "failed", reader.ending?.message ?? errorText(error));
+    }
+  })();
+
+  return {
+    ended: endedPromise,
+    stop: (end = "stopped") => finish(end),
+    async answer(id, answer) {
+      if (!answered(id)) return;
+      emit({ type: "answer", id, answer });
+      const file = path.join(request.questions, `${id}.answer.json`);
+      // In one step, so the tool box never reads half a file.
+      const temp = `${file}.${randomUUID()}.tmp`;
+      await writeFile(temp, JSON.stringify({ format: 1, answer }));
+      await rename(temp, file);
+    },
+    permit: (id, allow) => permits.get(id)?.(allow),
+    pid: () => claude.child()?.pid,
+  };
+}

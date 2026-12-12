@@ -1,0 +1,177 @@
+import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { PlanLimit, RunCost, RunEnd, RunEvent, Tokens } from "@kinemate/schema";
+import { estimateUsd, sumTokens } from "./run-prices.ts";
+
+/** The tool box's name as an MCP server. Claude Code names its tools `mcp__kinemate__<tool>`. */
+export const TOOLBOX = "kinemate";
+const PREFIX = `mcp__${TOOLBOX}__`;
+
+/** The tool box's seven tools, all allowed without asking. */
+export const TOOLBOX_TOOLS = ["overview", "list_children", "search_parts", "parts_in_region", "part_info", "ask_engineer", "submit_proposal"].map(
+  (tool) => PREFIX + tool,
+);
+
+type Vector = [number, number, number];
+type ToolWords = { words: string; paths: string[]; box?: [Vector, Vector] };
+
+/** Plain words for one tool use, and the parts or the space it looks at, so the page and the camera can follow. */
+export function toolWords(name: string, input: Record<string, unknown>): ToolWords {
+  const path = typeof input.path === "string" ? input.path : undefined;
+  const part = path?.split("/").at(-1)?.replace(/:\d+$/, "");
+  switch (name.startsWith(PREFIX) ? name.slice(PREFIX.length) : name) {
+    case "overview":
+      return { words: "Looking at the whole machine", paths: [] };
+    case "list_children":
+      return { words: `Looking inside ${part}`, paths: path ? [path] : [] };
+    case "part_info":
+      return { words: `Looking at ${part}`, paths: path ? [path] : [] };
+    case "search_parts":
+      return { words: `Searching for "${String(input.text)}"`, paths: [] };
+    case "parts_in_region": {
+      const box = [input.low, input.high];
+      const isVector = (v: unknown): v is Vector => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number");
+      return { words: "Looking at the parts in one place", paths: [], ...(box.every(isVector) && { box: box as [Vector, Vector] }) };
+    }
+    case "ask_engineer":
+      return { words: "Asking you a question", paths: [] };
+    case "submit_proposal":
+      return { words: "Handing in what moves", paths: [] };
+    default:
+      return { words: `Using ${name}`, paths: [] };
+  }
+}
+
+/** How a run ended, from Claude Code's last message. */
+export type Ending = { end: RunEnd; message?: string };
+
+/**
+ * Turns what Claude Code sends into Kinemate's run events, one message at a time. It keeps the
+ * tokens so far, the plan's usage limit and the tool uses that haven't ended.
+ */
+export class RunReader {
+  /** Tokens by the API message they came with: Claude Code repeats a message's usage with each of its parts. */
+  private usage = new Map<string, { model: string; tokens: Tokens }>();
+  private open = new Set<string>();
+  private exact?: { usd: number; byModel: Map<string, Tokens> };
+  limit?: PlanLimit;
+  /** Set when Claude Code has said how the run ended, or that the tool box didn't start. */
+  ending?: Ending;
+
+  read(message: SDKMessage): RunEvent[] {
+    switch (message.type) {
+      case "system":
+        if (message.subtype === "init") {
+          const toolbox = message.mcp_servers.find((server) => server.name === TOOLBOX);
+          if (toolbox?.status !== "connected") this.ending = { end: "failed", message: `The tool box didn't start (${toolbox?.status ?? "missing"}).` };
+        }
+        return [];
+      case "assistant":
+        return this.assistant(message);
+      case "user": {
+        const content = message.message.content;
+        if (!Array.isArray(content)) return [];
+        return content.flatMap((block) => {
+          if (block.type !== "tool_result" || !this.open.delete(block.tool_use_id)) return [];
+          return [{ type: "tool-end", id: block.tool_use_id, failed: block.is_error === true }];
+        });
+      }
+      case "rate_limit_event": {
+        const limit = planLimit(message.rate_limit_info);
+        if (!limit) return [];
+        this.limit = limit;
+        return [{ type: "limit", ...limit }];
+      }
+      case "result":
+        return this.result(message);
+      default:
+        return [];
+    }
+  }
+
+  /** What the run cost: Claude Code's own number once it said it, else the estimate from the tokens. */
+  cost(): RunCost {
+    if (this.exact) return { tokens: sumTokens(this.exact.byModel.values()), usd: this.exact.usd, usdExact: true };
+    const byModel = this.byModel();
+    return { tokens: sumTokens(byModel.values()), usd: estimateUsd(byModel), usdExact: false };
+  }
+
+  /** Tokens by model, such as "claude-opus-5-5". */
+  byModel(): Map<string, Tokens> {
+    if (this.exact) return this.exact.byModel;
+    const byModel = new Map<string, Tokens>();
+    for (const { model, tokens } of this.usage.values()) byModel.set(model, sumTokens([byModel.get(model) ?? sumTokens([]), tokens]));
+    return byModel;
+  }
+
+  /** Ends every tool use still open, as failed: the run ended in the middle of it. */
+  closeOpen(): RunEvent[] {
+    const ends: RunEvent[] = [...this.open].map((id) => ({ type: "tool-end", id, failed: true }));
+    this.open.clear();
+    return ends;
+  }
+
+  private assistant(message: Extract<SDKMessage, { type: "assistant" }>): RunEvent[] {
+    const events: RunEvent[] = [];
+    for (const block of message.message.content) {
+      if (block.type === "text" && block.text.trim()) events.push({ type: "text", text: block.text });
+      if (block.type === "tool_use") {
+        this.open.add(block.id);
+        events.push({ type: "tool", id: block.id, ...toolWords(block.name, block.input as Record<string, unknown>) });
+      }
+    }
+    const { id, model, usage } = message.message;
+    if (usage && model !== "<synthetic>") {
+      this.usage.set(id, {
+        model,
+        tokens: {
+          in: usage.input_tokens ?? 0,
+          out: usage.output_tokens ?? 0,
+          cacheRead: usage.cache_read_input_tokens ?? 0,
+          cacheWrite: usage.cache_creation_input_tokens ?? 0,
+        },
+      });
+      events.push({ type: "cost", ...this.cost() });
+    }
+    return events;
+  }
+
+  private result(message: Extract<SDKMessage, { type: "result" }>): RunEvent[] {
+    const byModel = new Map(
+      Object.entries(message.modelUsage ?? {}).map(([model, used]) => [
+        model,
+        { in: used.inputTokens, out: used.outputTokens, cacheRead: used.cacheReadInputTokens, cacheWrite: used.cacheCreationInputTokens },
+      ]),
+    );
+    this.exact = { usd: message.total_cost_usd, byModel: byModel.size > 0 ? byModel : this.byModel() };
+    const said = message.subtype === "success" ? message.result : message.errors.join(" ");
+    if (message.subtype === "error_max_budget_usd") this.ending = { end: "spending-limit" };
+    else if (!message.is_error) this.ending = { end: "done" };
+    else if (this.limit?.status === "rejected") this.ending = { end: "plan-limit", message: said };
+    else this.ending = { end: "failed", message: said || "Claude Code stopped with an error." };
+    return [{ type: "cost", ...this.cost() }];
+  }
+}
+
+type Window = { utilization?: number; resetsAt?: number; status?: PlanLimit["status"] };
+
+/**
+ * The plan's usage limit from a rate limit event. On a plan login the share used is in
+ * `unifiedWindows` (measured in Step 0), so that comes first: the window the event names, else
+ * the fullest. Older events have it in `utilization`.
+ */
+function planLimit(info: { status: PlanLimit["status"]; resetsAt?: number; rateLimitType?: string; utilization?: number }): PlanLimit | undefined {
+  const windows = Object.entries(((info as { unifiedWindows?: Record<string, Window> }).unifiedWindows ?? {}) as Record<string, Window>).filter(
+    ([, window]) => typeof window.utilization === "number",
+  );
+  const named = windows.find(([name]) => name === info.rateLimitType);
+  const fullest = windows.sort(([, a], [, b]) => (b.utilization ?? 0) - (a.utilization ?? 0))[0];
+  const [name, window] = named ?? fullest ?? [info.rateLimitType ?? "five_hour", info];
+  if (typeof window.utilization !== "number" && info.status !== "rejected") return undefined;
+  const resetsAt = window.resetsAt ?? info.resetsAt;
+  return {
+    window: name,
+    used: window.utilization ?? 1,
+    resetsAt: resetsAt === undefined ? null : new Date(resetsAt * 1000).toISOString(),
+    status: window.status ?? info.status,
+  };
+}

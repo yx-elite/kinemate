@@ -1,0 +1,97 @@
+import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { describe, expect, it } from "vitest";
+import { estimateUsd } from "./run-prices.ts";
+import { RunReader, toolWords } from "./run-reader.ts";
+
+const message = (fields: object) => fields as SDKMessage;
+const OPUS = "claude-opus-5-5";
+
+function turn(id: string, content: object[], usage = { input_tokens: 10, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }) {
+  return message({ type: "assistant", message: { id, model: OPUS, content, usage }, parent_tool_use_id: null });
+}
+
+function result(fields: object) {
+  return message({ type: "result", subtype: "success", is_error: false, total_cost_usd: 0.5, modelUsage: {}, result: "Handed in.", ...fields });
+}
+
+describe("the price list", () => {
+  it("gives what Claude Code said a real run cost", () => {
+    const tokens = { in: 20, out: 6313, cacheRead: 120_172, cacheWrite: 22_668 };
+    expect(estimateUsd(new Map([[OPUS, tokens]]))).toBeCloseTo(0.3317184, 9);
+  });
+});
+
+describe("tool words", () => {
+  it("names the part a tool looks at, and the space", () => {
+    expect(toolWords("mcp__kinemate__list_children", { path: "Line/Stopper Unit (SUB):2" })).toEqual({
+      words: "Looking inside Stopper Unit (SUB)",
+      paths: ["Line/Stopper Unit (SUB):2"],
+    });
+    expect(toolWords("mcp__kinemate__parts_in_region", { low: [0, 0, 0], high: [1, 2, 3] })).toEqual({
+      words: "Looking at the parts in one place",
+      paths: [],
+      box: [
+        [0, 0, 0],
+        [1, 2, 3],
+      ],
+    });
+    expect(toolWords("mcp__kinemate__search_parts", { text: "cylinder" }).words).toBe('Searching for "cylinder"');
+  });
+});
+
+describe("the run reader", () => {
+  it("counts a message's tokens once, though Claude Code repeats them with each part", () => {
+    const reader = new RunReader();
+    reader.read(turn("m1", [{ type: "text", text: "Looking" }]));
+    reader.read(turn("m1", [{ type: "tool_use", id: "t1", name: "mcp__kinemate__overview", input: {} }]));
+    reader.read(turn("m2", [{ type: "text", text: "Done" }]));
+    expect(reader.cost()).toMatchObject({ tokens: { in: 20, out: 200 }, usdExact: false });
+  });
+
+  it("closes each tool use once, and those still open when the run ends as failed", () => {
+    const reader = new RunReader();
+    reader.read(turn("m1", [{ type: "tool_use", id: "t1", name: "mcp__kinemate__overview", input: {} }]));
+    reader.read(turn("m2", [{ type: "tool_use", id: "t2", name: "mcp__kinemate__overview", input: {} }]));
+    const ended = reader.read(message({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", is_error: true }] } }));
+    expect(ended).toEqual([{ type: "tool-end", id: "t1", failed: true }]);
+    expect(reader.closeOpen()).toEqual([{ type: "tool-end", id: "t2", failed: true }]);
+  });
+
+  it("stops the run when the tool box didn't connect", () => {
+    const reader = new RunReader();
+    reader.read(message({ type: "system", subtype: "init", mcp_servers: [{ name: "kinemate", status: "failed" }] }));
+    expect(reader.ending).toEqual({ end: "failed", message: "The tool box didn't start (failed)." });
+  });
+
+  it("reads the plan's usage from the window the event names, then the fullest, then `utilization`", () => {
+    const reader = new RunReader();
+    const resetsAt = 1_800_000_000;
+    const windows = { five_hour: { utilization: 0.04, resetsAt, status: "allowed" }, seven_day: { utilization: 0.57, resetsAt, status: "allowed" } };
+    const read = (info: object) => reader.read(message({ type: "rate_limit_event", rate_limit_info: info }));
+    expect(read({ status: "allowed", rateLimitType: "five_hour", unifiedWindows: windows })).toMatchObject([{ window: "five_hour", used: 0.04 }]);
+    expect(read({ status: "allowed", unifiedWindows: windows })).toMatchObject([{ window: "seven_day", used: 0.57 }]);
+    expect(read({ status: "allowed_warning", rateLimitType: "five_hour", utilization: 0.9, resetsAt })).toEqual([
+      { type: "limit", window: "five_hour", used: 0.9, resetsAt: "2027-01-15T08:00:00.000Z", status: "allowed_warning" },
+    ]);
+    expect(read({ status: "allowed" })).toEqual([]);
+    expect(read({ status: "rejected", rateLimitType: "five_hour", resetsAt })).toMatchObject([{ used: 1, status: "rejected" }]);
+  });
+
+  it("tells each ending from Claude Code's last message, and takes its own cost and tokens", () => {
+    const ending = (fields: object, limited = false) => {
+      const reader = new RunReader();
+      if (limited) reader.read(message({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour" } }));
+      reader.read(result(fields));
+      return reader.ending;
+    };
+    expect(ending({})).toEqual({ end: "done" });
+    expect(ending({ subtype: "error_max_budget_usd", is_error: true, errors: ["Reached maximum budget"] })).toEqual({ end: "spending-limit" });
+    expect(ending({ is_error: true, result: "You've hit your limit" }, true)).toEqual({ end: "plan-limit", message: "You've hit your limit" });
+    expect(ending({ subtype: "error_during_execution", is_error: true, errors: ["Boom"] })).toEqual({ end: "failed", message: "Boom" });
+
+    const reader = new RunReader();
+    const used = { inputTokens: 20, outputTokens: 6313, cacheReadInputTokens: 120_172, cacheCreationInputTokens: 22_668 };
+    reader.read(result({ total_cost_usd: 0.3317184, modelUsage: { [OPUS]: used } }));
+    expect(reader.cost()).toEqual({ tokens: { in: 20, out: 6313, cacheRead: 120_172, cacheWrite: 22_668 }, usd: 0.3317184, usdExact: true });
+  });
+});

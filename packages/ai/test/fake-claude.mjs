@@ -97,18 +97,35 @@ function signInFile() {
   }
 }
 
-/** The SDK's side: one `initialize` request, then one user message, then stdin closes. */
+/**
+ * The SDK's side: one `initialize` request, then one user message, then stdin closes. With
+ * FAKE_CLAUDE_SCRIPT set, the user message starts a run instead (fake-claude-run.mjs).
+ */
 function converse() {
   const session = randomUUID();
   const write = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
   const send = (message) => write({ ...message, uuid: randomUUID(), session_id: session });
+  const waiting = new Map();
+  const ask = (request) =>
+    new Promise((resolve) => {
+      const id = randomUUID();
+      waiting.set(id, resolve);
+      write({ type: "control_request", request_id: id, request });
+    });
+  let servers;
   const lines = createInterface({ input: process.stdin });
-  lines.on("line", (line) => {
+  lines.on("line", async (line) => {
     const message = JSON.parse(line);
     if (message.type === "control_request") {
-      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
+      // Claude Code 2.1.326 and newer take MCP servers in `initialize`, and say they did.
+      const applied = "mcpServers" in message.request ? { mcp_servers_applied: true } : {};
+      if (message.request.subtype === "initialize") servers = message.request.mcpServers;
+      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: applied } });
     }
-    if (message.type === "user") reply(send);
+    if (message.type === "control_response") waiting.get(message.response.request_id)?.(message.response.response);
+    if (message.type !== "user") return;
+    if (process.env.FAKE_CLAUDE_SCRIPT) (await import("./fake-claude-run.mjs")).playRun({ send, ask, servers });
+    else reply(send);
   });
   lines.on("close", () => {
     if (answer !== "hang") process.exit(0);
