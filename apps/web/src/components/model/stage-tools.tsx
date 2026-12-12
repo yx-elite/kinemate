@@ -2,7 +2,7 @@
 
 import type { SavedViews } from "@kinemate/schema";
 import { type PreviewHandle, type ViewSide, VIEWS } from "@kinemate/viewer";
-import { Fullscreen, Redo2, Scan, Undo2 } from "lucide-react";
+import { ArrowDownFromLine, Fullscreen, Redo2, Scan, Undo2 } from "lucide-react";
 import { type ReactElement, type ReactNode, type RefObject, useEffect, useEffectEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -26,10 +26,10 @@ export const typing = (target: EventTarget | null) =>
 export const menuOpen = () => document.querySelector('[role="dialog"], [role="menu"]') !== null;
 
 /**
- * The bar at the bottom right of the stage: `status`, such as how big a floor square is, then undo
- * and redo, the two views that frame the model, and `children`, such as the display menu. It never
- * moves: cards on the right end above it. On a narrow screen the status goes on a row of its own,
- * above the buttons.
+ * The bar at the bottom right of the stage: undo and redo, the two views that frame the model, the
+ * switch that lets you turn below the floor, and `children`, such as the display menu. It never
+ * moves: cards on the right end above it. What the stage measures shows by the view cube instead
+ * (`Readouts`), so the bar stays short.
  *
  * The keys work anywhere on the page but in a text field: ⌘Z and ⇧⌘Z (Ctrl+Z and Ctrl+Y) undo and
  * redo, 0 resets the view, F fits the `selected` part to the screen, or the whole model when none
@@ -40,14 +40,17 @@ export function StageTools({
   history,
   selected,
   views,
-  status,
+  belowFloor,
+  onBelowFloor,
   children,
 }: {
   view: RefObject<PreviewHandle | null>;
   history: History;
   selected: string | null;
   views: SavedViews;
-  status?: ReactNode;
+  /** Whether you may turn the camera below the floor. */
+  belowFloor: boolean;
+  onBelowFloor: (on: boolean) => void;
   children: ReactNode;
 }) {
   // On a Mac the tooltips show ⌘, elsewhere Ctrl. Either key works everywhere.
@@ -83,8 +86,6 @@ export function StageTools({
 
   return (
     <div className="menu absolute right-3 bottom-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-end gap-y-1 p-1">
-      {status && <div className="flex items-center gap-3 px-2 font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">{status}</div>}
-      {status && <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border max-md:hidden" />}
       <div role="toolbar" aria-label="View" className="flex items-center gap-0.5">
         <Tool label="Undo" keys={keys.undo} render={<Button variant="quiet" size="icon-sm" disabled={!history.canUndo} onClick={history.undo} />}>
           <Undo2 size={16} />
@@ -98,6 +99,9 @@ export function StageTools({
         </Tool>
         <Tool label={selected === null ? "Fit to screen" : "Fit selected part"} keys={["F", "F"]} render={<Button variant="quiet" size="icon-sm" onClick={fit} />}>
           <Fullscreen size={16} />
+        </Tool>
+        <Tool label="Turn below the floor" render={<Button variant="quiet" size="icon-sm" aria-pressed={belowFloor} onClick={() => onBelowFloor(!belowFloor)} />}>
+          <ArrowDownFromLine size={16} />
         </Tool>
         <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
         {children}

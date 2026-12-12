@@ -119,9 +119,32 @@ test("the machine stands upright by the program its STEP file names, and the bui
   await expect(card).toBeHidden();
   await expect(async () => expect(drift((await drawnModel(page))!, upright!)).toBeGreaterThan(8)).toPass();
 
+  // Each counter shows in the note under the view cube, and only while its switch is on.
   await page.getByRole("button", { name: "Display" }).click();
   await displayCard(page).getByRole("switch", { name: "Frame rate" }).click();
-  await expect(page.getByRole("status", { name: "Frame rate" })).toContainText(/draws · [\d,]+ triangles/);
+  await expect(page.getByRole("status", { name: "Frame rate" })).toHaveText(/^(\d+ fps|still)$/);
+  await expect(page.getByRole("status", { name: "Draws" })).toHaveCount(0);
+  await displayCard(page).getByRole("switch", { name: "Draws" }).click();
+  await displayCard(page).getByRole("switch", { name: "Triangles" }).click();
+  await expect(page.getByRole("status", { name: "Draws" })).toHaveText(/^[\d,]+ draws$/);
+  await expect(page.getByRole("status", { name: "Triangles" })).toHaveText(/^[\d.]+( [KM])? triangles$/);
+  // One line: a dot between each two parts, none at the ends, however many show.
+  const spare = () =>
+    page.evaluate(() => {
+      const note = document.querySelector('[role="group"][aria-label="Measures"]');
+      return note ? (note.textContent ?? "").split("·").length - 1 - (note.querySelectorAll("output").length - 1) : 0;
+    });
+  await expect.poll(spare).toBe(0);
+  await displayCard(page).getByRole("switch", { name: "Frame rate" }).click();
+  await expect(page.getByRole("status", { name: "Frame rate" })).toHaveCount(0);
+  await expect(page.getByRole("status", { name: "Draws" })).toBeVisible();
+  await expect.poll(spare).toBe(0);
+  await displayCard(page).getByRole("switch", { name: "Draws" }).click();
+  await expect(page.getByRole("status", { name: "Draws" })).toHaveCount(0);
+  await expect.poll(spare).toBe(0);
+  await displayCard(page).getByRole("switch", { name: "Triangles" }).click();
+  await expect(page.getByRole("status", { name: "Triangles" })).toHaveCount(0);
+  await expect.poll(spare).toBe(0);
 });
 
 test("a new front turns the machine inside the same factory, and a view only moves the camera", async ({ page }) => {
@@ -183,7 +206,7 @@ async function pickFaceFor(page: Page, row: keyof typeof QUESTIONS) {
   await expect(card).toBeHidden();
 }
 
-test("the machine stands on a floor grid that says how big a square is, until you hide it", async ({ page }) => {
+test("the machine stands on a floor grid that says how big a square is, until you hide it, and you may turn below the floor", async ({ page }) => {
   test.setTimeout(60_000);
   await openAndBuild(page, line.workspace.id, true);
   await choose(page, conveyor);
@@ -215,15 +238,23 @@ test("the machine stands on a floor grid that says how big a square is, until yo
     expect(alone.right - alone.left).toBeLessThan((withGrid.right - withGrid.left) * 0.95);
   }).toPass();
 
-  // Hidden stays hidden on this browser.
+  // Turning below the floor is off until you turn it on.
+  await page.keyboard.press("Escape");
+  const below = page.getByRole("button", { name: "Turn below the floor" });
+  await expect(below).toHaveAttribute("aria-pressed", "false");
+  await below.click();
+  await expect(below).toHaveAttribute("aria-pressed", "true");
+
+  // Hidden stays hidden on this browser, and the camera may still turn below the floor.
   await page.reload();
   await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
   await expect(square).toBeHidden();
+  await expect(below).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Display" }).click();
   await expect(displayCard(page).getByRole("switch", { name: "Floor grid" })).not.toBeChecked();
 });
 
-/** The card the Display button opens: the floor grid, the frame rate and the small parts. */
+/** The card the Display button opens: the floor grid, the counters and the small parts. */
 const displayCard = (page: Page) => page.getByRole("dialog", { name: "Display" });
 
 /** How bright the stage is drawn, 0 to 255: the mean of every pixel of the preview. */

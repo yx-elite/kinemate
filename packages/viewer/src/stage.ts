@@ -280,6 +280,11 @@ export type Stage = {
   /** Shows or hides the floor grid under the model. */
   setGrid(on: boolean): void;
   /**
+   * Lets you turn the camera below the floor, to look at the machine from under it. Off, you turn
+   * down to just above the floor, and only a view from below, such as Bottom, goes under it.
+   */
+  setBelowFloor(on: boolean): void;
+  /**
    * Tells `listener` how big the floor plan is that the floor, the grid and the factory stand around,
    * in metres along X and Y: the model's box as it stands now, turned to its front. Each time that
    * changes, and at once. Until it is called with nothing.
@@ -440,6 +445,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.maxPolarAngle = LOWEST;
+  /** Whether you may turn the camera below the floor yourself. */
+  let belowFloor = false;
   controls.autoRotateSpeed = TURN_SPEED;
   /** Once you turn, move or zoom the model, the camera is yours: only a new model or a view frames it again. */
   let yours = false;
@@ -674,8 +681,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (glide) glideOn(seconds);
     else {
       controls.update(Math.min(seconds, 0.1));
-      // Back above the floor, you stay above it.
-      if (controls.maxPolarAngle > LOWEST && controls.getPolarAngle() <= LOWEST) controls.maxPolarAngle = LOWEST;
+      // Back above the floor, you stay above it, unless you may turn below it.
+      if (!belowFloor && controls.maxPolarAngle > LOWEST && controls.getPolarAngle() <= LOWEST) controls.maxPolarAngle = LOWEST;
     }
     if (hovered && model) {
       aimAt(hovered);
@@ -884,7 +891,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     // Only a view from below goes under the floor. A level view, such as Front, goes down to it, and
     // a drag from there stops at it. Set once the drag is finished, so a camera under the floor
     // glides up from where it is.
-    if (from.z < Math.cos(LOWEST)) controls.maxPolarAngle = from.z < 0 ? Math.PI : Math.PI / 2;
+    if (!belowFloor && from.z < Math.cos(LOWEST)) controls.maxPolarAngle = from.z < 0 ? Math.PI : Math.PI / 2;
     shown = { ...besideCards() };
     look();
   }
@@ -1218,6 +1225,12 @@ async function show(src: string, sameMachine: boolean) {
     setGrid(on) {
       gridOn = on;
       dirty = true;
+    },
+    setBelowFloor(on) {
+      belowFloor = on;
+      // Turned off under the floor, the camera stays where it is, and stays above once you turn it up.
+      if (on) controls.maxPolarAngle = Math.PI;
+      else if (controls.getPolarAngle() <= LOWEST) controls.maxPolarAngle = LOWEST;
     },
     watchFootprint(listener) {
       tellFootprint = listener;
