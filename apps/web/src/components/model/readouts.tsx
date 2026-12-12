@@ -1,12 +1,9 @@
 "use client";
 
+import type { Counters } from "@kinemate/schema";
 import { type Cost, lengthText } from "@kinemate/viewer";
 import { Square } from "lucide-react";
 import { Fragment, type ReactElement } from "react";
-
-/** The counters you can show over the stage, each on its own, from the Display card. */
-export type Counters = { fps: boolean; draws: boolean; triangles: boolean };
-export const NO_COUNTERS: Counters = { fps: false, draws: false, triangles: false };
 
 /**
  * What the stage measures, in a small see-through note under the view cube, at the stage's bottom

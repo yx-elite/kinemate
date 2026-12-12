@@ -42,15 +42,11 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
       const settings = await tryLoadSettings();
       if (settings instanceof KinemateError) return <SettingsProblem message={settings.message} />;
       return (
-        <SettingsCard title="Display" description="Choose light, dark, or match your computer, and how the cards over the 3D view look.">
+        <SettingsCard title="Display" description="Theme and see-through.">
           <SettingsRow label="Theme" description="Applies right away on this computer.">
             <ThemePicker saved={settings.theme} />
           </SettingsRow>
-          <SettingsRow
-            label="See-through"
-            description="Menus and cards over the 3D view are frosted, so the machine shows through. Turn it off if the 3D view feels slow."
-            action={<SeeThroughSwitch saved={settings.seeThrough} />}
-          />
+          <SettingsRow label="See-through" description="Frosted cards over the 3D view. Off is lighter." action={<SeeThroughSwitch />} />
         </SettingsCard>
       );
     },

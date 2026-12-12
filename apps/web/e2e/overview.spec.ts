@@ -73,7 +73,7 @@ test("where the browser has a graphics chip, the Overview's model turns by itsel
   await ask(secondHelper, "workspaces/open", { path: line.workspace.path });
   const page = await (await browser.newContext({ baseURL: secondHelper })).newPage();
   await reportGraphics(page, "Test graphics chip");
-  await openAndBuild(page, line.workspace.id);
+  await openAndBuild(page, line.workspace.id, { helper: secondHelper });
   const cube = path.join(line.parent, "cube.step");
   await writeFile(cube, "ISO-10303-21;\nHEADER;\n/* stand-in: ok */\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n");
   await choose(page, cube);
