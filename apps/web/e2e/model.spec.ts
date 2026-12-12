@@ -8,6 +8,7 @@ import { drawnCopies, editGlb, readModel, worldBox } from "@kinemate/geometry/re
 import { LEVELS, ModelFile, PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
 import { ask, choose, type Drawn, drawnModel, drift, freshLine, longTasks, openAndBuild, post, preview, ready, reportGraphics, shownOnModelPage, sourceCard, stillModel, watchLongTasks } from "./helpers";
+import { readSettings } from "./provider";
 
 const line = freshLine("model");
 const conveyor = path.join(testMachines, "test-conveyor.step");
@@ -206,7 +207,7 @@ async function pickFaceFor(page: Page, row: keyof typeof QUESTIONS) {
   await expect(card).toBeHidden();
 }
 
-test("the machine stands on a floor grid that says how big a square is, until you hide it, and you may turn below the floor", async ({ page }) => {
+test("the machine stands on a floor grid that says how big a square is, until you hide it, you may turn below the floor, and See-through can be turned off", async ({ page }) => {
   test.setTimeout(60_000);
   await openAndBuild(page, line.workspace.id, true);
   await choose(page, conveyor);
@@ -252,6 +253,18 @@ test("the machine stands on a floor grid that says how big a square is, until yo
   await expect(below).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Display" }).click();
   await expect(displayCard(page).getByRole("switch", { name: "Floor grid" })).not.toBeChecked();
+
+  // See-through off makes the frosted cards solid at once, as Settings does, and is saved there.
+  const seeThrough = displayCard(page).getByRole("switch", { name: "See-through" });
+  const blur = () => displayCard(page).evaluate((card) => getComputedStyle(card.closest(".menu") ?? card).backdropFilter);
+  await expect(seeThrough).toBeChecked();
+  await seeThrough.click();
+  await expect(page.locator("html")).toHaveAttribute("data-solid", "");
+  await expect.poll(blur).toBe("none");
+  await expect.poll(async () => (await readSettings()).seeThrough).toBe(false);
+  await seeThrough.click();
+  await expect(page.locator("html")).not.toHaveAttribute("data-solid");
+  await expect.poll(async () => (await readSettings()).seeThrough).toBe(true);
 });
 
 /** The card the Display button opens: the floor grid, the counters and the small parts. */

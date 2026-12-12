@@ -43,6 +43,8 @@ export const AppSettings = z.object({
   spendingLimitUsd: z.number().positive().max(100).default(2),
   /** Whether runs with an API key stop at `spendingLimitUsd`. A Claude plan has its own limits instead. */
   spendingLimitOn: z.boolean().default(true),
+  /** Frosted menus and cards, and see-through notes, over the 3D view. Off makes them solid, which is lighter for a slow computer. Older files leave it out. */
+  seeThrough: z.boolean().default(true),
 });
 export type AppSettings = z.infer<typeof AppSettings>;
 
@@ -56,6 +58,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   skills: [],
   spendingLimitUsd: 2,
   spendingLimitOn: true,
+  seeThrough: true,
 };
 
 /**
@@ -69,6 +72,7 @@ export const SettingsChange = z
     profile: AppSettings.shape.profile,
     spendingLimitUsd: AppSettings.shape.spendingLimitUsd.unwrap(),
     spendingLimitOn: AppSettings.shape.spendingLimitOn.unwrap(),
+    seeThrough: AppSettings.shape.seeThrough.unwrap(),
   })
   .partial();
 export type SettingsChange = z.infer<typeof SettingsChange>;

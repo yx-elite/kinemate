@@ -257,7 +257,9 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
       shows, every `menu` is frosted (`--fill-frost`, 65% in light mode and 75% in dark, with a
       blur), so the machine glows through. The stage turns it on (`data-frost` on `<html>`) only
       for a quick 3D view: never on the plain picture, nor once the view lowered its quality
-      because it was slow. It is solid when the computer asks for less see-through. A card's title
+      because it was slow. It is solid when the computer asks for less see-through, and when you
+      turn **See-through** off (Settings › Appearance, or Display on the stage). That puts
+      `data-solid` on `<html>`, which also makes `veil` and `glass` solid. A card's title
       row is `CARD_TITLE_ROW` in `components/model/stage-card.ts`: 48 px, its button 10 px
       from the top and the side, and the name in the display font (`CARD_TITLE`).
       A small card that opens from the stage's bar, such as Views or Check fasteners, is

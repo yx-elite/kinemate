@@ -398,6 +398,9 @@
   background-color: var(--fill-veil);
   box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--foreground);
+  [data-solid] & {
+    background-color: var(--km-surface);
+  }
 }
 
 /* What you said in the chat: a quiet fill, the corner of a control. */
@@ -559,11 +562,12 @@
 
 /* Menus and popovers, such as "..." and the AI menu: float with a tighter corner. Its 8 px rows sit 4 px in, so the corners stay parallel.
    While a 3D stage shows (`data-frost` on <html>, set by the stage), menus and the cards on the stage are frosted, so the
-   machine glows through softly. Solid again when the computer asks for less see-through. */
+   machine glows through softly. Solid again when the computer asks for less see-through, or when you turn See-through off
+   (`data-solid` on <html>). */
 @utility menu {
   @apply float;
   border-radius: calc(var(--radius-lg) + 4px);
-  [data-frost] & {
+  [data-frost]:not([data-solid]) & {
     background-color: var(--fill-frost);
     backdrop-filter: blur(20px) saturate(1.5);
   }
@@ -586,6 +590,10 @@
 @utility glass {
   background-color: color-mix(in oklab, var(--km-shell) 72%, transparent);
   backdrop-filter: blur(16px) saturate(1.6);
+  [data-solid] & {
+    background-color: var(--km-shell);
+    backdrop-filter: none;
+  }
 }
 
 /* A tooltip: a small dark label that floats. */
