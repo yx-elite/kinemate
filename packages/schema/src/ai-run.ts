@@ -41,7 +41,7 @@ export const Group = z.discriminatedUnion("kind", [
 ]);
 export type Group = z.infer<typeof Group>;
 
-/** A place where the machine works on what it carries, such as a station a pallet stops at. In mm. */
+/** A place where what is carried stops, such as a station a pallet stops at: the centre of the stopped pallet, in mm. */
 export const Station = z.object({ name: z.string().min(1), at: Vector });
 export type Station = z.infer<typeof Station>;
 

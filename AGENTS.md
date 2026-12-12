@@ -132,7 +132,9 @@ Customer STEP files never go in this repository, so public tests use machines bu
 code. `uv run kinemate-make-test-machine conveyor` writes `test-conveyor.step` and
 `test-conveyor.truth.json` to `.cache/test-machines/`. Never commit generated files: tests
 build them on demand. The truth file is the answer key for what moves, which way and how
-far. Check results against it instead of hard-coding numbers.
+far. Check results against it instead of hard-coding numbers. `uv run kinemate-score` scores
+an AI proposal against it, and a real run on your own Claude Code prints that score (see "Real
+runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
 
 ## Conventions
 
@@ -144,7 +146,8 @@ far. Check results against it instead of hard-coding numbers.
   and `src/server`) uses them, because they start programs and read the keychain.
 - `@anthropic-ai/claude-agent-sdk` and its peers are pinned exactly. Kinemate always runs the
   person's own Claude Code, so `pnpm-workspace.yaml` blocks the copies the SDK would install.
-  After updating the SDK, record the real test question again (see `docs/ai-provider.md`).
+  After updating the SDK, record the real test question again (see `docs/ai-provider.md`), and
+  the real run (see `docs/ai-runs.md`).
 - The app listens on `127.0.0.1` only. `src/proxy.ts` refuses every page and file asked for at
   any address but `127.0.0.1` or `localhost`. Helper routes use `defineRoute`, which refuses
   the same way, and also refuses changes sent from other websites. Every helper route must use

@@ -8,6 +8,9 @@ import { deleteApiKey } from "./keychain.ts";
 
 export const FAKE_CLAUDE = fileURLToPath(new URL("../test/fake-claude.mjs", import.meta.url));
 const FAKE_BROWSER = fileURLToPath(new URL("../test/fake-browser.mjs", import.meta.url));
+export const REPO = fileURLToPath(new URL("../../..", import.meta.url));
+/** The worker's Python, which also runs the tool box, as in the app. */
+export const PYTHON = path.join(REPO, ".venv", ...(process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"]));
 
 export type FakeCase = "ok" | "signed-out" | "sign-in-fails" | "sign-out-fails" | "key-rejected" | "usage-limit" | "billing" | "too-old" | "hang";
 

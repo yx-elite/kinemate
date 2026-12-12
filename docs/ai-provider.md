@@ -271,8 +271,8 @@ wording doesn't break it.
   Settings, and check that a key never reaches `settings.json` or anything the page receives.
 - **One recorded real run** (`packages/ai/test/recordings/test-question-ok.jsonl`). A unit test
   plays it back through the same reading code and expects a tick. The recorder keeps only the
-  fields Kinemate reads (`keepWhatKinemateReads`), so ids, folders, account details, skill names
-  and usage numbers are never saved, and a test checks the saved file. To
+  fields Kinemate reads (`recorder` in `recording.ts`), so ids, folders, account details, skill
+  names and the plan's usage share are never saved, and a test checks the saved file. To
   record it again, for example after updating the Agent SDK, run this on your own computer. It
   asks your real Claude Code once:
 

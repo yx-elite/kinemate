@@ -259,6 +259,14 @@ def _truth(
     }
     for n in range(1, len(STATIONS) + 1):
         groups[f"stop{n}"] = under(f"Stopper Unit (SUB):{n}/", "Stopper Rod", "Stopper Roller")
+
+    def drive(module: int, surface: float, end: int) -> dict[str, Any]:
+        """The shaft at the motor end, `end` along X, and its pulleys: in each belt module the
+        first shaft and the first two pulleys, as `_belt_module` adds them."""
+        names = ("Pulley Shaft 420:1", "Timing Pulley 80:1", "Timing Pulley 80:2")
+        at = [end * PULLEY_X, surface - PULLEY_R, 0]
+        return {"at": at, "parts": [f"Belt Module (SUB):{module}/{name}" for name in names]}
+
     moving = {p for group in groups.values() for p in group}
     groups = {"static": [p for p in paths if p not in moving], **groups}
 
@@ -281,8 +289,8 @@ def _truth(
             "freeTravel": POPUP_FREE_TRAVEL,
             "modelledAt": POPUP_STROKE,
         },
-        {"group": "pulleyTop", "type": "rotary", "axis": "Z"},
-        {"group": "pulleyBottom", "type": "rotary", "axis": "Z"},
+        {"group": "pulleyTop", "type": "rotary", "axis": "Z", "drive": drive(1, TOP, -1)},
+        {"group": "pulleyBottom", "type": "rotary", "axis": "Z", "drive": drive(2, BOTTOM, 1)},
     ]
     return {
         "name": NAME,

@@ -13,6 +13,7 @@ dependencies = [
 
 [project.scripts]
 kinemate-make-test-machine = "kinemate_test_machines:main"
+kinemate-score = "kinemate_test_machines.score:main"
 
 [build-system]
 requires = ["uv_build>=0.13.13,<0.14.0"]

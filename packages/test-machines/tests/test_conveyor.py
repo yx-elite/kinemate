@@ -87,6 +87,16 @@ def test_pulleys_turn_about_z(machine: Machine, truth: dict) -> None:
             assert x1 - x0 == y1 - y0 != z1 - z0, "round in XY, so the axis is Z"
 
 
+def test_drive_pulleys_sit_on_the_motor_end_shaft(machine: Machine, truth: dict) -> None:
+    for layer, group in zip(truth["layers"], ("pulleyTop", "pulleyBottom"), strict=True):
+        drive = next(m["drive"] for m in truth["motions"] if m["group"] == group)
+        assert set(drive["parts"]) < set(truth["groups"][group])
+        assert drive["at"][0] * (1 if layer["motorEnd"] == "+X" else -1) > 0
+        for path in drive["parts"]:
+            x0, y0, _, x1, y1, _ = machine.leaves[path].bbox
+            assert [(x0 + x1) / 2, (y0 + y1) / 2] == drive["at"][:2]
+
+
 def test_every_motion_names_a_group(truth: dict) -> None:
     for motion in truth["motions"]:
         assert truth["groups"][motion["group"]]

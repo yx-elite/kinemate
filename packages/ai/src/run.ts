@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { type CanUseTool, type Options, query } from "@anthropic-ai/claude-agent-sdk";
+import { type CanUseTool, type Options, query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { stopProgram } from "@kinemate/programs";
 import { type ProviderKind, type RunEnd, type RunEvent, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
 import { claudeProcess } from "./claude-process.ts";
@@ -26,6 +26,8 @@ export type RunSettings = {
   /** Time Claude works, not counting time it waits for you. */
   timeLimitMs: number;
   onEvent: (event: RunEvent) => void;
+  /** Each message Claude Code sends, as it is, for a recording. */
+  onMessage?: (message: SDKMessage) => void;
 };
 
 export type EndEvent = Extract<RunEvent, { type: "end" }>;
@@ -178,6 +180,7 @@ export async function startRun(settings: RunSettings): Promise<Run> {
   void (async () => {
     try {
       for await (const message of query({ prompt: runMessage(settings.hint), options })) {
+        settings.onMessage?.(message);
         for (const event of reader.read(message)) emit(event);
         if (reader.ending) return finish(reader.ending.end, reader.ending.message);
       }

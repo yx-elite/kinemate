@@ -3,7 +3,7 @@ import path from "node:path";
 import { expect, it } from "vitest";
 import { findClaudeCode } from "./find-claude-code.ts";
 import { readTestQuestion } from "./read-errors.ts";
-import { keepWhatKinemateReads, RECORDING } from "./recording.ts";
+import { RECORDING, recordingText } from "./recording.ts";
 import { holdTestConversation } from "./test-question.ts";
 
 // @local: asks your real Claude Code the test question once (about US $0.0003 of your plan), and
@@ -20,9 +20,8 @@ it.skipIf(!process.env.KINEMATE_RECORD_CLAUDE)(
     console.log(`Answered in ${conversation.seconds.toFixed(1)} s`, outcome);
     expect(outcome.ok).toBe(true);
 
-    const lines = conversation.messages.map((message) => JSON.stringify(keepWhatKinemateReads(message)));
     await mkdir(path.dirname(RECORDING), { recursive: true });
-    await writeFile(RECORDING, `${lines.join("\n")}\n`);
+    await writeFile(RECORDING, recordingText(conversation.messages));
   },
   60_000,
 );

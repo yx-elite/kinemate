@@ -36,6 +36,17 @@ name is invented.
 Builds have the same content every time, but not the same bytes: OpenCascade writes its
 colour records in a different order on each run. Tests compare what a STEP reader sees.
 
+## Score a proposal
+
+```bash
+uv run kinemate-score proposal.json .cache/test-machines/test-conveyor.truth.json
+```
+
+Compares an AI proposal for the conveyor with its truth file and prints 12 points: belts,
+stations, slides, drive pulleys and pallets, each right or wrong with why. Add `--json` for the
+points as JSON. It exits 0 only at 12/12. See "Real runs and the score" in
+[docs/ai-runs.md](../../docs/ai-runs.md) for the rules.
+
 ## The line
 
 A line that holds two modules, for testing how Kinemate finds a module inside a line.

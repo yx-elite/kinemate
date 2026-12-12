@@ -1,15 +1,10 @@
 import { readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { RunEvent } from "@kinemate/schema";
 import { describe, expect, it, vi } from "vitest";
 import { type Run, type RunSettings, startRun } from "./run.ts";
 import { TOOLBOX_TOOLS } from "./run-reader.ts";
-import { FAKE_CLAUDE, plantLeftovers, scratchFolder, useFakeClaude } from "./test-helpers.ts";
-
-const REPO = fileURLToPath(new URL("../../..", import.meta.url));
-/** The tool box runs on the worker's Python, as in the app. */
-const PYTHON = path.join(REPO, ".venv", ...(process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"]));
+import { FAKE_CLAUDE, PYTHON, plantLeftovers, REPO, scratchFolder, useFakeClaude } from "./test-helpers.ts";
 
 /** A machine of two parts: a rod on the centre line of its body. */
 const ROOT = "Unit";
