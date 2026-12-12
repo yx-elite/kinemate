@@ -7,6 +7,7 @@ import {
   closeLeftoverRuns,
   type ChatWriter,
   continueChat,
+  deleteChat,
   type HeldLock,
   isStillMine,
   KinemateError,
@@ -97,8 +98,8 @@ type Current = {
   startedAt: string;
   /** Every event of every turn. */
   events: RunEvent[];
-  /** Set for a chat that starts as a copy of another's first turns: its file isn't written yet. */
-  copied?: boolean;
+  /** Set for a chat you rewound: its file still holds the turns after the cut, from chat `rewound`. */
+  rewound?: string;
   ended: boolean;
   run?: Run;
   /** A stop asked for while the run was starting. */
@@ -170,20 +171,24 @@ export function createRuns({
   /**
    * Starts a turn: a new chat, or the next turn of chat `chat`, which must be the module's current
    * one. Claude Code keeps nothing between runs, so the run starts from the chat so far. With
-   * `from`, you edited what you sent in turn `from` of `chat` (0 is the first): a new chat starts
-   * with that chat's turns before it, and your new words. The chat you edited stays as it was.
+   * `from`, you rewound the chat to turn `from` (0 is the first) and sent it again, edited: the
+   * turns from there on are gone, and a run that goes on is stopped first.
    */
   async function start(held: HeldLock, message: string, choice: Choice = DEFAULT_RUN_CHOICE, { chat, find = true, from }: { chat?: string; find?: boolean; from?: number } = {}): Promise<{ id: string }> {
     if (!find && !message.trim()) throw new EmptyMessageError();
     const previous = kept.current;
-    if (previous && !previous.ended) throw new AiRunBusyError(previous.moduleName);
     const key = moduleKey(held);
+    const rewinds = from !== undefined && chat !== undefined && previous?.id === chat && previous.key === key;
+    if (previous && !previous.ended) {
+      if (!rewinds || !previous.run) throw new AiRunBusyError(previous.moduleName);
+      previous.run.stop("stopped");
+    }
     if (chat !== undefined && (previous?.id !== chat || previous.key !== key)) throw new AiRunNotFoundError("This chat has ended. Start a new one.");
     const turn = { message, find, choice };
     const fresh = (): Current => ({ id: randomUUID(), key, moduleName: held.moduleId, hint: message, find, turn, startedAt: new Date(clock()).toISOString(), events: [], ended: false });
     const current: Current =
-      previous && chat !== undefined && from !== undefined
-        ? editedFrom(previous, from, turn) ?? fresh()
+      previous && rewinds
+        ? rewound(previous, from, turn) ?? { ...fresh(), rewound: previous.id }
         : previous && chat !== undefined
           ? { ...previous, turn, ended: false, run: undefined, stopWith: undefined, finished: undefined }
           : fresh();
@@ -227,22 +232,26 @@ export function createRuns({
   }
 
   /**
-   * A new chat that starts as `previous` did, up to the turn you edited, `from`, then goes on with
-   * `turn`. Undefined when you edited its first message: that is a new chat of its own.
+   * The chat `previous`, rewound to before turn `from`, going on with `turn`. It gets a new id, so a
+   * page that follows it reads it again from the start; its old file is replaced once the new one is
+   * written. Undefined when you rewound to its first message: it starts again from nothing.
    */
-  function editedFrom(previous: Current, from: number, turn: Current["turn"]): Current | undefined {
+  function rewound(previous: Current, from: number, turn: Current["turn"]): Current | undefined {
     const starts = previous.events.flatMap((event, at) => (event.type === "turn" ? [at] : []));
     // A chat from before turns has no event for its first one: it starts at the first event.
     if (previous.events[0]?.type !== "turn") starts.unshift(0);
     const cut = starts[from];
     if (cut === undefined) throw new AiRunNotFoundError("That message isn't in this chat.");
     if (cut === 0) return undefined;
-    return { id: randomUUID(), key: previous.key, moduleName: previous.moduleName, hint: previous.hint, find: previous.find, turn, startedAt: previous.startedAt, events: previous.events.slice(0, cut), copied: true, ended: false };
+    return { id: randomUUID(), key: previous.key, moduleName: previous.moduleName, hint: previous.hint, find: previous.find, turn, startedAt: previous.startedAt, events: previous.events.slice(0, cut), rewound: previous.id, ended: false };
   }
 
-  /** Opens the chat file: a new one with its first line, or the current one for its next turn. A copied chat gets its first turns written first. */
+  /**
+   * Opens the chat file: a new one with its first line, or the current one for its next turn. A
+   * rewound chat gets the turns it kept written first, then its old file is deleted.
+   */
   async function openChat(current: Current, inputs: RunInputs, how: Setup): Promise<ChatWriter> {
-    if (current.events.length > 0 && !current.copied) return continueChat(inputs.workspace.id, inputs.module.id, current.id);
+    if (current.events.length > 0 && current.rewound === undefined) return continueChat(inputs.workspace.id, inputs.module.id, current.id);
     const writer = await startChat(inputs.workspace.id, inputs.module.id, current.id, {
       format: 1,
       startedAt: current.startedAt,
@@ -255,7 +264,8 @@ export function createRuns({
       model: current.turn.choice.model,
     });
     for (const event of current.events) await writer.add(event);
-    current.copied = false;
+    if (current.rewound !== undefined) await deleteChat(inputs.workspace.id, inputs.module.id, current.rewound).catch(() => {});
+    current.rewound = undefined;
     return writer;
   }
 

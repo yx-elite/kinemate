@@ -301,7 +301,7 @@ test("a hint you ask three times this week is offered as a skill: Not now puts i
   }
 });
 
-test("Find what moves starts a chat, a follow-up goes on in it with the chat so far, an edit starts a new chat from there, and a reload keeps it", async ({ page }) => {
+test("Find what moves starts a chat, a follow-up goes on in it with the chat so far, an edit rewinds it to that message, and a reload keeps it", async ({ page }) => {
   await script([{ say: "First I look at the stopper." }, { call: "submit_proposal", args: { proposal: await proposal() } }]);
   await onMotion(page);
   const motion = card(page);
@@ -337,7 +337,7 @@ test("Find what moves starts a chat, a follow-up goes on in it with the chat so 
   await answer.hover();
   await expect(answer.getByRole("button", { name: "Copy" })).toBeVisible();
 
-  // Editing the follow-up starts a new chat from there, with the turns before it. The chat you edited stays in Past chats.
+  // Editing the follow-up rewinds the chat to it: the answer after it is gone, and Kinora answers the new words.
   await script([{ say: "The top belt runs at 0.2 m/s." }]);
   const asked = steps(motion).getByRole("listitem").filter({ hasText: "which belt is faster?" });
   await asked.hover();
@@ -348,6 +348,7 @@ test("Find what moves starts a chat, a follow-up goes on in it with the chat so 
   await expect(footer(motion)).toContainText("Done");
   await expect(steps(motion)).toContainText("First I look at the stopper.");
   await expect(steps(motion)).not.toContainText("which belt is faster?");
+  await expect(steps(motion)).not.toContainText("is the only one");
   const edited = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").flatMap((record) => JSON.parse(record).prompt ?? [])[2];
   expect(edited).toContain("You said: First I look at the stopper.");
   expect(edited).not.toContain("which belt is faster?");
@@ -358,7 +359,7 @@ test("Find what moves starts a chat, a follow-up goes on in it with the chat so 
   await expect(steps(motion).getByText("how fast is the top belt?")).toBeVisible();
   await expect(steps(motion)).toContainText("First I look at the stopper.");
   await motion.getByRole("button", { name: "Past chats" }).click();
-  await expect(motion.getByRole("region", { name: "Past chats" }).getByRole("listitem")).toHaveCount(2);
+  await expect(motion.getByRole("region", { name: "Past chats" }).getByRole("listitem")).toHaveCount(1);
 });
 
 /** Kinora's draft on the Motion page, with its timeline: the belt runs first, then the stopper rises, 0.4 s and 0.5 s, a cycle of 0.9 s. */

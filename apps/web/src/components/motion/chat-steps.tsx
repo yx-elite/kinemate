@@ -2,10 +2,10 @@
 
 import type { ProposalListed } from "@kinemate/schema";
 import { cn } from "cn";
-import { Box, Check, Copy, Eye, HandHelping, Hand, Pencil, Search, ScanSearch, Send, Sparkle, X } from "lucide-react";
+import { Box, Check, Eye, HandHelping, Hand, Pencil, Search, ScanSearch, Send, Sparkle, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { CopyButton } from "@/components/copy-button";
 import { Tool as Tip } from "@/components/model/stage-tools";
 import { timeText } from "@/components/settings/plan-limits";
 import { Button } from "@/components/ui/button";
@@ -61,8 +61,8 @@ export function YouSaid({ message, find }: { message: string; find: boolean }) {
   return <p className="bubble ml-auto max-w-[86%] px-2.5 py-1.5 text-[13px] leading-snug whitespace-pre-wrap">{askedText(message, find)}</p>;
 }
 
-/** A message's quiet buttons, a size smaller than the chat's rows, so they never crowd the words. */
-const ACTION = "size-6 [&_svg]:size-3.5";
+/** A message's quiet buttons: 20 px with 12 px icons, smaller than the chat's rows, so they never crowd the words. */
+const ACTION = "size-5 [&_svg]:size-3";
 
 /**
  * The small row under a message: when it was sent, then its buttons. It shows while you point at the
@@ -70,37 +70,17 @@ const ACTION = "size-6 [&_svg]:size-3.5";
  */
 function MessageActions({ end, at, children }: { end?: boolean; at?: number; children: ReactNode }) {
   return (
-    <div className={cn("flex h-6 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover/message:opacity-100 group-focus-within/message:opacity-100 motion-reduce:transition-none", end ? "flex-row-reverse" : "-ml-1")}>
+    <div className={cn("flex h-6 items-center gap-px opacity-0 transition-opacity duration-150 group-hover/message:opacity-100 group-focus-within/message:opacity-100 motion-reduce:transition-none", end ? "flex-row-reverse" : "-ml-1")}>
       {children}
       {at !== undefined && <time dateTime={new Date(at).toISOString()} className="px-1 text-[11px] text-muted-foreground tabular-nums">{timeText(new Date(at))}</time>}
     </div>
   );
 }
 
-/** Copies `text`: its check shows for a moment, so you see it worked. */
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  const copy = () =>
-    navigator.clipboard.writeText(text).then(
-      () => setCopied(true),
-      () => toast.error("Kinemate couldn't copy the words."),
-    );
-  return (
-    <Tip label={copied ? "Copied" : "Copy"} render={<Button variant="quiet" size="icon-sm" className={ACTION} onClick={copy} />}>
-      {copied ? <Check /> : <Copy />}
-    </Tip>
-  );
-}
-
 /**
- * What you sent, with Copy, and Edit once Kinora's turn ended. Editing turns the bubble into a box
- * with your words: Enter or Send starts a new chat from this message, with the turns before it, and
- * the chat you edited stays in Past chats. Escape or Cancel puts the bubble back.
+ * What you sent, with Copy and Edit. Editing turns the bubble into a box with your words: Enter or
+ * Send rewinds the chat to this message and sends it again, so the messages after it are gone, and
+ * Kinora stops first if it still works. Escape or Cancel puts the bubble back.
  */
 function YourMessage({ item, at, onEdit }: { item: Extract<ChatItem, { kind: "you" }>; at?: number; onEdit?: (item: Extract<ChatItem, { kind: "you" }>, message: string) => void }) {
   const [editing, setEditing] = useState<string>();
@@ -135,7 +115,7 @@ function YourMessage({ item, at, onEdit }: { item: Extract<ChatItem, { kind: "yo
           onFocus={(event) => event.currentTarget.setSelectionRange(event.currentTarget.value.length, event.currentTarget.value.length)}
           className="field min-h-16 resize-none px-2.5 py-1.5 text-[13px] leading-snug"
         />
-        <p className="text-xs text-muted-foreground">Starts a new chat. This one stays in Past chats.</p>
+        <p className="text-xs text-muted-foreground">Kinora answers again from here. Later messages are removed.</p>
         <div className="flex justify-end gap-1.5">
           <Button variant="raised" size="sm" onClick={() => setEditing(undefined)}>
             Cancel
@@ -156,7 +136,7 @@ function YourMessage({ item, at, onEdit }: { item: Extract<ChatItem, { kind: "yo
             <Pencil />
           </Tip>
         )}
-        <CopyButton text={shown} />
+        <CopyButton text={shown} tip className={ACTION} />
       </MessageActions>
     </div>
   );
@@ -199,7 +179,7 @@ type Props = {
   onShow: (show: Shown) => void;
   /** What shows under the last row while Kinora works, such as "Thinking". None once it waits on you or has ended. */
   waiting?: string;
-  /** Sends what you sent in a turn again, edited. Undefined while you can't: Kinora works, or you don't build. */
+  /** Rewinds the chat to what you sent in a turn and sends it again, edited. Undefined while you can't: you don't build, or a message is on its way. */
   onEdit?: (item: Extract<ChatItem, { kind: "you" }>, message: string) => void;
   /** When the chat started, in ms, so each message shows its time. */
   startedAt?: number;
@@ -227,7 +207,7 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
               <li key={item.key} className="group/message px-1.5 pt-1.5">
                 <RichText text={item.text} />
                 <MessageActions at={sentAt(item)}>
-                  <CopyButton text={item.text} />
+                  <CopyButton text={item.text} tip className={ACTION} />
                 </MessageActions>
               </li>
             );

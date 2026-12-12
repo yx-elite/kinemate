@@ -1,10 +1,8 @@
 "use client";
 
-import { Check, Copy } from "lucide-react";
 import { motion } from "motion/react";
-import { useState } from "react";
 import { cn } from "cn";
-import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/copy-button";
 
 /** A small turning ring, for something that runs. */
 export function Spinner({ label, className }: { label: string; className?: string }) {
@@ -18,27 +16,10 @@ export function Spinner({ label, className }: { label: string; className?: strin
 
 /** A command to type in a terminal, with a button that copies it. */
 export function CopyCommand({ command }: { command: string }) {
-  const [copied, setCopied] = useState(false);
   return (
     <span className="field inline-flex h-7 items-center gap-1 pr-0.5 pl-2.5">
       <code className="font-mono text-[12.5px] text-foreground">{command}</code>
-      <Button
-        variant="quiet"
-        size="icon-sm"
-        className="size-6"
-        aria-label={copied ? "Copied" : `Copy ${command}`}
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(command);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-          } catch {
-            // The command stays on screen to copy by hand.
-          }
-        }}
-      >
-        {copied ? <Check className="size-3.5 text-ok" /> : <Copy className="size-3.5" />}
-      </Button>
+      <CopyButton text={command} label={`Copy ${command}`} />
     </span>
   );
 }
