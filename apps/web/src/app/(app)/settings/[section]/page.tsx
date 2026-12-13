@@ -6,6 +6,7 @@ import { SETTINGS_SECTIONS, type SettingsSlug } from "@/components/app-shell/nav
 import { PageBody, PageHeader } from "@/components/page/page-header";
 import { SettingsPanel } from "@/components/panels/settings-panel";
 import { SettingsCard, SettingsProblem, SettingsRow } from "@/components/settings/settings-card";
+import { SeeThroughSwitch } from "@/components/settings/see-through";
 import { ThemePicker } from "@/components/settings/theme-picker";
 import { ArrowUpRight } from "lucide-react";
 import { GithubMark } from "@/components/icons/github-mark";
@@ -41,10 +42,11 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
       const settings = await tryLoadSettings();
       if (settings instanceof KinemateError) return <SettingsProblem message={settings.message} />;
       return (
-        <SettingsCard title="Display" description="Choose light, dark, or match your computer.">
+        <SettingsCard title="Display" description="Theme and see-through.">
           <SettingsRow label="Theme" description="Applies right away on this computer.">
             <ThemePicker saved={settings.theme} />
           </SettingsRow>
+          <SettingsRow label="See-through" description="Frosted cards over the 3D view. Off is lighter." action={<SeeThroughSwitch />} />
         </SettingsCard>
       );
     },

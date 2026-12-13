@@ -48,7 +48,7 @@ test.afterAll(async () => {
 async function importConveyor(browser: Browser, helper: string, folder: string, whilePiecing?: (page: Page) => Promise<void>) {
   const workspace = await makeLine(helper, path.join(parent, folder));
   const page = await (await browser.newContext({ baseURL: helper, viewport: { width: 1280, height: 800 } })).newPage();
-  await openAndBuild(page, workspace.id);
+  await openAndBuild(page, workspace.id, { helper });
   await choose(page, conveyor);
   await expect(page.getByText("Imported as rev01")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("link", { name: "Model" }).click();

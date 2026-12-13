@@ -81,6 +81,15 @@ describe("settings store", () => {
     expect(await loadSettings()).toMatchObject({ spendingLimitUsd: 5, spendingLimitOn: false, theme: "dark" });
   });
 
+  it("keeps the Display switches when another setting changes, and an old file has their defaults", async () => {
+    expect(await loadSettings()).toMatchObject({ seeThrough: true, floorGrid: true, counters: { fps: false, draws: false, triangles: false } });
+    const counters = { fps: true, draws: false, triangles: true };
+    await saveSettings(SettingsChange.parse({ seeThrough: false, floorGrid: false, counters }));
+    // What a screen sends goes through SettingsChange, which must not fill in the defaults.
+    await saveSettings(SettingsChange.parse({ theme: "dark" }));
+    expect(await loadSettings()).toMatchObject({ seeThrough: false, floorGrid: false, counters, theme: "dark" });
+  });
+
   it("keeps every change when several are made at once", async () => {
     await Promise.all([saveSettings({ theme: "dark" }), saveProvider({ kind: "claude-code" }), addRecent(randomUUID(), "/machines/a"), addRecent(randomUUID(), "/machines/b")]);
     const saved = await loadSettings();

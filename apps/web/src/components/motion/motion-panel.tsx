@@ -5,7 +5,7 @@ import type { PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { ArrowDown, ChevronLeft, Crosshair, History, Play, ScanEye, Sparkle, Square, SquarePen, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { type ReactNode, type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { z } from "zod";
 import { useBuilder } from "@/components/builder-state";
@@ -33,6 +33,7 @@ import { ProposalView, type Shown } from "./proposal-view";
 import { FOLLOW_EVERY_MS, showLook, useFollow } from "./use-follow";
 import { useChats, usePastChat, useProposals, useRun } from "./use-run";
 import { AGENT, ENGINE } from "@/lib/agent";
+import { ABOUT_STEP } from "./timeline/words";
 
 /** The chat card on a desk: how wide it may be. */
 export const MOTION_WIDTH = { least: 296, start: 360, most: 560 };
@@ -41,6 +42,9 @@ export const MOTION_WIDTH = { least: 296, start: 360, most: 560 };
 export const useMotionWidth = () => useKeptWidth("km-motion-panel", MOTION_WIDTH);
 
 type Tool = Extract<ChatItem, { kind: "tool" }>;
+
+/** What the stage may ask of the chat: open it with words in its box, ready for you to go on typing. */
+export type ChatHandle = { ask: (about: string) => void };
 
 type Props = {
   workspaceId: string;
@@ -60,6 +64,10 @@ type Props = {
   onEngage?: (engaged: boolean) => void;
   /** Hears the newest proposal each time the list is read, or undefined while there is none. */
   onNewest?: (proposal: ProposalListed | undefined) => void;
+  /** Lets the stage open the chat about one thing, such as the chosen step. */
+  handle?: Ref<ChatHandle>;
+  /** Counts the clicks beside the machine: each one leaves no row of the chat chosen. */
+  clears?: number;
 };
 
 type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
@@ -78,7 +86,7 @@ type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
  * chats on this computer open again, read-only, and Replay walks the camera through one. Only the
  * builder asks Kinora and answers it. Everyone else sees the newest proposal.
  */
-export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onNewest }: Props) {
+export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onNewest, handle, clears = 0 }: Props) {
   const { canEdit } = useBuilder();
   const run = useRun(workspaceId, moduleId);
   const { followed } = run;
@@ -87,9 +95,10 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const [putAside, setPutAside] = useState<string>();
   /**
    * What you sent, while Kinemate starts Kinora and before its turn shows: in chat `id`, which had
-   * `turns` turns before it.
+   * `turns` turns before it. With `cut`, you rewound the chat to that turn, so the chat shows only
+   * what came before it.
    */
-  const [sent, setSent] = useState<{ message: string; find: boolean; id?: string; turns: number }>();
+  const [sent, setSent] = useState<{ message: string; find: boolean; id?: string; turns: number; cut?: number }>();
   const [draft, setDraft] = useState("");
   const [startError, setStartError] = useState<string>();
   const [choice, changeChoice] = useAgentChoice();
@@ -98,7 +107,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const follow = followKept !== "off";
   const [seeKept, keepSee] = useKept("km-motion-see-through");
   const see = seeKept !== "off";
-  const { focus, shown, showTool, showParts } = useShowing(view, onMark, see);
+  const { focus, shown, showTool, showParts } = useShowing(view, onMark, see, clears);
   /** The chat's scrolling box, and whether it shows its newest words. */
 
   const chat = useMemo(() => (followed ? chatOf(followed.events) : undefined), [followed]);
@@ -142,6 +151,20 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     barMoves();
     onClose();
   };
+  useImperativeHandle(handle, () => ({
+    ask(about) {
+      // What you typed stays, after the new words; a step named before gives way to this one.
+      setDraft((typed) => about + typed.replace(ABOUT_STEP, ""));
+      setPage({ kind: "now" });
+      if (!open) openChat();
+      // Once the box is drawn where it now stands, it takes the keys, at the end of the words.
+      requestAnimationFrame(() => {
+        const box = document.querySelector<HTMLTextAreaElement>("[data-ask]");
+        box?.focus();
+        box?.setSelectionRange(box.value.length, box.value.length);
+      });
+    },
+  }));
   // Escape shuts the open card, before the stage hears it, so a chosen part stays chosen. A menu or
   // dialog on top, or the list of commands, takes its own Escape first.
   const shut = useEffectEvent((event: KeyboardEvent) => {
@@ -168,24 +191,29 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     return () => window.removeEventListener("keydown", press);
   }, []);
 
-  /** Sends a message: the next turn of the current chat, once its turn ended, or a new chat. */
-  const send = ({ message, find }: { message: string; find: boolean }) => {
-    if (sent || going || (!find && !message)) return;
+  /**
+   * Sends a message: the next turn of the current chat, once its turn ended, or a new chat. With
+   * `from`, it rewinds the current chat to that turn and sends it again, edited: the messages after
+   * it are gone, and Kinora stops first if it still works.
+   */
+  const send = ({ message, find }: { message: string; find: boolean }, from?: number) => {
+    const editing = current !== null && from !== undefined;
+    if (sent || (going && !editing) || (!find && !message)) return;
     const typed = draft;
     const aside = putAside;
-    const onward = current && ended ? current.run.id : undefined;
+    const onward = current && (ended || editing) ? current.run.id : undefined;
     setStartError(undefined);
-    setSent({ message, find, id: onward, turns: onward ? turns : 0 });
+    setSent({ message, find, id: editing ? undefined : onward, turns: editing ? from : onward ? turns : 0, cut: editing ? from : undefined });
     if (!onward) setPutAside(current?.run.id ?? putAside);
     setPage({ kind: "now" });
-    setDraft("");
+    if (!editing) setDraft("");
     if (!open) openChat();
-    run.start({ message, find, chat: onward }, choice).then(
+    run.start({ message, find, chat: onward, ...(editing && { from }) }, choice).then(
       ({ id }) => setSent((now) => now && { ...now, id }),
       (failed: unknown) => {
         setSent(undefined);
         setPutAside(aside);
-        setDraft(typed);
+        if (!editing) setDraft(typed);
         setStartError(failed instanceof Error ? failed.message : `Kinemate couldn't start ${AGENT}.`);
       },
     );
@@ -283,6 +311,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
           view={view}
           onMark={onMark}
           see={see}
+          clears={clears}
           proposals={proposals}
           onBack={() => setPage({ kind: "chats" })}
           onDeleted={() => {
@@ -297,7 +326,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
             {followed === undefined && <p className="px-1.5 py-1.5 text-[13px] text-muted-foreground">Reading…</p>}
             {current && chat && (
               <ChatSteps
-                items={chat.items}
+                items={sent?.cut === undefined ? chat.items : before(chat.items, sent.cut)}
+                startedAt={Date.parse(current.run.startedAt)}
                 live={canEdit && going}
                 onAnswer={run.answer}
                 onPermit={run.permit}
@@ -306,7 +336,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
                 proposals={proposals}
                 shown={shown}
                 onShow={showParts}
-                waiting={going && !waitingOn(chat) && !isRunning(chat.items.at(-1)) ? "Thinking" : undefined}
+                waiting={going && !sent && !waitingOn(chat) && !isRunning(chat.items.at(-1)) ? "Thinking" : undefined}
+                onEdit={canEdit && !sent ? (item, message) => send({ message, find: item.find }, item.turn) : undefined}
               />
             )}
             {sent && (
@@ -369,7 +400,7 @@ function ChatScroll({ stick, children }: { stick?: boolean; children: ReactNode 
   const [atBottom, setAtBottom] = useState(true);
   const still = useReducedMotion();
   return (
-    <div className="relative flex min-h-0 flex-auto flex-col border-t">
+    <div className="relative flex min-h-0 flex-auto flex-col">
       <ScrollArea className="min-h-0 flex-auto" viewportClassName="flex flex-col" viewportRef={box} fade stick={stick} onBottom={setAtBottom}>
         <div className="flex flex-col gap-2 p-2">{children}</div>
       </ScrollArea>
@@ -503,7 +534,7 @@ function PastChats({
   const clearable = all.filter((chat) => chat.id !== going);
   return (
     <>
-      <div className="flex h-11 shrink-0 items-center gap-1 border-t pr-3 pl-1.5">
+      <div className="flex h-11 shrink-0 items-center gap-1 pr-3 pl-1.5">
         <Button variant="link" size="sm" className="px-1.5" onClick={onBack}>
           <ChevronLeft size={14} />
           Chat
@@ -631,6 +662,7 @@ function PastChat({
   view,
   onMark,
   see,
+  clears,
   proposals,
   onBack,
   onDeleted,
@@ -644,6 +676,8 @@ function PastChat({
   onMark: (paths: readonly string[]) => void;
   /** Whether a tool row shows through the parts in front of what it looked at. */
   see: boolean;
+  /** Counts the clicks beside the machine, which leave no row chosen. */
+  clears: number;
   proposals: ProposalListed[] | undefined;
   onBack: () => void;
   onDeleted: () => void;
@@ -652,7 +686,7 @@ function PastChat({
   const chat = useMemo(() => (found ? chatOf(found.events, { message: found.head.hint, find: found.head.find }) : undefined), [found]);
   const spent = useMemo(() => found && spentOn(found.events), [found]);
   const looks = useMemo(() => chat?.items.filter((item): item is Tool => item.kind === "tool" && (item.paths.length > 0 || item.box !== undefined)) ?? [], [chat]);
-  const { focus, shown, showTool, showParts } = useShowing(view, onMark, see);
+  const { focus, shown, showTool, showParts } = useShowing(view, onMark, see, clears);
   const [replaying, setReplaying] = useState<number | null>(null);
   useEffect(() => {
     if (replaying === null) return;
@@ -666,7 +700,7 @@ function PastChat({
 
   return (
     <>
-      <div className="flex h-11 shrink-0 items-center gap-2 border-t pr-2.5 pl-1.5">
+      <div className="flex h-11 shrink-0 items-center gap-2 pr-2.5 pl-1.5">
         <Button variant="link" size="sm" className="px-1.5" onClick={onBack}>
           <ChevronLeft size={14} />
           Past chats
@@ -689,6 +723,7 @@ function PastChat({
             </p>
             <ChatSteps
               items={chat.items}
+              startedAt={Date.parse(found.head.startedAt)}
               live={false}
               onAnswer={async () => undefined}
               onPermit={async () => undefined}
@@ -735,9 +770,16 @@ function DeleteChat({ workspaceId, moduleId, chat, disabled, className, onDelete
  * row whose parts you clicked. Each marks its parts and frames them. With `see`, they show through
  * the parts in front of them.
  */
-function useShowing(view: RefObject<PreviewHandle | null>, onMark: (paths: readonly string[]) => void, see: boolean) {
+function useShowing(view: RefObject<PreviewHandle | null>, onMark: (paths: readonly string[]) => void, see: boolean, clears: number) {
   const [focus, setFocus] = useState<string | null>(null);
   const [shown, setShown] = useState<string | null>(null);
+  // A click beside the machine leaves no row chosen. The stage clears the marks itself.
+  const [clearsSeen, setClearsSeen] = useState(clears);
+  if (clearsSeen !== clears) {
+    setClearsSeen(clears);
+    setFocus(null);
+    setShown(null);
+  }
   return {
     focus,
     shown,
@@ -766,3 +808,9 @@ function spentOn(events: readonly RunEvent[]) {
 
 /** A date and time as this computer writes them, such as "12 Dec, 14:05". */
 const dateText = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** The chat's rows before what you sent in turn `turn`: what a chat rewound to that turn keeps. */
+function before(items: ChatItem[], turn: number): ChatItem[] {
+  const cut = items.findIndex((item) => item.kind === "you" && item.turn === turn);
+  return cut === -1 ? items : items.slice(0, cut);
+}

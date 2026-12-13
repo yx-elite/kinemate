@@ -301,7 +301,7 @@ test("a hint you ask three times this week is offered as a skill: Not now puts i
   }
 });
 
-test("Find what moves starts a chat, a follow-up goes on in it with the chat so far, and a reload keeps both turns", async ({ page }) => {
+test("Find what moves starts a chat, a follow-up goes on in it with the chat so far, an edit rewinds it to that message, and a reload keeps it", async ({ page }) => {
   await script([{ say: "First I look at the stopper." }, { call: "submit_proposal", args: { proposal: await proposal() } }]);
   await onMotion(page);
   const motion = card(page);
@@ -332,12 +332,31 @@ test("Find what moves starts a chat, a follow-up goes on in it with the chat so 
   expect(prompts[1]).toContain("You said: First I look at the stopper.");
   expect(prompts[1]).toContain("You handed in proposal p001:");
   expect(prompts[1]).toMatch(/Now: The engineer says: which belt is faster\?$/);
+  // Kinora's answers and your messages each have Copy while you point at them.
+  const answer = steps(motion).getByRole("listitem").filter({ has: page.locator("strong", { hasText: "The top belt" }) });
+  await answer.hover();
+  await expect(answer.getByRole("button", { name: "Copy" })).toBeVisible();
+
+  // Editing the follow-up rewinds the chat to it: the answer after it is gone, and Kinora answers the new words.
+  await script([{ say: "The top belt runs at 0.2 m/s." }]);
+  const asked = steps(motion).getByRole("listitem").filter({ hasText: "which belt is faster?" });
+  await asked.hover();
+  await asked.getByRole("button", { name: "Edit" }).click();
+  await motion.getByRole("textbox", { name: "Edit your message" }).fill("how fast is the top belt?");
+  await motion.getByRole("button", { name: "Send the edited message" }).click();
+  await expect(steps(motion)).toContainText("The top belt runs at 0.2 m/s.");
+  await expect(footer(motion)).toContainText("Done");
+  await expect(steps(motion)).toContainText("First I look at the stopper.");
+  await expect(steps(motion)).not.toContainText("which belt is faster?");
+  await expect(steps(motion)).not.toContainText("is the only one");
+  const edited = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").flatMap((record) => JSON.parse(record).prompt ?? [])[2];
+  expect(edited).toContain("You said: First I look at the stopper.");
+  expect(edited).not.toContain("which belt is faster?");
 
   await page.reload();
   await hintBox(page).click();
   await bar(page).getByRole("button", { name: "Open the chat" }).click();
-  await expect(steps(motion).getByText("which belt is faster?")).toBeVisible();
-  await expect(steps(motion).locator("strong", { hasText: "The top belt" })).toBeVisible();
+  await expect(steps(motion).getByText("how fast is the top belt?")).toBeVisible();
   await expect(steps(motion)).toContainText("First I look at the stopper.");
   await motion.getByRole("button", { name: "Past chats" }).click();
   await expect(motion.getByRole("region", { name: "Past chats" }).getByRole("listitem")).toHaveCount(1);
@@ -454,7 +473,7 @@ test("you change the accepted cycle on the timeline and in the step card, each c
   await expect(cycleTime).toContainText("Cycle 1.4 s");
 
   // Shift and an arrow nudge the chosen step: it waits 0.05 s longer.
-  await card.getByText("Speed over the move").click();
+  await card.getByRole("heading").click();
   await page.keyboard.press("Shift+ArrowRight");
   await expect(card.getByRole("textbox", { name: "Wait" })).toHaveValue("0.05");
   await savedMotion((motion) => JSON.stringify(motion.steps[1].start) === JSON.stringify({ after: "run", wait: 0.05 }));
@@ -467,14 +486,14 @@ test("you change the accepted cycle on the timeline and in the step card, each c
   await page.mouse.move(bar.x - 40, bar.y + bar.height / 2, { steps: 4 });
   await page.mouse.move(ruler.x + 9, bar.y + bar.height / 2, { steps: 4 });
   await page.mouse.up();
-  await expect(card.getByRole("combobox", { name: "Starts" })).toHaveValue("first");
+  await expect(card.getByRole("radio", { name: "First" })).toBeChecked();
   await expect(cycleTime).toContainText("Cycle 1 s");
 
   // The speed graph's corner: it speeds up for longer, its own profile.
   await card.getByRole("slider", { name: "Speeds up for" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(card.getByRole("radio", { name: "Own" })).toBeChecked();
-  await savedMotion((motion) => JSON.stringify(motion.steps[1].profile) === JSON.stringify({ speedUp: 0.45, slowDown: 0.4 }));
+  await savedMotion((motion) => JSON.stringify(motion.steps[1].profile) === JSON.stringify({ speedUp: 0.45, slowDown: 0.4, soft: 1 }));
 
   // A target cycle time: the timeline says how far over it is.
   await cycleTime.click();
@@ -484,6 +503,12 @@ test("you change the accepted cycle on the timeline and in the step card, each c
   await page.keyboard.press("Escape");
   await expect(cycleTime).toContainText("0.2 s over target");
   await savedMotion((motion) => motion.target === 0.8);
+
+  // Chat with Kinora opens the chat with the step named, ready for your words.
+  await card.getByRole("button", { name: "Chat with Kinora" }).click();
+  const ask = page.locator("[data-ask]");
+  await expect(ask).toHaveValue(/^About the step “Stopper 1 to 25 mm, 0 to 1 s”: $/);
+  await expect(ask).toBeFocused();
 });
 
 test("Allow and Deny answer what Kinora asks to do", async ({ page }) => {

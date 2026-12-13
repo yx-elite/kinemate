@@ -58,7 +58,8 @@ for (const sample of samples) {
       const opening = await longTasks(fresh);
 
       await fresh.getByRole("button", { name: "Display" }).click();
-      for (const counter of ["Frame rate", "Draws", "Triangles"]) await fresh.getByRole("dialog", { name: "Display" }).getByRole("switch", { name: counter }).click();
+      // The counters are saved on this computer: turn on the ones still off.
+      for (const counter of ["Frame rate", "Draws", "Triangles"]) await fresh.getByRole("dialog", { name: "Display" }).getByRole("switch", { name: counter }).check();
       const box = (await preview(fresh).boundingBox())!;
       const [x, y] = [box.x + box.width * 0.6, box.y + box.height * 0.5];
       await fresh.mouse.move(x, y);

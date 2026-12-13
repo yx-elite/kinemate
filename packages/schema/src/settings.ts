@@ -27,6 +27,11 @@ export const Skill = z.object({
 });
 export type Skill = z.infer<typeof Skill>;
 
+/** Which counters show over the 3D view. */
+export const Counters = z.object({ fps: z.boolean(), draws: z.boolean(), triangles: z.boolean() });
+export type Counters = z.infer<typeof Counters>;
+export const NO_COUNTERS: Counters = { fps: false, draws: false, triangles: false };
+
 export const AppSettings = z.object({
   format: z.literal(1),
   provider: Provider.nullable(),
@@ -43,6 +48,11 @@ export const AppSettings = z.object({
   spendingLimitUsd: z.number().positive().max(100).default(2),
   /** Whether runs with an API key stop at `spendingLimitUsd`. A Claude plan has its own limits instead. */
   spendingLimitOn: z.boolean().default(true),
+  // The Display card's switches. Older files leave them out.
+  /** Frosted menus and cards over the 3D view. Off makes them solid, lighter for a slow computer. */
+  seeThrough: z.boolean().default(true),
+  floorGrid: z.boolean().default(true),
+  counters: Counters.default(NO_COUNTERS),
 });
 export type AppSettings = z.infer<typeof AppSettings>;
 
@@ -56,6 +66,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   skills: [],
   spendingLimitUsd: 2,
   spendingLimitOn: true,
+  seeThrough: true,
+  floorGrid: true,
+  counters: NO_COUNTERS,
 };
 
 /**
@@ -69,6 +82,9 @@ export const SettingsChange = z
     profile: AppSettings.shape.profile,
     spendingLimitUsd: AppSettings.shape.spendingLimitUsd.unwrap(),
     spendingLimitOn: AppSettings.shape.spendingLimitOn.unwrap(),
+    seeThrough: AppSettings.shape.seeThrough.unwrap(),
+    floorGrid: AppSettings.shape.floorGrid.unwrap(),
+    counters: AppSettings.shape.counters.unwrap(),
   })
   .partial();
 export type SettingsChange = z.infer<typeof SettingsChange>;

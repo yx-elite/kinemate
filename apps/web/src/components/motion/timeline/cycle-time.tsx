@@ -1,7 +1,10 @@
 "use client";
 
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ChevronDown } from "lucide-react";
+import { Row } from "@/components/look/parts";
+import { CardTop } from "@/components/model/bar-card";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { NumberField } from "./number-field";
 import { round } from "./words";
 
@@ -11,31 +14,42 @@ import { round } from "./words";
  */
 export function CycleTime({ cycle, target, onTarget }: { cycle: number; target?: number; onTarget?: (target: number | null) => void }) {
   const over = target === undefined ? 0 : cycle - target;
+  const off = Math.abs(over) >= 0.05;
   const words = (
     <>
-      Cycle <span className="font-medium tabular-nums">{round(cycle)} s</span>
-      {target !== undefined && Math.abs(over) >= 0.05 && <span className={over > 0 ? "text-bad" : "text-muted-foreground"}>{` ${round(Math.abs(over))} s ${over > 0 ? "over" : "under"} target`}</span>}
+      Cycle <span className="font-medium text-foreground tabular-nums">{round(cycle)} s</span>
+      {target !== undefined && off && <span className={over > 0 ? "text-bad" : "text-muted-foreground"}>{`${round(Math.abs(over))} s ${over > 0 ? "over" : "under"} target`}</span>}
     </>
   );
   if (!onTarget) {
     return (
-      <span className="px-1.5 text-[13px] whitespace-nowrap" aria-label="Cycle time">
+      <span className="flex items-center gap-1.5 px-2 text-[13px] whitespace-nowrap text-muted-foreground" aria-label="Cycle time">
         {words}
       </span>
     );
   }
   return (
     <Popover>
-      <PopoverTrigger render={<Button variant="quiet" size="sm" aria-label="Cycle time" title="Set the cycle time you aim for" className="font-normal" />}>{words}</PopoverTrigger>
-      <PopoverContent aria-label="Target cycle time" side="top" align="end" sideOffset={12} className="flex w-64 flex-col gap-2 p-3 text-[13px]">
-        <span className="font-medium">The cycle time you aim for</span>
-        <div className="flex items-center justify-between gap-2">
-          <NumberField label="Target" value={target ?? Number(cycle.toFixed(1))} unit="s" least={0.1} onCommit={onTarget} />
-          {target !== undefined && (
-            <Button variant="link" size="sm" onClick={() => onTarget(null)} className="-mr-2.5">
+      <PopoverTrigger render={<Button variant="quiet" size="sm" aria-label="Cycle time" className="group gap-1.5 px-2 font-normal" />}>
+        {words}
+        <ChevronDown aria-hidden className="size-3 transition-transform duration-200 group-aria-expanded:rotate-180" />
+      </PopoverTrigger>
+      <PopoverContent aria-label="Target cycle time" side="top" align="end" sideOffset={12} className="w-64 gap-0 p-0 text-[13px]">
+        <CardTop title="Target cycle time" info="The cycle time you aim for. The timeline marks it." />
+        <div className="flex flex-col px-3 pb-2">
+          <Row label="Target">
+            <span className="flex w-28 shrink-0">
+              <NumberField label="Target" value={target ?? Number(cycle.toFixed(1))} unit="s" least={0.1} onCommit={onTarget} />
+            </span>
+          </Row>
+          <div className="flex h-9 items-center justify-between gap-2">
+            <span role="status" className={over > 0 && off ? "text-xs text-bad" : "text-xs text-muted-foreground"}>
+              {target === undefined ? "No target yet" : off ? `${round(Math.abs(over))} s ${over > 0 ? "over" : "under"}` : "On target"}
+            </span>
+            <Button variant="raised" size="sm" disabled={target === undefined} onClick={() => onTarget(null)}>
               Clear
             </Button>
-          )}
+          </div>
         </div>
       </PopoverContent>
     </Popover>

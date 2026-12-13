@@ -1,13 +1,15 @@
 "use client";
 
+import { cn } from "cn";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 
 /**
- * A number you type, with its unit after it. It takes effect when you press Enter or leave the
- * field, and Escape puts back what it showed. A number outside `least` and `most` is brought inside.
+ * A number you type, 28 px tall like the buttons beside it, with its unit inside its right edge.
+ * It takes effect when you press Enter or leave the field, and Escape puts back what it showed. A
+ * number outside `least` and `most` is brought inside.
  */
-export function NumberField({ label, value, unit, least = 0, most = Infinity, disabled, onCommit }: { label: string; value: number; unit: string; least?: number; most?: number; disabled?: boolean; onCommit: (value: number) => void }) {
+export function NumberField({ label, value, unit, least = 0, most = Infinity, disabled, onCommit, className }: { label: string; value: number; unit: string; least?: number; most?: number; disabled?: boolean; onCommit: (value: number) => void; className?: string }) {
   const shown = String(Number(value.toFixed(2)));
   const [text, setText] = useState<string>();
   const commit = () => {
@@ -19,7 +21,7 @@ export function NumberField({ label, value, unit, least = 0, most = Infinity, di
     if (next !== value) onCommit(next);
   };
   return (
-    <span className="flex items-center gap-1.5">
+    <span className={cn("relative flex min-w-0 flex-1 items-center", className)}>
       <Input
         aria-label={label}
         inputMode="decimal"
@@ -31,9 +33,11 @@ export function NumberField({ label, value, unit, least = 0, most = Infinity, di
           if (event.key === "Enter") commit();
           if (event.key === "Escape") setText(undefined);
         }}
-        className="h-7 w-20 px-2 tabular-nums"
+        className="h-7 pr-11 pl-2 text-[13px] tabular-nums md:text-[13px]"
       />
-      <span className="text-muted-foreground">{unit}</span>
+      <span aria-hidden className={cn("pointer-events-none absolute right-2 text-xs text-muted-foreground", disabled && "opacity-50")}>
+        {unit}
+      </span>
     </span>
   );
 }

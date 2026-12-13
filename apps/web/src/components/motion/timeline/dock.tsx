@@ -4,17 +4,20 @@ import { applyChanges, type MotionStep, timing as timingOf } from "@kinemate/sch
 import type { PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { ChevronDown, CirclePause, Pause, Play, Repeat, SkipBack, StepForward } from "lucide-react";
+import { AnimatePresence } from "motion/react";
 import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AGENT } from "@/lib/agent";
-import { menuOpen, typing } from "@/components/model/stage-tools";
+import { menuOpen, Tool, typing } from "@/components/model/stage-tools";
 import { SearchField } from "@/components/search-field";
 import { Segmented } from "@/components/segmented";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useKept } from "@/hooks/use-kept";
 import { useKeptWidth } from "@/hooks/use-kept-width";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
+import { GLIDE } from "@/lib/glide";
 import { TimelineChart } from "./chart";
 import type { MotionState } from "../use-motion";
 import { CycleTime } from "./cycle-time";
@@ -25,7 +28,9 @@ import { SPEEDS, usePlayer } from "./use-player";
 import { round, wordsFor } from "./words";
 
 /** How tall the open dock may be, in pixels. */
-const HEIGHT = { least: 132, start: 248, most: 560 };
+const HEIGHT = { least: 132, start: 264, most: 560 };
+/** How tall its bar is, which is all that shows of a folded dock. */
+const BAR = 44;
 
 type Props = {
   view: RefObject<PreviewHandle | null>;
@@ -37,6 +42,10 @@ type Props = {
   cardPlace: HTMLElement | null;
   /** Where each group stands as drawn, in mm, once the 3D view knows: it puts each group under its nearest station. */
   middles?: ReadonlyMap<string, readonly [number, number, number]>;
+  /** Opens the chat with Kinora with these words in its box, to ask about the chosen step. */
+  onAsk: (about: string) => void;
+  /** Counts the clicks beside the machine: each one leaves no step chosen. */
+  clears: number;
   /** Marks the parts of the chosen step's group or belt in 3D. */
   onMark: (paths: readonly string[]) => void;
   /** On a phone the dock holds the step list only. */
@@ -48,10 +57,11 @@ type Props = {
 /**
  * The dock under the 3D view on the Motion page: play, pause, go round again, how fast, the time,
  * Next step and Pause after each step, the cycle time, and the cycle as a timeline or a numbered
- * list. Drag its top edge to make it taller, or fold it to its bar. Space plays and pauses, and the
- * arrow keys go to the step before or after, anywhere on the page but in a text field.
+ * list. Drag its top edge to make it taller, or fold it to its bar: it glides shut, and what stands
+ * above it hears the new height at once, so everything moves together. Space plays and pauses, and
+ * the arrow keys go to the step before or after, anywhere on the page but in a text field.
  */
-export function TimelineDock({ view, state, canEdit, cardPlace, middles, onMark, phone, onHeight }: Props) {
+export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, clears, onMark, phone, onHeight }: Props) {
   const saved = state.motion!;
   const base = useMemo(() => timingOf(saved.steps), [saved]);
   /** The step as you drag its bar, shown on the timeline before it is saved. */
@@ -96,6 +106,12 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onMark,
     setProposalWas(saved.fromProposal);
     setSelected(null);
   }
+  // A click beside the machine leaves no step chosen. The stage clears the marks itself.
+  const [clearsSeen, setClearsSeen] = useState(clears);
+  if (clearsSeen !== clears) {
+    setClearsSeen(clears);
+    setSelected(null);
+  }
   const chosen = saved.steps.find((step) => step.id === selected);
   useEffect(() => () => onMark([]), [onMark]);
 
@@ -118,36 +134,41 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onMark,
   }, []);
 
   const root = useRef<HTMLElement>(null);
+  // The height it glides to is told at once, not each frame of the glide. A phone's dock is as tall as its list.
   useEffect(() => {
+    if (!phone) return onHeight(shut ? BAR : height);
     const box = root.current!;
     const watch = new ResizeObserver(() => onHeight(box.offsetHeight));
     watch.observe(box);
-    return () => {
-      watch.disconnect();
-      onHeight(0);
-    };
-  }, [onHeight]);
+    return () => watch.disconnect();
+  }, [phone, shut, height, onHeight]);
+  useEffect(() => () => onHeight(0), [onHeight]);
   const clock = useRef<HTMLSpanElement>(null);
   useEffect(() => player.onFrame((seconds) => clock.current && (clock.current.textContent = seconds.toFixed(2))), [player]);
 
   const { playing, settings, change } = player;
   return (
-    <section ref={root} aria-label="Timeline" style={shut ? undefined : { height: phone ? undefined : height }} className={cn("menu pointer-events-auto relative flex flex-col overflow-hidden p-0", phone && !shut && "max-h-[45dvh]", dragging && "select-none")}>
+    <section
+      ref={root}
+      aria-label="Timeline"
+      style={phone ? undefined : { height: shut ? BAR : height }}
+      className={cn("menu pointer-events-auto relative flex flex-col overflow-hidden p-0", phone ? !shut && "max-h-[45dvh]" : !dragging && ["transition-[height]", GLIDE], dragging && "select-none")}
+    >
       {!phone && !shut && <div {...edge} className="focus-ring absolute inset-x-3 top-0 z-10 h-2 cursor-row-resize touch-none" />}
       <div className="flex h-11 shrink-0 items-center gap-1 px-1.5">
         {!phone && (
-          <Button variant="quiet" size="icon-sm" aria-label="To the start" onClick={() => player.seek(0)}>
+          <Tool label="To the start" render={<Button variant="quiet" size="icon-sm" onClick={() => player.seek(0)} />}>
             <SkipBack />
-          </Button>
+          </Tool>
         )}
-        <Button variant="quiet" size="icon-sm" aria-label={playing ? "Pause" : "Play"} disabled={timing.cycle === 0} onClick={player.toggle}>
+        <Tool label={playing ? "Pause" : "Play"} keys={["Space", "Space"]} render={<Button variant="quiet" size="icon-sm" disabled={timing.cycle === 0} onClick={player.toggle} />}>
           {playing ? <Pause /> : <Play />}
-        </Button>
+        </Tool>
         {!phone && (
           <>
-            <Button variant="quiet" size="icon-sm" aria-label="Go round again" aria-pressed={settings.loop} onClick={() => change({ loop: !settings.loop })}>
+            <Tool label="Go round again" render={<Button variant="quiet" size="icon-sm" aria-pressed={settings.loop} onClick={() => change({ loop: !settings.loop })} />}>
               <Repeat />
-            </Button>
+            </Tool>
             <Segmented size="sm" label="Speed" value={settings.speed} onChange={(speed) => change({ speed })} choices={SPEEDS.map((value) => ({ value, label: `${value}×` }))} />
           </>
         )}
@@ -157,22 +178,23 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onMark,
           </span>{" "}
           / {round(timing.cycle)} s
         </span>
-        <Button variant="quiet" size="icon-sm" aria-label="Next step" title="Play the next step" disabled={order.length === 0} onClick={player.nextStep}>
+        <Tool label="Next step" render={<Button variant="quiet" size="icon-sm" disabled={order.length === 0} onClick={player.nextStep} />}>
           <StepForward />
-        </Button>
+        </Tool>
         {!phone && (
-          <Button variant="quiet" size="icon-sm" aria-label="Pause after each step" aria-pressed={settings.pauseEach} onClick={() => change({ pauseEach: !settings.pauseEach })}>
+          <Tool label="Pause after each step" render={<Button variant="quiet" size="icon-sm" aria-pressed={settings.pauseEach} onClick={() => change({ pauseEach: !settings.pauseEach })} />}>
             <CirclePause />
-          </Button>
+          </Tool>
         )}
         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
           {state.draft && (
             <>
               <Tag className="max-md:hidden">{AGENT}&rsquo;s draft</Tag>
               {canEdit && (
-                <Button size="sm" disabled={state.accepting} onClick={() => void state.accept()} title={`Save every belt, group and step ${AGENT} found as this module's motion`}>
-                  Accept all
-                </Button>
+                <Tooltip>
+                  <TooltipTrigger render={<Button size="sm" disabled={state.accepting} onClick={() => void state.accept()} />}>Accept all</TooltipTrigger>
+                  <TooltipContent side="top">Save everything {AGENT} found</TooltipContent>
+                </Tooltip>
               )}
             </>
           )}
@@ -190,13 +212,15 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onMark,
               ]}
             />
           )}
-          <Button variant="quiet" size="icon-sm" aria-label={shut ? "Unfold the timeline" : "Fold the timeline"} aria-expanded={!shut} onClick={() => keepShut(shut ? "open" : "shut")}>
-            <ChevronDown className={cn("transition-transform", shut && "rotate-180")} />
-          </Button>
+          <Tool label={shut ? "Unfold the timeline" : "Fold the timeline"} render={<Button variant="quiet" size="icon-sm" aria-expanded={!shut} onClick={() => keepShut(shut ? "open" : "shut")} />}>
+            <ChevronDown className={cn("transition-transform", GLIDE, shut && "rotate-180")} />
+          </Tool>
         </div>
       </div>
-      {!shut &&
-        (list ? (
+      {/* On a computer the cycle stays under a folded dock, cut off by it, so folding only glides its height. */}
+      {(!phone || !shut) && (
+        <div inert={shut} style={phone ? undefined : { height: height - BAR }} className={cn("flex min-h-0 shrink-0 flex-col transition-opacity", GLIDE, phone && "flex-1", shut && "opacity-0")}>
+        {list ? (
           <StepList order={order} timing={timing} phase={player.phase} words={words} selected={selected} onSelect={choose} />
         ) : (
           <TimelineChart
@@ -220,21 +244,26 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onMark,
             }
             onFold={(name) => setFolded((now) => new Set(now.has(name) ? [...now].filter((other) => other !== name) : [...now, name]))}
           />
-        ))}
+        )}
+        </div>
+      )}
       {cardPlace &&
-        chosen &&
-        !phone &&
         createPortal(
-          <StepCard
-            key={chosen.id}
-            motion={saved}
-            timing={base}
-            step={chosen}
-            words={words}
-            onChange={state.canChange ? changeStep : undefined}
-            onClose={close}
-            readOnlyWhy={state.canChange ? undefined : state.draft ? (canEdit ? "Accept all to change this step." : `This is ${AGENT}'s draft. Only the builder can accept it.`) : "Only the builder can change the motion."}
-          />,
+          <AnimatePresence>
+            {chosen && !phone && (
+              <StepCard
+                key="step"
+                motion={saved}
+                timing={base}
+                step={chosen}
+                words={words}
+                onChange={state.canChange ? changeStep : undefined}
+                onAsk={canEdit ? onAsk : undefined}
+                onClose={close}
+                readOnlyWhy={state.canChange ? undefined : state.draft ? (canEdit ? "Accept all to change this step." : `Only the builder can accept ${AGENT}\u2019s draft.`) : "Only the builder can change the motion."}
+              />
+            )}
+          </AnimatePresence>,
           cardPlace,
         )}
     </section>

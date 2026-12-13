@@ -181,6 +181,13 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
   hex colours in `apps/web/src`. `/brand` shows the logo, colours and motion kit.
 - Screen code never touches the disk. A lint rule stops `apps/web/src` from importing
   `node:fs`. Disk work goes through `@kinemate/workspace`.
+- A setting you switch, such as the theme or the Display card's switches, is saved in
+  settings.json on this computer, never only in the page's memory. It must still be there
+  after a reload, a restart or another port. Add it to `AppSettings` and `SettingsChange`
+  (no default there), and read it through `SavedChoices`. Only how the page is laid out,
+  such as a panel's width or a fold, stays in the browser (`useKept`).
+- Words beside a setting are short: one line, about ten words at most, such as "Frosted
+  cards over the 3D view. Off is lighter." Say what it does, not how it works.
 - Every colour comes from `@kinemate/design`. `uiColors` in `src/tokens.ts` holds the
   surface and text colours for light and dark, and `theme.css` is generated from it.
   `globals.css` only points shadcn's names (such as `--border`) at `--km-*` tokens. A test
@@ -257,18 +264,25 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
       shows, every `menu` is frosted (`--fill-frost`, 65% in light mode and 75% in dark, with a
       blur), so the machine glows through. The stage turns it on (`data-frost` on `<html>`) only
       for a quick 3D view: never on the plain picture, nor once the view lowered its quality
-      because it was slow. It is solid when the computer asks for less see-through. A card's title
+      because it was slow. It is solid when the computer asks for less see-through, and when you
+      turn **See-through** off (Settings › Appearance, or Display on the stage). That puts
+      `data-solid` on `<html>`, which also makes `veil` and `glass` solid. A card's title
       row is `CARD_TITLE_ROW` in `components/model/stage-card.ts`: 48 px, its button 10 px
-      from the top and the side, and the name in the display font (`CARD_TITLE`).
+      from the top and the side, and the name in the display font (`CARD_TITLE`). No line
+      stands under a card's title, and none splits its parts: they stand apart by space. Only a
+      foot that stays while the card scrolls, such as Reset or Chat with Kinora, has a line.
       A small card that opens from the stage's bar, such as Views or Check fasteners, is
       `BarCard` in `components/model/bar-card.tsx`. When it has a title it starts with
       `CardTop`: a 44 px row, the title in the main font, and what the card is for behind an
       "i", never as lines of text. Its list rows line up their words with the title.
     - `bed` and `thumb`: a slider with a bed, such as the effort slider. `bed` is its 20 px track,
       with the same 4 px corner as its handle; `thumb` its handle, a slim blank `raised` button, white in dark mode.
-    - `bar` and `bar-done`: a step on the motion timeline, a flat grey bar 16 px high; the chosen
-      one rises, a step that runs now has an edge in the main colour, and `bar-done` hatches the part
-      already played.
+    - `bar` and `bar-done`: a step on the motion timeline, a flat grey bar 22 px high in a 28 px
+      row, with the slim 3 px corner; steps side by side stand 2 px apart. The chosen one rises, a
+      step that runs now has an edge in the main colour, and `bar-done` hatches the part already
+      played. `tag-slim` is the time over the playhead: the accent tag with the same corner.
+      `link-flow` is a line between two steps while the cycle plays: dashes in the main colour
+      that flow to the step that comes next.
     - `tip`: tooltips.
     - `meter`: a meter's track and fill, round at both ends. A plan limit's fill says how much is
       left: `ok` while under half is used, `busy` from half, `bad` from 80%. Any other meter is
@@ -290,7 +304,9 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
     - `tag`: small chips such as "Soon", through `<Tag>`.
     - `stage`: the grid behind a 3D preview. `stage-floor` is the same fill with no lines, for
       a 3D view that draws its own floor grid.
-  - One corner scale: tags and tiles 6 px (`--radius-md`), controls 8 px (`--radius-lg`),
+  - One corner scale: slim things on the timeline 3 px (`--radius-sm`: a step's bar and the time
+    chip, because a bigger corner turns something that small into a pill), tags and tiles 6 px
+    (`--radius-md`), controls 8 px (`--radius-lg`),
     the track 11 px (8 px plus its 3 px padding), menus 12 px (8 px plus their 4 px
     padding), cards and floats 20 px (`--radius-xl`), the shell 16 px (`--radius-2xl`).
     No pills.
@@ -328,7 +344,9 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
     under the pointer in see-through lime, and so does the marker on the face under the pointer while
     you pick a face (`face-marker.ts`), cool grey on a face that can't be picked.
   - In dark mode the light that runs round the chat's bar while you write (`glow-ring` in
-    `globals.css`) is lime. In light mode it is the text colour.
+    `globals.css`) is lime. In light mode it is the text colour. The same goes for the dashes that
+    flow along the timeline's lines while the cycle plays (`link-flow`), with a soft 2 px edge:
+    the cycle is running, which is what lime means.
   - The shadcn `--primary` is carbon in light mode and lime in dark mode. In dark mode the
     main button stays flat: no shine and no shadow.
 - Logo motion is CSS in `@kinemate/design`, because it must run before hydration. Use
@@ -337,7 +355,10 @@ runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
   - Everyday page-to-page navigation (Home, workspaces, Settings) is instant. Never add
     full-page slide or fade transitions between regular routes.
   - Tabs and `<Segmented>` choices swap content instantly; only the active indicator or
-    button state transitions.
+    button state transitions: the raised thumb of a `<Segmented>` slides to the new choice
+    (`segment-thumb`), and rows and buttons ease their fill over 150 ms (`item`).
+  - Something you drag follows the pointer at once, with no steps and no easing: round the
+    value when you let go, not while you pull. It stays under the pointer where you took it.
   - Context and popover menus (`ActionMenu`, `ProfileMenu`, AI menu) use static icons.
     Keep animated icons (`lucide-animated` + `useIconHover`) on outer chrome (rail,
     sidebar, standalone buttons, card actions).

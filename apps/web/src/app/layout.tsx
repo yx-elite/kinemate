@@ -3,6 +3,7 @@ import { KinemateError, tryLoadSettings } from "@kinemate/workspace";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Unbounded } from "next/font/google";
 import { connection } from "next/server";
+import { SavedChoices } from "@/components/saved-choices";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -25,22 +26,26 @@ export const metadata: Metadata = {
   description: "AI-assisted machine animation for STEP files.",
 };
 
-// The saved theme goes on <html> before the page is sent, so it never flashes the wrong colours.
-// A broken settings file must not stop the app from opening: Settings explains the problem.
-async function savedTheme() {
+// The saved theme and see-through go on <html> before the page is sent, so it never flashes the wrong
+// look. A broken settings file must not stop the app from opening: Settings explains the problem.
+async function savedLook() {
   await connection();
   const settings = await tryLoadSettings();
-  return settings instanceof KinemateError ? DEFAULT_SETTINGS.theme : settings.theme;
+  return settings instanceof KinemateError ? DEFAULT_SETTINGS : settings;
 }
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const { theme, seeThrough, floorGrid, counters } = await savedLook();
   return (
     <html
       lang="en"
-      data-theme={await savedTheme()}
+      data-theme={theme}
+      data-solid={seeThrough ? undefined : ""}
       className={`${geistSans.variable} ${geistMono.variable} ${unbounded.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        <SavedChoices saved={{ seeThrough, floorGrid, counters }}>{children}</SavedChoices>
+      </body>
     </html>
   );
 }

@@ -13,7 +13,7 @@ import { ActionButton } from "@/components/action-button";
 import { backdropOf } from "@/components/look/backdrop";
 import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
 import { ChatButton } from "@/components/motion/chat-button";
-import { MOTION_WIDTH, MotionPanel, useMotionWidth } from "@/components/motion/motion-panel";
+import { type ChatHandle, MOTION_WIDTH, MotionPanel, useMotionWidth } from "@/components/motion/motion-panel";
 import { TimelineDock } from "@/components/motion/timeline/dock";
 import { useMotion } from "@/components/motion/use-motion";
 import type { WidthRange } from "@/hooks/use-kept-width";
@@ -45,7 +45,8 @@ import { StageNav } from "./stage-nav";
 import { DisplayMenu } from "./display-menu";
 import { ViewsCard } from "./views-card";
 import { PickHint, PlacementCard, type SavedPlacement, useFacePick, usePlacement } from "./placement-card";
-import { type Counters, NO_COUNTERS, Readouts } from "./readouts";
+import { useSavedChoices } from "@/components/saved-choices";
+import { Readouts } from "./readouts";
 import { menuOpen, StageTools, Tool, typing } from "./stage-tools";
 import { useHistory } from "./use-history";
 import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
@@ -165,6 +166,7 @@ export function ModelStage({
    * a drawer that the Chat button opens.
    */
   const [chatOpen, setChatOpen] = useState(false);
+  const chat = useRef<ChatHandle>(null);
   /** The newest proposal, whose draft cycle plays on the Motion page until you accept it. */
   const [newest, setNewest] = useState<ProposalListed>();
   const motionFile = useMotion(workspaceId, moduleId, newest, canEdit, history);
@@ -199,22 +201,27 @@ export function ModelStage({
   const [dock, setDock] = useState<HTMLElement | null>(null);
   /** Parts the chat marks, such as one moving group or what Claude looks at. */
   const [marked, setMarked] = useState<readonly string[]>(NO_PATHS);
-  /** Which counters show over the stage. */
-  const [counters, setCounters] = useState<Counters>(NO_COUNTERS);
-  /** What the picture costs: undefined while no counter shows, null until the first count comes. */
-  const [cost, setCost] = useState<Cost | null>();
-  const showCounters = (next: Counters) => {
-    setCounters(next);
-    const any = Object.values(next).some(Boolean);
-    setCost((now) => (any ? (now ?? null) : undefined));
+  /** Counts the clicks beside the machine: each one clears everything chosen or marked, in the chat and on the timeline too. */
+  const [clears, setClears] = useState(0);
+  /** A click on the model chooses its part. Beside the machine it clears everything: no part, no marked group, no chosen step, nothing see-through. */
+  const pick = (path: string | null) => {
+    select(path);
+    if (path !== null) return;
+    setMarked(NO_PATHS);
+    setStepMarked(NO_PATHS);
+    view.current?.seeThrough(null);
+    setClears((count) => count + 1);
   };
+  /** The Display card's switches, saved on this computer. */
+  const { choices, choose } = useSavedChoices();
+  const { counters, floorGrid: grid } = choices;
+  const counting = Object.values(counters).some(Boolean);
+  /** What the picture costs, null until the first count comes. Only counted while a counter shows. */
+  const [cost, setCost] = useState<Cost | null>(null);
   /** Whether you may turn the camera below the floor, on this browser. Off until you turn it on. */
   const [belowKept, keepBelow] = useKept("km-below-floor");
   const belowFloor = belowKept === "on";
-  /** The floor grid is on until you hide it, on this browser. */
-  const [gridKept, keepGrid] = useKept("km-floor-grid");
-  const grid = gridKept !== "off";
-  const showGrid = (on: boolean) => keepGrid(on ? "on" : "off");
+  const showGrid = (on: boolean) => choose({ floorGrid: on });
   /** How wide the grid's smallest squares are that you can see, in metres. */
   const [square, setSquare] = useState<number | null>(null);
   const modelSrc = (file: "model.glb" | "model-far.glb", made: string) => `/api/${revisionApi(`model/${file}`)}?made=${encodeURIComponent(made)}`;
@@ -269,10 +276,10 @@ export function ModelStage({
             motion={page === "motion" ? motionFile.motion : null}
             onMiddles={setMiddles}
             onSizes={measured}
-            onPick={select}
+            onPick={pick}
             onSquare={setSquare}
             onState={setPreview}
-            onCost={cost === undefined ? undefined : setCost}
+            onCost={counting ? setCost : undefined}
             className="size-full touch-none"
           />
         </motion.div>
@@ -370,6 +377,8 @@ export function ModelStage({
               dock={phone ? null : dock}
               onEngage={setEngaged}
               onNewest={setNewest}
+              handle={chat}
+              clears={clears}
             />
           )}
         </SidePlace>
@@ -416,7 +425,7 @@ export function ModelStage({
             <PlacementCard chosen={placement.chosen} placed={placement.placed} onChange={(change) => void placement.change(change)} onPick={facePick.start} view={view} />
             <DisplayMenu
               counters={counters}
-              onCounters={showCounters}
+              onCounters={(next) => choose({ counters: next })}
               grid={grid}
               onGrid={showGrid}
               smaller={hiding.smaller}
@@ -429,10 +438,17 @@ export function ModelStage({
       {shown && (
         <div className={cn("pointer-events-none absolute bottom-3 left-3 flex flex-col items-start gap-2 max-md:bottom-16", ABOVE_DOCK, GLIDE)}>
           <ViewCube view={view} dark={backdrop.dark} className="pointer-events-auto ml-2" />
-          <Readouts square={square} cost={cost} counters={counters} />
+          <Readouts square={square} cost={counting ? cost : undefined} counters={counters} />
         </div>
       )}
-      {page === "motion" && shown && !phone && <div ref={setCardPlace} style={{ right: chatOpen ? 2 * EDGE + motionWidth : EDGE }} className="pointer-events-none absolute top-15 bottom-[calc(var(--dock,0px)+3.5rem)] flex flex-col items-end" />}
+      {/* The chosen step's card, on the right. It glides aside as the chat opens: the room for the chat is part of
+          this row, and the row slides over it while the chat is shut, so resizing the open chat moves the card at once. */}
+      {page === "motion" && shown && !phone && (
+        <div style={{ right: EDGE, transform: chatOpen ? undefined : `translateX(${EDGE + motionWidth}px)` }} className={cn("pointer-events-none absolute top-15 bottom-[calc(var(--dock,0px)+3.5rem)] flex transition-transform", GLIDE)}>
+          <div ref={setCardPlace} className="flex h-full flex-col items-end" />
+          <div style={{ width: EDGE + motionWidth }} className="shrink-0" />
+        </div>
+      )}
       {page === "motion" && shown && motionFile.motion && !facePick.picking && (
         <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col">
           <TimelineDock
@@ -441,6 +457,8 @@ export function ModelStage({
             canEdit={canEdit}
             cardPlace={cardPlace}
             middles={middles}
+            onAsk={(about) => chat.current?.ask(about)}
+            clears={clears}
             onMark={setStepMarked}
             phone={phone}
             onHeight={setDockHeight}

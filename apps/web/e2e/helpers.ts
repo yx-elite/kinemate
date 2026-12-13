@@ -55,12 +55,14 @@ export const ready = (page: Page) => page.getByRole("link", { name: /^Open rev\d
 export const choose = (page: Page, file: string) => sourceCard(page).locator('input[type="file"]').setInputFiles(file);
 
 /**
- * Opens the Infeed module of the workspace and starts building it. The Model page's floor grid is
- * switched off unless `floorGrid`: the tests that measure where the model is drawn look at every
- * pixel the 3D view changes, and the grid would count.
+ * Opens the Infeed module of the workspace and starts building it. The Display card's switches
+ * start as a new computer has them, but the floor grid is off unless `floorGrid`: the tests that
+ * measure where the model is drawn look at every pixel the 3D view changes, and the grid would count.
+ * The switches are saved on the computer the page is on: say which `helper` that is when it is not
+ * the first one.
  */
-export async function openAndBuild(page: Page, workspaceId: string, floorGrid = false) {
-  if (!floorGrid) await page.addInitScript(() => localStorage.setItem("km-floor-grid", "off"));
+export async function openAndBuild(page: Page, workspaceId: string, { floorGrid = false, helper = test.info().project.use.baseURL! }: { floorGrid?: boolean; helper?: string } = {}) {
+  await ask(helper, "settings", { floorGrid, seeThrough: true, counters: { fps: false, draws: false, triangles: false } });
   await page.goto(`/workspaces/${workspaceId}/modules/infeed`);
   await page.getByRole("main").getByRole("button", { name: "Start building" }).click();
   await expect(sourceCard(page).getByRole("button", { name: "Import STEP" })).toBeEnabled();
@@ -175,7 +177,7 @@ export const middle = (times: number[]) => [...times].sort((a, b) => a - b)[Math
 /** Imports `file` into a fresh workspace, because the same file is never imported twice, and says when the import ended. */
 export async function importFresh(page: Page, baseURL: string, parent: string, file: string) {
   const workspace = await makeLine(baseURL, parent);
-  await openAndBuild(page, workspace.id);
+  await openAndBuild(page, workspace.id, { helper: baseURL });
   const chosen = Date.now();
   await choose(page, file);
   await expect(page.getByText("Imported as rev01")).toBeVisible({ timeout: 150_000 });

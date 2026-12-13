@@ -10,6 +10,7 @@ import {
   createWorkspace,
   type HeldLock,
   importStep,
+  listChats,
   listProposals,
   modulePaths,
   PartListMissingError,
@@ -65,7 +66,7 @@ afterEach(async () => {
 });
 
 /** Starts a turn of the stand-in, which plays `steps`: a new chat that finds what moves, unless `turn` says otherwise. */
-async function start(steps: Step[], hint = "", turn?: { chat?: string; find?: boolean }) {
+async function start(steps: Step[], hint = "", turn?: { chat?: string; find?: boolean; from?: number }) {
   const script = path.join(scratch, `script-${Math.random()}.json`);
   await writeFile(script, JSON.stringify({ steps }));
   vi.stubEnv("FAKE_CLAUDE_SCRIPT", script);
@@ -302,6 +303,38 @@ describe("chats with more than one turn", () => {
     expect(firstAsked).toBe("Find what moves in this machine.");
     expect(asked).toMatch(/^What moves in this machine, from the module's newest saved proposal p001: /);
     expect(asked).not.toContain("The chat so far:");
+  });
+
+  it("rewinds the chat to an earlier message, stopping Kinora first, and keeps one chat without the turns after it", async () => {
+    const record = path.join(scratch, "runs.jsonl");
+    vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
+    const { id } = await start([{ say: "Found a lifter." }], "the rod lifts");
+    const first = await follow();
+    await settled();
+    await start([{ say: "Looking" }, { call: "ask_engineer", args: { question: "Which rod?" } }], "how far does it lift?", { chat: id, find: false });
+    await vi.waitFor(async () => expect(kinds((await runs.news(infeed())).events)).toContain("question"), { timeout: 10_000 });
+
+    // Kinora still waits on you: the rewind stops it, then sends the edited message.
+    const rewound = await start([{ say: "About 25 mm up." }], "how high does it lift?", { chat: id, find: false, from: 1 });
+    expect(rewound.id).not.toBe(id);
+    const after = await follow();
+    await settled();
+
+    expect(after.slice(0, first.length)).toEqual(first);
+    expect(kinds(after.slice(first.length))).toEqual(["turn", "text", "end"]);
+    expect(after[first.length]).toMatchObject({ type: "turn", message: "how high does it lift?" });
+    const [, , asked] = await prompts(record);
+    expect(asked).toContain("You said: Found a lifter.");
+    expect(asked).not.toContain("how far does it lift?");
+    expect((await readChat(workspace, "infeed", rewound.id)).events).toEqual(after);
+    expect((await listChats(workspace, "infeed")).map((chat) => chat.id)).toEqual([rewound.id]);
+    expect((await usageLines()).map((line) => line.ended)).toEqual(["done", "stopped", "done"]);
+
+    await expect(start([], "x", { chat: rewound.id, find: false, from: 5 })).rejects.toBeInstanceOf(AiRunNotFoundError);
+    const again = await start([{ say: "A lifter." }], "what moves?", { chat: rewound.id, find: false, from: 0 });
+    expect(kinds(await follow())).toEqual(["turn", "text", "end"]);
+    await settled();
+    expect((await listChats(workspace, "infeed")).map((chat) => chat.id)).toEqual([again.id]);
   });
 
   it("refuses a message with no words that doesn't ask to find what moves", async () => {

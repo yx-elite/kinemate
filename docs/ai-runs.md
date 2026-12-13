@@ -153,6 +153,13 @@ going between them never loads the model again (`apps/web/src/components/motion/
   Once a turn ended, the next message goes on in the same chat ("Ask a follow-up, or type /"),
   until **New chat**. The bar flows in a soft arc into the chat card, which unfolds upward from its foot on
   the right. **Open the chat**, in the wide bar, opens the card without sending, for past chats.
+- **Under each message**, while you point at it: the time it was sent and **Copy**. Your own
+  messages also have **Edit**, even while Kinora still works. Edit puts your words in a box; Send
+  (or Enter) rewinds the chat to that message: Kinora stops if it works, the messages after it are
+  removed, and Kinora answers the edited one from the turns before it. The chat stays one chat in
+  Past chats. Each turn is a fresh run fed from the chat file, so the helper writes the kept turns
+  to a new file and deletes the old one (`start` with `from`, the message's turn). A proposal handed
+  in after that message stays the module's newest, so Kinora still sees it.
 - **While the chat is open**, the cards stay away: Kinora's work shows on the machine itself.
   Close the chat with its X, or Escape, and the bar flows back to the dock. Escape first closes a
   menu or list that is open over the chat. Going to another page closes the

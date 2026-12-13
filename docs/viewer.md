@@ -530,7 +530,7 @@ not cut short and a small screw can be framed close up.
 ## The floor grid
 
 On the Model page the machine stands on a floor with a grid. The **Floor grid** switch under
-**Display** turns it off, for you only, and your browser remembers that.
+**Display** turns it off, for you only, saved on this computer (`floorGrid` in settings.json).
 
 - The lines are at real distances from the workspace's origin, in steps of ten: 100 mm squares
   inside 1 m squares, and so on. As you zoom in, the next smaller squares fade in, down to 1 mm.
@@ -655,10 +655,19 @@ playhead where it was; a file from another proposal starts again at 0.
 `coveredBottom` is how many pixels along the box's bottom lie under a card, such as the timeline:
 the model is framed in the free part above it, as beside the side cards.
 
+## See-through
+
+**See-through**, under **Display** on the stage and in Settings › Appearance, is one setting saved
+on this computer (`seeThrough` in settings.json). The Display card's switches live in one store,
+`SavedChoices` in `components/saved-choices.tsx`, filled from settings.json when the page is sent. Off, the frosted menus and cards and the
+see-through notes over the 3D view turn solid at once (`data-solid` on `<html>`, set before the page
+is sent). Their blur is drawn again with every picture, so turning it off helps when the view feels
+slow.
+
 ## The counters
 
 Under **Display** on the Model page, **Frame rate**, **Draws** and **Triangles** are three
-switches, for you only. What they show sits on one line under the view cube, after the floor
+switches, for you only, saved on this computer (`counters` in settings.json). What they show sits on one line under the view cube, after the floor
 grid's square, with a dot only between two measures (`readouts.tsx`):
 
 ```
