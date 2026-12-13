@@ -725,7 +725,7 @@ test("you add a step on a row with none, its card says which way it goes, Delete
   await savedMotion((motion) => motion.steps.length === 2 && motion.steps[1].by === "you");
 });
 
-test("a pallet has its own row that says who holds it: the pop-up, then the belt it is left on; the pop-up's card says from where it carries, and a pass you add sends the pallet away", async ({ page }) => {
+test("a pallet has its own row that says who holds it: the pop-up, then the belt it is left on; the pop-up's card says from where it carries, and a pass you add sends the pallet away, fading where it stands", async ({ page }) => {
   // The conveyor is drawn with its pop-up up and pallet 1 on it, 10 mm of free travel under the pallet.
   const truth = JSON.parse(await readFile(conveyorTruth, "utf8"));
   const paths = (parts: string[]) => parts.map((part) => `${truth.name}/${part}`);
@@ -786,8 +786,16 @@ test("a pallet has its own row that says who holds it: the pop-up, then the belt
   const leaves = page.getByRole("region", { name: "Step: Pallet 1 leaves" });
   await expect(leaves).toBeVisible();
   await expect(leaves.getByRole("button", { name: "Shows up at", exact: true })).toHaveCount(0);
-  await expect(lanes.getByRole("button", { name: /^Pallet 1 leaves/ })).toBeVisible();
+  const away = lanes.getByRole("button", { name: /^Pallet 1 leaves/ });
+  await expect(away).toBeVisible();
   await savedMotion((motion) => motion.steps[2].to === "away");
+
+  // Half way through the pass the pallet fades where it stands, and once gone nothing of it is drawn.
+  const [span, ruler] = [(await away.boundingBox())!, (await dock.getByRole("group", { name: "Ruler" }).boundingBox())!];
+  await page.mouse.click(span.x + span.width / 2, ruler.y + ruler.height / 2);
+  await expect(preview(page)).toHaveAttribute("data-fading", "1");
+  await page.mouse.click(span.x + span.width + 20, ruler.y + ruler.height / 2);
+  await expect(preview(page)).not.toHaveAttribute("data-fading");
 });
 
 test("Allow and Deny answer what Kinora asks to do", async ({ page }) => {

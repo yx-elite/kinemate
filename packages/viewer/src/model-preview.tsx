@@ -56,7 +56,8 @@ export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "
  *
  * `motion` is the machine's cycle. The handle plays it (`play`, `pause`, `setPlayhead`, and
  * `watchPlayhead` to hear the time), and `data-moved` counts the groups that stand away from where
- * the drawing shows them at the playhead.
+ * the drawing shows them at the playhead. `data-fading` counts the carried things drawn part
+ * see-through, on their way out of the machine or back in.
  *
  * `data-footprint` is the floor plan the floor and the factory stand around, in mm along the
  * workspace's X and Y, such as "1200×400": the model's box as it stands, turned to its front.
@@ -217,16 +218,18 @@ export function ModelPreview({
   useEffect(() => stage.current?.setMotion(motion), [motion]);
   useEffect(() => stage.current?.setArrow(arrow), [arrow]);
   /** The playhead as the stage last told it, and who else hears it, through the handle. */
-  const lastPlayhead = useRef<[number, boolean, number]>([0, false, 0]);
-  const playheadListener = useRef<(seconds: number, playing: boolean, moved: number) => void>(undefined);
+  const lastPlayhead = useRef<[number, boolean, number, number]>([0, false, 0, 0]);
+  const playheadListener = useRef<(seconds: number, playing: boolean, moved: number, fading: number) => void>(undefined);
   useEffect(() => {
     const made = stage.current;
-    made?.watchPlayhead((seconds, plays, moved) => {
-      lastPlayhead.current = [seconds, plays, moved];
+    made?.watchPlayhead((seconds, plays, moved, fading) => {
+      lastPlayhead.current = [seconds, plays, moved, fading];
       // Written straight on the box: it changes every frame while the cycle plays, and nothing else on the page needs it.
       if (moved) box.current?.setAttribute("data-moved", String(moved));
       else box.current?.removeAttribute("data-moved");
-      playheadListener.current?.(seconds, plays, moved);
+      if (fading) box.current?.setAttribute("data-fading", String(fading));
+      else box.current?.removeAttribute("data-fading");
+      playheadListener.current?.(seconds, plays, moved, fading);
     });
     return () => made?.watchPlayhead();
   }, []);

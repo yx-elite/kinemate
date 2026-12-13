@@ -58,7 +58,7 @@ place each time, so it goes on from where it was left:
 - **A pass step** hands a thing over as the step starts: `{ "do": "pass", "thing": "pallet-1",
   "to": "gripper" }`. To a slide or turn, it then moves with it (a gripper, a clamp, a vacuum
   cup); to a belt, the belt's runs carry it; to `"ground"`, it stays put. To `"away"`, it leaves
-  the machine: it shrinks out of sight over the step's time. A pass from away brings it back, and
+  the machine: it fades out where it stands over the step's time. A pass from away brings it back, and
   `at` names the station it shows up at (its middle goes to the station, turned as drawn). This is
   how a pallet goes from the end of one belt to the start of another.
 
@@ -272,11 +272,20 @@ as one matrix per group in the drawing's frame, in metres. The places come from 
   turns about its axis. A group mounted on another moves with it.
 - A carried thing moves with whoever holds it then. On a belt it rides to the run's `to` station,
   or else to the next station ahead beside its path, with the smooth profile.
-- A thing on its way out of the machine, or back in, shrinks toward its own middle, or grows from
-  it.
+- A thing on its way out of the machine, or back in, keeps its size and its place. It turns
+  see-through until it is gone, or the other way round. `posesAt` gives each group its matrix and
+  how much of it shows (`shown`, from 0 to 1, eased so it starts and ends gently).
 
 `createMoving()` in `packages/viewer/src/moving.ts` puts each piece of a group where its matrix says,
-from where it was first drawn, so small errors never add up. Hidden pieces are skipped. The clock
+from where it was first drawn, so small errors never add up. Hidden pieces are skipped.
+
+`createFading()` in `packages/viewer/src/fading.ts` draws a thing that fades. Its own pieces hide,
+as hidden parts do, so a click goes through it. A copy of it is drawn in its own materials, made
+see-through. Only its front shows, like glass: you never see its inside or its back faces. Its
+shadow fades with it. Other copies of the same shape, such as the other pallets, stay solid. At
+`shown` 1 the thing is drawn as before, by the model itself. At 0 nothing of it is drawn. The copy
+is built once when the fade starts, and its materials once per thing, so a frame only moves it and
+sets one number. The clock
 runs in the view's own draw loop, so playing costs no React work. The time reaches the page through
 `watchPlayhead`: the playhead line, the time and the hatching follow it through one style value
 each frame, and React draws the timeline again only when a step starts or ends.
@@ -284,5 +293,12 @@ each frame, and React draws the timeline again only when a step starts or ends.
 On the real conveyor (Apple M4, 1440 × 900, 2026-12-12), playing stayed at 60 fps with no long task,
 hands off and while turning the model: the same as turning while still. The same with the timeline
 open, measured again on the development server.
+
+The fade costs no more time a frame than the old shrink did (2026-12-13, test conveyor, same Mac and
+window, the chip on, 12 s of a 4 s cycle in which two pallets leave and come back). The page's own
+work in each frame, timed around every frame callback, was 1.7 to 2.0 ms in the middle with the
+shrink and 1.9 ms with the fade, three runs each. Both stayed at 60 fps. Each thing that fades adds
+8 draws while it fades (51 draws, then 59 with one, 67 with two), because its copy draws its depth,
+its colour and its shadow.
 
 Not yet: see-through glass doesn't follow moving parts, and pulleys don't spin.

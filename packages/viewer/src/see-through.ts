@@ -59,7 +59,7 @@ export function inTheWay(model: Object3D, parts: PartIndex, from: Vector3, targe
 export const FADE_MS = 350;
 
 /** A part's own material, drawn see-through by `fade`: 1 shows it whole, 0 not at all. */
-function fadingCopy(source: Material, fade: { value: number }): Material {
+export function fadingCopy(source: Material, fade: { value: number }): Material {
   const copy = source.clone();
   // A clone keeps neither the finish's shader lines nor its switches: they come over by hand.
   copy.defines = source.defines && { ...source.defines };

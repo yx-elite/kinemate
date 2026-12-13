@@ -1,5 +1,5 @@
 import { type DrawnBox, MotionFile, motionFromProposal, Proposal } from "@kinemate/schema";
-import { Vector3 } from "three";
+import { Matrix4, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { cycleOf, posesAt } from "./poses.ts";
 
@@ -26,7 +26,7 @@ const cycle = cycleOf(motion, boxes);
 const at = (t: number) => posesAt(cycle, t);
 /** Where a point of the drawing, in mm, goes with a group's move at `t`, in mm. */
 const moved = (t: number, group: string, point: [number, number, number]) => {
-  const pose = at(t).get(group);
+  const pose = at(t).get(group)?.matrix;
   const metres = new Vector3(...point).divideScalar(1000);
   return (pose ? metres.applyMatrix4(pose) : metres).multiplyScalar(1000).toArray().map((value) => Math.round(value * 10) / 10);
 };
@@ -59,13 +59,39 @@ describe("posesAt", () => {
     expect(posesAt(cycleOf(motion), 1.5).has("pallets")).toBe(false);
   });
 
-  it("shrinks a thing toward its own middle as it leaves the machine", () => {
+  it("keeps a leaving thing at full size where it stands, and shows less of it, gently, until none is left", () => {
     const leaving = MotionFile.parse({ ...motion, steps: [{ id: "out", do: "pass", thing: "pallets", to: "away", start: { first: true }, time: 1, by: "you" }] });
-    const pose = posesAt(cycleOf(leaving, boxes), 0.5).get("pallets")!;
-    const metres = (point: [number, number, number]) => new Vector3(...point).divideScalar(1000).applyMatrix4(pose).multiplyScalar(1000).toArray().map((value) => Math.round(value * 10) / 10);
-    // Half gone: its middle stays put, and a corner is half as far from it.
-    expect(metres([1500, 900, 0])).toEqual([1500, 900, 0]);
-    expect(metres([1660, 910, 160])).toEqual([1580, 905, 80]);
-    expect(posesAt(cycleOf(leaving, boxes), 2).get("pallets")!.determinant()).toBeLessThan(1e-9);
+    const poses = (t: number) => posesAt(cycleOf(leaving, boxes), t).get("pallets")!;
+    // Half way, half of it shows, and every point of it stays where it was: the matrix moves nothing.
+    expect(poses(0.5).shown).toBeCloseTo(0.5);
+    expect(poses(0.5).matrix.equals(new Matrix4())).toBe(true);
+    // It starts and ends gently: a quarter of the way, less than a quarter of it is gone.
+    expect(1 - poses(0.25).shown).toBeLessThan(0.25);
+    expect(poses(0.75).shown).toBeLessThan(0.25);
+    // Once gone it still has its place, at full size, so it can come back from there.
+    expect(poses(1).shown).toBe(0);
+    expect(poses(1).matrix.determinant()).toBeCloseTo(1);
+  });
+
+  it("brings a thing back in at its station, at full size, more and more of it", () => {
+    const back = MotionFile.parse({
+      ...motion,
+      steps: [
+        { id: "out", do: "pass", thing: "pallets", to: "away", start: { first: true }, time: 1, by: "you" },
+        { id: "in", do: "pass", thing: "pallets", to: "top", at: "Station 1", start: { after: "out" }, time: 1, by: "you" },
+      ],
+    });
+    const poses = (t: number) => posesAt(cycleOf(back, boxes), t).get("pallets")!;
+    const middle = (t: number) => new Vector3(1.5, 0.9, 0).applyMatrix4(poses(t).matrix).multiplyScalar(1000).toArray().map(Math.round);
+    expect(poses(1.5).shown).toBeCloseTo(0.5);
+    // Its middle is at the station as it shows up, and it stays there, whole, once in.
+    expect(middle(1.5)).toEqual([1000, 900, 0]);
+    expect(poses(1.5).matrix.determinant()).toBeCloseTo(1);
+    expect(poses(2).shown).toBe(1);
+    expect(middle(2)).toEqual([1000, 900, 0]);
+  });
+
+  it("shows every group that only moves in full", () => {
+    for (const t of [1.5, 3.35, 3.7]) for (const { shown } of at(t).values()) expect(shown).toBe(1);
   });
 });
