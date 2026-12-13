@@ -326,8 +326,22 @@ def _cell_turn(proposal: _Proposal, motion: dict[str, Any]) -> Point:
         return Point(name, False, f'"{group["id"]}" turns about {group["axis"]}')
     if _across(group["origin"], motion["origin"], axis) > PLACE:
         return Point(name, False, f'"{group["id"]}" turns through {group["origin"]}')
+    if group.get("spins"):
+        return _index(proposal, group, motion["angle"] * (1 if along > 0 else -1), name)
     why = f'"{group["id"]}" travel {group["travel"]}, drawn at {group["modelledAt"]}'
     return Point(name, _reaches(group, motion["angle"], motion["modelledAt"], along), why)
+
+
+def _index(proposal: _Proposal, group: dict[str, Any], angle: float, name: str) -> Point:
+    """A table that spins has no end stop, so its travel says nothing: it is right when its moves
+    in the cycle turn it on by one station, `angle` degrees about its own axis."""
+    at = start = group.get("startsAt", group["modelledAt"])
+    for step in proposal.cycle:
+        if step["do"] == "move" and step["group"] == group["id"]:
+            at = step["to"]
+    turned = at - start
+    why = f'"{group["id"]}" spins, and turns {turned:g} degrees each cycle'
+    return Point(name, abs(turned - angle) <= STROKE, why)
 
 
 def _mounts(proposal: _Proposal) -> list[Point]:

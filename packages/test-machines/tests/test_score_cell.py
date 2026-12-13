@@ -235,6 +235,18 @@ def test_the_same_mover_the_other_way_round_counts(key: dict[str, Any]) -> None:
     assert _change(key, flip) == []
 
 
+def test_a_table_that_spins_counts_by_how_far_it_turns_each_cycle(key: dict[str, Any]) -> None:
+    def spins(proposal: dict[str, Any]) -> None:
+        _group(proposal, "table").update(spins=True, travel=360)
+
+    def spins_too_far(proposal: dict[str, Any]) -> None:
+        spins(proposal)
+        next(s for s in proposal["cycle"] if s.get("group") == "table")["to"] = 180
+
+    assert _change(key, spins) == []
+    assert _change(key, spins_too_far) == ["Index table turns 90 degrees about +Z"]
+
+
 def test_the_belt_section_may_ride_in_the_lift_or_in_its_belt(key: dict[str, Any]) -> None:
     assert _change(key, _section_in_belt_only) == []
 
