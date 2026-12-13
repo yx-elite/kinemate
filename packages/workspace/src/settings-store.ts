@@ -1,6 +1,6 @@
 import os from "node:os";
 import path from "node:path";
-import { AppSettings, DEFAULT_SETTINGS, type Provider, type SettingsChange, type Skill, type VoiceSettings } from "@kinemate/schema";
+import { AppSettings, DEFAULT_SETTINGS, type Provider, type SettingsChange, type Skill, type VoiceChange } from "@kinemate/schema";
 import { catchKinemateError, type KinemateError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
@@ -52,7 +52,7 @@ export function saveSettings(change: SettingsChange): Promise<AppSettings> {
 }
 
 /** Changes some voice settings and keeps the rest, such as the model chosen once a download ends. */
-export function saveVoice(change: Partial<VoiceSettings>): Promise<AppSettings> {
+export function saveVoice(change: VoiceChange): Promise<AppSettings> {
   return updateSettings((settings) => ({ ...settings, voice: { ...settings.voice, ...change } }));
 }
 

@@ -1,25 +1,16 @@
 import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdir, rename, rm, stat } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeStream } from "node:stream/web";
+import { localDataFolder } from "@kinemate/workspace";
 import { type ModelFile, modelUrl, SPEECH_MODELS, VAD_MODEL } from "./catalog.ts";
 import { SpeechError } from "./errors.ts";
 
-/**
- * Where speech models are downloaded: one folder per model. They are big (up to 900 MB) and belong
- * to this computer, so on Windows they go in Local, never in Roaming, which would copy them to every
- * computer you sign in to. Tests set KINEMATE_HOME to use another folder.
- */
-export function speechModelsFolder(): string {
-  if (process.env.KINEMATE_HOME) return path.join(process.env.KINEMATE_HOME, "speech-models");
-  if (process.platform === "win32") return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Kinemate", "speech-models");
-  if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Application Support", "Kinemate", "speech-models");
-  return path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share"), "Kinemate", "speech-models");
-}
+/** Where speech models are downloaded, one folder per model. They are big (up to 900 MB) and belong to this computer. */
+export const speechModelsFolder = () => path.join(localDataFolder(), "speech-models");
 
 /** Where a model's file is once downloaded. */
 export const modelPath = (model: ModelFile) => path.join(speechModelsFolder(), model.id, model.file);

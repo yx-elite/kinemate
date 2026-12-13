@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { motionFromProposal, Proposal } from "@kinemate/schema";
+import { mergeProposal, Proposal } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { InvalidFileError, LockLostError, MotionChangeError, ProposalNotFoundError } from "./errors.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
@@ -10,7 +10,7 @@ import { modulePaths } from "./paths.ts";
 import { tempFolder } from "./test-helpers.ts";
 
 const proposal = Proposal.parse(JSON.parse(readFileSync(new URL("../../schema/test/proposal-problems.json", import.meta.url), "utf-8")).proposal);
-const motion = motionFromProposal("p001", proposal);
+const motion = mergeProposal(null, "p001", proposal);
 
 let root: string;
 beforeEach(async () => {
@@ -46,7 +46,7 @@ describe("motion.json", () => {
     const run = { adapter: "claude-code", model: "claude-opus-5-5", usd: 0.3, usdExact: false, seconds: 50 } as const;
     const id = await saveProposal(held, { format: 1, revision: "rev01", sha256: "a".repeat(64), recipe: 1, madeAt: "2026-12-12T10:00:00.000Z", madeBy: held.lock.builder, run, hint: "", proposal, questions: [] });
     const saved = await acceptProposal(held, id);
-    expect(saved).toEqual(motionFromProposal(id, proposal));
+    expect(saved).toEqual(mergeProposal(null, id, proposal));
     expect(await readMotion(root, "infeed")).toEqual(saved);
     expect(saved.steps.every((step) => step.by === "kinora" && step.guess)).toBe(true);
     await expect(acceptProposal(held, "p999")).rejects.toBeInstanceOf(ProposalNotFoundError);

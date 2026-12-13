@@ -1,7 +1,8 @@
 "use client";
 
 import { AppSettings } from "@kinemate/schema";
-import { createContext, type ReactNode, useContext, useRef, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { useSavedSetting } from "@/hooks/use-saved-setting";
 import { api } from "@/lib/api";
 
 /** How you see the 3D view: the Display card's switches, saved in settings.json on this computer. */
@@ -23,22 +24,9 @@ function showSolid(solid: boolean) {
  */
 export function SavedChoices({ saved, children }: { saved: Choices; children: ReactNode }) {
   const [choices, setChoices] = useState(saved);
-  const [error, setError] = useState<string>();
-  const sending = useRef<Promise<unknown>>(Promise.resolve());
-
-  const choose = (change: Partial<Choices>) => {
-    const before = Object.fromEntries(Object.keys(change).map((key) => [key, choices[key as keyof Choices]])) as Partial<Choices>;
-    setChoices((now) => ({ ...now, ...change }));
-    setError(undefined);
-    if (change.seeThrough !== undefined) showSolid(!change.seeThrough);
-    const sent = sending.current.then(() => api.post("settings", AppSettings, change));
-    sending.current = sent.catch(() => undefined);
-    sent.catch((failure: Error) => {
-      setChoices((now) => ({ ...now, ...before }));
-      if (before.seeThrough !== undefined) showSolid(!before.seeThrough);
-      setError(`Not saved. ${failure.message}`);
-    });
-  };
+  const { change: choose, error } = useSavedSetting(choices, setChoices, (change) => api.post("settings", AppSettings, change));
+  // Surfaces turn solid with the choice, and back when a failed save puts it back.
+  useEffect(() => showSolid(!choices.seeThrough), [choices.seeThrough]);
 
   return <SavedContext value={{ choices, choose, error }}>{children}</SavedContext>;
 }

@@ -110,6 +110,18 @@ export function localCacheFolder(): string {
 }
 
 /**
+ * Big files that belong to this computer and are kept, such as downloaded speech models: on Windows
+ * in Local, never in Roaming, which would copy them to every computer you sign in to. Tests set
+ * KINEMATE_HOME to keep them in another folder.
+ */
+export function localDataFolder(): string {
+  if (process.env.KINEMATE_HOME) return process.env.KINEMATE_HOME;
+  if (process.platform === "win32") return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Kinemate");
+  if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Application Support", "Kinemate");
+  return path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share"), "Kinemate");
+}
+
+/**
  * Where this computer's jobs keep their files while they run: one folder each, with the request,
  * the worker's log and what it made. They stay off the workspace, so nobody else can change what a
  * job reads or writes, or read its log.
