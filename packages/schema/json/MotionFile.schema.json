@@ -64,6 +64,15 @@
           },
           "surface": {
             "type": "number"
+          },
+          "on": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "speed": {
+            "type": "number",
+            "exclusiveMinimum": 0
           }
         },
         "required": [
@@ -142,6 +151,35 @@
               "modelledAt": {
                 "type": "number",
                 "minimum": 0
+              },
+              "startsAt": {
+                "type": "number",
+                "minimum": 0
+              },
+              "on": {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^[a-z0-9][a-z0-9-]*$"
+              },
+              "carries": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "way": {
+                    "type": "string",
+                    "enum": [
+                      "lifts",
+                      "pushes"
+                    ]
+                  }
+                },
+                "required": [
+                  "from"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -234,6 +272,58 @@
               "modelledAt": {
                 "type": "number",
                 "minimum": 0
+              },
+              "startsAt": {
+                "type": "number",
+                "minimum": 0
+              },
+              "on": {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^[a-z0-9][a-z0-9-]*$"
+              },
+              "carries": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "way": {
+                    "type": "string",
+                    "enum": [
+                      "lifts",
+                      "pushes"
+                    ]
+                  }
+                },
+                "required": [
+                  "from"
+                ],
+                "additionalProperties": false
+              },
+              "spins": {
+                "type": "boolean",
+                "const": true
+              },
+              "drivenBy": {
+                "type": "object",
+                "properties": {
+                  "belt": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                  },
+                  "diameter": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "required": [
+                  "belt",
+                  "diameter"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -290,6 +380,37 @@
                 "type": "string",
                 "maxLength": 40,
                 "pattern": "^[a-z0-9][a-z0-9-]*$"
+              },
+              "copies": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "maxLength": 40,
+                      "pattern": "^[a-z0-9][a-z0-9-]*$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "at": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "on": {
+                      "type": "string",
+                      "maxLength": 40,
+                      "pattern": "^[a-z0-9][a-z0-9-]*$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "at"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
@@ -298,8 +419,7 @@
               "parts",
               "evidence",
               "sure",
-              "kind",
-              "on"
+              "kind"
             ],
             "additionalProperties": false
           }
@@ -684,6 +804,164 @@
               "by",
               "do",
               "belt"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^[a-z0-9][a-z0-9-]*$"
+              },
+              "start": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "first": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "wait": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "first"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "after": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "pattern": "^[a-z0-9][a-z0-9-]*$"
+                      },
+                      "wait": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "after"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "with": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "pattern": "^[a-z0-9][a-z0-9-]*$"
+                      },
+                      "wait": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "with"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "time": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "by": {
+                "type": "string",
+                "enum": [
+                  "you",
+                  "kinora"
+                ]
+              },
+              "why": {
+                "type": "string",
+                "minLength": 1
+              },
+              "guess": {
+                "type": "boolean"
+              },
+              "approved": {
+                "type": "object",
+                "properties": {
+                  "by": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  }
+                },
+                "required": [
+                  "by",
+                  "at"
+                ],
+                "additionalProperties": false
+              },
+              "seeThrough": {
+                "type": "object",
+                "properties": {
+                  "parts": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "accepted": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "parts",
+                  "why",
+                  "accepted"
+                ],
+                "additionalProperties": false
+              },
+              "do": {
+                "type": "string",
+                "const": "pass"
+              },
+              "thing": {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^[a-z0-9][a-z0-9-]*$"
+              },
+              "to": {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^[a-z0-9][a-z0-9-]*$"
+              },
+              "at": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "start",
+              "time",
+              "by",
+              "do",
+              "thing",
+              "to"
             ],
             "additionalProperties": false
           }

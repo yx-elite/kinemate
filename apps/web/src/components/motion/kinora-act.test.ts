@@ -14,11 +14,15 @@ describe("actsOf", () => {
       { type: "tool", id: "t2", words: "Choosing", paths: [], show: { steps: ["s1"] } },
       { type: "tool-end", id: "t2", failed: true },
       { type: "change-end", id: "1.c2", result: "rejected" },
+      { type: "change", id: "1.c3", why: "It pushes.", steps: [], groups: [{ id: "stop1", before: {}, after: { carries: { from: 10, way: "pushes" } } }], ask: false },
+      { type: "change-end", id: "1.c3", result: "applied" },
     ];
     expect(actsOf(before, added, "r")).toEqual([
       { kind: "show", key: "r:1", show: { from: 1, to: 2 } },
       { kind: "gesture", key: "r:2", steps: added[1].type === "change" ? added[1].steps : [] },
       { kind: "motion", key: "r:3" },
+      // A change to a group alone moves no bar: nothing to act out, but the motion is read again.
+      { kind: "motion", key: "r:8" },
     ]);
   });
 });

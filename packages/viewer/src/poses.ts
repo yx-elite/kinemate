@@ -1,92 +1,40 @@
-import { along, type MotionFile, type MotionStep, type Timing, timing } from "@kinemate/schema";
-import { Matrix4, Vector3 } from "three";
+import { type DrawnBox, type MotionFile, type Places, placesOf } from "@kinemate/schema";
+import { Matrix4 } from "three";
 
 /**
  * Where each moving group stands at a time of the cycle, as a move from where the drawing shows
- * it, in the drawing's own frame (metres, as the model file is). Slides and turns go from step to
- * step with their motion profile; a carried group, such as the pallets, rides its belt to a
- * station while the belt runs. It is a pure sum, so any time gives the same answer, played or
- * dragged to.
+ * it, in the drawing's own frame (metres, as the model file is). The sum itself is `placesOf` in
+ * `@kinemate/schema`, which the timeline and Kinora read too: slides and turns go from step to
+ * step with their motion profile, on top of the group they are mounted on, and a carried thing,
+ * such as a pallet, moves with whatever holds it then. A belt mounted on a slide or turn, such as a
+ * conveyor section on a lift, moves with it. Here it only turns into matrices.
  */
-export type Cycle = { motion: MotionFile; timing: Timing };
+export type Cycle = { motion: MotionFile; places: Places; boxes: ReadonlyMap<string, DrawnBox> };
 
-/** The cycle of a motion file, worked out once. */
-export const cycleOf = (motion: MotionFile): Cycle => ({ motion, timing: timing(motion.steps) });
+/** The cycle of a motion file, worked out once. `boxes` are its groups' boxes as drawn, in mm, by group id. */
+export const cycleOf = (motion: MotionFile, boxes: ReadonlyMap<string, DrawnBox> = new Map()): Cycle => ({ motion, places: placesOf(motion, boxes), boxes });
 
-type Move = Extract<MotionStep, { do: "move" }>;
-type Run = Extract<MotionStep, { do: "run" }>;
+/** A group's move, as a matrix in the drawing's frame, and how much of it shows: 1 in full, 0 not at all. */
+export type Pose = { matrix: Matrix4; shown: number };
 
-/** A unit vector along a direction in mm. */
-const unit = (direction: readonly number[]) => new Vector3(...direction).normalize();
+/** The parts each pose moves, by id: each group's, and each belt's, which only moves when it is mounted. */
+export const movingParts = (motion: Pick<MotionFile, "belts" | "groups">): Map<string, readonly string[]> => new Map([...motion.belts, ...motion.groups].map((found) => [found.id, found.parts]));
 
 /**
- * Each group's move at `t` seconds into the cycle, as a matrix in the drawing's frame, by group id.
- * `centres` are the middles of the carried groups as drawn, in mm: a pallet rides to a station by
- * its middle. A group that stands where the drawing shows it at `t` is left out.
+ * Each group's pose at `t` seconds into the cycle, by group id, and each mounted belt's by belt id.
+ * Whatever stands where the drawing shows it at `t`, in full, is left out. A carried thing on its
+ * way out of the machine, or back in, keeps its size and place, and shows less and less, or more
+ * and more: eased, so it leaves and comes in gently. Belts come first: a part that is also in a
+ * group of its own, such as a belt's drive pulley, is moved last by its group, so it moves as that.
  */
-export function posesAt({ motion, timing: { times } }: Cycle, t: number, centres: ReadonlyMap<string, Vector3>): Map<string, Matrix4> {
-  const poses = new Map<string, Matrix4>();
-  const inOrder = <Step extends MotionStep>(steps: Step[]) => steps.sort((a, b) => times.get(a.id)!.start - times.get(b.id)!.start);
-  for (const group of motion.groups) {
-    if (group.kind === "carried") {
-      const centre = centres.get(group.id);
-      const belt = motion.belts.find((found) => found.id === group.on);
-      if (!centre || !belt) continue;
-      const runs = inOrder(motion.steps.filter((found): found is Run => found.do === "run" && found.belt === belt.id));
-      const shift = carriedAt(t, runs, times, unit(belt.direction), centre, motion.stations);
-      if (shift !== 0) poses.set(group.id, new Matrix4().makeTranslation(unit(belt.direction).multiplyScalar(shift / 1000)));
-      continue;
-    }
-    const moves = inOrder(motion.steps.filter((found): found is Move => found.do === "move" && found.group === group.id));
-    const by = placeAt(t, moves, times, group.modelledAt) - group.modelledAt;
-    if (by === 0) continue;
-    const axis = unit(group.axis);
-    if (group.kind === "slide") poses.set(group.id, new Matrix4().makeTranslation(axis.multiplyScalar(by / 1000)));
-    else {
-      const origin = new Vector3(...group.origin).divideScalar(1000);
-      poses.set(group.id, new Matrix4().makeTranslation(origin).multiply(new Matrix4().makeRotationAxis(axis, (by * Math.PI) / 180)).multiply(new Matrix4().makeTranslation(origin.clone().negate())));
-    }
+export function posesAt({ motion, places }: Cycle, t: number): Map<string, Pose> {
+  const found = places.at(t);
+  const belts = motion.belts.flatMap((belt) => (found.has(belt.id) ? [belt.id] : []));
+  const poses = new Map<string, Pose>();
+  for (const id of [...belts, ...[...found.keys()].filter((id) => !belts.includes(id))]) {
+    const { move: m, shown } = found.get(id)!;
+    const matrix = new Matrix4().set(m[0], m[1], m[2], m[3] / 1000, m[4], m[5], m[6], m[7] / 1000, m[8], m[9], m[10], m[11] / 1000, 0, 0, 0, 1);
+    poses.set(id, { matrix, shown: shown * shown * (3 - 2 * shown) });
   }
   return poses;
-}
-
-/**
- * Where a slide or turn is at `t`, in mm or degrees from its start. The cycle starts with it where
- * the drawing shows it, so every step shows as a move, also in a draft that never brings it back.
- */
-function placeAt(t: number, moves: Move[], times: Timing["times"], drawn: number): number {
-  let at = drawn;
-  for (const move of moves) {
-    const { start, end } = times.get(move.id)!;
-    if (t <= start) break;
-    if (t >= end) {
-      at = move.to;
-      continue;
-    }
-    return at + (move.to - at) * along((t - start) / move.time, move.profile);
-  }
-  return at;
-}
-
-/**
- * How far, in mm along its belt, a carried group has ridden at `t` from where it is drawn. Each run
- * of the belt carries it to the station the run names, or else to the next station ahead of it, and
- * it starts and stops gently. Without a station ahead it stays where it is. The cycle starts with it
- * where the drawing shows it.
- */
-function carriedAt(t: number, runs: Run[], times: Timing["times"], way: Vector3, centre: Vector3, stations: MotionFile["stations"]): number {
-  const ahead = stations.map((station) => ({ name: station.name, by: new Vector3(...station.at).sub(centre).dot(way) })).sort((a, b) => a.by - b.by);
-  let at = 0;
-  for (const run of runs) {
-    const { start, end } = times.get(run.id)!;
-    if (t <= start) break;
-    const to = run.to === undefined ? ahead.find((station) => station.by > at + 1) : ahead.find((station) => station.name === run.to);
-    if (!to) continue;
-    if (t >= end) {
-      at = to.by;
-      continue;
-    }
-    return at + (to.by - at) * along((t - start) / run.time, "smooth");
-  }
-  return at;
 }

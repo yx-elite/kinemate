@@ -23,7 +23,7 @@ export { localPaths, modulePaths } from "./paths.ts";
 export { acceptProposal, changeMotion, readMotion, saveMotion } from "./motion.ts";
 export { readPlacement, savePlacement } from "./placement.ts";
 export { listProposals, saveProposal } from "./proposals.ts";
-export { closeLeftoverRuns, makeRunFolder, noteRun, removeRunFolder, type RunInputs, runInputs } from "./run-folders.ts";
+export { closeLeftoverRuns, makeRunFolder, noteRun, removeRunFolder, type RunInputs, runInputs, writeRunCheck } from "./run-folders.ts";
 export { currentPerson, currentPersonWithProfile, currentProfile, isSamePerson } from "./person.ts";
 export { clearRecent, findWorkspacePath, listRecent, removeRecent } from "./recent.ts";
 export { fastenerList, fastenerName, readFasteners, withMark } from "./fasteners.ts";

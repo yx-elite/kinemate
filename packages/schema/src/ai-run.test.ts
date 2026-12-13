@@ -36,8 +36,22 @@ describe("Proposal", () => {
     }
   });
 
+  it("lets a table that spins turn past its travel, and a belt with a speed drive a pulley", () => {
+    const spinning = changed((p) => {
+      Object.assign(p.groups[1], { spins: true, startsAt: 450 });
+      p.cycle[2].to = 450;
+    });
+    expect(proposalProblems(Proposal.parse(spinning))).toEqual([]);
+    const driven = changed((p) => {
+      p.belts[0].speed = 200;
+      p.groups[1].drivenBy = { belt: "top", diameter: 50 };
+      p.cycle.splice(2, 1);
+    });
+    expect(proposalProblems(Proposal.parse(driven))).toEqual([]);
+  });
+
   it("gives the same problems through parsing, so a bad proposal never parses", () => {
-    expect(Proposal.safeParse(changed((p) => (p.groups[2].id = "s1"))).error?.issues.map((issue) => issue.message)).toEqual(['The name "s1" is used twice.']);
+    expect(Proposal.safeParse(changed((p) => (p.groups[3].id = "s1"))).error?.issues.map((issue) => issue.message)).toEqual(['The name "s1" is used twice.']);
   });
 });
 

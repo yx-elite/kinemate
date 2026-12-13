@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { applyChanges, type Background, type ChangedStep, changesOf, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, TreeFile } from "@kinemate/schema";
+import { applyChanges, type Background, type DrawnBox, changesOf, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, TreeFile } from "@kinemate/schema";
 import { type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -13,7 +13,7 @@ import { ActionButton } from "@/components/action-button";
 import { backdropOf } from "@/components/look/backdrop";
 import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
 import { ChatButton } from "@/components/motion/chat-button";
-import type { KinoraAct } from "@/components/motion/kinora-act";
+import type { KinoraAct, PendingChange } from "@/components/motion/kinora-act";
 import { type ChatHandle, MOTION_WIDTH, MotionPanel, useMotionWidth } from "@/components/motion/motion-panel";
 import { TimelineDock } from "@/components/motion/timeline/dock";
 import { useMotion } from "@/components/motion/use-motion";
@@ -172,8 +172,8 @@ export function ModelStage({
   /** The newest proposal, whose draft cycle plays on the Motion page until you accept it. */
   const [newest, setNewest] = useState<ProposalListed>();
   const motionFile = useMotion(workspaceId, moduleId, newest, canEdit, history, you);
-  /** The steps of Kinora's change that waits for your Accept: the timeline and the 3D view play it as a preview meanwhile. */
-  const [pending, setPending] = useState<ChangedStep[] | null>(null);
+  /** Kinora's change that waits for your Accept: the timeline and the 3D view play it as a preview meanwhile. */
+  const [pending, setPending] = useState<PendingChange | null>(null);
   const ghost = useMemo(() => (pending && motionFile.motion && !motionFile.draft ? previewOf(motionFile.motion, pending) : null), [pending, motionFile.motion, motionFile.draft]);
   /** What Kinora did on the timeline since this page opened, in order, for its cursor to act out. */
   const [acts, setActs] = useState<readonly KinoraAct[]>([]);
@@ -186,6 +186,12 @@ export function ModelStage({
   const [cardPlace, setCardPlace] = useState<HTMLElement | null>(null);
   /** Where each moving group stands as drawn, in mm, which puts it under its station on the timeline. */
   const [middles, setMiddles] = useState<ReadonlyMap<string, readonly [number, number, number]>>();
+  /** Each group's box as drawn, in mm, which places what the machine carries: who holds it shows on the timeline. */
+  const [boxes, setBoxes] = useState<ReadonlyMap<string, DrawnBox>>();
+  const measuredGroups = useCallback((found: ReadonlyMap<string, readonly [number, number, number]>, drawn: ReadonlyMap<string, DrawnBox>) => {
+    setMiddles(found);
+    setBoxes(drawn);
+  }, []);
   /** The parts of the step chosen on the timeline, marked in 3D. */
   const [stepMarked, setStepMarked] = useState<readonly string[]>(NO_PATHS);
   /** The chosen step's move, as an arrow on its group in 3D. */
@@ -290,7 +296,7 @@ export function ModelStage({
             hidden={hiding.hidden}
             motion={page === "motion" ? (ghost ?? motionFile.motion) : null}
             arrow={page === "motion" && !chatOpen ? stepArrow : null}
-            onMiddles={setMiddles}
+            onMiddles={measuredGroups}
             onSizes={measured}
             onPick={pick}
             onSquare={setSquare}
@@ -477,8 +483,9 @@ export function ModelStage({
             canEdit={canEdit}
             cardPlace={cardPlace}
             middles={middles}
+            boxes={boxes}
             onAsk={(steps) => chat.current?.ask(steps)}
-            kinora={{ ghost, pending, acts }}
+            kinora={{ ghost, pending: pending?.steps ?? null, acts }}
             clears={clears}
             onMark={setStepMarked}
             onArrow={setStepArrow}
@@ -881,9 +888,9 @@ function StageDrawer({ label, trigger, title, open, onOpenChange, children }: { 
 }
 
 /** The motion as Kinora's waiting change would make it, or null when it doesn't fit the motion as it is now. */
-function previewOf(motion: MotionFile, steps: readonly ChangedStep[]): MotionFile | null {
+function previewOf(motion: MotionFile, { steps, groups }: PendingChange): MotionFile | null {
   try {
-    const made = MotionFile.safeParse(applyChanges(motion, changesOf(steps)));
+    const made = MotionFile.safeParse(applyChanges(motion, changesOf(motion, steps, groups)));
     return made.success ? made.data : null;
   } catch {
     return null;

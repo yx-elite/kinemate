@@ -1,4 +1,4 @@
-import { type Belt, type CycleStep, type Group, type MotionFile, type MotionStep, type MoveProfile, motionFromProposal, moveFrom, type Proposal, timing } from "@kinemate/schema";
+import { AWAY, type Belt, boxesOf, boxMiddle, carriedThings, type CycleStep, type DrawnBox, GROUND, type Group, type MotionFile, type MotionStep, type MoveProfile, motionFromProposal, movedPoint, moveFrom, ownerOf, placesOf, type Proposal, startOfCycle, timing } from "@kinemate/schema";
 
 /** A step of the timeline or of a proposal's draft cycle: what both have, and what only the timeline's steps have. */
 type AnyStep = CycleStep | (MotionStep & { approved?: unknown });
@@ -6,11 +6,16 @@ type AnyStep = CycleStep | (MotionStep & { approved?: unknown });
 const round = (value: number) => Math.round(value * 1000) / 1000;
 const seconds = (value: number) => `${round(value)} s`;
 
-/** What moves and its unit, by id, so a step can name it. */
+/** What moves and its unit, by id, so a step can name it. A turn that spins has no travel to say. */
 function namesOf(belts: readonly Pick<Belt, "id" | "name">[], groups: readonly Group[]) {
   const names = new Map<string, { name: string; unit?: string; travel?: number }>();
   for (const belt of belts) names.set(belt.id, { name: belt.name });
-  for (const group of groups) names.set(group.id, group.kind === "carried" ? { name: group.name } : { name: group.name, unit: group.kind === "slide" ? "mm" : "degrees", travel: group.travel });
+  for (const group of groups) {
+    if (group.kind === "carried") continue;
+    const endless = group.kind === "turn" && (group.spins || group.drivenBy !== undefined);
+    names.set(group.id, { name: group.name, unit: group.kind === "slide" ? "mm" : "degrees", ...(!endless && { travel: group.travel }) });
+  }
+  for (const thing of carriedThings(groups)) names.set(thing.id, { name: thing.name });
   return names;
 }
 
@@ -20,8 +25,96 @@ function profileText(profile: MoveProfile): string {
   return `own profile: speeds up ${share(profile.speedUp)}, slows down ${share(profile.slowDown)}${profile.soft ? `, soft ${round(profile.soft)}` : ""}`;
 }
 
+/** A holder of a carried thing, in words: a belt or group with its id, the ground, or away. */
+const holderText = (on: string, names: ReturnType<typeof namesOf>) => (on === GROUND ? "the ground (it stays where it is)" : on === AWAY ? "away (out of the machine, out of sight)" : `${names.get(on)?.name ?? on} (${on})`);
+/** The same by its id alone, where the names would be said many times over. */
+const holderId = (on: string) => (on === GROUND ? "the ground" : on === AWAY ? "away" : on);
+
+/** The part list's boxes, which place the carried things: each part's path and box. */
+export type PartBoxes = readonly { path: string; box: DrawnBox }[];
+
+/**
+ * What holds each carried thing through the cycle, worked out from the steps as the 3D view plays
+ * them, and where it ends: so Kinora plans the next move from where a thing really is, not from
+ * where the drawing shows it. With the belts, slides and turns that are mounted or that carry. Nothing
+ * when the motion carries nothing and mounts nothing.
+ */
+function holdersText(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, names: ReturnType<typeof namesOf>, parts?: PartBoxes): string | undefined {
+  const lines: string[] = [];
+  for (const belt of motion.belts) {
+    if (belt.on !== undefined) lines.push(`- ${belt.name} (${belt.id}) is mounted on ${holderId(belt.on)} and moves with it.`);
+    if (belt.speed !== undefined) lines.push(`- ${belt.name} (${belt.id}) runs at ${round(belt.speed)} mm/s: each thing on it goes at that speed and waits at its station once it gets there.`);
+  }
+  for (const group of motion.groups) {
+    if (group.kind === "carried") continue;
+    if (group.on !== undefined) lines.push(`- ${group.name} (${group.id}) is mounted on ${holderId(group.on)} and moves with it.`);
+    const unit = group.kind === "slide" ? "mm" : "degrees";
+    if (group.startsAt !== undefined && group.startsAt !== group.modelledAt) lines.push(`- ${group.name} (${group.id}) starts the cycle at ${round(group.startsAt)} ${unit}; the drawing shows it at ${round(group.modelledAt)} ${unit}.`);
+    if (group.kind === "turn" && group.drivenBy) lines.push(`- ${group.name} (${group.id}) turns with ${holderId(group.drivenBy.belt)}: 360 degrees for each ${round(Math.PI * group.drivenBy.diameter)} mm it runs. It needs no steps.`);
+    else if (group.kind === "turn" && group.spins) lines.push(`- ${group.name} (${group.id}) spins: it has no end stop, so its moves may go on past 360 degrees.`);
+    if (group.carries) {
+      const from = `from ${round(group.carries.from)} ${group.kind === "slide" ? "mm" : "degrees"} of its travel: under that it moves alone`;
+      lines.push(
+        group.carries.way === "pushes"
+          ? `- ${group.name} (${group.id}) pushes what it meets ${from}, and it leaves the thing where it pushed it the moment it starts back.`
+          : `- ${group.name} (${group.id}) lifts what stands on it ${from}, and on its way back it sets the thing down at that point.`,
+      );
+    }
+  }
+  const things = carriedThings(motion.groups);
+  const carried = new Set(things.map((thing) => thing.id));
+  /** A holder by its id; another carried thing says that the thing goes wherever it goes. */
+  const holder = (on: string) => (carried.has(on) ? `${on}, moving with it` : holderId(on));
+  const boxes = parts ? boxesOf(motion.groups, parts) : new Map<string, DrawnBox>();
+  const places = placesOf(motion, boxes);
+  const vector = (values: readonly number[]) => `[${values.map((value) => Math.round(value)).join(", ")}]`;
+  for (const group of things) {
+    const held = places.held.get(group.id) ?? [];
+    const box = boxes.get(group.id) ?? (group.copyOf === undefined ? undefined : boxes.get(group.copyOf));
+    const end = places.thing(group.id, places.cycle)!;
+    const whereAt = (t: number) => {
+      if (!box) return "";
+      const now = movedPoint(places.thing(group.id, t)!.move, boxMiddle(box));
+      const station = places.stationOf(group.id, t);
+      return station ? ` at ${station}` : ` with its middle at ${vector(now)} mm`;
+    };
+    const story = held.map((stretch, at) => {
+      const why = stretch.why === undefined ? "" : motion.steps.some((step) => step.id === stretch.why) ? ` (step ${stretch.why})` : ` (as ${stretch.why} passes its meeting point)`;
+      return at === 0 && stretch.from === 0 ? `starts on ${holder(stretch.on)}${whereAt(0)}` : `from ${round(stretch.from)} s on ${holder(stretch.on)}${why}`;
+    });
+    const ends = end.on === AWAY ? "ends away" : `ends on ${holder(end.on)}${whereAt(places.cycle)}`;
+    const copy = group.copyOf === undefined ? "" : ` A copy of ${group.copyOf}, not in the drawing: it starts at ${group.at}.`;
+    lines.push(`- ${group.name} (${group.id}): ${[...story, ends].join("; ")}.${copy}${box ? "" : " Its place is not known yet: the 3D model has no box for its parts."}`);
+  }
+  // A machine's cycle repeats: what doesn't end where it started jumps back as the next cycle starts.
+  // A turn that spins, such as an index table, ends one station on by design, so it is left out.
+  for (const group of motion.groups) {
+    if (group.kind === "carried" || (group.kind === "turn" && (group.spins || group.drivenBy))) continue;
+    const [start, end] = [startOfCycle(group), places.position(group.id, places.cycle)];
+    if (Math.abs(end - start) < 0.5) continue;
+    const unit = group.kind === "slide" ? "mm" : "degrees";
+    const table = group.kind === "turn" ? " A table that turns on one station each cycle spins instead (spins)." : "";
+    lines.push(`- Wrong: ${group.name} (${group.id}) ends the cycle at ${round(end)} ${unit} but starts it at ${round(start)} ${unit}, so it jumps as the cycle starts again. Move it back before the end, or start it where it ends (startsAt).${table}`);
+  }
+  // Two things can't stand in one place: a step is missing, such as the first one leaving.
+  for (const clash of places.clashes) {
+    const [a, b] = [clash.a, clash.b].map((id) => `${names.get(id)?.name ?? id} (${id})`);
+    lines.push(`- Wrong: from ${round(clash.from)} s ${a} and ${b} stand in the same place. Move one on, or pass it away, before the other comes.`);
+  }
+  if (lines.length === 0) return undefined;
+  return `What holds what (worked out from the steps, as the 3D view plays them; a thing keeps its place when it changes hands, and the next step moves it on from there; a thing on another carried thing goes wherever that goes):\n${lines.join("\n")}`;
+}
+
 const startText = (start: AnyStep["start"]) =>
   "first" in start ? "first" : "after" in start ? `after ${start.after}${start.wait ? ` + ${seconds(start.wait)}` : ""}` : `with ${start.with}${start.wait ? ` + ${seconds(start.wait)}` : ""}`;
+
+/**
+ * What holds what in `motion` and every line that is wrong, as Kinora reads it at the start of a
+ * turn: what the helper tells the tool box after each change and keeps for the `cycle` tool.
+ */
+export function checkText(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, parts?: PartBoxes): string {
+  return holdersText(motion, namesOf(motion.belts, motion.groups), parts) ?? "What holds what: nothing is carried or mounted, and every slide and turn ends the cycle where it starts.";
+}
 
 /**
  * One step on one line: its id, what moves and where to, when it starts, its time and, for the
@@ -37,17 +130,19 @@ function stepText(step: AnyStep, names: ReturnType<typeof namesOf>, at?: { start
     // Where it starts from shows a move to where the group stands already, such as a lift drawn up.
     const from = at?.from === undefined ? "" : `from ${round(at.from)} `;
     parts.push(`${step.id}: ${moved?.name ?? step.group} (${step.group}) moves ${from}to ${round(step.to)} ${unit}${travel}`);
+  } else if (step.do === "pass") {
+    parts.push(`${step.id}: ${names.get(step.thing)?.name ?? step.thing} (${step.thing}) passes to ${holderText(step.to, names)}${step.at ? `, showing up at ${step.at}` : ""}`);
   } else {
     const belt = names.get(step.belt);
-    const to = "by" in step && step.to ? ` to ${step.to}` : "";
-    parts.push(`${step.id}: ${belt?.name ?? step.belt} (${step.belt}) runs${to}`);
+    parts.push(`${step.id}: ${belt?.name ?? step.belt} (${step.belt}) runs${step.to ? ` to ${step.to}` : ""}`);
   }
   parts.push(startText(step.start));
   const guessed = "by" in step ? step.guess === true : true;
   parts.push(`${seconds(step.time)}${guessed ? " (a guess)" : ""}${at ? `, at ${round(at.start)} to ${round(at.end)} s` : ""}`);
   if ("by" in step) {
     if (step.do === "move") parts.push(profileText(step.profile));
-    parts.push(step.by === "you" ? "set by the engineer" : "set by you");
+    // "You" would read as the engineer once Kinora repeats it to them.
+    parts.push(step.by === "you" ? "set by the engineer" : "set by Kinora");
     // Approved steps are the engineer's: Kinora may only move their start.
     if (step.approved) parts.push("approved: only its start may move");
     const glass = step.seeThrough;
@@ -56,10 +151,12 @@ function stepText(step: AnyStep, names: ReturnType<typeof namesOf>, at?: { start
   return `- ${parts.join("; ")}`;
 }
 
-/** The timeline's steps, one line each, with when each runs in the cycle and where each move starts from. */
-function stepLines(motion: Pick<MotionFile, "groups" | "steps">, names: ReturnType<typeof namesOf>): { lines: string[]; cycle: number } {
+/** The timeline's steps, one line each, with when each runs in the cycle and where each move starts from, then what holds what. */
+function stepLines(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, names: ReturnType<typeof namesOf>, parts?: PartBoxes): { lines: string[]; cycle: number } {
   const { times, cycle } = timing([...motion.steps]);
-  return { lines: motion.steps.map((step) => stepText(step, names, { ...times.get(step.id)!, from: step.do === "move" ? moveFrom(motion, times, step.id) : undefined })), cycle };
+  const lines = motion.steps.map((step) => stepText(step, names, { ...times.get(step.id)!, from: step.do === "move" ? moveFrom(motion, times, step.id) : undefined }));
+  const holders = holdersText(motion, names, parts);
+  return { lines: holders ? [...lines, holders] : lines, cycle };
 }
 
 /** A proposal's draft cycle, one step after another, on one line, for the chat so far. */
@@ -70,19 +167,20 @@ export function cycleText(proposal: Proposal): string {
 
 /**
  * The module's motion as it is now, for the start of every turn: the engineer may have changed the
- * timeline by hand since the last one. Every step of motion.json, one line each, and Kinora's newest
+ * timeline by hand since the last one. Every step of motion.json, one line each, what holds each
+ * carried thing through the cycle (placed by `parts`, the part list's boxes), and Kinora's newest
  * draft when it isn't the one accepted. Undefined before there is either.
  */
-export function timelineNow(motion: MotionFile | null, newest?: { id: string; proposal: Proposal }): string | undefined {
+export function timelineNow(motion: MotionFile | null, newest?: { id: string; proposal: Proposal }, parts?: PartBoxes): string | undefined {
   const blocks: string[] = [];
   if (motion) {
-    const { lines, cycle } = stepLines(motion, namesOf(motion.belts, motion.groups));
+    const { lines, cycle } = stepLines(motion, namesOf(motion.belts, motion.groups), parts);
     const aim = motion.target === undefined ? "" : `, aiming for ${seconds(motion.target)}`;
     blocks.push(`The timeline now (motion.json, accepted from proposal ${motion.fromProposal}): ${motion.steps.length} steps, a cycle of ${seconds(cycle)}${aim}.\n${lines.join("\n")}`);
   }
   if (newest && newest.id !== motion?.fromProposal) {
     const draft = motionFromProposal(newest.id, newest.proposal);
-    const { lines, cycle } = stepLines(draft, namesOf(draft.belts, draft.groups));
+    const { lines, cycle } = stepLines(draft, namesOf(draft.belts, draft.groups), parts);
     const head = motion ? `Your newest draft, proposal ${newest.id}, not accepted yet` : `The timeline now: nothing accepted yet, so it plays your draft from proposal ${newest.id}`;
     blocks.push(`${head}: ${draft.steps.length} steps, a cycle of ${seconds(cycle)}.\n${lines.join("\n")}`);
   }
@@ -102,7 +200,7 @@ export function chosenText(motion: Pick<MotionFile, "belts" | "groups" | "steps"
     const step = motion.steps.find((found) => found.id === id);
     if (!step) return [];
     const at = times.get(id)!;
-    return [{ ...step, name: names.get(step.do === "move" ? step.group : step.belt)?.name, starts: round(at.start), ends: round(at.end) }];
+    return [{ ...step, name: names.get(ownerOf(step))?.name, starts: round(at.start), ends: round(at.end) }];
   });
   if (chosen.length === 0) return undefined;
   const which = chosen.length === 1 ? "this step" : `these ${chosen.length} steps`;

@@ -94,9 +94,11 @@ To build a test machine and its answer key:
 
 ```sh
 uv run kinemate-make-test-machine conveyor
+uv run kinemate-make-test-machine cell
 ```
 
-The STEP file and its truth file are written to `.cache/test-machines/`.
+The STEP file and its truth file are written to `.cache/test-machines/`. The cell is a small
+pick-and-place machine, for testing on something that is not a conveyor.
 
 The web app starts the geometry worker itself, one program per job. To run a job by hand, see
 [Geometry worker](docs/worker.md).

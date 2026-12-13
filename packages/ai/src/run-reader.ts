@@ -5,10 +5,10 @@ import { estimateUsd, sumTokens } from "./run-prices.ts";
 /** The tool box's name as an MCP server. Claude Code names its tools `mcp__kinemate__<tool>`. */
 export const TOOLBOX = "kinemate";
 const PREFIX = `mcp__${TOOLBOX}__`;
-/** The tools that hand in a draft: a whole proposal, or a change to single steps of the cycle. */
-const HAND_INS = new Set(["submit_proposal", "change_steps", "add_step", "remove_step"].map((tool) => PREFIX + tool));
+/** The tools that hand in a draft: a whole proposal, or a change to single steps or one group of the cycle. */
+const HAND_INS = new Set(["submit_proposal", "change_steps", "add_step", "remove_step", "change_group"].map((tool) => PREFIX + tool));
 
-/** The tool box's fifteen tools, all allowed without asking. */
+/** The tool box's sixteen tools, all allowed without asking. */
 export const TOOLBOX_TOOLS = [
   "overview",
   "list_children",
@@ -21,6 +21,7 @@ export const TOOLBOX_TOOLS = [
   "change_steps",
   "add_step",
   "remove_step",
+  "change_group",
   "ask_to_change_approved",
   "play",
   "select_steps",
@@ -72,6 +73,11 @@ export function toolWords(name: string, input: Record<string, unknown>): ToolWor
       return { words: "Adding a step", paths: [] };
     case "remove_step":
       return { words: `Removing step ${String(input.step)}`, paths: [] };
+    case "change_group": {
+      const change = input.change && typeof input.change === "object" ? input.change : {};
+      const what = [..."on" in change ? ["is mounted on"] : [], ..."carries" in change ? ["carries"] : []].join(" and ") || "is mounted on or carries";
+      return { words: `Changing what ${String(input.id)} ${what}`, paths: [] };
+    }
     case "ask_to_change_approved":
       return { words: "Asking to change a step you approved", paths: [] };
     case "play": {

@@ -132,21 +132,30 @@ function liveWords(text: string, { committed, tentative }: LiveText) {
   return { before, committed: sure, tentative, shown: before + sure + tentative };
 }
 
-/** A row of the / list: the built-in `/find`, or one of your skills, and what picking it writes. */
+/** A row of the / list: a built-in one, or one of your skills, and what picking it writes. */
 type Command = { name: string; about: string; text: string };
-const FIND: Command = { name: "find", about: "Find what moves", text: "/find " };
+/**
+ * The built-in rows: `/find`, then the usual next asks, so you need not know how to word them.
+ * Kinora asks you what it needs to know for each.
+ */
+const BUILT_IN: Command[] = [
+  { name: "find", about: "Find what moves", text: "/find " },
+  { name: "real", about: "Make it move like the real machine", text: "Make it move like the real machine, with real speeds and times. Ask me what you need to know." },
+  { name: "check", about: "Check that the cycle repeats cleanly", text: "Check that the cycle repeats cleanly, and fix every Wrong line." },
+  { name: "fill", about: "Fill the machine with pallets or parts", text: "Ask me how many pallets or parts are in the machine at once, and add copies where the others wait." },
+];
 
-/** The / list for what follows the /: `/find` when it fits, then your skills, which each find what moves with their hint. */
+/** The / list for what follows the /: the built-in rows that fit, then your skills, which each find what moves with their hint. */
 function commandsFor(typed: string, skills: readonly Skill[]): Command[] {
   const skilled = skillsFor(typed, skills).map((skill) => ({ name: skill.name, about: skill.hint, text: `/find ${skill.hint}` }));
-  return [...(FIND.name.startsWith(typed.toLowerCase()) ? [FIND] : []), ...skilled];
+  return [...BUILT_IN.filter((command) => command.name.startsWith(typed.toLowerCase())), ...skilled];
 }
 
 /**
  * Where you ask Kinora: a box that grows with what you write, the model and effort, a microphone,
  * and the send arrow, which turns into Stop while Kinora works. Enter sends, Shift+Enter starts a
- * new line. Type / and the commands show above the bar: `/find`, then your skills. Pick one and it
- * is written in.
+ * new line. Type / and the commands show above the bar: `/find`, `/real`, `/check` and `/fill`, then
+ * your skills. Pick one and it is written in.
  *
  * On the dock it waits small at the bottom of the stage. Click it or press / and it opens wide,
  * with room for three lines: its frame grows while the words stay put, so nothing jumps. Escape,

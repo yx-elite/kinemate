@@ -1,4 +1,4 @@
-import { FACTORY_DEFAULTS } from "@kinemate/schema";
+import { FACTORY_DEFAULTS, motionFromProposal, Proposal } from "@kinemate/schema";
 import { Box3, type Mesh, type MeshStandardMaterial, type Object3D, ShadowMaterial, Vector3 } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CameraPose } from "./camera-pose.ts";
@@ -368,5 +368,66 @@ describe("camera poses and fitting a part", () => {
 
   it("has no pose before a model shows", () => {
     expect(newStage().pose()).toBeNull();
+  });
+});
+
+describe("a carried thing that leaves the machine", () => {
+  const finding = { evidence: "Seen in the drawing", sure: "high" as const };
+  /** The pallet leaves in the first second of the cycle. */
+  const leaving = motionFromProposal(
+    "p001",
+    Proposal.parse({
+      belts: [],
+      groups: [{ ...finding, id: "pallet", name: "Pallet", kind: "carried", parts: ["Machine/Pallet"] }],
+      stations: [],
+      cycle: [{ id: "out", do: "pass", thing: "pallet", to: "away", start: { first: true }, time: 1, why: "It leaves" }],
+    }),
+  );
+  /** Every mesh the last picture draws in colour, with every parent showing. */
+  const drawnMeshes = () => {
+    const found: Mesh[] = [];
+    pretend.renderer.pictures.at(-1)!.scene.traverseVisible((object) => {
+      if ((object as Mesh).isMesh && ((object as Mesh).material as MeshStandardMaterial).colorWrite) found.push(object as Mesh);
+    });
+    return found;
+  };
+  const named = (path: string) => drawnMeshes().find((mesh) => mesh.userData.part === path);
+
+  it("fades at full size where it stands, alone, and is gone at the end: not drawn, no shadow", async () => {
+    pretend.extras.push({ path: "Machine/Pallet", side: 0.2, at: [0.3, 0, 1.1] }, { path: "Machine/Crate", side: 0.2, at: [-0.3, 0, 1.1] });
+    const stage = await staged();
+    const pallet = named("Machine/Pallet")!;
+    const own = pallet.material as MeshStandardMaterial;
+    const whole = new Box3().setFromObject(pallet);
+    const heard = vi.fn();
+    stage.watchPlayhead(heard);
+    stage.setMotion(leaving);
+    stage.setPlayhead(0.5);
+    play(1);
+    expect(heard).toHaveBeenLastCalledWith(0.5, false, 1, 1);
+
+    // Half way, the pallet's own mesh is out of the picture, and a see-through copy stands where it was, as big, with its shadow.
+    expect(named("Machine/Pallet")).toBeUndefined();
+    const ghosts = drawnMeshes().filter((mesh) => mesh.geometry === pallet.geometry);
+    expect(ghosts).toHaveLength(1);
+    expect(new Box3().setFromObject(ghosts[0]).equals(whole)).toBe(true);
+    expect((ghosts[0].material as MeshStandardMaterial).transparent).toBe(true);
+    expect(ghosts[0].castShadow).toBe(true);
+    // The crate beside it stays solid, and the pallet's own material is left as it was.
+    expect((named("Machine/Crate")!.material as MeshStandardMaterial).transparent).toBe(false);
+    expect(own.transparent).toBe(false);
+
+    // Once gone, nothing of it is drawn, so nothing of it casts a shadow either.
+    stage.setPlayhead(1);
+    play(1);
+    expect(heard).toHaveBeenLastCalledWith(1, false, 1, 0);
+    expect(drawnMeshes().filter((mesh) => mesh.geometry === pallet.geometry)).toHaveLength(0);
+
+    // Back at the start it is whole again: its own mesh, in its own material, and no copy.
+    stage.setPlayhead(0);
+    play(1);
+    expect(heard).toHaveBeenLastCalledWith(0, false, 0, 0);
+    expect(drawnMeshes().filter((mesh) => mesh.geometry === pallet.geometry)).toEqual([pallet]);
+    expect(pallet.material).toBe(own);
   });
 });

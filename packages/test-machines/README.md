@@ -8,6 +8,7 @@ truth file says exactly what moves, which way and how far.
 
 ```bash
 uv run kinemate-make-test-machine conveyor
+uv run kinemate-make-test-machine cell
 uv run kinemate-make-test-machine line
 ```
 
@@ -36,6 +37,34 @@ name is invented.
 Builds have the same content every time, but not the same bytes: OpenCascade writes its
 colour records in a different order on each run. Tests compare what a STEP reader sees.
 
+## The cell
+
+A small pick-and-place assembly cell, so Kinora is tested on a machine that is not a
+conveyor. Z is up, the other case from the conveyor. Every size and name is invented.
+`uv run kinemate-make-test-machine cell` writes `test-cell.step` and `test-cell.truth.json`.
+
+What moves:
+
+- **Index table.** Turns 90 degrees a cycle about Z, through its centre. Four fixtures, 90
+  degrees apart. Three housings sit in three of them. The fourth, at the unload position, is
+  empty.
+- **Gantry.** A carriage slides 300 mm along X, from over the infeed nest to over the load
+  position. It is drawn 100 mm along. A lift on the carriage slides 100 mm up and down, drawn
+  up. Two jaws on the lift close 6 mm each toward each other, drawn open.
+- **Swing clamp.** An arm turns 90 degrees about a post beside the load position. It is drawn
+  closed on the housing there.
+- **Pusher.** A cylinder on the table's fixed centre plate, with an 80 mm stroke. Its plate
+  meets the part after 20 mm, then pushes it off the unload fixture.
+- **Outfeed lift.** A carriage on a fixed guide column slides 150 mm up and down, drawn up. It
+  carries a short belt section: frame, two pulleys, a belt and a motor. The belt runs along -Y,
+  and its drive pulley at the motor end turns.
+
+What is carried: each housing, and one cap that rests in a fixed infeed nest. In one cycle the
+gripper takes the cap and presses it onto the housing at the load position. The table indexes,
+the pusher pushes that housing onto the outfeed belt, the lift lowers, and the belt runs the part
+out. What never moves: the base plate, the gantry frame, the nest, the cylinder bodies, the guide
+column and a guard. Each cylinder has a body that stays and a rod that moves.
+
 ## Score a proposal
 
 ```bash
@@ -44,8 +73,29 @@ uv run kinemate-score proposal.json .cache/test-machines/test-conveyor.truth.jso
 
 Compares an AI proposal for the conveyor with its truth file and prints 12 points: belts,
 stations, slides, drive pulleys and pallets, each right or wrong with why. Add `--json` for the
-points as JSON. It exits 0 only at 12/12. See "Real runs and the score" in
+points as JSON. It exits 0 only when every point is right. See "Real runs and the score" in
 [docs/ai-runs.md](../../docs/ai-runs.md) for the rules.
+
+Give it the cell's truth file and it prints the cell's 19 points instead:
+
+- Each of the 9 movers: the table, carriage, lift, both jaws, clamp, pusher, outfeed lift and the
+  belt's drive pulley. Right when one group moves exactly those parts (fasteners may come along
+  or stay), along or about the right axis, and reaches the same places within 5 mm or 5 degrees.
+  The belt section moves with the outfeed lift: its parts may be in the lift's group, in a belt
+  mounted on the lift, or in a mover mounted on the lift, such as an idler pulley found as a turn
+  of its own.
+- 3 mounts: the lift on the carriage, both jaws on the lift, the drive pulley on the outfeed
+  lift.
+- The belt: found with its way and its top within 30 mm, no other belt, and mounted on the
+  outfeed lift.
+- Each housing and the cap is its own carried group, and each starts on the right holder: a
+  housing on the table, the cap on the ground.
+- The pusher carries its part from where it meets it (within 2 mm), and pushes, not lifts.
+- The 4 places where things stop each have a station within 30 mm, seen from above.
+
+Outside the points, the cycle must move every mover, pass the cap to the gripper and then to its
+housing, push the part, pass it to the outfeed belt, and after that move the lift and run the belt,
+in either order: the drawing doesn't tell which comes first.
 
 ## The line
 

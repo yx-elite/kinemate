@@ -79,6 +79,9 @@ describe("the run reader", () => {
     expect(tools.map((_, at) => reader.handsIn(`t${at}`))).toEqual([true, true, true, true, false, false]);
     expect(toolWords("mcp__kinemate__change_steps", { changes: [{}, {}] }).words).toBe("Changing 2 steps");
     expect(toolWords("mcp__kinemate__ask_to_change_approved", {}).words).toBe("Asking to change a step you approved");
+    expect(toolWords("mcp__kinemate__change_group", { id: "top", change: { on: "lift" } }).words).toBe("Changing what top is mounted on");
+    expect(toolWords("mcp__kinemate__change_group", { id: "popup", change: { carries: null } }).words).toBe("Changing what popup carries");
+    expect(toolWords("mcp__kinemate__change_group", { id: "arm", change: { on: "lift", carries: { from: 1 } } }).words).toBe("Changing what arm is mounted on and carries");
   });
 
   it("tells the page what play and select_steps show on the timeline, and follows the parts a see-through proposal names", () => {

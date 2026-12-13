@@ -1,4 +1,4 @@
-import type { ChangedStep, ChosenStep, PlanLimit, RunCost, RunEvent } from "@kinemate/schema";
+import type { ChangedGroup, ChangedStep, ChosenStep, PlanLimit, RunCost, RunEvent } from "@kinemate/schema";
 
 type Event<T extends RunEvent["type"]> = Extract<RunEvent, { type: T }>;
 
@@ -17,7 +17,7 @@ export type ChatItem =
   | { kind: "question"; key: string; at?: number; id: string; question: string; options: string[]; answer?: string | null }
   | { kind: "permission"; key: string; at?: number; id: string; words: string; allow?: boolean }
   | { kind: "proposal"; key: string; at?: number; proposal: string }
-  | { kind: "change"; key: string; at?: number; id: string; why: string; steps: ChangedStep[]; ask: boolean; result?: Event<"change-end">["result"]; failed?: string; undone?: boolean };
+  | { kind: "change"; key: string; at?: number; id: string; why: string; steps: ChangedStep[]; groups: ChangedGroup[]; ask: boolean; result?: Event<"change-end">["result"]; failed?: string; undone?: boolean };
 
 /**
  * A chat as the page shows it: its rows, how many turns it has, and of its newest turn when it
@@ -86,7 +86,7 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
         add({ kind: "proposal", key, at: event.at, proposal: event.proposal });
         break;
       case "change":
-        add({ kind: "change", key, at: event.at, id: event.id, why: event.why, steps: event.steps, ask: event.ask });
+        add({ kind: "change", key, at: event.at, id: event.id, why: event.why, steps: event.steps, groups: event.groups ?? [], ask: event.ask });
         break;
       case "change-end": {
         const change = byId.get(`change:${event.id}`);
@@ -94,6 +94,7 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
         change.result = event.result;
         // Undo puts back the steps as they went in, which the engineer may have changed while the card waited.
         if (event.steps) change.steps = event.steps;
+        if (event.groups) change.groups = event.groups;
         if (event.why) change.failed = event.why;
         break;
       }
@@ -137,13 +138,20 @@ export function messageOf(typed: string): { message: string; find: boolean } {
 
 /** A question or a permission: what Kinora waits on you for. */
 export type Waiting = Extract<ChatItem, { kind: "question" | "permission" }>;
+/** A question, a permission or a change: what the card above the shut chat can ask you. */
+export type Asked = Extract<ChatItem, { kind: "question" | "permission" | "change" }>;
+
+const asks = (item: ChatItem): item is Asked =>
+  (item.kind === "question" && item.answer === undefined) || (item.kind === "permission" && item.allow === undefined) || (item.kind === "change" && item.ask && item.result === undefined);
+
+/** Every question, permission and change the newest turn waits on now, oldest first: none once it ended. */
+export function allAsked({ items, end }: ChatState): Asked[] {
+  if (end) return [];
+  return items.slice(items.findLastIndex((item) => item.kind === "you") + 1).filter(asks);
+}
 
 /** Every question and permission the newest turn waits on now, oldest first: none once it ended. */
-export function allWaiting({ items, end }: ChatState): Waiting[] {
-  if (end) return [];
-  const turn = items.findLastIndex((item) => item.kind === "you");
-  return items.slice(turn + 1).filter((item): item is Waiting => (item.kind === "question" && item.answer === undefined) || (item.kind === "permission" && item.allow === undefined));
-}
+export const allWaiting = (chat: ChatState): Waiting[] => allAsked(chat).filter((item): item is Waiting => item.kind !== "change");
 
 /** The newest question or permission the newest turn waits on now, if any. */
 export const waitingOn = (chat: ChatState): Waiting | undefined => allWaiting(chat).at(-1);

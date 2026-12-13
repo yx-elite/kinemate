@@ -16,7 +16,19 @@ from typing import Any
 
 from OCP.TDF import TDF_Label
 
-from .cad import Assembly, box, compound, cut, cylinder, placement, prism_xz, quiet, top_face
+from .cad import (
+    Assembly,
+    box,
+    compound,
+    cut,
+    cylinder,
+    part_name,
+    paths_under,
+    placement,
+    prism_xz,
+    quiet,
+    top_face,
+)
 
 NAME = "Test Conveyor TC-3000"
 # The cable tray along the frame, in mm. The line makes one copy longer, as a real design change.
@@ -251,22 +263,18 @@ def _truth(
 ) -> dict[str, Any]:
     paths = asm.leaf_paths(root)
 
-    def leaf(path: str) -> str:
-        return path.rsplit("/", 1)[-1].rsplit(":", 1)[0]
-
-    def under(prefix: str, *names: str) -> list[str]:
-        return [p for p in paths if p.startswith(prefix) and leaf(p) in names]
-
     pulley_parts = ("Timing Pulley 80", "Pulley Shaft 420")
     popup_parts = ("Cylinder Rod 16", "Lift Carriage", "Proximity Sensor M12")
     groups = {
-        "pulleyTop": under("Belt Module (SUB):1/", *pulley_parts),
-        "pulleyBottom": under("Belt Module (SUB):2/", *pulley_parts),
-        "popup": under("Pop-up Unit (SUB):1/", *popup_parts),
+        "pulleyTop": paths_under(paths, "Belt Module (SUB):1/", *pulley_parts),
+        "pulleyBottom": paths_under(paths, "Belt Module (SUB):2/", *pulley_parts),
+        "popup": paths_under(paths, "Pop-up Unit (SUB):1/", *popup_parts),
         "pallet": [p for p in paths if p.startswith("Pallet (SUB):")],
     }
     for n in range(1, len(STATIONS) + 1):
-        groups[f"stop{n}"] = under(f"Stopper Unit (SUB):{n}/", "Stopper Rod", "Stopper Roller")
+        groups[f"stop{n}"] = paths_under(
+            paths, f"Stopper Unit (SUB):{n}/", "Stopper Rod", "Stopper Roller"
+        )
 
     def drive(module: int, surface: float, end: int) -> dict[str, Any]:
         """The shaft at the motor end, `end` along X, and its pulleys: in each belt module the
@@ -301,6 +309,7 @@ def _truth(
         {"group": "pulleyBottom", "type": "rotary", "axis": "Z", "drive": drive(2, BOTTOM, 1)},
     ]
     return {
+        "kind": "conveyor",
         "name": NAME,
         "units": "mm",
         "up": "+Y",
@@ -316,9 +325,9 @@ def _truth(
         "groups": groups,
         "motions": motions,
         "pallets": pallets,
-        "fasteners": [p for p in paths if leaf(p) in FASTENER_NAMES],
+        "fasteners": [p for p in paths if part_name(p) in FASTENER_NAMES],
         "specialNames": [WIDE_NAME, SEMICOLON_NAME, OLD_LETTERS_NAME],
-        "counts": {"leafInstances": len(paths), "uniqueParts": len({leaf(p) for p in paths})},
+        "counts": {"leafInstances": len(paths), "uniqueParts": len({part_name(p) for p in paths})},
     }
 
 

@@ -4,7 +4,7 @@ import { changeLines } from "./change-words";
 
 const motion = {
   belts: [],
-  groups: [{ id: "stop1", name: "Stopper", kind: "slide" as const, parts: ["/m/rod"], axis: [0, 0, 1] as [number, number, number], travel: 25, why: "x", sure: "high" as const }],
+  groups: [{ id: "stop1", name: "Stopper", kind: "slide" as const, parts: ["/m/rod"], axis: [0, 0, 1] as [number, number, number], travel: 25, modelledAt: 0, why: "x", sure: "high" as const }],
   steps: [] as MotionStep[],
 };
 const step: MotionStep = { id: "s1", do: "move", group: "stop1", to: 25, start: { first: true }, time: 0.6, by: "kinora", profile: "air" };
@@ -13,15 +13,102 @@ describe("changeLines", () => {
   it("says what changed on each step, from before to after", () => {
     const lines = changeLines(motion as never, [
       { id: "s1", before: step, after: { ...step, time: 0.4 } },
+      { id: "s1", before: { ...step, time: 0.2 }, after: { ...step, time: 0.15 } },
       { id: "s2", before: null, after: { ...step, id: "s2", to: 0, start: { after: "s1" }, time: 0.3 } },
       { id: "s3", before: { ...step, id: "s3" }, after: null },
       { id: "s1", before: step, after: { ...step, to: 20, profile: "smooth", seeThrough: { parts: ["/m/guard"], why: "It hides the rod.", accepted: false } } },
     ]);
     expect(lines).toEqual([
       "Stopper: time 0.6 → 0.4 s",
+      "Stopper: time 0.2 → 0.15 s",
       "Stopper: new step, Stopper to 0 mm, 0.3 s, after Stopper",
       "Stopper: step removed (Stopper to 25 mm)",
       "Stopper: to 25 → 20 mm, air → smooth profile, 1 part see-through while it plays",
+    ]);
+  });
+
+  it("says what a group or belt is mounted on now and how a group carries", () => {
+    const line = {
+      belts: [{ id: "short", name: "Lift belt" }],
+      groups: [
+        { id: "popup", name: "Pop-up", kind: "slide" as const },
+        { id: "lift", name: "Lift", kind: "slide" as const },
+        { id: "gripper", name: "Gripper", kind: "slide" as const },
+        { id: "pusher", name: "Pusher", kind: "slide" as const },
+        { id: "part", name: "Part", kind: "carried" as const },
+        { id: "pallet-1", name: "Pallet 1", kind: "carried" as const },
+      ],
+      steps: [] as MotionStep[],
+    };
+    const lines = changeLines(line as never, [], [
+      { id: "popup", before: { carries: { from: 10 } }, after: { carries: { from: 12 } } },
+      { id: "gripper", before: {}, after: { on: "lift" } },
+      { id: "pusher", before: {}, after: { carries: { from: 20, way: "pushes" } } },
+      { id: "popup", before: { carries: { from: 10 } }, after: {} },
+      { id: "pusher", before: { carries: { from: 20, way: "pushes" } }, after: { carries: { from: 20 } } },
+      { id: "gripper", before: { on: "lift" }, after: {} },
+      { id: "part", before: {}, after: { on: "pallet-1" } },
+      { id: "short", before: {}, after: { on: "lift" } },
+    ]);
+    expect(lines).toEqual([
+      "Pop-up: carries from 10 → 12 mm",
+      "Gripper: now mounted on Lift",
+      "Pusher: pushes from 20 mm",
+      "Pop-up: carries nothing now",
+      "Pusher: lifts from 20 mm",
+      "Gripper: mounted on nothing now",
+      "Part: starts on Pallet 1",
+      "Lift belt: now mounted on Lift",
+    ]);
+  });
+
+  it("says who a carried thing passes to, where a belt runs to, and where a thing shows up", () => {
+    const line = {
+      belts: [{ id: "top", name: "Top belt" }],
+      groups: [...motion.groups, { id: "pallet-1", name: "Pallet 1", kind: "carried" as const }, { id: "part", name: "Part", kind: "carried" as const }],
+      steps: [] as MotionStep[],
+    };
+    const pass: MotionStep = { id: "p1", do: "pass", thing: "pallet-1", to: "stop1", start: { first: true }, time: 0.5, by: "kinora" };
+    const run: MotionStep = { id: "r1", do: "run", belt: "top", start: { first: true }, time: 1, by: "kinora" };
+    const lines = changeLines(line as never, [
+      { id: "p1", before: null, after: pass },
+      { id: "p1", before: pass, after: { ...pass, to: "away" } },
+      { id: "p1", before: { ...pass, to: "away" }, after: { ...pass, to: "top", at: "Station 1" } },
+      { id: "r1", before: run, after: { ...run, to: "Station 2" } },
+      { id: "p2", before: null, after: { ...pass, id: "p2", thing: "part", to: "pallet-1" } },
+      { id: "p2", before: { ...pass, id: "p2", thing: "part", to: "pallet-1" }, after: { ...pass, id: "p2", thing: "part", to: "stop1" } },
+    ]);
+    expect(lines).toEqual([
+      "Pallet 1: new step, Pallet 1 passes to Stopper, 0.5 s, first",
+      "Pallet 1: passes to Stopper → away",
+      "Pallet 1: passes to away → Top belt, shows up at Station 1",
+      "Top belt: runs to Station 2",
+      "Part: new step, Part goes onto Pallet 1, 0.5 s, first",
+      "Part: passes to Pallet 1 → Stopper",
+    ]);
+  });
+
+  it("says a belt's new speed, where a group starts, that a table spins, what turns a pulley, and copies added or taken away", () => {
+    const line = {
+      belts: [{ id: "top", name: "Top belt" }],
+      groups: [...motion.groups, { id: "table", name: "Table", kind: "turn" as const }, { id: "pulley", name: "Pulley", kind: "turn" as const }, { id: "pallet-1", name: "Pallet 1", kind: "carried" as const }],
+      steps: [] as MotionStep[],
+    };
+    const lines = changeLines(line as never, [], [
+      { id: "top", before: {}, after: { speed: 200 } },
+      { id: "stop1", before: {}, after: { startsAt: 25 } },
+      { id: "table", before: {}, after: { spins: true } },
+      { id: "pulley", before: {}, after: { drivenBy: { belt: "top", diameter: 50 } } },
+      { id: "pallet-1", before: {}, after: { copies: [{ id: "pallet-2", at: "Station 1" }, { id: "pallet-3", at: "Station 2" }] } },
+      { id: "pallet-1", before: { copies: [{ id: "pallet-2", at: "Station 1" }] }, after: {} },
+    ]);
+    expect(lines).toEqual([
+      "Top belt: runs at 200 mm/s",
+      "Stopper: starts at 0 → 25 mm",
+      "Table: spins round and round now",
+      "Pulley: turns with Top belt (pulley 50 mm)",
+      "Pallet 1: adds pallet-2 at Station 1, pallet-3 at Station 2",
+      "Pallet 1: takes away pallet-2",
     ]);
   });
 });

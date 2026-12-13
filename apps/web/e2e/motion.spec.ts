@@ -1,9 +1,9 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testWorkspaces } from "../playwright.config";
 import { ask, closeWindows, drift, makeLine, preview, stillModel } from "./helpers";
-import { bar, card, conveyorTruth, dragToStart, findButton, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, scoreProposal, sendButton, stepBars, steps, welcome } from "./motion-page";
+import { bar, card, conveyorTruth, dragToStart, findButton, findForReal, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, scoreRealRun, sendButton, stepBars, steps, untilDone, welcome } from "./motion-page";
 import { changeSettings, fakeSays } from "./provider";
 
 // The Motion page, with the stand-in Claude Code: it plays a script against the real tool box, so
@@ -268,9 +268,9 @@ test("a hint you ask three times this week is offered as a skill: Not now puts i
     await page.keyboard.press("Enter");
     await expect(list).toBeHidden();
     await expect(hintBox(motion)).toHaveValue("/find The belts run right to left.");
-    // A / alone lists /find first, then the skills.
+    // A / alone lists the built-in commands first, /find leading, then the skills.
     await hintBox(motion).fill("/");
-    await expect(list.getByRole("option")).toHaveText([/^\/find/, /\/belts-run-right/]);
+    await expect(list.getByRole("option")).toHaveText([/^\/find/, /^\/real/, /^\/check/, /^\/fill/, /\/belts-run-right/]);
     await page.keyboard.press("Escape");
     await expect(list).toBeHidden();
   } finally {
@@ -344,21 +344,31 @@ test("Find what moves starts a chat, a follow-up resumes its Claude Code session
   await expect(motion.getByRole("region", { name: "Past chats" }).getByRole("listitem")).toHaveCount(1);
 });
 
-/** Kinora's draft on the Motion page, with its timeline: the belt runs first, then the stopper rises, 0.4 s and 0.5 s, a cycle of 0.9 s. */
-async function draftOnTimeline(page: Page) {
-  const found = await proposal();
-  const cycle = [{ id: "run", do: "run", belt: "top", start: { first: true }, time: 0.4, why: "The pallet comes in." }, { ...found.cycle[0], start: { after: "run" } }];
-  await script([{ call: "submit_proposal", args: { proposal: { ...found, cycle } } }]);
+/** Kinora hands in `handedIn` on the Motion page: its draft waits on the timeline, which this gives. */
+async function proposedOnTimeline(page: Page, handedIn: object) {
+  await script([{ call: "submit_proposal", args: { proposal: handedIn } }]);
   await onMotion(page);
   await startRun(page, "");
   return page.getByRole("region", { name: "Timeline" });
 }
 
+/** Accepts Kinora's whole draft on the timeline. */
+async function acceptAll(dock: Locator) {
+  await dock.getByRole("button", { name: "Accept all" }).click({ timeout: 30_000 });
+  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
+}
+
+/** Kinora's draft on the Motion page, with its timeline: the belt runs first, then the stopper rises, 0.4 s and 0.5 s, a cycle of 0.9 s. */
+async function draftOnTimeline(page: Page) {
+  const found = await proposal();
+  const cycle = [{ id: "run", do: "run", belt: "top", start: { first: true }, time: 0.4, why: "The pallet comes in." }, { ...found.cycle[0], start: { after: "run" } }];
+  return proposedOnTimeline(page, { ...found, cycle });
+}
+
 /** Kinora's draft on the timeline, accepted whole: the stopper's step after the belt's, a 0.9 s cycle. */
 async function acceptedOnTimeline(page: Page) {
   const dock = await draftOnTimeline(page);
-  await dock.getByRole("button", { name: "Accept all" }).click({ timeout: 30_000 });
-  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
+  await acceptAll(dock);
   const cycleTime = dock.getByRole("button", { name: "Cycle time" });
   await expect(cycleTime).toContainText("Cycle 0.9 s");
   return { dock, cycleTime };
@@ -426,7 +436,15 @@ test("the draft cycle plays on the timeline: scrub the ruler, step with the keys
 });
 
 /** The module's motion.json as saved on disk, once it holds what `check` waits for. */
-async function savedMotion(check: (motion: { fromProposal?: string; steps: { id: string; time: number; by: string; guess?: boolean; start: object; profile?: unknown; approved?: object }[]; target?: number }) => boolean) {
+type SavedMotion = {
+  fromProposal?: string;
+  belts: { id: string; speed?: number }[];
+  groups: { id: string; carries?: { from: number; way?: string }; startsAt?: number; copies?: { id: string }[] }[];
+  steps: { id: string; do: string; to?: unknown; time: number; by: string; guess?: boolean; start: object; profile?: unknown; approved?: object }[];
+  target?: number;
+};
+
+async function savedMotion(check: (motion: SavedMotion) => boolean) {
   const file = path.join(line.workspace.path, "modules", "infeed", "motion.json");
   let found;
   await expect
@@ -615,6 +633,67 @@ test("the steps you chat about reach Kinora as chips; with Ask before on its cha
   await savedMotion((saved) => saved.steps[1].time === 0.5);
 });
 
+test("Kinora changes how a group carries with change_group: the card names it, Accept saves it in motion.json, and Undo takes it back", async ({ page }) => {
+  const { dock } = await acceptedOnTimeline(page);
+  await script([{ call: "change_group", args: { id: "stop1", change: { carries: { from: 10, way: "pushes" } }, why: "The stopper pushes the pallet off." } }]);
+  const motion = card(page);
+  await hintBox(page).fill("The stopper pushes the pallet off.");
+  await sendButton(page).click();
+
+  const asks = motion.getByRole("region", { name: "Kinora asks to change the motion" });
+  await expect(asks).toContainText("Stopper 1: pushes from 10 mm");
+  await expect(asks).toContainText("Because the stopper pushes the pallet off.");
+  await asks.getByRole("button", { name: "Accept" }).click();
+  await expect(footer(motion)).toContainText("Done");
+  await savedMotion((saved) => JSON.stringify(saved.groups.find((group) => group.id === "stop1")?.carries) === JSON.stringify({ from: 10, way: "pushes" }));
+  // The stopper's card says so too.
+  await stepBars(dock).nth(1).click();
+  const carries = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" }).getByRole("radiogroup", { name: "Carries what stands on it" });
+  await expect(carries.getByRole("radio", { checked: true })).toHaveText("Pushes");
+
+  const change = motion.getByRole("region", { name: "Kinora\u2019s change" });
+  await change.getByRole("button", { name: "Undo this change" }).click();
+  await expect(change).toContainText("Undone.");
+  await savedMotion((saved) => saved.groups.find((group) => group.id === "stop1")?.carries === undefined);
+  await expect(carries.getByRole("radio", { checked: true })).toHaveText("None");
+});
+
+test("Kinora gives a belt its speed, starts a stopper up and adds a pallet the drawing doesn't show: each card names it, the copy gets its own row and is drawn at its station, and Undo all takes it back", async ({ page }) => {
+  const truth = JSON.parse(await readFile(conveyorTruth, "utf8"));
+  const found = await proposal();
+  const pallet = { id: "pallet-1", name: "Pallet 1", parts: truth.groups.pallet.filter((part: string) => part.startsWith(`${truth.pallets[0].path}/`)).map((part: string) => `${truth.name}/${part}`), evidence: "It rides the belt.", sure: "high", kind: "carried", on: "top" };
+  // A place well beside the machine, so the copy that stands there widens the drawn model.
+  const stations = [...found.stations, { name: "Beside", at: [2600, 900, 0] }];
+  const dock = await proposedOnTimeline(page, { ...found, groups: [...found.groups, pallet], stations });
+  await acceptAll(dock);
+  const before = await stillModel(page);
+
+  await script([
+    { call: "change_group", args: { id: "top", change: { speed: 200 }, why: "The belt runs at 200 mm/s." } },
+    { call: "change_group", args: { id: "stop1", change: { startsAt: 25 }, why: "The stopper is up as the cycle starts." } },
+    { call: "change_group", args: { id: "pallet-1", change: { copies: [{ id: "pallet-9", name: "Pallet 9", at: "Beside" }] }, why: "The machine holds one more pallet." } },
+  ]);
+  const motion = card(page);
+  await hintBox(page).fill("Make it like the real machine.");
+  await sendButton(page).click();
+  const asks = motion.getByRole("region", { name: "Kinora asks to change the motion" });
+  for (const words of ["Top belt: runs at 200 mm/s", "Stopper 1: starts at 0 \u2192 25 mm", "Pallet 1: adds Pallet 9 at Beside"]) {
+    await expect(asks).toContainText(words);
+    await asks.getByRole("button", { name: "Accept" }).click();
+  }
+  await expect(footer(motion)).toContainText("Done");
+  await savedMotion((saved) => saved.belts[0].speed === 200 && saved.groups.find((group) => group.id === "stop1")?.startsAt === 25 && saved.groups.find((group) => group.id === "pallet-1")?.copies?.[0].id === "pallet-9");
+
+  // The copy has its own row under Carried, and is drawn beside the machine: the model is wider now.
+  await expect(dock.getByRole("list").getByText("Pallet 9", { exact: true })).toBeVisible();
+  await expect.poll(async () => (await stillModel(page)).right - before.right).toBeGreaterThan(20);
+
+  await motion.getByRole("button", { name: "Undo all of Kinora\u2019s changes" }).click();
+  await savedMotion((saved) => saved.belts[0].speed === undefined && saved.groups.every((group) => group.startsAt === undefined && group.copies === undefined));
+  await expect(dock.getByRole("list").getByText("Pallet 9", { exact: true })).toHaveCount(0);
+  await expect.poll(async () => drift(await stillModel(page), before)).toBeLessThan(3);
+});
+
 test("with Ask before off Kinora's changes go in at once, its cursor acts them out until Escape skips it, and Undo all refuses while your own edit would be lost", async ({ page }) => {
   await changeSettings({ askBeforeChange: false });
   const { dock, cycleTime } = await acceptedOnTimeline(page);
@@ -716,6 +795,82 @@ test("you add a step on a row with none, its card says which way it goes, Delete
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(bars).toHaveCount(1);
   await savedMotion((motion) => motion.steps.length === 2 && motion.steps[1].by === "you");
+});
+
+test("a pallet has its own row that says who holds it: the pop-up, then the belt it is left on; the pop-up's card says from where it carries, and a pass you add sends the pallet away, fading where it stands", async ({ page }) => {
+  // The conveyor is drawn with its pop-up up and pallet 1 on it, 10 mm of free travel under the pallet.
+  const truth = JSON.parse(await readFile(conveyorTruth, "utf8"));
+  const paths = (parts: string[]) => parts.map((part) => `${truth.name}/${part}`);
+  const lift = truth.motions.find((motion: { group: string }) => motion.group === "popup");
+  const found = await proposal();
+  const groups = [
+    { id: "popup", name: "Pop-up", parts: paths(truth.groups.popup), evidence: "It lifts the pallet.", sure: "high", kind: "slide", axis: [0, 1, 0], travel: lift.stroke, modelledAt: lift.modelledAt, carries: { from: lift.freeTravel } },
+    { id: "pallet-1", name: "Pallet 1", parts: paths(truth.groups.pallet.filter((part: string) => part.startsWith(`${truth.pallets[0].path}/`))), evidence: "It rides the belt.", sure: "high", kind: "carried", on: "top" },
+  ];
+  const stations = [{ name: "Station 3", at: [0, 900, 0] }, { name: "Way out", at: [-1200, 900, 0] }];
+  const cycle = [
+    { id: "lower", do: "move", group: "popup", to: 0, start: { first: true }, time: 0.8, why: "It sets the pallet down." },
+    { id: "run", do: "run", belt: "top", start: { after: "lower" }, time: 1, why: "The pallet goes on." },
+  ];
+  const dock = await proposedOnTimeline(page, { belts: found.belts, groups, stations, cycle });
+  await acceptAll(dock);
+
+  // The pallet's row, under Carried, names who holds it: the pop-up as drawn, then the belt it is set down on.
+  const lanes = dock.getByRole("group", { name: "Steps on the timeline" });
+  await expect(dock.getByRole("list").getByText("Carried", { exact: true })).toBeVisible();
+  const [byPopup, byBelt] = ["popup", "top"].map((holder) => lanes.locator(`[data-held="${holder}"]`));
+  await expect(byPopup).toHaveText("Pop-up");
+  await expect(byBelt).toHaveText("Top belt");
+  // The belt takes it while the pop-up still goes down: before the pop-up's bar ends.
+  const lower = lanes.getByRole("button", { name: /^Pop-up/ });
+  const [handOver, bar] = [(await byBelt.boundingBox())!, (await lower.boundingBox())!];
+  expect(handOver.x).toBeGreaterThan(bar.x + bar.width / 2);
+  expect(handOver.x).toBeLessThan(bar.x + bar.width);
+
+  // The pop-up's card says that it carries, and from where. A new meeting point is saved for the group.
+  await lower.click();
+  const card = page.getByRole("region", { name: "Step: Pop-up to 0 mm" });
+  await expect(card.getByRole("radiogroup", { name: "Carries what stands on it" }).getByRole("radio", { checked: true })).toHaveText("Lifts");
+  const meets = card.getByRole("textbox", { name: "Meets it at" });
+  await expect(meets).toHaveValue(String(lift.freeTravel));
+  await meets.fill("40");
+  await meets.press("Enter");
+  await savedMotion((motion) => motion.groups.find((group) => group.id === "popup")?.carries?.from === 40);
+  // Met half way up, the pallet is left half way down: the belt's name starts earlier on the row.
+  await expect.poll(async () => (await byBelt.boundingBox())!.x).toBeLessThan(handOver.x - 4);
+  // As a pusher it keeps its meeting point, and lets the pallet go the moment it goes back: the pop-up never holds it.
+  const carries = card.getByRole("radiogroup", { name: "Carries what stands on it" });
+  await carries.getByRole("radio", { name: "Pushes" }).click();
+  await savedMotion((motion) => JSON.stringify(motion.groups.find((group) => group.id === "popup")?.carries) === JSON.stringify({ from: 40, way: "pushes" }));
+  await expect(byPopup).toHaveCount(0);
+  await carries.getByRole("radio", { name: "Lifts" }).click();
+  await expect(byPopup).toHaveText("Pop-up");
+
+  // The "+" on the pallet's row adds a pass at the playhead, the cycle's start: the pop-up holds it then, so it passes to the belt.
+  const name = (await dock.getByRole("list").getByText("Pallet 1", { exact: true }).boundingBox())!;
+  const box = (await lanes.boundingBox())!;
+  await page.mouse.move(box.x + box.width - 40, name.y + name.height / 2);
+  await lanes.getByRole("button", { name: "Add a step for Pallet 1 here" }).click();
+  const pass = page.getByRole("region", { name: "Step: Pallet 1 passes to Top belt" });
+  await expect(pass).toBeVisible();
+  await savedMotion((motion) => motion.steps.length === 3 && motion.steps[2].do === "pass" && motion.steps[2].to === "top" && motion.steps[2].by === "you");
+
+  // Passed to "Away", it leaves the machine: the card and its bar say so, and no station is asked for.
+  await pass.getByRole("button", { name: "Passes to", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Away" }).click();
+  const leaves = page.getByRole("region", { name: "Step: Pallet 1 leaves" });
+  await expect(leaves).toBeVisible();
+  await expect(leaves.getByRole("button", { name: "Shows up at", exact: true })).toHaveCount(0);
+  const away = lanes.getByRole("button", { name: /^Pallet 1 leaves/ });
+  await expect(away).toBeVisible();
+  await savedMotion((motion) => motion.steps[2].to === "away");
+
+  // Half way through the pass the pallet fades where it stands, and once gone nothing of it is drawn.
+  const [span, ruler] = [(await away.boundingBox())!, (await dock.getByRole("group", { name: "Ruler" }).boundingBox())!];
+  await page.mouse.click(span.x + span.width / 2, ruler.y + ruler.height / 2);
+  await expect(preview(page)).toHaveAttribute("data-fading", "1");
+  await page.mouse.click(span.x + span.width + 20, ruler.y + ruler.height / 2);
+  await expect(preview(page)).not.toHaveAttribute("data-fading");
 });
 
 test("Allow and Deny answer what Kinora asks to do", async ({ page }) => {
@@ -1020,42 +1175,22 @@ test("@local your real Claude Code finds what moves through the page, its propos
   await onMotion(page);
   test.setTimeout(20 * 60_000);
   const motion = card(page);
-  // Through the welcome's quick button, as a person starts.
-  await hintBox(page).click();
-  await bar(page).getByRole("button", { name: "Open the chat" }).click();
-  await findButton(welcome(motion)).click();
-  const stop = motion.getByRole("button", { name: "Stop", exact: true });
-  await expect(stop).toBeVisible();
-
-  // Watch the run: skip each question and note whether the camera ever marked what Kinora looked at.
-  const skip = motion.getByRole("button", { name: "Skip, use your best guess" });
+  // Watch the run: note whether the camera ever marked what Kinora looked at.
   let followed = false;
-  while (await stop.isVisible()) {
-    if (await skip.count()) await skip.first().click();
+  await findForReal(page, async () => {
     followed ||= Number(await preview(page).getAttribute("data-marked")) > 0;
-    await page.waitForTimeout(1_000);
-  }
-  await expect(footer(motion)).toContainText("Done");
+  });
   for (const section of ["Belts", "Moving groups", "Stations", "First draft of the cycle"]) await expect(motion.getByRole("region", { name: section })).toBeVisible();
   expect(followed, "the camera never followed what Kinora looked at").toBe(true);
 
-  const [saved] = await (await fetch(`${baseURL}/api/workspaces/${line.workspace.id}/modules/infeed/proposals`)).json();
-  const folder = path.resolve("..", "..", ".cache", "real-runs", `page-${new Date().toISOString().replace(/[:.]/g, "-")}`);
-  await mkdir(folder, { recursive: true });
-  const scored = await scoreProposal(folder, saved.proposal);
-  console.log(`${saved.run.model}: ${saved.run.seconds.toFixed(0)} s, US $${saved.run.usd.toFixed(2)}${saved.run.usdExact ? "" : " (estimate)"}, ${saved.questions.length} questions\n${scored.words}Kept in ${folder}`);
+  const { saved, folder, scored } = await scoreRealRun(baseURL!, line.workspace.id, "page");
   expect(scored.right, "not every point is right").toBe(true);
   expect(saved.run.usd).toBeLessThan(1);
 
   // A follow-up goes on in the same chat: Kinora answers from what it found, and hands in nothing new.
   await hintBox(motion).fill("Which belt is faster, and why do you think so?");
   await sendButton(motion).click();
-  await expect(stop).toBeVisible();
-  while (await stop.isVisible()) {
-    if (await skip.count()) await skip.first().click();
-    await page.waitForTimeout(1_000);
-  }
-  await expect(footer(motion)).toContainText("Done");
+  await untilDone(page);
   const { chats, chat } = await newestChat(baseURL!, line.workspace.id);
   const answer = lastWords(chat);
   await writeFile(path.join(folder, "follow-up.txt"), `${answer}\n\n${chats[0].ended.usd.toFixed(2)} USD for both turns\n`);

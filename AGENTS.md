@@ -139,6 +139,9 @@ build them on demand. The truth file is the answer key for what moves, which way
 far. Check results against it instead of hard-coding numbers. `uv run kinemate-score` scores
 an AI proposal against it, and a real run on your own Claude Code prints that score (see "Real
 runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
+`uv run kinemate-make-test-machine cell` builds a second machine that is not a conveyor: a small
+pick-and-place cell, drawn with Z up, with an outfeed lift that carries a short belt. The score
+picks its checks from the truth file's `kind`.
 
 ## Conventions
 

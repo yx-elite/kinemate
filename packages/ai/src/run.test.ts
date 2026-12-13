@@ -128,10 +128,11 @@ describe("a run", () => {
       },
     );
     const end = await started.ended;
-    // The proposal is saved while Claude Code finishes, so its closing session note can come first.
-    expect(kinds(events).filter((kind) => kind !== "session")).toEqual(["text", "tool", "tool-end", "tool", "tool-end", "tool", "question", "answer", "tool-end", "tool", "tool-end", "proposal", "end"]);
-    expect(kinds(events).filter((kind) => kind === "session")).toHaveLength(2);
-    expect(kinds(events)[0]).toBe("session");
+    // The proposal is saved while Claude Code says what the session cost, so either may come first: both come after the hand-in and before the end.
+    const told = kinds(events);
+    expect(told.filter((kind) => kind !== "proposal")).toEqual(["session", "text", "tool", "tool-end", "tool", "tool-end", "tool", "question", "answer", "tool-end", "tool", "tool-end", "session", "end"]);
+    expect(told.indexOf("proposal")).toBeGreaterThan(told.lastIndexOf("tool-end"));
+    expect(told.indexOf("proposal")).toBeLessThan(told.indexOf("end"));
     expect(events).toContainEqual({ type: "proposal", proposal: "p001" });
     expect(saved).toEqual([PROPOSAL]);
     expect(started.models()).toEqual({ "claude-opus-5-5": end.tokens });

@@ -12,7 +12,7 @@ import { timeText } from "@/components/settings/plan-limits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { secondsText } from "@/lib/run-text";
-import { changeLines } from "./change-words";
+import { becauseText, changeLines } from "./change-words";
 import { askedText, type ChatItem, changesMade } from "./chat-items";
 import { ProposalView, type Shown } from "./proposal-view";
 import { RichText } from "./rich-text";
@@ -394,7 +394,7 @@ function changeEnd(change: Change): string | undefined {
  */
 function ChangeRow({ change, motion, live, onDecide, onUndo }: { change: Change; motion: MotionFile | null; live: boolean; onDecide?: Props["onDecide"]; onUndo?: Props["onUndo"] }) {
   const [sending, setSending] = useState(false);
-  const lines = changeLines(motion, change.steps);
+  const lines = changeLines(motion, change.steps, change.groups);
   const waits = change.ask && change.result === undefined;
   const decide = (accept: boolean) => {
     if (!onDecide) return;
@@ -418,7 +418,7 @@ function ChangeRow({ change, motion, live, onDecide, onUndo }: { change: Change;
           </UndoButton>
         )}
       </div>
-      {change.why && <p className={cn("text-xs leading-5 text-muted-foreground", !waits && "ml-[22px]")}>Because {/^[A-Z][a-z]/.test(change.why) ? change.why.charAt(0).toLowerCase() + change.why.slice(1) : change.why}</p>}
+      {change.why && <p className={cn("text-xs leading-5 text-muted-foreground", !waits && "ml-[22px]")}>{becauseText(change.why)}</p>}
       {waits && live && onDecide && (
         <div className="flex flex-wrap gap-1.5">
           <Button size="sm" disabled={sending} onClick={() => decide(true)}>

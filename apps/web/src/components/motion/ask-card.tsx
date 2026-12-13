@@ -1,12 +1,13 @@
 "use client";
 
-import { allowOrDeny } from "@kinemate/schema";
+import { allowOrDeny, type MotionFile } from "@kinemate/schema";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { AGENT } from "@/lib/agent";
-import type { Waiting } from "./chat-items";
+import { becauseText, changeLines } from "./change-words";
+import type { Asked } from "./chat-items";
 import { AllowOrDeny, OwnAnswer, Ticking, WorkingMark } from "./chat-steps";
 import { OPEN } from "./prompt-bar";
 
@@ -20,11 +21,14 @@ const CORNER = 12;
 
 type Props = {
   /** What Kinora waits on, oldest first. The oldest is in front. */
-  waiting: readonly Waiting[];
+  waiting: readonly Asked[];
+  /** What moves on the timeline now, to name what a change touches. */
+  motion: MotionFile | null;
   /** When the chat started, in milliseconds since 1970, for how long each request has waited. */
   chatStart: number;
   onAnswer: (id: string, answer: string | null) => Promise<unknown>;
   onPermit: (id: string, allow: boolean) => Promise<unknown>;
+  onDecide: (id: string, accept: boolean) => Promise<unknown>;
   onOpen: () => void;
 };
 
@@ -32,11 +36,12 @@ type Props = {
  * What Kinora waits on while the chat is shut: a card that rises from the dock, frosted like the
  * other cards on the stage, so you can answer
  * without opening the chat. A question shows its options and a box for your own words, with
- * **Skip, use your best guess**; a request to use a tool shows **Allow** and **Deny**. More than one
+ * **Skip, use your best guess**; a request to use a tool shows **Allow** and **Deny**; a change to the
+ * motion shows what it changes and why, with **Accept** and **Reject**. More than one
  * waits as a stack: the oldest in front, up to two more peeking out behind it, and "1 of 3" in its
  * corner. Answer one and the next comes forward. **Open the chat** opens the whole chat.
  */
-export function AskStack({ waiting, chatStart, onAnswer, onPermit, onOpen }: Props) {
+export function AskStack({ waiting, chatStart, ...answers }: Props) {
   const still = useReducedMotion();
   const [front] = waiting;
   // A card that comes after an answered one comes forward from the stack; the first rises from the dock.
@@ -72,7 +77,7 @@ export function AskStack({ waiting, chatStart, onAnswer, onPermit, onOpen }: Pro
             transition={still ? { duration: 0 } : OPEN}
             className="relative origin-top"
           >
-            <AskCard item={front} place={waiting.length > 1 ? `1 of ${waiting.length}` : undefined} since={front.at === undefined ? undefined : chatStart + front.at * 1000} onAnswer={onAnswer} onPermit={onPermit} onOpen={onOpen} />
+            <AskCard item={front} place={waiting.length > 1 ? `1 of ${waiting.length}` : undefined} since={front.at === undefined ? undefined : chatStart + front.at * 1000} {...answers} />
           </motion.div>
         </AnimatePresence>
       </div>
@@ -81,7 +86,7 @@ export function AskStack({ waiting, chatStart, onAnswer, onPermit, onOpen }: Pro
 }
 
 /** The card in front: who asks and what kind, the words, the answers, then Skip and Open the chat at its foot. */
-function AskCard({ item, place, since, onAnswer, onPermit, onOpen }: { item: Waiting; place?: string; since?: number } & Omit<Props, "waiting" | "chatStart">) {
+function AskCard({ item, place, since, motion, onAnswer, onPermit, onDecide, onOpen }: { item: Asked; place?: string; since?: number } & Omit<Props, "waiting" | "chatStart">) {
   const [sending, setSending] = useState(false);
   // An answered card still slides away for a moment: nothing in it can be read out or clicked then.
   const present = useIsPresent();
@@ -92,20 +97,40 @@ function AskCard({ item, place, since, onAnswer, onPermit, onOpen }: { item: Wai
   // A question that asks to allow one thing, such as a change to a step you approved, answers as a tool request does.
   const allows = item.kind === "question" && allowOrDeny(item.options);
   const question = item.kind === "question" && !allows;
+  const tag = item.kind === "change" ? "Change" : question ? "Question" : allows ? "Approved step" : "Tool request";
   return (
-    <section aria-label={`${AGENT} needs your answer`} aria-live="polite" inert={!present} aria-hidden={!present || undefined} className="menu flex flex-col px-card pt-4 text-[13px]">
+    <section aria-label={item.kind === "change" ? `${AGENT} asks to change the motion` : `${AGENT} needs your answer`} aria-live="polite" inert={!present} aria-hidden={!present || undefined} className="menu flex flex-col px-card pt-4 text-[13px]">
       <div className="flex h-7 items-center gap-2 text-muted-foreground">
         <WorkingMark />
         <span>{AGENT} asks</span>
-        <Tag>{question ? "Question" : allows ? "Approved step" : "Tool request"}</Tag>
+        <Tag>{tag}</Tag>
         <span className="ml-auto flex items-center gap-2 text-xs tabular-nums">
           {place && <span>{place}</span>}
           {place && since !== undefined && <span aria-hidden>·</span>}
           {since !== undefined && <Ticking from={since} />}
         </span>
       </div>
-      <p className="mt-2 mb-3.5 text-[15px] font-medium leading-snug">{item.kind === "question" ? item.question : `${AGENT} asks first: ${item.words}`}</p>
-      {question ? (
+      <p className="mt-2 mb-3.5 text-[15px] font-medium leading-snug">
+        {item.kind === "question" ? item.question : item.kind === "change" ? `${AGENT} wants to change the motion` : `${AGENT} asks first: ${item.words}`}
+      </p>
+      {item.kind === "change" ? (
+        <div className="mb-3 flex flex-col gap-2">
+          <ul className="-mt-1.5 flex flex-col gap-0.5 leading-snug">
+            {changeLines(motion, item.steps, item.groups).map((line, at) => (
+              <li key={at}>{line}</li>
+            ))}
+          </ul>
+          {item.why && <p className="text-xs leading-5 text-muted-foreground">{becauseText(item.why)}</p>}
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            <Button size="sm" disabled={sending} onClick={() => send(onDecide(item.id, true))}>
+              Accept
+            </Button>
+            <Button variant="raised" size="sm" disabled={sending} onClick={() => send(onDecide(item.id, false))}>
+              Reject
+            </Button>
+          </div>
+        </div>
+      ) : question ? (
         <div className="mb-3 flex flex-col gap-2">
           {item.options.length > 0 && (
             <div className="flex flex-wrap gap-1.5">

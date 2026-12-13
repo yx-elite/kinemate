@@ -1,5 +1,5 @@
 import { stageLights } from "@kinemate/design/tokens";
-import { type FactoryLayout, type FactorySide, gradedBy, type Level, type Lit, type Materials, type MotionFile, type Quality, type Scene as SceneName, type Side, type Up } from "@kinemate/schema";
+import { carriedThings, type DrawnBox, type FactoryLayout, type FactorySide, gradedBy, type Level, type Lit, type Materials, type MotionFile, type Quality, type Scene as SceneName, type Side, type Up } from "@kinemate/schema";
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
@@ -41,11 +41,12 @@ import { createHiding, type Hiding } from "./hiding.ts";
 import { createFaceMarker } from "./face-marker.ts";
 import { createMoveArrow, type MoveArrow, movePath } from "./move-arrow.ts";
 import { createMarks } from "./marks.ts";
-import { createMoving, middleOf } from "./moving.ts";
+import { createFading } from "./fading.ts";
+import { boxOf, createMoving, middleOfBox } from "./moving.ts";
 import { createSeeThrough, inTheWay } from "./see-through.ts";
 import { directionOf, easeInOut, turnToward, type ViewSide } from "./views.ts";
 import { createPace } from "./pace.ts";
-import { type Cycle, cycleOf, posesAt } from "./poses.ts";
+import { type Cycle, cycleOf, movingParts, type Pose, posesAt } from "./poses.ts";
 import { indexParts, type PartIndex, type Piece } from "./part-index.ts";
 import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
 import { type FaceHit, faceAt, pick, prepareSome } from "./picking.ts";
@@ -400,15 +401,16 @@ export type Stage = {
   /** Stops playing, with the machine where it is. */
   pause(): void;
   /**
-   * Tells `listener` the playhead, in seconds, whether it plays, and how many groups stand away from
-   * where the drawing shows them, each frame it moves. Until it is called with nothing.
+   * Tells `listener` the playhead, in seconds, whether it plays, how many groups stand away from
+   * where the drawing shows them, and how many carried things are part see-through on their way out
+   * or in, each frame it moves. Until it is called with nothing.
    */
-  watchPlayhead(listener?: (seconds: number, playing: boolean, moved: number) => void): void;
+  watchPlayhead(listener?: (seconds: number, playing: boolean, moved: number, fading: number) => void): void;
   /**
-   * Tells `listener` the middle of each group of the cycle as drawn, in mm in the drawing's frame,
+   * Tells `listener` the middle and the box of each group of the cycle as drawn, in mm in the drawing's frame,
    * each time the cycle or the model changes. Until it is called with nothing.
    */
-  watchMiddles(listener?: (middles: ReadonlyMap<string, Vector3>) => void): void;
+  watchMiddles(listener?: (middles: ReadonlyMap<string, Vector3>, boxes: ReadonlyMap<string, DrawnBox>) => void): void;
   /** Shows which way and how far a step moves its group, as an arrow on it, or nothing. */
   setArrow(arrow: MoveArrow | null): void;
   dispose(): void;
@@ -482,6 +484,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const marks = createMarks();
   // Someone who asked for less motion sees parts turn see-through at once.
   const glass = createSeeThrough(still ? 0 : undefined);
+  const fading = createFading();
   const faceMarker = createFaceMarker();
   const moveArrow = createMoveArrow();
   /** The chosen step's move, drawn as an arrow once the model and the cycle are both there. */
@@ -501,7 +504,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let ownReach = 100;
   /** How far you can zoom out from the machine, outside the factory. */
   let farthest = 10;
-  scene.add(key, key.target, fill, disc.mesh, floor, grid.mesh, marks.group, glass.group, faceMarker.group, moveArrow.group, factory.group);
+  scene.add(key, key.target, fill, disc.mesh, floor, grid.mesh, marks.group, glass.group, fading.group, faceMarker.group, moveArrow.group, factory.group);
 
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.01, 100);
   // Before the controls are made: they turn the camera around whatever is up at that moment.
@@ -546,19 +549,50 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const hiding = createHiding();
   const moving = createMoving();
   /** The cycle that plays, worked out once, with the parts of each moving group and their middles as drawn, in mm. */
-  let cycle: (Cycle & { paths: Map<string, readonly string[]>; middles: Map<string, Vector3> }) | null = null;
+  let cycle: (Cycle & { paths: Map<string, readonly string[]>; middles: Map<string, Vector3>; copyOf: Map<string, string> }) | null = null;
+
   let playhead = 0;
   let playing: { speed: number; loop: boolean; until?: number } | null = null;
-  let tellMiddles: ((middles: ReadonlyMap<string, Vector3>) => void) | undefined;
-  let tellPlayhead: ((seconds: number, playing: boolean, moved: number) => void) | undefined;
+  let tellMiddles: ((middles: ReadonlyMap<string, Vector3>, boxes: ReadonlyMap<string, DrawnBox>) => void) | undefined;
+  let tellPlayhead: ((seconds: number, playing: boolean, moved: number, fading: number) => void) | undefined;
   /** How many groups stand away from where the drawing shows them. */
   let movedGroups = 0;
+  /** How many carried things are part see-through. */
+  let fadingGroups = 0;
+  /** The carried things that show less than in full, by id: their own pieces are hidden, and `fading` draws them. */
+  let faded: readonly string[] = [];
+  /** The paths of the parts of the things in `faded`. */
+  let fadedPaths: readonly string[] = [];
+  /** Hides the hidden parts, those see-through or on their way, whose glass stands in, and the things that fade. */
+  const hideAll = () => hiding.apply(parts!, [...hidden, ...glass.held(), ...fadedPaths]);
   /** Puts the moving groups where the cycle has them at the playhead, and the mark on them. */
   const pose = () => {
-    if (!model || !parts || (!cycle && !moving.moved)) return;
-    const poses = cycle ? posesAt(cycle, playhead, cycle.middles) : new Map<string, Matrix4>();
+    if (!model || !parts || (!cycle && !moving.moved && faded.length === 0)) return;
+    const poses = cycle ? posesAt(cycle, playhead) : new Map<string, Pose>();
     movedGroups = poses.size;
-    moving.apply(model, parts, [...poses].map(([id, place]) => ({ paths: cycle!.paths.get(id) ?? [], pose: place })), hiding.hides);
+    const moves = [...poses].map(([id, { matrix }]) => ({ paths: cycle!.paths.get(id) ?? [], pose: matrix }));
+    // A copy of a carried thing is always drawn by `fading`, from the pieces of the thing it copies.
+    const copyOf = cycle?.copyOf ?? new Map<string, string>();
+    const out = [...poses].flatMap(([id, { shown }]) => (shown < 1 || copyOf.has(id) ? [id] : []));
+    fadingGroups = [...poses.values()].filter(({ shown }) => shown > 0 && shown < 1).length;
+    if (out.length !== faded.length || out.some((id, at) => id !== faded[at])) {
+      // The things that fade changed: every thing shows for a moment, so each stands where it is
+      // now, and those that fade are drawn by `fading` from there, and hidden.
+      faded = out;
+      fadedPaths = out.flatMap((id) => cycle!.paths.get(id) ?? []);
+      hiding.apply(parts, [...hidden, ...glass.held()]);
+      moving.apply(model, parts, moves, hiding.hides);
+      fading.show(
+        model,
+        out.map((id) => {
+          const of = copyOf.get(id);
+          const pieces = (cycle!.paths.get(of ?? id) ?? []).flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece));
+          return { id, pose: poses.get(id)!.matrix, pieces, ...(of !== undefined && { drawnAt: poses.get(of)?.matrix ?? new Matrix4() }) };
+        }),
+      );
+      hideAll();
+    } else moving.apply(model, parts, moves, hiding.hides);
+    fading.place(model, poses);
     if (selected !== null || alsoMarked.length > 0) mark();
     dirty = true;
   };
@@ -570,19 +604,29 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     else moveArrow.show(movePath(group, middle, arrowFor.from, arrowFor.to), model.matrixWorld, camera.position);
     dirty = true;
   };
-  /** Works out the cycle of `motion` for the model on the stage: its groups' parts, and their middles as drawn. */
+  /** Works out the cycle of `motion` for the model on the stage: its groups' parts, and their boxes and middles as drawn. */
   const cycleFor = (motion: MotionFile) => {
-    const paths = new Map(motion.groups.map((group) => [group.id, group.parts]));
+    const paths = movingParts(motion);
     const middles = new Map<string, Vector3>();
+    const boxes = new Map<string, DrawnBox>();
     if (model && parts) {
+      // The things that fade show again, so their boxes are measured as drawn: `pose` draws them again.
+      if (faded.length > 0) {
+        faded = fadedPaths = [];
+        fading.show(model, []);
+        hideAll();
+      }
       moving.apply(model, parts, [], hiding.hides);
       for (const group of motion.groups) {
-        const middle = middleOf(model, parts, group.parts);
-        if (middle) middles.set(group.id, middle);
+        const box = boxOf(model, parts, group.parts);
+        if (!box) continue;
+        boxes.set(group.id, box);
+        middles.set(group.id, middleOfBox(box));
       }
-      tellMiddles?.(middles);
+      tellMiddles?.(middles, boxes);
     }
-    return { ...cycleOf(motion), paths, middles };
+    const copyOf = new Map(carriedThings(motion.groups).flatMap((thing) => (thing.copyOf === undefined ? [] : [[thing.id, thing.copyOf] as const])));
+    return { ...cycleOf(motion, boxes), paths, middles, copyOf };
   };
   /** The paths of the parts someone hid. */
   let hidden: readonly string[] = [];
@@ -597,11 +641,13 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let tellSeeThrough: ((paths: readonly string[]) => void) | undefined;
   /** What doesn't show for framing: hidden parts, not see-through ones, which still belong to the picture. */
   const shownHiding: Shown = { hides: (piece) => hiding.hides(piece) && !glass.has(piece), placeOf: hiding.placeOf };
-  /** Hides the hidden parts, and those see-through or on their way, whose glass stands in. */
+  /** Hides the hidden parts, those see-through or on their way, and the things that fade. */
   const applyHidden = () => {
     if (!model || !parts) return;
-    hiding.apply(parts, [...hidden, ...glass.held()]);
-    // A part shown again stands where it was when it hid: the cycle puts it where it is now.
+    hideAll();
+    // A part shown again stands where it was when it hid: the cycle puts it where it is now. The
+    // things that fade are drawn again, from the parts that show now.
+    faded = [];
     pose();
     dirty = true;
   };
@@ -850,7 +896,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     before = now;
     follow(seconds);
     if (playing && cycle) {
-      const length = cycle.timing.cycle;
+      const length = cycle.places.cycle;
       playhead += Math.min(seconds, 0.1) * playing.speed;
       if (playing.until !== undefined && playhead >= playing.until) {
         playhead = playing.until;
@@ -863,7 +909,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
         }
       }
       pose();
-      tellPlayhead?.(playhead, playing !== null, movedGroups);
+      tellPlayhead?.(playhead, playing !== null, movedGroups, fadingGroups);
     }
     if (glide) glideOn(seconds);
     else {
@@ -1279,6 +1325,8 @@ async function show(src: string, sameMachine: boolean) {
     const sizes = index.sizes();
     hiding.forget();
     moving.forget();
+    fading.forget();
+    faded = fadedPaths = [];
     glass.clear();
     seeing = [];
     seeAgain = seeTarget !== null;
@@ -1427,35 +1475,38 @@ async function show(src: string, sameMachine: boolean) {
       const same = cycle !== null && motion !== null && cycle.motion.fromProposal === motion.fromProposal;
       cycle = motion ? cycleFor(motion) : null;
       drawArrow();
-      playhead = same ? Math.min(playhead, cycle!.timing.cycle) : 0;
+      playhead = same ? Math.min(playhead, cycle!.places.cycle) : 0;
       if (!same) playing = null;
       else if (playing?.until !== undefined) playing = { ...playing, until: undefined };
       pose();
-      tellPlayhead?.(playhead, false, movedGroups);
+      tellPlayhead?.(playhead, false, movedGroups, fadingGroups);
     },
     setPlayhead(seconds) {
-      playhead = Math.min(Math.max(seconds, 0), cycle?.timing.cycle ?? 0);
+      playhead = Math.min(Math.max(seconds, 0), cycle?.places.cycle ?? 0);
       pose();
-      tellPlayhead?.(playhead, playing !== null, movedGroups);
+      tellPlayhead?.(playhead, playing !== null, movedGroups, fadingGroups);
     },
     play(speed, loop, until) {
-      if (!cycle || cycle.timing.cycle === 0) return;
-      if (playhead >= cycle.timing.cycle) playhead = 0;
+      if (!cycle || cycle.places.cycle === 0) return;
+      if (playhead >= cycle.places.cycle) playhead = 0;
       playing = { speed, loop, until: until !== undefined && until > playhead ? until : undefined };
-      tellPlayhead?.(playhead, true, movedGroups);
+      tellPlayhead?.(playhead, true, movedGroups, fadingGroups);
     },
     pause() {
       playing = null;
-      tellPlayhead?.(playhead, false, movedGroups);
+      tellPlayhead?.(playhead, false, movedGroups, fadingGroups);
     },
     watchPlayhead(listener) {
       tellPlayhead = listener;
-      listener?.(playhead, playing !== null, movedGroups);
+      listener?.(playhead, playing !== null, movedGroups, fadingGroups);
     },
     setMaterials(next) {
       materials = next;
       if (!model || !parts) return;
       looks.apply(model, parts, materials);
+      // The things that fade are drawn again, in copies of their new materials.
+      fading.forget();
+      if (faded.length > 0) applyHidden();
       dirty = true;
     },
     setFactoryHandles(on) {
@@ -1475,7 +1526,7 @@ async function show(src: string, sameMachine: boolean) {
     },
     watchMiddles(listener) {
       tellMiddles = listener;
-      if (listener && cycle && model) listener(cycle.middles);
+      if (listener && cycle && model) listener(cycle.middles, cycle.boxes);
     },
     watchSizes(listener) {
       tellSizes = listener;
@@ -1551,6 +1602,7 @@ async function show(src: string, sameMachine: boolean) {
       key.shadow.dispose();
       marks.dispose();
       glass.dispose();
+      fading.dispose();
       trees = { built: true };
       faceMarker.dispose();
       moveArrow.dispose();

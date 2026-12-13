@@ -31,22 +31,34 @@ class CycleError(Exception):
     """Something Kinora can read and act on, such as a step that isn't there."""
 
 
+OWNER = {"move": "group", "run": "belt", "pass": "thing"}
+"""The field that names what a step moves, runs or passes."""
+
+
+def owner_of(step: dict[str, Any]) -> str | None:
+    """What a step moves, runs or passes: a group or a belt by its id."""
+    return step.get(OWNER[step["do"]])
+
+
 def _changed_fields(approved: dict[str, Any], other: dict[str, Any]) -> list[str]:
-    """What differs between an approved step and another version of it beyond its start."""
-    owner = "group" if approved["do"] == "move" else "belt"
-    if approved["do"] != other["do"] or approved[owner] != other.get(owner):
+    """What differs between an approved step and another version of it beyond its start. A
+    draft's run that names no station keeps the step's own."""
+    if approved["do"] != other["do"] or owner_of(approved) != owner_of(other):
         return ["what it moves"]
     fields: list[str] = []
-    if approved["do"] == "move":
-        if approved["to"] != other["to"]:
+    kind = approved["do"]
+    if kind == "run":
+        if "to" in other and approved.get("to") != other["to"]:
             fields.append('"to"')
-        if approved["time"] != other["time"]:
-            fields.append('"time"')
-        mine, theirs = approved.get("profile"), other.get("profile")
-        if mine is not None and theirs is not None and not _same_profile(mine, theirs):
-            fields.append('"profile"')
-    elif approved["time"] != other["time"]:
+    elif approved["to"] != other["to"]:
+        fields.append('"to"')
+    if kind == "pass" and approved.get("at") != other.get("at"):
+        fields.append('"at"')
+    if approved["time"] != other["time"]:
         fields.append('"time"')
+    mine, theirs = approved.get("profile"), other.get("profile")
+    if kind == "move" and None not in (mine, theirs) and not _same_profile(mine, theirs):
+        fields.append('"profile"')
     return fields
 
 
@@ -123,7 +135,7 @@ def _cycle_step(step: dict[str, Any]) -> dict[str, Any]:
     kept["why"] = step.get("why", ENGINEER_WHY)
     if step["do"] == "move":
         return kept | {"group": step["group"], "to": step["to"], "profile": step["profile"]}
-    return kept | {"belt": step["belt"]}
+    return kept | {key: step[key] for key in ("belt", "thing", "to", "at") if key in step}
 
 
 @dataclass
@@ -180,7 +192,7 @@ class Cycle:
         steps = []
         for found in self.draft["cycle"]:
             row = {key: value for key, value in found.items() if key != "why"}
-            owner = found.get("group", found.get("belt"))
+            owner = owner_of(found)
             row["name"] = names.get(owner, owner)
             if found["do"] == "move" and "profile" not in row and found["id"] in saved:
                 row["profile"] = saved[found["id"]].get("profile", "smooth")
@@ -192,7 +204,17 @@ class Cycle:
                 row["waitsForTheEngineer"] = True
             steps.append(row)
         end = max((end for _, end in times.values()), default=0)
+        groups = [
+            {key: group[key] for key in ("id", "name", "kind", *ALL_HOLDS) if key in group}
+            for group in self.draft["groups"]
+        ]
+        belts = [
+            {key: belt[key] for key in ("id", "name", "on", "speed") if key in belt}
+            for belt in self.draft["belts"]
+        ]
         return {
+            "belts": belts,
+            "groups": groups,
             "cycle": "Your draft, waiting for the engineer"
             if self.waiting
             else "Saved by the engineer",
@@ -209,7 +231,7 @@ def _changed(step: dict[str, Any], change: dict[str, Any]) -> dict[str, Any] | N
     """A saved step with an allowed change made, or None for an allowed removal."""
     if change.get("remove"):
         return None
-    return step | {key: value for key, value in change.items() if key in ("time", "to", "profile")}
+    return step | {key: value for key, value in change.items() if key in EDITABLE[1:]}
 
 
 def read_cycle(request: dict[str, Any], allowances: dict[str, dict[str, Any]]) -> Cycle:
@@ -258,7 +280,7 @@ def timing(cycle: list[dict[str, Any]]) -> dict[str, tuple[float, float]]:
     return times
 
 
-EDITABLE = ("start", "time", "to", "profile")
+EDITABLE = ("start", "time", "to", "profile", "at")
 
 
 def change_steps(
@@ -280,8 +302,10 @@ def change_steps(
             )
         if not set(change) & set(EDITABLE):
             raise CycleError(f'Step "{id}": say what to change: {", ".join(EDITABLE)}.')
-        if found["do"] == "run" and ({"to", "profile"} & set(change)):
-            raise CycleError(f'Step "{id}" runs a belt: it has a time and a start, no "to".')
+        if found["do"] != "move" and "profile" in change:
+            raise CycleError(f'Step "{id}" is no move: it has no "profile".')
+        if found["do"] != "pass" and "at" in change:
+            raise CycleError(f'Step "{id}" is no pass: it has no "at".')
         found.update({key: change[key] for key in (*EDITABLE, "why") if key in change})
     return changed
 
@@ -293,6 +317,63 @@ def changed_steps(before: dict[str, Any], after: dict[str, Any]) -> list[dict[st
     now = {found["id"]: found for found in after["cycle"]}
     found = [{"id": id, "step": step} for id, step in now.items() if was.get(id) != step]
     return found + [{"id": id, "step": None} for id in was if id not in now]
+
+
+HOLDS = {
+    "slide": ("on", "carries", "startsAt"),
+    "turn": ("on", "carries", "startsAt", "spins", "drivenBy"),
+    "carried": ("on", "copies"),
+    "belt": ("on", "speed"),
+}
+"""What change_group may change on each kind of group, and on a belt: what it is mounted on, and
+`fields` in packages/schema's GroupHold."""
+ALL_HOLDS = tuple(dict.fromkeys(key for keys in HOLDS.values() for key in keys))
+
+
+def _kind(found: dict[str, Any]) -> str:
+    return found.get("kind", "belt")
+
+
+def _words(keys: tuple[str, ...]) -> str:
+    return _either([f'"{key}"' for key in keys])
+
+
+def change_group(draft: dict[str, Any], id: str, change: dict[str, Any]) -> dict[str, Any]:
+    """The draft with fields of one group or belt changed, as change_group may; None clears one."""
+    kind = next(
+        (key for key in ("groups", "belts") if any(f["id"] == id for f in draft[key])), None
+    )
+    if kind is None:
+        names = ", ".join(found["id"] for found in [*draft["groups"], *draft["belts"]]) or "none"
+        raise CycleError(f'There is no group or belt "{id}". They are: {names}.')
+    found = next(found for found in draft[kind] if found["id"] == id)
+    fields = HOLDS[_kind(found)]
+    if not change:
+        raise CycleError(f"Say what to change: {_words(fields)}.")
+    unknown = [key for key in change if key not in fields]
+    if unknown:
+        what = "a belt" if kind == "belts" else f"a {found['kind']} group"
+        raise CycleError(
+            f'"{id}" is {what}, so "{unknown[0]}" can\'t be changed on it. Change '
+            f"{_words(fields)}, or hand in a whole new proposal."
+        )
+    changed = {key: value for key, value in found.items() if key not in change}
+    changed |= {key: value for key, value in change.items() if value is not None}
+    return draft | {kind: [changed if other is found else other for other in draft[kind]]}
+
+
+def changed_groups(before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, Any]]:
+    """The groups and belts whose fields change_group may set `after` changes, as a change hands
+    them in: their id, and those fields after, left out for none."""
+    was = {found["id"]: found for found in [*before["groups"], *before["belts"]]}
+    changed = []
+    for found in [*after["groups"], *after["belts"]]:
+        fields = HOLDS[_kind(found)]
+        hold = {key: found[key] for key in fields if key in found}
+        old = was.get(found["id"], {})
+        if hold != {key: old[key] for key in fields if key in old}:
+            changed.append({"id": found["id"], **hold})
+    return changed
 
 
 def add_step(draft: dict[str, Any], step: dict[str, Any]) -> dict[str, Any]:
@@ -311,10 +392,17 @@ def change_words(step: dict[str, Any], change: dict[str, Any], groups: list[dict
     if change.get("remove"):
         return "remove it"
     turn = any(g["id"] == step.get("group") and g["kind"] == "turn" for g in groups)
-    unit = "°" if turn else " mm"
+    unit = "" if step["do"] != "move" else "°" if turn else " mm"
+
+    def place(value: Any) -> str:
+        return "nothing" if value is None else f"{_number(value)}{unit}" if unit else str(value)
+
     said = []
     if "to" in change:
-        said.append(f"move to {_number(step['to'])}{unit} → {_number(change['to'])}{unit}")
+        verb = "move" if unit else "go"
+        said.append(f"{verb} to {place(step.get('to'))} → {place(change['to'])}")
+    if "at" in change:
+        said.append(f"show up at {place(step.get('at'))} → {place(change['at'])}")
     if "time" in change:
         said.append(f"time {_number(step['time'])} s → {_number(change['time'])} s")
     if "profile" in change:
@@ -332,11 +420,23 @@ def _profile_words(profile: Any) -> str:
     return str(profile or "smooth")
 
 
+HOLDER_WORDS = {"ground": "the ground", "away": "away"}
+
+
 def step_words(step: dict[str, Any], things: list[dict[str, Any]]) -> str:
-    """A step as the timeline names it, such as "Stopper 1 to 25 mm" or "Top belt runs"."""
+    """A step as the timeline names it, such as "Stopper 1 to 25 mm", "Top belt runs" or
+    "Pallet 1 passes to Pop-up"."""
     names = {thing["id"]: thing for thing in things}
+
+    def name(id: str) -> str:
+        return names.get(id, {}).get("name", id)
+
     if step["do"] == "run":
-        return f"{names.get(step['belt'], {}).get('name', step['belt'])} runs"
+        return f"{name(step['belt'])} runs" + (f" to {step['to']}" if "to" in step else "")
+    if step["do"] == "pass":
+        to = HOLDER_WORDS.get(step["to"]) or name(step["to"])
+        at = f" at {step['at']}" if "at" in step else ""
+        return f"{name(step['thing'])} passes to {to}{at}"
     group = names.get(step["group"], {})
     unit = "°" if group.get("kind") == "turn" else " mm"
-    return f"{group.get('name', step['group'])} to {_number(step['to'])}{unit}"
+    return f"{name(step['group'])} to {_number(step['to'])}{unit}"

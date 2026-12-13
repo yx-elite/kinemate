@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { testMachines } from "../playwright.config";
@@ -8,19 +8,25 @@ import { choose, openAndBuild, preview, ready } from "./helpers";
 // The Motion page as the browser tests see it: the chat with Kinora, the timeline and the step card.
 // Shared by the stand-in tests (motion.spec.ts) and the real tries (kinora-real.spec.ts).
 
-export const conveyor = path.join(testMachines, "test-conveyor.step");
-export const conveyorTruth = path.join(testMachines, "test-conveyor.truth.json");
+/** A test machine built from code: "conveyor", or "cell", the pick-and-place cell that is no conveyor. */
+type Machine = "conveyor" | "cell";
 
-/** Builds the test conveyor and its truth file from code, so no customer file is needed. */
-export const makeConveyor = () => execFileSync("uv", ["run", "kinemate-make-test-machine", "conveyor", "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
+/** A test machine's STEP file and its truth file. */
+export const machineFiles = (machine: Machine) => ({ step: path.join(testMachines, `test-${machine}.step`), truth: path.join(testMachines, `test-${machine}.truth.json`) });
+
+export const { step: conveyor, truth: conveyorTruth } = machineFiles("conveyor");
+
+/** Builds a test machine and its truth file from code, so no customer file is needed. */
+export const makeMachine = (machine: Machine) => execFileSync("uv", ["run", "kinemate-make-test-machine", machine, "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
+export const makeConveyor = () => makeMachine("conveyor");
 
 /**
- * Scores a proposal against the conveyor's truth file (`kinemate-score`), keeps it and its score in
- * `folder`, and says whether every point is right, with the score's words.
+ * Scores a proposal against a truth file, the conveyor's unless another is given (`kinemate-score`),
+ * keeps it and its score in `folder`, and says whether every point is right, with the score's words.
  */
-export async function scoreProposal(folder: string, proposal: unknown): Promise<{ right: boolean; words: string }> {
+export async function scoreProposal(folder: string, proposal: unknown, truth = conveyorTruth): Promise<{ right: boolean; words: string }> {
   await writeFile(path.join(folder, "proposal.json"), JSON.stringify(proposal, null, 2));
-  const scored = spawnSync("uv", ["run", "kinemate-score", path.join(folder, "proposal.json"), conveyorTruth], { cwd: path.resolve("..", ".."), encoding: "utf8" });
+  const scored = spawnSync("uv", ["run", "kinemate-score", path.join(folder, "proposal.json"), truth], { cwd: path.resolve("..", ".."), encoding: "utf8" });
   await writeFile(path.join(folder, "score.txt"), scored.stdout);
   return { right: scored.status === 0, words: scored.stdout };
 }
@@ -41,19 +47,59 @@ export const steps = (place: Locator) => place.getByRole("list", { name: "What K
 export const stepBars = (dock: Locator) => dock.getByRole("group", { name: "Steps on the timeline" }).getByRole("button", { name: /^(?!Add a step)/ });
 
 /**
- * Imports the conveyor into the fresh Infeed module of `workspaceId` and waits until the real worker
+ * Imports the conveyor, or the STEP file given, into the fresh Infeed module of `workspaceId` and waits until the real worker
  * has processed it, then opens the Motion page from the side panel. The worker starts Python and
  * builds every shape, so this gets twice the usual time.
  */
-export async function openMotion(page: Page, workspaceId: string) {
+export async function openMotion(page: Page, workspaceId: string, step = conveyor) {
   test.setTimeout(60_000);
   await openAndBuild(page, workspaceId);
-  await choose(page, conveyor);
+  await choose(page, step);
   await expect(ready(page)).toBeVisible({ timeout: 60_000 });
   await page.getByRole("complementary", { name: "Side panel" }).getByRole("link", { name: "Motion" }).click();
   await page.waitForURL(/view=motion$/);
   await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
   await expect(page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Motion" })).toHaveAttribute("aria-current", "page");
+}
+
+/**
+ * Asks Kinora to find what moves through the welcome's quick button, as a person starts, and waits
+ * until the run is done. Each question gets "use your best guess": the part list must be enough.
+ * `watch` is called once a second while the run goes on.
+ */
+export async function findForReal(page: Page, watch: () => Promise<void> = async () => {}) {
+  const motion = card(page);
+  await hintBox(page).click();
+  await bar(page).getByRole("button", { name: "Open the chat" }).click();
+  await findButton(welcome(motion)).click();
+  await untilDone(page, watch);
+}
+
+/** Waits until Kinora's run is done, and skips each question it asks. `watch` is called once a second meanwhile. */
+export async function untilDone(page: Page, watch: () => Promise<void> = async () => {}) {
+  const motion = card(page);
+  const stop = motion.getByRole("button", { name: "Stop", exact: true });
+  await expect(stop).toBeVisible();
+  const skip = motion.getByRole("button", { name: "Skip, use your best guess" });
+  while (await stop.isVisible()) {
+    if (await skip.count()) await skip.first().click();
+    await watch();
+    await page.waitForTimeout(1_000);
+  }
+  await expect(footer(motion)).toContainText("Done");
+}
+
+/**
+ * Scores the module's newest saved proposal of a real run against `truth`, keeps it in a new folder
+ * under .cache/real-runs/ named after `name`, and prints the run's model, time and score.
+ */
+export async function scoreRealRun(helper: string, workspaceId: string, name: string, truth?: string) {
+  const [saved] = await (await fetch(`${helper}/api/workspaces/${workspaceId}/modules/infeed/proposals`)).json();
+  const folder = path.resolve("..", "..", ".cache", "real-runs", `${name}-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+  await mkdir(folder, { recursive: true });
+  const scored = await scoreProposal(folder, saved.proposal, truth);
+  console.log(`${saved.run.model}: ${saved.run.seconds.toFixed(0)} s, ${saved.questions.length} questions\n${scored.words}Kept in ${folder}`);
+  return { saved, folder, scored };
 }
 
 /** Drags `bar` to the start of the cycle, by the mouse, past where it would snap to another step. */

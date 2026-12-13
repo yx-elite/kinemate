@@ -7,6 +7,7 @@ export * from "./module.ts";
 export * from "./motion.ts";
 export * from "./names.ts";
 export * from "./person.ts";
+export * from "./places.ts";
 export * from "./placement.ts";
 export * from "./provider.ts";
 export * from "./revision.ts";

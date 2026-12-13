@@ -1,4 +1,5 @@
 import { Box3, type InstancedMesh, Matrix4, type Mesh, type Object3D, Vector3 } from "three";
+import type { DrawnBox } from "@kinemate/schema";
 import type { PartIndex, Piece } from "./part-index.ts";
 
 /** A group's parts and its move, in the drawing's frame. */
@@ -97,8 +98,8 @@ export function createMoving() {
   };
 }
 
-/** The middle of the parts at `paths` as drawn, in mm in the drawing's frame, or undefined when none draw. */
-export function middleOf(model: Object3D, parts: PartIndex, paths: readonly string[]): Vector3 | undefined {
+/** The box around the parts at `paths` as drawn, in mm in the drawing's frame, or undefined when none draw. */
+export function boxOf(model: Object3D, parts: PartIndex, paths: readonly string[]): DrawnBox | undefined {
   model.updateWorldMatrix(true, true);
   const toModel = new Matrix4().copy(model.matrixWorld).invert();
   const box = new Box3();
@@ -112,7 +113,12 @@ export function middleOf(model: Object3D, parts: PartIndex, paths: readonly stri
       box.union(own.copy(mesh.geometry.boundingBox!).applyMatrix4(placed));
     }
   }
-  return box.isEmpty() ? undefined : box.getCenter(new Vector3()).multiplyScalar(1000);
+  if (box.isEmpty()) return undefined;
+  const mm = (corner: Vector3): [number, number, number] => [corner.x * 1000, corner.y * 1000, corner.z * 1000];
+  return [mm(box.min), mm(box.max)];
 }
+
+/** The middle of a box, in mm. */
+export const middleOfBox = ([low, high]: DrawnBox) => new Vector3((low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2);
 
 export type Moving = ReturnType<typeof createMoving>;

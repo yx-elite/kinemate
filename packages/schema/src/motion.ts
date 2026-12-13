@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type Approval, Belt, type ChangedStep, type CycleStep, Group, MotionStep, type MoveProfile, type Proposal, ProposalId, proposalProblems, type Start, Station, type ToolboxChange, waitsFor } from "./ai-run.ts";
+import { type Approval, Belt, type ChangedGroup, type ChangedStep, type CycleStep, Group, type GroupHold, MotionStep, type MoveProfile, type Proposal, ProposalId, proposalProblems, type Start, Station, type ToolboxChange, waitsFor } from "./ai-run.ts";
 
 // A module's motion: what moves, as accepted from Kinora's proposal, and the machine's cycle as
 // steps on a timeline. The timeline, the player, the cycle time and Kinora all read this one file.
@@ -37,15 +37,8 @@ export const MotionFile = z
   });
 export type MotionFile = z.infer<typeof MotionFile>;
 
-/** What doesn't fit together in a motion file: the proposal's checks, and a belt run to a station that isn't there. */
-export function motionProblems(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">): string[] {
-  const problems = proposalProblems({ belts: motion.belts, groups: motion.groups, cycle: motion.steps });
-  const stations = new Set(motion.stations.map((station) => station.name));
-  for (const found of motion.steps) {
-    if (found.do === "run" && found.to !== undefined && !stations.has(found.to)) problems.push(`Step "${found.id}" runs to "${found.to}", which is no station.`);
-  }
-  return problems;
-}
+/** What doesn't fit together in a motion file: the proposal's checks. */
+export const motionProblems = (motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">): string[] => proposalProblems({ belts: motion.belts, groups: motion.groups, stations: motion.stations, cycle: motion.steps });
 
 /**
  * One edit to a motion file, yours or Kinora's: a step put in place of the step with the same id, a
@@ -132,21 +125,30 @@ const sameStart = (a: Start, b: Start) => JSON.stringify({ ...a, wait: a.wait ||
 /** Two profiles alike: the same name, or the same shares and softness. */
 const sameProfile = (a: MoveProfile, b: MoveProfile) => (typeof a === "string" || typeof b === "string" ? a === b : a.speedUp === b.speedUp && a.slowDown === b.slowDown && (a.soft ?? 0) === (b.soft ?? 0));
 
-/** What a step's approval guards, as a draft step or a motion step has it. A draft leaves the profile out to keep the step's own. */
-type Guarded = { do: "move"; group: string; to: number; time: number; profile?: MoveProfile } | { do: "run"; belt: string; time: number };
+/** What a step's approval guards, as a draft step or a motion step has it. A draft leaves the profile out to keep the step's own, and a run's station. */
+type Guarded = { do: "move"; group: string; to: number; time: number; profile?: MoveProfile } | { do: "run"; belt: string; time: number; to?: string } | { do: "pass"; thing: string; to: string; at?: string; time: number };
+
+/** What a step moves, runs or passes: the belt or group its row on the timeline belongs to. */
+export const ownerOf = (step: { do: "move"; group: string } | { do: "run"; belt: string } | { do: "pass"; thing: string }): string => (step.do === "move" ? step.group : step.do === "run" ? step.belt : step.thing);
 
 /**
  * What changed between an approved step and another version of it, beyond its start: what it moves,
- * where it goes (`to`), its time (and so its speed) or its profile. In the words Kinora reads.
+ * where it goes (`to`, and `at` for a pass), its time (and so its speed) or its profile. In the
+ * words Kinora reads. A draft's run that names no station keeps the step's own.
  */
 function changedFields(approved: Guarded, other: Guarded): string[] {
-  if (approved.do !== other.do || (approved.do === "move" ? approved.group !== (other as typeof approved).group : approved.belt !== (other as typeof approved).belt)) return ["what it moves"];
+  if (approved.do !== other.do || ownerOf(approved) !== ownerOf(other)) return ["what it moves"];
   const fields: string[] = [];
   if (approved.do === "move" && other.do === "move") {
     if (approved.to !== other.to) fields.push('"to"');
-    if (approved.time !== other.time) fields.push('"time"');
-    if (other.profile !== undefined && approved.profile !== undefined && !sameProfile(approved.profile, other.profile)) fields.push('"profile"');
-  } else if (approved.time !== other.time) fields.push('"time"');
+  } else if (approved.do === "run" && other.do === "run") {
+    if (other.to !== undefined && approved.to !== other.to) fields.push('"to"');
+  } else if (approved.do === "pass" && other.do === "pass") {
+    if (approved.to !== other.to) fields.push('"to"');
+    if (approved.at !== other.at) fields.push('"at"');
+  }
+  if (approved.time !== other.time) fields.push('"time"');
+  if (approved.do === "move" && other.do === "move" && other.profile !== undefined && approved.profile !== undefined && !sameProfile(approved.profile, other.profile)) fields.push('"profile"');
   return fields;
 }
 
@@ -195,7 +197,9 @@ function kinoraStep(found: CycleStep, saved: MotionStep | undefined): MotionStep
   const guess = !(saved && saved.time === found.time && !saved.guess);
   const set = { id: found.id, start: found.start, time: found.time, by: "kinora" as const, why: found.why, ...(guess && { guess: true }), ...(saved?.seeThrough && { seeThrough: saved.seeThrough }) };
   if (found.do === "move") return { ...set, do: "move", group: found.group, to: found.to, profile: found.profile ?? (saved?.do === "move" ? saved.profile : "smooth") };
-  return { ...set, do: "run", belt: found.belt, ...(saved?.do === "run" && saved.belt === found.belt && saved.to !== undefined && { to: saved.to }) };
+  if (found.do === "pass") return { ...set, do: "pass", thing: found.thing, to: found.to, ...(found.at !== undefined && { at: found.at }) };
+  const to = found.to ?? (saved?.do === "run" && saved.belt === found.belt ? saved.to : undefined);
+  return { ...set, do: "run", belt: found.belt, ...(to !== undefined && { to }) };
 }
 
 /**
@@ -269,8 +273,11 @@ export function moveFrom(motion: Pick<MotionFile, "groups" | "steps">, times: Re
   const before = motion.steps
     .filter((found): found is Extract<MotionStep, { do: "move" }> => found.do === "move" && found.group === step.group && found.id !== id && (times.get(found.id)?.start ?? 0) < start)
     .sort((a, b) => times.get(a.id)!.start - times.get(b.id)!.start);
-  return before.at(-1)?.to ?? (group && group.kind !== "carried" ? group.modelledAt : 0);
+  return before.at(-1)?.to ?? (group && group.kind !== "carried" ? startOfCycle(group) : 0);
 }
+
+/** Where a slide or turn stands as the cycle starts: its `startsAt`, or where the drawing shows it. */
+export const startOfCycle = (group: { modelledAt: number; startsAt?: number }) => group.startsAt ?? group.modelledAt;
 
 /** The steps that wait for `id`, one after another: a step can't start after or with any of them, or they would wait in a loop. */
 export function waitingOn(steps: readonly Pick<MotionStep, "id" | "start">[], id: string): Set<string> {
@@ -293,7 +300,9 @@ export function waitingOn(steps: readonly Pick<MotionStep, "id" | "start">[], id
 export function motionFromProposal(id: string, proposal: Proposal): MotionFile {
   const steps = proposal.cycle.map((found): MotionStep => {
     const set = { id: found.id, start: found.start, time: found.time, by: "kinora" as const, why: found.why, guess: true };
-    return found.do === "move" ? { ...set, do: "move", group: found.group, to: found.to, profile: found.profile ?? "smooth" } : { ...set, do: "run", belt: found.belt };
+    if (found.do === "move") return { ...set, do: "move", group: found.group, to: found.to, profile: found.profile ?? "smooth" };
+    if (found.do === "pass") return { ...set, do: "pass", thing: found.thing, to: found.to, ...(found.at !== undefined && { at: found.at }) };
+    return { ...set, do: "run", belt: found.belt, ...(found.to !== undefined && { to: found.to }) };
   });
   return { format: 1, fromProposal: id, belts: proposal.belts, groups: proposal.groups, stations: proposal.stations, steps };
 }
@@ -393,10 +402,42 @@ export function moveSpeeds(distance: number, time: number, profile: MoveProfile)
   return { top, speedUp: up === 0 ? 0 : (top / (up * time)) * (1 + soft / 2) };
 }
 
-/** The changes for the one change path that make each step of `steps` what it is after. */
-export function changesOf(steps: readonly ChangedStep[]): MotionChange[] {
-  return steps.map(({ id, before, after }): MotionChange => (after === null ? { change: "remove", id } : before === null ? { change: "add", step: after } : { change: "step", step: after }));
+/**
+ * The changes for the one change path that make each step of `steps` what it is after, and each
+ * group or belt of `groups` set as its hold is after, on `motion`'s groups and belts.
+ */
+export function changesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations">, steps: readonly ChangedStep[], groups: readonly ChangedGroup[] = []): MotionChange[] {
+  const changes = steps.map(({ id, before, after }): MotionChange => (after === null ? { change: "remove", id } : before === null ? { change: "add", step: after } : { change: "step", step: after }));
+  if (groups.length === 0) return changes;
+  const after = new Map(groups.map((found) => [found.id, found.after]));
+  const held = motion.groups.map((found) => (after.has(found.id) ? withHold(found, after.get(found.id)!) : found));
+  const belts = motion.belts.map((found) => (after.has(found.id) ? withBeltHold(found, after.get(found.id)!) : found));
+  return [...changes, { change: "found", belts, groups: held, stations: motion.stations }];
 }
+
+/** The fields of a group or belt that a change of Kinora's may set, each kind its own. */
+const HOLD_FIELDS = { slide: ["on", "carries", "startsAt"], turn: ["on", "carries", "startsAt", "spins", "drivenBy"], carried: ["on", "copies"], belt: ["on", "speed"] } as const;
+const holdKind = (found: Group | Belt) => ("kind" in found ? found.kind : "belt");
+
+/**
+ * What a change of Kinora's may set on a group or belt, as it is now (see `GroupHold`): what it is
+ * mounted on, and for each kind its own fields.
+ */
+export const holdOf = (found: Group | Belt): GroupHold => {
+  const own = found as Record<string, unknown>;
+  return Object.fromEntries(HOLD_FIELDS[holdKind(found)].flatMap((key) => (own[key] === undefined ? [] : [[key, own[key]]]))) as GroupHold;
+};
+
+/** `found` with its hold fields set as `hold` says, those left out cleared, and as it was in all else. */
+function withFields<T extends Group | Belt>(found: T, hold: GroupHold): T {
+  const fields: readonly string[] = HOLD_FIELDS[holdKind(found)];
+  const rest = Object.fromEntries(Object.entries(found).filter(([key]) => !fields.includes(key)));
+  const set = Object.fromEntries(Object.entries(hold).filter(([key, value]) => fields.includes(key) && value !== undefined));
+  return { ...rest, ...set } as T;
+}
+
+const withHold = (group: Group, hold: GroupHold): Group => withFields(group, hold);
+const withBeltHold = (belt: Belt, hold: GroupHold): Belt => withFields(belt, hold);
 
 /** JSON with every object's keys in order, so two steps compare the same however they were built or read. */
 const stable = (value: unknown): string => JSON.stringify(value, (_, inner: unknown) => (inner && typeof inner === "object" && !Array.isArray(inner) ? Object.fromEntries(Object.entries(inner).sort(([a], [b]) => a.localeCompare(b))) : inner));
@@ -404,9 +445,17 @@ const stable = (value: unknown): string => JSON.stringify(value, (_, inner: unkn
 /** True when two steps, or two missing steps, are the same. */
 export const sameStep = (a: MotionStep | null | undefined, b: MotionStep | null | undefined) => stable(a ?? null) === stable(b ?? null);
 
+/** True when two holds mount and carry alike. */
+const sameHold = (a: GroupHold, b: GroupHold) => stable(a) === stable(b);
+
+/** The group or belt named `id`, if there is one. */
+const holderNamed = (motion: Pick<MotionFile, "belts" | "groups">, id: string): Group | Belt | undefined => motion.groups.find((found) => found.id === id) ?? motion.belts.find((found) => found.id === id);
+
 /**
  * Kinora's change, as the tool box hands it in, made on the saved motion: the changes for the one
- * change path, and each step before and after, for the chat's change card and its Undo. A step whose
+ * change path, and each step and each group or belt before and after, for the chat's change card
+ * and its Undo. A group changes only what it is mounted on and what it carries, a belt only what it
+ * is mounted on. A step whose
  * start alone moves keeps who set it and its approval; any other step Kinora sets is its own, with its
  * reason and a guessed time, and keeps the parts that turn see-through for it. Parts to turn
  * see-through come as a proposal on the step, until the engineer accepts them. Throws, in words
@@ -414,7 +463,7 @@ export const sameStep = (a: MotionStep | null | undefined, b: MotionStep | null 
  * yes (`allowed`), as `approvalProblems` says it. That the result fits together is checked when it is
  * saved.
  */
-export function kinoraChange(saved: Pick<MotionFile, "steps">, change: ToolboxChange): { changes: MotionChange[]; steps: ChangedStep[] } {
+export function kinoraChange(saved: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, change: ToolboxChange): { changes: MotionChange[]; steps: ChangedStep[]; groups: ChangedGroup[] } {
   const byId = new Map(saved.steps.map((found) => [found.id, found]));
   const allowed = new Set(change.allowed ?? []);
   const steps: ChangedStep[] = [];
@@ -440,16 +489,28 @@ export function kinoraChange(saved: Pick<MotionFile, "steps">, change: ToolboxCh
     steps.push({ id, before: was ?? null, after });
   }
   const made = steps.filter((found) => !sameStep(found.before, found.after));
-  return { changes: changesOf(made), steps: made };
+  const groups: ChangedGroup[] = [];
+  for (const { id, ...hold } of change.groups ?? []) {
+    const was = holderNamed(saved, id);
+    if (!was) throw new Error(`There is no group or belt "${id}".`);
+    const kind = holdKind(was);
+    const fields: readonly string[] = HOLD_FIELDS[kind];
+    const wrong = Object.keys(hold).find((key) => !fields.includes(key));
+    if (wrong) throw new Error(`"${id}" is ${kind === "belt" ? "a belt" : kind === "carried" ? "a carried thing" : `a ${kind}`}, so "${wrong}" can't be set on it. It takes ${either(fields.map((key) => `"${key}"`))}.`);
+    const before = holdOf(was);
+    if (!sameHold(before, hold)) groups.push({ id, before, after: hold });
+  }
+  return { changes: changesOf(saved, made, groups), steps: made, groups };
 }
 
 /**
- * The changes that take back Kinora's changes `made`, oldest first, from `motion` as it is now: each
- * step they touched goes back to how it was before the first of them, a step they added goes, and a
- * step they took away comes back. `clashes` names each step that changed since, by the engineer or
- * anyone: then nothing may be undone, so their own edits are never lost.
+ * The changes that take back Kinora's changes `made` and `groups`, oldest first, from `motion` as it
+ * is now: each step they touched goes back to how it was before the first of them, a step they added
+ * goes, a step they took away comes back, and each group is mounted and carries as it did before.
+ * `clashes` names each step or group that changed since, by the engineer or anyone: then nothing may
+ * be undone, so their own edits are never lost.
  */
-export function undoChanges(motion: Pick<MotionFile, "steps">, made: readonly ChangedStep[]): { changes: MotionChange[]; clashes: string[] } {
+export function undoChanges(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, made: readonly ChangedStep[], groups: readonly ChangedGroup[] = []): { changes: MotionChange[]; clashes: string[] } {
   const first = new Map<string, MotionStep | null>();
   const last = new Map<string, MotionStep | null>();
   for (const found of made) {
@@ -464,5 +525,14 @@ export function undoChanges(motion: Pick<MotionFile, "steps">, made: readonly Ch
     if (!sameStep(last.get(id), current)) clashes.push(id);
     else if (!sameStep(before, current)) back.push({ id, before: current, after: before });
   }
-  return { changes: clashes.length > 0 ? [] : changesOf(back), clashes };
+  const held = new Map<string, { before: GroupHold; after: GroupHold }>();
+  for (const found of groups) held.set(found.id, { before: held.get(found.id)?.before ?? found.before, after: found.after });
+  const backGroups: ChangedGroup[] = [];
+  for (const [id, { before, after }] of held) {
+    const found = holderNamed(motion, id);
+    const current = found ? holdOf(found) : undefined;
+    if (!current || !sameHold(after, current)) clashes.push(id);
+    else if (!sameHold(before, current)) backGroups.push({ id, before: current, after: before });
+  }
+  return { changes: clashes.length > 0 ? [] : changesOf(motion, back, backGroups), clashes };
 }

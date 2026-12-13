@@ -1,9 +1,11 @@
-import { type MotionFile, type MotionStep, type Start, type StepTime, waitingOn } from "@kinemate/schema";
+import { AWAY, carriedThings, GROUND, type MotionFile, type MotionStep, ownerOf, type Start, startOfCycle, type StepTime, waitingOn } from "@kinemate/schema";
 
 
-/** One row of the timeline: a belt, or a group that slides or turns, with its steps first to last. */
-export type Row = { id: string; name: string; kind: "belt" | "slide" | "turn"; steps: MotionStep[] };
-/** Rows under one heading: the belts, a station, or the groups near none. */
+/** One row of the timeline: a belt, a group that slides or turns, or a carried thing, with its steps first to last. */
+export type Row = { id: string; name: string; kind: "belt" | "slide" | "turn" | "carried"; steps: MotionStep[] };
+/** The heading over the rows of what the machine carries. */
+export const CARRIED = "Carried";
+/** Rows under one heading: the belts, a station, the groups near none, or what the machine carries. */
 export type Section = { name: string; rows: Row[] };
 
 /** Where something stands, in mm in the drawing's frame. */
@@ -13,14 +15,15 @@ const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1], a[
 
 /**
  * The timeline's rows under their headings: the belts first, then each station with the groups
- * nearest to it, as `middles` places them, then the groups the 3D view hasn't placed yet. Carried
- * groups have no row: they ride their belt. Rows go by when they first move, and those that never
- * move last. A heading with no rows is left out.
+ * nearest to it, as `middles` places them, then the groups the 3D view hasn't placed yet, then what
+ * the machine carries: a carried thing's row holds the steps that pass it on, and shows who holds
+ * it. Rows go by when they first move, and those that never move last; carried things keep the
+ * file's order. A heading with no rows is left out.
  */
 export function sectionsOf(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, times: ReadonlyMap<string, StepTime>, middles?: ReadonlyMap<string, Point>): Section[] {
   const stepsOf = new Map<string, MotionStep[]>();
   for (const step of motion.steps) {
-    const owner = step.do === "move" ? step.group : step.belt;
+    const owner = ownerOf(step);
     stepsOf.set(owner, [...(stepsOf.get(owner) ?? []), step]);
   }
   const firstStart = (row: Row) => (row.steps.length ? Math.min(...row.steps.map((step) => times.get(step.id)?.start ?? 0)) : Infinity);
@@ -41,6 +44,7 @@ export function sectionsOf(motion: Pick<MotionFile, "belts" | "groups" | "statio
     byStart(section.rows);
     sections.push(section);
   }
+  sections.push({ name: CARRIED, rows: carriedThings(motion.groups).map((thing) => rowOf(thing.id, thing.name, "carried")) });
   return sections.filter((section) => section.rows.length > 0);
 }
 
@@ -141,21 +145,28 @@ export function newStepId(steps: readonly MotionStep[], owner: string): string {
 /** How long a step you add takes at first, in seconds. */
 export const NEW_STEP_TIME = 0.5;
 
-/** Where a group stands at `seconds`, in mm or degrees: where its last move that started by then goes, or where the drawing shows it. */
+/** Where a group stands at `seconds`, in mm or degrees: where its last move that started by then goes, or where it starts the cycle. */
 export function positionAt(motion: Pick<MotionFile, "groups" | "steps">, times: ReadonlyMap<string, StepTime>, group: string, seconds: number): number {
   const moves = motion.steps.filter((step): step is Extract<MotionStep, { do: "move" }> => step.do === "move" && step.group === group && (times.get(step.id)?.start ?? Infinity) <= seconds + EPSILON);
   const last = moves.sort((a, b) => times.get(a.id)!.start - times.get(b.id)!.start).at(-1);
   const found = motion.groups.find((other) => other.id === group);
-  return last?.to ?? (found && found.kind !== "carried" ? found.modelledAt : 0);
+  return last?.to ?? (found && found.kind !== "carried" ? startOfCycle(found) : 0);
 }
 
 /**
  * A step you add on `row` at `seconds`: yours, not approved, half a second long, starting then. A
- * slide or a turn goes to the other end of its travel from where it stands then; a belt runs.
+ * slide or a turn goes to the other end of its travel from where it stands then; a belt runs; a
+ * carried thing passes on from `holder`, who holds it then: back into the machine when it is away,
+ * else to the first belt or group that doesn't hold it, which you then change on its card.
  */
-export function newStep(motion: Pick<MotionFile, "groups" | "steps">, times: ReadonlyMap<string, StepTime>, row: Pick<Row, "id" | "kind">, seconds: number): MotionStep {
+export function newStep(motion: Pick<MotionFile, "belts" | "groups" | "steps">, times: ReadonlyMap<string, StepTime>, row: Pick<Row, "id" | "kind">, seconds: number, holder?: string): MotionStep {
   const set = { id: newStepId(motion.steps, row.id), start: startAtTime(motion.steps, times, seconds), time: NEW_STEP_TIME, by: "you" as const };
   if (row.kind === "belt") return { ...set, do: "run", belt: row.id };
+  if (row.kind === "carried") {
+    const others = [...motion.groups.filter((found) => found.kind !== "carried"), ...motion.belts].map((found) => found.id).filter((id) => id !== holder);
+    const home = carriedThings(motion.groups).find((found) => found.id === row.id);
+    return { ...set, do: "pass", thing: row.id, to: holder === AWAY ? (home?.on ?? GROUND) : (others[0] ?? GROUND) };
+  }
   const group = motion.groups.find((found) => found.id === row.id);
   const travel = group && group.kind !== "carried" ? group.travel : 0;
   return { ...set, do: "move", group: row.id, to: positionAt(motion, times, row.id, seconds) < travel / 2 ? travel : 0, profile: "smooth" };

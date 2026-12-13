@@ -141,6 +141,21 @@ def test_a_proposal_of_the_wrong_shape_says_where(conveyor: tuple[Path, dict[str
     assert "doesn't fit the shape" in message and "'cycle', 1, 'start'" in message
 
 
+def test_a_slide_lifts_or_pushes_what_it_carries_and_nothing_else(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    run, truth = conveyor
+    proposal = _proposal(truth)
+    server = make_server_for(run, proposal=str(tmp_path / "proposal.json"))
+    proposal["groups"][0]["carries"] = {"from": 10, "way": "pushes"}
+    assert not call(server, "submit_proposal", proposal=proposal).is_error
+    handed_in = json.loads((tmp_path / "proposal.json").read_text(encoding="utf-8"))
+    assert handed_in["groups"][0]["carries"] == {"from": 10, "way": "pushes"}
+    proposal["groups"][0]["carries"] = {"from": 10, "way": "throws"}
+    message = error(server, "submit_proposal", proposal=proposal)
+    assert "doesn't fit the shape" in message and "'groups', 0, 'carries', 'way'" in message
+
+
 def test_finds_the_same_problems_as_the_helper() -> None:
     shared = json.loads((SHARED / "proposal-problems.json").read_text(encoding="utf-8"))
     assert proposal_problems(shared["proposal"]) == []
@@ -152,6 +167,19 @@ def test_finds_the_same_problems_as_the_helper() -> None:
             at = at[key]
         at[last] = change["to"]
         assert proposal_problems(proposal) == change["problems"]
+
+
+def test_a_table_that_spins_turns_past_its_travel_and_a_belt_with_a_speed_drives_a_pulley() -> None:
+    shared = json.loads((SHARED / "proposal-problems.json").read_text(encoding="utf-8"))
+    spinning = copy.deepcopy(shared["proposal"])
+    spinning["groups"][1] |= {"spins": True, "startsAt": 450}
+    spinning["cycle"][2]["to"] = 450
+    assert proposal_problems(spinning) == []
+    driven = copy.deepcopy(shared["proposal"])
+    driven["belts"][0]["speed"] = 200
+    driven["groups"][1]["drivenBy"] = {"belt": "top", "diameter": 50}
+    del driven["cycle"][2]
+    assert proposal_problems(driven) == []
 
 
 def test_ends_claude_code_and_itself_once_the_heartbeat_stops(

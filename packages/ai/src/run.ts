@@ -55,9 +55,10 @@ export type RunSettings = {
    * Takes a change the tool box hands in to the saved motion, by its id such as "c3": shows it,
    * waits for the engineer when they ask first, makes it, and gives the answer the tool box gets
    * ("Accept", "Reject", or words that say why it couldn't be made), or null for no answer in time.
-   * The run's time limit stands still while it waits. Without it, every change is refused.
+   * A change that went in may come with `check`, what holds what after it, which the tool box hands
+   * on to Kinora. The run's time limit stands still while it waits. Without it, every change is refused.
    */
-  onChange?: (id: string, change: ToolboxChange) => Promise<string | null>;
+  onChange?: (id: string, change: ToolboxChange) => Promise<string | null | { answer: string; check: string }>;
   /** Each message Claude Code sends, as it is, for a recording. */
   onMessage?: (message: SDKMessage) => void;
 };
@@ -209,21 +210,22 @@ export async function startRun(settings: RunSettings): Promise<Run> {
   }, LOOK_EVERY_MS);
 
   /** Writes the answer to question or change `id` in one step, so the tool box never reads half a file. */
-  const writeAnswer = async (id: string, answer: string | null) => {
+  const writeAnswer = async (id: string, answer: string | null, check?: string) => {
     const file = path.join(request.questions, `${id}.answer.json`);
     const temp = `${file}.${randomUUID()}.tmp`;
-    await writeFile(temp, JSON.stringify({ format: 1, answer }));
+    await writeFile(temp, JSON.stringify({ format: 1, answer, ...(check !== undefined && { check }) }));
     await rename(temp, file);
   };
   /** Hands a change of the tool box's to the helper and writes its answer once it has one. */
   const takeChange = async (id: string, content: unknown) => {
     const parsed = ToolboxChange.safeParse(content);
-    let answer: string | null;
+    let answer: string | null | { answer: string; check: string };
     if (!parsed.success) answer = `Kinemate couldn't read the change: ${parsed.error.issues[0]?.message}`;
     else if (!settings.onChange) answer = "This run can't change the motion.";
     else answer = await settings.onChange(id, parsed.data).catch((error: unknown) => `Kinemate couldn't make the change: ${errorText(error)}`);
     answered(id);
-    if (!ended) await writeAnswer(id, answer).catch(() => {});
+    const [words, check] = answer !== null && typeof answer === "object" ? [answer.answer, answer.check] : [answer, undefined];
+    if (!ended) await writeAnswer(id, words, check).catch(() => {});
   };
 
   const canUseTool: CanUseTool = async (name, input, { toolUseID }) => {

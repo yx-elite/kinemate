@@ -45,6 +45,10 @@
     "proposals": {
       "type": "string",
       "minLength": 1
+    },
+    "check": {
+      "type": "string",
+      "minLength": 1
     }
   },
   "required": [

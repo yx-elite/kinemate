@@ -258,7 +258,7 @@ describe("Kinora's changes to the saved motion", () => {
   it("proposes parts to turn see-through on a step, and a later change of Kinora's keeps them", () => {
     const { steps } = kinoraChange(saved, { format: 1, why: "The guard hides the arm.", seeThrough: { step: "s3", parts: ["Line/Guard:1"] } });
     expect(steps[0].after?.seeThrough).toEqual({ parts: ["Line/Guard:1"], why: "The guard hides the arm.", accepted: false });
-    const withGlass = MotionFile.parse(applyChanges(saved, changesOf(steps)));
+    const withGlass = MotionFile.parse(applyChanges(saved, changesOf(saved, steps)));
     const later = kinoraChange(withGlass, { format: 1, why: "Faster.", steps: [{ id: "s3", step: { ...cycleStep("s3"), time: 0.4 } }] });
     expect(later.steps[0].after?.seeThrough?.parts).toEqual(["Line/Guard:1"]);
   });
@@ -280,5 +280,40 @@ describe("Kinora's changes to the saved motion", () => {
     expect(undoChanges(yours, [...first.steps, ...second.steps])).toEqual({ changes: [], clashes: ["s3"] });
     // Steps read back from a file compare the same, whatever order their fields come in.
     expect(sameStep(JSON.parse(JSON.stringify({ ...twice.steps[2] })), Object.fromEntries(Object.entries(twice.steps[2]).reverse()) as MotionStep)).toBe(true);
+  });
+
+  it("changes only a group's mount and carrying, and Undo puts them back unless the group changed since", () => {
+    const groupOf = (file: MotionFile, id: string) => file.groups.find((found) => found.id === id)!;
+    const change = kinoraChange(saved, { format: 1, why: "It pushes the part off.", groups: [{ id: "stop1", carries: { from: 10, way: "pushes" } }, { id: "arm", on: "stop1" }] });
+    expect(change.steps).toEqual([]);
+    expect(change.groups).toEqual([
+      { id: "stop1", before: {}, after: { carries: { from: 10, way: "pushes" } } },
+      { id: "arm", before: {}, after: { on: "stop1" } },
+    ]);
+    const changed = MotionFile.parse(applyChanges(saved, change.changes));
+    expect(groupOf(changed, "stop1")).toEqual({ ...groupOf(saved, "stop1"), carries: { from: 10, way: "pushes" } });
+    expect(groupOf(changed, "arm")).toEqual({ ...groupOf(saved, "arm"), on: "stop1" });
+    // Taking the mount away again clears it, and a hold it has already is no change at all.
+    const cleared = kinoraChange(changed, { format: 1, why: "Free again.", groups: [{ id: "arm" }, { id: "stop1", carries: { from: 10, way: "pushes" } }] });
+    expect(cleared.groups).toEqual([{ id: "arm", before: { on: "stop1" }, after: {} }]);
+    expect(groupOf(MotionFile.parse(applyChanges(changed, cleared.changes)), "arm")).toEqual(groupOf(saved, "arm"));
+    // Undo puts both groups back as they were.
+    expect(MotionFile.parse(applyChanges(changed, undoChanges(changed, [], change.groups).changes))).toEqual(saved);
+    // Changed since by the engineer: nothing is undone.
+    const yours = { ...changed, groups: changed.groups.map((found) => (found.id === "stop1" ? { ...found, carries: { from: 12 } } : found)) };
+    expect(undoChanges(yours, [], change.groups)).toEqual({ changes: [], clashes: ["stop1"] });
+    // A group that isn't there, and a carried thing that would carry, are refused in words Kinora can act on.
+    expect(() => kinoraChange(saved, { format: 1, why: "?", groups: [{ id: "lift9", on: "stop1" }] })).toThrow('There is no group or belt "lift9".');
+    expect(() => kinoraChange(saved, { format: 1, why: "?", groups: [{ id: "pallets", carries: { from: 1 } }] })).toThrow('"pallets" is a carried thing, so "carries" can\'t be set on it. It takes "on" or "copies".');
+    expect(() => kinoraChange(saved, { format: 1, why: "?", groups: [{ id: saved.belts[0].id, carries: { from: 1 } }] })).toThrow(`"${saved.belts[0].id}" is a belt, so "carries" can't be set on it. It takes "on" or "speed".`);
+  });
+
+  it("mounts a belt on a slide, and Undo takes it off again", () => {
+    const belt = saved.belts[0].id;
+    const change = kinoraChange(saved, { format: 1, why: "The short belt rides on the stop.", groups: [{ id: belt, on: "stop1" }] });
+    expect(change.groups).toEqual([{ id: belt, before: {}, after: { on: "stop1" } }]);
+    const changed = MotionFile.parse(applyChanges(saved, change.changes));
+    expect(changed.belts[0]).toEqual({ ...saved.belts[0], on: "stop1" });
+    expect(MotionFile.parse(applyChanges(changed, undoChanges(changed, [], change.groups).changes))).toEqual(saved);
   });
 });
