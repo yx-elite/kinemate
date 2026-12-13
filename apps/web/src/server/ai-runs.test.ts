@@ -502,6 +502,20 @@ describe("Kinora's changes to the motion", () => {
     await expect(runs.undo(held, workspace, id)).rejects.toThrow("no change of Kinora's left to undo");
   });
 
+  it("asks before a change to a group too, makes it in the motion, and Undo puts the group back", async () => {
+    await savedMotion();
+    const pushes = { call: "change_group", args: { group: "stop1", change: { carries: { from: 5, way: "pushes" } }, why: "It pushes the part off." } };
+    const { id } = await start([pushes], "it pushes", { find: false });
+    const events = await follow((event, run) => event.type === "change" && runs.decide(infeed(), run, event.id, true));
+    await settled();
+    expect(events.find((event) => event.type === "change")).toMatchObject({ ask: true, steps: [], groups: [{ id: "stop1", before: {}, after: { carries: { from: 5, way: "pushes" } } }] });
+    expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "applied", groups: [{ id: "stop1" }] });
+    const carries = async () => (await readMotion(root, "infeed"))?.groups.find((group) => group.id === "stop1");
+    expect(await carries()).toMatchObject({ carries: { from: 5, way: "pushes" } });
+    await runs.undo(held, workspace, id);
+    expect(await carries()).not.toHaveProperty("carries");
+  });
+
   it("leaves the motion as it was when you reject, and tells Kinora", async () => {
     await savedMotion();
     await start([faster(0.2)], "faster", { find: false });

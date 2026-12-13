@@ -4,6 +4,7 @@ import { findPython } from "@kinemate/geometry";
 import {
   CHANGE_ACCEPTED,
   CHANGE_REJECTED,
+  type ChangedGroup,
   type ChangedStep,
   type Chat,
   type ChosenStep,
@@ -493,25 +494,26 @@ export function createRuns({
     };
 
     /**
-     * A change Kinora makes to the saved motion through a step tool or `propose_see_through`. It shows
-     * in the chat as a card, and with Ask before on (Settings › AI) waits for the engineer's Accept.
-     * Steps the engineer allowed in this run don't ask again, and parts to turn see-through are only a
-     * proposal on the step's card, so they go in at once. Made through the one change path, in the
+     * A change Kinora makes to the saved motion through a step tool, `change_group` or
+     * `propose_see_through`. It shows in the chat as a card, and with Ask before on (Settings › AI)
+     * waits for the engineer's Accept. Steps the engineer allowed in this run don't ask again, and
+     * parts to turn see-through are only a proposal on the step's card, so they go in at once. A
+     * change to a group always asks. Made through the one change path, in the
      * module's queue, from the motion as it is then. The answer tells the tool box how it went.
      */
     const onChange = async (file: string, change: ToolboxChange): Promise<string | null> => {
       // Each run counts its changes from 1, so the turn's number keeps them apart in the chat, for Undo.
       const id = `${turnNumber}.${file}`;
-      let shown: ChangedStep[];
+      let shown: { steps: ChangedStep[]; groups: ChangedGroup[] };
       try {
-        shown = kinoraChange(await motionOf(held), change).steps;
+        shown = kinoraChange(await motionOf(held), change);
       } catch (error) {
         return errorText(error);
       }
-      if (shown.length === 0) return "Nothing changed: the steps are like that already.";
+      if (shown.steps.length === 0 && shown.groups.length === 0) return "Nothing changed: the steps are like that already.";
       const allowed = new Set(change.allowed ?? []);
-      const ask = !change.seeThrough && (await loadSettings()).askBeforeChange && !shown.every((step) => allowed.has(step.id));
-      onEvent({ type: "change", id, why: change.why, steps: shown, ask });
+      const ask = !change.seeThrough && (await loadSettings()).askBeforeChange && (shown.groups.length > 0 || !shown.steps.every((step) => allowed.has(step.id)));
+      onEvent({ type: "change", id, why: change.why, steps: shown.steps, ...(shown.groups.length > 0 && { groups: shown.groups }), ask });
       if (ask) {
         const accept = await decision(id);
         if (current.ended) return null;
@@ -521,13 +523,13 @@ export function createRuns({
         }
       }
       try {
-        const steps = await inTurn(held, async () => {
-          const { changes, steps } = kinoraChange(await motionOf(held), change);
-          const saved = await changeMotion(held, changes);
+        const { steps, groups } = await inTurn(held, async () => {
+          const made = kinoraChange(await motionOf(held), change);
+          const saved = await changeMotion(held, made.changes);
           // As saved, so Undo compares with what the file really holds.
-          return steps.map((step) => ({ ...step, after: step.after && (saved.steps.find((found) => found.id === step.id) ?? step.after) }));
+          return { steps: made.steps.map((step) => ({ ...step, after: step.after && (saved.steps.find((found) => found.id === step.id) ?? step.after) })), groups: made.groups };
         });
-        onEvent({ type: "change-end", id, result: "applied", steps });
+        onEvent({ type: "change-end", id, result: "applied", steps, ...(groups.length > 0 && { groups }) });
         return CHANGE_ACCEPTED;
       } catch (error) {
         if (error instanceof LockLostError) {
@@ -622,7 +624,11 @@ export function createRuns({
       const made = madeChanges(current.events).filter((found) => change === undefined || found.id === change);
       if (made.length === 0) throw new NothingToUndoError();
       const motion = (await readMotion(held.root, held.moduleId)) ?? EMPTY_MOTION;
-      const { changes, clashes } = undoChanges(motion, made.flatMap((found) => found.steps));
+      const { changes, clashes } = undoChanges(
+        motion,
+        made.flatMap((found) => found.steps),
+        made.flatMap((found) => found.groups),
+      );
       if (clashes.length > 0) throw new UndoClashError(clashes.map((step) => stepName(motion, made, step)));
       const saved = changes.length > 0 ? await changeMotion(held, changes) : motion;
       const undone: RunEvent = { type: "undone", ids: made.map((found) => found.id) };
@@ -691,16 +697,16 @@ async function motionOf(held: HeldLock): Promise<MotionFile> {
 /** Words for what went wrong, without the code name of Kinemate's errors. */
 const errorText = (error: unknown) => (error instanceof MotionChangeError ? error.message : error instanceof Error ? error.message : String(error));
 
-/** Kinora's changes in a chat that are in the motion and not undone yet, oldest first, with their steps as they went in. */
-export function madeChanges(events: readonly RunEvent[]): { id: string; steps: ChangedStep[] }[] {
+/** Kinora's changes in a chat that are in the motion and not undone yet, oldest first, with their steps and groups as they went in. */
+export function madeChanges(events: readonly RunEvent[]): { id: string; steps: ChangedStep[]; groups: ChangedGroup[] }[] {
   const undone = new Set(events.flatMap((event) => (event.type === "undone" ? event.ids : [])));
-  return events.flatMap((event) => (event.type === "change-end" && event.result === "applied" && !undone.has(event.id) ? [{ id: event.id, steps: event.steps ?? [] }] : []));
+  return events.flatMap((event) => (event.type === "change-end" && event.result === "applied" && !undone.has(event.id) ? [{ id: event.id, steps: event.steps ?? [], groups: event.groups ?? [] }] : []));
 }
 
-/** What a step moves, by name, for the words of a clash: from the motion now, or from the change when the step is gone. */
+/** A step or a group by name, for the words of a clash: what the step moves, from the motion now, or from the change when the step is gone. */
 function stepName(motion: MotionFile, made: readonly { steps: ChangedStep[] }[], id: string): string {
   const step = motion.steps.find((found) => found.id === id) ?? made.flatMap((found) => found.steps).find((found) => found.id === id)?.before;
-  const owner = step && ownerOf(step);
+  const owner = step ? ownerOf(step) : id;
   return [...motion.groups, ...motion.belts].find((found) => found.id === owner)?.name ?? id;
 }
 

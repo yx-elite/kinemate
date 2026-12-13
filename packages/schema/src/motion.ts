@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type Approval, Belt, type ChangedStep, type CycleStep, Group, MotionStep, type MoveProfile, type Proposal, ProposalId, proposalProblems, type Start, Station, type ToolboxChange, waitsFor } from "./ai-run.ts";
+import { type Approval, Belt, type ChangedGroup, type ChangedStep, type CycleStep, Group, type GroupHold, MotionStep, type MoveProfile, type Proposal, ProposalId, proposalProblems, type Start, Station, type ToolboxChange, waitsFor } from "./ai-run.ts";
 
 // A module's motion: what moves, as accepted from Kinora's proposal, and the machine's cycle as
 // steps on a timeline. The timeline, the player, the cycle time and Kinora all read this one file.
@@ -399,9 +399,28 @@ export function moveSpeeds(distance: number, time: number, profile: MoveProfile)
   return { top, speedUp: up === 0 ? 0 : (top / (up * time)) * (1 + soft / 2) };
 }
 
-/** The changes for the one change path that make each step of `steps` what it is after. */
-export function changesOf(steps: readonly ChangedStep[]): MotionChange[] {
-  return steps.map(({ id, before, after }): MotionChange => (after === null ? { change: "remove", id } : before === null ? { change: "add", step: after } : { change: "step", step: after }));
+/**
+ * The changes for the one change path that make each step of `steps` what it is after, and each
+ * group of `groups` mounted and carrying as it is after, on `motion`'s groups.
+ */
+export function changesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations">, steps: readonly ChangedStep[], groups: readonly ChangedGroup[] = []): MotionChange[] {
+  const changes = steps.map(({ id, before, after }): MotionChange => (after === null ? { change: "remove", id } : before === null ? { change: "add", step: after } : { change: "step", step: after }));
+  if (groups.length === 0) return changes;
+  const after = new Map(groups.map((found) => [found.id, found.after]));
+  const held = motion.groups.map((found) => (after.has(found.id) ? withHold(found, after.get(found.id)!) : found));
+  return [...changes, { change: "found", belts: motion.belts, groups: held, stations: motion.stations }];
+}
+
+/** What a group is mounted on and what it carries: what a change of Kinora's may set on it. A carried thing carries nothing. */
+export const holdOf = (group: Group): GroupHold => ({ ...(group.on !== undefined && { on: group.on }), ...(group.kind !== "carried" && group.carries && { carries: group.carries }) });
+
+/** `group` mounted and carrying as `hold` says, and as it was in all else. */
+function withHold(group: Group, hold: GroupHold): Group {
+  const { on: _, ...rest } = group;
+  const mounted = { ...rest, ...(hold.on !== undefined && { on: hold.on }) };
+  if (mounted.kind === "carried") return mounted;
+  const { carries: __, ...moving } = mounted;
+  return { ...moving, ...(hold.carries && { carries: hold.carries }) };
 }
 
 /** JSON with every object's keys in order, so two steps compare the same however they were built or read. */
@@ -410,9 +429,13 @@ const stable = (value: unknown): string => JSON.stringify(value, (_, inner: unkn
 /** True when two steps, or two missing steps, are the same. */
 export const sameStep = (a: MotionStep | null | undefined, b: MotionStep | null | undefined) => stable(a ?? null) === stable(b ?? null);
 
+/** True when two holds mount and carry alike. */
+const sameHold = (a: GroupHold, b: GroupHold) => stable(a) === stable(b);
+
 /**
  * Kinora's change, as the tool box hands it in, made on the saved motion: the changes for the one
- * change path, and each step before and after, for the chat's change card and its Undo. A step whose
+ * change path, and each step and each group before and after, for the chat's change card and its
+ * Undo. A group changes only what it is mounted on and what it carries. A step whose
  * start alone moves keeps who set it and its approval; any other step Kinora sets is its own, with its
  * reason and a guessed time, and keeps the parts that turn see-through for it. Parts to turn
  * see-through come as a proposal on the step, until the engineer accepts them. Throws, in words
@@ -420,7 +443,7 @@ export const sameStep = (a: MotionStep | null | undefined, b: MotionStep | null 
  * yes (`allowed`), as `approvalProblems` says it. That the result fits together is checked when it is
  * saved.
  */
-export function kinoraChange(saved: Pick<MotionFile, "steps">, change: ToolboxChange): { changes: MotionChange[]; steps: ChangedStep[] } {
+export function kinoraChange(saved: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, change: ToolboxChange): { changes: MotionChange[]; steps: ChangedStep[]; groups: ChangedGroup[] } {
   const byId = new Map(saved.steps.map((found) => [found.id, found]));
   const allowed = new Set(change.allowed ?? []);
   const steps: ChangedStep[] = [];
@@ -446,16 +469,25 @@ export function kinoraChange(saved: Pick<MotionFile, "steps">, change: ToolboxCh
     steps.push({ id, before: was ?? null, after });
   }
   const made = steps.filter((found) => !sameStep(found.before, found.after));
-  return { changes: changesOf(made), steps: made };
+  const groups: ChangedGroup[] = [];
+  for (const { id, ...hold } of change.groups ?? []) {
+    const was = saved.groups.find((found) => found.id === id);
+    if (!was) throw new Error(`There is no group "${id}".`);
+    if (was.kind === "carried" && hold.carries) throw new Error(`"${id}" is a carried thing, so it carries nothing.`);
+    const before = holdOf(was);
+    if (!sameHold(before, hold)) groups.push({ id, before, after: hold });
+  }
+  return { changes: changesOf(saved, made, groups), steps: made, groups };
 }
 
 /**
- * The changes that take back Kinora's changes `made`, oldest first, from `motion` as it is now: each
- * step they touched goes back to how it was before the first of them, a step they added goes, and a
- * step they took away comes back. `clashes` names each step that changed since, by the engineer or
- * anyone: then nothing may be undone, so their own edits are never lost.
+ * The changes that take back Kinora's changes `made` and `groups`, oldest first, from `motion` as it
+ * is now: each step they touched goes back to how it was before the first of them, a step they added
+ * goes, a step they took away comes back, and each group is mounted and carries as it did before.
+ * `clashes` names each step or group that changed since, by the engineer or anyone: then nothing may
+ * be undone, so their own edits are never lost.
  */
-export function undoChanges(motion: Pick<MotionFile, "steps">, made: readonly ChangedStep[]): { changes: MotionChange[]; clashes: string[] } {
+export function undoChanges(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, made: readonly ChangedStep[], groups: readonly ChangedGroup[] = []): { changes: MotionChange[]; clashes: string[] } {
   const first = new Map<string, MotionStep | null>();
   const last = new Map<string, MotionStep | null>();
   for (const found of made) {
@@ -470,5 +502,14 @@ export function undoChanges(motion: Pick<MotionFile, "steps">, made: readonly Ch
     if (!sameStep(last.get(id), current)) clashes.push(id);
     else if (!sameStep(before, current)) back.push({ id, before: current, after: before });
   }
-  return { changes: clashes.length > 0 ? [] : changesOf(back), clashes };
+  const held = new Map<string, { before: GroupHold; after: GroupHold }>();
+  for (const found of groups) held.set(found.id, { before: held.get(found.id)?.before ?? found.before, after: found.after });
+  const backGroups: ChangedGroup[] = [];
+  for (const [id, { before, after }] of held) {
+    const group = motion.groups.find((found) => found.id === id);
+    const current = group ? holdOf(group) : undefined;
+    if (!current || !sameHold(after, current)) clashes.push(id);
+    else if (!sameHold(before, current)) backGroups.push({ id, before: current, after: before });
+  }
+  return { changes: clashes.length > 0 ? [] : changesOf(motion, back, backGroups), clashes };
 }

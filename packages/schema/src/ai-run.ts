@@ -170,6 +170,17 @@ export const ChangedStep = z.object({ id: Id, before: MotionStep.nullable(), aft
 export type ChangedStep = z.infer<typeof ChangedStep>;
 
 /**
+ * What a change of Kinora's may set on a group, and nothing else: what it is mounted on (for a
+ * carried thing, who holds it as the cycle starts) and what it carries. Left out for none.
+ */
+export const GroupHold = z.object({ on: Id.optional(), carries: Carries.optional() });
+export type GroupHold = z.infer<typeof GroupHold>;
+
+/** One group a change of Kinora's touched: what it was mounted on and what it carried, and the same after. */
+export const ChangedGroup = z.object({ id: Id, before: GroupHold, after: GroupHold });
+export type ChangedGroup = z.infer<typeof ChangedGroup>;
+
+/**
  * What Claude hands in through `submit_proposal` or a step tool: what moves, and a draft of the
  * cycle. In the drawing's own axes, in mm. `allowed` names the approved steps the engineer let
  * Kinora change in it: only the tool box writes it, never Claude (see docs/motion.md).
@@ -371,16 +382,17 @@ export const RunEvent = z.discriminatedUnion("type", [
   /** The chat's Claude Code session: when a run starts a new one, and at its end with what the session cost so far. */
   z.object({ ...when, type: z.literal("session"), id: SessionId, total: SessionTotal.optional() }),
   /**
-   * A change Kinora makes to the saved motion: each step before and after, and why. With `ask` it
-   * waits for the engineer's Accept or Reject; without, it goes in at once. A `change-end` follows.
+   * A change Kinora makes to the saved motion: each step and each group before and after, and why.
+   * With `ask` it waits for the engineer's Accept or Reject; without, it goes in at once. A
+   * `change-end` follows. Chats from before group changes have no `groups`.
    */
-  z.object({ ...when, type: z.literal("change"), id: z.string().min(1), why: z.string(), steps: z.array(ChangedStep).min(1), ask: z.boolean() }),
+  z.object({ ...when, type: z.literal("change"), id: z.string().min(1), why: z.string(), steps: z.array(ChangedStep), groups: z.array(ChangedGroup).optional(), ask: z.boolean() }),
   /**
    * How a change ended: in the motion, rejected by the engineer, not made (`why` says why), or no
    * answer in time. An applied one has its steps as they went in, which Undo puts back: the engineer
    * may have changed the motion while the card waited.
    */
-  z.object({ ...when, type: z.literal("change-end"), id: z.string().min(1), result: z.enum(["applied", "rejected", "failed", "no-answer"]), why: z.string().max(2000).optional(), steps: z.array(ChangedStep).optional() }),
+  z.object({ ...when, type: z.literal("change-end"), id: z.string().min(1), result: z.enum(["applied", "rejected", "failed", "no-answer"]), why: z.string().max(2000).optional(), steps: z.array(ChangedStep).optional(), groups: z.array(ChangedGroup).optional() }),
   /** The engineer took back Kinora's changes `ids`, with Undo or Undo all. */
   z.object({ ...when, type: z.literal("undone"), ids: z.array(z.string().min(1)).min(1) }),
 ]);
@@ -471,9 +483,10 @@ export type ToolboxAnswer = z.infer<typeof ToolboxAnswer>;
 
 /**
  * <id>.change.json: a change Kinora makes to the saved motion while the timeline is the engineer's
- * own, written by a step tool or by `propose_see_through`. `steps` names each step it changes, adds
- * (a new id) or takes away (null), as a draft has it; `allowed` the approved steps the engineer let
- * it change in this run, which only the tool box writes. The helper shows it, asks the engineer first
+ * own, written by a step tool, `change_group` or `propose_see_through`. `steps` names each step it
+ * changes, adds (a new id) or takes away (null), as a draft has it; `groups` each group whose mount
+ * or carrying it changes, with both as they are after (left out for none); `allowed` the approved
+ * steps the engineer let it change in this run, which only the tool box writes. The helper shows it, asks the engineer first
  * when Settings says so, makes it through the one change path, and writes <id>.answer.json: "Accept"
  * once it is in, "Reject", or words that say why it couldn't be made.
  */
@@ -481,6 +494,7 @@ export const ToolboxChange = z.object({
   format: z.literal(1),
   why: z.string().min(1),
   steps: z.array(z.object({ id: Id, step: CycleStep.nullable() })).optional(),
+  groups: z.array(GroupHold.extend({ id: Id })).optional(),
   allowed: z.array(Id).optional(),
   seeThrough: z.object({ step: Id, parts: z.array(PartPath).min(1) }).optional(),
 });

@@ -255,6 +255,8 @@ as the first one. Once the cycle is yours, each change Kinora makes goes into th
 
 - **Ask before Kinora changes the motion** (Settings › AI, on unless you turn it off): the change
   shows as a card, "Stopper 1: time 0.5 → 0.3 s", with Kinora's reason, **Accept** and **Reject**.
+  A change to what a group carries or is mounted on (`change_group`) shows the same way, such as
+  "Pusher: pushes from 20 mm" or "Gripper: now mounted on Lift".
   While it waits, the timeline and the 3D view play the motion as it would be: each changed step
   see-through in the main colour where it would be (`bar-ghost`), its old place as a dashed outline
   (`bar-was`), and the cycle time as it would be. You can't edit the cycle meanwhile. Accept makes

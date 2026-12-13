@@ -394,7 +394,7 @@ function changeEnd(change: Change): string | undefined {
  */
 function ChangeRow({ change, motion, live, onDecide, onUndo }: { change: Change; motion: MotionFile | null; live: boolean; onDecide?: Props["onDecide"]; onUndo?: Props["onUndo"] }) {
   const [sending, setSending] = useState(false);
-  const lines = changeLines(motion, change.steps);
+  const lines = changeLines(motion, change.steps, change.groups);
   const waits = change.ask && change.result === undefined;
   const decide = (accept: boolean) => {
     if (!onDecide) return;

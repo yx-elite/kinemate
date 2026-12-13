@@ -314,6 +314,45 @@ def changed_steps(before: dict[str, Any], after: dict[str, Any]) -> list[dict[st
     return found + [{"id": id, "step": None} for id in was if id not in now]
 
 
+HOLDS = ("carries", "on")
+"""What change_group may change on a group: what it carries and what it is mounted on."""
+
+
+def change_group(draft: dict[str, Any], id: str, change: dict[str, Any]) -> dict[str, Any]:
+    """The draft with what one group carries or is mounted on changed; None clears it."""
+    groups = draft["groups"]
+    found = next((group for group in groups if group["id"] == id), None)
+    if found is None:
+        names = ", ".join(group["id"] for group in groups) or "none"
+        raise CycleError(f'There is no group "{id}". The groups are: {names}.')
+    unknown = sorted(set(change) - set(HOLDS))
+    if unknown:
+        raise CycleError(
+            f'"{unknown[0]}" can\'t be changed here. Change "carries" or "on", or hand in a '
+            "whole new proposal."
+        )
+    if not change:
+        raise CycleError('Say what to change: "carries" or "on".')
+    if found["kind"] == "carried" and change.get("carries") is not None:
+        raise CycleError(f'"{id}" is a carried thing, so it carries nothing. Change its "on".')
+    changed = {key: value for key, value in found.items() if key not in change}
+    changed |= {key: value for key, value in change.items() if value is not None}
+    return draft | {"groups": [changed if group is found else group for group in groups]}
+
+
+def changed_groups(before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, Any]]:
+    """The groups whose mount or carrying `after` changes, as a change hands them in: their id, and
+    what they carry and are mounted on after, left out for none."""
+    was = {group["id"]: group for group in before["groups"]}
+    found = []
+    for group in after["groups"]:
+        hold = {key: group[key] for key in HOLDS if key in group}
+        old = was.get(group["id"], {})
+        if hold != {key: old[key] for key in HOLDS if key in old}:
+            found.append({"id": group["id"], **hold})
+    return found
+
+
 def add_step(draft: dict[str, Any], step: dict[str, Any]) -> dict[str, Any]:
     if any(found["id"] == step.get("id") for found in draft["cycle"]):
         raise CycleError(f'There is a step "{step["id"]}" already. Give the new step its own name.')

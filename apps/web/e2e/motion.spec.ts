@@ -622,6 +622,31 @@ test("the steps you chat about reach Kinora as chips; with Ask before on its cha
   await savedMotion((saved) => saved.steps[1].time === 0.5);
 });
 
+test("Kinora changes how a group carries with change_group: the card names it, Accept saves it in motion.json, and Undo takes it back", async ({ page }) => {
+  const { dock } = await acceptedOnTimeline(page);
+  await script([{ call: "change_group", args: { group: "stop1", change: { carries: { from: 10, way: "pushes" } }, why: "The stopper pushes the pallet off." } }]);
+  const motion = card(page);
+  await hintBox(page).fill("The stopper pushes the pallet off.");
+  await sendButton(page).click();
+
+  const asks = motion.getByRole("region", { name: "Kinora asks to change the motion" });
+  await expect(asks).toContainText("Stopper 1: pushes from 10 mm");
+  await expect(asks).toContainText("Because the stopper pushes the pallet off.");
+  await asks.getByRole("button", { name: "Accept" }).click();
+  await expect(footer(motion)).toContainText("Done");
+  await savedMotion((saved) => JSON.stringify(saved.groups.find((group) => group.id === "stop1")?.carries) === JSON.stringify({ from: 10, way: "pushes" }));
+  // The stopper's card says so too.
+  await stepBars(dock).nth(1).click();
+  const carries = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" }).getByRole("radiogroup", { name: "Carries what stands on it" });
+  await expect(carries.getByRole("radio", { checked: true })).toHaveText("Pushes");
+
+  const change = motion.getByRole("region", { name: "Kinora\u2019s change" });
+  await change.getByRole("button", { name: "Undo this change" }).click();
+  await expect(change).toContainText("Undone.");
+  await savedMotion((saved) => saved.groups.find((group) => group.id === "stop1")?.carries === undefined);
+  await expect(carries.getByRole("radio", { checked: true })).toHaveText("None");
+});
+
 test("with Ask before off Kinora's changes go in at once, its cursor acts them out until Escape skips it, and Undo all refuses while your own edit would be lost", async ({ page }) => {
   await changeSettings({ askBeforeChange: false });
   const { dock, cycleTime } = await acceptedOnTimeline(page);

@@ -25,6 +25,39 @@ describe("changeLines", () => {
     ]);
   });
 
+  it("says what a group is mounted on now and how it carries", () => {
+    const line = {
+      belts: [],
+      groups: [
+        { id: "popup", name: "Pop-up", kind: "slide" as const },
+        { id: "lift", name: "Lift", kind: "slide" as const },
+        { id: "gripper", name: "Gripper", kind: "slide" as const },
+        { id: "pusher", name: "Pusher", kind: "slide" as const },
+        { id: "part", name: "Part", kind: "carried" as const },
+        { id: "pallet-1", name: "Pallet 1", kind: "carried" as const },
+      ],
+      steps: [] as MotionStep[],
+    };
+    const lines = changeLines(line as never, [], [
+      { id: "popup", before: { carries: { from: 10 } }, after: { carries: { from: 12 } } },
+      { id: "gripper", before: {}, after: { on: "lift" } },
+      { id: "pusher", before: {}, after: { carries: { from: 20, way: "pushes" } } },
+      { id: "popup", before: { carries: { from: 10 } }, after: {} },
+      { id: "pusher", before: { carries: { from: 20, way: "pushes" } }, after: { carries: { from: 20 } } },
+      { id: "gripper", before: { on: "lift" }, after: {} },
+      { id: "part", before: {}, after: { on: "pallet-1" } },
+    ]);
+    expect(lines).toEqual([
+      "Pop-up: carries from 10 → 12 mm",
+      "Gripper: now mounted on Lift",
+      "Pusher: pushes from 20 mm",
+      "Pop-up: carries nothing now",
+      "Pusher: lifts from 20 mm",
+      "Gripper: mounted on nothing now",
+      "Part: starts on Pallet 1",
+    ]);
+  });
+
   it("says who a carried thing passes to, where a belt runs to, and where a thing shows up", () => {
     const line = {
       belts: [{ id: "top", name: "Top belt" }],

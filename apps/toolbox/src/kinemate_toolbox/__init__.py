@@ -1,6 +1,6 @@
 """Kinemate's tool box: an MCP server that lets Claude look at one machine module, ask the engineer,
-hand in a proposal of what moves, change single steps of the cycle, show steps on the timeline and
-name the parts that hide a step's move.
+hand in a proposal of what moves, change single steps of the cycle or how one group carries or is
+mounted, show steps on the timeline and name the parts that hide a step's move.
 
 Claude Code starts it for one run as `python -m kinemate_toolbox <run folder>`. The run folder holds
 request.json (the ToolboxRequest shape in packages/schema). See docs/ai-runs.md.
@@ -89,12 +89,27 @@ def _approved_change_shape() -> dict[str, Any]:
     }
 
 
+def _group_change_shape() -> dict[str, Any]:
+    """A change to one group: what it carries and what it is mounted on, each null to clear."""
+    slide = _proposal_shape()["properties"]["groups"]["items"]["oneOf"][0]["properties"]
+    return {
+        "type": "object",
+        "properties": {
+            "carries": {"anyOf": [slide["carries"], {"type": "null"}]},
+            "on": {"anyOf": [slide["on"], {"type": "null"}]},
+        },
+        "minProperties": 1,
+        "additionalProperties": False,
+    }
+
+
 Proposal = Annotated[dict[str, Any], WithJsonSchema(_proposal_shape())]
 Step = Annotated[dict[str, Any], WithJsonSchema(_step_shape())]
 StepChanges = Annotated[
     list[dict[str, Any]], WithJsonSchema({"type": "array", "items": _change_shape(), "minItems": 1})
 ]
 ApprovedChange = Annotated[dict[str, Any], WithJsonSchema(_approved_change_shape())]
+GroupChange = Annotated[dict[str, Any], WithJsonSchema(_group_change_shape())]
 
 
 def read_request(folder: Path) -> dict[str, Any]:
@@ -247,7 +262,8 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         Each group starts the cycle where the drawing shows it (`modelledAt`).
         Every finding says why (`evidence`) and how `sure` you are. Steps the engineer approved
         must stay as they are but for their start. A wrong proposal comes back with what to fix;
-        hand it in again. To change a few steps, use change_steps, add_step or remove_step."""
+        hand it in again. To change a few steps, use change_steps, add_step or remove_step; to
+        change how one group carries or what it is mounted on, change_group."""
         cycle = read_cycle() if "motion" in request else None
         hand_in(proposal, cycle, "Not handed in. Fix these, then hand it in again:")
         return "Handed in. Kinemate shows it to the engineer now."
@@ -278,9 +294,14 @@ def make_server(request: dict[str, Any]) -> MCPServer:
             return "Done. The engineer sees it on the timeline as your draft."
         draft = checked(draft, cycle, refused)
         steps = cycles.changed_steps(cycle.draft, draft)
-        if not steps:
+        groups = cycles.changed_groups(cycle.draft, draft)
+        if not steps and not groups:
             return "Nothing changed: the steps are like that already."
-        content: dict[str, Any] = {"why": why.strip() or "No reason given.", "steps": steps}
+        content: dict[str, Any] = {"why": why.strip() or "No reason given."}
+        if steps:
+            content["steps"] = steps
+        if groups:
+            content["groups"] = groups
         if "allowed" in draft:
             content["allowed"] = draft["allowed"]
         return await change(content, "Done. It is on the engineer's timeline now.")
@@ -314,6 +335,19 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         """Takes one step out of the cycle, and says `why` in one short sentence. Steps that wait
         for it must wait for another first."""
         return await edit(lambda cycle: cycles.remove_step(cycle.draft, step, cycle), why)
+
+    @server.tool(annotations=SPEAK)
+    async def change_group(group: str, change: GroupChange, why: str) -> str:
+        """Changes how one group carries or what it is mounted on, and leaves everything else as
+        it is. Say `why` in one short sentence. In `change`:
+        - `carries`: {from, way} for a slide or turn (see submit_proposal), or null to carry
+          nothing.
+        - `on`: for a slide or turn, the slide or turn it is mounted on; for a carried thing, who
+          holds it as the cycle starts (a belt, a slide or turn, or another carried thing). Null
+          to clear it.
+        Use this instead of a whole new proposal. Once the cycle is the engineer's, they may be
+        asked to accept the change first: this waits for that."""
+        return await edit(lambda cycle: cycles.change_group(cycle.draft, group, change), why)
 
     @server.tool(annotations=LOOK)
     def play(start: float = 0, end: float | None = None) -> str:

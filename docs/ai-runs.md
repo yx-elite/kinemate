@@ -14,7 +14,7 @@ holds the tool box's `request.json`:
   MCP server but the tool box (`strictMcpConfig`). Of Claude Code's own tools, only the two that
   look things up on the web (`tools: ["WebSearch", "WebFetch"]`): no shell, no file editing, no
   agents. Kinora acts only inside the module, through the tool box.
-- The tool box's fifteen tools and the two web tools are allowed by name (`allowedTools`), so they run
+- The tool box's sixteen tools and the two web tools are allowed by name (`allowedTools`), so they run
   without asking. Any other tool would go to the engineer as a `permission` event; none exists.
   Never "skip permissions". With **Ask first** chosen in the bar, no tool is allowed by name, so
   every tool use, the tool box's and the web's too, goes to the engineer first, in the same plain
@@ -331,6 +331,7 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 | `change_steps(changes)` | Changes only the steps it names: their start, time, `to`, profile, and a pass step's `at`, with a reason |
 | `add_step(step)` | Adds one step to the cycle: a move, a run or a pass |
 | `remove_step(step, why)` | Takes one step out of the cycle |
+| `change_group(group, change, why)` | Changes what one group carries (`carries`) or what it is mounted on (`on`), or who holds a carried thing as the cycle starts (below) |
 | `ask_to_change_approved(step, change, why)` | Asks the engineer before it changes or removes a step they approved (below) |
 | `select_steps(steps)` | Chooses steps on the engineer's timeline, so they see which ones Kinora talks about |
 | `play(start, end)` | Plays a part of the cycle on the engineer's page, in seconds |
@@ -426,7 +427,8 @@ depends on whose the cycle is:
   touched go to the helper as a change, through the run folder, and the tool waits for the answer.
 
 **A change to the engineer's motion.** The tool box writes `c1.change.json` (the `ToolboxChange`
-shape: why, each step it changes, adds or takes away, and `allowed`) and waits for `c1.answer.json`,
+shape: why, each step it changes, adds or takes away, each group whose mount or carrying it
+changes, and `allowed`) and waits for `c1.answer.json`,
 as `ask_engineer` waits, with the same time limit. The runner (`run.ts`) hands it to the helper
 (`onChange` in `RunSettings`), which:
 
@@ -452,6 +454,19 @@ chat's end takes back every change Kinora made in that chat. Both go to the help
 the first of those changes, in one write, and adds an `undone` event. When a step changed since,
 by the engineer or by a later change of Kinora's, it refuses in words ("Nothing was undone: Top belt
 changed after Kinora's change …"), so no edit of the engineer's is ever lost (`undoChanges`).
+
+**Changing one group.** `change_group(group, change, why)` changes only what one group carries and
+what it is mounted on, so Kinora doesn't hand in a whole new proposal for it. `change` holds
+`carries` (`{ from, way }`, or null to carry nothing) and `on` (the slide or turn it is mounted on,
+or for a carried thing who holds it as the cycle starts; null to clear it). It takes the same path
+as a step change: into the draft while Kinora's draft waits; else a change with a `groups` part,
+each group with only these fields as they are after. The helper turns that into each group's
+`before` and `after` (`ChangedGroup`), the change card says it in words ("Pop-up: carries from 10 →
+12 mm", "Gripper: now mounted on Lift", "Pusher: pushes from 20 mm", "Pop-up: carries nothing now"),
+and the timeline and the 3D view play it while the card waits. A change to a group always asks
+first when Ask before is on, and Undo and Undo all put the group back, unless it changed since. A
+wrong change, such as a meeting point past its travel or a mount on a belt, comes back with the
+proposal's checks, and nothing is written. One change may hold steps, groups, or both.
 
 **Parts to see through.** `propose_see_through(step, parts, why)` names parts that hide a saved
 step's move, such as a guard over a pop-up. It goes through the same change path, never asking
