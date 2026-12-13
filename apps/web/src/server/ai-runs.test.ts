@@ -285,7 +285,8 @@ describe("chats with more than one turn", () => {
     // The proposal is in the chat, so it isn't sent a second time.
     expect(asked).not.toContain("newest saved proposal");
     expect(asked).toMatch(/Now: The engineer says: how far does it lift\?$/);
-    expect((await readChat(workspace, "infeed", id)).events).toEqual([...first, ...second]);
+    // The chat file gets its last line just after the run ends in memory.
+    await vi.waitFor(async () => expect((await readChat(workspace, "infeed", id)).events).toEqual([...first, ...second]), { timeout: 10_000 });
     expect((await usageLines()).map((line) => line.ended)).toEqual(["done", "done"]);
   });
 
@@ -326,7 +327,7 @@ describe("chats with more than one turn", () => {
     const [, , asked] = await prompts(record);
     expect(asked).toContain("You said: Found a lifter.");
     expect(asked).not.toContain("how far does it lift?");
-    expect((await readChat(workspace, "infeed", rewound.id)).events).toEqual(after);
+    await vi.waitFor(async () => expect((await readChat(workspace, "infeed", rewound.id)).events).toEqual(after), { timeout: 10_000 });
     expect((await listChats(workspace, "infeed")).map((chat) => chat.id)).toEqual([rewound.id]);
     expect((await usageLines()).map((line) => line.ended)).toEqual(["done", "stopped", "done"]);
 
