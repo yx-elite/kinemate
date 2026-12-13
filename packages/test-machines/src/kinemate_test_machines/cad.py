@@ -38,6 +38,10 @@ AXES = {"X": gp_Dir(1, 0, 0), "Y": gp_Dir(0, 1, 0), "Z": gp_Dir(0, 0, 1)}
 # A fixed date in the header, so it never changes between builds. The bytes still can:
 # OpenCascade writes the colour list in a different order each run. The content is the same.
 FIXED_TIMESTAMP = "2026-01-01T00:00:00"
+# The design program a header names. Kinemate picks the up axis from it: most machines here are
+# drawn with Y up, as Autodesk Inventor draws, and a program it doesn't know means Z up.
+Y_UP_PROGRAM = "Kinemate test machines, Y up like Autodesk Inventor"
+Z_UP_PROGRAM = "Kinemate test machines, Z up"
 
 
 def quiet() -> None:
@@ -104,11 +108,26 @@ def top_face(shape: TopoDS_Shape) -> TopoDS_Shape:
     return best
 
 
-def placement(x: float = 0, y: float = 0, z: float = 0, rotate_y_deg: float = 0) -> TopLoc_Location:
-    """Rotate about the Y axis through the origin, then move."""
+def part_name(path: str) -> str:
+    """The part a path such as `Frame (SUB):1/Leg 870:3` places: `Leg 870`."""
+    return path.rsplit("/", 1)[-1].rsplit(":", 1)[0]
+
+
+def paths_under(paths: list[str], prefix: str, *names: str) -> list[str]:
+    """The paths that start with `prefix`. With `names`, only the ones that place these parts."""
+    return [p for p in paths if p.startswith(prefix) and (not names or part_name(p) in names)]
+
+
+def placement(
+    x: float = 0, y: float = 0, z: float = 0, rotate_y_deg: float = 0, rotate_z_deg: float = 0
+) -> TopLoc_Location:
+    """Rotate about the Y axis, then about the Z axis, both through the origin, then move."""
     rotation = gp_Trsf()
-    if rotate_y_deg:
-        rotation.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), AXES["Y"]), math.radians(rotate_y_deg))
+    for axis, degrees in (("Z", rotate_z_deg), ("Y", rotate_y_deg)):
+        if degrees:
+            turn = gp_Trsf()
+            turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), AXES[axis]), math.radians(degrees))
+            rotation.Multiply(turn)
     move = gp_Trsf()
     move.SetTranslation(gp_Vec(x, y, z))
     return TopLoc_Location(move.Multiplied(rotation))
@@ -178,8 +197,9 @@ class Assembly:
                 paths.append(path)
         return paths
 
-    def write_step(self, path: Path, unit: str = "MM") -> None:
-        """Write a STEP file. `unit` is the length unit inside it, such as "MM" or "INCH"."""
+    def write_step(self, path: Path, unit: str = "MM", program: str = Y_UP_PROGRAM) -> None:
+        """Write a STEP file. `unit` is the length unit inside it, such as "MM" or "INCH".
+        `program` is the design program its header names, which tells Kinemate the up axis."""
         self.shapes.UpdateAssemblies()
         Interface_Static.SetCVal_s("write.step.schema", "AP214IS")
         Interface_Static.SetCVal_s("write.step.unit", unit)
@@ -193,9 +213,7 @@ class Assembly:
         text = re.sub(
             r"FILE_NAME\(.*?\);",
             f"FILE_NAME('{path.name}','{FIXED_TIMESTAMP}',(''),(''),"
-            # The machines are drawn with Y up, as Autodesk Inventor draws, and the header says so:
-            # Kinemate picks the up axis from the program named here.
-            "'Kinemate test machines','Kinemate test machines, Y up like Autodesk Inventor','');",
+            f"'Kinemate test machines','{program}','');",
             text,
             count=1,
             flags=re.DOTALL,

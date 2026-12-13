@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from kinemate_test_machines import conveyor
+from kinemate_test_machines import cell, conveyor
 from kinemate_test_machines.cad import new_document, quiet
 from OCP.Bnd import Bnd_Box
 from OCP.BRepBndLib import BRepBndLib
@@ -111,3 +111,19 @@ def machine(conveyor_files: tuple[Path, dict]) -> Machine:
 @pytest.fixture(scope="session")
 def truth(conveyor_files: tuple[Path, dict]) -> dict:
     return conveyor_files[1]
+
+
+@pytest.fixture(scope="session")
+def cell_files(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, dict]:
+    step, truth = cell.write(tmp_path_factory.mktemp("cell"))
+    return step, json.loads(truth.read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="session")
+def cell_machine(cell_files: tuple[Path, dict]) -> Machine:
+    return read_machine(cell_files[0])
+
+
+@pytest.fixture(scope="session")
+def cell_truth(cell_files: tuple[Path, dict]) -> dict:
+    return cell_files[1]
