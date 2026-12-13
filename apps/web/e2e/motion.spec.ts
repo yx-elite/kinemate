@@ -50,7 +50,7 @@ async function stopLeftRun(page: Page, baseURL: string) {
 const script = (steps: Step[], end: "success" | "budget" = "success") => writeFile(fakeClaudeScript, JSON.stringify({ steps, end }));
 
 /** The paths of a moving group of the conveyor, from its answer key, as the parts tree names them. */
-async function truthGroup(group: "stop1" | "pulleyTop"): Promise<string[]> {
+async function truthGroup(group: "stop1" | "pulleyTop" | "pulleyBottom"): Promise<string[]> {
   const truth = JSON.parse(await readFile(conveyorTruth, "utf8"));
   return (truth.groups[group] as string[]).map((part) => `${truth.name}/${part}`);
 }
@@ -512,6 +512,46 @@ test("you change the accepted cycle on the timeline and in the step card, each c
   await expect(ask).toBeFocused();
 });
 
+test("a bar you drag past another row's step moves its row, and is saved where you let go, even over the ruler", async ({ page }) => {
+  const found = await proposal();
+  const low = { id: "low", name: "Bottom belt", parts: await truthGroup("pulleyBottom"), evidence: "Its pulleys turn.", sure: "medium", direction: [1, 0, 0], surface: 900 };
+  const cycle = [
+    { id: "top-run", do: "run", belt: "top", start: { first: true }, time: 0.4, why: "The pallet comes in." },
+    { id: "low-run", do: "run", belt: "low", start: { first: true, wait: 0.2 }, time: 0.4, why: "The pallet goes back." },
+  ];
+  const dock = await proposedOnTimeline(page, { ...found, belts: [...found.belts, low], cycle });
+  await acceptAll(dock);
+  const rows = dock.getByRole("list", { name: "Rows" }).getByRole("listitem");
+  await expect(rows.nth(1)).toContainText("Top belt");
+
+  // Drag the top belt's bar past the bottom belt's start: its row goes under the bottom belt's.
+  const top = (await dock.getByRole("group", { name: "Steps on the timeline" }).getByRole("button", { name: /^Top belt runs/ }).boundingBox())!;
+  const ruler = (await dock.getByRole("group", { name: "Ruler" }).boundingBox())!;
+  const y = top.y + top.height / 2;
+  await page.mouse.move(top.x + 6, y);
+  await page.mouse.down();
+  await page.mouse.move(top.x + 6 + top.width, y, { steps: 6 });
+  await expect(rows.nth(1)).toContainText("Bottom belt");
+
+  // Let go over the ruler: the step is saved where it was dragged.
+  await page.mouse.move(top.x + 6 + top.width, ruler.y + ruler.height / 2, { steps: 3 });
+  await page.mouse.up();
+  await savedMotion((motion) => !("first" in motion.steps.find((step) => step.id === "top-run")!.start));
+});
+
+test("a drag that would move one group two ways at the same time is refused, and the motion stays as saved", async ({ page }) => {
+  const found = await proposal();
+  const lower = { id: "lower", do: "move", group: "stop1", to: 0, start: { after: "lift" }, time: 0.5, why: "It lets the pallet go." };
+  const dock = await proposedOnTimeline(page, { ...found, cycle: [...found.cycle, lower] });
+  await acceptAll(dock);
+
+  // Drag the lowering to the start, where the stopper still rises.
+  await dragToStart(page, dock, stepBars(dock).nth(1));
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: 'Steps "lift" and "lower" both move "stop1" at the same time.' })).toBeVisible();
+  await expect(dock.getByRole("button", { name: "Cycle time" })).toContainText("Cycle 1 s");
+  await savedMotion((motion) => JSON.stringify(motion.steps[1].start) === JSON.stringify({ after: "lift" }));
+});
+
 test("you approve the cycle row by row, an edit of a step's time takes its approval away and a move of its start keeps it, and Kinora must ask before it changes an approved step", async ({ page }) => {
   const dock = await draftOnTimeline(page);
   await expect(dock.getByLabel("Cycle time")).toHaveText("Cycle 0.9 s", { timeout: 30_000 });
@@ -620,6 +660,10 @@ test("the steps you chat about reach Kinora as chips; with Ask before on its cha
   const changes = motion.getByRole("region", { name: "Kinora\u2019s change" });
   await expect(changes.first()).toContainText("You rejected it.");
   await expect(asks).toContainText("Stopper 1: time 0.5 \u2192 0.2 s");
+  // An Accept that doesn't reach the builder says why, and you can send it again.
+  await page.route("**/ai/runs/*/answer", (route) => route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code: "AI_RUN_NOT_FOUND", message: "The builder didn't get it." } }) }), { times: 1 });
+  await asks.getByRole("button", { name: "Accept" }).click();
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "The builder didn't get it." })).toBeVisible();
   await asks.getByRole("button", { name: "Accept" }).click();
   await expect(footer(motion)).toContainText("Done");
   await expect(cycleTime).toContainText("Cycle 0.6 s");

@@ -19,9 +19,13 @@ export function createOverlay(material: Material | ((mesh: Mesh) => Material | M
   const place = new Matrix4();
   /** Stands `copy` where `mesh` stands now, for good. */
   const onTopOf = <Copy extends Mesh>(copy: Copy, mesh: Mesh) => Object.assign(copy, { matrixAutoUpdate: false, matrixWorldNeedsUpdate: true, matrix: mesh.matrixWorld.clone() });
+  /** Each drawn mesh with the mesh it stands on, and for one drawn many times the copies it draws. */
+  let drawnOn: { drawn: Mesh; mesh: Mesh; copies?: readonly number[] }[] = [];
+  let placed = ownPlace;
   const clear = () => {
     for (const drawn of group.children) if (drawn instanceof InstancedMesh) drawn.dispose();
     group.clear();
+    drawnOn = [];
   };
   return {
     /** Add this to the scene. */
@@ -36,18 +40,36 @@ export function createOverlay(material: Material | ((mesh: Mesh) => Material | M
      */
     show(pieces: readonly Piece[], placeOf: PlaceOf = ownPlace) {
       clear();
+      placed = placeOf;
       const copies = new Map<InstancedMesh, number[]>();
       for (const { mesh, copy } of pieces) {
         if (mesh instanceof InstancedMesh && copy !== undefined) {
           const chosen = copies.get(mesh);
           if (chosen) chosen.push(copy);
           else copies.set(mesh, [copy]);
-        } else group.add(onTopOf(new Mesh(mesh.geometry, paint(mesh)), mesh));
+        } else {
+          const drawn = onTopOf(new Mesh(mesh.geometry, paint(mesh)), mesh);
+          group.add(drawn);
+          drawnOn.push({ drawn, mesh });
+        }
       }
       for (const [mesh, chosen] of copies) {
         const drawn = onTopOf(new InstancedMesh(mesh.geometry, paint(mesh), chosen.length), mesh);
         chosen.forEach((copy, at) => drawn.setMatrixAt(at, placeOf(mesh, copy, place)));
         group.add(drawn);
+        drawnOn.push({ drawn, mesh, copies: chosen });
+      }
+    },
+    /** Stands what is drawn where its pieces stand now, such as after they moved, without drawing it again. */
+    follow() {
+      for (const { drawn, mesh, copies } of drawnOn) {
+        drawn.matrix.copy(mesh.matrixWorld);
+        drawn.matrixWorldNeedsUpdate = true;
+        if (!copies) continue;
+        const many = drawn as InstancedMesh;
+        copies.forEach((copy, at) => many.setMatrixAt(at, placed(mesh as InstancedMesh, copy, place)));
+        many.instanceMatrix.needsUpdate = true;
+        many.boundingSphere = null;
       }
     },
     clear,

@@ -2,8 +2,8 @@ import type { Group as MovingGroup } from "@kinemate/schema";
 import { stageMark } from "@kinemate/design/tokens";
 import { CatmullRomCurve3, Color, ConeGeometry, Group, type Matrix4, Mesh, MeshBasicMaterial, Quaternion, TubeGeometry, Vector3 } from "three";
 
-/** A chosen step's move: its group, and where it goes from and to, in mm or degrees from its start. */
-export type MoveArrow = { group: string; from: number; to: number };
+/** A chosen step's move: its group, where it goes from and to, in mm or degrees from its start, and when the step starts, in seconds. */
+export type MoveArrow = { group: string; from: number; to: number; at: number };
 
 /** How thick the arrow is, as a part of the camera's distance to it when it shows. */
 const THICK = 0.003;
@@ -16,9 +16,17 @@ const ALONG = new Vector3(0, 1, 0);
 /**
  * The path of a move in the drawing's frame, in metres: a slide's straight line from where its
  * middle stands before the move to where it stands after, or a turn's arc about its axis, through
- * its middle. `middle` is the group's middle as drawn, in mm. Empty for a move that goes nowhere.
+ * its middle. `middle` is the group's middle as drawn, in mm. `mount` is the move of the group it
+ * is mounted on, in the drawing's frame in metres, which carries the whole path along. Empty for a
+ * move that goes nowhere.
  */
-export function movePath(group: MovingGroup, middle: Vector3, from: number, to: number): Vector3[] {
+export function movePath(group: MovingGroup, middle: Vector3, from: number, to: number, mount?: Matrix4): Vector3[] {
+  const path = ownPath(group, middle, from, to);
+  return mount ? path.map((point) => point.applyMatrix4(mount)) : path;
+}
+
+/** A move's path as `movePath` gives it, for a group that is mounted on nothing. */
+function ownPath(group: MovingGroup, middle: Vector3, from: number, to: number): Vector3[] {
   if (group.kind === "carried" || from === to) return [];
   const axis = new Vector3(...group.axis).normalize();
   if (group.kind === "slide") return [from, to].map((at) => middle.clone().addScaledVector(axis, at - group.modelledAt).divideScalar(1000));

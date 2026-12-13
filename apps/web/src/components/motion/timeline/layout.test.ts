@@ -1,6 +1,6 @@
-import { type MotionFile, timing } from "@kinemate/schema";
+import { applyChanges, type MotionFile, motionProblems, timing } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { newStep, nextEnd, nudged, phaseAt, positionAt, sectionsOf, startAt, startAtTime, stepBeside, stepOrder, tickEvery } from "./layout";
+import { newStep, nextEnd, nudged, phaseAt, removal, sectionsOf, startAt, startAtTime, stepBeside, stepOrder, tickEvery } from "./layout";
 
 const finding = { evidence: "seen", sure: "high" } as const;
 const motion: MotionFile = {
@@ -80,6 +80,15 @@ describe("going through the steps", () => {
     expect(tickEvery(400)).toBe(0.2);
     expect(tickEvery(20)).toBe(5);
   });
+
+  it("keeps the ruler to a few marks however long the cycle or its target", () => {
+    for (const span of [3_600, 86_400, 1e13]) {
+      const every = tickEvery(1000 / span);
+      expect(every * (1000 / span)).toBeGreaterThanOrEqual(56);
+      expect(span / every).toBeLessThan(20);
+    }
+    expect(tickEvery(56 / 1000)).toBe(1000);
+  });
 });
 
 describe("dragging a step", () => {
@@ -117,8 +126,6 @@ describe("adding a step", () => {
 
   it("sends a slide to the other end of its travel from where it stands then, and runs a belt", () => {
     // The lift is drawn down; it is up from 3 s, after lift-up, and down again after lift-down.
-    expect(positionAt(motion, times, "lift", 1)).toBe(0);
-    expect(positionAt(motion, times, "lift", 3.2)).toBe(100);
     const up = newStep(motion, times, { id: "lift", kind: "slide" }, 1);
     expect(up).toEqual({ id: "lift-1", do: "move", group: "lift", to: 100, profile: "smooth", start: { after: "stop-up", wait: 0.5 }, time: 0.5, by: "you" });
     expect(newStep(motion, times, { id: "lift", kind: "slide" }, 3.2)).toMatchObject({ to: 0 });
@@ -126,5 +133,22 @@ describe("adding a step", () => {
     // A carried thing passes on from who holds it then: to the first group that doesn't, or back onto its belt from away.
     expect(newStep(motion, times, { id: "pallet", kind: "carried" }, 0, "top")).toEqual({ id: "pallet-1", do: "pass", thing: "pallet", to: "stop1", start: { first: true }, time: 0.5, by: "you" });
     expect(newStep(motion, times, { id: "pallet", kind: "carried" }, 0, "away")).toMatchObject({ do: "pass", to: "top" });
+  });
+});
+
+describe("taking a step away", () => {
+  it("leaves the steps that waited for it where they were, never waiting for each other", () => {
+    const steps: MotionFile["steps"] = [
+      { id: "p", do: "run", belt: "top", start: { first: true }, time: 1, by: "you" },
+      { id: "r", do: "move", group: "stop1", to: 20, profile: "air", start: { after: "p", wait: 0.5 }, time: 0.5, by: "you" },
+      { id: "x", do: "move", group: "lift", to: 100, profile: "smooth", start: { with: "r" }, time: 1, by: "you" },
+      { id: "y", do: "move", group: "arm", to: 90, profile: "smooth", start: { with: "r" }, time: 1, by: "you" },
+    ];
+    const before = timing(steps).times;
+    const after = applyChanges({ ...motion, steps }, removal(steps, before, "r"));
+    expect(motionProblems(after)).toEqual([]);
+    const { times: now } = timing(after.steps);
+    expect(after.steps.map((step) => step.id)).toEqual(["p", "x", "y"]);
+    for (const id of ["x", "y"]) expect(now.get(id)!.start).toBeCloseTo(before.get(id)!.start);
   });
 });

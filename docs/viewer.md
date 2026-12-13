@@ -351,6 +351,10 @@ chat's title turns it off, on this browser. It is on at first.
   part.
 - **Back to solid** when Kinora looks at something else (until the camera rests there), when the
   chat ends or closes, when you switch it off, and when you click on the stage.
+- **A step's glass.** The handle's `setGlass(paths)` draws the parts a playing step names
+  see-through, in place of what is looked at. A click on the stage leaves them. `setGlass(null)`
+  brings back what is looked at. The dock sets it while the step plays and clears it after, or when
+  it goes.
 - **It fades.** A part never jumps: it fades from its own look into glass in 0.35 s, easing in and
   out, and back the same way. Meanwhile a copy in its own materials fades out as the glass fades
   in, so the look stays the same at the start and the end. A part that fades back keeps its own
@@ -647,12 +651,20 @@ click beside the machine does nothing.
 part stays where it was drawn. Its handle adds `setPlayhead(seconds)`, `play(speed, loop, until?)`
 (which stops at `until`, such as the end of a step), `pause()` and `watchPlayhead(listener)`, which
 hears the time, whether it plays, how many groups have left their drawn place, and how many things
-fade. The clock runs in the stage's draw loop. `onMiddles` hears the middle of each group as drawn,
-in mm, so the timeline can put each group under its nearest station. The preview box carries
-`data-moved` while any group is out of its drawn place, for tests. A carried thing on its way out of
-the machine, or back in, fades where it stands, at full size: `data-fading` counts the things drawn
-part see-through. A new file from the same proposal, such as an edit, keeps the playhead where it
-was; a file from another proposal starts again at 0.
+fade. The clock runs in the stage's draw loop. `onMiddles` hears the middle and the box of each group
+as drawn, in mm: the middles put each group under its nearest station on the timeline, and the boxes
+place what the machine carries. It hears them again only when the model or the parts of the groups
+and belts change, not on each edit of the steps. The preview box carries `data-moved` while any group is out of
+its drawn place, for tests. A carried thing on its way out of the machine, or back in, fades where it
+stands, at full size: `data-fading` counts the things drawn part see-through.
+
+`motionOf` names whose cycle it is: the Motion page gives the module and its revision. A new file of
+the same one and the same proposal, such as an edit, keeps the playhead where it was, and keeps
+playing if it played. Anything else starts again at 0, stopped: another proposal, or another module
+or revision, also when neither file came from a proposal.
+
+The selected and marked parts keep their mark while they move. The mark is drawn once and then only
+moved, and only while a marked part belongs to a group or belt of the cycle.
 
 `coveredBottom` is how many pixels along the box's bottom lie under a card, such as the timeline:
 the model is framed in the free part above it, as beside the side cards.

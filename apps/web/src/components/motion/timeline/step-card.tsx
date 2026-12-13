@@ -1,6 +1,6 @@
 "use client";
 
-import { AWAY, type Belt, carriedThings, type ChosenStep, GROUND, type Group, type MotionFile, type MotionStep, moveFrom, moveSpeeds, ownerOf, type PROFILES, shares, type Start, startOfCycle, type StepSeeThrough, type Timing, waitingOn } from "@kinemate/schema";
+import { AWAY, type Belt, carriedThings, type ChosenStep, GROUND, type Group, type MotionFile, type MotionStep, moveFrom, moveSpeeds, moveTime, ownerOf, type PROFILES, type Start, startOfCycle, type StepSeeThrough, type Timing, waitingOn } from "@kinemate/schema";
 import { cn } from "cn";
 import { ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, Check, ChevronDown, Lock, LogIn, LogOut, type LucideIcon, Minus, RotateCcw, RotateCw, ScanEye, Sparkles, Trash2 } from "lucide-react";
 import { motion as animated, useReducedMotion } from "motion/react";
@@ -17,6 +17,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { AGENT } from "@/lib/agent";
 import { GLIDE } from "@/lib/glide";
+import { without } from "@/lib/without";
 import { KIND_ICONS } from "../proposal-view";
 import { ApprovedMark } from "./approve-check";
 import { NUDGE, waiting } from "./layout";
@@ -253,7 +254,7 @@ export function StepCard({
                   unit={`${unit}/s`}
                   least={0.01}
                   disabled={off || distance === 0}
-                  onCommit={(top) => edit({ time: Number(Math.max(NUDGE, distance / top / (1 - shares(profile).speedUp / 2 - shares(profile).slowDown / 2)).toFixed(2)) })}
+                  onCommit={(top) => edit({ time: Number(Math.max(NUDGE, moveTime(distance, top, profile)).toFixed(2)) })}
                 />
               </span>
             </Row>
@@ -388,13 +389,6 @@ export function StepCard({
       )}
     </animated.section>
   );
-}
-
-/** `thing` without its field `key`. */
-function without<T extends object, K extends keyof T>(thing: T, key: K): T {
-  const rest = { ...thing };
-  delete rest[key];
-  return rest;
 }
 
 /** A part's own name: the last piece of its path. */

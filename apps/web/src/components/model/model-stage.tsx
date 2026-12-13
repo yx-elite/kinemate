@@ -196,6 +196,8 @@ export function ModelStage({
   const [stepMarked, setStepMarked] = useState<readonly string[]>(NO_PATHS);
   /** The chosen step's move, as an arrow on its group in 3D. */
   const [stepArrow, setStepArrow] = useState<MoveArrow | null>(null);
+  /** The motion as you drag a bar on the timeline, or as Kinora's cursor acts it out: the 3D view plays it meanwhile. */
+  const [trying, setTrying] = useState<MotionFile | null>(null);
   /** How tall the timeline stands at the bottom of the stage, in pixels: 0 while it doesn't show. */
   const [dockHeight, setDockHeight] = useState(0);
   const dockRoom = dockHeight ? dockHeight + EDGE : 0;
@@ -294,7 +296,8 @@ export function ModelStage({
             selected={selected}
             marked={phone ? (phoneChat ? marked : stepMarked) : chatOpen ? marked : stepMarked}
             hidden={hiding.hidden}
-            motion={page === "motion" ? (ghost ?? motionFile.motion) : null}
+            motion={page === "motion" ? (trying ?? ghost ?? motionFile.motion) : null}
+            motionOf={`${moduleId}/${revision}`}
             arrow={page === "motion" && !chatOpen ? stepArrow : null}
             onMiddles={measuredGroups}
             onSizes={measured}
@@ -489,6 +492,7 @@ export function ModelStage({
             clears={clears}
             onMark={setStepMarked}
             onArrow={setStepArrow}
+            onTrying={setTrying}
             phone={phone}
             onHeight={setDockHeight}
           />

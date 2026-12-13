@@ -11,7 +11,8 @@ export type Speed = (typeof SPEEDS)[number];
 /** Which steps run and which are done: the timeline draws again only when this changes, not each frame. */
 export type Phase = { running: ReadonlySet<string>; done: ReadonlySet<string> };
 const START: Phase = { running: new Set(), done: new Set() };
-const keyOf = ({ running, done }: Phase) => `${[...running].sort().join(",")}|${done.size}`;
+const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((id) => b.has(id));
+const samePhase = (a: Phase, b: Phase) => sameSet(a.running, b.running) && sameSet(a.done, b.done);
 
 /**
  * Plays the cycle in the 3D view, which keeps the clock. The playhead reaches the page in two ways:
@@ -26,7 +27,7 @@ export function usePlayer(view: RefObject<PreviewHandle | null>, timing: Timing,
   const [pauseEach, setPauseEach] = useState(false);
   const at = useRef(0);
   const frames = useRef(new Set<(seconds: number) => void>());
-  const phaseKey = useRef(keyOf(START));
+  const phaseWas = useRef(START);
   const { times } = timing;
 
   useEffect(() => {
@@ -36,9 +37,8 @@ export function usePlayer(view: RefObject<PreviewHandle | null>, timing: Timing,
       for (const frame of frames.current) frame(seconds);
       setPlaying(plays);
       const now = phaseAt(seconds, times);
-      const key = keyOf(now);
-      if (key !== phaseKey.current) {
-        phaseKey.current = key;
+      if (!samePhase(now, phaseWas.current)) {
+        phaseWas.current = now;
         setPhase(now);
       }
     });

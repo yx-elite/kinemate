@@ -1,5 +1,4 @@
-import { AWAY, carriedThings, GROUND, type MotionFile, type MotionStep, ownerOf, type Start, startOfCycle, type StepTime, waitingOn } from "@kinemate/schema";
-
+import { AWAY, carriedThings, GROUND, type MotionChange, type MotionFile, type MotionStep, ownerOf, type Start, standsAt, type StepTime, waitingOn, waitsFor } from "@kinemate/schema";
 
 /** One row of the timeline: a belt, a group that slides or turns, or a carried thing, with its steps first to last. */
 export type Row = { id: string; name: string; kind: "belt" | "slide" | "turn" | "carried"; steps: MotionStep[] };
@@ -70,10 +69,15 @@ export function phaseAt(seconds: number, times: ReadonlyMap<string, StepTime>): 
   return { running, done };
 }
 
-/** Seconds between the ruler's marks, so marks stand at least `least` pixels apart at `perSecond`. */
+/**
+ * Seconds between the ruler's marks, so marks stand at least `least` pixels apart at `perSecond`,
+ * more than none. Past ten minutes a mark is 1, 2 or 5 times a power of ten, so a long cycle or
+ * target still gets only as many marks as fit.
+ */
 export function tickEvery(perSecond: number, least = 56): number {
-  for (const every of [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300]) if (every * perSecond >= least) return every;
-  return 600;
+  for (const every of [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]) if (every * perSecond >= least) return every;
+  const ten = 10 ** Math.floor(Math.log10(least / perSecond));
+  return [1, 2, 5].map((times) => times * ten).find((every) => every * perSecond >= least) ?? 10 * ten;
 }
 
 /** The step that starts after `seconds`, or before it, in `order`: where the arrow keys and Next step go. */
@@ -116,6 +120,22 @@ export function startAt(steps: readonly MotionStep[], times: ReadonlyMap<string,
 }
 
 /**
+ * The changes that take step `id` away. Steps that waited for it keep their place in time, each
+ * waiting for another step. Each one is placed among the steps as those before it were placed, so
+ * two steps never end up waiting for each other.
+ */
+export function removal(steps: readonly MotionStep[], times: ReadonlyMap<string, StepTime>, id: string): MotionChange[] {
+  let rest = steps.filter((other) => other.id !== id);
+  const changes: MotionChange[] = [{ change: "remove", id }];
+  for (const other of rest.filter((found) => waitsFor(found.start) === id)) {
+    const step = { ...other, start: startAt(rest, times, other.id, times.get(other.id)!.start, 1e-3) };
+    rest = rest.map((found) => (found.id === step.id ? step : found));
+    changes.push({ change: "step", step });
+  }
+  return changes;
+}
+
+/**
  * The start rule for a new step at `seconds`: after the step that ends last before then, waiting
  * the rest, or from the start of the cycle with a wait when no step ends before then.
  */
@@ -145,14 +165,6 @@ export function newStepId(steps: readonly MotionStep[], owner: string): string {
 /** How long a step you add takes at first, in seconds. */
 export const NEW_STEP_TIME = 0.5;
 
-/** Where a group stands at `seconds`, in mm or degrees: where its last move that started by then goes, or where it starts the cycle. */
-export function positionAt(motion: Pick<MotionFile, "groups" | "steps">, times: ReadonlyMap<string, StepTime>, group: string, seconds: number): number {
-  const moves = motion.steps.filter((step): step is Extract<MotionStep, { do: "move" }> => step.do === "move" && step.group === group && (times.get(step.id)?.start ?? Infinity) <= seconds + EPSILON);
-  const last = moves.sort((a, b) => times.get(a.id)!.start - times.get(b.id)!.start).at(-1);
-  const found = motion.groups.find((other) => other.id === group);
-  return last?.to ?? (found && found.kind !== "carried" ? startOfCycle(found) : 0);
-}
-
 /**
  * A step you add on `row` at `seconds`: yours, not approved, half a second long, starting then. A
  * slide or a turn goes to the other end of its travel from where it stands then; a belt runs; a
@@ -169,5 +181,5 @@ export function newStep(motion: Pick<MotionFile, "belts" | "groups" | "steps">, 
   }
   const group = motion.groups.find((found) => found.id === row.id);
   const travel = group && group.kind !== "carried" ? group.travel : 0;
-  return { ...set, do: "move", group: row.id, to: positionAt(motion, times, row.id, seconds) < travel / 2 ? travel : 0, profile: "smooth" };
+  return { ...set, do: "move", group: row.id, to: standsAt(motion, times, row.id, seconds + EPSILON) < travel / 2 ? travel : 0, profile: "smooth" };
 }

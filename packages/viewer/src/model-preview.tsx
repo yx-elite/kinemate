@@ -19,7 +19,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setPlayhead" | "play" | "pause" | "watchPlayhead"> & { frontInView(): Side | null };
+export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead"> & { frontInView(): Side | null };
 
 /**
  * A plain 3D preview of a packed model.glb: it fills its box, frames the whole model, and you can
@@ -108,6 +108,7 @@ export function ModelPreview({
   marked = NOTHING,
   hidden = NOTHING,
   motion = null,
+  motionOf,
   arrow = null,
   onMiddles,
   onPick,
@@ -154,6 +155,8 @@ export function ModelPreview({
   hidden?: readonly string[];
   /** The machine's cycle, which the handle plays: `play`, `pause`, `setPlayhead` and `watchPlayhead`. */
   motion?: MotionFile | null;
+  /** Whose cycle `motion` is, such as a module and its revision: a cycle of another one starts again from the beginning. */
+  motionOf?: string;
   /** The chosen step's move, shown as an arrow on its group: which way and how far. */
   arrow?: MoveArrow | null;
   /** Hears the middle and the box of each group of `motion` as drawn, in mm in the drawing's frame, once the model and the motion are both there. */
@@ -205,6 +208,7 @@ export function ModelPreview({
     fitParts: (paths, gentle) => stage.current?.fitParts(paths, gentle),
     fitBox: (low, high, gentle) => stage.current?.fitBox(low, high, gentle),
     seeThrough: (target) => stage.current?.seeThrough(target),
+    setGlass: (paths) => stage.current?.setGlass(paths),
     setPlayhead: (seconds) => stage.current?.setPlayhead(seconds),
     play: (speed, loop, until) => stage.current?.play(speed, loop, until),
     pause: () => stage.current?.pause(),
@@ -215,7 +219,7 @@ export function ModelPreview({
     frontInView: () => (stage.current ? sideToward(stage.current.cameraFrom(), placement) : null),
   }));
   useEffect(() => stage.current?.setDark(dark), [dark]);
-  useEffect(() => stage.current?.setMotion(motion), [motion]);
+  useEffect(() => stage.current?.setMotion(motion, motionOf), [motion, motionOf]);
   useEffect(() => stage.current?.setArrow(arrow), [arrow]);
   /** The playhead as the stage last told it, and who else hears it, through the handle. */
   const lastPlayhead = useRef<[number, boolean, number, number]>([0, false, 0, 0]);

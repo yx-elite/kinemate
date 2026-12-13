@@ -76,6 +76,8 @@ const GLIDE_SECONDS = 0.45;
 const GENTLE_SECONDS = 0.9;
 /** How long the camera rests before the view looks for what is in the way again, in milliseconds. */
 const REST_MS = 200;
+/** One piece of the model as a key: its mesh, and its copy for a mesh drawn many times. */
+const pieceKey = ({ mesh, copy }: Piece) => `${mesh.id}:${copy ?? -1}`;
 /**
  * How much less of the view a fitted part fills than the whole model does: about half the free part
  * of the stage, so the machine around it shows where it is, and a card on the right leaves it clear.
@@ -194,7 +196,7 @@ const COST_EVERY = 500;
  * Or `glass`: exactly these parts turn see-through, wherever the camera is, such as the parts the
  * engineer accepted for a step while it plays.
  */
-export type SeeTarget = { paths: readonly string[] } | { low: readonly number[]; high: readonly number[] } | { glass: readonly string[] };
+export type SeeTarget = { paths: readonly string[] } | { low: readonly number[]; high: readonly number[] };
 
 /** What hears a face being picked: the pick itself, whether a face can be picked, and which face the pointer is over. */
 export type FaceWatch = { pick: (face: Face) => void; fits: (face: Face) => boolean; hover?: (fits: boolean | null) => void };
@@ -383,14 +385,21 @@ export type Stage = {
    * and Fit and Reset view still frame those parts. A click on the stage, or null, makes them solid.
    */
   seeThrough(target: SeeTarget | null): void;
+  /**
+   * Draws the parts at `paths` see-through, such as those a step names while it plays, in place of
+   * what `seeThrough` looks at. A click on the stage leaves them. With null, `seeThrough`'s target
+   * shows again.
+   */
+  setGlass(paths: readonly string[] | null): void;
   /** Tells `listener` the paths of the parts drawn see-through, each time they change. Until it is called with nothing. */
   watchSeeThrough(listener?: (paths: readonly string[]) => void): void;
   /**
-   * The machine's cycle to play, or null: every part goes back where the drawing shows it. A new
-   * cycle of the same steps, such as after an edit, keeps the playhead where it is and goes on
-   * playing; another one starts from the beginning, stopped.
+   * The machine's cycle to play, or null: every part goes back where the drawing shows it. `of`
+   * names whose cycle it is, such as a module and its revision. A new cycle of the same one and the
+   * same proposal, such as after an edit, keeps the playhead where it is and goes on playing;
+   * another one starts from the beginning, stopped.
    */
-  setMotion(motion: MotionFile | null): void;
+  setMotion(motion: MotionFile | null, of?: string): void;
   /** Puts the cycle at `seconds` from its start, and the machine where it is then. It keeps playing if it played. */
   setPlayhead(seconds: number): void;
   /**
@@ -408,7 +417,7 @@ export type Stage = {
   watchPlayhead(listener?: (seconds: number, playing: boolean, moved: number, fading: number) => void): void;
   /**
    * Tells `listener` the middle and the box of each group of the cycle as drawn, in mm in the drawing's frame,
-   * each time the cycle or the model changes. Until it is called with nothing.
+   * each time the model or the parts of the cycle's groups and belts change. Until it is called with nothing.
    */
   watchMiddles(listener?: (middles: ReadonlyMap<string, Vector3>, boxes: ReadonlyMap<string, DrawnBox>) => void): void;
   /** Shows which way and how far a step moves its group, as an arrow on it, or nothing. */
@@ -550,6 +559,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const moving = createMoving();
   /** The cycle that plays, worked out once, with the parts of each moving group and their middles as drawn, in mm. */
   let cycle: (Cycle & { paths: Map<string, readonly string[]>; middles: Map<string, Vector3>; copyOf: Map<string, string> }) | null = null;
+  /** Whose cycle plays, as `setMotion` named it. */
+  let cycleOfWhom: string | undefined;
+  /** The groups' boxes and middles as drawn, measured once per model and per set of moving parts. */
+  let measured: { model: Object3D; parts: string; middles: Map<string, Vector3>; boxes: Map<string, DrawnBox> } | undefined;
+  /** Whether a marked part moves in the cycle: worked out again when the marks or the moving parts change, and only while something is marked. */
+  let marksMove: boolean | undefined;
 
   let playhead = 0;
   let playing: { speed: number; loop: boolean; until?: number } | null = null;
@@ -591,25 +606,41 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
         }),
       );
       hideAll();
+      // What is marked of the things that fade now hides: the mark leaves those.
+      if (marks.shown) mark();
     } else moving.apply(model, parts, moves, hiding.hides);
     fading.place(model, poses);
-    if (selected !== null || alsoMarked.length > 0) mark();
+    if (marks.shown && cycle && (marksMove ??= markedMoves())) marks.follow();
     dirty = true;
+  };
+  /** The paths of the selected and the marked parts. */
+  const markedPaths = () => (selected === null ? alsoMarked : [selected, ...alsoMarked]);
+  /** Whether a piece of a marked part belongs to a group or belt of the cycle. */
+  const markedMoves = () => {
+    if (!parts) return false;
+    const marked = new Set(markedPaths().flatMap((path) => parts!.piecesOf(path).map(pieceKey)));
+    return [...cycle!.paths.values()].some((paths) => paths.some((path) => parts!.piecesOf(path).some((piece) => marked.has(pieceKey(piece)))));
   };
   /** Draws the chosen step's arrow, from the cycle's groups and their middles as drawn. */
   const drawArrow = () => {
     const group = arrowFor && cycle?.motion.groups.find((found) => found.id === arrowFor!.group);
     const middle = arrowFor && cycle?.middles.get(arrowFor.group);
     if (!arrowFor || !group || !middle || !model) moveArrow.hide();
-    else moveArrow.show(movePath(group, middle, arrowFor.from, arrowFor.to), model.matrixWorld, camera.position);
+    else {
+      // A group mounted on another moves with it: the arrow stands where the mount has it as the step starts.
+      const mount = group.kind !== "carried" && group.on !== undefined ? posesAt(cycle!, arrowFor.at).get(group.on)?.matrix : undefined;
+      moveArrow.show(movePath(group, middle, arrowFor.from, arrowFor.to, mount), model.matrixWorld, camera.position);
+    }
     dirty = true;
   };
   /** Works out the cycle of `motion` for the model on the stage: its groups' parts, and their boxes and middles as drawn. */
   const cycleFor = (motion: MotionFile) => {
     const paths = movingParts(motion);
-    const middles = new Map<string, Vector3>();
-    const boxes = new Map<string, DrawnBox>();
-    if (model && parts) {
+    // The groups are measured again only for another model or other moving parts: an edit of the steps keeps them.
+    const movingNow = JSON.stringify([[...paths], motion.groups.map((group) => (group.kind === "carried" ? group.copies : undefined))]);
+    if (model && parts && (measured?.model !== model || measured.parts !== movingNow)) {
+      const middles = new Map<string, Vector3>();
+      const boxes = new Map<string, DrawnBox>();
       // The things that fade show again, so their boxes are measured as drawn: `pose` draws them again.
       if (faded.length > 0) {
         faded = fadedPaths = [];
@@ -623,8 +654,11 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
         boxes.set(group.id, box);
         middles.set(group.id, middleOfBox(box));
       }
+      measured = { model, parts: movingNow, middles, boxes };
+      marksMove = undefined;
       tellMiddles?.(middles, boxes);
     }
+    const { middles, boxes } = model && measured?.model === model ? measured : { middles: new Map<string, Vector3>(), boxes: new Map<string, DrawnBox>() };
     const copyOf = new Map(carriedThings(motion.groups).flatMap((thing) => (thing.copyOf === undefined ? [] : [[thing.id, thing.copyOf] as const])));
     return { ...cycleOf(motion, boxes), paths, middles, copyOf };
   };
@@ -632,6 +666,10 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let hidden: readonly string[] = [];
   /** What the see-through parts are in front of, if anything. */
   let seeTarget: SeeTarget | null = null;
+  /** The parts a playing step draws see-through, in place of what `seeTarget` looks at. */
+  let stepGlass: readonly string[] | null = null;
+  /** Whether anything is drawn see-through on purpose: a target looked at, or a step's glass. */
+  const looking = () => seeTarget !== null || stepGlass !== null;
   /** The paths of the parts drawn see-through. Their own pieces are hidden, so clicks go through them. */
   let seeing: readonly string[] = [];
   /** The camera moved, or what is looked at changed: look again once it rests. */
@@ -684,7 +722,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   };
   /** Makes the see-through parts solid again, and looks again when the camera rests if something is still looked at. */
   const solidAgain = () => {
-    seeAgain = seeTarget !== null;
+    seeAgain = looking();
     const had = seeing.length > 0;
     seeing = [];
     fadeToSeeing();
@@ -693,8 +731,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** Draws the mark on the selected part of the model as it stands now, on the pieces that show. */
   const mark = () => {
     model?.updateWorldMatrix(true, true);
-    const paths = selected === null ? alsoMarked : [selected, ...alsoMarked];
-    marks.show(parts ? paths.flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece)) : []);
+    marks.show(parts ? markedPaths().flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece)) : []);
+    marksMove = undefined;
     dirty = true;
   };
   let tellPick: ((path: string | null) => void) | undefined;
@@ -805,7 +843,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     pressed = undefined;
     if (!from || !model || from.dragged || farFrom(from, event)) return;
     aimAt(event);
-    // A click on the stage ends the see-through: you look at something else now.
+    // A click on the stage ends the see-through: you look at something else now. A playing step's glass stays.
     if (!tellFace && seeTarget) {
       seeTarget = null;
       solidAgain();
@@ -845,7 +883,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   controls.addEventListener("change", () => {
     dirty = true;
     movedAt = performance.now();
-    if (seeTarget) seeAgain = true;
+    if (looking()) seeAgain = true;
   });
   let frame = 0;
   let before = performance.now();
@@ -1232,17 +1270,16 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
    */
   function lookThrough() {
     seeAgain = false;
-    if (!model || !parts || !seeTarget) return;
-    if ("glass" in seeTarget) return showSeeing([...seeTarget.glass]);
+    if (!model || !parts) return;
+    if (stepGlass) return showSeeing([...stepGlass]);
+    if (!seeTarget) return;
     hiding.apply(parts, hidden);
     model.updateWorldMatrix(true, true);
     const looked = "paths" in seeTarget ? seeTarget.paths.flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece)) : [];
     const box = new Box3().setFromPoints("paths" in seeTarget ? pieceCorners(looked, hiding) : spaceCorners(seeTarget.low, seeTarget.high));
     // What is looked at, and the marked parts, stay solid: the rays go through them.
-    const kept = new Set<string>();
-    const key = ({ mesh, copy }: Piece) => `${mesh.id}:${copy ?? -1}`;
-    for (const piece of [...looked, ...(selected === null ? alsoMarked : [selected, ...alsoMarked]).flatMap((path) => parts!.piecesOf(path))]) kept.add(key(piece));
-    showSeeing(inTheWay(model, parts, camera.position, box, (piece) => hiding.hides(piece) || kept.has(key(piece))));
+    const kept = new Set([...looked, ...markedPaths().flatMap((path) => parts!.piecesOf(path))].map(pieceKey));
+    showSeeing(inTheWay(model, parts, camera.position, box, (piece) => hiding.hides(piece) || kept.has(pieceKey(piece))));
   }
 
   /** Draws the parts `next` see-through, and tells who listens when they changed. */
@@ -1329,13 +1366,14 @@ async function show(src: string, sameMachine: boolean) {
     faded = fadedPaths = [];
     glass.clear();
     seeing = [];
-    seeAgain = seeTarget !== null;
+    seeAgain = looking();
     trees = { built: false };
     if (seeTarget) buildTrees();
     hiding.apply(parts, hidden);
     if (cycle) {
       cycle = cycleFor(cycle.motion);
       pose();
+      marks.follow();
       drawArrow();
     }
     tellSeeThrough?.(seeing);
@@ -1438,13 +1476,13 @@ async function show(src: string, sameMachine: boolean) {
     setSelected(path) {
       if (path === selected) return;
       selected = path;
-      if (seeTarget) seeAgain = true;
+      if (looking()) seeAgain = true;
       mark();
       found();
     },
     setMarked(paths) {
       alsoMarked = paths;
-      if (seeTarget) seeAgain = true;
+      if (looking()) seeAgain = true;
       mark();
     },
     setHidden(paths) {
@@ -1453,7 +1491,7 @@ async function show(src: string, sameMachine: boolean) {
       // Hiding is at once: every see-through part turns solid with no fade, and it looks again.
       const had = seeing.length > 0;
       seeing = [];
-      seeAgain = seeTarget !== null;
+      seeAgain = looking();
       glass.clear();
       applyHidden();
       if (had) tellSeeThrough?.(seeing);
@@ -1463,23 +1501,29 @@ async function show(src: string, sameMachine: boolean) {
     },
     seeThrough(target) {
       seeTarget = target;
-      // Named glass needs no rays, so no search trees.
-      if (target && !("glass" in target)) buildTrees();
+      if (target) buildTrees();
+      solidAgain();
+    },
+    setGlass(paths) {
+      stepGlass = paths;
       solidAgain();
     },
     watchSeeThrough(listener) {
       tellSeeThrough = listener;
       listener?.(seeing);
     },
-    setMotion(motion) {
-      const same = cycle !== null && motion !== null && cycle.motion.fromProposal === motion.fromProposal;
+    setMotion(motion, of) {
+      const same = cycle !== null && motion !== null && cycleOfWhom === of && cycle.motion.fromProposal === motion.fromProposal;
       cycle = motion ? cycleFor(motion) : null;
+      cycleOfWhom = of;
       drawArrow();
       playhead = same ? Math.min(playhead, cycle!.places.cycle) : 0;
       if (!same) playing = null;
       else if (playing?.until !== undefined) playing = { ...playing, until: undefined };
       pose();
-      tellPlayhead?.(playhead, false, movedGroups, fadingGroups);
+      // Parts that no longer move went back where they were drawn: the mark goes with them.
+      marks.follow();
+      tellPlayhead?.(playhead, playing !== null, movedGroups, fadingGroups);
     },
     setPlayhead(seconds) {
       playhead = Math.min(Math.max(seconds, 0), cycle?.places.cycle ?? 0);
@@ -1526,7 +1570,7 @@ async function show(src: string, sameMachine: boolean) {
     },
     watchMiddles(listener) {
       tellMiddles = listener;
-      if (listener && cycle && model) listener(cycle.middles, cycle.boxes);
+      if (listener && cycle && measured && measured.model === model) listener(measured.middles, measured.boxes);
     },
     watchSizes(listener) {
       tellSizes = listener;
