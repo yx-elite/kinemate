@@ -1,4 +1,4 @@
-import { AWAY, type Belt, boxesOf, boxMiddle, carriedThings, type CycleStep, type DrawnBox, GROUND, type Group, type MotionFile, type MotionStep, type MoveProfile, motionFromProposal, movedPoint, moveFrom, ownerOf, placesOf, type Proposal, startOfCycle, timing } from "@kinemate/schema";
+import { AWAY, type Belt, boxesOf, boxMiddle, carriedThings, type CycleStep, type DrawnBox, GROUND, type Group, type MotionFile, type MotionStep, type MoveProfile, draftOf, movedPoint, moveFrom, ownerOf, placesOf, type Proposal, startOfCycle, timing } from "@kinemate/schema";
 
 /** A step of the timeline or of a proposal's draft cycle: what both have, and what only the timeline's steps have. */
 type AnyStep = CycleStep | (MotionStep & { approved?: unknown });
@@ -176,10 +176,11 @@ export function timelineNow(motion: MotionFile | null, newest?: { id: string; pr
   if (motion) {
     const { lines, cycle } = stepLines(motion, namesOf(motion.belts, motion.groups), parts);
     const aim = motion.target === undefined ? "" : `, aiming for ${seconds(motion.target)}`;
-    blocks.push(`The timeline now (motion.json, accepted from proposal ${motion.fromProposal}): ${motion.steps.length} steps, a cycle of ${seconds(cycle)}${aim}.\n${lines.join("\n")}`);
+    const from = motion.fromProposal === undefined ? "" : `, accepted from proposal ${motion.fromProposal}`;
+    blocks.push(`The timeline now (motion.json${from}): ${motion.steps.length} steps, a cycle of ${seconds(cycle)}${aim}.\n${lines.join("\n")}`);
   }
-  if (newest && newest.id !== motion?.fromProposal) {
-    const draft = motionFromProposal(newest.id, newest.proposal);
+  const draft = draftOf(motion, newest);
+  if (newest && draft) {
     const { lines, cycle } = stepLines(draft, namesOf(draft.belts, draft.groups), parts);
     const head = motion ? `Your newest draft, proposal ${newest.id}, not accepted yet` : `The timeline now: nothing accepted yet, so it plays your draft from proposal ${newest.id}`;
     blocks.push(`${head}: ${draft.steps.length} steps, a cycle of ${seconds(cycle)}.\n${lines.join("\n")}`);
