@@ -81,8 +81,9 @@ Give it the cell's truth file and it prints the cell's 19 points instead:
 - Each of the 9 movers: the table, carriage, lift, both jaws, clamp, pusher, outfeed lift and the
   belt's drive pulley. Right when one group moves exactly those parts (fasteners may come along
   or stay), along or about the right axis, and reaches the same places within 5 mm or 5 degrees.
-  The belt section moves with the outfeed lift: its parts may be in the lift's group or in a belt
-  mounted on the lift.
+  The belt section moves with the outfeed lift: its parts may be in the lift's group, in a belt
+  mounted on the lift, or in a mover mounted on the lift, such as an idler pulley found as a turn
+  of its own.
 - 3 mounts: the lift on the carriage, both jaws on the lift, the drive pulley on the outfeed
   lift.
 - The belt: found with its way and its top within 30 mm, no other belt, and mounted on the
@@ -93,7 +94,8 @@ Give it the cell's truth file and it prints the cell's 19 points instead:
 - The 4 places where things stop each have a station within 30 mm, seen from above.
 
 Outside the points, the cycle must move every mover, pass the cap to the gripper and then to its
-housing, push the part, pass it to the outfeed belt, lower the lift, and then run the belt.
+housing, push the part, pass it to the outfeed belt, and after that move the lift and run the belt,
+in either order: the drawing doesn't tell which comes first.
 
 ## The line
 

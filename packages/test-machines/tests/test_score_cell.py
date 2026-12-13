@@ -245,6 +245,27 @@ def test_the_belt_section_may_ride_in_the_lift_or_in_its_belt(key: dict[str, Any
     assert _change(key, section_in_lift_only) == []
 
 
+def test_an_idler_pulley_may_be_a_turn_of_its_own_on_the_lift(key: dict[str, Any]) -> None:
+    def own_turn(proposal: dict[str, Any]) -> None:
+        lift = _group(proposal, "outfeedLift")
+        idler = [p for p in lift["parts"] if p.endswith(("Pulley Shaft 85:1", "Belt Pulley 30:1"))]
+        assert len(idler) == 2
+        lift["parts"] = [p for p in lift["parts"] if p not in idler]
+        belt = proposal["belts"][0]
+        belt["parts"] = [p for p in belt["parts"] if p not in idler]
+        turn = {"id": "idler", "name": "Idler pulley", "kind": "turn", "parts": idler} | SURE
+        turn |= {"axis": [1, 0, 0], "origin": [0, -164, 253], "travel": 360, "modelledAt": 0}
+        proposal["groups"].append(turn | {"on": "outfeedLift"})
+
+    assert _change(key, own_turn) == []
+
+    def not_mounted(proposal: dict[str, Any]) -> None:
+        own_turn(proposal)
+        _group(proposal, "idler").pop("on")
+
+    assert _change(key, not_mounted) == ["Outfeed lift slides 150 mm along +Z"]
+
+
 def test_fasteners_may_come_along_or_stay(key: dict[str, Any]) -> None:
     def leave_screws(proposal: dict[str, Any]) -> None:
         table = _group(proposal, "table")
@@ -265,7 +286,7 @@ def test_a_station_may_stand_at_any_height(key: dict[str, Any]) -> None:
         ("push", "the pusher pushing housing1 off"),
         ("onto-belt", "housing1 passing to the outfeed belt"),
         ("lower", "the outfeed lift moving after the part is on its belt"),
-        ("run-out", "the outfeed belt running after the lift moves"),
+        ("run-out", "the outfeed belt running after the part is on it"),
         ("unclamp", "clamp"),
     ],
 )
@@ -280,6 +301,14 @@ def test_the_cycle_tells_what_it_leaves_out(key: dict[str, Any], drop: str, said
     check = cell_cycle_check(proposal, key)
     assert not check.ok
     assert said in check.why
+
+
+def test_the_belt_may_run_before_its_lift_moves(key: dict[str, Any]) -> None:
+    proposal = _right(key)
+    steps = {s["id"]: s for s in proposal["cycle"]}
+    steps["run-out"]["start"] = {"after": "onto-belt"}
+    steps["lower"]["start"] = {"after": "run-out"}
+    assert cell_cycle_check(proposal, key).ok
 
 
 def test_the_cap_must_reach_its_housing_after_the_gripper(key: dict[str, Any]) -> None:

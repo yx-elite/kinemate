@@ -86,20 +86,35 @@ class _Proposal:
         best = max(self.groups, key=lambda g: len(self.parts(g) & want), default=None)
         return best if best is not None and self.parts(best) & want else None
 
+    def riders(self, id: str) -> set[str]:
+        """The parts of every mover mounted on the group `id`, directly or through another."""
+        found: set[str] = set()
+        on = {id}
+        while True:
+            more = {g["id"] for g in self.groups if g.get("on") in on} - on
+            if not more:
+                return found
+            on |= more
+            for group in self.groups:
+                if group["id"] in more:
+                    found |= self.parts(group)
+
 
 def _same_parts(
     proposal: _Proposal, group: dict[str, Any], want: list[str], mounted: set[str] = frozenset()
 ) -> str | None:
     """What is wrong with the group's parts, or None. Fasteners may come along, or stay. A belt
     mounted on the group moves with it, so its parts count as the group's. They may also hold
-    the parts of a mover mounted on the group (`mounted`), such as the belt's drive pulley."""
+    the parts of a mover mounted on the group (`mounted`), such as the belt's drive pulley. A
+    part in a mover mounted on the group moves with it too, so it is not missed: an idler
+    pulley found as a turn of its own on the lift."""
     have = proposal.parts(group)
     riding: set[str] = set()
     for belt in proposal.belts:
         if belt.get("on") == group["id"]:
             riding |= proposal.parts(belt)
     fasteners = set(proposal.truth["fasteners"])
-    missing = set(want) - have - riding - fasteners
+    missing = set(want) - have - riding - proposal.riders(group["id"]) - fasteners
     extra = (have - set(want) - fasteners) | (riding - set(want) - mounted - fasteners)
     if missing:
         return f"misses {len(missing)} part(s), such as {sorted(missing)[0]}"
@@ -493,8 +508,9 @@ def _starts(cycle: list[dict[str, Any]]) -> dict[str, float]:
 def cell_cycle_check(proposal: dict[str, Any], truth: dict[str, Any]) -> Point:
     """The draft cycle moves every mover, passes the cap to the gripper and later to its housing,
     and moves the pusher past where it meets the part. Then the pushed part passes to the outfeed
-    belt, the outfeed lift moves after that, and the belt runs after the lift starts, so the part
-    leaves. A drive pulley needs no move: its belt turns it."""
+    belt, and after that the outfeed lift moves and the belt runs, so the part leaves: in either
+    order, since the drawing doesn't tell which comes first. A drive pulley needs no move: its
+    belt turns it."""
     found = _Proposal(proposal, truth)
     ids = {}
     for motion in truth["motions"]:
@@ -545,8 +561,8 @@ def cell_cycle_check(proposal: dict[str, Any], truth: dict[str, Any]) -> Point:
         left.append(f"{story['pushed']} passing to the outfeed belt")
     elif not lowered:
         left.append("the outfeed lift moving after the part is on its belt")
-    elif not any(t >= min(lowered) for t in runs):
-        left.append("the outfeed belt running after the lift moves")
+    elif not any(t >= min(onto) for t in runs):
+        left.append("the outfeed belt running after the part is on it")
     why = f"{len(found.cycle)} steps" + (f", leaves out {', '.join(left)}" if left else "")
     name = "Cycle moves every mover, hands the cap on and sends the part out"
     return Point(name, not left, why)
