@@ -46,7 +46,7 @@ import { boxOf, createMoving, middleOfBox } from "./moving.ts";
 import { createSeeThrough, inTheWay } from "./see-through.ts";
 import { directionOf, easeInOut, turnToward, type ViewSide } from "./views.ts";
 import { createPace } from "./pace.ts";
-import { type Cycle, cycleOf, type Pose, posesAt } from "./poses.ts";
+import { type Cycle, cycleOf, movingParts, type Pose, posesAt } from "./poses.ts";
 import { indexParts, type PartIndex, type Piece } from "./part-index.ts";
 import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
 import { type FaceHit, faceAt, pick, prepareSome } from "./picking.ts";
@@ -597,7 +597,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   };
   /** Works out the cycle of `motion` for the model on the stage: its groups' parts, and their boxes and middles as drawn. */
   const cycleFor = (motion: MotionFile) => {
-    const paths = new Map(motion.groups.map((group) => [group.id, group.parts]));
+    const paths = movingParts(motion);
     const middles = new Map<string, Vector3>();
     const boxes = new Map<string, DrawnBox>();
     if (model && parts) {

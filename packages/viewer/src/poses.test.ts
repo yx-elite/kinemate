@@ -1,7 +1,7 @@
 import { type DrawnBox, MotionFile, motionFromProposal, Proposal } from "@kinemate/schema";
 import { Matrix4, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { cycleOf, posesAt } from "./poses.ts";
+import { cycleOf, movingParts, posesAt } from "./poses.ts";
 
 // The sample conveyor: the belt brings the pallet 500 mm to Station 1 in 3 s, then the stopper drops
 // 20 mm while the arm swings 90° about a pin 10 mm along X.
@@ -89,6 +89,31 @@ describe("posesAt", () => {
     expect(poses(1.5).matrix.determinant()).toBeCloseTo(1);
     expect(poses(2).shown).toBe(1);
     expect(middle(2)).toEqual([1000, 900, 0]);
+  });
+
+  it("moves a belt mounted on a lift with the lift, before the groups, so its drive pulley moves as its own group", () => {
+    const mounted = motionFromProposal(
+      "p001",
+      Proposal.parse({
+        belts: [{ ...finding, id: "out", name: "Outfeed belt", parts: ["Cell/Belt:1", "Cell/Pulley:1"], direction: [0, -1, 0], surface: 268, on: "lift" }],
+        groups: [
+          { ...finding, id: "lift", name: "Outfeed lift", kind: "slide", parts: ["Cell/Carriage:1"], axis: [0, 0, 1], travel: 150, modelledAt: 150 },
+          { ...finding, id: "drive", name: "Drive pulley", kind: "turn", parts: ["Cell/Pulley:1"], axis: [1, 0, 0], origin: [0, -388, 253], travel: 360, modelledAt: 0, on: "lift" },
+        ],
+        stations: [],
+        cycle: [{ id: "lower", do: "move", group: "lift", to: 0, start: { first: true }, time: 1, why: "Brings the belt down" }],
+      }),
+    );
+    expect([...movingParts(mounted)]).toEqual([
+      ["out", ["Cell/Belt:1", "Cell/Pulley:1"]],
+      ["lift", ["Cell/Carriage:1"]],
+      ["drive", ["Cell/Pulley:1"]],
+    ]);
+    const poses = posesAt(cycleOf(mounted), 1);
+    expect([...poses.keys()]).toEqual(["out", "lift", "drive"]);
+    const down = new Vector3(0, 0, 0).applyMatrix4(poses.get("out")!.matrix).multiplyScalar(1000);
+    expect(down.toArray().map(Math.round)).toEqual([0, 0, -150]);
+    expect(poses.get("out")!.matrix.equals(poses.get("lift")!.matrix)).toBe(true);
   });
 
   it("shows every group that only moves in full", () => {
