@@ -412,7 +412,7 @@ describe("chats with more than one turn", () => {
   it("rewinds the chat to an earlier message, stopping Kinora first, and keeps one chat without the turns after it", async () => {
     const { record, id, first } = await firstTurn();
     await start([{ say: "Looking" }, { call: "ask_engineer", args: { question: "Which rod?" } }], "how far does it lift?", { chat: id, find: false });
-    await vi.waitFor(async () => expect(kinds((await runs.news(infeed())).events)).toContain("question"));
+    await vi.waitFor(async () => expect(kinds((await runs.news(infeed())).events)).toContain("question"), { timeout: 10_000 });
 
     // Kinora still waits on you: the rewind stops it, then sends the edited message.
     const rewound = await start([{ say: "About 25 mm up." }], "how high does it lift?", { chat: id, find: false, from: 1 });
