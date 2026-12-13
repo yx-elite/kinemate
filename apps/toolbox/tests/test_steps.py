@@ -1,0 +1,270 @@
+"""Kinora changes single steps of the cycle, and can't get past the engineer's approvals."""
+
+from __future__ import annotations
+
+import copy
+import json
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+from kinemate_toolbox.cycle import approval_problems
+from kinemate_worker.messages import write_json
+from kinemate_worker.shapes import shape_problem
+from test_hand_in import SHARED, _answer_later, _proposal
+from toolbox_runs import call, conveyor_run, error, make_server_for
+
+APPROVED = {"by": "Ada", "at": "2026-12-13T09:00:00.000Z"}
+
+
+@pytest.fixture(scope="module")
+def conveyor(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, dict[str, Any]]:
+    return conveyor_run(tmp_path_factory)
+
+
+def _motion(proposal: dict[str, Any]) -> dict[str, Any]:
+    """The motion the engineer saved from `proposal`, with its stopper step approved."""
+    steps = []
+    for found in proposal["cycle"]:
+        step = found | {"by": "kinora", "guess": True}
+        if found["do"] == "move":
+            step |= {"profile": "air", "approved": APPROVED}
+        steps.append(step)
+    found = {key: proposal[key] for key in ("belts", "groups", "stations")}
+    return {"format": 1, "fromProposal": "p001", **found, "steps": steps}
+
+
+def _server(
+    conveyor: tuple[Path, dict[str, Any]], folder: Path, waiting: bool = False, **changes: Any
+) -> Any:
+    """A run whose module saved the motion: proposal p001, accepted, its stopper approved. With
+    `waiting`, a newer proposal p002 waits for the engineer, so step edits go into that draft."""
+    proposal = _proposal(conveyor[1])
+    for id in ("p001", "p002") if waiting else ("p001",):
+        (folder / "proposals" / id).mkdir(parents=True)
+        write_json(folder / "proposals" / id / "proposal.json", {"proposal": proposal})
+    write_json(folder / "motion.json", _motion(proposal))
+    paths = {name: str(folder / name) for name in ("motion.json", "proposals", "questions")}
+    return make_server_for(
+        conveyor[0],
+        motion=paths["motion.json"],
+        proposals=paths["proposals"],
+        questions=paths["questions"],
+        proposal=str(folder / "handed-in.json"),
+        **changes,
+    )
+
+
+def _takes_changes(folder: Path, answer: str | None = "Accept") -> list[dict[str, Any]]:
+    """Answers every change handed in to `folder` with `answer`, as the helper does once the change
+    is in the motion or the engineer answered. Gives the changes, in the order they came."""
+    taken: list[dict[str, Any]] = []
+
+    def take() -> None:
+        seen: set[str] = set()
+        while True:
+            for found in sorted(folder.glob("*.change.json")) if folder.exists() else []:
+                if found.name in seen:
+                    continue
+                seen.add(found.name)
+                taken.append(json.loads(found.read_text(encoding="utf-8")))
+                reply = found.with_name(found.name.replace(".change.", ".answer."))
+                write_json(reply, {"format": 1, "answer": answer})
+            time.sleep(0.05)
+
+    threading.Thread(target=take, daemon=True).start()
+    return taken
+
+
+def _text(result: Any) -> str:
+    assert not result.is_error, result.content
+    return result.content[0].text
+
+
+def _handed_in(folder: Path) -> dict[str, Any]:
+    return json.loads((folder / "handed-in.json").read_text(encoding="utf-8"))
+
+
+def test_finds_the_same_approval_problems_as_the_helper() -> None:
+    shared = json.loads((SHARED / "approval-problems.json").read_text(encoding="utf-8"))
+    for change in shared["changes"]:
+        cycle = copy.deepcopy(shared["cycle"])
+        for (at, key), value in change["sets"]:
+            cycle[at][key] = value
+        if "remove" in change:
+            del cycle[change["remove"]]
+        problems = approval_problems(shared["steps"], cycle, change.get("allowed", []))
+        assert problems == change["problems"]
+
+
+def test_the_cycle_says_which_steps_are_approved(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    said = call(_server(conveyor, tmp_path), "cycle").structured_content
+    assert said["cycle"] == "Saved by the engineer"
+    assert said["cycleTime"] == 3.3
+    run, stopper = said["steps"]
+    assert run["approved"] is None and stopper["approved"] == APPROVED
+    assert stopper["starts"] == 3 and stopper["profile"] == "air"
+
+
+def test_a_change_to_the_saved_motion_goes_to_the_engineer_with_only_the_steps_it_touches(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path)
+    taken = _takes_changes(tmp_path / "questions")
+    changes = [
+        {"step": "s1", "time": 2.5, "why": "The belt is faster."},
+        {"step": "s2", "start": {"after": "s1", "wait": 0.1}, "why": "Waits for the pallet."},
+    ]
+    said = _text(call(server, "change_steps", changes=changes))
+    assert said == "Done. It is on the engineer's timeline now."
+    [change] = taken
+    assert shape_problem("ToolboxChange", change) is None
+    assert change["why"] == "The belt is faster. Waits for the pallet."
+    assert [found["id"] for found in change["steps"]] == ["s1", "s2"]
+    assert change["steps"][0]["step"]["time"] == 2.5
+    assert change["steps"][1]["step"]["start"] == {"after": "s1", "wait": 0.1}
+    assert change["steps"][1]["step"]["profile"] == "air"
+    assert "allowed" not in change
+    # Never a whole proposal over the engineer's motion.
+    assert not (tmp_path / "handed-in.json").exists()
+    # A step added, and one that can't go because another waits for it.
+    back = {"id": "s3", "do": "move", "group": "stop1", "to": 0, "start": {"after": "s2"}}
+    back |= {"time": 0.3, "why": "Lets the pallet go."}
+    _text(call(server, "add_step", step=back))
+    assert taken[1]["steps"] == [{"id": "s3", "step": back}]
+    assert taken[1]["why"] == "Lets the pallet go."
+    assert 'There is no step "s9"' in error(server, "remove_step", step="s9")
+    assert 'waits for "s1", which is no step' in error(server, "remove_step", step="s1")
+    assert len(taken) == 2
+
+
+def test_a_rejected_change_or_one_that_cant_be_made_says_so(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path)
+    _takes_changes(tmp_path / "questions", "Reject")
+    faster = [{"step": "s1", "time": 2, "why": "Faster belt."}]
+    assert (
+        _text(call(server, "change_steps", changes=faster)) == "The engineer rejected this change."
+    )
+    other = tmp_path / "other"
+    other.mkdir()
+    server = _server(conveyor, other)
+    _takes_changes(other / "questions", "The step changed since.")
+    said = _text(call(server, "change_steps", changes=faster))
+    assert said == "Nothing changed: The step changed since."
+
+
+def test_refuses_to_change_an_approved_step_until_the_engineer_allows_it(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path)
+    taken = _takes_changes(tmp_path / "questions")
+    faster = [{"step": "s2", "time": 0.2, "why": "Faster."}]
+    message = error(server, "change_steps", changes=faster)
+    assert message.endswith(
+        "Nothing changed. Fix these, then try again:\n"
+        '- Step "s2" is approved by the engineer. You may only move its start, not change "time". '
+        "Ask first with ask_to_change_approved."
+    )
+    assert taken == []
+    assert "can't remove it" in error(server, "remove_step", step="s2")
+    whole = _proposal(conveyor[1])
+    whole["cycle"][1]["to"] = 10
+    assert 'not change "to"' in error(server, "submit_proposal", proposal=whole)
+
+    asked = _answer_later(tmp_path / "questions", "Allow")
+    ask = {"step": "s2", "change": {"time": 0.2}, "why": "The pallet is light."}
+    result = call(server, "ask_to_change_approved", **ask)
+    assert "The engineer allowed it" in result.content[0].text
+    question = json.loads(asked[0].read_text(encoding="utf-8"))
+    assert question["options"] == ["Allow", "Deny"]
+    assert (
+        "Stopper 1 to 25 mm" in question["question"]
+        and "time 0.3 s → 0.2 s" in question["question"]
+    )
+    # Only the change allowed goes through, and the change says the engineer allowed it.
+    assert "not change" in error(server, "change_steps", changes=[faster[0] | {"time": 0.1}])
+    _text(call(server, "change_steps", changes=faster))
+    assert taken[-1]["allowed"] == ["s2"]
+
+
+def test_while_a_draft_waits_step_edits_go_into_it(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path, waiting=True)
+    changes = [{"step": "s1", "time": 2.5, "why": "The belt is faster."}]
+    said = _text(call(server, "change_steps", changes=changes))
+    assert said == "Done. The engineer sees it on the timeline as your draft."
+    assert [step["time"] for step in _handed_in(tmp_path)["cycle"]] == [2.5, 0.3]
+    # The next edit starts from this draft, which the helper hasn't saved yet.
+    call(server, "change_steps", changes=[{"step": "s2", "start": {"first": True}, "why": "Now."}])
+    assert _handed_in(tmp_path)["cycle"][0]["time"] == 2.5
+    back = {"id": "s3", "do": "move", "group": "stop1", "to": 0, "start": {"after": "s2"}}
+    back |= {"time": 0.3, "why": "Lets the pallet go."}
+    assert not call(server, "add_step", step=back).is_error
+    assert [step["id"] for step in _handed_in(tmp_path)["cycle"]] == ["s1", "s2", "s3"]
+    assert "already" in error(server, "add_step", step=back)
+    assert not call(server, "remove_step", step="s3", why="Not needed.").is_error
+    assert [step["id"] for step in _handed_in(tmp_path)["cycle"]] == ["s1", "s2"]
+    # An approved step's allowed change stays in later drafts.
+    _answer_later(tmp_path / "questions", "Allow")
+    call(server, "ask_to_change_approved", step="s2", change={"time": 0.2}, why="Light.")
+    _text(call(server, "change_steps", changes=[{"step": "s2", "time": 0.2, "why": "Light."}]))
+    call(server, "change_steps", changes=[{"step": "s1", "time": 2, "why": "Faster belt."}])
+    assert _handed_in(tmp_path)["allowed"] == ["s2"]
+    assert "hasn't taken your draft" in error(
+        server, "propose_see_through", step="s2", parts=["x"], why="Hidden."
+    )
+
+
+def test_deny_keeps_the_step(conveyor: tuple[Path, dict[str, Any]], tmp_path: Path) -> None:
+    server = _server(conveyor, tmp_path)
+    _answer_later(tmp_path / "questions", "Deny")
+    result = call(
+        server, "ask_to_change_approved", step="s2", change={"remove": True}, why="Not needed."
+    )
+    assert result.content[0].text == "The engineer kept this step as it is. Skip it."
+    assert "can't remove it" in error(server, "remove_step", step="s2")
+    assert "isn't approved" in error(
+        server, "ask_to_change_approved", step="s1", change={"time": 1}, why="Faster."
+    )
+
+
+def test_proposes_parts_to_see_through_on_a_saved_step(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path)
+    taken = _takes_changes(tmp_path / "questions")
+    parts = _proposal(conveyor[1])["belts"][0]["parts"][:2]
+    said = _text(
+        call(server, "propose_see_through", step="s2", parts=parts, why="The belt hides it.")
+    )
+    assert said.startswith("Proposed.")
+    assert taken == [
+        {"format": 1, "why": "The belt hides it.", "seeThrough": {"step": "s2", "parts": parts}}
+    ]
+    assert shape_problem("ToolboxChange", taken[0]) is None
+    assert "no path in the part list" in error(
+        server, "propose_see_through", step="s2", parts=["Nowhere/Part"], why="Hidden."
+    )
+    assert 'There is no step "s9"' in error(
+        server, "propose_see_through", step="s9", parts=parts, why="Hidden."
+    )
+
+
+def test_plays_and_chooses_steps_on_the_page_without_changing_anything(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path)
+    assert _text(call(server, "play", start=3, end=3.3)) == "Playing 3 to 3.3 s on the page."
+    assert _text(call(server, "play")) == "Playing 0 to 3.3 s on the page."
+    assert "an end after it" in error(server, "play", start=2, end=1)
+    assert "start before that" in error(server, "play", start=9)
+    assert _text(call(server, "select_steps", steps=["s1", "s2"])) == "Chosen on the timeline."
+    assert 'There is no step "s9"' in error(server, "select_steps", steps=["s9"])
+    assert not (tmp_path / "questions").exists() or not list((tmp_path / "questions").iterdir())

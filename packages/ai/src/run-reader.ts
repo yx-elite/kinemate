@@ -1,19 +1,44 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { PlanLimit, RunCost, RunEnd, RunEvent, Tokens } from "@kinemate/schema";
+import type { PlanLimit, RunCost, RunEnd, RunEvent, SessionTotal, TimelineShow, Tokens } from "@kinemate/schema";
 import { estimateUsd, sumTokens } from "./run-prices.ts";
 
 /** The tool box's name as an MCP server. Claude Code names its tools `mcp__kinemate__<tool>`. */
 export const TOOLBOX = "kinemate";
 const PREFIX = `mcp__${TOOLBOX}__`;
-const HAND_IN = `${PREFIX}submit_proposal`;
+/** The tools that hand in a draft: a whole proposal, or a change to single steps of the cycle. */
+const HAND_INS = new Set(["submit_proposal", "change_steps", "add_step", "remove_step"].map((tool) => PREFIX + tool));
 
-/** The tool box's seven tools, all allowed without asking. */
-export const TOOLBOX_TOOLS = ["overview", "list_children", "search_parts", "parts_in_region", "part_info", "ask_engineer", "submit_proposal"].map(
-  (tool) => PREFIX + tool,
-);
+/** The tool box's fifteen tools, all allowed without asking. */
+export const TOOLBOX_TOOLS = [
+  "overview",
+  "list_children",
+  "search_parts",
+  "parts_in_region",
+  "part_info",
+  "ask_engineer",
+  "submit_proposal",
+  "cycle",
+  "change_steps",
+  "add_step",
+  "remove_step",
+  "ask_to_change_approved",
+  "play",
+  "select_steps",
+  "propose_see_through",
+].map((tool) => PREFIX + tool);
+
+/**
+ * Claude Code's own tools that only look things up on the web, such as a cylinder's datasheet. They
+ * read and change nothing on the computer, so they run without asking too. Kinora gets no other tool
+ * of Claude Code's: it acts only inside the module, through the tool box.
+ */
+export const WEB_TOOLS = ["WebSearch", "WebFetch"];
 
 type Vector = [number, number, number];
-type ToolWords = { words: string; paths: string[]; box?: [Vector, Vector] };
+type ToolWords = { words: string; paths: string[]; box?: [Vector, Vector]; show?: TimelineShow };
+
+/** A number of seconds as the chat writes it: "1.25", not "1.250". */
+const secondsOf = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? Math.round(value * 100) / 100 : undefined);
 
 /** Plain words for one tool use, and the parts or the space it looks at, so the page and the camera can follow. */
 export function toolWords(name: string, input: Record<string, unknown>): ToolWords {
@@ -37,8 +62,46 @@ export function toolWords(name: string, input: Record<string, unknown>): ToolWor
       return { words: "Asking you a question", paths: [] };
     case "submit_proposal":
       return { words: "Handing in what moves", paths: [] };
+    case "cycle":
+      return { words: "Reading the cycle", paths: [] };
+    case "change_steps": {
+      const count = Array.isArray(input.changes) ? input.changes.length : 1;
+      return { words: count === 1 ? "Changing a step" : `Changing ${count} steps`, paths: [] };
+    }
+    case "add_step":
+      return { words: "Adding a step", paths: [] };
+    case "remove_step":
+      return { words: `Removing step ${String(input.step)}`, paths: [] };
+    case "ask_to_change_approved":
+      return { words: "Asking to change a step you approved", paths: [] };
+    case "play": {
+      const from = secondsOf(input.start) ?? 0;
+      const to = secondsOf(input.end);
+      return { words: to === undefined ? `Playing the cycle from ${from} s` : `Playing ${from} to ${to} s of the cycle`, paths: [], show: { from, ...(to !== undefined && { to }) } };
+    }
+    case "select_steps": {
+      const steps = Array.isArray(input.steps) ? input.steps.filter((step): step is string => typeof step === "string") : [];
+      return { words: `Choosing ${steps.length === 1 ? `step ${steps[0]}` : `${steps.length} steps`} on the timeline`, paths: [], show: { steps } };
+    }
+    case "propose_see_through": {
+      const parts = Array.isArray(input.parts) ? input.parts.filter((part): part is string => typeof part === "string") : [];
+      return { words: `Naming what hides step ${String(input.step)}`, paths: parts };
+    }
+    case "WebSearch":
+      return { words: typeof input.query === "string" && input.query.trim() ? `Searching the web for ${input.query.trim()}` : "Searching the web", paths: [] };
+    case "WebFetch":
+      return { words: `Reading ${siteOf(input.url)}`, paths: [] };
     default:
       return { words: `Using ${name}`, paths: [] };
+  }
+}
+
+/** The site of a web address, such as "example.com" for "https://www.example.com/products/…", or "a web page" when it isn't one. */
+function siteOf(url: unknown): string {
+  try {
+    return new URL(String(url)).hostname.replace(/^www\./, "") || "a web page";
+  } catch {
+    return "a web page";
   }
 }
 
@@ -50,6 +113,15 @@ export type Ending = { end: RunEnd; message?: string };
  * tokens so far, the plan's usage limit and the tool uses that haven't ended.
  */
 export class RunReader {
+  /**
+   * `resumed` is the session the run goes on from, so only a new one is told. `before` is what that
+   * session cost so far: Claude Code counts a resumed session's earlier turns in its totals too.
+   */
+  private readonly session: { resumed?: string; before?: SessionTotal };
+  constructor(session: { resumed?: string; before?: SessionTotal } = {}) {
+    this.session = session;
+  }
+
   /** Tokens by the API message they came with: Claude Code repeats a message's usage with each of its parts. */
   private usage = new Map<string, { model: string; tokens: Tokens }>();
   private open = new Set<string>();
@@ -66,6 +138,7 @@ export class RunReader {
         if (message.subtype === "init") {
           const toolbox = message.mcp_servers.find((server) => server.name === TOOLBOX);
           if (toolbox?.status !== "connected") this.ending = { end: "failed", message: `The tool box didn't start (${toolbox?.status ?? "missing"}).` };
+          if (message.session_id && message.session_id !== this.session.resumed) return [{ type: "session", id: message.session_id }];
         }
         return [];
       case "assistant":
@@ -109,7 +182,7 @@ export class RunReader {
     return byModel;
   }
 
-  /** True when tool use `id` hands in a proposal. */
+  /** True when tool use `id` hands in a proposal: a whole one, or a change to single steps. */
   handsIn(id: string): boolean {
     return this.handIns.has(id);
   }
@@ -127,8 +200,10 @@ export class RunReader {
       if (block.type === "text" && block.text.trim()) events.push({ type: "text", text: block.text });
       if (block.type === "tool_use") {
         this.open.add(block.id);
-        if (block.name === HAND_IN) this.handIns.add(block.id);
-        events.push({ type: "tool", id: block.id, ...toolWords(block.name, block.input as Record<string, unknown>) });
+        if (HAND_INS.has(block.name)) this.handIns.add(block.id);
+        const { show, ...said } = toolWords(block.name, block.input as Record<string, unknown>);
+        // Only the tool box's own show tools reach the timeline: the name alone could be any tool's.
+        events.push({ type: "tool", id: block.id, ...said, ...(show && block.name.startsWith(PREFIX) && { show }) });
       }
     }
     const { id, model, usage } = message.message;
@@ -154,14 +229,46 @@ export class RunReader {
         { in: used.inputTokens, out: used.outputTokens, cacheRead: used.cacheReadInputTokens, cacheWrite: used.cacheCreationInputTokens },
       ]),
     );
-    this.exact = { usd: message.total_cost_usd, byModel: byModel.size > 0 ? byModel : this.byModel() };
+    const total = { usd: message.total_cost_usd, byModel: byModel.size > 0 ? byModel : this.byModel() };
+    this.exact = this.sinceBefore(total);
     const said = message.subtype === "success" ? message.result : message.errors.join(" ");
     if (message.subtype === "error_max_budget_usd") this.ending = { end: "spending-limit" };
     else if (!message.is_error) this.ending = { end: "done" };
     else if (this.limit?.status === "rejected") this.ending = { end: "plan-limit", message: said };
     else this.ending = { end: "failed", message: said || "Claude Code stopped with an error." };
-    return [{ type: "cost", ...this.cost() }];
+    const session: RunEvent[] = message.session_id ? [{ type: "session", id: message.session_id, total: { usd: total.usd, models: Object.fromEntries(total.byModel) } }] : [];
+    return [{ type: "cost", ...this.cost() }, ...session];
   }
+
+  /**
+   * This run's own share of Claude Code's totals. A resumed session usually goes on from the totals
+   * it saved, so its first result also counts the turns before; then this run's share is the total
+   * less `before`. When Claude Code started counting again from nothing, such as when it couldn't
+   * save its totals after a stop, the total is this run's alone. Whichever is nearer to the tokens
+   * this run's own messages said they used is the one.
+   */
+  private sinceBefore(total: { usd: number; byModel: Map<string, Tokens> }): { usd: number; byModel: Map<string, Tokens> } {
+    const { before } = this.session;
+    if (!before) return total;
+    const byModel = new Map<string, Tokens>();
+    let counting = total.usd >= before.usd;
+    for (const [model, tokens] of total.byModel) {
+      const was = before.models[model] ?? sumTokens([]);
+      const added = { in: tokens.in - was.in, out: tokens.out - was.out, cacheRead: tokens.cacheRead - was.cacheRead, cacheWrite: tokens.cacheWrite - was.cacheWrite };
+      if (Object.values(added).some((count) => count < 0)) counting = false;
+      if (Object.values(added).some((count) => count > 0)) byModel.set(model, added);
+    }
+    if (!counting) return total;
+    const since = { usd: Math.max(0, total.usd - before.usd), byModel };
+    const seen = allTokens([...this.usage.values()].map((used) => used.tokens));
+    return Math.abs(allTokens(byModel.values()) - seen) <= Math.abs(allTokens(total.byModel.values()) - seen) ? since : total;
+  }
+}
+
+/** Every token in `all`, of every kind, as one number. */
+function allTokens(all: Iterable<Tokens>): number {
+  const sum = sumTokens(all);
+  return sum.in + sum.out + sum.cacheRead + sum.cacheWrite;
 }
 
 type Window = { utilization?: number; resetsAt?: number; status?: PlanLimit["status"] };

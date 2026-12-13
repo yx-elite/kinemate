@@ -1,11 +1,13 @@
-import { rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { type Chat, ChatHead, type ChatListed, nameProblem, RunEvent } from "@kinemate/schema";
+import { type Chat, ChatHead, type ChatListed, nameProblem, RunEvent, WorkspaceFile } from "@kinemate/schema";
 import { z } from "zod";
 import { ChatNotFoundError } from "./errors.ts";
 import { readFolder } from "./fs/read-folder.ts";
+import { readJson } from "./fs/read-json.ts";
 import { retryWhileBusy } from "./fs/retry-while-busy.ts";
 import { appendJsonLine, readJsonLines } from "./fs/json-lines.ts";
+import { localChatsFolder, workspacePaths } from "./paths.ts";
 import { settingsFolder } from "./settings-store.ts";
 
 /** A chat's id, which names its file. */
@@ -97,6 +99,41 @@ export async function deleteChat(workspaceId: string, moduleId: string, runId: s
     if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new ChatNotFoundError();
     throw error;
   }
+}
+
+/**
+ * Chat `runId` of the module in the workspace folder `root`, on this computer, or its newest chat
+ * without one. Undefined when there is none. For a helper that started again and goes on with the
+ * chat the page shows.
+ */
+export async function readModuleChat(root: string, moduleId: string, runId?: string): Promise<Chat | undefined> {
+  const workspace = await readJson(workspacePaths(root).file, WorkspaceFile).catch(() => undefined);
+  if (!workspace) return undefined;
+  const id = runId ?? (await listChats(workspace.id, moduleId))[0]?.id;
+  return id === undefined ? undefined : readChat(workspace.id, moduleId, id).catch(() => undefined);
+}
+
+/**
+ * The folder Claude Code works in for chat `runId`, made if it isn't there yet. Every turn of the
+ * chat gets the same one: Claude Code keeps its sessions by folder, so the next turn finds the
+ * session the last one left.
+ */
+export async function makeChatFolder(runId: string): Promise<string> {
+  if (!RunId.safeParse(runId).success) throw new ChatNotFoundError();
+  const folder = path.join(localChatsFolder(), runId);
+  await mkdir(folder, { recursive: true });
+  return folder;
+}
+
+/** The folder of chat `runId`, without making it, or undefined for an id that could reach outside its folder. */
+export function chatFolder(runId: string): string | undefined {
+  return RunId.safeParse(runId).success ? path.join(localChatsFolder(), runId) : undefined;
+}
+
+/** Deletes the folder Claude Code worked in for chat `runId`, once the chat is gone. Nothing happens when there is none. */
+export async function removeChatFolder(runId: string): Promise<void> {
+  const folder = chatFolder(runId);
+  if (folder) await retryWhileBusy(() => rm(folder, { recursive: true, force: true }));
 }
 
 /** How the newest turn ended, once it has, with the time and cost of every turn added up. */

@@ -81,6 +81,13 @@ describe("settings store", () => {
     expect(await loadSettings()).toMatchObject({ spendingLimitUsd: 5, spendingLimitOn: false, theme: "dark" });
   });
 
+  it("asks before Kinora changes the motion unless you turned it off, and an old file asks", async () => {
+    expect(await loadSettings()).toMatchObject({ askBeforeChange: true });
+    await saveSettings(SettingsChange.parse({ askBeforeChange: false }));
+    await saveSettings(SettingsChange.parse({ theme: "light" }));
+    expect(await loadSettings()).toMatchObject({ askBeforeChange: false, theme: "light" });
+  });
+
   it("keeps the Display switches when another setting changes, and an old file has their defaults", async () => {
     expect(await loadSettings()).toMatchObject({ seeThrough: true, floorGrid: true, counters: { fps: false, draws: false, triangles: false } });
     const counters = { fps: true, draws: false, triangles: true };

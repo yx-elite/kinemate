@@ -1,7 +1,8 @@
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
-const port = 3100;
+export const firstPort = 3100;
+const port = firstPort;
 const secondPort = 3110;
 // Settings for test runs live here, never in your real settings folder.
 export const testHome = path.resolve(".cache", "e2e-home");
@@ -36,6 +37,24 @@ export const fakeHeard = "The two belts run right to left on top, and the pallet
 // API keys saved by the tests go under this keychain name, never under yours.
 export const testKeychain = "Kinemate browser tests";
 
+/** What the first helper runs with. A real try starts it again with the same (kinora-real.spec.ts). */
+export const firstHelperEnv = {
+  KINEMATE_HOME: testHome,
+  KINEMATE_USER: "Engineer A",
+  KINEMATE_COMPUTER: "Computer A",
+  // The stand-in keeps its sessions under the test home, and deleting a chat looks for its
+  // session there too, never in your own Claude Code folder.
+  ...(!realClaude && { KINEMATE_CLAUDE_PATH: fakeClaude, FAKE_CLAUDE_SESSIONS: path.join(testHome, "claude-sessions"), CLAUDE_CONFIG_DIR: path.join(testHome, "claude") }),
+  FAKE_CLAUDE_CASE_FILE: fakeClaudeCase,
+  FAKE_CLAUDE_SIGNED_IN: fakeSignedIn,
+  BROWSER: fakeBrowser,
+  FAKE_BROWSER_RECORD: fakeBrowserRecord,
+  FAKE_CLAUDE_SCRIPT: fakeClaudeScript,
+  FAKE_CLAUDE_RUN_RECORD: fakeRunRecord,
+  KINEMATE_KEYCHAIN_SERVICE: testKeychain,
+  KINEMATE_SPEECH_FAKE: fakeHeard,
+};
+
 // CI and `pnpm e2e:slow` build the app themselves, before the tests start.
 const built = process.env.CI || process.env.KINEMATE_E2E_BUILT;
 
@@ -62,20 +81,7 @@ export default defineConfig({
     {
       command: built ? `pnpm start --port ${port}` : `pnpm build && pnpm start --port ${port}`,
       url: `http://127.0.0.1:${port}`,
-      env: {
-        KINEMATE_HOME: testHome,
-        KINEMATE_USER: "Engineer A",
-        KINEMATE_COMPUTER: "Computer A",
-        ...(!realClaude && { KINEMATE_CLAUDE_PATH: fakeClaude }),
-        FAKE_CLAUDE_CASE_FILE: fakeClaudeCase,
-        FAKE_CLAUDE_SIGNED_IN: fakeSignedIn,
-        BROWSER: fakeBrowser,
-        FAKE_BROWSER_RECORD: fakeBrowserRecord,
-        FAKE_CLAUDE_SCRIPT: fakeClaudeScript,
-        FAKE_CLAUDE_RUN_RECORD: fakeRunRecord,
-        KINEMATE_KEYCHAIN_SERVICE: testKeychain,
-        KINEMATE_SPEECH_FAKE: fakeHeard,
-      },
+      env: firstHelperEnv,
       // Never reuse a server: one started without KINEMATE_HOME would write your real settings.
       reuseExistingServer: false,
       timeout: 180_000,

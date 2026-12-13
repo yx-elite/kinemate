@@ -1,4 +1,5 @@
-import type { Group, Proposal, RunEvent } from "@kinemate/schema";
+import type { Group, Proposal, RunEvent, SessionTotal } from "@kinemate/schema";
+import { cycleText } from "./timeline-text.ts";
 
 /** The newest turns that go in whole. Each older one gets one line. */
 const WHOLE_TURNS = 3;
@@ -28,9 +29,22 @@ export function turnsOf(events: readonly RunEvent[], first: { message: string; f
 }
 
 /**
- * The chat so far, as short text for the next run: Claude Code keeps nothing between runs, so each
- * turn starts again from this. The newest turns go in whole: what the engineer sent, what Kinora
- * looked at, asked and said, and what it handed in. Older turns get one line each.
+ * The chat's Claude Code session, which the next turn resumes, and what it cost so far when Claude
+ * Code last said so. Undefined before a run started one.
+ */
+export function sessionOf(events: readonly RunEvent[]): { id: string; total?: SessionTotal } | undefined {
+  const last = events.findLast((event) => event.type === "session");
+  if (last?.type !== "session") return undefined;
+  const counted = events.findLast((event) => event.type === "session" && event.id === last.id && event.total !== undefined);
+  const total = counted?.type === "session" ? counted.total : undefined;
+  return { id: last.id, ...(total && { total }) };
+}
+
+/**
+ * The chat so far, as short text, for a turn that can't resume the chat's Claude Code session,
+ * such as when its file is gone or after a rewind: it starts a new session from this. The newest
+ * turns go in whole: what the engineer sent, what Kinora looked at, asked and said, and what it
+ * handed in. Older turns get one line each.
  */
 export function chatSoFar(turns: readonly Turn[], proposals: ReadonlyMap<string, Proposal>): string {
   const lines = turns.map((turn, at) => (at >= turns.length - WHOLE_TURNS ? whole(turn, proposals) : oneLine(turn)));
@@ -84,10 +98,11 @@ function oneLine(turn: Turn): string {
 
 /**
  * The module's newest saved proposal, for a run whose chat doesn't hold it: what moves belongs to
- * the module, not to one chat, so a new chat knows it too.
+ * the module, not to one chat, so a new chat knows it too. Its cycle is left out: the timeline
+ * block says what plays now, which the engineer may have changed.
  */
 export function savedProposal(id: string, proposal: Proposal): string {
-  return `What moves in this machine, from the module's newest saved proposal ${id}: ${proposalText(proposal)}`;
+  return `What moves in this machine, from the module's newest saved proposal ${id}: ${proposalText(proposal, false)}`;
 }
 
 const vector = (values: readonly number[]) => `[${values.map((value) => Math.round(value * 100) / 100).join(", ")}]`;
@@ -101,9 +116,10 @@ function groupText(group: Group): string {
   return `${head} ${how}, ${group.travel} ${unit}, drawn at ${group.modelledAt}, ${count(group.parts)}`;
 }
 
-/** A proposal in one paragraph: every belt, group and station, and the length of the cycle. */
-function proposalText(proposal: Proposal): string {
+/** A proposal in one paragraph: every belt, group and station, and, with `cycle`, every step of its draft cycle. */
+function proposalText(proposal: Proposal, cycle = true): string {
   const belts = proposal.belts.map((belt) => `${belt.name} (${belt.id}) runs ${vector(belt.direction)}, top at ${belt.surface} mm, ${count(belt.parts)}`);
   const stations = proposal.stations.map((station) => `${station.name} at ${vector(station.at)}`);
-  return [`belts: ${belts.join("; ") || "none"}`, `groups: ${proposal.groups.map(groupText).join("; ") || "none"}`, `stations: ${stations.join("; ") || "none"}`, `cycle: ${proposal.cycle.length} steps`].join(". ") + ".";
+  const steps = cycle ? [`cycle: ${cycleText(proposal) || "none"}`] : [];
+  return [`belts: ${belts.join("; ") || "none"}`, `groups: ${proposal.groups.map(groupText).join("; ") || "none"}`, `stations: ${stations.join("; ") || "none"}`, ...steps].join(". ") + ".";
 }

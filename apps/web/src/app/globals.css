@@ -765,6 +765,35 @@
 }
 
 /*
+ * A step as Kinora's change would make it, while its card waits for Accept: see-through in the main
+ * colour, carbon or lime, over the timeline, so the bars under it still show. Lime only on dark.
+ */
+@utility bar-ghost {
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in oklab, var(--km-primary) 16%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--km-primary);
+  color: var(--km-ink);
+}
+
+/* The name tag on Kinora's cursor: lime words on carbon, in both themes, as the logo is. */
+@utility cursor-tag {
+  border-radius: var(--radius-md);
+  background-color: var(--km-carbon);
+  color: var(--km-lime);
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* Where a step stood before Kinora's change: only a dashed outline, so the new place reads first. */
+@utility bar-was {
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--km-line-strong);
+}
+
+/*
  * A line between two steps on the motion timeline while the cycle plays: short dashes in the main
  * colour, carbon or lime, flow along it to the step that waits, over a faint wide line of the same
  * colour. Lime means "live", and this is the cycle running.

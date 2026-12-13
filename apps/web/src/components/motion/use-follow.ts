@@ -12,7 +12,7 @@ export const YOURS_FOR_MS = 10_000;
 type Look = Extract<ChatItem, { kind: "tool" }>;
 
 /** What a tool use looks at, in the view's terms: its parts, or its space in metres. */
-function targetOf(look: Look): SeeTarget | null {
+function targetOf(look: Look): Exclude<SeeTarget, { glass: readonly string[] }> | null {
   if (look.paths.length > 0) return { paths: look.paths };
   if (look.box) return { low: look.box[0].map((mm) => mm / 1000), high: look.box[1].map((mm) => mm / 1000) };
   return null;

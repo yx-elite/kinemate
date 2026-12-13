@@ -12,13 +12,18 @@
 //                       it exists, it wins over the case: "in" is signed in, "out" is signed out.
 //   BROWSER             the program `auth login` opens the sign-in page with, as real Claude Code does.
 //                       Tests set it to a recorder. A `.js` or `.mjs` file runs with Node.
+//   FAKE_CLAUDE_SESSIONS  a folder that stands in for Claude Code's own: a run keeps its session there,
+//                       with the folder it ran in and its totals so far, and `--resume` goes on from
+//                       one only in that same folder, as real Claude Code keeps sessions by folder.
+//                       Unset, every `--resume` goes on.
 //
 // `auth login` prints what real Claude Code 2.1.337 prints, opens BROWSER, then waits. It ends
 // with code 0 once FAKE_CLAUDE_SIGNED_IN says "in". With sign-in-fails it ends with code 1 at once.
 // `auth logout` writes "out" and ends with code 0, or with code 1 for sign-out-fails. With hang it waits.
 import { spawn } from "node:child_process";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import path from "node:path";
 import { createInterface } from "node:readline";
 
 const SIGNED_OUT = ["signed-out", "sign-in-fails"];
@@ -147,7 +152,9 @@ function usage() {
  * while a browser test's helper has a script set.
  */
 function converse() {
-  const session = randomUUID();
+  const resumed = args.find((arg) => arg.startsWith("--resume="))?.slice("--resume=".length);
+  const kept = resumed && keptSession(resumed);
+  const session = resumed ?? randomUUID();
   const write = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
   const send = (message) => write({ ...message, uuid: randomUUID(), session_id: session });
   const waiting = new Map();
@@ -171,7 +178,11 @@ function converse() {
     }
     if (message.type === "control_response") waiting.get(message.response.request_id)?.(message.response.response);
     if (message.type !== "user") return;
-    if (process.env.FAKE_CLAUDE_SCRIPT && servers?.kinemate) (await import("./fake-claude-run.mjs")).playRun({ send, ask, servers, prompt: textOf(message.message?.content) });
+    if (kept === null) return noSession(send, resumed);
+    const sessions = process.env.FAKE_CLAUDE_SESSIONS;
+    const keep = sessions && { file: path.join(sessions, `${session}.json`), cwd: realpathSync(process.cwd()), before: kept || undefined };
+    const run = { id: session, resumed, ...(keep && { keep }) };
+    if (process.env.FAKE_CLAUDE_SCRIPT && servers?.kinemate) (await import("./fake-claude-run.mjs")).playRun({ send, ask, servers, prompt: textOf(message.message?.content), session: run });
     else reply(send);
   });
   lines.on("close", () => {
@@ -266,4 +277,27 @@ function caseFromFile() {
 /** The words of a message's content, which the Agent SDK sends as a string or as blocks. */
 function textOf(content) {
   return typeof content === "string" ? content : (content ?? []).map((block) => block.text ?? "").join("");
+}
+
+/**
+ * The session `--resume` names, as FAKE_CLAUDE_SESSIONS keeps it: its totals so far, or false when
+ * nothing keeps sessions. Null when it isn't there, or was kept for another folder.
+ */
+function keptSession(id) {
+  const sessions = process.env.FAKE_CLAUDE_SESSIONS;
+  if (!sessions) return false;
+  try {
+    const kept = JSON.parse(readFileSync(path.join(sessions, `${id}.json`), "utf8"));
+    return kept.cwd === realpathSync(process.cwd()) ? kept : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A resume of a session that isn't there: Claude Code fails before it does anything, and exits with code 1. */
+function noSession(send, id) {
+  const said = `No conversation found with session ID: ${id}`;
+  process.stderr.write(`${said}\n`);
+  send({ type: "result", subtype: "error_during_execution", is_error: true, duration_ms: 10, duration_api_ms: 0, num_turns: 0, stop_reason: null, total_cost_usd: 0, usage: {}, modelUsage: {}, permission_denials: [], errors: [said] });
+  setTimeout(() => process.exit(1), 50);
 }

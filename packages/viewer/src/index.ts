@@ -8,3 +8,4 @@ export type { FoundMaterials, UsedMaterial } from "./part-materials.ts";
 export { FINISHES } from "./materials.ts";
 export { VIEWS, type ViewSide } from "./views.ts";
 export { ViewCube } from "./view-cube.tsx";
+export type { MoveArrow } from "./move-arrow.ts";

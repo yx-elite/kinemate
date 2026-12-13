@@ -1,12 +1,18 @@
 "use client";
 
-import type { MotionFile, MotionStep, Timing } from "@kinemate/schema";
+import { type MotionFile, type MotionStep, moveFrom, type Timing } from "@kinemate/schema";
 import { cn } from "cn";
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronRight, Plus } from "lucide-react";
+import { AnimatePresence } from "motion/react";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { Tool } from "@/components/model/stage-tools";
+import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { AGENT } from "@/lib/agent";
 import { GLIDE } from "@/lib/glide";
 import { KIND_ICONS } from "../proposal-view";
+import { ApproveButton, approvedOf } from "./approve-check";
+import { KinoraCursor } from "./kinora-cursor";
 import { NUDGE, type Row, type Section, startAt, tickEvery } from "./layout";
 import type { Phase, Player } from "./use-player";
 import { round, type wordsFor } from "./words";
@@ -38,7 +44,24 @@ type Props = {
    */
   onDrag?: (step: MotionStep, done: boolean) => void;
   base: Timing;
+  /** Approves every step of a row, or takes the approval away when all are approved. Undefined where you can't. */
+  onApprove?: (row: Row) => void;
+  /** Adds a step on a row: at `seconds`, or at the playhead when left out. Undefined where you can't change the cycle. */
+  onAdd?: (row: Row, seconds?: number) => void;
+  /**
+   * Kinora's change that waits for your Accept: the steps it changes or adds (`ids`) are drawn
+   * see-through where they would be, and each changed or removed step's old place (`was`, on the row
+   * of what it moves) as a dashed outline.
+   */
+  ghost?: Ghost;
+  /** Kinora's cursor, on the bar of step `step`: at its start or its right edge, and whether it holds it. */
+  cursor?: Cursor | null;
+  /** Seconds the ruler shows at least, so the scale holds while Kinora's cursor acts and the old places show. */
+  least?: number;
 };
+
+export type Ghost = { ids: ReadonlySet<string>; was: readonly { id: string; owner: string; start: number; end: number }[] };
+export type Cursor = { step: string; grip: "start" | "end"; held: boolean };
 
 /** How close, in pixels, a dragged bar snaps to the end or start of another step. */
 const SNAP = 8;
@@ -53,12 +76,12 @@ const DRAG_AFTER = 3;
  * it: solid once it is done, dashed before. A folded station shows all its steps on one row. Click
  * a bar to choose its step, or the ruler to move the playhead; drag along the ruler to scrub.
  */
-export function TimelineChart({ motion, timing, sections, phase, player, words, selected, onSelect, folded, onFold, onDrag, base }: Props) {
+export function TimelineChart({ motion, timing, sections, phase, player, words, selected, onSelect, folded, onFold, onDrag, base, onApprove, onAdd, ghost, cursor, least = 0 }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const lanes = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   // The scale holds while you drag: a shorter cycle never zooms the bars out from under the pointer.
-  const span = Math.max(timing.cycle, base.cycle, motion.target ?? 0) || 1;
+  const span = Math.max(timing.cycle, base.cycle, motion.target ?? 0, least) || 1;
   const perSecond = Math.max(0, width - 2 * PAD) / span;
   const xOf = (seconds: number) => PAD + seconds * perSecond;
 
@@ -89,10 +112,24 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
   const lines: Line[] = sections.flatMap((section): Line[] => (folded.has(section.name) ? [{ kind: "section", section, folded: true }] : [{ kind: "section", section, folded: false }, ...section.rows.map((row): Line => ({ kind: "row", row }))]));
   /** Where each step's bar is drawn: its line, for the lines between steps. */
   const lineOf = new Map<string, number>();
+  /** The line of each belt's or group's row, for where a step stood before Kinora's change. */
+  const lineOfOwner = new Map<string, number>();
   lines.forEach((line, at) => {
     const rows = line.kind === "row" ? [line.row] : line.folded ? line.section.rows : [];
-    for (const row of rows) for (const step of row.steps) lineOf.set(step.id, at);
+    for (const row of rows) {
+      lineOfOwner.set(row.id, at);
+      for (const step of row.steps) lineOf.set(step.id, at);
+    }
   });
+  /** Where Kinora's cursor points now, on the bar it acts on, or nowhere while that bar doesn't show. */
+  const cursorAt = (() => {
+    const line = cursor && lineOf.get(cursor.step);
+    const time = cursor && timing.times.get(cursor.step);
+    if (!cursor || line === undefined || line === null || !time) return null;
+    const x = cursor.grip === "end" ? xOf(time.end) - 4 : xOf(time.start) + 10;
+    // Near the right edge its name goes on the left, so it stays in sight.
+    return { x, y: line * ROW + ROW / 2, flip: x > width - 80 };
+  })();
   const chain = new Set(timing.chain);
   const busy = (rows: readonly Row[]) => rows.some((row) => row.steps.some((step) => phase.running.has(step.id)));
 
@@ -131,7 +168,8 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
     const grabbable = onDrag && !thin;
     const left = xOf(start);
     const long = Math.max(4, (end - start) * perSecond - SEAM);
-    const name = `${words.what(step)}, ${round(end - start)} s, ${words.start(step)}`;
+    const name = `${words.what(step)}, ${round(end - start)} s, ${words.start(step)}${step.approved ? ", approved" : ""}${ghost?.ids.has(step.id) ? `, as ${AGENT} would change it` : ""}`;
+    const from = step.do === "move" ? moveFrom(motion, timing.times, step.id) : undefined;
     return (
       <button
         key={step.id}
@@ -154,10 +192,12 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
         onPointerUp={grabbable ? drop : undefined}
         onPointerCancel={grabbable ? drop : undefined}
         style={{ left, width: long }}
-        className={cn("bar absolute flex items-center overflow-hidden text-left", thin ? "top-[9px] h-2.5" : "top-[3px] h-[22px]", grabbable && "cursor-grab touch-none active:cursor-grabbing")}
+        data-ghost={ghost?.ids.has(step.id) || undefined}
+        className={cn(ghost?.ids.has(step.id) ? "bar-ghost" : "bar", "absolute z-[1] flex items-center overflow-hidden text-left", thin ? "top-[9px] h-2.5" : "top-[3px] h-[22px]", grabbable && "cursor-grab touch-none active:cursor-grabbing")}
       >
         <span aria-hidden className="bar-done absolute inset-y-0 left-0" style={{ width: `clamp(0px, calc(var(--x, 0px) - ${left}px), ${long}px)` }} />
-        {!thin && long > 28 && <span className="relative truncate px-2 text-xs leading-none font-medium">{words.label(step)}</span>}
+        {!thin && long > 28 && <span className="relative truncate px-2 text-xs leading-none font-medium">{words.label(step, from)}</span>}
+        {!thin && step.approved && long > 44 && <Check aria-hidden size={11} strokeWidth={2.5} className="relative mr-1.5 ml-auto shrink-0 opacity-60" />}
         {grabbable && <span data-edge="" aria-hidden className="absolute inset-y-0 right-0 w-1.5 cursor-ew-resize" />}
       </button>
     );
@@ -201,18 +241,37 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
                   <RowIcon row={line.row} />
                   <span className="truncate">{line.row.name}</span>
                   <Busy on={busy([line.row])} className="ml-auto" />
+                  {onApprove && line.row.steps.length > 0 && <ApproveButton name={line.row.name} state={approvedOf(line.row.steps)} by={line.row.steps.find((step) => step.approved)?.approved?.by} onToggle={() => onApprove(line.row)} />}
                 </li>
               ),
             )}
           </ul>
           <div role="group" aria-label="Steps on the timeline" className="relative">
             {lines.map((line) => (
-              <div key={line.kind === "row" ? `row:${line.row.id}` : `section:${line.section.name}:${line.folded}`} className={cn("relative", line.kind === "row" && fadeIn, line.kind === "section" && "border-b")} style={{ height: ROW }}>
+              <div
+                key={line.kind === "row" ? `row:${line.row.id}` : `section:${line.section.name}:${line.folded}`}
+                className={cn("group/lane relative", line.kind === "row" && fadeIn, line.kind === "section" && "border-b")}
+                style={{ height: ROW }}
+                // A double click on the row's empty space adds a step there.
+                onDoubleClick={line.kind === "row" && onAdd ? (event) => event.target === event.currentTarget && onAdd(line.row, (event.clientX - event.currentTarget.getBoundingClientRect().left - PAD) / (perSecond || 1)) : undefined}
+              >
                 {line.kind === "row" ? line.row.steps.map((step) => bar(step, false)) : line.folded && line.section.rows.flatMap((row) => row.steps.map((step) => bar(step, true)))}
+                {/* Under the bars (they sit one layer up), so a bar that meets the playhead stays the one you grab. */}
+                {line.kind === "row" && onAdd && !line.row.steps.some((step) => phase.running.has(step.id)) && (
+                  <Tool label={`Add a step for ${line.row.name} here`} render={<Button variant="quiet" size="icon-sm" onClick={() => onAdd(line.row)} className="absolute top-0 -translate-x-1/2 opacity-0 transition-opacity group-hover/lane:opacity-100 focus-visible:opacity-100" style={{ left: "var(--x, 8px)" }} />}>
+                    <Plus />
+                  </Tool>
+                )}
               </div>
             ))}
+            {ghost?.was.map((was) => {
+              const line = lineOfOwner.get(was.owner);
+              if (line === undefined) return null;
+              return <span key={`was:${was.id}`} aria-hidden data-was={was.id} className="bar-was pointer-events-none absolute h-[22px]" style={{ top: line * ROW + 3, left: xOf(was.start), width: Math.max(4, (was.end - was.start) * perSecond - SEAM) }} />;
+            })}
             <Links motion={motion} timing={timing} lineOf={lineOf} xOf={xOf} phase={phase} playing={player.playing} selected={selected} height={lines.length * ROW} />
-            <span aria-hidden className="pointer-events-none absolute inset-y-0 w-px bg-primary" style={{ left: "var(--x, 8px)" }} />
+            <AnimatePresence>{cursorAt && <KinoraCursor key="kinora" x={cursorAt.x} y={cursorAt.y} held={cursor!.held} flip={cursorAt.flip} />}</AnimatePresence>
+            <span aria-hidden className="pointer-events-none absolute inset-y-0 z-[2] w-px bg-primary" style={{ left: "var(--x, 8px)" }} />
           </div>
         </div>
       </ScrollArea>
@@ -277,7 +336,7 @@ function Links({ motion, timing, lineOf, xOf, phase, playing, selected, height }
     return [{ key: step.id, d: linkPath(x1, y1, x2, y2, "with" in start), done: done.has(before), strong: selected === step.id || selected === before, flows, x1, y1, before }];
   });
   return (
-    <svg aria-hidden className="pointer-events-none absolute inset-x-0 top-0 overflow-visible" style={{ height }} width="100%" height={height}>
+    <svg aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-[2] overflow-visible" style={{ height }} width="100%" height={height}>
       {paths.map((path) => (
         <path key={path.key} d={path.d} fill="none" strokeWidth={1} strokeLinecap="round" className={cn("transition-[stroke] duration-200 motion-reduce:transition-none", path.strong ? "stroke-foreground" : path.done ? "stroke-foreground/60" : "stroke-foreground/25")} />
       ))}

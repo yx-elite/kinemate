@@ -1,0 +1,13 @@
+import { z } from "zod";
+import { helperRuns } from "@/server/ai-runs";
+import { helperBuilders } from "@/server/builders";
+import { builderChangeRoute, type ModuleParams } from "@/server/module-ref";
+
+/**
+ * Takes back Kinora's changes to the motion in the module's chat, for the window that builds: the
+ * change `change`, or every one when left out (Undo all). Answers with the saved motion. Refused in
+ * words when a step changed since, so the engineer's own edits are never lost.
+ */
+export const POST = builderChangeRoute({ change: z.string().min(1).max(100).optional() }, (module, window, { change }, params: ModuleParams & { run: string }) =>
+  helperBuilders().asBuilder(module, window, (held) => helperRuns().undo(held, params.id, params.run, change)),
+);

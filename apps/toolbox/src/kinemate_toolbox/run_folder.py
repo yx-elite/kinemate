@@ -12,12 +12,17 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import anyio
 from kinemate_worker.messages import write_json
 from kinemate_worker.shapes import shape_problem
 
 NO_ANSWER = "No answer. Go with your best evidence and say how sure you are."
+ALLOW, DENY = "Allow", "Deny"
+"""The answers of a question that asks to allow one thing: ALLOW_OR_DENY in packages/schema."""
+CHANGE_ACCEPTED, CHANGE_REJECTED = "Accept", "Reject"
+"""The answers to a change once it is in the motion, and once the engineer rejected it."""
 LOOK_EVERY = 0.25
 """Seconds between looks for an answer file or a heartbeat."""
 STALE = 5.0
@@ -27,12 +32,35 @@ _numbers = itertools.count(1)
 
 
 async def ask(folder: Path, question: str, options: list[str], within: float) -> str:
+    """Asks the engineer and says what they answered, in words for Claude."""
+    answer = await _answer(folder, question, options, within)
+    return NO_ANSWER if answer is None else f"The engineer answered: {answer}"
+
+
+async def ask_for(folder: Path, question: str, within: float) -> str | None:
+    """Asks the engineer to allow one thing. Gives ALLOW, DENY, their own words, or None for no
+    answer."""
+    return await _answer(folder, question, [ALLOW, DENY], within)
+
+
+async def _answer(folder: Path, question: str, options: list[str], within: float) -> str | None:
     """Writes q<N>.question.json and waits for q<N>.answer.json from the helper."""
+    asked = {"format": 1, "question": question, "options": options}
+    return await _hand(folder, f"q{next(_numbers)}", "question", asked, within)
+
+
+async def hand_change(folder: Path, change: dict[str, Any], within: float) -> str | None:
+    """Hands a change to the saved motion to the helper as c<N>.change.json (the ToolboxChange
+    shape) and waits for its answer: CHANGE_ACCEPTED once it is in the motion, CHANGE_REJECTED,
+    words that say why it couldn't be made, or None when no answer came in time. The helper makes
+    the change before it answers, so the next tool call already reads it in motion.json."""
+    return await _hand(folder, f"c{next(_numbers)}", "change", {"format": 1, **change}, within)
+
+
+async def _hand(folder: Path, name: str, kind: str, content: Any, within: float) -> str | None:
+    """Writes <name>.<kind>.json and waits for <name>.answer.json from the helper."""
     folder.mkdir(parents=True, exist_ok=True)
-    name = f"q{next(_numbers)}"
-    write_json(
-        folder / f"{name}.question.json", {"format": 1, "question": question, "options": options}
-    )
+    write_json(folder / f"{name}.{kind}.json", content)
     answer_file = folder / f"{name}.answer.json"
     with anyio.move_on_after(within):
         while not answer_file.exists():
@@ -41,9 +69,9 @@ async def ask(folder: Path, question: str, options: list[str], within: float) ->
         problem = shape_problem("ToolboxAnswer", answer)
         if problem is not None:
             print(f"{answer_file.name} doesn't fit its shape: {problem}", file=sys.stderr)
-        elif answer["answer"] is not None:
-            return f"The engineer answered: {answer['answer']}"
-    return NO_ANSWER
+        else:
+            return answer["answer"]
+    return None
 
 
 def watch_heartbeat(beat: Path) -> None:

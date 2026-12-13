@@ -45,9 +45,9 @@ export type Group = z.infer<typeof Group>;
 export const Station = z.object({ name: z.string().min(1), at: Vector });
 export type Station = z.infer<typeof Station>;
 
-/** When a step starts: first in the cycle, or after another step ends, or with it, then `wait` seconds. */
+/** When a step starts: at the start of the cycle, or after another step ends, or with it, then `wait` seconds. */
 export const Start = z.union([
-  z.object({ first: z.literal(true) }).strict(),
+  z.object({ first: z.literal(true), wait: z.number().min(0).optional() }).strict(),
   z.object({ after: Id, wait: z.number().min(0).optional() }).strict(),
   z.object({ with: Id, wait: z.number().min(0).optional() }).strict(),
 ]);
@@ -55,23 +55,93 @@ export type Start = z.infer<typeof Start>;
 
 const step = { id: Id, start: Start, time: Seconds, why: z.string().min(1) };
 
+/** A share of a move's time, from 0 to 1. */
+const Share = z.number().min(0).max(1);
+
+/**
+ * How a move speeds up and slows down: a named one, or your own, as the share of its time spent
+ * speeding up and the share spent slowing down. In between it goes at its top speed. `soft` rounds
+ * both ramps: 0, or left out, is a straight ramp, and 1 a full S-curve, as a servo drive makes, which
+ * starts and ends each ramp gently. A soft ramp takes the same time and reaches the same top speed.
+ */
+export const MoveProfile = z.union([
+  z.enum(["air", "smooth", "even"]),
+  z.object({ speedUp: Share, slowDown: Share, soft: Share.optional() }).refine((own) => own.speedUp + own.slowDown <= 1, "Speeding up and slowing down can't take more than the whole move."),
+]);
+export type MoveProfile = z.infer<typeof MoveProfile>;
+
 /**
  * One step of the machine's cycle, as Claude drafts it. A group moves to `to` (mm or degrees from
- * its start), or a belt runs. Every time is Claude's guess until the engineer changes it.
+ * its start), or a belt runs. Every time is Claude's guess until the engineer changes it. A move
+ * keeps the profile it has on the timeline when Kinora leaves `profile` out.
  */
 export const CycleStep = z.discriminatedUnion("do", [
-  z.object({ ...step, do: z.literal("move"), group: Id, to: z.number().min(0) }),
+  z.object({ ...step, do: z.literal("move"), group: Id, to: z.number().min(0), profile: MoveProfile.optional() }),
   z.object({ ...step, do: z.literal("run"), belt: Id }),
 ]);
 export type CycleStep = z.infer<typeof CycleStep>;
 
-/** What Claude hands in through `submit_proposal`: what moves, and a first draft of the cycle. In the drawing's own axes, in mm. */
+/** Who set a step last. */
+export const SetBy = z.enum(["you", "kinora"]);
+export type SetBy = z.infer<typeof SetBy>;
+
+/**
+ * The engineer checked a step and keeps it: who (the name they show) and when. Kinora may still move
+ * its start, but changing its time, profile or how far it goes needs the engineer's yes first, and
+ * an edit of yours to any of these takes the approval away.
+ */
+export const Approval = z.object({ by: z.string().min(1), at: z.iso.datetime() });
+export type Approval = z.infer<typeof Approval>;
+
+/**
+ * Parts that turn see-through while a step plays, so its move can be seen, such as a guard over a
+ * pop-up: Kinora names them with a reason, and they stay a proposal until the engineer accepts them.
+ */
+export const StepSeeThrough = z.object({ parts: z.array(PartPath).min(1), why: z.string().min(1), accepted: z.boolean() });
+export type StepSeeThrough = z.infer<typeof StepSeeThrough>;
+
+const motionStep = {
+  id: Id,
+  start: Start,
+  time: Seconds,
+  by: SetBy,
+  /** Why Kinora set it so. Left out for your own steps. */
+  why: z.string().min(1).optional(),
+  /** The time is Kinora's guess, until you change or confirm it. */
+  guess: z.boolean().optional(),
+  /** Left out until the engineer approves the step. */
+  approved: Approval.optional(),
+  /** Left out while nothing turns see-through for it. */
+  seeThrough: StepSeeThrough.optional(),
+};
+
+/**
+ * One step of the cycle in motion.json: a group moves to `to` (mm or degrees from its start) with a
+ * motion profile, or a belt runs, carrying its pallets to the station `to` when it names one. It lives
+ * here, not in motion.ts, because a run's change events carry steps too.
+ */
+export const MotionStep = z.discriminatedUnion("do", [
+  z.object({ ...motionStep, do: z.literal("move"), group: Id, to: z.number().min(0), profile: MoveProfile }),
+  z.object({ ...motionStep, do: z.literal("run"), belt: Id, to: z.string().min(1).optional() }),
+]);
+export type MotionStep = z.infer<typeof MotionStep>;
+
+/** One step a change of Kinora's touched: as it was, and as it is after. Null for a step that wasn't there yet, or is gone. */
+export const ChangedStep = z.object({ id: Id, before: MotionStep.nullable(), after: MotionStep.nullable() });
+export type ChangedStep = z.infer<typeof ChangedStep>;
+
+/**
+ * What Claude hands in through `submit_proposal` or a step tool: what moves, and a draft of the
+ * cycle. In the drawing's own axes, in mm. `allowed` names the approved steps the engineer let
+ * Kinora change in it: only the tool box writes it, never Claude (see docs/motion.md).
+ */
 export const Proposal = z
   .object({
     belts: z.array(Belt),
     groups: z.array(Group),
     stations: z.array(Station),
     cycle: z.array(CycleStep),
+    allowed: z.array(Id).optional(),
   })
   .superRefine((proposal, context) => {
     for (const message of proposalProblems(proposal)) context.addIssue({ code: "custom", message });
@@ -183,8 +253,26 @@ export type ProposalFile = z.infer<typeof ProposalFile>;
 /** Where something is, for a run event: its id and its name, as the screens show them. */
 const Named = z.object({ id: z.string().min(1), name: z.string() });
 
+/** A step you chose on the timeline and sent with your message: its id, and the words its chip shows. */
+export const ChosenStep = z.object({ id: Id, words: z.string().min(1).max(200) });
+export type ChosenStep = z.infer<typeof ChosenStep>;
+
+/** What Kinora shows on the timeline: steps it chooses, or a part of the cycle it plays, in seconds. */
+export const TimelineShow = z.object({ steps: z.array(Id).optional(), from: z.number().min(0).optional(), to: z.number().min(0).optional() });
+export type TimelineShow = z.infer<typeof TimelineShow>;
+
 /** When a run event happened: seconds after its chat started. */
 const when = { at: z.number().nonnegative().optional() };
+
+/** A Claude Code session's id. It goes to Claude Code as an argument, so only safe letters. */
+export const SessionId = z.string().regex(/^[A-Za-z0-9-]{1,100}$/);
+
+/**
+ * What a Claude Code session cost so far, as Claude Code counts it at the end of a run. A resumed
+ * session counts its earlier turns too, so the next run's own cost is what it adds to this.
+ */
+export const SessionTotal = z.object({ usd: z.number().nonnegative(), models: z.record(z.string(), Tokens) });
+export type SessionTotal = z.infer<typeof SessionTotal>;
 
 /**
  * One thing that happened in a chat, as the helper tells the page, and as each line of a chat file
@@ -192,13 +280,16 @@ const when = { at: z.number().nonnegative().optional() };
  * events of the one run that answers it, and ends with an `end` event. A chat file from before
  * turns has no `turn` event: its one turn is its head's hint. A tool use names the parts and the
  * space it looks at, so the camera can follow. `at` is when it happened, in seconds after the chat
- * started, as the helper saw it. Events Kinemate kept before it had times have none.
+ * started, as the helper saw it. Events Kinemate kept before it had times have none. A `session`
+ * event names the Claude Code session that keeps the chat, so the next turn resumes it; the page
+ * shows nothing for it.
  */
 export const RunEvent = z.discriminatedUnion("type", [
   /** What you sent: your words, and whether you asked to find what moves (then the words are a hint). */
-  z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), model: z.string().min(1) }),
+  z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), model: z.string().min(1), steps: z.array(ChosenStep).optional() }),
   z.object({ ...when, type: z.literal("text"), text: z.string() }),
-  z.object({ ...when, type: z.literal("tool"), id: z.string().min(1), words: z.string().min(1), paths: z.array(PartPath), box: z.tuple([Vector, Vector]).optional() }),
+  /** `show` is what `play` or `select_steps` shows on the timeline once the tool ends well. */
+  z.object({ ...when, type: z.literal("tool"), id: z.string().min(1), words: z.string().min(1), paths: z.array(PartPath), box: z.tuple([Vector, Vector]).optional(), show: TimelineShow.optional() }),
   /** A tool use ended. A failed one says `why` in the tool's own words, such as what Kinemate's check refused, when it gave any. */
   z.object({ ...when, type: z.literal("tool-end"), id: z.string().min(1), failed: z.boolean(), why: z.string().max(2000).optional() }),
   z.object({ ...when, type: z.literal("question"), id: z.string().min(1), question: z.string().min(1), options: z.array(z.string()) }),
@@ -210,6 +301,21 @@ export const RunEvent = z.discriminatedUnion("type", [
   // The limit that matters most now, and every window the event named, such as 5-hour and weekly.
   z.object({ ...when, type: z.literal("limit"), ...PlanLimit.shape, windows: z.array(PlanLimit).optional() }),
   z.object({ ...when, type: z.literal("end"), end: RunEnd, message: z.string().optional(), seconds: z.number().nonnegative(), ...RunCost.shape }),
+  /** The chat's Claude Code session: when a run starts a new one, and at its end with what the session cost so far. */
+  z.object({ ...when, type: z.literal("session"), id: SessionId, total: SessionTotal.optional() }),
+  /**
+   * A change Kinora makes to the saved motion: each step before and after, and why. With `ask` it
+   * waits for the engineer's Accept or Reject; without, it goes in at once. A `change-end` follows.
+   */
+  z.object({ ...when, type: z.literal("change"), id: z.string().min(1), why: z.string(), steps: z.array(ChangedStep).min(1), ask: z.boolean() }),
+  /**
+   * How a change ended: in the motion, rejected by the engineer, not made (`why` says why), or no
+   * answer in time. An applied one has its steps as they went in, which Undo puts back: the engineer
+   * may have changed the motion while the card waited.
+   */
+  z.object({ ...when, type: z.literal("change-end"), id: z.string().min(1), result: z.enum(["applied", "rejected", "failed", "no-answer"]), why: z.string().max(2000).optional(), steps: z.array(ChangedStep).optional() }),
+  /** The engineer took back Kinora's changes `ids`, with Undo or Undo all. */
+  z.object({ ...when, type: z.literal("undone"), ids: z.array(z.string().min(1)).min(1) }),
 ]);
 export type RunEvent = z.infer<typeof RunEvent>;
 
@@ -260,7 +366,9 @@ export type UsageLine = z.infer<typeof UsageLine>;
  * Questions go into `questions` as <id>.question.json, and the helper writes <id>.answer.json next
  * to each. A good proposal goes to `proposal`. `beat` is the helper's heartbeat file, which holds
  * Claude Code's process number: when it is more than 5 s old, the helper is gone, and the tool box
- * ends Claude Code and itself.
+ * ends Claude Code and itself. `motion` and `proposals` are the module's motion.json and proposals
+ * folder, which the step tools read to see the cycle as the engineer sees it and what is approved;
+ * without them those tools say they can't work.
  */
 export const ToolboxRequest = z.object({
   format: z.literal(1),
@@ -273,8 +381,18 @@ export const ToolboxRequest = z.object({
   beat: z.string().min(1),
   /** How long a question waits for an answer, in seconds. */
   answerWithin: z.number().positive(),
+  motion: z.string().min(1).optional(),
+  proposals: z.string().min(1).optional(),
 });
 export type ToolboxRequest = z.infer<typeof ToolboxRequest>;
+
+/**
+ * The answers of a question that asks the engineer to allow one thing, such as a change to an
+ * approved step: the page shows it as an Allow and Deny card, with no box for other words.
+ */
+export const ALLOW_OR_DENY = ["Allow", "Deny"] as const;
+/** True for a question whose answers are exactly Allow and Deny. */
+export const allowOrDeny = (options: readonly string[]) => options.length === 2 && options[0] === ALLOW_OR_DENY[0] && options[1] === ALLOW_OR_DENY[1];
 
 /** <id>.question.json: a question the tool box asks the engineer. */
 export const ToolboxQuestion = z.object({ format: z.literal(1), question: z.string().min(1), options: z.array(z.string()) });
@@ -283,6 +401,28 @@ export type ToolboxQuestion = z.infer<typeof ToolboxQuestion>;
 /** <id>.answer.json: the engineer's answer, or null to tell Claude to go with its best evidence. */
 export const ToolboxAnswer = z.object({ format: z.literal(1), answer: z.string().nullable() });
 export type ToolboxAnswer = z.infer<typeof ToolboxAnswer>;
+
+/**
+ * <id>.change.json: a change Kinora makes to the saved motion while the timeline is the engineer's
+ * own, written by a step tool or by `propose_see_through`. `steps` names each step it changes, adds
+ * (a new id) or takes away (null), as a draft has it; `allowed` the approved steps the engineer let
+ * it change in this run, which only the tool box writes. The helper shows it, asks the engineer first
+ * when Settings says so, makes it through the one change path, and writes <id>.answer.json: "Accept"
+ * once it is in, "Reject", or words that say why it couldn't be made.
+ */
+export const ToolboxChange = z.object({
+  format: z.literal(1),
+  why: z.string().min(1),
+  steps: z.array(z.object({ id: Id, step: CycleStep.nullable() })).optional(),
+  allowed: z.array(Id).optional(),
+  seeThrough: z.object({ step: Id, parts: z.array(PartPath).min(1) }).optional(),
+});
+export type ToolboxChange = z.infer<typeof ToolboxChange>;
+
+/** The answer to a change once it is in the motion. */
+export const CHANGE_ACCEPTED = "Accept";
+/** The answer to a change the engineer rejected. */
+export const CHANGE_REJECTED = "Reject";
 
 /** Runs added up over a stretch of time. */
 export const UsageTotal = z.object({ runs: z.int().nonnegative(), usd: z.number().nonnegative(), tokens: Tokens });

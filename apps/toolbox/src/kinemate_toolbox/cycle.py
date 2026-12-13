@@ -1,0 +1,342 @@
+"""The cycle as the engineer sees it, Kinora's edits of single steps, and the engineer's approvals.
+
+Kinora's draft is the module's newest proposal while the engineer hasn't taken it whole, else the
+saved motion.json. A step edit makes a new proposal from it, which the helper saves like any other
+hand-in, so it shows on the timeline as Kinora's draft. An approved step is the engineer's: Kinora
+may move its start, but any other change, or taking it away, is refused unless the engineer allowed
+that change (`ask_to_change_approved`). `approval_problems` gives the same words as
+`approvalProblems` in packages/schema; packages/schema/test/approval-problems.json holds cases both
+must pass. See docs/motion.md.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+from collections.abc import Collection
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from kinemate_worker.shapes import shape_problem
+
+from .proposal import _number
+
+ENGINEER_WHY = "Set by the engineer."
+"""The reason a step of the engineer's carries in a draft, which needs one for every step."""
+
+
+class CycleError(Exception):
+    """Something Kinora can read and act on, such as a step that isn't there."""
+
+
+def _changed_fields(approved: dict[str, Any], other: dict[str, Any]) -> list[str]:
+    """What differs between an approved step and another version of it beyond its start."""
+    owner = "group" if approved["do"] == "move" else "belt"
+    if approved["do"] != other["do"] or approved[owner] != other.get(owner):
+        return ["what it moves"]
+    fields: list[str] = []
+    if approved["do"] == "move":
+        if approved["to"] != other["to"]:
+            fields.append('"to"')
+        if approved["time"] != other["time"]:
+            fields.append('"time"')
+        mine, theirs = approved.get("profile"), other.get("profile")
+        if mine is not None and theirs is not None and not _same_profile(mine, theirs):
+            fields.append('"profile"')
+    elif approved["time"] != other["time"]:
+        fields.append('"time"')
+    return fields
+
+
+def _same_profile(a: Any, b: Any) -> bool:
+    if isinstance(a, str) or isinstance(b, str):
+        return a == b
+    return (a["speedUp"], a["slowDown"], a.get("soft", 0)) == (
+        b["speedUp"],
+        b["slowDown"],
+        b.get("soft", 0),
+    )
+
+
+def same_beyond_start(a: dict[str, Any] | None, b: dict[str, Any] | None) -> bool:
+    """Two versions of a step that differ at most in their start; two missing steps are alike."""
+    if a is None or b is None:
+        return a is b
+    return not _changed_fields(a, b)
+
+
+def _either(words: list[str]) -> str:
+    return words[0] if len(words) < 2 else f"{', '.join(words[:-1])} or {words[-1]}"
+
+
+def approval_problems(
+    steps: list[dict[str, Any]], cycle: list[dict[str, Any]], allowed: Collection[str]
+) -> list[str]:
+    """How a draft cycle breaks the approvals of the saved `steps`, unless `allowed` names them."""
+    now = {found["id"]: found for found in cycle}
+    problems: list[str] = []
+    for found in steps:
+        if "approved" not in found or found["id"] in allowed:
+            continue
+        named = f'Step "{found["id"]}" is approved by the engineer.'
+        other = now.get(found["id"])
+        if other is None:
+            problems.append(f"{named} You can't remove it. Ask first with ask_to_change_approved.")
+            continue
+        fields = _changed_fields(found, other)
+        if fields:
+            problems.append(
+                f"{named} You may only move its start, not change {_either(fields)}. Ask first "
+                "with ask_to_change_approved."
+            )
+    return problems
+
+
+def _read(path: Path, shape: str | None = None) -> Any:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    if shape is not None and (problem := shape_problem(shape, data)) is not None:
+        raise CycleError(f"{path.name} doesn't fit its shape ({problem}), so it can't be changed.")
+    return data
+
+
+def _newest_proposal(folder: Path) -> dict[str, Any] | None:
+    """The module's newest saved proposal, by its number."""
+    numbered = [
+        (int(found.name[1:]), found)
+        for found in (folder.iterdir() if folder.is_dir() else [])
+        if re.fullmatch(r"p\d{3,}", found.name) and (found / "proposal.json").is_file()
+    ]
+    if not numbered:
+        return None
+    _, newest = max(numbered)
+    return {"id": newest.name, **_read(newest / "proposal.json")}
+
+
+def _cycle_step(step: dict[str, Any]) -> dict[str, Any]:
+    """A saved step as a draft step: with a reason, and without what only the motion keeps."""
+    kept = {key: step[key] for key in ("id", "do", "start", "time")}
+    kept["why"] = step.get("why", ENGINEER_WHY)
+    if step["do"] == "move":
+        return kept | {"group": step["group"], "to": step["to"], "profile": step["profile"]}
+    return kept | {"belt": step["belt"]}
+
+
+@dataclass
+class Cycle:
+    """The cycle as the engineer sees it now: the saved motion, if any, and the draft to edit."""
+
+    saved: dict[str, Any] | None
+    draft: dict[str, Any] | None
+    """A whole proposal: what moves and every step. None before anything was found."""
+    waiting: bool
+    """True when the draft is Kinora's and the engineer hasn't taken it whole."""
+    allowances: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    @property
+    def approved(self) -> dict[str, dict[str, Any]]:
+        """The saved steps the engineer approved, by name."""
+        steps = self.saved["steps"] if self.saved else []
+        return {found["id"]: found for found in steps if "approved" in found}
+
+    def step(self, id: str) -> dict[str, Any]:
+        steps = self.draft["cycle"] if self.draft else []
+        found = next((found for found in steps if found["id"] == id), None)
+        if found is None:
+            names = ", ".join(found["id"] for found in steps) or "none"
+            raise CycleError(f'There is no step "{id}". The steps are: {names}.')
+        return found
+
+    def allowed(self, proposal: dict[str, Any]) -> list[str]:
+        """The approved steps `proposal` may change: exactly as the engineer allowed in this run, or
+        as an earlier draft already had them with the engineer's yes."""
+        now = {found["id"]: found for found in proposal["cycle"]}
+        before = {found["id"]: found for found in self.draft["cycle"]} if self.draft else {}
+        earlier = set(self.draft.get("allowed", [])) if self.draft else set()
+        found: list[str] = []
+        for id, step in self.approved.items():
+            mine = now.get(id)
+            if same_beyond_start(step, mine):
+                continue
+            change = self.allowances.get(id)
+            if (change is not None and same_beyond_start(_changed(step, change), mine)) or (
+                id in earlier and same_beyond_start(before.get(id), mine)
+            ):
+                found.append(id)
+        return found
+
+    def summary(self) -> dict[str, Any]:
+        """What the cycle tool tells Kinora."""
+        if self.draft is None:
+            return {"cycle": "None yet. Find what moves and hand in a proposal first.", "steps": []}
+        things = [*self.draft["belts"], *self.draft["groups"]]
+        names = {thing["id"]: thing["name"] for thing in things}
+        times = timing(self.draft["cycle"])
+        saved = {found["id"]: found for found in (self.saved["steps"] if self.saved else [])}
+        steps = []
+        for found in self.draft["cycle"]:
+            row = {key: value for key, value in found.items() if key != "why"}
+            owner = found.get("group", found.get("belt"))
+            row["name"] = names.get(owner, owner)
+            if found["do"] == "move" and "profile" not in row and found["id"] in saved:
+                row["profile"] = saved[found["id"]].get("profile", "smooth")
+            row["starts"], row["ends"] = (round(t, 3) for t in times[found["id"]])
+            was = saved.get(found["id"])
+            kept = was is not None and same_beyond_start(was, found)
+            row["approved"] = was.get("approved") if kept and was else None
+            if not kept or was is None or was["start"] != found["start"]:
+                row["waitsForTheEngineer"] = True
+            steps.append(row)
+        end = max((end for _, end in times.values()), default=0)
+        return {
+            "cycle": "Your draft, waiting for the engineer"
+            if self.waiting
+            else "Saved by the engineer",
+            "cycleTime": round(end, 3),
+            "steps": steps,
+            "approvedSteps": "The engineer approved these: move only their start, ask first "
+            "with ask_to_change_approved for anything else."
+            if self.approved
+            else "None approved yet.",
+        }
+
+
+def _changed(step: dict[str, Any], change: dict[str, Any]) -> dict[str, Any] | None:
+    """A saved step with an allowed change made, or None for an allowed removal."""
+    if change.get("remove"):
+        return None
+    return step | {key: value for key, value in change.items() if key in ("time", "to", "profile")}
+
+
+def read_cycle(request: dict[str, Any], allowances: dict[str, dict[str, Any]]) -> Cycle:
+    """The cycle as the engineer sees it now, read fresh: they may approve or edit mid-run."""
+    if "motion" not in request or "proposals" not in request:
+        raise CycleError("This run can't read the cycle.")
+    saved = _read(Path(request["motion"]), "MotionFile")
+    newest = _newest_proposal(Path(request["proposals"]))
+    # This run's own hand-in, which the helper may not have saved into the module yet.
+    own = _read(Path(request["proposal"]))
+    if own is not None and (newest is None or own != newest["proposal"]):
+        return Cycle(saved, own, True, allowances)
+    if newest is not None and (saved is None or saved.get("fromProposal") != newest["id"]):
+        return Cycle(saved, newest["proposal"], True, allowances)
+    if saved is not None:
+        draft = {key: saved[key] for key in ("belts", "groups", "stations")}
+        draft["cycle"] = [_cycle_step(found) for found in saved["steps"]]
+        return Cycle(saved, draft, False, allowances)
+    return Cycle(None, None, False, allowances)
+
+
+def timing(cycle: list[dict[str, Any]]) -> dict[str, tuple[float, float]]:
+    """When each step starts and ends, as `timing` in packages/schema works it out."""
+    by_id = {found["id"]: found for found in cycle}
+    times: dict[str, tuple[float, float]] = {}
+    busy: set[str] = set()
+
+    def time_of(id: str) -> tuple[float, float]:
+        if id in times:
+            return times[id]
+        found = by_id[id]
+        start = found["start"]
+        before = start.get("after", start.get("with"))
+        wait = start.get("wait", 0)
+        at = wait if "first" in start else 0
+        busy.add(id)
+        if before in by_id and before not in busy:
+            other = time_of(before)
+            at = (other[1] if "after" in start else other[0]) + wait
+        busy.discard(id)
+        times[id] = (at, at + found["time"])
+        return times[id]
+
+    for found in cycle:
+        time_of(found["id"])
+    return times
+
+
+EDITABLE = ("start", "time", "to", "profile")
+
+
+def change_steps(
+    draft: dict[str, Any], changes: list[dict[str, Any]], cycle: Cycle
+) -> dict[str, Any]:
+    """The draft with fields of named steps changed. Each change names its `step` and says `why`."""
+    changed = copy.deepcopy(draft)
+    for change in changes:
+        id = change.get("step")
+        if not isinstance(id, str):
+            raise CycleError('Each change names its step, such as {"step": "s2", "time": 0.4}.')
+        cycle.step(id)
+        found = next(found for found in changed["cycle"] if found["id"] == id)
+        unknown = sorted(set(change) - {"step", "why", *EDITABLE})
+        if unknown:
+            raise CycleError(
+                f'Step "{id}": "{unknown[0]}" can\'t be changed here. Change '
+                f"{', '.join(EDITABLE)} and why, or remove the step and add a new one."
+            )
+        if not set(change) & set(EDITABLE):
+            raise CycleError(f'Step "{id}": say what to change: {", ".join(EDITABLE)}.')
+        if found["do"] == "run" and ({"to", "profile"} & set(change)):
+            raise CycleError(f'Step "{id}" runs a belt: it has a time and a start, no "to".')
+        found.update({key: change[key] for key in (*EDITABLE, "why") if key in change})
+    return changed
+
+
+def changed_steps(before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, Any]]:
+    """The steps `after` changes or adds to `before`, then those it takes away, as a change hands
+    them in: {"id", "step"}, with None for a step taken away."""
+    was = {found["id"]: found for found in before["cycle"]}
+    now = {found["id"]: found for found in after["cycle"]}
+    found = [{"id": id, "step": step} for id, step in now.items() if was.get(id) != step]
+    return found + [{"id": id, "step": None} for id in was if id not in now]
+
+
+def add_step(draft: dict[str, Any], step: dict[str, Any]) -> dict[str, Any]:
+    if any(found["id"] == step.get("id") for found in draft["cycle"]):
+        raise CycleError(f'There is a step "{step["id"]}" already. Give the new step its own name.')
+    return draft | {"cycle": [*draft["cycle"], step]}
+
+
+def remove_step(draft: dict[str, Any], id: str, cycle: Cycle) -> dict[str, Any]:
+    cycle.step(id)
+    return draft | {"cycle": [found for found in draft["cycle"] if found["id"] != id]}
+
+
+def change_words(step: dict[str, Any], change: dict[str, Any], groups: list[dict[str, Any]]) -> str:
+    """A change to an approved step in the engineer's words, such as "time 0.5 s → 0.3 s"."""
+    if change.get("remove"):
+        return "remove it"
+    turn = any(g["id"] == step.get("group") and g["kind"] == "turn" for g in groups)
+    unit = "°" if turn else " mm"
+    said = []
+    if "to" in change:
+        said.append(f"move to {_number(step['to'])}{unit} → {_number(change['to'])}{unit}")
+    if "time" in change:
+        said.append(f"time {_number(step['time'])} s → {_number(change['time'])} s")
+    if "profile" in change:
+        was, now = _profile_words(step.get("profile")), _profile_words(change["profile"])
+        said.append(f"profile {was} → {now}")
+    return ", ".join(said)
+
+
+def _profile_words(profile: Any) -> str:
+    if isinstance(profile, dict):
+        return (
+            f"own ({round(profile['speedUp'] * 100)}% speeding up, "
+            f"{round(profile['slowDown'] * 100)}% slowing down)"
+        )
+    return str(profile or "smooth")
+
+
+def step_words(step: dict[str, Any], things: list[dict[str, Any]]) -> str:
+    """A step as the timeline names it, such as "Stopper 1 to 25 mm" or "Top belt runs"."""
+    names = {thing["id"]: thing for thing in things}
+    if step["do"] == "run":
+        return f"{names.get(step['belt'], {}).get('name', step['belt'])} runs"
+    group = names.get(step["group"], {})
+    unit = "°" if group.get("kind") == "turn" else " mm"
+    return f"{group.get('name', step['group'])} to {_number(step['to'])}{unit}"

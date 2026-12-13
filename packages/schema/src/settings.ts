@@ -111,6 +111,8 @@ export const AppSettings = z.object({
   spendingLimitUsd: z.number().positive().max(100).default(2),
   /** Whether runs with an API key stop at `spendingLimitUsd`. A Claude plan has its own limits instead. */
   spendingLimitOn: z.boolean().default(true),
+  /** Kinora's changes to the saved motion wait for your Accept or Reject. Off, they go in at once, each with Undo. Older files leave it out. */
+  askBeforeChange: z.boolean().default(true),
   // The Display card's switches. Older files leave them out.
   /** Frosted menus and cards over the 3D view. Off makes them solid, lighter for a slow computer. */
   seeThrough: z.boolean().default(true),
@@ -131,6 +133,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   skills: [],
   spendingLimitUsd: 2,
   spendingLimitOn: true,
+  askBeforeChange: true,
   seeThrough: true,
   floorGrid: true,
   counters: NO_COUNTERS,
@@ -148,6 +151,7 @@ export const SettingsChange = z
     profile: AppSettings.shape.profile,
     spendingLimitUsd: AppSettings.shape.spendingLimitUsd.unwrap(),
     spendingLimitOn: AppSettings.shape.spendingLimitOn.unwrap(),
+    askBeforeChange: AppSettings.shape.askBeforeChange.unwrap(),
     seeThrough: AppSettings.shape.seeThrough.unwrap(),
     floorGrid: AppSettings.shape.floorGrid.unwrap(),
     counters: AppSettings.shape.counters.unwrap(),

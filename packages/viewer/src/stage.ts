@@ -39,6 +39,7 @@ import { createFloorGrid } from "./floor-grid.ts";
 import { fit, type Seen, seenFrom } from "./framing.ts";
 import { createHiding, type Hiding } from "./hiding.ts";
 import { createFaceMarker } from "./face-marker.ts";
+import { createMoveArrow, type MoveArrow, movePath } from "./move-arrow.ts";
 import { createMarks } from "./marks.ts";
 import { createMoving, middleOf } from "./moving.ts";
 import { createSeeThrough, inTheWay } from "./see-through.ts";
@@ -189,8 +190,10 @@ const COST_EVERY = 500;
 /**
  * What Kinora looks at, for the parts in front of it to turn see-through: parts by path, or a space
  * from corner `low` to corner `high`, in metres, in the machine's own frame (as `fitBox` takes it).
+ * Or `glass`: exactly these parts turn see-through, wherever the camera is, such as the parts the
+ * engineer accepted for a step while it plays.
  */
-export type SeeTarget = { paths: readonly string[] } | { low: readonly number[]; high: readonly number[] };
+export type SeeTarget = { paths: readonly string[] } | { low: readonly number[]; high: readonly number[] } | { glass: readonly string[] };
 
 /** What hears a face being picked: the pick itself, whether a face can be picked, and which face the pointer is over. */
 export type FaceWatch = { pick: (face: Face) => void; fits: (face: Face) => boolean; hover?: (fits: boolean | null) => void };
@@ -406,6 +409,8 @@ export type Stage = {
    * each time the cycle or the model changes. Until it is called with nothing.
    */
   watchMiddles(listener?: (middles: ReadonlyMap<string, Vector3>) => void): void;
+  /** Shows which way and how far a step moves its group, as an arrow on it, or nothing. */
+  setArrow(arrow: MoveArrow | null): void;
   dispose(): void;
 };
 
@@ -478,6 +483,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   // Someone who asked for less motion sees parts turn see-through at once.
   const glass = createSeeThrough(still ? 0 : undefined);
   const faceMarker = createFaceMarker();
+  const moveArrow = createMoveArrow();
+  /** The chosen step's move, drawn as an arrow once the model and the cycle are both there. */
+  let arrowFor: MoveArrow | null = null;
   /** The face marker moved or changed: one more picture, with no new shadow. */
   let marked = false;
   const disc = createFloorDisc();
@@ -493,7 +501,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let ownReach = 100;
   /** How far you can zoom out from the machine, outside the factory. */
   let farthest = 10;
-  scene.add(key, key.target, fill, disc.mesh, floor, grid.mesh, marks.group, glass.group, faceMarker.group, factory.group);
+  scene.add(key, key.target, fill, disc.mesh, floor, grid.mesh, marks.group, glass.group, faceMarker.group, moveArrow.group, factory.group);
 
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.01, 100);
   // Before the controls are made: they turn the camera around whatever is up at that moment.
@@ -552,6 +560,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     movedGroups = poses.size;
     moving.apply(model, parts, [...poses].map(([id, place]) => ({ paths: cycle!.paths.get(id) ?? [], pose: place })), hiding.hides);
     if (selected !== null || alsoMarked.length > 0) mark();
+    dirty = true;
+  };
+  /** Draws the chosen step's arrow, from the cycle's groups and their middles as drawn. */
+  const drawArrow = () => {
+    const group = arrowFor && cycle?.motion.groups.find((found) => found.id === arrowFor!.group);
+    const middle = arrowFor && cycle?.middles.get(arrowFor.group);
+    if (!arrowFor || !group || !middle || !model) moveArrow.hide();
+    else moveArrow.show(movePath(group, middle, arrowFor.from, arrowFor.to), model.matrixWorld, camera.position);
     dirty = true;
   };
   /** Works out the cycle of `motion` for the model on the stage: its groups' parts, and their middles as drawn. */
@@ -865,6 +881,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       faceUnder(faceAt(model, raycaster, hiding.hides) ?? null);
     }
     if (faceMarker.shown) marked = faceMarker.step(camera.position, now) || marked;
+    if (model && moveArrow.follow(model.matrixWorld)) dirty = true;
     if (marked) {
       glowed = true;
       marked = false;
@@ -1170,6 +1187,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   function lookThrough() {
     seeAgain = false;
     if (!model || !parts || !seeTarget) return;
+    if ("glass" in seeTarget) return showSeeing([...seeTarget.glass]);
     hiding.apply(parts, hidden);
     model.updateWorldMatrix(true, true);
     const looked = "paths" in seeTarget ? seeTarget.paths.flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece)) : [];
@@ -1178,7 +1196,11 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     const kept = new Set<string>();
     const key = ({ mesh, copy }: Piece) => `${mesh.id}:${copy ?? -1}`;
     for (const piece of [...looked, ...(selected === null ? alsoMarked : [selected, ...alsoMarked]).flatMap((path) => parts!.piecesOf(path))]) kept.add(key(piece));
-    const next = inTheWay(model, parts, camera.position, box, (piece) => hiding.hides(piece) || kept.has(key(piece)));
+    showSeeing(inTheWay(model, parts, camera.position, box, (piece) => hiding.hides(piece) || kept.has(key(piece))));
+  }
+
+  /** Draws the parts `next` see-through, and tells who listens when they changed. */
+  function showSeeing(next: string[]) {
     const changed = next.length !== seeing.length || next.some((path, at) => path !== seeing[at]);
     seeing = next;
     fadeToSeeing();
@@ -1266,6 +1288,7 @@ async function show(src: string, sameMachine: boolean) {
     if (cycle) {
       cycle = cycleFor(cycle.motion);
       pose();
+      drawArrow();
     }
     tellSeeThrough?.(seeing);
     used = looks.used(model, parts);
@@ -1392,7 +1415,8 @@ async function show(src: string, sameMachine: boolean) {
     },
     seeThrough(target) {
       seeTarget = target;
-      if (target) buildTrees();
+      // Named glass needs no rays, so no search trees.
+      if (target && !("glass" in target)) buildTrees();
       solidAgain();
     },
     watchSeeThrough(listener) {
@@ -1402,6 +1426,7 @@ async function show(src: string, sameMachine: boolean) {
     setMotion(motion) {
       const same = cycle !== null && motion !== null && cycle.motion.fromProposal === motion.fromProposal;
       cycle = motion ? cycleFor(motion) : null;
+      drawArrow();
       playhead = same ? Math.min(playhead, cycle!.timing.cycle) : 0;
       if (!same) playing = null;
       else if (playing?.until !== undefined) playing = { ...playing, until: undefined };
@@ -1443,6 +1468,10 @@ async function show(src: string, sameMachine: boolean) {
     watchMaterials(listener) {
       tellMaterials = listener;
       found();
+    },
+    setArrow(arrow) {
+      arrowFor = arrow;
+      drawArrow();
     },
     watchMiddles(listener) {
       tellMiddles = listener;
@@ -1524,6 +1553,7 @@ async function show(src: string, sameMachine: boolean) {
       glass.dispose();
       trees = { built: true };
       faceMarker.dispose();
+      moveArrow.dispose();
       grid.dispose();
       disc.dispose();
       factory.dispose();

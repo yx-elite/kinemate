@@ -10,24 +10,32 @@ page, and how the chat shows it.
 as the test question does (see [ai-provider.md](ai-provider.md)), with a run folder that already
 holds the tool box's `request.json`:
 
-- No settings, instructions, hooks or plugins of yours (`settingSources: []`), no built-in tools
-  (`tools: []`), no skills, and no MCP server but the tool box (`strictMcpConfig`).
-- The tool box's seven tools are allowed by name. Any other tool would go to the engineer as a
-  `permission` event; sealed, none exists. Never "skip permissions". With **Ask first** chosen in
-  the bar, no tool is allowed by name, so every tool use, the tool box's too, goes to the engineer
-  first, in the same plain words the chat uses ("Looking at Stopper Rod").
+- No settings, instructions, hooks or plugins of yours (`settingSources: []`), no skills, and no
+  MCP server but the tool box (`strictMcpConfig`). Of Claude Code's own tools, only the two that
+  look things up on the web (`tools: ["WebSearch", "WebFetch"]`): no shell, no file editing, no
+  agents. Kinora acts only inside the module, through the tool box.
+- The tool box's fifteen tools and the two web tools are allowed by name (`allowedTools`), so they run
+  without asking. Any other tool would go to the engineer as a `permission` event; none exists.
+  Never "skip permissions". With **Ask first** chosen in the bar, no tool is allowed by name, so
+  every tool use, the tool box's and the web's too, goes to the engineer first, in the same plain
+  words the chat uses ("Looking at Stopper Rod", "Searching the web for AB32-25 cylinder").
+- Claude thinks before it acts at every effort (`thinking: { type: "adaptive" }`, passed as
+  `--thinking=adaptive`). The effort you chose (`--effort`) says how hard. Claude Opus 5.5 can't
+  turn thinking off anyway; for the other current models this makes sure it stays on.
 - Kinemate's own instructions (`run-prompt.ts`) in place of Claude Code's, which are for writing
-  code. The first message (`turnMessage`) holds what the engineer sent, after the chat so far and
-  the module's newest saved proposal when there are any (see [Turns](#turns)).
-- Nothing saved in your Claude Code history, an empty `claude` folder in the run folder as its
-  folder, your environment cleaned as for the test question, and the API key only in API key mode.
+  code. The first message (`turnMessage`) holds what the engineer sent, after the timeline now, the
+  module's newest saved proposal and, for a turn that can't resume its session, the chat so far,
+  when there are any (see [Turns](#turns)).
+- Claude Code keeps the chat's session (`persistSession: true`), in one folder per chat that every
+  turn of the chat works in (see [Turns](#turns)). Your environment is cleaned as for the test
+  question, and the API key goes only in API key mode.
 - The spending limit is Claude Code's own `maxBudgetUsd`, and the tool box's per-call time limit is
   longer than a question waits.
 - Claude Code starts in its own process group, so Stop ends the tool box with it.
 
 `runCapabilities` says what each way can do: permission prompts, a plan limit bar (Claude Code
-login only), and no resume. A run never resumes a Claude Code session: each turn of a chat is a new
-run that starts from a summary. The page reads these, never the way's name.
+login only), and resume: each turn of a chat goes on from the chat's Claude Code session. The page
+reads these, never the way's name.
 
 **Events.** `RunReader` turns Claude Code's messages into `RunEvent`s: text, each tool use in plain
 words with the parts or space it looks at ("Looking inside Stopper Unit (SUB)"), its end, the cost
@@ -114,25 +122,71 @@ event. A chat file from before turns has no `turn` event: its one turn is its fi
 and it asked to find what moves. Its id stays the same for every turn, so the page follows it with
 the same long poll.
 
-Claude Code keeps nothing between runs, so each turn's run starts from text (`chat-so-far.ts` in
-`packages/ai`):
+**One Claude Code session per chat.** Kinora remembers a chat the way Claude Code does: the first
+turn starts a session that Claude Code keeps, and every next turn resumes it (`resume`), so Kinora
+still knows what it looked at, what the tool box answered, and why it decided what it did.
 
-- **The chat so far.** The newest 3 turns go in whole: what the engineer sent, up to 8 tool uses in
-  plain words, each question with its answer, the end of Kinora's words (1,500 characters), each
-  proposal it handed in (every belt, group and station, and how many cycle steps), and whether the
-  turn ended early. Older turns get one line each. Past 16,000 characters, about 4,000 tokens, the
-  oldest lines go first.
+- **The session id** is in the chat file as a `session` event: one when a run starts a new
+  session (from Claude Code's `init` message), and one at the end of each run with what the session
+  cost so far. `sessionOf` in `chat-so-far.ts` reads the newest.
+- **One folder per chat.** Claude Code keeps its sessions by the folder it ran in, so every turn of
+  a chat runs in the same folder, `chats/<chat id>/` in the local cache (see
+  [workspace-files.md](workspace-files.md)), not in the run folder. The run folder still holds the
+  run's own files: `request.json`, the questions, the heartbeat and `note.json`.
+- **Model and effort** can change from turn to turn: the resumed session goes on with them.
+- **The cost of each turn** is only its own. Claude Code's totals for a resumed session count its
+  earlier turns too, so `RunReader` takes off what the session cost at the end of the turn before.
+  When Claude Code counted again from nothing instead, such as after a stop, its total is the turn's
+  own. Whichever of the two is nearer to the tokens the turn's own messages used is the one.
+
+**What each turn is told first** (`turnMessage`), before what the engineer sent:
+
+- **The timeline now** (`timeline-text.ts`), every turn, also a resumed one: the engineer may have
+  changed the timeline by hand since the last turn. Every step of `motion.json`, one line each: its
+  id, what moves, from where and where to (a group starts the cycle where the drawing shows it, so a
+  move to where it stands already shows as one), with the group's travel, when it starts (first, after or with a step,
+  and the wait), its time and whether it is a guess, when it runs in the cycle, its profile, who set
+  it, and `approved` when the step has that flag. Then the cycle time and the aim. When the newest
+  proposal isn't the one accepted, its draft follows, in the same lines; before anything is
+  accepted, the draft is the timeline. Nothing before there is a proposal.
 - **The saved proposal.** What moves belongs to the module, not to one chat. When the module has a
-  saved proposal the chat doesn't hold, such as in a new chat, the newest one goes first, in the
-  same words. Asked to find what moves again, Kinora checks it against the part list and hands in a
-  whole new proposal.
+  saved proposal the chat doesn't hold, such as in a new chat, the newest one goes in: every belt,
+  group and station. Its cycle is left out: the timeline says what plays now. Asked to find what
+  moves again, Kinora checks it against the part list and hands in a whole new proposal.
 
-Resuming the Claude Code session would send every tool result again on each turn, and part lists
-are large, so a summary costs less and works with whichever model you pick for each turn. The
-summary keeps what was asked, said and decided; for a part's details Kinora looks again.
+**When the session can't go on** (its file is gone, it was kept on another computer, the new model
+refuses it, or anything else fails before Claude does anything), the run starts a new session from
+the chat so far, at once and without an error. The runner holds back the try's events until Claude
+says or does something, so the engineer never sees the try that failed (`fresh` in `RunSettings`).
+The new session is the chat's from then on. **The chat so far** (`chat-so-far.ts`): the newest 3
+turns go in whole: what the engineer sent, up to 8 tool uses in plain words, each question with
+its answer, the end of Kinora's words (1,500 characters), each proposal it handed in (every belt,
+group and station, and every step of its cycle), and whether the turn ended early. Older turns get
+one line each. Past 16,000 characters, about 4,000 tokens, the oldest lines go first.
 
-The helper keeps the module's current chat in memory until the next starts. After a restart, a
-past chat opens read-only, and the next message starts a new chat.
+**Rewind** (`start` with `from`) starts a new session from the chat so far of the kept turns, in a
+new chat with its own folder, so Claude Code really forgets the turns after the cut. Claude Code
+can fork a session at one message (`forkSession` with `resumeSessionAt`), but the fork point must
+be exactly the last entry of the kept turn in Claude Code's own file, which Kinemate can't check
+without a real Claude Code; a summary of the kept turns is safe and costs one turn. The old chat's
+session and folder are deleted with its file.
+
+**What it costs.** A resumed session sends the whole chat again on every turn, also every tool
+answer, and part lists are large. Most of it is cached input, which costs about a tenth of new
+input (US $0.20 against $4 per million tokens on Opus 5.5), and Claude Code writes the cache for an
+hour, so a follow-up within the hour mostly reads it. After an hour, or with another model, the
+cache is written again at full price. A chat that goes on for many turns gets dearer per turn, and
+Claude Code compacts it when it gets too long. The summary was cheaper, but Kinora forgot why it
+decided what it did, and looked at the same parts again.
+
+**After a restart** the chat goes on. When the helper has no chat of the module in memory, the next
+news reads the module's newest chat back from its file (`readModuleChat`), so the page shows it,
+and the next message goes on in it, resuming its session. A message that names a chat the helper
+doesn't hold goes on from that chat's file too. Only **New chat** starts a new chat. A deleted chat
+is never read back.
+
+**Deleting a chat** (`deleteChat` on the helper) deletes its file, its folder and the Claude Code
+sessions it used (`forgetSession`, the SDK's `deleteSession`).
 
 ## The chat
 
@@ -157,9 +211,9 @@ going between them never loads the model again (`apps/web/src/components/motion/
   messages also have **Edit**, even while Kinora still works. Edit puts your words in a box; Send
   (or Enter) rewinds the chat to that message: Kinora stops if it works, the messages after it are
   removed, and Kinora answers the edited one from the turns before it. The chat stays one chat in
-  Past chats. Each turn is a fresh run fed from the chat file, so the helper writes the kept turns
-  to a new file and deletes the old one (`start` with `from`, the message's turn). A proposal handed
-  in after that message stays the module's newest, so Kinora still sees it.
+  Past chats. The helper writes the kept turns to a new file, starts a new Claude Code session from
+  them, and deletes the old file and session (`start` with `from`, the message's turn). A proposal
+  handed in after that message stays the module's newest, so Kinora still sees it.
 - **While the chat is open**, the cards stay away: Kinora's work shows on the machine itself.
   Close the chat with its X, or Escape, and the bar flows back to the dock. Escape first closes a
   menu or list that is open over the chat. Going to another page closes the
@@ -245,7 +299,8 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 
 - **The run folder** holds `request.json` (the `ToolboxRequest` shape in `packages/schema`): full
   paths to `tree.json` and `parts.json`, which axis of the drawing is up, and where questions and
-  the proposal will go. Paths never travel as command arguments, as for the worker.
+  the proposal will go. When the module has them, also `motion.json` and the module's proposals
+  folder, so the step tools can read the cycle as it stands. Paths never travel as command arguments, as for the worker.
 - **Fast to start.** It reads the part list on the first tool call, not when it starts, so Claude
   Code connects in under half a second even for a big machine. A part list of 9,000 parts takes
   about 0.1 s to read.
@@ -263,8 +318,25 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 | `part_info(path)` | Everything known about one part or assembly (below) |
 | `ask_engineer(question, options)` | Asks the engineer a question the part list can't settle, and waits for the answer |
 | `submit_proposal(proposal)` | Hands in what moves and a first draft of the cycle (below) |
+| `cycle()` | The cycle as it stands: each step with its start and end in seconds, whether it is approved, the cycle time and which steps are approved |
+| `change_steps(changes)` | Changes only the steps it names: their start, time, `to`, profile, with a reason |
+| `add_step(step)` | Adds one step to the cycle |
+| `remove_step(step, why)` | Takes one step out of the cycle |
+| `ask_to_change_approved(step, change, why)` | Asks the engineer before it changes or removes a step they approved (below) |
+| `select_steps(steps)` | Chooses steps on the engineer's timeline, so they see which ones Kinora talks about |
+| `play(start, end)` | Plays a part of the cycle on the engineer's page, in seconds |
+| `propose_see_through(step, parts, why)` | Names parts that hide a step's move: they turn see-through while it plays, once the engineer accepts (below) |
 
-The first five only read, and are marked so. Lengths are mm in the drawing's own axes. A path names a part from the top assembly down, as in
+**The web.** Besides the tool box, Kinora has Claude Code's own `WebSearch` and `WebFetch`, to look
+up a part number or a datasheet, such as an air cylinder's stroke or an electric cylinder's speed.
+The instructions say to name the site each fact came from. The chat shows them as tool rows with a
+globe: "Searching the web for AB32-25 cylinder" and "Reading example.com" (`toolWords` in
+`run-reader.ts`). A page that can't be read fails its row and says why under it, like any tool.
+
+The first five, `cycle`, `select_steps` and `play` only read, and are marked so. `select_steps` and
+`play` check what they name, then the page shows it: their tool event carries `show` (the steps, or
+from and to in seconds), and once the tool ended well the timeline chooses the first step, or plays
+that part of the cycle. Lengths are mm in the drawing's own axes. A path names a part from the top assembly down, as in
 the parts tree, such as `Line/Conveyor:1/Leg 870:3`.
 
 **One row per different part.** The lists group copies of one part or sub-assembly into one row,
@@ -318,6 +390,85 @@ A wrong proposal comes back as an error that lists up to ten problems, and nothi
 Claude fixes them and hands in again. A later good proposal replaces the earlier one in the run
 folder, and the helper saves each into the module as its own proposal.
 
+## Changing single steps
+
+To fix one step, Kinora doesn't hand in the whole proposal again. `change_steps`, `add_step` and
+`remove_step` (`cycle.py` in the tool box) start from the newest cycle: this run's own proposal,
+else the module's newest proposal while it is not accepted whole, else the saved `motion.json`.
+They change only the steps they name, with the same checks as `submit_proposal`. Where it goes
+depends on whose the cycle is:
+
+- **While Kinora's draft waits** (the newest proposal is not accepted whole), the result is handed
+  in as the newest proposal, which the timeline shows as Kinora's draft, and the engineer accepts it
+  like any other. The tool answers "Done. The engineer sees it on the timeline as your draft."
+- **Once the cycle is the engineer's** (`motion.json` took the newest proposal), only the steps it
+  touched go to the helper as a change, through the run folder, and the tool waits for the answer.
+
+**A change to the engineer's motion.** The tool box writes `c1.change.json` (the `ToolboxChange`
+shape: why, each step it changes, adds or takes away, and `allowed`) and waits for `c1.answer.json`,
+as `ask_engineer` waits, with the same time limit. The runner (`run.ts`) hands it to the helper
+(`onChange` in `RunSettings`), which:
+
+1. reads the motion as it is now and makes the change on it (`kinoraChange` in `packages/schema`):
+   a step whose start alone moves keeps who set it and its approval, any other becomes Kinora's,
+   with its reason;
+2. adds a `change` event to the chat, with each step before and after, and `ask`;
+3. with **Ask before Kinora changes the motion** on (Settings › AI, on unless you turned it off),
+   waits for the engineer's Accept or Reject on the change card in the chat. Steps the engineer
+   allowed in this run don't ask again;
+4. makes it through the one change path (`changeMotion`), in the module's queue, so it never runs
+   at the same time as the engineer's own edits;
+5. adds a `change-end` event: `applied` with the steps as they went in, `rejected`, `failed` with
+   why, or `no-answer`.
+
+The answer tells the tool: "Done. It is on the engineer's timeline now.", "The engineer rejected this
+change." (the instructions say not to make it again, but to ask), "No answer came in time, so
+nothing changed.", or "Nothing changed:" and why. No proposal is saved for it.
+
+**Undo.** Every change in the motion is a line in the chat with **Undo**, and **Undo all** at the
+chat's end takes back every change Kinora made in that chat. Both go to the helper
+(`POST …/ai/chats/<chat>/undo`, `undo` in `ai-runs.ts`), which puts each step back as it was before
+the first of those changes, in one write, and adds an `undone` event. When a step changed since,
+by the engineer or by a later change of Kinora's, it refuses in words ("Nothing was undone: Top belt
+changed after Kinora's change …"), so no edit of the engineer's is ever lost (`undoChanges`).
+
+**Parts to see through.** `propose_see_through(step, parts, why)` names parts that hide a saved
+step's move, such as a guard over a pop-up. It goes through the same change path, never asking
+first: it only proposes. The step in `motion.json` gets `seeThrough` with the parts, the reason and
+`accepted: false`, and the step's card shows them with **Accept** and **Remove**.
+
+**Steps you chose.** **Chat with Kinora** on a step's card puts the step as a chip above the box.
+The message carries the chips as `steps` (id and words), the `turn` event keeps them, and the run's
+first message says, before your words, "The engineer chose this step on the timeline … Change only
+it, with the step tools:" with each step's fields as they are now (`chosenText` in
+`timeline-text.ts`).
+
+**Approved steps.** A step the engineer approved (see [motion.md](motion.md)) is theirs. In code,
+not only in the instructions:
+
+- Its start may change: its start rule and its wait.
+- Any other change (its time, `to`, profile, or what it moves), or taking it out, is refused, with
+  a plain reason such as `Step "lift" is approved by the engineer. You may only move its start, not
+  change "time". Ask first with ask_to_change_approved.` Nothing is written.
+- `submit_proposal` is refused the same way.
+
+The Python rule (`approval_problems`) and the TypeScript one (`approvalProblems` in
+`packages/schema`) run the same cases (`packages/schema/test/approval-problems.json`). The helper
+holds to it too: the draft never gets past an approval (`mergeProposal`).
+
+**Asking first.** `ask_to_change_approved(step, change, why)` asks the engineer: "Kinora asks to
+change a step you approved, "Stopper 1 to 25 mm": time 1 s → 0.3 s. The pallet is light." It is a
+question like `ask_engineer`'s, with exactly the options **Allow** and **Deny** (`ALLOW_OR_DENY` in
+`packages/schema`), so the chat and the dock show it as an Allow / Deny card, under "Kinora asks
+first", with the tag "Approved step". Then:
+
+- **Allow** lets that one change through, for this run: Kinora gets "The engineer allowed it. Now
+  make exactly that change with change_steps or remove_step." The proposal it hands in names the
+  step in `allowed`, which only the tool box writes, so the draft takes the change. Kinora can't
+  write `allowed` itself: the tool box drops it.
+- **Deny**, or no answer: "The engineer kept this step as it is. Skip it." Words of the engineer's
+  own come back with it.
+
 ## If the app closes mid-run
 
 Claude Code keeps running when the program that started it dies, so a closed or crashed app
@@ -330,7 +481,8 @@ When the helper starts again, it ends what such a run left (`closeLeftoverRuns`)
 usage line from the run's last `note.json`, ended `app-closed`, with the US dollars as Kinemate's
 estimate; adds that end to the run's chat; and deletes the run folder. Deleting the folder also
 deletes `beat`, so a Claude Code that still runs is ended by its tool box within seconds. A
-proposal handed in before the close is already saved. There is no resume.
+proposal handed in before the close is already saved. The run itself never goes on, but the chat
+does: its next turn resumes the chat's Claude Code session (see [Turns](#turns)).
 
 ## Real runs and the score
 
@@ -352,7 +504,7 @@ Its run can't be scored, and is never recorded.
 The same run through the page is one browser test. It imports the test conveyor, presses Find what
 moves in the chat, answers every question with "use your best guess", and checks that the camera
 followed, the proposal is listed, every point is right and the run cost under US $1. Then it asks a
-follow-up in the same chat, which Kinora answers from the chat so far without handing in another
+follow-up in the same chat, which Kinora answers from its resumed session without handing in another
 proposal: two runs. It keeps the
 proposal and its score in `.cache/real-runs/page-<time>/`. The browser tests use the stand-in Claude
 Code unless `KINEMATE_E2E_REAL_CLAUDE` is set, so only this command spends money:
@@ -396,6 +548,77 @@ What tuning changed:
   stroke, and called every stopper up.
 - Each row of copies now gives every copy's own place. Before, a row gave the first copy's place
   and five paths, so Claude guessed where the sixth pallet was.
+- The `submit_proposal` tool says that a cylinder's `modelledAt` is how far its rod is out of its
+  body, not how high what it lifts stands, and that each group starts the cycle there. A lift drawn
+  at full stroke, holding a pallet 70 mm over the belt, was handed in as drawn at 70.
+
+## Real tries on the Motion page
+
+The score checks one hand-in. `e2e/kinora-real.spec.ts` checks the whole way an engineer works with
+Kinora on the test conveyor, through the page, with your own Claude Code: the chat bar, **Chat with
+Kinora** on a step's card, Accept on change cards, the row's approval check, Allow or Deny, a reload
+and a restart of the helper. Each request is checked against the truth file and motion.json, never
+against fixed numbers:
+
+1. Find what moves: the proposal gets every point, the draft plays, Accept all.
+2. On the slowest step of a slide, "This step is too slow, make it 0.3 s": one change card, and only
+   that step's time changed.
+3. One row approved, then "Make the whole cycle about 20% faster": Deny when Kinora asks to change an
+   approved step. Approved steps keep their time and travel, and the cycle is shorter.
+4. The engineer drags the pop-up's lift to the start by mistake, then says the pallet must stop at
+   the third stopper before the lift goes up: when the lift starts, that stopper stands up.
+5. "What did you change in my last two messages, and why?" names the steps. After a reload, and
+   after the helper starts again, Kinora still tells numbers that only the chat holds (the cycle time
+   before, and a step's time before), in one chat and one Claude Code session.
+6. A web lookup of a cylinder's stroke: a web tool row shows and the answer names the site. It names
+   a real product, so its words come from outside the repository (`KINEMATE_KINORA_WEB_ASK`).
+7. A step added by hand on an empty row (the engineer empties a stopper's row first when none is),
+   then "Set this step's time to match its neighbour": only that step changes, to a neighbour's time.
+
+```sh
+KINEMATE_E2E_REAL_CLAUDE=1 pnpm e2e:local --grep "Kinora takes"
+```
+
+`KINEMATE_KINORA_ONLY=4,7` runs some requests only; without 1, `KINEMATE_KINORA_SEED` names a
+`proposal-file.json` an earlier try kept, which stands in for finding what moves.
+`KINEMATE_KINORA_EFFORT=High` picks the effort in the bar (Medium unless you say). Every run's usage
+line goes into `.cache/real-runs/kinora-ledger.jsonl`, and no request starts once the ledger is
+within US $0.75 of US $9.50. Each try keeps its proposal, score, motions and Kinora's words in
+`.cache/real-runs/kinora-<time>/`.
+
+**Measured** (Claude Opus 5.5 on a plan login, Claude Code 2.1.337, 13 December 2026). Every
+request ran from the page with Opus 5.5 at Medium chosen in the bar; a step request is one run of a
+resumed session, so most of its input is cache reads:
+
+| Request | Medium runs | Passed | Seconds | US dollars | Output tokens |
+| --- | --- | --- | --- | --- | --- |
+| 1. Find what moves | 5 | 3 (11/12 twice) | 74 to 113 | 0.28 to 0.54 | 8,019 to 12,814 |
+| 2. One step to 0.3 s | 3 | 3 | 6 to 9 | 0.03 to 0.05 | 194 to 314 |
+| 3. 20% faster, a row approved | 3 | 3 | 21 to 24 | 0.07 to 0.09 | 1,604 to 1,758 |
+| 4. Stop before the lift | 3 | 3 (one read by hand: the test then picked the wrong step) | 11 to 20 | 0.06 to 0.10 | 481 to 1,399 |
+| 5. Memory, reload, restart | 2 tries of 3 runs | 2 | 4 to 9 a run | 0.02 to 0.03 a run | 66 to 686 |
+| 6. A stroke from the web | 1 | 1 | 15 | 0.08 | 1,468 |
+| 7. Match the neighbour | 2 | 2 | 7 to 13 | 0.04 to 0.06 | 324 to 609 |
+
+Request 1 at High, once, for the miss: 12/12, 102 s, US $0.39. All the tries together, with the
+ones that found mistakes in the test itself, spent US $3.37 in 24 runs.
+
+What the tries showed:
+
+- **Finding what moves** at Medium missed one point twice in five runs: it took the pop-up as drawn
+  70 mm up, because the pallet stands 70 mm over the belt, though the cylinder is out its full
+  80 mm. Its other runs, and the run at High, reasoned the same facts to 80. The tool description
+  above helped in some runs but not every one, so it is a limit of Medium.
+- **Step requests** passed at Medium every time, in under 25 s and for US $0.02 to $0.10 each. Kinora
+  changed only the steps asked, moved only the start of approved steps, asked before anything else
+  (and took a Deny), said when it couldn't reach 20% because of approved steps, and offered a way.
+- **Its memory** held after a reload and a restart: every turn resumed the one session.
+- It noticed a step the engineer had moved by hand, and asked whether to put it back.
+- Its first draft can hold a move to where a group stands already, such as a lift drawn up that the
+  first step "lifts". The timeline now shows where each move starts, so a later turn sees it.
+
+So High stays the default for finding what moves. Medium is enough for changing single steps and
+for questions, at about the same price per run.
 
 **The recording.** With `KINEMATE_RECORD_RUN=1`, a run that gets 12/12 is saved to
 `packages/ai/test/recordings/run-test-conveyor.jsonl`, with only the fields Kinemate reads (see

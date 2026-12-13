@@ -1,4 +1,4 @@
-import { applyChanges, type MotionChange, MotionFile, motionFromProposal, ProposalFile } from "@kinemate/schema";
+import { applyChanges, EMPTY_MOTION, type MotionChange, MotionFile, mergeProposal, ProposalFile } from "@kinemate/schema";
 import { MotionChangeError, ProposalNotFoundError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
@@ -17,25 +17,26 @@ export async function saveMotion(held: HeldLock, file: MotionFile): Promise<void
 }
 
 /**
- * Accepts everything proposal `id` found: its belts, groups and stations, and its draft cycle as
- * Kinora's steps, saved as the module's motion.json in place of the one before. Gives the saved file.
+ * Accepts everything proposal `id` found: its belts, groups and stations, and its cycle, saved as
+ * the module's motion.json (`mergeProposal`). Steps it left as they were stay yours, and approved
+ * steps hold. Gives the saved file.
  */
 export async function acceptProposal(held: HeldLock, id: string): Promise<MotionFile> {
   const found = await readJson(modulePaths(held.root, held.moduleId).proposal(id).file, ProposalFile);
   if (!found) throw new ProposalNotFoundError(id);
-  const motion = motionFromProposal(id, found.proposal);
+  const motion = mergeProposal(await readMotion(held.root, held.moduleId), id, found.proposal);
   await saveMotion(held, motion);
   return motion;
 }
 
 /**
  * Makes `changes` to the module's motion.json, yours or Kinora's, in one write, and gives the saved
- * file. Refuses them, saving nothing, before a proposal was accepted, and when the result doesn't
- * fit together, such as steps that wait in a loop.
+ * file. Before there is one, the changes start from nothing: steps taken one by one from Kinora's
+ * first draft. Refuses them, saving nothing, when the result doesn't fit together, such as steps
+ * that wait in a loop.
  */
 export async function changeMotion(held: HeldLock, changes: readonly MotionChange[]): Promise<MotionFile> {
-  const motion = await readMotion(held.root, held.moduleId);
-  if (!motion) throw new MotionChangeError("Accept what Kinora found before you change the motion.");
+  const motion = (await readMotion(held.root, held.moduleId)) ?? EMPTY_MOTION;
   let changed: unknown;
   try {
     changed = applyChanges(motion, changes);

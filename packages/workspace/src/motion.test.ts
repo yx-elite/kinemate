@@ -52,10 +52,23 @@ describe("motion.json", () => {
     await expect(acceptProposal(held, "p999")).rejects.toBeInstanceOf(ProposalNotFoundError);
   });
 
-  it("makes changes in one write, and refuses, saving nothing, before an accept and when steps would wait in a loop", async () => {
+  it("keeps approved steps and your own settings when you accept a newer proposal", async () => {
+    const held = await takeLock(root, "infeed");
+    const approved = { by: "Ada", at: "2026-12-13T09:00:00.000Z" };
+    await saveMotion(held, { ...motion, steps: motion.steps.map((step, at) => (at === 1 ? { ...step, approved, profile: "air" as const } : step)) });
+    const run = { adapter: "claude-code", model: "claude-opus-5-5", usd: 0.3, usdExact: false, seconds: 50 } as const;
+    const cycle = proposal.cycle.map((step) => (step.id === "s2" ? { ...step, time: 9 } : step));
+    const id = await saveProposal(held, { format: 1, revision: "rev01", sha256: "a".repeat(64), recipe: 1, madeAt: "2026-12-12T10:00:00.000Z", madeBy: held.lock.builder, run, hint: "", proposal: { ...proposal, cycle }, questions: [] });
+    const saved = await acceptProposal(held, id);
+    expect(saved.steps[1]).toMatchObject({ time: 0.3, approved, profile: "air" });
+  });
+
+  it("makes changes in one write, from nothing before an accept, and refuses, saving nothing, when steps would wait in a loop", async () => {
     const held = await takeLock(root, "infeed");
     const slower = { ...motion.steps[2], time: 2, by: "you" as const, guess: undefined };
     await expect(changeMotion(held, [{ change: "step", step: slower }])).rejects.toBeInstanceOf(MotionChangeError);
+    const first = await changeMotion(held, [{ change: "found", belts: motion.belts, groups: motion.groups, stations: motion.stations }, { change: "add", step: motion.steps[0] }]);
+    expect(first.steps).toEqual([motion.steps[0]]);
     await saveMotion(held, motion);
     const saved = await changeMotion(held, [{ change: "step", step: slower }, { change: "target", target: 4 }]);
     expect(await readMotion(root, "infeed")).toEqual(saved);

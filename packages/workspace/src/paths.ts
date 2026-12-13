@@ -123,6 +123,12 @@ export const localJobsFolder = () => path.join(localCacheFolder(), "jobs");
 export const localRunsFolder = () => path.join(localCacheFolder(), "runs");
 
 /**
+ * Where Claude Code works for each chat on this computer: one folder per chat, the same for every
+ * turn, because Claude Code keeps its sessions by the folder it ran in.
+ */
+export const localChatsFolder = () => path.join(localCacheFolder(), "chats");
+
+/**
  * How the worker reads a STEP file into shapes: `read_step` in apps/worker's step_doc.py. Raise it
  * when that changes, such as new read settings or a new OpenCascade, so no fast reopen copy made
  * the old way is ever opened. Making the 3D files differently doesn't change it: that is the cache

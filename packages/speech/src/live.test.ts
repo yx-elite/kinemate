@@ -17,14 +17,14 @@ describe("a dictation", () => {
   useTempHome();
 
   it("with the stand-in, hears one more word for each piece, the last not yet sure, and all of it at the end", async () => {
-    vi.stubEnv("KINEMATE_SPEECH_FAKE", "Um, lift the fest oh pallet.");
-    const live = await startLive(hearing({ model: "whisper-tiny", vocabulary: [{ word: "Festo", heard: "fest oh" }] }));
+    vi.stubEnv("KINEMATE_SPEECH_FAKE", "Um, lift the vex low pallet.");
+    const live = await startLive(hearing({ model: "whisper-tiny", vocabulary: [{ word: "Vexlo", heard: "vex low" }] }));
     expect(await live.feed(new Float32Array(QUARTER))).toEqual({ committed: "", tentative: "Um," });
     await live.feed(new Float32Array(QUARTER));
     expect(await live.feed(new Float32Array(QUARTER))).toEqual({ committed: "Lift", tentative: "the" });
-    expect(await live.end()).toBe("Lift the Festo pallet.");
+    expect(await live.end()).toBe("Lift the Vexlo pallet.");
     const keepUm = await startLive(hearing({ model: "whisper-tiny", removeFillers: false }));
-    expect(await keepUm.end()).toBe("Um, lift the fest oh pallet.");
+    expect(await keepUm.end()).toBe("Um, lift the vex low pallet.");
   });
 
   it("asks for a model, or a key, first", async () => {

@@ -37,6 +37,13 @@ describe("tool words", () => {
     });
     expect(toolWords("mcp__kinemate__search_parts", { text: "cylinder" }).words).toBe('Searching for "cylinder"');
   });
+
+  it("says what a web search looks for and which site a page is on", () => {
+    expect(toolWords("WebSearch", { query: " AB32-25 cylinder " })).toEqual({ words: "Searching the web for AB32-25 cylinder", paths: [] });
+    expect(toolWords("WebSearch", {}).words).toBe("Searching the web");
+    expect(toolWords("WebFetch", { url: "https://www.example.com/cylinders/ab32?x=1", prompt: "stroke" }).words).toBe("Reading example.com");
+    expect(toolWords("WebFetch", { url: "not a page" }).words).toBe("Reading a web page");
+  });
 });
 
 describe("the run reader", () => {
@@ -63,6 +70,29 @@ describe("the run reader", () => {
     const refused = [{ type: "text", text: "<tool_use_error>Not handed in. Fix these, then hand it in again:\n- Group \"lift\" has no parts.</tool_use_error>" }];
     const ended = reader.read(message({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", is_error: true, content: refused }] } }));
     expect(ended).toEqual([{ type: "tool-end", id: "t1", failed: true, why: 'Not handed in. Fix these, then hand it in again:\n- Group "lift" has no parts.' }]);
+  });
+
+  it("counts a whole proposal and a change to single steps as hand-ins, and says each in plain words", () => {
+    const reader = new RunReader();
+    const tools = ["submit_proposal", "change_steps", "add_step", "remove_step", "cycle", "ask_to_change_approved"];
+    tools.forEach((tool, at) => reader.read(turn(`m${at}`, [{ type: "tool_use", id: `t${at}`, name: `mcp__kinemate__${tool}`, input: {} }])));
+    expect(tools.map((_, at) => reader.handsIn(`t${at}`))).toEqual([true, true, true, true, false, false]);
+    expect(toolWords("mcp__kinemate__change_steps", { changes: [{}, {}] }).words).toBe("Changing 2 steps");
+    expect(toolWords("mcp__kinemate__ask_to_change_approved", {}).words).toBe("Asking to change a step you approved");
+  });
+
+  it("tells the page what play and select_steps show on the timeline, and follows the parts a see-through proposal names", () => {
+    const reader = new RunReader();
+    const [played] = reader.read(turn("m1", [{ type: "tool_use", id: "t1", name: "mcp__kinemate__play", input: { start: 1.234, end: 3 } }]));
+    expect(played).toMatchObject({ type: "tool", words: "Playing 1.23 to 3 s of the cycle", show: { from: 1.23, to: 3 } });
+    const [chose] = reader.read(turn("m2", [{ type: "tool_use", id: "t2", name: "mcp__kinemate__select_steps", input: { steps: ["lift", "drop"] } }]));
+    expect(chose).toMatchObject({ words: "Choosing 2 steps on the timeline", show: { steps: ["lift", "drop"] } });
+    expect(toolWords("mcp__kinemate__select_steps", { steps: ["lift"] }).words).toBe("Choosing step lift on the timeline");
+    expect(toolWords("mcp__kinemate__play", {}).show).toEqual({ from: 0 });
+    expect(toolWords("mcp__kinemate__propose_see_through", { step: "lift", parts: ["Line/Guard:1"] })).toEqual({ words: "Naming what hides step lift", paths: ["Line/Guard:1"] });
+    // Another tool of the same name never reaches the timeline.
+    const [other] = reader.read(turn("m3", [{ type: "tool_use", id: "t3", name: "play", input: { start: 1 } }]));
+    expect(other).not.toHaveProperty("show");
   });
 
   it("stops the run when the tool box didn't connect", () => {
@@ -104,5 +134,28 @@ describe("the run reader", () => {
     const used = { inputTokens: 20, outputTokens: 6313, cacheReadInputTokens: 120_172, cacheCreationInputTokens: 22_668 };
     reader.read(result({ total_cost_usd: 0.3317184, modelUsage: { [OPUS]: used } }));
     expect(reader.cost()).toEqual({ tokens: { in: 20, out: 6313, cacheRead: 120_172, cacheWrite: 22_668 }, usd: 0.3317184, usdExact: true });
+  });
+
+  it("tells a new session when it starts, but not one it resumed", () => {
+    const init = (session_id: string) => message({ type: "system", subtype: "init", session_id, mcp_servers: [{ name: "kinemate", status: "connected" }] });
+    expect(new RunReader().read(init("s-new"))).toEqual([{ type: "session", id: "s-new" }]);
+    expect(new RunReader({ resumed: "s-old" }).read(init("s-old"))).toEqual([]);
+  });
+
+  it("counts only what a resumed run added to the session's totals, and all of it when Claude Code counted again from nothing", () => {
+    const before = { usd: 0.3, models: { [OPUS]: { in: 10, out: 100, cacheRead: 1000, cacheWrite: 0 } } };
+    const used = (times: number) => ({ inputTokens: 10 * times, outputTokens: 100 * times, cacheReadInputTokens: 1000 * times, cacheCreationInputTokens: 0 });
+    const read = (total: number, times: number) => {
+      const reader = new RunReader({ resumed: "s1", before });
+      reader.read(turn("m1", [{ type: "text", text: "Again" }], { input_tokens: 10, output_tokens: 100, cache_read_input_tokens: 1000, cache_creation_input_tokens: 0 }));
+      const events = reader.read(result({ session_id: "s1", total_cost_usd: total, modelUsage: { [OPUS]: used(times) } }));
+      return { cost: reader.cost(), events };
+    };
+    const resumed = read(0.6, 2);
+    expect(resumed.cost).toEqual({ tokens: { in: 10, out: 100, cacheRead: 1000, cacheWrite: 0 }, usd: expect.closeTo(0.3, 9), usdExact: true });
+    // The session's own total goes along, for the next turn.
+    expect(resumed.events).toContainEqual({ type: "session", id: "s1", total: { usd: 0.6, models: { [OPUS]: { in: 20, out: 200, cacheRead: 2000, cacheWrite: 0 } } } });
+    // Claude Code didn't keep the totals: what it says is this run's alone.
+    expect(read(0.3, 1).cost).toMatchObject({ tokens: { in: 10, out: 100, cacheRead: 1000 }, usd: 0.3 });
   });
 });

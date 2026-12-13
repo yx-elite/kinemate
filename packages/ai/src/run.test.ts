@@ -1,19 +1,30 @@
-import { readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { RunEvent } from "@kinemate/schema";
+import { motionFromProposal, Proposal, type RunEvent } from "@kinemate/schema";
 import { describe, expect, it, vi } from "vitest";
 import { type Run, type RunSettings, startRun } from "./run.ts";
-import { TOOLBOX_TOOLS } from "./run-reader.ts";
+import { TOOLBOX_TOOLS, WEB_TOOLS } from "./run-reader.ts";
 import { FAKE_CLAUDE, PYTHON, plantLeftovers, REPO, scratchFolder, useFakeClaude } from "./test-helpers.ts";
 import { ROD, TWO_PART_PROPOSAL as PROPOSAL, twoPartMachine } from "./testing.ts";
 
-/** A run folder with the tool box's request.json and a tiny part list. */
-async function runFolder(): Promise<string> {
+/**
+ * A run folder with the tool box's request.json and a tiny part list. With `motion`, the module saved
+ * the motion of its one proposal, so the step tools change the engineer's motion.
+ */
+async function runFolder(motion = false): Promise<string> {
   const folder = await scratchFolder();
   const { tree, parts } = twoPartMachine();
   await writeFile(path.join(folder, "tree.json"), JSON.stringify(tree));
   await writeFile(path.join(folder, "parts.json"), JSON.stringify(parts));
+  const module = motion && { motion: path.join(folder, "motion.json"), proposals: path.join(folder, "proposals") };
+  if (module) {
+    await mkdir(path.join(module.proposals, "p001"), { recursive: true });
+    await writeFile(path.join(module.proposals, "p001", "proposal.json"), JSON.stringify({ proposal: PROPOSAL }));
+    await writeFile(module.motion, JSON.stringify(motionFromProposal("p001", Proposal.parse(PROPOSAL))));
+  }
   const request = {
+    ...module,
     format: 1,
     tree: path.join(folder, "tree.json"),
     parts: path.join(folder, "parts.json"),
@@ -27,11 +38,18 @@ async function runFolder(): Promise<string> {
   return folder;
 }
 
-type Step = { say?: string; call?: string; args?: object; permission?: string; input?: object; limit?: object; hang?: true };
+type Step = { say?: string; call?: string; web?: string; fails?: string; args?: object; permission?: string; input?: object; limit?: object; hang?: true };
 
 /** Starts a run of the stand-in Claude Code, which plays `steps` against the real tool box. */
-async function run(steps: Step[], { end, onEvent, ...options }: Partial<Omit<RunSettings, "onEvent">> & { end?: string; onEvent?: (event: RunEvent, run: Run) => void } = {}) {
-  const folder = await runFolder();
+async function run(
+  steps: Step[],
+  { end, onEvent, sessions, motion, ...options }: Partial<Omit<RunSettings, "onEvent">> & { end?: string; onEvent?: (event: RunEvent, run: Run) => void; sessions?: string; motion?: boolean } = {},
+) {
+  const folder = await runFolder(motion);
+  // The stand-in keeps its sessions here, never in your own Claude Code folder.
+  const kept = sessions ?? path.join(folder, "sessions");
+  await mkdir(kept, { recursive: true });
+  vi.stubEnv("FAKE_CLAUDE_SESSIONS", kept);
   const script = path.join(folder, "script.json");
   await writeFile(script, JSON.stringify({ steps, end }));
   vi.stubEnv("FAKE_CLAUDE_SCRIPT", script);
@@ -71,15 +89,17 @@ const gone = (pid: number) => {
 describe("a run", () => {
   const fake = useFakeClaude();
 
-  it("starts your own Claude Code sealed, with the tool box as its only MCP server and its seven tools allowed", async () => {
+  it("starts your own Claude Code sealed, with the tool box as its only MCP server, the web as its only own tools, and thinking on", async () => {
     plantLeftovers();
     const { run: started, folder, records } = await run([{ call: "overview" }]);
     expect((await started.ended).end).toBe("done");
 
     const [start] = await fake.starts();
-    expect(start.args).toEqual(expect.arrayContaining(["--tools=", "--setting-sources=", "--strict-mcp-config", "--no-session-persistence", "--max-budget-usd=2"]));
+    expect(start.args).toEqual(expect.arrayContaining(["--tools=WebSearch,WebFetch", "--setting-sources=", "--strict-mcp-config", "--thinking=adaptive", "--max-budget-usd=2"]));
+    // Claude Code keeps the session, so the next turn can resume it.
+    expect(start.args).not.toContain("--no-session-persistence");
     expect(start.args.join(" ")).not.toMatch(/skip-permissions|bypassPermissions/);
-    for (const tool of TOOLBOX_TOOLS) expect(start.args.join(" ")).toContain(tool);
+    for (const tool of [...TOOLBOX_TOOLS, ...WEB_TOOLS]) expect(start.args.join(" ")).toContain(tool);
     expect(start.env.ANTHROPIC_API_KEY).toBeUndefined();
     expect(await realpath(start.cwd)).toBe(await realpath(path.join(folder, "claude")));
     const [{ mcpServers }] = await records();
@@ -108,7 +128,10 @@ describe("a run", () => {
       },
     );
     const end = await started.ended;
-    expect(kinds(events)).toEqual(["text", "tool", "tool-end", "tool", "tool-end", "tool", "question", "answer", "tool-end", "tool", "tool-end", "proposal", "end"]);
+    // The proposal is saved while Claude Code finishes, so its closing session note can come first.
+    expect(kinds(events).filter((kind) => kind !== "session")).toEqual(["text", "tool", "tool-end", "tool", "tool-end", "tool", "question", "answer", "tool-end", "tool", "tool-end", "proposal", "end"]);
+    expect(kinds(events).filter((kind) => kind === "session")).toHaveLength(2);
+    expect(kinds(events)[0]).toBe("session");
     expect(events).toContainEqual({ type: "proposal", proposal: "p001" });
     expect(saved).toEqual([PROPOSAL]);
     expect(started.models()).toEqual({ "claude-opus-5-5": end.tokens });
@@ -133,6 +156,26 @@ describe("a run", () => {
     });
     expect(await failing.run.ended).toMatchObject({ end: "failed", message: "Kinemate couldn't save the proposal: the disk is full" });
     // Two runs, each with its own Claude Code and tool box.
+  }, 20_000);
+
+  it("hands a change of the saved motion to the helper, waits for its answer, and saves no proposal for it", async () => {
+    const changes: unknown[] = [];
+    const saved: unknown[] = [];
+    const { run: started, events } = await run(
+      [
+        { call: "change_steps", args: { changes: [{ step: "s1", time: 0.2, why: "Faster." }] } },
+        { call: "change_steps", args: { changes: [{ step: "s1", time: 0.1, why: "Faster still." }] } },
+      ],
+      { motion: true, onChange: async (id, change) => (changes.push([id, change]), changes.length === 1 ? "Accept" : "Reject"), onProposal: async (proposal) => (saved.push(proposal), "p002") },
+    );
+    await started.ended;
+    expect(changes).toEqual([
+      [expect.stringMatching(/^c\d+$/), { format: 1, why: "Faster.", steps: [{ id: "s1", step: { ...PROPOSAL.cycle[0], time: 0.2, why: "Faster.", profile: "smooth" } }] }],
+      [expect.stringMatching(/^c\d+$/), expect.objectContaining({ why: "Faster still." })],
+    ]);
+    expect(saved).toEqual([]);
+    expect(kinds(events)).not.toContain("proposal");
+    expect(events.filter((event) => event.type === "tool-end").every((event) => !event.failed)).toBe(true);
   }, 20_000);
 
   it("Stop ends Claude Code and the tool box with it, and closes the tool use that was open", async () => {
@@ -202,13 +245,16 @@ describe("a run", () => {
     expect((await records()).at(-1)).toEqual({ permission: "deny" });
   });
 
+  /** A run with Ask first that asks to use `tool`, and is allowed. */
+  async function allowed(tool: string, input: object) {
+    const asked = await run([{ permission: tool, input }], { ask: true, onEvent: (event, run) => event.type === "permission" && run.permit(event.id, true) });
+    await asked.run.ended;
+    return asked;
+  }
+
   it("with Ask first, asks you before the tool box's own tools too, in plain words", async () => {
     const tool = "mcp__kinemate__part_info";
-    const { run: started, events, records } = await run([{ permission: tool, input: { path: "Line/Stopper Rod" } }], {
-      ask: true,
-      onEvent: (event, run) => event.type === "permission" && run.permit(event.id, true),
-    });
-    await started.ended;
+    const { events, records } = await allowed(tool, { path: "Line/Stopper Rod" });
     expect(events).toContainEqual({ type: "permission", id: expect.any(String), words: "Looking at Stopper Rod" });
     expect((await records()).at(-1)).toEqual({ permission: "allow" });
     const [start] = await fake.starts();
@@ -228,5 +274,69 @@ describe("a run", () => {
     });
     expect((await started.ended).end).toBe("done");
     expect(beat).toBeLessThan(1500);
+  });
+
+  it("searches the web without asking, in plain words, and says why a page couldn't be read", async () => {
+    const { run: started, events } = await run([
+      { web: "WebSearch", args: { query: "AB32-25 cylinder stroke" } },
+      { web: "WebFetch", args: { url: "https://www.example.com/cylinders/ab32", prompt: "What is the stroke?" }, fails: "The site refused the request (403)." },
+    ]);
+    expect((await started.ended).end).toBe("done");
+    expect(events).toContainEqual({ type: "tool", id: expect.any(String), words: "Searching the web for AB32-25 cylinder stroke", paths: [] });
+    expect(events).toContainEqual({ type: "tool", id: expect.any(String), words: "Reading example.com", paths: [] });
+    expect(events).toContainEqual({ type: "tool-end", id: expect.any(String), failed: true, why: "The site refused the request (403)." });
+    expect(kinds(events)).not.toContain("permission");
+  });
+
+  it("with Ask first, asks you before a web search too", async () => {
+    const { events } = await allowed("WebSearch", { query: "AB32-25 cylinder" });
+    expect(events).toContainEqual({ type: "permission", id: expect.any(String), words: "Searching the web for AB32-25 cylinder" });
+  });
+});
+
+describe("a chat's Claude Code session", () => {
+  const fake = useFakeClaude();
+
+  it("is kept by the first turn and resumed by the next in the same folder, which counts only its own cost", async () => {
+    const work = path.join(await scratchFolder(), "chat");
+    const first = await run([{ say: "A stopper." }], { work });
+    const firstEnd = await first.run.ended;
+    const kept = first.events.filter((event) => event.type === "session");
+    // One when the session starts, one at the end with what it cost so far.
+    expect(kept).toEqual([
+      { type: "session", id: expect.any(String) },
+      { type: "session", id: kept[0]!.type === "session" ? kept[0]!.id : "", total: { usd: firstEnd.usd, models: { "claude-opus-5-5": firstEnd.tokens } } },
+    ]);
+    const [, counted] = kept as Extract<RunEvent, { type: "session" }>[];
+
+    // The stand-in keeps its sessions in the first run's folder: the second run uses the same.
+    const sessions = path.join(first.folder, "sessions");
+    const second = await run([{ say: "It rises 25 mm." }], { work, resume: counted!.id, before: counted!.total, fresh: "The chat so far: …", message: "How far?", sessions });
+    const secondEnd = await second.run.ended;
+    expect(secondEnd.end).toBe("done");
+    const [, resumed] = await fake.starts();
+    expect(resumed!.args).toContain(`--resume=${counted!.id}`);
+    expect(await realpath(resumed!.cwd)).toBe(await realpath(work));
+    const [{ prompt }] = await second.records();
+    expect(prompt).toBe("How far?");
+    // The session goes on, so no new one is told; its total counts both turns, the run only its own.
+    expect(second.events.filter((event) => event.type === "session")).toEqual([{ type: "session", id: counted!.id, total: { usd: expect.closeTo(firstEnd.usd * 2, 9), models: expect.any(Object) } }]);
+    expect(secondEnd.usd).toBeCloseTo(firstEnd.usd, 9);
+    expect(secondEnd.tokens).toEqual(firstEnd.tokens);
+  });
+
+  it("starts a new session from the chat so far when it can't resume, and nobody sees the try that failed", async () => {
+    const gone = randomUUID();
+    const { run: started, events, records } = await run([{ say: "From the summary." }], { resume: gone, fresh: "The chat so far: …\n\nNow: How far?", message: "How far?" });
+    const end = await started.ended;
+    expect(end.end).toBe("done");
+    expect(kinds(events)).toEqual(["session", "text", "session", "end"]);
+    const [session] = events;
+    expect(session).toEqual({ type: "session", id: expect.any(String) });
+    expect(session).not.toEqual({ type: "session", id: gone });
+    const starts = await fake.starts();
+    expect(starts.map((start) => start.args.some((arg) => arg.startsWith("--resume=")))).toEqual([true, false]);
+    // Only the second start played the script, from the chat so far.
+    expect((await records()).map((record) => record.prompt)).toEqual(["The chat so far: …\n\nNow: How far?"]);
   });
 });

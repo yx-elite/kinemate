@@ -118,6 +118,8 @@ type Props = {
   onOpen?: () => void;
   /** The workspace's and module's names, so the speech model spells them right. */
   names?: readonly string[];
+  /** The steps the message is about, as chips above your words. */
+  chips?: ReactNode;
 };
 
 /**
@@ -151,7 +153,7 @@ function commandsFor(typed: string, skills: readonly Skill[]): Command[] {
  * or a click elsewhere, makes it small again. In the chat card it sits at the foot, with room for
  * two lines.
  */
-export function PromptBar({ text, onText, busy, where, placeholder, error, onSend, onStop, choice, onChoice, skills, note, onWide, onOpen, names = [] }: Props) {
+export function PromptBar({ text, onText, busy, where, placeholder, error, onSend, onStop, choice, onChoice, skills, note, onWide, onOpen, names = [], chips }: Props) {
   const ref = useRef<HTMLFormElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const listId = useId();
@@ -348,7 +350,10 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
         <div className="relative" {...focusMoves}>
           {above}
           <form ref={ref} aria-label={`Ask ${AGENT}`} onSubmit={submit} data-glow={focused ? "" : undefined} className="field-inset glow-ring relative z-10 flex cursor-text flex-col gap-1 px-2.5 pt-2.5 pb-1.5" onClick={toBox}>
-            <div className="px-1">{words}</div>
+            <div className="flex flex-col gap-2 px-1">
+              {chips}
+              {words}
+            </div>
             <div className="relative flex h-7 items-center gap-0.5">
               {recording ? (
                 strip("inset-0")
@@ -386,6 +391,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
         >
           <motion.div initial={false} animate={{ y: wide ? WIDE_DROP : 0 }} transition={still ? { duration: 0 } : OPEN} onClick={toBox} className={cn("relative pt-2.5 pl-9", wide ? "pr-4 pb-12" : "pr-[100px] pb-2.5")}>
             <Sparkle aria-hidden size={14} className="pointer-events-none absolute top-[13px] left-3.5 text-muted-foreground" />
+            {wide && chips && <div className="mb-2">{chips}</div>}
             {words}
           </motion.div>
           {wide && !recording && (

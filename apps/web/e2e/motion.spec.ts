@@ -1,15 +1,14 @@
-import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testMachines, testWorkspaces } from "../playwright.config";
-import { ask, choose, closeWindows, drift, makeLine, openAndBuild, preview, ready, stillModel } from "./helpers";
+import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testWorkspaces } from "../playwright.config";
+import { ask, closeWindows, drift, makeLine, preview, stillModel } from "./helpers";
+import { bar, card, conveyorTruth, dragToStart, findButton, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, scoreProposal, sendButton, stepBars, steps, welcome } from "./motion-page";
 import { changeSettings, fakeSays } from "./provider";
 
 // The Motion page, with the stand-in Claude Code: it plays a script against the real tool box, so
 // no test spends money. Each test writes its script before it sends.
 
-const conveyor = path.join(testMachines, "test-conveyor.step");
 const line = { parent: "", workspace: { id: "", path: "" } };
 
 /** One step the stand-in plays: see packages/ai/test/fake-claude-run.mjs. */
@@ -17,7 +16,7 @@ type Step = { say: string } | { call: string; args?: object } | { permission: st
 
 test.beforeAll(() => {
   // Built from code with its answer key, so no customer file is needed.
-  execFileSync("uv", ["run", "kinemate-make-test-machine", "conveyor", "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
+  makeConveyor();
 });
 
 test.beforeEach(async ({ baseURL }, testInfo) => {
@@ -35,7 +34,7 @@ test.afterEach(async ({ page, browser, baseURL }) => {
   await stopLeftRun(page, baseURL!).catch(() => undefined);
   await closeWindows(browser);
   await rm(line.parent, { recursive: true, force: true });
-  await changeSettings({ provider: null, voice: undefined });
+  await changeSettings({ provider: null, voice: undefined, askBeforeChange: undefined });
 });
 
 /** Stops the module's run if it still goes on, as the page's Stop does. */
@@ -52,7 +51,7 @@ const script = (steps: Step[], end: "success" | "budget" = "success") => writeFi
 
 /** The paths of a moving group of the conveyor, from its answer key, as the parts tree names them. */
 async function truthGroup(group: "stop1" | "pulleyTop"): Promise<string[]> {
-  const truth = JSON.parse(await readFile(path.join(testMachines, "test-conveyor.truth.json"), "utf8"));
+  const truth = JSON.parse(await readFile(conveyorTruth, "utf8"));
   return (truth.groups[group] as string[]).map((part) => `${truth.name}/${part}`);
 }
 
@@ -68,34 +67,7 @@ async function proposal() {
 }
 
 const motionUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`;
-const card = (page: Page) => page.getByRole("region", { name: "Chat", exact: true });
-/** The bar where you ask Kinora: on the dock at the bottom of the stage while the chat is shut, then in the chat. */
-const bar = (place: Page | Locator) => place.getByRole("form", { name: "Ask Kinora" });
-const hintBox = (place: Page | Locator) => place.getByRole("textbox", { name: "Message Kinora" });
-const sendButton = (place: Page | Locator) => place.getByRole("button", { name: "Send" });
-/** The quick button in the welcome, which asks Kinora to find what moves. */
-const findButton = (place: Page | Locator) => place.getByRole("button", { name: "Find what moves" });
-/** What the chat card says before a chat starts. */
-const welcome = (place: Locator) => place.getByRole("region", { name: "Meet Kinora" });
-/** The line under the chat: what it cost so far, or how the run ended. */
-const footer = (place: Locator) => place.getByRole("status");
-const steps = (place: Locator) => place.getByRole("list", { name: "What Kinora did" });
-
-/**
- * Imports the conveyor into the fresh module and waits until the real worker has processed it, then
- * opens the Motion page from the side panel. The worker starts Python and builds every shape,
- * so these tests get twice the usual time.
- */
-async function onMotion(page: Page) {
-  test.setTimeout(60_000);
-  await openAndBuild(page, line.workspace.id);
-  await choose(page, conveyor);
-  await expect(ready(page)).toBeVisible({ timeout: 60_000 });
-  await page.getByRole("complementary", { name: "Side panel" }).getByRole("link", { name: "Motion" }).click();
-  await page.waitForURL(/view=motion$/);
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
-  await expect(page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Motion" })).toHaveAttribute("aria-current", "page");
-}
+const onMotion = (page: Page) => openMotion(page, line.workspace.id);
 
 /** Asks Kinora to find what moves with `/find` and the hint, and sends, wherever the bar is. */
 async function startRun(place: Page | Locator, hint: string) {
@@ -306,7 +278,7 @@ test("a hint you ask three times this week is offered as a skill: Not now puts i
   }
 });
 
-test("Find what moves starts a chat, a follow-up goes on in it with the chat so far, an edit rewinds it to that message, and a reload keeps it", async ({ page }) => {
+test("Find what moves starts a chat, a follow-up resumes its Claude Code session, an edit rewinds it to that message, and a reload keeps it", async ({ page }) => {
   await script([{ say: "First I look at the stopper." }, { call: "submit_proposal", args: { proposal: await proposal() } }]);
   await onMotion(page);
   const motion = card(page);
@@ -330,13 +302,16 @@ test("Find what moves starts a chat, a follow-up goes on in it with the chat so 
   await expect(steps(motion)).not.toContainText("**");
   await expect(steps(motion)).toContainText("First I look at the stopper.");
   await expect(footer(motion)).toContainText("Done");
-  // The second run started from the chat so far: what was asked, said and handed in.
-  const prompts = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").flatMap((record) => JSON.parse(record).prompt ?? []);
-  expect(prompts[0]).toBe("Find what moves in this machine.");
-  expect(prompts[1]).toContain("The chat so far:");
-  expect(prompts[1]).toContain("You said: First I look at the stopper.");
-  expect(prompts[1]).toContain("You handed in proposal p001:");
-  expect(prompts[1]).toMatch(/Now: The engineer says: which belt is faster\?$/);
+  // The second run resumed the first one's Claude Code session, in the same folder, so Claude Code
+  // remembers the chat itself: only the timeline now and the new words went.
+  const started = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").map((record) => JSON.parse(record)).filter((record) => record.prompt !== undefined);
+  expect(started[0].prompt).toBe("Find what moves in this machine.");
+  expect(started[0].resume).toBeNull();
+  expect(started[1].resume).toEqual(expect.any(String));
+  expect(started[1].cwd).toBe(started[0].cwd);
+  expect(started[1].prompt).toMatch(/^The timeline now: /);
+  expect(started[1].prompt).not.toContain("The chat so far:");
+  expect(started[1].prompt).toMatch(/Now: The engineer says: which belt is faster\?$/);
   // Kinora's answers and your messages each have Copy while you point at them.
   const answer = steps(motion).getByRole("listitem").filter({ has: page.locator("strong", { hasText: "The top belt" }) });
   await answer.hover();
@@ -354,9 +329,11 @@ test("Find what moves starts a chat, a follow-up goes on in it with the chat so 
   await expect(steps(motion)).toContainText("First I look at the stopper.");
   await expect(steps(motion)).not.toContainText("which belt is faster?");
   await expect(steps(motion)).not.toContainText("is the only one");
-  const edited = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").flatMap((record) => JSON.parse(record).prompt ?? [])[2];
-  expect(edited).toContain("You said: First I look at the stopper.");
-  expect(edited).not.toContain("which belt is faster?");
+  // The edit starts a new session from the chat so far, without the turns after it.
+  const edited = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").map((record) => JSON.parse(record)).filter((record) => record.prompt !== undefined)[2];
+  expect(edited.resume).toBeNull();
+  expect(edited.prompt).toContain("You said: First I look at the stopper.");
+  expect(edited.prompt).not.toContain("which belt is faster?");
 
   await page.reload();
   await hintBox(page).click();
@@ -377,6 +354,16 @@ async function draftOnTimeline(page: Page) {
   return page.getByRole("region", { name: "Timeline" });
 }
 
+/** Kinora's draft on the timeline, accepted whole: the stopper's step after the belt's, a 0.9 s cycle. */
+async function acceptedOnTimeline(page: Page) {
+  const dock = await draftOnTimeline(page);
+  await dock.getByRole("button", { name: "Accept all" }).click({ timeout: 30_000 });
+  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
+  const cycleTime = dock.getByRole("button", { name: "Cycle time" });
+  await expect(cycleTime).toContainText("Cycle 0.9 s");
+  return { dock, cycleTime };
+}
+
 test("the draft cycle plays on the timeline: scrub the ruler, step with the keys and Next step, read it as a list, and Accept all saves it", async ({ page }) => {
   const dock = await draftOnTimeline(page);
   await expect(dock.getByLabel("Cycle time")).toHaveText("Cycle 0.9 s", { timeout: 30_000 });
@@ -385,7 +372,7 @@ test("the draft cycle plays on the timeline: scrub the ruler, step with the keys
   const rows = dock.getByRole("list", { name: "Rows" });
   await expect(rows).toContainText("Belts");
   await expect(rows).toContainText("Station 1");
-  const bars = dock.getByRole("group", { name: "Steps on the timeline" }).getByRole("button");
+  const bars = stepBars(dock);
   await expect(bars).toHaveCount(2);
   await expect(bars.nth(1)).toHaveAccessibleName("Stopper 1 to 25 mm, 0.5 s, after Top belt");
   await expect(preview(page)).not.toHaveAttribute("data-moved");
@@ -439,7 +426,7 @@ test("the draft cycle plays on the timeline: scrub the ruler, step with the keys
 });
 
 /** The module's motion.json as saved on disk, once it holds what `check` waits for. */
-async function savedMotion(check: (motion: { steps: { id: string; time: number; by: string; guess?: boolean; start: object; profile?: unknown }[]; target?: number }) => boolean) {
+async function savedMotion(check: (motion: { fromProposal?: string; steps: { id: string; time: number; by: string; guess?: boolean; start: object; profile?: unknown; approved?: object }[]; target?: number }) => boolean) {
   const file = path.join(line.workspace.path, "modules", "infeed", "motion.json");
   let found;
   await expect
@@ -452,14 +439,10 @@ async function savedMotion(check: (motion: { steps: { id: string; time: number; 
 }
 
 test("you change the accepted cycle on the timeline and in the step card, each change is saved, and Undo and Redo take it back and forth", async ({ page }) => {
-  const dock = await draftOnTimeline(page);
-  await dock.getByRole("button", { name: "Accept all" }).click({ timeout: 30_000 });
-  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
-  const cycleTime = dock.getByRole("button", { name: "Cycle time" });
-  await expect(cycleTime).toContainText("Cycle 0.9 s");
+  const { dock, cycleTime } = await acceptedOnTimeline(page);
 
   // Choose the stopper's step: its card shows Kinora's guessed time.
-  const bars = dock.getByRole("group", { name: "Steps on the timeline" }).getByRole("button");
+  const bars = stepBars(dock);
   await bars.nth(1).click();
   const card = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" });
   await expect(card.getByText("guess", { exact: true })).toBeVisible();
@@ -484,13 +467,7 @@ test("you change the accepted cycle on the timeline and in the step card, each c
   await savedMotion((motion) => JSON.stringify(motion.steps[1].start) === JSON.stringify({ after: "run", wait: 0.05 }));
 
   // Drag the stopper's bar to the start: it snaps to start first, at 0 s.
-  const bar = (await bars.nth(1).boundingBox())!;
-  const ruler = (await dock.getByRole("group", { name: "Ruler" }).boundingBox())!;
-  await page.mouse.move(bar.x + 6, bar.y + bar.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(bar.x - 40, bar.y + bar.height / 2, { steps: 4 });
-  await page.mouse.move(ruler.x + 9, bar.y + bar.height / 2, { steps: 4 });
-  await page.mouse.up();
+  await dragToStart(page, dock, bars.nth(1));
   await expect(card.getByRole("radio", { name: "First" })).toBeChecked();
   await expect(cycleTime).toContainText("Cycle 1 s");
 
@@ -509,15 +486,240 @@ test("you change the accepted cycle on the timeline and in the step card, each c
   await expect(cycleTime).toContainText("0.2 s over target");
   await savedMotion((motion) => motion.target === 0.8);
 
-  // Chat with Kinora opens the chat with the step named, ready for your words.
+  // Chat with Kinora opens the chat with the step as a chip above the box, ready for your words.
   await card.getByRole("button", { name: "Chat with Kinora" }).click();
   const ask = page.locator("[data-ask]");
-  await expect(ask).toHaveValue(/^About the step “Stopper 1 to 25 mm, 0 to 1 s”: $/);
+  await expect(bar(page).getByRole("list", { name: "Chosen steps" })).toHaveText("Stopper 1: Extends 0 \u2192 25 mm");
+  await expect(ask).toHaveValue("");
   await expect(ask).toBeFocused();
 });
 
+test("you approve the cycle row by row, an edit of a step's time takes its approval away and a move of its start keeps it, and Kinora must ask before it changes an approved step", async ({ page }) => {
+  const dock = await draftOnTimeline(page);
+  await expect(dock.getByLabel("Cycle time")).toHaveText("Cycle 0.9 s", { timeout: 30_000 });
+  const stopper = dock.getByRole("checkbox", { name: "Approve Stopper 1" });
+  const belt = dock.getByRole("checkbox", { name: "Approve Top belt" });
+
+  // Approving a row of the draft takes its step into the motion, approved, with the belt's step it waits for: here
+  // that is every step, so the draft is the motion.
+  await stopper.click();
+  await expect(stopper).toBeChecked();
+  await expect(stopper.locator("[data-approved]")).toHaveAttribute("data-approved", "all");
+  await expect(belt).not.toBeChecked();
+  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
+  await savedMotion((motion) => motion.fromProposal === "p001" && motion.steps[0].approved === undefined && motion.steps[1].approved !== undefined);
+  // Undo takes it back, through the same path as an edit, and the draft shows again; Redo brings it again.
+  const [undo, redo] = ["Undo", "Redo"].map((name) => page.getByRole("button", { name }));
+  await undo.click();
+  await expect(stopper).not.toBeChecked();
+  await expect(dock.getByText("Kinora\u2019s draft")).toBeVisible();
+  await redo.click();
+  await expect(stopper).toBeChecked();
+  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
+  await belt.click();
+  await expect(belt).toBeChecked();
+  await savedMotion((motion) => motion.steps.every((step) => step.approved));
+
+  // A new time takes the approval away; the bar's quiet check goes with it.
+  const bars = stepBars(dock);
+  await expect(bars.nth(1)).toHaveAccessibleName(/, approved$/);
+  await bars.nth(1).click();
+  const card = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" });
+  await expect(card.getByText("Extends 0 \u2192 25 mm")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Approve step" })).toHaveAttribute("aria-pressed", "true");
+  await card.getByRole("textbox", { name: "Time", exact: true }).fill("1");
+  await card.getByRole("textbox", { name: "Time", exact: true }).press("Enter");
+  await expect(stopper).not.toBeChecked();
+  await expect(bars.nth(1)).not.toHaveAccessibleName(/approved/);
+  await savedMotion((motion) => motion.steps[1].time === 1 && motion.steps[1].approved === undefined);
+
+  // Approved again in its card, then dragged to the start of the cycle: only its start moved, so it stays approved.
+  await card.getByRole("button", { name: "Approve step" }).click();
+  await expect(stopper).toBeChecked();
+  await dragToStart(page, dock, bars.nth(1));
+  await expect(card.getByRole("radio", { name: "First" })).toBeChecked();
+  await expect(stopper).toBeChecked();
+  await savedMotion((motion) => "first" in motion.steps[1].start && motion.steps[1].approved !== undefined);
+
+  // Kinora tries to make the approved step faster: refused, so it asks, you allow it, and the change goes into the
+  // motion at once, as a line in the chat: you said yes already. Its approval goes with it.
+  const faster = { changes: [{ step: "lift", time: 0.3, why: "The pallet is light." }] };
+  await script([
+    { call: "change_steps", args: faster },
+    { call: "ask_to_change_approved", args: { step: "lift", change: { time: 0.3 }, why: "The pallet is light." } },
+    { call: "change_steps", args: faster },
+  ]);
+  const motion = page.getByRole("region", { name: "Chat", exact: true });
+  await hintBox(motion).fill("Make the stopper faster.");
+  await sendButton(motion).click();
+  await expect(steps(motion)).toContainText('Step "lift" is approved by the engineer. You may only move its start, not change "time".');
+  const asks = motion.getByRole("region", { name: "Kinora asks first" });
+  await expect(asks).toContainText('Kinora asks to change a step you approved, "Stopper 1 to 25 mm": time 1 s \u2192 0.3 s.');
+  await asks.getByRole("button", { name: "Allow" }).click();
+  await expect(asks).toContainText("You allowed it.");
+  await expect(footer(motion)).toContainText("Done");
+  await expect(motion.getByRole("region", { name: "Kinora\u2019s change" })).toContainText("Stopper 1: time 1 \u2192 0.3 s");
+  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
+  await expect(bars.nth(1)).toHaveAccessibleName(/^Stopper 1 to 25 mm, 0\.3 s/);
+  await expect(stopper).not.toBeChecked();
+  await savedMotion((motion) => motion.steps[1].time === 0.3 && motion.steps[1].approved === undefined);
+});
+
+/** Kinora's step tool that changes how long step `step` takes. */
+const timeOf = (step: string, time: number, why: string): Step => ({ call: "change_steps", args: { changes: [{ step, time, why }] } });
+/** Kinora's cursor on the timeline. */
+const kinoraCursor = (dock: Locator) => dock.locator("[data-kinora-cursor]");
+
+test("the steps you chat about reach Kinora as chips; with Ask before on its change waits as a card with a preview on the timeline, Reject leaves the motion, Accept makes it, and Undo takes it back", async ({ page }) => {
+  const { dock } = await acceptedOnTimeline(page);
+  // A button while you may change the cycle, plain words while Kinora's change waits.
+  const cycleTime = dock.getByLabel("Cycle time");
+  await stepBars(dock).nth(1).click();
+  await page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" }).getByRole("button", { name: "Chat with Kinora" }).click();
+  const motion = card(page);
+  const chips = bar(motion).getByRole("list", { name: "Chosen steps" });
+  await expect(chips).toHaveText("Stopper 1: Extends 0 \u2192 25 mm");
+
+  await script([timeOf("lift", 0.3, "The pallet is light."), timeOf("lift", 0.2, "The cylinder is quick.")]);
+  await hintBox(motion).fill("Make it faster.");
+  await sendButton(motion).click();
+  // Your message shows its chip, and the run is told which step, with its fields as they are now.
+  await expect(steps(motion).getByRole("list", { name: "Chosen steps" })).toHaveText("Stopper 1: Extends 0 \u2192 25 mm");
+  await expect(chips).toHaveCount(0);
+
+  // The change waits for you, and the timeline plays it meanwhile: the step see-through where it would be, its old place dashed.
+  const asks = motion.getByRole("region", { name: "Kinora asks to change the motion" });
+  await expect(asks).toContainText("Stopper 1: time 0.5 \u2192 0.3 s");
+  await expect(asks).toContainText("Because the pallet is light.");
+  await expect(dock.locator("[data-ghost]")).toHaveCount(1);
+  await expect(dock.locator("[data-was]")).toHaveCount(1);
+  await expect(cycleTime).toContainText("Cycle 0.7 s");
+  const started = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").map((record) => JSON.parse(record)).filter((record) => record.prompt !== undefined).at(-1);
+  expect(started.prompt).toContain("The engineer chose this step on the timeline, and the message is about it. Change only it, with the step tools:");
+  expect(started.prompt).toContain('"id": "lift"');
+
+  await asks.getByRole("button", { name: "Reject" }).click();
+  const changes = motion.getByRole("region", { name: "Kinora\u2019s change" });
+  await expect(changes.first()).toContainText("You rejected it.");
+  await expect(asks).toContainText("Stopper 1: time 0.5 \u2192 0.2 s");
+  await asks.getByRole("button", { name: "Accept" }).click();
+  await expect(footer(motion)).toContainText("Done");
+  await expect(cycleTime).toContainText("Cycle 0.6 s");
+  await expect(dock.locator("[data-ghost]")).toHaveCount(0);
+  await savedMotion((saved) => saved.steps[1].time === 0.2);
+
+  // Undo in the chat takes back only that change.
+  await changes.nth(1).getByRole("button", { name: "Undo this change" }).click();
+  await expect(changes.nth(1)).toContainText("Undone.");
+  await expect(cycleTime).toContainText("Cycle 0.9 s");
+  await savedMotion((saved) => saved.steps[1].time === 0.5);
+});
+
+test("with Ask before off Kinora's changes go in at once, its cursor acts them out until Escape skips it, and Undo all refuses while your own edit would be lost", async ({ page }) => {
+  await changeSettings({ askBeforeChange: false });
+  const { dock, cycleTime } = await acceptedOnTimeline(page);
+  await script([timeOf("lift", 0.3, "The pallet is light."), timeOf("run", 0.3, "The belt is quick.")]);
+  const motion = card(page);
+  await hintBox(motion).fill("Make the cycle faster.");
+  await sendButton(motion).click();
+
+  const cursor = kinoraCursor(dock);
+  await expect(cursor).toBeVisible();
+  await expect(cursor).toContainText("Kinora");
+  await page.keyboard.press("Escape");
+  await expect(cursor).toHaveCount(0);
+  // Escape skipped the cursor, not the chat.
+  await expect(motion).toBeVisible();
+  await expect(footer(motion)).toContainText("Done");
+  const changes = motion.getByRole("region", { name: "Kinora\u2019s change" });
+  await expect(changes).toHaveCount(2);
+  await expect(changes.first()).toContainText("Stopper 1: time 0.5 \u2192 0.3 s");
+  await expect(cycleTime).toContainText("Cycle 0.6 s");
+  await savedMotion((saved) => saved.steps[0].time === 0.3 && saved.steps[1].time === 0.3);
+
+  // Your own edit of the belt's step after Kinora's: Undo all refuses, in words, so your edit is never lost.
+  await stepBars(dock).nth(0).click();
+  const belt = page.getByRole("region", { name: "Step: Top belt runs" });
+  await belt.getByRole("textbox", { name: "Time", exact: true }).fill("0.35");
+  await belt.getByRole("textbox", { name: "Time", exact: true }).press("Enter");
+  await savedMotion((saved) => saved.steps[0].time === 0.35);
+  const undoAll = motion.getByRole("button", { name: "Undo all of Kinora\u2019s changes" });
+  await undoAll.click();
+  await expect(page.getByText(/^Nothing was undone: Top belt changed after Kinora.s change/)).toBeVisible();
+  await savedMotion((saved) => saved.steps[0].time === 0.35 && saved.steps[1].time === 0.3);
+
+  // Undo your edit, and Undo all takes back both of Kinora's changes, and only those.
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await savedMotion((saved) => saved.steps[0].time === 0.3);
+  await undoAll.click();
+  await expect(cycleTime).toContainText("Cycle 0.9 s");
+  await savedMotion((saved) => saved.steps[0].time === 0.4 && saved.steps[1].time === 0.5);
+  await expect(changes.first()).toContainText("Undone.");
+});
+
+test("Kinora names parts to see through on a step: its card lists them with the reason, Accept turns them see-through while it plays; with less motion no cursor plays", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await changeSettings({ askBeforeChange: false });
+  const { dock } = await acceptedOnTimeline(page);
+  const [pulley] = await truthGroup("pulleyTop");
+  await script([{ call: "propose_see_through", args: { step: "lift", parts: [pulley], why: "The pulley hides the rod." } }, timeOf("lift", 0.3, "The pallet is light."), { hang: true }]);
+  const motion = card(page);
+  await hintBox(motion).fill("I can't see the stopper.");
+  await sendButton(motion).click();
+  const changes = motion.getByRole("region", { name: "Kinora\u2019s change" });
+  await expect(changes).toHaveCount(2);
+  await expect(changes.first()).toContainText("Stopper 1: 1 part see-through while it plays");
+  await expect(kinoraCursor(dock)).toHaveCount(0);
+
+  await stepBars(dock).nth(1).click();
+  const glass = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" }).getByRole("region", { name: "See-through while it plays" });
+  await expect(glass).toContainText("proposed");
+  await expect(glass).toContainText("The pulley hides the rod.");
+  await glass.getByRole("button", { name: "Accept" }).click();
+  await expect(glass).toContainText("accepted");
+  await savedMotion((saved) => (saved.steps[1] as { seeThrough?: { accepted: boolean } }).seeThrough?.accepted === true);
+  // The step's start is chosen, so it plays now: the pulley turns see-through.
+  await expect(preview(page)).toHaveAttribute("data-see-through", "1", { timeout: 10_000 });
+});
+
+test("you add a step on a row with none, its card says which way it goes, Delete takes it away and Undo brings it back", async ({ page }) => {
+  const { dock, cycleTime } = await acceptedOnTimeline(page);
+  const lanes = dock.getByRole("group", { name: "Steps on the timeline" });
+  const bars = lanes.getByRole("button", { name: /^Stopper 1/ });
+  const card = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" });
+
+  // The Delete key takes the chosen step away. Its row stays, empty, because the stopper still moves.
+  await bars.click();
+  await expect(card).toBeVisible();
+  await expect(dock.getByLabel("Time in the cycle")).toHaveText("0.40 / 0.9 s");
+  await page.keyboard.press("Delete");
+  await expect(bars).toHaveCount(0);
+  await expect(card).toHaveCount(0);
+  await expect(cycleTime).toContainText("Cycle 0.4 s");
+  await savedMotion((motion) => motion.steps.length === 1);
+
+  // On the empty row, the "+" at the playhead adds a step: the stopper is down, so it goes up, after the belt.
+  const name = (await dock.getByRole("list").getByText("Stopper 1", { exact: true }).boundingBox())!;
+  const box = (await lanes.boundingBox())!;
+  await page.mouse.move(box.x + box.width - 40, name.y + name.height / 2);
+  await lanes.getByRole("button", { name: "Add a step for Stopper 1 here" }).click();
+  await expect(bars).toHaveCount(1);
+  await expect(card.getByText("Extends 0 \u2192 25 mm")).toBeVisible();
+  await expect(cycleTime).toContainText("Cycle 0.9 s");
+  await savedMotion((motion) => motion.steps.length === 2 && motion.steps[1].by === "you" && JSON.stringify(motion.steps[1].start) === JSON.stringify({ after: "run" }));
+
+  // The trash in its card deletes it at once; Undo brings it back, the same step.
+  await card.getByRole("button", { name: "Delete the step" }).click();
+  await expect(bars).toHaveCount(0);
+  await expect(card).toHaveCount(0);
+  await savedMotion((motion) => motion.steps.length === 1);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(bars).toHaveCount(1);
+  await savedMotion((motion) => motion.steps.length === 2 && motion.steps[1].by === "you");
+});
+
 test("Allow and Deny answer what Kinora asks to do", async ({ page }) => {
-  await script([{ say: "I need a tool." }, { permission: "Bash" }, { say: "Thank you." }, { permission: "WebFetch" }, { say: "I go on without it." }]);
+  await script([{ say: "I need a tool." }, { permission: "Bash" }, { say: "Thank you." }, { permission: "Edit" }, { say: "I go on without it." }]);
   await onMotion(page);
   const motion = card(page);
   await startRun(page, "");
@@ -526,7 +728,7 @@ test("Allow and Deny answer what Kinora asks to do", async ({ page }) => {
   await expect(requests.first()).toContainText("Kinora asks first: Using Bash");
   await requests.first().getByRole("button", { name: "Allow" }).click();
   await expect(requests.first()).toContainText("You allowed it.");
-  await expect(requests.nth(1)).toContainText("Kinora asks first: Using WebFetch");
+  await expect(requests.nth(1)).toContainText("Kinora asks first: Using Edit");
   await requests.nth(1).getByRole("button", { name: "Deny" }).click();
   await expect(requests.nth(1)).toContainText("You denied it.");
   await expect(steps(motion)).toContainText("I go on without it.");
@@ -840,11 +1042,9 @@ test("@local your real Claude Code finds what moves through the page, its propos
   const [saved] = await (await fetch(`${baseURL}/api/workspaces/${line.workspace.id}/modules/infeed/proposals`)).json();
   const folder = path.resolve("..", "..", ".cache", "real-runs", `page-${new Date().toISOString().replace(/[:.]/g, "-")}`);
   await mkdir(folder, { recursive: true });
-  await writeFile(path.join(folder, "proposal.json"), JSON.stringify(saved.proposal, null, 2));
-  const scored = spawnSync("uv", ["run", "kinemate-score", path.join(folder, "proposal.json"), path.join(testMachines, "test-conveyor.truth.json")], { cwd: path.resolve("..", ".."), encoding: "utf8" });
-  await writeFile(path.join(folder, "score.txt"), scored.stdout);
-  console.log(`${saved.run.model}: ${saved.run.seconds.toFixed(0)} s, US $${saved.run.usd.toFixed(2)}${saved.run.usdExact ? "" : " (estimate)"}, ${saved.questions.length} questions\n${scored.stdout}Kept in ${folder}`);
-  expect(scored.status, "not every point is right").toBe(0);
+  const scored = await scoreProposal(folder, saved.proposal);
+  console.log(`${saved.run.model}: ${saved.run.seconds.toFixed(0)} s, US $${saved.run.usd.toFixed(2)}${saved.run.usdExact ? "" : " (estimate)"}, ${saved.questions.length} questions\n${scored.words}Kept in ${folder}`);
+  expect(scored.right, "not every point is right").toBe(true);
   expect(saved.run.usd).toBeLessThan(1);
 
   // A follow-up goes on in the same chat: Kinora answers from what it found, and hands in nothing new.
@@ -856,9 +1056,8 @@ test("@local your real Claude Code finds what moves through the page, its propos
     await page.waitForTimeout(1_000);
   }
   await expect(footer(motion)).toContainText("Done");
-  const chats = await (await fetch(`${baseURL}/api/workspaces/${line.workspace.id}/modules/infeed/ai/chats`)).json();
-  const chat = await (await fetch(`${baseURL}/api/workspaces/${line.workspace.id}/modules/infeed/ai/chats/${chats[0].id}`)).json();
-  const answer = chat.events.slice(chat.events.findLastIndex((event: { type: string }) => event.type === "turn")).filter((event: { type: string }) => event.type === "text").map((event: { text: string }) => event.text).join(" ");
+  const { chats, chat } = await newestChat(baseURL!, line.workspace.id);
+  const answer = lastWords(chat);
   await writeFile(path.join(folder, "follow-up.txt"), `${answer}\n\n${chats[0].ended.usd.toFixed(2)} USD for both turns\n`);
   console.log(`Follow-up: ${answer}\nBoth turns: US $${chats[0].ended.usd.toFixed(2)}`);
   expect(chats).toHaveLength(1);

@@ -6,7 +6,9 @@ import { Readable } from "node:stream";
 import { FAKE_CLAUDE, PYTHON, TWO_PART_PROPOSAL as PROPOSAL, twoPartMachine } from "@kinemate/ai/testing";
 import type { RunEvent, UsageLine } from "@kinemate/schema";
 import {
+  acceptProposal,
   addModule,
+  changeMotion,
   createWorkspace,
   type HeldLock,
   importStep,
@@ -15,13 +17,14 @@ import {
   modulePaths,
   PartListMissingError,
   readChat,
+  readMotion,
   releaseLock,
   saveSettings,
   takeLock,
   usagePath,
 } from "@kinemate/workspace";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AiRunBusyError, AiRunNotFoundError, createRuns, EmptyMessageError, type Runs } from "./ai-runs";
+import { AiRunBusyError, AiRunNotFoundError, createRuns, EmptyMessageError, type Runs, UndoClashError } from "./ai-runs";
 import { createBuilders, NotBuildingError } from "./builders";
 
 // Every test starts the stand-in Claude Code and the real tool box. On a slow computer, such as the
@@ -35,6 +38,10 @@ let root: string;
 let workspace: string;
 let held: HeldLock;
 let runs: Runs;
+/** Each Claude Code session a deleted chat asked to forget, with the folder its runs worked in. */
+let forgotten: [string, string][];
+/** The helper as Kinemate starts it, with the stand-in Claude Code. */
+const helper = () => createRuns({ setup: async () => ({ program: FAKE_CLAUDE, mode: "claude-code", python: PYTHON }), forget: async (session, folder) => void forgotten.push([session, folder]), lockCheckEvery: 50 });
 const infeed = () => ({ root, moduleId: "infeed" });
 
 /** The part list of the two-part machine, where the worker would have put it. */
@@ -56,7 +63,11 @@ beforeEach(async () => {
   held = await takeLock(root, "infeed");
   const { revision } = await importStep(held, { name: "unit.stp", body: Readable.from([Buffer.from("ISO-10303-21;\r\nEND-ISO-10303-21;\r\n")]) });
   await listParts(revision.id);
-  runs = createRuns({ setup: async () => ({ program: FAKE_CLAUDE, mode: "claude-code", python: PYTHON }), lockCheckEvery: 50 });
+  // The stand-in keeps its sessions here, never in your own Claude Code folder.
+  await mkdir(path.join(scratch, "sessions"));
+  vi.stubEnv("FAKE_CLAUDE_SESSIONS", path.join(scratch, "sessions"));
+  forgotten = [];
+  runs = helper();
 });
 
 afterEach(async () => {
@@ -66,19 +77,37 @@ afterEach(async () => {
 });
 
 /** Starts a turn of the stand-in, which plays `steps`: a new chat that finds what moves, unless `turn` says otherwise. */
-async function start(steps: Step[], hint = "", turn?: { chat?: string; find?: boolean; from?: number }) {
+async function start(steps: Step[], hint = "", turn?: Parameters<Runs["start"]>[3]) {
   const script = path.join(scratch, `script-${Math.random()}.json`);
   await writeFile(script, JSON.stringify({ steps }));
   vi.stubEnv("FAKE_CLAUDE_SCRIPT", script);
   return runs.start(held, hint, undefined, turn);
 }
 
-/** The first message each run got, from the stand-in's record. */
-const prompts = async (record: string): Promise<string[]> =>
+/** What each run started from, from the stand-in's record: its first message, the session it resumed and its folder. */
+const records = async (record: string): Promise<{ prompt: string; resume: string | null; cwd: string }[]> =>
   (await readFile(record, "utf8"))
     .trim()
     .split("\n")
-    .flatMap((line) => (JSON.parse(line) as { prompt?: string }).prompt ?? []);
+    .flatMap((line) => {
+      const started = JSON.parse(line) as { prompt?: string; resume: string | null; cwd: string };
+      return started.prompt === undefined ? [] : [{ prompt: started.prompt, resume: started.resume, cwd: started.cwd }];
+    });
+/** The first message each run got. */
+const prompts = async (record: string): Promise<string[]> => (await records(record)).map((started) => started.prompt);
+/** The chat's Claude Code session, as its events say. */
+const sessionIn = (events: RunEvent[]) => events.findLast((event) => event.type === "session")?.type === "session" ? (events.findLast((event) => event.type === "session") as { id: string }).id : undefined;
+const chatsFolder = () => path.join(scratch, "home", "cache", "chats");
+
+/** A chat's first turn, played to its end, with the stand-in's record of what each run started from. */
+async function firstTurn() {
+  const record = path.join(scratch, "runs.jsonl");
+  vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
+  const { id } = await start([{ say: "Found a lifter." }], "the rod lifts");
+  const first = await follow();
+  await settled();
+  return { record, id, first };
+}
 
 /** Follows the run as a page does, until it ends. Calls `onEvent` with each new event. */
 async function follow(onEvent: (event: RunEvent, id: string) => unknown = () => {}): Promise<RunEvent[]> {
@@ -98,7 +127,7 @@ async function follow(onEvent: (event: RunEvent, id: string) => unknown = () => 
 /** Waits until the ended run has written its usage line and deleted its folder. */
 const settled = () => runs.stopAll();
 const usageLines = async (): Promise<UsageLine[]> => (await readFile(usagePath(), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
-const kinds = (events: RunEvent[]) => events.filter((event) => event.type !== "cost").map((event) => event.type);
+const kinds = (events: RunEvent[]) => events.filter((event) => event.type !== "cost" && event.type !== "session").map((event) => event.type);
 const runFolders = () => readdir(path.join(scratch, "home", "cache", "runs")).catch(() => []);
 
 /** What Claude Code was started with, from the stand-in's `record`, once the run has ended. */
@@ -261,33 +290,106 @@ describe("AI runs", () => {
 });
 
 describe("chats with more than one turn", () => {
-  it("goes on in the same chat: the next run gets the chat so far, and the chat file keeps both turns", async () => {
+  it("goes on in the same chat: the next run resumes the chat's Claude Code session in the same folder, and the chat file keeps both turns", async () => {
     const record = path.join(scratch, "runs.jsonl");
     vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
     const { id } = await start([{ say: "Found a lifter." }, { call: "submit_proposal", args: { proposal: PROPOSAL } }], "the rod lifts");
     const first = await follow();
     await expect(start([{ say: "It lifts 25 mm." }], "how far does it lift?", { chat: randomUUID(), find: false })).rejects.toBeInstanceOf(AiRunNotFoundError);
 
-    const next = await start([{ say: "It lifts 25 mm." }], "how far does it lift?", { chat: id, find: false });
+    // Another model and effort for this turn: the session goes on with them.
+    const script = path.join(scratch, "script-next.json");
+    await writeFile(script, JSON.stringify({ steps: [{ say: "It lifts 25 mm." }] }));
+    vi.stubEnv("FAKE_CLAUDE_SCRIPT", script);
+    const next = await runs.start(held, "how far does it lift?", { model: "claude-sonnet-5-5", effort: "low", ask: false }, { chat: id, find: false });
     expect(next.id).toBe(id);
     const second = (await follow()).slice(first.length);
     await settled();
 
     expect(kinds(second)).toEqual(["turn", "text", "end"]);
-    expect(second[0]).toMatchObject({ type: "turn", message: "how far does it lift?", find: false });
+    expect(second[0]).toMatchObject({ type: "turn", message: "how far does it lift?", find: false, model: "claude-sonnet-5-5" });
     // Times count from the start of the chat, so the second turn's come after the first's.
     expect(second[0]!.at!).toBeGreaterThanOrEqual(first.at(-1)!.at!);
-    const [, asked] = await prompts(record);
-    expect(asked).toContain("The chat so far:");
-    expect(asked).toContain("Engineer: Find what moves. the rod lifts");
-    expect(asked).toContain("You said: Found a lifter.");
-    expect(asked).toContain("You handed in proposal p001:");
-    // The proposal is in the chat, so it isn't sent a second time.
-    expect(asked).not.toContain("newest saved proposal");
-    expect(asked).toMatch(/Now: The engineer says: how far does it lift\?$/);
-    // The chat file gets its last line just after the run ends in memory.
+    const [one, two] = await records(record);
+    expect(one!.resume).toBeNull();
+    expect(two!.resume).toBe(sessionIn(first));
+    expect(two!.cwd).toBe(one!.cwd);
+    expect(path.basename(one!.cwd)).toBe(id);
+    // Claude Code remembers the chat itself, so only the timeline now and the new words go.
+    expect(two!.prompt).not.toContain("The chat so far:");
+    expect(two!.prompt).toMatch(/^The timeline now: nothing accepted yet, so it plays your draft from proposal p001: 1 steps/);
+    expect(two!.prompt).toMatch(/Now: The engineer says: how far does it lift\?$/);
     await vi.waitFor(async () => expect((await readChat(workspace, "infeed", id)).events).toEqual([...first, ...second]), { timeout: 10_000 });
-    expect((await usageLines()).map((line) => line.ended)).toEqual(["done", "done"]);
+    // Each turn's usage line counts only its own turn, though Claude Code's totals go on.
+    const [lineOne, lineTwo] = await usageLines();
+    expect(lineTwo!.usd).toBeGreaterThan(0);
+    expect(lineTwo!.usd).toBeLessThan(lineOne!.usd);
+  });
+
+  it("starts a new session from the chat so far when the old one can't go on, without an error", async () => {
+    const { record, id, first } = await firstTurn();
+    // Claude Code lost the session, such as on another computer.
+    await rm(path.join(scratch, "sessions"), { recursive: true });
+    await mkdir(path.join(scratch, "sessions"));
+
+    await start([{ say: "It lifts 25 mm." }], "how far does it lift?", { chat: id, find: false });
+    const second = (await follow()).slice(first.length);
+    await settled();
+    expect(kinds(second)).toEqual(["turn", "text", "end"]);
+    expect(second.at(-1)).toMatchObject({ end: "done" });
+    const [, asked] = await records(record);
+    expect(asked!.resume).toBeNull();
+    expect(asked!.prompt).toContain("The chat so far:");
+    expect(asked!.prompt).toContain("You said: Found a lifter.");
+    expect(asked!.prompt).toMatch(/Now: The engineer says: how far does it lift\?$/);
+    // The new session is the chat's from now on.
+    const renewed = sessionIn(second);
+    expect(renewed).toBeDefined();
+    expect(renewed).not.toBe(sessionIn(first));
+    await start([{ say: "Yes." }], "sure?", { chat: id, find: false });
+    await follow();
+    await settled();
+    expect((await records(record))[2]!.resume).toBe(renewed);
+  });
+
+  it("goes on in the chat the page shows after the helper started again", async () => {
+    const { record, id, first } = await firstTurn();
+
+    // Kinemate starts again: a new helper, the same files.
+    runs = helper();
+    const shown = await runs.news(infeed());
+    expect(shown.run).toMatchObject({ id, ended: true, hint: "the rod lifts" });
+    expect(shown.events).toEqual(first);
+    const next = await start([{ say: "It lifts 25 mm." }], "how far does it lift?", { chat: id, find: false });
+    expect(next.id).toBe(id);
+    const all = await follow();
+    await settled();
+    expect(kinds(all.slice(first.length))).toEqual(["turn", "text", "end"]);
+    await vi.waitFor(async () => expect((await readChat(workspace, "infeed", id)).events).toEqual(all), { timeout: 10_000 });
+    expect((await listChats(workspace, "infeed")).map((chat) => chat.id)).toEqual([id]);
+    expect((await records(record))[1]!.resume).toBe(sessionIn(first));
+
+    // A helper that starts again also goes on with a chat the page names, without asking for news first.
+    runs = helper();
+    await start([{ say: "Yes." }], "sure?", { chat: id, find: false });
+    expect(kinds((await follow()).slice(all.length))).toEqual(["turn", "text", "end"]);
+  });
+
+  it("tells every turn the timeline now, as the engineer left it", async () => {
+    const record = path.join(scratch, "runs.jsonl");
+    vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
+    await start([{ call: "submit_proposal", args: { proposal: PROPOSAL } }]);
+    await follow();
+    await settled();
+    await acceptProposal(held, "p001");
+    const [step] = PROPOSAL.cycle;
+    await changeMotion(held, [{ change: "step", step: { ...step!, do: "move", group: "stop1", to: 20, time: 0.4, by: "you", profile: "air" } as never }]);
+
+    await start([{ say: "It moves 20 mm." }], "what moves?", { find: false });
+    await follow();
+    await settled();
+    const [, asked] = await prompts(record);
+    expect(asked).toMatch(/^The timeline now \(motion.json, accepted from proposal p001\): 1 steps, a cycle of 0.4 s.\n- s1: Stopper \(stop1\) moves from 0 to 20 mm \(travel 0 to 25 mm\); first; 0.4 s, at 0 to 0.4 s; air profile; set by the engineer\n/);
   });
 
   it("tells a new chat what moves, from the module's newest saved proposal", async () => {
@@ -302,16 +404,13 @@ describe("chats with more than one turn", () => {
 
     const [firstAsked, asked] = await prompts(record);
     expect(firstAsked).toBe("Find what moves in this machine.");
-    expect(asked).toMatch(/^What moves in this machine, from the module's newest saved proposal p001: /);
+    expect(asked).toMatch(/^The timeline now: nothing accepted yet, so it plays your draft from proposal p001: [^\n]*\n- s1: Stopper \(stop1\) moves from 0 to 25 mm/);
+    expect(asked).toContain("\n\nWhat moves in this machine, from the module's newest saved proposal p001: ");
     expect(asked).not.toContain("The chat so far:");
   });
 
   it("rewinds the chat to an earlier message, stopping Kinora first, and keeps one chat without the turns after it", async () => {
-    const record = path.join(scratch, "runs.jsonl");
-    vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
-    const { id } = await start([{ say: "Found a lifter." }], "the rod lifts");
-    const first = await follow();
-    await settled();
+    const { record, id, first } = await firstTurn();
     await start([{ say: "Looking" }, { call: "ask_engineer", args: { question: "Which rod?" } }], "how far does it lift?", { chat: id, find: false });
     await vi.waitFor(async () => expect(kinds((await runs.news(infeed())).events)).toContain("question"), { timeout: 10_000 });
 
@@ -321,12 +420,24 @@ describe("chats with more than one turn", () => {
     const after = await follow();
     await settled();
 
-    expect(after.slice(0, first.length)).toEqual(first);
-    expect(kinds(after.slice(first.length))).toEqual(["turn", "text", "end"]);
-    expect(after[first.length]).toMatchObject({ type: "turn", message: "how high does it lift?" });
-    const [, , asked] = await prompts(record);
+    // The kept turn stays, without its old session.
+    const kept = first.filter((event) => event.type !== "session");
+    expect(after.slice(0, kept.length)).toEqual(kept);
+    expect(kinds(after.slice(kept.length))).toEqual(["turn", "text", "end"]);
+    expect(after[kept.length]).toMatchObject({ type: "turn", message: "how high does it lift?" });
+    const [one, two, three] = await records(record);
+    const asked = three!.prompt;
     expect(asked).toContain("You said: Found a lifter.");
     expect(asked).not.toContain("how far does it lift?");
+    // Claude Code forgets the cut turns too: a new session in the rewound chat's own folder.
+    expect(two!.resume).toBe(sessionIn(first));
+    expect(three!.resume).toBeNull();
+    expect(three!.cwd).not.toBe(one!.cwd);
+    expect(path.basename(three!.cwd)).toBe(rewound.id);
+    expect(after.filter((event) => event.type === "session").map((event) => (event as { id: string }).id)).not.toContain(sessionIn(first));
+    // The old chat's session and folder went with its file.
+    expect(forgotten.map(([session]) => session)).toEqual([sessionIn(first)]);
+    expect(await readdir(chatsFolder())).toEqual([rewound.id]);
     await vi.waitFor(async () => expect((await readChat(workspace, "infeed", rewound.id)).events).toEqual(after), { timeout: 10_000 });
     expect((await listChats(workspace, "infeed")).map((chat) => chat.id)).toEqual([rewound.id]);
     expect((await usageLines()).map((line) => line.ended)).toEqual(["done", "stopped", "done"]);
@@ -338,8 +449,88 @@ describe("chats with more than one turn", () => {
     expect((await listChats(workspace, "infeed")).map((chat) => chat.id)).toEqual([again.id]);
   });
 
+  it("deletes a chat with its Claude Code session and folder, and doesn't show it again", async () => {
+    const { id } = await start([{ say: "Found a lifter." }], "the rod lifts");
+    const events = await follow();
+    await settled();
+    expect(await readdir(chatsFolder())).toEqual([id]);
+    await runs.deleteChat(infeed(), workspace, id);
+    expect(forgotten).toEqual([[sessionIn(events), path.join(chatsFolder(), id)]]);
+    expect(await readdir(chatsFolder())).toEqual([]);
+    expect(await listChats(workspace, "infeed")).toEqual([]);
+    expect(await runs.news(infeed())).toEqual({ run: null, events: [], next: 0 });
+  });
+
   it("refuses a message with no words that doesn't ask to find what moves", async () => {
     await expect(start([], "  ", { find: false })).rejects.toBeInstanceOf(EmptyMessageError);
+  });
+});
+
+describe("Kinora's changes to the motion", () => {
+  /** The module with Kinora's proposal taken as the engineer's motion, so step tools change it. */
+  async function savedMotion() {
+    await start([{ call: "submit_proposal", args: { proposal: PROPOSAL } }]);
+    await follow();
+    await settled();
+    await acceptProposal(held, "p001");
+  }
+  const timeOf = async (id: string) => (await readMotion(root, "infeed"))?.steps.find((step) => step.id === id)?.time;
+  const faster = (time: number) => ({ call: "change_steps", args: { changes: [{ step: "s1", time, why: "The cylinder is quick." }] } });
+
+  it("shows a change card, waits for Accept, makes it, and Undo takes it back; the chosen steps reach Kinora", async () => {
+    await savedMotion();
+    const record = path.join(scratch, "runs.jsonl");
+    vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
+    const { id } = await start([faster(0.2)], "make it faster", { find: false, steps: [{ id: "s1", words: "Stopper moves up" }] });
+    const events = await follow((event, run) => event.type === "change" && runs.decide(infeed(), run, event.id, true));
+    await settled();
+
+    expect(events[0]).toMatchObject({ type: "turn", steps: [{ id: "s1", words: "Stopper moves up" }] });
+    const [prompt] = await prompts(record);
+    expect(prompt).toContain("The engineer chose this step on the timeline");
+    expect(kinds(events)).toEqual(["turn", "tool", "change", "change-end", "tool-end", "end"]);
+    expect(events.find((event) => event.type === "change")).toMatchObject({ ask: true, why: "The cylinder is quick.", steps: [{ id: "s1", before: { time: 0.3 }, after: { time: 0.2, by: "kinora" } }] });
+    expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "applied" });
+    expect(await timeOf("s1")).toBe(0.2);
+    // No new proposal: the change went into the motion.
+    expect(await listProposals(root, "infeed")).toHaveLength(1);
+
+    await runs.undo(held, workspace, id);
+    expect(await timeOf("s1")).toBe(0.3);
+    const chat = await readChat(workspace, "infeed", id);
+    expect(chat.events.at(-1)).toMatchObject({ type: "undone", ids: ["1.c1"] });
+    await expect(runs.undo(held, workspace, id)).rejects.toThrow("no change of Kinora's left to undo");
+  });
+
+  it("leaves the motion as it was when you reject, and tells Kinora", async () => {
+    await savedMotion();
+    await start([faster(0.2)], "faster", { find: false });
+    const events = await follow((event, run) => event.type === "change" && runs.decide(infeed(), run, event.id, false));
+    await settled();
+    expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "rejected" });
+    expect(events.find((event) => event.type === "tool-end")).toMatchObject({ failed: false });
+    expect(await timeOf("s1")).toBe(0.3);
+  });
+
+  it("with Ask before off, makes each change at once, and Undo all refuses when you changed a step since", async () => {
+    await savedMotion();
+    await saveSettings({ askBeforeChange: false });
+    const { id } = await start([faster(0.2), faster(0.1)], "faster", { find: false });
+    const events = await follow();
+    await settled();
+    expect(events.filter((event) => event.type === "change").map((event) => event.type === "change" && event.ask)).toEqual([false, false]);
+    expect(await timeOf("s1")).toBe(0.1);
+
+    // Undo of the first alone would lose the second: refused.
+    await expect(runs.undo(held, workspace, id, "1.c1")).rejects.toThrow(UndoClashError);
+    const motion = await readMotion(root, "infeed");
+    await changeMotion(held, [{ change: "step", step: { ...motion!.steps[0]!, time: 0.5, by: "you" } }]);
+    await expect(runs.undo(held, workspace, id)).rejects.toThrow("Nothing was undone: Stopper changed after Kinora's change");
+    expect(await timeOf("s1")).toBe(0.5);
+
+    await changeMotion(held, [{ change: "step", step: { ...motion!.steps[0]! } }]);
+    await runs.undo(held, workspace, id);
+    expect(await timeOf("s1")).toBe(0.3);
   });
 });
 

@@ -219,6 +219,12 @@ export function createBuilders({
     asBuilder: <T>(module: ModuleRef, window: string, work: (held: HeldLock) => Promise<T> | T) =>
       inOrder(module, async (entry) => work((await buildingIn(entry, window)).held)),
 
+    /**
+     * Does `work` in the module's queue, so it never runs at the same time as the engineer's own
+     * changes, such as a change Kinora makes to the motion. The run holds the lock already.
+     */
+    inTurn: <T>(module: ModuleRef, work: () => Promise<T>) => inOrder(module, () => work()),
+
     /** Saves the module as its next version, for the window that builds. It is quick, so it waits its turn in the module's queue. */
     saveVersion: (module: ModuleRef, window: string) => inOrder(module, async (entry) => saveVersion((await buildingIn(entry, window)).held)),
 

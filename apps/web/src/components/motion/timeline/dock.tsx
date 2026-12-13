@@ -1,10 +1,10 @@
 "use client";
 
-import { applyChanges, type MotionStep, timing as timingOf } from "@kinemate/schema";
-import type { PreviewHandle } from "@kinemate/viewer";
+import { applyChanges, type ChangedStep, type ChosenStep, type MotionChange, type MotionFile, type MotionStep, moveFrom, type StepSeeThrough, timing as timingOf, waitsFor } from "@kinemate/schema";
+import type { MoveArrow, PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { ChevronDown, CirclePause, Pause, Play, Repeat, SkipBack, StepForward } from "lucide-react";
-import { AnimatePresence } from "motion/react";
+import { animate, AnimatePresence, useReducedMotion } from "motion/react";
 import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AGENT } from "@/lib/agent";
@@ -18,10 +18,13 @@ import { useKept } from "@/hooks/use-kept";
 import { useKeptWidth } from "@/hooks/use-kept-width";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { GLIDE } from "@/lib/glide";
-import { TimelineChart } from "./chart";
+import { type Cursor, type Ghost, TimelineChart } from "./chart";
+import type { KinoraAct } from "../kinora-act";
 import type { MotionState } from "../use-motion";
+import { CURSOR_GLIDE_S } from "./kinora-cursor";
 import { CycleTime } from "./cycle-time";
-import { NUDGE, nudged, sectionsOf, stepOrder } from "./layout";
+import { approvedOf } from "./approve-check";
+import { newStep, NUDGE, nudged, type Row, sectionsOf, startAt, stepOrder } from "./layout";
 import { StepCard } from "./step-card";
 import { StepList } from "./step-list";
 import { SPEEDS, usePlayer } from "./use-player";
@@ -42,17 +45,59 @@ type Props = {
   cardPlace: HTMLElement | null;
   /** Where each group stands as drawn, in mm, once the 3D view knows: it puts each group under its nearest station. */
   middles?: ReadonlyMap<string, readonly [number, number, number]>;
-  /** Opens the chat with Kinora with these words in its box, to ask about the chosen step. */
-  onAsk: (about: string) => void;
+  /** Opens the chat with Kinora about these steps, as chips above its box. */
+  onAsk: (steps: ChosenStep[]) => void;
   /** Counts the clicks beside the machine: each one leaves no step chosen. */
   clears: number;
   /** Marks the parts of the chosen step's group or belt in 3D. */
   onMark: (paths: readonly string[]) => void;
+  /** Shows the chosen step's move in 3D as an arrow: which way and how far. Null for none. */
+  onArrow: (arrow: MoveArrow | null) => void;
   /** On a phone the dock holds the step list only. */
   phone: boolean;
   /** Hears how tall the dock stands, so the 3D view and the cards keep above it. */
   onHeight: (pixels: number) => void;
+  /**
+   * What Kinora does here: `ghost`, the motion as its waiting change would make it, which plays
+   * meanwhile, with that change's `pending` steps; and `acts`, what it did since the page opened,
+   * which its cursor acts out in turn.
+   */
+  kinora?: { ghost: MotionFile | null; pending: readonly ChangedStep[] | null; acts: readonly KinoraAct[] };
 };
+
+const NO_ACTS: readonly KinoraAct[] = [];
+/** How long Kinora's cursor takes to act out one step's change, after it glided there. */
+const GESTURE_S = 0.5;
+/** At most this many steps of one change are acted out: the rest just show. */
+const MOST_GESTURES = 3;
+
+/** Waits for `done`, or less when `signal` aborts: then `stop` runs first. */
+const until = (done: { then: (resolve: () => void) => unknown }, signal: AbortSignal, stop = () => {}) =>
+  new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve();
+    // A stopped animation never settles, so the abort ends the wait itself.
+    signal.addEventListener("abort", () => (stop(), resolve()), { once: true });
+    void done.then(() => resolve());
+  });
+
+/** Waits `ms`, or less when `signal` aborts. */
+const pause = (ms: number, signal: AbortSignal) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return until(new Promise((resolve) => (timer = setTimeout(resolve, ms))), signal, () => clearTimeout(timer));
+};
+
+/** The motion with step `id` as `step`: changed, or added when it isn't there. */
+function withStep(motion: MotionFile, id: string, step: MotionStep): MotionFile {
+  return applyChanges(motion, [motion.steps.some((found) => found.id === id) ? { change: "step", step } : { change: "add", step }]);
+}
+
+/** A step part of the way, `t` from 0 to 1, from `from` to `to`: where it starts and how long it takes slide; the rest switches half way. */
+function between(from: MotionStep, to: MotionStep, t: number, starts: readonly [number, number]): MotionStep {
+  const shape = t < 0.5 ? from : to;
+  const seconds = starts[0] + (starts[1] - starts[0]) * t;
+  const start = t >= 1 || starts[0] === starts[1] ? shape.start : seconds > 0 ? { first: true as const, wait: seconds } : { first: true as const };
+  return { ...shape, id: to.id, start, time: Math.max(NUDGE, from.time + (to.time - from.time) * t) };
+}
 
 /**
  * The dock under the 3D view on the Motion page: play, pause, go round again, how fast, the time,
@@ -61,17 +106,43 @@ type Props = {
  * above it hears the new height at once, so everything moves together. Space plays and pauses, and
  * the arrow keys go to the step before or after, anywhere on the page but in a text field.
  */
-export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, clears, onMark, phone, onHeight }: Props) {
-  const saved = state.motion!;
+export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, clears, onMark, onArrow, phone, onHeight, kinora }: Props) {
+  /** The motion as it plays: Kinora's change as a preview while its card waits, or the motion itself. */
+  const saved = kinora?.ghost ?? state.motion!;
+  /** You change the motion only while no change of Kinora's waits: Accept or Reject it first. */
+  const canChange = state.canChange && !kinora?.ghost;
   const base = useMemo(() => timingOf(saved.steps), [saved]);
   /** The step as you drag its bar, shown on the timeline before it is saved. */
   const [preview, setPreview] = useState<MotionStep | null>(null);
-  const motion = useMemo(() => (preview ? applyChanges(saved, [{ change: "step", step: preview }]) : saved), [saved, preview]);
-  const timing = useMemo(() => (preview ? timingOf(motion.steps) : base), [motion, preview, base]);
+  /** The step as Kinora's cursor acts out its change, part of the way from before to after. */
+  const [acting, setActing] = useState<MotionStep | null>(null);
+  const [cursor, setCursor] = useState<Cursor | null>(null);
+  /** The cycle the ruler holds while the cursor acts, the longer of before and after, so the bars don't zoom under it. */
+  const [held, setHeld] = useState(0);
+  const motion = useMemo(() => (acting ? withStep(saved, acting.id, acting) : preview ? applyChanges(saved, [{ change: "step", step: preview }]) : saved), [saved, preview, acting]);
+  const timing = useMemo(() => (preview || acting ? timingOf(motion.steps) : base), [motion, preview, acting, base]);
+  const real = state.motion!;
+  /** Kinora's waiting change on the timeline: its steps see-through where they would be, and where each stood before. */
+  const pending = kinora?.ghost ? kinora.pending : null;
+  const ghost = useMemo((): Ghost | undefined => {
+    if (!pending) return undefined;
+    const times = timingOf(real.steps).times;
+    const was = pending.flatMap(({ id, before }) => {
+      const at = before && times.get(id);
+      return before && at ? [{ id, owner: before.do === "move" ? before.group : before.belt, start: at.start, end: at.end }] : [];
+    });
+    return { ids: new Set(pending.flatMap((step) => (step.after ? [step.id] : []))), was };
+  }, [pending, real]);
   const order = useMemo(() => stepOrder(saved.steps, base.times), [saved, base]);
   const words = useMemo(() => wordsFor(saved, saved.steps), [saved]);
   const player = usePlayer(view, base, order);
   const changeStep = (step: MotionStep) => state.change([{ change: "step", step }]);
+  /** Accepts or removes the parts Kinora named to turn see-through while the chosen step plays. */
+  const changeGlass = (step: MotionStep, glass: StepSeeThrough | null) => {
+    const rest = { ...step };
+    delete rest.seeThrough;
+    return state.change([{ change: "step", step: glass ? { ...rest, seeThrough: glass } : rest }], true, true);
+  };
   const [find, setFind] = useState("");
   const sections = useMemo(() => {
     const all = sectionsOf(motion, timing.times, middles);
@@ -100,6 +171,23 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, 
     setSelected(null);
     onMark([]);
   };
+  /** Adds a step on `row` at `seconds`, or at the playhead, and opens its card. */
+  const add = (row: Row, seconds = player.now()) => {
+    const step = newStep(saved, base.times, row, seconds);
+    if (!state.change([{ change: "add", step }])) return;
+    setSelected(step.id);
+    onMark((row.kind === "belt" ? saved.belts : saved.groups).find((found) => found.id === row.id)?.parts ?? []);
+  };
+  /** Takes a step away. Steps that waited for it keep their place in time, waiting for another. Undo brings it back. */
+  const remove = (step: MotionStep) => {
+    const rest = saved.steps.filter((other) => other.id !== step.id);
+    const moved = rest
+      .filter((other) => waitsFor(other.start) === step.id)
+      .map((other): MotionChange => ({ change: "step", step: { ...other, start: startAt(rest, base.times, other.id, base.times.get(other.id)!.start, 1e-3) } }));
+    if (state.change([{ change: "remove", id: step.id }, ...moved])) close();
+  };
+  /** Approves a row's steps, or takes their approval away once all of them are approved. */
+  const approveRow = (row: Row) => state.approve(row.steps.map((step) => step.id), approvedOf(row.steps) !== "all");
   // Another proposal's cycle leaves nothing chosen; an edit keeps the step chosen.
   const [proposalWas, setProposalWas] = useState(saved.fromProposal);
   if (proposalWas !== saved.fromProposal) {
@@ -114,14 +202,113 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, 
   }
   const chosen = saved.steps.find((step) => step.id === selected);
   useEffect(() => () => onMark([]), [onMark]);
+  // The chosen move's arrow follows its edits: a new stroke or a new place before it.
+  const arrow = chosen?.do === "move" ? `${chosen.group}|${moveFrom(saved, base.times, chosen.id)}|${chosen.to}` : null;
+  useEffect(() => {
+    if (!arrow) return onArrow(null);
+    const [group, from, to] = arrow.split("|");
+    onArrow({ group, from: Number(from), to: Number(to) });
+  }, [arrow, onArrow]);
+  useEffect(() => () => onArrow(null), [onArrow]);
+
+  // Accepted parts turn see-through while their step plays, so its move shows; solid again after it.
+  const glass = [...new Set(saved.steps.filter((step) => player.phase.running.has(step.id) && step.seeThrough?.accepted).flatMap((step) => step.seeThrough!.parts))].sort().join("\n");
+  const glassOn = useRef(false);
+  useEffect(() => {
+    if (glass) view.current?.seeThrough({ glass: glass.split("\n") });
+    else if (glassOn.current) view.current?.seeThrough(null);
+    glassOn.current = glass !== "";
+  }, [glass, view]);
+
+  // Kinora's cursor acts out each change on the timeline, one after another; steps it chose or a part it plays show at once.
+  const still = useReducedMotion();
+  const acts = kinora?.acts ?? NO_ACTS;
+  const actsNow = useRef(acts);
+  const handled = useRef(acts.length);
+  const busy = useRef(false);
+  const playAct = useEffectEvent(async (act: KinoraAct) => {
+    if (act.kind === "show") {
+      const step = saved.steps.find((found) => found.id === act.show.steps?.[0]);
+      if (step) choose(step);
+      if (act.show.from !== undefined) {
+        player.seek(act.show.from);
+        player.play({ ...player.settings, loop: false }, act.show.to);
+      }
+      return;
+    }
+    if (act.kind !== "gesture" || still || list || shut) return;
+    const stop = new AbortController();
+    // A click or Escape skips the cursor, and whatever else it was about to act out.
+    const skip = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
+      if (event instanceof KeyboardEvent) event.preventDefault();
+      stop.abort();
+      handled.current = actsNow.current.length;
+    };
+    window.addEventListener("keydown", skip, { capture: true });
+    window.addEventListener("pointerdown", skip, { capture: true });
+    document.documentElement.dataset.kinoraActs = "";
+    try {
+      for (const changed of act.steps.slice(0, MOST_GESTURES)) {
+        if (stop.signal.aborted) break;
+        await gesture(changed, stop.signal);
+      }
+    } finally {
+      window.removeEventListener("keydown", skip, { capture: true });
+      window.removeEventListener("pointerdown", skip, { capture: true });
+      delete document.documentElement.dataset.kinoraActs;
+      setActing(null);
+      setCursor(null);
+      setHeld(0);
+    }
+  });
+  /** Acts out one step's change: the cursor glides to its bar, then drags it to its new start or pulls its edge, while the 3D view follows. */
+  const gesture = useEffectEvent(async ({ id, before, after }: ChangedStep, signal: AbortSignal) => {
+    const now = saved;
+    const from = before ?? (after && { ...after, time: NUDGE });
+    const to = after ?? (before && { ...before, time: NUDGE });
+    if (!from || !to) return;
+    const was = timingOf(withStep(now, id, from).steps).times.get(id);
+    const will = timingOf(withStep(now, id, to).steps).times.get(id);
+    if (!was || !will) return;
+    const moves = Math.abs(was.start - will.start) > 1e-6;
+    setHeld(Math.max(timingOf(withStep(now, id, from).steps).cycle, timingOf(withStep(now, id, to).steps).cycle));
+    setActing(from);
+    setCursor({ step: id, grip: moves || !before ? "start" : "end", held: false });
+    await pause(CURSOR_GLIDE_S * 1000 + 50, signal);
+    if (signal.aborted) return;
+    setCursor({ step: id, grip: moves || !before ? "start" : "end", held: true });
+    const run = animate(0, 1, {
+      duration: GESTURE_S,
+      ease: [0.4, 0, 0.2, 1],
+      onUpdate: (t) => {
+        const step = between(from, to, t, [was.start, will.start]);
+        setActing(step);
+        // The 3D view follows: the step plays as far as the cursor got.
+        player.seek(was.start + (will.start - was.start) * t + step.time * t);
+      },
+    });
+    await until(run, signal, () => run.stop());
+    await pause(150, signal);
+  });
+  useEffect(() => {
+    actsNow.current = acts;
+    if (busy.current) return;
+    busy.current = true;
+    void (async () => {
+      while (handled.current < actsNow.current.length) await playAct(actsNow.current[handled.current++]!);
+      busy.current = false;
+    })();
+  }, [acts]);
 
   const press = useEffectEvent((event: KeyboardEvent) => {
     // A focused button takes Space for itself, and a scrolling list the arrows.
     if (typing(event.target) || menuOpen() || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.target instanceof HTMLButtonElement && event.key === " ") return;
     const way = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-    if (event.shiftKey && way && chosen && state.canChange) changeStep({ ...chosen, start: nudged(chosen.start, way * NUDGE), by: "you" });
+    if (event.shiftKey && way && chosen && canChange) changeStep({ ...chosen, start: nudged(chosen.start, way * NUDGE), by: "you" });
     else if (event.shiftKey) return;
+    else if ((event.key === "Delete" || event.key === "Backspace") && chosen && canChange) remove(chosen);
     else if (event.key === " ") player.toggle();
     else if (event.key === "ArrowRight") player.goBeside(1);
     else if (event.key === "ArrowLeft") player.goBeside(-1);
@@ -199,7 +386,7 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, 
             </>
           )}
           {!phone && <SearchField label="Find a part" value={find} onChange={setFind} className="w-40 @max-[900px]/stage:hidden" />}
-          <CycleTime cycle={timing.cycle} target={saved.target} onTarget={state.canChange ? (target) => state.change([{ change: "target", target }]) : undefined} />
+          <CycleTime cycle={timing.cycle} target={saved.target} onTarget={canChange ? (target) => state.change([{ change: "target", target }]) : undefined} />
           {!phone && !shut && (
             <Segmented
               size="sm"
@@ -235,7 +422,7 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, 
             folded={folded}
             base={base}
             onDrag={
-              state.canChange
+              canChange
                 ? (step, done) => {
                     setPreview(done ? null : step);
                     if (done) changeStep(step);
@@ -243,6 +430,11 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, 
                 : undefined
             }
             onFold={(name) => setFolded((now) => new Set(now.has(name) ? [...now].filter((other) => other !== name) : [...now, name]))}
+            onApprove={state.canApprove ? approveRow : undefined}
+            onAdd={canChange ? add : undefined}
+            ghost={ghost}
+            cursor={cursor}
+            least={Math.max(held, ghost ? timingOf(real.steps).cycle : 0)}
           />
         )}
         </div>
@@ -257,10 +449,13 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, 
                 timing={base}
                 step={chosen}
                 words={words}
-                onChange={state.canChange ? changeStep : undefined}
+                onChange={canChange ? changeStep : undefined}
+                onGlass={canChange ? (glass) => changeGlass(chosen, glass) : undefined}
+                onApprove={state.canApprove && !kinora?.ghost ? (on) => state.approve([chosen.id], on) : undefined}
+                onDelete={canChange ? () => remove(chosen) : undefined}
                 onAsk={canEdit ? onAsk : undefined}
                 onClose={close}
-                readOnlyWhy={state.canChange ? undefined : state.draft ? (canEdit ? "Accept all to change this step." : `Only the builder can accept ${AGENT}\u2019s draft.`) : "Only the builder can change the motion."}
+                readOnlyWhy={canChange ? undefined : kinora?.ghost ? `Accept or reject ${AGENT}\u2019s change in the chat first.` : state.draft ? (canEdit ? "Accept all to change this step." : `Only the builder can accept ${AGENT}\u2019s draft.`) : "Only the builder can change the motion."}
               />
             )}
           </AnimatePresence>,

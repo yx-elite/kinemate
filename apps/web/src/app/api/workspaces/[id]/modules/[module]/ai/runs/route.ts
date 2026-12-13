@@ -1,4 +1,4 @@
-import { DEFAULT_RUN_CHOICE, RunEffort, RunModel } from "@kinemate/schema";
+import { ChosenStep, DEFAULT_RUN_CHOICE, RunEffort, RunModel } from "@kinemate/schema";
 import { z } from "zod";
 import { helperRuns } from "@/server/ai-runs";
 import { helperBuilders } from "@/server/builders";
@@ -9,7 +9,8 @@ import { builderChangeRoute } from "@/server/module-ref";
  * the next turn of `chat`, the module's current one. With `from`, you edited what you sent in that
  * turn of `chat`: a new chat goes on from the turns before it. With `find`, it asks to find what moves, and
  * the message is a hint. Also the model and effort they chose, and whether every tool use asks
- * first. One run at a time on this computer.
+ * first, and the steps they chose on the timeline, which the message is about. One run at a time
+ * on this computer.
  */
 export const POST = builderChangeRoute(
   {
@@ -20,6 +21,7 @@ export const POST = builderChangeRoute(
     model: RunModel.default(DEFAULT_RUN_CHOICE.model),
     effort: RunEffort.default(DEFAULT_RUN_CHOICE.effort),
     ask: z.boolean().default(DEFAULT_RUN_CHOICE.ask),
+    steps: z.array(ChosenStep).max(20).optional(),
   },
-  (module, window, { message, find, chat, from, ...choice }) => helperBuilders().asBuilder(module, window, (held) => helperRuns().start(held, message, choice, { chat, find, from })),
+  (module, window, { message, find, chat, from, steps, ...choice }) => helperBuilders().asBuilder(module, window, (held) => helperRuns().start(held, message, choice, { chat, find, from, steps })),
 );

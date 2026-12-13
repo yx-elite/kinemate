@@ -1,6 +1,6 @@
 import type { RunEvent } from "@kinemate/schema";
 import { describe, expect, test } from "vitest";
-import { allWaiting, askedText, chatOf, messageOf, newestLook, waitingOn } from "./chat-items";
+import { allWaiting, askedText, changesMade, changeWaiting, chatOf, messageOf, newestLook, waitingOn } from "./chat-items";
 
 const cost = { tokens: { in: 10, out: 200, cacheRead: 2000, cacheWrite: 500 }, usd: 0.31, usdExact: true };
 
@@ -104,4 +104,21 @@ test("newestLook finds the newest tool use that looks at parts or at a space", (
     { type: "tool", id: "t3", words: 'Searching for "stopper"', paths: [] },
   ]);
   expect(newestLook(items)).toMatchObject({ id: "t2" });
+});
+
+test("a change of Kinora's waits for you while it asks, takes the steps as they went in, and Undo marks it undone", () => {
+  const step = { id: "s1", do: "move", group: "stop1", to: 25, start: { first: true }, time: 0.6, by: "kinora", profile: "air" } as const;
+  const asked: RunEvent[] = [
+    { type: "turn", message: "faster", find: false, model: "m", steps: [{ id: "s1", words: "Stopper: Extends 0 → 25 mm" }] },
+    { type: "change", id: "1.c1", why: "Faster.", steps: [{ id: "s1", before: step, after: { ...step, time: 0.4 } }], ask: true },
+  ];
+  const waiting = chatOf(asked);
+  expect(waiting.items[0]).toMatchObject({ kind: "you", steps: [{ id: "s1" }] });
+  expect(changeWaiting(waiting)).toMatchObject({ id: "1.c1" });
+  const made = chatOf([...asked, { type: "change-end", id: "1.c1", result: "applied", steps: [{ id: "s1", before: step, after: { ...step, time: 0.45 } }] }]);
+  expect(changeWaiting(made)).toBeUndefined();
+  expect(changesMade(made.items)).toMatchObject([{ id: "1.c1", steps: [{ after: { time: 0.45 } }] }]);
+  const undone = chatOf([...asked, { type: "change-end", id: "1.c1", result: "applied" }, { type: "undone", ids: ["1.c1"] }]);
+  expect(changesMade(undone.items)).toEqual([]);
+  expect(undone.items[1]).toMatchObject({ undone: true });
 });
