@@ -1,9 +1,9 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testWorkspaces } from "../playwright.config";
 import { ask, closeWindows, drift, makeLine, preview, stillModel } from "./helpers";
-import { bar, card, conveyorTruth, dragToStart, findButton, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, scoreProposal, sendButton, stepBars, steps, welcome } from "./motion-page";
+import { bar, card, conveyorTruth, dragToStart, findButton, findForReal, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, scoreRealRun, sendButton, stepBars, steps, untilDone, welcome } from "./motion-page";
 import { changeSettings, fakeSays } from "./provider";
 
 // The Motion page, with the stand-in Claude Code: it plays a script against the real tool box, so
@@ -1132,42 +1132,22 @@ test("@local your real Claude Code finds what moves through the page, its propos
   await onMotion(page);
   test.setTimeout(20 * 60_000);
   const motion = card(page);
-  // Through the welcome's quick button, as a person starts.
-  await hintBox(page).click();
-  await bar(page).getByRole("button", { name: "Open the chat" }).click();
-  await findButton(welcome(motion)).click();
-  const stop = motion.getByRole("button", { name: "Stop", exact: true });
-  await expect(stop).toBeVisible();
-
-  // Watch the run: skip each question and note whether the camera ever marked what Kinora looked at.
-  const skip = motion.getByRole("button", { name: "Skip, use your best guess" });
+  // Watch the run: note whether the camera ever marked what Kinora looked at.
   let followed = false;
-  while (await stop.isVisible()) {
-    if (await skip.count()) await skip.first().click();
+  await findForReal(page, async () => {
     followed ||= Number(await preview(page).getAttribute("data-marked")) > 0;
-    await page.waitForTimeout(1_000);
-  }
-  await expect(footer(motion)).toContainText("Done");
+  });
   for (const section of ["Belts", "Moving groups", "Stations", "First draft of the cycle"]) await expect(motion.getByRole("region", { name: section })).toBeVisible();
   expect(followed, "the camera never followed what Kinora looked at").toBe(true);
 
-  const [saved] = await (await fetch(`${baseURL}/api/workspaces/${line.workspace.id}/modules/infeed/proposals`)).json();
-  const folder = path.resolve("..", "..", ".cache", "real-runs", `page-${new Date().toISOString().replace(/[:.]/g, "-")}`);
-  await mkdir(folder, { recursive: true });
-  const scored = await scoreProposal(folder, saved.proposal);
-  console.log(`${saved.run.model}: ${saved.run.seconds.toFixed(0)} s, US $${saved.run.usd.toFixed(2)}${saved.run.usdExact ? "" : " (estimate)"}, ${saved.questions.length} questions\n${scored.words}Kept in ${folder}`);
+  const { saved, folder, scored } = await scoreRealRun(baseURL!, line.workspace.id, "page");
   expect(scored.right, "not every point is right").toBe(true);
   expect(saved.run.usd).toBeLessThan(1);
 
   // A follow-up goes on in the same chat: Kinora answers from what it found, and hands in nothing new.
   await hintBox(motion).fill("Which belt is faster, and why do you think so?");
   await sendButton(motion).click();
-  await expect(stop).toBeVisible();
-  while (await stop.isVisible()) {
-    if (await skip.count()) await skip.first().click();
-    await page.waitForTimeout(1_000);
-  }
-  await expect(footer(motion)).toContainText("Done");
+  await untilDone(page);
   const { chats, chat } = await newestChat(baseURL!, line.workspace.id);
   const answer = lastWords(chat);
   await writeFile(path.join(folder, "follow-up.txt"), `${answer}\n\n${chats[0].ended.usd.toFixed(2)} USD for both turns\n`);

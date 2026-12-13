@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { testMachines } from "../playwright.config";
@@ -60,6 +60,46 @@ export async function openMotion(page: Page, workspaceId: string, step = conveyo
   await page.waitForURL(/view=motion$/);
   await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
   await expect(page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Motion" })).toHaveAttribute("aria-current", "page");
+}
+
+/**
+ * Asks Kinora to find what moves through the welcome's quick button, as a person starts, and waits
+ * until the run is done. Each question gets "use your best guess": the part list must be enough.
+ * `watch` is called once a second while the run goes on.
+ */
+export async function findForReal(page: Page, watch: () => Promise<void> = async () => {}) {
+  const motion = card(page);
+  await hintBox(page).click();
+  await bar(page).getByRole("button", { name: "Open the chat" }).click();
+  await findButton(welcome(motion)).click();
+  await untilDone(page, watch);
+}
+
+/** Waits until Kinora's run is done, and skips each question it asks. `watch` is called once a second meanwhile. */
+export async function untilDone(page: Page, watch: () => Promise<void> = async () => {}) {
+  const motion = card(page);
+  const stop = motion.getByRole("button", { name: "Stop", exact: true });
+  await expect(stop).toBeVisible();
+  const skip = motion.getByRole("button", { name: "Skip, use your best guess" });
+  while (await stop.isVisible()) {
+    if (await skip.count()) await skip.first().click();
+    await watch();
+    await page.waitForTimeout(1_000);
+  }
+  await expect(footer(motion)).toContainText("Done");
+}
+
+/**
+ * Scores the module's newest saved proposal of a real run against `truth`, keeps it in a new folder
+ * under .cache/real-runs/ named after `name`, and prints the run's model, time and score.
+ */
+export async function scoreRealRun(helper: string, workspaceId: string, name: string, truth?: string) {
+  const [saved] = await (await fetch(`${helper}/api/workspaces/${workspaceId}/modules/infeed/proposals`)).json();
+  const folder = path.resolve("..", "..", ".cache", "real-runs", `${name}-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+  await mkdir(folder, { recursive: true });
+  const scored = await scoreProposal(folder, saved.proposal, truth);
+  console.log(`${saved.run.model}: ${saved.run.seconds.toFixed(0)} s, ${saved.questions.length} questions\n${scored.words}Kept in ${folder}`);
+  return { saved, folder, scored };
 }
 
 /** Drags `bar` to the start of the cycle, by the mouse, past where it would snap to another step. */
