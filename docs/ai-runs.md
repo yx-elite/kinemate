@@ -546,6 +546,10 @@ meets it (the truth's `freeTravel`, within 2 mm).
 The draft cycle is checked too, outside the 12 points: it should move every slide and run both
 belts. The truth file has no times, and the engineer changes the cycle anyway.
 
+The test cell (`uv run kinemate-make-test-machine cell`) is scored the same way, with 19 points,
+because it is not a conveyor. The truth file's `kind` picks the checks. The points are listed in
+`packages/test-machines/README.md`.
+
 **Measured** (Claude Opus 5.5 on a plan login, Claude Code 2.1.337, 12 December 2026):
 
 | Runs | Score | Tool calls | Time | US dollars | Longest tool answer |
