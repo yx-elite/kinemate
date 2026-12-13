@@ -169,6 +169,19 @@ def test_finds_the_same_problems_as_the_helper() -> None:
         assert proposal_problems(proposal) == change["problems"]
 
 
+def test_a_table_that_spins_turns_past_its_travel_and_a_belt_with_a_speed_drives_a_pulley() -> None:
+    shared = json.loads((SHARED / "proposal-problems.json").read_text(encoding="utf-8"))
+    spinning = copy.deepcopy(shared["proposal"])
+    spinning["groups"][1] |= {"spins": True, "startsAt": 450}
+    spinning["cycle"][2]["to"] = 450
+    assert proposal_problems(spinning) == []
+    driven = copy.deepcopy(shared["proposal"])
+    driven["belts"][0]["speed"] = 200
+    driven["groups"][1]["drivenBy"] = {"belt": "top", "diameter": 50}
+    del driven["cycle"][2]
+    assert proposal_problems(driven) == []
+
+
 def test_ends_claude_code_and_itself_once_the_heartbeat_stops(
     conveyor: tuple[Path, dict[str, Any]],
 ) -> None:

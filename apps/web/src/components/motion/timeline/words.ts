@@ -1,4 +1,4 @@
-import { AWAY, type Belt, GROUND, type Group, ownerOf, type Start } from "@kinemate/schema";
+import { AWAY, type Belt, carriedThings, GROUND, type Group, ownerOf, type Start } from "@kinemate/schema";
 
 /** A step as the words need it: a draft's step and a motion file's step alike. */
 type Said = { id: string; start: Start } & ({ do: "move"; group: string; to: number } | { do: "run"; belt: string; to?: string } | { do: "pass"; thing: string; to: string; at?: string });
@@ -12,13 +12,15 @@ export const round = (value: number) => (Math.round(value * 10) / 10).toLocaleSt
 /** What the steps' words need: every belt and group by its id. */
 export function wordsFor(found: { belts: readonly Belt[]; groups: readonly Group[] }, steps: readonly Said[]) {
   const things = new Map<string, Belt | Group>([...found.belts, ...found.groups].map((thing) => [thing.id, thing]));
+  /** The copies of carried things, which the drawing doesn't show, by id: their names. */
+  const copies = new Map(carriedThings(found.groups).flatMap((thing) => (thing.copyOf === undefined ? [] : [[thing.id, thing.name] as const])));
   const byId = new Map(steps.map((step) => [step.id, step]));
-  const nameOf = (id: string) => things.get(id)?.name ?? id;
+  const nameOf = (id: string) => things.get(id)?.name ?? copies.get(id) ?? id;
   /** A holder of a carried thing by name: a belt or a group, the ground, or away. */
   const holderOf = (id: string) => (id === GROUND ? "the ground" : id === AWAY ? "away" : nameOf(id));
   const kindOf = (id: string) => {
     const thing = things.get(id);
-    return thing && "kind" in thing ? thing.kind : undefined;
+    return thing && "kind" in thing ? thing.kind : copies.has(id) ? "carried" : undefined;
   };
   /** How a thing changes hands, after its name: it goes onto another carried thing, such as its pallet, or passes to a belt, slide or turn. */
   const passTo = (to: string) => (kindOf(to) === "carried" ? `goes onto ${nameOf(to)}` : `passes to ${nameOf(to)}`);

@@ -42,6 +42,13 @@
     { "set": ["cycle", 1, "group"], "to": "pallets", "problems": ["Step \"s2\" moves \"pallets\", which is no slide or turn."] },
     { "set": ["cycle", 0, "belt"], "to": "stop1", "problems": ["Step \"s1\" runs \"stop1\", which is no belt."] },
     { "set": ["cycle", 2, "start"], "to": { "with": "s9" }, "problems": ["Step \"s3\" waits for \"s9\", which is no step."] },
-    { "set": ["cycle", 0, "start"], "to": { "after": "s3" }, "problems": ["Steps wait for each other in a loop: s1 → s3 → s2 → s1."] }
+    { "set": ["cycle", 0, "start"], "to": { "after": "s3" }, "problems": ["Steps wait for each other in a loop: s1 → s3 → s2 → s1."] },
+    { "set": ["groups", 0, "startsAt"], "to": 30, "problems": ["\"stop1\" starts at 30, past its travel of 20."] },
+    { "set": ["groups", 1, "drivenBy"], "to": { "belt": "top", "diameter": 50 }, "problems": ["\"arm\" turns with \"top\", which has no speed. Give the belt a speed in mm/s.", "Step \"s3\" moves \"arm\", which turns with its belt and has no steps of its own."] },
+    { "set": ["groups", 1, "drivenBy"], "to": { "belt": "side", "diameter": 50 }, "problems": ["\"arm\" turns with \"side\", which is no belt.", "Step \"s3\" moves \"arm\", which turns with its belt and has no steps of its own."] },
+    { "set": ["groups", 2, "copies"], "to": [{ "id": "pallet2", "at": "Station 9" }], "problems": ["The copy \"pallet2\" of \"pallets\" stands at \"Station 9\", which is no station."] },
+    { "set": ["groups", 2, "copies"], "to": [{ "id": "pallet2", "at": "Station 1", "on": "nowhere" }], "problems": ["\"pallet2\" rides on \"nowhere\", which is no belt, slide, turn or carried thing."] },
+    { "set": ["groups", 2, "copies"], "to": [{ "id": "arm", "at": "Station 1" }], "problems": ["The name \"arm\" is used twice."] },
+    { "set": ["cycle", 2, "to"], "to": 450, "problems": ["Step \"s3\" moves \"arm\" to 450, past its travel of 90."] }
   ]
 }

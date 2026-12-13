@@ -109,6 +109,44 @@ move's card also shows what its group is mounted on, and what it carries: **None
 or **Pushes**, with **Meets it at** under it. Both hold for the group in all its steps. A run's
 card shows what its belt is mounted on the same way.
 
+## Real speeds, start places, endless turns and copies
+
+Four more fields make the cycle move like the real machine. Each is optional, so older files keep
+working.
+
+- **A belt's speed** (`speed`, in mm/s, on the belt). A run then carries each thing at that speed,
+  and the thing waits at its station once it gets there, while the run goes on. Without a speed, a
+  run takes each thing to its next station in exactly the run's time, as before. A run too short
+  for the way at that speed leaves the thing short of its station. The run's card has a **Speed**
+  row.
+- **Where a slide or turn starts** (`startsAt`). The drawing shows a stopper down, but in the real
+  cycle it starts up: `startsAt: 20` starts the cycle there. A move then goes from there, and the
+  checks refuse a start past the travel. It changes the cycle, never the STEP file. The move's card
+  has a **Starts at** row.
+- **A turn that spins** (`spins: true`), such as an index table. It has no end stop, so a move may
+  go on past 360 degrees, and its travel is not checked. A table that turns one station each cycle
+  ends one station on: since the stations look the same, the cycle still repeats cleanly.
+- **A pulley that turns with its belt** (`drivenBy: { belt, diameter }`). It turns 360 degrees for
+  each π × diameter mm its belt runs, so it never needs steps of its own, and the checks refuse a
+  move step on it. The belt needs a speed.
+- **Copies of a carried thing** (`copies: [{ id, name?, at, on? }]` on the carried group). The real
+  machine holds five pallets, the drawing one. Each copy is drawn from the original's parts, starts
+  at its station `at` (its middle goes there), and is held by `on`, else by what holds the original.
+  From then on it is a carried thing like any other: belts carry it, pass steps hand it over, steps
+  can name it, and its own row shows on the timeline. A copy's name reads "Pallet (copy 1)" unless
+  it has its own. Copies share the ids of groups and belts, so each id is used once.
+
+`placesOf` works all of these out, so the 3D view, the timeline and Kinora agree. In the 3D view a
+copy is drawn solid where its holder takes it, like the original (`fading.ts` draws it from the
+original's pieces).
+
+**The check.** `checkText(motion, parts)` in `packages/ai/src/timeline-text.ts` says what holds
+what as the 3D view plays it, one line each, with a line that starts with "Wrong" for each thing
+that can't be right: two things in one place, or a slide or turn that ends the cycle somewhere
+other than where it starts, so it would jump as the cycle starts again. Carried things, spinning
+turns and driven pulleys are left out of the jump check. Kinora gets it after every change (see
+[ai-runs.md](ai-runs.md)).
+
 Not yet: things that wait for each other.
 
 ## The sums

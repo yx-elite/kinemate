@@ -1,6 +1,6 @@
 "use client";
 
-import { AWAY, type Belt, type ChosenStep, GROUND, type Group, type MotionFile, type MotionStep, moveFrom, moveSpeeds, ownerOf, type PROFILES, shares, type Start, type StepSeeThrough, type Timing, waitingOn } from "@kinemate/schema";
+import { AWAY, type Belt, carriedThings, type ChosenStep, GROUND, type Group, type MotionFile, type MotionStep, moveFrom, moveSpeeds, ownerOf, type PROFILES, shares, type Start, startOfCycle, type StepSeeThrough, type Timing, waitingOn } from "@kinemate/schema";
 import { cn } from "cn";
 import { ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, Check, ChevronDown, Lock, LogIn, LogOut, type LucideIcon, Minus, RotateCcw, RotateCw, ScanEye, Sparkles, Trash2 } from "lucide-react";
 import { motion as animated, useReducedMotion } from "motion/react";
@@ -147,7 +147,7 @@ export function StepCard({
   /** What a group can be mounted on, and what can hold a carried thing: every slide, turn and belt. */
   const holders = [...motion.groups.filter((found) => found.kind !== "carried"), ...motion.belts].map((found) => ({ value: found.id, label: found.name, icon: KIND_ICONS["kind" in found ? found.kind : "belt"] }));
   /** The other carried things, which can hold this one too, such as its pallet. */
-  const otherThings = motion.groups.filter((found) => found.kind === "carried" && step.do === "pass" && found.id !== step.thing).map((found) => ({ value: found.id, label: found.name, icon: KIND_ICONS.carried }));
+  const otherThings = step.do === "pass" ? carriedThings(motion.groups).filter((found) => found.id !== step.thing).map((found) => ({ value: found.id, label: found.name, icon: KIND_ICONS.carried })) : [];
   /** What the step does, in a few words, and which way: from where its group stood to where it goes. */
   const does = words.does(step, from);
   const Way = WAYS[does.way];
@@ -241,7 +241,7 @@ export function StepCard({
             {travel && (
               <Row label={travel.kind === "turn" ? "Angle" : "Stroke"}>
                 <span className={CONTROL}>
-                  <NumberField label={travel.kind === "turn" ? "Angle" : "Stroke"} value={step.to} unit={unit} most={travel.travel} disabled={off} onCommit={(to) => edit({ to })} />
+                  <NumberField label={travel.kind === "turn" ? "Angle" : "Stroke"} value={step.to} unit={unit} most={travel.kind === "turn" && travel.spins ? undefined : travel.travel} disabled={off} onCommit={(to) => edit({ to })} />
                 </span>
               </Row>
             )}
@@ -330,7 +330,26 @@ export function StepCard({
                     </span>
                   </Row>
                 )}
+                <Row label="Starts at" info="Where it stands as the cycle starts. The drawing may show it somewhere else, such as a stopper drawn down that is up when the cycle starts. This holds for the group, in all its steps.">
+                  <span className={CONTROL}>
+                    <NumberField
+                      label="Starts at"
+                      value={startOfCycle(travel)}
+                      unit={unit}
+                      most={travel.kind === "turn" && travel.spins ? undefined : travel.travel}
+                      disabled={!onFound}
+                      onCommit={(at) => onFound?.({ ...without(travel, "startsAt"), ...(at !== travel.modelledAt && { startsAt: at }) })}
+                    />
+                  </span>
+                </Row>
               </>
+            )}
+            {!("kind" in mountable) && (
+              <Row label="Speed" info="How fast the belt carries. Each thing rides at this speed and waits at its station once it gets there. At 0, each thing takes the whole run to reach its station. This holds for the belt, in all its runs.">
+                <span className={CONTROL}>
+                  <NumberField label="Speed" value={mountable.speed ?? 0} unit="mm/s" disabled={!onFound} onCommit={(speed) => onFound?.({ ...without(mountable, "speed"), ...(speed > 0 && { speed }) })} />
+                </span>
+              </Row>
             )}
           </div>
         )}

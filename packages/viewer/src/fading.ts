@@ -4,8 +4,11 @@ import type { Piece } from "./part-index.ts";
 import type { Pose } from "./poses.ts";
 import { fadingCopy } from "./see-through.ts";
 
-/** A carried thing that fades: its pieces, all of them showing, and its pose as they stand now. */
-export type FadingThing = { id: string; pieces: readonly Piece[]; pose: Matrix4 };
+/**
+ * A carried thing that fades, or a copy of one: its pieces, all of them showing, its pose, and the
+ * pose its pieces stand at now: its own, or for a copy the one of the thing it copies.
+ */
+export type FadingThing = { id: string; pieces: readonly Piece[]; pose: Matrix4; drawnAt?: Matrix4 };
 
 /** Drawn after the stage's other see-through things: first the depth of the things that fade, then their colour. */
 const DEPTH_ORDER = 1;
@@ -38,6 +41,9 @@ function fadingShadow(fade: { value: number }): MeshDepthMaterial {
  * A thing's overlay is built once as it starts to fade, and only moves with it after that: one
  * matrix and one number a frame. Its materials are kept while the model stays, so a thing that
  * fades in every cycle makes them once.
+ *
+ * A copy of a carried thing, such as a pallet the drawing doesn't show, is drawn the same way the
+ * whole time, from the pieces of the thing it copies: it has no pieces of its own.
  */
 export function createFading() {
   const group = new Group();
@@ -70,7 +76,7 @@ export function createFading() {
     show(model: Object3D, things: readonly FadingThing[]) {
       clear();
       model.updateWorldMatrix(true, true);
-      for (const { id, pieces, pose } of things) {
+      for (const { id, pieces, pose, drawnAt = pose } of things) {
         const { fade, copies, shadow } = lookOf(id);
         const own = (source: Material) => copies.get(source) ?? copies.set(source, fadingCopy(source, fade)).get(source)!;
         const overlays = [createOverlay(depth), createOverlay((mesh) => (Array.isArray(mesh.material) ? mesh.material.map(own) : own(mesh.material)))];
@@ -87,7 +93,7 @@ export function createFading() {
           holder.add(overlay.group);
         });
         group.add(holder);
-        drawn.set(id, { holder, overlays, fade, back: model.matrixWorld.clone().multiply(pose).invert() });
+        drawn.set(id, { holder, overlays, fade, back: model.matrixWorld.clone().multiply(drawnAt).invert() });
       }
     },
     /** Moves each thing drawn to its pose in `poses`, and shows as much of it as the pose says. */

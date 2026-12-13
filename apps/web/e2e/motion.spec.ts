@@ -268,9 +268,9 @@ test("a hint you ask three times this week is offered as a skill: Not now puts i
     await page.keyboard.press("Enter");
     await expect(list).toBeHidden();
     await expect(hintBox(motion)).toHaveValue("/find The belts run right to left.");
-    // A / alone lists /find first, then the skills.
+    // A / alone lists the built-in commands first, /find leading, then the skills.
     await hintBox(motion).fill("/");
-    await expect(list.getByRole("option")).toHaveText([/^\/find/, /\/belts-run-right/]);
+    await expect(list.getByRole("option")).toHaveText([/^\/find/, /^\/real/, /^\/check/, /^\/fill/, /\/belts-run-right/]);
     await page.keyboard.press("Escape");
     await expect(list).toBeHidden();
   } finally {
@@ -344,21 +344,31 @@ test("Find what moves starts a chat, a follow-up resumes its Claude Code session
   await expect(motion.getByRole("region", { name: "Past chats" }).getByRole("listitem")).toHaveCount(1);
 });
 
-/** Kinora's draft on the Motion page, with its timeline: the belt runs first, then the stopper rises, 0.4 s and 0.5 s, a cycle of 0.9 s. */
-async function draftOnTimeline(page: Page) {
-  const found = await proposal();
-  const cycle = [{ id: "run", do: "run", belt: "top", start: { first: true }, time: 0.4, why: "The pallet comes in." }, { ...found.cycle[0], start: { after: "run" } }];
-  await script([{ call: "submit_proposal", args: { proposal: { ...found, cycle } } }]);
+/** Kinora hands in `handedIn` on the Motion page: its draft waits on the timeline, which this gives. */
+async function proposedOnTimeline(page: Page, handedIn: object) {
+  await script([{ call: "submit_proposal", args: { proposal: handedIn } }]);
   await onMotion(page);
   await startRun(page, "");
   return page.getByRole("region", { name: "Timeline" });
 }
 
+/** Accepts Kinora's whole draft on the timeline. */
+async function acceptAll(dock: Locator) {
+  await dock.getByRole("button", { name: "Accept all" }).click({ timeout: 30_000 });
+  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
+}
+
+/** Kinora's draft on the Motion page, with its timeline: the belt runs first, then the stopper rises, 0.4 s and 0.5 s, a cycle of 0.9 s. */
+async function draftOnTimeline(page: Page) {
+  const found = await proposal();
+  const cycle = [{ id: "run", do: "run", belt: "top", start: { first: true }, time: 0.4, why: "The pallet comes in." }, { ...found.cycle[0], start: { after: "run" } }];
+  return proposedOnTimeline(page, { ...found, cycle });
+}
+
 /** Kinora's draft on the timeline, accepted whole: the stopper's step after the belt's, a 0.9 s cycle. */
 async function acceptedOnTimeline(page: Page) {
   const dock = await draftOnTimeline(page);
-  await dock.getByRole("button", { name: "Accept all" }).click({ timeout: 30_000 });
-  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
+  await acceptAll(dock);
   const cycleTime = dock.getByRole("button", { name: "Cycle time" });
   await expect(cycleTime).toContainText("Cycle 0.9 s");
   return { dock, cycleTime };
@@ -428,7 +438,8 @@ test("the draft cycle plays on the timeline: scrub the ruler, step with the keys
 /** The module's motion.json as saved on disk, once it holds what `check` waits for. */
 type SavedMotion = {
   fromProposal?: string;
-  groups: { id: string; carries?: { from: number; way?: string } }[];
+  belts: { id: string; speed?: number }[];
+  groups: { id: string; carries?: { from: number; way?: string }; startsAt?: number; copies?: { id: string }[] }[];
   steps: { id: string; do: string; to?: unknown; time: number; by: string; guess?: boolean; start: object; profile?: unknown; approved?: object }[];
   target?: number;
 };
@@ -647,6 +658,42 @@ test("Kinora changes how a group carries with change_group: the card names it, A
   await expect(carries.getByRole("radio", { checked: true })).toHaveText("None");
 });
 
+test("Kinora gives a belt its speed, starts a stopper up and adds a pallet the drawing doesn't show: each card names it, the copy gets its own row and is drawn at its station, and Undo all takes it back", async ({ page }) => {
+  const truth = JSON.parse(await readFile(conveyorTruth, "utf8"));
+  const found = await proposal();
+  const pallet = { id: "pallet-1", name: "Pallet 1", parts: truth.groups.pallet.filter((part: string) => part.startsWith(`${truth.pallets[0].path}/`)).map((part: string) => `${truth.name}/${part}`), evidence: "It rides the belt.", sure: "high", kind: "carried", on: "top" };
+  // A place well beside the machine, so the copy that stands there widens the drawn model.
+  const stations = [...found.stations, { name: "Beside", at: [2600, 900, 0] }];
+  const dock = await proposedOnTimeline(page, { ...found, groups: [...found.groups, pallet], stations });
+  await acceptAll(dock);
+  const before = await stillModel(page);
+
+  await script([
+    { call: "change_group", args: { id: "top", change: { speed: 200 }, why: "The belt runs at 200 mm/s." } },
+    { call: "change_group", args: { id: "stop1", change: { startsAt: 25 }, why: "The stopper is up as the cycle starts." } },
+    { call: "change_group", args: { id: "pallet-1", change: { copies: [{ id: "pallet-9", name: "Pallet 9", at: "Beside" }] }, why: "The machine holds one more pallet." } },
+  ]);
+  const motion = card(page);
+  await hintBox(page).fill("Make it like the real machine.");
+  await sendButton(page).click();
+  const asks = motion.getByRole("region", { name: "Kinora asks to change the motion" });
+  for (const words of ["Top belt: runs at 200 mm/s", "Stopper 1: starts at 0 \u2192 25 mm", "Pallet 1: adds Pallet 9 at Beside"]) {
+    await expect(asks).toContainText(words);
+    await asks.getByRole("button", { name: "Accept" }).click();
+  }
+  await expect(footer(motion)).toContainText("Done");
+  await savedMotion((saved) => saved.belts[0].speed === 200 && saved.groups.find((group) => group.id === "stop1")?.startsAt === 25 && saved.groups.find((group) => group.id === "pallet-1")?.copies?.[0].id === "pallet-9");
+
+  // The copy has its own row under Carried, and is drawn beside the machine: the model is wider now.
+  await expect(dock.getByRole("list").getByText("Pallet 9", { exact: true })).toBeVisible();
+  await expect.poll(async () => (await stillModel(page)).right - before.right).toBeGreaterThan(20);
+
+  await motion.getByRole("button", { name: "Undo all of Kinora\u2019s changes" }).click();
+  await savedMotion((saved) => saved.belts[0].speed === undefined && saved.groups.every((group) => group.startsAt === undefined && group.copies === undefined));
+  await expect(dock.getByRole("list").getByText("Pallet 9", { exact: true })).toHaveCount(0);
+  await expect.poll(async () => drift(await stillModel(page), before)).toBeLessThan(3);
+});
+
 test("with Ask before off Kinora's changes go in at once, its cursor acts them out until Escape skips it, and Undo all refuses while your own edit would be lost", async ({ page }) => {
   await changeSettings({ askBeforeChange: false });
   const { dock, cycleTime } = await acceptedOnTimeline(page);
@@ -765,12 +812,8 @@ test("a pallet has its own row that says who holds it: the pop-up, then the belt
     { id: "lower", do: "move", group: "popup", to: 0, start: { first: true }, time: 0.8, why: "It sets the pallet down." },
     { id: "run", do: "run", belt: "top", start: { after: "lower" }, time: 1, why: "The pallet goes on." },
   ];
-  await script([{ call: "submit_proposal", args: { proposal: { belts: found.belts, groups, stations, cycle } } }]);
-  await onMotion(page);
-  await startRun(page, "");
-  const dock = page.getByRole("region", { name: "Timeline" });
-  await dock.getByRole("button", { name: "Accept all" }).click({ timeout: 30_000 });
-  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
+  const dock = await proposedOnTimeline(page, { belts: found.belts, groups, stations, cycle });
+  await acceptAll(dock);
 
   // The pallet's row, under Carried, names who holds it: the pop-up as drawn, then the belt it is set down on.
   const lanes = dock.getByRole("group", { name: "Steps on the timeline" });

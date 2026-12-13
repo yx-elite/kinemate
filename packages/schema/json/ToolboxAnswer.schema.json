@@ -12,6 +12,9 @@
         "string",
         "null"
       ]
+    },
+    "check": {
+      "type": "string"
     }
   },
   "required": [

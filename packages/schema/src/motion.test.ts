@@ -304,8 +304,8 @@ describe("Kinora's changes to the saved motion", () => {
     expect(undoChanges(yours, [], change.groups)).toEqual({ changes: [], clashes: ["stop1"] });
     // A group that isn't there, and a carried thing that would carry, are refused in words Kinora can act on.
     expect(() => kinoraChange(saved, { format: 1, why: "?", groups: [{ id: "lift9", on: "stop1" }] })).toThrow('There is no group or belt "lift9".');
-    expect(() => kinoraChange(saved, { format: 1, why: "?", groups: [{ id: "pallets", carries: { from: 1 } }] })).toThrow('"pallets" is a carried thing, so it carries nothing.');
-    expect(() => kinoraChange(saved, { format: 1, why: "?", groups: [{ id: saved.belts[0].id, carries: { from: 1 } }] })).toThrow(`"${saved.belts[0].id}" is a belt, so it carries nothing. Only "on" changes on a belt.`);
+    expect(() => kinoraChange(saved, { format: 1, why: "?", groups: [{ id: "pallets", carries: { from: 1 } }] })).toThrow('"pallets" is a carried thing, so "carries" can\'t be set on it. It takes "on" or "copies".');
+    expect(() => kinoraChange(saved, { format: 1, why: "?", groups: [{ id: saved.belts[0].id, carries: { from: 1 } }] })).toThrow(`"${saved.belts[0].id}" is a belt, so "carries" can't be set on it. It takes "on" or "speed".`);
   });
 
   it("mounts a belt on a slide, and Undo takes it off again", () => {

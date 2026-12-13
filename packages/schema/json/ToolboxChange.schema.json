@@ -405,6 +405,68 @@
             ],
             "additionalProperties": false
           },
+          "startsAt": {
+            "type": "number",
+            "minimum": 0
+          },
+          "spins": {
+            "type": "boolean",
+            "const": true
+          },
+          "drivenBy": {
+            "type": "object",
+            "properties": {
+              "belt": {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^[a-z0-9][a-z0-9-]*$"
+              },
+              "diameter": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "belt",
+              "diameter"
+            ],
+            "additionalProperties": false
+          },
+          "copies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "pattern": "^[a-z0-9][a-z0-9-]*$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "at": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "on": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "pattern": "^[a-z0-9][a-z0-9-]*$"
+                }
+              },
+              "required": [
+                "id",
+                "at"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "speed": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
           "id": {
             "type": "string",
             "maxLength": 40,

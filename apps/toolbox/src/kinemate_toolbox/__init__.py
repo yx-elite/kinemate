@@ -90,14 +90,14 @@ def _approved_change_shape() -> dict[str, Any]:
 
 
 def _group_change_shape() -> dict[str, Any]:
-    """A change to one group: what it carries and what it is mounted on, each null to clear."""
-    slide = _proposal_shape()["properties"]["groups"]["items"]["oneOf"][0]["properties"]
+    """A change to one group or belt: each field change_group may set, each null to clear."""
+    shape = _proposal_shape()["properties"]
+    fields: dict[str, Any] = shape["belts"]["items"]["properties"].copy()
+    for kind in shape["groups"]["items"]["oneOf"]:
+        fields |= kind["properties"]
     return {
         "type": "object",
-        "properties": {
-            "carries": {"anyOf": [slide["carries"], {"type": "null"}]},
-            "on": {"anyOf": [slide["on"], {"type": "null"}]},
-        },
+        "properties": {key: {"anyOf": [fields[key], {"type": "null"}]} for key in cycles.ALL_HOLDS},
         "minProperties": 1,
         "additionalProperties": False,
     }
@@ -172,8 +172,8 @@ def make_server(request: dict[str, Any]) -> MCPServer:
     @server.tool(annotations=SPEAK)
     async def ask_engineer(question: str, options: list[str] | None = None) -> str:
         """Asks the engineer one short question that the part list can't settle, such as how far a
-        cylinder travels. Give the likely answers in `options`. Waits for the answer, up to 30
-        minutes."""
+        cylinder travels or how fast a belt runs. Give the likely answers in `options`, your best
+        guess first. Waits for the answer, up to 30 minutes."""
         return await ask(
             Path(request["questions"]), question, options or [], request["answerWithin"]
         )
@@ -212,9 +212,11 @@ def make_server(request: dict[str, Any]) -> MCPServer:
     async def change(content: dict[str, Any], done: str) -> str:
         """Hands a change to the saved motion to the helper and waits until the engineer accepted
         or rejected it, or until it is in, when they don't ask first."""
-        answer = await hand_change(Path(request["questions"]), content, request["answerWithin"])
+        answer, check = await hand_change(
+            Path(request["questions"]), content, request["answerWithin"]
+        )
         if answer == CHANGE_ACCEPTED:
-            return done
+            return done if check is None else f"{done}\n\n{check}"
         if answer == CHANGE_REJECTED:
             return "The engineer rejected this change."
         if answer is None:
@@ -261,10 +263,18 @@ def make_server(request: dict[str, Any]) -> MCPServer:
           a pass to a belt or group, `at` a station, and fades in: this is how a pallet goes
           from the end of one belt to the start of another.
 
+        A belt may say its `speed` in mm/s: each thing it carries then rides at that speed and
+        waits at its station once it gets there. A turn with no end stop, such as an index table,
+        `spins`: its moves may go on past its travel (to 90, 180, 270, 360). A pulley that turns
+        with its belt says `drivenBy: {belt, diameter}` and needs no steps.
+        A carried thing may have `copies`, more of the same thing the drawing doesn't show, such
+        as more pallets: [{id, name, at, on}], each starting at the station `at`.
+
         stations: where the machine works on what it carries: the middle of the stopped thing.
         cycle: the steps in order. A step moves a group `to` a place, runs a belt or passes a
         thing, and starts first, `after` another step ends or `with` it, then `wait` seconds.
-        Each group starts the cycle where the drawing shows it (`modelledAt`).
+        Each group starts the cycle where the drawing shows it (`modelledAt`), or at `startsAt`.
+        A cycle repeats, so each slide and turn ends it where it started it.
         Every finding says why (`evidence`) and how `sure` you are. Steps the engineer approved
         must stay as they are but for their start. A wrong proposal comes back with what to fix;
         hand it in again. To change a few steps, use change_steps, add_step or remove_step; to
@@ -276,10 +286,16 @@ def make_server(request: dict[str, Any]) -> MCPServer:
     @server.tool(annotations=LOOK)
     def cycle() -> dict[str, Any]:
         """The machine's cycle as the engineer sees it now: each step, when it starts and ends, and
-        whether the engineer approved it, and what moves (`groups`: what each is mounted on, what
-        it carries from where, and what holds each carried thing at the start). Read it before you
-        change steps: the engineer may have approved or changed some since."""
-        return read_cycle().summary()
+        whether the engineer approved it, what moves (`groups`: what each is mounted on, what it
+        carries from where, where it starts, and what holds each carried thing at the start), and
+        `check`: what holds what as the 3D view plays it, with a line that starts with "Wrong" for
+        each thing to fix. Read it before you change steps: the engineer may have approved or
+        changed some since."""
+        summary = read_cycle().summary()
+        check = Path(request["check"]) if "check" in request else None
+        if check is not None and check.exists():
+            summary["check"] = check.read_text(encoding="utf-8")
+        return summary
 
     async def edit(make: Any, why: str) -> str:
         """Makes a change to the cycle as the engineer sees it. While Kinora's whole draft waits
@@ -343,14 +359,26 @@ def make_server(request: dict[str, Any]) -> MCPServer:
 
     @server.tool(annotations=SPEAK)
     async def change_group(id: str, change: GroupChange, why: str) -> str:
-        """Changes how one group carries, or what one group or belt is mounted on, and leaves
-        everything else as it is. `id` names the group or belt. Say `why` in one short sentence.
-        In `change`:
-        - `carries`: {from, way} for a slide or turn (see submit_proposal), or null to carry
-          nothing. A belt or a carried thing carries nothing.
+        """Changes fields of one group or belt and leaves everything else as it is. `id` names the
+        group or belt. Say `why` in one short sentence. In `change`, each null to clear it:
         - `on`: for a slide, turn or belt, the slide or turn it is mounted on; for a carried
           thing, who holds it as the cycle starts (a belt, a slide or turn, or another carried
-          thing). Null to clear it.
+          thing).
+        - `carries`: {from, way} for a slide or turn (see submit_proposal).
+        - `startsAt`: for a slide or turn, where it stands as the cycle starts, in mm or degrees,
+          when that isn't where the drawing shows it, such as a stopper drawn down that must be
+          up when the cycle starts.
+        - `spins`: true for a turn with no end stop, such as an index table or a pulley: its moves
+          may go past its travel, round and round (to 90, 180, 270, 360).
+        - `drivenBy`: {belt, diameter} for a turn that turns with a belt, such as its drive
+          pulley: it turns 360 degrees for each pi times diameter mm the belt runs, and has no
+          steps. The belt needs a `speed`.
+        - `speed`: for a belt, how fast it carries, in mm/s. Each thing then rides at that speed
+          and waits at its station once it gets there.
+        - `copies`: for a carried thing, the whole list of more of it that the drawing doesn't
+          show, such as more pallets: [{id, name, at, on}], each with its own id, the station
+          `at` which it starts, and what holds it there (`on`, as the thing it copies when left
+          out). Steps then name each copy by its id.
         Use this instead of a whole new proposal. Once the cycle is the engineer's, they may be
         asked to accept the change first: this waits for that."""
         return await edit(lambda cycle: cycles.change_group(cycle.draft, id, change), why)

@@ -61,6 +61,10 @@
             "type": "string",
             "maxLength": 40,
             "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "speed": {
+            "type": "number",
+            "exclusiveMinimum": 0
           }
         },
         "required": [
@@ -137,6 +141,10 @@
                 "exclusiveMinimum": 0
               },
               "modelledAt": {
+                "type": "number",
+                "minimum": 0
+              },
+              "startsAt": {
                 "type": "number",
                 "minimum": 0
               },
@@ -257,6 +265,10 @@
                 "type": "number",
                 "minimum": 0
               },
+              "startsAt": {
+                "type": "number",
+                "minimum": 0
+              },
               "on": {
                 "type": "string",
                 "maxLength": 40,
@@ -279,6 +291,29 @@
                 },
                 "required": [
                   "from"
+                ],
+                "additionalProperties": false
+              },
+              "spins": {
+                "type": "boolean",
+                "const": true
+              },
+              "drivenBy": {
+                "type": "object",
+                "properties": {
+                  "belt": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                  },
+                  "diameter": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "required": [
+                  "belt",
+                  "diameter"
                 ],
                 "additionalProperties": false
               }
@@ -337,6 +372,37 @@
                 "type": "string",
                 "maxLength": 40,
                 "pattern": "^[a-z0-9][a-z0-9-]*$"
+              },
+              "copies": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "maxLength": 40,
+                      "pattern": "^[a-z0-9][a-z0-9-]*$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "at": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "on": {
+                      "type": "string",
+                      "maxLength": 40,
+                      "pattern": "^[a-z0-9][a-z0-9-]*$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "at"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { CACHE_RECIPE, guessUp, ModuleFile, placedBy, RunNote, ToolboxRequest, type Up, WorkspaceFile } from "@kinemate/schema";
 import { continueChat } from "./chats.ts";
@@ -74,12 +74,24 @@ export async function makeRunFolder({ tree, parts, up, answerWithin, motion, pro
     questions: path.join(folder, "questions"),
     proposal: path.join(folder, "proposal.json"),
     beat: path.join(folder, "beat"),
+    check: path.join(folder, CHECK_FILE),
     answerWithin,
     ...(motion && { motion }),
     ...(proposals && { proposals }),
   };
   await writeJsonSafely(path.join(folder, "request.json"), ToolboxRequest, request);
   return { folder, request };
+}
+
+/** The file in a run's folder that says what holds what in the cycle as it plays now. */
+const CHECK_FILE = "check.txt";
+
+/** Writes what holds what in the cycle as it plays now into the run's folder, in one step, for the tool box's `cycle` tool. */
+export async function writeRunCheck(folder: string, text: string): Promise<void> {
+  const file = path.join(folder, CHECK_FILE);
+  const temp = `${file}.${process.pid}.tmp`;
+  await writeFile(temp, text);
+  await rename(temp, file);
 }
 
 /** Writes what the run cost so far, and which chat is its, into its folder: what the next start needs if the app closes now. */

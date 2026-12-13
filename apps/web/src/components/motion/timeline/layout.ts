@@ -1,4 +1,4 @@
-import { AWAY, GROUND, type MotionFile, type MotionStep, ownerOf, type Start, type StepTime, waitingOn } from "@kinemate/schema";
+import { AWAY, carriedThings, GROUND, type MotionFile, type MotionStep, ownerOf, type Start, startOfCycle, type StepTime, waitingOn } from "@kinemate/schema";
 
 
 /** One row of the timeline: a belt, a group that slides or turns, or a carried thing, with its steps first to last. */
@@ -44,7 +44,7 @@ export function sectionsOf(motion: Pick<MotionFile, "belts" | "groups" | "statio
     byStart(section.rows);
     sections.push(section);
   }
-  sections.push({ name: CARRIED, rows: motion.groups.filter((group) => group.kind === "carried").map((group) => rowOf(group.id, group.name, "carried")) });
+  sections.push({ name: CARRIED, rows: carriedThings(motion.groups).map((thing) => rowOf(thing.id, thing.name, "carried")) });
   return sections.filter((section) => section.rows.length > 0);
 }
 
@@ -145,12 +145,12 @@ export function newStepId(steps: readonly MotionStep[], owner: string): string {
 /** How long a step you add takes at first, in seconds. */
 export const NEW_STEP_TIME = 0.5;
 
-/** Where a group stands at `seconds`, in mm or degrees: where its last move that started by then goes, or where the drawing shows it. */
+/** Where a group stands at `seconds`, in mm or degrees: where its last move that started by then goes, or where it starts the cycle. */
 export function positionAt(motion: Pick<MotionFile, "groups" | "steps">, times: ReadonlyMap<string, StepTime>, group: string, seconds: number): number {
   const moves = motion.steps.filter((step): step is Extract<MotionStep, { do: "move" }> => step.do === "move" && step.group === group && (times.get(step.id)?.start ?? Infinity) <= seconds + EPSILON);
   const last = moves.sort((a, b) => times.get(a.id)!.start - times.get(b.id)!.start).at(-1);
   const found = motion.groups.find((other) => other.id === group);
-  return last?.to ?? (found && found.kind !== "carried" ? found.modelledAt : 0);
+  return last?.to ?? (found && found.kind !== "carried" ? startOfCycle(found) : 0);
 }
 
 /**
@@ -164,8 +164,8 @@ export function newStep(motion: Pick<MotionFile, "belts" | "groups" | "steps">, 
   if (row.kind === "belt") return { ...set, do: "run", belt: row.id };
   if (row.kind === "carried") {
     const others = [...motion.groups.filter((found) => found.kind !== "carried"), ...motion.belts].map((found) => found.id).filter((id) => id !== holder);
-    const home = motion.groups.find((found) => found.id === row.id);
-    return { ...set, do: "pass", thing: row.id, to: holder === AWAY ? ((home?.kind === "carried" ? home.on : undefined) ?? GROUND) : (others[0] ?? GROUND) };
+    const home = carriedThings(motion.groups).find((found) => found.id === row.id);
+    return { ...set, do: "pass", thing: row.id, to: holder === AWAY ? (home?.on ?? GROUND) : (others[0] ?? GROUND) };
   }
   const group = motion.groups.find((found) => found.id === row.id);
   const travel = group && group.kind !== "carried" ? group.travel : 0;

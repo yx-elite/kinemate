@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { chatSoFar, chosenText, type EndEvent, findClaudeCode, forgetSession, readApiKey, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, turnMessage, turnsOf } from "@kinemate/ai";
+import { chatSoFar, checkText, chosenText, type EndEvent, findClaudeCode, forgetSession, readApiKey, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
 import {
   CHANGE_ACCEPTED,
@@ -12,6 +12,7 @@ import {
   EMPTY_MOTION,
   kinoraChange,
   mergeProposal,
+  motionFromProposal,
   type MotionFile,
   ownerOf,
   type PlanLimit,
@@ -24,7 +25,6 @@ import {
   type RunEvent,
   type RunModel,
   type RunNews,
-  type ToolboxChange,
   undoChanges,
   USAGE_ASKED_LENGTH,
   type UsageLine,
@@ -57,6 +57,7 @@ import {
   runInputs,
   saveProposal,
   startChat,
+  writeRunCheck,
 } from "@kinemate/workspace";
 import { helperBuilders } from "./builders";
 import { type ModuleRef, moduleKey } from "./module-ref";
@@ -166,6 +167,8 @@ type Current = {
   add?: (event: RunEvent) => void;
   /** Answers a change of Kinora's that waits for the engineer: true to accept it. */
   decide?: (change: string, accept: boolean) => void;
+  /** Writes the check of the cycle as it plays now into the run folder, for the tool box. */
+  refreshCheck?: () => Promise<void>;
   /** Done once its usage line is written and its folder is gone. */
   finished?: Promise<void>;
 };
@@ -283,7 +286,7 @@ export function createRuns({
       previous && rewinds
         ? rewound(previous, from, turn) ?? { ...fresh(), rewound: { id: previous.id, sessions: sessionsOf(previous.events) } }
         : previous && chat !== undefined
-          ? { ...previous, turn, ended: false, run: undefined, stopWith: undefined, finished: undefined, add: undefined, decide: undefined }
+          ? { ...previous, turn, ended: false, run: undefined, stopWith: undefined, finished: undefined, add: undefined, decide: undefined, refreshCheck: undefined }
           : fresh();
     // Taken at once, before anything is awaited, so a second start at the same moment is refused.
     kept.chats.set(key, current);
@@ -424,6 +427,17 @@ export function createRuns({
     };
     note();
 
+    /** What holds what in `motion`, placed by the part list's boxes. */
+    const checkOf = async (motion: MotionFile) => checkText(motion, (await readCache(held.root, held.moduleId, inputs.revision, "parts").catch(() => null))?.parts);
+    /** Writes what holds what in the cycle as it plays now, Kinora's waiting draft if any, for the tool box's `cycle` tool. A file that can't be read leaves it as it was. */
+    const refreshCheck = async () => {
+      const [[newest], motion] = await Promise.all([listProposals(held.root, held.moduleId).catch(() => []), readMotion(held.root, held.moduleId).catch(() => null)]);
+      const playing = newest && newest.id !== motion?.fromProposal ? motionFromProposal(newest.id, newest.proposal) : motion;
+      if (playing) await writeRunCheck(folder, await checkOf(playing)).catch(() => {});
+    };
+    await refreshCheck();
+    current.refreshCheck = refreshCheck;
+
     // Kinora's changes that wait for the engineer's Accept or Reject, by id: true accepts, false rejects, null is no answer.
     const waits = new Map<string, (accept: boolean | null) => void>();
     const onEvent = (happened: RunEvent) => {
@@ -467,7 +481,9 @@ export function createRuns({
         questions: [...questions.values()],
       };
       try {
-        return await saveProposal(held, file);
+        const id = await saveProposal(held, file);
+        await refreshCheck();
+        return id;
       } catch (error) {
         if (!(error instanceof LockLostError)) throw error;
         stopCurrent(current, "lock-lost");
@@ -501,7 +517,7 @@ export function createRuns({
      * change to a group always asks. Made through the one change path, in the
      * module's queue, from the motion as it is then. The answer tells the tool box how it went.
      */
-    const onChange = async (file: string, change: ToolboxChange): Promise<string | null> => {
+    const onChange: NonNullable<RunSettings["onChange"]> = async (file, change) => {
       // Each run counts its changes from 1, so the turn's number keeps them apart in the chat, for Undo.
       const id = `${turnNumber}.${file}`;
       let shown: { steps: ChangedStep[]; groups: ChangedGroup[] };
@@ -523,14 +539,17 @@ export function createRuns({
         }
       }
       try {
-        const { steps, groups } = await inTurn(held, async () => {
+        const { steps, groups, saved } = await inTurn(held, async () => {
           const made = kinoraChange(await motionOf(held), change);
           const saved = await changeMotion(held, made.changes);
           // As saved, so Undo compares with what the file really holds.
-          return { steps: made.steps.map((step) => ({ ...step, after: step.after && (saved.steps.find((found) => found.id === step.id) ?? step.after) })), groups: made.groups };
+          return { steps: made.steps.map((step) => ({ ...step, after: step.after && (saved.steps.find((found) => found.id === step.id) ?? step.after) })), groups: made.groups, saved };
         });
         onEvent({ type: "change-end", id, result: "applied", steps, ...(groups.length > 0 && { groups }) });
-        return CHANGE_ACCEPTED;
+        // Kinora sees what the change did at once, as the 3D view plays it.
+        const check = await checkOf(saved);
+        await writeRunCheck(folder, check).catch(() => {});
+        return { answer: CHANGE_ACCEPTED, check };
       } catch (error) {
         if (error instanceof LockLostError) {
           stopCurrent(current, "lock-lost");
@@ -574,6 +593,12 @@ export function createRuns({
   return {
     /** Starts a turn on the module whose lock `held` is: a new chat, or the next turn of its current one. Fails with `AiRunBusyError` while another run goes on. */
     start,
+
+    /** The engineer changed the module's motion: a run going on there gets the check of the cycle as it is now, so its next `cycle` call never reads an old one. */
+    async motionChanged(module: ModuleRef) {
+      const current = ofModule(module);
+      if (current && !current.ended) await current.refreshCheck?.();
+    },
 
     /**
      * The module's run and its events after number `after`. With `waitMs`, when the page already

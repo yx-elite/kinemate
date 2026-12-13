@@ -205,10 +205,15 @@ class Cycle:
             steps.append(row)
         end = max((end for _, end in times.values()), default=0)
         groups = [
-            {key: group[key] for key in ("id", "name", "kind", "on", "carries") if key in group}
+            {key: group[key] for key in ("id", "name", "kind", *ALL_HOLDS) if key in group}
             for group in self.draft["groups"]
         ]
+        belts = [
+            {key: belt[key] for key in ("id", "name", "on", "speed") if key in belt}
+            for belt in self.draft["belts"]
+        ]
         return {
+            "belts": belts,
             "groups": groups,
             "cycle": "Your draft, waiting for the engineer"
             if self.waiting
@@ -314,13 +319,27 @@ def changed_steps(before: dict[str, Any], after: dict[str, Any]) -> list[dict[st
     return found + [{"id": id, "step": None} for id in was if id not in now]
 
 
-HOLDS = ("carries", "on")
-"""What change_group may change on a group: what it carries and what it is mounted on. A belt has
-only "on"."""
+HOLDS = {
+    "slide": ("on", "carries", "startsAt"),
+    "turn": ("on", "carries", "startsAt", "spins", "drivenBy"),
+    "carried": ("on", "copies"),
+    "belt": ("on", "speed"),
+}
+"""What change_group may change on each kind of group, and on a belt: what it is mounted on, and
+`fields` in packages/schema's GroupHold."""
+ALL_HOLDS = tuple(dict.fromkeys(key for keys in HOLDS.values() for key in keys))
+
+
+def _kind(found: dict[str, Any]) -> str:
+    return found.get("kind", "belt")
+
+
+def _words(keys: tuple[str, ...]) -> str:
+    return _either([f'"{key}"' for key in keys])
 
 
 def change_group(draft: dict[str, Any], id: str, change: dict[str, Any]) -> dict[str, Any]:
-    """The draft with what one group or belt carries or is mounted on changed; None clears it."""
+    """The draft with fields of one group or belt changed, as change_group may; None clears one."""
     kind = next(
         (key for key in ("groups", "belts") if any(f["id"] == id for f in draft[key])), None
     )
@@ -328,33 +347,31 @@ def change_group(draft: dict[str, Any], id: str, change: dict[str, Any]) -> dict
         names = ", ".join(found["id"] for found in [*draft["groups"], *draft["belts"]]) or "none"
         raise CycleError(f'There is no group or belt "{id}". They are: {names}.')
     found = next(found for found in draft[kind] if found["id"] == id)
-    unknown = sorted(set(change) - set(HOLDS))
-    if unknown:
-        raise CycleError(
-            f'"{unknown[0]}" can\'t be changed here. Change "carries" or "on", or hand in a '
-            "whole new proposal."
-        )
+    fields = HOLDS[_kind(found)]
     if not change:
-        raise CycleError('Say what to change: "carries" or "on".')
-    if change.get("carries") is not None:
-        if kind == "belts":
-            raise CycleError(f'"{id}" is a belt, so it carries nothing. Change its "on".')
-        if found["kind"] == "carried":
-            raise CycleError(f'"{id}" is a carried thing, so it carries nothing. Change its "on".')
+        raise CycleError(f"Say what to change: {_words(fields)}.")
+    unknown = [key for key in change if key not in fields]
+    if unknown:
+        what = "a belt" if kind == "belts" else f"a {found['kind']} group"
+        raise CycleError(
+            f'"{id}" is {what}, so "{unknown[0]}" can\'t be changed on it. Change '
+            f"{_words(fields)}, or hand in a whole new proposal."
+        )
     changed = {key: value for key, value in found.items() if key not in change}
     changed |= {key: value for key, value in change.items() if value is not None}
     return draft | {kind: [changed if other is found else other for other in draft[kind]]}
 
 
 def changed_groups(before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, Any]]:
-    """The groups and belts whose mount or carrying `after` changes, as a change hands them in:
-    their id, and what they carry and are mounted on after, left out for none."""
+    """The groups and belts whose fields change_group may set `after` changes, as a change hands
+    them in: their id, and those fields after, left out for none."""
     was = {found["id"]: found for found in [*before["groups"], *before["belts"]]}
     changed = []
     for found in [*after["groups"], *after["belts"]]:
-        hold = {key: found[key] for key in HOLDS if key in found}
+        fields = HOLDS[_kind(found)]
+        hold = {key: found[key] for key in fields if key in found}
         old = was.get(found["id"], {})
-        if hold != {key: old[key] for key in HOLDS if key in old}:
+        if hold != {key: old[key] for key in fields if key in old}:
             changed.append({"id": found["id"], **hold})
     return changed
 

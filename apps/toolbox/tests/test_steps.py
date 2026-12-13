@@ -57,9 +57,12 @@ def _server(
     )
 
 
-def _takes_changes(folder: Path, answer: str | None = "Accept") -> list[dict[str, Any]]:
-    """Answers every change handed in to `folder` with `answer`, as the helper does once the change
-    is in the motion or the engineer answered. Gives the changes, in the order they came."""
+def _takes_changes(
+    folder: Path, answer: str | None = "Accept", check: str | None = None
+) -> list[dict[str, Any]]:
+    """Answers every change handed in to `folder` with `answer`, and the helper's `check` of the
+    motion after it, as the helper does once the change is in the motion or the engineer answered.
+    Gives the changes, in the order they came."""
     taken: list[dict[str, Any]] = []
 
     def take() -> None:
@@ -71,7 +74,8 @@ def _takes_changes(folder: Path, answer: str | None = "Accept") -> list[dict[str
                 seen.add(found.name)
                 taken.append(json.loads(found.read_text(encoding="utf-8")))
                 reply = found.with_name(found.name.replace(".change.", ".answer."))
-                write_json(reply, {"format": 1, "answer": answer})
+                said = {"format": 1, "answer": answer}
+                write_json(reply, said if check is None else said | {"check": check})
             time.sleep(0.05)
 
     threading.Thread(target=take, daemon=True).start()
@@ -296,7 +300,7 @@ def test_changes_how_one_group_carries_or_is_mounted_through_the_same_change_pat
         server, "change_group", id="lift", change=pushes, why="?"
     )
     assert "Say what to change" in error(server, "change_group", id="stop1", change={}, why="?")
-    assert '"travel" can\'t be changed here' in error(
+    assert '"stop1" is a slide group, so "travel" can\'t be changed on it' in error(
         server, "change_group", id="stop1", change={"travel": 5}, why="?"
     )
     assert len(taken) == 1
@@ -305,7 +309,8 @@ def test_changes_how_one_group_carries_or_is_mounted_through_the_same_change_pat
     assert _text(said) == "Done. It is on the engineer's timeline now."
     assert taken[1]["groups"] == [{"id": "top", "on": "stop1"}]
     message = error(server, "change_group", id="top", change={"carries": {"from": 1}}, why="?")
-    assert '"top" is a belt, so it carries nothing.' in message
+    assert '"top" is a belt, so "carries" can\'t be changed on it.' in message
+    assert 'Change "on" or "speed"' in message
 
 
 def test_while_a_draft_waits_a_group_change_goes_into_it(
@@ -319,3 +324,34 @@ def test_while_a_draft_waits_a_group_change_goes_into_it(
     # Null clears it again.
     call(server, "change_group", id="stop1", change={"carries": None}, why="It only stops.")
     assert "carries" not in _handed_in(tmp_path)["groups"][0]
+
+
+def test_gives_belts_speeds_and_groups_start_places_and_hands_back_the_check(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    check = tmp_path / "check.txt"
+    check.write_text("What holds what:\n- Nothing is carried.", encoding="utf-8")
+    server = _server(conveyor, tmp_path, check=str(check))
+    after = "Wrong: Stopper 1 jumps from 0 to 5 mm at the end of the cycle."
+    taken = _takes_changes(tmp_path / "questions", check=after)
+    said = call(server, "change_group", id="top", change={"speed": 200}, why="200 mm/s.")
+    assert _text(said) == f"Done. It is on the engineer's timeline now.\n\n{after}"
+    up = {"startsAt": 1}
+    call(server, "change_group", id="stop1", change=up, why="The stopper starts up.")
+    assert [change["groups"] for change in taken] == [
+        [{"id": "top", "speed": 200}],
+        [{"id": "stop1"} | up],
+    ]
+    assert all(shape_problem("ToolboxChange", change) is None for change in taken)
+    assert call(server, "cycle").structured_content["check"] == check.read_text(encoding="utf-8")
+    # Each kind takes only its own fields, and the checks of a proposal still hold.
+    assert '"stop1" is a slide group, so "speed" can\'t be changed on it' in error(
+        server, "change_group", id="stop1", change={"speed": 1}, why="?"
+    )
+    copies = {"copies": [{"id": "stop2", "at": "Station 1"}]}
+    assert '"stop1" is a slide group, so "copies" can\'t be changed on it' in error(
+        server, "change_group", id="stop1", change=copies, why="?"
+    )
+    far = {"startsAt": 99}
+    assert "past its travel" in error(server, "change_group", id="stop1", change=far, why="?")
+    assert len(taken) == 2

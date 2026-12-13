@@ -46,19 +46,29 @@ async def ask_for(folder: Path, question: str, within: float) -> str | None:
 async def _answer(folder: Path, question: str, options: list[str], within: float) -> str | None:
     """Writes q<N>.question.json and waits for q<N>.answer.json from the helper."""
     asked = {"format": 1, "question": question, "options": options}
-    return await _hand(folder, f"q{next(_numbers)}", "question", asked, within)
+    answer = await _hand(folder, f"q{next(_numbers)}", "question", asked, within)
+    return None if answer is None else answer["answer"]
 
 
-async def hand_change(folder: Path, change: dict[str, Any], within: float) -> str | None:
+async def hand_change(
+    folder: Path, change: dict[str, Any], within: float
+) -> tuple[str | None, str | None]:
     """Hands a change to the saved motion to the helper as c<N>.change.json (the ToolboxChange
     shape) and waits for its answer: CHANGE_ACCEPTED once it is in the motion, CHANGE_REJECTED,
-    words that say why it couldn't be made, or None when no answer came in time. The helper makes
-    the change before it answers, so the next tool call already reads it in motion.json."""
-    return await _hand(folder, f"c{next(_numbers)}", "change", {"format": 1, **change}, within)
+    words that say why it couldn't be made, or None when no answer came in time. With it, what
+    holds what after the change, when it went in. The helper makes the change before it answers,
+    so the next tool call already reads it in motion.json."""
+    answer = await _hand(folder, f"c{next(_numbers)}", "change", {"format": 1, **change}, within)
+    if answer is None:
+        return None, None
+    return answer["answer"], answer.get("check")
 
 
-async def _hand(folder: Path, name: str, kind: str, content: Any, within: float) -> str | None:
-    """Writes <name>.<kind>.json and waits for <name>.answer.json from the helper."""
+async def _hand(
+    folder: Path, name: str, kind: str, content: Any, within: float
+) -> dict[str, Any] | None:
+    """Writes <name>.<kind>.json and waits for <name>.answer.json from the helper: the answer
+    file, or None when none came in time or it doesn't fit its shape."""
     folder.mkdir(parents=True, exist_ok=True)
     write_json(folder / f"{name}.{kind}.json", content)
     answer_file = folder / f"{name}.answer.json"
@@ -70,7 +80,7 @@ async def _hand(folder: Path, name: str, kind: str, content: Any, within: float)
         if problem is not None:
             print(f"{answer_file.name} doesn't fit its shape: {problem}", file=sys.stderr)
         else:
-            return answer["answer"]
+            return answer
     return None
 
 

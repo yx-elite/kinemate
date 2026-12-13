@@ -273,8 +273,11 @@ export function moveFrom(motion: Pick<MotionFile, "groups" | "steps">, times: Re
   const before = motion.steps
     .filter((found): found is Extract<MotionStep, { do: "move" }> => found.do === "move" && found.group === step.group && found.id !== id && (times.get(found.id)?.start ?? 0) < start)
     .sort((a, b) => times.get(a.id)!.start - times.get(b.id)!.start);
-  return before.at(-1)?.to ?? (group && group.kind !== "carried" ? group.modelledAt : 0);
+  return before.at(-1)?.to ?? (group && group.kind !== "carried" ? startOfCycle(group) : 0);
 }
+
+/** Where a slide or turn stands as the cycle starts: its `startsAt`, or where the drawing shows it. */
+export const startOfCycle = (group: { modelledAt: number; startsAt?: number }) => group.startsAt ?? group.modelledAt;
 
 /** The steps that wait for `id`, one after another: a step can't start after or with any of them, or they would wait in a loop. */
 export function waitingOn(steps: readonly Pick<MotionStep, "id" | "start">[], id: string): Set<string> {
@@ -401,36 +404,40 @@ export function moveSpeeds(distance: number, time: number, profile: MoveProfile)
 
 /**
  * The changes for the one change path that make each step of `steps` what it is after, and each
- * group of `groups` mounted and carrying as it is after, on `motion`'s groups.
+ * group or belt of `groups` set as its hold is after, on `motion`'s groups and belts.
  */
 export function changesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations">, steps: readonly ChangedStep[], groups: readonly ChangedGroup[] = []): MotionChange[] {
   const changes = steps.map(({ id, before, after }): MotionChange => (after === null ? { change: "remove", id } : before === null ? { change: "add", step: after } : { change: "step", step: after }));
   if (groups.length === 0) return changes;
   const after = new Map(groups.map((found) => [found.id, found.after]));
   const held = motion.groups.map((found) => (after.has(found.id) ? withHold(found, after.get(found.id)!) : found));
-  const belts = motion.belts.map((found) => (after.has(found.id) ? withMount(found, after.get(found.id)!.on) : found));
+  const belts = motion.belts.map((found) => (after.has(found.id) ? withBeltHold(found, after.get(found.id)!) : found));
   return [...changes, { change: "found", belts, groups: held, stations: motion.stations }];
 }
 
+/** The fields of a group or belt that a change of Kinora's may set, each kind its own. */
+const HOLD_FIELDS = { slide: ["on", "carries", "startsAt"], turn: ["on", "carries", "startsAt", "spins", "drivenBy"], carried: ["on", "copies"], belt: ["on", "speed"] } as const;
+const holdKind = (found: Group | Belt) => ("kind" in found ? found.kind : "belt");
+
 /**
- * What a group or belt is mounted on and what it carries: what a change of Kinora's may set on it.
- * A carried thing and a belt carry nothing.
+ * What a change of Kinora's may set on a group or belt, as it is now (see `GroupHold`): what it is
+ * mounted on, and for each kind its own fields.
  */
-export const holdOf = (found: Group | Belt): GroupHold => ({ ...(found.on !== undefined && { on: found.on }), ...("kind" in found && found.kind !== "carried" && found.carries && { carries: found.carries }) });
+export const holdOf = (found: Group | Belt): GroupHold => {
+  const own = found as Record<string, unknown>;
+  return Object.fromEntries(HOLD_FIELDS[holdKind(found)].flatMap((key) => (own[key] === undefined ? [] : [[key, own[key]]]))) as GroupHold;
+};
 
-/** `found` mounted on `on`, or on nothing when it is left out, and as it was in all else. */
-function withMount<T extends { on?: string }>(found: T, on: string | undefined): T {
-  const { on: _, ...rest } = found;
-  return { ...rest, ...(on !== undefined && { on }) } as T;
+/** `found` with its hold fields set as `hold` says, those left out cleared, and as it was in all else. */
+function withFields<T extends Group | Belt>(found: T, hold: GroupHold): T {
+  const fields: readonly string[] = HOLD_FIELDS[holdKind(found)];
+  const rest = Object.fromEntries(Object.entries(found).filter(([key]) => !fields.includes(key)));
+  const set = Object.fromEntries(Object.entries(hold).filter(([key, value]) => fields.includes(key) && value !== undefined));
+  return { ...rest, ...set } as T;
 }
 
-/** `group` mounted and carrying as `hold` says, and as it was in all else. */
-function withHold(group: Group, hold: GroupHold): Group {
-  const mounted = withMount(group, hold.on);
-  if (mounted.kind === "carried") return mounted;
-  const { carries: __, ...moving } = mounted;
-  return { ...moving, ...(hold.carries && { carries: hold.carries }) };
-}
+const withHold = (group: Group, hold: GroupHold): Group => withFields(group, hold);
+const withBeltHold = (belt: Belt, hold: GroupHold): Belt => withFields(belt, hold);
 
 /** JSON with every object's keys in order, so two steps compare the same however they were built or read. */
 const stable = (value: unknown): string => JSON.stringify(value, (_, inner: unknown) => (inner && typeof inner === "object" && !Array.isArray(inner) ? Object.fromEntries(Object.entries(inner).sort(([a], [b]) => a.localeCompare(b))) : inner));
@@ -486,8 +493,10 @@ export function kinoraChange(saved: Pick<MotionFile, "belts" | "groups" | "stati
   for (const { id, ...hold } of change.groups ?? []) {
     const was = holderNamed(saved, id);
     if (!was) throw new Error(`There is no group or belt "${id}".`);
-    if (hold.carries && !("kind" in was)) throw new Error(`"${id}" is a belt, so it carries nothing. Only "on" changes on a belt.`);
-    if (hold.carries && "kind" in was && was.kind === "carried") throw new Error(`"${id}" is a carried thing, so it carries nothing.`);
+    const kind = holdKind(was);
+    const fields: readonly string[] = HOLD_FIELDS[kind];
+    const wrong = Object.keys(hold).find((key) => !fields.includes(key));
+    if (wrong) throw new Error(`"${id}" is ${kind === "belt" ? "a belt" : kind === "carried" ? "a carried thing" : `a ${kind}`}, so "${wrong}" can't be set on it. It takes ${either(fields.map((key) => `"${key}"`))}.`);
     const before = holdOf(was);
     if (!sameHold(before, hold)) groups.push({ id, before, after: hold });
   }

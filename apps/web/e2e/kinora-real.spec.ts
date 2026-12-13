@@ -1,7 +1,8 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { type Group, type MotionFile, type MotionStep, ownerOf, timing } from "@kinemate/schema";
+import { checkText } from "@kinemate/ai";
+import { carriedThings, type Group, type MotionFile, type MotionStep, ownerOf, timing } from "@kinemate/schema";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { firstHelperEnv, firstPort, realClaude, testHome, testWorkspaces } from "../playwright.config";
 import { closeWindows, makeLine, preview } from "./helpers";
@@ -91,7 +92,7 @@ const said = (value: number) => (Math.round(value * 10) / 10).toLocaleString("en
 /** What a step does, as its bar and its card name it: "Stopper 1 to 25 mm" or "Top belt runs". */
 function what(motion: MotionFile, step: MotionStep): string {
   if (step.do === "run") return `${motion.belts.find((belt) => belt.id === step.belt)?.name ?? step.belt} runs${step.to ? ` to ${step.to}` : ""}`;
-  if (step.do === "pass") throw new Error("This try picks moves and runs, never a pass.");
+  if (step.do === "pass") return `${motion.groups.find((group) => group.id === step.thing)?.name ?? step.thing} passes to ${step.to}`;
   const group = motion.groups.find((found) => found.id === step.group);
   return `${group?.name ?? step.group} to ${said(step.to)}${group?.kind === "turn" ? "°" : " mm"}`;
 }
@@ -193,6 +194,20 @@ async function say(page: Page, words: string) {
   await hintBox(place).fill(words);
   await sendButton(place).click();
 }
+
+/** Picks the built-in command `name` from the / list, adds `more` after its words, and sends it. */
+async function command(page: Page, name: string, more = "") {
+  const place = (await card(page).isVisible()) ? card(page) : bar(page);
+  await hintBox(place).fill(`/${name}`);
+  await expect(page.getByRole("listbox", { name: "Commands" }).getByRole("option").first()).toContainText(`/${name}`);
+  await page.keyboard.press("Enter");
+  await expect(hintBox(place)).not.toHaveValue(`/${name}`);
+  if (more) await hintBox(place).fill(`${await hintBox(place).inputValue()} ${more}`);
+  await sendButton(place).click();
+}
+
+/** The Wrong lines of the check Kinora reads: a slide or turn that jumps as the cycle starts again. */
+const wrongLines = (motion: MotionFile) => checkText(motion).split("\n").filter((found) => found.startsWith("- Wrong"));
 
 /**
  * One request of the try, unless it isn't wanted or the money would run out. `check` notes what went
@@ -363,10 +378,17 @@ test("@local Kinora takes the test conveyor from finding what moves to an approv
     // 5. Memory: the last two messages, then after a reload, then after the helper starts again.
     await request(5, "What did you change in the last two messages, and why? (then reload, then restart)", async (result, note) => {
       const before = await readMotion();
+      // A step goes by its id or its group's name: the name without what stands in brackets, or its
+      // first word when no other group's name starts with it ("Pop-up lift" is "the pop-up").
+      const names = [...before.groups, ...before.belts].map((found) => found.name);
+      const shortNames = (name: string) => {
+        const first = name.split(" ")[0];
+        return [name, name.replace(/\s*\(.*\)$/, ""), ...(names.filter((other) => other.split(" ")[0] === first).length === 1 ? [first] : [])];
+      };
       const named = (ids: string[]) => ids.flatMap((id) => {
         const step = before.steps.find((found) => found.id === id);
         const owner = step && [...before.groups, ...before.belts].find((found) => found.id === ownerOf(step))?.name;
-        return [id, owner].filter((name): name is string => !!name);
+        return [id, ...(owner ? shortNames(owner) : [])];
       });
       await say(page, "What did you change in my last two messages, and why?");
       await answerRun(page, result);
@@ -452,6 +474,43 @@ test("@local Kinora takes the test conveyor from finding what moves to an approv
       const neighbours = added.steps.filter((other) => other.id !== step.id && ("after" in step.start && step.start.after === other.id || Math.abs(times.get(other.id)!.end - mine.start) < 0.02 || Math.abs(times.get(other.id)!.start - mine.end) < 0.02));
       note(neighbours.some((other) => other.time === now?.time), `its time is ${now?.time} s; its neighbours take ${neighbours.map((other) => `${other.id} ${other.time} s`).join(", ")}`);
       note(JSON.stringify(changedIds(added, after)) === JSON.stringify([step.id]), `it changed ${changedIds(added, after).join(", ") || "nothing"}`);
+    });
+
+    // 8. A loose ask from the / list: Kinora asks what it needs, then gives belts speeds, drives the pulleys and leaves no Wrong line.
+    await request(8, "/real: make it move like the real machine", async (result, note) => {
+      const before = await readMotion();
+      await command(page, "real");
+      const seen = await answerRun(page, result);
+      const after = await readMotion();
+      await writeFile(path.join(folder, "motion-real.json"), JSON.stringify(after, null, 2));
+      for (const belt of after.belts) note((belt.speed ?? 0) > 0, `${belt.name} has no speed`);
+      for (const id of ["pulleyTop", "pulleyBottom"]) {
+        const pulley = groupOf(after, id);
+        note(pulley?.kind === "turn" && !!pulley.drivenBy, `the ${id} pulley doesn't turn with its belt`);
+        note(!after.steps.some((step) => step.do === "move" && step.group === pulley?.id), `the ${id} pulley still has steps`);
+      }
+      const wrong = wrongLines(after);
+      note(wrong.length === 0, `Wrong lines left: ${wrong.join(" ")}`);
+      note(seen.questions.length <= 4, `${seen.questions.length} questions`);
+      result.info.push(`${seen.questions.length} questions (${seen.questions.map((asked) => asked.replace(/\s+/g, " ").slice(0, 120)).join(" / ")}), ${seen.changes.length} change cards, Wrong lines before ${wrongLines(before).length}, after ${wrong.length}`);
+    });
+
+    // 9. Fill the machine: the drawing shows fewer pallets than run in it, so Kinora adds copies at stations.
+    await request(9, "/fill: 8 pallets in the machine at once", async (result, note) => {
+      // A pallet group may name the pallet's assembly or its parts.
+      const pallets = truth.groups.pallet.map((part) => `${truth.name}/${part}`);
+      const isPallet = (part: string) => pallets.some((found) => found === part || found.startsWith(`${part}/`));
+      await command(page, "fill", "There are 8 pallets in the machine at once.");
+      const seen = await answerRun(page, result);
+      const after = await readMotion();
+      await writeFile(path.join(folder, "motion-fill.json"), JSON.stringify(after, null, 2));
+      const things = carriedThings(after.groups).filter((thing) => thing.parts.some(isPallet));
+      note(things.length === 8, `${things.length} pallets`);
+      const stations = new Set(after.stations.map((station) => station.name));
+      for (const copy of things.filter((thing) => thing.copyOf)) note(stations.has(copy.at!), `${copy.id} stands at ${copy.at}, which is no station`);
+      const wrong = wrongLines(after);
+      note(wrong.length === 0, `Wrong lines left: ${wrong.join(" ")}`);
+      result.info.push(`${things.filter((thing) => thing.copyOf).length} copies, ${seen.questions.length} questions, ${seen.changes.length} change cards`);
     });
   } finally {
     await writeFile(path.join(folder, "results.json"), JSON.stringify({ sent, results }, null, 2));

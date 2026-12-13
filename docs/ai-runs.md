@@ -213,6 +213,10 @@ going between them never loads the model again (`apps/web/src/components/motion/
   dark mode, the text colour in light mode. Where the stage is narrow, the dock stands above the tools bar.
 - **Send** (or Enter) sends what you wrote. It is grey while the box is empty. `/find` at the
   start asks Kinora to find what moves, with the rest as a hint; anything else is a question.
+  Three more commands write a whole request into the box, for people who don't know what to ask:
+  `/real` (make it move like the real machine, with real speeds and times), `/check` (check that the
+  cycle repeats cleanly and fix every Wrong line) and `/fill` (ask how many pallets or parts are in
+  the machine at once, and add copies).
   Once a turn ended, the next message goes on in the same chat ("Ask a follow-up, or type /"),
   until **New chat**. The bar flows in a soft arc into the chat card, which unfolds upward from its foot on
   the right. **Open the chat**, in the wide bar, opens the card without sending, for past chats.
@@ -254,9 +258,10 @@ going between them never loads the model again (`apps/web/src/components/motion/
   from behind the top of the bar: "Turn this into a skill?", with **Not now** and **Yes**. Yes
   names it from its first words, such as `/belts-run-right`, saves it and says "Saved. Type / to
   use it." Only chats that start by finding what moves count, by their hint. Not now never offers
-  that hint again, on this browser. Type **/** in the bar and the commands show above it: `/find`
-  first, then your skills. Pick one with the arrows and Enter, or a click: `/find` is written into
-  the box, and a skill as `/find` with its hint. **Settings › AI** lists your skills, each with a trash button that asks first.
+  that hint again, on this browser. Type **/** in the bar and the commands show above it: `/find`,
+  `/real`, `/check` and `/fill` first, then your skills. Pick one with the arrows and Enter, or a
+  click: `/find` is written into the box, the other three as their whole request, and a skill as
+  `/find` with its hint. **Settings › AI** lists your skills, each with a trash button that asks first.
   Skills live in `settings.json` (see [workspace-files.md](workspace-files.md)) and
   go through `/api/skills` (`skill-words.ts`, `skills.tsx`).
 - **On a phone** there is no dock: **Chat** in the top bar opens the chat as a drawer.
@@ -327,11 +332,11 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 | `part_info(path)` | Everything known about one part or assembly (below) |
 | `ask_engineer(question, options)` | Asks the engineer a question the part list can't settle, and waits for the answer |
 | `submit_proposal(proposal)` | Hands in what moves and a first draft of the cycle (below) |
-| `cycle()` | The cycle as it stands: each step with its start and end in seconds, whether it is approved, the cycle time and which steps are approved, and each group with what it rides or is mounted on and from where it carries |
+| `cycle()` | The cycle as it stands: each step with its start and end in seconds, whether it is approved, the cycle time and which steps are approved, each group with what it rides or is mounted on, from where it carries, where it starts, whether it spins or turns with a belt and its copies, each belt's speed, and the check (below) |
 | `change_steps(changes)` | Changes only the steps it names: their start, time, `to`, profile, and a pass step's `at`, with a reason |
 | `add_step(step)` | Adds one step to the cycle: a move, a run or a pass |
 | `remove_step(step, why)` | Takes one step out of the cycle |
-| `change_group(id, change, why)` | Changes what one group carries (`carries`), what a group or belt is mounted on (`on`), or who holds a carried thing as the cycle starts (below) |
+| `change_group(id, change, why)` | Changes one group or belt: what it carries, what it is mounted on or who holds it, where it starts, whether it spins or turns with a belt, its copies, or a belt's speed (below) |
 | `ask_to_change_approved(step, change, why)` | Asks the engineer before it changes or removes a step they approved (below) |
 | `select_steps(steps)` | Chooses steps on the engineer's timeline, so they see which ones Kinora talks about |
 | `play(start, end)` | Plays a part of the cycle on the engineer's page, in seconds |
@@ -382,6 +387,17 @@ and waits for `q1.answer.json` (`ToolboxAnswer`), which the helper writes once t
 answers. Write the answer in one step, as `write_json` does, so the tool box never reads half a
 file. When the engineer says to guess, or no answer comes within `answerWithin` seconds (30
 minutes), Claude gets "No answer. Go with your best evidence and say how sure you are."
+
+**Guided questions.** Most engineers don't know how to ask an AI for a whole cycle, so the
+instructions (`run-prompt.ts`) make Kinora lead. It asks one question at a time, each with its best
+guess as the first option, and at most about four in a turn, such as the belt's speed, how many
+pallets are in the machine, or how long a press holds. Where nobody answers, it uses usual values
+(a pallet belt at about 150 to 300 mm/s, an air cylinder's stroke in about 0.3 to 0.6 s) and marks
+them as guesses. The instructions also carry short playbooks for the usual machines (a pallet
+conveyor, an index table, a pick and place, a press, a lift), a work order (find what moves, set
+holders and speeds, draft the cycle, read the check, fix every Wrong line), and the rule that a
+cycle must end where it starts. None of this is only for conveyors: the playbooks are hints, and
+the checks hold for any machine.
 
 ## Handing in a proposal
 
@@ -456,11 +472,17 @@ the first of those changes, in one write, and adds an `undone` event. When a ste
 by the engineer or by a later change of Kinora's, it refuses in words ("Nothing was undone: Top belt
 changed after Kinora's change …"), so no edit of the engineer's is ever lost (`undoChanges`).
 
-**Changing one group or belt.** `change_group(id, change, why)` changes only what one group
-carries and what a group or belt is mounted on, so Kinora doesn't hand in a whole new proposal for
-it. `change` holds `carries` (`{ from, way }`, or null to carry nothing; a belt carries nothing)
-and `on` (the slide or turn it is mounted on, or for a carried thing who holds it as the cycle
-starts; null to clear it). A belt's change rides in the same `groups` part as a group's. It takes the same path
+**Changing one group or belt.** `change_group(id, change, why)` changes only the fields of one
+group or belt that say how it holds and moves, so Kinora doesn't hand in a whole new proposal for
+it. Each kind takes its own fields, and null clears one:
+
+- a slide: `on` (the slide or turn it is mounted on), `carries` (`{ from, way }`) and `startsAt`;
+- a turn: the same, and `spins` and `drivenBy` (see [motion.md](motion.md));
+- a carried thing: `on` (who holds it as the cycle starts) and `copies`;
+- a belt: `on` and `speed`.
+
+A field of another kind is refused in words, such as `"top" is a belt, so "carries" can't be
+changed on it. Change "on" or "speed", or hand in a whole new proposal.` A belt's change rides in the same `groups` part as a group's. It takes the same path
 as a step change: into the draft while Kinora's draft waits; else a change with a `groups` part,
 each group with only these fields as they are after. The helper turns that into each group's
 `before` and `after` (`ChangedGroup`), the change card says it in words ("Pop-up: carries from 10 →
@@ -469,6 +491,15 @@ and the timeline and the 3D view play it while the card waits. A change to a gro
 first when Ask before is on, and Undo and Undo all put the group back, unless it changed since. A
 wrong change, such as a meeting point past its travel or a mount on a belt, comes back with the
 proposal's checks, and nothing is written. One change may hold steps, groups, or both.
+
+**The check after every change.** The helper keeps `check.txt` in the run folder (`check` in
+`request.json`): what holds what as the 3D view plays the cycle, with a Wrong line for each thing
+that can't be right (`checkText`, see [motion.md](motion.md)). It writes it as the run starts, after
+a proposal is handed in, after each change it makes, and after each change the engineer makes by
+hand while the run goes on (`motionChanged`, from the motion route), and it puts the newest one in the change's
+answer (`check` in `ToolboxAnswer`). The tool's answer is then "Done. …" with the check under it,
+and `cycle()` gives it as `check`. So Kinora sees at once when its change made the cycle jump or
+put two pallets in one place, and fixes it before it stops.
 
 **Parts to see through.** `propose_see_through(step, parts, why)` names parts that hide a saved
 step's move, such as a guard over a pop-up. It goes through the same change path, never asking
@@ -620,6 +651,10 @@ against fixed numbers:
    a real product, so its words come from outside the repository (`KINEMATE_KINORA_WEB_ASK`).
 7. A step added by hand on an empty row (the engineer empties a stopper's row first when none is),
    then "Set this step's time to match its neighbour": only that step changes, to a neighbour's time.
+8. `/real`, picked from the / list: every belt gets a speed, each drive pulley turns with its belt
+   and has no steps, Kinora asks at most four questions, and the check has no Wrong line after.
+9. `/fill`, with "There are 8 pallets in the machine at once.": the pallets and their copies come to
+   8, each copy stands at a station, and the check has no Wrong line after.
 
 ```sh
 KINEMATE_E2E_REAL_CLAUDE=1 pnpm e2e:local --grep "Kinora takes"
@@ -645,6 +680,21 @@ resumed session, so most of its input is cache reads:
 | 5. Memory, reload, restart | 2 tries of 3 runs | 2 | 4 to 9 a run | 0.02 to 0.03 a run | 66 to 686 |
 | 6. A stroke from the web | 1 | 1 | 15 | 0.08 | 1,468 |
 | 7. Match the neighbour | 2 | 2 | 7 to 13 | 0.04 to 0.06 | 324 to 609 |
+
+After the prompt learned speeds, start places, spinning tables, driven pulleys and copies (13 December
+2026, Medium, one try): 1 got 12/12 in 133 s for US $0.72, and its first draft already gave both belts
+200 mm/s, made all four pulleys turn with their belts and started two stoppers up. 2, 3, 4 and 7 passed
+as before (US $0.09 to $0.17 each). 5 answered right, but the test then wanted a group's whole name
+word for word ("Pop-up lift", where Kinora wrote "the pop-up"); it now also takes the name without its
+brackets, or its first word when that is the only group's. 8 passed in 202 s for US $0.80: 2 questions,
+6 change cards, and the one Wrong line left (a lift that jumped as the cycle started again) gone. 9 put
+the two copies at the two free end stations, with no Wrong line, for US $0.33; the test then counted
+only pallets named by their parts, not by their assembly, and now takes both.
+
+On the test cell, with no answers to its questions, the same prompt got 19/19 in 128 s for US $0.48.
+It marked the index table as spinning, with a move of 90 degrees each cycle, gave the outfeed belt a
+speed and made its pulleys turn with it. The score now reads a table that spins by how far its moves
+turn it each cycle, since its travel says nothing.
 
 Request 1 at High, once, for the miss: 12/12, 102 s, US $0.39. All the tries together, with the
 ones that found mistakes in the test itself, spent US $3.37 in 24 runs.

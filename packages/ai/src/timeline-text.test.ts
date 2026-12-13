@@ -1,7 +1,7 @@
 import { type MotionFile, motionFromProposal, type Proposal } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
 import { turnMessage } from "./run-prompt.ts";
-import { chosenText, timelineNow } from "./timeline-text.ts";
+import { checkText, chosenText, timelineNow } from "./timeline-text.ts";
 
 const proposal: Proposal = {
   belts: [{ id: "top", name: "Top belt", parts: ["/a/belt"], evidence: "flat", sure: "high", direction: [1, 0, 0], surface: 800 }],
@@ -27,6 +27,8 @@ describe("the timeline now", () => {
         "The timeline now: nothing accepted yet, so it plays your draft from proposal p001: 2 steps, a cycle of 1 s.",
         "- run: Top belt (top) runs; first; 0.4 s (a guess), at 0 to 0.4 s; set by Kinora",
         "- up: Stopper 1 (stop1) moves from 0 to 20 mm (travel 0 to 20 mm); after run + 0.1 s; 0.5 s (a guess), at 0.5 to 1 s; smooth profile; set by Kinora",
+        "What holds what (worked out from the steps, as the 3D view plays them; a thing keeps its place when it changes hands, and the next step moves it on from there; a thing on another carried thing goes wherever that goes):",
+        "- Wrong: Stopper 1 (stop1) ends the cycle at 20 mm but starts it at 0 mm, so it jumps as the cycle starts again. Move it back before the end, or start it where it ends (startsAt).",
       ].join("\n"),
     );
   });
@@ -50,6 +52,9 @@ describe("the timeline now", () => {
         "- run: Top belt (top) runs; first; 0.4 s, at 0 to 0.4 s; set by the engineer; approved: only its start may move",
         "- up: Stopper 1 (stop1) moves from 0 to 20 mm (travel 0 to 20 mm); after run + 0.1 s; 0.3 s, at 0.5 to 0.8 s; own profile: speeds up 20%, slows down 30%, soft 0.5; set by the engineer",
         "- spin: Turntable (turn1) moves from 0 to 90 degrees (travel 0 to 90 degrees); with up; 1 s (a guess), at 0.5 to 1.5 s; air profile; set by Kinora",
+        "What holds what (worked out from the steps, as the 3D view plays them; a thing keeps its place when it changes hands, and the next step moves it on from there; a thing on another carried thing goes wherever that goes):",
+        "- Wrong: Stopper 1 (stop1) ends the cycle at 20 mm but starts it at 0 mm, so it jumps as the cycle starts again. Move it back before the end, or start it where it ends (startsAt).",
+        "- Wrong: Turntable (turn1) ends the cycle at 90 degrees but starts it at 0 degrees, so it jumps as the cycle starts again. Move it back before the end, or start it where it ends (startsAt). A table that turns on one station each cycle spins instead (spins).",
       ].join("\n"),
     );
     expect(draft).toMatch(/^Your newest draft, proposal p002, not accepted yet: 2 steps/);
@@ -90,7 +95,7 @@ describe("the timeline now", () => {
       cycle: [...carrying.cycle, { id: "set", do: "pass", thing: "pallet2", to: "top", at: "Station 1", start: { with: "in" }, time: 0.4, why: "set down" }],
     };
     const spare = { path: "/a/spare", box: [[2000, -160, 0], [2320, 160, 40]] as [[number, number, number], [number, number, number]] };
-    expect(timelineNow(null, { id: "p001", proposal: crowded }, [...parts, spare])).toContain("- Wrong: from 0.4 s Pallet 1 (pallet1) and Pallet 2 (pallet2) stand in the same place. Move one on, or pass it away, before the other comes.");
+    expect(timelineNow(null, { id: "p001", proposal: crowded }, [...parts, spare])).toContain("- Wrong: from 0 s Pallet 1 (pallet1) and Pallet 2 (pallet2) stand in the same place. Move one on, or pass it away, before the other comes.");
   });
 
   it("says that a thing on another carried thing goes wherever that goes", () => {
@@ -114,6 +119,35 @@ describe("the timeline now", () => {
     const belts = [{ ...proposal.belts[0], on: "stop1" }];
     const text = timelineNow(null, { id: "p001", proposal: { ...proposal, belts, cycle: [] } })!;
     expect(text).toContain("- Top belt (top) is mounted on stop1 and moves with it.");
+  });
+
+  it("says a belt's speed, where a group starts, that a table spins, what a pulley turns with, and where a copy stands", () => {
+    const machine: Proposal = {
+      ...proposal,
+      belts: [{ ...proposal.belts[0], speed: 200 }],
+      groups: [
+        { id: "stop1", name: "Stopper 1", parts: ["/a/rod"], evidence: "a rod", sure: "high", kind: "slide", axis: [0, 0, 1], travel: 20, modelledAt: 0, startsAt: 20 },
+        { id: "turn1", name: "Index table", parts: ["/a/table"], evidence: "round", sure: "medium", kind: "turn", axis: [0, 0, 1], origin: [0, 0, 0], travel: 90, modelledAt: 0, spins: true },
+        { id: "pulley", name: "Pulley", parts: ["/a/pulley"], evidence: "round", sure: "high", kind: "turn", axis: [0, 1, 0], origin: [0, 0, 0], travel: 360, modelledAt: 0, drivenBy: { belt: "top", diameter: 50 } },
+        { id: "pallet1", name: "Pallet 1", parts: ["/a/pallet"], evidence: "a plate", sure: "high", kind: "carried", on: "top", copies: [{ id: "pallet2", at: "Station 1" }] },
+      ],
+      cycle: [
+        { id: "run", do: "run", belt: "top", to: "Station 1", start: { first: true }, time: 2, why: "in" },
+        { id: "turn", do: "move", group: "turn1", to: 90, start: { first: true }, time: 1, why: "index" },
+      ],
+    };
+    const parts = [{ path: "/a/pallet/plate", box: [[-140, -160, 800], [180, 160, 820]] as [[number, number, number], [number, number, number]] }];
+    const check = checkText(motionFromProposal("p001", machine), parts);
+    expect(check.split("\n").slice(1)).toEqual([
+      "- Top belt (top) runs at 200 mm/s: each thing on it goes at that speed and waits at its station once it gets there.",
+      "- Stopper 1 (stop1) starts the cycle at 20 mm; the drawing shows it at 0 mm.",
+      "- Index table (turn1) spins: it has no end stop, so its moves may go on past 360 degrees.",
+      "- Pulley (pulley) turns with top: 360 degrees for each 157.08 mm it runs. It needs no steps.",
+      "- Pallet 1 (pallet1): starts on top with its middle at [20, 0, 810] mm; ends on top at Station 1.",
+      "- Pallet 1 (copy 1) (pallet2): starts on top at Station 1; ends on top at Station 1. A copy of pallet1, not in the drawing: it starts at Station 1.",
+    ]);
+    // The same lines close the timeline Kinora reads, so it never has two stories.
+    expect(timelineNow(null, { id: "p001", proposal: machine }, parts)).toContain(check);
   });
 
   it("names the parts that turn see-through for a step, and whether the engineer accepted them", () => {

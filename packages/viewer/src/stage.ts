@@ -1,5 +1,5 @@
 import { stageLights } from "@kinemate/design/tokens";
-import { type DrawnBox, type FactoryLayout, type FactorySide, gradedBy, type Level, type Lit, type Materials, type MotionFile, type Quality, type Scene as SceneName, type Side, type Up } from "@kinemate/schema";
+import { carriedThings, type DrawnBox, type FactoryLayout, type FactorySide, gradedBy, type Level, type Lit, type Materials, type MotionFile, type Quality, type Scene as SceneName, type Side, type Up } from "@kinemate/schema";
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
@@ -549,7 +549,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const hiding = createHiding();
   const moving = createMoving();
   /** The cycle that plays, worked out once, with the parts of each moving group and their middles as drawn, in mm. */
-  let cycle: (Cycle & { paths: Map<string, readonly string[]>; middles: Map<string, Vector3> }) | null = null;
+  let cycle: (Cycle & { paths: Map<string, readonly string[]>; middles: Map<string, Vector3>; copyOf: Map<string, string> }) | null = null;
 
   let playhead = 0;
   let playing: { speed: number; loop: boolean; until?: number } | null = null;
@@ -571,7 +571,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     const poses = cycle ? posesAt(cycle, playhead) : new Map<string, Pose>();
     movedGroups = poses.size;
     const moves = [...poses].map(([id, { matrix }]) => ({ paths: cycle!.paths.get(id) ?? [], pose: matrix }));
-    const out = [...poses].flatMap(([id, { shown }]) => (shown < 1 ? [id] : []));
+    // A copy of a carried thing is always drawn by `fading`, from the pieces of the thing it copies.
+    const copyOf = cycle?.copyOf ?? new Map<string, string>();
+    const out = [...poses].flatMap(([id, { shown }]) => (shown < 1 || copyOf.has(id) ? [id] : []));
     fadingGroups = [...poses.values()].filter(({ shown }) => shown > 0 && shown < 1).length;
     if (out.length !== faded.length || out.some((id, at) => id !== faded[at])) {
       // The things that fade changed: every thing shows for a moment, so each stands where it is
@@ -580,7 +582,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       fadedPaths = out.flatMap((id) => cycle!.paths.get(id) ?? []);
       hiding.apply(parts, [...hidden, ...glass.held()]);
       moving.apply(model, parts, moves, hiding.hides);
-      fading.show(model, out.map((id) => ({ id, pose: poses.get(id)!.matrix, pieces: (cycle!.paths.get(id) ?? []).flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece)) })));
+      fading.show(
+        model,
+        out.map((id) => {
+          const of = copyOf.get(id);
+          const pieces = (cycle!.paths.get(of ?? id) ?? []).flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece));
+          return { id, pose: poses.get(id)!.matrix, pieces, ...(of !== undefined && { drawnAt: poses.get(of)?.matrix ?? new Matrix4() }) };
+        }),
+      );
       hideAll();
     } else moving.apply(model, parts, moves, hiding.hides);
     fading.place(model, poses);
@@ -616,7 +625,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       }
       tellMiddles?.(middles, boxes);
     }
-    return { ...cycleOf(motion, boxes), paths, middles };
+    const copyOf = new Map(carriedThings(motion.groups).flatMap((thing) => (thing.copyOf === undefined ? [] : [[thing.id, thing.copyOf] as const])));
+    return { ...cycleOf(motion, boxes), paths, middles, copyOf };
   };
   /** The paths of the parts someone hid. */
   let hidden: readonly string[] = [];

@@ -130,6 +130,14 @@ const usageLines = async (): Promise<UsageLine[]> => (await readFile(usagePath()
 const kinds = (events: RunEvent[]) => events.filter((event) => event.type !== "cost" && event.type !== "session").map((event) => event.type);
 const runFolders = () => readdir(path.join(scratch, "home", "cache", "runs")).catch(() => []);
 
+/** The module with Kinora's proposal taken as the engineer's motion, so step tools change it. */
+async function savedMotion() {
+  await start([{ call: "submit_proposal", args: { proposal: PROPOSAL } }]);
+  await follow();
+  await settled();
+  await acceptProposal(held, "p001");
+}
+
 /** What Claude Code was started with, from the stand-in's `record`, once the run has ended. */
 async function startedWith(record: string): Promise<string[]> {
   await follow();
@@ -378,10 +386,7 @@ describe("chats with more than one turn", () => {
   it("tells every turn the timeline now, as the engineer left it", async () => {
     const record = path.join(scratch, "runs.jsonl");
     vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
-    await start([{ call: "submit_proposal", args: { proposal: PROPOSAL } }]);
-    await follow();
-    await settled();
-    await acceptProposal(held, "p001");
+    await savedMotion();
     const [step] = PROPOSAL.cycle;
     await changeMotion(held, [{ change: "step", step: { ...step!, do: "move", group: "stop1", to: 20, time: 0.4, by: "you", profile: "air" } as never }]);
 
@@ -390,6 +395,33 @@ describe("chats with more than one turn", () => {
     await settled();
     const [, asked] = await prompts(record);
     expect(asked).toMatch(/^The timeline now \(motion.json, accepted from proposal p001\): 1 steps, a cycle of 0.4 s.\n- s1: Stopper \(stop1\) moves from 0 to 20 mm \(travel 0 to 25 mm\); first; 0.4 s, at 0 to 0.4 s; air profile; set by the engineer\n/);
+  });
+
+  it("gives a run going on the check of the motion as the engineer changes it, and the next turn reads the change too", async () => {
+    const record = path.join(scratch, "runs.jsonl");
+    vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
+    await savedMotion();
+    const up = "Stopper (stop1) starts the cycle at 25 mm";
+
+    // While Kinora waits for an answer, the engineer starts the stopper up, by hand.
+    await start([{ call: "ask_engineer", args: { question: "Ready?", options: ["Yes", "No"] } }], "wait", { find: false });
+    await follow(async (event, run) => {
+      if (event.type !== "question") return;
+      const [folder] = await runFolders();
+      const check = () => readFile(path.join(scratch, "home", "cache", "runs", folder!, "check.txt"), "utf8");
+      expect(await check()).not.toContain(up);
+      const motion = (await readMotion(root, "infeed"))!;
+      await changeMotion(held, [{ change: "found", belts: motion.belts, groups: motion.groups.map((group) => ({ ...group, startsAt: 25 })), stations: motion.stations }]);
+      await runs.motionChanged(infeed());
+      expect(await check()).toContain(up);
+      runs.answer(infeed(), run, event.id, "Yes");
+    });
+    await settled();
+
+    await start([{ say: "It starts up." }], "where does it start?", { find: false });
+    await follow();
+    await settled();
+    expect((await prompts(record)).at(-1)).toContain(up);
   });
 
   it("tells a new chat what moves, from the module's newest saved proposal", async () => {
@@ -467,13 +499,6 @@ describe("chats with more than one turn", () => {
 });
 
 describe("Kinora's changes to the motion", () => {
-  /** The module with Kinora's proposal taken as the engineer's motion, so step tools change it. */
-  async function savedMotion() {
-    await start([{ call: "submit_proposal", args: { proposal: PROPOSAL } }]);
-    await follow();
-    await settled();
-    await acceptProposal(held, "p001");
-  }
   const timeOf = async (id: string) => (await readMotion(root, "infeed"))?.steps.find((step) => step.id === id)?.time;
   const faster = (time: number) => ({ call: "change_steps", args: { changes: [{ step: "s1", time, why: "The cylinder is quick." }] } });
 

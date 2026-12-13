@@ -315,3 +315,60 @@ describe("placesOf with mounted groups and pass steps", () => {
     expect(places.held.get("part")).toEqual([{ from: 0, on: "z", why: "grip" }, { from: 4, on: "table", why: "release" }]);
   });
 });
+
+describe("placesOf with real speeds, start places, endless turns and copies", () => {
+  const withBelt = (motion: MotionFile, speed?: number) => ({ ...motion, belts: motion.belts.map((belt) => (belt.id === "top" ? { ...belt, ...(speed !== undefined && { speed }) } : belt)) });
+  const run: MotionStep = { ...set, id: "run", do: "run", belt: "top", time: 4, start: { first: true } };
+  const x = (places: ReturnType<typeof placesOf>, id: string, t: number, from: number) => Math.round(movedPoint(places.thing(id, t)!.move, [from, 900, 0])[0]);
+
+  it("carries each thing at the belt's speed, and each waits at its station once it gets there", () => {
+    // Pallet B is 500 mm from Station 2, so it waits there from 2.5 s on; without a speed it takes the whole run.
+    const fast = placesOf(withBelt(line([run]), 200), boxes(0, 900));
+    expect([1, 2.5, 4].map((t) => x(fast, "pallet-b", t, 500))).toEqual([300, 0, 0]);
+    const eased = placesOf(line([run]), boxes(0, 900));
+    expect(x(eased, "pallet-b", 2.5, 500)).toBeGreaterThan(0);
+    expect(x(eased, "pallet-b", 4, 500)).toBe(0);
+  });
+
+  it("goes only as far as the run lasts at that speed", () => {
+    const short = placesOf(withBelt(line([{ ...run, time: 1 }]), 200), boxes(0, 900));
+    expect(x(short, "pallet-b", 1, 500)).toBe(300);
+  });
+
+  it("starts a slide where startsAt says, and moves it on from there", () => {
+    const motion = line([{ ...set, id: "down", do: "move", group: "popup", to: 0, profile: "even", start: { first: true } }]);
+    const started = { ...motion, groups: motion.groups.map((group) => (group.id === "popup" ? { ...group, startsAt: 80 } : group)) };
+    const places = placesOf(started, boxes());
+    expect([0, 0.5, 1].map((t) => places.position("popup", t))).toEqual([80, 40, 0]);
+    // Up at the start, it holds the pallet over it, and sets it down on its way down.
+    expect(places.thing("pallet-a", 0)).toMatchObject({ on: "popup" });
+    expect(places.thing("pallet-a", 1)).toMatchObject({ on: "top" });
+  });
+
+  it("turns a pulley with its belt, 360 degrees for each turn of its rim, with no steps of its own", () => {
+    const pulley = { ...finding, id: "pulley", name: "Pulley", kind: "turn" as const, parts: ["Pulley:1"], axis: [0, 0, 1] as const, origin: [1400, 880, 0] as const, travel: 360, modelledAt: 0, drivenBy: { belt: "top", diameter: 100 / Math.PI } };
+    const motion = withBelt(line([run]), 200);
+    const places = placesOf(MotionFile.parse({ ...motion, groups: [...motion.groups, pulley] }));
+    // 200 mm/s for 4 s is 800 mm: 8 turns of a 100 mm rim.
+    expect(Math.round(places.position("pulley", 4))).toBe(2880);
+    expect(Math.round(places.position("pulley", 1))).toBe(720);
+  });
+
+  it("lets a turn that spins go on past its travel", () => {
+    const table = { ...finding, id: "table", name: "Table", kind: "turn", parts: ["Table:1"], axis: [0, 1, 0], origin: [0, 0, 0], travel: 360, modelledAt: 0, spins: true };
+    const places = placesOf(line([{ ...set, id: "index", do: "move", group: "table", to: 450, profile: "even", start: { first: true } }], 0, 900, [table]));
+    expect(places.position("table", 1)).toBe(450);
+  });
+
+  it("draws a copy of a pallet at its station, carries it like any pallet, and finds it where another stands", () => {
+    const motion = line([run]);
+    const copied = (at: string) => withBelt({ ...motion, groups: motion.groups.map((group) => (group.id === "pallet-b" ? { ...group, copies: [{ id: "pallet-c", at }] } : group)) }, 200);
+    const places = placesOf(copied("Return"), boxes(0, 900));
+    expect(places.at(0).has("pallet-c")).toBe(true);
+    expect(places.thing("pallet-c", 0)).toMatchObject({ on: "top" });
+    expect(rounded(movedPoint(places.thing("pallet-c", 0)!.move, [500, 910, 0]))).toEqual([300, 510, 0]);
+    expect(places.held.get("pallet-c")).toEqual([{ from: 0, on: "top" }]);
+    // Put where Pallet B stands as drawn, it stands in the same place from the start.
+    expect(placesOf(copied("Station 1"), boxes(0, 900)).clashes).toContainEqual({ a: "pallet-b", b: "pallet-c", from: 0 });
+  });
+});
