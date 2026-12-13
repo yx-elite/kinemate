@@ -1,6 +1,6 @@
 "use client";
 
-import { type FactoryLayout, type Light, litBy, type Materials, type MotionFile, type Placement, type PlacementChange, type Quality, type Side } from "@kinemate/schema";
+import { type FactoryLayout, type Light, litBy, type Materials, type MotionFile, type Placement, type PlacementChange, type Quality, type Side, type DrawnBox } from "@kinemate/schema";
 import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { Floor } from "./floor-disc.ts";
 import type { MoveArrow } from "./move-arrow.ts";
@@ -155,8 +155,8 @@ export function ModelPreview({
   motion?: MotionFile | null;
   /** The chosen step's move, shown as an arrow on its group: which way and how far. */
   arrow?: MoveArrow | null;
-  /** Hears the middle of each group of `motion` as drawn, in mm in the drawing's frame, once the model and the motion are both there. */
-  onMiddles?: (middles: ReadonlyMap<string, readonly [number, number, number]>) => void;
+  /** Hears the middle and the box of each group of `motion` as drawn, in mm in the drawing's frame, once the model and the motion are both there. */
+  onMiddles?: (middles: ReadonlyMap<string, readonly [number, number, number]>, boxes: ReadonlyMap<string, DrawnBox>) => void;
   onPick?: (path: string | null) => void;
   pickFace?: FaceKind;
   onFacePick?: (change: PlacementChange | null) => void;
@@ -255,7 +255,7 @@ export function ModelPreview({
   useEffect(() => setTurns(stage.current?.setTurning(turning) ?? false), [turning]);
   useEffect(() => stage.current?.setCovered(covered, coveredRight, coveredBottom), [covered, coveredRight, coveredBottom]);
   useEffect(() => {
-    stage.current?.watchMiddles(onMiddles && ((middles) => onMiddles(new Map([...middles].map(([id, at]) => [id, [at.x, at.y, at.z] as const])))));
+    stage.current?.watchMiddles(onMiddles && ((middles, boxes) => onMiddles(new Map([...middles].map(([id, at]) => [id, [at.x, at.y, at.z] as const])), boxes)));
     return () => stage.current?.watchMiddles();
   }, [onMiddles]);
   useEffect(() => stage.current?.setGrid(grid), [grid]);

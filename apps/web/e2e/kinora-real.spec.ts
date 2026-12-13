@@ -1,7 +1,7 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { type Group, type MotionFile, type MotionStep, timing } from "@kinemate/schema";
+import { type Group, type MotionFile, type MotionStep, ownerOf, timing } from "@kinemate/schema";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { firstHelperEnv, firstPort, realClaude, testHome, testWorkspaces } from "../playwright.config";
 import { closeWindows, makeLine, preview } from "./helpers";
@@ -91,6 +91,7 @@ const said = (value: number) => (Math.round(value * 10) / 10).toLocaleString("en
 /** What a step does, as its bar and its card name it: "Stopper 1 to 25 mm" or "Top belt runs". */
 function what(motion: MotionFile, step: MotionStep): string {
   if (step.do === "run") return `${motion.belts.find((belt) => belt.id === step.belt)?.name ?? step.belt} runs${step.to ? ` to ${step.to}` : ""}`;
+  if (step.do === "pass") throw new Error("This try picks moves and runs, never a pass.");
   const group = motion.groups.find((found) => found.id === step.group);
   return `${group?.name ?? step.group} to ${said(step.to)}${group?.kind === "turn" ? "°" : " mm"}`;
 }
@@ -128,7 +129,7 @@ function changedIds(before: MotionFile, after: MotionFile): string[] {
 }
 
 /** A step's own fields that an approval keeps: what it moves, where to, its time and its profile. */
-const ownFields = (step: MotionStep | undefined) => step && JSON.stringify({ do: step.do, owner: step.do === "move" ? step.group : step.belt, to: step.to, time: step.time, profile: step.do === "move" ? step.profile : undefined });
+const ownFields = (step: MotionStep | undefined) => step && JSON.stringify({ do: step.do, owner: ownerOf(step), to: step.to, time: step.time, profile: step.do === "move" ? step.profile : undefined });
 
 /** Opus 5.5 at `effort`, chosen in the bar as an engineer does. */
 async function chooseModel(page: Page) {
@@ -364,7 +365,7 @@ test("@local Kinora takes the test conveyor from finding what moves to an approv
       const before = await readMotion();
       const named = (ids: string[]) => ids.flatMap((id) => {
         const step = before.steps.find((found) => found.id === id);
-        const owner = step && (step.do === "move" ? before.groups.find((g) => g.id === step.group)?.name : before.belts.find((b) => b.id === step.belt)?.name);
+        const owner = step && [...before.groups, ...before.belts].find((found) => found.id === ownerOf(step))?.name;
         return [id, owner].filter((name): name is string => !!name);
       });
       await say(page, "What did you change in my last two messages, and why?");

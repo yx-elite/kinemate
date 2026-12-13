@@ -1,6 +1,6 @@
 "use client";
 
-import { type MotionFile, type MotionStep, moveFrom, type Timing } from "@kinemate/schema";
+import { type Held, type MotionFile, type MotionStep, moveFrom, type Timing } from "@kinemate/schema";
 import { cn } from "cn";
 import { Check, ChevronRight, Plus } from "lucide-react";
 import { AnimatePresence } from "motion/react";
@@ -48,6 +48,8 @@ type Props = {
   onApprove?: (row: Row) => void;
   /** Adds a step on a row: at `seconds`, or at the playhead when left out. Undefined where you can't change the cycle. */
   onAdd?: (row: Row, seconds?: number) => void;
+  /** Who holds each carried thing through the cycle, by its id: its row shows each holder from when it takes the thing. */
+  held?: ReadonlyMap<string, readonly Held[]>;
   /**
    * Kinora's change that waits for your Accept: the steps it changes or adds (`ids`) are drawn
    * see-through where they would be, and each changed or removed step's old place (`was`, on the row
@@ -71,12 +73,12 @@ const FADE_IN = "transition-opacity duration-200 starting:opacity-0 motion-reduc
 const DRAG_AFTER = 3;
 
 /**
- * The cycle as a timing chart: a row for each belt and group, under its station, a grey bar for
- * each step, the ruler in seconds, and the playhead. Lines run from a step to the one that waits for
+ * The cycle as a timing chart: a row for each belt and group, under its station, and for each
+ * thing the machine carries, with who holds it written along its row; a grey bar for each step, the ruler in seconds, and the playhead. Lines run from a step to the one that waits for
  * it: solid once it is done, dashed before. A folded station shows all its steps on one row. Click
  * a bar to choose its step, or the ruler to move the playhead; drag along the ruler to scrub.
  */
-export function TimelineChart({ motion, timing, sections, phase, player, words, selected, onSelect, folded, onFold, onDrag, base, onApprove, onAdd, ghost, cursor, least = 0 }: Props) {
+export function TimelineChart({ motion, timing, sections, phase, player, words, selected, onSelect, folded, onFold, onDrag, base, onApprove, onAdd, held: holders, ghost, cursor, least = 0 }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const lanes = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -255,6 +257,21 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
                 // A double click on the row's empty space adds a step there.
                 onDoubleClick={line.kind === "row" && onAdd ? (event) => event.target === event.currentTarget && onAdd(line.row, (event.clientX - event.currentTarget.getBoundingClientRect().left - PAD) / (perSecond || 1)) : undefined}
               >
+                {line.kind === "row" &&
+                  line.row.kind === "carried" &&
+                  (holders?.get(line.row.id) ?? []).map((stretch, at, all) => {
+                    // A holder's name starts where it takes the thing, after the bar of the step that passed it on.
+                    const by = stretch.why === undefined ? undefined : timing.times.get(stretch.why);
+                    const from = by ? by.end : stretch.from;
+                    const wide = ((all[at + 1]?.from ?? span) - from) * perSecond;
+                    return (
+                      wide > 24 && (
+                        <span key={`${stretch.from}:${stretch.on}`} data-held={stretch.on} className={cn("pointer-events-none absolute inset-y-0 truncate pl-1.5 text-[11px] leading-7 text-muted-foreground", !by && at > 0 && "border-l")} style={{ left: xOf(from), width: wide }}>
+                          {words.holderOf(stretch.on)}
+                        </span>
+                      )
+                    );
+                  })}
                 {line.kind === "row" ? line.row.steps.map((step) => bar(step, false)) : line.folded && line.section.rows.flatMap((row) => row.steps.map((step) => bar(step, true)))}
                 {/* Under the bars (they sit one layer up), so a bar that meets the playhead stays the one you grab. */}
                 {line.kind === "row" && onAdd && !line.row.steps.some((step) => phase.running.has(step.id)) && (

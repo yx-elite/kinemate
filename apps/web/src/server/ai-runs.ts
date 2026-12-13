@@ -12,6 +12,7 @@ import {
   kinoraChange,
   mergeProposal,
   type MotionFile,
+  ownerOf,
   type PlanLimit,
   type Proposal,
   type ProposalFile,
@@ -45,6 +46,7 @@ import {
   makeRunFolder,
   MotionChangeError,
   noteRun,
+  readCache,
   readChat,
   readModuleChat,
   readMotion,
@@ -289,7 +291,7 @@ export function createRuns({
     try {
       const inputs = await runInputs(held.root, held.moduleId);
       current.moduleName = inputs.module.name;
-      const known = await whatIsKnown(held, current);
+      const known = await whatIsKnown(held, current, inputs.revision);
       const how = await setup();
       await Promise.all(others.map((other) => other.finished));
       folder = (await makeRunFolder({ ...inputs, answerWithin: limits.answerWithin })).folder;
@@ -316,12 +318,13 @@ export function createRuns({
    * doesn't hold it, and the steps you chose, as the timeline plays them. A file that can't be read
    * is left out: the chat still goes on.
    */
-  async function whatIsKnown(held: HeldLock, current: Current): Promise<{ earlier?: string; saved?: string; timeline?: string; chosen?: string }> {
-    const [listed, motion] = await Promise.all([listProposals(held.root, held.moduleId).catch(() => []), readMotion(held.root, held.moduleId).catch(() => null)]);
+  async function whatIsKnown(held: HeldLock, current: Current, revision: string): Promise<{ earlier?: string; saved?: string; timeline?: string; chosen?: string }> {
+    // The part list places what the machine carries, so the timeline can say where each thing is.
+    const [listed, motion, parts] = await Promise.all([listProposals(held.root, held.moduleId).catch(() => []), readMotion(held.root, held.moduleId).catch(() => null), readCache(held.root, held.moduleId, revision, "parts").catch(() => null)]);
     const proposals = new Map<string, Proposal>(listed.map((file) => [file.id, file.proposal]));
     const inChat = new Set(current.events.flatMap((event) => (event.type === "proposal" ? [event.proposal] : [])));
     const [newest] = listed;
-    const timeline = timelineNow(motion, newest);
+    const timeline = timelineNow(motion, newest, parts?.parts);
     const ids = current.turn.steps?.map((step) => step.id) ?? [];
     const chosen = chosenText(newest && newest.id !== motion?.fromProposal ? mergeProposal(motion, newest.id, newest.proposal) : motion, ids);
     return {
@@ -697,7 +700,7 @@ export function madeChanges(events: readonly RunEvent[]): { id: string; steps: C
 /** What a step moves, by name, for the words of a clash: from the motion now, or from the change when the step is gone. */
 function stepName(motion: MotionFile, made: readonly { steps: ChangedStep[] }[], id: string): string {
   const step = motion.steps.find((found) => found.id === id) ?? made.flatMap((found) => found.steps).find((found) => found.id === id)?.before;
-  const owner = step && (step.do === "move" ? step.group : step.belt);
+  const owner = step && ownerOf(step);
   return [...motion.groups, ...motion.belts].find((found) => found.id === owner)?.name ?? id;
 }
 

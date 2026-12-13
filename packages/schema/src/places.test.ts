@@ -1,0 +1,183 @@
+import { describe, expect, it } from "vitest";
+import { MotionFile, type MotionStep } from "./index.ts";
+import { type DrawnBox, movedPoint, placesOf } from "./places.ts";
+
+// A small line, up along Y: the top belt carries pallets toward −X past Station 1 (x 500) to
+// Station 2 (x 0), where a pop-up under the belt lifts the pallet 70 mm of its 80 mm stroke: it
+// travels 10 mm before it meets the pallet. A bottom belt runs back toward +X, 400 mm lower.
+const finding = { evidence: "Seen in the drawing", sure: "high" as const };
+const palletBox = (x: number, y: number): DrawnBox => [[x - 160, y, -160], [x + 160, y + 20, 160]];
+const set = { time: 1, by: "you" as const };
+const line = (steps: MotionStep[], popupAt = 0, palletY = 900) =>
+  MotionFile.parse({
+    format: 1,
+    belts: [
+      { ...finding, id: "top", name: "Top belt", parts: ["Belt:1"], direction: [-1, 0, 0], surface: 900 },
+      { ...finding, id: "bottom", name: "Bottom belt", parts: ["Belt:2"], direction: [1, 0, 0], surface: 500 },
+    ],
+    groups: [
+      { ...finding, id: "popup", name: "Pop-up", kind: "slide", parts: ["Lift:1"], axis: [0, 1, 0], travel: 80, modelledAt: popupAt, carries: { from: 10 } },
+      { ...finding, id: "pallet-a", name: "Pallet A", kind: "carried", parts: ["Pallet:1"], on: "top" },
+      { ...finding, id: "pallet-b", name: "Pallet B", kind: "carried", parts: ["Pallet:2"], on: "top" },
+    ],
+    stations: [
+      { name: "Station 1", at: [500, 910, 0] },
+      { name: "Station 2", at: [0, 910, 0] },
+      { name: "Return", at: [300, 510, 0] },
+    ],
+    steps,
+  });
+/** The pop-up's carriage tops out 10 mm under the belt's top when it is down, and stands `popupAt` higher as drawn. */
+const boxes = (popupAt = 0, palletY = 900) =>
+  new Map<string, DrawnBox>([
+    ["popup", [[-100, 700 + popupAt, -100], [100, 890 + popupAt, 100]]],
+    ["pallet-a", palletBox(0, palletY)],
+    ["pallet-b", palletBox(500, 900)],
+  ]);
+const rounded = (point: readonly number[]) => point.map((value) => Math.round(value * 10) / 10);
+
+describe("placesOf", () => {
+  const up: MotionStep = { ...set, id: "up", do: "move", group: "popup", to: 80, profile: "even", start: { first: true } };
+  const down: MotionStep = { ...set, id: "down", do: "move", group: "popup", to: 0, profile: "even", start: { after: "up" } };
+  const run: MotionStep = { ...set, id: "run", do: "run", belt: "top", start: { after: "down" } };
+
+  it("lets the pop-up travel alone until it meets the pallet, then lifts it", () => {
+    const places = placesOf(line([up]), boxes());
+    // An even move: 10 mm of 80 takes an eighth of its second.
+    expect(places.thing("pallet-a", 0.1)).toMatchObject({ on: "top" });
+    expect(rounded(movedPoint(places.thing("pallet-a", 0.1)!.move, [0, 900, 0]))).toEqual([0, 900, 0]);
+    expect(places.thing("pallet-a", 0.5)).toMatchObject({ on: "popup" });
+    expect(rounded(movedPoint(places.thing("pallet-a", 0.5)!.move, [0, 900, 0]))).toEqual([0, 930, 0]);
+    expect(rounded(movedPoint(places.thing("pallet-a", 1)!.move, [0, 900, 0]))).toEqual([0, 970, 0]);
+    expect(places.held.get("pallet-a")).toEqual([{ from: 0, on: "top" }, { from: 0.125, on: "popup", why: "popup" }]);
+  });
+
+  it("lifts only the pallet over the pop-up", () => {
+    const places = placesOf(line([up]), boxes());
+    expect(places.thing("pallet-b", 1)).toMatchObject({ on: "top" });
+    expect(places.at(1).has("pallet-b")).toBe(false);
+  });
+
+  it("leaves the pallet on the belt on the way down, and the belt carries it on from there", () => {
+    const places = placesOf(line([up, down, run]), boxes());
+    // Down again: the pallet rests on the belt from 10 mm, and the pop-up goes on alone.
+    expect(places.thing("pallet-a", 2)).toMatchObject({ on: "top" });
+    expect(rounded(movedPoint(places.thing("pallet-a", 2)!.move, [0, 900, 0]))).toEqual([0, 900, 0]);
+    expect(places.position("popup", 2)).toBe(0);
+    // No station is ahead of pallet A, so it stays; pallet B rides to Station 2, not to the bottom belt's station.
+    expect(rounded(movedPoint(places.thing("pallet-b", 3)!.move, [500, 900, 0]))).toEqual([0, 900, 0]);
+    expect(rounded(movedPoint(places.thing("pallet-a", 3)!.move, [0, 900, 0]))).toEqual([0, 900, 0]);
+  });
+
+  it("starts with the pallet on the pop-up when the drawing shows it lifted, and lowers it onto the belt", () => {
+    const lower: MotionStep = { ...down, start: { first: true } };
+    const on: MotionStep = { ...set, id: "on", do: "run", belt: "top", to: "Station 1", start: { after: "down" } };
+    const places = placesOf(line([lower, on], 80, 970), boxes(80, 970));
+    expect(places.thing("pallet-a", 0)).toMatchObject({ on: "popup" });
+    // The pop-up goes down 80 mm; the pallet stops on the belt after 70.
+    expect(rounded(movedPoint(places.thing("pallet-a", 1)!.move, [0, 970, 0]))).toEqual([0, 900, 0]);
+    expect(places.thing("pallet-a", 1)).toMatchObject({ on: "top" });
+    // The belt then carries it from where it was left, at the belt's height: the station named is behind it, so it stays.
+    expect(rounded(movedPoint(places.thing("pallet-a", 2)!.move, [0, 970, 0]))).toEqual([0, 900, 0]);
+  });
+
+  it("does not carry a lifted pallet when the belt runs under it", () => {
+    const under: MotionStep = { ...set, id: "under", do: "run", belt: "top", start: { after: "up" } };
+    const places = placesOf(line([up, under]), boxes());
+    expect(rounded(movedPoint(places.thing("pallet-a", 2)!.move, [0, 900, 0]))).toEqual([0, 970, 0]);
+    expect(rounded(movedPoint(places.thing("pallet-b", 2)!.move, [500, 900, 0]))).toEqual([0, 900, 0]);
+  });
+
+  it("takes a pallet away, fading, and brings it back at a station of another belt", () => {
+    const leave: MotionStep = { ...set, id: "leave", do: "pass", thing: "pallet-a", to: "away", start: { first: true } };
+    const arrive: MotionStep = { ...set, id: "arrive", do: "pass", thing: "pallet-a", to: "bottom", at: "Return", start: { after: "leave" } };
+    const back: MotionStep = { ...set, id: "back", do: "run", belt: "bottom", start: { after: "arrive" } };
+    const places = placesOf(line([leave, arrive, back]), boxes());
+    expect(places.thing("pallet-a", 0.5)).toMatchObject({ on: "away", shown: 0.5 });
+    expect(places.thing("pallet-a", 1)).toMatchObject({ on: "bottom", shown: 0 });
+    expect(places.thing("pallet-a", 1.5)!.shown).toBe(0.5);
+    // Its middle, drawn at (0, 910, 0), stands at the station.
+    expect(rounded(movedPoint(places.thing("pallet-a", 2)!.move, [0, 910, 0]))).toEqual([300, 510, 0]);
+    expect(places.thing("pallet-a", 2)!.shown).toBe(1);
+    expect(places.stationAt(movedPoint(places.thing("pallet-a", 2)!.move, [0, 910, 0]))).toBe("Return");
+    expect(places.held.get("pallet-a")).toEqual([{ from: 0, on: "away", why: "leave" }, { from: 1, on: "bottom", why: "arrive" }]);
+  });
+
+  it("lets a thing that comes onto a running belt ride the rest of the run", () => {
+    const leave: MotionStep = { ...set, id: "leave", do: "pass", thing: "pallet-a", to: "away", start: { first: true } };
+    const arrive: MotionStep = { ...set, id: "arrive", do: "pass", thing: "pallet-a", to: "top", at: "Station 1", start: { after: "leave" } };
+    const long: MotionStep = { ...set, id: "long", do: "run", belt: "top", time: 3, start: { with: "leave" } };
+    const places = placesOf(line([leave, arrive, long]), boxes());
+    // It shows up at Station 1 a second into the run, and is at Station 2 when the run ends.
+    expect(rounded(movedPoint(places.thing("pallet-a", 1)!.move, [0, 910, 0]))).toEqual([500, 910, 0]);
+    expect(movedPoint(places.thing("pallet-a", 2)!.move, [0, 910, 0])[0]).toBeCloseTo(250);
+    expect(rounded(movedPoint(places.thing("pallet-a", 3)!.move, [0, 910, 0]))).toEqual([0, 910, 0]);
+    expect(places.held.get("pallet-a")).toEqual([{ from: 0, on: "away", why: "leave" }, { from: 1, on: "top", why: "arrive" }]);
+  });
+
+  it("names two things the steps bring to the same place", () => {
+    // Nothing takes pallet A away from Station 2, and the belt brings pallet B there.
+    const places = placesOf(line([{ ...run, start: { first: true } }]), boxes());
+    expect(places.clashes).toEqual([{ a: "pallet-a", b: "pallet-b", from: 1 }]);
+    // Once pallet A leaves first, the place is free.
+    const leave: MotionStep = { ...set, id: "leave", do: "pass", thing: "pallet-a", to: "away", start: { first: true } };
+    expect(placesOf(line([leave, { ...run, start: { after: "leave" } }]), boxes()).clashes).toEqual([]);
+  });
+
+  it("is the same whichever time is asked first", () => {
+    const places = placesOf(line([up, down, run]), boxes());
+    const late = places.at(2.5);
+    places.at(0.3);
+    expect(places.at(2.5)).toEqual(late);
+  });
+
+  it("leaves a thing with no box where it is, but still hands it over", () => {
+    const take: MotionStep = { ...set, id: "take", do: "pass", thing: "pallet-a", to: "popup", start: { first: true } };
+    const places = placesOf(line([take, { ...up, start: { after: "take" } }]));
+    expect(places.thing("pallet-a", 2)).toMatchObject({ on: "popup" });
+    expect(rounded(movedPoint(places.thing("pallet-a", 2)!.move, [0, 900, 0]))).toEqual([0, 980, 0]);
+  });
+});
+
+// A pick and place: a gripper on a lift (up along Y) on a carriage that slides along X, and a table that turns.
+describe("placesOf with mounted groups and pass steps", () => {
+  const machine = (steps: MotionStep[]) =>
+    MotionFile.parse({
+      format: 1,
+      belts: [],
+      groups: [
+        { ...finding, id: "x", name: "Carriage", kind: "slide", parts: ["X:1"], axis: [1, 0, 0], travel: 300, modelledAt: 0 },
+        { ...finding, id: "z", name: "Lift", kind: "slide", parts: ["Z:1"], axis: [0, 1, 0], travel: 100, modelledAt: 0, on: "x" },
+        { ...finding, id: "table", name: "Table", kind: "turn", parts: ["Table:1"], axis: [0, 1, 0], origin: [300, 0, 0], travel: 90, modelledAt: 0 },
+        { ...finding, id: "part", name: "Part", kind: "carried", parts: ["Part:1"] },
+      ],
+      stations: [],
+      steps,
+    });
+  const steps: MotionStep[] = [
+    { ...set, id: "grip", do: "pass", thing: "part", to: "z", start: { first: true } },
+    { ...set, id: "lift", do: "move", group: "z", to: 100, profile: "even", start: { after: "grip" } },
+    { ...set, id: "across", do: "move", group: "x", to: 300, profile: "even", start: { after: "lift" } },
+    { ...set, id: "lower", do: "move", group: "z", to: 50, profile: "even", start: { after: "across" } },
+    { ...set, id: "release", do: "pass", thing: "part", to: "table", start: { after: "lower" } },
+    { ...set, id: "away", do: "move", group: "z", to: 100, profile: "even", start: { after: "release" } },
+    { ...set, id: "turn", do: "move", group: "table", to: 90, profile: "even", start: { after: "away" } },
+  ];
+  const places = placesOf(machine(steps));
+  const partAt = (t: number, point: [number, number, number] = [0, 0, 0]) => rounded(movedPoint(places.thing("part", t)!.move, point));
+
+  it("moves a group with the group it is mounted on", () => {
+    expect(rounded(movedPoint(places.at(2.5).get("z")!.move, [0, 0, 0]))).toEqual([150, 100, 0]);
+  });
+
+  it("carries the part with the gripper, leaves it where it is released, and turns it with the table", () => {
+    expect(partAt(0.5)).toEqual([0, 0, 0]);
+    expect(partAt(2.5)).toEqual([150, 100, 0]);
+    expect(partAt(4)).toEqual([300, 50, 0]);
+    // The lift goes back up alone.
+    expect(partAt(6)).toEqual([300, 50, 0]);
+    // The table turns a point 100 mm out from its middle a quarter round, about Y.
+    expect(partAt(7, [-100, 0, 0])).toEqual([300, 50, 100]);
+    expect(places.held.get("part")).toEqual([{ from: 0, on: "z", why: "grip" }, { from: 4, on: "table", why: "release" }]);
+  });
+});

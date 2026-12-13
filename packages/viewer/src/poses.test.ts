@@ -1,4 +1,4 @@
-import { motionFromProposal, Proposal } from "@kinemate/schema";
+import { type DrawnBox, MotionFile, motionFromProposal, Proposal } from "@kinemate/schema";
 import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { cycleOf, posesAt } from "./poses.ts";
@@ -20,9 +20,10 @@ const proposal = Proposal.parse({
     { id: "s3", do: "move", group: "arm", to: 90, start: { with: "s2" }, time: 1, why: "Swings out" },
   ],
 });
-const cycle = cycleOf(motionFromProposal("p001", proposal));
-const centres = new Map([["pallets", new Vector3(1500, 900, 0)]]);
-const at = (t: number) => posesAt(cycle, t, centres);
+const motion = motionFromProposal("p001", proposal);
+const boxes = new Map<string, DrawnBox>([["pallets", [[1340, 890, -160], [1660, 910, 160]]]]);
+const cycle = cycleOf(motion, boxes);
+const at = (t: number) => posesAt(cycle, t);
 /** Where a point of the drawing, in mm, goes with a group's move at `t`, in mm. */
 const moved = (t: number, group: string, point: [number, number, number]) => {
   const pose = at(t).get(group);
@@ -55,6 +56,16 @@ describe("posesAt", () => {
   });
 
   it("leaves a carried group alone when it doesn't know where its middle is", () => {
-    expect(posesAt(cycle, 1.5, new Map()).has("pallets")).toBe(false);
+    expect(posesAt(cycleOf(motion), 1.5).has("pallets")).toBe(false);
+  });
+
+  it("shrinks a thing toward its own middle as it leaves the machine", () => {
+    const leaving = MotionFile.parse({ ...motion, steps: [{ id: "out", do: "pass", thing: "pallets", to: "away", start: { first: true }, time: 1, by: "you" }] });
+    const pose = posesAt(cycleOf(leaving, boxes), 0.5).get("pallets")!;
+    const metres = (point: [number, number, number]) => new Vector3(...point).divideScalar(1000).applyMatrix4(pose).multiplyScalar(1000).toArray().map((value) => Math.round(value * 10) / 10);
+    // Half gone: its middle stays put, and a corner is half as far from it.
+    expect(metres([1500, 900, 0])).toEqual([1500, 900, 0]);
+    expect(metres([1660, 910, 160])).toEqual([1580, 905, 80]);
+    expect(posesAt(cycleOf(leaving, boxes), 2).get("pallets")!.determinant()).toBeLessThan(1e-9);
   });
 });

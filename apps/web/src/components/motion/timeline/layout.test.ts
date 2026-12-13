@@ -27,7 +27,7 @@ const motion: MotionFile = {
 const { times } = timing(motion.steps);
 
 describe("the timeline's rows", () => {
-  it("puts the belts first, then each group under its nearest station, and leaves out carried groups", () => {
+  it("puts the belts first, then each group under its nearest station, and what the machine carries last", () => {
     const middles = new Map([
       ["stop1", [20, 30, 850] as const],
       ["lift", [990, 0, 700] as const],
@@ -38,6 +38,7 @@ describe("the timeline's rows", () => {
       ["Belts", ["top"]],
       ["Lift", ["lift", "arm"]],
       ["Stop", ["stop1"]],
+      ["Carried", ["pallet"]],
     ]);
     expect(sections[1].rows[0].steps.map((step) => step.id)).toEqual(["lift-up", "lift-down"]);
   });
@@ -46,6 +47,7 @@ describe("the timeline's rows", () => {
     expect(sectionsOf(motion, times).map((section) => [section.name, section.rows.map((row) => row.id)])).toEqual([
       ["Belts", ["top"]],
       ["Not at a station", ["stop1", "lift", "arm"]],
+      ["Carried", ["pallet"]],
     ]);
   });
 });
@@ -121,5 +123,8 @@ describe("adding a step", () => {
     expect(up).toEqual({ id: "lift-1", do: "move", group: "lift", to: 100, profile: "smooth", start: { after: "stop-up", wait: 0.5 }, time: 0.5, by: "you" });
     expect(newStep(motion, times, { id: "lift", kind: "slide" }, 3.2)).toMatchObject({ to: 0 });
     expect(newStep(motion, times, { id: "top", kind: "belt" }, 0)).toEqual({ id: "top-1", do: "run", belt: "top", start: { first: true }, time: 0.5, by: "you" });
+    // A carried thing passes on from who holds it then: to the first group that doesn't, or back onto its belt from away.
+    expect(newStep(motion, times, { id: "pallet", kind: "carried" }, 0, "top")).toEqual({ id: "pallet-1", do: "pass", thing: "pallet", to: "stop1", start: { first: true }, time: 0.5, by: "you" });
+    expect(newStep(motion, times, { id: "pallet", kind: "carried" }, 0, "away")).toMatchObject({ do: "pass", to: "top" });
   });
 });

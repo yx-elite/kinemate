@@ -1,6 +1,6 @@
 "use client";
 
-import type { Group, Proposal, ProposalListed } from "@kinemate/schema";
+import { GROUND, type Group, type ProposalListed } from "@kinemate/schema";
 import { ArrowRightLeft, MapPin, MoveVertical, Package, RotateCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { Tag } from "@/components/tag";
@@ -13,9 +13,9 @@ export type Shown = { key: string; paths: string[] };
 /** The icon of each kind of moving thing, belts too. */
 export const KIND_ICONS = { slide: MoveVertical, turn: RotateCw, carried: Package, belt: ArrowRightLeft } as const;
 
-/** How far a group moves, in its own unit, or what carries it. */
-function reach(group: Group, belts: Proposal["belts"]): string {
-  if (group.kind === "carried") return `on ${belts.find((belt) => belt.id === group.on)?.name ?? group.on}`;
+/** How far a group moves, in its own unit, or what holds it at first. */
+function reach(group: Group, holder: (id: string) => string): string {
+  if (group.kind === "carried") return `on ${holder(group.on ?? GROUND)}`;
   return group.kind === "slide" ? `${round(group.travel)} mm` : `${round(group.travel)}°`;
 }
 
@@ -49,7 +49,7 @@ export function ProposalView({ proposal: listed, shown, onShow }: { proposal: Pr
         <Section title="Moving groups" count={groups.length}>
           {groups.map((group) => {
             const Icon = KIND_ICONS[group.kind];
-            return row(`group:${group.id}`, <Icon size={14} />, group.name, reach(group, belts), group.parts, group.sure);
+            return row(`group:${group.id}`, <Icon size={14} />, group.name, reach(group, words.holderOf), group.parts, group.sure);
           })}
         </Section>
       )}

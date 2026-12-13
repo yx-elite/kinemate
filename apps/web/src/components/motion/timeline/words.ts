@@ -1,7 +1,10 @@
-import type { Belt, Group, Start } from "@kinemate/schema";
+import { AWAY, type Belt, GROUND, type Group, ownerOf, type Start } from "@kinemate/schema";
 
 /** A step as the words need it: a draft's step and a motion file's step alike. */
-type Said = { id: string; start: Start } & ({ do: "move"; group: string; to: number } | { do: "run"; belt: string; to?: string });
+type Said = { id: string; start: Start } & ({ do: "move"; group: string; to: number } | { do: "run"; belt: string; to?: string } | { do: "pass"; thing: string; to: string; at?: string });
+
+/** What a step's small arrow shows: which way it goes, or how a carried thing changes hands. */
+export type Way = "out" | "back" | "turn" | "turn-back" | "run" | "stay" | "pass" | "leave" | "arrive";
 
 /** A number with at most one decimal, such as "0.5" or "1,200". */
 export const round = (value: number) => (Math.round(value * 10) / 10).toLocaleString("en");
@@ -11,7 +14,16 @@ export function wordsFor(found: { belts: readonly Belt[]; groups: readonly Group
   const things = new Map<string, Belt | Group>([...found.belts, ...found.groups].map((thing) => [thing.id, thing]));
   const byId = new Map(steps.map((step) => [step.id, step]));
   const nameOf = (id: string) => things.get(id)?.name ?? id;
-  const ownerOf = (step: Said) => (step.do === "move" ? step.group : step.belt);
+  /** A holder of a carried thing by name: a belt or a group, the ground, or away. */
+  const holderOf = (id: string) => (id === GROUND ? "the ground" : id === AWAY ? "away" : nameOf(id));
+  /** A pass in words: who takes the thing, or that it leaves, comes in or is set down. */
+  const pass = (step: Extract<Said, { do: "pass" }>): { words: string; way: Way } => {
+    const thing = nameOf(step.thing);
+    if (step.to === AWAY) return { words: `${thing} leaves`, way: "leave" };
+    const at = step.at ? ` at ${step.at}` : "";
+    if (step.to === GROUND) return { words: `${thing} is set down${at}`, way: step.at ? "arrive" : "pass" };
+    return { words: `${thing} passes to ${nameOf(step.to)}${at}`, way: step.at ? "arrive" : "pass" };
+  };
   const kindOf = (id: string) => {
     const thing = things.get(id);
     return thing && "kind" in thing ? thing.kind : undefined;
@@ -20,23 +32,29 @@ export function wordsFor(found: { belts: readonly Belt[]; groups: readonly Group
   const unitOf = (id: string) => (kindOf(id) === "turn" ? "°" : " mm");
   return {
     /** What a step does, such as "Pop-up to 100 mm" or "Top belt runs to Lift". */
-    what: (step: Said) => (step.do === "move" ? `${nameOf(step.group)} to ${round(step.to)}${unitOf(step.group)}` : `${nameOf(step.belt)} runs${step.to ? ` to ${step.to}` : ""}`),
+    what: (step: Said) => (step.do === "move" ? `${nameOf(step.group)} to ${round(step.to)}${unitOf(step.group)}` : step.do === "pass" ? pass(step).words : `${nameOf(step.belt)} runs${step.to ? ` to ${step.to}` : ""}`),
     /**
      * A step's own short label on its bar: where it goes, or that it runs. A slide shows which way
      * from where it stood (`from`): ↑ out, ↓ back, such as "↑25".
      */
     label: (step: Said, from?: number) => {
       if (step.do === "run") return step.to ? `to ${step.to}` : "runs";
+      if (step.do === "pass") return step.to === AWAY ? "leaves" : `→ ${holderOf(step.to)}`;
       if (kindOf(step.group) === "turn") return `${round(step.to)}°`;
       const way = from === undefined || from === step.to ? "" : step.to > from ? "↑" : "↓";
       return way ? `${way}${round(step.to)}` : `${round(step.to)} mm`;
     },
     /**
      * What a step does and which way, from where its group stood before it (`from`): "Extends 0 →
-     * 25 mm", "Retracts 25 → 0 mm", "Turns 0° → 90°", or "Runs forward to Station 1". `way` picks
-     * its arrow.
+     * 25 mm", "Retracts 25 → 0 mm", "Turns 0° → 90°", "Runs forward to Station 1" or "Passes to
+     * Pop-up". `way` picks its arrow.
      */
-    does: (step: Said, from: number): { words: string; way: "out" | "back" | "turn" | "turn-back" | "run" | "stay" } => {
+    does: (step: Said, from: number): { words: string; way: Way } => {
+      if (step.do === "pass") {
+        const said = pass(step);
+        // On its own card the thing is the title, so the words start with what happens to it.
+        return { ...said, words: step.to === AWAY ? "Leaves the machine" : step.to === GROUND ? `Is set down${step.at ? ` at ${step.at}` : ""}` : `Passes to ${nameOf(step.to)}${step.at ? ` at ${step.at}` : ""}` };
+      }
       if (step.do === "run") return { words: `Runs forward${step.to ? ` to ${step.to}` : ""}`, way: "run" };
       if (kindOf(step.group) === "turn") return { words: `Turns ${round(from)}° → ${round(step.to)}°`, way: step.to < from ? "turn-back" : "turn" };
       if (step.to === from) return { words: `Stays at ${round(step.to)} mm`, way: "stay" };
@@ -51,5 +69,6 @@ export function wordsFor(found: { belts: readonly Belt[]; groups: readonly Group
       return `${"after" in start ? "after" : "with"} ${name}${start.wait ? `, wait ${round(start.wait)} s` : ""}`;
     },
     nameOf,
+    holderOf,
   };
 }

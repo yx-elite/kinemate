@@ -149,6 +149,13 @@ still knows what it looked at, what the tool box answered, and why it decided wh
   it, and `approved` when the step has that flag. Then the cycle time and the aim. When the newest
   proposal isn't the one accepted, its draft follows, in the same lines; before anything is
   accepted, the draft is the timeline. Nothing before there is a proposal.
+  Each ends with **what holds what**, worked out by `placesOf` exactly as the 3D view plays it: the
+  groups that are mounted or carry, then for each carried thing who holds it from when, why (the
+  step, or the point where a carrying group meets or leaves it), and where it is at the end of the
+  cycle (the station, or its middle in mm). So Kinora plans a step from where the thing is then,
+  not from where the drawing shows it. A line that starts with "Wrong" names two things the steps
+  bring to the same place, such as a pallet that rides to a station where another still stands. The helper gives it the part list's boxes for this
+  (`whatIsKnown` in `ai-runs.ts`).
 - **The saved proposal.** What moves belongs to the module, not to one chat. When the module has a
   saved proposal the chat doesn't hold, such as in a new chat, the newest one goes in: every belt,
   group and station. Its cycle is left out: the timeline says what plays now. Asked to find what
@@ -318,9 +325,9 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 | `part_info(path)` | Everything known about one part or assembly (below) |
 | `ask_engineer(question, options)` | Asks the engineer a question the part list can't settle, and waits for the answer |
 | `submit_proposal(proposal)` | Hands in what moves and a first draft of the cycle (below) |
-| `cycle()` | The cycle as it stands: each step with its start and end in seconds, whether it is approved, the cycle time and which steps are approved |
-| `change_steps(changes)` | Changes only the steps it names: their start, time, `to`, profile, with a reason |
-| `add_step(step)` | Adds one step to the cycle |
+| `cycle()` | The cycle as it stands: each step with its start and end in seconds, whether it is approved, the cycle time and which steps are approved, and each group with what it rides or is mounted on and from where it carries |
+| `change_steps(changes)` | Changes only the steps it names: their start, time, `to`, profile, and a pass step's `at`, with a reason |
+| `add_step(step)` | Adds one step to the cycle: a move, a run or a pass |
 | `remove_step(step, why)` | Takes one step out of the cycle |
 | `ask_to_change_approved(step, change, why)` | Asks the engineer before it changes or removes a step they approved (below) |
 | `select_steps(steps)` | Chooses steps on the engineer's timeline, so they see which ones Kinora talks about |
@@ -385,6 +392,14 @@ the tool's input. Before it writes `proposal.json` into the run folder, it check
    `packages/schema`, in the same words. Both test suites run the cases in
    `packages/schema/test/proposal-problems.json`, so the two can't drift apart.
 3. **Every path** is in the part list.
+
+**What is carried.** The tool's own words tell Kinora how to say who holds what (the shape is in
+[motion.md](motion.md), "What the machine carries"): one carried group per thing, such as one per
+pallet, with `on` for who holds it as the cycle starts; `carries: { from }` on a slide or turn
+that lifts or pushes what stands on it, with how far it goes before it meets the thing; a `pass`
+step where a thing changes hands, leaves the machine (`to: "away"`) or comes back at a station
+(`at`); and `on` for a slide or turn mounted on another. The names `ground` and `away` are kept, so
+no belt or group can have them.
 
 A wrong proposal comes back as an error that lists up to ten problems, and nothing is written.
 Claude fixes them and hands in again. A later good proposal replaces the earlier one in the run
@@ -524,6 +539,10 @@ compares the proposal with the test conveyor's truth file, point by point:
 | 2 drive pulleys | one turn holds the shaft at the motor end and its pulleys, about Z, through the shaft's centre line within 30 mm |
 | 1 for the pallets | every pallet rides on its own layer's belt |
 
+Two more checks stand outside the 12 points (`carry_check`, printed after the score and in `--json`
+as `carry`): each pallet is its own carried group, and the pop-up carries its pallet from where it
+meets it (the truth's `freeTravel`, within 2 mm).
+
 The draft cycle is checked too, outside the 12 points: it should move every slide and run both
 belts. The truth file has no times, and the engineer changes the cycle anyway.
 
@@ -619,6 +638,20 @@ What the tries showed:
 
 So High stays the default for finding what moves. Medium is enough for changing single steps and
 for questions, at about the same price per run.
+
+**What is carried, tried for real** (Claude Opus 5.5 at Medium, 13 December 2026). On a customer's
+two-level pallet conveyor, kept outside this repository, an earlier run had made the lifted pallet a
+slide of its own, to lower it with its lift. Asked once to find what moves again, with the hint that
+the pallet comes down with the lift only until it sits on the belt and that the pallet at the lift
+then leaves the line, Kinora asked before it took out the approved step that lowered the pallet, and
+handed in: one carried group per pallet, the lift with `carries: { from: 12 }` (the pallet is drawn
+88 mm up, the cylinder strokes 100), a new station at the end of the belt, a pass to away once the
+pallet gets there, and a pass that brings it back at the last stopper. Worked out by `placesOf`:
+no two things in one place, and the cycle ends as it began. One run, 138 s, US $0.88.
+
+On the test conveyor the same day, one run through the page: 12/12, both carry points (six pallets,
+each its own group; the pop-up carries from 10 mm), 135 s. Asked a question next, Kinora read the
+"Wrong" line of its own draft and said that two pallets end at the same place. Both turns: US $0.60.
 
 **The recording.** With `KINEMATE_RECORD_RUN=1`, a run that gets 12/12 is saved to
 `packages/ai/test/recordings/run-test-conveyor.jsonl`, with only the fields Kinemate reads (see

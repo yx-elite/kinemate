@@ -37,15 +37,8 @@ export const MotionFile = z
   });
 export type MotionFile = z.infer<typeof MotionFile>;
 
-/** What doesn't fit together in a motion file: the proposal's checks, and a belt run to a station that isn't there. */
-export function motionProblems(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">): string[] {
-  const problems = proposalProblems({ belts: motion.belts, groups: motion.groups, cycle: motion.steps });
-  const stations = new Set(motion.stations.map((station) => station.name));
-  for (const found of motion.steps) {
-    if (found.do === "run" && found.to !== undefined && !stations.has(found.to)) problems.push(`Step "${found.id}" runs to "${found.to}", which is no station.`);
-  }
-  return problems;
-}
+/** What doesn't fit together in a motion file: the proposal's checks. */
+export const motionProblems = (motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">): string[] => proposalProblems({ belts: motion.belts, groups: motion.groups, stations: motion.stations, cycle: motion.steps });
 
 /**
  * One edit to a motion file, yours or Kinora's: a step put in place of the step with the same id, a
@@ -132,21 +125,30 @@ const sameStart = (a: Start, b: Start) => JSON.stringify({ ...a, wait: a.wait ||
 /** Two profiles alike: the same name, or the same shares and softness. */
 const sameProfile = (a: MoveProfile, b: MoveProfile) => (typeof a === "string" || typeof b === "string" ? a === b : a.speedUp === b.speedUp && a.slowDown === b.slowDown && (a.soft ?? 0) === (b.soft ?? 0));
 
-/** What a step's approval guards, as a draft step or a motion step has it. A draft leaves the profile out to keep the step's own. */
-type Guarded = { do: "move"; group: string; to: number; time: number; profile?: MoveProfile } | { do: "run"; belt: string; time: number };
+/** What a step's approval guards, as a draft step or a motion step has it. A draft leaves the profile out to keep the step's own, and a run's station. */
+type Guarded = { do: "move"; group: string; to: number; time: number; profile?: MoveProfile } | { do: "run"; belt: string; time: number; to?: string } | { do: "pass"; thing: string; to: string; at?: string; time: number };
+
+/** What a step moves, runs or passes: the belt or group its row on the timeline belongs to. */
+export const ownerOf = (step: { do: "move"; group: string } | { do: "run"; belt: string } | { do: "pass"; thing: string }): string => (step.do === "move" ? step.group : step.do === "run" ? step.belt : step.thing);
 
 /**
  * What changed between an approved step and another version of it, beyond its start: what it moves,
- * where it goes (`to`), its time (and so its speed) or its profile. In the words Kinora reads.
+ * where it goes (`to`, and `at` for a pass), its time (and so its speed) or its profile. In the
+ * words Kinora reads. A draft's run that names no station keeps the step's own.
  */
 function changedFields(approved: Guarded, other: Guarded): string[] {
-  if (approved.do !== other.do || (approved.do === "move" ? approved.group !== (other as typeof approved).group : approved.belt !== (other as typeof approved).belt)) return ["what it moves"];
+  if (approved.do !== other.do || ownerOf(approved) !== ownerOf(other)) return ["what it moves"];
   const fields: string[] = [];
   if (approved.do === "move" && other.do === "move") {
     if (approved.to !== other.to) fields.push('"to"');
-    if (approved.time !== other.time) fields.push('"time"');
-    if (other.profile !== undefined && approved.profile !== undefined && !sameProfile(approved.profile, other.profile)) fields.push('"profile"');
-  } else if (approved.time !== other.time) fields.push('"time"');
+  } else if (approved.do === "run" && other.do === "run") {
+    if (other.to !== undefined && approved.to !== other.to) fields.push('"to"');
+  } else if (approved.do === "pass" && other.do === "pass") {
+    if (approved.to !== other.to) fields.push('"to"');
+    if (approved.at !== other.at) fields.push('"at"');
+  }
+  if (approved.time !== other.time) fields.push('"time"');
+  if (approved.do === "move" && other.do === "move" && other.profile !== undefined && approved.profile !== undefined && !sameProfile(approved.profile, other.profile)) fields.push('"profile"');
   return fields;
 }
 
@@ -195,7 +197,9 @@ function kinoraStep(found: CycleStep, saved: MotionStep | undefined): MotionStep
   const guess = !(saved && saved.time === found.time && !saved.guess);
   const set = { id: found.id, start: found.start, time: found.time, by: "kinora" as const, why: found.why, ...(guess && { guess: true }), ...(saved?.seeThrough && { seeThrough: saved.seeThrough }) };
   if (found.do === "move") return { ...set, do: "move", group: found.group, to: found.to, profile: found.profile ?? (saved?.do === "move" ? saved.profile : "smooth") };
-  return { ...set, do: "run", belt: found.belt, ...(saved?.do === "run" && saved.belt === found.belt && saved.to !== undefined && { to: saved.to }) };
+  if (found.do === "pass") return { ...set, do: "pass", thing: found.thing, to: found.to, ...(found.at !== undefined && { at: found.at }) };
+  const to = found.to ?? (saved?.do === "run" && saved.belt === found.belt ? saved.to : undefined);
+  return { ...set, do: "run", belt: found.belt, ...(to !== undefined && { to }) };
 }
 
 /**
@@ -293,7 +297,9 @@ export function waitingOn(steps: readonly Pick<MotionStep, "id" | "start">[], id
 export function motionFromProposal(id: string, proposal: Proposal): MotionFile {
   const steps = proposal.cycle.map((found): MotionStep => {
     const set = { id: found.id, start: found.start, time: found.time, by: "kinora" as const, why: found.why, guess: true };
-    return found.do === "move" ? { ...set, do: "move", group: found.group, to: found.to, profile: found.profile ?? "smooth" } : { ...set, do: "run", belt: found.belt };
+    if (found.do === "move") return { ...set, do: "move", group: found.group, to: found.to, profile: found.profile ?? "smooth" };
+    if (found.do === "pass") return { ...set, do: "pass", thing: found.thing, to: found.to, ...(found.at !== undefined && { at: found.at }) };
+    return { ...set, do: "run", belt: found.belt, ...(found.to !== undefined && { to: found.to }) };
   });
   return { format: 1, fromProposal: id, belts: proposal.belts, groups: proposal.groups, stations: proposal.stations, steps };
 }

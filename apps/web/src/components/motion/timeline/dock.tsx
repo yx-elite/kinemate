@@ -1,6 +1,6 @@
 "use client";
 
-import { applyChanges, type ChangedStep, type ChosenStep, type MotionChange, type MotionFile, type MotionStep, moveFrom, type StepSeeThrough, timing as timingOf, waitsFor } from "@kinemate/schema";
+import { applyChanges, type ChangedStep, type ChosenStep, type DrawnBox, type Group, type MotionChange, type MotionFile, type MotionStep, moveFrom, ownerOf, placesOf, type StepSeeThrough, timing as timingOf, waitsFor } from "@kinemate/schema";
 import type { MoveArrow, PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { ChevronDown, CirclePause, Pause, Play, Repeat, SkipBack, StepForward } from "lucide-react";
@@ -45,6 +45,8 @@ type Props = {
   cardPlace: HTMLElement | null;
   /** Where each group stands as drawn, in mm, once the 3D view knows: it puts each group under its nearest station. */
   middles?: ReadonlyMap<string, readonly [number, number, number]>;
+  /** Each group's box as drawn, in mm, once the 3D view knows: it places what the machine carries, so its rows show who holds it. */
+  boxes?: ReadonlyMap<string, DrawnBox>;
   /** Opens the chat with Kinora about these steps, as chips above its box. */
   onAsk: (steps: ChosenStep[]) => void;
   /** Counts the clicks beside the machine: each one leaves no step chosen. */
@@ -106,7 +108,7 @@ function between(from: MotionStep, to: MotionStep, t: number, starts: readonly [
  * above it hears the new height at once, so everything moves together. Space plays and pauses, and
  * the arrow keys go to the step before or after, anywhere on the page but in a text field.
  */
-export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, clears, onMark, onArrow, phone, onHeight, kinora }: Props) {
+export function TimelineDock({ view, state, canEdit, cardPlace, middles, boxes, onAsk, clears, onMark, onArrow, phone, onHeight, kinora }: Props) {
   /** The motion as it plays: Kinora's change as a preview while its card waits, or the motion itself. */
   const saved = kinora?.ghost ?? state.motion!;
   /** You change the motion only while no change of Kinora's waits: Accept or Reject it first. */
@@ -129,14 +131,20 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, 
     const times = timingOf(real.steps).times;
     const was = pending.flatMap(({ id, before }) => {
       const at = before && times.get(id);
-      return before && at ? [{ id, owner: before.do === "move" ? before.group : before.belt, start: at.start, end: at.end }] : [];
+      return before && at ? [{ id, owner: ownerOf(before), start: at.start, end: at.end }] : [];
     });
     return { ids: new Set(pending.flatMap((step) => (step.after ? [step.id] : []))), was };
   }, [pending, real]);
   const order = useMemo(() => stepOrder(saved.steps, base.times), [saved, base]);
   const words = useMemo(() => wordsFor(saved, saved.steps), [saved]);
   const player = usePlayer(view, base, order);
+  /** Who holds each carried thing through the cycle, as the 3D view plays it. */
+  const places = useMemo(() => placesOf(motion, boxes), [motion, boxes]);
   const changeStep = (step: MotionStep) => state.change([{ change: "step", step }]);
+  /** Changes a group itself: what it is mounted on, or from where it carries what stands on it. */
+  const changeGroup = (group: Group) => state.change([{ change: "found", belts: saved.belts, groups: saved.groups.map((found) => (found.id === group.id ? group : found)), stations: saved.stations }]);
+  /** The parts of the belt or group a step moves, runs or passes. */
+  const partsOf = (id: string) => [...saved.groups, ...saved.belts].find((found) => found.id === id)?.parts ?? [];
   /** Accepts or removes the parts Kinora named to turn see-through while the chosen step plays. */
   const changeGlass = (step: MotionStep, glass: StepSeeThrough | null) => {
     const rest = { ...step };
@@ -163,8 +171,7 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, 
 
   const choose = (step: MotionStep) => {
     setSelected(step.id);
-    const owner = step.do === "move" ? saved.groups.find((group) => group.id === step.group) : saved.belts.find((belt) => belt.id === step.belt);
-    onMark(owner?.parts ?? []);
+    onMark(partsOf(ownerOf(step)));
     player.seek(base.times.get(step.id)!.start);
   };
   const close = () => {
@@ -173,10 +180,10 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, 
   };
   /** Adds a step on `row` at `seconds`, or at the playhead, and opens its card. */
   const add = (row: Row, seconds = player.now()) => {
-    const step = newStep(saved, base.times, row, seconds);
+    const step = newStep(saved, base.times, row, seconds, places.thing(row.id, seconds)?.on);
     if (!state.change([{ change: "add", step }])) return;
     setSelected(step.id);
-    onMark((row.kind === "belt" ? saved.belts : saved.groups).find((found) => found.id === row.id)?.parts ?? []);
+    onMark(partsOf(row.id));
   };
   /** Takes a step away. Steps that waited for it keep their place in time, waiting for another. Undo brings it back. */
   const remove = (step: MotionStep) => {
@@ -432,6 +439,7 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, 
             onFold={(name) => setFolded((now) => new Set(now.has(name) ? [...now].filter((other) => other !== name) : [...now, name]))}
             onApprove={state.canApprove ? approveRow : undefined}
             onAdd={canChange ? add : undefined}
+            held={places.held}
             ghost={ghost}
             cursor={cursor}
             least={Math.max(held, ghost ? timingOf(real.steps).cycle : 0)}
@@ -450,6 +458,7 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, onAsk, 
                 step={chosen}
                 words={words}
                 onChange={canChange ? changeStep : undefined}
+                onGroup={canChange ? changeGroup : undefined}
                 onGlass={canChange ? (glass) => changeGlass(chosen, glass) : undefined}
                 onApprove={state.canApprove && !kinora?.ghost ? (on) => state.approve([chosen.id], on) : undefined}
                 onDelete={canChange ? () => remove(chosen) : undefined}

@@ -13,8 +13,12 @@ profile.
 
 ## Steps
 
-A step either moves a group to `to` (mm for a slide, degrees for a turn, from its start), or runs
-a belt for its time. A run may name a station in `to`: the belt carries its pallets there.
+A step does one of three things:
+
+- `move`: a group goes to `to` (mm for a slide, degrees for a turn, from its start).
+- `run`: a belt runs for its time, and carries what is on it to the next station ahead, or to the
+  station `to` when it names one.
+- `pass`: a carried thing passes to a new holder (see "What the machine carries").
 
 When a step starts:
 
@@ -32,6 +36,54 @@ the chat's see-through, and solid again after it. Files without it stay valid.
 
 Steps never wait for each other in a loop. `motionProblems` says, in plain words, what doesn't fit
 together, with the same checks as a proposal (`proposalProblems`), and parsing refuses such a file.
+
+## What the machine carries
+
+A carried group is one thing the machine carries, such as one pallet or one workpiece. Something
+always holds it: a belt, a slide or turn, the ground (`"ground"`: it stays where it is), or it is
+out of the machine (`"away"`: out of sight). `on` says who holds it as the cycle starts; left out,
+it is the ground. Who holds it changes as the cycle plays, in three ways, and the thing keeps its
+place each time, so it goes on from where it was left:
+
+- **A belt's run** carries what is on the belt as the run starts. A thing that comes onto the belt
+  while it runs, set down by a lifter or passed to it, rides the rest of that run. A thing that is
+  lifted off the belt stays where its lifter holds it.
+- **A slide or turn that carries** has `carries: { "from": 10 }`: how far along its travel it meets
+  what stands on it. A pop-up with 10 mm of free travel under its pallet lifts the pallet from
+  10 mm up. On its way back it leaves the pallet at 10 mm, on what held it before (the belt), and
+  goes on alone. So the pallet sits on the pop-up while it is up, and on the belt once it is down,
+  and the belt's next run carries it on from there. It carries only what it reaches then: a thing
+  whose box stands over it, ahead of it along its axis, within 50 mm. When the drawing shows the
+  pop-up up with a pallet on it, the cycle starts with the pop-up holding it.
+- **A pass step** hands a thing over as the step starts: `{ "do": "pass", "thing": "pallet-1",
+  "to": "gripper" }`. To a slide or turn, it then moves with it (a gripper, a clamp, a vacuum
+  cup); to a belt, the belt's runs carry it; to `"ground"`, it stays put. To `"away"`, it leaves
+  the machine: it shrinks out of sight over the step's time. A pass from away brings it back, and
+  `at` names the station it shows up at (its middle goes to the station, turned as drawn). This is
+  how a pallet goes from the end of one belt to the start of another.
+
+A slide or turn can be mounted on another one: `on: "lift"`. It then moves with it, as a gripper
+on its lift on its carriage does, and what it holds moves with both.
+
+Each pallet is its own carried group, so each can stand at its own station. With several things
+on one belt, a run carries each to its own next station.
+
+`placesOf(motion, boxes)` in `packages/schema/src/places.ts` works all of this out: every group's
+move at any time, who holds each carried thing over the cycle (`held`), how much of it shows, and
+the things the steps bring to stand in the same place (`clashes`: two boxes more than 10 mm into
+each other as a step ends, unless the drawing shows them so).
+It is the one sum the 3D view, the timeline and Kinora read, so they always agree. `boxes` are the
+groups' boxes as drawn, in mm: the 3D view measures them from the model, and the helper takes them
+from the part list (`boxesOf`). Without a box a thing still changes hands by a pass step, but no
+belt and no carrying slide moves it.
+
+On the timeline, each carried thing has a row under **Carried**. Its pass steps are its bars, and
+the name of who holds it is written along the row from when they take it. Add a pass with the "+"
+on its row. A move's card also shows what its group is mounted on, and from where it carries what
+stands on it; both hold for the group in all its steps.
+
+Not yet: a belt mounted on something that moves (a lift with its own belt), and things that wait
+for each other.
 
 ## The sums
 
@@ -210,15 +262,18 @@ plays stayed at 60 fps with no long task.
 
 ## Playing the cycle
 
-`posesAt(cycle, t, middles)` in `packages/viewer/src/poses.ts` gives where every group is at `t`
-seconds, as one matrix per group in the drawing's frame, in metres:
+`posesAt(cycle, t)` in `packages/viewer/src/poses.ts` gives where every group is at `t` seconds,
+as one matrix per group in the drawing's frame, in metres. The places come from `placesOf` (see
+"What the machine carries"):
 
 - Every group starts where the drawing shows it. A move takes it from where it was to `to`, with
   its profile.
 - A slide moves along its axis by how far it is from where it was drawn (`modelledAt`). A turn
-  turns about its axis.
-- A group a belt carries rides to the run's `to` station, or else to the next station ahead, with
-  the smooth profile. This needs the group's middle as drawn, which the view measures once.
+  turns about its axis. A group mounted on another moves with it.
+- A carried thing moves with whoever holds it then. On a belt it rides to the run's `to` station,
+  or else to the next station ahead beside its path, with the smooth profile.
+- A thing on its way out of the machine, or back in, shrinks toward its own middle, or grows from
+  it.
 
 `createMoving()` in `packages/viewer/src/moving.ts` puts each piece of a group where its matrix says,
 from where it was first drawn, so small errors never add up. Hidden pieces are skipped. The clock
@@ -230,5 +285,4 @@ On the real conveyor (Apple M4, 1440 × 900, 2026-12-12), playing stayed at 60 f
 hands off and while turning the model: the same as turning while still. The same with the timeline
 open, measured again on the development server.
 
-Not yet: see-through glass doesn't follow moving parts, pulleys don't spin, and a belt carries one
-group at a time.
+Not yet: see-through glass doesn't follow moving parts, and pulleys don't spin.

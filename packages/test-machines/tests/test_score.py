@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from kinemate_test_machines import conveyor
-from kinemate_test_machines.score import cycle_check, score
+from kinemate_test_machines.score import carry_check, cycle_check, score
 
 SURE = {"evidence": "From the truth file", "sure": "high"}
 
@@ -42,15 +42,16 @@ def _right(truth: dict[str, Any]) -> dict[str, Any]:
             parts = full(truth["groups"][name])
             groups.append({"id": name.lower(), "name": name, "parts": parts} | slide | SURE)
             groups[-1]["modelledAt"] = drawn
+            if "freeTravel" in motion:
+                groups[-1]["carries"] = {"from": motion["freeTravel"]}
         else:
             turn = {"kind": "turn", "axis": [0, 0, 1], "origin": motion["drive"]["at"]}
             turn |= {"travel": 360, "modelledAt": 0}
             parts = full(motion["drive"]["parts"])
             groups.append({"id": name.lower(), "name": name, "parts": parts} | turn | SURE)
-    for layer in truth["layers"]:
-        pallets = [p["path"] for p in truth["pallets"] if p["layer"] == layer["name"]]
-        carried = {"kind": "carried", "on": layer["name"], "parts": full(pallets)}
-        groups.append({"id": f"pallets-{layer['name']}", "name": "Pallets"} | carried | SURE)
+    for at, pallet in enumerate(truth["pallets"], start=1):
+        carried = {"kind": "carried", "on": pallet["layer"], "parts": full([pallet["path"]])}
+        groups.append({"id": f"pallet-{at}", "name": f"Pallet {at}"} | carried | SURE)
     stations = [
         {"name": f"Station {s['n']}", "at": [s["palletX"], 900, 0]} for s in truth["stations"]
     ]
@@ -85,6 +86,18 @@ def test_a_right_proposal_gets_12_of_12(key: dict[str, Any]) -> None:
     assert len(points) == 12
     assert [p.name for p in points if not p.ok] == []
     assert cycle_check(_right(key), key).ok
+    assert all(p.ok for p in carry_check(_right(key), key))
+
+
+def test_shared_pallets_and_a_lift_that_carries_nothing_are_named(key: dict[str, Any]) -> None:
+    proposal = _right(key)
+    pallets = [g for g in proposal["groups"] if g["kind"] == "carried"]
+    pallets[0]["parts"] += pallets[1]["parts"]
+    proposal["groups"].remove(pallets[1])
+    del _group(proposal, "popup")["carries"]
+    assert [p.ok for p in carry_check(proposal, key)] == [False, False]
+    _group(proposal, "popup")["carries"] = {"from": 40}
+    assert "from 40 mm, should be 10 mm" in carry_check(proposal, key)[1].why
 
 
 def test_the_same_slide_upside_down_counts(key: dict[str, Any]) -> None:
@@ -115,7 +128,7 @@ def test_the_same_slide_upside_down_counts(key: dict[str, Any]) -> None:
             ["Top drive pulley turns"],
         ),
         (lambda p: _group(p, "pulleybottom").update(axis=[0, 1, 0]), ["Bottom drive pulley turns"]),
-        (lambda p: _group(p, "pallets-bottom").update(on="top"), ["Pallets ride on their belts"]),
+        (lambda p: _group(p, "pallet-5").update(on="top"), ["Pallets ride on their belts"]),
     ],
 )
 def test_each_mistake_loses_its_own_point(

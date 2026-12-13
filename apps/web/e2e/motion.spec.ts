@@ -426,7 +426,14 @@ test("the draft cycle plays on the timeline: scrub the ruler, step with the keys
 });
 
 /** The module's motion.json as saved on disk, once it holds what `check` waits for. */
-async function savedMotion(check: (motion: { fromProposal?: string; steps: { id: string; time: number; by: string; guess?: boolean; start: object; profile?: unknown; approved?: object }[]; target?: number }) => boolean) {
+type SavedMotion = {
+  fromProposal?: string;
+  groups: { id: string; carries?: { from: number } }[];
+  steps: { id: string; do: string; to?: unknown; time: number; by: string; guess?: boolean; start: object; profile?: unknown; approved?: object }[];
+  target?: number;
+};
+
+async function savedMotion(check: (motion: SavedMotion) => boolean) {
   const file = path.join(line.workspace.path, "modules", "infeed", "motion.json");
   let found;
   await expect
@@ -716,6 +723,71 @@ test("you add a step on a row with none, its card says which way it goes, Delete
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(bars).toHaveCount(1);
   await savedMotion((motion) => motion.steps.length === 2 && motion.steps[1].by === "you");
+});
+
+test("a pallet has its own row that says who holds it: the pop-up, then the belt it is left on; the pop-up's card says from where it carries, and a pass you add sends the pallet away", async ({ page }) => {
+  // The conveyor is drawn with its pop-up up and pallet 1 on it, 10 mm of free travel under the pallet.
+  const truth = JSON.parse(await readFile(conveyorTruth, "utf8"));
+  const paths = (parts: string[]) => parts.map((part) => `${truth.name}/${part}`);
+  const lift = truth.motions.find((motion: { group: string }) => motion.group === "popup");
+  const found = await proposal();
+  const groups = [
+    { id: "popup", name: "Pop-up", parts: paths(truth.groups.popup), evidence: "It lifts the pallet.", sure: "high", kind: "slide", axis: [0, 1, 0], travel: lift.stroke, modelledAt: lift.modelledAt, carries: { from: lift.freeTravel } },
+    { id: "pallet-1", name: "Pallet 1", parts: paths(truth.groups.pallet.filter((part: string) => part.startsWith(`${truth.pallets[0].path}/`))), evidence: "It rides the belt.", sure: "high", kind: "carried", on: "top" },
+  ];
+  const stations = [{ name: "Station 3", at: [0, 900, 0] }, { name: "Way out", at: [-1200, 900, 0] }];
+  const cycle = [
+    { id: "lower", do: "move", group: "popup", to: 0, start: { first: true }, time: 0.8, why: "It sets the pallet down." },
+    { id: "run", do: "run", belt: "top", start: { after: "lower" }, time: 1, why: "The pallet goes on." },
+  ];
+  await script([{ call: "submit_proposal", args: { proposal: { belts: found.belts, groups, stations, cycle } } }]);
+  await onMotion(page);
+  await startRun(page, "");
+  const dock = page.getByRole("region", { name: "Timeline" });
+  await dock.getByRole("button", { name: "Accept all" }).click({ timeout: 30_000 });
+  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
+
+  // The pallet's row, under Carried, names who holds it: the pop-up as drawn, then the belt it is set down on.
+  const lanes = dock.getByRole("group", { name: "Steps on the timeline" });
+  await expect(dock.getByRole("list").getByText("Carried", { exact: true })).toBeVisible();
+  const [byPopup, byBelt] = ["popup", "top"].map((holder) => lanes.locator(`[data-held="${holder}"]`));
+  await expect(byPopup).toHaveText("Pop-up");
+  await expect(byBelt).toHaveText("Top belt");
+  // The belt takes it while the pop-up still goes down: before the pop-up's bar ends.
+  const lower = lanes.getByRole("button", { name: /^Pop-up/ });
+  const [handOver, bar] = [(await byBelt.boundingBox())!, (await lower.boundingBox())!];
+  expect(handOver.x).toBeGreaterThan(bar.x + bar.width / 2);
+  expect(handOver.x).toBeLessThan(bar.x + bar.width);
+
+  // The pop-up's card says that it carries, and from where. A new meeting point is saved for the group.
+  await lower.click();
+  const card = page.getByRole("region", { name: "Step: Pop-up to 0 mm" });
+  await expect(card.getByRole("radiogroup", { name: "Carries what stands on it" }).getByRole("radio", { checked: true })).toHaveText("What\u2019s on it");
+  const meets = card.getByRole("textbox", { name: "Meets it at" });
+  await expect(meets).toHaveValue(String(lift.freeTravel));
+  await meets.fill("40");
+  await meets.press("Enter");
+  await savedMotion((motion) => motion.groups.find((group) => group.id === "popup")?.carries?.from === 40);
+  // Met half way up, the pallet is left half way down: the belt's name starts earlier on the row.
+  await expect.poll(async () => (await byBelt.boundingBox())!.x).toBeLessThan(handOver.x - 4);
+
+  // The "+" on the pallet's row adds a pass at the playhead, the cycle's start: the pop-up holds it then, so it passes to the belt.
+  const name = (await dock.getByRole("list").getByText("Pallet 1", { exact: true }).boundingBox())!;
+  const box = (await lanes.boundingBox())!;
+  await page.mouse.move(box.x + box.width - 40, name.y + name.height / 2);
+  await lanes.getByRole("button", { name: "Add a step for Pallet 1 here" }).click();
+  const pass = page.getByRole("region", { name: "Step: Pallet 1 passes to Top belt" });
+  await expect(pass).toBeVisible();
+  await savedMotion((motion) => motion.steps.length === 3 && motion.steps[2].do === "pass" && motion.steps[2].to === "top" && motion.steps[2].by === "you");
+
+  // Passed to "Away", it leaves the machine: the card and its bar say so, and no station is asked for.
+  await pass.getByRole("button", { name: "Passes to", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Away" }).click();
+  const leaves = page.getByRole("region", { name: "Step: Pallet 1 leaves" });
+  await expect(leaves).toBeVisible();
+  await expect(leaves.getByRole("button", { name: "Shows up at", exact: true })).toHaveCount(0);
+  await expect(lanes.getByRole("button", { name: /^Pallet 1 leaves/ })).toBeVisible();
+  await savedMotion((motion) => motion.steps[2].to === "away");
 });
 
 test("Allow and Deny answer what Kinora asks to do", async ({ page }) => {

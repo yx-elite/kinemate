@@ -29,15 +29,33 @@ const finding = { id: Id, name: z.string().min(1), parts: z.array(PartPath).min(
 export const Belt = z.object({ ...finding, direction: Direction, surface: z.number().finite() });
 export type Belt = z.infer<typeof Belt>;
 
+/** Where a carried thing rests when nothing that moves holds it: it stays where it is. */
+export const GROUND = "ground";
+/** Where a carried thing is while it is out of the machine: out of sight. */
+export const AWAY = "away";
+
+/**
+ * A slide or turn that carries what stands on it, past `from` on its travel (mm or degrees): a
+ * pop-up that meets its pallet 10 mm up lifts it from there, and on its way back leaves it at 10 mm
+ * on what held it before, such as the belt, and goes on alone.
+ */
+const Carries = z.object({ from: z.number().min(0) });
+
+/** What a slide and a turn share: where the drawing shows it, the group it is mounted on, and what it carries. */
+const mover = { travel: z.number().positive(), modelledAt: z.number().min(0), on: Id.optional(), carries: Carries.optional() };
+
 /**
  * Parts that move together. A slide moves along `axis` by up to `travel` mm; a turn turns about
  * `axis` through `origin` by up to `travel` degrees. `modelledAt` is where the drawing shows it,
- * from 0 to `travel`. Carried parts, such as pallets, ride on the belt `on`.
+ * from 0 to `travel`. A slide or turn mounted `on` another one moves with it, such as a gripper on
+ * its lift. A carried group is one thing the machine carries, such as one pallet: it starts `on` a
+ * belt or a slide or turn, or on the ground when left out, and who holds it changes as the cycle
+ * plays (see places.ts).
  */
 export const Group = z.discriminatedUnion("kind", [
-  z.object({ ...finding, kind: z.literal("slide"), axis: Direction, travel: z.number().positive(), modelledAt: z.number().min(0) }),
-  z.object({ ...finding, kind: z.literal("turn"), axis: Direction, origin: Vector, travel: z.number().positive(), modelledAt: z.number().min(0) }),
-  z.object({ ...finding, kind: z.literal("carried"), on: Id }),
+  z.object({ ...finding, kind: z.literal("slide"), axis: Direction, ...mover }),
+  z.object({ ...finding, kind: z.literal("turn"), axis: Direction, origin: Vector, ...mover }),
+  z.object({ ...finding, kind: z.literal("carried"), on: Id.optional() }),
 ]);
 export type Group = z.infer<typeof Group>;
 
@@ -71,13 +89,22 @@ export const MoveProfile = z.union([
 export type MoveProfile = z.infer<typeof MoveProfile>;
 
 /**
+ * A carried thing passes to a new holder as the step starts: a belt or a slide or turn by its id,
+ * the ground, or away. It keeps its place, unless `at` names the station it shows up at, as a thing
+ * coming back from away does. The step's time is how long it fades out or in.
+ */
+const pass = { do: z.literal("pass"), thing: Id, to: Id, at: z.string().min(1).optional() };
+
+/**
  * One step of the machine's cycle, as Claude drafts it. A group moves to `to` (mm or degrees from
- * its start), or a belt runs. Every time is Claude's guess until the engineer changes it. A move
- * keeps the profile it has on the timeline when Kinora leaves `profile` out.
+ * its start), a belt runs, to the station `to` when it names one, or a carried thing passes to a
+ * new holder. Every time is Claude's guess until the engineer changes it. A move keeps the profile
+ * it has on the timeline when Kinora leaves `profile` out, and a run its station.
  */
 export const CycleStep = z.discriminatedUnion("do", [
   z.object({ ...step, do: z.literal("move"), group: Id, to: z.number().min(0), profile: MoveProfile.optional() }),
-  z.object({ ...step, do: z.literal("run"), belt: Id }),
+  z.object({ ...step, do: z.literal("run"), belt: Id, to: z.string().min(1).optional() }),
+  z.object({ ...step, ...pass }),
 ]);
 export type CycleStep = z.infer<typeof CycleStep>;
 
@@ -117,12 +144,14 @@ const motionStep = {
 
 /**
  * One step of the cycle in motion.json: a group moves to `to` (mm or degrees from its start) with a
- * motion profile, or a belt runs, carrying its pallets to the station `to` when it names one. It lives
- * here, not in motion.ts, because a run's change events carry steps too.
+ * motion profile, a belt runs, carrying what is on it to the station `to` when it names one, or a
+ * carried thing passes to a new holder. It lives here, not in motion.ts, because a run's change
+ * events carry steps too.
  */
 export const MotionStep = z.discriminatedUnion("do", [
   z.object({ ...motionStep, do: z.literal("move"), group: Id, to: z.number().min(0), profile: MoveProfile }),
   z.object({ ...motionStep, do: z.literal("run"), belt: Id, to: z.string().min(1).optional() }),
+  z.object({ ...motionStep, ...pass }),
 ]);
 export type MotionStep = z.infer<typeof MotionStep>;
 
@@ -150,27 +179,43 @@ export type Proposal = z.infer<typeof Proposal>;
 
 /**
  * What doesn't fit together inside a proposal, in plain words for Claude to fix: a name used
- * twice, a step or a carried group that points at nothing, a move past its travel, a turn with its
- * start, or steps that wait for each other in a loop. That every part exists is checked against
- * the part list, by the tool box.
+ * twice, a step, a mount or a carried group that points at nothing, a move past its travel, a turn
+ * with its start, or steps that wait for each other in a loop. That every part exists is checked
+ * against the part list, by the tool box.
  */
-export function proposalProblems(proposal: { belts: Pick<Belt, "id">[]; groups: Group[]; cycle: LinkedStep[] }): string[] {
+export function proposalProblems(proposal: { belts: Pick<Belt, "id">[]; groups: Group[]; stations?: Pick<Station, "name">[]; cycle: LinkedStep[] }): string[] {
   const problems: string[] = [];
   const ids = [...proposal.belts, ...proposal.groups, ...proposal.cycle].map((found) => found.id);
   for (const id of new Set(ids.filter((id, at) => ids.indexOf(id) !== at))) problems.push(`The name "${id}" is used twice.`);
+  for (const { id } of [...proposal.belts, ...proposal.groups].filter(({ id }) => id === GROUND || id === AWAY)) problems.push(`The name "${id}" is kept for where a carried thing can be. Pick another.`);
   const belts = new Set(proposal.belts.map((belt) => belt.id));
-  const travel = new Map(proposal.groups.flatMap((group) => (group.kind === "carried" ? [] : [[group.id, group.travel] as const])));
+  const movers = new Map(proposal.groups.flatMap((group) => (group.kind === "carried" ? [] : [[group.id, group] as const])));
+  const things = new Set(proposal.groups.flatMap((group) => (group.kind === "carried" ? [group.id] : [])));
+  const stations = proposal.stations && new Set(proposal.stations.map((station) => station.name));
   for (const group of proposal.groups) {
-    if (group.kind === "carried" && !belts.has(group.on)) problems.push(`"${group.id}" rides on "${group.on}", which is no belt.`);
-    if (group.kind !== "carried" && group.modelledAt > group.travel) problems.push(`"${group.id}" is drawn at ${group.modelledAt}, past its travel of ${group.travel}.`);
+    if (group.kind === "carried") {
+      if (group.on !== undefined && !belts.has(group.on) && !movers.has(group.on)) problems.push(`"${group.id}" rides on "${group.on}", which is no belt, slide or turn.`);
+      continue;
+    }
+    if (group.modelledAt > group.travel) problems.push(`"${group.id}" is drawn at ${group.modelledAt}, past its travel of ${group.travel}.`);
+    if (group.carries && group.carries.from > group.travel) problems.push(`"${group.id}" carries from ${group.carries.from}, past its travel of ${group.travel}.`);
+    if (group.on !== undefined && !movers.has(group.on)) problems.push(`"${group.id}" is mounted on "${group.on}", which is no slide or turn.`);
   }
+  const mounted = mountLoop(movers);
+  if (mounted) problems.push(`Groups are mounted on each other in a loop: ${mounted.join(" → ")}.`);
   const steps = new Map(proposal.cycle.map((found) => [found.id, found]));
   for (const found of proposal.cycle) {
     if (found.do === "run" && !belts.has(found.belt)) problems.push(`Step "${found.id}" runs "${found.belt}", which is no belt.`);
+    if (found.do === "run" && found.to !== undefined && stations && !stations.has(found.to)) problems.push(`Step "${found.id}" runs to "${found.to}", which is no station.`);
     if (found.do === "move") {
-      const most = travel.get(found.group);
+      const most = movers.get(found.group)?.travel;
       if (most === undefined) problems.push(`Step "${found.id}" moves "${found.group}", which is no slide or turn.`);
       else if (found.to > most) problems.push(`Step "${found.id}" moves "${found.group}" to ${found.to}, past its travel of ${most}.`);
+    }
+    if (found.do === "pass") {
+      if (!things.has(found.thing)) problems.push(`Step "${found.id}" passes "${found.thing}", which is no carried group.`);
+      if (found.to !== GROUND && found.to !== AWAY && !belts.has(found.to) && !movers.has(found.to)) problems.push(`Step "${found.id}" passes "${found.thing}" to "${found.to}", which is no belt, slide or turn, nor "${GROUND}" or "${AWAY}".`);
+      if (found.at !== undefined && stations && !stations.has(found.at)) problems.push(`Step "${found.id}" puts "${found.thing}" at "${found.at}", which is no station.`);
     }
     const before = waitsFor(found.start);
     if (before !== undefined && !steps.has(before)) problems.push(`Step "${found.id}" waits for "${before}", which is no step.`);
@@ -180,15 +225,11 @@ export function proposalProblems(proposal: { belts: Pick<Belt, "id">[]; groups: 
   return problems;
 }
 
-/** What the checks need of a step: its name, its start rule, and what it moves or runs. The motion file's steps have these too. */
-type LinkedStep = { id: string; start: Start } & ({ do: "move"; group: string; to: number } | { do: "run"; belt: string });
+/** What the checks need of a step: its name, its start rule, and what it moves, runs or passes. The motion file's steps have these too. */
+type LinkedStep = { id: string; start: Start } & ({ do: "move"; group: string; to: number } | { do: "run"; belt: string; to?: string } | { do: "pass"; thing: string; to: string; at?: string });
 
-/** The step a start waits for, if any. */
-export const waitsFor = (start: Start): string | undefined => ("after" in start ? start.after : "with" in start ? start.with : undefined);
-
-/** A loop of steps that wait for each other, as the step names around it, or undefined. */
-function waitingLoop(cycle: LinkedStep[]): string[] | undefined {
-  const before = new Map(cycle.map((found) => [found.id, waitsFor(found.start)]));
+/** A loop in `before`, which gives what each name points at, as the names around it, or undefined. */
+function loopIn(before: ReadonlyMap<string, string | undefined>): string[] | undefined {
   for (const first of before.keys()) {
     const seen: string[] = [];
     for (let at: string | undefined = first; at !== undefined; at = before.get(at)) {
@@ -198,6 +239,15 @@ function waitingLoop(cycle: LinkedStep[]): string[] | undefined {
   }
   return undefined;
 }
+
+/** A loop of groups mounted on each other, or undefined. */
+const mountLoop = (movers: ReadonlyMap<string, { on?: string }>) => loopIn(new Map([...movers].map(([id, group]) => [id, group.on])));
+
+/** The step a start waits for, if any. */
+export const waitsFor = (start: Start): string | undefined => ("after" in start ? start.after : "with" in start ? start.with : undefined);
+
+/** A loop of steps that wait for each other, as the step names around it, or undefined. */
+const waitingLoop = (cycle: LinkedStep[]) => loopIn(new Map(cycle.map((found) => [found.id, waitsFor(found.start)])));
 
 /** A proposal's folder name in <module>/proposals/, such as "p001". */
 export const ProposalId = z.string().regex(/^p\d{3,}$/);

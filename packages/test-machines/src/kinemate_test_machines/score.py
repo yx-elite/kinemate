@@ -187,8 +187,8 @@ def _pallets(proposal: _Proposal) -> Point:
         ]
         if not rides:
             return Point(name, False, f"{pallet['path']} rides on nothing")
-        if belt is None or rides[0]["on"] != belt["id"]:
-            return Point(name, False, f'{pallet["path"]} rides on "{rides[0]["on"]}"')
+        if belt is None or rides[0].get("on") != belt["id"]:
+            return Point(name, False, f'{pallet["path"]} rides on "{rides[0].get("on")}"')
     return Point(name, True, f"{len(proposal.truth['pallets'])} pallets")
 
 
@@ -216,6 +216,45 @@ def cycle_check(proposal: dict[str, Any], truth: dict[str, Any]) -> Point:
     return Point("Cycle moves every slide and runs both belts", not left, why)
 
 
+MEET = 2.0
+"""How far off, in mm, the point where a lifter meets what it carries may be."""
+
+
+def carry_check(proposal: dict[str, Any], truth: dict[str, Any]) -> list[Point]:
+    """What the machine carries can change hands: each pallet is a carried group of its own,
+    and a slide with free travel before it meets its pallet carries it from there."""
+    found = _Proposal(proposal, truth)
+    shared = []
+    for group in found.groups:
+        if group["kind"] != "carried":
+            continue
+        inside = [
+            pallet["path"]
+            for pallet in truth["pallets"]
+            if any(p.startswith(f"{pallet['path']}/") for p in found.parts(group))
+        ]
+        if len(inside) > 1:
+            shared.append(f'"{group["id"]}" holds {len(inside)} pallets')
+    points = [
+        Point(
+            "Each pallet is its own carried group",
+            not shared,
+            ", ".join(shared) or f"{len(truth['pallets'])} pallets",
+        )
+    ]
+    for motion in truth["motions"]:
+        if "freeTravel" not in motion:
+            continue
+        name = f"{motion['group'].capitalize()} carries its pallet from where it meets it"
+        group = found.group_with(truth["groups"][motion["group"]])
+        meets = None if group is None else group.get("carries", {}).get("from")
+        # A slide found upside down meets its pallet the same way from its other end.
+        ok = meets is not None and abs(meets - motion["freeTravel"]) <= MEET
+        why = "carries nothing" if meets is None else f"from {meets:g} mm"
+        points.append(Point(name, ok, f"{why}, should be {motion['freeTravel']:g} mm"))
+    return points
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="kinemate-score",
@@ -229,14 +268,14 @@ def main() -> None:
     truth = json.loads(args.truth.read_text(encoding="utf-8"))
     points = score(proposal, truth)
     cycle = cycle_check(proposal, truth)
+    carry = carry_check(proposal, truth)
     right = sum(p.ok for p in points)
     if args.json:
         rows = [p.__dict__ for p in points]
-        print(
-            json.dumps({"right": right, "of": len(points), "points": rows, "cycle": cycle.__dict__})
-        )
+        more = {"cycle": cycle.__dict__, "carry": [p.__dict__ for p in carry]}
+        print(json.dumps({"right": right, "of": len(points), "points": rows} | more))
     else:
-        for p in [*points, cycle]:
+        for p in [*points, cycle, *carry]:
             print(f"{'ok ' if p.ok else 'NO '} {p.name}: {p.why}")
         print(f"{right}/{len(points)}")
     sys.exit(0 if right == len(points) else 1)

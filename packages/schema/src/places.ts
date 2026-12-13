@@ -1,0 +1,398 @@
+import { AWAY, GROUND, type Group, type MotionStep, type MoveProfile } from "./ai-run.ts";
+import { along, type MotionFile, type StepTime, timing } from "./motion.ts";
+
+// Where everything is at any time of the cycle: the one sum the 3D view, the timeline and Kinora
+// all read. A slide or turn stands where its moves put it, on top of the group it is mounted on.
+// A carried thing, such as a pallet, always has one holder: a belt, a slide or turn, the ground, or
+// it is away. The holder changes as the cycle plays, and the thing keeps its place as it changes
+// hands, so it goes on from where it was left. See docs/motion.md.
+
+/** A point or a direction, in mm in the drawing's frame. */
+type Point = readonly [number, number, number];
+/** A box as drawn: its lowest and highest corner, in mm in the drawing's frame. */
+export type DrawnBox = readonly [Point, Point];
+
+/**
+ * A move in space, from where something is drawn: a turn, then a shift in mm, as the three rows of
+ * a matrix, four numbers each.
+ */
+export type Move = readonly number[];
+/** No move at all: where the drawing shows it. */
+export const STILL: Move = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+
+const shift = ([x, y, z]: Point): Move => [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z];
+/** `a` after `b`. */
+const then = (a: Move, b: Move): Move => {
+  const out = new Array<number>(12);
+  for (let row = 0; row < 3; row++) {
+    for (let column = 0; column < 4; column++) out[row * 4 + column] = a[row * 4] * b[column] + a[row * 4 + 1] * b[4 + column] + a[row * 4 + 2] * b[8 + column] + (column === 3 ? a[row * 4 + 3] : 0);
+  }
+  return out;
+};
+/** The move that takes `move` back: its turn the other way, then its shift undone. */
+const undo = (m: Move): Move => {
+  const turn = [m[0], m[4], m[8], m[1], m[5], m[9], m[2], m[6], m[10]];
+  const at = (row: number) => -(turn[row * 3] * m[3] + turn[row * 3 + 1] * m[7] + turn[row * 3 + 2] * m[11]);
+  return [turn[0], turn[1], turn[2], at(0), turn[3], turn[4], turn[5], at(1), turn[6], turn[7], turn[8], at(2)];
+};
+/** Where `move` puts a point. */
+export const movedPoint = (m: Move, [x, y, z]: Point): Point => [m[0] * x + m[1] * y + m[2] * z + m[3], m[4] * x + m[5] * y + m[6] * z + m[7], m[8] * x + m[9] * y + m[10] * z + m[11]];
+/** Where `move` points a direction: its turn alone. */
+const turned = (m: Move, [x, y, z]: Point): Point => [m[0] * x + m[1] * y + m[2] * z, m[4] * x + m[5] * y + m[6] * z, m[8] * x + m[9] * y + m[10] * z];
+/** A turn of `degrees` about the line through `origin` along the unit direction `axis`. */
+const turnAbout = ([x, y, z]: Point, origin: Point, degrees: number): Move => {
+  const angle = (degrees * Math.PI) / 180;
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const k = 1 - c;
+  const turn: Move = [c + x * x * k, x * y * k - z * s, x * z * k + y * s, 0, y * x * k + z * s, c + y * y * k, y * z * k - x * s, 0, z * x * k - y * s, z * y * k + x * s, c + z * z * k, 0];
+  return then(shift(origin), then(turn, shift([-origin[0], -origin[1], -origin[2]])));
+};
+/** True for a move too small to see. */
+export const isStill = (m: Move) => m.every((value, at) => Math.abs(value - STILL[at]) < 1e-9);
+
+const unit = (v: readonly number[]): Point => {
+  const length = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / length, v[1] / length, v[2] / length];
+};
+const dot = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const minus = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const middle = ([low, high]: DrawnBox): Point => [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2];
+
+/** The box around `box` once `move` moved it: its middle and half its size each way. */
+function movedBox(move: Move, [low, high]: DrawnBox): { at: Point; half: Point } {
+  const least = [Infinity, Infinity, Infinity];
+  const most = [-Infinity, -Infinity, -Infinity];
+  for (let corner = 0; corner < 8; corner++) {
+    const point = movedPoint(move, [corner & 1 ? high[0] : low[0], corner & 2 ? high[1] : low[1], corner & 4 ? high[2] : low[2]]);
+    for (let axis = 0; axis < 3; axis++) {
+      least[axis] = Math.min(least[axis], point[axis]);
+      most[axis] = Math.max(most[axis], point[axis]);
+    }
+  }
+  return { at: [(least[0] + most[0]) / 2, (least[1] + most[1]) / 2, (least[2] + most[2]) / 2], half: [(most[0] - least[0]) / 2, (most[1] - least[1]) / 2, (most[2] - least[2]) / 2] };
+}
+
+type Mover = Exclude<Group, { kind: "carried" }>;
+type MoveStep = Extract<MotionStep, { do: "move" }>;
+
+/** How near a slide's top must be to a thing to carry it, in mm: the drawing and the number Kinora read off it never agree to the last millimetre. */
+const REACH = 50;
+/** How near a station must be to a thing's path along its belt to be a stop on it, in mm: the next belt's stations are further off. */
+const BESIDE = 200;
+/** A thing this near a station stands at it, in mm. */
+const AT_STATION = 20;
+/** Two things whose boxes go this deep into each other, in mm, stand in the same place: drawings touch and overlap a little. */
+const CLASH = 10;
+
+/** Where a carried thing is over a stretch of the cycle: who holds it, and where it stood on its holder as the stretch began. */
+type Span = {
+  from: number;
+  on: string;
+  /** Its move in its holder's frame: on a belt, the ground or away, its move in the drawing's frame. */
+  base: Move;
+  /** A belt's run carrying it `by` mm along `way`. */
+  ride?: { start: number; end: number; way: Point; by: number };
+  /** The slide or turn that carries it past its meeting point, and what held it before: it goes back there. */
+  lifted?: { by: string; rests: string };
+  /** What made the holder change: a step's id, or the slide or turn that took or left it. Left out for where it starts. */
+  why?: string;
+};
+/** A carried thing fading out or in: how much of it shows at the end. */
+type Fade = { start: number; end: number; to: 0 | 1 };
+
+/** Where one carried thing is at a time. */
+export type ThingPlace = { on: string; move: Move; shown: number };
+/** A stretch of the cycle with one holder for a thing: from when, who, and what changed it (a step, or the slide or turn that took or left it). */
+export type Held = { from: number; on: string; why?: string };
+
+/** The cycle of a motion file worked out: every group's place at any time. */
+export type Places = {
+  times: Map<string, StepTime>;
+  cycle: number;
+  /** Each group's move at `t` seconds and how much of it shows, from 0 to 1, by group id. A group that stands as drawn, in full, is left out. */
+  at(t: number): Map<string, { move: Move; shown: number }>;
+  /** Where a slide or turn stands on its own travel at `t`, in mm or degrees. */
+  position(group: string, t: number): number;
+  /** Where the carried thing `id` is at `t`, or undefined for no carried thing. */
+  thing(id: string, t: number): ThingPlace | undefined;
+  /** Who holds each carried thing over the cycle, first to last, by its id. */
+  held: Map<string, Held[]>;
+  /** The station a point is at, if any. */
+  stationAt(point: Point): string | undefined;
+  /** Carried things the steps bring to stand in the same place, each pair once, with the moment it first shows: two things can't be in one place, so a step is missing or wrong. */
+  clashes: Clash[];
+};
+
+/** Two carried things that stand in the same place from `from` seconds on. */
+export type Clash = { a: string; b: string; from: number };
+
+/** How far along its time a move is when it has gone `share` of its way: `along`, the other way round. */
+function timeShare(share: number, profile: MoveProfile): number {
+  let low = 0;
+  let high = 1;
+  for (let step = 0; step < 40; step++) {
+    const mid = (low + high) / 2;
+    if (along(mid, profile) < share) low = mid;
+    else high = mid;
+  }
+  return (low + high) / 2;
+}
+
+/**
+ * Works out the cycle of `motion`. `boxes` are the groups' boxes as drawn, by group id, measured
+ * from the model: carried things need theirs to ride to a station or show up at one, and to be
+ * found by the slide or turn that carries them. Without a box a thing still changes hands by a
+ * pass step, but no belt and no carrying slide moves it.
+ *
+ * It is a pure sum of the file: any time gives the same answer, played or dragged to, and the cycle
+ * starts with everything where the drawing shows it.
+ */
+export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, boxes: ReadonlyMap<string, DrawnBox> = new Map()): Places {
+  const { times, cycle } = timing([...motion.steps]);
+  const startOf = (step: MotionStep) => times.get(step.id)!.start;
+  const movers = new Map(motion.groups.flatMap((group) => (group.kind === "carried" ? [] : [[group.id, group] as const])));
+  const belts = new Map(motion.belts.map((belt) => [belt.id, belt]));
+  const movesOf = new Map<string, MoveStep[]>();
+  for (const step of motion.steps) if (step.do === "move" && movers.has(step.group)) movesOf.set(step.group, [...(movesOf.get(step.group) ?? []), step]);
+  for (const moves of movesOf.values()) moves.sort((a, b) => startOf(a) - startOf(b));
+
+  /** Where a slide or turn stands on its own travel at `t`: each move takes it on from where the one before left it. */
+  const position = (id: string, t: number): number => {
+    const group = movers.get(id);
+    if (!group) return 0;
+    let at = group.modelledAt;
+    for (const move of movesOf.get(id) ?? []) {
+      const { start, end } = times.get(move.id)!;
+      if (t <= start) break;
+      if (t >= end) at = move.to;
+      else return at + (move.to - at) * along((t - start) / move.time, move.profile);
+    }
+    return at;
+  };
+
+  /** A slide or turn's move at `t`: its own, on top of the move of the group it is mounted on. */
+  const moverMove = (id: string, t: number, seen: readonly string[] = []): Move => {
+    const group = movers.get(id);
+    if (!group || seen.includes(id)) return STILL;
+    const by = position(id, t) - group.modelledAt;
+    const own = by === 0 ? STILL : group.kind === "slide" ? shift(unit(group.axis).map((value) => value * by) as unknown as Point) : turnAbout(unit(group.axis), group.origin, by);
+    return group.on === undefined ? own : then(moverMove(group.on, t, [...seen, id]), own);
+  };
+  const holderMove = (on: string, t: number) => (movers.has(on) ? moverMove(on, t) : STILL);
+
+  const things = motion.groups.filter((group) => group.kind === "carried");
+  const spans = new Map<string, Span[]>(things.map((thing) => [thing.id, [{ from: 0, on: thing.on ?? GROUND, base: STILL }]]));
+  const fades = new Map<string, Fade[]>();
+  const spanAt = (id: string, t: number) => spans.get(id)!.findLast((span) => span.from <= t)!;
+  /** A thing's move in the drawing's frame at `t`, on the stretch `span`. */
+  const worldOf = (span: Span, t: number): Move => {
+    let own = span.base;
+    if (span.ride) {
+      const { start, end, way, by } = span.ride;
+      const gone = by * (t >= end ? 1 : t <= start ? 0 : along((t - start) / (end - start), "smooth"));
+      if (gone !== 0) own = then(shift([way[0] * gone, way[1] * gone, way[2] * gone]), own);
+    }
+    return then(holderMove(span.on, t), own);
+  };
+  /** A thing changes hands at `t` and keeps its place, or stands where `world` puts it. */
+  const hand = (id: string, t: number, on: string, rest: Pick<Span, "lifted" | "why">, world?: Move) => {
+    const list = spans.get(id)!;
+    const now = world ?? worldOf(list.at(-1)!, t);
+    const next: Span = { from: t, on, base: movers.has(on) ? then(undo(moverMove(on, t)), now) : now, ...rest };
+    // A change at the very moment of the last one takes its place.
+    if (list.at(-1)!.from === t) list[list.length - 1] = next;
+    else list.push(next);
+  };
+
+  /** Whether the slide or turn `group` reaches the thing `id` at `t`: the thing stands on it, ahead of it along its way, or at a turn's side. */
+  const reaches = (group: Mover, id: string, t: number): boolean => {
+    const own = boxes.get(group.id);
+    const box = boxes.get(id);
+    const span = spans.get(id)!.at(-1)!;
+    if (!own || !box || span.on === AWAY) return false;
+    const move = moverMove(group.id, t);
+    const mine = movedBox(move, own);
+    const theirs = movedBox(worldOf(span, t), box);
+    const apart = minus(theirs.at, mine.at);
+    if (group.kind === "turn") return apart.every((value, axis) => Math.abs(value) <= mine.half[axis] + theirs.half[axis] + AT_STATION);
+    const way = turned(move, unit(group.axis));
+    const ahead = dot(apart, way);
+    const beside = apart.map((value, axis) => Math.abs(value - ahead * way[axis]) <= mine.half[axis] + 1);
+    const reach = (half: Point) => Math.abs(way[0]) * half[0] + Math.abs(way[1]) * half[1] + Math.abs(way[2]) * half[2];
+    return ahead > 0 && beside.every(Boolean) && ahead - reach(mine.half) - reach(theirs.half) <= REACH;
+  };
+
+  type Change = { at: number; order: number } & ({ kind: "pass"; step: Extract<MotionStep, { do: "pass" }> } | { kind: "meet"; group: Mover; up: boolean } | { kind: "run"; step: Extract<MotionStep, { do: "run" }> });
+  const changes: Change[] = [];
+  motion.steps.forEach((step, order) => {
+    if (step.do === "pass" && spans.has(step.thing)) changes.push({ at: startOf(step), order, kind: "pass", step });
+    if (step.do === "run" && belts.has(step.belt)) changes.push({ at: startOf(step), order, kind: "run", step });
+  });
+  // When each carrying slide or turn passes its meeting point, on its way out and on its way back.
+  for (const group of movers.values()) {
+    if (!group.carries) continue;
+    const { from } = group.carries;
+    let at = group.modelledAt;
+    for (const move of movesOf.get(group.id) ?? []) {
+      const up = at < from && move.to >= from;
+      const down = at >= from && move.to < from;
+      if (up || down) {
+        const share = (from - at) / (move.to - at);
+        // To the millionth of a second, so an even move meets at a round time.
+        changes.push({ at: Math.round((startOf(move) + move.time * timeShare(share, move.profile)) * 1e6) / 1e6, order: motion.steps.indexOf(move), kind: "meet", group, up });
+      }
+      at = move.to;
+    }
+  }
+  // A thing changes hands before a belt that starts at the same moment carries what is on it.
+  changes.sort((a, b) => a.at - b.at || Number(a.kind === "run") - Number(b.kind === "run") || a.order - b.order);
+
+  // The cycle starts with each carrying slide or turn holding what the drawing shows on it.
+  for (const group of movers.values()) {
+    if (!group.carries || group.modelledAt < group.carries.from) continue;
+    for (const thing of things) if (reaches(group, thing.id, 0)) hand(thing.id, 0, group.id, { lifted: { by: group.id, rests: spans.get(thing.id)!.at(-1)!.on } });
+  }
+
+  const stations = motion.stations;
+  const runs = motion.steps.filter((step): step is Extract<MotionStep, { do: "run" }> => step.do === "run" && belts.has(step.belt));
+  /** The belt's run `step` carries the thing from `t` until the run ends: to the run's station, or to the next one ahead. */
+  const ride = (id: string, step: Extract<MotionStep, { do: "run" }>, t: number) => {
+    const was = spans.get(id)!.at(-1)!;
+    const box = boxes.get(id);
+    if (was.on !== step.belt || !box) return;
+    const way = unit(belts.get(step.belt)!.direction);
+    const world = worldOf(was, t);
+    const centre = movedPoint(world, middle(box));
+    const stops = stations.map((station) => {
+      const to = minus(station.at, centre);
+      const by = dot(to, way);
+      return { name: station.name, by, beside: Math.hypot(to[0] - way[0] * by, to[1] - way[1] * by, to[2] - way[2] * by) };
+    });
+    // The next station ahead beside its path; when none is beside it, such as for pallets of two belts in one group, any station ahead.
+    const ahead = stops.filter((found) => found.by > 1).sort((a, b) => a.by - b.by);
+    const stop = step.to === undefined ? (ahead.find((found) => found.beside <= BESIDE) ?? ahead[0]) : stops.find((found) => found.name === step.to);
+    if (!stop || stop.by <= 0) return;
+    const next: Span = { from: t, on: step.belt, base: world, ride: { start: t, end: times.get(step.id)!.end, way, by: stop.by }, ...(was.from === t && was.why !== undefined && { why: was.why }) };
+    if (was.from === t) spans.get(id)![spans.get(id)!.length - 1] = next;
+    else spans.get(id)!.push(next);
+  };
+  /** A thing that comes onto a belt while it runs rides the rest of that run. */
+  const join = (id: string, on: string, t: number) => {
+    const running = runs.find((step) => step.belt === on && startOf(step) < t && t < times.get(step.id)!.end);
+    if (running) ride(id, running, t);
+  };
+
+  for (const change of changes) {
+    const t = change.at;
+    if (change.kind === "pass") {
+      const { step } = change;
+      const was = spans.get(step.thing)!.at(-1)!;
+      const station = step.at === undefined ? undefined : stations.find((found) => found.name === step.at);
+      const box = boxes.get(step.thing);
+      // Showing up at a station: its middle as drawn goes to the station, turned as drawn.
+      const world = station && box ? shift(minus(station.at, middle(box))) : undefined;
+      const fade = step.to === AWAY ? 0 : was.on === AWAY ? 1 : undefined;
+      if (fade !== undefined) fades.set(step.thing, [...(fades.get(step.thing) ?? []), { start: t, end: t + step.time, to: fade }]);
+      hand(step.thing, t, step.to, { why: step.id }, world);
+      join(step.thing, step.to, t);
+    } else if (change.kind === "meet") {
+      const { group, up } = change;
+      for (const thing of things) {
+        const was = spans.get(thing.id)!.at(-1)!;
+        if (up && was.lifted?.by !== group.id && reaches(group, thing.id, t)) hand(thing.id, t, group.id, { lifted: { by: group.id, rests: was.on }, why: group.id });
+        else if (!up && was.lifted?.by === group.id) {
+          hand(thing.id, t, was.lifted.rests, { why: group.id });
+          join(thing.id, was.lifted.rests, t);
+        }
+      }
+    } else for (const thing of things) ride(thing.id, change.step, t);
+  }
+
+  const shownAt = (id: string, t: number): number => {
+    let shown = 1;
+    for (const fade of fades.get(id) ?? []) {
+      if (t <= fade.start) break;
+      if (t >= fade.end) shown = fade.to;
+      else return shown + (fade.to - shown) * ((t - fade.start) / (fade.end - fade.start));
+    }
+    return shown;
+  };
+  const thing = (id: string, t: number): ThingPlace | undefined => {
+    if (!spans.has(id)) return undefined;
+    const span = spanAt(id, t);
+    return { on: span.on, move: worldOf(span, t), shown: shownAt(id, t) };
+  };
+
+  const held = new Map<string, Held[]>();
+  for (const [id, list] of spans) {
+    const stretches: Held[] = [];
+    for (const span of list) if (stretches.at(-1)?.on !== span.on) stretches.push({ from: span.from, on: span.on, ...(span.why !== undefined && { why: span.why }) });
+    held.set(id, stretches);
+  }
+
+  // Two things in one place, looked for as each step ends and as the cycle ends. A pair the drawing shows that way is left out.
+  const clashes: Clash[] = [];
+  /** Whether the two things' boxes go into each other at `t`, or as drawn when no time is given. */
+  const into = (a: string, b: string, t?: number): boolean => {
+    const [one, other] = [a, b].map((id) => ({ place: t === undefined ? undefined : thing(id, t)!, box: boxes.get(id) }));
+    if (!one.box || !other.box || one.place?.on === AWAY || other.place?.on === AWAY) return false;
+    const [mine, theirs] = [movedBox(one.place?.move ?? STILL, one.box), movedBox(other.place?.move ?? STILL, other.box)];
+    return mine.at.every((value, axis) => mine.half[axis] + theirs.half[axis] - Math.abs(value - theirs.at[axis]) > CLASH);
+  };
+  const moments = [...new Set([...times.values()].map((time) => time.end))].sort((a, b) => a - b);
+  things.forEach((a, at) => {
+    for (const b of things.slice(at + 1)) {
+      if (into(a.id, b.id)) continue;
+      const from = moments.find((t) => into(a.id, b.id, t));
+      if (from !== undefined) clashes.push({ a: a.id, b: b.id, from });
+    }
+  });
+
+  return {
+    times,
+    cycle,
+    position,
+    thing,
+    held,
+    clashes,
+    at(t) {
+      const found = new Map<string, { move: Move; shown: number }>();
+      for (const id of movers.keys()) {
+        const move = moverMove(id, t);
+        if (!isStill(move)) found.set(id, { move, shown: 1 });
+      }
+      for (const id of spans.keys()) {
+        const place = thing(id, t)!;
+        if (place.shown < 1 || !isStill(place.move)) found.set(id, { move: place.move, shown: place.shown });
+      }
+      return found;
+    },
+    stationAt: (point) => stations.find((station) => Math.hypot(...minus(station.at, point)) <= AT_STATION)?.name,
+  };
+}
+
+/**
+ * Each group's box as drawn, by group id, from the part list's boxes: around every part the group
+ * names, and the parts inside a sub-assembly it names. A group none of whose parts has a box is
+ * left out. The helper works the cycle out with these; the 3D view measures its own from the model.
+ */
+export function boxesOf(groups: readonly Pick<Group, "id" | "parts">[], parts: readonly { path: string; box: DrawnBox }[]): Map<string, DrawnBox> {
+  const boxes = new Map<string, DrawnBox>();
+  for (const group of groups) {
+    const low = [Infinity, Infinity, Infinity];
+    const high = [-Infinity, -Infinity, -Infinity];
+    for (const part of parts) {
+      if (!group.parts.some((path) => part.path === path || part.path.startsWith(`${path}/`))) continue;
+      for (let axis = 0; axis < 3; axis++) {
+        low[axis] = Math.min(low[axis], part.box[0][axis]);
+        high[axis] = Math.max(high[axis], part.box[1][axis]);
+      }
+    }
+    if (low[0] !== Infinity) boxes.set(group.id, [low as unknown as Point, high as unknown as Point]);
+  }
+  return boxes;
+}
+
+/** The middle of a box as drawn. */
+export const boxMiddle = middle;

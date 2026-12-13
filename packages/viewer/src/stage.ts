@@ -1,5 +1,5 @@
 import { stageLights } from "@kinemate/design/tokens";
-import { type FactoryLayout, type FactorySide, gradedBy, type Level, type Lit, type Materials, type MotionFile, type Quality, type Scene as SceneName, type Side, type Up } from "@kinemate/schema";
+import { type DrawnBox, type FactoryLayout, type FactorySide, gradedBy, type Level, type Lit, type Materials, type MotionFile, type Quality, type Scene as SceneName, type Side, type Up } from "@kinemate/schema";
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
@@ -41,7 +41,7 @@ import { createHiding, type Hiding } from "./hiding.ts";
 import { createFaceMarker } from "./face-marker.ts";
 import { createMoveArrow, type MoveArrow, movePath } from "./move-arrow.ts";
 import { createMarks } from "./marks.ts";
-import { createMoving, middleOf } from "./moving.ts";
+import { boxOf, createMoving, middleOfBox } from "./moving.ts";
 import { createSeeThrough, inTheWay } from "./see-through.ts";
 import { directionOf, easeInOut, turnToward, type ViewSide } from "./views.ts";
 import { createPace } from "./pace.ts";
@@ -405,10 +405,10 @@ export type Stage = {
    */
   watchPlayhead(listener?: (seconds: number, playing: boolean, moved: number) => void): void;
   /**
-   * Tells `listener` the middle of each group of the cycle as drawn, in mm in the drawing's frame,
+   * Tells `listener` the middle and the box of each group of the cycle as drawn, in mm in the drawing's frame,
    * each time the cycle or the model changes. Until it is called with nothing.
    */
-  watchMiddles(listener?: (middles: ReadonlyMap<string, Vector3>) => void): void;
+  watchMiddles(listener?: (middles: ReadonlyMap<string, Vector3>, boxes: ReadonlyMap<string, DrawnBox>) => void): void;
   /** Shows which way and how far a step moves its group, as an arrow on it, or nothing. */
   setArrow(arrow: MoveArrow | null): void;
   dispose(): void;
@@ -547,16 +547,17 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const moving = createMoving();
   /** The cycle that plays, worked out once, with the parts of each moving group and their middles as drawn, in mm. */
   let cycle: (Cycle & { paths: Map<string, readonly string[]>; middles: Map<string, Vector3> }) | null = null;
+
   let playhead = 0;
   let playing: { speed: number; loop: boolean; until?: number } | null = null;
-  let tellMiddles: ((middles: ReadonlyMap<string, Vector3>) => void) | undefined;
+  let tellMiddles: ((middles: ReadonlyMap<string, Vector3>, boxes: ReadonlyMap<string, DrawnBox>) => void) | undefined;
   let tellPlayhead: ((seconds: number, playing: boolean, moved: number) => void) | undefined;
   /** How many groups stand away from where the drawing shows them. */
   let movedGroups = 0;
   /** Puts the moving groups where the cycle has them at the playhead, and the mark on them. */
   const pose = () => {
     if (!model || !parts || (!cycle && !moving.moved)) return;
-    const poses = cycle ? posesAt(cycle, playhead, cycle.middles) : new Map<string, Matrix4>();
+    const poses = cycle ? posesAt(cycle, playhead) : new Map<string, Matrix4>();
     movedGroups = poses.size;
     moving.apply(model, parts, [...poses].map(([id, place]) => ({ paths: cycle!.paths.get(id) ?? [], pose: place })), hiding.hides);
     if (selected !== null || alsoMarked.length > 0) mark();
@@ -570,19 +571,22 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     else moveArrow.show(movePath(group, middle, arrowFor.from, arrowFor.to), model.matrixWorld, camera.position);
     dirty = true;
   };
-  /** Works out the cycle of `motion` for the model on the stage: its groups' parts, and their middles as drawn. */
+  /** Works out the cycle of `motion` for the model on the stage: its groups' parts, and their boxes and middles as drawn. */
   const cycleFor = (motion: MotionFile) => {
     const paths = new Map(motion.groups.map((group) => [group.id, group.parts]));
     const middles = new Map<string, Vector3>();
+    const boxes = new Map<string, DrawnBox>();
     if (model && parts) {
       moving.apply(model, parts, [], hiding.hides);
       for (const group of motion.groups) {
-        const middle = middleOf(model, parts, group.parts);
-        if (middle) middles.set(group.id, middle);
+        const box = boxOf(model, parts, group.parts);
+        if (!box) continue;
+        boxes.set(group.id, box);
+        middles.set(group.id, middleOfBox(box));
       }
-      tellMiddles?.(middles);
+      tellMiddles?.(middles, boxes);
     }
-    return { ...cycleOf(motion), paths, middles };
+    return { ...cycleOf(motion, boxes), paths, middles };
   };
   /** The paths of the parts someone hid. */
   let hidden: readonly string[] = [];
@@ -850,7 +854,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     before = now;
     follow(seconds);
     if (playing && cycle) {
-      const length = cycle.timing.cycle;
+      const length = cycle.places.cycle;
       playhead += Math.min(seconds, 0.1) * playing.speed;
       if (playing.until !== undefined && playhead >= playing.until) {
         playhead = playing.until;
@@ -1427,20 +1431,20 @@ async function show(src: string, sameMachine: boolean) {
       const same = cycle !== null && motion !== null && cycle.motion.fromProposal === motion.fromProposal;
       cycle = motion ? cycleFor(motion) : null;
       drawArrow();
-      playhead = same ? Math.min(playhead, cycle!.timing.cycle) : 0;
+      playhead = same ? Math.min(playhead, cycle!.places.cycle) : 0;
       if (!same) playing = null;
       else if (playing?.until !== undefined) playing = { ...playing, until: undefined };
       pose();
       tellPlayhead?.(playhead, false, movedGroups);
     },
     setPlayhead(seconds) {
-      playhead = Math.min(Math.max(seconds, 0), cycle?.timing.cycle ?? 0);
+      playhead = Math.min(Math.max(seconds, 0), cycle?.places.cycle ?? 0);
       pose();
       tellPlayhead?.(playhead, playing !== null, movedGroups);
     },
     play(speed, loop, until) {
-      if (!cycle || cycle.timing.cycle === 0) return;
-      if (playhead >= cycle.timing.cycle) playhead = 0;
+      if (!cycle || cycle.places.cycle === 0) return;
+      if (playhead >= cycle.places.cycle) playhead = 0;
       playing = { speed, loop, until: until !== undefined && until > playhead ? until : undefined };
       tellPlayhead?.(playhead, true, movedGroups);
     },
@@ -1475,7 +1479,7 @@ async function show(src: string, sameMachine: boolean) {
     },
     watchMiddles(listener) {
       tellMiddles = listener;
-      if (listener && cycle && model) listener(cycle.middles);
+      if (listener && cycle && model) listener(cycle.middles, cycle.boxes);
     },
     watchSizes(listener) {
       tellSizes = listener;

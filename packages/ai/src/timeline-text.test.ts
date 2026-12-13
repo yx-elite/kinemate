@@ -25,8 +25,8 @@ describe("the timeline now", () => {
     expect(timelineNow(null, { id: "p001", proposal })).toBe(
       [
         "The timeline now: nothing accepted yet, so it plays your draft from proposal p001: 2 steps, a cycle of 1 s.",
-        "- run: Top belt (top) runs; first; 0.4 s (a guess), at 0 to 0.4 s; set by you",
-        "- up: Stopper 1 (stop1) moves from 0 to 20 mm (travel 0 to 20 mm); after run + 0.1 s; 0.5 s (a guess), at 0.5 to 1 s; smooth profile; set by you",
+        "- run: Top belt (top) runs; first; 0.4 s (a guess), at 0 to 0.4 s; set by Kinora",
+        "- up: Stopper 1 (stop1) moves from 0 to 20 mm (travel 0 to 20 mm); after run + 0.1 s; 0.5 s (a guess), at 0.5 to 1 s; smooth profile; set by Kinora",
       ].join("\n"),
     );
   });
@@ -49,12 +49,48 @@ describe("the timeline now", () => {
         "The timeline now (motion.json, accepted from proposal p001): 3 steps, a cycle of 1.5 s, aiming for 2 s.",
         "- run: Top belt (top) runs; first; 0.4 s, at 0 to 0.4 s; set by the engineer; approved: only its start may move",
         "- up: Stopper 1 (stop1) moves from 0 to 20 mm (travel 0 to 20 mm); after run + 0.1 s; 0.3 s, at 0.5 to 0.8 s; own profile: speeds up 20%, slows down 30%, soft 0.5; set by the engineer",
-        "- spin: Turntable (turn1) moves from 0 to 90 degrees (travel 0 to 90 degrees); with up; 1 s (a guess), at 0.5 to 1.5 s; air profile; set by you",
+        "- spin: Turntable (turn1) moves from 0 to 90 degrees (travel 0 to 90 degrees); with up; 1 s (a guess), at 0.5 to 1.5 s; air profile; set by Kinora",
       ].join("\n"),
     );
     expect(draft).toMatch(/^Your newest draft, proposal p002, not accepted yet: 2 steps/);
     // The accepted proposal's own draft isn't told twice.
     expect(timelineNow(motion, { id: "p001", proposal })).toBe(now);
+  });
+
+  it("says who holds each carried thing through the cycle, and where it ends, placed by the part list's boxes", () => {
+    // A pallet on the belt, 80 mm before Station 1, over a pop-up that meets it 10 mm up and lifts it.
+    const carrying: Proposal = {
+      ...proposal,
+      groups: [
+        { id: "popup", name: "Pop-up", parts: ["/a/lift"], evidence: "a lift", sure: "high", kind: "slide", axis: [0, 0, 1], travel: 80, modelledAt: 0, carries: { from: 10 } },
+        { id: "pallet1", name: "Pallet 1", parts: ["/a/pallet"], evidence: "a plate", sure: "high", kind: "carried", on: "top" },
+      ],
+      cycle: [
+        { id: "in", do: "run", belt: "top", start: { first: true }, time: 1, why: "in" },
+        { id: "up", do: "move", group: "popup", to: 80, profile: "even", start: { after: "in" }, time: 0.8, why: "lift" },
+        { id: "down", do: "move", group: "popup", to: 0, profile: "even", start: { after: "up" }, time: 0.8, why: "lower" },
+        { id: "out", do: "pass", thing: "pallet1", to: "away", start: { after: "down" }, time: 0.4, why: "leaves" },
+      ],
+    };
+    const parts = [
+      { path: "/a/lift", box: [[60, -100, 700], [140, 100, 790]] as [[number, number, number], [number, number, number]] },
+      { path: "/a/pallet/plate", box: [[-140, -160, 800], [180, 160, 820]] as [[number, number, number], [number, number, number]] },
+    ];
+    const text = timelineNow(null, { id: "p001", proposal: carrying }, parts)!;
+    expect(text).toContain("- out: Pallet 1 (pallet1) passes to away (out of the machine, out of sight); after down; 0.4 s (a guess), at 2.6 to 3 s; set by Kinora");
+    expect(text).toContain("What holds what (worked out from the steps, as the 3D view plays them");
+    expect(text).toContain("- Pop-up (popup) carries what stands on it from 10 mm of its travel: under that it moves alone.");
+    expect(text).toContain("- Pallet 1 (pallet1): starts on top with its middle at [20, 0, 810] mm; from 1.1 s on popup (as popup passes its meeting point); from 2.5 s on top (as popup passes its meeting point); from 2.6 s on away (step out); ends away.");
+    // Without the part list it still says who holds it, by the pass steps alone.
+    expect(timelineNow(null, { id: "p001", proposal: carrying })).toContain("from 2.6 s on away (step out); ends away. Its place is not known yet");
+    // A second pallet set down at the station the first one rides to: two things in one place.
+    const crowded: Proposal = {
+      ...carrying,
+      groups: [...carrying.groups, { id: "pallet2", name: "Pallet 2", parts: ["/a/spare"], evidence: "a plate", sure: "high", kind: "carried" }],
+      cycle: [...carrying.cycle, { id: "set", do: "pass", thing: "pallet2", to: "top", at: "Station 1", start: { with: "in" }, time: 0.4, why: "set down" }],
+    };
+    const spare = { path: "/a/spare", box: [[2000, -160, 0], [2320, 160, 40]] as [[number, number, number], [number, number, number]] };
+    expect(timelineNow(null, { id: "p001", proposal: crowded }, [...parts, spare])).toContain("- Wrong: from 0.4 s Pallet 1 (pallet1) and Pallet 2 (pallet2) stand in the same place. Move one on, or pass it away, before the other comes.");
   });
 
   it("names the parts that turn see-through for a step, and whether the engineer accepted them", () => {

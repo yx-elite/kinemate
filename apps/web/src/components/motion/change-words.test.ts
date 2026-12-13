@@ -24,4 +24,26 @@ describe("changeLines", () => {
       "Stopper: to 25 → 20 mm, air → smooth profile, 1 part see-through while it plays",
     ]);
   });
+
+  it("says who a carried thing passes to, where a belt runs to, and where a thing shows up", () => {
+    const line = {
+      belts: [{ id: "top", name: "Top belt" }],
+      groups: [...motion.groups, { id: "pallet-1", name: "Pallet 1", kind: "carried" as const }],
+      steps: [] as MotionStep[],
+    };
+    const pass: MotionStep = { id: "p1", do: "pass", thing: "pallet-1", to: "stop1", start: { first: true }, time: 0.5, by: "kinora" };
+    const run: MotionStep = { id: "r1", do: "run", belt: "top", start: { first: true }, time: 1, by: "kinora" };
+    const lines = changeLines(line as never, [
+      { id: "p1", before: null, after: pass },
+      { id: "p1", before: pass, after: { ...pass, to: "away" } },
+      { id: "p1", before: { ...pass, to: "away" }, after: { ...pass, to: "top", at: "Station 1" } },
+      { id: "r1", before: run, after: { ...run, to: "Station 2" } },
+    ]);
+    expect(lines).toEqual([
+      "Pallet 1: new step, Pallet 1 passes to Stopper, 0.5 s, first",
+      "Pallet 1: passes to Stopper → away",
+      "Pallet 1: passes to away → Top belt, shows up at Station 1",
+      "Top belt: runs to Station 2",
+    ]);
+  });
 });

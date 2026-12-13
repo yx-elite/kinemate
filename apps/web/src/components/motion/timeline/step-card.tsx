@@ -1,8 +1,8 @@
 "use client";
 
-import { type ChosenStep, type MotionFile, type MotionStep, moveFrom, moveSpeeds, type PROFILES, shares, type Start, type StepSeeThrough, type Timing, waitingOn } from "@kinemate/schema";
+import { AWAY, type ChosenStep, GROUND, type Group, type MotionFile, type MotionStep, moveFrom, moveSpeeds, ownerOf, type PROFILES, shares, type Start, type StepSeeThrough, type Timing, waitingOn } from "@kinemate/schema";
 import { cn } from "cn";
-import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronDown, Lock, Minus, RotateCcw, RotateCw, ScanEye, Sparkles, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, Check, ChevronDown, Lock, LogIn, LogOut, type LucideIcon, Minus, RotateCcw, RotateCw, ScanEye, Sparkles, Trash2 } from "lucide-react";
 import { motion as animated, useReducedMotion } from "motion/react";
 import { ActionButton } from "@/components/action-button";
 import { SparklesIcon } from "@/components/icons/sparkles";
@@ -22,7 +22,7 @@ import { ApprovedMark } from "./approve-check";
 import { NUDGE, waiting } from "./layout";
 import { NumberField } from "./number-field";
 import { ProfileGraph } from "./profile-graph";
-import { round, type wordsFor } from "./words";
+import { round, type Way, type wordsFor } from "./words";
 
 type Words = ReturnType<typeof wordsFor>;
 type Profile = keyof typeof PROFILES | "own";
@@ -42,7 +42,7 @@ const RULES = [
 ] as const;
 const ruleOf = (start: Start): Rule => ("first" in start ? "first" : "after" in start ? "after" : "with");
 /** The small arrow beside what a step does: which way it goes. */
-const WAYS = { out: ArrowUp, back: ArrowDown, turn: RotateCw, "turn-back": RotateCcw, run: ArrowRight, stay: Minus };
+const WAYS: Record<Way, LucideIcon> = { out: ArrowUp, back: ArrowDown, turn: RotateCw, "turn-back": RotateCcw, run: ArrowRight, stay: Minus, pass: ArrowLeftRight, leave: LogOut, arrive: LogIn };
 const followedBy = (start: Start) => ("first" in start ? undefined : "after" in start ? start.after : start.with);
 /** The start rule for `rule`, following `other` and waiting `wait` seconds. */
 function startFor(rule: Rule, other: string | undefined, wait: number): Start {
@@ -75,6 +75,10 @@ const CONTROL = "flex w-44 shrink-0 items-center gap-1";
  *
  * Parts Kinora named to turn see-through while the step plays show in a list, with its reason:
  * Accept turns them see-through, Remove takes them off (`onGlass`).
+ *
+ * A pass shows who takes the carried thing, and the station it shows up at when it comes back into
+ * the machine. A move also shows two things of its group, which hold for all its steps
+ * (`onGroup`): what it is mounted on, and from where on its travel it carries what stands on it.
  */
 export function StepCard({
   motion,
@@ -82,6 +86,7 @@ export function StepCard({
   step,
   words,
   onChange,
+  onGroup,
   onApprove,
   onDelete,
   onAsk,
@@ -94,6 +99,8 @@ export function StepCard({
   step: MotionStep;
   words: Words;
   onChange?: (step: MotionStep) => void;
+  /** Changes the step's group itself: what it is mounted on, and from where it carries. */
+  onGroup?: (group: Group) => void;
   onApprove?: (on: boolean) => void;
   onDelete?: () => void;
   onAsk?: (steps: ChosenStep[]) => void;
@@ -126,7 +133,9 @@ export function StepCard({
   const rule = ruleOf(step.start);
   const followed = followedBy(step.start);
   const wait = step.start.wait ?? 0;
-  const name = words.nameOf(step.do === "move" ? step.group : step.belt);
+  const name = words.nameOf(ownerOf(step));
+  /** Who can hold a carried thing: every slide, turn and belt, the ground, and away. */
+  const holders = [...motion.groups.filter((found) => found.kind !== "carried"), ...motion.belts].map((found) => ({ value: found.id, label: found.name, icon: KIND_ICONS["kind" in found ? found.kind : "belt"] }));
   /** What the step does, in a few words, and which way: from where its group stood to where it goes. */
   const does = words.does(step, from);
   const Way = WAYS[does.way];
@@ -244,6 +253,64 @@ export function StepCard({
             </div>
           </div>
         )}
+        {step.do === "pass" && (
+          <div className="flex flex-col px-3 pt-2 pb-3">
+            <Row label="Passes to" info="Who holds it from the moment this step starts. It keeps its place as it changes hands. On the ground it stays where it is; away, it leaves the machine and fades out.">
+              <PickMenu
+                label="Passes to"
+                value={step.to}
+                disabled={off}
+                onChange={(to) => edit({ to })}
+                options={[...holders, { value: GROUND, label: "The ground" }, { value: AWAY, label: "Away" }]}
+              />
+            </Row>
+            {step.to !== AWAY && (
+              <Row label="Shows up at" info="For a thing that comes back into the machine: the station it shows up at, fading in. Leave it where it is for a thing that only changes hands.">
+                <PickMenu
+                  label="Shows up at"
+                  value={step.at ?? ""}
+                  disabled={off}
+                  onChange={(at) => onChange?.({ ...without(step, "at"), ...(at && { at }), by: "you" })}
+                  options={[{ value: "", label: "Where it is" }, ...motion.stations.map((station) => ({ value: station.name, label: station.name }))]}
+                />
+              </Row>
+            )}
+          </div>
+        )}
+        {travel && (
+          <div className="flex flex-col px-3 pb-3">
+            <Row label="Mounted on" info="A group mounted on another moves with it, such as a gripper on its lift. This holds for the group, in all its steps.">
+              <PickMenu
+                label="Mounted on"
+                value={travel.on ?? ""}
+                disabled={!onGroup}
+                onChange={(on) => onGroup?.({ ...without(travel, "on"), ...(on && { on }) })}
+                options={[{ value: "", label: "Nothing" }, ...holders.filter((found) => found.value !== travel.id && motion.groups.some((other) => other.id === found.value))]}
+              />
+            </Row>
+            <Row label="Carries" info="A lifter or pusher carries what stands on it, such as a pallet, from the point where it meets it. Under that point it moves alone, and on its way back it leaves the thing there, on what held it before. This holds for the group, in all its steps.">
+              <Segmented
+                size="sm"
+                label="Carries what stands on it"
+                value={travel.carries ? "yes" : "no"}
+                disabled={!onGroup}
+                onChange={(next) => onGroup?.({ ...without(travel, "carries"), ...(next === "yes" && { carries: { from: 0 } }) })}
+                className="flex w-44 shrink-0 *:flex-1 *:px-1"
+                choices={[
+                  { value: "no", label: "Nothing" },
+                  { value: "yes", label: "What’s on it" },
+                ]}
+              />
+            </Row>
+            {travel.carries && (
+              <Row label="Meets it at" info="How far along its travel it is when it touches what it carries. A pop-up that rises 10 mm before it reaches the pallet meets it at 10.">
+                <span className={CONTROL}>
+                  <NumberField label="Meets it at" value={travel.carries.from} unit={unit} most={travel.travel} disabled={!onGroup} onCommit={(from) => onGroup?.({ ...travel, carries: { from } })} />
+                </span>
+              </Row>
+            )}
+          </div>
+        )}
         {step.seeThrough && <SeeThroughList glass={step.seeThrough} onGlass={onGlass} />}
         {step.why && (
           <p className="flex gap-2 px-3 pt-1 pb-3 text-xs leading-5 text-muted-foreground">
@@ -279,6 +346,13 @@ export function StepCard({
       )}
     </animated.section>
   );
+}
+
+/** `thing` without its field `key`. */
+function without<T extends object, K extends keyof T>(thing: T, key: K): T {
+  const rest = { ...thing };
+  delete rest[key];
+  return rest;
 }
 
 /** A part's own name: the last piece of its path. */
@@ -325,37 +399,44 @@ function SeeThroughList({ glass, onGlass }: { glass: StepSeeThrough; onGlass?: (
   );
 }
 
-/** What a step moves, for its icon: a belt, a slide or a turn. */
-const kindOf = (motion: MotionFile, step: MotionStep) => (step.do === "run" ? "belt" : (motion.groups.find((group) => group.id === step.group)?.kind ?? "slide"));
+/** What a step moves, for its icon: a belt, a slide, a turn or a carried thing. */
+const kindOf = (motion: MotionFile, step: MotionStep) => (step.do === "run" ? "belt" : step.do === "pass" ? "carried" : (motion.groups.find((group) => group.id === step.group)?.kind ?? "slide"));
 
-/** The step this one follows, picked from a menu of the steps it may follow, each with its time in the cycle. */
-function StepMenu({ motion, timing, words, steps, value, disabled, onChange }: { motion: MotionFile; timing: Timing; words: Words; steps: readonly MotionStep[]; value: string; disabled: boolean; onChange: (step: string) => void }) {
-  const chosen = motion.steps.find((step) => step.id === value);
-  const Icon = KIND_ICONS[chosen ? kindOf(motion, chosen) : "slide"];
+type Option = { value: string; label: string; icon?: LucideIcon; detail?: string };
+
+/** One of a few things picked from a menu, as wide as every control in the card: each with its name, and an icon and a detail when it has them. */
+function PickMenu({ label, value, options, disabled, onChange }: { label: string; value: string; options: readonly Option[]; disabled: boolean; onChange: (value: string) => void }) {
+  const chosen = options.find((option) => option.value === value);
+  const Icon = chosen?.icon;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger disabled={disabled} aria-label="The step it follows" className="field group flex h-7 w-44 shrink-0 items-center gap-1.5 px-2 text-left transition-shadow disabled:opacity-50">
-        <Icon aria-hidden size={14} className="shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate">{chosen ? words.what(chosen) : value}</span>
+      <DropdownMenuTrigger disabled={disabled} aria-label={label} className="field group flex h-7 w-44 shrink-0 items-center gap-1.5 px-2 text-left transition-shadow disabled:opacity-50">
+        {Icon && <Icon aria-hidden size={14} className="shrink-0 text-muted-foreground" />}
+        <span className="min-w-0 flex-1 truncate">{chosen?.label ?? value}</span>
         <ChevronDown aria-hidden size={14} className={cn("shrink-0 text-muted-foreground transition-transform group-aria-expanded:rotate-180", GLIDE)} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="max-h-72 w-80">
-        <DropdownMenuRadioGroup aria-label="The step it follows" value={value} onValueChange={(next) => onChange(next as string)} className="flex flex-col gap-0.5">
-          {steps.map((step) => {
-            const RowIcon = KIND_ICONS[kindOf(motion, step)];
-            const { start, end } = timing.times.get(step.id)!;
-            return (
-              <DropdownMenuRadioItem key={step.id} value={step.id} closeOnClick className={itemClass}>
-                <RowIcon aria-hidden className="text-muted-foreground" />
-                <span className="min-w-0 flex-1 truncate">{words.what(step)}</span>
-                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                  {round(start)} to {round(end)} s
-                </span>
-              </DropdownMenuRadioItem>
-            );
-          })}
+      <DropdownMenuContent align="end" className={cn("max-h-72", options.some((option) => option.detail) ? "w-80" : "w-56")}>
+        <DropdownMenuRadioGroup aria-label={label} value={value} onValueChange={(next) => onChange(next as string)} className="flex flex-col gap-0.5">
+          {options.map((option) => (
+            <DropdownMenuRadioItem key={option.value} value={option.value} closeOnClick className={itemClass}>
+              {option.icon && <option.icon aria-hidden className="text-muted-foreground" />}
+              <span className="min-w-0 flex-1 truncate">{option.label}</span>
+              {option.detail && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{option.detail}</span>}
+            </DropdownMenuRadioItem>
+          ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** The step this one follows, picked from a menu of the steps it may follow, each with its time in the cycle. */
+function StepMenu({ motion, timing, words, steps, value, disabled, onChange }: { motion: MotionFile; timing: Timing; words: Words; steps: readonly MotionStep[]; value: string; disabled: boolean; onChange: (step: string) => void }) {
+  const option = (step: MotionStep): Option => {
+    const { start, end } = timing.times.get(step.id)!;
+    return { value: step.id, label: words.what(step), icon: KIND_ICONS[kindOf(motion, step)], detail: `${round(start)} to ${round(end)} s` };
+  };
+  const chosen = motion.steps.find((step) => step.id === value);
+  // The step it follows shows even when it may no longer be picked.
+  return <PickMenu label="The step it follows" value={value} disabled={disabled} onChange={onChange} options={chosen && !steps.includes(chosen) ? [option(chosen), ...steps.map(option)] : steps.map(option)} />;
 }

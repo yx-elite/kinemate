@@ -54,16 +54,22 @@ def _step_shape() -> dict[str, Any]:
     return _proposal_shape()["properties"]["cycle"]["items"]
 
 
+def _step_fields() -> dict[str, Any]:
+    """The fields of a step that can change, as a move, a run or a pass has them: `to` is a place
+    in mm or degrees for a move, a station for a run, and the new holder for a pass."""
+    move, _, passes = (found["properties"] for found in _step_shape()["oneOf"])
+    return move | {"to": {"anyOf": [move["to"], passes["to"]]}, "at": passes["at"]}
+
+
 def _change_shape() -> dict[str, Any]:
     """A change to one step: its name, why, and the fields to change."""
-    move = _step_shape()["oneOf"][0]["properties"]
-    fields = {key: move[key] for key in cycles.EDITABLE}
+    fields = _step_fields()
     return {
         "type": "object",
         "properties": {
             "step": {"type": "string"},
             "why": {"type": "string", "minLength": 1},
-            **fields,
+            **{key: fields[key] for key in cycles.EDITABLE},
         },
         "required": ["step", "why"],
         "additionalProperties": False,
@@ -72,13 +78,11 @@ def _change_shape() -> dict[str, Any]:
 
 def _approved_change_shape() -> dict[str, Any]:
     """A change to an approved step the engineer must allow first, or its removal."""
-    move = _step_shape()["oneOf"][0]["properties"]
+    fields = _step_fields()
     return {
         "type": "object",
         "properties": {
-            "time": move["time"],
-            "to": move["to"],
-            "profile": move["profile"],
+            **{key: fields[key] for key in cycles.EDITABLE[1:]},
             "remove": {"type": "boolean"},
         },
         "additionalProperties": False,
@@ -210,11 +214,32 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         height of its top along the up axis). groups: parts that move together. A "slide" moves
         along `axis` by up to `travel` mm; a "turn" turns about `axis` through `origin` by up to
         `travel` degrees; `modelledAt` is where the drawing shows it, from 0 to `travel`: for a
-        cylinder, how far its rod is out of its body, not how high what it lifts stands. A
-        "carried" group, such as pallets, rides `on` a belt. stations: where the machine works on
-        what it carries. cycle: the steps in order. A step moves a group `to` a place or runs a
-        belt, and starts first, `after` another step ends or `with` it, then `wait` seconds. Each
-        group starts the cycle where the drawing shows it (`modelledAt`).
+        cylinder, how far its rod is out of its body, not how high what it lifts stands. A slide
+        or turn mounted on another one names it in `on` and moves with it, such as a gripper on
+        its lift on its carriage.
+
+        A "carried" group is ONE thing the machine carries, such as one pallet or one workpiece:
+        make one group for each, never one group for all pallets, because each is at its own
+        place. Its `on` is the belt it rides, also when the drawing shows a lifter holding it
+        up, or a gripper-like slide or turn that holds it in the drawing, or left out for the
+        ground. Something always holds it, and that changes as the cycle plays; it keeps its
+        place as it changes hands:
+        - A belt's run carries what is on it to the next station ahead, or to the station `to`.
+        - A slide that lifts or pushes what stands on it says `carries: {from}`: how far along
+          its travel it meets the thing. A pop-up that travels 10 mm before it touches the
+          pallet has `carries: {from: 10}`: it lifts the pallet from there, and on its way down
+          leaves it on the belt at 10 mm and goes on alone. The belt can then carry it on.
+        - Anything else is a step {do: "pass", thing, to}: a gripper or a clamp takes it (`to`
+          its group), puts it on a belt (`to` the belt) or sets it down (`to: "ground"`). The
+          thing changes hands as the step starts.
+        - A thing that leaves the machine passes `to: "away"` and fades out. It comes back with
+          a pass to a belt or group, `at` a station, and fades in: this is how a pallet goes
+          from the end of one belt to the start of another.
+
+        stations: where the machine works on what it carries: the middle of the stopped thing.
+        cycle: the steps in order. A step moves a group `to` a place, runs a belt or passes a
+        thing, and starts first, `after` another step ends or `with` it, then `wait` seconds.
+        Each group starts the cycle where the drawing shows it (`modelledAt`).
         Every finding says why (`evidence`) and how `sure` you are. Steps the engineer approved
         must stay as they are but for their start. A wrong proposal comes back with what to fix;
         hand it in again. To change a few steps, use change_steps, add_step or remove_step."""
@@ -225,8 +250,9 @@ def make_server(request: dict[str, Any]) -> MCPServer:
     @server.tool(annotations=LOOK)
     def cycle() -> dict[str, Any]:
         """The machine's cycle as the engineer sees it now: each step, when it starts and ends, and
-        whether the engineer approved it. Read it before you change steps: the engineer may have
-        approved or changed some since."""
+        whether the engineer approved it, and what moves (`groups`: what each is mounted on, what
+        it carries from where, and what holds each carried thing at the start). Read it before you
+        change steps: the engineer may have approved or changed some since."""
         return read_cycle().summary()
 
     async def edit(make: Any, why: str) -> str:
@@ -257,7 +283,9 @@ def make_server(request: dict[str, Any]) -> MCPServer:
     @server.tool(annotations=SPEAK)
     async def change_steps(changes: StepChanges) -> str:
         """Changes fields of the steps you name and leaves every other step as it is: `start`,
-        `time` (seconds), `to` (mm or degrees) or `profile` (how it speeds up and slows down).
+        `time` (seconds), `to` (mm or degrees for a move, the station for a run, the new holder
+        for a pass), `profile` (how a move speeds up and slows down) or `at` (the station a
+        passed thing shows up at).
         Each change names its `step` and says `why`. Use this to fix single steps, never a whole
         new proposal. A step the engineer approved may only get a new start. Once the cycle is
         the engineer's, they may be asked to accept each change first: this waits for that."""
@@ -269,7 +297,8 @@ def make_server(request: dict[str, Any]) -> MCPServer:
 
     @server.tool(annotations=SPEAK)
     async def add_step(step: Step) -> str:
-        """Adds one step to the cycle, with its own new name."""
+        """Adds one step to the cycle, with its own new name: a move, a belt's run, or a pass of
+        a carried thing to a new holder (see submit_proposal)."""
         return await edit(
             lambda cycle: cycles.add_step(cycle.draft, step), str(step.get("why", ""))
         )
@@ -341,9 +370,9 @@ def make_server(request: dict[str, Any]) -> MCPServer:
 
     @server.tool(annotations=SPEAK)
     async def ask_to_change_approved(step: str, change: ApprovedChange, why: str) -> str:
-        """Asks the engineer to allow one change to a step they approved: its `time`, `to` or
-        `profile`, or `remove` it. Say `why` in one short sentence. Waits for Allow or Deny. After
-        Allow, make exactly that change with change_steps or remove_step."""
+        """Asks the engineer to allow one change to a step they approved: its `time`, `to`,
+        `profile` or `at`, or `remove` it. Say `why` in one short sentence. Waits for Allow or
+        Deny. After Allow, make exactly that change with change_steps or remove_step."""
         cycle = read_cycle()
         approved = cycle.approved.get(step)
         if approved is None:
@@ -351,9 +380,13 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         keys = set(change)
         removes = change.get("remove")
         if not keys or removes is False or (removes and keys != {"remove"}):
-            raise ToolError('Ask for one change: "time", "to" or "profile", or {"remove": true}.')
-        if approved["do"] == "run" and keys & {"to", "profile"}:
-            raise ToolError(f'Step "{step}" runs a belt: only its time can change.')
+            raise ToolError(
+                'Ask for one change: "time", "to", "profile" or "at", or {"remove": true}.'
+            )
+        if approved["do"] != "move" and "profile" in keys:
+            raise ToolError(f'Step "{step}" is no move: it has no "profile".')
+        if approved["do"] != "pass" and "at" in keys:
+            raise ToolError(f'Step "{step}" is no pass: it has no "at".')
         things = [*cycle.saved["belts"], *cycle.saved["groups"]]
         question = (
             f'Kinora asks to change a step you approved, "{cycles.step_words(approved, things)}": '
