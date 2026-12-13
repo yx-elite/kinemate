@@ -1,6 +1,5 @@
 import type { SeenLimit } from "@kinemate/schema";
 import { cn } from "cn";
-import { StatusDot } from "@/components/status-dot";
 
 /** The plan limits Claude Code names, in plain words. A limit of one model only is `seven_day:<model>`. */
 const WINDOWS: Record<string, string> = {
@@ -22,7 +21,6 @@ export function limitName(window: string, { small = false, scoped = false } = {}
 const TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const DAY_AND_TIME = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const WEEKDAY_AND_TIME = new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
-const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: "short" });
 const WEEK_MS = 7 * 24 * 60 * 60_000;
 
 /** A time as Kinemate shows it: the time alone today, with the day on another day. */
@@ -31,11 +29,11 @@ export function timeText(at: string | Date, now = new Date()): string {
   return (time.toDateString() === now.toDateString() ? TIME : DAY_AND_TIME).format(time);
 }
 
-/** When a limit resets: the time today, else the weekday within a week, with its time unless `small`. */
-function resetText(at: string, now: Date, small: boolean): string {
+/** When a limit resets: the time today, else the weekday and time within a week. */
+function resetText(at: string, now: Date): string {
   const time = new Date(at);
   if (time.toDateString() === now.toDateString()) return TIME.format(time);
-  if (time.getTime() - now.getTime() < WEEK_MS) return (small ? WEEKDAY : WEEKDAY_AND_TIME).format(time);
+  if (time.getTime() - now.getTime() < WEEK_MS) return WEEKDAY_AND_TIME.format(time);
   return DAY_AND_TIME.format(time);
 }
 
@@ -68,7 +66,7 @@ export function PlanLimits({ limits, now = new Date(), small = false }: { limits
                   <span className="text-muted-foreground">
                     {" · "}
                     {small ? "" : "resets "}
-                    {resetText(limit.resetsAt, now, small)}
+                    {resetText(limit.resetsAt, now)}
                   </span>
                 )}
               </span>
@@ -77,8 +75,6 @@ export function PlanLimits({ limits, now = new Date(), small = false }: { limits
             <div role="meter" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={used} className={cn("meter w-full overflow-hidden bg-muted", small ? "h-1" : "h-1.5")}>
               <div className={cn("meter h-full", fillOf(used))} style={{ width: `${used}%` }} />
             </div>
-            {!reset && limit.status === "rejected" && <StatusDot state="bad">Reached. Runs wait until it resets.</StatusDot>}
-            {!reset && limit.status === "allowed_warning" && <StatusDot state="busy">Close to the limit</StatusDot>}
           </li>
         );
       })}

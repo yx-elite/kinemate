@@ -67,7 +67,8 @@ test("Settings › AI shows your Claude plan, its account and every window of it
   await expect(limits.nth(0).getByRole("meter", { name: "5-hour" })).toHaveAttribute("aria-valuenow", "4");
   await expect(limits.nth(1)).toContainText(/^Weekly, all models · resets .*70%$/);
   await expect(limits.nth(2)).toContainText(/^Weekly, Fable · resets .*100%/);
-  await expect(limits.nth(2)).toContainText("Reached. Runs wait until it resets.");
+  // The bar and its colour say it is full: no line of words under it.
+  await expect(limits.nth(2)).toContainText(/^Weekly, Fable · resets .*100%$/);
   await expect(row(page, "Plan limits")).toContainText("Extra usageOff");
 
   // A Claude plan has its own limits: the run limit is off and can't be turned on.
