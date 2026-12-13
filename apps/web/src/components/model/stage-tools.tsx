@@ -2,11 +2,14 @@
 
 import type { SavedViews } from "@kinemate/schema";
 import { type PreviewHandle, type ViewSide, VIEWS } from "@kinemate/viewer";
+import { cn } from "cn";
 import { ArrowDownFromLine, Fullscreen, Redo2, Scan, Undo2 } from "lucide-react";
 import { type ReactElement, type ReactNode, type RefObject, useEffect, useEffectEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { GLIDE } from "@/lib/glide";
 import { useMac } from "@/lib/shortcuts";
+import { ABOVE_DOCK } from "./stage-card";
 import type { History } from "./use-history";
 
 /** The number keys that look from each side, as in a CAD program. */
@@ -85,7 +88,7 @@ export function StageTools({
   }, []);
 
   return (
-    <div className="menu absolute right-3 bottom-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-end gap-y-1 p-1">
+    <div className={cn("menu absolute right-3 bottom-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-end gap-y-1 p-1", ABOVE_DOCK, GLIDE)}>
       <div role="toolbar" aria-label="View" className="flex items-center gap-0.5">
         <Tool label="Undo" keys={keys.undo} render={<Button variant="quiet" size="icon-sm" disabled={!history.canUndo} onClick={history.undo} />}>
           <Undo2 size={16} />

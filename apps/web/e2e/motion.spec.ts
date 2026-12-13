@@ -343,6 +343,149 @@ test("Find what moves starts a chat, a follow-up goes on in it with the chat so 
   await expect(motion.getByRole("region", { name: "Past chats" }).getByRole("listitem")).toHaveCount(1);
 });
 
+/** Kinora's draft on the Motion page, with its timeline: the belt runs first, then the stopper rises, 0.4 s and 0.5 s, a cycle of 0.9 s. */
+async function draftOnTimeline(page: Page) {
+  const found = await proposal();
+  const cycle = [{ id: "run", do: "run", belt: "top", start: { first: true }, time: 0.4, why: "The pallet comes in." }, { ...found.cycle[0], start: { after: "run" } }];
+  await script([{ call: "submit_proposal", args: { proposal: { ...found, cycle } } }]);
+  await onMotion(page);
+  await startRun(page, "");
+  return page.getByRole("region", { name: "Timeline" });
+}
+
+test("the draft cycle plays on the timeline: scrub the ruler, step with the keys and Next step, read it as a list, and Accept all saves it", async ({ page }) => {
+  const dock = await draftOnTimeline(page);
+  await expect(dock.getByLabel("Cycle time")).toHaveText("Cycle 0.9 s", { timeout: 30_000 });
+  await expect(dock.getByText("Kinora\u2019s draft")).toBeVisible();
+  // A row for the belt, and the stopper under the station nearest to it, one bar for each step.
+  const rows = dock.getByRole("list", { name: "Rows" });
+  await expect(rows).toContainText("Belts");
+  await expect(rows).toContainText("Station 1");
+  const bars = dock.getByRole("group", { name: "Steps on the timeline" }).getByRole("button");
+  await expect(bars).toHaveCount(2);
+  await expect(bars.nth(1)).toHaveAccessibleName("Stopper 1 to 25 mm, 0.5 s, after Top belt");
+  await expect(preview(page)).not.toHaveAttribute("data-moved");
+
+  // Click the ruler near its end: the stopper has risen.
+  const ruler = dock.getByRole("group", { name: "Ruler" });
+  const box = (await ruler.boundingBox())!;
+  await page.mouse.click(box.x + box.width - 9, box.y + box.height / 2);
+  await expect(preview(page)).toHaveAttribute("data-moved", "1");
+  await page.mouse.click(box.x + 9, box.y + box.height / 2);
+  await expect(preview(page)).not.toHaveAttribute("data-moved");
+
+  // The arrows go from step to step; Next step plays the next one and stops at its end.
+  const time = dock.getByLabel("Time in the cycle");
+  await dock.getByLabel("Cycle time").click();
+  await page.keyboard.press("ArrowRight");
+  await expect(time).toHaveText("0.40 / 0.9 s");
+  await page.keyboard.press("ArrowLeft");
+  await expect(time).toHaveText("0.00 / 0.9 s");
+  await dock.getByRole("button", { name: "Next step" }).click();
+  await expect(time).toHaveText("0.90 / 0.9 s");
+  await expect(dock.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+  await expect(preview(page)).toHaveAttribute("data-moved", "1");
+  // Space plays from the start again, and goes round until Space pauses it.
+  await dock.getByLabel("Cycle time").click();
+  await page.keyboard.press(" ");
+  await expect(dock.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  await page.keyboard.press(" ");
+  await expect(dock.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+
+  // The same cycle as a numbered list.
+  await dock.getByRole("radio", { name: "Steps" }).click();
+  const list = dock.getByRole("list", { name: "Steps" }).getByRole("listitem");
+  await expect(list).toHaveCount(2);
+  await expect(list.first()).toContainText("Top belt runs · first");
+  await dock.getByRole("radio", { name: "Timeline" }).click();
+
+  // Accept all saves it as the module's motion: it stays after a reload, no longer a draft.
+  await dock.getByRole("button", { name: "Accept all" }).click();
+  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
+  const saved = JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "motion.json"), "utf8"));
+  expect(saved).toMatchObject({ fromProposal: "p001", steps: [{ id: "run", by: "kinora", guess: true }, { id: "lift" }] });
+  await page.reload();
+  await expect(dock.getByLabel("Cycle time")).toHaveText("Cycle 0.9 s", { timeout: 30_000 });
+  await expect(dock.getByRole("button", { name: "Accept all" })).toHaveCount(0);
+
+  // The Model page shows the machine as drawn, with no timeline.
+  await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Model" }).click();
+  await expect(dock).toHaveCount(0);
+  await expect(preview(page)).not.toHaveAttribute("data-moved");
+});
+
+/** The module's motion.json as saved on disk, once it holds what `check` waits for. */
+async function savedMotion(check: (motion: { steps: { id: string; time: number; by: string; guess?: boolean; start: object; profile?: unknown }[]; target?: number }) => boolean) {
+  const file = path.join(line.workspace.path, "modules", "infeed", "motion.json");
+  let found;
+  await expect
+    .poll(async () => {
+      found = JSON.parse(await readFile(file, "utf8"));
+      return check(found);
+    })
+    .toBe(true);
+  return found!;
+}
+
+test("you change the accepted cycle on the timeline and in the step card, each change is saved, and Undo and Redo take it back and forth", async ({ page }) => {
+  const dock = await draftOnTimeline(page);
+  await dock.getByRole("button", { name: "Accept all" }).click({ timeout: 30_000 });
+  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
+  const cycleTime = dock.getByRole("button", { name: "Cycle time" });
+  await expect(cycleTime).toContainText("Cycle 0.9 s");
+
+  // Choose the stopper's step: its card shows Kinora's guessed time.
+  const bars = dock.getByRole("group", { name: "Steps on the timeline" }).getByRole("button");
+  await bars.nth(1).click();
+  const card = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" });
+  await expect(card.getByText("guess", { exact: true })).toBeVisible();
+  await card.getByRole("textbox", { name: "Time", exact: true }).fill("1");
+  await card.getByRole("textbox", { name: "Time", exact: true }).press("Enter");
+  await expect(cycleTime).toContainText("Cycle 1.4 s");
+  await expect(card.getByText("guess", { exact: true })).toHaveCount(0);
+  await savedMotion((motion) => motion.steps[1].time === 1 && motion.steps[1].by === "you" && motion.steps[1].guess === undefined);
+
+  // Undo puts Kinora's guess back, on the timeline and in the file; Redo brings the change again.
+  const [undo, redo] = ["Undo", "Redo"].map((name) => page.getByRole("button", { name }));
+  await undo.click();
+  await expect(cycleTime).toContainText("Cycle 0.9 s");
+  await savedMotion((motion) => motion.steps[1].time === 0.5 && motion.steps[1].guess === true && motion.steps[1].by === "kinora");
+  await redo.click();
+  await expect(cycleTime).toContainText("Cycle 1.4 s");
+
+  // Shift and an arrow nudge the chosen step: it waits 0.05 s longer.
+  await card.getByText("Speed over the move").click();
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect(card.getByRole("textbox", { name: "Wait" })).toHaveValue("0.05");
+  await savedMotion((motion) => JSON.stringify(motion.steps[1].start) === JSON.stringify({ after: "run", wait: 0.05 }));
+
+  // Drag the stopper's bar to the start: it snaps to start first, at 0 s.
+  const bar = (await bars.nth(1).boundingBox())!;
+  const ruler = (await dock.getByRole("group", { name: "Ruler" }).boundingBox())!;
+  await page.mouse.move(bar.x + 6, bar.y + bar.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bar.x - 40, bar.y + bar.height / 2, { steps: 4 });
+  await page.mouse.move(ruler.x + 9, bar.y + bar.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect(card.getByRole("combobox", { name: "Starts" })).toHaveValue("first");
+  await expect(cycleTime).toContainText("Cycle 1 s");
+
+  // The speed graph's corner: it speeds up for longer, its own profile.
+  await card.getByRole("slider", { name: "Speeds up for" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(card.getByRole("radio", { name: "Own" })).toBeChecked();
+  await savedMotion((motion) => JSON.stringify(motion.steps[1].profile) === JSON.stringify({ speedUp: 0.45, slowDown: 0.4 }));
+
+  // A target cycle time: the timeline says how far over it is.
+  await cycleTime.click();
+  const target = page.getByRole("dialog", { name: "Target cycle time" }).getByRole("textbox", { name: "Target" });
+  await target.fill("0.8");
+  await target.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(cycleTime).toContainText("0.2 s over target");
+  await savedMotion((motion) => motion.target === 0.8);
+});
+
 test("Allow and Deny answer what Kinora asks to do", async ({ page }) => {
   await script([{ say: "I need a tool." }, { permission: "Bash" }, { say: "Thank you." }, { permission: "WebFetch" }, { say: "I go on without it." }]);
   await onMotion(page);

@@ -58,6 +58,8 @@ type Props = {
   dock: HTMLElement | null;
   /** Tells whether you use the bar on the dock now, so the stage clears its cards away. */
   onEngage?: (engaged: boolean) => void;
+  /** Hears the newest proposal each time the list is read, or undefined while there is none. */
+  onNewest?: (proposal: ProposalListed | undefined) => void;
 };
 
 type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
@@ -76,7 +78,7 @@ type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
  * chats on this computer open again, read-only, and Replay walks the camera through one. Only the
  * builder asks Kinora and answers it. Everyone else sees the newest proposal.
  */
-export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage }: Props) {
+export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onNewest }: Props) {
   const { canEdit } = useBuilder();
   const run = useRun(workspaceId, moduleId);
   const { followed } = run;
@@ -106,6 +108,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   // Read again each time a turn starts, hands in or ends.
   const again = `${followed?.run.id}:${turns}:${handedIn}:${ended}`;
   const proposals = useProposals(workspaceId, moduleId, again);
+  const newest = proposals?.[0];
+  useEffect(() => onNewest?.(newest), [newest, onNewest]);
   /** How many chats you deleted here, so the list is read again after each. */
   const [deleted, setDeleted] = useState(0);
   const chats = useChats(workspaceId, moduleId, `${again}:${deleted}`);

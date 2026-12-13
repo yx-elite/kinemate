@@ -84,7 +84,7 @@ export type Proposal = z.infer<typeof Proposal>;
  * start, or steps that wait for each other in a loop. That every part exists is checked against
  * the part list, by the tool box.
  */
-export function proposalProblems(proposal: Pick<Proposal, "belts" | "groups" | "cycle">): string[] {
+export function proposalProblems(proposal: { belts: Pick<Belt, "id">[]; groups: Group[]; cycle: LinkedStep[] }): string[] {
   const problems: string[] = [];
   const ids = [...proposal.belts, ...proposal.groups, ...proposal.cycle].map((found) => found.id);
   for (const id of new Set(ids.filter((id, at) => ids.indexOf(id) !== at))) problems.push(`The name "${id}" is used twice.`);
@@ -110,11 +110,14 @@ export function proposalProblems(proposal: Pick<Proposal, "belts" | "groups" | "
   return problems;
 }
 
+/** What the checks need of a step: its name, its start rule, and what it moves or runs. The motion file's steps have these too. */
+type LinkedStep = { id: string; start: Start } & ({ do: "move"; group: string; to: number } | { do: "run"; belt: string });
+
 /** The step a start waits for, if any. */
 export const waitsFor = (start: Start): string | undefined => ("after" in start ? start.after : "with" in start ? start.with : undefined);
 
 /** A loop of steps that wait for each other, as the step names around it, or undefined. */
-function waitingLoop(cycle: CycleStep[]): string[] | undefined {
+function waitingLoop(cycle: LinkedStep[]): string[] | undefined {
   const before = new Map(cycle.map((found) => [found.id, waitsFor(found.start)]));
   for (const first of before.keys()) {
     const seen: string[] = [];

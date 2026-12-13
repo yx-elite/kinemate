@@ -15,3 +15,10 @@ export const CARD_TITLE = "translate-y-px font-heading text-[15px] font-semibold
  * end, such as "Trying a look" or the "Click a face" hint.
  */
 export const STAGE_NOTE = "veil absolute top-15 left-1/2 flex -translate-x-1/2 items-center gap-2 py-[3px] pr-[3px] pl-3 text-[13px] max-md:top-3";
+
+/**
+ * What sits at the bottom of the stage and moves up above the timeline while it shows, such as the
+ * tools bar and the view cube: the stage sets `--dock` to the room the timeline takes. Only moved,
+ * never laid out again, so the 3D view never stutters.
+ */
+export const ABOVE_DOCK = "translate-y-[calc(var(--dock,0px)*-1)] transition-transform";

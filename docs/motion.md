@@ -1,0 +1,129 @@
+# Motion
+
+A module's motion lives in one file, `motion.json` (the `MotionFile` shape in
+`packages/schema/src/motion.ts`). The timeline, the player, the cycle time and Kinora all read it.
+Only the module's builder writes it (`saveMotion` in `@kinemate/workspace`).
+
+## Where it comes from
+
+Find what moves hands in a proposal: belts, moving groups, stations, and a first draft of the
+cycle. `motionFromProposal` turns it into the first `motion.json`. Every step starts as Kinora's
+(`by: "kinora"`), with its reason and its time marked as a guess, and moves with the `smooth`
+profile.
+
+## Steps
+
+A step either moves a group to `to` (mm for a slide, degrees for a turn, from its start), or runs
+a belt for its time. A run may name a station in `to`: the belt carries its pallets there.
+
+When a step starts:
+
+- `{ "first": true }`: at the start of the cycle.
+- `{ "after": "s1", "wait": 0.2 }`: when step `s1` ends, plus the wait.
+- `{ "with": "s1" }`: when step `s1` starts, plus the wait.
+
+Steps never wait for each other in a loop. `motionProblems` says, in plain words, what doesn't fit
+together, with the same checks as a proposal (`proposalProblems`), and parsing refuses such a file.
+
+## The sums
+
+`timing(steps)` gives each step's start and end, the cycle time (the latest end), and the
+**longest chain**: the steps whose times add up to the cycle time, first to last. Speeding up any
+other step doesn't shorten the cycle. A "with" step starts with another, so that other step's own
+time is not on the chain. 300 steps in a row take well under a frame (a unit test checks it under
+16 ms).
+
+## How a move goes
+
+A move's **profile** says how it speeds up and slows down: `air` (leaves fast, cushioned at the
+end: 10% of the time speeding up, 30% slowing down), `smooth` (40% and 40%), `even` (one speed), or
+your own shares. In between it keeps its top speed. `along(u, profile)` gives how far along the move
+is at `u` of its time, from 0 to 1; `moveSpeeds(distance, time, profile)` gives its top speed and how
+fast it speeds up, for sizing a motor.
+
+## Accepting a proposal
+
+On the Motion page, while the newest proposal from Kinora is not the one you accepted, its draft
+cycle plays (`motionFromProposal`) and the timeline says **Kinora's draft**. **Accept all**, in the
+window that builds, saves everything it found as `motion.json`: its belts, groups and stations, and
+its steps as Kinora's guesses (`acceptProposal` in `@kinemate/workspace`, through
+`POST …/modules/<module>/motion` with `{ accept: "p001" }`). After that the saved motion plays. A
+newer proposal plays as a draft again until you accept it, and accepting it replaces the motion.
+Nobody reviews group by group: you leave out or fix a group later, on the timeline.
+
+## The timeline
+
+A dock under the 3D view on the Motion page (`components/motion/timeline/`). Drag its top edge to
+make it taller, or fold it to its bar; this browser keeps both. The 3D view frames the machine in
+the free part above it, and the view cube, the tools bar and the chat move up out of its way.
+
+- **The bar:** to the start, Play and Pause, **Go round again**, the speed (0.25× to 2×), the time,
+  **Next step** (plays the next step and stops at its end), **Pause after each step**, **Find a
+  part** (keeps the rows whose name or parts match), the cycle time, and **Timeline** or **Steps**.
+- **The timeline:** the belts first, then each station with the groups nearest to it (by the
+  group's middle as drawn, which the 3D view measures), then the groups near none. Carried groups
+  have no row: they ride their belt. 24 px rows, one grey bar for each step, labelled with where it
+  goes. A station folds to one row that shows when it is busy. The steps on the longest chain have
+  a thin dark edge, the steps that run now one in the main colour, and the part already played is
+  hatched. A line runs from each step to the step that waits for it: solid once that step is done,
+  dashed before, with a small circle where one step starts several. Click a bar to choose its step:
+  its parts are marked in 3D and the playhead goes to its start. Click or drag along the ruler to
+  move the playhead.
+- **Steps:** the same cycle as a numbered list, in the order the steps start: the steps that run now
+  lit, those done ticked. On a phone the dock holds only this list.
+- **Keys**, anywhere on the page but in a text field: Space plays and pauses, the arrow keys go to
+  the start of the step before or after.
+
+## Changing the cycle
+
+Once you accepted a proposal, the window that builds can change the cycle on the timeline:
+
+- **Drag a bar** to move its step. It snaps to the start of the cycle, to the start of another
+  step (starts **with** it) or to its end (starts **after** it). Dropped anywhere else, it waits
+  after the step that ends last before it, in 0.05 s steps (`startAt` in `timeline/layout.ts`). A
+  step never snaps to a step that waits for it.
+- **Pull a bar's right edge** to change its time, in 0.05 s steps.
+- **Shift and an arrow key** moves the chosen step 0.05 s earlier or later.
+- **The step card**, beside the 3D view while a step is chosen: when it starts and how long it
+  waits, how far it goes, its time or its top speed, and its profile. Drag a corner of the speed
+  graph to set how long it speeds up and slows down for (**Own**). The card shows Kinora's reason,
+  and a **Guess** mark on a time Kinora guessed: **Confirm** it, or type your own.
+- **Cycle time**, on the bar, sets a target. The timeline shows it as a line and says how far over
+  or under the cycle is.
+
+A step you change is marked as yours (`by: "you"`), and a time you set is no longer a guess. Every
+edit goes one way: a list of changes (`MotionChange` in `@kinemate/schema`, a whole step by its id,
+or the target), which the page checks and shows at once, then saves through
+`POST …/modules/<module>/motion` with `{ changes }` (`changeMotion` in `@kinemate/workspace`, under
+the module's lock). Saves go one after another. If one fails, the page says why and reads the file
+again. **Undo** and **Redo** put the cycle back the same way, as the changes between the two
+(`changesBetween`). Kinora's changes will take the same path.
+
+While you drag, the 3D view and the timeline show the change, and it is saved when you let go. With
+50 bars over the real conveyor (Apple M4, 1440 × 900, 2026-12-12), dragging a bar while the cycle
+plays stayed at 60 fps with no long task.
+
+## Playing the cycle
+
+`posesAt(cycle, t, middles)` in `packages/viewer/src/poses.ts` gives where every group is at `t`
+seconds, as one matrix per group in the drawing's frame, in metres:
+
+- Every group starts where the drawing shows it. A move takes it from where it was to `to`, with
+  its profile.
+- A slide moves along its axis by how far it is from where it was drawn (`modelledAt`). A turn
+  turns about its axis.
+- A group a belt carries rides to the run's `to` station, or else to the next station ahead, with
+  the smooth profile. This needs the group's middle as drawn, which the view measures once.
+
+`createMoving()` in `packages/viewer/src/moving.ts` puts each piece of a group where its matrix says,
+from where it was first drawn, so small errors never add up. Hidden pieces are skipped. The clock
+runs in the view's own draw loop, so playing costs no React work. The time reaches the page through
+`watchPlayhead`: the playhead line, the time and the hatching follow it through one style value
+each frame, and React draws the timeline again only when a step starts or ends.
+
+On the real conveyor (Apple M4, 1440 × 900, 2026-12-12), playing stayed at 60 fps with no long task,
+hands off and while turning the model: the same as turning while still. The same with the timeline
+open, measured again on the development server.
+
+Not yet: see-through glass doesn't follow moving parts, pulleys don't spin, and a belt carries one
+group at a time.

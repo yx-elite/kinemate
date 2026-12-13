@@ -1,0 +1,106 @@
+import { type MotionFile, timing } from "@kinemate/schema";
+import { describe, expect, it } from "vitest";
+import { nextEnd, nudged, phaseAt, sectionsOf, startAt, stepBeside, stepOrder, tickEvery } from "./layout";
+
+const finding = { evidence: "seen", sure: "high" } as const;
+const motion: MotionFile = {
+  format: 1,
+  fromProposal: "p001",
+  belts: [{ id: "top", name: "Top belt", parts: ["belt"], direction: [-1, 0, 0], surface: 900, ...finding }],
+  groups: [
+    { id: "stop1", name: "Stopper 1", kind: "slide", parts: ["stop1"], axis: [0, 0, 1], travel: 20, modelledAt: 0, ...finding },
+    { id: "lift", name: "Pop-up", kind: "slide", parts: ["lift"], axis: [0, 0, 1], travel: 100, modelledAt: 0, ...finding },
+    { id: "arm", name: "Arm", kind: "turn", parts: ["arm"], axis: [0, 0, 1], origin: [0, 0, 0], travel: 90, modelledAt: 0, ...finding },
+    { id: "pallet", name: "Pallet", kind: "carried", parts: ["pallet"], on: "top", ...finding },
+  ],
+  stations: [
+    { name: "Lift", at: [1000, 0, 900] },
+    { name: "Stop", at: [0, 0, 900] },
+  ],
+  steps: [
+    { id: "run", do: "run", belt: "top", start: { first: true }, time: 2, by: "kinora" },
+    { id: "stop-up", do: "move", group: "stop1", to: 20, profile: "air", start: { with: "run" }, time: 0.5, by: "kinora" },
+    { id: "lift-up", do: "move", group: "lift", to: 100, profile: "smooth", start: { after: "run" }, time: 1, by: "kinora" },
+    { id: "lift-down", do: "move", group: "lift", to: 0, profile: "smooth", start: { after: "lift-up", wait: 0.5 }, time: 1, by: "you" },
+  ],
+};
+const { times } = timing(motion.steps);
+
+describe("the timeline's rows", () => {
+  it("puts the belts first, then each group under its nearest station, and leaves out carried groups", () => {
+    const middles = new Map([
+      ["stop1", [20, 30, 850] as const],
+      ["lift", [990, 0, 700] as const],
+      ["arm", [980, 50, 1200] as const],
+    ]);
+    const sections = sectionsOf(motion, times, middles);
+    expect(sections.map((section) => [section.name, section.rows.map((row) => row.id)])).toEqual([
+      ["Belts", ["top"]],
+      ["Lift", ["lift", "arm"]],
+      ["Stop", ["stop1"]],
+    ]);
+    expect(sections[1].rows[0].steps.map((step) => step.id)).toEqual(["lift-up", "lift-down"]);
+  });
+
+  it("keeps the groups the 3D view hasn't placed under one heading until it has", () => {
+    expect(sectionsOf(motion, times).map((section) => [section.name, section.rows.map((row) => row.id)])).toEqual([
+      ["Belts", ["top"]],
+      ["Not at a station", ["stop1", "lift", "arm"]],
+    ]);
+  });
+});
+
+describe("going through the steps", () => {
+  const order = stepOrder(motion.steps, times);
+
+  it("numbers the steps as they start, and a step that starts with another after it in the file", () => {
+    expect(order.map((step) => step.id)).toEqual(["run", "stop-up", "lift-up", "lift-down"]);
+  });
+
+  it("says which steps run and which are done, a step ending just as the playhead gets there done", () => {
+    const at = phaseAt(2, times);
+    expect([...at.done].sort()).toEqual(["run", "stop-up"]);
+    expect([...at.running]).toEqual(["lift-up"]);
+  });
+
+  it("finds the next and the step before, and the next end to pause at", () => {
+    expect(stepBeside(order, times, 0, 1)?.id).toBe("lift-up");
+    expect(stepBeside(order, times, 2, 1)?.id).toBe("lift-down");
+    expect(stepBeside(order, times, 2, -1)?.id).toBe("stop-up");
+    expect(stepBeside(order, times, 4.5, 1)).toBeUndefined();
+    expect(nextEnd(times, 0)).toBe(0.5);
+    expect(nextEnd(times, 0.5)).toBe(2);
+    expect(nextEnd(times, 4.5)).toBeUndefined();
+  });
+
+  it("spaces the ruler's marks at least 56 px apart", () => {
+    expect(tickEvery(100)).toBe(1);
+    expect(tickEvery(400)).toBe(0.2);
+    expect(tickEvery(20)).toBe(5);
+  });
+});
+
+describe("dragging a step", () => {
+  // run 0 to 2, stop-up 0 to 0.5, lift-up 2 to 3, lift-down 3.5 to 4.5.
+  it("snaps to the end of a step, to its start, or to 0, within reach", () => {
+    expect(startAt(motion.steps, times, "lift-down", 3.04, 0.1)).toEqual({ after: "lift-up" });
+    expect(startAt(motion.steps, times, "lift-down", 0.46, 0.1)).toEqual({ after: "stop-up" });
+    expect(startAt(motion.steps, times, "stop-up", 2.05, 0.1)).toEqual({ after: "run" });
+    expect(startAt(motion.steps, times, "lift-down", 0.04, 0.1)).toEqual({ first: true });
+  });
+
+  it("waits after the latest end or start before it anywhere else, and never after a step that waits for it", () => {
+    expect(startAt(motion.steps, times, "lift-down", 3.62, 0.1)).toEqual({ after: "lift-up", wait: 0.6 });
+    expect(startAt(motion.steps, times, "lift-down", 1.2, 0.1)).toEqual({ after: "stop-up", wait: 0.7 });
+    // Every other step waits for run, one way or another: it can only start first.
+    expect(startAt(motion.steps, times, "run", 3.06, 0.1)).toEqual({ first: true });
+    expect(startAt(motion.steps, times, "lift-up", 4.6, 0.1)).toEqual({ after: "run", wait: 2.6 });
+  });
+
+  it("nudges a wait by a twentieth of a second, never below none", () => {
+    expect(nudged({ after: "a", wait: 0.2 }, 0.05)).toEqual({ after: "a", wait: 0.25 });
+    expect(nudged({ after: "a", wait: 0.05 }, -0.05)).toEqual({ after: "a" });
+    expect(nudged({ with: "a" }, -0.05)).toEqual({ with: "a" });
+    expect(nudged({ first: true }, 0.05)).toEqual({ first: true });
+  });
+});
