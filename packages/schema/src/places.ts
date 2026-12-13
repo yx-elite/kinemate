@@ -258,19 +258,20 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
     if (step.do === "pass" && spans.has(step.thing)) changes.push({ at: startOf(step), order, kind: "pass", step });
     if (step.do === "run" && belts.has(step.belt)) changes.push({ at: startOf(step), order, kind: "run", step });
   });
-  // When each carrying slide or turn passes its meeting point, on its way out and on its way back.
+  // When each carrying slide or turn takes what it reaches and lets it go. It takes it as it passes
+  // its meeting point on its way out. One that lifts lets it go as it passes that point on its way
+  // back; one that pushes, the moment it starts back, so the thing stays where it was pushed.
   for (const group of movers.values()) {
     if (!group.carries) continue;
-    const { from } = group.carries;
+    const { from, way = "lifts" } = group.carries;
     let at = group.modelledAt;
     for (const move of movesOf.get(group.id) ?? []) {
-      const up = at < from && move.to >= from;
-      const down = at >= from && move.to < from;
-      if (up || down) {
-        const share = (from - at) / (move.to - at);
-        // To the millionth of a second, so an even move meets at a round time.
-        changes.push({ at: Math.round((startOf(move) + move.time * timeShare(share, move.profile)) * 1e6) / 1e6, order: motion.steps.indexOf(move), kind: "meet", group, up });
-      }
+      const order = motion.steps.indexOf(move);
+      // To the millionth of a second, so an even move meets at a round time.
+      const passing = () => Math.round((startOf(move) + move.time * timeShare((from - at) / (move.to - at), move.profile)) * 1e6) / 1e6;
+      if (at < from && move.to >= from) changes.push({ at: passing(), order, kind: "meet", group, up: true });
+      else if (way === "lifts" && at >= from && move.to < from) changes.push({ at: passing(), order, kind: "meet", group, up: false });
+      else if (way === "pushes" && move.to < at) changes.push({ at: startOf(move), order, kind: "meet", group, up: false });
       at = move.to;
     }
   }

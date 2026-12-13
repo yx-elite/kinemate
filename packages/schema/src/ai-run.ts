@@ -35,11 +35,21 @@ export const GROUND = "ground";
 export const AWAY = "away";
 
 /**
- * A slide or turn that carries what stands on it, past `from` on its travel (mm or degrees): a
- * pop-up that meets its pallet 10 mm up lifts it from there, and on its way back leaves it at 10 mm
- * on what held it before, such as the belt, and goes on alone.
+ * How a slide or turn carries what it reaches: it `lifts` it and brings it back, as a pop-up under a
+ * pallet does, or `pushes` it and leaves it there, as a pusher or an ejector does.
  */
-const Carries = z.object({ from: z.number().min(0) });
+export const CarryWay = z.enum(["lifts", "pushes"]);
+export type CarryWay = z.infer<typeof CarryWay>;
+
+/**
+ * A slide or turn that carries what stands on it, past `from` on its travel (mm or degrees). One
+ * that lifts (the default, `way` left out): a pop-up that meets its pallet 10 mm up lifts it from
+ * there, and on its way back leaves it at 10 mm on what held it before, such as the belt, and goes
+ * on alone. One that pushes takes the thing at `from` on its way out, keeps it while it goes further
+ * out, and lets it go where it is the moment it starts back.
+ */
+export const Carries = z.object({ from: z.number().min(0), way: CarryWay.optional() });
+export type Carries = z.infer<typeof Carries>;
 
 /** What a slide and a turn share: where the drawing shows it, the group it is mounted on, and what it carries. */
 const mover = { travel: z.number().positive(), modelledAt: z.number().min(0), on: Id.optional(), carries: Carries.optional() };

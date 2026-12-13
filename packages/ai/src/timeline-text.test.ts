@@ -79,7 +79,7 @@ describe("the timeline now", () => {
     const text = timelineNow(null, { id: "p001", proposal: carrying }, parts)!;
     expect(text).toContain("- out: Pallet 1 (pallet1) passes to away (out of the machine, out of sight); after down; 0.4 s (a guess), at 2.6 to 3 s; set by Kinora");
     expect(text).toContain("What holds what (worked out from the steps, as the 3D view plays them");
-    expect(text).toContain("- Pop-up (popup) carries what stands on it from 10 mm of its travel: under that it moves alone.");
+    expect(text).toContain("- Pop-up (popup) lifts what stands on it from 10 mm of its travel: under that it moves alone, and on its way back it sets the thing down at that point.");
     expect(text).toContain("- Pallet 1 (pallet1): starts on top with its middle at [20, 0, 810] mm; from 1.1 s on popup (as popup passes its meeting point); from 2.5 s on top (as popup passes its meeting point); from 2.6 s on away (step out); ends away.");
     // Without the part list it still says who holds it, by the pass steps alone.
     expect(timelineNow(null, { id: "p001", proposal: carrying })).toContain("from 2.6 s on away (step out); ends away. Its place is not known yet");
@@ -102,6 +102,12 @@ describe("the timeline now", () => {
     const text = timelineNow(null, { id: "p001", proposal: { ...proposal, groups, cycle } })!;
     expect(text).toContain("a thing on another carried thing goes wherever that goes");
     expect(text).toContain("- Part (part): starts on pallet1, moving with it; ends on pallet1, moving with it.");
+  });
+
+  it("says that a pusher leaves what it pushed where it pushed it", () => {
+    const groups: Proposal["groups"] = [{ id: "pusher", name: "Pusher", parts: ["/a/rod"], evidence: "a rod", sure: "high", kind: "slide", axis: [1, 0, 0], travel: 100, modelledAt: 0, carries: { from: 20, way: "pushes" } }];
+    const text = timelineNow(null, { id: "p001", proposal: { ...proposal, groups, cycle: [] } })!;
+    expect(text).toContain("- Pusher (pusher) pushes what it meets from 20 mm of its travel: under that it moves alone, and it leaves the thing where it pushed it the moment it starts back.");
   });
 
   it("names the parts that turn see-through for a step, and whether the engineer accepted them", () => {

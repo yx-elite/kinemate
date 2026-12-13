@@ -55,6 +55,11 @@ place each time, so it goes on from where it was left:
   and the belt's next run carries it on from there. It carries only what it reaches then: a thing
   whose box stands over it, ahead of it along its axis, within 50 mm. When the drawing shows the
   pop-up up with a pallet on it, the cycle starts with the pop-up holding it.
+- **A slide or turn that pushes** has `carries: { "from": 20, "way": "pushes" }`. It takes what it
+  reaches at 20 mm on its way out, the same way, and keeps it while it goes further out, over
+  several moves too. The moment it starts a move back, it lets go: the thing stays right where it
+  was pushed, on what held it before, and goes on from there with that belt's next run. A pusher
+  or an ejector works so. `way` left out is `"lifts"`, the first kind, so older files keep working.
 - **A pass step** hands a thing over as the step starts: `{ "do": "pass", "thing": "pallet-1",
   "to": "gripper" }`. To a slide or turn, it then moves with it (a gripper, a clamp, a vacuum
   cup); to a belt, the belt's runs carry it; to `"ground"`, it stays put. To `"away"`, it leaves
@@ -90,8 +95,9 @@ belt and no carrying slide moves it.
 On the timeline, each carried thing has a row under **Carried**. Its pass steps are its bars, and
 the name of who holds it is written along the row from when they take it. Add a pass with the "+"
 on its row. In a pass step's card, **Passes to** lists the belts, slides and turns, the other
-carried things, the ground and away; a pass to a carried thing reads "Part goes onto Pallet 1". A move's card also shows what its group is mounted on, and from where it carries what
-stands on it; both hold for the group in all its steps.
+carried things, the ground and away; a pass to a carried thing reads "Part goes onto Pallet 1". A
+move's card also shows what its group is mounted on, and what it carries: **None**, **Lifts**
+or **Pushes**, with **Meets it at** under it. Both hold for the group in all its steps.
 
 Not yet: a belt mounted on something that moves (a lift with its own belt), and things that wait
 for each other.

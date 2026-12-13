@@ -113,7 +113,7 @@ function groupText(group: Group): string {
   if (group.kind === "carried") return `${head} carried on ${group.on ?? "the ground"}, ${count(group.parts)}`;
   const unit = group.kind === "slide" ? "mm" : "degrees";
   const how = group.kind === "slide" ? `slides along ${vector(group.axis)}` : `turns about ${vector(group.axis)} through ${vector(group.origin)}`;
-  const more = `${group.on === undefined ? "" : `, mounted on ${group.on}`}${group.carries ? `, carries what stands on it from ${group.carries.from} ${unit}` : ""}`;
+  const more = `${group.on === undefined ? "" : `, mounted on ${group.on}`}${group.carries ? `, ${group.carries.way ?? "lifts"} what it meets from ${group.carries.from} ${unit}` : ""}`;
   return `${head} ${how}, ${group.travel} ${unit}, drawn at ${group.modelledAt}${more}, ${count(group.parts)}`;
 }
 

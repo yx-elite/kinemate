@@ -39,7 +39,14 @@ function holdersText(motion: Pick<MotionFile, "belts" | "groups" | "stations" | 
   for (const group of motion.groups) {
     if (group.kind === "carried") continue;
     if (group.on !== undefined) lines.push(`- ${group.name} (${group.id}) is mounted on ${holderId(group.on)} and moves with it.`);
-    if (group.carries) lines.push(`- ${group.name} (${group.id}) carries what stands on it from ${round(group.carries.from)} ${group.kind === "slide" ? "mm" : "degrees"} of its travel: under that it moves alone.`);
+    if (group.carries) {
+      const from = `from ${round(group.carries.from)} ${group.kind === "slide" ? "mm" : "degrees"} of its travel: under that it moves alone`;
+      lines.push(
+        group.carries.way === "pushes"
+          ? `- ${group.name} (${group.id}) pushes what it meets ${from}, and it leaves the thing where it pushed it the moment it starts back.`
+          : `- ${group.name} (${group.id}) lifts what stands on it ${from}, and on its way back it sets the thing down at that point.`,
+      );
+    }
   }
   const carried = new Set(motion.groups.flatMap((group) => (group.kind === "carried" ? [group.id] : [])));
   /** A holder by its id; another carried thing says that the thing goes wherever it goes. */

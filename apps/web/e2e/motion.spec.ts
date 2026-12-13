@@ -428,7 +428,7 @@ test("the draft cycle plays on the timeline: scrub the ruler, step with the keys
 /** The module's motion.json as saved on disk, once it holds what `check` waits for. */
 type SavedMotion = {
   fromProposal?: string;
-  groups: { id: string; carries?: { from: number } }[];
+  groups: { id: string; carries?: { from: number; way?: string } }[];
   steps: { id: string; do: string; to?: unknown; time: number; by: string; guess?: boolean; start: object; profile?: unknown; approved?: object }[];
   target?: number;
 };
@@ -762,7 +762,7 @@ test("a pallet has its own row that says who holds it: the pop-up, then the belt
   // The pop-up's card says that it carries, and from where. A new meeting point is saved for the group.
   await lower.click();
   const card = page.getByRole("region", { name: "Step: Pop-up to 0 mm" });
-  await expect(card.getByRole("radiogroup", { name: "Carries what stands on it" }).getByRole("radio", { checked: true })).toHaveText("What\u2019s on it");
+  await expect(card.getByRole("radiogroup", { name: "Carries what stands on it" }).getByRole("radio", { checked: true })).toHaveText("Lifts");
   const meets = card.getByRole("textbox", { name: "Meets it at" });
   await expect(meets).toHaveValue(String(lift.freeTravel));
   await meets.fill("40");
@@ -770,6 +770,13 @@ test("a pallet has its own row that says who holds it: the pop-up, then the belt
   await savedMotion((motion) => motion.groups.find((group) => group.id === "popup")?.carries?.from === 40);
   // Met half way up, the pallet is left half way down: the belt's name starts earlier on the row.
   await expect.poll(async () => (await byBelt.boundingBox())!.x).toBeLessThan(handOver.x - 4);
+  // As a pusher it keeps its meeting point, and lets the pallet go the moment it goes back: the pop-up never holds it.
+  const carries = card.getByRole("radiogroup", { name: "Carries what stands on it" });
+  await carries.getByRole("radio", { name: "Pushes" }).click();
+  await savedMotion((motion) => JSON.stringify(motion.groups.find((group) => group.id === "popup")?.carries) === JSON.stringify({ from: 40, way: "pushes" }));
+  await expect(byPopup).toHaveCount(0);
+  await carries.getByRole("radio", { name: "Lifts" }).click();
+  await expect(byPopup).toHaveText("Pop-up");
 
   // The "+" on the pallet's row adds a pass at the playhead, the cycle's start: the pop-up holds it then, so it passes to the belt.
   const name = (await dock.getByRole("list").getByText("Pallet 1", { exact: true }).boundingBox())!;

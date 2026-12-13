@@ -193,6 +193,39 @@ describe("placesOf with things that hold things", () => {
   });
 });
 
+// A pusher beside the top belt, 20 mm behind pallet A, pushes it along +X.
+describe("placesOf with a pusher", () => {
+  const pusher = (way?: "lifts" | "pushes") => ({ ...finding, id: "pusher", name: "Pusher", kind: "slide" as const, parts: ["Pusher:1"], axis: [1, 0, 0], travel: 100, modelledAt: 0, carries: { from: 20, ...(way && { way }) } });
+  const all = new Map([...boxes(), ["pusher", [[-220, 880, -100], [-180, 940, 100]] as DrawnBox]]);
+  const steps: MotionStep[] = [
+    { ...set, id: "out", do: "move", group: "pusher", to: 60, profile: "even", start: { first: true } },
+    { ...set, id: "further", do: "move", group: "pusher", to: 100, profile: "even", start: { after: "out" } },
+    { ...set, id: "back", do: "move", group: "pusher", to: 0, profile: "even", start: { after: "further" } },
+    { ...set, id: "run", do: "run", belt: "top", start: { after: "back" } },
+  ];
+  const palletX = (places: ReturnType<typeof placesOf>, t: number) => rounded(movedPoint(places.thing("pallet-a", t)!.move, [0, 900, 0]))[0];
+
+  it("takes the pallet where it meets it, keeps it over two moves out, and leaves it where it pushed it", () => {
+    const places = placesOf(line(steps, 0, 900, [pusher("pushes")]), all);
+    expect(palletX(places, 0.2)).toBe(0);
+    expect(palletX(places, 1)).toBe(40);
+    expect(palletX(places, 2)).toBe(80);
+    // Going back, it lets go at once: the pallet stays, on the belt.
+    expect(palletX(places, 2.5)).toBe(80);
+    expect(places.thing("pallet-a", 2.5)).toMatchObject({ on: "top" });
+    expect(places.held.get("pallet-a")).toEqual([{ from: 0, on: "top" }, { from: 0.333333, on: "pusher", why: "pusher" }, { from: 2, on: "top", why: "pusher" }]);
+    // The belt carries it on from there, to the next station ahead.
+    expect(palletX(places, 4)).toBe(0);
+  });
+
+  it("brings the pallet back with it when it lifts instead, as it was before", () => {
+    const places = placesOf(line(steps, 0, 900, [pusher()]), all);
+    expect(palletX(places, 2)).toBe(80);
+    expect(palletX(places, 3)).toBe(0);
+    expect(places.held.get("pallet-a")?.at(-1)).toEqual({ from: 2.8, on: "top", why: "pusher" });
+  });
+});
+
 // A pick and place: a gripper on a lift (up along Y) on a carriage that slides along X, and a table that turns.
 describe("placesOf with mounted groups and pass steps", () => {
   const machine = (steps: MotionStep[]) =>

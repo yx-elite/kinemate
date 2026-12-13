@@ -154,6 +154,13 @@
                   "from": {
                     "type": "number",
                     "minimum": 0
+                  },
+                  "way": {
+                    "type": "string",
+                    "enum": [
+                      "lifts",
+                      "pushes"
+                    ]
                   }
                 },
                 "required": [
@@ -264,6 +271,13 @@
                   "from": {
                     "type": "number",
                     "minimum": 0
+                  },
+                  "way": {
+                    "type": "string",
+                    "enum": [
+                      "lifts",
+                      "pushes"
+                    ]
                   }
                 },
                 "required": [

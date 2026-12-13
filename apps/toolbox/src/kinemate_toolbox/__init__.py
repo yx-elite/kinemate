@@ -227,10 +227,13 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         Something always holds it, and that changes as the cycle plays; it keeps its place as it
         changes hands:
         - A belt's run carries what is on it to the next station ahead, or to the station `to`.
-        - A slide that lifts or pushes what stands on it says `carries: {from}`: how far along
-          its travel it meets the thing. A pop-up that travels 10 mm before it touches the
-          pallet has `carries: {from: 10}`: it lifts the pallet from there, and on its way down
-          leaves it on the belt at 10 mm and goes on alone. The belt can then carry it on.
+        - A slide that lifts or pushes what stands on it says `carries: {from, way}`: how far
+          along its travel it meets the thing. A lifter, or anything a part rests on, lifts (the
+          default): a pop-up that travels 10 mm before it touches the pallet has
+          `carries: {from: 10}`: it lifts the pallet from there, and on its way down leaves it on
+          the belt at 10 mm and goes on alone. A pusher or an ejector has `way: "pushes"`: it
+          takes the thing along from `from` and leaves it where it pushed it the moment it starts
+          back. Either way, the belt can then carry it on.
         - Anything else is a step {do: "pass", thing, to}: a gripper or a clamp takes it (`to`
           its group), puts it on a belt (`to` the belt) or sets it down (`to: "ground"`). The
           thing changes hands as the step starts.

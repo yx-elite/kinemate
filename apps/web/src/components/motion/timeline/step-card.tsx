@@ -33,6 +33,13 @@ const PROFILE_CHOICES = [
   { value: "own", label: "Own" },
 ] as const;
 
+/** What a slide or turn carries: nothing, or what it reaches, which it lifts and brings back or pushes and leaves. */
+const CARRY_CHOICES = [
+  { value: "no", label: "None" },
+  { value: "lifts", label: "Lifts" },
+  { value: "pushes", label: "Pushes" },
+] as const;
+
 /** How a step starts: first, or after or with another step. */
 type Rule = "first" | "after" | "with";
 const RULES = [
@@ -290,24 +297,24 @@ export function StepCard({
                 options={[{ value: "", label: "Nothing" }, ...holders.filter((found) => found.value !== travel.id && motion.groups.some((other) => other.id === found.value))]}
               />
             </Row>
-            <Row label="Carries" info="A lifter or pusher carries what stands on it, such as a pallet, from the point where it meets it. Under that point it moves alone, and on its way back it leaves the thing there, on what held it before. This holds for the group, in all its steps.">
+            <Row
+              label="Carries"
+              info="What it takes along, from the point where it meets it. Lifts: a lifter takes the thing up, and on its way back sets it down at that point, on what held it before. Pushes: a pusher takes the thing along, and leaves it where it pushed it the moment it goes back. This holds for the group, in all its steps."
+            >
               <Segmented
                 size="sm"
                 label="Carries what stands on it"
-                value={travel.carries ? "yes" : "no"}
+                value={travel.carries?.way ?? (travel.carries ? "lifts" : "no")}
                 disabled={!onGroup}
-                onChange={(next) => onGroup?.({ ...without(travel, "carries"), ...(next === "yes" && { carries: { from: 0 } }) })}
+                onChange={(next) => onGroup?.({ ...without(travel, "carries"), ...(next !== "no" && { carries: { from: travel.carries?.from ?? 0, ...(next === "pushes" && { way: next }) } }) })}
                 className="flex w-44 shrink-0 *:flex-1 *:px-1"
-                choices={[
-                  { value: "no", label: "Nothing" },
-                  { value: "yes", label: "What’s on it" },
-                ]}
+                choices={CARRY_CHOICES}
               />
             </Row>
             {travel.carries && (
               <Row label="Meets it at" info="How far along its travel it is when it touches what it carries. A pop-up that rises 10 mm before it reaches the pallet meets it at 10.">
                 <span className={CONTROL}>
-                  <NumberField label="Meets it at" value={travel.carries.from} unit={unit} most={travel.travel} disabled={!onGroup} onCommit={(from) => onGroup?.({ ...travel, carries: { from } })} />
+                  <NumberField label="Meets it at" value={travel.carries.from} unit={unit} most={travel.travel} disabled={!onGroup} onCommit={(from) => onGroup?.({ ...travel, carries: { ...travel.carries!, from } })} />
                 </span>
               </Row>
             )}
