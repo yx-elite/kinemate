@@ -1,5 +1,5 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { PlanLimit, RunCost, RunEnd, RunEvent, SessionTotal, TimelineShow, Tokens } from "@kinemate/schema";
+import { type PlanLimit, type RunCost, type RunEnd, type RunEvent, type SessionTotal, TimelineShow, type Tokens } from "@kinemate/schema";
 import { estimateUsd, sumTokens } from "./run-prices.ts";
 
 /** The tool box's name as an MCP server. Claude Code names its tools `mcp__kinemate__<tool>`. */
@@ -7,6 +7,17 @@ export const TOOLBOX = "kinemate";
 const PREFIX = `mcp__${TOOLBOX}__`;
 /** The tools that hand in a draft: a whole proposal, or a change to single steps or one group of the cycle. */
 const HAND_INS = new Set(["submit_proposal", "change_steps", "add_step", "remove_step", "change_group"].map((tool) => PREFIX + tool));
+
+/** Each field change_group may set, in words, for the group or belt `id` (or "it"). */
+const GROUP_FIELD_WORDS: Record<string, (id: string) => string> = {
+  on: (id) => `what ${id} is mounted on`,
+  carries: (id) => `what ${id} carries`,
+  startsAt: (id) => `where ${id} starts`,
+  spins: (id) => `whether ${id} spins`,
+  drivenBy: (id) => `what drives ${id}`,
+  speed: (id) => `the speed of ${id}`,
+  copies: (id) => `the copies of ${id}`,
+};
 
 /** The tool box's sixteen tools, all allowed without asking. */
 export const TOOLBOX_TOOLS = [
@@ -37,6 +48,12 @@ export const WEB_TOOLS = ["WebSearch", "WebFetch"];
 
 type Vector = [number, number, number];
 type ToolWords = { words: string; paths: string[]; box?: [Vector, Vector]; show?: TimelineShow };
+
+/**
+ * What a show tool shows on the timeline, when it fits: Claude may ask for a start before the cycle
+ * or a step name no step can have. The tool box refuses those itself, and a run event must fit.
+ */
+const onTimeline = (show: TimelineShow): { show?: TimelineShow } => (TimelineShow.safeParse(show).success ? { show } : {});
 
 /** A number of seconds as the chat writes it: "1.25", not "1.250". */
 const secondsOf = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? Math.round(value * 100) / 100 : undefined);
@@ -74,23 +91,25 @@ export function toolWords(name: string, input: Record<string, unknown>): ToolWor
     case "remove_step":
       return { words: `Removing step ${String(input.step)}`, paths: [] };
     case "change_group": {
+      const id = String(input.id);
       const change = input.change && typeof input.change === "object" ? input.change : {};
-      const what = [..."on" in change ? ["is mounted on"] : [], ..."carries" in change ? ["carries"] : []].join(" and ") || "is mounted on or carries";
-      return { words: `Changing what ${String(input.id)} ${what}`, paths: [] };
+      // The first field names the group; the rest say "it".
+      const what = Object.entries(GROUP_FIELD_WORDS).filter(([key]) => key in change).map(([, words], at) => words(at === 0 ? id : "it"));
+      return { words: `Changing ${what.join(" and ") || id}`, paths: [] };
     }
     case "ask_to_change_approved":
       return { words: "Asking to change a step you approved", paths: [] };
     case "play": {
       const from = secondsOf(input.start) ?? 0;
       const to = secondsOf(input.end);
-      return { words: to === undefined ? `Playing the cycle from ${from} s` : `Playing ${from} to ${to} s of the cycle`, paths: [], show: { from, ...(to !== undefined && { to }) } };
+      return { words: to === undefined ? `Playing the cycle from ${from} s` : `Playing ${from} to ${to} s of the cycle`, paths: [], ...onTimeline({ from, ...(to !== undefined && { to }) }) };
     }
     case "select_steps": {
       const steps = Array.isArray(input.steps) ? input.steps.filter((step): step is string => typeof step === "string") : [];
-      return { words: `Choosing ${steps.length === 1 ? `step ${steps[0]}` : `${steps.length} steps`} on the timeline`, paths: [], show: { steps } };
+      return { words: `Choosing ${steps.length === 1 ? `step ${steps[0]}` : `${steps.length} steps`} on the timeline`, paths: [], ...onTimeline({ steps }) };
     }
     case "propose_see_through": {
-      const parts = Array.isArray(input.parts) ? input.parts.filter((part): part is string => typeof part === "string") : [];
+      const parts = Array.isArray(input.parts) ? input.parts.filter((part): part is string => typeof part === "string" && part.length > 0) : [];
       return { words: `Naming what hides step ${String(input.step)}`, paths: parts };
     }
     case "WebSearch":

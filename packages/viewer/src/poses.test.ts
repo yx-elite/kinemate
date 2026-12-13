@@ -1,4 +1,4 @@
-import { type DrawnBox, MotionFile, motionFromProposal, Proposal } from "@kinemate/schema";
+import { type DrawnBox, mergeProposal, MotionFile, Proposal } from "@kinemate/schema";
 import { Matrix4, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { cycleOf, movingParts, posesAt } from "./poses.ts";
@@ -20,7 +20,7 @@ const proposal = Proposal.parse({
     { id: "s3", do: "move", group: "arm", to: 90, start: { with: "s2" }, time: 1, why: "Swings out" },
   ],
 });
-const motion = motionFromProposal("p001", proposal);
+const motion = mergeProposal(null, "p001", proposal);
 const boxes = new Map<string, DrawnBox>([["pallets", [[1340, 890, -160], [1660, 910, 160]]]]);
 const cycle = cycleOf(motion, boxes);
 const at = (t: number) => posesAt(cycle, t);
@@ -92,7 +92,8 @@ describe("posesAt", () => {
   });
 
   it("moves a belt mounted on a lift with the lift, before the groups, so its drive pulley moves as its own group", () => {
-    const mounted = motionFromProposal(
+    const mounted = mergeProposal(
+      null,
       "p001",
       Proposal.parse({
         belts: [{ ...finding, id: "out", name: "Outfeed belt", parts: ["Cell/Belt:1", "Cell/Pulley:1"], direction: [0, -1, 0], surface: 268, on: "lift" }],

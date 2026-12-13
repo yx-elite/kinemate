@@ -9,10 +9,13 @@ import time
 from pathlib import Path
 from typing import Any
 
+import anyio
 import pytest
+from jsonschema import Draft202012Validator
 from kinemate_toolbox.cycle import approval_problems
 from kinemate_worker.messages import write_json
 from kinemate_worker.shapes import shape_problem
+from mcp import Client
 from test_hand_in import SHARED, _answer_later, _proposal
 from toolbox_runs import call, conveyor_run, error, make_server_for
 
@@ -355,3 +358,17 @@ def test_gives_belts_speeds_and_groups_start_places_and_hands_back_the_check(
     far = {"startsAt": 99}
     assert "past its travel" in error(server, "change_group", id="stop1", change=far, why="?")
     assert len(taken) == 2
+
+
+def test_a_run_may_go_to_a_station_by_name(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    async def tools() -> Any:
+        async with Client(_server(conveyor, tmp_path)) as client:
+            return {tool.name: tool.input_schema for tool in (await client.list_tools()).tools}
+
+    shapes = anyio.run(tools)
+    change = shapes["change_steps"]["properties"]["changes"]["items"]
+    Draft202012Validator(change).validate({"step": "s1", "to": "Station 1", "why": "Further."})
+    approved = shapes["ask_to_change_approved"]["properties"]["change"]
+    Draft202012Validator(approved).validate({"to": "Station 1"})

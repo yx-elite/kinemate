@@ -119,8 +119,8 @@ export async function readModuleChat(root: string, moduleId: string, runId?: str
  * session the last one left.
  */
 export async function makeChatFolder(runId: string): Promise<string> {
-  if (!RunId.safeParse(runId).success) throw new ChatNotFoundError();
-  const folder = path.join(localChatsFolder(), runId);
+  const folder = chatFolder(runId);
+  if (folder === undefined) throw new ChatNotFoundError();
   await mkdir(folder, { recursive: true });
   return folder;
 }

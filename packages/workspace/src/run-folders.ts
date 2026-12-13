@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
 import { CACHE_RECIPE, guessUp, ModuleFile, placedBy, RunNote, ToolboxRequest, type Up, WorkspaceFile } from "@kinemate/schema";
 import { continueChat } from "./chats.ts";
@@ -7,7 +7,7 @@ import { readRevision } from "./cache.ts";
 import { exists } from "./fs/exists.ts";
 import { readFolder } from "./fs/read-folder.ts";
 import { readJson } from "./fs/read-json.ts";
-import { writeJsonSafely } from "./fs/write-json-safely.ts";
+import { writeJsonSafely, writeTextSafely } from "./fs/write-json-safely.ts";
 import { localRunsFolder, modulePaths, workspacePaths } from "./paths.ts";
 import { readPlacement } from "./placement.ts";
 import { latestRevision } from "./revisions.ts";
@@ -87,11 +87,8 @@ export async function makeRunFolder({ tree, parts, up, answerWithin, motion, pro
 const CHECK_FILE = "check.txt";
 
 /** Writes what holds what in the cycle as it plays now into the run's folder, in one step, for the tool box's `cycle` tool. */
-export async function writeRunCheck(folder: string, text: string): Promise<void> {
-  const file = path.join(folder, CHECK_FILE);
-  const temp = `${file}.${process.pid}.tmp`;
-  await writeFile(temp, text);
-  await rename(temp, file);
+export function writeRunCheck(folder: string, text: string): Promise<void> {
+  return writeTextSafely(path.join(folder, CHECK_FILE), text, { makeFolder: false });
 }
 
 /** Writes what the run cost so far, and which chat is its, into its folder: what the next start needs if the app closes now. */

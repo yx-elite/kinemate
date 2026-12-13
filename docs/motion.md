@@ -7,9 +7,9 @@ Only the module's builder writes it (`saveMotion` in `@kinemate/workspace`).
 ## Where it comes from
 
 Find what moves hands in a proposal: belts, moving groups, stations, and a first draft of the
-cycle. `motionFromProposal` turns it into the first `motion.json`. Every step starts as Kinora's
-(`by: "kinora"`), with its reason and its time marked as a guess, and moves with the `smooth`
-profile.
+cycle. `mergeProposal`, with nothing saved yet, turns it into the first `motion.json`. Every step
+starts as Kinora's (`by: "kinora"`), with its reason and its time marked as a guess, and moves with
+the `smooth` profile.
 
 ## Steps
 
@@ -32,10 +32,13 @@ approvals have no such field and stay valid.
 A step may carry `seeThrough: { "parts": [...], "why": "...", "accepted": false }`: parts Kinora
 named that hide its move, such as a guard over a pop-up (`propose_see_through`). Once you accept
 them (`accepted: true`), they turn see-through while that step plays, in the same grey glass as
-the chat's see-through, and solid again after it. Files without it stay valid.
+the chat's see-through, and solid again after it. Meanwhile they stand in for what the chat looks
+through, which shows again after the step. Files without it stay valid.
 
-Steps never wait for each other in a loop. `motionProblems` says, in plain words, what doesn't fit
-together, with the same checks as a proposal (`proposalProblems`), and parsing refuses such a file.
+Steps never wait for each other in a loop, and two moves of one group never run at the same time:
+the group can't go two ways at once. Moves of different groups may run together. `motionProblems`
+says, in plain words, what doesn't fit together, with the same checks as a proposal
+(`proposalProblems`), and parsing refuses such a file.
 
 ## What the machine carries
 
@@ -174,7 +177,7 @@ fast it speeds up, for sizing a motor.
 ## Accepting a proposal
 
 On the Motion page, while the newest proposal from Kinora is not the one you accepted, its draft
-cycle plays (`motionFromProposal`) and the timeline says **Kinora's draft**. **Accept all**, in the
+cycle plays (`mergeProposal`, see below) and the timeline says **Kinora's draft**. **Accept all**, in the
 window that builds, saves everything it found as `motion.json`: its belts, groups and stations, and
 its steps as Kinora's guesses (`acceptProposal` in `@kinemate/workspace`, through
 `POST …/modules/<module>/motion` with `{ accept: "p001" }`). After that the saved motion plays. A
@@ -221,8 +224,7 @@ the free part above it, and the view cube, the tools bar and the chat move up ou
   **Next step** (plays the next step and stops at its end), **Pause after each step**, **Find a
   part** (keeps the rows whose name or parts match), the cycle time, and **Timeline** or **Steps**.
 - **The timeline:** the belts first, then each station with the groups nearest to it (by the
-  group's middle as drawn, which the 3D view measures), then the groups near none. Carried groups
-  have no row: they ride their belt. 28 px rows, one grey bar for each step, 22 px high with a
+  group's middle as drawn, which the 3D view measures), then the groups near none. 28 px rows, one grey bar for each step, 22 px high with a
   slim 3 px corner, labelled with where it goes. Steps that follow each other on a row stand 2 px
   apart, so they read as one line. A station folds to one row that shows when it is busy. The steps on the longest chain have
   a thin dark edge, the steps that run now one in the main colour, and the part already played is
@@ -246,8 +248,8 @@ Once you accepted a proposal, the window that builds can change the cycle on the
 
 - **Drag a bar** to move its step. It snaps to the start of the cycle, to the start of another
   step (starts **with** it) or to its end (starts **after** it). Dropped anywhere else, it waits
-  after the step that ends last before it, in 0.05 s steps (`startAt` in `timeline/layout.ts`). A
-  step never snaps to a step that waits for it.
+  after the latest end, or with the latest start, before it, in 0.05 s steps (`startAt` in
+  `timeline/layout.ts`). A step never snaps to a step that waits for it.
 - **Pull a bar's right edge** to change its time, in 0.05 s steps.
 - **Shift and an arrow key** moves the chosen step 0.05 s earlier or later.
 - **The step card**, beside the 3D view while a step is chosen: what it does and when in the
@@ -274,7 +276,8 @@ Once you accepted a proposal, the window that builds can change the cycle on the
   parts, its reason, and **Accept** and **Remove**.
 - **A step's arrow in 3D:** while a step is chosen, a see-through lime arrow on its group shows which
   way it moves and how far: a straight arrow for a slide, an arc for a turn (`move-arrow.ts` in
-  `@kinemate/viewer`).
+  `@kinemate/viewer`). On a group mounted on another, it stands where the mount has it as the
+  step starts, such as on a lift that is up.
 - **Add a step:** every moving group has a row, also with no steps. Point at a row and a quiet **+**
   shows at the playhead; click it, or double-click the row's empty space, to add a step there. A
   slide goes to its other end (down to full travel, up to 0), a turn to its other end, and a belt
@@ -322,7 +325,10 @@ skips it. It takes no clicks, moves by transform only, and is not drawn when the
 less motion. When Kinora chooses steps (`select_steps`) the timeline chooses the first; when it
 plays a part of the cycle (`play`), the timeline plays it.
 
-While you drag, the 3D view and the timeline show the change, and it is saved when you let go. With
+While you drag, the 3D view and the timeline show the change, and it is saved when you let go. The
+dock tells the stage the motion it tries (`onTrying`), and the stage plays that until the drag ends.
+The 3D view measures its groups again only when the moving parts change, so a new cycle each frame costs
+only working out its places. With
 50 bars over the real conveyor (Apple M4, 1440 × 900, 2026-12-12), dragging a bar while the cycle
 plays stayed at 60 fps with no long task.
 
@@ -367,4 +373,4 @@ shrink and 1.9 ms with the fade, three runs each. Both stayed at 60 fps. Each th
 8 draws while it fades (51 draws, then 59 with one, 67 with two), because its copy draws its depth,
 its colour and its shadow.
 
-Not yet: see-through glass doesn't follow moving parts, and pulleys don't spin.
+Not yet: see-through glass doesn't follow moving parts.

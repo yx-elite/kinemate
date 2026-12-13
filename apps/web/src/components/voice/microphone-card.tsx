@@ -28,18 +28,30 @@ export function MicrophoneCard({ voice, change }: { voice: VoiceSettings; change
   const [microphones, setMicrophones] = useState<SelectOption<string>[]>([]);
   const [level, setLevel] = useState<number | null>(null);
   const [problem, setProblem] = useState<string>();
+  /** The microphone is opening: Test waits, so a second press never opens a second one. */
+  const [opening, setOpening] = useState(false);
   const capture = useRef<Capture | null>(null);
+  /** The card is on screen. One that went away while the microphone opened stops it at once. */
+  const alive = useRef(false);
 
   // The names show once the page may use the microphone; before that the list may be empty.
   useEffect(() => {
+    alive.current = true;
     listMicrophones().then(setMicrophones, () => undefined);
-    return () => capture.current?.stop();
+    return () => {
+      alive.current = false;
+      capture.current?.stop();
+      capture.current = null;
+    };
   }, []);
 
   const test = async () => {
     setProblem(undefined);
+    setOpening(true);
     try {
-      capture.current = await startCapture(voice.microphone, (chunk) => setLevel(levelOf(chunk)));
+      const opened = await startCapture(voice.microphone, (chunk) => setLevel(levelOf(chunk)));
+      if (!alive.current) return opened.stop();
+      capture.current = opened;
       setLevel(0);
       setMicrophones(await listMicrophones());
       setTimeout(() => {
@@ -49,6 +61,8 @@ export function MicrophoneCard({ voice, change }: { voice: VoiceSettings; change
       }, TEST_MS);
     } catch (failure) {
       setProblem(microphoneProblem(failure));
+    } finally {
+      setOpening(false);
     }
   };
 
@@ -65,7 +79,7 @@ export function MicrophoneCard({ voice, change }: { voice: VoiceSettings; change
         label="Test"
         description={level === null ? "Speak for a few seconds and watch the bar move." : "Listening… say something."}
         action={
-          <Button variant="raised" size="sm" disabled={level !== null} onClick={() => void test()}>
+          <Button variant="raised" size="sm" disabled={level !== null || opening} onClick={() => void test()}>
             Test
           </Button>
         }

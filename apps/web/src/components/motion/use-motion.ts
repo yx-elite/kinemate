@@ -1,14 +1,18 @@
 "use client";
 
-import { acceptSteps, applyChanges, changesBetween, editStep, EMPTY_MOTION, mergeProposal, type MotionChange, MotionFile, type MotionStep, type ProposalListed } from "@kinemate/schema";
+import { acceptSteps, applyChanges, changesBetween, draftOf, editStep, EMPTY_MOTION, type MotionChange, MotionFile, type MotionStep, type ProposalListed } from "@kinemate/schema";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { History } from "@/components/model/use-history";
 import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { windowId } from "@/lib/window-id";
+import { without } from "@/lib/without";
 
 const Saved = MotionFile.nullable();
+
+/** Reads the module's motion.json from `route`: undefined when it can't be read. */
+const readSaved = (route: string) => api.get(route, Saved).catch(() => undefined);
 
 /**
  * The module's motion as the timeline shows it. `saved` is motion.json, null before anything was
@@ -29,17 +33,9 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
   const [accepting, setAccepting] = useState(false);
   // Read again when a new proposal comes: a teammate may have accepted it.
   const newestId = newest?.id;
-  const read = () =>
-    api
-      .get(route, Saved)
-      .then(setSaved)
-      .catch(() => undefined);
   useEffect(() => {
     let live = true;
-    api
-      .get(route, Saved)
-      .then((found) => live && setSaved(found))
-      .catch(() => undefined);
+    void readSaved(route).then((found) => live && found !== undefined && setSaved(found));
     return () => {
       live = false;
     };
@@ -48,14 +44,22 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
   useEffect(() => {
     latest.current = saved;
   });
-  const draft = useMemo(() => (saved !== undefined && newest && newest.id !== saved?.fromProposal ? mergeProposal(saved, newest.id, newest.proposal) : null), [saved, newest]);
+  const draft = useMemo(() => (saved === undefined ? null : draftOf(saved, newest)), [saved, newest]);
 
-  /** Saves run one after another, in the order they were made. */
+  /** Saves run one after another, in the order they were made. `unsent` counts those not answered yet. */
   const sending = useRef<Promise<unknown>>(Promise.resolve());
+  const unsent = useRef(0);
   const post = (body: object) => {
-    const sent = sending.current.then(() => api.post(route, MotionFile, { window: windowId(), ...body }));
+    unsent.current += 1;
+    const sent = sending.current.then(() => api.post(route, MotionFile, { window: windowId(), ...body })).finally(() => (unsent.current -= 1));
     sending.current = sent.catch(() => undefined);
     return sent;
+  };
+  /** Whether a save failed since the file was last shown as it is: the motion shown may hold that save's change. */
+  const failed = useRef(false);
+  const show = (found: MotionFile | null) => {
+    failed.current = false;
+    setSaved(found);
   };
 
   /**
@@ -80,10 +84,17 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
     }
     if (record) history.record("motion", base, checked.data, alone || made.some((one) => one.change === "add" || one.change === "remove"));
     setSaved(checked.data);
-    post({ changes: made }).catch((failure: Error) => {
-      toast.error(failure.message);
-      void read();
-    });
+    post({ changes: made }).then(
+      // Once a save failed, the last save's answer shows the file: it holds every save before it.
+      (after) => failed.current && unsent.current === 0 && show(after),
+      (failure: Error) => {
+        toast.error(failure.message);
+        failed.current = true;
+        // Read again in turn with the saves, so a save made before the read lands first. A save made
+        // after it shows the file with its own answer.
+        sending.current = sending.current.then(() => readSaved(route)).then((found) => found !== undefined && unsent.current === 0 && show(found));
+      },
+    );
     return true;
   };
   // Undo and redo put the motion back through the same path, as the changes between the two.
@@ -98,10 +109,7 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
     const base = saved ?? EMPTY_MOTION;
     const marked = (step: MotionStep): MotionStep => {
       if (!ids.includes(step.id)) return step;
-      if (on) return { ...step, approved: { by: you, at: new Date().toISOString() } };
-      const rest = { ...step };
-      delete rest.approved;
-      return rest;
+      return on ? { ...step, approved: { by: you, at: new Date().toISOString() } } : without(step, "approved");
     };
     const next = on && draft ? acceptSteps(saved, draft, ids, { by: you, at: new Date().toISOString() }) : { ...base, steps: base.steps.map(marked) };
     return change(changesBetween(base, next), true, true);
@@ -109,12 +117,16 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
 
   /**
    * Kinora changed the saved motion in the helper, or you undid its changes there: shows the file as
-   * it is now, given or read again, and puts the change in `history` as one step of its own.
+   * it is now, given or read again, and puts the change in `history` as one step of its own. Your own
+   * saves on their way land first, so the file read holds them; `after`, made before they landed,
+   * may not, so then it is read again too.
    */
   const took = async (after?: MotionFile) => {
+    const given = unsent.current === 0 ? after : undefined;
+    await sending.current;
     // Called from the chat's news, which may hold an older copy of this function.
     const before = latest.current;
-    const now = after ?? (await api.get(route, Saved).catch(() => undefined));
+    const now = given ?? (await readSaved(route));
     if (!now) return;
     if (before !== undefined) history.record("motion", before ?? EMPTY_MOTION, now, true);
     setSaved(now);

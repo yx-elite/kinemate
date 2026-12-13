@@ -23,7 +23,7 @@ import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { END_WORDS, secondsText, tokensText, usdText } from "@/lib/run-text";
 import { AskStack } from "./ask-card";
-import { allAsked, askedText, type ChatItem, type ChatState, changeWaiting, chatOf, messageOf, newestLook, waitingOn } from "./chat-items";
+import { allAsked, askedText, type ChatItem, type ChatState, changeWaiting, chatOf, messageOf, newestLook } from "./chat-items";
 import { ChatSteps, StepChips, Thinking, Ticking, WorkingMark, YouSaid } from "./chat-steps";
 import { actsOf, type KinoraAct, type PendingChange } from "./kinora-act";
 import { kinoraActing } from "./timeline/kinora-cursor";
@@ -368,7 +368,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
                 proposals={proposals}
                 shown={shown}
                 onShow={showParts}
-                waiting={going && !sent && !waitingOn(chat) && !pending && !isRunning(chat.items.at(-1)) ? "Thinking" : undefined}
+                waiting={going && !sent && allAsked(chat).length === 0 && !isRunning(chat.items.at(-1)) ? "Thinking" : undefined}
                 onEdit={canEdit && !sent ? (item, message) => send({ message, find: item.find }, item.turn) : undefined}
                 motion={motion}
                 onDecide={canEdit && going ? run.decide : undefined}

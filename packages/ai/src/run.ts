@@ -56,9 +56,11 @@ export type RunSettings = {
    * waits for the engineer when they ask first, makes it, and gives the answer the tool box gets
    * ("Accept", "Reject", or words that say why it couldn't be made), or null for no answer in time.
    * A change that went in may come with `check`, what holds what after it, which the tool box hands
-   * on to Kinora. The run's time limit stands still while it waits. Without it, every change is refused.
+   * on to Kinora. The run's time limit stands still while it waits. `ended` aborts the moment the
+   * run is told to end, before its end event: from then on the change must not be made. Without it,
+   * every change is refused.
    */
-  onChange?: (id: string, change: ToolboxChange) => Promise<string | null | { answer: string; check: string }>;
+  onChange?: (id: string, change: ToolboxChange, ended: AbortSignal) => Promise<string | null | { answer: string; check: string }>;
   /** Each message Claude Code sends, as it is, for a recording. */
   onMessage?: (message: SDKMessage) => void;
 };
@@ -222,7 +224,7 @@ export async function startRun(settings: RunSettings): Promise<Run> {
     let answer: string | null | { answer: string; check: string };
     if (!parsed.success) answer = `Kinemate couldn't read the change: ${parsed.error.issues[0]?.message}`;
     else if (!settings.onChange) answer = "This run can't change the motion.";
-    else answer = await settings.onChange(id, parsed.data).catch((error: unknown) => `Kinemate couldn't make the change: ${errorText(error)}`);
+    else answer = await settings.onChange(id, parsed.data, abort.signal).catch((error: unknown) => `Kinemate couldn't make the change: ${errorText(error)}`);
     answered(id);
     const [words, check] = answer !== null && typeof answer === "object" ? [answer.answer, answer.check] : [answer, undefined];
     if (!ended) await writeAnswer(id, words, check).catch(() => {});

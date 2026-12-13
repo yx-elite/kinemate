@@ -334,12 +334,13 @@ def _cell_turn(proposal: _Proposal, motion: dict[str, Any]) -> Point:
 
 def _index(proposal: _Proposal, group: dict[str, Any], angle: float, name: str) -> Point:
     """A table that spins has no end stop, so its travel says nothing: it is right when its moves
-    in the cycle turn it on by one station, `angle` degrees about its own axis."""
-    at = start = group.get("startsAt", group["modelledAt"])
-    for step in proposal.cycle:
-        if step["do"] == "move" and step["group"] == group["id"]:
-            at = step["to"]
-    turned = at - start
+    in the cycle turn it on by one station, `angle` degrees about its own axis. Its last move in
+    time says where it ends."""
+    start = group.get("startsAt", group["modelledAt"])
+    starts = _starts(proposal.cycle)
+    moves = [s for s in proposal.cycle if s["do"] == "move" and s["group"] == group["id"]]
+    ends = sorted(moves, key=lambda s: starts[s["id"]])[-1]["to"] if moves else start
+    turned = ends - start
     why = f'"{group["id"]}" spins, and turns {turned:g} degrees each cycle'
     return Point(name, abs(turned - angle) <= STROKE, why)
 

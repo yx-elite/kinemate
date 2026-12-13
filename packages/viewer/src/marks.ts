@@ -68,6 +68,8 @@ export function createMarks() {
     },
     /** Marks `pieces`, and nothing else. The model must stand where it will be drawn. */
     show: (pieces: Piece[]) => overlay.show(pieces),
+    /** Keeps the mark on its pieces after they moved, without drawing it again. The model must stand where it will be drawn. */
+    follow: () => overlay.follow(),
     dispose() {
       overlay.clear();
       tint.dispose();

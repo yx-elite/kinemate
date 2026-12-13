@@ -7,8 +7,14 @@ import { AGENT } from "@/lib/agent";
 /** How long the cursor takes to glide to the next bar. */
 export const CURSOR_GLIDE_S = 0.35;
 
-/** Marks the page while Kinora's cursor acts, so Escape skips it before it shuts the chat. */
+/** Whether Kinora's cursor acts now: the page is marked meanwhile, so Escape skips it before it shuts the chat. */
 export const kinoraActing = () => document.documentElement.dataset.kinoraActs !== undefined;
+
+/** Marks the page while Kinora's cursor acts, or takes the mark away. */
+export function setKinoraActing(on: boolean) {
+  if (on) document.documentElement.dataset.kinoraActs = "";
+  else delete document.documentElement.dataset.kinoraActs;
+}
 
 /**
  * Kinora's cursor on the timeline: a lime pointer on carbon with its name, as it acts out a change

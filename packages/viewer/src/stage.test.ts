@@ -1,5 +1,5 @@
-import { FACTORY_DEFAULTS, motionFromProposal, Proposal } from "@kinemate/schema";
-import { Box3, type Mesh, type MeshStandardMaterial, type Object3D, ShadowMaterial, Vector3 } from "three";
+import { FACTORY_DEFAULTS, mergeProposal, Proposal } from "@kinemate/schema";
+import { Box3, type Mesh, MeshMatcapMaterial, type MeshStandardMaterial, type Object3D, ShadowMaterial, Vector3 } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CameraPose } from "./camera-pose.ts";
 import { createStage, type Stage } from "./stage.ts";
@@ -144,13 +144,18 @@ async function staged() {
   return stage;
 }
 
-/** How high the top of the first mesh in the last picture that `is` is stands. */
-function topOf(is: (mesh: Mesh) => boolean): number {
+/** The first mesh in the last picture that `is` is. */
+function drawn(is: (mesh: Mesh) => boolean): Mesh {
   let found: Mesh | undefined;
   pretend.renderer.pictures.at(-1)!.scene.traverse((object) => {
     if (!found && (object as Mesh).isMesh && is(object as Mesh)) found = object as Mesh;
   });
-  return new Box3().setFromObject(found!).max.z;
+  return found!;
+}
+
+/** How high the top of the first mesh in the last picture that `is` is stands. */
+function topOf(is: (mesh: Mesh) => boolean): number {
+  return new Box3().setFromObject(drawn(is)).max.z;
 }
 
 /** The box of the machine in the last picture. */
@@ -374,7 +379,8 @@ describe("camera poses and fitting a part", () => {
 describe("a carried thing that leaves the machine", () => {
   const finding = { evidence: "Seen in the drawing", sure: "high" as const };
   /** The pallet leaves in the first second of the cycle. */
-  const leaving = motionFromProposal(
+  const leaving = mergeProposal(
+    null,
     "p001",
     Proposal.parse({
       belts: [],
@@ -429,5 +435,89 @@ describe("a carried thing that leaves the machine", () => {
     expect(heard).toHaveBeenLastCalledWith(0, false, 0, 0);
     expect(drawnMeshes().filter((mesh) => mesh.geometry === pallet.geometry)).toEqual([pallet]);
     expect(pallet.material).toBe(own);
+  });
+});
+
+describe("playing a cycle", () => {
+  const finding = { evidence: "Seen in the drawing", sure: "high" as const };
+  const slide = { ...finding, kind: "slide" as const, axis: [0, 0, 1] as [number, number, number], travel: 100, modelledAt: 0 };
+  /** The lift goes 100 mm up in the first second of the cycle. */
+  const lifting = mergeProposal(
+    null,
+    "p001",
+    Proposal.parse({
+      belts: [],
+      groups: [{ ...slide, id: "lift", name: "Lift", parts: ["Machine/Lift"] }],
+      stations: [],
+      cycle: [{ id: "up", do: "move", group: "lift", to: 100, profile: "smooth", start: { first: true }, time: 1, why: "It lifts" }],
+    }),
+  );
+  const slower = { ...lifting, steps: lifting.steps.map((step) => ({ ...step, time: 2 })) };
+  const lifted = () => pretend.extras.push({ path: "Machine/Lift", side: 0.2, at: [0.3, 0, 1.1] }, { path: "Machine/Crate", side: 0.2, at: [-0.3, 0, 1.1] });
+
+  it("goes on playing after an edit, and starts again, stopped, for another module's cycle", async () => {
+    lifted();
+    const stage = await staged();
+    const heard = vi.fn();
+    stage.watchPlayhead(heard);
+    const { fromProposal: _, ...ownSteps } = slower;
+    stage.setMotion(ownSteps, "m1/r1");
+    stage.play(1, true);
+    play(12);
+    const at = heard.mock.lastCall![0] as number;
+    expect(at).toBeGreaterThan(0);
+
+    // An edit of the same module's cycle keeps playing from where it was, and says so.
+    stage.setMotion({ ...ownSteps, steps: ownSteps.steps.map((step) => ({ ...step, time: 3 })) }, "m1/r1");
+    expect(heard).toHaveBeenLastCalledWith(at, true, 1, 0);
+
+    // Another module's cycle with no proposal either is not the same one.
+    stage.setMotion(ownSteps, "m2/r1");
+    expect(heard).toHaveBeenLastCalledWith(0, false, 0, 0);
+  });
+
+  it("measures the groups again only when their parts change, not on each edit of the steps", async () => {
+    lifted();
+    const stage = await staged();
+    const measured = vi.fn();
+    stage.watchMiddles(measured);
+    stage.setMotion(lifting);
+    stage.setMotion(slower);
+    expect(measured).toHaveBeenCalledTimes(1);
+    stage.setMotion({ ...slower, groups: slower.groups.map((group) => ({ ...group, parts: ["Machine/Lift", "Machine/Crate"] })) });
+    expect(measured).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the mark on a part that moves without drawing it again", async () => {
+    lifted();
+    const stage = await staged();
+    const lift = () => drawn((mesh) => mesh.userData.part === "Machine/Lift");
+    const mark = () => drawn((mesh) => mesh.material instanceof MeshMatcapMaterial && mesh.geometry === lift().geometry);
+    stage.setMotion(lifting);
+    stage.setSelected("Machine/Lift");
+    play(1);
+    const first = mark();
+    stage.setPlayhead(1);
+    play(1);
+    expect(mark()).toBe(first);
+    expect(new Box3().setFromObject(first).max.z).toBeCloseTo(new Box3().setFromObject(lift()).max.z);
+    expect(new Box3().setFromObject(lift()).max.z).toBeGreaterThan(1.29);
+  });
+
+  it("draws a step's glass in place of what is looked at, which shows again after", async () => {
+    // A wall stands between the camera and the machine's box.
+    pretend.extras.push({ path: "Machine/Wall", side: 0.4, at: [0.8, -1.1, 0.56] }, { path: "Machine/Crate", side: 0.2, at: [-0.3, 0, 1.1] });
+    const stage = await staged();
+    const seen = vi.fn();
+    stage.watchSeeThrough(seen);
+    stage.seeThrough({ paths: ["Machine/Box"] });
+    play(30);
+    expect(seen).toHaveBeenLastCalledWith(["Machine/Wall"]);
+    stage.setGlass(["Machine/Crate"]);
+    play(30);
+    expect(seen).toHaveBeenLastCalledWith(["Machine/Crate"]);
+    stage.setGlass(null);
+    play(30);
+    expect(seen).toHaveBeenLastCalledWith(["Machine/Wall"]);
   });
 });

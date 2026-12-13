@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { motionFromProposal, Proposal, type RunEvent } from "@kinemate/schema";
+import { mergeProposal, Proposal, type RunEvent } from "@kinemate/schema";
 import { describe, expect, it, vi } from "vitest";
 import { type Run, type RunSettings, startRun } from "./run.ts";
 import { TOOLBOX_TOOLS, WEB_TOOLS } from "./run-reader.ts";
@@ -21,7 +21,7 @@ async function runFolder(motion = false): Promise<string> {
   if (module) {
     await mkdir(path.join(module.proposals, "p001"), { recursive: true });
     await writeFile(path.join(module.proposals, "p001", "proposal.json"), JSON.stringify({ proposal: PROPOSAL }));
-    await writeFile(module.motion, JSON.stringify(motionFromProposal("p001", Proposal.parse(PROPOSAL))));
+    await writeFile(module.motion, JSON.stringify(mergeProposal(null, "p001", Proposal.parse(PROPOSAL))));
   }
   const request = {
     ...module,

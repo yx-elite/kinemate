@@ -19,7 +19,7 @@ export { releaseLock, takeLock, takeOver } from "./lock/take-lock.ts";
 export { watchLock, type LockWatch } from "./lock/watch-lock.ts";
 export { type JobWatch, startJobBeat, watchJobs } from "./job-file.ts";
 export { openWorkspace, openWorkspaceById } from "./open-workspace.ts";
-export { localPaths, modulePaths } from "./paths.ts";
+export { localDataFolder, localPaths, modulePaths } from "./paths.ts";
 export { acceptProposal, changeMotion, readMotion, saveMotion } from "./motion.ts";
 export { readPlacement, savePlacement } from "./placement.ts";
 export { listProposals, saveProposal } from "./proposals.ts";

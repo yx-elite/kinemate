@@ -21,7 +21,7 @@ from typing import Any
 
 from kinemate_worker.shapes import shape_problem
 
-from .proposal import _number
+from .proposal import AWAY, GROUND, number, timing
 
 ENGINEER_WHY = "Set by the engineer."
 """The reason a step of the engineer's carries in a draft, which needs one for every step."""
@@ -253,33 +253,6 @@ def read_cycle(request: dict[str, Any], allowances: dict[str, dict[str, Any]]) -
     return Cycle(None, None, False, allowances)
 
 
-def timing(cycle: list[dict[str, Any]]) -> dict[str, tuple[float, float]]:
-    """When each step starts and ends, as `timing` in packages/schema works it out."""
-    by_id = {found["id"]: found for found in cycle}
-    times: dict[str, tuple[float, float]] = {}
-    busy: set[str] = set()
-
-    def time_of(id: str) -> tuple[float, float]:
-        if id in times:
-            return times[id]
-        found = by_id[id]
-        start = found["start"]
-        before = start.get("after", start.get("with"))
-        wait = start.get("wait", 0)
-        at = wait if "first" in start else 0
-        busy.add(id)
-        if before in by_id and before not in busy:
-            other = time_of(before)
-            at = (other[1] if "after" in start else other[0]) + wait
-        busy.discard(id)
-        times[id] = (at, at + found["time"])
-        return times[id]
-
-    for found in cycle:
-        time_of(found["id"])
-    return times
-
-
 EDITABLE = ("start", "time", "to", "profile", "at")
 
 
@@ -395,7 +368,7 @@ def change_words(step: dict[str, Any], change: dict[str, Any], groups: list[dict
     unit = "" if step["do"] != "move" else "°" if turn else " mm"
 
     def place(value: Any) -> str:
-        return "nothing" if value is None else f"{_number(value)}{unit}" if unit else str(value)
+        return "nothing" if value is None else f"{number(value)}{unit}" if unit else str(value)
 
     said = []
     if "to" in change:
@@ -404,7 +377,7 @@ def change_words(step: dict[str, Any], change: dict[str, Any], groups: list[dict
     if "at" in change:
         said.append(f"show up at {place(step.get('at'))} → {place(change['at'])}")
     if "time" in change:
-        said.append(f"time {_number(step['time'])} s → {_number(change['time'])} s")
+        said.append(f"time {number(step['time'])} s → {number(change['time'])} s")
     if "profile" in change:
         was, now = _profile_words(step.get("profile")), _profile_words(change["profile"])
         said.append(f"profile {was} → {now}")
@@ -420,7 +393,7 @@ def _profile_words(profile: Any) -> str:
     return str(profile or "smooth")
 
 
-HOLDER_WORDS = {"ground": "the ground", "away": "away"}
+HOLDER_WORDS = {GROUND: "the ground", AWAY: "away"}
 
 
 def step_words(step: dict[str, Any], things: list[dict[str, Any]]) -> str:
@@ -439,4 +412,4 @@ def step_words(step: dict[str, Any], things: list[dict[str, Any]]) -> str:
         return f"{name(step['thing'])} passes to {to}{at}"
     group = names.get(step["group"], {})
     unit = "°" if group.get("kind") == "turn" else " mm"
-    return f"{name(step['group'])} to {_number(step['to'])}{unit}"
+    return f"{name(step['group'])} to {number(step['to'])}{unit}"

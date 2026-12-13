@@ -1,6 +1,6 @@
 import type { RunEvent } from "@kinemate/schema";
 import { describe, expect, test } from "vitest";
-import { allAsked, allWaiting, askedText, changesMade, changeWaiting, chatOf, messageOf, newestLook, waitingOn } from "./chat-items";
+import { allAsked, askedText, changesMade, changeWaiting, chatOf, messageOf, newestLook } from "./chat-items";
 
 const cost = { tokens: { in: 10, out: 200, cacheRead: 2000, cacheWrite: 500 }, usd: 0.31, usdExact: true };
 
@@ -23,15 +23,15 @@ describe("chatOf", () => {
   test("a question waits until its answer comes, and null means use your best guess", () => {
     const asked: RunEvent[] = [{ type: "question", id: "q1", question: "Which way do the belts run?", options: ["Left to right", "Right to left"] }];
     const waiting = chatOf(asked);
-    expect(waitingOn(waiting)).toMatchObject({ kind: "question", id: "q1" });
+    expect(allAsked(waiting).at(-1)).toMatchObject({ kind: "question", id: "q1" });
     const answered = chatOf([...asked, { type: "answer", id: "q1", answer: null }]);
-    expect(waitingOn(answered)).toBeUndefined();
+    expect(allAsked(answered).at(-1)).toBeUndefined();
     expect(answered.items[0]).toMatchObject({ answer: null });
   });
 
   test("a permission waits until it is allowed or denied", () => {
     const asked: RunEvent[] = [{ type: "permission", id: "p1", words: "Use the terminal" }];
-    expect(waitingOn(chatOf(asked))).toMatchObject({ kind: "permission" });
+    expect(allAsked(chatOf(asked)).at(-1)).toMatchObject({ kind: "permission" });
     expect(chatOf([...asked, { type: "permitted", id: "p1", allow: false }]).items[0]).toMatchObject({ allow: false });
   });
 
@@ -42,7 +42,7 @@ describe("chatOf", () => {
       { type: "cost", ...cost, usd: 0.1, usdExact: false },
       { type: "end", end: "stopped", seconds: 12, ...cost },
     ]);
-    expect(waitingOn(chat)).toBeUndefined();
+    expect(allAsked(chat).at(-1)).toBeUndefined();
     expect(chat.items[1]).toMatchObject({ state: "failed" });
     expect(chat.cost).toEqual(cost);
     expect(chat.end).toMatchObject({ end: "stopped" });
@@ -63,7 +63,7 @@ describe("chatOf", () => {
     // The first turn's tool ended with it; its unanswered question doesn't hold up the second.
     expect(chat.items[2]).toMatchObject({ state: "failed" });
     expect(chat.items[4]).toMatchObject({ state: "running" });
-    expect(waitingOn(chat)).toBeUndefined();
+    expect(allAsked(chat).at(-1)).toBeUndefined();
   });
 
   test("lists every request the newest turn waits on, oldest first", () => {
@@ -73,8 +73,8 @@ describe("chatOf", () => {
       { type: "question", id: "q2", question: "How far?", options: [] },
       { type: "answer", id: "q1", answer: "Left" },
     ]);
-    expect(allWaiting(chat).map((item) => item.id)).toEqual(["p1", "q2"]);
-    expect(waitingOn(chat)).toMatchObject({ id: "q2" });
+    expect(allAsked(chat).map((item) => item.id)).toEqual(["p1", "q2"]);
+    expect(allAsked(chat).at(-1)).toMatchObject({ id: "q2" });
   });
 
   test("shows what a chat from before turns asked, from its first line", () => {
@@ -115,9 +115,8 @@ test("a change of Kinora's waits for you while it asks, takes the steps as they 
   const waiting = chatOf(asked);
   expect(waiting.items[0]).toMatchObject({ kind: "you", steps: [{ id: "s1" }] });
   expect(changeWaiting(waiting)).toMatchObject({ id: "1.c1" });
-  // The card above the shut chat asks it too, but a change is no question to answer.
+  // The card above the shut chat asks it too.
   expect(allAsked(waiting).map((item) => item.kind)).toEqual(["change"]);
-  expect(allWaiting(waiting)).toEqual([]);
   const made = chatOf([...asked, { type: "change-end", id: "1.c1", result: "applied", steps: [{ id: "s1", before: step, after: { ...step, time: 0.45 } }] }]);
   expect(changeWaiting(made)).toBeUndefined();
   expect(allAsked(made)).toEqual([]);

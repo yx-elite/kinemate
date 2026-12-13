@@ -79,9 +79,15 @@ describe("the run reader", () => {
     expect(tools.map((_, at) => reader.handsIn(`t${at}`))).toEqual([true, true, true, true, false, false]);
     expect(toolWords("mcp__kinemate__change_steps", { changes: [{}, {}] }).words).toBe("Changing 2 steps");
     expect(toolWords("mcp__kinemate__ask_to_change_approved", {}).words).toBe("Asking to change a step you approved");
-    expect(toolWords("mcp__kinemate__change_group", { id: "top", change: { on: "lift" } }).words).toBe("Changing what top is mounted on");
-    expect(toolWords("mcp__kinemate__change_group", { id: "popup", change: { carries: null } }).words).toBe("Changing what popup carries");
-    expect(toolWords("mcp__kinemate__change_group", { id: "arm", change: { on: "lift", carries: { from: 1 } } }).words).toBe("Changing what arm is mounted on and carries");
+    const group = (id: string, change: object) => toolWords("mcp__kinemate__change_group", { id, change }).words;
+    expect(group("top", { on: "lift" })).toBe("Changing what top is mounted on");
+    expect(group("popup", { carries: null })).toBe("Changing what popup carries");
+    expect(group("arm", { on: "lift", carries: { from: 1 } })).toBe("Changing what arm is mounted on and what it carries");
+    expect(group("top", { speed: 200 })).toBe("Changing the speed of top");
+    expect(group("stop1", { startsAt: 20, spins: null })).toBe("Changing where stop1 starts and whether it spins");
+    expect(group("pulley", { drivenBy: { belt: "top", diameter: 50 } })).toBe("Changing what drives pulley");
+    expect(group("pallet1", { copies: [] })).toBe("Changing the copies of pallet1");
+    expect(group("arm", {})).toBe("Changing arm");
   });
 
   it("tells the page what play and select_steps show on the timeline, and follows the parts a see-through proposal names", () => {
@@ -93,6 +99,12 @@ describe("the run reader", () => {
     expect(toolWords("mcp__kinemate__select_steps", { steps: ["lift"] }).words).toBe("Choosing step lift on the timeline");
     expect(toolWords("mcp__kinemate__play", {}).show).toEqual({ from: 0 });
     expect(toolWords("mcp__kinemate__propose_see_through", { step: "lift", parts: ["Line/Guard:1"] })).toEqual({ words: "Naming what hides step lift", paths: ["Line/Guard:1"] });
+    // What doesn't fit the timeline, such as a start before the cycle or a step name with spaces, shows nothing there.
+    const [early] = reader.read(turn("m4", [{ type: "tool_use", id: "t4", name: "mcp__kinemate__play", input: { start: -1 } }]));
+    expect(early).toMatchObject({ type: "tool", words: "Playing the cycle from -1 s" });
+    expect(early).not.toHaveProperty("show");
+    expect(toolWords("mcp__kinemate__select_steps", { steps: ["Lift Up"] })).not.toHaveProperty("show");
+    expect(toolWords("mcp__kinemate__propose_see_through", { step: "lift", parts: [""] }).paths).toEqual([]);
     // Another tool of the same name never reaches the timeline.
     const [other] = reader.read(turn("m3", [{ type: "tool_use", id: "t3", name: "play", input: { start: 1 } }]));
     expect(other).not.toHaveProperty("show");

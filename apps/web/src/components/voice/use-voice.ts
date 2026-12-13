@@ -62,6 +62,8 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
   const starting = useRef<{ stop: boolean } | null>(null);
   const heard = useRef(onHeard);
   const me = useRef({});
+  /** The bar is on screen. One that went away while the microphone opened stops it at once. */
+  const alive = useRef(false);
   const voice = speech?.voice;
 
   useEffect(() => {
@@ -76,7 +78,9 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
     }, () => undefined);
     const bar = me.current;
     bars.push(bar);
+    alive.current = true;
     return () => {
+      alive.current = false;
       asked.abort();
       bars.splice(bars.indexOf(bar), 1);
       capture.current?.stop();
@@ -127,12 +131,19 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
       },
     });
     try {
-      capture.current = await startCapture(voice.microphone, (chunk) => {
+      const opened = await startCapture(voice.microphone, (chunk) => {
         said.hear(chunk);
         level.current = levelOf(chunk);
         if (level.current > QUIET) lastLoud.current = Date.now();
         else if (voice.stopAfterSilence !== null && Date.now() - lastLoud.current > voice.stopAfterSilence * 1000) void finish(true);
       });
+      // The bar went away while the microphone opened, such as while the browser asked to allow it.
+      if (!alive.current) {
+        opened.stop();
+        said.cancel();
+        return;
+      }
+      capture.current = opened;
       dictation.current = said;
       setLive({ committed: "", tentative: "" });
       setRecording(Date.now());

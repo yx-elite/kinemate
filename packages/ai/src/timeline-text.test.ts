@@ -1,4 +1,4 @@
-import { type MotionFile, motionFromProposal, type Proposal } from "@kinemate/schema";
+import { mergeProposal, type MotionFile, type Proposal } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
 import { turnMessage } from "./run-prompt.ts";
 import { checkText, chosenText, timelineNow } from "./timeline-text.ts";
@@ -34,7 +34,7 @@ describe("the timeline now", () => {
   });
 
   it("gives every step of motion.json as the engineer left it, approved or not, and a newer draft apart", () => {
-    const accepted = motionFromProposal("p001", proposal);
+    const accepted = mergeProposal(null, "p001", proposal);
     const motion: MotionFile = {
       ...accepted,
       target: 2,
@@ -60,6 +60,25 @@ describe("the timeline now", () => {
     expect(draft).toMatch(/^Your newest draft, proposal p002, not accepted yet: 2 steps/);
     // The accepted proposal's own draft isn't told twice.
     expect(timelineNow(motion, { id: "p001", proposal })).toBe(now);
+  });
+
+  it("names the accepted proposal only when the motion was taken from one whole", () => {
+    const { fromProposal: _, ...stepByStep } = mergeProposal(null, "p001", proposal);
+    expect(timelineNow(stepByStep)).toMatch(/^The timeline now \(motion.json\): 2 steps/);
+  });
+
+  it("reads Kinora's newest draft as the page plays it: laid over the saved motion, so approvals and the engineer's profile stay", () => {
+    const accepted = mergeProposal(null, "p001", proposal);
+    const motion: MotionFile = {
+      ...accepted,
+      steps: [
+        { ...accepted.steps[0]!, time: 0.6, by: "you", guess: false, approved: { by: "Sam", at: "2026-12-13T10:00:00.000Z" } },
+        { ...accepted.steps[1]!, ...(accepted.steps[1]!.do === "move" && { profile: "air" as const }) },
+      ],
+    };
+    const draft = timelineNow(motion, { id: "p002", proposal })!.split("\n\n")[1]!.split("\n");
+    expect(draft[1]).toBe("- run: Top belt (top) runs; first; 0.6 s, at 0 to 0.6 s; set by the engineer; approved: only its start may move");
+    expect(draft[2]).toContain("; air profile; set by Kinora");
   });
 
   it("says who holds each carried thing through the cycle, and where it ends, placed by the part list's boxes", () => {
@@ -137,7 +156,7 @@ describe("the timeline now", () => {
       ],
     };
     const parts = [{ path: "/a/pallet/plate", box: [[-140, -160, 800], [180, 160, 820]] as [[number, number, number], [number, number, number]] }];
-    const check = checkText(motionFromProposal("p001", machine), parts);
+    const check = checkText(mergeProposal(null, "p001", machine), parts);
     expect(check.split("\n").slice(1)).toEqual([
       "- Top belt (top) runs at 200 mm/s: each thing on it goes at that speed and waits at its station once it gets there.",
       "- Stopper 1 (stop1) starts the cycle at 20 mm; the drawing shows it at 0 mm.",
@@ -151,7 +170,7 @@ describe("the timeline now", () => {
   });
 
   it("names the parts that turn see-through for a step, and whether the engineer accepted them", () => {
-    const motion = motionFromProposal("p001", proposal);
+    const motion = mergeProposal(null, "p001", proposal);
     motion.steps[1] = { ...motion.steps[1]!, seeThrough: { parts: ["/a/guard"], why: "hides it", accepted: false } };
     expect(timelineNow(motion)).toContain("1 part turns see-through while it plays (proposed, not accepted yet)");
   });
@@ -159,7 +178,7 @@ describe("the timeline now", () => {
 
 describe("the steps you chose", () => {
   it("go to Kinora with their own fields and when they run, before your words, and only steps that are there", () => {
-    const motion = motionFromProposal("p001", proposal);
+    const motion = mergeProposal(null, "p001", proposal);
     const text = chosenText(motion, ["up", "nowhere"])!;
     expect(text.split("\n")[0]).toBe("The engineer chose this step on the timeline, and the message is about it. Change only it, with the step tools:");
     const [step] = JSON.parse(text.slice(text.indexOf("["), text.lastIndexOf("]") + 1));

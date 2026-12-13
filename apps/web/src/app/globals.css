@@ -310,9 +310,8 @@
    The current or chosen item rises to the raised look. */
 @utility item {
   border-radius: var(--radius-lg);
-  /* Its fill, edge and words ease in and out, so pointing at it and choosing it feel soft. */
+  /* Its edge and words ease in and out, so choosing it feels soft. Never its fill: a theme switch would fade it. */
   transition:
-    background-color 150ms ease-out,
     box-shadow 150ms ease-out,
     color 150ms ease-out;
   @media (prefers-reduced-motion: reduce) {
@@ -801,7 +800,6 @@
 @utility link-flow {
   stroke: var(--km-primary);
   stroke-dasharray: 6 12;
-  filter: drop-shadow(0 0 2px color-mix(in oklab, var(--km-primary) 60%, transparent));
   animation: link-flow 0.6s linear infinite;
   @media (prefers-reduced-motion: reduce) {
     animation: none;

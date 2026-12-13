@@ -136,8 +136,6 @@ export function messageOf(typed: string): { message: string; find: boolean } {
   return command ? { message: typed.trimStart().slice(command[0].length).trim(), find: true } : { message: typed.trim(), find: false };
 }
 
-/** A question or a permission: what Kinora waits on you for. */
-export type Waiting = Extract<ChatItem, { kind: "question" | "permission" }>;
 /** A question, a permission or a change: what the card above the shut chat can ask you. */
 export type Asked = Extract<ChatItem, { kind: "question" | "permission" | "change" }>;
 
@@ -150,19 +148,10 @@ export function allAsked({ items, end }: ChatState): Asked[] {
   return items.slice(items.findLastIndex((item) => item.kind === "you") + 1).filter(asks);
 }
 
-/** Every question and permission the newest turn waits on now, oldest first: none once it ended. */
-export const allWaiting = (chat: ChatState): Waiting[] => allAsked(chat).filter((item): item is Waiting => item.kind !== "change");
-
-/** The newest question or permission the newest turn waits on now, if any. */
-export const waitingOn = (chat: ChatState): Waiting | undefined => allWaiting(chat).at(-1);
-
 type Change = Extract<ChatItem, { kind: "change" }>;
 
 /** The change of Kinora's that waits for your Accept or Reject now, if any: none once the turn ended. */
-export function changeWaiting({ items, end }: ChatState): Change | undefined {
-  if (end) return undefined;
-  return items.findLast((item): item is Change => item.kind === "change" && item.ask && item.result === undefined);
-}
+export const changeWaiting = (chat: ChatState): Change | undefined => allAsked(chat).findLast((item): item is Change => item.kind === "change");
 
 /** Kinora's changes in the chat that are in the motion and not undone: what Undo all takes back. */
 export const changesMade = (items: readonly ChatItem[]): Change[] => items.filter((item): item is Change => item.kind === "change" && item.result === "applied" && !item.undone);

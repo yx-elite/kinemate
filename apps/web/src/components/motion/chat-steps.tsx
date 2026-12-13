@@ -146,7 +146,7 @@ function YourMessage({ item, at, onEdit }: { item: Extract<ChatItem, { kind: "yo
           onFocus={(event) => event.currentTarget.setSelectionRange(event.currentTarget.value.length, event.currentTarget.value.length)}
           className="field min-h-16 resize-none px-2.5 py-1.5 text-[13px] leading-snug"
         />
-        <p className="text-xs text-muted-foreground">Kinora answers again from here. Later messages are removed.</p>
+        <p className="text-xs text-muted-foreground">{AGENT} answers again from here. Later messages are removed.</p>
         <div className="flex justify-end gap-1.5">
           <Button variant="raised" size="sm" onClick={() => setEditing(undefined)}>
             Cancel
@@ -359,6 +359,9 @@ function Wipe() {
   );
 }
 
+/** Says in a toast why your answer, Accept or Reject didn't reach the builder, so you can send it again. */
+export const sayWhyNotSent = (failed: unknown) => toast.error(failed instanceof Error ? failed.message : "Kinemate couldn't send your answer.");
+
 /** Takes back Kinora's changes. A change that can't be undone, because a step changed since, says why in a toast. */
 function UndoButton({ label, onUndo, children }: { label: string; onUndo: () => Promise<unknown>; children: ReactNode }) {
   const [undoing, setUndoing] = useState(false);
@@ -394,44 +397,57 @@ function changeEnd(change: Change): string | undefined {
  */
 function ChangeRow({ change, motion, live, onDecide, onUndo }: { change: Change; motion: MotionFile | null; live: boolean; onDecide?: Props["onDecide"]; onUndo?: Props["onUndo"] }) {
   const [sending, setSending] = useState(false);
-  const lines = changeLines(motion, change.steps, change.groups);
   const waits = change.ask && change.result === undefined;
   const decide = (accept: boolean) => {
     if (!onDecide) return;
     setSending(true);
-    onDecide(change.id, accept).finally(() => setSending(false));
+    onDecide(change.id, accept).catch(sayWhyNotSent).finally(() => setSending(false));
   };
+  if (waits)
+    return (
+      <section aria-label={`${AGENT} asks to change the motion`} data-change={change.id} className="pane-inset flex flex-col gap-2 p-3 text-[13px]">
+        <p className="font-medium leading-snug">{AGENT} wants to change the motion</p>
+        <ChangeAsk change={change} motion={motion} disabled={sending} onDecide={live && onDecide ? decide : undefined} />
+      </section>
+    );
   const ended = changeEnd(change);
   return (
-    <section aria-label={waits ? `${AGENT} asks to change the motion` : `${AGENT}’s change`} data-change={change.id} className={cn("flex flex-col gap-2 text-[13px]", waits ? "pane-inset p-3" : "px-1.5")}>
-      {waits && <p className="font-medium leading-snug">{AGENT} wants to change the motion</p>}
+    <section aria-label={`${AGENT}’s change`} data-change={change.id} className="flex flex-col gap-2 px-1.5 text-[13px]">
       <div className="flex items-start gap-2">
-        {!waits && <SlidersHorizontal aria-hidden size={14} className="mt-[3px] shrink-0 text-muted-foreground" />}
+        <SlidersHorizontal aria-hidden size={14} className="mt-[3px] shrink-0 text-muted-foreground" />
         <ul className={cn("flex min-w-0 flex-1 flex-col gap-0.5 leading-snug", ended && "text-muted-foreground")}>
-          {lines.map((line, at) => (
+          {changeLines(motion, change.steps, change.groups).map((line, at) => (
             <li key={at}>{line}</li>
           ))}
         </ul>
-        {!waits && change.result === "applied" && !change.undone && onUndo && (
+        {change.result === "applied" && !change.undone && onUndo && (
           <UndoButton label="Undo this change" onUndo={() => onUndo(change.id)}>
             Undo
           </UndoButton>
         )}
       </div>
-      {change.why && <p className={cn("text-xs leading-5 text-muted-foreground", !waits && "ml-[22px]")}>{becauseText(change.why)}</p>}
-      {waits && live && onDecide && (
-        <div className="flex flex-wrap gap-1.5">
-          <Button size="sm" disabled={sending} onClick={() => decide(true)}>
-            Accept
-          </Button>
-          <Button variant="raised" size="sm" disabled={sending} onClick={() => decide(false)}>
-            Reject
-          </Button>
-        </div>
-      )}
-      {waits && (!live || !onDecide) && <p className="text-muted-foreground">Waiting for the builder.</p>}
-      {ended && <p className={cn("text-xs text-muted-foreground", !waits && "ml-[22px]")}>{ended}</p>}
+      {change.why && <p className="ml-[22px] text-xs leading-5 text-muted-foreground">{becauseText(change.why)}</p>}
+      {ended && <p className="ml-[22px] text-xs text-muted-foreground">{ended}</p>}
     </section>
+  );
+}
+
+/**
+ * A change of Kinora's that waits for you, in the chat and on the card that rises from the dock: each
+ * step it touches in one line, why, then Accept and Reject. Without `onDecide` it waits for the
+ * builder. `onCard` sets the lines and buttons a little closer to the card's title and foot.
+ */
+export function ChangeAsk({ change, motion, disabled, onDecide, onCard }: { change: Change; motion: MotionFile | null; disabled: boolean; onDecide?: (accept: boolean) => void; onCard?: boolean }) {
+  return (
+    <>
+      <ul className={cn("flex flex-col gap-0.5 leading-snug", onCard && "-mt-1.5")}>
+        {changeLines(motion, change.steps, change.groups).map((line, at) => (
+          <li key={at}>{line}</li>
+        ))}
+      </ul>
+      {change.why && <p className="text-xs leading-5 text-muted-foreground">{becauseText(change.why)}</p>}
+      {onDecide ? <AllowOrDeny yes="Accept" no="Reject" disabled={disabled} onAnswer={onDecide} className={cn(onCard && "pt-1")} /> : <p className="text-muted-foreground">Waiting for the builder.</p>}
+    </>
   );
 }
 
@@ -445,7 +461,7 @@ function QuestionCard({ question, live, onAnswer }: { question: Extract<ChatItem
   const waiting = question.answer === undefined;
   const send = (answer: string | null) => {
     setSending(true);
-    onAnswer(question.id, answer).finally(() => setSending(false));
+    onAnswer(question.id, answer).catch(sayWhyNotSent).finally(() => setSending(false));
   };
   if (allowOrDeny(question.options))
     return (
@@ -504,7 +520,7 @@ function PermissionCard({ permission, live, onPermit }: { permission: Extract<Ch
   const [sending, setSending] = useState(false);
   const answer = (allow: boolean) => {
     setSending(true);
-    onPermit(permission.id, allow).finally(() => setSending(false));
+    onPermit(permission.id, allow).catch(sayWhyNotSent).finally(() => setSending(false));
   };
   return (
     <section aria-label={`${AGENT} asks first`} className="pane-inset flex flex-col gap-2.5 p-3 text-[13px]">
@@ -518,15 +534,18 @@ function PermissionCard({ permission, live, onPermit }: { permission: Extract<Ch
   );
 }
 
-/** Allow, the main button, and Deny: the answers to a request to use a tool or to change an approved step. */
-export function AllowOrDeny({ disabled, onAnswer, className }: { disabled: boolean; onAnswer: (allow: boolean) => void; className?: string }) {
+/**
+ * Yes, the main button, and no: Allow and Deny, the answers to a request to use a tool or to change an
+ * approved step, unless `yes` and `no` name them otherwise, such as Accept and Reject for a change.
+ */
+export function AllowOrDeny({ disabled, onAnswer, className, yes = "Allow", no = "Deny" }: { disabled: boolean; onAnswer: (allow: boolean) => void; className?: string; yes?: string; no?: string }) {
   return (
     <div className={cn("flex flex-wrap gap-1.5", className)}>
       <Button size="sm" disabled={disabled} onClick={() => onAnswer(true)}>
-        Allow
+        {yes}
       </Button>
       <Button variant="raised" size="sm" disabled={disabled} onClick={() => onAnswer(false)}>
-        Deny
+        {no}
       </Button>
     </div>
   );

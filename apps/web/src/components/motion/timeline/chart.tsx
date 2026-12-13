@@ -139,14 +139,16 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
     const box = lanes.current!.getBoundingClientRect();
     player.seek(Math.min(span, Math.max(0, (event.clientX - box.left - PAD) / (perSecond || 1))));
   };
-  const every = tickEvery(perSecond || 1);
-  const ticks = Array.from({ length: Math.floor(span / every + 1e-9) + 1 }, (_, at) => at * every);
+  const every = tickEvery(perSecond);
+  // No marks until the ruler has a width.
+  const ticks = perSecond ? Array.from({ length: Math.floor(span / every + 1e-9) + 1 }, (_, at) => at * every) : [];
 
   /** The bar you hold: where the pointer went down, and whether you pull its edge. */
-  const held = useRef<{ step: MotionStep; x: number; perSecond: number; edge: boolean; moved: boolean; last?: MotionStep }>(undefined);
-  const drag = (event: PointerEvent<HTMLElement>) => {
+  const held = useRef<{ step: MotionStep; base: Timing; x: number; perSecond: number; edge: boolean; moved: boolean; last?: MotionStep }>(undefined);
+  const drag = (event: { clientX: number }) => {
     const grab = held.current;
-    if (!grab || !onDrag || !grab.perSecond) return;
+    // A drag ends with the motion it began on: a new draft or Kinora's change under it stops it.
+    if (!grab || !onDrag || !grab.perSecond || grab.base !== base) return;
     const dx = event.clientX - grab.x;
     if (!grab.moved && Math.abs(dx) < DRAG_AFTER) return;
     grab.moved = true;
@@ -158,11 +160,38 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
     grab.last = next;
     onDrag(next, false);
   };
-  const drop = (event: PointerEvent<HTMLElement>) => {
+  const drop = () => {
     const grab = held.current;
     held.current = undefined;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    if (grab?.moved && grab.last) onDrag?.(grab.last, true);
+    if (grab?.moved && grab.last && grab.base === base) onDrag?.(grab.last, true);
+  };
+  // The window hears a drag to its end, wherever you let go: a bar whose row moves loses the pointer on the way.
+  const latest = useRef({ drag, drop });
+  useEffect(() => {
+    latest.current = { drag, drop };
+  });
+  const letGo = useRef<() => void>(undefined);
+  useEffect(() => () => letGo.current?.(), []);
+  const grab = (event: PointerEvent<HTMLElement>, step: MotionStep) => {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    held.current = { step: motion.steps.find((found) => found.id === step.id)!, base, x: event.clientX, perSecond, edge: event.target instanceof HTMLElement && event.target.dataset.edge !== undefined, moved: false };
+    const { pointerId } = event;
+    const move = (moved: globalThis.PointerEvent) => moved.pointerId === pointerId && latest.current.drag(moved);
+    const end = (ended: globalThis.PointerEvent) => {
+      if (ended.pointerId !== pointerId) return;
+      letGo.current?.();
+      latest.current.drop();
+    };
+    letGo.current?.();
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    letGo.current = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      letGo.current = undefined;
+    };
   };
 
   const bar = (step: MotionStep, thin: boolean) => {
@@ -182,17 +211,7 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
         data-running={phase.running.has(step.id) || undefined}
         data-chain={chain.has(step.id) || undefined}
         onClick={() => onSelect(step)}
-        onPointerDown={
-          grabbable
-            ? (event) => {
-                event.currentTarget.setPointerCapture(event.pointerId);
-                held.current = { step: motion.steps.find((found) => found.id === step.id)!, x: event.clientX, perSecond, edge: event.target instanceof HTMLElement && event.target.dataset.edge !== undefined, moved: false };
-              }
-            : undefined
-        }
-        onPointerMove={grabbable ? drag : undefined}
-        onPointerUp={grabbable ? drop : undefined}
-        onPointerCancel={grabbable ? drop : undefined}
+        onPointerDown={grabbable ? (event) => grab(event, step) : undefined}
         style={{ left, width: long }}
         data-ghost={ghost?.ids.has(step.id) || undefined}
         className={cn(ghost?.ids.has(step.id) ? "bar-ghost" : "bar", "absolute z-[1] flex items-center overflow-hidden text-left", thin ? "top-[9px] h-2.5" : "top-[3px] h-[22px]", grabbable && "cursor-grab touch-none active:cursor-grabbing")}

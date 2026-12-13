@@ -53,8 +53,8 @@ AWAY = "away"
 
 def proposal_problems(proposal: dict[str, Any]) -> list[str]:
     """What doesn't fit together: a name used twice, a step, a mount or a carried group that
-    points at nothing, a move past its travel, groups mounted or carried things held in a loop, or
-    steps that wait for each other in a loop."""
+    points at nothing, a move past its travel, groups mounted or carried things held in a loop,
+    steps that wait for each other in a loop, or two moves of one group at the same time."""
     problems: list[str] = []
     found_things = [*proposal["belts"], *proposal["groups"]]
     copies = [
@@ -92,15 +92,15 @@ def proposal_problems(proposal: dict[str, Any]) -> list[str]:
                 )
             continue
         endless = group.get("spins") or "drivenBy" in group
-        travel = _number(group["travel"])
+        travel = number(group["travel"])
         if group["modelledAt"] > group["travel"]:
-            drawn = _number(group["modelledAt"])
+            drawn = number(group["modelledAt"])
             problems.append(f'"{id}" is drawn at {drawn}, past its travel of {travel}.')
         if "startsAt" in group and group["startsAt"] > group["travel"] and not endless:
-            starts = _number(group["startsAt"])
+            starts = number(group["startsAt"])
             problems.append(f'"{id}" starts at {starts}, past its travel of {travel}.')
         if "carries" in group and group["carries"]["from"] > group["travel"]:
-            carries = _number(group["carries"]["from"])
+            carries = number(group["carries"]["from"])
             problems.append(f'"{id}" carries from {carries}, past its travel of {travel}.')
         if on is not None and on not in movers:
             problems.append(f'"{id}" is mounted on "{on}", which is no slide or turn.')
@@ -160,8 +160,8 @@ def proposal_problems(proposal: dict[str, Any]) -> list[str]:
                 )
             elif found["to"] > most and not group.get("spins"):
                 problems.append(
-                    f'{name} moves "{found["group"]}" to {_number(found["to"])}, past its travel '
-                    f"of {_number(most)}."
+                    f'{name} moves "{found["group"]}" to {number(found["to"])}, past its travel '
+                    f"of {number(most)}."
                 )
         if found["do"] == "pass":
             thing, to = found["thing"], found["to"]
@@ -182,7 +182,57 @@ def proposal_problems(proposal: dict[str, Any]) -> list[str]:
     loop = _loop_in({found["id"]: _waits_for(found["start"]) for found in proposal["cycle"]})
     if loop:
         problems.append(f"Steps wait for each other in a loop: {' → '.join(loop)}.")
+    else:
+        problems += _moves_at_once(proposal["cycle"])
     return problems
+
+
+AT_ONCE = 1e-9
+"""A little time, in seconds, so a move that starts as another ends doesn't count as at the same
+time."""
+
+
+def _moves_at_once(cycle: list[dict[str, Any]]) -> list[str]:
+    """Two moves of one group at the same time, in the cycle's order: the group can't go two ways
+    at once. Other groups may move together."""
+    times = timing(cycle)
+    moves = [found for found in cycle if found["do"] == "move"]
+    return [
+        f'Steps "{a["id"]}" and "{b["id"]}" both move "{a["group"]}" at the same time. Start one '
+        "after the other ends."
+        for at, a in enumerate(moves)
+        for b in moves[at + 1 :]
+        if b["group"] == a["group"]
+        and times[a["id"]][0] < times[b["id"]][1] - AT_ONCE
+        and times[b["id"]][0] < times[a["id"]][1] - AT_ONCE
+    ]
+
+
+def timing(cycle: list[dict[str, Any]]) -> dict[str, tuple[float, float]]:
+    """When each step starts and ends, as `timing` in packages/schema works it out."""
+    by_id = {found["id"]: found for found in cycle}
+    times: dict[str, tuple[float, float]] = {}
+    busy: set[str] = set()
+
+    def time_of(id: str) -> tuple[float, float]:
+        if id in times:
+            return times[id]
+        found = by_id[id]
+        start = found["start"]
+        before = start.get("after", start.get("with"))
+        wait = start.get("wait", 0)
+        at = wait if "first" in start else 0
+        busy.add(id)
+        if before in by_id and before not in busy:
+            other = time_of(before)
+            at = (other[1] if "after" in start else other[0]) + wait
+        busy.discard(id)
+        times[id] = (at, at + found["time"])
+        return times[id]
+
+    for found in cycle:
+        time_of(found["id"])
+    return times
 
 
 def _waits_for(start: dict[str, Any]) -> str | None:
@@ -202,6 +252,6 @@ def _loop_in(before: dict[str, str | None]) -> list[str] | None:
     return None
 
 
-def _number(value: float) -> str:
+def number(value: float) -> str:
     """A number as JavaScript writes it: 30, not 30.0."""
     return str(int(value)) if float(value).is_integer() else str(value)

@@ -41,7 +41,8 @@ let runs: Runs;
 /** Each Claude Code session a deleted chat asked to forget, with the folder its runs worked in. */
 let forgotten: [string, string][];
 /** The helper as Kinemate starts it, with the stand-in Claude Code. */
-const helper = () => createRuns({ setup: async () => ({ program: FAKE_CLAUDE, mode: "claude-code", python: PYTHON }), forget: async (session, folder) => void forgotten.push([session, folder]), lockCheckEvery: 50 });
+const helper = (more: Partial<Parameters<typeof createRuns>[0]> = {}) =>
+  createRuns({ setup: async () => ({ program: FAKE_CLAUDE, mode: "claude-code", python: PYTHON }), forget: async (session, folder) => void forgotten.push([session, folder]), lockCheckEvery: 50, ...more });
 const infeed = () => ({ root, moduleId: "infeed" });
 
 /** The part list of the two-part machine, where the worker would have put it. */
@@ -129,6 +130,8 @@ const settled = () => runs.stopAll();
 const usageLines = async (): Promise<UsageLine[]> => (await readFile(usagePath(), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
 const kinds = (events: RunEvent[]) => events.filter((event) => event.type !== "cost" && event.type !== "session").map((event) => event.type);
 const runFolders = () => readdir(path.join(scratch, "home", "cache", "runs")).catch(() => []);
+/** The check of the run that goes on, as the tool box's `cycle` tool reads it. */
+const runCheck = async () => readFile(path.join(scratch, "home", "cache", "runs", (await runFolders())[0]!, "check.txt"), "utf8");
 
 /** The module with Kinora's proposal taken as the engineer's motion, so step tools change it. */
 async function savedMotion() {
@@ -407,13 +410,11 @@ describe("chats with more than one turn", () => {
     await start([{ call: "ask_engineer", args: { question: "Ready?", options: ["Yes", "No"] } }], "wait", { find: false });
     await follow(async (event, run) => {
       if (event.type !== "question") return;
-      const [folder] = await runFolders();
-      const check = () => readFile(path.join(scratch, "home", "cache", "runs", folder!, "check.txt"), "utf8");
-      expect(await check()).not.toContain(up);
+      expect(await runCheck()).not.toContain(up);
       const motion = (await readMotion(root, "infeed"))!;
       await changeMotion(held, [{ change: "found", belts: motion.belts, groups: motion.groups.map((group) => ({ ...group, startsAt: 25 })), stations: motion.stations }]);
       await runs.motionChanged(infeed());
-      expect(await check()).toContain(up);
+      expect(await runCheck()).toContain(up);
       runs.answer(infeed(), run, event.id, "Yes");
     });
     await settled();
@@ -445,6 +446,10 @@ describe("chats with more than one turn", () => {
     const { record, id, first } = await firstTurn();
     await start([{ say: "Looking" }, { call: "ask_engineer", args: { question: "Which rod?" } }], "how far does it lift?", { chat: id, find: false });
     await vi.waitFor(async () => expect(kinds((await runs.news(infeed())).events)).toContain("question"), { timeout: 10_000 });
+
+    // A message that isn't in the chat is refused, and Kinora goes on.
+    await expect(start([], "x", { chat: id, find: false, from: 5 })).rejects.toBeInstanceOf(AiRunNotFoundError);
+    expect((await runs.news(infeed())).run?.ended).toBe(false);
 
     // Kinora still waits on you: the rewind stops it, then sends the edited message.
     const rewound = await start([{ say: "About 25 mm up." }], "how high does it lift?", { chat: id, find: false, from: 1 });
@@ -491,6 +496,22 @@ describe("chats with more than one turn", () => {
     expect(await readdir(chatsFolder())).toEqual([]);
     expect(await listChats(workspace, "infeed")).toEqual([]);
     expect(await runs.news(infeed())).toEqual({ run: null, events: [], next: 0 });
+  });
+
+  it("lets a chat be deleted or go on, never both at once", async () => {
+    const { id } = await start([{ say: "Found a lifter." }], "the rod lifts");
+    await follow();
+    await settled();
+    const script = path.join(scratch, "again.json");
+    await writeFile(script, JSON.stringify({ steps: [{ say: "Still a lifter." }] }));
+    vi.stubEnv("FAKE_CLAUDE_SCRIPT", script);
+    // The delete has checked the chat ended and waits; the next message comes in that moment.
+    const deleting = runs.deleteChat(infeed(), workspace, id);
+    const going = runs.start(held, "and now?", undefined, { chat: id, find: false });
+    const [deleted, went] = await Promise.allSettled([deleting, going]);
+    await runs.stopAll();
+    expect([deleted.status, went.status].sort()).toEqual(["fulfilled", "rejected"]);
+    if (went.status === "fulfilled") expect(await readdir(chatsFolder())).toEqual([id]);
   });
 
   it("refuses a message with no words that doesn't ask to find what moves", async () => {
@@ -541,6 +562,22 @@ describe("Kinora's changes to the motion", () => {
     expect(await carries()).not.toHaveProperty("carries");
   });
 
+  it("makes no change you accept once a step it touches changed while its card waited", async () => {
+    await savedMotion();
+    await start([faster(0.2)], "faster", { find: false });
+    const events = await follow(async (event, run) => {
+      if (event.type !== "change") return;
+      // Your edit, sent before the card showed: the stopper goes only 20 mm now.
+      const motion = await readMotion(root, "infeed");
+      await changeMotion(held, [{ change: "step", step: { ...motion!.steps[0]!, to: 20, by: "you" } as never }]);
+      runs.decide(infeed(), run, event.id, true);
+    });
+    await settled();
+    expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "failed", why: expect.stringContaining("changed while") });
+    const s1 = (await readMotion(root, "infeed"))?.steps[0];
+    expect(s1).toMatchObject({ to: 20, time: 0.3 });
+  });
+
   it("leaves the motion as it was when you reject, and tells Kinora", async () => {
     await savedMotion();
     await start([faster(0.2)], "faster", { find: false });
@@ -570,6 +607,39 @@ describe("Kinora's changes to the motion", () => {
     await changeMotion(held, [{ change: "step", step: { ...motion!.steps[0]! } }]);
     await runs.undo(held, workspace, id);
     expect(await timeOf("s1")).toBe(0.3);
+  });
+
+  it("makes no change once you stopped its run, even one on its way to the motion", async () => {
+    await savedMotion();
+    await saveSettings({ askBeforeChange: false });
+    // You press Stop just as the change waits its turn in the module's queue.
+    runs = helper({
+      inTurn: async (_, work) => {
+        const { run } = await runs.news(infeed());
+        runs.stop(infeed(), run!.id);
+        return work();
+      },
+    });
+    await start([faster(0.2)], "faster", { find: false });
+    const events = await follow();
+    await settled();
+    expect(events.some((event) => event.type === "change-end" && event.result === "applied")).toBe(false);
+    expect(await timeOf("s1")).toBe(0.3);
+  });
+
+  it("gives a run going on the check of the motion after Undo", async () => {
+    await savedMotion();
+    await saveSettings({ askBeforeChange: false });
+    const pushes = { call: "change_group", args: { id: "stop1", change: { carries: { from: 5, way: "pushes" } }, why: "It pushes the part off." } };
+    const ready = { call: "ask_engineer", args: { question: "Ready?", options: ["Yes", "No"] } };
+    const { id } = await start([pushes, ready], "it pushes", { find: false });
+    await follow(async (event, run) => {
+      if (event.type !== "question") return;
+      expect(await runCheck()).toContain("pushes what it meets");
+      await runs.undo(held, workspace, id);
+      expect(await runCheck()).not.toContain("pushes what it meets");
+      runs.answer(infeed(), run, event.id, "Yes");
+    });
   });
 });
 

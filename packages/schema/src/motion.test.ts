@@ -1,18 +1,27 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { type MotionStep, MoveProfile, Proposal } from "./ai-run.ts";
-import { acceptSteps, along, applyChanges, approvalProblems, changesBetween, changesOf, editStep, EMPTY_MOTION, kinoraChange, mergeProposal, MotionFile, motionFromProposal, moveFrom, moveSpeeds, PROFILES, sameStep, speedAt, timing, undoChanges, waitingOn } from "./motion.ts";
+import { type MotionStep, MoveProfile, Proposal, timing } from "./ai-run.ts";
+import { acceptSteps, along, applyChanges, approvalProblems, changesBetween, changesOf, draftOf, editStep, EMPTY_MOTION, kinoraChange, mergeProposal, MotionFile, moveFrom, moveSpeeds, moveTime, PROFILES, sameStep, speedAt, standsAt, undoChanges, waitingOn } from "./motion.ts";
 
 /** The sample conveyor the proposal tests use: a belt brings a pallet in, a stopper drops, an arm swings out with it. */
 const proposal = Proposal.parse(JSON.parse(readFileSync(new URL("../test/proposal-problems.json", import.meta.url), "utf-8")).proposal);
-const motion = motionFromProposal("p001", proposal);
+const motion = mergeProposal(null, "p001", proposal);
 
-describe("motionFromProposal", () => {
+describe("mergeProposal with nothing saved", () => {
   it("keeps what Kinora found and turns its draft cycle into steps it set, with guessed times", () => {
     expect(MotionFile.parse(motion)).toEqual(motion);
     expect(motion).toMatchObject({ fromProposal: "p001", belts: proposal.belts, groups: proposal.groups, stations: proposal.stations });
     expect(motion.steps[1]).toEqual({ id: "s2", do: "move", group: "stop1", to: 0, profile: "smooth", start: { after: "s1", wait: 0.2 }, time: 0.3, by: "kinora", why: "Lets the pallet go", guess: true });
     expect(motion.steps.every((found) => found.by === "kinora" && found.guess)).toBe(true);
+  });
+});
+
+describe("draftOf", () => {
+  it("plays the newest proposal merged into the saved motion until it is the one accepted", () => {
+    expect(draftOf(null, { id: "p001", proposal })).toEqual(motion);
+    expect(draftOf(motion, { id: "p001", proposal })).toBeNull();
+    expect(draftOf(motion, { id: "p002", proposal })).toEqual(mergeProposal(motion, "p002", proposal));
+    expect(draftOf(motion, undefined)).toBeNull();
   });
 });
 
@@ -103,6 +112,8 @@ describe("moveSpeeds", () => {
     // Smooth is an S-curve: half as fast again in the middle of its ramp as a straight ramp.
     expect(smooth.speedUp).toBeCloseTo((100 / 0.6 / 0.4) * 1.5);
     expect(moveSpeeds(100, 1, { speedUp: 0.4, slowDown: 0.4 })).toEqual({ top: smooth.top, speedUp: smooth.top / 0.4 });
+    // A top speed gives back the time.
+    expect(moveTime(100, smooth.top, "smooth")).toBeCloseTo(1);
   });
 });
 
@@ -153,6 +164,9 @@ describe("changes", () => {
     expect(moveFrom(motion, times, "s2")).toBe(20);
     const twice = { ...motion, steps: [...motion.steps, { ...motion.steps[1], id: "s4", to: 20, start: { after: "s2" } } as MotionStep] };
     expect(moveFrom(twice, timing(twice.steps).times, "s4")).toBe(0);
+    // At a moment: where the last move that started before it goes.
+    expect(standsAt(twice, timing(twice.steps).times, "stop1", times.get("s2")!.start)).toBe(20);
+    expect(standsAt(twice, timing(twice.steps).times, "stop1", times.get("s2")!.start + 0.01)).toBe(0);
     expect([...waitingOn(motion.steps, "s1")].sort()).toEqual(["s1", "s2", "s3"]);
     expect([...waitingOn(motion.steps, "s3")]).toEqual(["s3"]);
   });
@@ -187,6 +201,19 @@ describe("approvals", () => {
     expect(editStep(step, { ...step, profile: "even" } as MotionStep)).not.toHaveProperty("approved");
     // Approving and confirming a guess change nothing it guards.
     expect(editStep(motion.steps[1], step).approved).toEqual(approved);
+  });
+
+  it("keeps the approval you give a draft step that differs from the saved one", () => {
+    const saved: MotionFile = { ...motion, fromProposal: "p000", steps: motion.steps.map((found) => (found.id === "s2" ? { ...found, time: 1 } : found)) };
+    const draft = { ...motion, steps: motion.steps.map((found) => (found.id === "s2" ? { ...found, time: 2 } : found)) };
+    const next = acceptSteps(saved, draft, ["s2"], approved);
+    // As the timeline saves it: each step through editStep, from the saved step.
+    const made = changesBetween(saved, next).map((one) => (one.change === "step" ? { ...one, step: editStep(saved.steps.find((found) => found.id === one.step.id), one.step) } : one));
+    expect(applyChanges(saved, made).steps[1]).toMatchObject({ time: 2, approved });
+    // An approval carried over from before still goes when the time changes.
+    const held = { ...saved.steps[1], approved } as MotionStep;
+    expect(editStep(held, { ...held, time: 2 })).not.toHaveProperty("approved");
+    expect(editStep(held, { ...held, time: 2, approved: { by: "Ada", at: "2026-12-13T10:00:00.000Z" } }).approved).toEqual({ by: "Ada", at: "2026-12-13T10:00:00.000Z" });
   });
 
   it("merges a new proposal over the saved motion: kept steps stay yours, approved steps hold, Kinora's changes show as its guesses", () => {
@@ -245,6 +272,13 @@ describe("Kinora's changes to the saved motion", () => {
     expect(next.steps[1].approved).toEqual(approved);
   });
 
+  it("keeps who set an unapproved step, and its time, when only its start moves", () => {
+    const mine: MotionFile = { ...motion, steps: motion.steps.map((found) => (found.id === "s3" ? ({ ...found, by: "you", guess: undefined, profile: "air" } as MotionStep) : found)) };
+    const s3 = { ...cycleStep("s3"), start: { first: true as const }, why: "Sooner." };
+    const { steps } = kinoraChange(mine, { format: 1, why: "Sooner.", steps: [{ id: "s3", step: s3 }] });
+    expect(steps[0].after).toEqual({ ...mine.steps[2], start: { first: true } });
+  });
+
   it("refuses an approved step's time or its removal without the engineer's yes, in the words the tool box uses", () => {
     const faster = { ...cycleStep("s2"), time: 0.1 };
     expect(() => kinoraChange(saved, { format: 1, why: "Faster.", steps: [{ id: "s2", step: faster }] })).toThrow('Step "s2" is approved by the engineer. You may only move its start, not change "time". Ask first with ask_to_change_approved.');
@@ -278,6 +312,13 @@ describe("Kinora's changes to the saved motion", () => {
     // The engineer changed s3 since: nothing may be undone.
     const yours = applyChanges(twice, [{ change: "step", step: { ...twice.steps[2], time: 2, by: "you" } }]);
     expect(undoChanges(yours, [...first.steps, ...second.steps])).toEqual({ changes: [], clashes: ["s3"] });
+    // The engineer changed s3 between Kinora's two changes: Undo all would lose that edit, so it is
+    // refused, and Undo of the newest alone puts the engineer's version back.
+    const edited = MotionFile.parse(applyChanges(once, [{ change: "step", step: { ...once.steps[2], time: 3, by: "you" } }]));
+    const after = kinoraChange(edited, { format: 1, why: "Two.", steps: [{ id: "s3", step: { ...cycleStep("s3"), time: 0.4 } }] });
+    const later = MotionFile.parse(applyChanges(edited, after.changes));
+    expect(undoChanges(later, [...first.steps, ...after.steps]).clashes).toEqual(["s3"]);
+    expect(applyChanges(later, undoChanges(later, after.steps).changes).steps[2]).toEqual(edited.steps[2]);
     // Steps read back from a file compare the same, whatever order their fields come in.
     expect(sameStep(JSON.parse(JSON.stringify({ ...twice.steps[2] })), Object.fromEntries(Object.entries(twice.steps[2]).reverse()) as MotionStep)).toBe(true);
   });
@@ -302,6 +343,9 @@ describe("Kinora's changes to the saved motion", () => {
     // Changed since by the engineer: nothing is undone.
     const yours = { ...changed, groups: changed.groups.map((found) => (found.id === "stop1" ? { ...found, carries: { from: 12 } } : found)) };
     expect(undoChanges(yours, [], change.groups)).toEqual({ changes: [], clashes: ["stop1"] });
+    // Changed by the engineer between two of Kinora's changes: Undo all of them is refused too.
+    const again = kinoraChange(yours, { format: 1, why: "Further.", groups: [{ id: "stop1", carries: { from: 20, way: "pushes" } }] });
+    expect(undoChanges(MotionFile.parse(applyChanges(yours, again.changes)), [], [...change.groups, ...again.groups]).clashes).toEqual(["stop1"]);
     // A group that isn't there, and a carried thing that would carry, are refused in words Kinora can act on.
     expect(() => kinoraChange(saved, { format: 1, why: "?", groups: [{ id: "lift9", on: "stop1" }] })).toThrow('There is no group or belt "lift9".');
     expect(() => kinoraChange(saved, { format: 1, why: "?", groups: [{ id: "pallets", carries: { from: 1 } }] })).toThrow('"pallets" is a carried thing, so "carries" can\'t be set on it. It takes "on" or "copies".');

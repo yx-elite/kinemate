@@ -242,7 +242,8 @@ export type Proposal = z.infer<typeof Proposal>;
 /**
  * What doesn't fit together inside a proposal, in plain words for Claude to fix: a name used
  * twice, a step, a mount or a carried group that points at nothing, a move past its travel, groups
- * mounted or carried things held in a loop, or steps that wait for each other in a loop. That every part exists is checked
+ * mounted or carried things held in a loop, steps that wait for each other in a loop, or two moves
+ * of one group at the same time. That every part exists is checked
  * against the part list, by the tool box.
  */
 export function proposalProblems(proposal: { belts: Pick<Belt, "id" | "on" | "speed">[]; groups: Group[]; stations?: Pick<Station, "name">[]; cycle: LinkedStep[] }): string[] {
@@ -305,11 +306,23 @@ export function proposalProblems(proposal: { belts: Pick<Belt, "id" | "on" | "sp
   }
   const loop = waitingLoop(proposal.cycle);
   if (loop) problems.push(`Steps wait for each other in a loop: ${loop.join(" → ")}.`);
+  else problems.push(...movesAtOnce(proposal.cycle));
   return problems;
 }
 
-/** What the checks need of a step: its name, its start rule, and what it moves, runs or passes. The motion file's steps have these too. */
-type LinkedStep = { id: string; start: Start } & ({ do: "move"; group: string; to: number } | { do: "run"; belt: string; to?: string } | { do: "pass"; thing: string; to: string; at?: string });
+/** A little time, in seconds, so a move that starts as another ends doesn't count as at the same time. */
+const AT_ONCE = 1e-9;
+
+/** Two moves of one group at the same time, in the cycle's order: the group can't go two ways at once. Other groups may move together. */
+function movesAtOnce(cycle: readonly LinkedStep[]): string[] {
+  const { times } = timing(cycle);
+  const moves = cycle.filter((found) => found.do === "move");
+  const meet = (a: StepTime, b: StepTime) => a.start < b.end - AT_ONCE && b.start < a.end - AT_ONCE;
+  return moves.flatMap((a, at) => moves.slice(at + 1).flatMap((b) => (b.group === a.group && meet(times.get(a.id)!, times.get(b.id)!) ? [`Steps "${a.id}" and "${b.id}" both move "${a.group}" at the same time. Start one after the other ends.`] : [])));
+}
+
+/** What the checks need of a step: its name, its start rule, its time, and what it moves, runs or passes. The motion file's steps have these too. */
+type LinkedStep = { id: string; start: Start; time: number } & ({ do: "move"; group: string; to: number } | { do: "run"; belt: string; to?: string } | { do: "pass"; thing: string; to: string; at?: string });
 
 /** A loop in `before`, which gives what each name points at, as the names around it, or undefined. */
 function loopIn(before: ReadonlyMap<string, string | undefined>): string[] | undefined {
@@ -348,6 +361,62 @@ export function carriedThings(groups: readonly Group[]): { id: string; name: str
 
 /** The step a start waits for, if any. */
 export const waitsFor = (start: Start): string | undefined => ("after" in start ? start.after : "with" in start ? start.with : undefined);
+
+/** When a step starts and ends, in seconds from the start of the cycle. */
+export type StepTime = { start: number; end: number };
+
+/** The cycle worked out: each step's time, the cycle time, and the longest chain, the step ids that decide the cycle time, first to last. */
+export type Timing = { times: Map<string, StepTime>; cycle: number; chain: string[] };
+
+/**
+ * When each step starts and ends. A first step starts at 0 plus its wait; an "after" step when the
+ * step it waits for ends, a "with" step when that one starts, plus its wait. A rule that points at no step counts
+ * as first, and a loop is cut where it closes: `motionProblems` reports both.
+ */
+export function timing(steps: readonly Pick<MotionStep, "id" | "start" | "time">[]): Timing {
+  const byId = new Map(steps.map((found) => [found.id, found]));
+  const times = new Map<string, StepTime>();
+  const busy = new Set<string>();
+  const timeOf = (id: string): StepTime => {
+    const known = times.get(id);
+    if (known) return known;
+    const found = byId.get(id)!;
+    busy.add(id);
+    const { start } = found;
+    const before = waitsFor(start);
+    const wait = "wait" in start ? (start.wait ?? 0) : 0;
+    let at = "first" in start ? wait : 0;
+    if (before !== undefined && byId.has(before) && !busy.has(before)) {
+      const other = timeOf(before);
+      at = ("after" in start ? other.end : other.start) + wait;
+    }
+    busy.delete(id);
+    const time = { start: at, end: at + found.time };
+    times.set(id, time);
+    return time;
+  };
+  for (const found of steps) timeOf(found.id);
+  const last = steps.reduce<string | undefined>((best, found) => (best === undefined || times.get(found.id)!.end > times.get(best)!.end ? found.id : best), undefined);
+  return { times, cycle: last === undefined ? 0 : times.get(last)!.end, chain: last === undefined ? [] : chainTo(last, byId) };
+}
+
+/**
+ * The steps whose times add up to the end of `last`: walking back, an "after" step brings in the
+ * step it waits for; a "with" step starts with another, so the chain goes on from that step's own
+ * rule without it.
+ */
+function chainTo(last: string, byId: Map<string, Pick<MotionStep, "id" | "start">>): string[] {
+  const chain = [last];
+  const seen = new Set(chain);
+  for (let at = byId.get(last)!.start; ; ) {
+    const before = waitsFor(at);
+    const found = before === undefined ? undefined : byId.get(before);
+    if (!found || seen.has(found.id)) return chain.reverse();
+    seen.add(found.id);
+    if ("after" in at) chain.push(found.id);
+    at = found.start;
+  }
+}
 
 /** A loop of steps that wait for each other, as the step names around it, or undefined. */
 const waitingLoop = (cycle: LinkedStep[]) => loopIn(new Map(cycle.map((found) => [found.id, waitsFor(found.start)])));
