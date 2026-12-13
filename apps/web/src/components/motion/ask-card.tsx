@@ -6,9 +6,8 @@ import { useState } from "react";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { AGENT } from "@/lib/agent";
-import { becauseText, changeLines } from "./change-words";
 import type { Asked } from "./chat-items";
-import { AllowOrDeny, OwnAnswer, Ticking, WorkingMark } from "./chat-steps";
+import { AllowOrDeny, ChangeAsk, OwnAnswer, sayWhyNotSent, Ticking, WorkingMark } from "./chat-steps";
 import { OPEN } from "./prompt-bar";
 
 /** How many cards show behind the front one, however many wait. */
@@ -92,7 +91,10 @@ function AskCard({ item, place, since, motion, onAnswer, onPermit, onDecide, onO
   const present = useIsPresent();
   const send = (answering: Promise<unknown>) => {
     setSending(true);
-    answering.catch(() => setSending(false));
+    answering.catch((failed: unknown) => {
+      setSending(false);
+      sayWhyNotSent(failed);
+    });
   };
   // A question that asks to allow one thing, such as a change to a step you approved, answers as a tool request does.
   const allows = item.kind === "question" && allowOrDeny(item.options);
@@ -115,20 +117,7 @@ function AskCard({ item, place, since, motion, onAnswer, onPermit, onDecide, onO
       </p>
       {item.kind === "change" ? (
         <div className="mb-3 flex flex-col gap-2">
-          <ul className="-mt-1.5 flex flex-col gap-0.5 leading-snug">
-            {changeLines(motion, item.steps, item.groups).map((line, at) => (
-              <li key={at}>{line}</li>
-            ))}
-          </ul>
-          {item.why && <p className="text-xs leading-5 text-muted-foreground">{becauseText(item.why)}</p>}
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            <Button size="sm" disabled={sending} onClick={() => send(onDecide(item.id, true))}>
-              Accept
-            </Button>
-            <Button variant="raised" size="sm" disabled={sending} onClick={() => send(onDecide(item.id, false))}>
-              Reject
-            </Button>
-          </div>
+          <ChangeAsk change={item} motion={motion} disabled={sending} onDecide={(accept) => send(onDecide(item.id, accept))} onCard />
         </div>
       ) : question ? (
         <div className="mb-3 flex flex-col gap-2">
