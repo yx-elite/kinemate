@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type Approval, Belt, type ChangedGroup, type ChangedStep, type CycleStep, Group, type GroupHold, MotionStep, type MoveProfile, type Proposal, ProposalId, proposalProblems, type Start, Station, type ToolboxChange, waitsFor } from "./ai-run.ts";
+import { type Approval, Belt, type ChangedGroup, type ChangedStep, type CycleStep, Group, type GroupHold, MotionStep, type MoveProfile, type Proposal, ProposalId, proposalProblems, type Start, Station, type StepTime, type ToolboxChange, waitsFor } from "./ai-run.ts";
 
 // A module's motion: what moves, as accepted from Kinora's proposal, and the machine's cycle as
 // steps on a timeline. The timeline, the player, the cycle time and Kinora all read this one file.
@@ -105,15 +105,15 @@ export function applyChanges(motion: MotionFile, changes: readonly MotionChange[
 
 /** The changes that make `from` into `to`: how undo and redo go back and forth. */
 export function changesBetween(from: MotionFile, to: MotionFile): MotionChange[] {
-  const before = new Map(from.steps.map((found) => [found.id, JSON.stringify(found)]));
+  const before = new Map(from.steps.map((found) => [found.id, found]));
   const after = new Set(to.steps.map((found) => found.id));
   const changes: MotionChange[] = from.steps.filter((found) => !after.has(found.id)).map((found) => ({ change: "remove", id: found.id }));
   // Added in the order of `to`, each at its own place, so the list comes out in the same order.
   to.steps.forEach((found, at) => {
     if (!before.has(found.id)) changes.push({ change: "add", step: found, at });
   });
-  for (const found of to.steps) if (before.has(found.id) && before.get(found.id) !== JSON.stringify(found)) changes.push({ change: "step", step: found });
-  if (JSON.stringify([from.belts, from.groups, from.stations]) !== JSON.stringify([to.belts, to.groups, to.stations])) changes.push({ change: "found", belts: to.belts, groups: to.groups, stations: to.stations });
+  for (const found of to.steps) if (before.has(found.id) && !sameStep(before.get(found.id), found)) changes.push({ change: "step", step: found });
+  if (stable([from.belts, from.groups, from.stations]) !== stable([to.belts, to.groups, to.stations])) changes.push({ change: "found", belts: to.belts, groups: to.groups, stations: to.stations });
   if (from.fromProposal !== to.fromProposal) changes.push({ change: "from", proposal: to.fromProposal ?? null });
   if (from.target !== to.target) changes.push({ change: "target", target: to.target ?? null });
   return changes;
@@ -158,6 +158,9 @@ export const sameBeyondStart = (a: Guarded, b: Guarded) => changedFields(a, b).l
 /** "a", "a or b", "a, b or c". */
 const either = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`);
 
+/** Why Kinora may not remove the approved step `id`, or change its `fields`, in the words the tool box uses too. */
+const refusal = (id: string, fields?: string[]) => `Step "${id}" is approved by the engineer. ${fields ? `You may only move its start, not change ${either(fields)}.` : "You can't remove it."} Ask first with ask_to_change_approved.`;
+
 /**
  * How a proposal breaks the engineer's approvals, in plain words for Kinora: an approved step whose
  * time, profile, `to` or what it moves changed, or that is gone, unless the proposal's `allowed`
@@ -171,22 +174,20 @@ export function approvalProblems(motion: Pick<MotionFile, "steps">, proposal: Pi
   for (const found of motion.steps) {
     if (!found.approved || allowed.has(found.id)) continue;
     const other = now.get(found.id);
-    const named = `Step "${found.id}" is approved by the engineer.`;
-    if (!other) problems.push(`${named} You can't remove it. Ask first with ask_to_change_approved.`);
-    else {
-      const fields = changedFields(found, other);
-      if (fields.length > 0) problems.push(`${named} You may only move its start, not change ${either(fields)}. Ask first with ask_to_change_approved.`);
-    }
+    const fields = other && changedFields(found, other);
+    if (!fields || fields.length > 0) problems.push(refusal(found.id, fields));
   }
   return problems;
 }
 
 /**
  * Your edit of a step, as the step to save: once its time, profile, `to` or what it moves differs
- * from `before`, it is no longer approved. Moving only its start keeps the approval.
+ * from `before`, the approval it kept from `before` goes. Moving only its start keeps it. An
+ * approval given with the edit, such as approving a draft step that differs from the saved one,
+ * stays.
  */
 export function editStep(before: MotionStep | undefined, after: MotionStep): MotionStep {
-  if (!before || !after.approved || sameBeyondStart(before, after)) return after;
+  if (!before || !after.approved || stable(after.approved) !== stable(before.approved ?? null) || sameBeyondStart(before, after)) return after;
   const { approved: _, ...rest } = after;
   return rest;
 }
@@ -222,6 +223,13 @@ export function mergeProposal(saved: MotionFile | null, id: string, proposal: Pr
   for (const found of saved?.steps ?? []) if (!inDraft.has(found.id) && holds(found)) steps.push(found);
   return { format: 1, fromProposal: id, belts: proposal.belts, groups: proposal.groups, stations: proposal.stations, steps, ...(saved?.target !== undefined && { target: saved.target }) };
 }
+
+/**
+ * Kinora's newest proposal as the timeline plays it while it is not the one accepted: merged into
+ * `saved` (see `mergeProposal`). Null when there is none or it is accepted: then `saved` plays.
+ */
+export const draftOf = (saved: MotionFile | null, newest: { id: string; proposal: Proposal } | undefined): MotionFile | null =>
+  newest && newest.id !== saved?.fromProposal ? mergeProposal(saved, newest.id, newest.proposal) : null;
 
 /** `ours` with the things of `theirs` of the same key put in, and the rest of theirs after. */
 const together = <T>(ours: readonly T[], theirs: readonly T[], key: (thing: T) => string) => {
@@ -267,13 +275,17 @@ export function acceptSteps(saved: MotionFile | null, draft: MotionFile, ids: re
 /** Where a group stands as a move starts, in mm or degrees: where its moves before left it, or where the drawing shows it. */
 export function moveFrom(motion: Pick<MotionFile, "groups" | "steps">, times: ReadonlyMap<string, StepTime>, id: string): number {
   const step = motion.steps.find((found) => found.id === id);
-  if (step?.do !== "move") return 0;
-  const group = motion.groups.find((found) => found.id === step.group);
-  const start = times.get(id)?.start ?? 0;
-  const before = motion.steps
-    .filter((found): found is Extract<MotionStep, { do: "move" }> => found.do === "move" && found.group === step.group && found.id !== id && (times.get(found.id)?.start ?? 0) < start)
-    .sort((a, b) => times.get(a.id)!.start - times.get(b.id)!.start);
-  return before.at(-1)?.to ?? (group && group.kind !== "carried" ? startOfCycle(group) : 0);
+  return step?.do === "move" ? standsAt(motion, times, step.group, times.get(id)?.start ?? 0) : 0;
+}
+
+/** Where `group` stands at `seconds`, in mm or degrees: where its last move that started before then goes, or where it starts the cycle. */
+export function standsAt(motion: Pick<MotionFile, "groups" | "steps">, times: ReadonlyMap<string, StepTime>, group: string, seconds: number): number {
+  const last = motion.steps
+    .filter((found): found is Extract<MotionStep, { do: "move" }> => found.do === "move" && found.group === group && (times.get(found.id)?.start ?? Infinity) < seconds)
+    .sort((a, b) => times.get(a.id)!.start - times.get(b.id)!.start)
+    .at(-1);
+  const found = motion.groups.find((other) => other.id === group);
+  return last?.to ?? (found && found.kind !== "carried" ? startOfCycle(found) : 0);
 }
 
 /** Where a slide or turn stands as the cycle starts: its `startsAt`, or where the drawing shows it. */
@@ -285,8 +297,7 @@ export function waitingOn(steps: readonly Pick<MotionStep, "id" | "start">[], id
   for (let grew = true; grew; ) {
     grew = false;
     for (const step of steps) {
-      const { start } = step;
-      const before = "after" in start ? start.after : "with" in start ? start.with : undefined;
+      const before = waitsFor(step.start);
       if (before !== undefined && found.has(before) && !found.has(step.id)) {
         found.add(step.id);
         grew = true;
@@ -296,75 +307,11 @@ export function waitingOn(steps: readonly Pick<MotionStep, "id" | "start">[], id
   return found;
 }
 
-/** The first motion file from a proposal: everything it found, and its draft cycle as Kinora's steps, with guessed times. */
-export function motionFromProposal(id: string, proposal: Proposal): MotionFile {
-  const steps = proposal.cycle.map((found): MotionStep => {
-    const set = { id: found.id, start: found.start, time: found.time, by: "kinora" as const, why: found.why, guess: true };
-    if (found.do === "move") return { ...set, do: "move", group: found.group, to: found.to, profile: found.profile ?? "smooth" };
-    if (found.do === "pass") return { ...set, do: "pass", thing: found.thing, to: found.to, ...(found.at !== undefined && { at: found.at }) };
-    return { ...set, do: "run", belt: found.belt, ...(found.to !== undefined && { to: found.to }) };
-  });
-  return { format: 1, fromProposal: id, belts: proposal.belts, groups: proposal.groups, stations: proposal.stations, steps };
-}
-
-/** When a step starts and ends, in seconds from the start of the cycle. */
-export type StepTime = { start: number; end: number };
-
-/** The cycle worked out: each step's time, the cycle time, and the longest chain, the step ids that decide the cycle time, first to last. */
-export type Timing = { times: Map<string, StepTime>; cycle: number; chain: string[] };
-
-/**
- * When each step starts and ends. A first step starts at 0 plus its wait; an "after" step when the
- * step it waits for ends, a "with" step when that one starts, plus its wait. A rule that points at no step counts
- * as first, and a loop is cut where it closes: `motionProblems` reports both.
- */
-export function timing(steps: Pick<MotionStep, "id" | "start" | "time">[]): Timing {
-  const byId = new Map(steps.map((found) => [found.id, found]));
-  const times = new Map<string, StepTime>();
-  const busy = new Set<string>();
-  const timeOf = (id: string): StepTime => {
-    const known = times.get(id);
-    if (known) return known;
-    const found = byId.get(id)!;
-    busy.add(id);
-    const { start } = found;
-    const before = "after" in start ? start.after : "with" in start ? start.with : undefined;
-    const wait = "wait" in start ? (start.wait ?? 0) : 0;
-    let at = "first" in start ? wait : 0;
-    if (before !== undefined && byId.has(before) && !busy.has(before)) {
-      const other = timeOf(before);
-      at = ("after" in start ? other.end : other.start) + wait;
-    }
-    busy.delete(id);
-    const time = { start: at, end: at + found.time };
-    times.set(id, time);
-    return time;
-  };
-  for (const found of steps) timeOf(found.id);
-  const last = steps.reduce<string | undefined>((best, found) => (best === undefined || times.get(found.id)!.end > times.get(best)!.end ? found.id : best), undefined);
-  return { times, cycle: last === undefined ? 0 : times.get(last)!.end, chain: last === undefined ? [] : chainTo(last, byId) };
-}
-
-/**
- * The steps whose times add up to the end of `last`: walking back, an "after" step brings in the
- * step it waits for; a "with" step starts with another, so the chain goes on from that step's own
- * rule without it.
- */
-function chainTo(last: string, byId: Map<string, Pick<MotionStep, "id" | "start">>): string[] {
-  const chain = [last];
-  const seen = new Set(chain);
-  for (let at = byId.get(last)!.start; ; ) {
-    const before = "after" in at ? at.after : "with" in at ? at.with : undefined;
-    const found = before === undefined ? undefined : byId.get(before);
-    if (!found || seen.has(found.id)) return chain.reverse();
-    seen.add(found.id);
-    if ("after" in at) chain.push(found.id);
-    at = found.start;
-  }
-}
-
 /** A profile's shares of the time and how soft its ramps are, for a named one or your own. */
 export const shares = (profile: MoveProfile): { speedUp: number; slowDown: number; soft: number } => (typeof profile === "string" ? PROFILES[profile] : { ...profile, soft: profile.soft ?? 0 });
+
+/** The share of its time a move would take at top speed all the way: each ramp goes half as far as top speed would in its time. */
+const topShare = (up: number, down: number) => 1 - up / 2 - down / 2;
 
 /** A ramp's speed at `x` of its time (0 to 1), as a share of the top speed: a straight line, an S-curve, or between the two. */
 const rampSpeed = (x: number, soft: number) => (1 - soft) * x + soft * x * x * (3 - 2 * x);
@@ -378,7 +325,7 @@ const rampWay = (x: number, soft: number) => ((1 - soft) * x * x) / 2 + soft * (
 export function along(u: number, profile: MoveProfile): number {
   const { speedUp: up, slowDown: down, soft } = shares(profile);
   const at = Math.min(1, Math.max(0, u));
-  const top = 1 / (1 - up / 2 - down / 2);
+  const top = 1 / topShare(up, down);
   if (at < up) return top * up * rampWay(at / up, soft);
   if (at > 1 - down) return 1 - top * down * rampWay((1 - at) / down, soft);
   return top * (up / 2 + at - up);
@@ -398,8 +345,14 @@ export function speedAt(u: number, profile: MoveProfile): number {
  */
 export function moveSpeeds(distance: number, time: number, profile: MoveProfile): { top: number; speedUp: number } {
   const { speedUp: up, slowDown: down, soft } = shares(profile);
-  const top = distance / time / (1 - up / 2 - down / 2);
+  const top = distance / time / topShare(up, down);
   return { top, speedUp: up === 0 ? 0 : (top / (up * time)) * (1 + soft / 2) };
+}
+
+/** The time a move of `distance` (mm or degrees) takes at the top speed `top` (per second): `moveSpeeds` the other way round. */
+export function moveTime(distance: number, top: number, profile: MoveProfile): number {
+  const { speedUp: up, slowDown: down } = shares(profile);
+  return distance / top / topShare(up, down);
 }
 
 /**
@@ -410,8 +363,8 @@ export function changesOf(motion: Pick<MotionFile, "belts" | "groups" | "station
   const changes = steps.map(({ id, before, after }): MotionChange => (after === null ? { change: "remove", id } : before === null ? { change: "add", step: after } : { change: "step", step: after }));
   if (groups.length === 0) return changes;
   const after = new Map(groups.map((found) => [found.id, found.after]));
-  const held = motion.groups.map((found) => (after.has(found.id) ? withHold(found, after.get(found.id)!) : found));
-  const belts = motion.belts.map((found) => (after.has(found.id) ? withBeltHold(found, after.get(found.id)!) : found));
+  const held = motion.groups.map((found) => (after.has(found.id) ? withFields(found, after.get(found.id)!) : found));
+  const belts = motion.belts.map((found) => (after.has(found.id) ? withFields(found, after.get(found.id)!) : found));
   return [...changes, { change: "found", belts, groups: held, stations: motion.stations }];
 }
 
@@ -436,14 +389,15 @@ function withFields<T extends Group | Belt>(found: T, hold: GroupHold): T {
   return { ...rest, ...set } as T;
 }
 
-const withHold = (group: Group, hold: GroupHold): Group => withFields(group, hold);
-const withBeltHold = (belt: Belt, hold: GroupHold): Belt => withFields(belt, hold);
-
 /** JSON with every object's keys in order, so two steps compare the same however they were built or read. */
 const stable = (value: unknown): string => JSON.stringify(value, (_, inner: unknown) => (inner && typeof inner === "object" && !Array.isArray(inner) ? Object.fromEntries(Object.entries(inner).sort(([a], [b]) => a.localeCompare(b))) : inner));
 
 /** True when two steps, or two missing steps, are the same. */
 export const sameStep = (a: MotionStep | null | undefined, b: MotionStep | null | undefined) => stable(a ?? null) === stable(b ?? null);
+
+/** True when two of Kinora's changes, as `kinoraChange` gives them, touch the same steps and groups, from the same and to the same. */
+export const sameKinoraChange = (a: { steps: readonly ChangedStep[]; groups: readonly ChangedGroup[] }, b: { steps: readonly ChangedStep[]; groups: readonly ChangedGroup[] }) =>
+  stable([a.steps, a.groups]) === stable([b.steps, b.groups]);
 
 /** True when two holds mount and carry alike. */
 const sameHold = (a: GroupHold, b: GroupHold) => stable(a) === stable(b);
@@ -475,17 +429,16 @@ export function kinoraChange(saved: Pick<MotionFile, "belts" | "groups" | "stati
   }
   for (const { id, step } of change.steps ?? []) {
     const was = byId.get(id);
-    const named = `Step "${id}" is approved by the engineer.`;
     if (step === null) {
       if (!was) throw new Error(`There is no step "${id}" to remove.`);
-      if (was.approved && !allowed.has(id)) throw new Error(`${named} You can't remove it. Ask first with ask_to_change_approved.`);
+      if (was.approved && !allowed.has(id)) throw new Error(refusal(id));
       steps.push({ id, before: was, after: null });
       continue;
     }
     if (step.id !== id) throw new Error(`The step "${step.id}" was handed in as "${id}".`);
     const fields = was ? changedFields(was, step) : [];
-    if (was?.approved && fields.length > 0 && !allowed.has(id)) throw new Error(`${named} You may only move its start, not change ${either(fields)}. Ask first with ask_to_change_approved.`);
-    const after = was && fields.length === 0 && (sameStart(was.start, step.start) || was.approved) ? { ...was, start: step.start } : kinoraStep(step, was);
+    if (was?.approved && fields.length > 0 && !allowed.has(id)) throw new Error(refusal(id, fields));
+    const after = was && fields.length === 0 ? { ...was, start: step.start } : kinoraStep(step, was);
     steps.push({ id, before: was ?? null, after });
   }
   const made = steps.filter((found) => !sameStep(found.before, found.after));
@@ -507,14 +460,16 @@ export function kinoraChange(saved: Pick<MotionFile, "belts" | "groups" | "stati
  * The changes that take back Kinora's changes `made` and `groups`, oldest first, from `motion` as it
  * is now: each step they touched goes back to how it was before the first of them, a step they added
  * goes, a step they took away comes back, and each group is mounted and carries as it did before.
- * `clashes` names each step or group that changed since, by the engineer or anyone: then nothing may
- * be undone, so their own edits are never lost.
+ * `clashes` names each step or group that changed since, or between two of the changes, by the
+ * engineer or anyone: then nothing may be undone, so their own edits are never lost.
  */
 export function undoChanges(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, made: readonly ChangedStep[], groups: readonly ChangedGroup[] = []): { changes: MotionChange[]; clashes: string[] } {
   const first = new Map<string, MotionStep | null>();
   const last = new Map<string, MotionStep | null>();
+  const between = new Set<string>();
   for (const found of made) {
     if (!first.has(found.id)) first.set(found.id, found.before);
+    else if (!sameStep(last.get(found.id), found.before)) between.add(found.id);
     last.set(found.id, found.after);
   }
   const now = new Map(motion.steps.map((found) => [found.id, found]));
@@ -522,16 +477,21 @@ export function undoChanges(motion: Pick<MotionFile, "belts" | "groups" | "stati
   const clashes: string[] = [];
   for (const [id, before] of first) {
     const current = now.get(id) ?? null;
-    if (!sameStep(last.get(id), current)) clashes.push(id);
+    if (between.has(id) || !sameStep(last.get(id), current)) clashes.push(id);
     else if (!sameStep(before, current)) back.push({ id, before: current, after: before });
   }
   const held = new Map<string, { before: GroupHold; after: GroupHold }>();
-  for (const found of groups) held.set(found.id, { before: held.get(found.id)?.before ?? found.before, after: found.after });
+  const groupsBetween = new Set<string>();
+  for (const found of groups) {
+    const earlier = held.get(found.id);
+    if (earlier && !sameHold(earlier.after, found.before)) groupsBetween.add(found.id);
+    held.set(found.id, { before: earlier?.before ?? found.before, after: found.after });
+  }
   const backGroups: ChangedGroup[] = [];
   for (const [id, { before, after }] of held) {
     const found = holderNamed(motion, id);
     const current = found ? holdOf(found) : undefined;
-    if (!current || !sameHold(after, current)) clashes.push(id);
+    if (groupsBetween.has(id) || !current || !sameHold(after, current)) clashes.push(id);
     else if (!sameHold(before, current)) backGroups.push({ id, before: current, after: before });
   }
   return { changes: clashes.length > 0 ? [] : changesOf(motion, back, backGroups), clashes };

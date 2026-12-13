@@ -25,7 +25,7 @@ from pydantic import WithJsonSchema
 from . import cycle as cycles
 from . import proposal as proposals
 from .machine import Machine
-from .proposal import _number
+from .proposal import number
 from .run_folder import (
     ALLOW,
     CHANGE_ACCEPTED,
@@ -57,8 +57,8 @@ def _step_shape() -> dict[str, Any]:
 def _step_fields() -> dict[str, Any]:
     """The fields of a step that can change, as a move, a run or a pass has them: `to` is a place
     in mm or degrees for a move, a station for a run, and the new holder for a pass."""
-    move, _, passes = (found["properties"] for found in _step_shape()["oneOf"])
-    return move | {"to": {"anyOf": [move["to"], passes["to"]]}, "at": passes["at"]}
+    move, run, passes = (found["properties"] for found in _step_shape()["oneOf"])
+    return move | {"to": {"anyOf": [move["to"], run["to"], passes["to"]]}, "at": passes["at"]}
 
 
 def _change_shape() -> dict[str, Any]:
@@ -396,7 +396,7 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         if start >= total:
             raise ToolError(f"The cycle takes {total} s: start before that.")
         until = total if end is None else min(end, total)
-        return f"Playing {_number(start)} to {_number(until)} s on the page."
+        return f"Playing {number(start)} to {number(until)} s on the page."
 
     @server.tool(annotations=LOOK)
     def select_steps(steps: list[str]) -> str:

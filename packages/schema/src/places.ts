@@ -1,5 +1,5 @@
-import { AWAY, carriedThings, GROUND, type Group, type MotionStep, type MoveProfile } from "./ai-run.ts";
-import { along, type MotionFile, type StepTime, startOfCycle, timing } from "./motion.ts";
+import { AWAY, carriedThings, GROUND, type Group, type MotionStep, type MoveProfile, type StepTime, timing } from "./ai-run.ts";
+import { along, type MotionFile, startOfCycle } from "./motion.ts";
 
 // Where everything is at any time of the cycle: the one sum the 3D view, the timeline and Kinora
 // all read. A slide or turn stands where its moves put it, on top of the group it is mounted on.
@@ -467,13 +467,15 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
 }
 
 /**
- * Each group's box as drawn, by group id, from the part list's boxes: around every part the group
- * names, and the parts inside a sub-assembly it names. A group none of whose parts has a box is
- * left out. The helper works the cycle out with these; the 3D view measures its own from the model.
+ * The box as drawn of each group the cycle places by its box, the carried things and the slides and
+ * turns that carry them, by group id, from the part list's boxes: around every part the group names,
+ * and the parts inside a sub-assembly it names. A group none of whose parts has a box is left out.
+ * The helper works the cycle out with these; the 3D view measures its own from the model.
  */
-export function boxesOf(groups: readonly Pick<Group, "id" | "parts">[], parts: readonly { path: string; box: DrawnBox }[]): Map<string, DrawnBox> {
+export function boxesOf(groups: readonly Group[], parts: readonly { path: string; box: DrawnBox }[]): Map<string, DrawnBox> {
   const boxes = new Map<string, DrawnBox>();
   for (const group of groups) {
+    if (group.kind !== "carried" && !group.carries) continue;
     const low = [Infinity, Infinity, Infinity];
     const high = [-Infinity, -Infinity, -Infinity];
     for (const part of parts) {

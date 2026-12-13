@@ -49,6 +49,9 @@
     { "set": ["groups", 2, "copies"], "to": [{ "id": "pallet2", "at": "Station 9" }], "problems": ["The copy \"pallet2\" of \"pallets\" stands at \"Station 9\", which is no station."] },
     { "set": ["groups", 2, "copies"], "to": [{ "id": "pallet2", "at": "Station 1", "on": "nowhere" }], "problems": ["\"pallet2\" rides on \"nowhere\", which is no belt, slide, turn or carried thing."] },
     { "set": ["groups", 2, "copies"], "to": [{ "id": "arm", "at": "Station 1" }], "problems": ["The name \"arm\" is used twice."] },
-    { "set": ["cycle", 2, "to"], "to": 450, "problems": ["Step \"s3\" moves \"arm\" to 450, past its travel of 90."] }
+    { "set": ["cycle", 2, "to"], "to": 450, "problems": ["Step \"s3\" moves \"arm\" to 450, past its travel of 90."] },
+    { "set": ["cycle", 2], "to": { "id": "s3", "do": "move", "group": "stop1", "to": 20, "start": { "with": "s2", "wait": 0.1 }, "time": 1, "why": "Rises again" }, "problems": ["Steps \"s2\" and \"s3\" both move \"stop1\" at the same time. Start one after the other ends."] },
+    { "set": ["cycle", 2], "to": { "id": "s3", "do": "move", "group": "stop1", "to": 20, "start": { "after": "s2" }, "time": 1, "why": "Rises again" }, "problems": [] },
+    { "set": ["cycle", 2], "to": { "id": "s3", "do": "move", "group": "stop1", "to": 20, "start": { "first": true, "wait": 3.5 }, "time": 1, "why": "Rises again" }, "problems": [] }
   ]
 }

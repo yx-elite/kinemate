@@ -243,8 +243,15 @@ def test_a_table_that_spins_counts_by_how_far_it_turns_each_cycle(key: dict[str,
         spins(proposal)
         next(s for s in proposal["cycle"] if s.get("group") == "table")["to"] = 180
 
+    def parks_first_but_listed_last(proposal: dict[str, Any]) -> None:
+        spins(proposal)
+        park = {"id": "park", "do": "move", "group": "table", "to": 0, "start": {"first": True}}
+        proposal["cycle"].append(park | {"time": 0.5, "why": "Guessed"})
+
     assert _change(key, spins) == []
     assert _change(key, spins_too_far) == ["Index table turns 90 degrees about +Z"]
+    # Where the table ends is its last move in time, not in the list.
+    assert _change(key, parks_first_but_listed_last) == []
 
 
 def test_the_belt_section_may_ride_in_the_lift_or_in_its_belt(key: dict[str, Any]) -> None:
