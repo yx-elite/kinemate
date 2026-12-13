@@ -231,7 +231,9 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         `travel` degrees; `modelledAt` is where the drawing shows it, from 0 to `travel`: for a
         cylinder, how far its rod is out of its body, not how high what it lifts stands. A slide
         or turn mounted on another one names it in `on` and moves with it, such as a gripper on
-        its lift on its carriage.
+        its lift on its carriage. A belt on something that moves, such as a conveyor section on a
+        lift, names that slide or turn in `on` too: it moves with it, and so does what rides on it.
+        Its stations, and a pass `at` them, are where the drawing shows them on that belt.
 
         A "carried" group is ONE thing the machine carries, such as one pallet or one workpiece:
         make one group for each, never one group for all pallets, because each is at its own
@@ -263,7 +265,7 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         Every finding says why (`evidence`) and how `sure` you are. Steps the engineer approved
         must stay as they are but for their start. A wrong proposal comes back with what to fix;
         hand it in again. To change a few steps, use change_steps, add_step or remove_step; to
-        change how one group carries or what it is mounted on, change_group."""
+        change how one group carries or what a group or belt is mounted on, change_group."""
         cycle = read_cycle() if "motion" in request else None
         hand_in(proposal, cycle, "Not handed in. Fix these, then hand it in again:")
         return "Handed in. Kinemate shows it to the engineer now."
@@ -337,17 +339,18 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         return await edit(lambda cycle: cycles.remove_step(cycle.draft, step, cycle), why)
 
     @server.tool(annotations=SPEAK)
-    async def change_group(group: str, change: GroupChange, why: str) -> str:
-        """Changes how one group carries or what it is mounted on, and leaves everything else as
-        it is. Say `why` in one short sentence. In `change`:
+    async def change_group(id: str, change: GroupChange, why: str) -> str:
+        """Changes how one group carries, or what one group or belt is mounted on, and leaves
+        everything else as it is. `id` names the group or belt. Say `why` in one short sentence.
+        In `change`:
         - `carries`: {from, way} for a slide or turn (see submit_proposal), or null to carry
-          nothing.
-        - `on`: for a slide or turn, the slide or turn it is mounted on; for a carried thing, who
-          holds it as the cycle starts (a belt, a slide or turn, or another carried thing). Null
-          to clear it.
+          nothing. A belt or a carried thing carries nothing.
+        - `on`: for a slide, turn or belt, the slide or turn it is mounted on; for a carried
+          thing, who holds it as the cycle starts (a belt, a slide or turn, or another carried
+          thing). Null to clear it.
         Use this instead of a whole new proposal. Once the cycle is the engineer's, they may be
         asked to accept the change first: this waits for that."""
-        return await edit(lambda cycle: cycles.change_group(cycle.draft, group, change), why)
+        return await edit(lambda cycle: cycles.change_group(cycle.draft, id, change), why)
 
     @server.tool(annotations=LOOK)
     def play(start: float = 0, end: float | None = None) -> str:

@@ -504,7 +504,7 @@ describe("Kinora's changes to the motion", () => {
 
   it("asks before a change to a group too, makes it in the motion, and Undo puts the group back", async () => {
     await savedMotion();
-    const pushes = { call: "change_group", args: { group: "stop1", change: { carries: { from: 5, way: "pushes" } }, why: "It pushes the part off." } };
+    const pushes = { call: "change_group", args: { id: "stop1", change: { carries: { from: 5, way: "pushes" } }, why: "It pushes the part off." } };
     const { id } = await start([pushes], "it pushes", { find: false });
     const events = await follow((event, run) => event.type === "change" && runs.decide(infeed(), run, event.id, true));
     await settled();

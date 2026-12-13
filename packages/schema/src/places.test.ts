@@ -100,7 +100,7 @@ describe("placesOf", () => {
     // Its middle, drawn at (0, 910, 0), stands at the station.
     expect(rounded(movedPoint(places.thing("pallet-a", 2)!.move, [0, 910, 0]))).toEqual([300, 510, 0]);
     expect(places.thing("pallet-a", 2)!.shown).toBe(1);
-    expect(places.stationAt(movedPoint(places.thing("pallet-a", 2)!.move, [0, 910, 0]))).toBe("Return");
+    expect(places.stationOf("pallet-a", 2)).toBe("Return");
     expect(places.held.get("pallet-a")).toEqual([{ from: 0, on: "away", why: "leave" }, { from: 1, on: "bottom", why: "arrive" }]);
   });
 
@@ -223,6 +223,53 @@ describe("placesOf with a pusher", () => {
     expect(palletX(places, 2)).toBe(80);
     expect(palletX(places, 3)).toBe(0);
     expect(places.held.get("pallet-a")?.at(-1)).toEqual({ from: 2.8, on: "top", why: "pusher" });
+  });
+});
+
+// A lift drawn up at the top belt's height, with a short belt of its own that runs toward −X. It
+// goes down 400 mm to the bottom level with the pallet on its belt.
+describe("placesOf with a belt mounted on a lift", () => {
+  const machine = (steps: MotionStep[]) =>
+    MotionFile.parse({
+      format: 1,
+      belts: [{ ...finding, id: "short", name: "Lift belt", parts: ["Belt:3"], direction: [-1, 0, 0], surface: 900, on: "lift" }],
+      groups: [
+        { ...finding, id: "lift", name: "Lift", kind: "slide", parts: ["Lift:2"], axis: [0, 1, 0], travel: 400, modelledAt: 400 },
+        { ...finding, id: "pallet-c", name: "Pallet C", kind: "carried", parts: ["Pallet:3"], on: "short" },
+        { ...finding, id: "pallet-d", name: "Pallet D", kind: "carried", parts: ["Pallet:4"] },
+      ],
+      // As drawn, on the lift's belt up at the top.
+      stations: [{ name: "Lift end", at: [-700, 910, 0] }],
+      steps,
+    });
+  const drawn = new Map<string, DrawnBox>([
+    ["pallet-c", palletBox(-500, 900)],
+    ["pallet-d", palletBox(3000, 900)],
+  ]);
+  const lower: MotionStep = { ...set, id: "lower", do: "move", group: "lift", to: 0, profile: "even", start: { first: true } };
+  const run: MotionStep = { ...set, id: "run", do: "run", belt: "short", start: { after: "lower" } };
+  const at = (places: ReturnType<typeof placesOf>, id: string, t: number, point: [number, number, number]) => rounded(movedPoint(places.thing(id, t)!.move, point));
+
+  it("lowers the belt with the lift, and the pallet on it, then runs the pallet to the station drawn beside it", () => {
+    const places = placesOf(machine([lower, run]), drawn);
+    expect(at(places, "pallet-c", 0.5, [-500, 910, 0])).toEqual([-500, 710, 0]);
+    expect(at(places, "pallet-c", 1, [-500, 910, 0])).toEqual([-500, 510, 0]);
+    // The 3D view moves the belt's own parts with its lift.
+    expect(rounded(movedPoint(places.at(1).get("short")!.move, [0, 0, 0]))).toEqual([0, -400, 0]);
+    expect(places.at(0).has("short")).toBe(false);
+    // The station is a place on the belt as drawn: down here it stands 400 mm lower.
+    expect(at(places, "pallet-c", 2, [-500, 910, 0])).toEqual([-700, 510, 0]);
+    expect(places.held.get("pallet-c")).toEqual([{ from: 0, on: "short" }]);
+    expect(places.stationOf("pallet-c", 2)).toBe("Lift end");
+  });
+
+  it("brings a thing in at a station of the lowered belt", () => {
+    const leave: MotionStep = { ...set, id: "leave", do: "pass", thing: "pallet-d", to: "away", start: { first: true } };
+    const arrive: MotionStep = { ...set, id: "arrive", do: "pass", thing: "pallet-d", to: "short", at: "Lift end", start: { after: "lower" } };
+    const places = placesOf(machine([lower, leave, arrive]), drawn);
+    // Its middle, drawn at (3000, 910, 0), comes to the station where the lowered belt has it.
+    expect(at(places, "pallet-d", 2, [3000, 910, 0])).toEqual([-700, 510, 0]);
+    expect(places.thing("pallet-d", 2)).toMatchObject({ on: "short", shown: 1 });
   });
 });
 

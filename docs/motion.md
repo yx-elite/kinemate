@@ -70,6 +70,15 @@ place each time, so it goes on from where it was left:
 A slide or turn can be mounted on another one: `on: "lift"`. It then moves with it, as a gripper
 on its lift on its carriage does, and what it holds moves with both.
 
+**A belt can be mounted on a slide or turn too**, such as a short conveyor section on a lift:
+`on: "lift"` on the belt. The checks refuse a belt on anything else. The belt moves with its lift,
+and so does everything on it. When it runs, it carries along its own direction, turned the way the
+lift turned it. Its stations are written where the drawing shows them on the belt, and they move
+with it: when the lift is down, a run takes the pallet to the station as it is down there, and a
+pass `at` that station brings a thing in there. Going from one belt to another is still a pass
+step: nothing hands a thing over by itself. `placesOf(...).at(t)` gives each mounted belt, by its
+id, the move of what it is mounted on, so the 3D view moves the belt's own parts with it.
+
 **A carried thing can hold another one.** A workpiece rides on its pallet, and a cap pressed onto a
 housing moves with the housing. Then the workpiece's `on` is the pallet, or a pass step hands it
 `to` the pallet. It goes wherever the pallet goes: when a pop-up lifts the pallet, or a belt carries
@@ -97,10 +106,10 @@ the name of who holds it is written along the row from when they take it. Add a 
 on its row. In a pass step's card, **Passes to** lists the belts, slides and turns, the other
 carried things, the ground and away; a pass to a carried thing reads "Part goes onto Pallet 1". A
 move's card also shows what its group is mounted on, and what it carries: **None**, **Lifts**
-or **Pushes**, with **Meets it at** under it. Both hold for the group in all its steps.
+or **Pushes**, with **Meets it at** under it. Both hold for the group in all its steps. A run's
+card shows what its belt is mounted on the same way.
 
-Not yet: a belt mounted on something that moves (a lift with its own belt), and things that wait
-for each other.
+Not yet: things that wait for each other.
 
 ## The sums
 
@@ -255,8 +264,8 @@ as the first one. Once the cycle is yours, each change Kinora makes goes into th
 
 - **Ask before Kinora changes the motion** (Settings › AI, on unless you turn it off): the change
   shows as a card, "Stopper 1: time 0.5 → 0.3 s", with Kinora's reason, **Accept** and **Reject**.
-  A change to what a group carries or is mounted on (`change_group`) shows the same way, such as
-  "Pusher: pushes from 20 mm" or "Gripper: now mounted on Lift".
+  A change to what a group carries, or to what a group or belt is mounted on (`change_group`),
+  shows the same way, such as "Pusher: pushes from 20 mm" or "Gripper: now mounted on Lift".
   While it waits, the timeline and the 3D view play the motion as it would be: each changed step
   see-through in the main colour where it would be (`bar-ghost`), its old place as a dashed outline
   (`bar-was`), and the cycle time as it would be. You can't edit the cycle meanwhile. Accept makes
@@ -288,7 +297,7 @@ as one matrix per group in the drawing's frame, in metres. The places come from 
 - Every group starts where the drawing shows it. A move takes it from where it was to `to`, with
   its profile.
 - A slide moves along its axis by how far it is from where it was drawn (`modelledAt`). A turn
-  turns about its axis. A group mounted on another moves with it.
+  turns about its axis. A group or belt mounted on another group moves with it.
 - A carried thing moves with whoever holds it then. On a belt it rides to the run's `to` station,
   or else to the next station ahead beside its path, with the smooth profile.
 - A thing on its way out of the machine, or back in, keeps its size and its place. It turns

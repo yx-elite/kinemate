@@ -150,7 +150,7 @@ still knows what it looked at, what the tool box answered, and why it decided wh
   proposal isn't the one accepted, its draft follows, in the same lines; before anything is
   accepted, the draft is the timeline. Nothing before there is a proposal.
   Each ends with **what holds what**, worked out by `placesOf` exactly as the 3D view plays it: the
-  groups that are mounted or carry, then for each carried thing who holds it from when, why (the
+  belts and groups that are mounted or carry, then for each carried thing who holds it from when, why (the
   step, or the point where a carrying group meets or leaves it), and where it is at the end of the
   cycle (the station, or its middle in mm). A carrying group says which way it carries: it lifts
   and sets the thing down again, or it pushes and leaves it. A holder that is another carried thing says so
@@ -331,7 +331,7 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 | `change_steps(changes)` | Changes only the steps it names: their start, time, `to`, profile, and a pass step's `at`, with a reason |
 | `add_step(step)` | Adds one step to the cycle: a move, a run or a pass |
 | `remove_step(step, why)` | Takes one step out of the cycle |
-| `change_group(group, change, why)` | Changes what one group carries (`carries`) or what it is mounted on (`on`), or who holds a carried thing as the cycle starts (below) |
+| `change_group(id, change, why)` | Changes what one group carries (`carries`), what a group or belt is mounted on (`on`), or who holds a carried thing as the cycle starts (below) |
 | `ask_to_change_approved(step, change, why)` | Asks the engineer before it changes or removes a step they approved (below) |
 | `select_steps(steps)` | Chooses steps on the engineer's timeline, so they see which ones Kinora talks about |
 | `play(start, end)` | Plays a part of the cycle on the engineer's page, in seconds |
@@ -403,7 +403,8 @@ turn that lifts or pushes what stands on it, with how far it goes before it meet
 lifter, or anything a part rests on, lifts and brings the thing back down; a pusher or an ejector
 pushes and leaves it where it pushed it); a `pass`
 step where a thing changes hands, leaves the machine (`to: "away"`) or comes back at a station
-(`at`); and `on` for a slide or turn mounted on another. A carried thing can be held by another
+(`at`); and `on` for a slide, turn or belt mounted on a slide or turn, such as a conveyor section
+on a lift. A carried thing can be held by another
 one, such as a workpiece on its pallet or a cap pressed onto a housing: its `on`, or a pass `to`,
 names that thing, and it goes wherever that goes. The names `ground` and `away` are kept, so
 no belt or group can have them.
@@ -455,10 +456,11 @@ the first of those changes, in one write, and adds an `undone` event. When a ste
 by the engineer or by a later change of Kinora's, it refuses in words ("Nothing was undone: Top belt
 changed after Kinora's change …"), so no edit of the engineer's is ever lost (`undoChanges`).
 
-**Changing one group.** `change_group(group, change, why)` changes only what one group carries and
-what it is mounted on, so Kinora doesn't hand in a whole new proposal for it. `change` holds
-`carries` (`{ from, way }`, or null to carry nothing) and `on` (the slide or turn it is mounted on,
-or for a carried thing who holds it as the cycle starts; null to clear it). It takes the same path
+**Changing one group or belt.** `change_group(id, change, why)` changes only what one group
+carries and what a group or belt is mounted on, so Kinora doesn't hand in a whole new proposal for
+it. `change` holds `carries` (`{ from, way }`, or null to carry nothing; a belt carries nothing)
+and `on` (the slide or turn it is mounted on, or for a carried thing who holds it as the cycle
+starts; null to clear it). A belt's change rides in the same `groups` part as a group's. It takes the same path
 as a step change: into the draft while Kinora's draft waits; else a change with a `groups` part,
 each group with only these fields as they are after. The helper turns that into each group's
 `before` and `after` (`ChangedGroup`), the change card says it in words ("Pop-up: carries from 10 →

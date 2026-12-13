@@ -1,6 +1,6 @@
 "use client";
 
-import { applyChanges, type ChangedStep, type ChosenStep, type DrawnBox, type Group, type MotionChange, type MotionFile, type MotionStep, moveFrom, ownerOf, placesOf, type StepSeeThrough, timing as timingOf, waitsFor } from "@kinemate/schema";
+import { applyChanges, type Belt, type ChangedStep, type ChosenStep, type DrawnBox, type Group, type MotionChange, type MotionFile, type MotionStep, moveFrom, ownerOf, placesOf, type StepSeeThrough, timing as timingOf, waitsFor } from "@kinemate/schema";
 import type { MoveArrow, PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { ChevronDown, CirclePause, Pause, Play, Repeat, SkipBack, StepForward } from "lucide-react";
@@ -141,8 +141,12 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, boxes, 
   /** Who holds each carried thing through the cycle, as the 3D view plays it. */
   const places = useMemo(() => placesOf(motion, boxes), [motion, boxes]);
   const changeStep = (step: MotionStep) => state.change([{ change: "step", step }]);
-  /** Changes a group itself: what it is mounted on, or from where it carries what stands on it. */
-  const changeGroup = (group: Group) => state.change([{ change: "found", belts: saved.belts, groups: saved.groups.map((found) => (found.id === group.id ? group : found)), stations: saved.stations }]);
+  /** Changes a group or belt itself: what it is mounted on, or from where a group carries what stands on it. */
+  const changeFound = (changed: Group | Belt) => {
+    const swap = <T extends { id: string }>(all: readonly T[], one: T) => all.map((found) => (found.id === one.id ? one : found));
+    const [belts, groups] = "kind" in changed ? [saved.belts, swap(saved.groups, changed)] : [swap(saved.belts, changed), saved.groups];
+    return state.change([{ change: "found", belts, groups, stations: saved.stations }]);
+  };
   /** The parts of the belt or group a step moves, runs or passes. */
   const partsOf = (id: string) => [...saved.groups, ...saved.belts].find((found) => found.id === id)?.parts ?? [];
   /** Accepts or removes the parts Kinora named to turn see-through while the chosen step plays. */
@@ -458,7 +462,7 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, boxes, 
                 step={chosen}
                 words={words}
                 onChange={canChange ? changeStep : undefined}
-                onGroup={canChange ? changeGroup : undefined}
+                onFound={canChange ? changeFound : undefined}
                 onGlass={canChange ? (glass) => changeGlass(chosen, glass) : undefined}
                 onApprove={state.canApprove && !kinora?.ghost ? (on) => state.approve([chosen.id], on) : undefined}
                 onDelete={canChange ? () => remove(chosen) : undefined}

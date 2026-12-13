@@ -315,16 +315,19 @@ def changed_steps(before: dict[str, Any], after: dict[str, Any]) -> list[dict[st
 
 
 HOLDS = ("carries", "on")
-"""What change_group may change on a group: what it carries and what it is mounted on."""
+"""What change_group may change on a group: what it carries and what it is mounted on. A belt has
+only "on"."""
 
 
 def change_group(draft: dict[str, Any], id: str, change: dict[str, Any]) -> dict[str, Any]:
-    """The draft with what one group carries or is mounted on changed; None clears it."""
-    groups = draft["groups"]
-    found = next((group for group in groups if group["id"] == id), None)
-    if found is None:
-        names = ", ".join(group["id"] for group in groups) or "none"
-        raise CycleError(f'There is no group "{id}". The groups are: {names}.')
+    """The draft with what one group or belt carries or is mounted on changed; None clears it."""
+    kind = next(
+        (key for key in ("groups", "belts") if any(f["id"] == id for f in draft[key])), None
+    )
+    if kind is None:
+        names = ", ".join(found["id"] for found in [*draft["groups"], *draft["belts"]]) or "none"
+        raise CycleError(f'There is no group or belt "{id}". They are: {names}.')
+    found = next(found for found in draft[kind] if found["id"] == id)
     unknown = sorted(set(change) - set(HOLDS))
     if unknown:
         raise CycleError(
@@ -333,24 +336,27 @@ def change_group(draft: dict[str, Any], id: str, change: dict[str, Any]) -> dict
         )
     if not change:
         raise CycleError('Say what to change: "carries" or "on".')
-    if found["kind"] == "carried" and change.get("carries") is not None:
-        raise CycleError(f'"{id}" is a carried thing, so it carries nothing. Change its "on".')
+    if change.get("carries") is not None:
+        if kind == "belts":
+            raise CycleError(f'"{id}" is a belt, so it carries nothing. Change its "on".')
+        if found["kind"] == "carried":
+            raise CycleError(f'"{id}" is a carried thing, so it carries nothing. Change its "on".')
     changed = {key: value for key, value in found.items() if key not in change}
     changed |= {key: value for key, value in change.items() if value is not None}
-    return draft | {"groups": [changed if group is found else group for group in groups]}
+    return draft | {kind: [changed if other is found else other for other in draft[kind]]}
 
 
 def changed_groups(before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, Any]]:
-    """The groups whose mount or carrying `after` changes, as a change hands them in: their id, and
-    what they carry and are mounted on after, left out for none."""
-    was = {group["id"]: group for group in before["groups"]}
-    found = []
-    for group in after["groups"]:
-        hold = {key: group[key] for key in HOLDS if key in group}
-        old = was.get(group["id"], {})
+    """The groups and belts whose mount or carrying `after` changes, as a change hands them in:
+    their id, and what they carry and are mounted on after, left out for none."""
+    was = {found["id"]: found for found in [*before["groups"], *before["belts"]]}
+    changed = []
+    for found in [*after["groups"], *after["belts"]]:
+        hold = {key: found[key] for key in HOLDS if key in found}
+        old = was.get(found["id"], {})
         if hold != {key: old[key] for key in HOLDS if key in old}:
-            found.append({"id": group["id"], **hold})
-    return found
+            changed.append({"id": found["id"], **hold})
+    return changed
 
 
 def add_step(draft: dict[str, Any], step: dict[str, Any]) -> dict[str, Any]:

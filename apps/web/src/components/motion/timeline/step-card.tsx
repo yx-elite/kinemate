@@ -1,6 +1,6 @@
 "use client";
 
-import { AWAY, type ChosenStep, GROUND, type Group, type MotionFile, type MotionStep, moveFrom, moveSpeeds, ownerOf, type PROFILES, shares, type Start, type StepSeeThrough, type Timing, waitingOn } from "@kinemate/schema";
+import { AWAY, type Belt, type ChosenStep, GROUND, type Group, type MotionFile, type MotionStep, moveFrom, moveSpeeds, ownerOf, type PROFILES, shares, type Start, type StepSeeThrough, type Timing, waitingOn } from "@kinemate/schema";
 import { cn } from "cn";
 import { ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, Check, ChevronDown, Lock, LogIn, LogOut, type LucideIcon, Minus, RotateCcw, RotateCw, ScanEye, Sparkles, Trash2 } from "lucide-react";
 import { motion as animated, useReducedMotion } from "motion/react";
@@ -85,7 +85,8 @@ const CONTROL = "flex w-44 shrink-0 items-center gap-1";
  *
  * A pass shows who takes the carried thing, and the station it shows up at when it comes back into
  * the machine. A move also shows two things of its group, which hold for all its steps
- * (`onGroup`): what it is mounted on, and from where on its travel it carries what stands on it.
+ * (`onFound`): what it is mounted on, and from where on its travel it carries what stands on it. A
+ * run shows what its belt is mounted on the same way.
  */
 export function StepCard({
   motion,
@@ -93,7 +94,7 @@ export function StepCard({
   step,
   words,
   onChange,
-  onGroup,
+  onFound,
   onApprove,
   onDelete,
   onAsk,
@@ -106,8 +107,8 @@ export function StepCard({
   step: MotionStep;
   words: Words;
   onChange?: (step: MotionStep) => void;
-  /** Changes the step's group itself: what it is mounted on, and from where it carries. */
-  onGroup?: (group: Group) => void;
+  /** Changes the step's group or belt itself: what it is mounted on, and from where a group carries. */
+  onFound?: (found: Group | Belt) => void;
   onApprove?: (on: boolean) => void;
   onDelete?: () => void;
   onAsk?: (steps: ChosenStep[]) => void;
@@ -125,6 +126,8 @@ export function StepCard({
   };
   const group = step.do === "move" ? motion.groups.find((found) => found.id === step.group) : undefined;
   const travel = group && group.kind !== "carried" ? group : undefined;
+  /** What the step moves or runs that can be mounted on a slide or turn: its group, or its belt. */
+  const mountable = travel ?? (step.do === "run" ? motion.belts.find((found) => found.id === step.belt) : undefined);
   const unit = travel?.kind === "turn" ? "°" : "mm";
   const from = moveFrom(motion, timing.times, step.id);
   const distance = step.do === "move" ? Math.abs(step.to - from) : 0;
@@ -286,37 +289,48 @@ export function StepCard({
             )}
           </div>
         )}
-        {travel && (
+        {mountable && (
           <div className="flex flex-col px-3 pb-3">
-            <Row label="Mounted on" info="A group mounted on another moves with it, such as a gripper on its lift. This holds for the group, in all its steps.">
+            <Row
+              label="Mounted on"
+              info={
+                travel
+                  ? "A group mounted on another moves with it, such as a gripper on its lift. This holds for the group, in all its steps."
+                  : "A belt mounted on a slide or turn moves with it, and so does what rides on it, such as a conveyor section on a lift. This holds for the belt, in all its steps."
+              }
+            >
               <PickMenu
                 label="Mounted on"
-                value={travel.on ?? ""}
-                disabled={!onGroup}
-                onChange={(on) => onGroup?.({ ...without(travel, "on"), ...(on && { on }) })}
-                options={[{ value: "", label: "Nothing" }, ...holders.filter((found) => found.value !== travel.id && motion.groups.some((other) => other.id === found.value))]}
+                value={mountable.on ?? ""}
+                disabled={!onFound}
+                onChange={(on) => onFound?.({ ...without(mountable, "on"), ...(on && { on }) })}
+                options={[{ value: "", label: "Nothing" }, ...holders.filter((found) => found.value !== mountable.id && motion.groups.some((other) => other.id === found.value))]}
               />
             </Row>
-            <Row
-              label="Carries"
-              info="What it takes along, from the point where it meets it. Lifts: a lifter takes the thing up, and on its way back sets it down at that point, on what held it before. Pushes: a pusher takes the thing along, and leaves it where it pushed it the moment it goes back. This holds for the group, in all its steps."
-            >
-              <Segmented
-                size="sm"
-                label="Carries what stands on it"
-                value={travel.carries?.way ?? (travel.carries ? "lifts" : "no")}
-                disabled={!onGroup}
-                onChange={(next) => onGroup?.({ ...without(travel, "carries"), ...(next !== "no" && { carries: { from: travel.carries?.from ?? 0, ...(next === "pushes" && { way: next }) } }) })}
-                className="flex w-44 shrink-0 *:flex-1 *:px-1"
-                choices={CARRY_CHOICES}
-              />
-            </Row>
-            {travel.carries && (
-              <Row label="Meets it at" info="How far along its travel it is when it touches what it carries. A pop-up that rises 10 mm before it reaches the pallet meets it at 10.">
-                <span className={CONTROL}>
-                  <NumberField label="Meets it at" value={travel.carries.from} unit={unit} most={travel.travel} disabled={!onGroup} onCommit={(from) => onGroup?.({ ...travel, carries: { ...travel.carries!, from } })} />
-                </span>
-              </Row>
+            {travel && (
+              <>
+                <Row
+                  label="Carries"
+                  info="What it takes along, from the point where it meets it. Lifts: a lifter takes the thing up, and on its way back sets it down at that point, on what held it before. Pushes: a pusher takes the thing along, and leaves it where it pushed it the moment it goes back. This holds for the group, in all its steps."
+                >
+                  <Segmented
+                    size="sm"
+                    label="Carries what stands on it"
+                    value={travel.carries?.way ?? (travel.carries ? "lifts" : "no")}
+                    disabled={!onFound}
+                    onChange={(next) => onFound?.({ ...without(travel, "carries"), ...(next !== "no" && { carries: { from: travel.carries?.from ?? 0, ...(next === "pushes" && { way: next }) } }) })}
+                    className="flex w-44 shrink-0 *:flex-1 *:px-1"
+                    choices={CARRY_CHOICES}
+                  />
+                </Row>
+                {travel.carries && (
+                  <Row label="Meets it at" info="How far along its travel it is when it touches what it carries. A pop-up that rises 10 mm before it reaches the pallet meets it at 10.">
+                    <span className={CONTROL}>
+                      <NumberField label="Meets it at" value={travel.carries.from} unit={unit} most={travel.travel} disabled={!onFound} onCommit={(from) => onFound?.({ ...travel, carries: { ...travel.carries!, from } })} />
+                    </span>
+                  </Row>
+                )}
+              </>
             )}
           </div>
         )}

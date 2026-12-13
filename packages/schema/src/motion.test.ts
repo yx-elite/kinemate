@@ -303,7 +303,17 @@ describe("Kinora's changes to the saved motion", () => {
     const yours = { ...changed, groups: changed.groups.map((found) => (found.id === "stop1" ? { ...found, carries: { from: 12 } } : found)) };
     expect(undoChanges(yours, [], change.groups)).toEqual({ changes: [], clashes: ["stop1"] });
     // A group that isn't there, and a carried thing that would carry, are refused in words Kinora can act on.
-    expect(() => kinoraChange(saved, { format: 1, why: "?", groups: [{ id: "lift9", on: "stop1" }] })).toThrow('There is no group "lift9".');
+    expect(() => kinoraChange(saved, { format: 1, why: "?", groups: [{ id: "lift9", on: "stop1" }] })).toThrow('There is no group or belt "lift9".');
     expect(() => kinoraChange(saved, { format: 1, why: "?", groups: [{ id: "pallets", carries: { from: 1 } }] })).toThrow('"pallets" is a carried thing, so it carries nothing.');
+    expect(() => kinoraChange(saved, { format: 1, why: "?", groups: [{ id: saved.belts[0].id, carries: { from: 1 } }] })).toThrow(`"${saved.belts[0].id}" is a belt, so it carries nothing. Only "on" changes on a belt.`);
+  });
+
+  it("mounts a belt on a slide, and Undo takes it off again", () => {
+    const belt = saved.belts[0].id;
+    const change = kinoraChange(saved, { format: 1, why: "The short belt rides on the stop.", groups: [{ id: belt, on: "stop1" }] });
+    expect(change.groups).toEqual([{ id: belt, before: {}, after: { on: "stop1" } }]);
+    const changed = MotionFile.parse(applyChanges(saved, change.changes));
+    expect(changed.belts[0]).toEqual({ ...saved.belts[0], on: "stop1" });
+    expect(MotionFile.parse(applyChanges(changed, undoChanges(changed, [], change.groups).changes))).toEqual(saved);
   });
 });

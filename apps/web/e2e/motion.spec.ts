@@ -624,7 +624,7 @@ test("the steps you chat about reach Kinora as chips; with Ask before on its cha
 
 test("Kinora changes how a group carries with change_group: the card names it, Accept saves it in motion.json, and Undo takes it back", async ({ page }) => {
   const { dock } = await acceptedOnTimeline(page);
-  await script([{ call: "change_group", args: { group: "stop1", change: { carries: { from: 10, way: "pushes" } }, why: "The stopper pushes the pallet off." } }]);
+  await script([{ call: "change_group", args: { id: "stop1", change: { carries: { from: 10, way: "pushes" } }, why: "The stopper pushes the pallet off." } }]);
   const motion = card(page);
   await hintBox(page).fill("The stopper pushes the pallet off.");
   await sendButton(page).click();

@@ -110,6 +110,12 @@ describe("the timeline now", () => {
     expect(text).toContain("- Pusher (pusher) pushes what it meets from 20 mm of its travel: under that it moves alone, and it leaves the thing where it pushed it the moment it starts back.");
   });
 
+  it("says that a belt mounted on a lift moves with it", () => {
+    const belts = [{ ...proposal.belts[0], on: "stop1" }];
+    const text = timelineNow(null, { id: "p001", proposal: { ...proposal, belts, cycle: [] } })!;
+    expect(text).toContain("- Top belt (top) is mounted on stop1 and moves with it.");
+  });
+
   it("names the parts that turn see-through for a step, and whether the engineer accepted them", () => {
     const motion = motionFromProposal("p001", proposal);
     motion.steps[1] = { ...motion.steps[1]!, seeThrough: { parts: ["/a/guard"], why: "hides it", accepted: false } };

@@ -276,7 +276,7 @@ def test_changes_how_one_group_carries_or_is_mounted_through_the_same_change_pat
     server = _server(conveyor, tmp_path)
     taken = _takes_changes(tmp_path / "questions")
     pushes = {"carries": {"from": 10, "way": "pushes"}}
-    said = call(server, "change_group", group="stop1", change=pushes, why="It pushes the part.")
+    said = call(server, "change_group", id="stop1", change=pushes, why="It pushes the part.")
     assert _text(said) == "Done. It is on the engineer's timeline now."
     [change] = taken
     assert change == {
@@ -288,18 +288,24 @@ def test_changes_how_one_group_carries_or_is_mounted_through_the_same_change_pat
     assert not (tmp_path / "handed-in.json").exists()
     # The same checks as a proposal: nothing is handed in for a wrong change.
     far = {"carries": {"from": 99}}
-    assert "past its travel" in error(server, "change_group", group="stop1", change=far, why="?")
+    assert "past its travel" in error(server, "change_group", id="stop1", change=far, why="?")
     belt = {"on": "top"}
-    message = error(server, "change_group", group="stop1", change=belt, why="?")
+    message = error(server, "change_group", id="stop1", change=belt, why="?")
     assert '"stop1" is mounted on "top", which is no slide or turn.' in message
-    assert 'There is no group "lift"' in error(
-        server, "change_group", group="lift", change=pushes, why="?"
+    assert 'There is no group or belt "lift"' in error(
+        server, "change_group", id="lift", change=pushes, why="?"
     )
-    assert "Say what to change" in error(server, "change_group", group="stop1", change={}, why="?")
+    assert "Say what to change" in error(server, "change_group", id="stop1", change={}, why="?")
     assert '"travel" can\'t be changed here' in error(
-        server, "change_group", group="stop1", change={"travel": 5}, why="?"
+        server, "change_group", id="stop1", change={"travel": 5}, why="?"
     )
     assert len(taken) == 1
+    # A belt can be mounted on a slide, but it carries nothing.
+    said = call(server, "change_group", id="top", change={"on": "stop1"}, why="On the lift.")
+    assert _text(said) == "Done. It is on the engineer's timeline now."
+    assert taken[1]["groups"] == [{"id": "top", "on": "stop1"}]
+    message = error(server, "change_group", id="top", change={"carries": {"from": 1}}, why="?")
+    assert '"top" is a belt, so it carries nothing.' in message
 
 
 def test_while_a_draft_waits_a_group_change_goes_into_it(
@@ -307,9 +313,9 @@ def test_while_a_draft_waits_a_group_change_goes_into_it(
 ) -> None:
     server = _server(conveyor, tmp_path, waiting=True)
     lifts = {"carries": {"from": 5}}
-    said = call(server, "change_group", group="stop1", change=lifts, why="It lifts the pallet.")
+    said = call(server, "change_group", id="stop1", change=lifts, why="It lifts the pallet.")
     assert _text(said) == "Done. The engineer sees it on the timeline as your draft."
     assert _handed_in(tmp_path)["groups"][0]["carries"] == {"from": 5}
     # Null clears it again.
-    call(server, "change_group", group="stop1", change={"carries": None}, why="It only stops.")
+    call(server, "change_group", id="stop1", change={"carries": None}, why="It only stops.")
     assert "carries" not in _handed_in(tmp_path)["groups"][0]

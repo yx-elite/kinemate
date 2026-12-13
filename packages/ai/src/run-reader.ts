@@ -73,8 +73,11 @@ export function toolWords(name: string, input: Record<string, unknown>): ToolWor
       return { words: "Adding a step", paths: [] };
     case "remove_step":
       return { words: `Removing step ${String(input.step)}`, paths: [] };
-    case "change_group":
-      return { words: `Changing how ${String(input.group)} is mounted or carries`, paths: [] };
+    case "change_group": {
+      const change = input.change && typeof input.change === "object" ? input.change : {};
+      const what = [..."on" in change ? ["is mounted on"] : [], ..."carries" in change ? ["carries"] : []].join(" and ") || "is mounted on or carries";
+      return { words: `Changing what ${String(input.id)} ${what}`, paths: [] };
+    }
     case "ask_to_change_approved":
       return { words: "Asking to change a step you approved", paths: [] };
     case "play": {

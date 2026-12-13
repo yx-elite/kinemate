@@ -408,16 +408,25 @@ export function changesOf(motion: Pick<MotionFile, "belts" | "groups" | "station
   if (groups.length === 0) return changes;
   const after = new Map(groups.map((found) => [found.id, found.after]));
   const held = motion.groups.map((found) => (after.has(found.id) ? withHold(found, after.get(found.id)!) : found));
-  return [...changes, { change: "found", belts: motion.belts, groups: held, stations: motion.stations }];
+  const belts = motion.belts.map((found) => (after.has(found.id) ? withMount(found, after.get(found.id)!.on) : found));
+  return [...changes, { change: "found", belts, groups: held, stations: motion.stations }];
 }
 
-/** What a group is mounted on and what it carries: what a change of Kinora's may set on it. A carried thing carries nothing. */
-export const holdOf = (group: Group): GroupHold => ({ ...(group.on !== undefined && { on: group.on }), ...(group.kind !== "carried" && group.carries && { carries: group.carries }) });
+/**
+ * What a group or belt is mounted on and what it carries: what a change of Kinora's may set on it.
+ * A carried thing and a belt carry nothing.
+ */
+export const holdOf = (found: Group | Belt): GroupHold => ({ ...(found.on !== undefined && { on: found.on }), ...("kind" in found && found.kind !== "carried" && found.carries && { carries: found.carries }) });
+
+/** `found` mounted on `on`, or on nothing when it is left out, and as it was in all else. */
+function withMount<T extends { on?: string }>(found: T, on: string | undefined): T {
+  const { on: _, ...rest } = found;
+  return { ...rest, ...(on !== undefined && { on }) } as T;
+}
 
 /** `group` mounted and carrying as `hold` says, and as it was in all else. */
 function withHold(group: Group, hold: GroupHold): Group {
-  const { on: _, ...rest } = group;
-  const mounted = { ...rest, ...(hold.on !== undefined && { on: hold.on }) };
+  const mounted = withMount(group, hold.on);
   if (mounted.kind === "carried") return mounted;
   const { carries: __, ...moving } = mounted;
   return { ...moving, ...(hold.carries && { carries: hold.carries }) };
@@ -432,10 +441,14 @@ export const sameStep = (a: MotionStep | null | undefined, b: MotionStep | null 
 /** True when two holds mount and carry alike. */
 const sameHold = (a: GroupHold, b: GroupHold) => stable(a) === stable(b);
 
+/** The group or belt named `id`, if there is one. */
+const holderNamed = (motion: Pick<MotionFile, "belts" | "groups">, id: string): Group | Belt | undefined => motion.groups.find((found) => found.id === id) ?? motion.belts.find((found) => found.id === id);
+
 /**
  * Kinora's change, as the tool box hands it in, made on the saved motion: the changes for the one
- * change path, and each step and each group before and after, for the chat's change card and its
- * Undo. A group changes only what it is mounted on and what it carries. A step whose
+ * change path, and each step and each group or belt before and after, for the chat's change card
+ * and its Undo. A group changes only what it is mounted on and what it carries, a belt only what it
+ * is mounted on. A step whose
  * start alone moves keeps who set it and its approval; any other step Kinora sets is its own, with its
  * reason and a guessed time, and keeps the parts that turn see-through for it. Parts to turn
  * see-through come as a proposal on the step, until the engineer accepts them. Throws, in words
@@ -471,9 +484,10 @@ export function kinoraChange(saved: Pick<MotionFile, "belts" | "groups" | "stati
   const made = steps.filter((found) => !sameStep(found.before, found.after));
   const groups: ChangedGroup[] = [];
   for (const { id, ...hold } of change.groups ?? []) {
-    const was = saved.groups.find((found) => found.id === id);
-    if (!was) throw new Error(`There is no group "${id}".`);
-    if (was.kind === "carried" && hold.carries) throw new Error(`"${id}" is a carried thing, so it carries nothing.`);
+    const was = holderNamed(saved, id);
+    if (!was) throw new Error(`There is no group or belt "${id}".`);
+    if (hold.carries && !("kind" in was)) throw new Error(`"${id}" is a belt, so it carries nothing. Only "on" changes on a belt.`);
+    if (hold.carries && "kind" in was && was.kind === "carried") throw new Error(`"${id}" is a carried thing, so it carries nothing.`);
     const before = holdOf(was);
     if (!sameHold(before, hold)) groups.push({ id, before, after: hold });
   }
@@ -506,8 +520,8 @@ export function undoChanges(motion: Pick<MotionFile, "belts" | "groups" | "stati
   for (const found of groups) held.set(found.id, { before: held.get(found.id)?.before ?? found.before, after: found.after });
   const backGroups: ChangedGroup[] = [];
   for (const [id, { before, after }] of held) {
-    const group = motion.groups.find((found) => found.id === id);
-    const current = group ? holdOf(group) : undefined;
+    const found = holderNamed(motion, id);
+    const current = found ? holdOf(found) : undefined;
     if (!current || !sameHold(after, current)) clashes.push(id);
     else if (!sameHold(before, current)) backGroups.push({ id, before: current, after: before });
   }

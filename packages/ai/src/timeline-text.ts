@@ -31,11 +31,12 @@ export type PartBoxes = readonly { path: string; box: DrawnBox }[];
 /**
  * What holds each carried thing through the cycle, worked out from the steps as the 3D view plays
  * them, and where it ends: so Kinora plans the next move from where a thing really is, not from
- * where the drawing shows it. With the slides and turns that are mounted or that carry. Nothing
+ * where the drawing shows it. With the belts, slides and turns that are mounted or that carry. Nothing
  * when the motion carries nothing and mounts nothing.
  */
 function holdersText(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, names: ReturnType<typeof namesOf>, parts?: PartBoxes): string | undefined {
   const lines: string[] = [];
+  for (const belt of motion.belts) if (belt.on !== undefined) lines.push(`- ${belt.name} (${belt.id}) is mounted on ${holderId(belt.on)} and moves with it.`);
   for (const group of motion.groups) {
     if (group.kind === "carried") continue;
     if (group.on !== undefined) lines.push(`- ${group.name} (${group.id}) is mounted on ${holderId(group.on)} and moves with it.`);
@@ -62,7 +63,7 @@ function holdersText(motion: Pick<MotionFile, "belts" | "groups" | "stations" | 
     const whereAt = (t: number) => {
       if (!box) return "";
       const now = movedPoint(places.thing(group.id, t)!.move, boxMiddle(box));
-      const station = places.stationAt(now);
+      const station = places.stationOf(group.id, t);
       return station ? ` at ${station}` : ` with its middle at ${vector(now)} mm`;
     };
     const story = held.map((stretch, at) => {

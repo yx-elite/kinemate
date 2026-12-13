@@ -25,9 +25,9 @@ describe("changeLines", () => {
     ]);
   });
 
-  it("says what a group is mounted on now and how it carries", () => {
+  it("says what a group or belt is mounted on now and how a group carries", () => {
     const line = {
-      belts: [],
+      belts: [{ id: "short", name: "Lift belt" }],
       groups: [
         { id: "popup", name: "Pop-up", kind: "slide" as const },
         { id: "lift", name: "Lift", kind: "slide" as const },
@@ -46,6 +46,7 @@ describe("changeLines", () => {
       { id: "pusher", before: { carries: { from: 20, way: "pushes" } }, after: { carries: { from: 20 } } },
       { id: "gripper", before: { on: "lift" }, after: {} },
       { id: "part", before: {}, after: { on: "pallet-1" } },
+      { id: "short", before: {}, after: { on: "lift" } },
     ]);
     expect(lines).toEqual([
       "Pop-up: carries from 10 → 12 mm",
@@ -55,6 +56,7 @@ describe("changeLines", () => {
       "Pusher: lifts from 20 mm",
       "Gripper: mounted on nothing now",
       "Part: starts on Pallet 1",
+      "Lift belt: now mounted on Lift",
     ]);
   });
 

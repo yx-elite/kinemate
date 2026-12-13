@@ -111,7 +111,11 @@ export type Held = { from: number; on: string; why?: string };
 export type Places = {
   times: Map<string, StepTime>;
   cycle: number;
-  /** Each group's move at `t` seconds and how much of it shows, from 0 to 1, by group id. A group that stands as drawn, in full, is left out. */
+  /**
+   * Each group's move at `t` seconds and how much of it shows, from 0 to 1, by group id; and each
+   * mounted belt's, by belt id: the move of what it is mounted on. Whatever stands as drawn, in
+   * full, is left out.
+   */
   at(t: number): Map<string, { move: Move; shown: number }>;
   /** Where a slide or turn stands on its own travel at `t`, in mm or degrees. */
   position(group: string, t: number): number;
@@ -119,8 +123,11 @@ export type Places = {
   thing(id: string, t: number): ThingPlace | undefined;
   /** Who holds each carried thing over the cycle, first to last, by its id. */
   held: Map<string, Held[]>;
-  /** The station a point is at, if any. */
-  stationAt(point: Point): string | undefined;
+  /**
+   * The station the carried thing `id` stands at at `t`, if any: its middle at a station. On a
+   * mounted belt that is read on the belt as drawn, as its stations are. None without a box.
+   */
+  stationOf(id: string, t: number): string | undefined;
   /** Carried things the steps bring to stand in the same place, each pair once, with the moment it first shows: two things can't be in one place, so a step is missing or wrong. */
   clashes: Clash[];
 };
@@ -208,8 +215,17 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
   };
   /** Whether a carried thing is out of the machine at `t`: it is away, or what holds it is. */
   const outAt = (id: string, t: number) => chainOf(id, t).bottom === AWAY;
-  /** The move of whoever holds a thing: a slide or turn, or another carried thing; nothing for a belt, the ground or away. `seen` stops a loop. */
-  const holderMove = (on: string, t: number, seen: readonly string[]): Move => (movers.has(on) ? moverMove(on, t) : thingIds.has(on) && !seen.includes(on) ? worldOf(spanAt(on, t), t, [...seen, on]) : STILL);
+  /** A belt's move at `t`: the move of the slide or turn it is mounted on, or none. */
+  const beltMove = (id: string, t: number): Move => {
+    const on = belts.get(id)?.on;
+    return on === undefined ? STILL : moverMove(on, t);
+  };
+  /**
+   * The move of whoever holds a thing: a slide or turn, a mounted belt, or another carried thing;
+   * nothing for a belt that stands still, the ground or away. `seen` stops a loop.
+   */
+  const holderMove = (on: string, t: number, seen: readonly string[]): Move =>
+    movers.has(on) ? moverMove(on, t) : belts.has(on) ? beltMove(on, t) : thingIds.has(on) && !seen.includes(on) ? worldOf(spanAt(on, t), t, [...seen, on]) : STILL;
   /** A thing's move in the drawing's frame at `t`, on the stretch `span`: its own place, on top of its holder's move. */
   function worldOf(span: Span, t: number, seen: readonly string[] = []): Move {
     let own = span.base;
@@ -224,7 +240,7 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
   const hand = (id: string, t: number, on: string, rest: Pick<Span, "taken" | "why">, world?: Move) => {
     const list = spans.get(id)!;
     const now = world ?? worldOf(list.at(-1)!, t, [id]);
-    const next: Span = { from: t, on, base: movers.has(on) || thingIds.has(on) ? then(undo(holderMove(on, t, [id])), now) : now, ...rest };
+    const next: Span = { from: t, on, base: then(undo(holderMove(on, t, [id])), now), ...rest };
     // A change at the very moment of the last one takes its place.
     if (list.at(-1)!.from === t) list[list.length - 1] = next;
     else list.push(next);
@@ -292,8 +308,9 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
     const box = boxes.get(id);
     if (was.on !== step.belt || !box) return;
     const way = unit(belts.get(step.belt)!.direction);
-    const world = worldOf(was, t);
-    const centre = movedPoint(world, middle(box));
+    // On the belt as drawn: a mounted belt carries along its own direction, and its stations are places on it as drawn.
+    const own = then(undo(beltMove(step.belt, t)), worldOf(was, t));
+    const centre = movedPoint(own, middle(box));
     const stops = stations.map((station) => {
       const to = minus(station.at, centre);
       const by = dot(to, way);
@@ -303,7 +320,7 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
     const ahead = stops.filter((found) => found.by > 1).sort((a, b) => a.by - b.by);
     const stop = step.to === undefined ? (ahead.find((found) => found.beside <= BESIDE) ?? ahead[0]) : stops.find((found) => found.name === step.to);
     if (!stop || stop.by <= 0) return;
-    const next: Span = { from: t, on: step.belt, base: world, ride: { start: t, end: times.get(step.id)!.end, way, by: stop.by }, ...(was.from === t && was.why !== undefined && { why: was.why }) };
+    const next: Span = { from: t, on: step.belt, base: own, ride: { start: t, end: times.get(step.id)!.end, way, by: stop.by }, ...(was.from === t && was.why !== undefined && { why: was.why }) };
     if (was.from === t) spans.get(id)![spans.get(id)!.length - 1] = next;
     else spans.get(id)!.push(next);
   };
@@ -320,8 +337,8 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
       const was = spans.get(step.thing)!.at(-1)!;
       const station = step.at === undefined ? undefined : stations.find((found) => found.name === step.at);
       const box = boxes.get(step.thing);
-      // Showing up at a station: its middle as drawn goes to the station, turned as drawn.
-      const world = station && box ? shift(minus(station.at, middle(box))) : undefined;
+      // Showing up at a station: its middle as drawn goes to the station, turned as drawn. A station of a mounted belt is a place on the belt as drawn, so it moves with the belt.
+      const world = station && box ? then(belts.has(step.to) ? beltMove(step.to, t) : STILL, shift(minus(station.at, middle(box)))) : undefined;
       const fade = step.to === AWAY ? 0 : was.on === AWAY ? 1 : undefined;
       if (fade !== undefined) fades.set(step.thing, [...(fades.get(step.thing) ?? []), { start: t, end: t + step.time, to: fade }]);
       // A thing can't come to hold what holds it: it stays on the ground where it is instead.
@@ -398,13 +415,24 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
         const move = moverMove(id, t);
         if (!isStill(move)) found.set(id, { move, shown: 1 });
       }
+      for (const id of belts.keys()) {
+        const move = beltMove(id, t);
+        if (!isStill(move)) found.set(id, { move, shown: 1 });
+      }
       for (const id of spans.keys()) {
         const place = thing(id, t)!;
         if (place.shown < 1 || !isStill(place.move)) found.set(id, { move: place.move, shown: place.shown });
       }
       return found;
     },
-    stationAt: (point) => stations.find((station) => Math.hypot(...minus(station.at, point)) <= AT_STATION)?.name,
+    stationOf: (id, t) => {
+      const box = boxes.get(id);
+      const place = thing(id, t);
+      if (!box || !place) return undefined;
+      const { bottom } = chainOf(id, t);
+      const point = movedPoint(then(undo(belts.has(bottom) ? beltMove(bottom, t) : STILL), place.move), middle(box));
+      return stations.find((station) => Math.hypot(...minus(station.at, point)) <= AT_STATION)?.name;
+    },
   };
 }
 

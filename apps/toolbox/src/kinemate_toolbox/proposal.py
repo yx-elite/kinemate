@@ -88,6 +88,11 @@ def proposal_problems(proposal: dict[str, Any]) -> list[str]:
             problems.append(f'"{id}" carries from {carries}, past its travel of {travel}.')
         if on is not None and on not in movers:
             problems.append(f'"{id}" is mounted on "{on}", which is no slide or turn.')
+    for belt in proposal["belts"]:
+        if belt.get("on") is not None and belt["on"] not in movers:
+            problems.append(
+                f'"{belt["id"]}" is mounted on "{belt["on"]}", which is no slide or turn.'
+            )
     mounted = _loop_in({id: group.get("on") for id, group in movers.items()})
     if mounted:
         problems.append(f"Groups are mounted on each other in a loop: {' → '.join(mounted)}.")

@@ -25,8 +25,12 @@ export type Sure = z.infer<typeof Sure>;
 /** What every finding carries: a name for people, the parts, and why Claude thinks so. */
 const finding = { id: Id, name: z.string().min(1), parts: z.array(PartPath).min(1), evidence: z.string().min(1), sure: Sure };
 
-/** A belt: its parts, the way it carries things, and the height of its top, in mm along the up axis. */
-export const Belt = z.object({ ...finding, direction: Direction, surface: z.number().finite() });
+/**
+ * A belt: its parts, the way it carries things, and the height of its top, in mm along the up axis,
+ * all as drawn. A belt mounted `on` a slide or turn, such as a short conveyor on a lift, moves with
+ * it, and so does what it carries.
+ */
+export const Belt = z.object({ ...finding, direction: Direction, surface: z.number().finite(), on: Id.optional() });
 export type Belt = z.infer<typeof Belt>;
 
 /** Where a carried thing rests when nothing that moves holds it: it stays where it is. */
@@ -170,13 +174,17 @@ export const ChangedStep = z.object({ id: Id, before: MotionStep.nullable(), aft
 export type ChangedStep = z.infer<typeof ChangedStep>;
 
 /**
- * What a change of Kinora's may set on a group, and nothing else: what it is mounted on (for a
- * carried thing, who holds it as the cycle starts) and what it carries. Left out for none.
+ * What a change of Kinora's may set on a group or a belt, and nothing else: what it is mounted on
+ * (for a carried thing, who holds it as the cycle starts) and what it carries. A belt only has
+ * `on`. Left out for none.
  */
 export const GroupHold = z.object({ on: Id.optional(), carries: Carries.optional() });
 export type GroupHold = z.infer<typeof GroupHold>;
 
-/** One group a change of Kinora's touched: what it was mounted on and what it carried, and the same after. */
+/**
+ * One group or belt a change of Kinora's touched: what it was mounted on and what it carried, and
+ * the same after. A change's `groups` list holds belts this way too.
+ */
 export const ChangedGroup = z.object({ id: Id, before: GroupHold, after: GroupHold });
 export type ChangedGroup = z.infer<typeof ChangedGroup>;
 
@@ -204,7 +212,7 @@ export type Proposal = z.infer<typeof Proposal>;
  * mounted or carried things held in a loop, or steps that wait for each other in a loop. That every part exists is checked
  * against the part list, by the tool box.
  */
-export function proposalProblems(proposal: { belts: Pick<Belt, "id">[]; groups: Group[]; stations?: Pick<Station, "name">[]; cycle: LinkedStep[] }): string[] {
+export function proposalProblems(proposal: { belts: Pick<Belt, "id" | "on">[]; groups: Group[]; stations?: Pick<Station, "name">[]; cycle: LinkedStep[] }): string[] {
   const problems: string[] = [];
   const ids = [...proposal.belts, ...proposal.groups, ...proposal.cycle].map((found) => found.id);
   for (const id of new Set(ids.filter((id, at) => ids.indexOf(id) !== at))) problems.push(`The name "${id}" is used twice.`);
@@ -223,6 +231,7 @@ export function proposalProblems(proposal: { belts: Pick<Belt, "id">[]; groups: 
     if (group.carries && group.carries.from > group.travel) problems.push(`"${group.id}" carries from ${group.carries.from}, past its travel of ${group.travel}.`);
     if (group.on !== undefined && !movers.has(group.on)) problems.push(`"${group.id}" is mounted on "${group.on}", which is no slide or turn.`);
   }
+  for (const belt of proposal.belts) if (belt.on !== undefined && !movers.has(belt.on)) problems.push(`"${belt.id}" is mounted on "${belt.on}", which is no slide or turn.`);
   const mounted = mountLoop(movers);
   if (mounted) problems.push(`Groups are mounted on each other in a loop: ${mounted.join(" → ")}.`);
   const holding = holdLoop(proposal.groups);
