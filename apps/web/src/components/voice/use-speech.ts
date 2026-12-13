@@ -1,7 +1,8 @@
 "use client";
 
-import { SpeechState, type VoiceChange } from "@kinemate/schema";
-import { useEffect, useRef, useState } from "react";
+import { SpeechState, type VoiceSettings } from "@kinemate/schema";
+import { useEffect, useState } from "react";
+import { useSavedSetting } from "@/hooks/use-saved-setting";
 import { api } from "@/lib/api";
 
 /** How often the page asks how far a download is. */
@@ -16,8 +17,11 @@ export type Speech = ReturnType<typeof useSpeech>;
  */
 export function useSpeech(initial: SpeechState) {
   const [state, setState] = useState(initial);
-  const [error, setError] = useState<string>();
-  const sending = useRef<Promise<unknown>>(Promise.resolve());
+  const setVoice = (update: (now: VoiceSettings) => VoiceSettings) => setState((now) => ({ ...now, voice: update(now.voice) }));
+  const { change, error, setError } = useSavedSetting(state.voice, setVoice, (change) =>
+    // The answer may be older than a change made since: the settings on the page stay as they are.
+    api.post("speech", SpeechState, change).then((answer) => setState((now) => ({ ...answer, voice: now.voice }))),
+  );
   const downloading = state.models.some((model) => model.download);
 
   const refresh = () => api.get("speech", SpeechState).then(setState);
@@ -27,22 +31,6 @@ export function useSpeech(initial: SpeechState) {
     const timer = setInterval(() => void refresh().catch(() => undefined), DOWNLOAD_EVERY_MS);
     return () => clearInterval(timer);
   }, [downloading]);
-
-  const change = (change: VoiceChange) => {
-    const before = state.voice;
-    setState((now) => ({ ...now, voice: { ...now.voice, ...change } }));
-    setError(undefined);
-    const sent = sending.current.then(() => api.post("speech", SpeechState, change));
-    sending.current = sent.catch(() => undefined);
-    sent.then(
-      // The answer may be older than a change made since: the settings on the page stay as they are.
-      (answer) => setState((now) => ({ ...answer, voice: now.voice })),
-      (failure: Error) => {
-        setState((now) => ({ ...now, voice: before }));
-        setError(`Not saved. ${failure.message}`);
-      },
-    );
-  };
 
   /** Runs a helper call, then reads the state again. A failure is said on the page. */
   const act = async (work: () => Promise<unknown>) => {
