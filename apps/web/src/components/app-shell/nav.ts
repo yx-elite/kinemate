@@ -7,6 +7,7 @@ import { GitCompareIcon } from "@/components/icons/git-compare";
 import { HistoryIcon } from "@/components/icons/history";
 import { InfoIcon } from "@/components/icons/info";
 import { LayoutGridIcon } from "@/components/icons/layout-grid";
+import { MicIcon } from "@/components/icons/mic";
 import { PaletteIcon } from "@/components/icons/palette";
 import { PlayIcon } from "@/components/icons/play";
 import { SparklesIcon } from "@/components/icons/sparkles";
@@ -16,6 +17,7 @@ import { UserIcon } from "@/components/icons/user";
 export const SETTINGS_SECTIONS = [
   { slug: "profile", label: "Profile", icon: UserIcon },
   { slug: "ai", label: "AI settings", icon: SparklesIcon },
+  { slug: "voice", label: "Voice", icon: MicIcon },
   { slug: "usage", label: "Usage", icon: ChartColumnIncreasingIcon },
   { slug: "workspaces", label: "Workspaces", icon: FolderOpenIcon },
   { slug: "appearance", label: "Appearance", icon: SunIcon },

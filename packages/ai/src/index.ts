@@ -1,6 +1,6 @@
 export { runCheck } from "./checks.ts";
 export { findClaudeCode } from "./find-claude-code.ts";
-export { deleteApiKey, KeychainError, readApiKey } from "./keychain.ts";
+export { deleteApiKey, deleteSecret, KeychainError, readApiKey, readSecret, saveSecret, type Secret } from "./keychain.ts";
 export { listModels } from "./models.ts";
 export { readPlan } from "./plan-usage.ts";
 export { quietStatus } from "./status.ts";

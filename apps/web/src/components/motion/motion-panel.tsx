@@ -68,6 +68,8 @@ type Props = {
   handle?: Ref<ChatHandle>;
   /** Counts the clicks beside the machine: each one leaves no row of the chat chosen. */
   clears?: number;
+  /** The workspace's and module's names, a hint for the speech model. */
+  names?: readonly string[];
 };
 
 type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
@@ -86,7 +88,7 @@ type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
  * chats on this computer open again, read-only, and Replay walks the camera through one. Only the
  * builder asks Kinora and answers it. Everyone else sees the newest proposal.
  */
-export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onNewest, handle, clears = 0 }: Props) {
+export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onNewest, handle, clears = 0, names }: Props) {
   const { canEdit } = useBuilder();
   const run = useRun(workspaceId, moduleId);
   const { followed } = run;
@@ -268,6 +270,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       note={note}
       onWide={where === "dock" ? onEngage : undefined}
       onOpen={where === "dock" ? openChat : undefined}
+      names={names}
     />
   );
   const asking = followed !== undefined && canEdit;

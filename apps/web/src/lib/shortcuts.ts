@@ -1,13 +1,17 @@
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
+import { AGENT } from "./agent";
 
 /** A key pressed together with ⌘ on a Mac, or Ctrl on Windows. */
-type Shortcut = { key: string; label: string };
+export type Shortcut = { key: string; label: string };
 
 /** Every shortcut that works anywhere in the app, in the order the Keyboard shortcuts dialog lists them. */
 export const SHORTCUTS = {
   search: { key: "K", label: "Search" },
   settings: { key: ",", label: "Settings" },
 } as const satisfies Record<string, Shortcut>;
+
+/** Talks to the agent: only while the chat's bar is on screen, so it is not in the list above. */
+export const VOICE_SHORTCUT: Shortcut = { key: "E", label: `Talk to ${AGENT}` };
 
 const subscribeNever = () => () => {};
 

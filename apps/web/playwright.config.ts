@@ -31,6 +31,8 @@ export const standInPids = path.resolve(".cache", "e2e-stand-in-pids.json");
 const standInWorker = path.resolve("..", "..", "packages", "geometry", "test", "stand-in-worker", "stand-in-worker.mjs");
 // Test machines built from code, for the tests that need a real STEP file.
 export const testMachines = path.resolve(".cache", "e2e-test-machines");
+// What the speech stand-in "hears" from any recording, so no test loads a speech model.
+export const fakeHeard = "The two belts run right to left on top, and the pallets come back underneath.";
 // API keys saved by the tests go under this keychain name, never under yours.
 export const testKeychain = "Kinemate browser tests";
 
@@ -48,7 +50,13 @@ export default defineConfig({
   // The second one watches the time each test takes: see e2e/time-budget.ts.
   reporter: [[process.env.CI ? "github" : "list"], ["./e2e/time-budget.ts"]],
   use: { baseURL: `http://127.0.0.1:${port}`, trace: "retain-on-failure" },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // Chromium's pretend microphone plays a beep, and the page may use it without asking.
+  projects: [
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"], permissions: ["microphone"], launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] } },
+    },
+  ],
   // Playwright starts these one after another, so the second one starts after the build.
   webServer: [
     {
@@ -66,6 +74,7 @@ export default defineConfig({
         FAKE_CLAUDE_SCRIPT: fakeClaudeScript,
         FAKE_CLAUDE_RUN_RECORD: fakeRunRecord,
         KINEMATE_KEYCHAIN_SERVICE: testKeychain,
+        KINEMATE_SPEECH_FAKE: fakeHeard,
       },
       // Never reuse a server: one started without KINEMATE_HOME would write your real settings.
       reuseExistingServer: false,
