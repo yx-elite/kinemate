@@ -138,13 +138,20 @@ export function messageOf(typed: string): { message: string; find: boolean } {
 
 /** A question or a permission: what Kinora waits on you for. */
 export type Waiting = Extract<ChatItem, { kind: "question" | "permission" }>;
+/** A question, a permission or a change: what the card above the shut chat can ask you. */
+export type Asked = Extract<ChatItem, { kind: "question" | "permission" | "change" }>;
+
+const asks = (item: ChatItem): item is Asked =>
+  (item.kind === "question" && item.answer === undefined) || (item.kind === "permission" && item.allow === undefined) || (item.kind === "change" && item.ask && item.result === undefined);
+
+/** Every question, permission and change the newest turn waits on now, oldest first: none once it ended. */
+export function allAsked({ items, end }: ChatState): Asked[] {
+  if (end) return [];
+  return items.slice(items.findLastIndex((item) => item.kind === "you") + 1).filter(asks);
+}
 
 /** Every question and permission the newest turn waits on now, oldest first: none once it ended. */
-export function allWaiting({ items, end }: ChatState): Waiting[] {
-  if (end) return [];
-  const turn = items.findLastIndex((item) => item.kind === "you");
-  return items.slice(turn + 1).filter((item): item is Waiting => (item.kind === "question" && item.answer === undefined) || (item.kind === "permission" && item.allow === undefined));
-}
+export const allWaiting = (chat: ChatState): Waiting[] => allAsked(chat).filter((item): item is Waiting => item.kind !== "change");
 
 /** The newest question or permission the newest turn waits on now, if any. */
 export const waitingOn = (chat: ChatState): Waiting | undefined => allWaiting(chat).at(-1);

@@ -4,8 +4,14 @@ import { round, wordsFor } from "./timeline/words";
 /** A profile in a word: its name, or "own" for corners you dragged. */
 const profileOf = (step: MotionStep) => (step.do !== "move" ? "" : typeof step.profile === "string" ? step.profile : "own");
 
+/** Seconds to 0.01 s: a change such as 0.2 → 0.15 s must not read as 0.2 → 0.2 s. */
+const seconds = (value: number) => (Math.round(value * 100) / 100).toLocaleString("en");
+
 /** How many parts, in words: "1 part" or "3 parts". */
 const partsText = (count: number) => (count === 1 ? "1 part" : `${count} parts`);
+
+/** A change's reason after "Because", its first word in lower case unless it is a name such as "CDQ". */
+export const becauseText = (why: string) => `Because ${/^[A-Z][a-z]/.test(why) ? why.charAt(0).toLowerCase() + why.slice(1) : why}`;
 
 /**
  * Each step and each group a change of Kinora's touched, in one short line, for its card and its
@@ -18,13 +24,13 @@ export function changeLines(motion: Pick<MotionFile, "belts" | "groups" | "steps
   const words = wordsFor(motion ?? { belts: [], groups: [] }, known);
   const nameOf = (step: MotionStep) => words.nameOf(ownerOf(step));
   const lines = steps.map(({ before, after }) => {
-    if (!before && after) return `${nameOf(after)}: new step, ${words.what(after)}, ${round(after.time)} s, ${words.start(after)}`;
+    if (!before && after) return `${nameOf(after)}: new step, ${words.what(after)}, ${seconds(after.time)} s, ${words.start(after)}`;
     if (before && !after) return `${nameOf(before)}: step removed (${words.what(before)})`;
     if (!before || !after) return "";
     const unit = (step: MotionStep) => words.what(step).replace(/^.* to [\d.,]+/, "");
     const changed: string[] = [];
     if (JSON.stringify(before.start) !== JSON.stringify(after.start)) changed.push(`starts ${words.start(before)} → ${words.start(after)}`);
-    if (before.time !== after.time) changed.push(`time ${round(before.time)} → ${round(after.time)} s`);
+    if (before.time !== after.time) changed.push(`time ${seconds(before.time)} → ${seconds(after.time)} s`);
     if (before.do === "move" && after.do === "move" && before.to !== after.to) changed.push(`to ${round(before.to)} → ${round(after.to)}${unit(after)}`);
     if (before.do === "run" && after.do === "run" && before.to !== after.to) changed.push(`runs to ${after.to ?? "no station"}`);
     if (before.do === "pass" && after.do === "pass" && before.to !== after.to) changed.push(`passes to ${words.holderOf(before.to)} → ${words.holderOf(after.to)}`);
@@ -43,7 +49,8 @@ const carryText = (carries: Carries, unit: string) => `${carries.way ?? "lifts"}
 /**
  * A group's change in one line: what it is mounted on now, such as "Gripper: now mounted on Lift",
  * and what it carries, such as "Pop-up: carries from 10 → 12 mm", "Pusher: pushes from 20 mm" or
- * "Pop-up: carries nothing now". A carried thing says who holds it as the cycle starts.
+ * "Pop-up: carries nothing now". A carried thing says who holds it as the cycle starts, and the
+ * copies it gains or loses; a slide or turn where it starts and how it turns; a belt its speed.
  */
 function groupLine(motion: Pick<MotionFile, "groups"> | null, words: ReturnType<typeof wordsFor>, { id, before, after }: ChangedGroup): string {
   const group = motion?.groups.find((found) => found.id === id);
@@ -59,5 +66,15 @@ function groupLine(motion: Pick<MotionFile, "groups"> | null, words: ReturnType<
     else if (was && (was.way ?? "lifts") === (now.way ?? "lifts")) changed.push(`carries from ${round(was.from)} → ${round(now.from)}${unit}`);
     else changed.push(carryText(now, unit));
   }
+  const drawn = group && group.kind !== "carried" ? group.modelledAt : 0;
+  if (before.startsAt !== after.startsAt) changed.push(`starts at ${round(before.startsAt ?? drawn)} → ${round(after.startsAt ?? drawn)}${unit}`);
+  if (before.spins !== after.spins) changed.push(after.spins ? "spins round and round now" : "turns back and forth now");
+  if (JSON.stringify(before.drivenBy) !== JSON.stringify(after.drivenBy)) changed.push(after.drivenBy ? `turns with ${words.nameOf(after.drivenBy.belt)} (pulley ${round(after.drivenBy.diameter)} mm)` : "has steps of its own now");
+  if (before.speed !== after.speed) changed.push(after.speed === undefined ? "no speed now" : `runs at ${round(after.speed)} mm/s`);
+  const [had, has] = [new Set((before.copies ?? []).map((copy) => copy.id)), after.copies ?? []];
+  const added = has.filter((copy) => !had.has(copy.id));
+  const gone = [...had].filter((copy) => !has.some((other) => other.id === copy));
+  if (added.length > 0) changed.push(`adds ${added.map((copy) => `${copy.name ?? copy.id} at ${copy.at}`).join(", ")}`);
+  if (gone.length > 0) changed.push(`takes away ${gone.join(", ")}`);
   return `${words.nameOf(id)}: ${changed.join(", ") || "set again, as it was"}`;
 }

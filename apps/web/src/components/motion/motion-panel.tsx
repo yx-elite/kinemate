@@ -23,7 +23,7 @@ import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { END_WORDS, secondsText, tokensText, usdText } from "@/lib/run-text";
 import { AskStack } from "./ask-card";
-import { allWaiting, askedText, type ChatItem, type ChatState, changeWaiting, chatOf, messageOf, newestLook, waitingOn } from "./chat-items";
+import { allAsked, askedText, type ChatItem, type ChatState, changeWaiting, chatOf, messageOf, newestLook, waitingOn } from "./chat-items";
 import { ChatSteps, StepChips, Thinking, Ticking, WorkingMark, YouSaid } from "./chat-steps";
 import { actsOf, type KinoraAct, type PendingChange } from "./kinora-act";
 import { kinoraActing } from "./timeline/kinora-cursor";
@@ -397,11 +397,11 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   /** What waits at the bottom of the stage while the card is shut. */
   function docked() {
     if (going) {
-      const waiting = canEdit && chat ? allWaiting(chat) : [];
+      const waiting = canEdit && chat ? allAsked(chat) : [];
       return (
         <div className="flex w-full flex-col items-center gap-2">
-          <AskStack waiting={waiting} chatStart={Date.parse(current.run.startedAt)} onAnswer={run.answer} onPermit={run.permit} onOpen={openChat} />
-          <DockNews mark={<WorkingMark />} words={pending ? `${AGENT} asks to change the motion` : waiting.length > 0 ? `${AGENT} needs your answer` : `${AGENT} is working`} meta={<Ticking from={turnStart} />} onOpen={openChat} />
+          <AskStack waiting={waiting} chatStart={Date.parse(current.run.startedAt)} motion={motion ?? null} onAnswer={run.answer} onPermit={run.permit} onDecide={run.decide} onOpen={openChat} />
+          <DockNews mark={<WorkingMark />} words={pending && !canEdit ? `${AGENT} asks to change the motion` : waiting.length > 0 ? `${AGENT} needs your answer` : `${AGENT} is working`} meta={<Ticking from={turnStart} />} onOpen={openChat} />
         </div>
       );
     }

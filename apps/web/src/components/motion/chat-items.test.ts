@@ -1,6 +1,6 @@
 import type { RunEvent } from "@kinemate/schema";
 import { describe, expect, test } from "vitest";
-import { allWaiting, askedText, changesMade, changeWaiting, chatOf, messageOf, newestLook, waitingOn } from "./chat-items";
+import { allAsked, allWaiting, askedText, changesMade, changeWaiting, chatOf, messageOf, newestLook, waitingOn } from "./chat-items";
 
 const cost = { tokens: { in: 10, out: 200, cacheRead: 2000, cacheWrite: 500 }, usd: 0.31, usdExact: true };
 
@@ -115,8 +115,12 @@ test("a change of Kinora's waits for you while it asks, takes the steps as they 
   const waiting = chatOf(asked);
   expect(waiting.items[0]).toMatchObject({ kind: "you", steps: [{ id: "s1" }] });
   expect(changeWaiting(waiting)).toMatchObject({ id: "1.c1" });
+  // The card above the shut chat asks it too, but a change is no question to answer.
+  expect(allAsked(waiting).map((item) => item.kind)).toEqual(["change"]);
+  expect(allWaiting(waiting)).toEqual([]);
   const made = chatOf([...asked, { type: "change-end", id: "1.c1", result: "applied", steps: [{ id: "s1", before: step, after: { ...step, time: 0.45 } }] }]);
   expect(changeWaiting(made)).toBeUndefined();
+  expect(allAsked(made)).toEqual([]);
   expect(changesMade(made.items)).toMatchObject([{ id: "1.c1", steps: [{ after: { time: 0.45 } }] }]);
   const undone = chatOf([...asked, { type: "change-end", id: "1.c1", result: "applied" }, { type: "undone", ids: ["1.c1"] }]);
   expect(changesMade(undone.items)).toEqual([]);
