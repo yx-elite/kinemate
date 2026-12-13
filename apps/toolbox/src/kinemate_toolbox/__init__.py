@@ -226,7 +226,8 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         """Hands in what moves and a first draft of the cycle, in the drawing's own axes, in mm.
 
         belts: each belt, its parts, `direction` (the way it carries things) and `surface` (the
-        height of its top along the up axis). groups: parts that move together. A "slide" moves
+        height of its top along the up axis). A machine without a belt hands in `belts: []`.
+        groups: parts that move together. A "slide" moves
         along `axis` by up to `travel` mm; a "turn" turns about `axis` through `origin` by up to
         `travel` degrees; `modelledAt` is where the drawing shows it, from 0 to `travel`: for a
         cylinder, how far its rod is out of its body, not how high what it lifts stands. A slide
@@ -237,9 +238,10 @@ def make_server(request: dict[str, Any]) -> MCPServer:
 
         A "carried" group is ONE thing the machine carries, such as one pallet or one workpiece:
         make one group for each, never one group for all pallets, because each is at its own
-        place. Its `on` is the belt it rides, also when the drawing shows a lifter holding it
-        up, or a gripper-like slide or turn that holds it in the drawing, or left out for the
-        ground. A workpiece on its pallet, or a cap pressed onto a housing, is held by that
+        place. Its `on` is what it rests on in the drawing: the belt it rides, also when the
+        drawing shows a lifter holding it up; the slide or turn whose fixture it sits in, such as
+        an index table, or that grips it; or left out when it rests on something that never
+        moves. A workpiece on its pallet, or a cap pressed onto a housing, is held by that
         carried thing: its `on` (or a pass `to`) names it, and it goes wherever that goes.
         Something always holds it, and that changes as the cycle plays; it keeps its place as it
         changes hands:
@@ -250,7 +252,8 @@ def make_server(request: dict[str, Any]) -> MCPServer:
           `carries: {from: 10}`: it lifts the pallet from there, and on its way down leaves it on
           the belt at 10 mm and goes on alone. A pusher or an ejector has `way: "pushes"`: it
           takes the thing along from `from` and leaves it where it pushed it the moment it starts
-          back. Either way, the belt can then carry it on.
+          back. Either way, the belt can then carry it on. A thing pushed onto something else,
+          such as from a table onto a belt, also needs a pass `to` that at the end of the push.
         - Anything else is a step {do: "pass", thing, to}: a gripper or a clamp takes it (`to`
           its group), puts it on a belt (`to` the belt) or sets it down (`to: "ground"`). The
           thing changes hands as the step starts.

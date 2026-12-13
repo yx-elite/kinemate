@@ -680,6 +680,54 @@ On the test conveyor the same day, one run through the page: 12/12, both carry p
 each its own group; the pop-up carries from 10 mm), 135 s. Asked a question next, Kinora read the
 "Wrong" line of its own draft and said that two pallets end at the same place. Both turns: US $0.60.
 
+**A machine that is no conveyor, tried for real** (Claude Opus 5.5, the default effort, 13 December
+2026). `e2e/kinora-cell.spec.ts` imports the test cell through the page, asks Kinora to find what
+moves, answers every question with "use your best guess", and scores the hand-in with the cell's
+19 points:
+
+```sh
+KINEMATE_E2E_REAL_CLAUDE=1 pnpm e2e:local --grep "test cell"
+```
+
+| Run | Points | Seconds | US dollars | What it missed |
+| --- | --- | --- | --- | --- |
+| 1 | 18/19 | 141 | 0.67 | no station where the pusher leaves the part on the belt |
+| 2 | 18/19 | 151 | 0.60 | turned the index table the other way, after a question nobody answered |
+| 3 | 19/19 | 157 | 0.62 | nothing |
+| 4 | 18/19 | 147 | 0.55 | guessed the outfeed lift's stroke as 100 mm, after a question nobody answered |
+
+The dollars are worked out from each session's token counts, at the rate the last run's exact cost
+gives. The number the test prints is lower: it is the cost when the proposal was handed in, before
+the run ended. The prompt changed between the runs, as listed below; run 4 used it as it is now.
+
+Every run found the things no conveyor has, with no hint: the cap passes to the gripper once the
+jaws close and to its housing once pressed on, so it turns with the table and rides out with the
+housing; the housings start on the index table; the pusher pushes from 20 mm; the pushed housing
+passes to the outfeed belt, which is mounted on its lift; the housing leaves at the end of the belt
+and a new one comes in. Runs 1 and 3 bring a new cap in too, so their cycle ends as it began. Run
+1's hand-in was then played in the app by hand: the housing goes down with the belt on its lift,
+with its cap on. The points are as the score counts them now (see the last point below).
+
+What the runs changed:
+
+- The prompt no longer reads as if every machine had a belt. It says what a carried thing rests on
+  in any machine (a belt, a fixture on a table or a shuttle, a gripper, another thing, or nothing
+  that moves), that a thing a pusher moves onto something else needs a pass to it, and that a
+  station is also where a pusher or a gripper sets a thing down.
+- Which way an index table turns can't be read from one drawing alone, so Kinora asks. The prompt
+  now gives the rule an engineer would use: no part reaches the unload place before it was worked
+  on. Run 3 turned it the right way and said why: the empty fixture is the one just unloaded.
+- A stroke that no part's name gives is asked for, as it should be. The cell's outfeed lift has
+  only a guide named 150 and no drive, so run 4 asked, got no answer, guessed 100 mm and marked it
+  as not sure. With an engineer at the screen that is one click.
+- The test conveyor was scored again after each change of words, through the page: 11/12 once (a
+  station where a pallet is drawn on its way between two stoppers, and stopper 1 left out of the
+  cycle), then 12/12 with both carry checks and a full cycle, once the prompt said that each
+  stopper has its own station and that the draft moves every slide. US $0.47 and $0.58.
+- Two of the score's checks were stricter than the machine: a pulley found as a turn of its own on
+  the lift counted as missing from the lift, and the belt had to run after the lift moved. Both
+  are right either way, and the score now says so.
+
 **The recording.** With `KINEMATE_RECORD_RUN=1`, a run that gets 12/12 is saved to
 `packages/ai/test/recordings/run-test-conveyor.jsonl`, with only the fields Kinemate reads (see
 the recorder in [ai-provider.md](ai-provider.md)): tool uses and token counts, never the words
