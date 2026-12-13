@@ -134,8 +134,10 @@ export function StepCard({
   const followed = followedBy(step.start);
   const wait = step.start.wait ?? 0;
   const name = words.nameOf(ownerOf(step));
-  /** Who can hold a carried thing: every slide, turn and belt, the ground, and away. */
+  /** What a group can be mounted on, and what can hold a carried thing: every slide, turn and belt. */
   const holders = [...motion.groups.filter((found) => found.kind !== "carried"), ...motion.belts].map((found) => ({ value: found.id, label: found.name, icon: KIND_ICONS["kind" in found ? found.kind : "belt"] }));
+  /** The other carried things, which can hold this one too, such as its pallet. */
+  const otherThings = motion.groups.filter((found) => found.kind === "carried" && step.do === "pass" && found.id !== step.thing).map((found) => ({ value: found.id, label: found.name, icon: KIND_ICONS.carried }));
   /** What the step does, in a few words, and which way: from where its group stood to where it goes. */
   const does = words.does(step, from);
   const Way = WAYS[does.way];
@@ -255,13 +257,13 @@ export function StepCard({
         )}
         {step.do === "pass" && (
           <div className="flex flex-col px-3 pt-2 pb-3">
-            <Row label="Passes to" info="Who holds it from the moment this step starts. It keeps its place as it changes hands. On the ground it stays where it is; away, it leaves the machine and fades out.">
+            <Row label="Passes to" info="Who holds it from the moment this step starts. It keeps its place as it changes hands. On another carried thing, such as its pallet, it goes wherever that goes. On the ground it stays where it is; away, it leaves the machine and fades out.">
               <PickMenu
                 label="Passes to"
                 value={step.to}
                 disabled={off}
                 onChange={(to) => edit({ to })}
-                options={[...holders, { value: GROUND, label: "The ground" }, { value: AWAY, label: "Away" }]}
+                options={[...holders, ...otherThings, { value: GROUND, label: "The ground" }, { value: AWAY, label: "Away" }]}
               />
             </Row>
             {step.to !== AWAY && (

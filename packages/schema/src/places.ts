@@ -3,9 +3,10 @@ import { along, type MotionFile, type StepTime, timing } from "./motion.ts";
 
 // Where everything is at any time of the cycle: the one sum the 3D view, the timeline and Kinora
 // all read. A slide or turn stands where its moves put it, on top of the group it is mounted on.
-// A carried thing, such as a pallet, always has one holder: a belt, a slide or turn, the ground, or
-// it is away. The holder changes as the cycle plays, and the thing keeps its place as it changes
-// hands, so it goes on from where it was left. See docs/motion.md.
+// A carried thing, such as a pallet, always has one holder: a belt, a slide or turn, another carried
+// thing (a workpiece on its pallet), the ground, or it is away. The holder changes as the cycle
+// plays, and the thing keeps its place as it changes hands, so it goes on from where it was left.
+// See docs/motion.md.
 
 /** A point or a direction, in mm in the drawing's frame. */
 type Point = readonly [number, number, number];
@@ -94,7 +95,7 @@ type Span = {
   /** A belt's run carrying it `by` mm along `way`. */
   ride?: { start: number; end: number; way: Point; by: number };
   /** The slide or turn that carries it past its meeting point, and what held it before: it goes back there. */
-  lifted?: { by: string; rests: string };
+  taken?: { by: string; rests: string };
   /** What made the holder change: a step's id, or the slide or turn that took or left it. Left out for where it starts. */
   why?: string;
 };
@@ -179,38 +180,66 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
     const own = by === 0 ? STILL : group.kind === "slide" ? shift(unit(group.axis).map((value) => value * by) as unknown as Point) : turnAbout(unit(group.axis), group.origin, by);
     return group.on === undefined ? own : then(moverMove(group.on, t, [...seen, id]), own);
   };
-  const holderMove = (on: string, t: number) => (movers.has(on) ? moverMove(on, t) : STILL);
 
   const things = motion.groups.filter((group) => group.kind === "carried");
-  const spans = new Map<string, Span[]>(things.map((thing) => [thing.id, [{ from: 0, on: thing.on ?? GROUND, base: STILL }]]));
+  const thingIds = new Set(things.map((thing) => thing.id));
+  const startsOn = new Map(things.map((thing) => [thing.id, thing.on ?? GROUND]));
+  /** Who holds a carried thing that holds it in turn, as the cycle starts: a loop of holders is refused by the checks, but a thing in one still stands on the ground. */
+  const firstHolder = (id: string): string => {
+    const seen = [id];
+    for (let on = startsOn.get(id)!; thingIds.has(on); on = startsOn.get(on)!) {
+      if (seen.includes(on)) return GROUND;
+      seen.push(on);
+    }
+    return startsOn.get(id)!;
+  };
+  const spans = new Map<string, Span[]>(things.map((thing) => [thing.id, [{ from: 0, on: firstHolder(thing.id), base: STILL }]]));
   const fades = new Map<string, Fade[]>();
   const spanAt = (id: string, t: number) => spans.get(id)!.findLast((span) => span.from <= t)!;
-  /** A thing's move in the drawing's frame at `t`, on the stretch `span`. */
-  const worldOf = (span: Span, t: number): Move => {
+  /** The carried things that hold `id` at `t`, nearest first, and the holder at the bottom: a belt, a slide or turn, the ground or away. */
+  const chainOf = (id: string, t: number): { things: string[]; bottom: string } => {
+    const held: string[] = [];
+    let on = spanAt(id, t).on;
+    while (thingIds.has(on) && !held.includes(on) && on !== id) {
+      held.push(on);
+      on = spanAt(on, t).on;
+    }
+    return { things: held, bottom: on };
+  };
+  /** Whether a carried thing is out of the machine at `t`: it is away, or what holds it is. */
+  const outAt = (id: string, t: number) => chainOf(id, t).bottom === AWAY;
+  /** The move of whoever holds a thing: a slide or turn, or another carried thing; nothing for a belt, the ground or away. `seen` stops a loop. */
+  const holderMove = (on: string, t: number, seen: readonly string[]): Move => (movers.has(on) ? moverMove(on, t) : thingIds.has(on) && !seen.includes(on) ? worldOf(spanAt(on, t), t, [...seen, on]) : STILL);
+  /** A thing's move in the drawing's frame at `t`, on the stretch `span`: its own place, on top of its holder's move. */
+  function worldOf(span: Span, t: number, seen: readonly string[] = []): Move {
     let own = span.base;
     if (span.ride) {
       const { start, end, way, by } = span.ride;
       const gone = by * (t >= end ? 1 : t <= start ? 0 : along((t - start) / (end - start), "smooth"));
       if (gone !== 0) own = then(shift([way[0] * gone, way[1] * gone, way[2] * gone]), own);
     }
-    return then(holderMove(span.on, t), own);
-  };
+    return then(holderMove(span.on, t, seen), own);
+  }
   /** A thing changes hands at `t` and keeps its place, or stands where `world` puts it. */
-  const hand = (id: string, t: number, on: string, rest: Pick<Span, "lifted" | "why">, world?: Move) => {
+  const hand = (id: string, t: number, on: string, rest: Pick<Span, "taken" | "why">, world?: Move) => {
     const list = spans.get(id)!;
-    const now = world ?? worldOf(list.at(-1)!, t);
-    const next: Span = { from: t, on, base: movers.has(on) ? then(undo(moverMove(on, t)), now) : now, ...rest };
+    const now = world ?? worldOf(list.at(-1)!, t, [id]);
+    const next: Span = { from: t, on, base: movers.has(on) || thingIds.has(on) ? then(undo(holderMove(on, t, [id])), now) : now, ...rest };
     // A change at the very moment of the last one takes its place.
     if (list.at(-1)!.from === t) list[list.length - 1] = next;
     else list.push(next);
   };
 
-  /** Whether the slide or turn `group` reaches the thing `id` at `t`: the thing stands on it, ahead of it along its way, or at a turn's side. */
+  /**
+   * Whether the slide or turn `group` reaches the thing `id` at `t`: the thing stands on it, ahead
+   * of it along its way, or at a turn's side. A thing another carried thing holds is never reached
+   * on its own: it comes along with its holder.
+   */
   const reaches = (group: Mover, id: string, t: number): boolean => {
     const own = boxes.get(group.id);
     const box = boxes.get(id);
     const span = spans.get(id)!.at(-1)!;
-    if (!own || !box || span.on === AWAY) return false;
+    if (!own || !box || span.on === AWAY || thingIds.has(span.on)) return false;
     const move = moverMove(group.id, t);
     const mine = movedBox(move, own);
     const theirs = movedBox(worldOf(span, t), box);
@@ -251,7 +280,7 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
   // The cycle starts with each carrying slide or turn holding what the drawing shows on it.
   for (const group of movers.values()) {
     if (!group.carries || group.modelledAt < group.carries.from) continue;
-    for (const thing of things) if (reaches(group, thing.id, 0)) hand(thing.id, 0, group.id, { lifted: { by: group.id, rests: spans.get(thing.id)!.at(-1)!.on } });
+    for (const thing of things) if (reaches(group, thing.id, 0)) hand(thing.id, 0, group.id, { taken: { by: group.id, rests: spans.get(thing.id)!.at(-1)!.on } });
   }
 
   const stations = motion.stations;
@@ -294,22 +323,25 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
       const world = station && box ? shift(minus(station.at, middle(box))) : undefined;
       const fade = step.to === AWAY ? 0 : was.on === AWAY ? 1 : undefined;
       if (fade !== undefined) fades.set(step.thing, [...(fades.get(step.thing) ?? []), { start: t, end: t + step.time, to: fade }]);
-      hand(step.thing, t, step.to, { why: step.id }, world);
-      join(step.thing, step.to, t);
+      // A thing can't come to hold what holds it: it stays on the ground where it is instead.
+      const to = thingIds.has(step.to) && (step.to === step.thing || chainOf(step.to, t).things.includes(step.thing)) ? GROUND : step.to;
+      hand(step.thing, t, to, { why: step.id }, world);
+      join(step.thing, to, t);
     } else if (change.kind === "meet") {
       const { group, up } = change;
       for (const thing of things) {
         const was = spans.get(thing.id)!.at(-1)!;
-        if (up && was.lifted?.by !== group.id && reaches(group, thing.id, t)) hand(thing.id, t, group.id, { lifted: { by: group.id, rests: was.on }, why: group.id });
-        else if (!up && was.lifted?.by === group.id) {
-          hand(thing.id, t, was.lifted.rests, { why: group.id });
-          join(thing.id, was.lifted.rests, t);
+        if (up && was.taken?.by !== group.id && reaches(group, thing.id, t)) hand(thing.id, t, group.id, { taken: { by: group.id, rests: was.on }, why: group.id });
+        else if (!up && was.taken?.by === group.id) {
+          hand(thing.id, t, was.taken.rests, { why: group.id });
+          join(thing.id, was.taken.rests, t);
         }
       }
     } else for (const thing of things) ride(thing.id, change.step, t);
   }
 
-  const shownAt = (id: string, t: number): number => {
+  /** A thing's own fade alone, at `t`. */
+  const ownShown = (id: string, t: number): number => {
     let shown = 1;
     for (const fade of fades.get(id) ?? []) {
       if (t <= fade.start) break;
@@ -318,10 +350,12 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
     }
     return shown;
   };
+  /** How much of a thing shows at `t`: its own fade, and never more than what holds it. */
+  const shownAt = (id: string, t: number) => Math.min(ownShown(id, t), ...chainOf(id, t).things.map((holder) => ownShown(holder, t)));
   const thing = (id: string, t: number): ThingPlace | undefined => {
     if (!spans.has(id)) return undefined;
     const span = spanAt(id, t);
-    return { on: span.on, move: worldOf(span, t), shown: shownAt(id, t) };
+    return { on: span.on, move: worldOf(span, t, [id]), shown: shownAt(id, t) };
   };
 
   const held = new Map<string, Held[]>();
@@ -333,10 +367,11 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
 
   // Two things in one place, looked for as each step ends and as the cycle ends. A pair the drawing shows that way is left out.
   const clashes: Clash[] = [];
-  /** Whether the two things' boxes go into each other at `t`, or as drawn when no time is given. */
+  /** Whether the two things' boxes go into each other at `t`, or as drawn when no time is given. A thing and what holds it, directly or through others, never clash. */
   const into = (a: string, b: string, t?: number): boolean => {
     const [one, other] = [a, b].map((id) => ({ place: t === undefined ? undefined : thing(id, t)!, box: boxes.get(id) }));
-    if (!one.box || !other.box || one.place?.on === AWAY || other.place?.on === AWAY) return false;
+    if (!one.box || !other.box) return false;
+    if (t !== undefined && (outAt(a, t) || outAt(b, t) || chainOf(a, t).things.includes(b) || chainOf(b, t).things.includes(a))) return false;
     const [mine, theirs] = [movedBox(one.place?.move ?? STILL, one.box), movedBox(other.place?.move ?? STILL, other.box)];
     return mine.at.every((value, axis) => mine.half[axis] + theirs.half[axis] - Math.abs(value - theirs.at[axis]) > CLASH);
   };

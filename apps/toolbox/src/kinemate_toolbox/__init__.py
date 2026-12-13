@@ -222,8 +222,10 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         make one group for each, never one group for all pallets, because each is at its own
         place. Its `on` is the belt it rides, also when the drawing shows a lifter holding it
         up, or a gripper-like slide or turn that holds it in the drawing, or left out for the
-        ground. Something always holds it, and that changes as the cycle plays; it keeps its
-        place as it changes hands:
+        ground. A workpiece on its pallet, or a cap pressed onto a housing, is held by that
+        carried thing: its `on` (or a pass `to`) names it, and it goes wherever that goes.
+        Something always holds it, and that changes as the cycle plays; it keeps its place as it
+        changes hands:
         - A belt's run carries what is on it to the next station ahead, or to the station `to`.
         - A slide that lifts or pushes what stands on it says `carries: {from}`: how far along
           its travel it meets the thing. A pop-up that travels 10 mm before it touches the
@@ -298,7 +300,8 @@ def make_server(request: dict[str, Any]) -> MCPServer:
     @server.tool(annotations=SPEAK)
     async def add_step(step: Step) -> str:
         """Adds one step to the cycle, with its own new name: a move, a belt's run, or a pass of
-        a carried thing to a new holder (see submit_proposal)."""
+        a carried thing to a new holder (see submit_proposal). A workpiece set on its pallet, or
+        a cap pressed onto a housing, passes `to` that carried thing and then moves with it."""
         return await edit(
             lambda cycle: cycles.add_step(cycle.draft, step), str(step.get("why", ""))
         )

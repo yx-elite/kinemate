@@ -93,6 +93,17 @@ describe("the timeline now", () => {
     expect(timelineNow(null, { id: "p001", proposal: crowded }, [...parts, spare])).toContain("- Wrong: from 0.4 s Pallet 1 (pallet1) and Pallet 2 (pallet2) stand in the same place. Move one on, or pass it away, before the other comes.");
   });
 
+  it("says that a thing on another carried thing goes wherever that goes", () => {
+    const groups: Proposal["groups"] = [
+      { id: "pallet1", name: "Pallet 1", parts: ["/a/pallet"], evidence: "a plate", sure: "high", kind: "carried", on: "top" },
+      { id: "part", name: "Part", parts: ["/a/part"], evidence: "on the plate", sure: "high", kind: "carried", on: "pallet1" },
+    ];
+    const cycle: Proposal["cycle"] = [{ id: "in", do: "run", belt: "top", start: { first: true }, time: 1, why: "in" }];
+    const text = timelineNow(null, { id: "p001", proposal: { ...proposal, groups, cycle } })!;
+    expect(text).toContain("a thing on another carried thing goes wherever that goes");
+    expect(text).toContain("- Part (part): starts on pallet1, moving with it; ends on pallet1, moving with it.");
+  });
+
   it("names the parts that turn see-through for a step, and whether the engineer accepted them", () => {
     const motion = motionFromProposal("p001", proposal);
     motion.steps[1] = { ...motion.steps[1]!, seeThrough: { parts: ["/a/guard"], why: "hides it", accepted: false } };

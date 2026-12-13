@@ -49,8 +49,8 @@ const mover = { travel: z.number().positive(), modelledAt: z.number().min(0), on
  * `axis` through `origin` by up to `travel` degrees. `modelledAt` is where the drawing shows it,
  * from 0 to `travel`. A slide or turn mounted `on` another one moves with it, such as a gripper on
  * its lift. A carried group is one thing the machine carries, such as one pallet: it starts `on` a
- * belt or a slide or turn, or on the ground when left out, and who holds it changes as the cycle
- * plays (see places.ts).
+ * belt, a slide or turn, or another carried thing (a workpiece on its pallet), or on the ground when
+ * left out, and who holds it changes as the cycle plays (see places.ts).
  */
 export const Group = z.discriminatedUnion("kind", [
   z.object({ ...finding, kind: z.literal("slide"), axis: Direction, ...mover }),
@@ -89,8 +89,8 @@ export const MoveProfile = z.union([
 export type MoveProfile = z.infer<typeof MoveProfile>;
 
 /**
- * A carried thing passes to a new holder as the step starts: a belt or a slide or turn by its id,
- * the ground, or away. It keeps its place, unless `at` names the station it shows up at, as a thing
+ * A carried thing passes to a new holder as the step starts: a belt, a slide or turn, or another
+ * carried thing by its id, the ground, or away. It keeps its place, unless `at` names the station it shows up at, as a thing
  * coming back from away does. The step's time is how long it fades out or in.
  */
 const pass = { do: z.literal("pass"), thing: Id, to: Id, at: z.string().min(1).optional() };
@@ -179,8 +179,8 @@ export type Proposal = z.infer<typeof Proposal>;
 
 /**
  * What doesn't fit together inside a proposal, in plain words for Claude to fix: a name used
- * twice, a step, a mount or a carried group that points at nothing, a move past its travel, a turn
- * with its start, or steps that wait for each other in a loop. That every part exists is checked
+ * twice, a step, a mount or a carried group that points at nothing, a move past its travel, groups
+ * mounted or carried things held in a loop, or steps that wait for each other in a loop. That every part exists is checked
  * against the part list, by the tool box.
  */
 export function proposalProblems(proposal: { belts: Pick<Belt, "id">[]; groups: Group[]; stations?: Pick<Station, "name">[]; cycle: LinkedStep[] }): string[] {
@@ -194,7 +194,8 @@ export function proposalProblems(proposal: { belts: Pick<Belt, "id">[]; groups: 
   const stations = proposal.stations && new Set(proposal.stations.map((station) => station.name));
   for (const group of proposal.groups) {
     if (group.kind === "carried") {
-      if (group.on !== undefined && !belts.has(group.on) && !movers.has(group.on)) problems.push(`"${group.id}" rides on "${group.on}", which is no belt, slide or turn.`);
+      if (group.on === group.id) problems.push(`"${group.id}" can't be held by itself.`);
+      else if (group.on !== undefined && !belts.has(group.on) && !movers.has(group.on) && !things.has(group.on)) problems.push(`"${group.id}" rides on "${group.on}", which is no belt, slide, turn or carried thing.`);
       continue;
     }
     if (group.modelledAt > group.travel) problems.push(`"${group.id}" is drawn at ${group.modelledAt}, past its travel of ${group.travel}.`);
@@ -203,6 +204,8 @@ export function proposalProblems(proposal: { belts: Pick<Belt, "id">[]; groups: 
   }
   const mounted = mountLoop(movers);
   if (mounted) problems.push(`Groups are mounted on each other in a loop: ${mounted.join(" → ")}.`);
+  const holding = holdLoop(proposal.groups);
+  if (holding) problems.push(`Carried things hold each other in a loop: ${holding.join(" → ")}.`);
   const steps = new Map(proposal.cycle.map((found) => [found.id, found]));
   for (const found of proposal.cycle) {
     if (found.do === "run" && !belts.has(found.belt)) problems.push(`Step "${found.id}" runs "${found.belt}", which is no belt.`);
@@ -214,7 +217,8 @@ export function proposalProblems(proposal: { belts: Pick<Belt, "id">[]; groups: 
     }
     if (found.do === "pass") {
       if (!things.has(found.thing)) problems.push(`Step "${found.id}" passes "${found.thing}", which is no carried group.`);
-      if (found.to !== GROUND && found.to !== AWAY && !belts.has(found.to) && !movers.has(found.to)) problems.push(`Step "${found.id}" passes "${found.thing}" to "${found.to}", which is no belt, slide or turn, nor "${GROUND}" or "${AWAY}".`);
+      if (found.to === found.thing) problems.push(`Step "${found.id}" passes "${found.thing}" to itself.`);
+      else if (found.to !== GROUND && found.to !== AWAY && !belts.has(found.to) && !movers.has(found.to) && !things.has(found.to)) problems.push(`Step "${found.id}" passes "${found.thing}" to "${found.to}", which is no belt, slide, turn or carried thing, nor "${GROUND}" or "${AWAY}".`);
       if (found.at !== undefined && stations && !stations.has(found.at)) problems.push(`Step "${found.id}" puts "${found.thing}" at "${found.at}", which is no station.`);
     }
     const before = waitsFor(found.start);
@@ -242,6 +246,9 @@ function loopIn(before: ReadonlyMap<string, string | undefined>): string[] | und
 
 /** A loop of groups mounted on each other, or undefined. */
 const mountLoop = (movers: ReadonlyMap<string, { on?: string }>) => loopIn(new Map([...movers].map(([id, group]) => [id, group.on])));
+
+/** A loop of carried things that hold each other as the cycle starts, or undefined. A thing on itself is a problem of its own. */
+const holdLoop = (groups: readonly Group[]) => loopIn(new Map(groups.flatMap((group) => (group.kind === "carried" ? [[group.id, group.on === group.id ? undefined : group.on] as const] : []))));
 
 /** The step a start waits for, if any. */
 export const waitsFor = (start: Start): string | undefined => ("after" in start ? start.after : "with" in start ? start.with : undefined);

@@ -37,7 +37,7 @@ describe("Proposal", () => {
   });
 
   it("gives the same problems through parsing, so a bad proposal never parses", () => {
-    expect(Proposal.safeParse(changed((p) => (p.groups[2].id = "s1"))).error?.issues.map((issue) => issue.message)).toEqual(['The name "s1" is used twice.']);
+    expect(Proposal.safeParse(changed((p) => (p.groups[3].id = "s1"))).error?.issues.map((issue) => issue.message)).toEqual(['The name "s1" is used twice.']);
   });
 });
 

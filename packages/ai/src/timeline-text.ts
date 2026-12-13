@@ -41,6 +41,9 @@ function holdersText(motion: Pick<MotionFile, "belts" | "groups" | "stations" | 
     if (group.on !== undefined) lines.push(`- ${group.name} (${group.id}) is mounted on ${holderId(group.on)} and moves with it.`);
     if (group.carries) lines.push(`- ${group.name} (${group.id}) carries what stands on it from ${round(group.carries.from)} ${group.kind === "slide" ? "mm" : "degrees"} of its travel: under that it moves alone.`);
   }
+  const carried = new Set(motion.groups.flatMap((group) => (group.kind === "carried" ? [group.id] : [])));
+  /** A holder by its id; another carried thing says that the thing goes wherever it goes. */
+  const holder = (on: string) => (carried.has(on) ? `${on}, moving with it` : holderId(on));
   const boxes = parts ? boxesOf(motion.groups, parts) : new Map<string, DrawnBox>();
   const places = placesOf(motion, boxes);
   const vector = (values: readonly number[]) => `[${values.map((value) => Math.round(value)).join(", ")}]`;
@@ -57,9 +60,9 @@ function holdersText(motion: Pick<MotionFile, "belts" | "groups" | "stations" | 
     };
     const story = held.map((stretch, at) => {
       const why = stretch.why === undefined ? "" : motion.steps.some((step) => step.id === stretch.why) ? ` (step ${stretch.why})` : ` (as ${stretch.why} passes its meeting point)`;
-      return at === 0 && stretch.from === 0 ? `starts on ${holderId(stretch.on)}${whereAt(0)}` : `from ${round(stretch.from)} s on ${holderId(stretch.on)}${why}`;
+      return at === 0 && stretch.from === 0 ? `starts on ${holder(stretch.on)}${whereAt(0)}` : `from ${round(stretch.from)} s on ${holder(stretch.on)}${why}`;
     });
-    const ends = end.on === AWAY ? "ends away" : `ends on ${holderId(end.on)}${whereAt(places.cycle)}`;
+    const ends = end.on === AWAY ? "ends away" : `ends on ${holder(end.on)}${whereAt(places.cycle)}`;
     lines.push(`- ${group.name} (${group.id}): ${[...story, ends].join("; ")}.${box ? "" : " Its place is not known yet: the 3D model has no box for its parts."}`);
   }
   // Two things can't stand in one place: a step is missing, such as the first one leaving.
@@ -68,7 +71,7 @@ function holdersText(motion: Pick<MotionFile, "belts" | "groups" | "stations" | 
     lines.push(`- Wrong: from ${round(clash.from)} s ${a} and ${b} stand in the same place. Move one on, or pass it away, before the other comes.`);
   }
   if (lines.length === 0) return undefined;
-  return `What holds what (worked out from the steps, as the 3D view plays them; a thing keeps its place when it changes hands, and the next step moves it on from there):\n${lines.join("\n")}`;
+  return `What holds what (worked out from the steps, as the 3D view plays them; a thing keeps its place when it changes hands, and the next step moves it on from there; a thing on another carried thing goes wherever that goes):\n${lines.join("\n")}`;
 }
 
 const startText = (start: AnyStep["start"]) =>

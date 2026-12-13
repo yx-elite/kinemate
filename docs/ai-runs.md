@@ -152,7 +152,8 @@ still knows what it looked at, what the tool box answered, and why it decided wh
   Each ends with **what holds what**, worked out by `placesOf` exactly as the 3D view plays it: the
   groups that are mounted or carry, then for each carried thing who holds it from when, why (the
   step, or the point where a carrying group meets or leaves it), and where it is at the end of the
-  cycle (the station, or its middle in mm). So Kinora plans a step from where the thing is then,
+  cycle (the station, or its middle in mm). A holder that is another carried thing says so
+  ("starts on pallet1, moving with it"). So Kinora plans a step from where the thing is then,
   not from where the drawing shows it. A line that starts with "Wrong" names two things the steps
   bring to the same place, such as a pallet that rides to a station where another still stands. The helper gives it the part list's boxes for this
   (`whatIsKnown` in `ai-runs.ts`).
@@ -398,7 +399,9 @@ the tool's input. Before it writes `proposal.json` into the run folder, it check
 pallet, with `on` for who holds it as the cycle starts; `carries: { from }` on a slide or turn
 that lifts or pushes what stands on it, with how far it goes before it meets the thing; a `pass`
 step where a thing changes hands, leaves the machine (`to: "away"`) or comes back at a station
-(`at`); and `on` for a slide or turn mounted on another. The names `ground` and `away` are kept, so
+(`at`); and `on` for a slide or turn mounted on another. A carried thing can be held by another
+one, such as a workpiece on its pallet or a cap pressed onto a housing: its `on`, or a pass `to`,
+names that thing, and it goes wherever that goes. The names `ground` and `away` are kept, so
 no belt or group can have them.
 
 A wrong proposal comes back as an error that lists up to ten problems, and nothing is written.

@@ -53,7 +53,8 @@ AWAY = "away"
 
 def proposal_problems(proposal: dict[str, Any]) -> list[str]:
     """What doesn't fit together: a name used twice, a step, a mount or a carried group that
-    points at nothing, a move past its travel, or steps that wait for each other in a loop."""
+    points at nothing, a move past its travel, groups mounted or carried things held in a loop, or
+    steps that wait for each other in a loop."""
     problems: list[str] = []
     found_things = [*proposal["belts"], *proposal["groups"]]
     ids = [found["id"] for found in [*found_things, *proposal["cycle"]]]
@@ -71,8 +72,12 @@ def proposal_problems(proposal: dict[str, Any]) -> list[str]:
     for group in proposal["groups"]:
         id, on = group["id"], group.get("on")
         if group["kind"] == "carried":
-            if on is not None and on not in belts and on not in movers:
-                problems.append(f'"{id}" rides on "{on}", which is no belt, slide or turn.')
+            if on == id:
+                problems.append(f'"{id}" can\'t be held by itself.')
+            elif on is not None and on not in belts and on not in movers and on not in things:
+                problems.append(
+                    f'"{id}" rides on "{on}", which is no belt, slide, turn or carried thing.'
+                )
             continue
         travel = _number(group["travel"])
         if group["modelledAt"] > group["travel"]:
@@ -86,6 +91,15 @@ def proposal_problems(proposal: dict[str, Any]) -> list[str]:
     mounted = _loop_in({id: group.get("on") for id, group in movers.items()})
     if mounted:
         problems.append(f"Groups are mounted on each other in a loop: {' → '.join(mounted)}.")
+    holding = _loop_in(
+        {
+            g["id"]: None if g.get("on") == g["id"] else g.get("on")
+            for g in proposal["groups"]
+            if g["kind"] == "carried"
+        }
+    )
+    if holding:
+        problems.append(f"Carried things hold each other in a loop: {' → '.join(holding)}.")
     steps = {found["id"] for found in proposal["cycle"]}
     for found in proposal["cycle"]:
         name = f'Step "{found["id"]}"'
@@ -106,10 +120,12 @@ def proposal_problems(proposal: dict[str, Any]) -> list[str]:
             thing, to = found["thing"], found["to"]
             if thing not in things:
                 problems.append(f'{name} passes "{thing}", which is no carried group.')
-            if to not in (GROUND, AWAY) and to not in belts and to not in movers:
+            if to == thing:
+                problems.append(f'{name} passes "{thing}" to itself.')
+            elif to not in (GROUND, AWAY) and to not in belts | movers.keys() | things:
                 problems.append(
-                    f'{name} passes "{thing}" to "{to}", which is no belt, slide or turn, nor '
-                    f'"{GROUND}" or "{AWAY}".'
+                    f'{name} passes "{thing}" to "{to}", which is no belt, slide, turn or carried '
+                    f'thing, nor "{GROUND}" or "{AWAY}".'
                 )
             if "at" in found and found["at"] not in stations:
                 problems.append(f'{name} puts "{thing}" at "{found["at"]}", which is no station.')

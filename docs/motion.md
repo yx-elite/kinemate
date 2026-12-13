@@ -40,8 +40,8 @@ together, with the same checks as a proposal (`proposalProblems`), and parsing r
 ## What the machine carries
 
 A carried group is one thing the machine carries, such as one pallet or one workpiece. Something
-always holds it: a belt, a slide or turn, the ground (`"ground"`: it stays where it is), or it is
-out of the machine (`"away"`: out of sight). `on` says who holds it as the cycle starts; left out,
+always holds it: a belt, a slide or turn, another carried thing, the ground (`"ground"`: it stays
+where it is), or it is out of the machine (`"away"`: out of sight). `on` says who holds it as the cycle starts; left out,
 it is the ground. Who holds it changes as the cycle plays, in three ways, and the thing keeps its
 place each time, so it goes on from where it was left:
 
@@ -65,6 +65,16 @@ place each time, so it goes on from where it was left:
 A slide or turn can be mounted on another one: `on: "lift"`. It then moves with it, as a gripper
 on its lift on its carriage does, and what it holds moves with both.
 
+**A carried thing can hold another one.** A workpiece rides on its pallet, and a cap pressed onto a
+housing moves with the housing. Then the workpiece's `on` is the pallet, or a pass step hands it
+`to` the pallet. It goes wherever the pallet goes: when a pop-up lifts the pallet, or a belt carries
+it, or a gripper takes it. It shows no more than the pallet does, so a part on a pallet that left
+the machine is out of sight too. A carrying slide or turn and a belt's run only take things that no
+other carried thing holds, and what those hold comes along. A thing and what holds it are never
+named as two things in one place. A thing can't hold itself, and the checks refuse things that hold
+each other in a loop. A pass that would close such a loop as the cycle plays leaves the thing on
+the ground, where it is.
+
 Each pallet is its own carried group, so each can stand at its own station. With several things
 on one belt, a run carries each to its own next station.
 
@@ -79,7 +89,8 @@ belt and no carrying slide moves it.
 
 On the timeline, each carried thing has a row under **Carried**. Its pass steps are its bars, and
 the name of who holds it is written along the row from when they take it. Add a pass with the "+"
-on its row. A move's card also shows what its group is mounted on, and from where it carries what
+on its row. In a pass step's card, **Passes to** lists the belts, slides and turns, the other
+carried things, the ground and away; a pass to a carried thing reads "Part goes onto Pallet 1". A move's card also shows what its group is mounted on, and from where it carries what
 stands on it; both hold for the group in all its steps.
 
 Not yet: a belt mounted on something that moves (a lift with its own belt), and things that wait

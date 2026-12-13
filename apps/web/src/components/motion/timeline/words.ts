@@ -16,17 +16,19 @@ export function wordsFor(found: { belts: readonly Belt[]; groups: readonly Group
   const nameOf = (id: string) => things.get(id)?.name ?? id;
   /** A holder of a carried thing by name: a belt or a group, the ground, or away. */
   const holderOf = (id: string) => (id === GROUND ? "the ground" : id === AWAY ? "away" : nameOf(id));
+  const kindOf = (id: string) => {
+    const thing = things.get(id);
+    return thing && "kind" in thing ? thing.kind : undefined;
+  };
+  /** How a thing changes hands, after its name: it goes onto another carried thing, such as its pallet, or passes to a belt, slide or turn. */
+  const passTo = (to: string) => (kindOf(to) === "carried" ? `goes onto ${nameOf(to)}` : `passes to ${nameOf(to)}`);
   /** A pass in words: who takes the thing, or that it leaves, comes in or is set down. */
   const pass = (step: Extract<Said, { do: "pass" }>): { words: string; way: Way } => {
     const thing = nameOf(step.thing);
     if (step.to === AWAY) return { words: `${thing} leaves`, way: "leave" };
     const at = step.at ? ` at ${step.at}` : "";
     if (step.to === GROUND) return { words: `${thing} is set down${at}`, way: step.at ? "arrive" : "pass" };
-    return { words: `${thing} passes to ${nameOf(step.to)}${at}`, way: step.at ? "arrive" : "pass" };
-  };
-  const kindOf = (id: string) => {
-    const thing = things.get(id);
-    return thing && "kind" in thing ? thing.kind : undefined;
+    return { words: `${thing} ${passTo(step.to)}${at}`, way: step.at ? "arrive" : "pass" };
   };
   /** The unit a group moves in: mm for a slide, ° for a turn. */
   const unitOf = (id: string) => (kindOf(id) === "turn" ? "°" : " mm");
@@ -53,7 +55,8 @@ export function wordsFor(found: { belts: readonly Belt[]; groups: readonly Group
       if (step.do === "pass") {
         const said = pass(step);
         // On its own card the thing is the title, so the words start with what happens to it.
-        return { ...said, words: step.to === AWAY ? "Leaves the machine" : step.to === GROUND ? `Is set down${step.at ? ` at ${step.at}` : ""}` : `Passes to ${nameOf(step.to)}${step.at ? ` at ${step.at}` : ""}` };
+        const to = passTo(step.to);
+        return { ...said, words: step.to === AWAY ? "Leaves the machine" : step.to === GROUND ? `Is set down${step.at ? ` at ${step.at}` : ""}` : `${to[0].toUpperCase()}${to.slice(1)}${step.at ? ` at ${step.at}` : ""}` };
       }
       if (step.do === "run") return { words: `Runs forward${step.to ? ` to ${step.to}` : ""}`, way: "run" };
       if (kindOf(step.group) === "turn") return { words: `Turns ${round(from)}° → ${round(step.to)}°`, way: step.to < from ? "turn-back" : "turn" };

@@ -8,7 +8,7 @@ import { type DrawnBox, movedPoint, placesOf } from "./places.ts";
 const finding = { evidence: "Seen in the drawing", sure: "high" as const };
 const palletBox = (x: number, y: number): DrawnBox => [[x - 160, y, -160], [x + 160, y + 20, 160]];
 const set = { time: 1, by: "you" as const };
-const line = (steps: MotionStep[], popupAt = 0, palletY = 900) =>
+const line = (steps: MotionStep[], popupAt = 0, palletY = 900, more: object[] = []) =>
   MotionFile.parse({
     format: 1,
     belts: [
@@ -19,6 +19,7 @@ const line = (steps: MotionStep[], popupAt = 0, palletY = 900) =>
       { ...finding, id: "popup", name: "Pop-up", kind: "slide", parts: ["Lift:1"], axis: [0, 1, 0], travel: 80, modelledAt: popupAt, carries: { from: 10 } },
       { ...finding, id: "pallet-a", name: "Pallet A", kind: "carried", parts: ["Pallet:1"], on: "top" },
       { ...finding, id: "pallet-b", name: "Pallet B", kind: "carried", parts: ["Pallet:2"], on: "top" },
+      ...more,
     ],
     stations: [
       { name: "Station 1", at: [500, 910, 0] },
@@ -136,6 +137,59 @@ describe("placesOf", () => {
     const places = placesOf(line([take, { ...up, start: { after: "take" } }]));
     expect(places.thing("pallet-a", 2)).toMatchObject({ on: "popup" });
     expect(rounded(movedPoint(places.thing("pallet-a", 2)!.move, [0, 900, 0]))).toEqual([0, 980, 0]);
+  });
+});
+
+// The same line with a workpiece on each pallet: the pallet holds it, so it goes wherever its pallet goes.
+describe("placesOf with things that hold things", () => {
+  const up: MotionStep = { ...set, id: "up", do: "move", group: "popup", to: 80, profile: "even", start: { first: true } };
+  const part = (id: string, x: number, on?: string) => ({ id, box: [[x - 50, 920, -50], [x + 50, 980, 50]] as DrawnBox, group: { ...finding, id, name: id, kind: "carried" as const, parts: [`Part:${id}`], on } });
+  const parts = [part("part-a", 0, "pallet-a"), part("part-b", 500, "pallet-b"), part("loose", 2000)];
+  const withParts = (steps: MotionStep[]) => line(steps, 0, 900, parts.map((found) => found.group));
+  const allBoxes = new Map([...boxes(), ...parts.map((found) => [found.id, found.box] as const)]);
+  const at = (places: ReturnType<typeof placesOf>, id: string, t: number, point: [number, number, number]) => rounded(movedPoint(places.thing(id, t)!.move, point));
+
+  it("lifts the part with its pallet: the pop-up takes only the pallet", () => {
+    const places = placesOf(withParts([up]), allBoxes);
+    expect(at(places, "part-a", 1, [0, 950, 0])).toEqual([0, 1020, 0]);
+    expect(places.held.get("part-a")).toEqual([{ from: 0, on: "pallet-a" }]);
+    expect(places.held.get("pallet-a")).toEqual([{ from: 0, on: "top" }, { from: 0.125, on: "popup", why: "popup" }]);
+  });
+
+  it("carries the part along when the belt carries its pallet", () => {
+    const run: MotionStep = { ...set, id: "run", do: "run", belt: "top", start: { first: true } };
+    const places = placesOf(withParts([run]), allBoxes);
+    expect(at(places, "part-b", 1, [500, 950, 0])).toEqual([0, 950, 0]);
+    expect(places.held.get("part-b")).toEqual([{ from: 0, on: "pallet-b" }]);
+  });
+
+  it("hides the part while its pallet is away", () => {
+    const leave: MotionStep = { ...set, id: "leave", do: "pass", thing: "pallet-a", to: "away", start: { first: true } };
+    const places = placesOf(withParts([leave]), allBoxes);
+    expect(places.thing("part-a", 0.5)!.shown).toBe(0.5);
+    expect(places.thing("part-a", 1)).toMatchObject({ on: "pallet-a", shown: 0 });
+    expect(places.at(1).get("part-a")!.shown).toBe(0);
+  });
+
+  it("never names a thing and what holds it as two things in one place, but does name a thing set down there", () => {
+    const leave: MotionStep = { ...set, id: "leave", do: "pass", thing: "loose", to: "away", start: { first: true } };
+    const onto: MotionStep = { ...set, id: "onto", do: "pass", thing: "loose", to: "pallet-a", at: "Station 2", start: { after: "leave" } };
+    const held = placesOf(withParts([leave, onto]), allBoxes);
+    // Its middle went to the station, into the pallet and into the part already on it.
+    expect(at(held, "loose", 2, [2000, 950, 0])).toEqual([0, 910, 0]);
+    expect(held.clashes).toEqual([{ a: "part-a", b: "loose", from: 1 }]);
+    const down = placesOf(withParts([leave, { ...onto, to: "ground" }]), allBoxes);
+    expect(down.clashes).toEqual([{ a: "pallet-a", b: "loose", from: 1 }, { a: "part-a", b: "loose", from: 1 }]);
+  });
+
+  it("leaves a thing on the ground where it is when a pass would make two things hold each other", () => {
+    const loop: MotionStep = { ...set, id: "loop", do: "pass", thing: "pallet-b", to: "part-b", start: { first: true } };
+    const run: MotionStep = { ...set, id: "run", do: "run", belt: "top", start: { after: "loop" } };
+    const places = placesOf(withParts([loop, run]), allBoxes);
+    expect(places.held.get("pallet-b")).toEqual([{ from: 0, on: "ground", why: "loop" }]);
+    // Off the belt, the run leaves it, and its part, where they are.
+    expect(at(places, "pallet-b", 2, [500, 900, 0])).toEqual([500, 900, 0]);
+    expect(at(places, "part-b", 2, [500, 950, 0])).toEqual([500, 950, 0]);
   });
 });
 
