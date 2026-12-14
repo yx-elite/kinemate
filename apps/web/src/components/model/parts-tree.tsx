@@ -141,7 +141,7 @@ export function PartsTree({
   onHide: (paths: string[]) => void;
 }) {
   const { rows, fresh, forget, find } = tree;
-  const { ref, first, last } = useRowsInView(rows.length);
+  const { ref, list, setList, first, last } = useRowsInView(rows.length);
   // The selected row comes into view, with a row to spare on each side.
   const selectedAt = useMemo(() => (selected === null ? -1 : rows.findIndex((row) => row.path === selected)), [rows, selected]);
   useEffect(() => {
@@ -152,11 +152,11 @@ export function PartsTree({
     else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
     // Only when another part is selected: opening and closing rows never moves the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected]);
+  }, [list, selected]);
   // New words start the list from its top.
   useEffect(() => {
     if (ref.current) ref.current.scrollTop = 0;
-  }, [ref, find.typed, find.filter]);
+  }, [ref, list, find.typed, find.filter]);
 
   // Rows that only scroll into view never fade, so the fresh row is forgotten once the glide ends.
   useEffect(() => {
@@ -177,7 +177,7 @@ export function PartsTree({
       {find.found === 0 ? (
         <p className="px-4 pb-3 text-[13px] text-muted-foreground">{find.typed ? `No part named “${find.words.trim()}”.` : "No part here."}</p>
       ) : (
-        <ScrollArea viewportRef={ref} className="flex-auto" viewportClassName="px-2 pb-2">
+        <ScrollArea viewportRef={setList} className="flex-auto" viewportClassName="px-2 pb-2">
           <div role="list" aria-label={label} className="relative" style={{ height: rows.length * ROW }}>
             {rows.slice(first, last).map((row, at) => (
               <Row
@@ -388,12 +388,21 @@ function Row({
   );
 }
 
-/** Which rows are in view of the scrolling element `ref`, with a few extra on each side. */
+/**
+ * Which rows are in view of the scrolling list, with a few extra on each side. The scroll box hands
+ * the list over one render late, and again when it is drawn anew, so it is also kept as state: the
+ * effects that watch it run again when it comes.
+ */
 function useRowsInView(count: number) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLElement>(null);
+  const [list, setBox] = useState<HTMLElement | null>(null);
+  const setList = useCallback((element: HTMLElement | null) => {
+    ref.current = element;
+    setBox(element);
+  }, []);
   const [view, setView] = useState({ top: 0, height: 800 });
   useEffect(() => {
-    const element = ref.current;
+    const element = list;
     if (!element) return;
     const measure = () => setView({ top: element.scrollTop, height: element.clientHeight });
     measure();
@@ -404,8 +413,8 @@ function useRowsInView(count: number) {
       resize.disconnect();
       element.removeEventListener("scroll", measure);
     };
-  }, []);
+  }, [list]);
   const first = Math.max(0, Math.floor(view.top / ROW) - EXTRA);
   const last = Math.min(count, Math.ceil((view.top + view.height) / ROW) + EXTRA);
-  return { ref, first, last };
+  return { ref, list, setList, first, last };
 }

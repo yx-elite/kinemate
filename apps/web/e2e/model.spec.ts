@@ -454,6 +454,17 @@ test("the search pops open below the parts title, finds rows with the levels abo
   const pallets = tree.getByRole("button", { name: /^Pallet \(SUB\) ×/ });
   await pallets.click({ modifiers: ["Alt"] });
   await expect.poll(() => rows.count()).toBeGreaterThan(atStart + 1);
+  // The list draws only the rows in view: with every row open and scrolled to its end, it draws the last row.
+  const shut = tree.locator('button[aria-expanded="false"]');
+  while ((await shut.count()) > 0) await shut.first().click({ modifiers: ["Alt"] });
+  const total = Number(await rows.first().getAttribute("aria-setsize"));
+  expect(total).toBeGreaterThan(60);
+  await tree.evaluate((list) => {
+    let box = list.parentElement!;
+    while (box.scrollHeight <= box.clientHeight) box = box.parentElement!;
+    box.scrollTo({ top: box.scrollHeight });
+  });
+  await expect(tree.locator(`[aria-posinset="${total}"]`)).toBeInViewport();
   await expect(collapse).toBeEnabled();
   await collapse.click();
   await expect.poll(() => rows.count()).toBe(atStart);
