@@ -269,7 +269,7 @@ picks its checks from the truth file's `kind`.
     - `menu`: menus and popovers, such as "..." and the AI menu. The `float` look with a
       tighter corner and compact 28 px rows. Bars and cards that float on a 3D stage use it
       too: their 36 px rows keep the 12 px corner from turning into a pill. While a 3D stage
-      shows, every `menu` is frosted (`--fill-frost`, 65% in light mode and 75% in dark, with a
+      shows, every `menu` is frosted (`--fill-frost`, 50% in light mode and 75% in dark, with a
       blur), so the machine glows through. The stage turns it on (`data-frost` on `<html>`) only
       for a quick 3D view: never on the plain picture, nor once the view lowered its quality
       because it was slow. It is solid when the computer asks for less see-through, and when you
@@ -361,9 +361,10 @@ picks its checks from the truth file's `kind`.
     under the pointer in see-through lime, and so does the marker on the face under the pointer while
     you pick a face (`face-marker.ts`), cool grey on a face that can't be picked.
   - In dark mode the light that runs round the chat's bar while you write (`glow-ring` in
-    `globals.css`) is lime. In light mode it is the text colour. The same goes for the dashes that
-    flow along the timeline's lines while the cycle plays (`link-flow`), with a soft 2 px edge:
-    the cycle is running, which is what lime means.
+    `globals.css`) is lime. In light mode it is the text colour. It is a 2 px line on the bar's
+    own edge, shorter (`glow-short`) on the small bar at the foot of the chat. The same goes for
+    the dashes that flow along the timeline's lines while the cycle plays (`link-flow`), with a
+    soft 2 px edge: the cycle is running, which is what lime means.
   - The shadcn `--primary` is carbon in light mode and lime in dark mode. In dark mode the
     main button stays flat: no shine and no shadow.
 - Logo motion is CSS in `@kinemate/design`, because it must run before hydration. Use
