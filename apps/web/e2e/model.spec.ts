@@ -1565,6 +1565,11 @@ test("you hide a part from the tree, its card or with H, a reload keeps it hidde
   await expect(eye).toBeVisible();
   await eye.click();
   await expect(preview(page)).toHaveAttribute("data-hidden", "1");
+  // Undo takes the hiding back and Redo does it again, as for any change.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(preview(page)).not.toHaveAttribute("data-hidden");
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect(preview(page)).toHaveAttribute("data-hidden", "1");
   await expect(parts(page).getByRole("status", { name: "Hidden parts" })).toContainText("1 part hidden");
   await expect(showAll).toBeVisible();
   await expect.poll(drawn).toBe(false);

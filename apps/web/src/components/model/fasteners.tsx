@@ -8,6 +8,7 @@ import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { api } from "@/lib/api";
+import type { History } from "./use-history";
 import { windowId } from "@/lib/window-id";
 import { Segmented } from "@/components/segmented";
 
@@ -25,9 +26,9 @@ const NOT_FOUND: FastenerFacts = { fastener: false, marked: null, found: null };
 /**
  * The fasteners of the revision whose list is at `path`, read once its 3D model is `made` (and
  * again after it is made anew), and a way for the builder to answer for a part. Until the list is
- * read, `paths` is empty and `ready` false.
+ * read, `paths` is empty and `ready` false. Each answer goes into `history`, so undo takes it back.
  */
-export function useFasteners(path: string, made: string | undefined) {
+export function useFasteners(path: string, made: string | undefined, history: History) {
   const [read, setRead] = useState<{ key: string; list: FastenerList | null }>();
   const key = `${path}?${made}`;
   /** How many answers were sent: only a failed newest one reads the list again. */
@@ -50,6 +51,32 @@ export function useFasteners(path: string, made: string | undefined) {
   const byPath = useMemo(() => new Map(list?.parts.flatMap((part) => part.paths.map((at) => [at, part] as const))), [list]);
   const paths = useMemo(() => list?.parts.filter(isFastener).flatMap((part) => part.paths) ?? NONE, [list]);
   const check = useMemo(() => list?.parts.filter((part) => part.found === "maybe" && part.marked === null) ?? [], [list]);
+  /** Saves `fastener` as the answer for the part at `at`, or takes the answer back for null. */
+  const answer = (at: string, fastener: boolean | null) => {
+    const asked = ++sent.current;
+    // Answers are saved one after another, so each saved list is newer than the one before. Another
+    // revision may have come meanwhile: its list wins.
+    const keep = (list: FastenerList | null) => setRead((now) => (now?.key === key ? { key, list } : now));
+    const send = async () => {
+      try {
+        keep(await api.post(path, FastenerList, { window: windowId(), path: at, fastener }));
+      } catch (failure) {
+        toast.error((failure as Error).message);
+        // The file may still have changed, or another window saved meanwhile: read it again.
+        if (asked === sent.current) await api.get(path, FastenerList.nullable()).then(keep, () => undefined);
+      }
+    };
+    queue.current = queue.current.then(send);
+    return queue.current;
+  };
+  // Undo and redo send the answer before or after, without counting as a change. An answer for
+  // another revision's list stays as it is.
+  useEffect(() =>
+    history.follow("fasteners", (value) => {
+      const step = value as { key: string; at: string; answer: boolean | null };
+      if (step.key === key) void answer(step.at, step.answer);
+    }),
+  );
   return {
     ready: list !== undefined,
     /** The paths of every fastener. */
@@ -67,23 +94,11 @@ export function useFasteners(path: string, made: string | undefined) {
      * only repeats what Kinemate was sure of takes the answer back instead.
      */
     mark(at: string, fastener: boolean) {
-      const { found } = byPath.get(at) ?? NOT_FOUND;
+      const { found, marked } = byPath.get(at) ?? NOT_FOUND;
       const same = found !== "maybe" && fastener === (found === "sure");
-      const asked = ++sent.current;
-      // Answers are saved one after another, so each saved list is newer than the one before. Another
-      // revision may have come meanwhile: its list wins.
-      const keep = (list: FastenerList | null) => setRead((now) => (now?.key === key ? { key, list } : now));
-      const send = async () => {
-        try {
-          keep(await api.post(path, FastenerList, { window: windowId(), path: at, fastener: same ? null : fastener }));
-        } catch (failure) {
-          toast.error((failure as Error).message);
-          // The file may still have changed, or another window saved meanwhile: read it again.
-          if (asked === sent.current) await api.get(path, FastenerList.nullable()).then(keep, () => undefined);
-        }
-      };
-      queue.current = queue.current.then(send);
-      return queue.current;
+      const after = same ? null : fastener;
+      if (after !== marked) history.record("fasteners", { key, at, answer: marked }, { key, at, answer: after }, { alone: true });
+      return answer(at, after);
     },
   };
 }

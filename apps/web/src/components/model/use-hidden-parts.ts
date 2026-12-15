@@ -1,6 +1,7 @@
 import type { TreeNode } from "@kinemate/schema";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useKept } from "@/hooks/use-kept";
+import type { History } from "./use-history";
 import { above, childrenIn, groupHidden, type Groups, type Hiding, hiddenParts, hideIn, isHidden, NOTHING_HIDDEN, outside, parseHidden, showIn, within } from "./hidden-parts";
 
 /**
@@ -13,8 +14,11 @@ import { above, childrenIn, groupHidden, type Groups, type Hiding, hiddenParts, 
  * you hid: the parts hidden inside it stay hidden, and the rest comes back as it was when it ends.
  * It is not kept, so a reload or another revision shows everything again. Showing a part outside it
  * ends it, and so does Show all.
+ *
+ * Every change goes into `history` as a personal step, so undo takes it back, also in a window that
+ * doesn't build.
  */
-export function useHiddenParts(key: string, nodes: TreeNode[], groups: Groups) {
+export function useHiddenParts(key: string, nodes: TreeNode[], groups: Groups, history: History) {
   const [kept, keep] = useKept(key);
   const [isolated, isolate] = useState<{ key: string; path: string } | null>(null);
   const hiding = useMemo(() => parseHidden(kept), [kept]);
@@ -40,7 +44,25 @@ export function useHiddenParts(key: string, nodes: TreeNode[], groups: Groups) {
     };
   }, [hiding, grouped, asLeft, only, roots, childrenOf]);
   const count = useMemo(() => (hidden.length ? hiddenParts(has, nodes) : 0), [hidden, has, nodes]);
-  const save = (next: Hiding) => keep(JSON.stringify(next));
+  /** What you hid and what shows alone, as one value for undo. */
+  type Shown = { key: string; hiding: string; isolated: typeof isolated };
+  const now: Shown = { key, hiding: JSON.stringify(hiding), isolated: only === null ? null : { key, path: only } };
+  /** Puts `next` in place: the hidden parts kept by this browser, and Show only. */
+  const put = (next: Shown) => {
+    if (next.key !== key) return;
+    if (next.hiding !== now.hiding) keep(next.hiding);
+    isolate(next.isolated);
+  };
+  /** Changes what you hid, Show only, or both, as one step to undo. */
+  const change = ({ hiding: next = hiding, isolated: alone = now.isolated }: { hiding?: Hiding; isolated?: typeof isolated }) => {
+    const after: Shown = { key, hiding: JSON.stringify(next), isolated: alone };
+    if (after.hiding === now.hiding && after.isolated?.path === now.isolated?.path) return;
+    history.record("hiding", now, after, { personal: true });
+    put(after);
+  };
+  // Undo and redo put it back the same way, without counting as a change.
+  useEffect(() => history.follow("hiding", (value) => put(value as Shown)));
+  const save = (next: Hiding) => change({ hiding: next });
   return {
     /** The paths the 3D view leaves out. */
     hidden,
@@ -62,24 +84,20 @@ export function useHiddenParts(key: string, nodes: TreeNode[], groups: Groups) {
       const found = paths.filter((path) => known.has(path));
       if (!found.length) return;
       const showing = found.every(has);
-      if (only !== null && !found.every((path) => within(only, path))) isolate(null);
-      save(showing ? showIn(hiding, found, groups, childrenOf) : hideIn(hiding, found, groups));
+      const ends = only !== null && !found.every((path) => within(only, path));
+      change({ hiding: showing ? showIn(hiding, found, groups, childrenOf) : hideIn(hiding, found, groups), ...(ends && { isolated: null }) });
     },
     /** Shows only the part or sub-assembly at `path`, and itself even if it was hidden, or ends Show only for null. */
     showOnly(path: string | null) {
-      if (path === null) return isolate(null);
+      if (path === null) return change({ isolated: null });
       if (!known.has(path)) return;
-      if (asLeft(path)) save(showIn(hiding, [path], groups, childrenOf));
-      isolate({ key, path });
+      change({ hiding: asLeft(path) ? showIn(hiding, [path], groups, childrenOf) : hiding, isolated: { key, path } });
     },
     /** Shows the fasteners as a group, or hides them again, every one. */
     showFasteners: (shown: boolean) => save({ ...hiding, shown: [], fasteners: shown ? "shown" : "hidden" }),
     /** Hides every part smaller than `mm`, or none for 0. The parts brought back one by one hide again. */
     hideSmaller: (mm: number) => save({ ...hiding, shown: [], smaller: mm }),
-    showAll() {
-      isolate(null);
-      save(NOTHING_HIDDEN);
-    },
+    showAll: () => change({ hiding: NOTHING_HIDDEN, isolated: null }),
   };
 }
 

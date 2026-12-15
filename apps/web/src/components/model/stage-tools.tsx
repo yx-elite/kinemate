@@ -111,21 +111,22 @@ export function StageTools({
 }
 
 /**
- * Undo and redo, beside the module's name at the top left, because they act on the module, not on
- * the camera. They always stand there, grey while there is nothing to undo or redo, or while this
- * window doesn't build (`locked`). Their keys work from `StageTools`, anywhere on the page.
+ * Undo and redo, beside the module's name at the top left, because they act on the module and on
+ * what you hid, not on the camera. They always stand there, grey while there is nothing to undo or
+ * redo, or while this window doesn't build and the step would change the module. Their keys work
+ * from `StageTools`, anywhere on the page.
  */
-export function UndoRedo({ history, locked }: { history: History; locked: boolean }) {
+export function UndoRedo({ history }: { history: History }) {
   // On a Mac the tooltips show ⌘, elsewhere Ctrl. Either key works everywhere.
   const keys: Record<"undo" | "redo", Keys> = useMac()
     ? { undo: ["⌘Z", "Meta+Z"], redo: ["⇧⌘Z", "Meta+Shift+Z"] }
     : { undo: ["Ctrl+Z", "Control+Z"], redo: ["Ctrl+Y", "Control+Y"] };
   return (
     <>
-      <Tool label="Undo" keys={keys.undo} side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={locked || !history.canUndo} onClick={history.undo} />}>
+      <Tool label="Undo" keys={keys.undo} side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={!history.canUndo} onClick={history.undo} />}>
         <Undo2 size={16} />
       </Tool>
-      <Tool label="Redo" keys={keys.redo} side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={locked || !history.canRedo} onClick={history.redo} />}>
+      <Tool label="Redo" keys={keys.redo} side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={!history.canRedo} onClick={history.redo} />}>
         <Redo2 size={16} />
       </Tool>
     </>

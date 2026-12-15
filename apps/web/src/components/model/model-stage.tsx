@@ -124,7 +124,7 @@ export function ModelStage({
   const lookApi = moduleApi(workspaceId, moduleId, "look");
   const placement = usePlacement(moduleApi(workspaceId, moduleId, "placement"), savedPlacement, canEdit);
   const facePick = useFacePick(placement.change);
-  const history = useHistory();
+  const history = useHistory(canEdit);
   const light = useChoice<Light>(lookApi, "light", savedLight, canEdit, history);
   const quality = useChoice<Quality>(lookApi, "quality", savedQuality, canEdit, history);
   const background = useChoice<Background>(lookApi, "background", savedBackground, canEdit, history);
@@ -155,13 +155,13 @@ export function ModelStage({
   /** The revision the address asks for, if any: the Material button and the Look card's X stay on it. */
   const asked = useSearchParams().get("revision") ?? undefined;
   const revisionApi = (file: "tree" | "model" | "fasteners" | "model/model.glb" | "model/model-far.glb") => moduleApi(workspaceId, moduleId, `revisions/${revision}/${file}`);
-  const fasteners = useFasteners(revisionApi("fasteners"), model?.madeAt);
+  const fasteners = useFasteners(revisionApi("fasteners"), model?.madeAt, history);
   /** How big each part is, in mm, as the 3D view measured it. */
   const [sizes, setSizes] = useState<ReadonlyMap<string, number>>(NO_SIZES);
   const measured = useCallback((metres: ReadonlyMap<string, number>) => setSizes(new Map([...metres].map(([path, size]) => [path, size * 1000]))), []);
   const groups = useMemo(() => ({ fasteners: fasteners.paths, sizes }), [fasteners.paths, sizes]);
   /** The parts you hid, on this browser only, for this revision. */
-  const hiding = useHiddenParts(`km-hidden:${workspaceId}/${moduleId}/${revision}`, tree?.nodes ?? NO_NODES, groups);
+  const hiding = useHiddenParts(`km-hidden:${workspaceId}/${moduleId}/${revision}`, tree?.nodes ?? NO_NODES, groups, history);
   useHideKeys(selected, hiding);
   const nodeOf = useMemo(() => new Map((tree?.nodes ?? NO_NODES).map((node) => [node.path, node])), [tree]);
   const nameOf = (path: string) => nodeOf.get(path)?.name ?? path;
@@ -351,7 +351,7 @@ export function ModelStage({
         </motion.div>
       )}
       {!shown && <Waiting>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId) })}</Waiting>}
-      <StageNav workspace={workspace} module={module} revision={revision} current={page} edit={!phone && <UndoRedo history={history} locked={!canEdit} />}>
+      <StageNav workspace={workspace} module={module} revision={revision} current={page} edit={!phone && <UndoRedo history={history} />}>
         <div className="flex items-center gap-2">
           {phone && <ChatButton open={phoneChat} onToggle={() => setPhoneChat(!phoneChat)} />}
           <BuilderChip size="default" />
@@ -484,7 +484,7 @@ export function ModelStage({
       {shown && (
         <Away away={!phone && engaged}>
           <StageTools
-            lead={phone && <UndoRedo history={history} locked={!canEdit} />}
+            lead={phone && <UndoRedo history={history} />}
             view={view}
             history={history}
             selected={selected}

@@ -82,7 +82,7 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
       toast.error(checked.error.issues.map((issue) => issue.message).join(" "));
       return false;
     }
-    if (record) history.record("motion", base, checked.data, alone || made.some((one) => one.change === "add" || one.change === "remove"));
+    if (record) history.record("motion", base, checked.data, { alone: alone || made.some((one) => one.change === "add" || one.change === "remove") });
     setSaved(checked.data);
     post({ changes: made }).then(
       // Once a save failed, the last save's answer shows the file: it holds every save before it.
@@ -128,7 +128,7 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
     const before = latest.current;
     const now = given ?? (await readSaved(route));
     if (!now) return;
-    if (before !== undefined) history.record("motion", before ?? EMPTY_MOTION, now, true);
+    if (before !== undefined) history.record("motion", before ?? EMPTY_MOTION, now, { alone: true });
     setSaved(now);
   };
 
@@ -140,7 +140,7 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
       const after = await post({ accept: draft.fromProposal });
       setSaved(after);
       // Undo takes it back, through the same path as any change.
-      history.record("motion", before ?? EMPTY_MOTION, after, true);
+      history.record("motion", before ?? EMPTY_MOTION, after, { alone: true });
     } catch (failure) {
       toast.error((failure as Error).message);
     } finally {
