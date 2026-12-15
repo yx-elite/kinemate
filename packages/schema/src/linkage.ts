@@ -108,6 +108,8 @@ export function pinLoops(movers: ReadonlyMap<string, Mover>, moved: ReadonlySet<
 const JOINED = 1e-6;
 /** How far the driver goes between two solved places, in mm or degrees: small, so the loop never flips to its other way of closing. */
 const STEP = 1;
+/** The shortest step the driver tries where a step of `STEP` won't close the loop. */
+const SHORTEST = STEP / 64;
 /** The most a group the pin moves may go for one step of its driver: more means the loop flipped. */
 const JUMP = 30;
 
@@ -159,16 +161,25 @@ export function linkage(loop: PinLoop & { driver: string }, movers: ReadonlyMap<
   const drawn = loop.followers.map((id) => movers.get(id)!.modelledAt);
   const start = driver.modelledAt;
   const [low, high] = round ? [start, start + 360] : [0, driver.travel];
-  /** Walks the driver from the drawing to `end`, a step at a time, until the loop won't close. */
+  /**
+   * Walks the driver from the drawing to `end`, a step at a time, until the loop won't close. Where a
+   * step won't close it, such as near a short crank's dead centre, where a follower swings far for
+   * a little of the driver, it tries shorter steps first.
+   */
   const walk = (end: number) => {
     const found: { at: number; follow: number[] }[] = [];
     let follow = drawn;
+    let step = STEP;
     for (let at = start; at !== end; ) {
-      at = end > start ? Math.min(end, at + STEP) : Math.max(end, at - STEP);
-      const next = solve(at, follow);
-      if (!next) break;
-      found.push({ at, follow: next });
-      follow = next;
+      const next = end > start ? Math.min(end, at + step) : Math.max(end, at - step);
+      const solved = solve(next, follow);
+      if (!solved) {
+        if (step <= SHORTEST) break;
+        step /= 2;
+        continue;
+      }
+      found.push({ at: next, follow: solved });
+      [at, follow, step] = [next, solved, STEP];
     }
     return found;
   };

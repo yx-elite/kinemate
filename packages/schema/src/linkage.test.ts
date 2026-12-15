@@ -86,6 +86,26 @@ describe("a pinned loop", () => {
     expect(places.pins).toEqual([]);
   });
 
+  it("lets a piston drive a short crank right up to its dead centre, where the crank swings far for a little of the piston", () => {
+    // A 3 mm crank drawn straight up, a 150 mm rod, and a piston along X that pushes it to 0.04 mm short of dead centre.
+    // Its last whole millimetre swings the crank about 39 degrees, more than one step may.
+    const x0 = Math.sqrt(150 ** 2 - 3 ** 2);
+    const travel = 153 - 0.04 - x0;
+    const motion = machine(
+      [
+        { ...finding, id: "crank", name: "Crank", kind: "turn", parts: ["Crank:1"], axis: [0, 0, 1], origin: [0, 0, 0], travel: 180, modelledAt: 90 },
+        { ...finding, id: "conrod", name: "Rod", kind: "turn", parts: ["Rod:1"], axis: [0, 0, 1], origin: [0, 3, 0], travel: 360, modelledAt: 180, on: "crank", spins: true, pinnedTo: { group: "piston", at: [x0, 0, 0] } },
+        { ...finding, id: "piston", name: "Piston", kind: "slide", parts: ["Piston:1"], axis: [1, 0, 0], travel, modelledAt: 0 },
+      ],
+      [move("push", "piston", travel)],
+    );
+    const places = placesOf(motion);
+    expect(places.pins).toEqual([]);
+    // Near dead centre the crank lies almost flat: about 9 degrees from it.
+    expect(places.position("crank", 1)).toBeLessThan(12);
+    expect(gapAt(places, "conrod", "piston", [x0, 0, 0], 1)).toBeLessThan(1e-4);
+  });
+
   it("closes a four-bar all the way round as its crank turns", () => {
     // Ground pivots 100 mm apart, a 30 mm crank, a 100 mm coupler and an 80 mm rocker.
     const rocker = [100, 0, 0] as const;
