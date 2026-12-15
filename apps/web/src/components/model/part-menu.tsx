@@ -2,6 +2,7 @@
 
 import { Check, ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
 
 /**
@@ -25,20 +26,28 @@ const at = ({ x, y }: { x: number; y: number }) => ({ getBoundingClientRect: () 
  * given. Its first line can name what it is about (`title`), as in 3D you can't always tell which
  * part you hit. Every row is something a card, a row or a key can do too, so the menu is never the
  * only way.
+ *
+ * The menu fades out after it closes, so it keeps the place and rows it was opened with until then:
+ * an emptied menu would flash as a small box.
  */
 export function PartMenu({ anchor, title, entries, onClose }: { anchor: MenuAnchor | null; title?: string; entries: MenuEntry[]; onClose: () => void }) {
-  const point = anchor !== null && !(anchor instanceof Element);
+  const [kept, setKept] = useState<{ anchor: MenuAnchor; title?: string; entries: MenuEntry[] }>();
+  if (anchor !== null && kept?.anchor !== anchor) setKept({ anchor, title, entries });
+  const open = anchor !== null;
+  const shown = open ? { anchor, title, entries } : kept;
+  const place = shown?.anchor;
+  const point = place !== undefined && !(place instanceof Element);
   return (
-    <DropdownMenu open={anchor !== null} onOpenChange={(open) => !open && onClose()}>
+    <DropdownMenu open={open} onOpenChange={(next) => !next && onClose()}>
       <DropdownMenuContent
-        anchor={anchor === null ? undefined : point ? at(anchor) : anchor}
+        anchor={place === undefined ? undefined : place instanceof Element ? place : at(place)}
         align={point ? "start" : "end"}
         sideOffset={point ? 2 : 4}
-        aria-label={title ? `Menu of ${title}` : "Part menu"}
+        aria-label={shown?.title ? `Menu of ${shown.title}` : "Part menu"}
         className="w-auto max-w-72 min-w-44"
       >
-        {title && <p className="truncate px-2 pt-1 pb-1.5 text-xs text-muted-foreground">{title}</p>}
-        <Entries entries={entries} />
+        {shown?.title && <p className="truncate px-2 pt-1 pb-1.5 text-xs text-muted-foreground">{shown.title}</p>}
+        <Entries entries={shown?.entries ?? []} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
