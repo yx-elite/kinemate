@@ -46,6 +46,8 @@ type Props = {
   base: Timing;
   /** Approves every step of a row, or takes the approval away when all are approved. Undefined where you can't. */
   onApprove?: (row: Row) => void;
+  /** Hears a right-click on a step's bar or on a row's name, and where, to open its menu. */
+  onMenu?: (on: { step: MotionStep } | { row: Row }, at: { x: number; y: number }) => void;
   /** Adds a step on a row: at `seconds`, or at the playhead when left out. Undefined where you can't change the cycle. */
   onAdd?: (row: Row, seconds?: number) => void;
   /** Who holds each carried thing through the cycle, by its id: its row shows each holder from when it takes the thing. */
@@ -78,7 +80,7 @@ const DRAG_AFTER = 3;
  * it: solid once it is done, dashed before. A folded station shows all its steps on one row. Click
  * a bar to choose its step, or the ruler to move the playhead; drag along the ruler to scrub.
  */
-export function TimelineChart({ motion, timing, sections, phase, player, words, selected, onSelect, folded, onFold, onDrag, base, onApprove, onAdd, held: holders, ghost, cursor, least = 0 }: Props) {
+export function TimelineChart({ motion, timing, sections, phase, player, words, selected, onSelect, folded, onFold, onDrag, base, onApprove, onAdd, onMenu, held: holders, ghost, cursor, least = 0 }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const lanes = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -211,6 +213,7 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
         data-running={phase.running.has(step.id) || undefined}
         data-chain={chain.has(step.id) || undefined}
         onClick={() => onSelect(step)}
+        onContextMenu={onMenu && ((event) => (event.preventDefault(), onMenu({ step }, { x: event.clientX, y: event.clientY })))}
         onPointerDown={grabbable ? (event) => grab(event, step) : undefined}
         style={{ left, width: long }}
         data-ghost={ghost?.ids.has(step.id) || undefined}
@@ -258,7 +261,7 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
                   </button>
                 </li>
               ) : (
-                <li key={`row:${line.row.id}`} className={cn("flex items-center gap-1.5 pr-2 pl-7", fadeIn)} style={{ height: ROW }}>
+                <li key={`row:${line.row.id}`} className={cn("flex items-center gap-1.5 pr-2 pl-7", fadeIn)} style={{ height: ROW }} onContextMenu={onMenu && ((event) => (event.preventDefault(), onMenu({ row: line.row }, { x: event.clientX, y: event.clientY })))}>
                   <RowIcon row={line.row} />
                   <span className="truncate">{line.row.name}</span>
                   <Busy on={busy([line.row])} className="ml-auto" />

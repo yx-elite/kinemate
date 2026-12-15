@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { applyChanges, type Background, type DrawnBox, changesOf, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, TreeFile } from "@kinemate/schema";
+import { applyChanges, ownerOf, type Background, type DrawnBox, changesOf, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, TreeFile } from "@kinemate/schema";
 import { type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -40,6 +40,8 @@ import { ProcessingCard, STEP_WORDS } from "@/components/workspace/processing-ca
 import { isLive, revisionJob, useModuleJobs } from "@/components/workspace/use-module-jobs";
 import { type Fasteners, useFasteners } from "./fasteners";
 import { HiddenFoot } from "./hidden-foot";
+import { wordsFor } from "@/components/motion/timeline/words";
+import { AGENT } from "@/lib/agent";
 import { type MenuAnchor, type MenuEntry, PartMenu } from "./part-menu";
 import type { TreeRow } from "./tree-rows";
 import { type HiddenParts, useHiddenParts } from "./use-hidden-parts";
@@ -121,7 +123,9 @@ export function ModelStage({
   const [preview, setPreview] = useState<PreviewState>("loading");
   const dark = useDark();
   const phone = usePhone();
-  const [look, changeLook] = useTreeLook();
+  // The parts card and the part's menu show on Model, Motion and Look.
+  const treeHere = page === "model" || page === "motion" || page === "look";
+  const [look, changeLook] = useTreeLook(page === "model" ? undefined : page);
   const lookApi = moduleApi(workspaceId, moduleId, "look");
   const placement = usePlacement(moduleApi(workspaceId, moduleId, "placement"), savedPlacement, canEdit);
   const facePick = useFacePick(placement.change);
@@ -167,25 +171,6 @@ export function ModelStage({
   useHideKeys(selected, hiding);
   const nodeOf = useMemo(() => new Map((tree?.nodes ?? NO_NODES).map((node) => [node.path, node])), [tree]);
   const nameOf = (path: string) => nodeOf.get(path)?.name ?? path;
-  /**
-   * The menu of the part or sub-assembly at `path`, the same in the tree and in 3D: ways to look at
-   * it, its material, the builder's fastener answer for a part, then Hide, last and apart. `more`
-   * goes after Show only, such as Open all inside on a tree row.
-   */
-  const menuOf = (path: string, more: MenuEntry[] = []): MenuEntry[] => {
-    const hidden = hiding.isHidden(path);
-    const only = hiding.only === path;
-    const facts = canEdit && nodeOf.get(path)?.kind === "part" ? fasteners.factsOf(path) : undefined;
-    return [
-      { label: "Fit to screen", keys: "F", disabled: hidden, onClick: () => view.current?.fitPart(path) },
-      { label: only ? "Show the rest" : "Show only", keys: "I", onClick: () => hiding.showOnly(only ? null : path) },
-      ...more,
-      { label: "Open material in Look", href: lookHref(workspaceId, moduleId, asked) },
-      ...(facts ? [{ label: facts.fastener ? "Not a fastener" : "Mark as fastener", onClick: () => void fasteners.mark(path, !facts.fastener) }] : []),
-      "line",
-      { label: hidden ? "Show" : "Hide", keys: "H", onClick: () => hiding.toggle([path]) },
-    ];
-  };
   /** What a right-click on the 3D view opened a menu for, a part or the empty stage (null), and where. */
   const [stageMenu, setStageMenu] = useState<{ path: string | null; at: MenuAnchor } | null>(null);
   const [lookWidth, setLookWidth] = useLookWidth();
@@ -222,6 +207,44 @@ export function ModelStage({
   }, []);
   /** The parts of the step chosen on the timeline, marked in 3D. */
   const [stepMarked, setStepMarked] = useState<readonly string[]>(NO_PATHS);
+  /**
+   * The menu of the part or sub-assembly at `path`, the same in the tree and in 3D: ways to look at
+   * it, its material, the builder's fastener answer for a part, then Hide, last and apart. `more`
+   * goes after Show only, such as Open all inside on a tree row.
+   */
+  const menuOf = (path: string, more: MenuEntry[] = []): MenuEntry[] => {
+    const hidden = hiding.isHidden(path);
+    const only = hiding.only === path;
+    const facts = canEdit && nodeOf.get(path)?.kind === "part" ? fasteners.factsOf(path) : undefined;
+    return [
+      { label: "Fit to screen", keys: "F", disabled: hidden, onClick: () => view.current?.fitPart(path) },
+      { label: only ? "Show the rest" : "Show only", keys: "I", onClick: () => hiding.showOnly(only ? null : path) },
+      ...more,
+      ...(page === "model" ? [{ label: "Open material in Look", href: lookHref(workspaceId, moduleId, asked) }] : []),
+      ...(page === "look" ? [{ label: "Change its material", onClick: () => select(path) }] : []),
+      ...(page === "motion" ? motionLines(path) : []),
+      ...(facts && page === "model" ? [{ label: facts.fastener ? "Not a fastener" : "Mark as fastener", onClick: () => void fasteners.mark(path, !facts.fastener) }] : []),
+      "line",
+      { label: hidden ? "Show" : "Hide", keys: "H", onClick: () => hiding.toggle([path]) },
+    ];
+  };
+  /** The belt or moving group a part belongs to on the timeline, if any. */
+  const moverOf = (path: string) => {
+    const found = motionFile.motion;
+    return found ? [...found.belts, ...found.groups].find((mover) => mover.parts.some((part) => path === part || path.startsWith(`${part}/`))) : undefined;
+  };
+  /** A part's lines on the Motion page: show the group it moves with, and chat with Kinora about that group's steps. */
+  const motionLines = (path: string): MenuEntry[] => {
+    const mover = moverOf(path);
+    const found = motionFile.motion;
+    if (!mover || !found) return [];
+    const words = wordsFor(found, found.steps);
+    const steps = found.steps.filter((step) => ownerOf(step) === mover.id).map((step) => ({ id: step.id, words: `${mover.name}: ${words.what(step)}` }));
+    return [
+      { label: `Show ${mover.name}`, onClick: () => setStepMarked(mover.parts) },
+      ...(canEdit && steps.length > 0 ? [{ label: `Chat with ${AGENT} about ${mover.name}`, onClick: () => chat.current?.ask(steps) }] : []),
+    ];
+  };
   /** The chosen step's move, as an arrow on its group in 3D. */
   const [stepArrow, setStepArrow] = useState<MoveArrow | null>(null);
   /** The motion as you drag a bar on the timeline, or as Kinora's cursor acts it out: the 3D view plays it meanwhile. */
@@ -246,7 +269,7 @@ export function ModelStage({
   /** How much of the stage's right side the cards cover: the chat card, or the look settings. */
   const besideRight = phone ? 0 : chatOpen ? EDGE + motionWidth : page === "look" ? EDGE + lookWidth : 0;
   /** How much of the stage's left side the parts card covers. */
-  const besideLeft = page === "model" && tree && !phone && !look.shut && !chatOpen ? EDGE + look.width : 0;
+  const besideLeft = treeHere && tree && !phone && !look.shut && !chatOpen ? EDGE + look.width : 0;
   /** The dock at the bottom of the stage, where the chat's bar waits while the card is shut. */
   const [dock, setDock] = useState<HTMLElement | null>(null);
   /** Parts the chat marks, such as one moving group or what Claude looks at. */
@@ -352,7 +375,7 @@ export function ModelStage({
             onMiddles={measuredGroups}
             onSizes={measured}
             onPick={pick}
-            onMenu={page === "model" ? (path, at) => {
+            onMenu={treeHere ? (path, at) => {
               if (path !== null) select(path);
               setStageMenu({ path, at });
             } : undefined}
@@ -370,15 +393,15 @@ export function ModelStage({
           <BuilderChip size="default" />
         </div>
       </StageNav>
-      {page === "model" && tree && revision && (
+      {treeHere && tree && revision && (
         <Away away={quiet}>
           <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} selected={selected} onSelect={select} hiding={hiding} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} nameOf={nameOf} />
         </Away>
       )}
-      {page === "model" && !phone && revision && !tree && (tree === undefined || (job && isLive(job))) && <TreeSkeleton width={look.width} />}
+      {treeHere && !phone && revision && !tree && (tree === undefined || (job && isLive(job))) && <TreeSkeleton width={look.width} />}
       <PartMenu
         anchor={stageMenu?.at ?? null}
-        title={stageMenu?.path ? nameOf(stageMenu.path) : undefined}
+        title={stageMenu?.path ? [nameOf(stageMenu.path), page === "motion" && moverOf(stageMenu.path)?.name].filter(Boolean).join(" · in ") : undefined}
         entries={stageMenu ? (stageMenu.path === null ? cameraMenu : menuOf(stageMenu.path)) : []}
         onClose={() => setStageMenu(null)}
       />
@@ -814,7 +837,7 @@ function TreePlace({
         onPointerEnter={stay}
         onPointerLeave={leave}
         style={{ width: look.width, maxWidth: `calc(100% - ${2 * EDGE + (folded ? 0 : panelWidth)}px)`, transform: folded ? undefined : `translateX(${panelWidth}px)` }}
-        className={cn("menu absolute top-15 left-3 flex max-h-[calc(100%-256px)] flex-col overflow-hidden transition-transform", GLIDE, dragging && "select-none")}
+        className={cn("menu absolute top-15 left-3 flex max-h-[calc(100%-256px-var(--dock,0px))] flex-col overflow-hidden transition-transform", GLIDE, dragging && "select-none")}
       >
         <div className={CARD_TITLE_ROW}>
           {title}

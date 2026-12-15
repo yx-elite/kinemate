@@ -379,7 +379,9 @@ picks its checks from the truth file's `kind`.
     value when you let go, not while you pull. It stays under the pointer where you took it.
   - A part's menu is `PartMenu` in `components/model/part-menu.tsx`: a right-click on a row or the
     3D view, a long press on a touch screen (`useLongPress` in `src/hooks/use-long-press.ts`), or
-    a row's "...". Its keys hide on a touch screen.
+    a row's "...". Its keys hide on a touch screen. The parts card and the part's menu show on
+    Model, Look and Motion, and each page adds its own lines to the menu. A right-click on a step
+    or a row of the timeline opens the same kind of menu.
   - A question of Kinora's is `Answers` in `components/motion/answers.tsx`, in the chat and on the
     dock's card alike. One answer: a click on an option sends it. Several (`several`): rows you
     tick, then one Send. Questions asked together (`set`) are one card, `QuestionSet`: answer or
