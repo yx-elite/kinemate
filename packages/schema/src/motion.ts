@@ -369,7 +369,7 @@ export function changesOf(motion: Pick<MotionFile, "belts" | "groups" | "station
 }
 
 /** The fields of a group or belt that a change of Kinora's may set, each kind its own. */
-const HOLD_FIELDS = { slide: ["on", "carries", "startsAt"], turn: ["on", "carries", "startsAt", "spins", "drivenBy"], carried: ["on", "copies"], belt: ["on", "speed"] } as const;
+const HOLD_FIELDS = { slide: ["on", "carries", "startsAt", "pinnedTo"], turn: ["on", "carries", "startsAt", "pinnedTo", "spins", "drivenBy"], carried: ["on", "copies"], belt: ["on", "speed"] } as const;
 const holdKind = (found: Group | Belt) => ("kind" in found ? found.kind : "belt");
 
 /**

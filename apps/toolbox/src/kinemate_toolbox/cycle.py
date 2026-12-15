@@ -293,8 +293,8 @@ def changed_steps(before: dict[str, Any], after: dict[str, Any]) -> list[dict[st
 
 
 HOLDS = {
-    "slide": ("on", "carries", "startsAt"),
-    "turn": ("on", "carries", "startsAt", "spins", "drivenBy"),
+    "slide": ("on", "carries", "startsAt", "pinnedTo"),
+    "turn": ("on", "carries", "startsAt", "pinnedTo", "spins", "drivenBy"),
     "carried": ("on", "copies"),
     "belt": ("on", "speed"),
 }

@@ -169,6 +169,28 @@ describe("the timeline now", () => {
     expect(timelineNow(null, { id: "p001", proposal: machine }, parts)).toContain(check);
   });
 
+  it("says what a pin joins, and where it takes a group past its travel", () => {
+    const at = { evidence: "a cylinder on a swivel flange", sure: "high" as const };
+    const machine: Proposal = {
+      belts: [],
+      stations: [],
+      groups: [
+        { ...at, id: "lever", name: "Lever", parts: ["/a/lever"], kind: "turn", axis: [0, 0, 1], origin: [0, -42.9, 0], travel: 90, modelledAt: 0 },
+        { ...at, id: "body", name: "Cylinder body", parts: ["/a/body"], kind: "turn", axis: [0, 0, 1], origin: [68, -288.5, 0], travel: 10, modelledAt: 0 },
+        { ...at, id: "rod", name: "Rod", parts: ["/a/rod"], kind: "slide", axis: [-16, 215.7, 0], travel: 80, modelledAt: 0, on: "body", pinnedTo: { group: "lever", at: [52, -72.8, 0] } },
+      ],
+      cycle: [
+        { id: "out", do: "move", group: "rod", to: 80, profile: "air", start: { first: true }, time: 1, why: "pushes the lever" },
+        { id: "back", do: "move", group: "rod", to: 0, profile: "air", start: { after: "out" }, time: 1, why: "pulls it back" },
+      ],
+    };
+    expect(checkText(mergeProposal(null, "p001", machine)).split("\n").slice(1)).toEqual([
+      "- Rod (rod) is mounted on body and moves with it.",
+      "- Rod (rod) is pinned to lever at [52, -73, 0] mm: steps move one group of the loop the pin closes, and the pin moves the other two so the point stays joined. They need no steps.",
+      "- Wrong: the pin takes Cylinder body (body) to -2.38 degrees as Rod (rod) reaches 31 mm, past its travel of 0 to 10 degrees. Give it more travel, or draw it where it stands (modelledAt).",
+    ]);
+  });
+
   it("names the parts that turn see-through for a step, and whether the engineer accepted them", () => {
     const motion = mergeProposal(null, "p001", proposal);
     motion.steps[1] = { ...motion.steps[1]!, seeThrough: { parts: ["/a/guard"], why: "hides it", accepted: false } };

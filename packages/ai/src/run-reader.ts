@@ -15,6 +15,7 @@ const GROUP_FIELD_WORDS: Record<string, (id: string) => string> = {
   startsAt: (id) => `where ${id} starts`,
   spins: (id) => `whether ${id} spins`,
   drivenBy: (id) => `what drives ${id}`,
+  pinnedTo: (id) => `what ${id} is pinned to`,
   speed: (id) => `the speed of ${id}`,
   copies: (id) => `the copies of ${id}`,
 };

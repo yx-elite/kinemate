@@ -141,7 +141,10 @@ an AI proposal against it, and a real run on your own Claude Code prints that sc
 runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
 `uv run kinemate-make-test-machine cell` builds a second machine that is not a conveyor: a small
 pick-and-place cell, drawn with Z up, with an outfeed lift that carries a short belt. The score
-picks its checks from the truth file's `kind`.
+picks its checks from the truth file's `kind`. `uv run kinemate-make-test-machine linkage` builds three
+small linkages for pins, each its own module: a swing cylinder (also drawn as a customer would, with a
+built-in mount or an in-house bracket and drawing numbers for names), a crank slider and a four-bar. Their
+truth files say what moves and where each pin is; the score can't score them yet.
 
 ## Conventions
 

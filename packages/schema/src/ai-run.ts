@@ -1,9 +1,12 @@
 import { z } from "zod";
 import { madeFrom, Vector } from "./cache.ts";
+import { pinLoops, turnsRound } from "./linkage.ts";
 import { Person } from "./person.ts";
 import { Up } from "./placement.ts";
 import { ProviderKind } from "./provider.ts";
 import { RevisionId } from "./revision.ts";
+
+export { turnsRound } from "./linkage.ts";
 
 // An AI run: Claude looks at a module's part list through Kinemate's tool box, asks the engineer
 // when it is unsure, and hands in a proposal of what moves. The tool box is in Python, so the
@@ -58,11 +61,19 @@ export const Carries = z.object({ from: z.number().min(0), way: CarryWay.optiona
 export type Carries = z.infer<typeof Carries>;
 
 /**
- * What a slide and a turn share: where the drawing shows it, where it stands as the cycle starts
- * (`startsAt`, where the drawing shows it when left out), the group it is mounted on, and what it
- * carries.
+ * A pin that joins a slide or turn to another at one point, `at` in mm as drawn, such as a
+ * cylinder's rod end on its lever. It closes a loop of three slides and turns that move in one
+ * plane: steps move one of them, and the pin moves the other two (see linkage.ts).
  */
-const mover = { travel: z.number().positive(), modelledAt: z.number().min(0), startsAt: z.number().min(0).optional(), on: Id.optional(), carries: Carries.optional() };
+export const PinnedTo = z.object({ group: Id, at: Vector });
+export type PinnedTo = z.infer<typeof PinnedTo>;
+
+/**
+ * What a slide and a turn share: where the drawing shows it, where it stands as the cycle starts
+ * (`startsAt`, where the drawing shows it when left out), the group it is mounted on, what it
+ * carries, and the group it is pinned to.
+ */
+const mover = { travel: z.number().positive(), modelledAt: z.number().min(0), startsAt: z.number().min(0).optional(), on: Id.optional(), carries: Carries.optional(), pinnedTo: PinnedTo.optional() };
 
 /**
  * A turn that follows a belt, such as the belt's drive pulley: it turns 360 degrees for each
@@ -84,11 +95,12 @@ export type CarriedCopy = z.infer<typeof CarriedCopy>;
  * `axis` through `origin` by up to `travel` degrees. `modelledAt` is where the drawing shows it,
  * from 0 to `travel`. A turn that `spins`, such as an index table or a pulley, has no end stop: its
  * moves may go past `travel`, round and round. One `drivenBy` a belt turns with it and has no steps.
- * A slide or turn mounted `on` another one moves with it, such as a gripper on
- * its lift. A carried group is one thing the machine carries, such as one pallet: it starts `on` a
- * belt, a slide or turn, or another carried thing (a workpiece on its pallet), or on the ground when
- * left out, and who holds it changes as the cycle plays (see places.ts). Its `copies` are more of
- * the same thing that the drawing doesn't show.
+ * A slide or turn mounted `on` another one moves with it, such as a gripper on its lift. One
+ * `pinnedTo` another closes a loop that its steps and the pin move together. A carried group is
+ * one thing the machine carries, such as one pallet: it starts `on` a belt, a slide or turn, or
+ * another carried thing (a workpiece on its pallet), or on the ground when left out, and who holds
+ * it changes as the cycle plays (see places.ts). Its `copies` are more of the same thing that the
+ * drawing doesn't show.
  */
 export const Group = z.discriminatedUnion("kind", [
   z.object({ ...finding, kind: z.literal("slide"), axis: Direction, ...mover }),
@@ -200,8 +212,8 @@ export type ChangedStep = z.infer<typeof ChangedStep>;
 /**
  * What a change of Kinora's may set on a group or a belt, and nothing else: what it is mounted on
  * (for a carried thing, who holds it as the cycle starts); for a slide or turn what it carries and
- * where it starts the cycle; for a turn whether it spins and the belt it follows; for a carried
- * thing its copies; for a belt its speed. Left out for none.
+ * where it starts the cycle and what it is pinned to; for a turn whether it spins and the belt it
+ * follows; for a carried thing its copies; for a belt its speed. Left out for none.
  */
 export const GroupHold = z.object({
   on: Id.optional(),
@@ -209,6 +221,7 @@ export const GroupHold = z.object({
   startsAt: z.number().min(0).optional(),
   spins: z.literal(true).optional(),
   drivenBy: DrivenBy.optional(),
+  pinnedTo: PinnedTo.optional(),
   copies: z.array(CarriedCopy).optional(),
   speed: z.number().positive().finite().optional(),
 });
@@ -263,9 +276,8 @@ export function proposalProblems(proposal: { belts: Pick<Belt, "id" | "on" | "sp
       else if (group.on !== undefined && !holdsThings(group.on)) problems.push(`"${group.id}" rides on "${group.on}", which is no belt, slide, turn or carried thing.`);
       continue;
     }
-    const endless = group.kind === "turn" && (group.spins || group.drivenBy !== undefined);
     if (group.modelledAt > group.travel) problems.push(`"${group.id}" is drawn at ${group.modelledAt}, past its travel of ${group.travel}.`);
-    if (group.startsAt !== undefined && group.startsAt > group.travel && !endless) problems.push(`"${group.id}" starts at ${group.startsAt}, past its travel of ${group.travel}.`);
+    if (group.startsAt !== undefined && group.startsAt > group.travel && !turnsRound(group)) problems.push(`"${group.id}" starts at ${group.startsAt}, past its travel of ${group.travel}.`);
     if (group.carries && group.carries.from > group.travel) problems.push(`"${group.id}" carries from ${group.carries.from}, past its travel of ${group.travel}.`);
     if (group.on !== undefined && !movers.has(group.on)) problems.push(`"${group.id}" is mounted on "${group.on}", which is no slide or turn.`);
     if (group.kind === "turn" && group.drivenBy) {
@@ -285,6 +297,7 @@ export function proposalProblems(proposal: { belts: Pick<Belt, "id" | "on" | "sp
   const holding = holdLoop(proposal.groups);
   const driven = new Set(proposal.groups.flatMap((group) => (group.kind === "turn" && group.drivenBy ? [group.id] : [])));
   if (holding) problems.push(`Carried things hold each other in a loop: ${holding.join(" → ")}.`);
+  if (!mounted) problems.push(...pinLoops(movers, new Set(proposal.cycle.flatMap((found) => (found.do === "move" ? [found.group] : [])))).problems);
   const steps = new Map(proposal.cycle.map((found) => [found.id, found]));
   for (const found of proposal.cycle) {
     if (found.do === "run" && !belts.has(found.belt)) problems.push(`Step "${found.id}" runs "${found.belt}", which is no belt.`);

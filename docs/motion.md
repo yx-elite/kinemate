@@ -132,6 +132,21 @@ working.
 - **A pulley that turns with its belt** (`drivenBy: { belt, diameter }`). It turns 360 degrees for
   each π × diameter mm its belt runs, so it never needs steps of its own, and the checks refuse a
   move step on it. The belt needs a speed.
+- **A pin** (`pinnedTo: { group, at }` on a slide or turn). A point of one group, `at` in mm as
+  drawn, stays joined to the same point of another, such as a cylinder's rod end on its lever. The
+  pin closes a loop of three slides and turns, found by walking each side's `on` chain to where
+  they meet: for a cylinder on a swivel flange, the rod (a slide on the body), the body (a turn
+  about its pivot pin) and the lever (a turn about its shaft). A crank, its rod and a piston, and a
+  four-bar, are the same. The loop must move in one plane: every turn about one axis, every slide
+  across it. One group of the loop, the driver, has steps (or `startsAt`, or `drivenBy`); the other
+  two have none, and the pin moves them. `linkage.ts` works out where they stand: it starts from
+  the drawing, where the loop is closed, and walks the driver along 1 mm or 1 degree at a time,
+  solving the loop each time, so it keeps the way the drawing closes it and never flips to the
+  other. A driver that spins must close the loop all the way round. The checks refuse a pin to
+  nothing, a loop of more or fewer than three, a loop out of one plane, two drivers, and a group in
+  two loops. Where the loop comes apart, or the pin takes a group past its travel, `placesOf` says
+  so in `pins`, and Kinora reads it as a "Wrong:" line. A rod or coupler that turns all the way
+  round on its crank spins.
 - **Copies of a carried thing** (`copies: [{ id, name?, at, on? }]` on the carried group). The real
   machine holds five pallets, the drawing one. Each copy is drawn from the original's parts, starts
   at its station `at` (its middle goes there), and is held by `on`, else by what holds the original.

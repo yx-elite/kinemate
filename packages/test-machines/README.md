@@ -10,6 +10,7 @@ truth file says exactly what moves, which way and how far.
 uv run kinemate-make-test-machine conveyor
 uv run kinemate-make-test-machine cell
 uv run kinemate-make-test-machine line
+uv run kinemate-make-test-machine linkage
 ```
 
 This writes two files to `.cache/test-machines/` (gitignored):
@@ -36,6 +37,29 @@ name is invented.
 
 Builds have the same content every time, but not the same bytes: OpenCascade writes its
 colour records in a different order on each run. Tests compare what a STEP reader sees.
+
+## The linkages
+
+Three small linkages, each its own module, for testing pins: groups a pin joins so they move
+together. Z is up, and every turn is about Z. `uv run kinemate-make-test-machine linkage`
+writes a STEP file and a truth file for each:
+
+- **Swing cylinder** (`test-swing-cylinder`). A cylinder on a swivel flange pushes a lever. The
+  rod runs out 80 mm along the body; the body swings about its pivot pin with its flange, valve
+  and switch; the rod end is pinned to the lever, which turns about its shaft, about 84 degrees.
+- **Crank slider** (`test-crank-slider`). A 50 mm crank that spins drives a piston 100 mm along a
+  rail through a 150 mm connecting rod.
+- **Four-bar** (`test-four-bar`). A 60 mm crank turns a 200 mm coupler that rocks a 160 mm rocker
+  between ground pivots 200 mm apart.
+
+- **Built-in mount** (`test-cylinder-built-in`) and **own bracket** (`test-cylinder-bracket`). The
+  same swing cylinder as a customer draws it: every part has a drawing number, never a catalog
+  name. In the first the rear eye is part of the barrel; in the second it is on a rear plate made
+  in-house and screwed onto the barrel. A fixed clevis bracket on the base plate holds the pin.
+
+Each truth file names the moving groups, the pin's point and its driver, and `eitherSide` the
+round pins on a joint's axis, which look the same on either side of it. `kinemate-score` can't
+score them yet.
 
 ## The cell
 

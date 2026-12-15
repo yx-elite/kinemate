@@ -1,4 +1,4 @@
-import { AWAY, type Belt, boxesOf, boxMiddle, carriedThings, type ChosenRef, type CycleStep, type DrawnBox, GROUND, type Group, type MotionFile, type MotionStep, type MoveProfile, draftOf, movedPoint, moveFrom, ownerOf, placesOf, type Proposal, startOfCycle, timing } from "@kinemate/schema";
+import { AWAY, type Belt, boxesOf, boxMiddle, carriedThings, type ChosenRef, type CycleStep, type DrawnBox, GROUND, type Group, type MotionFile, type MotionStep, type MoveProfile, draftOf, movedPoint, moveFrom, ownerOf, placesOf, type Proposal, timing, turnsRound } from "@kinemate/schema";
 
 /** A step of the timeline or of a proposal's draft cycle: what both have, and what only the timeline's steps have. */
 type AnyStep = CycleStep | (MotionStep & { approved?: unknown });
@@ -12,8 +12,7 @@ function namesOf(belts: readonly Pick<Belt, "id" | "name">[], groups: readonly G
   for (const belt of belts) names.set(belt.id, { name: belt.name });
   for (const group of groups) {
     if (group.kind === "carried") continue;
-    const endless = group.kind === "turn" && (group.spins || group.drivenBy !== undefined);
-    names.set(group.id, { name: group.name, unit: group.kind === "slide" ? "mm" : "degrees", ...(!endless && { travel: group.travel }) });
+    names.set(group.id, { name: group.name, unit: group.kind === "slide" ? "mm" : "degrees", ...(!turnsRound(group) && { travel: group.travel }) });
   }
   for (const thing of carriedThings(groups)) names.set(thing.id, { name: thing.name });
   return names;
@@ -41,6 +40,7 @@ export type PartBoxes = readonly { path: string; box: DrawnBox }[];
  */
 function holdersText(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, names: ReturnType<typeof namesOf>, parts?: PartBoxes): string | undefined {
   const lines: string[] = [];
+  const vector = (values: readonly number[]) => `[${values.map((value) => Math.round(value)).join(", ")}]`;
   for (const belt of motion.belts) {
     if (belt.on !== undefined) lines.push(`- ${belt.name} (${belt.id}) is mounted on ${holderId(belt.on)} and moves with it.`);
     if (belt.speed !== undefined) lines.push(`- ${belt.name} (${belt.id}) runs at ${round(belt.speed)} mm/s: each thing on it goes at that speed and waits at its station once it gets there.`);
@@ -52,6 +52,7 @@ function holdersText(motion: Pick<MotionFile, "belts" | "groups" | "stations" | 
     if (group.startsAt !== undefined && group.startsAt !== group.modelledAt) lines.push(`- ${group.name} (${group.id}) starts the cycle at ${round(group.startsAt)} ${unit}; the drawing shows it at ${round(group.modelledAt)} ${unit}.`);
     if (group.kind === "turn" && group.drivenBy) lines.push(`- ${group.name} (${group.id}) turns with ${holderId(group.drivenBy.belt)}: 360 degrees for each ${round(Math.PI * group.drivenBy.diameter)} mm it runs. It needs no steps.`);
     else if (group.kind === "turn" && group.spins) lines.push(`- ${group.name} (${group.id}) spins: it has no end stop, so its moves may go on past 360 degrees.`);
+    if (group.pinnedTo) lines.push(`- ${group.name} (${group.id}) is pinned to ${holderId(group.pinnedTo.group)} at ${vector(group.pinnedTo.at)} mm: steps move one group of the loop the pin closes, and the pin moves the other two so the point stays joined. They need no steps.`);
     if (group.carries) {
       const from = `from ${round(group.carries.from)} ${group.kind === "slide" ? "mm" : "degrees"} of its travel: under that it moves alone`;
       lines.push(
@@ -67,7 +68,6 @@ function holdersText(motion: Pick<MotionFile, "belts" | "groups" | "stations" | 
   const holder = (on: string) => (carried.has(on) ? `${on}, moving with it` : holderId(on));
   const boxes = parts ? boxesOf(motion.groups, parts) : new Map<string, DrawnBox>();
   const places = placesOf(motion, boxes);
-  const vector = (values: readonly number[]) => `[${values.map((value) => Math.round(value)).join(", ")}]`;
   for (const group of things) {
     const held = places.held.get(group.id) ?? [];
     const box = boxes.get(group.id) ?? (group.copyOf === undefined ? undefined : boxes.get(group.copyOf));
@@ -89,8 +89,9 @@ function holdersText(motion: Pick<MotionFile, "belts" | "groups" | "stations" | 
   // A machine's cycle repeats: what doesn't end where it started jumps back as the next cycle starts.
   // A turn that spins, such as an index table, ends one station on by design, so it is left out.
   for (const group of motion.groups) {
-    if (group.kind === "carried" || (group.kind === "turn" && (group.spins || group.drivenBy))) continue;
-    const [start, end] = [startOfCycle(group), places.position(group.id, places.cycle)];
+    if (group.kind === "carried" || turnsRound(group)) continue;
+    // Where it stands at 0 s: a group a pin moves stands where its loop's driver puts it.
+    const [start, end] = [places.position(group.id, 0), places.position(group.id, places.cycle)];
     if (Math.abs(end - start) < 0.5) continue;
     const unit = group.kind === "slide" ? "mm" : "degrees";
     const table = group.kind === "turn" ? " A table that turns on one station each cycle spins instead (spins)." : "";
@@ -100,6 +101,14 @@ function holdersText(motion: Pick<MotionFile, "belts" | "groups" | "stations" | 
   for (const clash of places.clashes) {
     const [a, b] = [clash.a, clash.b].map((id) => `${names.get(id)?.name ?? id} (${id})`);
     lines.push(`- Wrong: from ${round(clash.from)} s ${a} and ${b} stand in the same place. Move one on, or pass it away, before the other comes.`);
+  }
+  // A pinned loop that comes apart, or pushes a group past its travel, has a wrong pin, axis or place.
+  const unitOf = (id: string) => names.get(id)?.unit ?? "mm";
+  for (const pin of places.pins) {
+    const driver = `${names.get(pin.driver)?.name ?? pin.driver} (${pin.driver})`;
+    const at = `${round(pin.at)} ${unitOf(pin.driver)}`;
+    if (pin.kind === "apart") lines.push(`- Wrong: the loop pinned at ${pin.pin} comes apart once ${driver} passes ${at}: its groups can't stay joined there. Check the pin's point, the axes and where each group is drawn, or keep ${pin.driver} short of that.`);
+    else lines.push(`- Wrong: the pin takes ${names.get(pin.group)?.name ?? pin.group} (${pin.group}) to ${round(pin.to)} ${unitOf(pin.group)} as ${driver} reaches ${at}, past its travel of 0 to ${round(names.get(pin.group)?.travel ?? 0)} ${unitOf(pin.group)}. Give it more travel, or draw it where it stands (modelledAt).`);
   }
   if (lines.length === 0) return undefined;
   return `What holds what (worked out from the steps, as the 3D view plays them; a thing keeps its place when it changes hands, and the next step moves it on from there; a thing on another carried thing goes wherever that goes):\n${lines.join("\n")}`;

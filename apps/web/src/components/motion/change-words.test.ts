@@ -111,4 +111,14 @@ describe("changeLines", () => {
       "Pallet 1: takes away pallet-2",
     ]);
   });
+
+  it("says what a group is pinned to, and the point when only the point changes", () => {
+    const line = { belts: [], groups: [...motion.groups, { id: "rod", name: "Rod", kind: "slide" as const }, { id: "lever", name: "Lever", kind: "turn" as const }], steps: [] as MotionStep[] };
+    const lines = changeLines(line as never, [], [
+      { id: "rod", before: {}, after: { pinnedTo: { group: "lever", at: [52.4, -73, 0] } } },
+      { id: "rod", before: { pinnedTo: { group: "lever", at: [0.2, 0, 0] } }, after: { pinnedTo: { group: "lever", at: [0.3, 0, 0] } } },
+      { id: "rod", before: { pinnedTo: { group: "lever", at: [10, 0, 0] } }, after: {} },
+    ]);
+    expect(lines).toEqual(["Rod: pinned to Lever at [52.4, -73, 0] mm", "Rod: pinned to Lever at [0.2, 0, 0] → [0.3, 0, 0] mm", "Rod: pinned to nothing now"]);
+  });
 });

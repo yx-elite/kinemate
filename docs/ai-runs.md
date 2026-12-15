@@ -480,7 +480,8 @@ changed after Kinora's change …"), so no edit of the engineer's is ever lost (
 group or belt that say how it holds and moves, so Kinora doesn't hand in a whole new proposal for
 it. Each kind takes its own fields, and null clears one:
 
-- a slide: `on` (the slide or turn it is mounted on), `carries` (`{ from, way }`) and `startsAt`;
+- a slide: `on` (the slide or turn it is mounted on), `carries` (`{ from, way }`), `startsAt` and
+  `pinnedTo` (`{ group, at }`);
 - a turn: the same, and `spins` and `drivenBy` (see [motion.md](motion.md));
 - a carried thing: `on` (who holds it as the cycle starts) and `copies`;
 - a belt: `on` and `speed`.

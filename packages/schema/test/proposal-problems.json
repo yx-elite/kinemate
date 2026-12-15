@@ -52,6 +52,11 @@
     { "set": ["cycle", 2, "to"], "to": 450, "problems": ["Step \"s3\" moves \"arm\" to 450, past its travel of 90."] },
     { "set": ["cycle", 2], "to": { "id": "s3", "do": "move", "group": "stop1", "to": 20, "start": { "with": "s2", "wait": 0.1 }, "time": 1, "why": "Rises again" }, "problems": ["Steps \"s2\" and \"s3\" both move \"stop1\" at the same time. Start one after the other ends."] },
     { "set": ["cycle", 2], "to": { "id": "s3", "do": "move", "group": "stop1", "to": 20, "start": { "after": "s2" }, "time": 1, "why": "Rises again" }, "problems": [] },
-    { "set": ["cycle", 2], "to": { "id": "s3", "do": "move", "group": "stop1", "to": 20, "start": { "first": true, "wait": 3.5 }, "time": 1, "why": "Rises again" }, "problems": [] }
+    { "set": ["cycle", 2], "to": { "id": "s3", "do": "move", "group": "stop1", "to": 20, "start": { "first": true, "wait": 3.5 }, "time": 1, "why": "Rises again" }, "problems": [] },
+    { "set": ["groups", 1, "pinnedTo"], "to": { "group": "nowhere", "at": [0, 0, 0] }, "problems": ["\"arm\" is pinned to \"nowhere\", which is no slide or turn."] },
+    { "set": ["groups", 1, "pinnedTo"], "to": { "group": "arm", "at": [0, 0, 0] }, "problems": ["\"arm\" is pinned to itself."] },
+    { "set": ["groups", 1, "pinnedTo"], "to": { "group": "stop1", "at": [10, 20, 0] }, "problems": ["\"arm\" is pinned to \"stop1\" through 2 slides and turns (\"arm\", \"stop1\"). A pin joins a loop of three, such as a cylinder's rod, its body and the lever it pushes."] },
+    { "set": ["groups", 3], "to": { "id": "rod", "name": "Rod", "kind": "slide", "parts": ["Conveyor/Arm:1"], "axis": [0, 0, 1], "travel": 80, "modelledAt": 0, "on": "stop1", "pinnedTo": { "group": "arm", "at": [50, 20, 0] }, "evidence": "A rod pinned to the arm", "sure": "high" }, "problems": ["The loop pinned at \"rod\" doesn't move in one plane: its turns need one axis, and its slides must move across it."] },
+    { "set": ["groups", 3], "to": { "id": "rod", "name": "Rod", "kind": "slide", "parts": ["Conveyor/Arm:1"], "axis": [1, 0, 0], "travel": 80, "modelledAt": 0, "on": "stop1", "pinnedTo": { "group": "arm", "at": [50, 20, 0] }, "evidence": "A rod pinned to the arm", "sure": "high" }, "problems": ["In the loop pinned at \"rod\", only one group may have steps or a start of its own, but \"stop1\", \"arm\" do. The pin moves the others."] }
   ]
 }
