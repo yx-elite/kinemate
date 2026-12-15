@@ -31,10 +31,51 @@ STALE = 5.0
 _numbers = itertools.count(1)
 
 
-async def ask(folder: Path, question: str, options: list[str], within: float) -> str:
-    """Asks the engineer and says what they answered, in words for Claude."""
-    answer = await _answer(folder, question, options, within)
+def marks_of(several: bool, recommended: list[str] | None) -> dict[str, Any]:
+    """The marks of a question, left out of its file when not set."""
+    marks: dict[str, Any] = {}
+    if several:
+        marks["several"] = True
+    if recommended:
+        marks["recommended"] = recommended
+    return marks
+
+
+async def ask(
+    folder: Path,
+    question: str,
+    options: list[str],
+    within: float,
+    several: bool = False,
+    recommended: list[str] | None = None,
+) -> str:
+    """Asks the engineer and says what they answered, in words for Claude. With `several` they
+    may tick more than one option; `recommended` are the options marked as Claude's own pick."""
+    answer = await _answer(folder, question, options, within, marks_of(several, recommended))
     return NO_ANSWER if answer is None else f"The engineer answered: {answer}"
+
+
+async def ask_set(folder: Path, questions: list[dict[str, Any]], within: float) -> str:
+    """Asks the engineer several questions in one go and says what they answered to each, in words
+    for Claude. They answer one after the other, may go back, and send all answers together, so
+    every question is written at once and all answers are waited for."""
+    names = [f"q{next(_numbers)}" for _ in questions]
+    answers: list[str | None] = [None] * len(questions)
+
+    async def one(place: int) -> None:
+        together = {"id": names[0], "place": place, "of": len(questions)}
+        asked = {"format": 1, **questions[place], "set": together}
+        answer = await _hand(folder, names[place], "question", asked, within)
+        answers[place] = None if answer is None else answer["answer"]
+
+    async with anyio.create_task_group() as group:
+        for place in range(len(questions)):
+            group.start_soon(one, place)
+    return "\n".join(
+        f"{place + 1}. {asked['question']} "
+        + ("No answer: go with your best evidence." if answer is None else f"Answer: {answer}")
+        for place, (asked, answer) in enumerate(zip(questions, answers, strict=True))
+    )
 
 
 async def ask_for(folder: Path, question: str, within: float) -> str | None:
@@ -43,9 +84,15 @@ async def ask_for(folder: Path, question: str, within: float) -> str | None:
     return await _answer(folder, question, [ALLOW, DENY], within)
 
 
-async def _answer(folder: Path, question: str, options: list[str], within: float) -> str | None:
+async def _answer(
+    folder: Path,
+    question: str,
+    options: list[str],
+    within: float,
+    marks: dict[str, Any] | None = None,
+) -> str | None:
     """Writes q<N>.question.json and waits for q<N>.answer.json from the helper."""
-    asked = {"format": 1, "question": question, "options": options}
+    asked = {"format": 1, "question": question, "options": options, **(marks or {})}
     answer = await _hand(folder, f"q{next(_numbers)}", "question", asked, within)
     return None if answer is None else answer["answer"]
 

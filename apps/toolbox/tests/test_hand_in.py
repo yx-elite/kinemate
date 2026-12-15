@@ -98,6 +98,72 @@ def test_a_question_waits_for_the_engineer_then_gives_the_answer(
     assert question == {"format": 1, "question": "How far?", "options": ["100 mm", "80 mm"]}
 
 
+def test_a_question_carries_its_marks(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    asked = _answer_later(tmp_path, "Station 1; Station 3")
+    server = make_server_for(conveyor[0], questions=str(tmp_path))
+    stations = ["Station 1", "Station 2", "Station 3"]
+    result = call(
+        server,
+        "ask_engineer",
+        question="Which stations stop a pallet?",
+        options=stations,
+        several=True,
+        recommended=["Station 1"],
+    )
+    assert result.content[0].text == "The engineer answered: Station 1; Station 3"
+    question = json.loads(asked[0].read_text(encoding="utf-8"))
+    assert question["several"] is True
+    assert question["recommended"] == ["Station 1"]
+
+
+def test_questions_asked_together_are_all_written_and_all_answered(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    answers = {"How fast?": "200 mm/s", "Which way?": None}
+
+    def answer_all() -> None:
+        while len(found := sorted(tmp_path.glob("*.question.json"))) < 2:
+            time.sleep(0.05)
+        for file in found:
+            question = json.loads(file.read_text(encoding="utf-8"))
+            assert question["set"]["of"] == 2
+            assert question["set"]["id"] == found[0].name.split(".")[0]
+            reply = file.with_name(file.name.replace(".question.", ".answer."))
+            write_json(reply, {"format": 1, "answer": answers[question["question"]]})
+
+    threading.Thread(target=answer_all, daemon=True).start()
+    server = make_server_for(conveyor[0], questions=str(tmp_path))
+    result = call(
+        server,
+        "ask_engineer",
+        question="How fast?",
+        options=["200 mm/s", "100 mm/s"],
+        more=[{"question": "Which way?"}],
+    )
+    assert result.content[0].text == (
+        "1. How fast? Answer: 200 mm/s\n2. Which way? No answer: go with your best evidence."
+    )
+
+
+@pytest.mark.parametrize(
+    ("asked", "says"),
+    [
+        ({"several": True, "options": ["Only one"]}, "at least two options"),
+        ({"options": ["A", "B"], "recommended": ["C"]}, "word for word"),
+        ({"options": ["A", "B"], "recommended": ["A", "B"]}, "Recommend one option"),
+        ({"more": [{"question": f"Q{n}?"} for n in range(4)]}, "4 questions at most"),
+    ],
+)
+def test_a_question_that_cannot_be_asked_is_refused(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path, asked: dict[str, Any], says: str
+) -> None:
+    server = make_server_for(conveyor[0], questions=str(tmp_path))
+    assert says in error(server, "ask_engineer", question="Which?", **asked)
+    assert not list(tmp_path.glob("*.question.json"))
+
+
 @pytest.mark.parametrize("engineer", ["says to guess", "is away"])
 def test_no_answer_says_to_go_with_the_evidence(
     conveyor: tuple[Path, dict[str, Any]], tmp_path: Path, engineer: str

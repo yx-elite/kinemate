@@ -32,7 +32,9 @@ from .run_folder import (
     CHANGE_REJECTED,
     ask,
     ask_for,
+    ask_set,
     hand_change,
+    marks_of,
     watch_heartbeat,
 )
 
@@ -112,6 +114,48 @@ ApprovedChange = Annotated[dict[str, Any], WithJsonSchema(_approved_change_shape
 GroupChange = Annotated[dict[str, Any], WithJsonSchema(_group_change_shape())]
 
 
+MOST_QUESTIONS = 4
+"""How many questions one ask_engineer call may hold."""
+
+MoreQuestions = Annotated[
+    list[dict[str, Any]],
+    WithJsonSchema(
+        {
+            "type": "array",
+            "maxItems": MOST_QUESTIONS - 1,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "question": {"type": "string", "minLength": 1},
+                    "options": {"type": "array", "items": {"type": "string"}},
+                    "several": {"type": "boolean"},
+                    "recommended": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["question"],
+                "additionalProperties": False,
+            },
+        }
+    ),
+]
+
+
+def checked_question(asked: dict[str, Any]) -> dict[str, Any]:
+    """One question as its file holds it, or a ToolError that says what is wrong with it."""
+    question = asked.get("question")
+    if not isinstance(question, str) or not question.strip():
+        raise ToolError('Every question needs its "question" in words.')
+    options = asked.get("options") or []
+    several, recommended = bool(asked.get("several")), asked.get("recommended") or []
+    if several and len(options) < 2:
+        raise ToolError('"several" needs at least two options to tick.')
+    unknown = [pick for pick in recommended if pick not in options]
+    if unknown:
+        raise ToolError(f'"recommended" must name options word for word. Not one: {unknown}')
+    if not several and len(recommended) > 1:
+        raise ToolError('Recommend one option, or set "several" to let them tick more.')
+    return {"question": question, "options": options, **marks_of(several, recommended)}
+
+
 def read_request(folder: Path) -> dict[str, Any]:
     request = json.loads((folder / "request.json").read_text(encoding="utf-8"))
     problem = shape_problem("ToolboxRequest", request)
@@ -170,13 +214,33 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         return machine().info(path)
 
     @server.tool(annotations=SPEAK)
-    async def ask_engineer(question: str, options: list[str] | None = None) -> str:
+    async def ask_engineer(
+        question: str,
+        options: list[str] | None = None,
+        several: bool = False,
+        recommended: list[str] | None = None,
+        more: MoreQuestions | None = None,
+    ) -> str:
         """Asks the engineer one short question that the part list can't settle, such as how far a
         cylinder travels or how fast a belt runs. Give the likely answers in `options`, your best
-        guess first. Waits for the answer, up to 30 minutes."""
-        return await ask(
-            Path(request["questions"]), question, options or [], request["answerWithin"]
-        )
+        guess first. Set `several` when more than one option can be true at once, such as which
+        stations stop a pallet: the engineer then ticks all that apply. Name in `recommended` the
+        options you would pick yourself, word for word, when you have a real reason to prefer
+        them. When you have more than one question, give the others in `more`, each with the
+        same fields, four questions at most in all: the engineer answers them one after the
+        other, may go back, and sends all answers together. Waits for the answer, up to 30
+        minutes."""
+        first = {"question": question, "options": options, "several": several}
+        asked = [
+            checked_question({**first, "recommended": recommended}),
+            *map(checked_question, more or []),
+        ]
+        if len(asked) > MOST_QUESTIONS:
+            raise ToolError(f"Ask {MOST_QUESTIONS} questions at most in one go.")
+        folder, within = Path(request["questions"]), request["answerWithin"]
+        if len(asked) > 1:
+            return await ask_set(folder, asked, within)
+        return await ask(folder, question, options or [], within, several, recommended)
 
     # The changes to approved steps the engineer allowed in this run, by step name.
     allowances: dict[str, dict[str, Any]] = {}
