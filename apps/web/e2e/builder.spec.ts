@@ -20,7 +20,7 @@ const moduleUrl = () => `/workspaces/${workspace.id}/modules/infeed`;
 const lockFile = () => path.join(workspace.path, "modules", "infeed", "lock.json");
 const readLockFile = async () => JSON.parse(await readFile(lockFile(), "utf8"));
 const main = (page: Page) => page.getByRole("main");
-const chip = (page: Page) => main(page).getByRole("button", { name: /^Building:/ });
+const chip = (page: Page) => main(page).getByRole("button", { name: /^(Building:|Viewing ·)/ });
 const startBuilding = (page: Page) => main(page).getByRole("button", { name: "Start building" });
 const banner = (page: Page) => main(page).getByRole("status").filter({ hasText: "You can look, but not change." });
 // Another window or computer shows a change on its next ask, a few seconds later.
@@ -46,7 +46,7 @@ test("two computers: while Engineer A builds, Engineer B sees their name and can
   await expect(chip(engineerA)).toHaveAccessibleName("Building: you");
   await expect(banner(engineerA)).toBeHidden();
 
-  await expect(chip(engineerB)).toHaveAccessibleName(/^Building: Engineer A/, soon);
+  await expect(chip(engineerB)).toHaveAccessibleName(/^Viewing · Engineer A is building/, soon);
   await expect(banner(engineerB)).toContainText("Engineer A is building this module.");
   await expect(main(engineerB).getByRole("button", { name: "Import STEP" })).toBeDisabled();
   // The empty place for the machine takes no click either, so it never opens the file picker.
@@ -64,7 +64,7 @@ test("two computers: while Engineer A builds, Engineer B sees their name and can
   await expect(banner(engineerB)).toBeHidden();
   await startBuilding(engineerB).click();
   await expect(chip(engineerB)).toHaveAccessibleName("Building: you");
-  await expect(chip(engineerA)).toHaveAccessibleName(/^Building: Engineer B/, soon);
+  await expect(chip(engineerA)).toHaveAccessibleName(/^Viewing · Engineer B is building/, soon);
 });
 
 test("one computer, two windows: only one window builds, and building moves without a takeover", async ({ context }) => {
@@ -111,11 +111,11 @@ test("after Engineer A's Kinemate crashed, Engineer A resumes building within se
   await expect(banner(engineerA).getByRole("button", { name: /^Resume building in 0:\d\d$/ })).toBeDisabled();
   await expect(chip(engineerA)).toHaveAccessibleName("Building: you, stopped", { timeout: 30_000 });
   await expect(banner(engineerA)).toContainText("Your last session stopped while you were building.");
-  await expect(chip(engineerB)).toHaveAccessibleName(/^Building: Engineer A/);
+  await expect(chip(engineerB)).toHaveAccessibleName(/^Viewing · Engineer A is building/);
 
   await banner(engineerA).getByRole("button", { name: "Resume building" }).click();
   await expect(chip(engineerA)).toHaveAccessibleName("Building: you");
   await expect(banner(engineerA)).toBeHidden();
   expect(await readLockFile()).toMatchObject({ builder: crashed.builder, takenOverFrom: crashed.builder });
-  await expect(chip(engineerB)).toHaveAccessibleName("Building: Engineer A");
+  await expect(chip(engineerB)).toHaveAccessibleName("Viewing · Engineer A is building");
 });

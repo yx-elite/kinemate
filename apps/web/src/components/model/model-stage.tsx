@@ -51,7 +51,7 @@ import { ViewsCard } from "./views-card";
 import { PickHint, PlacementCard, type SavedPlacement, useFacePick, usePlacement } from "./placement-card";
 import { useSavedChoices } from "@/components/saved-choices";
 import { Readouts } from "./readouts";
-import { menuOpen, StageTools, Tool, typing, UndoRedo, VIEW_KEYS } from "./stage-tools";
+import { menuOpen, StageTools, Tool, typing, UndoRedo, useUndoKeys, VIEW_KEYS } from "./stage-tools";
 import { useHistory } from "./use-history";
 import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
 
@@ -125,6 +125,7 @@ export function ModelStage({
   const placement = usePlacement(moduleApi(workspaceId, moduleId, "placement"), savedPlacement, canEdit);
   const facePick = useFacePick(placement.change);
   const history = useHistory(canEdit);
+  useUndoKeys(history);
   const light = useChoice<Light>(lookApi, "light", savedLight, canEdit, history);
   const quality = useChoice<Quality>(lookApi, "quality", savedQuality, canEdit, history);
   const background = useChoice<Background>(lookApi, "background", savedBackground, canEdit, history);
@@ -486,7 +487,6 @@ export function ModelStage({
           <StageTools
             lead={phone && <UndoRedo history={history} />}
             view={view}
-            history={history}
             selected={selected}
             views={views.chosen}
             belowFloor={belowFloor}
@@ -789,7 +789,7 @@ function TreePlace({
     return [{ label: row.open ? "Close" : "Open", onClick: () => state.toggle(row) }, ...openAll, "line", { label: `${hidden ? "Show" : "Hide"} ${row.copies.toLocaleString("en")} copies`, onClick: () => hiding.toggle(row.paths) }];
   };
   const tree = <PartsTree tree={state} label={`Parts of ${revision}`} selected={selected} onSelect={onSelect} isHidden={hiding.isHidden} onHide={hiding.toggle} onMenu={(row, at) => setMenu({ row, at })} menuFor={menu?.row.key ?? null} showingOnly={hiding.only !== null} />;
-  const foot = <HiddenFoot hiding={hiding} fasteners={fasteners} canEdit={canEdit} nameOf={nameOf} onSelect={onSelect} />;
+  const foot = <HiddenFoot hiding={hiding} fasteners={fasteners} canEdit={canEdit} selected={selected} nameOf={nameOf} onSelect={onSelect} />;
   const rowMenuShown = <PartMenu anchor={menu?.at ?? null} entries={menu ? rowMenu(menu.row) : []} onClose={() => setMenu(null)} />;
 
   if (!phone) {

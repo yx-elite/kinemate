@@ -855,12 +855,16 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (!event.isPrimary) return;
     if (event.pointerType !== "touch" || !event.isPrimary || !tellMenu) return;
     const at = { x: event.clientX, y: event.clientY };
+    const { pointerId } = event;
     const timer = window.setTimeout(() => {
       holding = undefined;
-      if (!tellMenu || tellFace || !model || !parts) return;
+      if (!live || !tellMenu || tellFace || !model || !parts) return;
       // The finger comes up later: that is no tap, so it selects nothing more, and the menu that
       // opens now must not take it for a tap outside. The lift and its click stop at the window.
+      // The camera hears the touch end now, as a cancel, so it doesn't wait for that lift and take
+      // the next finger for a second one, to pinch.
       pressed = undefined;
+      canvas.dispatchEvent(new PointerEvent("pointercancel", { pointerId, pointerType: "touch", isPrimary: true }));
       const kinds = ["pointerup", "touchend", "mousedown", "mouseup", "click"] as const;
       const stop = (lift: Event) => {
         lift.stopPropagation();
@@ -1700,6 +1704,7 @@ async function show(src: string, sameMachine: boolean) {
     },
     dispose() {
       live = false;
+      letGo();
       loads++;
       cancelAnimationFrame(frame);
       watch.disconnect();

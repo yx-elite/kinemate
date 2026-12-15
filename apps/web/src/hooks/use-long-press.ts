@@ -7,9 +7,10 @@ const STILL_WITHIN = 8;
 
 /**
  * Keeps the lift that ends a long press from reaching the page, so the menu it opened doesn't take
- * it for a tap outside and shut at once. It catches the next lift and its click, or gives up soon.
+ * it for a tap outside and shut at once. It catches the next lift and its click, or gives up soon,
+ * and then `onDone` hears that the press is over.
  */
-export function swallowLift() {
+export function swallowLift(onDone?: () => void) {
   const kinds = ["pointerup", "touchend", "mousedown", "mouseup", "click"] as const;
   const stop = (event: Event) => {
     event.stopPropagation();
@@ -21,6 +22,7 @@ export function swallowLift() {
   const done = () => {
     for (const kind of kinds) window.removeEventListener(kind, stop, true);
     clearTimeout(timer);
+    onDone?.();
   };
   for (const kind of kinds) window.addEventListener(kind, stop, true);
   const timer = window.setTimeout(done, 2000);
@@ -50,7 +52,9 @@ export function useLongPress(onLong: (at: { x: number; y: number }) => void) {
       const timer = window.setTimeout(() => {
         held.current = undefined;
         fired.current = true;
-        swallowLift();
+        swallowLift(() => {
+          fired.current = false;
+        });
         onLong(at);
       }, LONG_PRESS);
       held.current = { timer, ...at };

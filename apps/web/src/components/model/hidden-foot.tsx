@@ -29,7 +29,7 @@ function Line({ icon, sub = false, children, buttons }: { icon?: ReactNode; sub?
  * and **Check** lists them to answer.
  * Nothing hidden and no fasteners: no foot. It stays while the list scrolls, so it has a line on top.
  */
-export function HiddenFoot({ hiding, fasteners, canEdit, nameOf, onSelect }: { hiding: HiddenParts; fasteners: Fasteners; canEdit: boolean; nameOf: (path: string) => string; onSelect: (path: string) => void }) {
+export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSelect }: { hiding: HiddenParts; fasteners: Fasteners; canEdit: boolean; selected: string | null; nameOf: (path: string) => string; onSelect: (path: string) => void }) {
   const foot = useRef<HTMLDivElement>(null);
   const check = canEdit ? fasteners.check : [];
   const hasFasteners = fasteners.paths.length > 0;
@@ -42,7 +42,7 @@ export function HiddenFoot({ hiding, fasteners, canEdit, nameOf, onSelect }: { h
         key="only"
         icon={icon(Focus)}
         buttons={
-          <Tool label="Show the rest" keys={["I", "I"]} render={<Button variant="raised" size="sm" className="shrink-0" onClick={() => hiding.showOnly(null)} />}>
+          <Tool label="Show the rest" keys={selected === null || selected === hiding.only ? ["I", "I"] : undefined} render={<Button variant="raised" size="sm" className="shrink-0" onClick={() => hiding.showOnly(null)} />}>
             Show the rest
           </Tool>
         }

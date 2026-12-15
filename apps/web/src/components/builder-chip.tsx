@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, Eye } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { useBuilder } from "@/components/builder-state";
 import { StatusDot } from "@/components/status-dot";
@@ -45,11 +45,12 @@ function BuilderCard({ view, busy, act, size }: { view: NonNullable<Builder["vie
   const { kind, dot, chip, title, detail, step } = view;
   const viewing = kind.startsWith("theirs");
   const StepIcon = step?.icon;
+  const titleId = useId();
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
-          <Button variant="raised" size={size} aria-label={step?.wait ? `${chip} ${step.wait}` : chip}>
+          <Button variant="raised" size={size} aria-label={[viewing ? `Viewing · ${title}` : chip, step?.wait].filter(Boolean).join(" ")}>
             {viewing ? (
               <>
                 <Eye aria-hidden className="text-muted-foreground" />
@@ -64,9 +65,11 @@ function BuilderCard({ view, busy, act, size }: { view: NonNullable<Builder["vie
           </Button>
         }
       />
-      <PopoverContent align="end" className="flex w-72 flex-col gap-3 p-3">
+      <PopoverContent align="end" aria-labelledby={titleId} className="flex w-72 flex-col gap-3 p-3">
         <div className="flex flex-col gap-0.5">
-          <p className="text-[13px] font-semibold">{title}</p>
+          <p id={titleId} className="text-[13px] font-semibold">
+            {title}
+          </p>
           <p className="text-[13px] leading-5 text-muted-foreground">{detail}</p>
         </div>
         {step && StepIcon && (

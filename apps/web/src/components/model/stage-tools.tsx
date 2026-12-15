@@ -40,7 +40,6 @@ export const menuOpen = () => document.querySelector('[role="dialog"], [role="me
  */
 export function StageTools({
   view,
-  history,
   selected,
   views,
   belowFloor,
@@ -49,7 +48,6 @@ export function StageTools({
   children,
 }: {
   view: RefObject<PreviewHandle | null>;
-  history: History;
   selected: string | null;
   views: SavedViews;
   /** Whether you may turn the camera below the floor. */
@@ -63,15 +61,7 @@ export function StageTools({
   const press = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.altKey || typing(event.target)) return;
     const key = event.key.toLowerCase();
-    if (event.metaKey || event.ctrlKey) {
-      if (key !== "z" && key !== "y") return;
-      const redo = key === "y" || event.shiftKey;
-      event.preventDefault();
-      if (redo) history.redo();
-      else history.undo();
-      return;
-    }
-    if (menuOpen()) return;
+    if (event.metaKey || event.ctrlKey || menuOpen()) return;
     const stage = view.current;
     if (event.shiftKey) {
       const saved = views[viewAt(event.code)];
@@ -111,10 +101,29 @@ export function StageTools({
 }
 
 /**
+ * The keys for undo and redo, anywhere on the page, also while the 3D view is still loading: ⌘Z or
+ * Ctrl+Z undoes, ⇧⌘Z, Ctrl+Shift+Z or Ctrl+Y redoes. Words you type undo themselves.
+ */
+export function useUndoKeys(history: History) {
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.altKey || typing(event.target) || !(event.metaKey || event.ctrlKey)) return;
+    const key = event.key.toLowerCase();
+    if (key !== "z" && key !== "y") return;
+    event.preventDefault();
+    if (key === "y" || event.shiftKey) history.redo();
+    else history.undo();
+  });
+  useEffect(() => {
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  }, []);
+}
+
+/**
  * Undo and redo, beside the module's name at the top left, because they act on the module and on
  * what you hid, not on the camera. They always stand there, grey while there is nothing to undo or
  * redo, or while this window doesn't build and the step would change the module. Their keys work
- * from `StageTools`, anywhere on the page.
+ * from `useUndoKeys`, anywhere on the page.
  */
 export function UndoRedo({ history }: { history: History }) {
   // On a Mac the tooltips show ⌘, elsewhere Ctrl. Either key works everywhere.

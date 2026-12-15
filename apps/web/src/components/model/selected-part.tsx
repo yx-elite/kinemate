@@ -87,7 +87,7 @@ export function SelectedPart({
             {fastener && found.node.kind === "part" && (
               <>
                 <dt>Fastener</dt>
-                <dd className="text-foreground">{onMark ? <FastenerAnswer facts={fastener} onMark={onMark} /> : fastenerWords(fastener)}</dd>
+                <dd className="text-foreground">{onMark ? <FastenerAnswer key={path} facts={fastener} onMark={onMark} /> : fastenerWords(fastener)}</dd>
               </>
             )}
             {found.above && (
@@ -140,7 +140,10 @@ function fastenerWords({ fastener, marked, found }: FastenerFacts): string {
   return fastener ? "Yes, by its name" : "No";
 }
 
-/** Yes and No for the builder. It overlaps the rows above and below by 4 px, so the row keeps its height. */
+/**
+ * Yes and No for the builder. It overlaps the rows above and below by 4 px, so the row keeps its
+ * height. One per part, so a pick still saving never shows on the next part you select.
+ */
 function FastenerAnswer({ facts, onMark }: { facts: FastenerFacts; onMark: (fastener: boolean) => Promise<unknown> }) {
   return <YesNo label="Is it a fastener" fastener={facts.found === "maybe" && facts.marked === null ? null : facts.fastener} onMark={onMark} className="-my-1" />;
 }

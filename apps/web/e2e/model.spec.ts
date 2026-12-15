@@ -1731,7 +1731,7 @@ test("Settings shows how much disk the local copies use, and clears them", async
   await expect(page.getByRole("button", { name: "Clear local copies" })).toBeDisabled();
 });
 
-const builderChip = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Building:/ });
+const builderChip = (page: Page) => page.getByRole("main").getByRole("button", { name: /^(Building:|Viewing ·)/ });
 
 /** Opens the Model page once the module's 3D file is made, and checks the desk framing. */
 async function openFramed(page: Page) {
