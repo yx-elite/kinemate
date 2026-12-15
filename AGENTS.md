@@ -269,7 +269,7 @@ picks its checks from the truth file's `kind`.
     - `menu`: menus and popovers, such as "..." and the AI menu. The `float` look with a
       tighter corner and compact 28 px rows. Bars and cards that float on a 3D stage use it
       too: their 36 px rows keep the 12 px corner from turning into a pill. While a 3D stage
-      shows, every `menu` is frosted (`--fill-frost`, 65% in light mode and 75% in dark, with a
+      shows, every `menu` is frosted (`--fill-frost`, 50% in light mode and 75% in dark, with a
       blur), so the machine glows through. The stage turns it on (`data-frost` on `<html>`) only
       for a quick 3D view: never on the plain picture, nor once the view lowered its quality
       because it was slow. It is solid when the computer asks for less see-through, and when you
@@ -361,9 +361,10 @@ picks its checks from the truth file's `kind`.
     under the pointer in see-through lime, and so does the marker on the face under the pointer while
     you pick a face (`face-marker.ts`), cool grey on a face that can't be picked.
   - In dark mode the light that runs round the chat's bar while you write (`glow-ring` in
-    `globals.css`) is lime. In light mode it is the text colour. The same goes for the dashes that
-    flow along the timeline's lines while the cycle plays (`link-flow`), with a soft 2 px edge:
-    the cycle is running, which is what lime means.
+    `globals.css`) is lime. In light mode it is the text colour. It is a 2 px line on the bar's
+    own edge, shorter (`glow-short`) on the small bar at the foot of the chat. The same goes for
+    the dashes that flow along the timeline's lines while the cycle plays (`link-flow`), with a
+    soft 2 px edge: the cycle is running, which is what lime means.
   - The shadcn `--primary` is carbon in light mode and lime in dark mode. In dark mode the
     main button stays flat: no shine and no shadow.
 - Logo motion is CSS in `@kinemate/design`, because it must run before hydration. Use
@@ -378,7 +379,15 @@ picks its checks from the truth file's `kind`.
     value when you let go, not while you pull. It stays under the pointer where you took it.
   - A part's menu is `PartMenu` in `components/model/part-menu.tsx`: a right-click on a row or the
     3D view, a long press on a touch screen (`useLongPress` in `src/hooks/use-long-press.ts`), or
-    a row's "...". Its keys hide on a touch screen.
+    a row's "...". Its keys hide on a touch screen. The parts card and the part's menu show on
+    Model, Look and Motion, and each page adds its own lines to the menu. A right-click on a step
+    or a row of the timeline opens the same kind of menu.
+  - A question of Kinora's is `Answers` in `components/motion/answers.tsx`, in the chat and on the
+    dock's card alike. One answer: a click on an option sends it. Several (`several`): rows you
+    tick, then one Send. Questions asked together (`set`) are one card, `QuestionSet`: answer or
+    skip to go on, Back to change, and one Send at the last. What Kinora would pick is marked
+    "Recommended". The dock's card has the card corner, 20 px, and opens the chat with the icon at
+    its top right.
   - Context and popover menus (`ActionMenu`, `ProfileMenu`, AI menu) use static icons.
     Keep animated icons (`lucide-animated` + `useIconHover`) on outer chrome (rail,
     sidebar, standalone buttons, card actions).

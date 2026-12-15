@@ -96,7 +96,7 @@
   --ink-on-dark: var(--km-paper);
   --ink-muted-on-dark: color-mix(in oklab, var(--km-paper) 60%, transparent);
   /* The frosted menus and stage cards: more shows through in light mode, where light over light hides the frost. */
-  --fill-frost: color-mix(in oklab, var(--km-surface) 65%, transparent);
+  --fill-frost: color-mix(in oklab, var(--km-surface) 50%, transparent);
   /* The light that runs round the chat's bar (`glow-ring`): the text colour in light mode, where lime may not sit on white. */
   --glow: color-mix(in oklab, var(--km-ink) 70%, transparent);
   --glow-soft: color-mix(in oklab, var(--km-ink) 35%, transparent);
@@ -547,25 +547,32 @@
 
 /* A soft light that runs round the chat's bar while you write in it (`data-glow`): a thin ring with a faint halo,
    in `--glow`: the text colour in light mode, lime in dark mode (the exception in AGENTS.md). It stands still when the computer asks for less motion. The box needs
-   `position: relative`; the ring follows its corner. */
+   `position: relative`; the ring follows its corner. The ring is 2 px, whole pixels on every screen, so it is as thick
+   round the corners as along the sides. It starts 1 px outside the box, on the box's own hairline, so the two are one
+   line. A box that cuts off what leaves it must use `overflow-clip`, not `overflow-hidden`: the recipe then lets that 1 px through.
+   `glow-short` beside it makes each lit stretch shorter, for a small bar in a full panel, such as the one at the foot of the chat. */
+@utility glow-short {
+  --glow-long: 100deg;
+}
 @utility glow-ring {
+  overflow-clip-margin: 1px;
   &::before,
   &::after {
     content: "";
     position: absolute;
-    inset: 0;
+    inset: -1px;
     z-index: 1;
     border-radius: inherit;
-    padding: 1.5px;
+    padding: 2px;
     pointer-events: none;
     background: conic-gradient(
       from var(--glow-turn),
       transparent 0deg,
-      var(--glow) 60deg,
-      transparent 130deg,
+      var(--glow) calc(var(--glow-long, 130deg) * 0.46),
+      transparent var(--glow-long, 130deg),
       transparent 180deg,
-      var(--glow-soft) 240deg,
-      transparent 310deg
+      var(--glow-soft) calc(180deg + var(--glow-long, 130deg) * 0.46),
+      transparent calc(180deg + var(--glow-long, 130deg))
     );
     mask:
       linear-gradient(currentColor 0 0) content-box exclude,

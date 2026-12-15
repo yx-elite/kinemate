@@ -331,7 +331,7 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 | `search_parts(text)` | Parts and assemblies whose name holds a word, any case, such as "cylinder" or "stopper" |
 | `parts_in_region(low, high)` | Parts whose centre lies in a box in space |
 | `part_info(path)` | Everything known about one part or assembly (below) |
-| `ask_engineer(question, options)` | Asks the engineer a question the part list can't settle, and waits for the answer |
+| `ask_engineer(question, options, several, recommended, more)` | Asks the engineer a question the part list can't settle, and waits for the answer. With `several` they may tick more than one option; `recommended` marks the options Kinora would pick. `more` holds further questions, four at most in all: the engineer answers them one after the other, may go back, and sends all answers together (each question file then has a `set`) |
 | `submit_proposal(proposal)` | Hands in what moves and a first draft of the cycle (below) |
 | `cycle()` | The cycle as it stands: each step with its start and end in seconds, whether it is approved, the cycle time and which steps are approved, each group with what it rides or is mounted on, from where it carries, where it starts, whether it spins or turns with a belt and its copies, each belt's speed, and the check (below) |
 | `change_steps(changes)` | Changes only the steps it names: their start, time, `to`, profile, and a pass step's `at`, with a reason |

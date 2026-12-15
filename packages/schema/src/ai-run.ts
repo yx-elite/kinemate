@@ -497,6 +497,13 @@ export const SessionTotal = z.object({ usd: z.number().nonnegative(), models: z.
 export type SessionTotal = z.infer<typeof SessionTotal>;
 
 /**
+ * Questions Kinora asked in one go: you answer them one after the other, may go back, and send all the
+ * answers together. `id` is the same for all of them, `place` counts from 0, `of` is how many there are.
+ */
+export const QuestionSet = z.object({ id: z.string().min(1), place: z.number().int().min(0), of: z.number().int().min(2) });
+export type QuestionSet = z.infer<typeof QuestionSet>;
+
+/**
  * One thing that happened in a chat, as the helper tells the page, and as each line of a chat file
  * keeps it. A chat is a list of turns: each starts with a `turn` event (what you sent), then the
  * events of the one run that answers it, and ends with an `end` event. A chat file from before
@@ -514,7 +521,8 @@ export const RunEvent = z.discriminatedUnion("type", [
   z.object({ ...when, type: z.literal("tool"), id: z.string().min(1), words: z.string().min(1), paths: z.array(PartPath), box: z.tuple([Vector, Vector]).optional(), show: TimelineShow.optional() }),
   /** A tool use ended. A failed one says `why` in the tool's own words, such as what Kinemate's check refused, when it gave any. */
   z.object({ ...when, type: z.literal("tool-end"), id: z.string().min(1), failed: z.boolean(), why: z.string().max(2000).optional() }),
-  z.object({ ...when, type: z.literal("question"), id: z.string().min(1), question: z.string().min(1), options: z.array(z.string()) }),
+  /** `several`: you may tick more than one option. `recommended`: the options Kinora would pick itself. `set`: asked together with others, see `QuestionSet`. */
+  z.object({ ...when, type: z.literal("question"), id: z.string().min(1), question: z.string().min(1), options: z.array(z.string()), several: z.boolean().optional(), recommended: z.array(z.string()).optional(), set: QuestionSet.optional() }),
   z.object({ ...when, type: z.literal("answer"), id: z.string().min(1), answer: z.string().nullable() }),
   z.object({ ...when, type: z.literal("permission"), id: z.string().min(1), words: z.string().min(1) }),
   z.object({ ...when, type: z.literal("permitted"), id: z.string().min(1), allow: z.boolean() }),
@@ -619,8 +627,8 @@ export const ALLOW_OR_DENY = ["Allow", "Deny"] as const;
 /** True for a question whose answers are exactly Allow and Deny. */
 export const allowOrDeny = (options: readonly string[]) => options.length === 2 && options[0] === ALLOW_OR_DENY[0] && options[1] === ALLOW_OR_DENY[1];
 
-/** <id>.question.json: a question the tool box asks the engineer. */
-export const ToolboxQuestion = z.object({ format: z.literal(1), question: z.string().min(1), options: z.array(z.string()) });
+/** <id>.question.json: a question the tool box asks the engineer. With `several` they may tick more than one option; `recommended` are the options Kinora would pick. */
+export const ToolboxQuestion = z.object({ format: z.literal(1), question: z.string().min(1), options: z.array(z.string()), several: z.boolean().optional(), recommended: z.array(z.string()).optional(), set: QuestionSet.optional() });
 export type ToolboxQuestion = z.infer<typeof ToolboxQuestion>;
 
 /**

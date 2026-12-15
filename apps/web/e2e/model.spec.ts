@@ -532,7 +532,8 @@ test("the Look page keeps the model on the stage, and the builder's light and qu
   await page.waitForURL(/view=look/);
   await expect(lookPanel(page)).toBeVisible();
   await expect(preview(page).locator("canvas")).toHaveAttribute("data-kept", "yes");
-  await expect(page.getByRole("region", { name: "Parts tree" })).toBeHidden();
+  // The parts card is on Look too, folded at first, so it keeps out of the way.
+  await expect(page.getByRole("region", { name: "Parts tree" }).getByRole("button", { name: "Show the parts" })).toHaveAttribute("aria-expanded", "false");
   // The model is framed in the space the panel leaves free.
   await expect(async () => {
     const [drawn, panel] = [(await drawnModel(page))!, (await lookPanel(page).boundingBox())!];

@@ -2,16 +2,16 @@
 
 import { allowOrDeny, type ChosenStep, type MotionFile, type ProposalListed } from "@kinemate/schema";
 import { cn } from "cn";
-import { Box, Check, Eye, Globe, HandHelping, Hand, Pencil, Search, ScanSearch, Send, Sparkle, SlidersHorizontal, Undo2, X } from "lucide-react";
+import { Box, Check, Eye, Globe, HandHelping, Hand, Pencil, Search, ScanSearch, Sparkle, SlidersHorizontal, Undo2, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/copy-button";
 import { Tool as Tip } from "@/components/model/stage-tools";
 import { timeText } from "@/components/settings/plan-limits";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { secondsText } from "@/lib/run-text";
+import { Answers, QuestionSet, sayWhyNotSent, setOf } from "./answers";
 import { becauseText, changeLines } from "./change-words";
 import { askedText, type ChatItem, changesMade } from "./chat-items";
 import { ProposalView, type Shown } from "./proposal-view";
@@ -253,12 +253,23 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
             );
           case "tool":
             return <ToolRow key={item.key} tool={item} focused={focus === item.key} onTool={onTool} />;
-          case "question":
+          case "question": {
+            // Questions asked together are one card, where the first of them stands: you answer them in a row.
+            const together = live ? setOf(item, items) : [];
+            if (together.length > 0 && item.answer === undefined)
+              return together[0].id !== item.id ? null : (
+                <li key={item.key} className="py-1">
+                  <section aria-label={`${AGENT} asks`} className="pane-inset p-3 text-[13px]">
+                    <QuestionSet questions={together} onAnswer={onAnswer} />
+                  </section>
+                </li>
+              );
             return (
               <li key={item.key} className="py-1">
                 <QuestionCard question={item} live={live} onAnswer={onAnswer} />
               </li>
             );
+          }
           case "permission":
             return (
               <li key={item.key} className="py-1">
@@ -358,9 +369,6 @@ function Wipe() {
     />
   );
 }
-
-/** Says in a toast why your answer, Accept or Reject didn't reach the builder, so you can send it again. */
-export const sayWhyNotSent = (failed: unknown) => toast.error(failed instanceof Error ? failed.message : "Kinemate couldn't send your answer.");
 
 /** Takes back Kinora's changes. A change that can't be undone, because a step changed since, says why in a toast. */
 function UndoButton({ label, onUndo, children }: { label: string; onUndo: () => Promise<unknown>; children: ReactNode }) {
@@ -477,16 +485,7 @@ function QuestionCard({ question, live, onAnswer }: { question: Extract<ChatItem
       <p className="font-medium leading-snug">{question.question}</p>
       {waiting && live && (
         <>
-          {question.options.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {question.options.map((option) => (
-                <Button key={option} variant="raised" size="sm" disabled={sending} className="h-auto min-h-7 py-1 text-left whitespace-normal" onClick={() => send(option)}>
-                  {option}
-                </Button>
-              ))}
-            </div>
-          )}
-          <OwnAnswer offered={question.options.length > 0} disabled={sending} onSend={send} />
+          <Answers question={question} disabled={sending} onSend={send} />
           <Button variant="link" size="sm" disabled={sending} className="-ml-0.5 self-start px-0.5" onClick={() => send(null)}>
             Skip, use your best guess
           </Button>
@@ -499,22 +498,6 @@ function QuestionCard({ question, live, onAnswer }: { question: Extract<ChatItem
 }
 
 /** A box for your own answer to a question, in the chat and on the card that rises from the dock. */
-export function OwnAnswer({ offered, disabled, onSend }: { offered: boolean; disabled: boolean; onSend: (answer: string) => void }) {
-  const [own, setOwn] = useState("");
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (own.trim()) onSend(own.trim());
-  };
-  return (
-    <form onSubmit={submit} className="flex gap-1.5">
-      <Input aria-label="Your own answer" placeholder={offered ? "Or say it in your words" : "Your answer"} maxLength={2000} value={own} onChange={(event) => setOwn(event.target.value)} disabled={disabled} className="h-7" />
-      <Button type="submit" size="icon-sm" aria-label="Send your answer" disabled={disabled || !own.trim()}>
-        <Send size={14} />
-      </Button>
-    </form>
-  );
-}
-
 /** Kinora asks before a tool use: one its tool box doesn't cover, or any while you chose Ask first. Allow is the main button. */
 function PermissionCard({ permission, live, onPermit }: { permission: Extract<ChatItem, { kind: "permission" }>; live: boolean; onPermit: Props["onPermit"] }) {
   const [sending, setSending] = useState(false);

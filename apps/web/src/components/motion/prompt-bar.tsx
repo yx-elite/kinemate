@@ -23,6 +23,11 @@ const EASE = [0.23, 1, 0.32, 1] as const;
 const FLUID = [0.22, 1, 0.36, 1] as const;
 /** How long the bar takes to flow between the dock and the chat card. */
 const FLOW_S = 0.8;
+/** The flow's middle stop: how far it is at that moment, and when that moment comes. */
+const MID = 0.55;
+const MID_AT = 0.45;
+/** How many times the flowing copy's corner is set on its way. */
+const CORNER_STEPS = 12;
 /** How the dock opens wide and closes again, and how the ask card rises from it. */
 export const OPEN = { duration: 0.42, ease: EASE };
 
@@ -31,7 +36,7 @@ const DOCK_SMALL = 420;
 const DOCK_WIDE = 560;
 /** The dock's corner: a menu's while small, a card's once wide. */
 const CORNER_SMALL = 12;
-const CORNER_WIDE = 20;
+export const CORNER_WIDE = 20;
 /** How far the words move down as the dock opens wide, so they get room under its top edge. */
 const WIDE_DROP = 6;
 /** What shows once the dock opened wide: it fades in as the frame finishes growing. */
@@ -43,12 +48,12 @@ const LINE = 20;
  * The bar on screen now, and where it was just before it moved, so the next one flows from there.
  * One object, changed in place: the React Compiler drops a hook's writes to a module `let`.
  */
-const moving: { showing: Set<HTMLElement>; from: DOMRect | null } = { showing: new Set(), from: null };
+const moving: { showing: Set<HTMLElement>; from: { frame: DOMRect; corner: number } | null } = { showing: new Set(), from: null };
 
 /** Notes where the bar is, just before it moves between the dock and the chat card. */
 export function barMoves() {
   const [bar] = moving.showing;
-  moving.from = bar?.getBoundingClientRect() ?? null;
+  moving.from = bar ? { frame: bar.getBoundingClientRect(), corner: cornerOf(bar) } : null;
   // A note no bar took, such as when the chat has no bar for you, is forgotten.
   requestAnimationFrame(() => requestAnimationFrame(() => (moving.from = null)));
 }
@@ -72,24 +77,39 @@ function useFlowIn(ref: RefObject<HTMLElement | null>) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-function flow(bar: HTMLElement, from: DOMRect) {
+const cornerOf = (bar: HTMLElement) => parseFloat(getComputedStyle(bar).borderTopLeftRadius) || 0;
+
+function flow(bar: HTMLElement, { frame: from, corner: fromCorner }: { frame: DOMRect; corner: number }) {
   const to = bar.getBoundingClientRect();
   const ghost = bar.cloneNode(false) as HTMLElement;
   ghost.removeAttribute("aria-label");
   ghost.setAttribute("aria-hidden", "true");
-  Object.assign(ghost.style, { position: "fixed", left: `${to.left}px`, top: `${to.top}px`, margin: "0", zIndex: "60", pointerEvents: "none" });
+  // The copy has its end size from the start and only moves and scales, so the browser's compositor
+  // plays it alone: a changing width or height would lay the page out again each frame, and stutter beside a 3D view.
+  Object.assign(ghost.style, { position: "fixed", left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px`, boxSizing: "border-box", margin: "0", zIndex: "60", pointerEvents: "none", transformOrigin: "0 0", willChange: "transform, opacity" });
   document.body.append(ghost);
   const dx = from.left - to.left;
   const dy = from.top - to.top;
-  // It lifts a little on its way, like something poured, not slid. The browser plays it, so a busy page never holds it up.
+  const wide = from.width / to.width;
+  const tall = from.height / to.height;
+  // It lifts a little on its way, like something poured, not slid.
   const lift = Math.min(96, Math.abs(dx) * 0.2);
   const at = (part: number, lifted: number) => ({
-    transform: `translate(${dx * (1 - part)}px, ${dy * (1 - part) - lifted}px)`,
-    width: `${from.width + (to.width - from.width) * part}px`,
-    height: `${from.height + (to.height - from.height) * part}px`,
+    transform: `translate(${dx * (1 - part)}px, ${dy * (1 - part) - lifted}px) scale(${wide + (1 - wide) * part}, ${tall + (1 - tall) * part})`,
   });
   const ms = FLOW_S * 1000;
-  ghost.animate([at(0, 0), { ...at(0.55, lift), offset: 0.45 }, at(1, 0)], { duration: ms, easing: `cubic-bezier(${FLUID.join(",")})`, fill: "forwards" });
+  const timing = { duration: ms, easing: `cubic-bezier(${FLUID.join(",")})`, fill: "forwards" } as const;
+  ghost.animate([at(0, 0), { ...at(MID, lift), offset: MID_AT }, at(1, 0)], timing);
+  // A scaled box has squashed corners. Its corner is scaled back at each moment, so it stays round all the way,
+  // from the corner it left with to the one it lands with.
+  const toCorner = cornerOf(bar);
+  const corners = Array.from({ length: CORNER_STEPS + 1 }, (_, step) => {
+    const offset = step / CORNER_STEPS;
+    const part = offset < MID_AT ? (offset / MID_AT) * MID : MID + ((offset - MID_AT) / (1 - MID_AT)) * (1 - MID);
+    const corner = fromCorner + (toCorner - fromCorner) * part;
+    return { offset, borderRadius: `${corner / (wide + (1 - wide) * part)}px / ${corner / (tall + (1 - tall) * part)}px` };
+  });
+  ghost.animate(corners, timing);
   ghost.animate([{ opacity: 1 }, { opacity: 1, offset: 0.86 }, { opacity: 0 }], { duration: ms + 120, fill: "forwards" }).finished.then(() => ghost.remove());
   bar.animate([{ opacity: 0 }, { opacity: 0, offset: 0.72 }, { opacity: 1 }], { duration: ms + 100 });
 }
@@ -183,7 +203,6 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
   const shownError = voice.error ?? error;
   // While you speak, the words so far show after what you wrote, the part that may still change in grey.
   const live = voice.live && liveWords(text, voice.live);
-  useFlowIn(ref);
   const dock = where === "dock";
   const recording = voice.recording !== null;
   const wide = dock && (focused || choosing || recording || voice.writing);
@@ -216,6 +235,8 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
     const least = dock ? (wide ? 3 * LINE : LINE) : 2 * LINE;
     area.style.height = `${dock && !wide ? LINE : Math.max(area.scrollHeight, least)}px`;
   }, [text, wide, dock, live?.shown]);
+  // After the box took its height, so the flow lands on the bar's real frame.
+  useFlowIn(ref);
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
@@ -360,7 +381,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
       <div className="flex flex-col gap-1.5">
         <div className="relative" {...focusMoves}>
           {above}
-          <form ref={ref} aria-label={`Ask ${AGENT}`} onSubmit={submit} data-glow={focused ? "" : undefined} className="field-inset glow-ring relative z-10 flex cursor-text flex-col gap-1 px-2.5 pt-2.5 pb-1.5" onClick={toBox}>
+          <form ref={ref} aria-label={`Ask ${AGENT}`} onSubmit={submit} data-glow={focused ? "" : undefined} className="field-inset glow-ring glow-short relative z-10 flex cursor-text flex-col gap-1 px-2.5 pt-2.5 pb-1.5" onClick={toBox}>
             <div className="flex flex-col gap-2 px-1">
               {chips}
               {words}
@@ -398,7 +419,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
           animate={{ width: wide ? DOCK_WIDE : DOCK_SMALL, height: wide ? "auto" : 2 * LINE, borderRadius: wide ? CORNER_WIDE : CORNER_SMALL }}
           transition={still ? { duration: 0 } : OPEN}
           data-glow={wide ? "" : undefined}
-          className="menu glow-ring relative z-10 max-w-full cursor-text overflow-hidden"
+          className="menu glow-ring relative z-10 max-w-full cursor-text overflow-clip"
         >
           <motion.div initial={false} animate={{ y: wide ? WIDE_DROP : 0 }} transition={still ? { duration: 0 } : OPEN} onClick={toBox} className={cn("relative pt-2.5 pl-9", wide ? "pr-4 pb-12" : "pr-[100px] pb-2.5")}>
             <Sparkle aria-hidden size={14} className="pointer-events-none absolute top-[13px] left-3.5 text-muted-foreground" />

@@ -938,6 +938,57 @@ test("Allow and Deny answer what Kinora asks to do", async ({ page }) => {
   expect(heard.filter((record) => "permission" in record)).toEqual([{ permission: "allow" }, { permission: "deny" }]);
 });
 
+test("questions asked in one go are one card: you tick several, go back, and send them together", async ({ page }) => {
+  await script([
+    {
+      call: "ask_engineer",
+      args: {
+        question: "How fast do the belts run?",
+        options: ["200 mm/s", "100 mm/s"],
+        recommended: ["200 mm/s"],
+        more: [{ question: "Which stations stop a pallet?", options: ["Station 1", "Station 2", "Station 3"], several: true }, { question: "How long does the work take?" }],
+      },
+    },
+    { say: "Thank you, I go on." },
+  ]);
+  await onMotion(page);
+  await hintBox(page).click();
+  await bar(page).getByRole("button", { name: "Open the chat" }).click();
+  const motion = card(page);
+  await startRun(motion, "Find what moves");
+
+  // Nothing goes on before an answer. A click on one of "pick one" marks it and goes on by itself.
+  await expect(motion).toContainText("1 of 3");
+  await expect(motion.getByRole("button", { name: "Next" })).toBeDisabled();
+  await expect(motion.getByRole("button", { name: /200 mm\/s/ })).toContainText("Recommended");
+  await motion.getByRole("button", { name: /100 mm\/s/ }).click();
+  await expect(motion).toContainText("2 of 3");
+  await motion.getByRole("button", { name: "Station 1" }).click();
+  await motion.getByRole("button", { name: "Station 3" }).click();
+
+  // Back: the first answer is still marked and can change. The ticks of the second stay.
+  await motion.getByRole("button", { name: "Back" }).click();
+  await expect(motion.getByRole("button", { name: /100 mm\/s/ })).toHaveAttribute("aria-pressed", "true");
+  await motion.getByRole("button", { name: /200 mm\/s/ }).click();
+  await expect(motion.getByRole("button", { name: "Station 3" })).toHaveAttribute("aria-pressed", "true");
+  await motion.getByRole("button", { name: "Next" }).click();
+
+  // Shut the chat: the dock's card is at the same question. Skipped, it may be sent.
+  await expect(motion).toContainText("3 of 3");
+  await motion.getByRole("button", { name: "Close the chat" }).click();
+  const ask = page.getByRole("region", { name: "Kinora needs your answer" });
+  await expect(ask).toContainText("3 of 3");
+  await expect(ask.getByRole("button", { name: "Send answers" })).toBeDisabled();
+  await ask.getByRole("button", { name: "Skip" }).click();
+  await ask.getByRole("button", { name: "Send answers" }).click();
+  await expect(ask).toBeHidden();
+
+  await page.getByRole("button", { name: /^Kinora/ }).first().click();
+  await expect(steps(motion)).toContainText("You: 200 mm/s");
+  await expect(steps(motion)).toContainText("You: Station 1; Station 3");
+  await expect(steps(motion)).toContainText("Thank you, I go on.");
+});
+
 test("with the chat shut, what Kinora waits on rises from the dock as a stack: answer one, in your own words too, and the next comes forward", async ({ page }) => {
   await script([
     { together: [{ call: "ask_engineer", args: { question: "Which way do the belts run?", options: ["Right to left", "Left to right"] } }, { permission: "Bash" }] },
@@ -999,7 +1050,9 @@ test("a run that reaches the spending limit says so", async ({ page }) => {
   await onMotion(page);
   const motion = card(page);
   await startRun(page, "");
-  await expect(footer(motion)).toContainText("Stopped at the spending limit");
+  // The line under the chat says it in short; the note above the bar says it in full.
+  await expect(footer(motion)).toContainText("Stopped · Spending limit");
+  await expect(motion.getByRole("region", { name: "Why it stopped" })).toContainText("Stopped at the spending limit");
 });
 
 test("a reload in the middle of a run keeps the chat, the run goes on, and the camera follows again at once", async ({ page }) => {

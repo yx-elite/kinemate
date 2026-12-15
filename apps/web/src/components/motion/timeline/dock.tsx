@@ -8,6 +8,7 @@ import { animate, AnimatePresence, useReducedMotion } from "motion/react";
 import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AGENT } from "@/lib/agent";
+import { type MenuEntry, PartMenu } from "@/components/model/part-menu";
 import { menuOpen, Tool, typing } from "@/components/model/stage-tools";
 import { SearchField } from "@/components/search-field";
 import { Segmented } from "@/components/segmented";
@@ -203,6 +204,27 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, boxes, 
   };
   /** Approves a row's steps, or takes their approval away once all of them are approved. */
   const approveRow = (row: Row) => state.approve(row.steps.map((step) => step.id), approvedOf(row.steps) !== "all");
+  // A right-click on a step or a row opens its menu. Each line is something its card or row does too.
+  const [menu, setMenu] = useState<{ on: { step: MotionStep } | { row: Row }; at: { x: number; y: number } } | null>(null);
+  const asking = (steps: readonly MotionStep[]) => onAsk(steps.map((step) => ({ id: step.id, words: `${words.nameOf(ownerOf(step))}: ${words.what(step)}` })));
+  const menuOf = (on: { step: MotionStep } | { row: Row }): MenuEntry[] => {
+    const approves = state.canApprove && !kinora?.ghost;
+    if ("step" in on) {
+      const { step } = on;
+      return [
+        { label: "Open the step", onClick: () => choose(step) },
+        ...(canEdit ? [{ label: `Chat with ${AGENT}`, onClick: () => asking([step]) }] : []),
+        ...(approves ? [{ label: step.approved ? "Take the approval away" : "Approve", onClick: () => state.approve([step.id], !step.approved) }] : []),
+      ];
+    }
+    const { row } = on;
+    return [
+      { label: "Show its parts", onClick: () => onMark(partsOf(row.id)) },
+      ...(canChange ? [{ label: "Add a step here", onClick: () => add(row) }] : []),
+      ...(canEdit && row.steps.length > 0 ? [{ label: `Chat with ${AGENT} about it`, onClick: () => asking(row.steps) }] : []),
+      ...(approves && row.steps.length > 0 ? [{ label: approvedOf(row.steps) === "all" ? "Take the approvals away" : "Approve all its steps", onClick: () => approveRow(row) }] : []),
+    ];
+  };
   // Another proposal's cycle leaves nothing chosen; an edit keeps the step chosen.
   const [proposalWas, setProposalWas] = useState(saved.fromProposal);
   if (proposalWas !== saved.fromProposal) {
@@ -461,6 +483,7 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, boxes, 
             }
             onFold={(name) => setFolded((now) => new Set(now.has(name) ? [...now].filter((other) => other !== name) : [...now, name]))}
             onApprove={state.canApprove ? approveRow : undefined}
+            onMenu={(on, at) => setMenu({ on, at })}
             onAdd={canChange ? add : undefined}
             held={places.held}
             ghost={ghost}
@@ -470,6 +493,7 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, boxes, 
         )}
         </div>
       )}
+      <PartMenu anchor={menu?.at ?? null} title={menu ? ("step" in menu.on ? `${words.nameOf(ownerOf(menu.on.step))} · ${words.what(menu.on.step)}` : menu.on.row.name) : undefined} entries={menu ? menuOf(menu.on) : []} onClose={() => setMenu(null)} />
       {cardPlace &&
         createPortal(
           <AnimatePresence>

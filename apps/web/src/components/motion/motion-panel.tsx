@@ -3,7 +3,7 @@
 import type { ChatListed, ChosenStep, MotionFile, ProposalListed, RunEvent } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
-import { ArrowDown, ChevronLeft, Crosshair, History, Play, ScanEye, Sparkle, Square, SquarePen, X } from "lucide-react";
+import { ArrowDown, ChevronLeft, CircleAlert, Crosshair, History, Play, ScanEye, Sparkle, Square, SquarePen, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -21,7 +21,8 @@ import { useKept } from "@/hooks/use-kept";
 import { useKeptWidth } from "@/hooks/use-kept-width";
 import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
-import { END_WORDS, secondsText, tokensText, usdText } from "@/lib/run-text";
+import { END_SHORT, END_WORDS, secondsText, tokensText, usdText } from "@/lib/run-text";
+import Link from "next/link";
 import { AskStack } from "./ask-card";
 import { allAsked, askedText, type ChatItem, type ChatState, changeWaiting, chatOf, messageOf, newestLook } from "./chat-items";
 import { ChatSteps, StepChips, Thinking, Ticking, WorkingMark, YouSaid } from "./chat-steps";
@@ -386,6 +387,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
             {followed !== undefined && !current && !sent && (canEdit ? <Welcome onFind={() => send({ message: draft.trim(), find: true })} /> : <OnlyBuilder />)}
             {followed !== undefined && !current && !sent && <Newest proposal={proposals?.[0]} shown={shown} onShow={showParts} />}
           </ChatScroll>
+          {chat?.end && chat.end.end !== "done" && chat.end.end !== "stopped" && <EndNote chat={chat} />}
           {asking && open && <div className="shrink-0 px-2 pb-2">{bar("card")}</div>}
           {current && chat && <RunStatus chat={chat} going={going} startedAt={turnStart} />}
         </>
@@ -496,7 +498,42 @@ function Newest({ proposal, shown, onShow }: { proposal: ProposalListed | undefi
   );
 }
 
-/** The line under the chat: while the run goes on, how long and what it cost so far; once it ends, how it ended. */
+/**
+ * Why a run stopped before it was done: a note above the bar, where the words have room, with when
+ * the plan's limit resets and a way to the usage page.
+ */
+function EndNote({ chat }: { chat: ChatState }) {
+  const { end, limit } = chat;
+  if (!end) return null;
+  const plan = end.end === "plan-limit";
+  return (
+    <div className="shrink-0 px-2 pb-2">
+      <section aria-label="Why it stopped" className="pane-inset flex flex-col gap-1 px-3.5 py-3 text-[13px]">
+        <p className="flex items-center gap-2 font-semibold leading-snug">
+          <CircleAlert aria-hidden size={14} className="shrink-0 text-bad" />
+          {END_WORDS[end.end]}
+        </p>
+        <p className="text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
+          {end.message ?? `${AGENT} stopped here. What it found is kept.`}
+          {plan && limit?.resetsAt && ` You can go on at ${timeText(limit.resetsAt)}.`}
+        </p>
+        {plan && (
+          <div className="mt-1.5 flex items-center gap-2">
+            <Button variant="raised" size="sm" render={<Link href="/settings/usage" />} nativeButton={false}>
+              Open Usage
+            </Button>
+            {limit && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{Math.round(Math.min(1, limit.used) * 100)}% used</span>}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/**
+ * The line under the chat: while the run goes on, how long and what it cost so far; once it ends, how
+ * it ended. A run that stopped early says so in a few words here, and why in the note above the bar.
+ */
 function RunStatus({ chat, going, startedAt }: { chat: ChatState; going: boolean; startedAt: number }) {
   const { cost, end } = chat;
   const spent = cost && `${usdText(cost)} · ${tokensText(cost)}`;
@@ -513,9 +550,9 @@ function RunStatus({ chat, going, startedAt }: { chat: ChatState; going: boolean
         {end && (
           <>
             <p className={cn("truncate", bad ? "text-bad" : "text-foreground")}>
-              {END_WORDS[end.end]} · {secondsText(end.seconds)}
+              {bad && end.end !== "stopped" ? `Stopped · ${END_SHORT[end.end]}` : END_WORDS[end.end]} · {secondsText(end.seconds)}
             </p>
-            {end.message && <p>{end.message}</p>}
+            {end.message && !bad && <p>{end.message}</p>}
           </>
         )}
       </div>

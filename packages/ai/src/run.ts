@@ -206,7 +206,7 @@ export async function startRun(settings: RunSettings): Promise<Run> {
       if (kind === "change") void takeChange(id, content);
       else {
         const question = ToolboxQuestion.parse(content);
-        emit({ type: "question", id, question: question.question, options: question.options });
+        emit({ type: "question", id, question: question.question, options: question.options, several: question.several, recommended: question.recommended, set: question.set });
       }
     }
   }, LOOK_EVERY_MS);
