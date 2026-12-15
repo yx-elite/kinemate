@@ -49,6 +49,7 @@ export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "
  * `data-selected`. `marked` are the paths of parts that carry the same mark, such as one moving
  * group, counted in `data-marked`. With
  * `onPick`, a click on the model says which part is under the pointer, or null beside the machine.
+ * `onMenu`, a right-click says which part, or null beside the machine, and where the pointer is.
  * `hidden` are the paths of parts, or sub-assemblies, that are not drawn: a click goes through them,
  * and Fit to screen leaves them out. `data-hidden` says how many paths are hidden. The handle's
  * `seeThrough` draws the parts in front of what is looked at see-through, counted in
@@ -112,6 +113,7 @@ export function ModelPreview({
   arrow = null,
   onMiddles,
   onPick,
+  onMenu,
   pickFace,
   onFacePick,
   onFaceHover,
@@ -162,6 +164,7 @@ export function ModelPreview({
   /** Hears the middle and the box of each group of `motion` as drawn, in mm in the drawing's frame, once the model and the motion are both there. */
   onMiddles?: (middles: ReadonlyMap<string, readonly [number, number, number]>, boxes: ReadonlyMap<string, DrawnBox>) => void;
   onPick?: (path: string | null) => void;
+  onMenu?: (path: string | null, at: { x: number; y: number }) => void;
   pickFace?: FaceKind;
   onFacePick?: (change: PlacementChange | null) => void;
   /** While a face is picked: whether the face under the pointer can be picked, or null off the model. */
@@ -288,6 +291,10 @@ export function ModelPreview({
     stage.current?.watchPick(onPick);
     return () => stage.current?.watchPick();
   }, [onPick]);
+  useEffect(() => {
+    stage.current?.watchMenu(onMenu);
+    return () => stage.current?.watchMenu();
+  }, [onMenu]);
   useEffect(() => stage.current?.setGround(height === undefined ? null : height / MM), [height]);
   // Effect events read the newest props, so a new render never starts the picking again, which
   // would drop the marker under the pointer.

@@ -186,6 +186,8 @@ export type Drawn = { level: Level; lowered: boolean; plain: boolean };
 
 /** A press that moves the pointer by more than this many pixels is a drag, not a click. */
 const CLICK_WITHIN = 4;
+/** How long a finger stays down, in milliseconds, before the press opens the menu. */
+const LONG_PRESS = 500;
 
 /** How often the cost is reported, in ms. */
 const COST_EVERY = 500;
@@ -271,6 +273,14 @@ export type Stage = {
    * the pointer, or null for a click beside the machine. Until it is called with nothing.
    */
   watchPick(listener?: (path: string | null) => void): void;
+  /**
+   * Tells `listener` each time you right-click the model without dragging, or press it long with a
+   * finger: the path of the part under the pointer, or null beside the machine, and where the
+   * pointer is on the page. While it listens, the
+   * browser's own menu stays shut on the 3D view. A right-drag still moves the camera. Until it is
+   * called with nothing.
+   */
+  watchMenu(listener?: (path: string | null, at: { x: number; y: number }) => void): void;
   /**
    * Stands the floor, its shadow, the grid and the factory at `height` in the scene, in metres, or
    * at the model's lowest point for null. The camera stays where it is.
@@ -736,6 +746,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     dirty = true;
   };
   let tellPick: ((path: string | null) => void) | undefined;
+  let tellMenu: ((path: string | null, at: { x: number; y: number }) => void) | undefined;
+  /** Where the right button went down, until it comes up. */
+  let rightPressed: { x: number; y: number; dragged: boolean } | undefined;
   let tellFace: FaceWatch | undefined;
   /** Whether the face under the pointer can be picked, while a face is picked: null off the model. */
   let fitsHere: boolean | null = null;
@@ -815,9 +828,58 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     { capture: true },
   );
   canvas.addEventListener("pointerdown", (event) => (pressed = event.button === 0 && event.isPrimary ? { x: event.clientX, y: event.clientY, dragged: false } : undefined));
+  canvas.addEventListener("pointerdown", (event) => {
+    if (event.button === 2) rightPressed = { x: event.clientX, y: event.clientY, dragged: false };
+  });
+  // The menu opens as the right button comes up, so a right-drag that moves the camera opens none.
+  canvas.addEventListener("contextmenu", (event) => {
+    if (tellMenu) event.preventDefault();
+  });
+  canvas.addEventListener("pointerup", (event) => {
+    const from = rightPressed;
+    if (event.button !== 2 || !from) return;
+    rightPressed = undefined;
+    if (!tellMenu || tellFace || !model || !parts || from.dragged || farFrom(from, event)) return;
+    aimAt(event);
+    tellMenu(pick(model, parts, raycaster, hiding.hides) ?? null, { x: event.clientX, y: event.clientY });
+  });
+  // On a touch screen a long press opens the menu, as the right button does with a mouse. Moving
+  // the finger, lifting it or a second finger for a pinch cancels it.
+  let holding: { timer: number; x: number; y: number } | undefined;
+  const letGo = () => {
+    if (holding) clearTimeout(holding.timer);
+    holding = undefined;
+  };
+  canvas.addEventListener("pointerdown", (event) => {
+    letGo();
+    if (!event.isPrimary) return;
+    if (event.pointerType !== "touch" || !event.isPrimary || !tellMenu) return;
+    const at = { x: event.clientX, y: event.clientY };
+    const timer = window.setTimeout(() => {
+      holding = undefined;
+      if (!tellMenu || tellFace || !model || !parts) return;
+      // The finger comes up later: that is no tap, so it selects nothing more, and the menu that
+      // opens now must not take it for a tap outside. The lift and its click stop at the window.
+      pressed = undefined;
+      const kinds = ["pointerup", "touchend", "mousedown", "mouseup", "click"] as const;
+      const stop = (lift: Event) => {
+        lift.stopPropagation();
+        if (lift.type === "click") done();
+      };
+      const done = () => kinds.forEach((kind) => window.removeEventListener(kind, stop, true));
+      kinds.forEach((kind) => window.addEventListener(kind, stop, true));
+      window.setTimeout(done, 2000);
+      aimAt({ clientX: at.x, clientY: at.y });
+      tellMenu(pick(model, parts, raycaster, hiding.hides) ?? null, at);
+    }, LONG_PRESS);
+    holding = { timer, ...at };
+  });
+  for (const end of ["pointerup", "pointercancel"] as const) canvas.addEventListener(end, letGo);
   // A drag that ends where it began is still a drag.
   canvas.addEventListener("pointermove", (event) => {
+    if (holding && farFrom(holding, event)) letGo();
     if (pressed && farFrom(pressed, event)) pressed.dragged = true;
+    if (rightPressed && farFrom(rightPressed, event)) rightPressed.dragged = true;
     // Turning the model moves the face away: the marker waits for the pointer to come up.
     if (tellFace && !dragging) hovered = pressed ? undefined : event;
     if (pressed?.dragged) faceUnder(null);
@@ -1578,6 +1640,9 @@ async function show(src: string, sameMachine: boolean) {
     },
     watchPick(listener) {
       tellPick = listener;
+    },
+    watchMenu(listener) {
+      tellMenu = listener;
     },
     setGround(height) {
       ground = height;

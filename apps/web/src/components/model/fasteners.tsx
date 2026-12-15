@@ -1,7 +1,6 @@
 "use client";
 
 import { FastenerList, type FastenerPart } from "@kinemate/schema";
-import { cn } from "cn";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -10,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { api } from "@/lib/api";
 import { windowId } from "@/lib/window-id";
-import { CardTop } from "./bar-card";
+import { Segmented } from "@/components/segmented";
 
 /** No fasteners. One list, so the default never looks like a change. */
 const NONE: readonly string[] = [];
@@ -91,100 +90,68 @@ export function useFasteners(path: string, made: string | undefined) {
 
 export type Fasteners = ReturnType<typeof useFasteners>;
 
+/** The answers to "is it a fastener", as a small two-way choice. */
+const ANSWERS = [
+  { value: "yes", label: "Yes" },
+  { value: "no", label: "No" },
+] as const;
+
 /**
- * A note at the bottom middle of the stage: how many fasteners hide, and **Show**, or **Hide** once
- * they show. On a desk it stands just above the chat's dock, which places it (`docked`). On a phone it stands under the builder's chip, where the selected part's card opens, so
- * it steps aside while that card is open (`covered`). In the builder's window, **Check** lists the parts that
- * may be fasteners, to answer yes or no for each, once for all its copies.
+ * Yes and No for whether a part is a fastener, the current answer raised, or neither while nobody
+ * answered (`fastener` null). The same small choice in the part's card and in Check fasteners.
  */
-export function FastenerNote({
-  fasteners,
-  hidden,
-  canEdit,
-  covered,
-  onShow,
-  onSelect,
-  docked = false,
-}: {
-  fasteners: Fasteners;
-  /** How many fasteners hide as a group. */
-  hidden: number;
-  canEdit: boolean;
-  covered: boolean;
-  /** Placed by the dock it stands on, not by itself. */
-  docked?: boolean;
-  onShow: (shown: boolean) => void;
-  onSelect: (path: string) => void;
-}) {
-  const check = canEdit ? fasteners.check : [];
-  const note = useRef<HTMLDivElement>(null);
-  if (fasteners.paths.length === 0 && check.length === 0) return null;
-  return (
-    <div
-      ref={note}
-      role="status"
-      className={cn(
-        "veil flex items-center gap-2 py-[3px] pr-[3px] pl-3 text-[13px] whitespace-nowrap",
-        docked ? "pointer-events-auto" : "absolute top-14 right-3",
-        covered && !docked && "hidden",
-      )}
-    >
-      {fasteners.paths.length > 0 && (
-        <>
-          {hidden > 0 ? `${hidden.toLocaleString("en")} ${hidden === 1 ? "fastener" : "fasteners"} hidden` : "Fasteners shown"}
-          <Button variant="raised" size="sm" onClick={() => onShow(hidden > 0)}>
-            {hidden > 0 ? "Show" : "Hide"}
-          </Button>
-        </>
-      )}
-      {check.length > 0 && <CheckList parts={check} note={note} onMark={(path, fastener) => void fasteners.mark(path, fastener)} onSelect={onSelect} alone={fasteners.paths.length === 0} />}
-    </div>
-  );
+export function YesNo({ label, fastener, onMark, className }: { label: string; fastener: boolean | null; onMark: (fastener: boolean) => Promise<unknown>; className?: string }) {
+  // Your last pick shows at once, while it is saved. Once its save is done, the saved answer shows,
+  // also when the save failed.
+  const [picked, setPicked] = useState<{ value: boolean }>();
+  const shown = picked ? picked.value : fastener;
+  const pick = (value: boolean) => {
+    const mine = { value };
+    setPicked(mine);
+    void onMark(value).finally(() => setPicked((now) => (now === mine ? undefined : now)));
+  };
+  return <Segmented label={label} size="sm" value={shown === null ? "" : shown ? "yes" : "no"} onChange={(value) => pick(value === "yes")} choices={ANSWERS} className={className} />;
 }
 
 /**
- * The parts that may be fasteners, in a popover centred on the whole `note`, so it opens in the
- * middle of the stage: a title, what the answer does, then one row per part. A row's name selects
- * the part, to see it in 3D, and Yes or No answers for all its copies, which takes it off the list.
+ * The parts that may be fasteners, in a card beside the whole `note`, the foot of the parts card,
+ * so it opens over the stage: its title and count, one sentence on what an answer does, then one
+ * row per part. A row's name selects the part, to see it in 3D, and Yes or No answers for all its
+ * copies, which takes it off the list.
  */
-function CheckList({
+export function CheckList({
   parts,
   note,
   onMark,
   onSelect,
-  alone,
 }: {
   parts: FastenerPart[];
   note: RefObject<HTMLDivElement | null>;
-  onMark: (path: string, fastener: boolean) => void;
+  onMark: (path: string, fastener: boolean) => Promise<unknown>;
   onSelect: (path: string) => void;
-  alone: boolean;
 }) {
   return (
     <Popover>
       <PopoverTrigger render={<Button variant="raised" size="sm" />}>
-        {alone ? "Check fasteners" : "Check"} <Tag>{parts.length}</Tag>
+        Check
       </PopoverTrigger>
-      <PopoverContent aria-label="Check fasteners" anchor={note} side="top" sideOffset={8} collisionPadding={12} className="w-96 max-w-[calc(100vw-1.5rem)] p-0">
-        <CardTop title="Check fasteners" tag={<Tag>{parts.length}</Tag>} info="Kinemate thinks these may be fasteners. One answer covers all copies of a part." />
-        <ScrollArea className="max-h-72 border-t">
-          <ul aria-label="Parts to check" className="flex flex-col px-1.5 py-1">
+      <PopoverContent aria-label="Check fasteners" anchor={note} side="right" align="end" sideOffset={8} collisionPadding={12} className="flex w-86 max-w-[calc(100vw-1.5rem)] flex-col p-0">
+        <div className="flex h-11 shrink-0 items-center gap-1.5 px-3">
+          <h2 className="text-sm font-semibold">Check fasteners</h2>
+          <Tag>{parts.length}</Tag>
+        </div>
+        <p className="-mt-1 px-3 pb-2 text-[13px] leading-5 text-muted-foreground">Kinemate thinks these may be fasteners. One answer covers all copies of a part.</p>
+        <ScrollArea className="max-h-72">
+          <ul aria-label="Parts to check" className="flex flex-col px-1.5 pb-1.5">
             {parts.map((part) => {
               const [first] = part.paths;
               return (
-                <li key={part.name} className="flex h-9 items-center gap-1">
-                  <Button variant="quiet" size="sm" title={part.name} className="min-w-0 flex-1 justify-start pl-1.5" onClick={() => onSelect(first)}>
+                <li key={part.name} className="flex h-9 items-center gap-2 pr-0.5">
+                  <Button variant="quiet" size="sm" title={part.name} className="min-w-0 flex-1 justify-start gap-2 pl-1.5" onClick={() => onSelect(first)}>
                     <span className="truncate text-foreground">{part.name}</span>
-                    <span className="shrink-0 text-muted-foreground">{part.paths.length === 1 ? "1 copy" : `${part.paths.length.toLocaleString("en")} copies`}</span>
+                    <span className="shrink-0 font-normal text-muted-foreground">{part.paths.length === 1 ? "1 copy" : `${part.paths.length.toLocaleString("en")} copies`}</span>
                   </Button>
-                  <div role="group" aria-label={`Is ${part.name} a fastener`} className="flex shrink-0 gap-0.5">
-                    <Button variant="quiet" size="sm" onClick={() => onMark(first, true)}>
-                      Yes
-                    </Button>
-                    <Button variant="quiet" size="sm" className="pr-1.5" onClick={() => onMark(first, false)}>
-                      No
-                    </Button>
-                  </div>
+                  <YesNo label={`Is ${part.name} a fastener`} fastener={null} onMark={(fastener) => onMark(first, fastener)} />
                 </li>
               );
             })}

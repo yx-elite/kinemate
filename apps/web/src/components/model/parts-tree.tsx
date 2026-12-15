@@ -1,15 +1,17 @@
 "use client";
 
 import type { TreeNode } from "@kinemate/schema";
-import { Box, Boxes, Check, ChevronRight, Eye, EyeOff, ListFilter, X } from "lucide-react";
+import { Box, Boxes, ChevronRight, Ellipsis, Eye, EyeOff, X } from "lucide-react";
 import { cn } from "cn";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, itemClass } from "@/components/ui/dropdown-menu";
 import { SearchField } from "@/components/search-field";
+import { Segmented } from "@/components/segmented";
+import { useLongPress } from "@/hooks/use-long-press";
 import { GLIDE as GLIDE_CLASS } from "@/lib/glide";
+import type { MenuAnchor } from "./part-menu";
 import { findRows, indexTree, rowsAbove, rowsBelow, startOpen, type TreeRow, visibleRows } from "./tree-rows";
 
 /** Every row has the same height, so the list can draw only the rows in view. */
@@ -21,10 +23,14 @@ const EXTRA = 12;
 const STEP = 14;
 /** Where the first level's line runs: the middle of a top row's arrow. */
 const FIRST_LINE = 4 + STEP / 2;
-/** How round a branch turns from its line into its row. */
-const TURN = 6;
 /** How long rows take to glide when a row above them opens or closes, in ms. */
 const GLIDE = 300;
+
+/** Whether the sub-assembly the part at `path` sits in is hidden. A top row sits in none. */
+function hiddenAbove(path: string, isHidden: (path: string) => boolean) {
+  const at = path.lastIndexOf("/");
+  return at > 0 && isHidden(path.slice(0, at));
+}
 
 /** How many parts a tree has, for the card's title. */
 export const partCount = (nodes: TreeNode[]) => nodes.filter((node) => node.kind === "part").length;
@@ -114,13 +120,19 @@ type PartsTreeState = ReturnType<typeof usePartsTree>;
  * path of the selected one: its row is raised and the list scrolls to it.
  *
  * The search opens below the title with a small pop. It keeps the rows whose name has the words,
- * with the levels above them, and marks the words. Its filter keeps the parts that show or the
- * hidden ones. Enter selects the first row found, and Escape clears the words, then closes it.
+ * with the levels above them, and marks the words. The three choices under it keep all parts, the
+ * parts that show or the hidden ones. Enter selects the first row found, and Escape clears the words, then closes it.
  *
- * An eye at the end of every row hides its part, sub-assembly or copies in the 3D view, and shows
- * them again with `onHide`. The eye of a part that shows is bright. A hidden row stays, greyed, with
- * a dim crossed eye. `isHidden` says whether
+ * An eye at the end of a row hides its part, sub-assembly or copies in the 3D view, and shows them
+ * again with `onHide`. It shows only on the row you point at or that has focus, or on a phone, so
+ * the column stays calm. A hidden row stays, greyed. Only the row you hid keeps its crossed eye in
+ * sight: the rows inside it are just grey, and so is every row Show only left out (`showingOnly`). `isHidden` says whether
  * a part is hidden, also by a sub-assembly it sits in.
+ *
+ * A right-click on a row, a long press on a touch screen, or its "..." while you point at it, opens
+ * its menu with `onMenu`. A row
+ * that stands for one part or sub-assembly selects it first. `menuFor` is the row whose menu is open,
+ * which keeps its buttons in sight.
  *
  * To screen readers it is a list, whose rows say their depth and place. A row that opens holds a
  * button that says whether it is open. Tab moves between the buttons.
@@ -132,6 +144,9 @@ export function PartsTree({
   onSelect,
   isHidden,
   onHide,
+  onMenu,
+  menuFor,
+  showingOnly,
 }: {
   tree: PartsTreeState;
   label: string;
@@ -139,6 +154,9 @@ export function PartsTree({
   onSelect: (path: string) => void;
   isHidden: (path: string) => boolean;
   onHide: (paths: string[]) => void;
+  onMenu: (row: TreeRow, anchor: MenuAnchor) => void;
+  menuFor: string | null;
+  showingOnly: boolean;
 }) {
   const { rows, fresh, forget, find } = tree;
   const { ref, list, setList, first, last } = useRowsInView(rows.length);
@@ -191,7 +209,13 @@ export function PartsTree({
                 selected={row.path !== null && row.path === selected}
                 onSelect={onSelect}
                 hidden={row.paths.every(isHidden)}
+                hiddenHere={!showingOnly && row.paths.every(isHidden) && !hiddenAbove(row.paths[0], isHidden)}
                 onHide={() => onHide(row.paths)}
+                onMenu={(anchor) => {
+                  if (row.path !== null) onSelect(row.path);
+                  onMenu(row, anchor);
+                }}
+                menuOpen={menuFor === row.key}
               />
             ))}
           </div>
@@ -233,7 +257,7 @@ function FindRow({ find, onEnter }: { find: PartsTreeState["find"]; onEnter: () 
             if (find.words) find.setWords("");
             else find.show(false);
           }}
-          className={cn("origin-top-right px-2.5 pt-0.5 pb-2.5 transition-[translate,scale,opacity] duration-300 ease-(--ease-pop) motion-reduce:transition-none", !find.shown && "-translate-y-2 scale-95 opacity-0")}
+          className={cn("origin-top-right px-2.5 pt-0.5 pb-1.5 transition-[translate,scale,opacity] duration-300 ease-(--ease-pop) motion-reduce:transition-none", !find.shown && "-translate-y-2 scale-95 opacity-0")}
           end={
             <>
               {find.found !== null && <span className="px-1 text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">{find.found.toLocaleString("en")} found</span>}
@@ -242,25 +266,12 @@ function FindRow({ find, onEnter }: { find: PartsTreeState["find"]; onEnter: () 
                   <X />
                 </Button>
               )}
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="quiet" size="icon-sm" aria-label={`Filter: ${FILTERS.find((f) => f.value === find.filter)?.label}`} className="relative" />}>
-                  <ListFilter />
-                  {find.filter !== "all" && <span aria-hidden className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-foreground" />}
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-36">
-                  <DropdownMenuRadioGroup aria-label="Keep" value={find.filter} onValueChange={(value) => find.setFilter(value as FindFilter)}>
-                    {FILTERS.map(({ value, label }) => (
-                      <DropdownMenuRadioItem key={value} value={value} className={itemClass}>
-                        <Check aria-hidden className={cn(find.filter !== value && "invisible")} />
-                        {label}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
             </>
           }
         />
+        <div className={cn("px-2.5 pb-2.5 transition-[translate,opacity] duration-300 ease-(--ease-pop) motion-reduce:transition-none", !find.shown && "-translate-y-2 opacity-0")}>
+          <Segmented label="Keep" size="sm" value={find.filter} onChange={find.setFilter} choices={FILTERS} className="flex w-full *:flex-1" />
+        </div>
       </div>
     </div>
   );
@@ -273,30 +284,19 @@ function Marked({ text, words }: { text: string; words: string }) {
   return (
     <>
       {text.slice(0, at)}
-      <mark className="bg-transparent font-semibold text-inherit underline underline-offset-2">{text.slice(at, at + words.length)}</mark>
+      <mark className="bg-foreground/12 font-semibold text-inherit">{text.slice(at, at + words.length)}</mark>
       {text.slice(at + words.length)}
     </>
   );
 }
 
-/**
- * The branch lines left of a row: an upright line for each level above that goes on below, and the
- * row's own branch, which turns out of its parent's line into the row.
- */
-function Branches({ row, accent }: { row: TreeRow; accent: boolean }) {
-  if (row.depth === 0) return null;
-  const own = FIRST_LINE + (row.depth - 1) * STEP;
-  // A row with no arrow has room for a longer branch, up to its icon.
-  const end = own + STEP / 2 + (row.canOpen ? 0 : STEP);
-  const middle = ROW / 2;
-  const paths = row.lines.slice(0, -1).flatMap((goesOn, level) => (goesOn ? [`M${FIRST_LINE + level * STEP} 0V${ROW}`] : []));
-  paths.push(`M${own} 0V${middle - TURN}Q${own} ${middle} ${own + TURN} ${middle}H${end}`);
-  if (row.lines.at(-1)) paths.push(`M${own} ${middle - TURN}V${ROW}`);
+/** The guide lines left of a row: one straight, faint line for each level above it. */
+function Guides({ depth }: { depth: number }) {
+  if (depth === 0) return null;
+  const lines = Array.from({ length: depth }, (_, level) => `M${FIRST_LINE + level * STEP} 0V${ROW}`);
   return (
-    <svg aria-hidden width={end} height={ROW} className="pointer-events-none absolute top-0 left-0 fill-none stroke-(--edge-strong)" strokeWidth={1.25} strokeLinecap="round">
-      <path d={paths.join("")} />
-      {/* The selected row's own branch, from its parent's line into the row, in the focus colour. */}
-      {accent && <path d={paths.at(row.lines.at(-1) ? -2 : -1)} className="stroke-ring" strokeWidth={1.5} />}
+    <svg aria-hidden width={FIRST_LINE + depth * STEP} height={ROW} className="pointer-events-none absolute top-0 left-0 fill-none stroke-(--edge)">
+      <path d={lines.join("")} />
     </svg>
   );
 }
@@ -315,7 +315,10 @@ function Row({
   selected,
   onSelect,
   hidden,
+  hiddenHere,
   onHide,
+  onMenu,
+  menuOpen,
 }: {
   row: TreeRow;
   at: number;
@@ -326,7 +329,11 @@ function Row({
   selected: boolean;
   onSelect: (path: string) => void;
   hidden: boolean;
+  /** Hidden itself, not only by a row above it: its crossed eye stays in sight. */
+  hiddenHere: boolean;
   onHide: () => void;
+  onMenu: (anchor: MenuAnchor) => void;
+  menuOpen: boolean;
 }) {
   const Icon = row.kind === "assembly" ? Boxes : Box;
   const arrow = <ChevronRight aria-hidden className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${row.canOpen ? "" : "invisible"} ${row.open ? "rotate-90" : ""}`} />;
@@ -340,10 +347,13 @@ function Row({
     </>
   );
   const indent = { paddingLeft: 4 + row.depth * STEP };
-  // Each row leaves room for its eye at its end.
-  const shared = "flex size-full items-center gap-1.5 text-left text-[13px] pr-9";
+  // Each row leaves room for its "..." and its eye at its end. A phone has no pointer to show the "...".
+  const shared = "flex size-full items-center gap-1.5 text-left text-[13px] pr-16 pointer-coarse:pr-9";
+  // The row's buttons show while you point at the row, it has focus, or its menu is open.
+  const inSight = cn("group-hover:opacity-100 group-has-focus-visible:opacity-100", menuOpen ? "opacity-100" : "opacity-0");
   const name = `${row.label}${row.copies > 1 ? ` ×${row.copies}` : ""}`;
   const { path } = row;
+  const { touching, ...press } = useLongPress(onMenu);
   return (
     <div
       role="listitem"
@@ -351,10 +361,16 @@ function Row({
       aria-posinset={at + 1}
       aria-setsize={count}
       title={row.label}
-      className={`group absolute inset-x-0 top-0 transition-transform ease-(--ease-out-soft) motion-reduce:transition-none ${fresh ? "animate-branch-in motion-reduce:animate-none" : ""}`}
+      {...press}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        // A long press on a touch screen opens the menu by its own timer.
+        if (!touching()) onMenu({ x: event.clientX, y: event.clientY });
+      }}
+      className={`group absolute [-webkit-touch-callout:none] inset-x-0 top-0 transition-transform ease-(--ease-out-soft) motion-reduce:transition-none ${fresh ? "animate-branch-in motion-reduce:animate-none" : ""}`}
       style={{ transform: `translateY(${at * ROW}px)`, height: ROW, transitionDuration: `${GLIDE}ms` }}
     >
-      <Branches row={row} accent={selected} />
+      <Guides depth={row.depth} />
       {path !== null ? (
         // The row selects its part. Its arrow is a button of its own, lying over the row's start.
         <>
@@ -374,13 +390,16 @@ function Row({
           {content}
         </button>
       )}
+      <Button variant="quiet" size="icon-sm" aria-label={`More for ${name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={(event) => onMenu(event.currentTarget)} className={cn("absolute top-0 right-8 text-muted-foreground pointer-coarse:hidden", inSight)}>
+        <Ellipsis />
+      </Button>
       {/* 2 px in from the row's end, so its icon lines up with the fold button's above. */}
       <Button
         variant="quiet"
         size="icon-sm"
         aria-label={`${hidden ? "Show" : "Hide"} ${name}`}
         onClick={onHide}
-        className={cn("absolute top-0 right-0.5", hidden ? "text-muted-foreground/60" : "text-foreground")}
+        className={cn("absolute top-0 right-0.5 text-muted-foreground", !hiddenHere && cn(inSight, "pointer-coarse:opacity-100"))}
       >
         {hidden ? <EyeOff /> : <Eye />}
       </Button>

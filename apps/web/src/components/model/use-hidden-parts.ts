@@ -82,3 +82,5 @@ export function useHiddenParts(key: string, nodes: TreeNode[], groups: Groups) {
     },
   };
 }
+
+export type HiddenParts = ReturnType<typeof useHiddenParts>;

@@ -34,7 +34,7 @@ async function openOn(browser: Browser, helper: string): Promise<Page> {
 
 async function chooseInChip(page: Page, action: string) {
   await chip(page).click();
-  await page.getByRole("menuitem", { name: action }).click();
+  await page.getByRole("dialog").getByRole("button", { name: action }).click();
 }
 
 test("two computers: while Engineer A builds, Engineer B sees their name and can't change the module", async ({ browser, baseURL }) => {
@@ -52,8 +52,8 @@ test("two computers: while Engineer A builds, Engineer B sees their name and can
   // The empty place for the machine takes no click either, so it never opens the file picker.
   await expect(main(engineerB).getByRole("button", { name: /^No machine yet/ })).toBeDisabled();
   await chip(engineerB).click();
-  await expect(engineerB.getByRole("menu")).toContainText("On Computer A");
-  await expect(engineerB.getByRole("menuitem", { name: "Start building" })).toHaveCount(0);
+  await expect(engineerB.getByRole("dialog")).toContainText("On Computer A");
+  await expect(engineerB.getByRole("dialog").getByRole("button", { name: "Start building" })).toHaveCount(0);
   await engineerB.keyboard.press("Escape");
   const refused = await post(secondHelper, `workspaces/${workspace.id}/modules/infeed/lock`, { window: crypto.randomUUID(), action: "take" });
   expect(refused.status).toBe(409);

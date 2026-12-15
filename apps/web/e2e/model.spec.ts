@@ -455,7 +455,8 @@ test("the search pops open below the parts title, finds rows with the levels abo
   await pallets.click({ modifiers: ["Alt"] });
   await expect.poll(() => rows.count()).toBeGreaterThan(atStart + 1);
   // The list draws only the rows in view: with every row open and scrolled to its end, it draws the last row.
-  const shut = tree.locator('button[aria-expanded="false"]');
+  // The arrows only: a row's "..." says whether its menu is open the same way.
+  const shut = tree.locator('button[aria-expanded="false"]:not([aria-haspopup])');
   while ((await shut.count()) > 0) await shut.first().click({ modifiers: ["Alt"] });
   const total = Number(await rows.first().getAttribute("aria-setsize"));
   expect(total).toBeGreaterThan(60);
@@ -483,9 +484,8 @@ test("the search pops open below the parts title, finds rows with the levels abo
 
   // The filter keeps the hidden parts: the fasteners, which the conveyor opens with hidden.
   await search.fill("");
-  const hidden = (await parts(page).getByRole("button", { name: /^Show all/ }).textContent())!.match(/\d+/)![0];
-  await parts(page).getByRole("button", { name: /^Filter:/ }).click();
-  await page.getByRole("menuitemradio", { name: "Hidden" }).click();
+  const hidden = (await parts(page).getByRole("status", { name: "Hidden parts" }).textContent())!.match(/([\d,]+) fasteners hidden/)![1];
+  await parts(page).getByRole("radiogroup", { name: "Keep" }).getByRole("radio", { name: "Hidden" }).click();
   await expect(parts(page).getByText(`${hidden} found`)).toBeVisible();
   await search.fill("no such part");
   await expect(parts(page).getByText("No part named “no such part”.")).toBeVisible();
@@ -778,7 +778,7 @@ test("the builder changes the material of every part in a colour, or of one part
   await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Model" }).click();
   await parts(page).getByRole("list").getByRole("button", { name: /^Cable Tray /, exact: true }).click();
   const tray = (await preview(page).getAttribute("data-selected"))!;
-  await page.getByRole("region", { name: "Selected part" }).getByRole("link", { name: "Material" }).click();
+  await page.getByRole("region", { name: "Selected part" }).getByRole("link", { name: "Open in Look" }).click();
   await expect(lookPanel(page).getByRole("radio", { name: "Materials" })).toBeChecked();
   // The address still names the part, so a reload keeps it selected.
   await expect.poll(() => new URL(page.url()).searchParams.get("part")).toBe(tray);
@@ -810,7 +810,7 @@ test("a material chosen on one copy of a part shows on every copy, and Reset wor
   const tree = parts(page).getByRole("list");
   const unselectedPlate = tree.getByRole("button", { name: "Pallet Plate 320:1", exact: true, pressed: false });
   const toModel = () => page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Model" }).click();
-  const toMaterial = () => page.getByRole("region", { name: "Selected part" }).getByRole("link", { name: "Material" }).click();
+  const toMaterial = () => page.getByRole("region", { name: "Selected part" }).getByRole("link", { name: "Open in Look" }).click();
   const copies = `Glass · Chosen for all ${truth.pallets.length} copies`;
 
   // Glass on the plate of one pallet changes every plate, and is saved under that plate.
@@ -844,7 +844,6 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
   const note = page.getByRole("status").filter({ hasText: /^(\d+ fasteners hidden|Fasteners shown)/ });
   await expect(note).toContainText(`${fasteners.length} fasteners hidden`);
   await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
-  await expect(parts(page).getByRole("button", { name: /^Show all/ })).toHaveAccessibleName(`Show all (${fasteners.length})`);
 
   // The note shows them all, and hides them all again.
   await note.getByRole("button", { name: "Show" }).click();
@@ -858,10 +857,10 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
   const opened = new URL(page.url());
   opened.searchParams.set("part", `${truth.name}/${washers[0]}`);
   await page.goto(opened.toString());
-  const answer = page.getByRole("region", { name: "Selected part" }).getByRole("group", { name: "Is it a fastener" });
-  await expect(answer.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
-  await answer.getByRole("button", { name: "No" }).click();
-  await expect(answer.getByRole("button", { name: "No" })).toHaveAttribute("aria-pressed", "true");
+  const answer = page.getByRole("region", { name: "Selected part" }).getByRole("radiogroup", { name: "Is it a fastener" });
+  await expect(answer.getByRole("radio", { name: "Yes" })).toBeChecked();
+  await answer.getByRole("radio", { name: "No" }).click();
+  await expect(answer.getByRole("radio", { name: "No" })).toBeChecked();
   const others = fasteners.length - washers.length;
   await expect(note).toContainText(`${others} fasteners hidden`);
   await expect(preview(page)).toHaveAttribute("data-hidden", String(others));
@@ -870,7 +869,7 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
   await expect(preview(page)).toHaveAttribute("data-hidden", String(others));
 
   // Yes again repeats what Kinemate found by the name, so the answer is taken back.
-  await answer.getByRole("button", { name: "Yes" }).click();
+  await answer.getByRole("radio", { name: "Yes" }).click();
   await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
   const savedAnswers = async () => JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").look, "utf8")).fasteners;
   expect(await savedAnswers()).toBeUndefined();
@@ -888,10 +887,10 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
   page.on("requestfinished", (request) => {
     if (request.method() === "POST" && request.url().endsWith("/fasteners")) saves++;
   });
-  await answer.getByRole("button", { name: "No" }).click();
-  await answer.getByRole("button", { name: "Yes" }).click();
+  await answer.getByRole("radio", { name: "No" }).click();
+  await answer.getByRole("radio", { name: "Yes" }).click();
   await expect.poll(() => saves).toBe(2);
-  await expect(answer.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
+  await expect(answer.getByRole("radio", { name: "Yes" })).toBeChecked();
   await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
   expect(await savedAnswers()).toBeUndefined();
 
@@ -900,10 +899,10 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
   plan.push("slow", "fail");
   rereads.push("fail");
   saves = 0;
-  await answer.getByRole("button", { name: "No" }).click();
-  await answer.getByRole("button", { name: "Yes" }).click();
+  await answer.getByRole("radio", { name: "No" }).click();
+  await answer.getByRole("radio", { name: "Yes" }).click();
   await expect.poll(() => saves).toBe(2);
-  await expect(answer.getByRole("button", { name: "No" })).toHaveAttribute("aria-pressed", "true");
+  await expect(answer.getByRole("radio", { name: "No" })).toBeChecked();
   await expect(preview(page)).toHaveAttribute("data-hidden", String(others));
   expect(await savedAnswers()).toBeDefined();
 });
@@ -968,7 +967,7 @@ test("Show only leaves out the rest of the machine, keeps what you hid, and the 
 
   // Show only the pop-up unit: everything beside it reads as hidden, and much less of the machine is drawn.
   await tree.getByRole("button", { name: unit, exact: true }).click();
-  await card.getByRole("button", { name: "Show only this" }).click();
+  await card.getByRole("button", { name: "Show only", exact: true }).click();
   await expect(note).toContainText(unit);
   await expect(tree.getByRole("button", { name: /^Show Belt Module/ })).toBeVisible();
   await expect.poll(async () => area((await drawnModel(page))!)).toBeLessThan(whole / 4);
@@ -1073,7 +1072,7 @@ test("Fit frames the selected part, and F frames the whole model again once noth
 test("someone who isn't building can try a light, it is never saved, and Reset brings the saved one back", async ({ page }) => {
   await processed(page, conveyor);
   await builderChip(page).click();
-  await page.getByRole("menuitem", { name: "Stop building" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Stop building" }).click();
   await page.getByRole("link", { name: "Look" }).first().click();
   await page.waitForURL(/view=look/);
   await expect(lookPanel(page)).toBeVisible({ timeout: 30_000 });
@@ -1165,7 +1164,7 @@ test("@share a processed module opens from its cache: made again by itself once 
   // With the cache deleted, starting to build processes the newest revision again without a
   // click. The shapes come from this computer's reopen copy, so they aren't built again.
   await builderChip(page).click();
-  await page.getByRole("menuitem", { name: "Stop building" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Stop building" }).click();
   const paths = modulePaths(line.workspace.path, "infeed");
   await rm(paths.cache, { recursive: true });
   await page.getByRole("main").getByRole("button", { name: "Start building" }).click();
@@ -1566,7 +1565,8 @@ test("you hide a part from the tree, its card or with H, a reload keeps it hidde
   await expect(eye).toBeVisible();
   await eye.click();
   await expect(preview(page)).toHaveAttribute("data-hidden", "1");
-  await expect(showAll).toHaveAccessibleName("Show all (1)");
+  await expect(parts(page).getByRole("status", { name: "Hidden parts" })).toContainText("1 part hidden");
+  await expect(showAll).toBeVisible();
   await expect.poll(drawn).toBe(false);
   // A click where the cube stood goes through it: nothing is selected. The pick is made as the
   // button comes up, so a part it selected would show by the time the click has ended.
@@ -1708,7 +1708,7 @@ test("a teammate sees the processing on the builder's computer, with no Cancel",
 
   // Stopping building stops the job, so the teammate's screen no longer shows it.
   await builder.getByRole("main").getByRole("button", { name: /^Building:/ }).click();
-  await builder.getByRole("menuitem", { name: "Stop building" }).click();
+  await builder.getByRole("dialog").getByRole("button", { name: "Stop building" }).click();
   await expect(processing).toBeHidden({ timeout: 10_000 });
 });
 
