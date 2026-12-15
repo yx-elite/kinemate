@@ -2,21 +2,24 @@
 
 import { allowOrDeny, type MotionFile } from "@kinemate/schema";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
+import { cn } from "cn";
+import { MessagesSquare } from "lucide-react";
 import { useState } from "react";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { AGENT } from "@/lib/agent";
 import type { Asked } from "./chat-items";
-import { AllowOrDeny, ChangeAsk, OwnAnswer, sayWhyNotSent, Ticking, WorkingMark } from "./chat-steps";
-import { OPEN } from "./prompt-bar";
+import { Answers, type Question, QuestionSet, sayWhyNotSent, setOf } from "./answers";
+import { AllowOrDeny, ChangeAsk, Ticking, WorkingMark } from "./chat-steps";
+import { CORNER_WIDE, OPEN } from "./prompt-bar";
 
 /** How many cards show behind the front one, however many wait. */
 const MOST_BEHIND = 2;
 /** How far each card behind peeks out above the one in front, and how much smaller it is. */
 const PEEK = 7;
 const SHRINK = 0.05;
-/** The `menu` corner: the strip behind keeps this much below its peek, so its round corners stay under the front card's. */
-const CORNER = 12;
+/** A card's corner, as the dock's bar has once it opens wide. The strip behind keeps this much below its peek, so its round corners stay under the front card's. */
+const CORNER = CORNER_WIDE;
 
 type Props = {
   /** What Kinora waits on, oldest first. The oldest is in front. */
@@ -42,13 +45,17 @@ type Props = {
  */
 export function AskStack({ waiting, chatStart, ...answers }: Props) {
   const still = useReducedMotion();
-  const [front] = waiting;
+  // Questions asked together wait as one card: you answer them in a row on it.
+  const cards = waiting.filter((item) => item.kind !== "question" || setOf(item, waiting)[0]?.id === item.id || item.set === undefined);
+  const [front] = cards;
+  // A set keeps one card while its answers go out one by one, so it leaves once, not once per question.
+  const frontKey = front?.kind === "question" && front.set ? `set:${front.set.id}` : front?.key;
   // A card that comes after an answered one comes forward from the stack; the first rises from the dock.
   const [seen, setSeen] = useState<{ key?: string; fromStack: boolean }>({ fromStack: false });
-  if (front?.key !== seen.key) setSeen({ key: front?.key, fromStack: seen.key !== undefined && front !== undefined });
+  if (frontKey !== seen.key) setSeen({ key: frontKey, fromStack: seen.key !== undefined && front !== undefined });
   const { fromStack } = seen;
   if (!front) return null;
-  const behind = Math.min(waiting.length - 1, MOST_BEHIND);
+  const behind = Math.min(cards.length - 1, MOST_BEHIND);
   return (
     <div className="pointer-events-auto relative w-[420px] max-w-full" style={{ paddingTop: behind * PEEK }}>
       <div className="relative">
@@ -62,21 +69,23 @@ export function AskStack({ waiting, chatStart, ...answers }: Props) {
               animate={{ y: -depth * PEEK, scale: 1 - depth * SHRINK, opacity: 1 - depth * 0.2 }}
               transition={still ? { duration: 0 } : OPEN}
               // The cards are see-through, so each one behind shows only the strip that peeks out above the front.
-              style={{ clipPath: `inset(0 0 calc(100% - ${depth * PEEK + CORNER}px) 0)` }}
+              style={{ borderRadius: CORNER, clipPath: `inset(0 0 calc(100% - ${depth * PEEK + CORNER}px) 0)` }}
               className="menu absolute inset-0 origin-top"
             />
           );
         })}
         <AnimatePresence mode="popLayout" initial={!still}>
           <motion.div
-            key={front.key}
+            key={frontKey}
             initial={fromStack ? { opacity: 0, y: -PEEK, scale: 1 - SHRINK } : { opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.98 }}
             transition={still ? { duration: 0 } : OPEN}
-            className="relative origin-top"
+            // The frosted card itself fades: inside a box that fades, a card can't blur what is behind it, and would start clear.
+            style={{ borderRadius: CORNER }}
+            className="menu relative origin-top"
           >
-            <AskCard item={front} place={waiting.length > 1 ? `1 of ${waiting.length}` : undefined} since={front.at === undefined ? undefined : chatStart + front.at * 1000} {...answers} />
+            <AskCard item={front} together={front.kind === "question" ? setOf(front, waiting) : []} place={cards.length > 1 ? `1 of ${cards.length}` : undefined} since={front.at === undefined ? undefined : chatStart + front.at * 1000} {...answers} />
           </motion.div>
         </AnimatePresence>
       </div>
@@ -84,8 +93,8 @@ export function AskStack({ waiting, chatStart, ...answers }: Props) {
   );
 }
 
-/** The card in front: who asks and what kind, the words, the answers, then Skip and Open the chat at its foot. */
-function AskCard({ item, place, since, motion, onAnswer, onPermit, onDecide, onOpen }: { item: Asked; place?: string; since?: number } & Omit<Props, "waiting" | "chatStart">) {
+/** The card in front: who asks and what kind, the words, the answers, and Skip at its foot. Open the chat is the icon at its top right. */
+function AskCard({ item, together, place, since, motion, onAnswer, onPermit, onDecide, onOpen }: { item: Asked; together: readonly Question[]; place?: string; since?: number } & Omit<Props, "waiting" | "chatStart">) {
   const [sending, setSending] = useState(false);
   // An answered card still slides away for a moment: nothing in it can be read out or clicked then.
   const present = useIsPresent();
@@ -99,9 +108,10 @@ function AskCard({ item, place, since, motion, onAnswer, onPermit, onDecide, onO
   // A question that asks to allow one thing, such as a change to a step you approved, answers as a tool request does.
   const allows = item.kind === "question" && allowOrDeny(item.options);
   const question = item.kind === "question" && !allows;
-  const tag = item.kind === "change" ? "Change" : question ? "Question" : allows ? "Approved step" : "Tool request";
+  const set = together.length > 0;
+  const tag = item.kind === "change" ? "Change" : set ? "Questions" : question ? "Question" : allows ? "Approved step" : "Tool request";
   return (
-    <section aria-label={item.kind === "change" ? `${AGENT} asks to change the motion` : `${AGENT} needs your answer`} aria-live="polite" inert={!present} aria-hidden={!present || undefined} className="menu flex flex-col px-card pt-4 text-[13px]">
+    <section aria-label={item.kind === "change" ? `${AGENT} asks to change the motion` : `${AGENT} needs your answer`} aria-live="polite" inert={!present} aria-hidden={!present || undefined} className={cn("flex flex-col px-card pt-4 text-[13px]", !question && "pb-1")}>
       <div className="flex h-7 items-center gap-2 text-muted-foreground">
         <WorkingMark />
         <span>{AGENT} asks</span>
@@ -110,41 +120,38 @@ function AskCard({ item, place, since, motion, onAnswer, onPermit, onDecide, onO
           {place && <span>{place}</span>}
           {place && since !== undefined && <span aria-hidden>·</span>}
           {since !== undefined && <Ticking from={since} />}
+          <Button variant="quiet" size="icon-sm" aria-label="Open the chat" title="Open the chat" className="-mr-1.5" onClick={onOpen}>
+            <MessagesSquare size={16} />
+          </Button>
         </span>
       </div>
-      <p className="mt-2 mb-3.5 text-[15px] font-medium leading-snug">
-        {item.kind === "question" ? item.question : item.kind === "change" ? `${AGENT} wants to change the motion` : `${AGENT} asks first: ${item.words}`}
-      </p>
-      {item.kind === "change" ? (
+      {!set && (
+        <p className="mt-2 mb-3.5 text-[15px] font-medium leading-snug">
+          {item.kind === "question" ? item.question : item.kind === "change" ? `${AGENT} wants to change the motion` : `${AGENT} asks first: ${item.words}`}
+        </p>
+      )}
+      {set ? (
+        <div className="mt-2 mb-4">
+          <QuestionSet questions={together} onAnswer={onAnswer} big />
+        </div>
+      ) : item.kind === "change" ? (
         <div className="mb-3 flex flex-col gap-2">
           <ChangeAsk change={item} motion={motion} disabled={sending} onDecide={(accept) => send(onDecide(item.id, accept))} onCard />
         </div>
       ) : question ? (
         <div className="mb-3 flex flex-col gap-2">
-          {item.options.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {item.options.map((option, index) => (
-                <Button key={option} variant={index === 0 ? "default" : "raised"} size="sm" disabled={sending} className="h-auto min-h-7 py-1 text-left whitespace-normal" onClick={() => send(onAnswer(item.id, option))}>
-                  {option}
-                </Button>
-              ))}
-            </div>
-          )}
-          <OwnAnswer offered={item.options.length > 0} disabled={sending} onSend={(answer) => send(onAnswer(item.id, answer))} />
+          <Answers question={item} disabled={sending} onSend={(answer) => send(onAnswer(item.id, answer))} />
         </div>
       ) : (
         <AllowOrDeny className="mb-3" disabled={sending} onAnswer={(allow) => send(item.kind === "question" ? onAnswer(item.id, allow ? "Allow" : "Deny") : onPermit(item.id, allow))} />
       )}
-      <div className="flex h-10 items-center border-t">
-        {question && (
+      {question && !set && (
+        <div className="flex h-10 items-center border-t">
           <Button variant="link" size="sm" disabled={sending} className="-ml-2.5" onClick={() => send(onAnswer(item.id, null))}>
             Skip, use your best guess
           </Button>
-        )}
-        <Button variant="link" size="sm" className="-mr-2.5 ml-auto" onClick={onOpen}>
-          Open the chat
-        </Button>
-      </div>
+        </div>
+      )}
     </section>
   );
 }

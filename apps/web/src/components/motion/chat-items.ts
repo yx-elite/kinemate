@@ -1,4 +1,4 @@
-import type { ChangedGroup, ChangedStep, ChosenStep, PlanLimit, RunCost, RunEvent } from "@kinemate/schema";
+import type { ChangedGroup, ChangedStep, ChosenStep, PlanLimit, QuestionSet, RunCost, RunEvent } from "@kinemate/schema";
 
 type Event<T extends RunEvent["type"]> = Extract<RunEvent, { type: T }>;
 
@@ -14,7 +14,7 @@ export type ChatItem =
   | { kind: "you"; key: string; at?: number; turn: number; message: string; find: boolean; steps?: ChosenStep[] }
   | { kind: "text"; key: string; at?: number; text: string }
   | { kind: "tool"; key: string; at?: number; id: string; words: string; paths: string[]; box?: Event<"tool">["box"]; show?: Event<"tool">["show"]; state: "running" | "done" | "failed"; seconds?: number; why?: string }
-  | { kind: "question"; key: string; at?: number; id: string; question: string; options: string[]; answer?: string | null }
+  | { kind: "question"; key: string; at?: number; id: string; question: string; options: string[]; several?: boolean; recommended?: string[]; set?: QuestionSet; answer?: string | null }
   | { kind: "permission"; key: string; at?: number; id: string; words: string; allow?: boolean }
   | { kind: "proposal"; key: string; at?: number; proposal: string }
   | { kind: "change"; key: string; at?: number; id: string; why: string; steps: ChangedStep[]; groups: ChangedGroup[]; ask: boolean; result?: Event<"change-end">["result"]; failed?: string; undone?: boolean };
@@ -67,7 +67,7 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
         break;
       }
       case "question":
-        add({ kind: "question", key, at: event.at, id: event.id, question: event.question, options: event.options });
+        add({ kind: "question", key, at: event.at, id: event.id, question: event.question, options: event.options, several: event.several, recommended: event.recommended, set: event.set });
         break;
       case "answer": {
         const question = byId.get(`question:${event.id}`);

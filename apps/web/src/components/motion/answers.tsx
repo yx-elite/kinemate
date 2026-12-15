@@ -1,0 +1,235 @@
+"use client";
+
+import { cn } from "cn";
+import { ChevronLeft, Circle, CircleDot, Send, Square, SquareCheck } from "lucide-react";
+import { type FormEvent, useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
+import { Tag } from "@/components/tag";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { AGENT } from "@/lib/agent";
+import type { ChatItem } from "./chat-items";
+
+export type Question = Pick<Extract<ChatItem, { kind: "question" }>, "id" | "question" | "options" | "several" | "recommended" | "set">;
+
+/** Says in a toast why your answer, Accept or Reject didn't reach the builder, so you can send it again. */
+export const sayWhyNotSent = (failed: unknown) => toast.error(failed instanceof Error ? failed.message : "Kinemate couldn't send your answer.");
+
+/** What you gave to one question so far: the options you ticked, your own words, or that you skipped it. */
+type Draft = { ticked: readonly string[]; own: string; skipped?: boolean };
+const NO_DRAFT: Draft = { ticked: [], own: "" };
+
+/**
+ * What you did with Kinora's questions before you sent it: your ticks and words by question, and where
+ * you are in questions asked together. The chat and the card on the dock show the same question, so
+ * both read it here: open or close the chat, and it is all still there.
+ */
+const kept = { values: new Map<string, unknown>(), watching: new Set<() => void>() };
+const watchKept = (changed: () => void) => {
+  kept.watching.add(changed);
+  return () => void kept.watching.delete(changed);
+};
+const keep = (key: string, value: unknown) => {
+  kept.values.set(key, value);
+  for (const changed of kept.watching) changed();
+};
+const forget = (key: string) => void kept.values.delete(key);
+
+/** `start` must be the same value each time, such as a constant. */
+function useKeptHere<T>(key: string, start: T): [T, (next: T) => void] {
+  const value = useSyncExternalStore(watchKept, () => (kept.values.has(key) ? (kept.values.get(key) as T) : start), () => start);
+  return [value, (next) => keep(key, next)];
+}
+
+const draftKey = (id: string) => `draft:${id}`;
+const draftOf = (id: string) => (kept.values.get(draftKey(id)) as Draft | undefined) ?? NO_DRAFT;
+
+/** Several answers as one, in words for Kinora and for the chat. */
+const ANSWERS_BETWEEN = "; ";
+
+/** Your answer in words: the options in the order Kinora gave them, then your own words. Null when you gave none. */
+function answerOf(question: Question, { ticked, own }: Draft) {
+  const answers = [...question.options.filter((option) => ticked.includes(option)), ...(own.trim() ? [own.trim()] : [])];
+  return answers.length > 0 ? answers.join(ANSWERS_BETWEEN) : null;
+}
+
+/**
+ * Options you mark before you send: boxes you tick when several can be true, or rounds of which one
+ * is chosen. What Kinora would pick itself is marked.
+ */
+function Picks({ question, draft, disabled, onDraft, onPicked }: { question: Question; draft: Draft; disabled: boolean; onDraft: (draft: Draft) => void; onPicked?: () => void }) {
+  const { options, several, recommended = [] } = question;
+  const [On, Off] = several ? [SquareCheck, Square] : [CircleDot, Circle];
+  const pick = (option: string, on: boolean) => {
+    if (several) return onDraft({ own: draft.own, ticked: on ? draft.ticked.filter((one) => one !== option) : [...draft.ticked, option] });
+    onDraft({ own: "", ticked: [option] });
+    onPicked?.();
+  };
+  if (options.length === 0) return null;
+  return (
+    <>
+      {several && <p className="text-xs text-muted-foreground">Tick all that apply.</p>}
+      <ul aria-label="Answers" className="-mx-1 flex flex-col gap-0.5">
+        {options.map((option) => {
+          const on = draft.ticked.includes(option);
+          return (
+            <li key={option}>
+              <Button type="button" variant="quiet" size="sm" aria-pressed={on} disabled={disabled} className="h-auto min-h-7 w-full justify-start gap-2 py-1 text-left font-normal whitespace-normal text-foreground" onClick={() => pick(option, on)}>
+                {on ? <On aria-hidden /> : <Off aria-hidden className="text-muted-foreground" />}
+                <span className="min-w-0 flex-1">{option}</span>
+                {recommended.includes(option) && <Tag className="shrink-0">Recommended</Tag>}
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+/** The box for your own words. With several answers they add to your ticks; with one they take the place of the option. */
+function OwnWords({ question, draft, disabled, onDraft }: { question: Question; draft: Draft; disabled: boolean; onDraft: (draft: Draft) => void }) {
+  const placeholder = question.several ? "Add your own words" : question.options.length > 0 ? "Or say it in your words" : "Your answer";
+  return <Input aria-label="Your own answer" placeholder={placeholder} maxLength={2000} value={draft.own} onChange={(event) => onDraft({ own: event.target.value, ticked: question.several ? draft.ticked : [] })} disabled={disabled} className="h-7" />;
+}
+
+/**
+ * The answers to one question: its options, and a box for your own words. With one answer to give, a
+ * click on an option sends it. With several, you tick all that apply, add words if you like, and send
+ * them together.
+ */
+export function Answers({ question, disabled, onSend }: { question: Question; disabled: boolean; onSend: (answer: string) => void }) {
+  const { options, recommended = [] } = question;
+  const [draft, setDraft] = useKeptHere(draftKey(question.id), NO_DRAFT);
+  if (!question.several)
+    return (
+      <>
+        {options.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {options.map((option) => {
+              const pick = recommended.includes(option);
+              return (
+                <Button key={option} variant={pick ? "default" : "raised"} size="sm" disabled={disabled} className="h-auto min-h-7 max-w-full py-1 text-left whitespace-normal" onClick={() => onSend(option)}>
+                  <span>
+                    {option}
+                    {pick && <span className="font-normal opacity-70"> · Recommended</span>}
+                  </span>
+                </Button>
+              );
+            })}
+          </div>
+        )}
+        <OwnAnswer offered={options.length > 0} disabled={disabled} onSend={onSend} />
+      </>
+    );
+  const answer = answerOf(question, draft);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (answer === null) return;
+    onSend(answer);
+    forget(draftKey(question.id));
+  };
+  const count = draft.ticked.length + (draft.own.trim() ? 1 : 0);
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-2">
+      <Picks question={question} draft={draft} disabled={disabled} onDraft={setDraft} />
+      <div className="flex gap-1.5">
+        <OwnWords question={question} draft={draft} disabled={disabled} onDraft={setDraft} />
+        <Button type="submit" size="sm" disabled={disabled || answer === null} className="tabular-nums">
+          {count > 1 ? `Send ${count} answers` : "Send answer"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function OwnAnswer({ offered, disabled, onSend }: { offered: boolean; disabled: boolean; onSend: (answer: string) => void }) {
+  const [own, setOwn] = useState("");
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (own.trim()) onSend(own.trim());
+  };
+  return (
+    <form onSubmit={submit} className="flex gap-1.5">
+      <Input aria-label="Your own answer" placeholder={offered ? "Or say it in your words" : "Your answer"} maxLength={2000} value={own} onChange={(event) => setOwn(event.target.value)} disabled={disabled} className="h-7" />
+      <Button type="submit" size="icon-sm" aria-label="Send your answer" disabled={disabled || !own.trim()}>
+        <Send size={14} />
+      </Button>
+    </form>
+  );
+}
+
+/** The questions of one set that still wait, in Kinora's order. Empty for a question asked alone. */
+export function setOf(question: Question, all: readonly ChatItem[]): Question[] {
+  const id = question.set?.id;
+  if (id === undefined) return [];
+  return all.filter((item) => item.kind === "question" && item.set?.id === id && item.answer === undefined).sort((one, other) => (one.kind === "question" && other.kind === "question" ? (one.set?.place ?? 0) - (other.set?.place ?? 0) : 0)) as Question[];
+}
+
+/**
+ * Questions Kinora asked in one go, one at a time: answer or skip one to reach the next, go **Back**
+ * to change an answer, and send them all together at the last one. Nothing reaches Kinora before
+ * that, so every answer can still change.
+ */
+export function QuestionSet({ questions, onAnswer, big }: { questions: readonly Question[]; onAnswer: (id: string, answer: string | null) => Promise<unknown>; big?: boolean }) {
+  const set = questions[0].set?.id ?? questions[0].id;
+  const [at, setAt] = useKeptHere(`at:${set}`, 0);
+  const [sending, setSending] = useKeptHere(`sending:${set}`, false);
+  const index = Math.min(at, questions.length - 1);
+  const question = questions[index];
+  const [draft, setDraft] = useKeptHere(draftKey(question.id), NO_DRAFT);
+  const last = index === questions.length - 1;
+  const done = (one: Question, given: Draft) => given.skipped === true || answerOf(one, given) !== null;
+  // The one in front reads its draft as it changes; the others changed before, and are read where they are kept.
+  const ready = done(question, draft) && (!last || questions.every((one) => one.id === question.id || done(one, draftOf(one.id))));
+
+  const send = async () => {
+    setSending(true);
+    try {
+      // Each answer makes its question leave this list, so the list is read once, before the first goes.
+      for (const one of [...questions]) {
+        await onAnswer(one.id, answerOf(one, one.id === question.id ? draft : draftOf(one.id)));
+        forget(draftKey(one.id));
+      }
+      forget(`at:${set}`);
+    } catch (failed) {
+      sayWhyNotSent(failed);
+    } finally {
+      setSending(false);
+    }
+  };
+  const next = () => (last ? void send() : setAt(index + 1));
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (ready && !sending) next();
+  };
+  const skip = () => {
+    setDraft({ ticked: [], own: "", skipped: true });
+    if (!last) setAt(index + 1);
+  };
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-2.5">
+      <p className={cn("font-medium leading-snug", big && "text-[15px]")}>{question.question}</p>
+      <div className="flex flex-col gap-2">
+        <Picks question={question} draft={draft} disabled={sending} onDraft={setDraft} onPicked={last ? undefined : () => setAt(index + 1)} />
+        <OwnWords question={question} draft={draft} disabled={sending} onDraft={setDraft} />
+        {draft.skipped && <p className="text-xs text-muted-foreground">Skipped: {AGENT} uses its best guess.</p>}
+      </div>
+      <div className="flex items-center gap-2">
+        <Button type="button" variant="raised" size="sm" disabled={index === 0 || sending} onClick={() => setAt(index - 1)}>
+          <ChevronLeft />
+          Back
+        </Button>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {index + 1} of {questions.length}
+        </span>
+        <Button type="button" variant="link" size="sm" title="Skip, use your best guess" disabled={sending} className="ml-auto" onClick={skip}>
+          Skip
+        </Button>
+        <Button type="submit" size="sm" disabled={!ready || sending}>
+          {last ? "Send answers" : "Next"}
+        </Button>
+      </div>
+    </form>
+  );
+}

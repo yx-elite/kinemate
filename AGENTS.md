@@ -380,6 +380,12 @@ picks its checks from the truth file's `kind`.
   - A part's menu is `PartMenu` in `components/model/part-menu.tsx`: a right-click on a row or the
     3D view, a long press on a touch screen (`useLongPress` in `src/hooks/use-long-press.ts`), or
     a row's "...". Its keys hide on a touch screen.
+  - A question of Kinora's is `Answers` in `components/motion/answers.tsx`, in the chat and on the
+    dock's card alike. One answer: a click on an option sends it. Several (`several`): rows you
+    tick, then one Send. Questions asked together (`set`) are one card, `QuestionSet`: answer or
+    skip to go on, Back to change, and one Send at the last. What Kinora would pick is marked
+    "Recommended". The dock's card has the card corner, 20 px, and opens the chat with the icon at
+    its top right.
   - Context and popover menus (`ActionMenu`, `ProfileMenu`, AI menu) use static icons.
     Keep animated icons (`lucide-animated` + `useIconHover`) on outer chrome (rail,
     sidebar, standalone buttons, card actions).
