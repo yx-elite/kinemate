@@ -12,7 +12,7 @@ const buttonVariants = cva(
         default: "primary",
         raised: "raised",
         destructive: "destructive",
-        quiet: "item text-muted-foreground hover:text-foreground aria-expanded:text-foreground",
+        quiet: "item text-muted-foreground hover:text-foreground aria-expanded:text-foreground disabled:opacity-35",
         link: "link",
       },
       size: {

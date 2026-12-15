@@ -312,6 +312,9 @@ picks its checks from the truth file's `kind`.
     - `tag`: small chips such as "Soon", through `<Tag>`.
     - `stage`: the grid behind a 3D preview. `stage-floor` is the same fill with no lines, for
       a 3D view that draws its own floor grid.
+    - `skel`: a grey shape that stands for something still loading, such as the rows of the parts
+      card. A slanted light sweeps across it, moved by transform only. `--skel-at` says how far the
+      shape stands from its card's left, so every shape of a card shares one sweep.
   - One corner scale: slim things on the timeline 3 px (`--radius-sm`: a step's bar and the time
     chip, because a bigger corner turns something that small into a pill), tags and tiles 6 px
     (`--radius-md`), controls 8 px (`--radius-lg`),
@@ -367,6 +370,9 @@ picks its checks from the truth file's `kind`.
     (`segment-thumb`), and rows and buttons ease their fill over 150 ms (`item`).
   - Something you drag follows the pointer at once, with no steps and no easing: round the
     value when you let go, not while you pull. It stays under the pointer where you took it.
+  - A part's menu is `PartMenu` in `components/model/part-menu.tsx`: a right-click on a row or the
+    3D view, a long press on a touch screen (`useLongPress` in `src/hooks/use-long-press.ts`), or
+    a row's "...". Its keys hide on a touch screen.
   - Context and popover menus (`ActionMenu`, `ProfileMenu`, AI menu) use static icons.
     Keep animated icons (`lucide-animated` + `useIconHover`) on outer chrome (rail,
     sidebar, standalone buttons, card actions).

@@ -19,13 +19,14 @@ function DropdownMenuContent({
   alignOffset = 0,
   side = "bottom",
   sideOffset = 4,
+  anchor,
   className,
   children,
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<
     MenuPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset"
+    "align" | "alignOffset" | "side" | "sideOffset" | "anchor"
   >) {
   return (
     <MenuPrimitive.Portal>
@@ -35,6 +36,7 @@ function DropdownMenuContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
+        anchor={anchor}
       >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
@@ -94,6 +96,15 @@ function DropdownMenuCheckItem({ className, children, ...props }: MenuPrimitive.
   )
 }
 
+/** A row that opens a smaller menu beside it, one level deep, such as Look from. */
+function DropdownMenuSub({ ...props }: MenuPrimitive.SubmenuRoot.Props) {
+  return <MenuPrimitive.SubmenuRoot data-slot="dropdown-menu-sub" {...props} />
+}
+
+function DropdownMenuSubTrigger({ className, ...props }: MenuPrimitive.SubmenuTrigger.Props) {
+  return <MenuPrimitive.SubmenuTrigger data-slot="dropdown-menu-sub-trigger" className={cn(itemClass, className)} {...props} />
+}
+
 /** The thin line between two groups of a menu, also in a popover laid out like one. */
 export const separatorClass = "-mx-1 my-1 h-px bg-border/60"
 
@@ -112,6 +123,8 @@ function DropdownMenuSeparator({
 
 export {
   DropdownMenu,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,

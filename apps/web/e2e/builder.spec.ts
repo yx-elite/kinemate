@@ -20,7 +20,7 @@ const moduleUrl = () => `/workspaces/${workspace.id}/modules/infeed`;
 const lockFile = () => path.join(workspace.path, "modules", "infeed", "lock.json");
 const readLockFile = async () => JSON.parse(await readFile(lockFile(), "utf8"));
 const main = (page: Page) => page.getByRole("main");
-const chip = (page: Page) => main(page).getByRole("button", { name: /^Building:/ });
+const chip = (page: Page) => main(page).getByRole("button", { name: /^(Building:|Viewing ·)/ });
 const startBuilding = (page: Page) => main(page).getByRole("button", { name: "Start building" });
 const banner = (page: Page) => main(page).getByRole("status").filter({ hasText: "You can look, but not change." });
 // Another window or computer shows a change on its next ask, a few seconds later.
@@ -34,7 +34,7 @@ async function openOn(browser: Browser, helper: string): Promise<Page> {
 
 async function chooseInChip(page: Page, action: string) {
   await chip(page).click();
-  await page.getByRole("menuitem", { name: action }).click();
+  await page.getByRole("dialog").getByRole("button", { name: action }).click();
 }
 
 test("two computers: while Engineer A builds, Engineer B sees their name and can't change the module", async ({ browser, baseURL }) => {
@@ -46,14 +46,14 @@ test("two computers: while Engineer A builds, Engineer B sees their name and can
   await expect(chip(engineerA)).toHaveAccessibleName("Building: you");
   await expect(banner(engineerA)).toBeHidden();
 
-  await expect(chip(engineerB)).toHaveAccessibleName(/^Building: Engineer A/, soon);
+  await expect(chip(engineerB)).toHaveAccessibleName(/^Viewing · Engineer A is building/, soon);
   await expect(banner(engineerB)).toContainText("Engineer A is building this module.");
   await expect(main(engineerB).getByRole("button", { name: "Import STEP" })).toBeDisabled();
   // The empty place for the machine takes no click either, so it never opens the file picker.
   await expect(main(engineerB).getByRole("button", { name: /^No machine yet/ })).toBeDisabled();
   await chip(engineerB).click();
-  await expect(engineerB.getByRole("menu")).toContainText("On Computer A");
-  await expect(engineerB.getByRole("menuitem", { name: "Start building" })).toHaveCount(0);
+  await expect(engineerB.getByRole("dialog")).toContainText("On Computer A");
+  await expect(engineerB.getByRole("dialog").getByRole("button", { name: "Start building" })).toHaveCount(0);
   await engineerB.keyboard.press("Escape");
   const refused = await post(secondHelper, `workspaces/${workspace.id}/modules/infeed/lock`, { window: crypto.randomUUID(), action: "take" });
   expect(refused.status).toBe(409);
@@ -64,7 +64,7 @@ test("two computers: while Engineer A builds, Engineer B sees their name and can
   await expect(banner(engineerB)).toBeHidden();
   await startBuilding(engineerB).click();
   await expect(chip(engineerB)).toHaveAccessibleName("Building: you");
-  await expect(chip(engineerA)).toHaveAccessibleName(/^Building: Engineer B/, soon);
+  await expect(chip(engineerA)).toHaveAccessibleName(/^Viewing · Engineer B is building/, soon);
 });
 
 test("one computer, two windows: only one window builds, and building moves without a takeover", async ({ context }) => {
@@ -111,11 +111,11 @@ test("after Engineer A's Kinemate crashed, Engineer A resumes building within se
   await expect(banner(engineerA).getByRole("button", { name: /^Resume building in 0:\d\d$/ })).toBeDisabled();
   await expect(chip(engineerA)).toHaveAccessibleName("Building: you, stopped", { timeout: 30_000 });
   await expect(banner(engineerA)).toContainText("Your last session stopped while you were building.");
-  await expect(chip(engineerB)).toHaveAccessibleName(/^Building: Engineer A/);
+  await expect(chip(engineerB)).toHaveAccessibleName(/^Viewing · Engineer A is building/);
 
   await banner(engineerA).getByRole("button", { name: "Resume building" }).click();
   await expect(chip(engineerA)).toHaveAccessibleName("Building: you");
   await expect(banner(engineerA)).toBeHidden();
   expect(await readLockFile()).toMatchObject({ builder: crashed.builder, takenOverFrom: crashed.builder });
-  await expect(chip(engineerB)).toHaveAccessibleName("Building: Engineer A");
+  await expect(chip(engineerB)).toHaveAccessibleName("Viewing · Engineer A is building");
 });

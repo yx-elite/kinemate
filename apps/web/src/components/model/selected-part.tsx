@@ -1,16 +1,15 @@
 "use client";
 
 import type { TreeNode } from "@kinemate/schema";
-import { Box, Boxes, Focus, Fullscreen } from "lucide-react";
+import { Box, Boxes, ChevronRight, Focus, Fullscreen } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
 import { useIconHover } from "@/components/animated-icon";
 import { EyeIcon } from "@/components/icons/eye";
 import { EyeOffIcon } from "@/components/icons/eye-off";
-import { PaletteIcon } from "@/components/icons/palette";
 import { XIcon } from "@/components/icons/x";
 import { Button, buttonVariants } from "@/components/ui/button";
-import type { FastenerFacts } from "./fasteners";
+import { type FastenerFacts, YesNo } from "./fasteners";
 import { CARD_TITLE_ROW } from "./stage-card";
 import { Tool } from "./stage-tools";
 
@@ -21,8 +20,8 @@ import { Tool } from "./stage-tools";
  * **Hide** hides it in the 3D view and keeps it selected, so **Show**, in the same place, brings it
  * back. `hidden` says whether it is hidden, also by a sub-assembly it sits in. **Show only** leaves
  * out everything else, and **Show the rest** (`only`) brings it back. **Fit** frames it on the
- * screen, from the side you look from. **Material** opens the Look page on its material. The three
- * ways to look are icons, their names in their tooltips. A part says whether
+ * screen, from the side you look from. The three ways to look stand at the foot, each with its word.
+ * Its material is a row of the facts, as **Open in Look** leaves this page. A part says whether
  * it is a fastener, once the fasteners are known, and in the builder's window `onMark` answers it.
  */
 export function SelectedPart({
@@ -46,13 +45,12 @@ export function SelectedPart({
   hidden: boolean;
   only: boolean;
   fastener?: FastenerFacts;
-  onMark?: (fastener: boolean) => void;
+  onMark?: (fastener: boolean) => Promise<unknown>;
   onHide: () => void;
   onOnly: () => void;
   onFit: () => void;
   onClear: () => void;
 }) {
-  const { ref: paletteRef, hover: materialHover } = useIconHover();
   const { ref: eyeRef, hover: hideHover } = useIconHover();
   const HideIcon = hidden ? EyeIcon : EyeOffIcon;
   const found = useMemo(() => {
@@ -79,7 +77,7 @@ export function SelectedPart({
           <XIcon size={16} />
         </Button>
       </div>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 border-t px-3 py-2.5 text-muted-foreground">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 px-3 pt-0.5 pb-2.5 text-muted-foreground">
         {found ? (
           <>
             <dt>Type</dt>
@@ -89,7 +87,7 @@ export function SelectedPart({
             {fastener && found.node.kind === "part" && (
               <>
                 <dt>Fastener</dt>
-                <dd className="text-foreground">{onMark ? <FastenerAnswer facts={fastener} onMark={onMark} /> : fastenerWords(fastener)}</dd>
+                <dd className="text-foreground">{onMark ? <FastenerAnswer key={path} facts={fastener} onMark={onMark} /> : fastenerWords(fastener)}</dd>
               </>
             )}
             {found.above && (
@@ -98,6 +96,13 @@ export function SelectedPart({
                 <dd className="break-words text-foreground">{found.above.replaceAll("/", " › ")}</dd>
               </>
             )}
+            <dt>Material</dt>
+            <dd className="-my-1">
+              <Link href={materialHref} className={buttonVariants({ variant: "link", size: "sm", className: "-ml-2.5 gap-0.5 text-foreground" })}>
+                Open in Look
+                <ChevronRight className="text-muted-foreground" />
+              </Link>
+            </dd>
           </>
         ) : (
           <>
@@ -107,22 +112,20 @@ export function SelectedPart({
           </>
         )}
       </dl>
-      {/* The usual next step after choosing a part, the Look page open on its material, then the ways to look at it. */}
       {found && (
         <div className="flex gap-1.5 border-t p-2">
-          <Link href={materialHref} className={buttonVariants({ variant: "raised", size: "sm", className: "flex-1 pl-2.5" })} {...materialHover}>
-            <PaletteIcon ref={paletteRef} size={16} />
-            Material
-          </Link>
-          <Tool label={hidden ? "Show" : "Hide"} keys={["H", "H"]} render={<Button variant="raised" size="icon-sm" onClick={onHide} {...hideHover} />}>
+          <Tool label={hidden ? "Show" : "Hide"} keys={["H", "H"]} render={<Button variant="raised" size="sm" className="flex-1" onClick={onHide} {...hideHover} />}>
             <HideIcon ref={eyeRef} size={16} />
+            {hidden ? "Show" : "Hide"}
           </Tool>
           {/* While it shows alone, the button takes the main button's colours, so you see the mode is on. */}
-          <Tool label={only ? "Show the rest" : "Show only this"} keys={["I", "I"]} render={<Button variant={only ? "default" : "raised"} size="icon-sm" aria-pressed={only} onClick={onOnly} />}>
+          <Tool label={only ? "Show the rest" : "Show only"} keys={["I", "I"]} render={<Button variant={only ? "default" : "raised"} size="sm" className="flex-1" aria-pressed={only} onClick={onOnly} />}>
             <Focus size={16} />
+            {only ? "Show the rest" : "Show only"}
           </Tool>
-          <Tool label="Fit to screen" keys={["F", "F"]} render={<Button variant="raised" size="icon-sm" disabled={hidden} onClick={onFit} />}>
+          <Tool label="Fit to screen" keys={["F", "F"]} render={<Button variant="raised" size="sm" className="flex-1" disabled={hidden} onClick={onFit} />}>
             <Fullscreen size={16} />
+            Fit
           </Tool>
         </div>
       )}
@@ -137,16 +140,10 @@ function fastenerWords({ fastener, marked, found }: FastenerFacts): string {
   return fastener ? "Yes, by its name" : "No";
 }
 
-/** Yes and No for the builder, the current answer pressed. A maybe nobody answered has neither. The first word lines up with the words above it. */
-function FastenerAnswer({ facts, onMark }: { facts: FastenerFacts; onMark: (fastener: boolean) => void }) {
-  const answer = facts.found === "maybe" && facts.marked === null ? null : facts.fastener;
-  return (
-    <div role="group" aria-label="Is it a fastener" className="-my-1 -ml-2.5 flex gap-1">
-      {([true, false] as const).map((value) => (
-        <Button key={String(value)} variant="quiet" size="sm" aria-pressed={answer === value} onClick={() => onMark(value)}>
-          {value ? "Yes" : "No"}
-        </Button>
-      ))}
-    </div>
-  );
+/**
+ * Yes and No for the builder. It overlaps the rows above and below by 4 px, so the row keeps its
+ * height. One per part, so a pick still saving never shows on the next part you select.
+ */
+function FastenerAnswer({ facts, onMark }: { facts: FastenerFacts; onMark: (fastener: boolean) => Promise<unknown> }) {
+  return <YesNo label="Is it a fastener" fastener={facts.found === "maybe" && facts.marked === null ? null : facts.fastener} onMark={onMark} className="-my-1" />;
 }

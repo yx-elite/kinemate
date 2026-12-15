@@ -13,7 +13,7 @@ import { ABOVE_DOCK } from "./stage-card";
 import type { History } from "./use-history";
 
 /** The number keys that look from each side, as in a CAD program. */
-const VIEW_KEYS: Record<string, ViewSide> = { 1: VIEWS.front, 2: VIEWS.back, 3: VIEWS.left, 4: VIEWS.right, 5: VIEWS.top, 6: VIEWS.bottom };
+export const VIEW_KEYS: Record<string, ViewSide> = { 1: VIEWS.front, 2: VIEWS.back, 3: VIEWS.left, 4: VIEWS.right, 5: VIEWS.top, 6: VIEWS.bottom };
 
 /** Which saved view the key under each number goes to, whatever Shift makes of it on this keyboard: Digit1 is the first. */
 const viewAt = (code: string) => (/^Digit[1-9]$/.test(code) ? Number(code.slice(5)) - 1 : -1);
@@ -40,40 +40,28 @@ export const menuOpen = () => document.querySelector('[role="dialog"], [role="me
  */
 export function StageTools({
   view,
-  history,
   selected,
   views,
   belowFloor,
   onBelowFloor,
+  lead,
   children,
 }: {
   view: RefObject<PreviewHandle | null>;
-  history: History;
   selected: string | null;
   views: SavedViews;
   /** Whether you may turn the camera below the floor. */
   belowFloor: boolean;
   onBelowFloor: (on: boolean) => void;
+  /** Buttons before the camera's, such as undo and redo on a phone, which has no bar by the module's name. */
+  lead?: ReactNode;
   children: ReactNode;
 }) {
-  // On a Mac the tooltips show ⌘, elsewhere Ctrl. Either key works everywhere.
-  const keys: Record<"undo" | "redo", Keys> = useMac()
-    ? { undo: ["⌘Z", "Meta+Z"], redo: ["⇧⌘Z", "Meta+Shift+Z"] }
-    : { undo: ["Ctrl+Z", "Control+Z"], redo: ["Ctrl+Y", "Control+Y"] };
-
   const fit = () => (selected === null ? view.current?.fitView() : view.current?.fitPart(selected));
   const press = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.altKey || typing(event.target)) return;
     const key = event.key.toLowerCase();
-    if (event.metaKey || event.ctrlKey) {
-      if (key !== "z" && key !== "y") return;
-      const redo = key === "y" || event.shiftKey;
-      event.preventDefault();
-      if (redo) history.redo();
-      else history.undo();
-      return;
-    }
-    if (menuOpen()) return;
+    if (event.metaKey || event.ctrlKey || menuOpen()) return;
     const stage = view.current;
     if (event.shiftKey) {
       const saved = views[viewAt(event.code)];
@@ -90,13 +78,12 @@ export function StageTools({
   return (
     <div className={cn("menu absolute right-3 bottom-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-end gap-y-1 p-1", ABOVE_DOCK, GLIDE)}>
       <div role="toolbar" aria-label="View" className="flex items-center gap-0.5">
-        <Tool label="Undo" keys={keys.undo} render={<Button variant="quiet" size="icon-sm" disabled={!history.canUndo} onClick={history.undo} />}>
-          <Undo2 size={16} />
-        </Tool>
-        <Tool label="Redo" keys={keys.redo} render={<Button variant="quiet" size="icon-sm" disabled={!history.canRedo} onClick={history.redo} />}>
-          <Redo2 size={16} />
-        </Tool>
-        <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
+        {lead && (
+          <>
+            {lead}
+            <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
+          </>
+        )}
         <Tool label="Reset view" keys={["0", "0"]} render={<Button variant="quiet" size="icon-sm" onClick={() => view.current?.resetView()} />}>
           <Scan size={16} />
         </Tool>
@@ -110,6 +97,48 @@ export function StageTools({
         {children}
       </div>
     </div>
+  );
+}
+
+/**
+ * The keys for undo and redo, anywhere on the page, also while the 3D view is still loading: ⌘Z or
+ * Ctrl+Z undoes, ⇧⌘Z, Ctrl+Shift+Z or Ctrl+Y redoes. Words you type undo themselves.
+ */
+export function useUndoKeys(history: History) {
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.altKey || typing(event.target) || !(event.metaKey || event.ctrlKey)) return;
+    const key = event.key.toLowerCase();
+    if (key !== "z" && key !== "y") return;
+    event.preventDefault();
+    if (key === "y" || event.shiftKey) history.redo();
+    else history.undo();
+  });
+  useEffect(() => {
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  }, []);
+}
+
+/**
+ * Undo and redo, beside the module's name at the top left, because they act on the module and on
+ * what you hid, not on the camera. They always stand there, grey while there is nothing to undo or
+ * redo, or while this window doesn't build and the step would change the module. Their keys work
+ * from `useUndoKeys`, anywhere on the page.
+ */
+export function UndoRedo({ history }: { history: History }) {
+  // On a Mac the tooltips show ⌘, elsewhere Ctrl. Either key works everywhere.
+  const keys: Record<"undo" | "redo", Keys> = useMac()
+    ? { undo: ["⌘Z", "Meta+Z"], redo: ["⇧⌘Z", "Meta+Shift+Z"] }
+    : { undo: ["Ctrl+Z", "Control+Z"], redo: ["Ctrl+Y", "Control+Y"] };
+  return (
+    <>
+      <Tool label="Undo" keys={keys.undo} side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={!history.canUndo} onClick={history.undo} />}>
+        <Undo2 size={16} />
+      </Tool>
+      <Tool label="Redo" keys={keys.redo} side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={!history.canRedo} onClick={history.redo} />}>
+        <Redo2 size={16} />
+      </Tool>
+    </>
   );
 }
 

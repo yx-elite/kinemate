@@ -72,7 +72,7 @@ test("turns Save version and delete off while you aren't building", async ({ pag
   await importStep(page, "a", "rev01");
   await save(page, "Saved as v001");
   await page.getByRole("main").getByRole("button", { name: /^Building:/ }).click();
-  await page.getByRole("menuitem", { name: "Stop building" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Stop building" }).click();
 
   await expect(saveButton(page)).toBeDisabled();
   await expect(versionsCard(page).getByRole("button", { name: "Delete v001" })).toBeDisabled();

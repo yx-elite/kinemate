@@ -288,7 +288,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       onText={setDraft}
       busy={going}
       where={where}
-      placeholder={going ? `${AGENT} is working…` : current && ended ? "Ask a follow-up, or type /" : `Ask ${AGENT} about this machine, or type /`}
+      placeholder={going ? `${AGENT} is working…` : current && ended ? "Ask a follow-up" : `Ask ${AGENT} about this machine`}
       error={startError}
       onSend={() => send(messageOf(draft))}
       onStop={run.stop}

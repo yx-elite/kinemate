@@ -27,7 +27,7 @@ const FLOW_S = 0.8;
 export const OPEN = { duration: 0.42, ease: EASE };
 
 /** The dock's width while it waits, and while you use it. */
-const DOCK_SMALL = 380;
+const DOCK_SMALL = 420;
 const DOCK_WIDE = 560;
 /** The dock's corner: a menu's while small, a card's once wide. */
 const CORNER_SMALL = 12;
@@ -187,6 +187,8 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
   const dock = where === "dock";
   const recording = voice.recording !== null;
   const wide = dock && (focused || choosing || recording || voice.writing);
+  // Small on the dock, the bar shows the / key that opens it. Open, it says what / does instead.
+  const hint = busy || (dock && !wide) ? placeholder : `${placeholder}, or type / for commands`;
   useEffect(() => {
     onWide?.(wide);
     return () => onWide?.(false);
@@ -262,7 +264,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
           aria-autocomplete="list"
           aria-controls={listing ? listId : undefined}
           aria-activedescendant={listing && found[at] ? `${listId}-${at}` : undefined}
-          placeholder={voice.writing || live ? "" : placeholder}
+          placeholder={voice.writing || live ? "" : hint}
           className={cn("block w-full resize-none overflow-hidden bg-transparent leading-5 outline-none placeholder:text-muted-foreground", live && "text-transparent caret-transparent", dock ? "text-sm" : "text-[13px]")}
         />
         {live && (
@@ -409,7 +411,8 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
             </motion.div>
           )}
           {!recording && (
-            <div className="absolute right-2 bottom-2 flex items-center gap-0.5">
+            // Small, the buttons stand 6 px in on every side, so they sit in the middle of the 40 px bar. Wide, they keep 8 px.
+            <div className={cn("absolute flex items-center gap-0.5", wide ? "right-2 bottom-2" : "right-1.5 bottom-1.5")}>
               {/* Small, it shows its key; wide, a way into the chat in the same place. */}
               <span className="relative grid size-7 place-items-center">
                 <Faded shown={!wide} className="tag font-mono text-[11px] text-muted-foreground">

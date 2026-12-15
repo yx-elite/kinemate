@@ -30,15 +30,18 @@ export function StageNav({
   module,
   revision,
   current,
+  edit,
   children,
 }: {
   workspace: Pick<OpenedWorkspace, "id" | "name">;
   module: Pick<ModuleSummary, "id" | "name">;
   revision: string | null;
   current: ModulePage;
+  /** What changes the module, such as undo and redo, after its name. */
+  edit?: ReactNode;
   children: ReactNode;
 }) {
-  const { folded, toggle } = useFold();
+  const { folded, toggle, width: panelWidth } = useFold();
   const { ref: panelIcon, hover: panelHover } = useIconHover();
   const { ref: backIcon, hover: backHover } = useIconHover();
   return (
@@ -55,6 +58,12 @@ export function StageNav({
           {module.name}
         </p>
         {revision && <Tag className="mr-1 ml-1.5 shrink-0">{revision}</Tag>}
+        {edit && (
+          <>
+            <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
+            {edit}
+          </>
+        )}
       </WithPanelShut>
       <WithPanelShut shown={folded}>
         <nav aria-label="Module pages" className="menu flex items-center gap-0.5 p-1">
@@ -66,6 +75,17 @@ export function StageNav({
         </nav>
       </WithPanelShut>
       <div className="justify-self-end">{children}</div>
+      {/* While the side panel is open the name's bar steps aside, so undo and redo keep a small bar of their own beside the panel. */}
+      {edit && (
+        <div
+          inert={folded}
+          aria-hidden={folded}
+          style={{ transform: `translateX(${panelWidth}px)` }}
+          className={cn("menu absolute top-0 left-0 flex items-center gap-0.5 p-1 transition-[opacity,transform,visibility] max-md:hidden", GLIDE, folded && "invisible opacity-0")}
+        >
+          {edit}
+        </div>
+      )}
     </div>
   );
 }

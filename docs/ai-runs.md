@@ -206,8 +206,9 @@ The chat is on every page with the 3D view: Model, Look and Motion. They are the
 going between them never loads the model again (`apps/web/src/components/motion/`).
 
 - **The dock.** While the chat is shut, a small bar waits at the bottom middle of the stage: "Ask
-  Kinora about this machine, or type /". Click it or press **/** and it opens wide, with room for three lines,
-  and the cards on the stage (Parts, the selected part, Look, the tools bar) fade away, so the bar
+  Kinora about this machine", with the **/** key at its end. Click it or press **/** and it opens wide, with room for three lines.
+  Open, its hint adds ", or type / for commands", because a / typed there lists the commands below.
+  The cards on the stage (Parts, the selected part, Look, the tools bar) fade away, so the bar
   and the machine have the stage. Escape or a click elsewhere makes it small again and brings the
   cards back as they were. While you write, a thin light runs round the bar (`glow-ring`): lime in
   dark mode, the text colour in light mode. Where the stage is narrow, the dock stands above the tools bar.
@@ -217,7 +218,7 @@ going between them never loads the model again (`apps/web/src/components/motion/
   `/real` (make it move like the real machine, with real speeds and times), `/check` (check that the
   cycle repeats cleanly and fix every Wrong line) and `/fill` (ask how many pallets or parts are in
   the machine at once, and add copies).
-  Once a turn ended, the next message goes on in the same chat ("Ask a follow-up, or type /"),
+  Once a turn ended, the next message goes on in the same chat ("Ask a follow-up, or type / for commands"),
   until **New chat**. The bar flows in a soft arc into the chat card, which unfolds upward from its foot on
   the right. **Open the chat**, in the wide bar, opens the card without sending, for past chats.
 - **Under each message**, while you point at it: the time it was sent and **Copy**. Your own

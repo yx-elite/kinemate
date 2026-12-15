@@ -10,31 +10,42 @@ const ONE_ACTION_WITHIN = 50;
 /** How many steps back you can go. */
 const MOST_STEPS = 100;
 
-/** One step back: each group of choices it changed, such as "light", with what it held before and after, and when it last changed. */
-type Step = { changes: Record<string, { before: unknown; after: unknown }>; at: number; alone?: boolean };
+/**
+ * One step back: each group of choices it changed, such as "light", with what it held before and
+ * after, and when it last changed. A `personal` step changed only what you see, such as the parts you
+ * hid, so it undoes also while you aren't building.
+ */
+type Step = { changes: Record<string, { before: unknown; after: unknown }>; at: number; alone?: boolean; personal?: boolean };
 
 /** Undo and redo for the changes you make on the stage, such as the look. */
 export type History = ReturnType<typeof useHistory>;
 
 /**
  * The changes you made on this page, to step back and forward through. Each group of choices says
- * how to put a value back with `follow`, and tells each change with `record`.
+ * how to put a value back with `follow`, and tells each change with `record`. While `canEdit` is
+ * false only the personal steps undo and redo: the others would change the module.
  */
-export function useHistory() {
+export function useHistory(canEdit: boolean) {
   const [apply] = useState(() => new Map<string, (value: unknown) => void>());
   const [{ done, undone }, setSteps] = useState<{ done: Step[]; undone: Step[] }>({ done: [], undone: [] });
 
-  /** Tells one change. An `alone` change, such as a step you add, is always a step of its own, however quick. */
-  function record(name: string, before: unknown, after: unknown, alone = false) {
+  /**
+   * Tells one change. An `alone` change, such as a step you add, is always a step of its own, however
+   * quick. A `personal` one changes only what you see, and never joins one that changes the module.
+   */
+  function record(name: string, before: unknown, after: unknown, { alone = false, personal = false } = {}) {
     const at = Date.now();
     setSteps(({ done }) => {
       const last = done.at(-1);
-      const joins = last && !alone && !last.alone && (at - last.at < ONE_ACTION_WITHIN || (name in last.changes && at - last.at < ONE_STEP_WITHIN));
-      if (!joins) return { done: [...done.slice(1 - MOST_STEPS), { changes: { [name]: { before, after } }, at, alone }], undone: [] };
+      const near = last && (at - last.at < ONE_ACTION_WITHIN || (name in last.changes && at - last.at < ONE_STEP_WITHIN));
+      const joins = near && !alone && !last.alone && Boolean(last.personal) === personal;
+      if (!joins) return { done: [...done.slice(1 - MOST_STEPS), { changes: { [name]: { before, after } }, at, alone, personal }], undone: [] };
       const kept = last.changes[name]?.before ?? before;
-      return { done: [...done.slice(0, -1), { changes: { ...last.changes, [name]: { before: kept, after } }, at }], undone: [] };
+      return { done: [...done.slice(0, -1), { changes: { ...last.changes, [name]: { before: kept, after } }, at, personal }], undone: [] };
     });
   }
+
+  const allowed = (step: Step | undefined): step is Step => step !== undefined && (canEdit || Boolean(step.personal));
 
   /** Puts each choice `step` changed back to what it held `when`. */
   const put = (step: Step, when: "before" | "after") => {
@@ -43,21 +54,21 @@ export function useHistory() {
 
   function undo() {
     const step = done.at(-1);
-    if (!step) return;
+    if (!allowed(step)) return;
     put(step, "before");
     setSteps({ done: done.slice(0, -1), undone: [...undone, { ...step, at: 0 }] });
   }
 
   function redo() {
     const step = undone.at(-1);
-    if (!step) return;
+    if (!allowed(step)) return;
     put(step, "after");
     setSteps({ done: [...done, step], undone: undone.slice(0, -1) });
   }
 
   return {
-    canUndo: done.length > 0,
-    canRedo: undone.length > 0,
+    canUndo: allowed(done.at(-1)),
+    canRedo: allowed(undone.at(-1)),
     undo,
     redo,
     record,

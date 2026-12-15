@@ -291,7 +291,7 @@ test("Find what moves starts a chat, a follow-up resumes its Claude Code session
   await expect(footer(motion)).toContainText("Done");
 
   await script([{ say: "**The top belt** is the only one: part `Belt:1`, at $v = 0.2$ m/s." }]);
-  await expect(hintBox(motion)).toHaveAttribute("placeholder", "Ask a follow-up, or type /");
+  await expect(hintBox(motion)).toHaveAttribute("placeholder", "Ask a follow-up, or type / for commands");
   await hintBox(motion).fill("which belt is faster?");
   await sendButton(motion).click();
   await expect(steps(motion)).toContainText("which belt is faster?");

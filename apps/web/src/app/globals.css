@@ -93,8 +93,13 @@
   /* The light that runs round the chat's bar (`glow-ring`): the text colour in light mode, where lime may not sit on white. */
   --glow: color-mix(in oklab, var(--km-ink) 70%, transparent);
   --glow-soft: color-mix(in oklab, var(--km-ink) 35%, transparent);
+  /* The light that sweeps across a skeleton: paper on grey in light mode, a faint lift in dark. */
+  --skel-fill: color-mix(in oklab, var(--km-carbon) 7%, transparent);
+  --skel-shine: color-mix(in oklab, var(--km-surface) 90%, transparent);
 
   @variant dark {
+    --skel-fill: var(--km-hover);
+    --skel-shine: color-mix(in oklab, var(--km-paper) 7%, transparent);
     --fill-frost: color-mix(in oklab, var(--km-surface) 75%, transparent);
     /* Lime in dark mode: the one glow round lime, on the chat's bar. */
     --glow: var(--km-lime);
@@ -446,6 +451,39 @@
     background-clip: text;
     color: transparent;
     animation: var(--animate-shimmer);
+  }
+}
+
+/* A grey stand-in where something will be, such as the rows of a parts tree that is read: it
+   breathes slowly, and stays still when the computer asks for less motion. */
+/*
+ * A row that is still loading. A slanted band of light sweeps across, moved by transform only.
+ * `--skel-at` is how far the shape stands from the list's left edge, so every band crosses the same
+ * place at the same time and the shapes of a list share one sweep.
+ */
+@utility skel {
+  position: relative;
+  overflow: hidden;
+  /* A shape that stands for a tag or a button takes its corner through --skel-corner. */
+  border-radius: var(--skel-corner, var(--radius-sm));
+  background-color: var(--skel-fill);
+  @media (prefers-reduced-motion: no-preference) {
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 140px;
+      background: linear-gradient(105deg, transparent 25%, var(--skel-shine) 50%, transparent 75%);
+      transform: translateX(calc(-140px - var(--skel-at, 0px)));
+      animation: skel-sweep 1.8s ease-in-out infinite;
+    }
+  }
+}
+
+@keyframes skel-sweep {
+  75%,
+  100% {
+    transform: translateX(calc(560px - var(--skel-at, 0px)));
   }
 }
 

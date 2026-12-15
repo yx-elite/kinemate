@@ -45,7 +45,8 @@ export function useChoice<T extends object>(path: string, name: "light" | "quali
   }
 
   function change(next: T) {
-    history.record(name, chosen, next);
+    // A window that doesn't build only tries a choice, for itself.
+    history.record(name, chosen, next, { personal: !canSave });
     put(next);
   }
 

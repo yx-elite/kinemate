@@ -6,7 +6,7 @@ import { type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArro
 import { cn } from "cn";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { ChevronDown, ChevronsDownUp, Eye, Search } from "lucide-react";
+import { Box, ChevronDown, ChevronsDownUp, FileBox, ListTree, LoaderCircle, type LucideIcon, MonitorX, Search, TriangleAlert } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { type CSSProperties, type KeyboardEvent as KeyEvent, type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
@@ -37,8 +37,11 @@ import { GLIDE } from "@/lib/glide";
 import { lookHref, modelHref, moduleApi, moduleHref } from "@/lib/hrefs";
 import { ProcessingCard, STEP_WORDS } from "@/components/workspace/processing-card";
 import { isLive, revisionJob, useModuleJobs } from "@/components/workspace/use-module-jobs";
-import { FastenerNote, useFasteners } from "./fasteners";
-import { useHiddenParts } from "./use-hidden-parts";
+import { type Fasteners, useFasteners } from "./fasteners";
+import { HiddenFoot } from "./hidden-foot";
+import { type MenuAnchor, type MenuEntry, PartMenu } from "./part-menu";
+import type { TreeRow } from "./tree-rows";
+import { type HiddenParts, useHiddenParts } from "./use-hidden-parts";
 import { PartsTree, partCount, usePartsTree } from "./parts-tree";
 import { SelectedPart } from "./selected-part";
 import { ABOVE_DOCK, CARD_TITLE, CARD_TITLE_ROW, STAGE_NOTE } from "./stage-card";
@@ -48,7 +51,7 @@ import { ViewsCard } from "./views-card";
 import { PickHint, PlacementCard, type SavedPlacement, useFacePick, usePlacement } from "./placement-card";
 import { useSavedChoices } from "@/components/saved-choices";
 import { Readouts } from "./readouts";
-import { menuOpen, StageTools, Tool, typing } from "./stage-tools";
+import { menuOpen, StageTools, Tool, typing, UndoRedo, useUndoKeys, VIEW_KEYS } from "./stage-tools";
 import { useHistory } from "./use-history";
 import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
 
@@ -121,7 +124,8 @@ export function ModelStage({
   const lookApi = moduleApi(workspaceId, moduleId, "look");
   const placement = usePlacement(moduleApi(workspaceId, moduleId, "placement"), savedPlacement, canEdit);
   const facePick = useFacePick(placement.change);
-  const history = useHistory();
+  const history = useHistory(canEdit);
+  useUndoKeys(history);
   const light = useChoice<Light>(lookApi, "light", savedLight, canEdit, history);
   const quality = useChoice<Quality>(lookApi, "quality", savedQuality, canEdit, history);
   const background = useChoice<Background>(lookApi, "background", savedBackground, canEdit, history);
@@ -152,14 +156,37 @@ export function ModelStage({
   /** The revision the address asks for, if any: the Material button and the Look card's X stay on it. */
   const asked = useSearchParams().get("revision") ?? undefined;
   const revisionApi = (file: "tree" | "model" | "fasteners" | "model/model.glb" | "model/model-far.glb") => moduleApi(workspaceId, moduleId, `revisions/${revision}/${file}`);
-  const fasteners = useFasteners(revisionApi("fasteners"), model?.madeAt);
+  const fasteners = useFasteners(revisionApi("fasteners"), model?.madeAt, history);
   /** How big each part is, in mm, as the 3D view measured it. */
   const [sizes, setSizes] = useState<ReadonlyMap<string, number>>(NO_SIZES);
   const measured = useCallback((metres: ReadonlyMap<string, number>) => setSizes(new Map([...metres].map(([path, size]) => [path, size * 1000]))), []);
   const groups = useMemo(() => ({ fasteners: fasteners.paths, sizes }), [fasteners.paths, sizes]);
   /** The parts you hid, on this browser only, for this revision. */
-  const hiding = useHiddenParts(`km-hidden:${workspaceId}/${moduleId}/${revision}`, tree?.nodes ?? NO_NODES, groups);
+  const hiding = useHiddenParts(`km-hidden:${workspaceId}/${moduleId}/${revision}`, tree?.nodes ?? NO_NODES, groups, history);
   useHideKeys(selected, hiding);
+  const nodeOf = useMemo(() => new Map((tree?.nodes ?? NO_NODES).map((node) => [node.path, node])), [tree]);
+  const nameOf = (path: string) => nodeOf.get(path)?.name ?? path;
+  /**
+   * The menu of the part or sub-assembly at `path`, the same in the tree and in 3D: ways to look at
+   * it, its material, the builder's fastener answer for a part, then Hide, last and apart. `more`
+   * goes after Show only, such as Open all inside on a tree row.
+   */
+  const menuOf = (path: string, more: MenuEntry[] = []): MenuEntry[] => {
+    const hidden = hiding.isHidden(path);
+    const only = hiding.only === path;
+    const facts = canEdit && nodeOf.get(path)?.kind === "part" ? fasteners.factsOf(path) : undefined;
+    return [
+      { label: "Fit to screen", keys: "F", disabled: hidden, onClick: () => view.current?.fitPart(path) },
+      { label: only ? "Show the rest" : "Show only", keys: "I", onClick: () => hiding.showOnly(only ? null : path) },
+      ...more,
+      { label: "Open material in Look", href: lookHref(workspaceId, moduleId, asked) },
+      ...(facts ? [{ label: facts.fastener ? "Not a fastener" : "Mark as fastener", onClick: () => void fasteners.mark(path, !facts.fastener) }] : []),
+      "line",
+      { label: hidden ? "Show" : "Hide", keys: "H", onClick: () => hiding.toggle([path]) },
+    ];
+  };
+  /** What a right-click on the 3D view opened a menu for, a part or the empty stage (null), and where. */
+  const [stageMenu, setStageMenu] = useState<{ path: string | null; at: MenuAnchor } | null>(null);
   const [lookWidth, setLookWidth] = useLookWidth();
   const [motionWidth, setMotionWidth] = useMotionWidth();
   /**
@@ -244,6 +271,17 @@ export function ModelStage({
   /** Whether you may turn the camera below the floor, on this browser. Off until you turn it on. */
   const [belowKept, keepBelow] = useKept("km-below-floor");
   const belowFloor = belowKept === "on";
+  /** The menu of the empty stage: the camera only, nothing that touches a part. */
+  const cameraMenu = useMemo(
+    (): MenuEntry[] => [
+      { label: "Fit to screen", keys: "F", onClick: () => view.current?.fitView() },
+      { label: "Reset view", keys: "0", onClick: () => view.current?.resetView() },
+      { label: "Look from", sub: LOOK_FROM, onSub: (key) => view.current?.viewFrom(VIEW_KEYS[key]) },
+      "line",
+      { label: "Turn below the floor", on: belowFloor, onClick: () => keepBelow(belowFloor ? "off" : "on") },
+    ],
+    [belowFloor, keepBelow],
+  );
   const showGrid = (on: boolean) => choose({ floorGrid: on });
   /** How wide the grid's smallest squares are that you can see, in metres. */
   const [square, setSquare] = useState<number | null>(null);
@@ -302,6 +340,10 @@ export function ModelStage({
             onMiddles={measuredGroups}
             onSizes={measured}
             onPick={pick}
+            onMenu={page === "model" ? (path, at) => {
+              if (path !== null) select(path);
+              setStageMenu({ path, at });
+            } : undefined}
             onSquare={setSquare}
             onState={setPreview}
             onCost={counting ? setCost : undefined}
@@ -310,7 +352,7 @@ export function ModelStage({
         </motion.div>
       )}
       {!shown && <Waiting>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId) })}</Waiting>}
-      <StageNav workspace={workspace} module={module} revision={revision} current={page}>
+      <StageNav workspace={workspace} module={module} revision={revision} current={page} edit={!phone && <UndoRedo history={history} />}>
         <div className="flex items-center gap-2">
           {phone && <ChatButton open={phoneChat} onToggle={() => setPhoneChat(!phoneChat)} />}
           <BuilderChip size="default" />
@@ -318,9 +360,16 @@ export function ModelStage({
       </StageNav>
       {page === "model" && tree && revision && (
         <Away away={quiet}>
-          <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} selected={selected} onSelect={select} hiding={hiding} />
+          <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} selected={selected} onSelect={select} hiding={hiding} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} nameOf={nameOf} />
         </Away>
       )}
+      {page === "model" && !phone && revision && !tree && (tree === undefined || (job && isLive(job))) && <TreeSkeleton width={look.width} />}
+      <PartMenu
+        anchor={stageMenu?.at ?? null}
+        title={stageMenu?.path ? nameOf(stageMenu.path) : undefined}
+        entries={stageMenu ? (stageMenu.path === null ? cameraMenu : menuOf(stageMenu.path)) : []}
+        onClose={() => setStageMenu(null)}
+      />
       {page === "model" && tree && revision && shown && selected !== null && (
         <Away away={quiet}>
           <SelectedPart
@@ -331,7 +380,7 @@ export function ModelStage({
             hidden={hiding.isHidden(selected)}
             only={hiding.only === selected}
             fastener={fasteners.factsOf(selected)}
-            onMark={canEdit ? (fastener) => void fasteners.mark(selected, fastener) : undefined}
+            onMark={canEdit ? (fastener) => fasteners.mark(selected, fastener) : undefined}
             onHide={() => hiding.toggle([selected])}
             onOnly={() => hiding.showOnly(hiding.only === selected ? null : selected)}
             onFit={() => view.current?.fitPart(selected)}
@@ -412,19 +461,12 @@ export function ModelStage({
           )}
         </SidePlace>
       )}
-      {/* The dock: the chat's bar at the bottom middle, with the fastener note above it. Lifted over the tools bar where the stage is narrow. */}
+      {/* The dock: the chat's bar at the bottom middle. Lifted over the tools bar where the stage is narrow. */}
       {shown && !phone && (
         <div className={cn("pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2 @max-[1200px]/stage:bottom-14", ABOVE_DOCK, GLIDE, job && isLive(job) && "invisible")}>
-          {page === "model" && !facePick.picking && (
-            <Away away={quiet}>
-              <FastenerNote fasteners={fasteners} hidden={hiding.fasteners} canEdit={canEdit} covered={selected !== null} onShow={hiding.showFasteners} onSelect={select} docked />
-            </Away>
-          )}
           <div ref={setDock} className="flex w-full justify-center" />
         </div>
       )}
-      {page === "model" && shown && phone && !facePick.picking && !(job && isLive(job)) && <FastenerNote fasteners={fasteners} hidden={hiding.fasteners} canEdit={canEdit} covered={selected !== null} onShow={hiding.showFasteners} onSelect={select} />}
-      {page === "model" && tree && shown && hiding.only !== null && !facePick.picking && <OnlyNote name={tree.nodes.find((node) => node.path === hiding.only)?.name ?? hiding.only} onEnd={() => hiding.showOnly(null)} />}
       {shown && facePick.picking && <PickHint picking={facePick.picking} onStop={facePick.stop} />}
       {page === "look" && shown && lookState === "trying" && !canEdit && !facePick.picking && (
         <div role="status" className={cn(STAGE_NOTE, "whitespace-nowrap")}>
@@ -443,8 +485,8 @@ export function ModelStage({
       {shown && (
         <Away away={!phone && engaged}>
           <StageTools
+            lead={phone && <UndoRedo history={history} />}
             view={view}
-            history={history}
             selected={selected}
             views={views.chosen}
             belowFloor={belowFloor}
@@ -534,9 +576,10 @@ type WaitingInput = {
 };
 
 /** What the empty stage says, and the one thing you can do about it. */
-function waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview }: WaitingInput): { title: string; detail: string; action?: ReactNode } {
+function waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview }: WaitingInput): Wait {
   if (!revision) {
     return {
+      icon: FileBox,
       title: "No STEP file yet",
       detail: "Import one on the Overview page. Its parts tree shows here within seconds.",
       action: (
@@ -554,32 +597,52 @@ function waitingText({ revision, tree, model, preview, job, canEdit, busy, start
     );
   if (job?.state === "failed") {
     const title = job.kind === "scan" ? "Kinemate couldn't read the parts tree" : "Processing stopped";
-    return { title, detail: job.error?.message ?? "", action: button("Try again", job.kind) };
+    return { icon: TriangleAlert, title, detail: job.error?.message ?? "", action: button("Try again", job.kind) };
   }
   if (tree === null && !job) {
     return canEdit
-      ? { title: "3D model on its way", detail: `The parts tree of ${revision} hasn't been read yet.`, action: button("Read the parts tree", "scan") }
-      : { title: "3D model on its way", detail: `The parts tree of ${revision} shows once the builder's Kinemate has read it.` };
+      ? { icon: ListTree, title: "3D model on its way", detail: `The parts tree of ${revision} hasn't been read yet.`, action: button("Read the parts tree", "scan") }
+      : { icon: ListTree, title: "3D model on its way", detail: `The parts tree of ${revision} shows once the builder's Kinemate has read it.` };
   }
-  if (model && preview === "failed") return { title: "Kinemate couldn't open the 3D model", detail: "This browser couldn't show it. Reload the page to try again." };
-  if (model) return { title: "Opening the 3D model", detail: "" };
-  if (job?.step) return { title: "3D model on its way", detail: STEP_WORDS[job.step] };
-  if (job) return { title: "3D model on its way", detail: job.state === "waiting" ? "Waiting its turn" : "" };
+  if (model && preview === "failed") {
+    return {
+      icon: MonitorX,
+      title: "Kinemate couldn't open the 3D model",
+      detail: "This browser couldn't show it. Reload to try again.",
+      action: (
+        <ActionButton icon={RefreshCWIcon} variant="raised" size="sm" onClick={() => window.location.reload()}>
+          Reload
+        </ActionButton>
+      ),
+    };
+  }
+  if (model) return { icon: LoaderCircle, busy: true, title: "Opening the 3D model", detail: "" };
+  if (job?.step) return { icon: LoaderCircle, busy: true, title: "3D model on its way", detail: STEP_WORDS[job.step] };
+  if (job) return { icon: LoaderCircle, busy: true, title: "3D model on its way", detail: job.state === "waiting" ? "Waiting its turn" : "" };
   if (tree && model === null) {
     return canEdit
-      ? { title: "No 3D model yet", detail: `${revision} hasn't been processed.`, action: button("Process", "process") }
-      : { title: "No 3D model yet", detail: `It shows once the builder's Kinemate has processed ${revision}.` };
+      ? { icon: Box, title: "No 3D model yet", detail: `${revision} hasn't been processed.`, action: button("Process", "process") }
+      : { icon: Box, title: "No 3D model yet", detail: `It shows once the builder's Kinemate has processed ${revision}.` };
   }
-  return { title: "3D model on its way", detail: "" };
+  return { icon: LoaderCircle, busy: true, title: "3D model on its way", detail: "" };
 }
 
-function Waiting({ children: { title, detail, action } }: { children: { title: string; detail: string; action?: ReactNode } }) {
+/** What the stage says while it has no 3D view: an icon, a title, a line or two, and maybe a button. `busy` turns the icon while work runs. */
+type Wait = { icon: LucideIcon; busy?: boolean; title: string; detail: string; action?: ReactNode };
+
+/**
+ * The stage's message while it has no 3D view, in the middle: the icon, then the title and its
+ * line, set close as one block, then the button a little apart. Lines are balanced, so a long
+ * one breaks into even halves, never one word alone.
+ */
+function Waiting({ children: { icon: Icon, busy = false, title, detail, action } }: { children: Wait }) {
   return (
     <div className="pointer-events-none absolute inset-0 grid place-items-center p-gutter">
-      <div role="status" className="pointer-events-auto flex max-w-xs flex-col items-center gap-3 text-center">
-        <div className="flex flex-col gap-1">
-          <p className="font-heading text-base font-semibold tracking-tight">{title}</p>
-          {detail && <p className="text-[13px] text-muted-foreground">{detail}</p>}
+      <div role="status" className="pointer-events-auto flex max-w-md flex-col items-center gap-4 text-center">
+        <Icon aria-hidden size={24} strokeWidth={1.5} className={cn("text-muted-foreground", busy && "animate-spin motion-reduce:animate-none")} />
+        <div className="flex flex-col gap-1.5">
+          <p className="font-heading text-base font-semibold tracking-tight text-balance">{title}</p>
+          {detail && <p className="text-[13px] leading-5 text-balance text-muted-foreground">{detail}</p>}
         </div>
         {action}
       </div>
@@ -620,7 +683,7 @@ function useSelection(start: string | undefined) {
  * I shows only the selected part, or the rest again when it already shows alone or nothing is
  * selected. Not while you type in a text field, nor while a menu or dialog is open, which takes the keys.
  */
-function useHideKeys(selected: string | null, hiding: Hiding) {
+function useHideKeys(selected: string | null, hiding: HiddenParts) {
   const press = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || typing(event.target) || menuOpen()) return;
     const key = event.key.toLowerCase();
@@ -635,29 +698,17 @@ function useHideKeys(selected: string | null, hiding: Hiding) {
   }, []);
 }
 
-type Hiding = ReturnType<typeof useHiddenParts>;
-
-/** The note at the top of the stage while one part or sub-assembly shows alone, with **Show the rest** to end it. */
-function OnlyNote({ name, onEnd }: { name: string; onEnd: () => void }) {
-  return (
-    <div role="status" className={cn(STAGE_NOTE, "max-w-[calc(100%-1.5rem)]")}>
-      <span className="truncate">
-        Showing only <span className="font-medium">{name}</span>
-      </span>
-      <Tool label="Show the rest" keys={["I", "I"]} side="bottom" render={<Button variant="raised" size="sm" className="shrink-0" onClick={onEnd} />}>
-        Show the rest
-      </Tool>
-    </div>
-  );
-}
+/** The sides the number keys look from, as rows of the empty stage's menu. */
+const LOOK_FROM: MenuEntry[] = ["Front", "Back", "Left", "Right", "Top", "Bottom"].map((label, at) => ({ label, keys: String(at + 1), id: String(at + 1) }));
 
 /** How long an empty parts search waits after the pointer leaves the card, in ms. */
 const LEAVE_MS = 400;
 
 /**
  * The parts tree: a card floating on the left of the stage, or a drawer on a phone. The card folds
- * down to its title, and you drag its right edge to make it wider. Both are remembered. While
- * parts are hidden, **Show all** in its title, an eye and their count, shows them again.
+ * down to its title, and you drag its right edge to make it wider. Both are remembered. Its foot
+ * says what is hidden, also while folded (`HiddenFoot`). A right-click on a row, or its "...",
+ * opens the row's menu: `menuOf` a part or sub-assembly, or for a row of copies, open and hide.
  */
 function TreePlace({
   nodes,
@@ -668,6 +719,10 @@ function TreePlace({
   selected,
   onSelect,
   hiding,
+  fasteners,
+  canEdit,
+  menuOf,
+  nameOf,
 }: {
   nodes: TreeFile["nodes"];
   revision: string;
@@ -676,7 +731,11 @@ function TreePlace({
   change: (next: Partial<TreeLook>) => void;
   selected: string | null;
   onSelect: (path: string) => void;
-  hiding: Hiding;
+  hiding: HiddenParts;
+  fasteners: Fasteners;
+  canEdit: boolean;
+  menuOf: (path: string, more?: MenuEntry[]) => MenuEntry[];
+  nameOf: (path: string) => string;
 }) {
   const { folded, width: panelWidth } = useFold();
   const parts = useMemo(() => partCount(nodes).toLocaleString(), [nodes]);
@@ -686,14 +745,6 @@ function TreePlace({
       <h2 className={CARD_TITLE}>Parts</h2>
       <Tag>{parts}</Tag>
     </>
-  );
-  // An eye and how many parts are hidden, so the title keeps room for a count in the thousands.
-  // The tooltip and the button's name say it in words.
-  const showAll = hiding.hidden.length > 0 && (
-    <Tool label={`Show all (${hiding.count.toLocaleString("en")})`} keys={["⇧H", "Shift+H"]} side="bottom" render={<Button variant="link" size="sm" className="ml-auto tabular-nums" onClick={hiding.showAll} />}>
-      <Eye aria-hidden />
-      {hiding.count.toLocaleString("en")}
-    </Tool>
   );
   const state = usePartsTree(nodes, selected, hiding.isHidden);
   const { find } = state;
@@ -729,7 +780,17 @@ function TreePlace({
     event.preventDefault();
     openFind(true);
   };
-  const tree = <PartsTree tree={state} label={`Parts of ${revision}`} selected={selected} onSelect={onSelect} isHidden={hiding.isHidden} onHide={hiding.toggle} />;
+  const [menu, setMenu] = useState<{ row: TreeRow; at: MenuAnchor } | null>(null);
+  const rowMenu = (row: TreeRow): MenuEntry[] => {
+    const openAll: MenuEntry[] = row.canOpen ? [{ label: "Open all inside", keys: "⌥ Click", onClick: () => state.toggle({ ...row, open: false }, true) }] : [];
+    if (row.path !== null) return menuOf(row.path, row.kind === "assembly" ? openAll : []);
+    // A row of copies stands for no one part: it only opens, and hides every copy at once.
+    const hidden = row.paths.every(hiding.isHidden);
+    return [{ label: row.open ? "Close" : "Open", onClick: () => state.toggle(row) }, ...openAll, "line", { label: `${hidden ? "Show" : "Hide"} ${row.copies.toLocaleString("en")} copies`, onClick: () => hiding.toggle(row.paths) }];
+  };
+  const tree = <PartsTree tree={state} label={`Parts of ${revision}`} selected={selected} onSelect={onSelect} isHidden={hiding.isHidden} onHide={hiding.toggle} onMenu={(row, at) => setMenu({ row, at })} menuFor={menu?.row.key ?? null} showingOnly={hiding.only !== null} />;
+  const foot = <HiddenFoot hiding={hiding} fasteners={fasteners} canEdit={canEdit} selected={selected} nameOf={nameOf} onSelect={onSelect} />;
+  const rowMenuShown = <PartMenu anchor={menu?.at ?? null} entries={menu ? rowMenu(menu.row) : []} onClose={() => setMenu(null)} />;
 
   if (!phone) {
     return (
@@ -744,9 +805,7 @@ function TreePlace({
       >
         <div className={CARD_TITLE_ROW}>
           {title}
-          {showAll}
-          {/* The buttons sit side by side at the end, so Show all keeps room for a long count. */}
-          <div className={cn("flex shrink-0 items-center", !showAll && "ml-auto")}>
+          <div className="ml-auto flex shrink-0 items-center">
             {tools}
             <Button variant="quiet" size="icon-sm" aria-label={look.shut ? "Show the parts" : "Fold the parts"} aria-expanded={!look.shut} onClick={() => change({ shut: !look.shut })}>
               <ChevronDown className={cn("transition-transform", GLIDE, look.shut && "-rotate-90")} />
@@ -759,6 +818,8 @@ function TreePlace({
             {tree}
           </div>
         </div>
+        {foot}
+        {rowMenuShown}
         <div {...edge} className="focus-ring absolute inset-y-3 right-0 w-2 cursor-col-resize touch-none" />
       </section>
     );
@@ -770,13 +831,79 @@ function TreePlace({
       title={
         <>
           {title}
-          {showAll}
-          <div className={cn("flex shrink-0 items-center", !showAll && "ml-auto")}>{tools}</div>
+          <div className="ml-auto flex shrink-0 items-center">{tools}</div>
         </>
       }
     >
       {tree}
+      {foot}
+      {rowMenuShown}
     </StageDrawer>
+  );
+}
+
+/** The rows the parts card shows while its tree is read: how deep each sits and how long its name is. */
+/**
+ * The rows of the loading parts card, shaped like a real tree: the machine, then its parts one level
+ * in. Each is [depth, opens, name length, copies chip]. Ten rows, as many as a tree shows at first.
+ */
+const SKELETON_ROWS: readonly (readonly [depth: number, opens: boolean, length: number, copies: boolean])[] = [
+  [0, true, 132, false],
+  [1, true, 88, false],
+  [1, true, 104, true],
+  [1, true, 98, true],
+  [1, true, 112, false],
+  [1, true, 92, false],
+  [1, true, 108, true],
+  [1, true, 72, true],
+  [1, false, 96, false],
+  [1, false, 120, false],
+];
+
+/**
+ * One grey shape of the loading card: `at` is where it stands from the card's left, for the sweep,
+ * and `corner` is the corner of what it stands for: a tag (md) or a button (lg).
+ */
+function Skel({ at, corner, className, style }: { at: number; corner?: "md" | "lg"; className: string; style?: CSSProperties }) {
+  const shape = { ...style, "--skel-at": `${at}px`, "--skel-corner": corner && `var(--radius-${corner})` } as CSSProperties;
+  return <span className={cn("skel shrink-0", className)} style={shape} />;
+}
+
+/**
+ * The parts card while the parts tree is read: the shape of a real tree, with arrows, icons, names,
+ * copies chips and the guide line, where the tree will be, so the page doesn't jump when
+ * the tree comes. A light sweeps down it on a slant: each row starts a little later.
+ */
+function TreeSkeleton({ width }: { width: number }) {
+  const { folded, width: panelWidth } = useFold();
+  // Each row starts its sweep 12 px later than the one above, so the light leans like its band.
+  const lag = (row: number) => row * 12;
+  return (
+    <section
+      aria-label="Parts tree"
+      aria-busy
+      style={{ width, maxWidth: `calc(100% - ${2 * EDGE + (folded ? 0 : panelWidth)}px)`, transform: folded ? undefined : `translateX(${panelWidth}px)` }}
+      className={cn("menu absolute top-15 left-3 flex flex-col overflow-hidden transition-transform", GLIDE)}
+    >
+      <div className={cn(CARD_TITLE_ROW, "gap-2")}>
+        <h2 className={CARD_TITLE}>Parts</h2>
+        <Skel at={72} corner="md" className="h-4.5 w-8" />
+      </div>
+      <div aria-hidden className="relative flex flex-col px-2 pb-2">
+        <span className="absolute top-7 bottom-2 left-[19px] w-px bg-(--edge)" />
+        {SKELETON_ROWS.map(([depth, opens, length, copies], row) => {
+          const arrow = 14 + depth * 13;
+          return (
+            <div key={row} className="relative flex h-7 items-center gap-1.5" style={{ paddingLeft: arrow - 8 }}>
+              {opens ? <Skel at={arrow + lag(row)} className="size-2.5" /> : <span className="size-2.5 shrink-0" />}
+              <Skel at={arrow + 16 + lag(row)} className="size-3.5" />
+              <Skel at={arrow + 36 + lag(row)} className="h-2.5" style={{ width: length }} />
+              {copies && <Skel at={203 + lag(row)} corner="md" className="absolute left-[195px] h-4.5 w-7" />}
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
