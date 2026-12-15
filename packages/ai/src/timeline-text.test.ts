@@ -1,7 +1,7 @@
 import { mergeProposal, type MotionFile, type Proposal } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
 import { turnMessage } from "./run-prompt.ts";
-import { checkText, chosenText, timelineNow } from "./timeline-text.ts";
+import { checkText, chosenRefsText, chosenText, timelineNow } from "./timeline-text.ts";
 
 const proposal: Proposal = {
   belts: [{ id: "top", name: "Top belt", parts: ["/a/belt"], evidence: "flat", sure: "high", direction: [1, 0, 0], surface: 800 }],
@@ -188,5 +188,13 @@ describe("the steps you chose", () => {
     const message = turnMessage({ message: "Make it faster.", find: false, timeline: "The timeline now.", chosen: text });
     expect(message.indexOf("The timeline now.")).toBeLessThan(message.indexOf("The engineer chose"));
     expect(message.endsWith("Now: The engineer says: Make it faster.")).toBe(true);
+  });
+
+  it("names what the engineer points at by number: one copy of a part or sub-assembly with where it sits, and a group by its id", () => {
+    const motion = mergeProposal(null, "p001", proposal);
+    expect(chosenRefsText([{ n: 1, words: "Pallet:6", path: "/line/Pallet:6" }], [], motion)).toBeUndefined();
+    const text = chosenRefsText([{ n: 1, words: "Pallet:6", path: "/line/Pallet:6" }], [{ n: 2, words: "Stopper 1", mover: "stop1" }, { n: 3, words: "Top belt", mover: "top" }], motion, [{ path: "/line/Pallet:6/Plate:1", box: [[0, 0, 0], [100, 40, 10]] }, { path: "/line/Pallet:6/Pin:1", box: [[40, 10, 10], [60, 30, 20]] }, { path: "/line/Pallet:60", box: [[900, 0, 0], [999, 40, 20]] }])!;
+    expect(text.split("\n").slice(1, 4)).toEqual(["- @1: the part /line/Pallet:6, its middle at [50, 20, 10] mm in the drawing", "- @2: Stopper 1 (stop1), a moving group", "- @3: Top belt (top), a belt"]);
+    expect(text).toContain("This message is about @2, @3.");
   });
 });

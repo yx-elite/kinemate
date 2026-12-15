@@ -1,12 +1,13 @@
 "use client";
 
-import type { ChatListed, ChosenStep, MotionFile, ProposalListed, RunEvent } from "@kinemate/schema";
+import type { ChatListed, ChosenRef, MotionFile, ProposalListed, RunEvent } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { ArrowDown, ChevronLeft, CircleAlert, Crosshair, History, Play, ScanEye, Sparkle, Square, SquarePen, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { toast } from "sonner";
 import { z } from "zod";
 import { useBuilder } from "@/components/builder-state";
 import { DeleteButton } from "@/components/delete-button";
@@ -20,16 +21,20 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useKept } from "@/hooks/use-kept";
 import { useKeptWidth } from "@/hooks/use-kept-width";
 import { api } from "@/lib/api";
+import { windowId } from "@/lib/window-id";
 import { moduleApi } from "@/lib/hrefs";
 import { END_SHORT, END_WORDS, secondsText, tokensText, usdText } from "@/lib/run-text";
 import Link from "next/link";
 import { AskStack } from "./ask-card";
 import { allAsked, askedText, type ChatItem, type ChatState, changeWaiting, chatOf, messageOf, newestLook } from "./chat-items";
-import { ChatSteps, StepChips, Thinking, Ticking, WorkingMark, YouSaid } from "./chat-steps";
+import { ChatSteps, ChosenChips, Thinking, Ticking, WorkingMark, YouSaid } from "./chat-steps";
 import { actsOf, type KinoraAct, type PendingChange } from "./kinora-act";
 import { kinoraActing } from "./timeline/kinora-cursor";
+import { landChip } from "./land-chip";
 import { useAgentChoice } from "./agent-choice";
-import { barMoves, DockNews, PromptBar } from "./prompt-bar";
+import { barMoves, DockNews, type Mention, PromptBar } from "./prompt-bar";
+import { type Refs, RefsProvider } from "./ref-mark";
+import { type Asked, type Chosen, chosenKey, isRef, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey } from "./refs";
 import { repeatedAsk, sameWords, skillName } from "./skill-words";
 import { SkillNote, type SkillNoteState, useSkills } from "./skills";
 import { ProposalView, type Shown } from "./proposal-view";
@@ -45,8 +50,16 @@ export const useMotionWidth = () => useKeptWidth("km-motion-panel", MOTION_WIDTH
 
 type Tool = Extract<ChatItem, { kind: "tool" }>;
 
-/** What the stage may ask of the chat: open it about steps chosen on the timeline, as chips above its box, ready for your words. */
-export type ChatHandle = { ask: (steps: readonly ChosenStep[]) => void };
+/** The things a chat points at so far: those of your turns. */
+const chatRefsOf = (chat: ChatState) => refsOf(chat.items.flatMap((item) => (item.kind === "you" ? [item] : [])));
+
+/** What the stage may ask of the chat: open it about steps chosen on the timeline, or parts and groups of the machine, as chips above its box, ready for your words. */
+export type ChatHandle = { ask: (asked: readonly Asked[]) => void };
+
+/** A part or sub-assembly the @ list offers: its path and its name, as the parts tree shows it. */
+export type Listed = { path: string; name: string; kind: "assembly" | "part" };
+/** How many rows the @ list shows at most. */
+const MOST_MENTIONS = 8;
 
 type Props = {
   workspaceId: string;
@@ -78,6 +91,10 @@ type Props = {
   onAct?: (act: KinoraAct) => void;
   /** Hears the steps of the change that waits for your Accept, for the timeline's preview, or null when none waits. */
   onPending?: (change: PendingChange | null) => void;
+  /** The machine's parts and sub-assemblies, which the @ list offers after its belts and groups. */
+  listed?: readonly Listed[];
+  /** Hears the numbered things to pin in 3D, and the number under the pointer in the chat, if any. */
+  onRefs?: (refs: readonly ChosenRef[], lit: number | null) => void;
 };
 
 type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
@@ -96,7 +113,7 @@ type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
  * chats on this computer open again, read-only, and Replay walks the camera through one. Only the
  * builder asks Kinora and answers it. Everyone else sees the newest proposal.
  */
-export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onNewest, handle, clears = 0, names, motion, onAct, onPending }: Props) {
+export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onNewest, handle, clears = 0, names, motion, onAct, onPending, listed, onRefs }: Props) {
   const { canEdit } = useBuilder();
   const run = useRun(workspaceId, moduleId);
   const { followed } = run;
@@ -108,10 +125,12 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
    * `turns` turns before it. With `cut`, you rewound the chat to that turn, so the chat shows only
    * what came before it.
    */
-  const [sent, setSent] = useState<{ message: string; find: boolean; id?: string; turns: number; cut?: number; steps?: ChosenStep[] }>();
+  const [sent, setSent] = useState<{ message: string; find: boolean; id?: string; turns: number; cut?: number; chips?: Chosen[] }>();
   const [draft, setDraft] = useState("");
-  /** The steps your next message is about, chosen on the timeline. */
-  const [chips, setChips] = useState<ChosenStep[]>([]);
+  /** The steps and the numbered things your next message is about, chosen on the timeline, the part menu or the @ list. */
+  const [chips, setChips] = useState<Chosen[]>([]);
+  /** The number under the pointer in the chat's words, whose pin lights up in 3D. */
+  const [lit, setLit] = useState<number | null>(null);
   const [startError, setStartError] = useState<string>();
   const [choice, changeChoice] = useAgentChoice();
   const { skills, save: saveSkill } = useSkills();
@@ -135,8 +154,16 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const [deleted, setDeleted] = useState(0);
   const chats = useChats(workspaceId, moduleId, `${again}:${deleted}`);
   const onDeleted = () => setDeleted((count) => count + 1);
+  /** The past chat you chose to go on in: its page stays until the helper shows it as the chat here. */
+  const [opening, setOpening] = useState<string>();
   const current = followed && followed.run.id !== putAside ? followed : null;
   const going = current !== null && !ended;
+  const still = useReducedMotion();
+  /** The things the chat on screen points at so far, and with the chips that wait, every numbered thing there is now. */
+  const chatRefs = useMemo(() => (current && chat ? chatRefsOf(chat) : []), [current, chat]);
+  const allRefs = useMemo(() => refsOf([{ refs: chatRefs }, { refs: chips.filter(isRef) }]), [chatRefs, chips]);
+  /** A thing with its number: the one it has in this chat already, or the next. */
+  const numbered = (thing: Thing, taken: readonly ChosenRef[]): ChosenRef => ({ ...thing, n: numberFor(thing, taken) });
   // Once the turn you sent shows, it tells its own story.
   if (sent?.id !== undefined && followed?.run.id === sent.id && turns > sent.turns) setSent(undefined);
   /** The turn you saw going here, and whether you saw how it ended: the dock has news until you do. */
@@ -169,6 +196,36 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     if (look && follow) onMark(look.paths);
   }, [look?.key, follow]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The pins in 3D: every numbered thing of the chat while it shows, else only those that wait above the bar.
+  const pinned = open && page.kind === "now" ? allRefs : chips.filter(isRef);
+  const pinnedKey = JSON.stringify(pinned);
+  useEffect(() => onRefs?.(pinned, lit), [pinnedKey, lit, onRefs]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => onRefs?.([], null), [onRefs]);
+  const refsShown: Refs = { refs: allRefs, onLit: setLit, onGo: (ref) => showParts({ key: `ref:${ref.n}`, paths: [...pathsOf(ref, motion)] }) };
+
+  /** Goes on in past chat `id`: it becomes the chat here, and the box takes your words. */
+  const continueChat = async (id: string) => {
+    if (followed?.run.id !== id) {
+      const opened = await api.post(moduleApi(workspaceId, moduleId, `ai/chats/${id}`), z.unknown(), { window: windowId() }).then(
+        () => true,
+        (failure: Error) => void toast.error(failure.message),
+      );
+      if (!opened) return;
+    }
+    setOpening(id);
+  };
+  // Once the helper shows the chat you chose, it is the chat on screen, and the box takes your words.
+  const [continued, setContinued] = useState(0);
+  if (opening !== undefined && followed?.run.id === opening) {
+    setOpening(undefined);
+    setPutAside(undefined);
+    setPage({ kind: "now" });
+    setContinued(continued + 1);
+  }
+  useEffect(() => {
+    if (continued > 0) document.querySelector<HTMLTextAreaElement>("[data-ask]")?.focus();
+  }, [continued]);
+
   const openChat = () => {
     barMoves();
     onOpen();
@@ -178,11 +235,18 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     onClose();
   };
   useImperativeHandle(handle, () => ({
-    ask(steps) {
-      // Steps chosen before stay, so you can ask about several; what you typed stays too.
-      setChips((before) => [...before.filter((chip) => !steps.some((step) => step.id === chip.id)), ...steps]);
+    ask(asked) {
+      // Chips chosen before stay, so you can ask about several; what you typed stays too.
+      const keys = new Set(asked.map(chosenKey));
+      setChips((before) => {
+        const kept = before.filter((chip) => !keys.has(chosenKey(chip)));
+        return asked.reduce<Chosen[]>((chosen, one) => [...chosen, isThing(one) ? numbered(one, [...chatRefs, ...chosen.filter(isRef)]) : one], kept);
+      });
       setPage({ kind: "now" });
-      if (!open) openChat();
+      // While the card is shut, the bar on the dock takes the chips and opens wide; the card opens only
+      // when the dock shows news instead of the bar, or there is no dock.
+      if (!open && !(dock && docksBar)) openChat();
+      for (const one of asked) if (isThing(one)) landChip(numberFor(one, [...chatRefs, ...chips.filter(isRef)]), still === true);
       // Once the box is drawn where it now stands, it takes the keys, at the end of the words.
       requestAnimationFrame(() => {
         const box = document.querySelector<HTMLTextAreaElement>("[data-ask]");
@@ -223,33 +287,39 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
    * `from`, it rewinds the current chat to that turn and sends it again, edited: the messages after
    * it are gone, and Kinora stops first if it still works.
    */
-  const send = ({ message, find }: { message: string; find: boolean }, from?: number) => {
+  const send = ({ message: words, find }: { message: string; find: boolean }, from?: number) => {
     const editing = current !== null && from !== undefined;
-    if (sent || (going && !editing) || (!find && !message)) return;
+    if (sent || (going && !editing) || (!find && !words)) return;
     const typed = draft;
     const aside = putAside;
     const onward = current && (ended || editing) ? current.run.id : undefined;
     // An edited message is sent again without chips: they belong to the message you write now.
-    const steps = editing ? [] : chips;
+    // The chips get their numbers for the chat they go to, and your words go along.
+    const { chips: about, draft: message } = settle(editing ? [] : chips, onward ? chatRefs : [], words);
+    const { steps, refs } = splitChosen(about);
     setStartError(undefined);
-    setSent({ message, find, id: editing ? undefined : onward, turns: editing ? from : onward ? turns : 0, cut: editing ? from : undefined, ...(steps.length > 0 && { steps }) });
+    setSent({ message, find, id: editing ? undefined : onward, turns: editing ? from : onward ? turns : 0, cut: editing ? from : undefined, ...(about.length > 0 && { chips: about }) });
     if (!editing) setChips([]);
     if (!onward) setPutAside(current?.run.id ?? putAside);
     setPage({ kind: "now" });
     if (!editing) setDraft("");
     if (!open) openChat();
-    run.start({ message, find, chat: onward, ...(editing && { from }), ...(steps.length > 0 && { steps }) }, choice).then(
+    run.start({ message, find, chat: onward, ...(editing && { from }), ...(steps.length > 0 && { steps }), ...(refs.length > 0 && { refs }) }, choice).then(
       ({ id }) => setSent((now) => now && { ...now, id }),
       (failed: unknown) => {
         setSent(undefined);
         setPutAside(aside);
         if (!editing) setDraft(typed);
-        if (!editing) setChips(steps);
+        if (!editing) setChips(chips);
         setStartError(failed instanceof Error ? failed.message : `Kinemate couldn't start ${AGENT}.`);
       },
     );
   };
   const newChat = () => {
+    // A new chat counts from 1 again: the chips that wait and your words are numbered anew.
+    const settled = settle(chips, [], draft);
+    setChips(settled.chips);
+    setDraft(settled.draft);
     setPutAside(current?.run.id);
     setSent(undefined);
     setStartError(undefined);
@@ -283,6 +353,18 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       }}
     />
   );
+  /** The @ list: the belts and groups whose name has what you typed, then the parts, those that start with it first. */
+  const mentionsFor = (typed: string): Mention[] => {
+    const asked = typed.toLowerCase();
+    const has = (name: string) => name.toLowerCase().includes(asked);
+    const first = <Named extends { name: string }>(named: readonly Named[]) => [...named.filter((one) => one.name.toLowerCase().startsWith(asked)), ...named.filter((one) => has(one.name) && !one.name.toLowerCase().startsWith(asked))];
+    const movers: Mention[] = [
+      ...first(motion?.groups ?? []).map((group) => ({ thing: { mover: group.id, words: group.name }, kind: "Moving group" })),
+      ...first(motion?.belts ?? []).map((belt) => ({ thing: { mover: belt.id, words: belt.name }, kind: "Belt" })),
+    ];
+    const parts: Mention[] = first(listed ?? []).map((part) => ({ thing: { path: part.path, words: part.name }, kind: part.kind === "part" ? "Part" : "Sub-assembly" }));
+    return [...movers, ...parts].slice(0, MOST_MENTIONS).map((found) => ({ ...found, n: allRefs.find((ref) => thingKey(ref) === thingKey(found.thing))?.n }));
+  };
   const bar = (where: "card" | "dock") => (
     <PromptBar
       text={draft}
@@ -300,12 +382,25 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       onWide={where === "dock" ? onEngage : undefined}
       onOpen={where === "dock" ? openChat : undefined}
       names={names}
-      chips={chips.length > 0 ? <StepChips steps={chips} onRemove={(id) => setChips((before) => before.filter((chip) => chip.id !== id))} /> : undefined}
+      chips={chips.length > 0 ? <ChosenChips chips={chips} onRemove={(key) => setChips((before) => before.filter((chip) => chosenKey(chip) !== key))} /> : undefined}
+      mentions={mentionsFor}
+      numbers={allRefs.map((ref) => ref.n)}
+      onMention={(thing) => {
+        const ref = numbered(thing, allRefs);
+        if (!chips.some((chip) => chosenKey(chip) === thingKey(thing))) {
+          setChips([...chips, ref]);
+          landChip(ref.n, still === true);
+        }
+        return ref.n;
+      }}
     />
   );
   const asking = followed !== undefined && canEdit;
+  /** Whether the dock shows the bar now, not news of Kinora's run. */
+  const docksBar = asking && followed !== undefined && !going && !(fresh && chat?.end);
 
   return (
+    <RefsProvider value={refsShown}>
     <div className="flex min-h-0 flex-auto flex-col">
       {titled && (
         <div className={CARD_TITLE_ROW}>
@@ -346,6 +441,9 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
           see={see}
           clears={clears}
           proposals={proposals}
+          onContinue={canEdit ? () => continueChat(page.id) : undefined}
+          busy={going && current.run.id !== page.id}
+          opening={opening === page.id}
           onBack={() => setPage({ kind: "chats" })}
           onDeleted={() => {
             onDeleted();
@@ -379,7 +477,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
             {sent && (
               <>
                 <div className="flex py-1">
-                  <YouSaid message={sent.message} find={sent.find} steps={sent.steps} />
+                  <YouSaid message={sent.message} find={sent.find} chips={sent.chips} />
                 </div>
                 <Thinking words={`Starting ${AGENT}`} />
               </>
@@ -394,6 +492,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       )}
       {dock && !open && followed !== undefined && createPortal(docked(), dock)}
     </div>
+    </RefsProvider>
   );
 
   /** What waits at the bottom of the stage while the card is shut. */
@@ -725,6 +824,7 @@ const timeText = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { 
 /**
  * One past chat, read-only. Its tool uses still show their parts. **Replay** walks the camera
  * through what Kinora looked at, one look every 1.5 s, and stops at the end or when you press Stop.
+ * **Continue** makes it the chat here again, so your next message goes on in it.
  */
 function PastChat({
   workspaceId,
@@ -736,6 +836,9 @@ function PastChat({
   see,
   clears,
   proposals,
+  onContinue,
+  busy,
+  opening,
   onBack,
   onDeleted,
 }: {
@@ -751,6 +854,12 @@ function PastChat({
   /** Counts the clicks beside the machine, which leave no row chosen. */
   clears: number;
   proposals: ProposalListed[] | undefined;
+  /** Goes on in this chat: it becomes the chat here. Left out for a window that doesn't build. */
+  onContinue?: () => void;
+  /** Whether Kinora works in another chat now, so this one can't go on yet. */
+  busy: boolean;
+  /** Whether this chat is on its way to becoming the chat here. */
+  opening: boolean;
   onBack: () => void;
   onDeleted: () => void;
 }) {
@@ -759,6 +868,8 @@ function PastChat({
   const spent = useMemo(() => found && spentOn(found.events), [found]);
   const looks = useMemo(() => chat?.items.filter((item): item is Tool => item.kind === "tool" && (item.paths.length > 0 || item.box !== undefined)) ?? [], [chat]);
   const { focus, shown, showTool, showParts } = useShowing(view, onMark, see, clears);
+  /** The things this past chat pointed at: its numbers show in its words, and a click shows the part. */
+  const refs = useMemo(() => (chat ? chatRefsOf(chat) : []), [chat]);
   const [replaying, setReplaying] = useState<number | null>(null);
   useEffect(() => {
     if (replaying === null) return;
@@ -771,7 +882,7 @@ function PastChat({
   }, [replaying]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <>
+    <RefsProvider value={{ refs, onGo: (ref) => "path" in ref && showParts({ key: `ref:${ref.n}`, paths: [ref.path] }) }}>
       <div className="flex h-11 shrink-0 items-center gap-2 pr-2.5 pl-1.5">
         <Button variant="link" size="sm" className="px-1.5" onClick={onBack}>
           <ChevronLeft size={14} />
@@ -783,7 +894,12 @@ function PastChat({
             {replaying === null ? "Replay" : "Stop"}
           </Button>
         )}
-        {found && <DeleteChat workspaceId={workspaceId} moduleId={moduleId} chat={found.head} disabled={going} className={cn("-mr-1.5", looks.length === 0 && "ml-auto")} onDeleted={onDeleted} />}
+        {found && onContinue && (
+          <Button size="sm" className={cn(looks.length === 0 && "ml-auto")} disabled={busy || opening} title={busy ? `${AGENT} is working in another chat` : "Go on in this chat"} onClick={onContinue}>
+            Continue
+          </Button>
+        )}
+        {found && <DeleteChat workspaceId={workspaceId} moduleId={moduleId} chat={found.head} disabled={going} className={cn("-mr-1.5", looks.length === 0 && !onContinue && "ml-auto")} onDeleted={onDeleted} />}
       </div>
       <ChatScroll>
         {found === undefined && <p className="px-1.5 py-1.5 text-[13px] text-muted-foreground">Reading…</p>}
@@ -813,7 +929,7 @@ function PastChat({
           {END_WORDS[chat.end.end]} · {secondsText(spent.seconds)} · {usdText(spent)}
         </div>
       )}
-    </>
+    </RefsProvider>
   );
 }
 

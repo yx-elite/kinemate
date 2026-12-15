@@ -9,6 +9,7 @@ import {
   acceptProposal,
   addModule,
   changeMotion,
+  ChatNotFoundError,
   createWorkspace,
   type HeldLock,
   importStep,
@@ -384,6 +385,42 @@ describe("chats with more than one turn", () => {
     runs = helper();
     await start([{ say: "Yes." }], "sure?", { chat: id, find: false });
     expect(kinds((await follow()).slice(all.length))).toEqual(["turn", "text", "end"]);
+  });
+
+  it("opens a past chat again as the chat here, wakes a page that waits, and the next message goes on in it", async () => {
+    const { record, id: older, first } = await firstTurn();
+    const { id: newer } = await start([{ say: "A second chat." }], "the belt runs");
+    const second = await follow();
+    await settled();
+    expect(newer).not.toBe(older);
+
+    // A page that knows everything of the newer chat waits for news; opening the older one is news.
+    const waiting = runs.news(infeed(), { after: second.length, run: newer, waitMs: 5_000 });
+    const asked = Date.now();
+    await runs.openChat(infeed(), older);
+    const shown = await waiting;
+    expect(Date.now() - asked).toBeLessThan(2_000);
+    expect(shown.run).toMatchObject({ id: older, ended: true, hint: "the rod lifts" });
+    expect(shown.events).toEqual(first);
+    // Opening the chat that shows already changes nothing.
+    await runs.openChat(infeed(), older);
+
+    const next = await start([{ say: "It lifts 25 mm." }], "how far does it lift?", { chat: older, find: false });
+    expect(next.id).toBe(older);
+    expect(kinds((await follow()).slice(first.length))).toEqual(["turn", "text", "end"]);
+    await settled();
+    expect((await records(record)).at(-1)!.resume).toBe(sessionIn(first));
+    await expect(runs.openChat(infeed(), "no such chat")).rejects.toBeInstanceOf(ChatNotFoundError);
+  });
+
+  it("opens no past chat while a turn goes on", async () => {
+    const { id: older } = await start([{ say: "Found a lifter." }], "the rod lifts");
+    await follow();
+    await settled();
+    const { id: going } = await start([{ say: "Looking" }, { hang: true }], "the belt runs");
+    await expect(runs.openChat(infeed(), older)).rejects.toBeInstanceOf(AiRunBusyError);
+    expect((await runs.news(infeed())).run?.id).toBe(going);
+    await settled();
   });
 
   it("tells every turn the timeline now, as the engineer left it", async () => {

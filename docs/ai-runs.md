@@ -298,6 +298,9 @@ going between them never loads the model again (`apps/web/src/components/motion/
   what moves), with a dot for how its newest turn ended, its time and what all its turns cost. One
   opens read-only in the same view as the live chat, every turn in it, its tool uses still
   clickable, and **Replay** walks the camera through what Kinora looked at, one look every 1.5 s.
+  **Continue** makes it the chat here again, for the window that builds, and your next message goes
+  on in it (`POST ai/chats/<id>`, `openChat` in `src/server/ai-runs.ts`). Not while Kinora works in
+  another chat.
   The trash on a chat deletes it from this computer after asking, once its run has ended. At the
   foot, **New chat**, **Clear history** (every chat but one still going, after asking) and how many
   chats and what they cost. What a chat handed in stays with the module.
@@ -512,6 +515,17 @@ The message carries the chips as `steps` (id and words), the `turn` event keeps 
 first message says, before your words, "The engineer chose this step on the timeline … Change only
 it, with the step tools:" with each step's fields as they are now (`chosenText` in
 `timeline-text.ts`).
+
+**Things you point at.** **Add to chat** in a part's menu (or the A key on the selected part) and
+**@** in the chat's box point Kinora at one thing of the machine: a part or sub-assembly by its
+path, which ends with its copy's number, so it is one copy at one place, or a belt or moving group
+by its id. Each gets a number, on its chip, on a pin on the thing in 3D (`pins.ts` in
+`@kinemate/viewer`), and in the words as "@1". A thing keeps its number for the whole chat
+(`refs.ts`). The message carries them as `refs` (`ChosenRef`: number, words, and `path` or
+`mover`), the `turn` event keeps them, and the run's first message lists every numbered thing of
+the chat, a part with the middle of its box in mm, and says which ones this message is about
+(`chosenRefsText` in `timeline-text.ts`). Kinora writes "@1" in its answer, and the chat shows it
+as the number's mark: pointing at it lights the pin, a click shows the thing in 3D.
 
 **Approved steps.** A step the engineer approved (see [motion.md](motion.md)) is theirs. In code,
 not only in the instructions:

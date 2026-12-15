@@ -1,4 +1,4 @@
-import type { ChangedGroup, ChangedStep, ChosenStep, PlanLimit, QuestionSet, RunCost, RunEvent } from "@kinemate/schema";
+import type { ChangedGroup, ChangedStep, ChosenRef, ChosenStep, PlanLimit, QuestionSet, RunCost, RunEvent } from "@kinemate/schema";
 
 type Event<T extends RunEvent["type"]> = Extract<RunEvent, { type: T }>;
 
@@ -10,8 +10,8 @@ type Event<T extends RunEvent["type"]> = Extract<RunEvent, { type: T }>;
  * for your Accept while `ask` is set and `result` undefined, and `undone` once you took it back.
  */
 export type ChatItem =
-  /** What you sent: `turn` counts from 0, the chat's first message. `steps` are the steps you chose on the timeline with it. */
-  | { kind: "you"; key: string; at?: number; turn: number; message: string; find: boolean; steps?: ChosenStep[] }
+  /** What you sent: `turn` counts from 0, the chat's first message. `steps` are the steps you chose on the timeline with it, `refs` the things of the machine you pointed at, by number. */
+  | { kind: "you"; key: string; at?: number; turn: number; message: string; find: boolean; steps?: ChosenStep[]; refs?: ChosenRef[] }
   | { kind: "text"; key: string; at?: number; text: string }
   | { kind: "tool"; key: string; at?: number; id: string; words: string; paths: string[]; box?: Event<"tool">["box"]; show?: Event<"tool">["show"]; state: "running" | "done" | "failed"; seconds?: number; why?: string }
   | { kind: "question"; key: string; at?: number; id: string; question: string; options: string[]; several?: boolean; recommended?: string[]; set?: QuestionSet; answer?: string | null }
@@ -46,7 +46,7 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
     const key = String(number);
     switch (event.type) {
       case "turn":
-        add({ kind: "you", key, at: event.at, turn: state.turns, message: event.message, find: event.find, ...(event.steps && { steps: event.steps }) });
+        add({ kind: "you", key, at: event.at, turn: state.turns, message: event.message, find: event.find, ...(event.steps && { steps: event.steps }), ...(event.refs && { refs: event.refs }) });
         state.turns += 1;
         state.turnAt = event.at;
         state.cost = undefined;

@@ -92,7 +92,9 @@ vi.mock("./factory/textures.ts", async (importOriginal) => {
 });
 
 const paint = { createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} };
-vi.stubGlobal("document", { createElement: () => ({ getContext: (kind: string) => (kind === "2d" ? paint : null) }) });
+// A canvas for the overlays, or the layer of the pins and its pins.
+vi.stubGlobal("document", { createElement: () => ({ getContext: (kind: string) => (kind === "2d" ? paint : null), style: {}, setAttribute() {}, append() {}, replaceChildren() {}, remove() {} }) });
+vi.stubGlobal("getComputedStyle", () => ({ position: "relative" }));
 vi.stubGlobal("matchMedia", () => ({ matches: false }));
 vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
 vi.stubGlobal("devicePixelRatio", 1);

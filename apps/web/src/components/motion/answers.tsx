@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { ChevronLeft, Circle, CircleDot, Send, Square, SquareCheck } from "lucide-react";
+import { Check, ChevronLeft, Send } from "lucide-react";
 import { type FormEvent, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Tag } from "@/components/tag";
@@ -59,7 +59,6 @@ function answerOf(question: Question, { ticked, own }: Draft) {
  */
 function Picks({ question, draft, disabled, onDraft, onPicked }: { question: Question; draft: Draft; disabled: boolean; onDraft: (draft: Draft) => void; onPicked?: () => void }) {
   const { options, several, recommended = [] } = question;
-  const [On, Off] = several ? [SquareCheck, Square] : [CircleDot, Circle];
   const pick = (option: string, on: boolean) => {
     if (several) return onDraft({ own: draft.own, ticked: on ? draft.ticked.filter((one) => one !== option) : [...draft.ticked, option] });
     onDraft({ own: "", ticked: [option] });
@@ -74,8 +73,8 @@ function Picks({ question, draft, disabled, onDraft, onPicked }: { question: Que
           const on = draft.ticked.includes(option);
           return (
             <li key={option}>
-              <Button type="button" variant="quiet" size="sm" aria-pressed={on} disabled={disabled} className="h-auto min-h-7 w-full justify-start gap-2 py-1 text-left font-normal whitespace-normal text-foreground" onClick={() => pick(option, on)}>
-                {on ? <On aria-hidden /> : <Off aria-hidden className="text-muted-foreground" />}
+              <Button type="button" variant="quiet" size="sm" aria-pressed={on} disabled={disabled} className="h-auto min-h-8 w-full justify-start gap-2.5 py-1.5 text-left font-normal whitespace-normal text-foreground" onClick={() => pick(option, on)}>
+                {several ? <Tick on={on} /> : <Radio on={on} />}
                 <span className="min-w-0 flex-1">{option}</span>
                 {recommended.includes(option) && <Tag className="shrink-0">Recommended</Tag>}
               </Button>
@@ -84,6 +83,24 @@ function Picks({ question, draft, disabled, onDraft, onPicked }: { question: Que
         })}
       </ul>
     </>
+  );
+}
+
+/** A box you tick with others: a check in it once ticked. */
+function Tick({ on }: { on: boolean }) {
+  return (
+    <span aria-hidden data-on={on ? "" : undefined} className="tick">
+      {on && <Check strokeWidth={3} className="size-3!" />}
+    </span>
+  );
+}
+
+/** A round you choose one of: a ring, with a full dot in it once chosen. */
+function Radio({ on }: { on: boolean }) {
+  return (
+    <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center rounded-full border-[1.5px]", on ? "border-foreground" : "border-muted-foreground")}>
+      {on && <span className="size-2 rounded-full bg-foreground" />}
+    </span>
   );
 }
 

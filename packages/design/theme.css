@@ -24,7 +24,8 @@
   color-scheme: light;
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+:root[data-tone="dark"] :is(.menu, .on-stage) {
   --km-bg: #232428;
   --km-panel: #18191C;
   --km-shell: #0C0D0F;

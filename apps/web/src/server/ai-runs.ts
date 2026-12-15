@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { chatSoFar, checkText, chosenText, type EndEvent, findClaudeCode, forgetSession, type PartBoxes, readApiKey, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, turnMessage, turnsOf } from "@kinemate/ai";
+import { chatSoFar, checkText, chosenRefsText, chosenText, type EndEvent, findClaudeCode, forgetSession, type PartBoxes, readApiKey, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
 import {
   CHANGE_ACCEPTED,
@@ -7,6 +7,7 @@ import {
   type ChangedGroup,
   type ChangedStep,
   type Chat,
+  type ChosenRef,
   type ChosenStep,
   DEFAULT_RUN_CHOICE,
   draftOf,
@@ -34,6 +35,7 @@ import {
   addUsage,
   changeMotion,
   chatFolder,
+  ChatNotFoundError,
   closeLeftoverRuns,
   type ChatWriter,
   continueChat,
@@ -136,7 +138,7 @@ export type Setup = Pick<RunSettings, "program" | "mode" | "apiKey" | "python">;
 /** The model and effort you chose, and whether every tool use asks you first. */
 type Choice = { model: RunModel; effort: RunEffort; ask: boolean };
 
-type Turn = { message: string; find: boolean; choice: Choice; steps?: ChosenStep[] };
+type Turn = { message: string; find: boolean; choice: Choice; steps?: ChosenStep[]; refs?: ChosenRef[] };
 
 /**
  * A module's chat: the one whose turn goes on, or the last one, until the next starts. Its id,
@@ -269,8 +271,9 @@ export function createRuns({
    * `from` (0 is the first) and sent it again, edited: the turns from there on are gone, also from
    * Kinora's memory, and a run that goes on is stopped first. `steps` are the steps you chose on
    * the timeline: the message is about them, and Kinora gets each with its fields as they are now.
+   * `refs` are the parts and groups you pointed at, each with its number in the chat.
    */
-  async function start(held: HeldLock, message: string, choice: Choice = DEFAULT_RUN_CHOICE, { chat, find = true, from, steps }: { chat?: string; find?: boolean; from?: number; steps?: ChosenStep[] } = {}): Promise<{ id: string }> {
+  async function start(held: HeldLock, message: string, choice: Choice = DEFAULT_RUN_CHOICE, { chat, find = true, from, steps, refs }: { chat?: string; find?: boolean; from?: number; steps?: ChosenStep[]; refs?: ChosenRef[] } = {}): Promise<{ id: string }> {
     if (!find && !message.trim()) throw new EmptyMessageError();
     const key = moduleKey(held);
     if (chat !== undefined && kept.chats.get(key)?.id !== chat) await readBack(held, chat);
@@ -287,7 +290,7 @@ export function createRuns({
     }
     if (chat !== undefined && previous?.id !== chat) throw new AiRunNotFoundError("This chat has ended. Start a new one.");
     const others = [...kept.chats.values()];
-    const turn: Turn = { message, find, choice, ...(steps && steps.length > 0 && { steps }) };
+    const turn: Turn = { message, find, choice, ...(steps && steps.length > 0 && { steps }), ...(refs && refs.length > 0 && { refs }) };
     const fresh = (): Current => ({ id: randomUUID(), key, moduleName: held.moduleId, hint: message, find, turn, startedAt: new Date(clock()).toISOString(), events: [], ended: false });
     const current: Current =
       previous && cut !== undefined
@@ -328,8 +331,8 @@ export function createRuns({
   /**
    * What the run is told before your message: the timeline as it is now, the chat so far, for a
    * run that can't resume the chat's session, and the module's newest saved proposal when the chat
-   * doesn't hold it, and the steps you chose, as the timeline plays them. A file that can't be read
-   * is left out: the chat still goes on.
+   * doesn't hold it, the steps you chose, as the timeline plays them, and the things you pointed at,
+   * by their numbers. A file that can't be read is left out: the chat still goes on.
    */
   async function whatIsKnown(held: HeldLock, current: Current, parts: PartBoxes | undefined): Promise<{ earlier?: string; saved?: string; timeline?: string; chosen?: string }> {
     const [listed, motion] = await Promise.all([listProposals(held.root, held.moduleId).catch(() => []), readMotion(held.root, held.moduleId).catch(() => null)]);
@@ -338,7 +341,9 @@ export function createRuns({
     const [newest] = listed;
     const timeline = timelineNow(motion, newest, parts);
     const ids = current.turn.steps?.map((step) => step.id) ?? [];
-    const chosen = chosenText(draftOf(motion, newest) ?? motion, ids);
+    const drafted = draftOf(motion, newest) ?? motion;
+    const earlierRefs = current.events.flatMap((event) => (event.type === "turn" ? (event.refs ?? []) : []));
+    const chosen = [chosenText(drafted, ids), chosenRefsText(earlierRefs, current.turn.refs ?? [], drafted, parts)].filter(Boolean).join("\n\n");
     return {
       ...(timeline && { timeline }),
       ...(chosen && { chosen }),
@@ -588,7 +593,7 @@ export function createRuns({
       }
     };
 
-    onEvent({ type: "turn", message: current.turn.message, find: current.turn.find, model: choice.model, ...(current.turn.steps && { steps: current.turn.steps }) });
+    onEvent({ type: "turn", message: current.turn.message, find: current.turn.find, model: choice.model, ...(current.turn.steps && { steps: current.turn.steps }), ...(current.turn.refs && { refs: current.turn.refs }) });
     const turnNumber = current.events.filter((event) => event.type === "turn").length;
     try {
       // With an API key, Settings › AI sets where a run stops: $2 unless you changed it or turned it off. A normal
@@ -653,6 +658,20 @@ export function createRuns({
       const now = shown();
       if (waitMs > 0 && now.events.length === 0 && now.run?.id === run) await newsOrTimeout(waitMs);
       return shown();
+    },
+
+    /**
+     * Opens the module's past chat `id` again as its chat on this computer: the page shows it, and
+     * the next message goes on in it. Refused while a turn goes on in the module's chat; fails with
+     * `ChatNotFoundError` when there is no such chat.
+     */
+    async openChat(module: ModuleRef, id: string): Promise<void> {
+      const current = ofModule(module);
+      if (current?.id === id) return;
+      if (current && !current.ended) throw new AiRunBusyError(current.moduleName);
+      await readBack(module, id);
+      if (ofModule(module)?.id !== id) throw new ChatNotFoundError();
+      wake();
     },
 
     /** Answers a question of the module's run `id`. Null tells Claude to go with its best evidence. */

@@ -479,6 +479,16 @@ const Named = z.object({ id: z.string().min(1), name: z.string() });
 export const ChosenStep = z.object({ id: Id, words: z.string().min(1).max(200) });
 export type ChosenStep = z.infer<typeof ChosenStep>;
 
+/**
+ * Something of the machine you pointed Kinora at with your message: a part, by its path in the part
+ * list, which ends with its copy's number, or a belt or moving group, by its id (`mover`). `n` is
+ * its number in the chat: the same thing keeps its number in every message, you and Kinora write
+ * "@1" for number 1, and the 3D view shows the number on it. `words` is what its chip shows.
+ */
+const refShown = { n: z.number().int().min(1).max(99), words: z.string().min(1).max(200) };
+export const ChosenRef = z.union([z.object({ ...refShown, path: PartPath }), z.object({ ...refShown, mover: Id })]);
+export type ChosenRef = z.infer<typeof ChosenRef>;
+
 /** What Kinora shows on the timeline: steps it chooses, or a part of the cycle it plays, in seconds. */
 export const TimelineShow = z.object({ steps: z.array(Id).optional(), from: z.number().min(0).optional(), to: z.number().min(0).optional() });
 export type TimelineShow = z.infer<typeof TimelineShow>;
@@ -514,8 +524,8 @@ export type QuestionSet = z.infer<typeof QuestionSet>;
  * shows nothing for it.
  */
 export const RunEvent = z.discriminatedUnion("type", [
-  /** What you sent: your words, and whether you asked to find what moves (then the words are a hint). */
-  z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), model: z.string().min(1), steps: z.array(ChosenStep).optional() }),
+  /** What you sent: your words, and whether you asked to find what moves (then the words are a hint), with the steps it is about and the things you pointed at. */
+  z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), model: z.string().min(1), steps: z.array(ChosenStep).optional(), refs: z.array(ChosenRef).optional() }),
   z.object({ ...when, type: z.literal("text"), text: z.string() }),
   /** `show` is what `play` or `select_steps` shows on the timeline once the tool ends well. */
   z.object({ ...when, type: z.literal("tool"), id: z.string().min(1), words: z.string().min(1), paths: z.array(PartPath), box: z.tuple([Vector, Vector]).optional(), show: TimelineShow.optional() }),

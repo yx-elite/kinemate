@@ -1,6 +1,6 @@
 "use client";
 
-import { allowOrDeny, type ChosenStep, type MotionFile, type ProposalListed } from "@kinemate/schema";
+import { allowOrDeny, type MotionFile, type ProposalListed } from "@kinemate/schema";
 import { cn } from "cn";
 import { Box, Check, Eye, Globe, HandHelping, Hand, Pencil, Search, ScanSearch, Sparkle, SlidersHorizontal, Undo2, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -15,6 +15,8 @@ import { Answers, QuestionSet, sayWhyNotSent, setOf } from "./answers";
 import { becauseText, changeLines } from "./change-words";
 import { askedText, type ChatItem, changesMade } from "./chat-items";
 import { ProposalView, type Shown } from "./proposal-view";
+import { RefBadge, WithRefs } from "./ref-mark";
+import { type Chosen, chosenKey, isRef } from "./refs";
 import { RichText } from "./rich-text";
 import { AGENT } from "@/lib/agent";
 
@@ -58,36 +60,45 @@ function useNow() {
   return now;
 }
 
-/** What you asked Kinora, on the right of the chat, with the steps you chose on the timeline above your words. */
-export function YouSaid({ message, find, steps }: { message: string; find: boolean; steps?: readonly ChosenStep[] }) {
+/**
+ * What you asked Kinora: one bubble on the right of the chat, and inside it everything starts at
+ * the left, as you read it. The steps and the numbered things it is about come first, then your words.
+ */
+export function YouSaid({ message, find, chips }: { message: string; find: boolean; chips?: readonly Chosen[] }) {
   return (
-    <div className="bubble ml-auto flex max-w-[86%] flex-col items-end gap-1.5 px-2.5 py-1.5 text-[13px] leading-snug">
-      {steps && steps.length > 0 && <StepChips steps={steps} />}
-      <p className="whitespace-pre-wrap">{askedText(message, find)}</p>
+    <div className="bubble ml-auto flex max-w-[86%] min-w-0 flex-col items-start gap-1.5 px-2.5 py-2 text-[13px] leading-snug">
+      {chips && chips.length > 0 && <ChosenChips chips={chips} inBubble />}
+      <p className="max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]">
+        <WithRefs text={askedText(message, find)} />
+      </p>
     </div>
   );
 }
 
 /**
- * The steps a message is about, as chips: what each does, and which way. With `onRemove`, each has
- * a cross that takes it off, as above the box before you send.
+ * What a message is about, as chips: a step says what it does, a thing of the machine its number and
+ * name. They wrap, and long words end in "…", so they never run out of their box. With `onRemove`,
+ * each has a cross that takes it off, as above the box before you send.
  */
-export function StepChips({ steps, onRemove, className }: { steps: readonly ChosenStep[]; onRemove?: (id: string) => void; className?: string }) {
+export function ChosenChips({ chips, onRemove, inBubble, className }: { chips: readonly Chosen[]; onRemove?: (key: string) => void; /** Inside your message's bubble, whose fill is a chip's own: there a chip is raised a little, so it still reads as a chip. */ inBubble?: boolean; className?: string }) {
   return (
-    <ul aria-label="Chosen steps" className={cn("flex flex-wrap gap-1", className)}>
-      {steps.map((step) => (
-        <li key={step.id} className="tag h-6 max-w-full gap-1 pr-0.5 font-sans text-xs text-foreground">
-          <SlidersHorizontal aria-hidden size={12} className="shrink-0 text-muted-foreground" />
-          <span className="truncate">{step.words}</span>
-          {onRemove ? (
-            <Button variant="quiet" size="icon-sm" aria-label={`Take off ${step.words}`} className="size-5 [&_svg]:size-3!" onClick={() => onRemove(step.id)}>
-              <X />
-            </Button>
-          ) : (
-            <span className="w-1" />
-          )}
-        </li>
-      ))}
+    <ul aria-label="Chosen for the message" className={cn("flex max-w-full min-w-0 flex-wrap gap-1", className)}>
+      {chips.map((chip) => {
+        const key = chosenKey(chip);
+        return (
+          <li key={key} data-chip-ref={onRemove && isRef(chip) ? chip.n : undefined} className={cn("tag h-6 max-w-full min-w-0 shrink gap-1 pr-0.5 font-sans text-xs text-foreground", inBubble && "bg-card!")}>
+            {isRef(chip) ? <RefBadge n={chip.n} className="-ml-0.5" /> : <SlidersHorizontal aria-hidden size={12} className="shrink-0 text-muted-foreground" />}
+            <span className="truncate">{chip.words}</span>
+            {onRemove ? (
+              <Button variant="quiet" size="icon-sm" aria-label={`Take off ${chip.words}`} className="size-5 shrink-0 [&_svg]:size-3!" onClick={() => onRemove(key)}>
+                <X />
+              </Button>
+            ) : (
+              <span className="w-1 shrink-0" />
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -160,7 +171,7 @@ function YourMessage({ item, at, onEdit }: { item: Extract<ChatItem, { kind: "yo
   }
   return (
     <div className="group/message flex flex-col items-end py-1">
-      <YouSaid message={item.message} find={item.find} steps={item.steps} />
+      <YouSaid message={item.message} find={item.find} chips={[...(item.steps ?? []), ...(item.refs ?? [])]} />
       <MessageActions end at={at}>
         {onEdit && (
           <Tip label="Edit" render={<Button variant="quiet" size="icon-sm" className={ACTION} onClick={() => setEditing(item.message)} />}>

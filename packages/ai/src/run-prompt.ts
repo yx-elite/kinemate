@@ -55,7 +55,7 @@ When the engineer asks you to find what moves, find:
 
 Leave out parts that never move. Lengths are mm in the drawing's own axes. Every finding says why you think so and how sure you are. Copy part paths from the tools exactly. If submit_proposal gives problems, fix them and hand it in again.
 
-A message may come with the steps the engineer chose on the timeline. Then it is about those steps: change only them, with the step tools, not the whole cycle, and read the rest of the cycle only to fit them in.
+A message may come with the steps the engineer chose on the timeline. Then it is about those steps: change only them, with the step tools, not the whole cycle, and read the rest of the cycle only to fit them in. It may also come with things the engineer points at, each with a number: a part by its path, which is one copy of that part, where it sits, or a belt or moving group by its id. The engineer writes "@1" for number 1. Write "@1" yourself wherever you mean that thing, with a short name when it helps, never its path or its coordinates unless asked: the engineer sees the number on it in 3D and can click it. When the engineer writes a bare number such as "1" for one of them, read it as "@1".
 
 Your message may start with the timeline now: every step of the machine's cycle as it is at this moment, one line each. The engineer may have changed it by hand since your last turn, so trust it over what you remember. It ends with what holds what: who holds each carried thing through the cycle and where it ends, worked out from the steps as the 3D view plays them. A thing keeps its place when it changes hands, so plan each step from where the thing is then, never from where the drawing shows it: a pallet a lifter lowered onto its belt rides on from there with the belt's next run. A line there that starts with "Wrong" names two things the steps bring to the same place: fix it, or tell the engineer when it is theirs to decide. It may also hold the module's newest saved proposal: what moves, as far as anyone knows. Answer questions from them. When asked to find what moves again, check it against the part list and hand in a whole new proposal: keep what holds, fix what doesn't.
 
@@ -64,8 +64,9 @@ For anything else, answer from the part list, the timeline, the saved proposal a
 /**
  * The first message of the run that answers one turn: the timeline as it is now, when there is one,
  * the module's newest saved proposal, when the chat doesn't hold it, the chat so far, for a turn
- * that starts a new Claude Code session, the steps the engineer chose on the timeline, if any, then
- * what the engineer sent. Finding what moves gets the task with their words as a hint.
+ * that starts a new Claude Code session, the steps the engineer chose on the timeline and the
+ * things they point at, if any, then what the engineer sent. Finding what moves gets the task with
+ * their words as a hint.
  */
 export function turnMessage({ message, find, earlier, saved, timeline, chosen }: { message: string; find: boolean; earlier?: string; saved?: string; timeline?: string; chosen?: string }): string {
   const said = message.trim();

@@ -1,0 +1,62 @@
+import type { ChosenRef, ChosenStep, MotionFile } from "@kinemate/schema";
+
+/** Something of the machine to point Kinora at, before it has its number: a part by its path, or a belt or moving group by its id. */
+export type Thing = { path: string; words: string } | { mover: string; words: string };
+/** What the stage asks the chat about: a step chosen on the timeline, or a thing of the machine. */
+export type Asked = ChosenStep | Thing;
+/** What a message is about, as its chips show it: steps, and things with their numbers. */
+export type Chosen = ChosenStep | ChosenRef;
+
+export const isRef = (chip: Chosen): chip is ChosenRef => "n" in chip;
+export const isThing = (asked: Asked): asked is Thing => "path" in asked || "mover" in asked;
+
+/** What names a thing, whatever its number or words: the same part or group has the same key. */
+export const thingKey = (thing: { path: string } | { mover: string }) => ("path" in thing ? `part:${thing.path}` : `mover:${thing.mover}`);
+/** A chip's key among the chips of one message. */
+export const chosenKey = (chip: Asked | Chosen) => (isThing(chip) ? thingKey(chip) : `step:${chip.id}`);
+
+/** The steps and the numbered things among chips, as a message sends them. */
+export const splitChosen = (chips: readonly Chosen[]) => ({ steps: chips.filter((chip): chip is ChosenStep => !isRef(chip)), refs: chips.filter(isRef) });
+
+/** The things a chat points at so far, each once, by number. */
+export function refsOf(turns: readonly { refs?: readonly ChosenRef[] }[]): ChosenRef[] {
+  const byNumber = new Map(turns.flatMap((turn) => turn.refs ?? []).map((ref) => [ref.n, ref]));
+  return [...byNumber.values()].sort((one, other) => one.n - other.n);
+}
+
+/**
+ * The number `thing` gets: the one it has in the chat or among the chips already, so the same thing
+ * keeps its number for the whole chat, or else the next free one.
+ */
+export function numberFor(thing: Thing, taken: readonly ChosenRef[]): number {
+  const key = thingKey(thing);
+  return taken.find((ref) => thingKey(ref) === key)?.n ?? Math.max(0, ...taken.map((ref) => ref.n)) + 1;
+}
+
+/**
+ * Chips that wait to be sent, numbered again for the chat they will go to, and your words with each
+ * "@number" changed along. For when the chat under them changed, such as after New chat: a number
+ * given while another chat showed may be taken there by something else.
+ */
+export function settle(chips: readonly Chosen[], chat: readonly ChosenRef[], draft: string): { chips: Chosen[]; draft: string } {
+  const taken = [...chat];
+  const renamed = new Map<number, number>();
+  const settled = chips.map((chip) => {
+    if (!isRef(chip)) return chip;
+    const n = numberFor(chip, taken);
+    const ref = { ...chip, n };
+    taken.push(ref);
+    if (n !== chip.n) renamed.set(chip.n, n);
+    return ref;
+  });
+  return { chips: settled, draft: renamed.size === 0 ? draft : draft.replace(MENTION, (written, n: string) => (renamed.has(Number(n)) ? `@${renamed.get(Number(n))}` : written)) };
+}
+
+/** A number written in words, such as "@2". */
+export const MENTION = /@(\d{1,2})(?!\d)/g;
+
+/** The paths of the parts a numbered thing stands for: the part itself, or the parts of its belt or group. */
+export function pathsOf(ref: { path: string } | { mover: string }, motion: Pick<MotionFile, "belts" | "groups"> | null | undefined): readonly string[] {
+  if ("path" in ref) return [ref.path];
+  return (motion && [...motion.belts, ...motion.groups].find((mover) => mover.id === ref.mover)?.parts) ?? [];
+}

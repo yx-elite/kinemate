@@ -13,7 +13,15 @@ function uiVars(colors: UiColors, indent: string): string[] {
   return Object.entries(colors).map(([name, value]) => `${indent}--km-${kebabCase(name)}: ${value};`);
 }
 
-// Dark applies when chosen, or when the system is dark and light was not chosen.
+/**
+ * A dark island on a light page: the cards and menus over a dark 3D stage (the `menu` recipe), and
+ * a lone control there (`on-stage`), while the stage says its background is dark (`data-tone` on
+ * <html>). They take the dark colours, so their words and lines show on the dark that glows through
+ * them.
+ */
+const DARK_ISLAND = ':root[data-tone="dark"] :is(.menu, .on-stage)';
+
+// Dark applies when chosen, or when the system is dark and light was not chosen, and on a dark island.
 function themeCss(): string {
   return [
     ":root {",
@@ -23,7 +31,7 @@ function themeCss(): string {
     "  color-scheme: light;",
     "}",
     "",
-    ":root[data-theme=\"dark\"] {",
+    `:root[data-theme="dark"],\n${DARK_ISLAND} {`,
     ...uiVars(uiColors.dark, "  "),
     "  color-scheme: dark;",
     "}",

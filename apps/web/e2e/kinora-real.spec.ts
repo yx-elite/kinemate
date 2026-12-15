@@ -314,7 +314,7 @@ test("@local Kinora takes the test conveyor from finding what moves to an approv
       slow = { step, words: what(before, step), asked };
       await barOf(dock, before, step).click();
       await stepCard(page, before, step).getByRole("button", { name: "Chat with Kinora" }).click();
-      await expect(bar(motion).getByRole("list", { name: "Chosen steps" })).toBeVisible();
+      await expect(bar(motion).getByRole("list", { name: "Chosen for the message" })).toBeVisible();
       await say(page, `This step is too slow, make it ${asked} s.`);
       const seen = await answerRun(page, result);
       const after = await readMotion();

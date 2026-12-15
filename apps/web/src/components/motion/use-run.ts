@@ -1,6 +1,6 @@
 "use client";
 
-import { Chat, ChatListed, type ChosenStep, MotionFile, ProposalListed, type RunEvent, RunNews } from "@kinemate/schema";
+import { Chat, ChatListed, type ChosenRef, type ChosenStep, MotionFile, ProposalListed, type RunEvent, RunNews } from "@kinemate/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { api } from "@/lib/api";
@@ -52,9 +52,10 @@ export function useRun(workspaceId: string, moduleId: string) {
     followed,
     /**
      * Sends your message: a new chat, or the next turn of `chat`. With `find`, it asks to find what
-     * moves, and the message is a hint. `steps` are the steps you chose on the timeline: the message is about them.
+     * moves, and the message is a hint. `steps` are the steps you chose on the timeline and `refs`
+     * the parts and groups you pointed at: the message is about them.
      */
-    start: (turn: { message: string; find: boolean; chat?: string; from?: number; steps?: ChosenStep[] }, choice: { model: string; effort: string; ask: boolean }) =>
+    start: (turn: { message: string; find: boolean; chat?: string; from?: number; steps?: ChosenStep[]; refs?: ChosenRef[] }, choice: { model: string; effort: string; ask: boolean }) =>
       api.post(moduleApi(workspaceId, moduleId, "ai/runs"), z.object({ id: z.string() }), { window: windowId(), ...turn, ...choice }),
     /** Stops the run at once. */
     stop: () => api.delete(runRoute(), { window: windowId() }),

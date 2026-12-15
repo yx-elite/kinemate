@@ -1,26 +1,48 @@
 "use client";
 
 import "katex/dist/katex.min.css";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { RefCode, RefMark } from "./ref-mark";
+import { MENTION } from "./refs";
 
 /** Only links to the web open, in a new tab. Anything else, such as `javascript:`, stays words. */
 const safeLink = (href: string | undefined) => (href && /^https:\/\//i.test(href) ? href : undefined);
 
+type Node = { type: string; value?: string; children?: Node[]; data?: { hName: string; hProperties: Record<string, string> } };
+/** Where a "@1" stays as written: code, maths and a link's own words. */
+const AS_WRITTEN = new Set(["code", "inlineCode", "math", "inlineMath", "link"]);
+
+/** Turns each "@1" in the words into a `km-ref` element, which shows as that number's mark. */
+function remarkRefs() {
+  const walk = (node: Node) => {
+    node.children = node.children?.flatMap((child) => {
+      if (child.type !== "text") {
+        if (!AS_WRITTEN.has(child.type)) walk(child);
+        return [child];
+      }
+      // `split` with a group gives words and numbers by turns.
+      return (child.value ?? "").split(MENTION).flatMap((part, at): Node[] => (at % 2 === 1 ? [{ type: "kmRef", data: { hName: "km-ref", hProperties: { n: part } } }] : part ? [{ type: "text", value: part }] : []));
+    });
+  };
+  return walk;
+}
+
 /**
  * How Kinora's words look: Markdown as Claude writes it (bold, lists, headings, tables, code) and
- * maths in LaTeX (`$…$` and `$$…$$`), in the chat's sizes and the design system's recipes. Anything
- * wider than the chat, such as a table, a code block or a long formula, scrolls sideways in its own
- * box, so nothing is cut off. Raw HTML in the words shows as text, never as markup.
+ * maths in LaTeX (`$…$` and `$$…$$`), in the chat's sizes and the design system's recipes. A "@1"
+ * is the mark of the chat's thing number 1. Anything wider than the chat, such as a table, a code
+ * block or a long formula, scrolls sideways in its own box, so nothing is cut off. Raw HTML in the
+ * words shows as text, never as markup.
  */
 export function RichText({ text }: { text: string }) {
   return (
     <div className="rich-text min-w-0 text-[13px] leading-relaxed">
-      <Markdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]} components={COMPONENTS}>
+      <Markdown remarkPlugins={[remarkGfm, remarkMath, remarkRefs]} rehypePlugins={[rehypeKatex]} components={COMPONENTS}>
         {text}
       </Markdown>
     </div>
@@ -36,7 +58,8 @@ function Wide({ children }: { children: ComponentProps<"div">["children"] }) {
   );
 }
 
-const COMPONENTS: Components = {
+const COMPONENTS: Components & { "km-ref": (props: { n?: string }) => ReactNode } = {
+  "km-ref": ({ n }) => <RefMark n={Number(n)} />,
   p: ({ children }) => <p className="my-1.5 first:mt-0 last:mb-0">{children}</p>,
   h1: ({ children }) => <h3 className="mt-3 mb-1 text-[14px] font-semibold first:mt-0">{children}</h3>,
   h2: ({ children }) => <h3 className="mt-3 mb-1 text-[14px] font-semibold first:mt-0">{children}</h3>,
@@ -59,7 +82,7 @@ const COMPONENTS: Components = {
   blockquote: ({ children }) => <blockquote className="my-2 border-l-2 pl-3 text-muted-foreground">{children}</blockquote>,
   hr: () => <hr className="my-3 border-t" />,
   // Inline code is a small chip that wraps; a fenced block is a pane that scrolls sideways.
-  code: ({ className, children }) => (className ? <code className={className}>{children}</code> : <code className="code">{children}</code>),
+  code: ({ className, children }) => (className ? <code className={className}>{children}</code> : <RefCode>{children}</RefCode>),
   pre: ({ children }) => (
     <Wide>
       <pre className="pane px-3 py-2 font-mono text-[12px] leading-relaxed">{children}</pre>

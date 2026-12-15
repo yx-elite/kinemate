@@ -15,6 +15,8 @@ import { useVoice } from "@/components/voice/use-voice";
 import { AGENT } from "@/lib/agent";
 import { keysOf, useMac, VOICE_SHORTCUT } from "@/lib/shortcuts";
 import { type AgentChoice, AskMenu, ChoiceMenu } from "./agent-choice";
+import { RefBadge } from "./ref-mark";
+import type { Thing } from "./refs";
 import { skillsFor } from "./skill-words";
 
 /** A quick start and a long soft stop. */
@@ -84,6 +86,8 @@ function flow(bar: HTMLElement, { frame: from, corner: fromCorner }: { frame: DO
   const ghost = bar.cloneNode(false) as HTMLElement;
   ghost.removeAttribute("aria-label");
   ghost.setAttribute("aria-hidden", "true");
+  // The copy flies outside every card. Over a dark stage on a light page it keeps the cards' dark colours (`on-stage`), not the page's white.
+  ghost.classList.add("on-stage");
   // The copy has its end size from the start and only moves and scales, so the browser's compositor
   // plays it alone: a changing width or height would lay the page out again each frame, and stutter beside a 3D view.
   Object.assign(ghost.style, { position: "fixed", left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px`, boxSizing: "border-box", margin: "0", zIndex: "60", pointerEvents: "none", transformOrigin: "0 0", willChange: "transform, opacity" });
@@ -138,9 +142,18 @@ type Props = {
   onOpen?: () => void;
   /** The workspace's and module's names, so the speech model spells them right. */
   names?: readonly string[];
-  /** The steps the message is about, as chips above your words. */
+  /** The steps and things the message is about, as chips above your words. */
   chips?: ReactNode;
+  /** The parts and groups whose name has what you typed after an @, the likeliest first. Without it, @ lists nothing. */
+  mentions?: (typed: string) => Mention[];
+  /** Adds the thing you picked from the @ list to the message, and says which number it has. */
+  onMention?: (thing: Thing) => number;
+  /** The numbers the chat's things have: "@2" in your words is one of them, not the start of a name. */
+  numbers?: readonly number[];
 };
+
+/** A row of the @ list: a thing of the machine, what kind it is, and its number when the chat has it already. */
+export type Mention = { thing: Thing; kind: string; n?: number };
 
 /**
  * The box's words while you speak: what you wrote, then what you said so far, split where the
@@ -151,6 +164,11 @@ function liveWords(text: string, { committed, tentative }: LiveText) {
   const sure = committed && tentative ? `${committed} ` : committed;
   return { before, committed: sure, tentative, shown: before + sure + tentative };
 }
+
+const NO_NUMBERS: readonly number[] = [];
+
+/** A row of the list above the bar, whichever list shows: its key, what it shows, and what picking it does. */
+type Row = { key: string; title: ReactNode; about: string; pick: () => void; /** One line, with `about` at its end: for short words, such as a part's kind. */ slim?: boolean };
 
 /** A row of the / list: a built-in one, or one of your skills, and what picking it writes. */
 type Command = { name: string; about: string; text: string };
@@ -175,14 +193,15 @@ function commandsFor(typed: string, skills: readonly Skill[]): Command[] {
  * Where you ask Kinora: a box that grows with what you write, the model and effort, a microphone,
  * and the send arrow, which turns into Stop while Kinora works. Enter sends, Shift+Enter starts a
  * new line. Type / and the commands show above the bar: `/find`, `/real`, `/check` and `/fill`, then
- * your skills. Pick one and it is written in.
+ * your skills. Pick one and it is written in. Type @ and the machine's groups and parts show: pick
+ * one and it joins the message as a chip, with its number written where you typed.
  *
  * On the dock it waits small at the bottom of the stage. Click it or press / and it opens wide,
  * with room for three lines: its frame grows while the words stay put, so nothing jumps. Escape,
  * or a click elsewhere, makes it small again. In the chat card it sits at the foot, with room for
  * two lines.
  */
-export function PromptBar({ text, onText, busy, where, placeholder, error, onSend, onStop, choice, onChoice, skills, note, onWide, onOpen, names = [], chips }: Props) {
+export function PromptBar({ text, onText, busy, where, placeholder, error, onSend, onStop, choice, onChoice, skills, note, onWide, onOpen, names = [], chips, mentions, onMention, numbers = NO_NUMBERS }: Props) {
   const ref = useRef<HTMLFormElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const listId = useId();
@@ -207,7 +226,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
   const recording = voice.recording !== null;
   const wide = dock && (focused || choosing || recording || voice.writing);
   // Small on the dock, the bar shows the / key that opens it. Open, it says what / does instead.
-  const hint = busy || (dock && !wide) ? placeholder : `${placeholder}, or type / for commands`;
+  const hint = busy || (dock && !wide) ? placeholder : `${placeholder}, or type / for commands${mentions ? " and @ for parts" : ""}`;
   useEffect(() => {
     onWide?.(wide);
     return () => onWide?.(false);
@@ -215,16 +234,53 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
 
   // Type / and the skills show, those whose name has what follows it. Escape hides them until you type on.
   const typed = /^\/([a-z0-9-]*)$/.exec(text)?.[1];
+  // Type @ and the machine's groups and parts show, those whose name has what follows it, up to where you write.
+  const [caret, setCaret] = useState(0);
+  // A name may have spaces, so the words after the @ count too, for as long as some name has them. One of the chat's numbers, such as "@2", is a thing already picked.
+  const written = mentions && onMention ? /(?:^|\s)@([^@\n]{0,60})$/.exec(text.slice(0, caret))?.[1] : undefined;
+  const number = written === undefined ? undefined : /^(\d{1,2})(?!\d)/.exec(written)?.[1];
+  const asked = number !== undefined && numbers.includes(Number(number)) ? undefined : written;
+  const offered = asked === undefined ? [] : mentions!(asked);
+  const mention = asked !== undefined && (offered.length > 0 || !/\s/.test(asked)) ? asked : undefined;
   const [hiddenAt, setHiddenAt] = useState<string>();
-  const listing = typed !== undefined && hiddenAt !== text && focused;
-  const found = listing ? commandsFor(typed, skills) : [];
+  const listing = (typed !== undefined || mention !== undefined) && hiddenAt !== text && focused;
   const [active, setActive] = useState(0);
-  const at = Math.min(active, Math.max(0, found.length - 1));
-  const pick = (command: Command) => {
-    onText(command.text);
+  // The caret goes there as soon as the words are in the box, before the next key: later, a quick key would land in the wrong place.
+  const caretNext = useRef<number | null>(null);
+  /** Writes `next` in the box, with the caret after its first `end` letters. */
+  const write = (next: string, end = next.length) => {
+    onText(next);
+    setCaret(end);
     setActive(0);
-    requestAnimationFrame(() => box.current?.setSelectionRange(command.text.length, command.text.length));
+    caretNext.current = end;
   };
+  useLayoutEffect(() => {
+    if (caretNext.current === null) return;
+    box.current?.setSelectionRange(caretNext.current, caretNext.current);
+    caretNext.current = null;
+  }, [text]);
+  const found: Row[] = !listing
+    ? []
+    : mention !== undefined
+      ? offered.map(({ thing, kind, n }) => ({
+          key: "path" in thing ? thing.path : thing.mover,
+          title: (
+            <span className="flex w-full min-w-0 items-center gap-1.5">
+              {n !== undefined && <RefBadge n={n} />}
+              <span className="truncate">{thing.words}</span>
+            </span>
+          ),
+          about: kind,
+          slim: true,
+          // The number takes the place of the @ and what you typed after it.
+          pick: () => {
+            const start = caret - mention.length - 1;
+            const written = `@${onMention!(thing)} `;
+            write(text.slice(0, start) + written + text.slice(caret), start + written.length);
+          },
+        }))
+      : commandsFor(typed!, skills).map((command) => ({ key: command.text, title: `/${command.name}`, about: command.about, pick: () => write(command.text) }));
+  const at = Math.min(active, Math.max(0, found.length - 1));
   const empty = !text.trim();
 
   // The box grows with all its words; past 132 px the frame around it scrolls. Small on the dock, it shows one line.
@@ -253,7 +309,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
       if (event.key === "ArrowDown") setActive((at + 1) % count);
       else if (event.key === "ArrowUp") setActive((at - 1 + count) % count);
       else if (event.key === "Escape") setHiddenAt(text);
-      else if (found[at]) pick(found[at]);
+      else if (found[at]) found[at].pick();
     } else if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       if (!busy && !empty) submit();
@@ -278,7 +334,11 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
           rows={1}
           value={live ? live.shown : text}
           readOnly={!!live}
-          onChange={(event) => onText(event.target.value)}
+          onChange={(event) => {
+            onText(event.target.value);
+            setCaret(event.target.selectionStart);
+          }}
+          onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
           onKeyDown={onKey}
           maxLength={2000}
           aria-label={`Message ${AGENT}`}
@@ -352,23 +412,23 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
         )}
       </AnimatePresence>
       {listing && (
-        <div id={listId} role="listbox" aria-label="Commands" className="menu absolute bottom-full left-0 z-20 mb-2 w-full max-w-sm p-1">
-          {found.length === 0 && <p className="px-2 py-1.5 text-xs leading-relaxed text-muted-foreground">No command or skill has that name.</p>}
-          {skills.length === 0 && found.length > 0 && <p className="px-2 py-1.5 text-xs leading-relaxed text-muted-foreground">No skills yet. When you ask {AGENT} to find what moves with the same words again and again, it offers to keep them as one.</p>}
-          {found.map((command, index) => (
+        <div id={listId} role="listbox" aria-label={mention !== undefined ? "Parts and groups" : "Commands"} className="menu absolute bottom-full left-0 z-20 mb-2 w-full max-w-sm p-1">
+          {found.length === 0 && <p className="px-2 py-1.5 text-xs leading-relaxed text-muted-foreground">{mention !== undefined ? "No part or group has that name." : "No command or skill has that name."}</p>}
+          {mention === undefined && skills.length === 0 && found.length > 0 && <p className="px-2 py-1.5 text-xs leading-relaxed text-muted-foreground">No skills yet. When you ask {AGENT} to find what moves with the same words again and again, it offers to keep them as one.</p>}
+          {found.map((row, index) => (
             <div
-              key={command.text}
+              key={row.key}
               id={`${listId}-${index}`}
               role="option"
               aria-selected={index === at}
               data-highlighted={index === at ? "" : undefined}
               onMouseDown={(event) => event.preventDefault()}
               onMouseEnter={() => setActive(index)}
-              onClick={() => pick(command)}
-              className={cn(itemClass, "h-auto flex-col items-start gap-0 py-1.5")}
+              onClick={row.pick}
+              className={cn(itemClass, !row.slim && "h-auto flex-col items-start gap-0 py-1.5")}
             >
-              <span className="font-medium">/{command.name}</span>
-              <span className="w-full truncate text-xs text-muted-foreground">{command.about}</span>
+              <span className={cn("min-w-0 font-medium", row.slim ? "flex-1" : "w-full")}>{row.title}</span>
+              <span className={cn("text-xs text-muted-foreground", row.slim ? "shrink-0" : "w-full truncate")}>{row.about}</span>
             </div>
           ))}
         </div>
