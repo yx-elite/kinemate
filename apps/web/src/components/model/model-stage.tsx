@@ -12,6 +12,7 @@ import { type CSSProperties, type KeyboardEvent as KeyEvent, type ReactNode, use
 import { ActionButton } from "@/components/action-button";
 import { backdropOf } from "@/components/look/backdrop";
 import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
+import { Skel } from "@/components/skel";
 import { ChatButton } from "@/components/motion/chat-button";
 import type { KinoraAct, PendingChange } from "@/components/motion/kinora-act";
 import { type ChatHandle, MOTION_WIDTH, MotionPanel, useMotionWidth } from "@/components/motion/motion-panel";
@@ -250,6 +251,8 @@ export function ModelStage({
   const [dock, setDock] = useState<HTMLElement | null>(null);
   /** Parts the chat marks, such as one moving group or what Claude looks at. */
   const [marked, setMarked] = useState<readonly string[]>(NO_PATHS);
+  /** The parts of the material under the pointer in the Look panel. */
+  const [pointed, setPointed] = useState<readonly string[]>(NO_PATHS);
   /** Counts the clicks beside the machine: each one clears everything chosen or marked, in the chat and on the timeline too. */
   const [clears, setClears] = useState(0);
   /** A click on the model chooses its part. Beside the machine it clears everything: no part, no marked group, no chosen step, nothing see-through. */
@@ -302,7 +305,16 @@ export function ModelStage({
   const shown = model && preview === "ready" && fasteners.ready;
 
   return (
-    <div style={{ ...backdrop.style, "--dock": `${dockRoom}px` } as CSSProperties} className={cn(grid && shown ? "stage-floor" : "stage", "@container/stage absolute inset-0 overflow-hidden max-md:top-band")}>
+    <div style={{ ...backdrop.style, "--dock": `${dockRoom}px` } as CSSProperties} className="stage-floor @container/stage absolute inset-0 overflow-hidden max-md:top-band">
+      {/* The grid waits on any background while the model opens, in lines that suit it, and goes as the model comes. Once it shows, the 3D view draws its own. */}
+      <motion.div
+        aria-hidden
+        className="stage-grid pointer-events-none absolute inset-0"
+        style={backdrop.style && ({ "--line-stage": backdrop.dark ? "var(--line-on-dark)" : "var(--line-on-light)" } as CSSProperties)}
+        initial={false}
+        animate={{ opacity: shown && (grid || backdrop.style) ? 0 : 1 }}
+        transition={{ duration: 0.4, ease: "easeOut" }}
+      />
       {model && revision && (
         <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: shown ? 1 : 0 }} transition={{ duration: 0.4, ease: "easeOut" }}>
           <ModelPreview
@@ -332,7 +344,7 @@ export function ModelStage({
             grid={grid}
             belowFloor={belowFloor}
             selected={selected}
-            marked={phone ? (phoneChat ? marked : stepMarked) : chatOpen ? marked : stepMarked}
+            marked={pointed.length > 0 ? pointed : phone ? (phoneChat ? marked : stepMarked) : chatOpen ? marked : stepMarked}
             hidden={hiding.hidden}
             motion={page === "motion" ? (trying ?? ghost ?? motionFile.motion) : null}
             motionOf={`${moduleId}/${revision}`}
@@ -351,7 +363,7 @@ export function ModelStage({
           />
         </motion.div>
       )}
-      {!shown && <Waiting>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId) })}</Waiting>}
+      {!shown && <Waiting tone={backdrop.style ? (backdrop.dark ? "dark" : "light") : undefined}>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId) })}</Waiting>}
       <StageNav workspace={workspace} module={module} revision={revision} current={page} edit={!phone && <UndoRedo history={history} />}>
         <div className="flex items-center gap-2">
           {phone && <ChatButton open={phoneChat} onToggle={() => setPhoneChat(!phoneChat)} />}
@@ -397,7 +409,7 @@ export function ModelStage({
             width={lookWidth}
             onWidth={setLookWidth}
             range={LOOK_WIDTH}
-            drawerTitle={<LookTitle state={lookState} />}
+            drawerTitle={<LookTitle />}
           >
             {(titled) => (
               <LookPanel
@@ -414,8 +426,7 @@ export function ModelStage({
                 quality={quality.chosen}
                 onQuality={quality.change}
                 drawn={drawn}
-                grid={grid}
-                onGrid={showGrid}
+                onPointMaterial={setPointed}
                 state={lookState}
                 titled={titled}
                 closeHref={modelHref(workspaceId, moduleId, asked)}
@@ -635,9 +646,11 @@ type Wait = { icon: LucideIcon; busy?: boolean; title: string; detail: string; a
  * line, set close as one block, then the button a little apart. Lines are balanced, so a long
  * one breaks into even halves, never one word alone.
  */
-function Waiting({ children: { icon: Icon, busy = false, title, detail, action } }: { children: Wait }) {
+function Waiting({ tone, children: { icon: Icon, busy = false, title, detail, action } }: { tone?: "light" | "dark"; children: Wait }) {
+  // On a background that is dark or light whatever the theme, the words take its tone, so they still read.
+  const words = tone && ({ color: `var(--ink-on-${tone})`, "--foreground": `var(--ink-on-${tone})`, "--muted-foreground": `var(--ink-muted-on-${tone})` } as CSSProperties);
   return (
-    <div className="pointer-events-none absolute inset-0 grid place-items-center p-gutter">
+    <div style={words || undefined} className="pointer-events-none absolute inset-0 grid place-items-center p-gutter">
       <div role="status" className="pointer-events-auto flex max-w-md flex-col items-center gap-4 text-center">
         <Icon aria-hidden size={24} strokeWidth={1.5} className={cn("text-muted-foreground", busy && "animate-spin motion-reduce:animate-none")} />
         <div className="flex flex-col gap-1.5">
@@ -859,15 +872,6 @@ const SKELETON_ROWS: readonly (readonly [depth: number, opens: boolean, length: 
   [1, false, 96, false],
   [1, false, 120, false],
 ];
-
-/**
- * One grey shape of the loading card: `at` is where it stands from the card's left, for the sweep,
- * and `corner` is the corner of what it stands for: a tag (md) or a button (lg).
- */
-function Skel({ at, corner, className, style }: { at: number; corner?: "md" | "lg"; className: string; style?: CSSProperties }) {
-  const shape = { ...style, "--skel-at": `${at}px`, "--skel-corner": corner && `var(--radius-${corner})` } as CSSProperties;
-  return <span className={cn("skel shrink-0", className)} style={shape} />;
-}
 
 /**
  * The parts card while the parts tree is read: the shape of a real tree, with arrows, icons, names,

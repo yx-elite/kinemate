@@ -5,10 +5,10 @@ import { chosenLook, type Look, lookOf, PLAIN } from "./materials.ts";
 import type { PartIndex } from "./part-index.ts";
 
 /**
- * One CAD colour the machine uses, as #rrggbb: how many parts have it, and the finish and colour
- * Kinemate draws it in when nobody chose.
+ * One CAD colour the machine uses, as #rrggbb: how many parts have it, the paths of those parts, and
+ * the finish and colour Kinemate draws it in when nobody chose.
  */
-export type UsedMaterial = { colour: string; parts: number; auto: Finish; autoColour: string };
+export type UsedMaterial = { colour: string; parts: number; paths: string[]; auto: Finish; autoColour: string };
 
 /** The CAD colours of the machine, the most used first, and the CAD colours of the selected part. */
 export type FoundMaterials = { used: UsedMaterial[]; selected: string[] };
@@ -138,7 +138,7 @@ export function createPartMaterials(plain: boolean) {
       return [...found]
         .map(([colour, { paths, loose, from }]) => {
           const auto = autoOf(from);
-          return { colour, parts: paths.size + loose, auto: auto.finish, autoColour: auto.colour ?? colour };
+          return { colour, parts: paths.size + loose, paths: [...paths], auto: auto.finish, autoColour: auto.colour ?? colour };
         })
         .sort((a, b) => b.parts - a.parts || a.colour.localeCompare(b.colour));
     },

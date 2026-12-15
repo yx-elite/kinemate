@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, itemClass } from "@/components/ui/dropdown-menu";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { Group, ROW_CHOICES, Row, Setting, Settings } from "./parts";
+import { Group, ROW_CHOICES, Row, Setting, Settings, type LookState } from "./parts";
 import { MachinePicture, ZonePicture } from "./plan-pictures";
 
 const LEVELS: Choice<string>[] = Array.from({ length: FACTORY_LIMITS.levels.max - FACTORY_LIMITS.levels.min + 1 }, (_, at) => {
@@ -59,8 +59,8 @@ type Props = {
   onChange: (factory: Factory) => void;
   /** Goes back to the scene's settings. */
   onBack: () => void;
-  /** The words at the foot: whether changes are saved. */
-  note: string;
+  /** Whether changes are saved, for the foot. */
+  state: LookState;
 };
 
 /** Why the rack settings may be grey. */
@@ -71,12 +71,12 @@ const RACKS_ONLY = "For the racks on the plan. Put racks on a side to use it.";
  * what stands on each side, the racks' levels and how full they are, the floor and the crane. Each
  * change shows at once. While this page is open, round handles on the factory floor move the sides too.
  */
-export function FactorySettings({ factory, onChange, onBack, note }: Props) {
+export function FactorySettings({ factory, onChange, onBack, state }: Props) {
   const laid = laidOutBy(factory);
   const set = (change: Factory) => onChange({ ...factory, ...change });
   const racks = Object.values(laid.zones).includes("racks");
   return (
-    <Settings note={note} reset="Reset factory" chosen={factory} onReset={() => onChange({})}>
+    <Settings state={state} reset="Reset factory" chosen={factory} onReset={() => onChange({})}>
       <Button variant="link" size="sm" className="-mb-1 -ml-2 self-start pl-1.5" onClick={onBack}>
         <ChevronLeft />
         Scene

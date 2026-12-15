@@ -6,6 +6,8 @@ import { type CSSProperties, type ReactNode, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { DOTS } from "@/components/status-dot";
+import { ColourInput } from "./colour-picker";
 import { GLIDE } from "@/lib/glide";
 
 /**
@@ -62,7 +64,7 @@ export function Tiles<T extends string>({ labelId, value, onChange, choices, rou
   return (
     <RadioGroup aria-labelledby={labelId} value={value} onValueChange={(next) => onChange(next as T)} className="grid grid-cols-4 gap-2">
       {choices.map(({ value: choice, label, picture }) => (
-        <Radio.Root key={choice} value={choice} className="pick group flex min-w-0 cursor-pointer flex-col gap-1 p-1 text-center text-[11.5px] leading-tight text-balance text-muted-foreground data-checked:font-medium data-checked:text-foreground">
+        <Radio.Root key={choice} value={choice} className="pick group flex min-w-0 cursor-pointer flex-col gap-2 p-1 text-center text-[11.5px] leading-tight text-balance text-muted-foreground data-checked:font-medium data-checked:text-foreground">
           {/* The tile recipe is a 24 px square: here it is a small picture, as wide as its column. A ball needs no edge: its picture has one. The chosen one is ringed and checked. */}
           <span aria-hidden data-picture style={{ width: "100%", height: "auto", aspectRatio: "1", ...picture }} className={cn("relative block", round ? "rounded-full" : "tile border")}>
             <span className="absolute top-1 right-1 hidden size-4 place-items-center rounded-full bg-primary text-primary-foreground group-data-checked:grid">
@@ -91,13 +93,6 @@ export function Setting({ label, value, info, children }: { label: string; value
   );
 }
 
-type Colour = { label: string; value: string; onChange: (colour: string) => void };
-
-/** A colour well, named for screen readers: a click opens the system's colour picker. */
-export function ColourInput({ label, value, onChange, className }: Colour & { className?: string }) {
-  return <input type="color" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} className={cn("field h-7 w-12 cursor-pointer p-0.5", className)} />;
-}
-
 /**
  * A setting on one line: its name on the left, with an "i" for what it does when `info` says, and
  * its control, such as a switch or a few choices, on the right.
@@ -115,7 +110,7 @@ export function Row({ label, info, children }: { label: ReactNode; info?: ReactN
 }
 
 /** One colour with its name beside it. The well names itself to screen readers. */
-export function ColourRow(colour: Colour) {
+export function ColourRow(colour: Omit<Parameters<typeof ColourInput>[0], "className">) {
   return (
     <Row label={<span aria-hidden>{colour.label}</span>}>
       <ColourInput {...colour} />
@@ -140,14 +135,32 @@ export function Advanced({ children }: { children: ReactNode }) {
   );
 }
 
-/** One tab of settings: the settings scroll, and the foot with its Reset button stays. */
-export function Settings({ children, note, reset, chosen, onReset }: { children: ReactNode; note: string; reset: string; chosen: object; onReset: () => void }) {
+/** Whether what you see is saved for everyone, on its way there, or only yours to try. */
+export type LookState = "saved" | "saving" | "trying";
+
+/**
+ * Whether the look is saved, in the foot. Saved is the quiet, usual state: a grey check, no colour.
+ * Saving shows the busy dot; a look only you see, because someone else builds, a hollow one.
+ */
+function SaveState({ state }: { state: LookState }) {
+  return (
+    <span role="status" aria-label="Look" className="flex min-w-0 items-center gap-1.5">
+      <span aria-hidden className="grid size-3 shrink-0 place-items-center">
+        {state === "saved" ? <Check className="size-3" strokeWidth={2.5} /> : <span className={cn("size-2 rounded-full", DOTS[state === "saving" ? "busy" : "empty"])} />}
+      </span>
+      <span className="truncate">{state === "saved" ? "Saved" : state === "saving" ? "Saving…" : "Only the builder can save"}</span>
+    </span>
+  );
+}
+
+/** One tab of settings: the settings scroll, and the foot with whether they are saved and their Reset button stays. */
+export function Settings({ children, state, reset, chosen, onReset }: { children: ReactNode; state: LookState; reset: string; chosen: object; onReset: () => void }) {
   return (
     <>
       <ScrollArea viewportClassName="flex flex-col gap-4 px-3 pt-2 pb-3">{children}</ScrollArea>
       <div className="flex shrink-0 items-center justify-between gap-2 border-t py-1.5 pr-1.5 pl-3 text-xs text-muted-foreground">
-        {note}
-        <Button variant="raised" size="sm" disabled={Object.keys(chosen).length === 0} onClick={onReset}>
+        <SaveState state={state} />
+        <Button variant="raised" size="sm" className="shrink-0" disabled={Object.keys(chosen).length === 0} onClick={onReset}>
           {reset}
         </Button>
       </div>

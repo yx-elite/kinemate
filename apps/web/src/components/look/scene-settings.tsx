@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { useDark } from "@/hooks/use-dark";
 import { FactorySettings } from "./factory-settings";
-import { Advanced, ColourInput, ColourRow, EVEN, Group, Setting, Settings, type TileChoice, Tiles } from "./parts";
+import { ColourInput } from "./colour-picker";
+import { Advanced, ColourRow, EVEN, Group, Setting, Settings, type TileChoice, Tiles, type LookState } from "./parts";
 
 /** A picture from `public/tiles/`, filling its tile. */
 const tile = (file: string): CSSProperties => ({ backgroundImage: `url(/tiles/${file})`, backgroundSize: "cover", backgroundPosition: "center" });
@@ -57,15 +58,15 @@ type Props = {
   /** Whether the factory's own page shows in place of the scene's settings, and a way to change that. */
   factoryOpen: boolean;
   onFactoryOpen: (open: boolean) => void;
-  /** The words at the foot: whether changes are saved. */
-  note: string;
+  /** Whether changes are saved, for the foot. */
+  state: LookState;
 };
 
 /**
  * The scene around the machine: what stands behind it, the room that lights it, the sun and the
  * brightness. Everything else about the light is folded under "Advanced". Each change shows at once.
  */
-export function SceneSettings({ light, onLight, background, onBackground, factoryOpen, onFactoryOpen, note }: Props) {
+export function SceneSettings({ light, onLight, background, onBackground, factoryOpen, onFactoryOpen, state }: Props) {
   const lit = litBy(light);
   const backed = backedBy(background);
   const dark = useDark();
@@ -85,11 +86,12 @@ export function SceneSettings({ light, onLight, background, onBackground, factor
   );
   const plain = (value: number) => value.toFixed(2);
   const degrees = (value: number) => `${Math.round(value)}°`;
+  const percent = (value: number) => `${Math.round(value * 100)}%`;
   const backdrops: TileChoice<Backdrop>[] = BACKDROPS.map(({ value, label, tiles }) => ({ value, label, picture: tile(tiles[dark ? "dark" : "light"]) }));
 
   /** The chosen background's own settings, on the Background row, so choosing one never pushes the rows below down. */
   const backgroundAction = () => {
-    if (backed.backdrop === "colour") return <ColourInput label="Colour" value={backed.colour} onChange={(colour) => onBackground({ ...background, colour })} className="-my-1 w-10" />;
+    if (backed.backdrop === "colour") return <ColourInput label="Colour" value={backed.colour} onChange={(colour) => onBackground({ ...background, colour })} className="-my-0.5" />;
     if (backed.backdrop !== "factory") return null;
     return (
       <Button variant="link" size="sm" className="-my-1 -mr-2 pr-2" onClick={() => onFactoryOpen(true)}>
@@ -100,12 +102,12 @@ export function SceneSettings({ light, onLight, background, onBackground, factor
   };
 
   if (factoryOpen && backed.backdrop === "factory") {
-    return <FactorySettings factory={backed.factory ?? {}} onChange={(factory) => onBackground({ ...background, factory })} onBack={() => onFactoryOpen(false)} note={note} />;
+    return <FactorySettings factory={backed.factory ?? {}} onChange={(factory) => onBackground({ ...background, factory })} onBack={() => onFactoryOpen(false)} state={state} />;
   }
 
   return (
     <Settings
-      note={note}
+      state={state}
       reset="Reset scene"
       chosen={{ ...light, ...background }}
       onReset={() => {
@@ -120,7 +122,7 @@ export function SceneSettings({ light, onLight, background, onBackground, factor
         {(labelId) => <Tiles labelId={labelId} value={lit.scene} onChange={(scene) => set({ scene })} choices={ROOMS} round />}
       </Group>
       <Group label="Main light">{() => <Segmented<Sun | ""> size="sm" label="Main light" value={byHand ? "" : lit.sun} onChange={(sun) => sun && chooseSun(sun)} choices={SUN_CHOICES} className={EVEN} />}</Group>
-      {number("brightness", "Brightness", plain)}
+      {number("brightness", "Brightness", percent)}
       <Advanced>
         {number("sunDirection", "Light direction", degrees)}
         {number("sunHeight", "Light height", degrees)}

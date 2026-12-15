@@ -28,15 +28,15 @@ const colourOf = (mesh: Mesh) => `#${(mesh.material as MeshStandardMaterial).col
 const sRGB = (hex: string) => `#${new Color(hex).getHexString()}`;
 
 describe("createPartMaterials", () => {
-  it("guesses each colour's material, and lists the colours with how many parts have them", () => {
+  it("guesses each colour's material, and lists the colours with the parts that have them", () => {
     const { model, parts, leg1, guard } = machine();
     const looks = createPartMaterials(false);
     looks.apply(model, parts, {});
     expect(colourOf(leg1)).toBe(sRGB(stageMaterials.aluminium));
     expect(colourOf(guard)).toBe("#c02020");
     expect(looks.used(model, parts)).toEqual([
-      { colour: "#a0a0a0", parts: 2, auto: "aluminium", autoColour: stageMaterials.aluminium },
-      { colour: "#c02020", parts: 1, auto: "paint", autoColour: "#c02020" },
+      { colour: "#a0a0a0", parts: 2, paths: ["Line/Leg:1", "Line/Leg:2"], auto: "aluminium", autoColour: stageMaterials.aluminium },
+      { colour: "#c02020", parts: 1, paths: ["Line/Guard"], auto: "paint", autoColour: "#c02020" },
     ]);
   });
 
@@ -161,7 +161,7 @@ describe("createPartMaterials", () => {
     Object.assign(red, { transparent: true, opacity: 0.5 });
     const looks = createPartMaterials(false);
     looks.apply(model, parts, {});
-    expect(looks.used(model, parts)).toContainEqual({ colour: "#c02020", parts: 1, auto: "glass", autoColour: "#c02020" });
+    expect(looks.used(model, parts)).toContainEqual({ colour: "#c02020", parts: 1, paths: ["Line/Guard"], auto: "glass", autoColour: "#c02020" });
     expect(colourOf(guard)).toBe("#c02020");
     // Chosen as paint, it is solid.
     looks.apply(model, parts, { byColour: { "#c02020": { finish: "paint" } } });
