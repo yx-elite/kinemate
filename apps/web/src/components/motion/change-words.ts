@@ -71,7 +71,8 @@ function groupLine(motion: Pick<MotionFile, "groups"> | null, words: ReturnType<
   if (before.spins !== after.spins) changed.push(after.spins ? "spins round and round now" : "turns back and forth now");
   if (JSON.stringify(before.drivenBy) !== JSON.stringify(after.drivenBy)) changed.push(after.drivenBy ? `turns with ${words.nameOf(after.drivenBy.belt)} (pulley ${round(after.drivenBy.diameter)} mm)` : "has steps of its own now");
   if (JSON.stringify(before.pinnedTo) !== JSON.stringify(after.pinnedTo)) {
-    const point = (at: readonly number[]) => `[${at.map((value) => Math.round(value)).join(", ")}]`;
+    // To 0.1 mm, as the card's other numbers, with no comma in thousands, which the list splits on.
+    const point = (at: readonly number[]) => `[${at.map((value) => Math.round(value * 10) / 10).join(", ")}]`;
     const [pinWas, pinNow] = [before.pinnedTo, after.pinnedTo];
     if (!pinNow) changed.push("pinned to nothing now");
     // The same group at another point: the point is what changes.
