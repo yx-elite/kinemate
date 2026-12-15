@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { useDark } from "@/hooks/use-dark";
 import { FactorySettings } from "./factory-settings";
-import { Advanced, ColourInput, ColourRow, EVEN, Group, Setting, Settings, type TileChoice, Tiles } from "./parts";
+import { ColourInput } from "./colour-picker";
+import { Advanced, ColourRow, EVEN, Group, Setting, Settings, type TileChoice, Tiles } from "./parts";
 
 /** A picture from `public/tiles/`, filling its tile. */
 const tile = (file: string): CSSProperties => ({ backgroundImage: `url(/tiles/${file})`, backgroundSize: "cover", backgroundPosition: "center" });
@@ -89,7 +90,7 @@ export function SceneSettings({ light, onLight, background, onBackground, factor
 
   /** The chosen background's own settings, on the Background row, so choosing one never pushes the rows below down. */
   const backgroundAction = () => {
-    if (backed.backdrop === "colour") return <ColourInput label="Colour" value={backed.colour} onChange={(colour) => onBackground({ ...background, colour })} className="-my-1 w-10" />;
+    if (backed.backdrop === "colour") return <ColourInput label="Colour" value={backed.colour} onChange={(colour) => onBackground({ ...background, colour })} className="-my-0.5" />;
     if (backed.backdrop !== "factory") return null;
     return (
       <Button variant="link" size="sm" className="-my-1 -mr-2 pr-2" onClick={() => onFactoryOpen(true)}>

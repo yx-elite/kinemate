@@ -6,6 +6,7 @@ import { type CSSProperties, type ReactNode, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { ColourInput } from "./colour-picker";
 import { GLIDE } from "@/lib/glide";
 
 /**
@@ -91,13 +92,6 @@ export function Setting({ label, value, info, children }: { label: string; value
   );
 }
 
-type Colour = { label: string; value: string; onChange: (colour: string) => void };
-
-/** A colour well, named for screen readers: a click opens the system's colour picker. */
-export function ColourInput({ label, value, onChange, className }: Colour & { className?: string }) {
-  return <input type="color" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} className={cn("field h-7 w-12 cursor-pointer p-0.5", className)} />;
-}
-
 /**
  * A setting on one line: its name on the left, with an "i" for what it does when `info` says, and
  * its control, such as a switch or a few choices, on the right.
@@ -115,7 +109,7 @@ export function Row({ label, info, children }: { label: ReactNode; info?: ReactN
 }
 
 /** One colour with its name beside it. The well names itself to screen readers. */
-export function ColourRow(colour: Colour) {
+export function ColourRow(colour: Omit<Parameters<typeof ColourInput>[0], "className">) {
   return (
     <Row label={<span aria-hidden>{colour.label}</span>}>
       <ColourInput {...colour} />

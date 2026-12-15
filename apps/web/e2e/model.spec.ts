@@ -674,9 +674,12 @@ test("the background the builder picks shows behind the machine, on the Overview
   await expect.poll(savedBackground).toEqual({ backdrop: "studio-dark-soft" });
 
   // Custom is a colour of your own.
-  await expect(lookPanel(page).getByLabel("Colour", { exact: true })).toBeHidden();
+  await expect(lookPanel(page).getByRole("button", { name: "Colour", exact: true })).toBeHidden();
   await pick("Custom");
-  await lookPanel(page).getByLabel("Colour", { exact: true }).fill("#c02040");
+  // Our own picker, the same on every system: the colour can be typed as hex.
+  await lookPanel(page).getByRole("button", { name: "Colour", exact: true }).click();
+  await page.getByRole("textbox", { name: "Colour as hex" }).fill("#C02040");
+  await page.keyboard.press("Escape");
   await expect.poll(savedBackground).toEqual({ backdrop: "colour", colour: "#c02040" });
   await expect.poll(() => stageColour(page)).toEqual([0xc0, 0x20, 0x40]);
 

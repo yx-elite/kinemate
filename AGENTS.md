@@ -315,6 +315,12 @@ picks its checks from the truth file's `kind`.
     - `skel`: a grey shape that stands for something still loading, such as the rows of the parts
       card. A slanted light sweeps across it, moved by transform only. `--skel-at` says how far the
       shape stands from its card's left, so every shape of a card shares one sweep.
+    - `swatch`, `swatches` and `handle`: colours you pick from, in our own colour picker
+      (`ColourInput` in `components/look/colour-picker.tsx`), which looks the same on every system.
+      `swatch` is one small chip of a colour, `swatches` a block of them with no gaps and only its
+      outer corners round (the grid, the machine's strip and the spectrum), and `handle` the round
+      handle you drag on a colour field. A chosen square wears a frame, dark outside and light inside.
+      Their colours are the colours you pick, so they are the one place a screen draws any hue.
   - One corner scale: slim things on the timeline 3 px (`--radius-sm`: a step's bar and the time
     chip, because a bigger corner turns something that small into a pill), tags and tiles 6 px
     (`--radius-md`), controls 8 px (`--radius-lg`),

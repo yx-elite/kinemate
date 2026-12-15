@@ -690,6 +690,49 @@
   width: 24px;
   height: 24px;
   border-radius: var(--radius-md);
+/* A small chip of one colour, such as the colour in a colour well. A hairline holds a pale colour apart from its ground. */
+@utility swatch {
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--edge-strong);
+}
+
+/* Colours as one block with no gaps, such as the colour picker's grid, its strip and its spectrum: only
+   the outer corners are round. A square you chose wears a frame, dark outside and light inside, so it
+   shows on any colour; the one nearest a colour that isn't there, only the light line. */
+@utility swatches {
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0 0 1px var(--edge);
+  & > button {
+    position: relative;
+    cursor: pointer;
+    &:focus-visible {
+      z-index: 2;
+      outline: 2px solid var(--ring);
+      outline-offset: -2px;
+    }
+    &[aria-pressed="true"] {
+      z-index: 1;
+      box-shadow:
+        inset 0 0 0 1px var(--km-carbon),
+        inset 0 0 0 3px var(--km-paper);
+    }
+    &[data-near] {
+      box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--km-paper) 75%, transparent);
+    }
+  }
+}
+
+/* The round handle you drag across a colour field: ringed in paper, as on any colour, with a soft shadow. */
+@utility handle {
+  pointer-events: none;
+  border-radius: 9999px;
+  border: 3px solid var(--km-paper);
+  box-shadow:
+    0 0 0 1px var(--edge-strong),
+    0 1px 4px color-mix(in oklab, var(--km-carbon) 30%, transparent);
+}
+
   background-color: var(--km-hover);
 }
 
