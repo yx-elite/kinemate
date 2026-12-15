@@ -87,7 +87,14 @@
     0 12px 12px -6px color-mix(in oklab, var(--km-carbon) 6%, transparent),
     0 24px 24px -12px color-mix(in oklab, var(--km-carbon) 6%, transparent);
   --fill-stage: var(--km-hover);
-  --line-stage: color-mix(in oklab, var(--km-carbon) 6%, transparent);
+  --line-on-light: color-mix(in oklab, var(--km-carbon) 6%, transparent);
+  --line-on-dark: color-mix(in oklab, var(--km-paper) 12%, transparent);
+  --line-stage: var(--line-on-light);
+  /* Words on a background that is dark or light whatever the theme, such as Dark studio in the light theme. */
+  --ink-on-light: var(--km-carbon);
+  --ink-muted-on-light: color-mix(in oklab, var(--km-carbon) 60%, transparent);
+  --ink-on-dark: var(--km-paper);
+  --ink-muted-on-dark: color-mix(in oklab, var(--km-paper) 60%, transparent);
   /* The frosted menus and stage cards: more shows through in light mode, where light over light hides the frost. */
   --fill-frost: color-mix(in oklab, var(--km-surface) 65%, transparent);
   /* The light that runs round the chat's bar (`glow-ring`): the text colour in light mode, where lime may not sit on white. */
@@ -147,7 +154,7 @@
       0 8px 24px -4px color-mix(in oklab, var(--km-carbon) 60%, transparent),
       0 24px 48px -12px color-mix(in oklab, var(--km-carbon) 50%, transparent);
     --fill-stage: color-mix(in oklab, var(--km-surface) 45%, var(--km-carbon));
-    --line-stage: color-mix(in oklab, var(--km-paper) 12%, transparent);
+    --line-stage: var(--line-on-dark);
   }
 }
 
@@ -683,13 +690,6 @@
 }
 
 /* The small square behind a row's icon. Every row gets the same tile; the raised row marks the current page. */
-@utility tile {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-md);
 /* A small chip of one colour, such as the colour in a colour well. A hairline holds a pale colour apart from its ground. */
 @utility swatch {
   border-radius: var(--radius-md);
@@ -733,6 +733,13 @@
     0 1px 4px color-mix(in oklab, var(--km-carbon) 30%, transparent);
 }
 
+@utility tile {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-md);
   background-color: var(--km-hover);
 }
 
@@ -960,6 +967,17 @@
   background-position: center 42%;
 }
 
+/* The grid alone, round the middle where the words and the spinner stand, fading out to nothing: it
+   lies over any background, such as a studio, while a 3D view opens on it. */
+@utility stage-grid {
+  background-image:
+    linear-gradient(var(--line-stage) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line-stage) 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-position: center;
+  mask-image: radial-gradient(ellipse 300px 220px at 50% 50%, black 15%, transparent);
+}
+
 /* The stage under a 3D view that draws its own floor grid: the same fill, with no lines of its own. */
 @utility stage-floor {
   background-color: var(--fill-stage);
@@ -1021,3 +1039,4 @@ html[data-theme-transition]::view-transition-new(root) {
     --glow-turn: 360deg;
   }
 }
+

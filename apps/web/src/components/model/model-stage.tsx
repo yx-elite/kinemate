@@ -305,7 +305,16 @@ export function ModelStage({
   const shown = model && preview === "ready" && fasteners.ready;
 
   return (
-    <div style={{ ...backdrop.style, "--dock": `${dockRoom}px` } as CSSProperties} className={cn(grid && shown ? "stage-floor" : "stage", "@container/stage absolute inset-0 overflow-hidden max-md:top-band")}>
+    <div style={{ ...backdrop.style, "--dock": `${dockRoom}px` } as CSSProperties} className="stage-floor @container/stage absolute inset-0 overflow-hidden max-md:top-band">
+      {/* The grid waits on any background while the model opens, in lines that suit it, and goes as the model comes. Once it shows, the 3D view draws its own. */}
+      <motion.div
+        aria-hidden
+        className="stage-grid pointer-events-none absolute inset-0"
+        style={backdrop.style && ({ "--line-stage": backdrop.dark ? "var(--line-on-dark)" : "var(--line-on-light)" } as CSSProperties)}
+        initial={false}
+        animate={{ opacity: shown && (grid || backdrop.style) ? 0 : 1 }}
+        transition={{ duration: 0.4, ease: "easeOut" }}
+      />
       {model && revision && (
         <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: shown ? 1 : 0 }} transition={{ duration: 0.4, ease: "easeOut" }}>
           <ModelPreview
@@ -354,7 +363,7 @@ export function ModelStage({
           />
         </motion.div>
       )}
-      {!shown && <Waiting>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId) })}</Waiting>}
+      {!shown && <Waiting tone={backdrop.style ? (backdrop.dark ? "dark" : "light") : undefined}>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId) })}</Waiting>}
       <StageNav workspace={workspace} module={module} revision={revision} current={page} edit={!phone && <UndoRedo history={history} />}>
         <div className="flex items-center gap-2">
           {phone && <ChatButton open={phoneChat} onToggle={() => setPhoneChat(!phoneChat)} />}
@@ -637,9 +646,11 @@ type Wait = { icon: LucideIcon; busy?: boolean; title: string; detail: string; a
  * line, set close as one block, then the button a little apart. Lines are balanced, so a long
  * one breaks into even halves, never one word alone.
  */
-function Waiting({ children: { icon: Icon, busy = false, title, detail, action } }: { children: Wait }) {
+function Waiting({ tone, children: { icon: Icon, busy = false, title, detail, action } }: { tone?: "light" | "dark"; children: Wait }) {
+  // On a background that is dark or light whatever the theme, the words take its tone, so they still read.
+  const words = tone && ({ color: `var(--ink-on-${tone})`, "--foreground": `var(--ink-on-${tone})`, "--muted-foreground": `var(--ink-muted-on-${tone})` } as CSSProperties);
   return (
-    <div className="pointer-events-none absolute inset-0 grid place-items-center p-gutter">
+    <div style={words || undefined} className="pointer-events-none absolute inset-0 grid place-items-center p-gutter">
       <div role="status" className="pointer-events-auto flex max-w-md flex-col items-center gap-4 text-center">
         <Icon aria-hidden size={24} strokeWidth={1.5} className={cn("text-muted-foreground", busy && "animate-spin motion-reduce:animate-none")} />
         <div className="flex flex-col gap-1.5">
