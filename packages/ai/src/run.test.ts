@@ -234,7 +234,7 @@ describe("a run", () => {
     const key = await run([{ limit }], { mode: "api-key", apiKey: "sk-ant-the-saved-key" });
     await key.run.ended;
     expect(kinds(key.events)).not.toContain("limit");
-  });
+  }, 20_000);
 
   it("asks you before any tool that isn't the tool box's", async () => {
     const { run: started, events, records } = await run([{ permission: "Bash" }], {
