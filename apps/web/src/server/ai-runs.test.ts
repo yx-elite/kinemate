@@ -75,7 +75,8 @@ beforeEach(async () => {
 afterEach(async () => {
   await runs.stopAll();
   vi.unstubAllEnvs();
-  await rm(scratch, { recursive: true, force: true });
+  // Windows may hold a chat's folder a moment after the program that worked in it ended, as delete.ts knows.
+  await rm(scratch, { recursive: true, force: true, maxRetries: 5 });
 });
 
 /** Starts a turn of the stand-in, which plays `steps`: a new chat that finds what moves, unless `turn` says otherwise. */
