@@ -4,12 +4,14 @@ import { type FactoryLayout, type Light, litBy, type Materials, type MotionFile,
 import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { Floor } from "./floor-disc.ts";
 import type { MoveArrow } from "./move-arrow.ts";
+import type { Pin } from "./pins.ts";
 import type { FoundMaterials } from "./part-materials.ts";
 import { type Face, type FaceKind, MM, pickedBy, sideToward } from "./placement.ts";
 import { type Cost, createStage, type Drawn, MOST_WITHOUT_CHIP, type Stage } from "./stage.ts";
 
 /** No hidden parts. One list, so the default never looks like a change. */
 const NOTHING: readonly string[] = [];
+const NO_PINS: readonly Pin[] = [];
 
 /** How far the preview is: opening the file, showing it, or the file couldn't be opened. */
 export type PreviewState = "loading" | "ready" | "failed";
@@ -111,6 +113,7 @@ export function ModelPreview({
   motion = null,
   motionOf,
   arrow = null,
+  pins = NO_PINS,
   onMiddles,
   onPick,
   onMenu,
@@ -161,6 +164,8 @@ export function ModelPreview({
   motionOf?: string;
   /** The chosen step's move, shown as an arrow on its group: which way and how far. */
   arrow?: MoveArrow | null;
+  /** Numbered pins on parts, such as those a chat points at. `data-pins` counts them. */
+  pins?: readonly Pin[];
   /** Hears the middle and the box of each group of `motion` as drawn, in mm in the drawing's frame, once the model and the motion are both there. */
   onMiddles?: (middles: ReadonlyMap<string, readonly [number, number, number]>, boxes: ReadonlyMap<string, DrawnBox>) => void;
   onPick?: (path: string | null) => void;
@@ -224,6 +229,7 @@ export function ModelPreview({
   useEffect(() => stage.current?.setDark(dark), [dark]);
   useEffect(() => stage.current?.setMotion(motion, motionOf), [motion, motionOf]);
   useEffect(() => stage.current?.setArrow(arrow), [arrow]);
+  useEffect(() => stage.current?.setPins(pins), [pins]);
   /** The playhead as the stage last told it, and who else hears it, through the handle. */
   const lastPlayhead = useRef<[number, boolean, number, number]>([0, false, 0, 0]);
   const playheadListener = useRef<(seconds: number, playing: boolean, moved: number, fading: number) => void>(undefined);
@@ -354,5 +360,5 @@ export function ModelPreview({
 
   useEffect(() => onState?.(state), [state, onState]);
 
-  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-detail={state === "ready" ? shown.detail : undefined} data-turning={turns} data-up={up} data-front={front} data-footprint={footprint} data-selected={selected ?? undefined} data-marked={marked.length || undefined} data-hidden={hidden.length || undefined} data-see-through={seenThrough || undefined} data-face={faceHere === null ? undefined : faceHere ? "fits" : "unfit"} className={className} />;
+  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-detail={state === "ready" ? shown.detail : undefined} data-turning={turns} data-up={up} data-front={front} data-footprint={footprint} data-selected={selected ?? undefined} data-marked={marked.length || undefined} data-pins={pins.length || undefined} data-hidden={hidden.length || undefined} data-see-through={seenThrough || undefined} data-face={faceHere === null ? undefined : faceHere ? "fits" : "unfit"} className={className} />;
 }

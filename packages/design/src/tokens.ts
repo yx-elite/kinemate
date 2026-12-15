@@ -144,6 +144,17 @@ export const stageGrid = {
  */
 export const stageMark = { lime, unfit: "#4B515B", glass: "#A9AFBA" } as const;
 
+/**
+ * A numbered pin on a part in a 3D view, for a part the chat points at: the page's ink on a light
+ * stage and paper on a dark one, like the main button. `lit` is the pin of the number under the
+ * pointer in the chat: lime means the current item.
+ */
+export const stagePin = {
+  light: { disc: carbon, number: paper },
+  dark: { disc: paper, number: carbon },
+  lit: { disc: lime, number: carbon },
+} as const;
+
 /** `top` laid over `base` at `amount`, as CSS `color-mix` does. Both are `#RRGGBB`. */
 export function over(base: string, top: string, amount: number): string {
   const channel = (hex: string, at: number) => Number.parseInt(hex.slice(1 + at * 2, 3 + at * 2), 16);

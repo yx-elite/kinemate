@@ -1,9 +1,10 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { applyChanges, ownerOf, type Background, type DrawnBox, changesOf, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, TreeFile } from "@kinemate/schema";
+import { applyChanges, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, TreeFile } from "@kinemate/schema";
 import { type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
+import { toast } from "sonner";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { Box, ChevronDown, ChevronsDownUp, FileBox, ListTree, LoaderCircle, type LucideIcon, MonitorX, Search, TriangleAlert } from "lucide-react";
@@ -16,6 +17,7 @@ import { Skel } from "@/components/skel";
 import { ChatButton } from "@/components/motion/chat-button";
 import type { KinoraAct, PendingChange } from "@/components/motion/kinora-act";
 import { type ChatHandle, MOTION_WIDTH, MotionPanel, useMotionWidth } from "@/components/motion/motion-panel";
+import { pathsOf } from "@/components/motion/refs";
 import { TimelineDock } from "@/components/motion/timeline/dock";
 import { useMotion } from "@/components/motion/use-motion";
 import type { WidthRange } from "@/hooks/use-kept-width";
@@ -40,10 +42,8 @@ import { ProcessingCard, STEP_WORDS } from "@/components/workspace/processing-ca
 import { isLive, revisionJob, useModuleJobs } from "@/components/workspace/use-module-jobs";
 import { type Fasteners, useFasteners } from "./fasteners";
 import { HiddenFoot } from "./hidden-foot";
-import { wordsFor } from "@/components/motion/timeline/words";
-import { AGENT } from "@/lib/agent";
 import { type MenuAnchor, type MenuEntry, PartMenu } from "./part-menu";
-import type { TreeRow } from "./tree-rows";
+import { designName, type TreeRow } from "./tree-rows";
 import { type HiddenParts, useHiddenParts } from "./use-hidden-parts";
 import { PartsTree, partCount, usePartsTree } from "./parts-tree";
 import { SelectedPart } from "./selected-part";
@@ -153,10 +153,13 @@ export function ModelStage({
   useEffect(() => {
     if (!frost) return;
     document.documentElement.dataset.frost = "";
+    // Over a dark background on a light page, the frosted cards and menus turn dark too, so their words and lines show.
+    if (backdrop.dark && !dark) document.documentElement.dataset.tone = "dark";
     return () => {
       delete document.documentElement.dataset.frost;
+      delete document.documentElement.dataset.tone;
     };
-  }, [frost]);
+  }, [frost, backdrop.dark, dark]);
   const { selected, select } = useSelection(part);
   /** The revision the address asks for, if any: the Material button and the Look card's X stay on it. */
   const asked = useSearchParams().get("revision") ?? undefined;
@@ -208,24 +211,35 @@ export function ModelStage({
   /** The parts of the step chosen on the timeline, marked in 3D. */
   const [stepMarked, setStepMarked] = useState<readonly string[]>(NO_PATHS);
   /**
-   * The menu of the part or sub-assembly at `path`, the same in the tree and in 3D: ways to look at
-   * it, its material, the builder's fastener answer for a part, then Hide, last and apart. `more`
-   * goes after Show only, such as Open all inside on a tree row.
+   * The menu of the part or sub-assembly at `path`, the same in the tree and in 3D, in three groups
+   * with a line between them: how you see it (fit, show only, hide), what it is on this page (its
+   * material, the builder's fastener answer, the group it moves with), and what you take from it (to
+   * the chat, or its part number). The middle group leaves no line when it is empty. `more` goes with
+   * the first group, such as Open all inside on a tree row.
    */
   const menuOf = (path: string, more: MenuEntry[] = []): MenuEntry[] => {
     const hidden = hiding.isHidden(path);
     const only = hiding.only === path;
     const facts = canEdit && nodeOf.get(path)?.kind === "part" ? fasteners.factsOf(path) : undefined;
+    const mover = page === "motion" ? moverOf(path) : undefined;
+    // The chat is there once the 3D view shows.
+    const chatting = canEdit && shown;
+    const onPage: MenuEntry[] = [
+      ...(page === "model" ? [{ label: "Open material in Look", href: lookHref(workspaceId, moduleId, asked) }] : []),
+      ...(page === "look" ? [{ label: "Change its material", onClick: () => select(path) }] : []),
+      ...(facts && page === "model" ? [{ label: facts.fastener ? "Not a fastener" : "Mark as fastener", onClick: () => void fasteners.mark(path, !facts.fastener) }] : []),
+      ...(mover ? [{ label: `Show ${mover.name}`, onClick: () => setStepMarked(mover.parts) }] : []),
+    ];
     return [
       { label: "Fit to screen", keys: "F", disabled: hidden, onClick: () => view.current?.fitPart(path) },
       { label: only ? "Show the rest" : "Show only", keys: "I", onClick: () => hiding.showOnly(only ? null : path) },
-      ...more,
-      ...(page === "model" ? [{ label: "Open material in Look", href: lookHref(workspaceId, moduleId, asked) }] : []),
-      ...(page === "look" ? [{ label: "Change its material", onClick: () => select(path) }] : []),
-      ...(page === "motion" ? motionLines(path) : []),
-      ...(facts && page === "model" ? [{ label: facts.fastener ? "Not a fastener" : "Mark as fastener", onClick: () => void fasteners.mark(path, !facts.fastener) }] : []),
-      "line",
       { label: hidden ? "Show" : "Hide", keys: "H", onClick: () => hiding.toggle([path]) },
+      ...more,
+      ...(onPage.length > 0 ? ["line" as const, ...onPage] : []),
+      "line",
+      ...(chatting ? [{ label: "Add to chat", keys: "A", onClick: () => addToChat(path) }] : []),
+      ...(chatting && mover ? [{ label: `Add ${mover.name} to chat`, onClick: () => addMoverToChat(mover) }] : []),
+      copyNumber(nameOf(path)),
     ];
   };
   /** The belt or moving group a part belongs to on the timeline, if any. */
@@ -233,18 +247,15 @@ export function ModelStage({
     const found = motionFile.motion;
     return found ? [...found.belts, ...found.groups].find((mover) => mover.parts.some((part) => path === part || path.startsWith(`${part}/`))) : undefined;
   };
-  /** A part's lines on the Motion page: show the group it moves with, and chat with Kinora about that group's steps. */
-  const motionLines = (path: string): MenuEntry[] => {
-    const mover = moverOf(path);
-    const found = motionFile.motion;
-    if (!mover || !found) return [];
-    const words = wordsFor(found, found.steps);
-    const steps = found.steps.filter((step) => ownerOf(step) === mover.id).map((step) => ({ id: step.id, words: `${mover.name}: ${words.what(step)}` }));
-    return [
-      { label: `Show ${mover.name}`, onClick: () => setStepMarked(mover.parts) },
-      ...(canEdit && steps.length > 0 ? [{ label: `Chat with ${AGENT} about ${mover.name}`, onClick: () => chat.current?.ask(steps) }] : []),
-    ];
-  };
+  /** Points Kinora at a belt or moving group. */
+  const addMoverToChat = (mover: { id: string; name: string }) => chat.current?.ask([{ mover: mover.id, words: mover.name }]);
+  /** Points Kinora at one part: the chip keeps the whole path, with the copy's number, so Kinora knows which copy you mean. */
+  const addToChat = (path: string) => chat.current?.ask([{ path, words: nameOf(path) }]);
+  useAddKey(canEdit ? selected : null, addToChat);
+  /** The numbered things the chat points at, and the number under the pointer there: each gets a pin in 3D. */
+  const [chatRefs, setChatRefs] = useState<{ refs: readonly ChosenRef[]; lit: number | null }>(NOT_POINTED);
+  const onRefs = useCallback((refs: readonly ChosenRef[], lit: number | null) => setChatRefs(refs.length === 0 ? NOT_POINTED : { refs, lit }), []);
+  const pins = useMemo(() => chatRefs.refs.map((ref) => ({ n: ref.n, paths: pathsOf(ref, motionFile.motion), lit: ref.n === chatRefs.lit })), [chatRefs, motionFile.motion]);
   /** The chosen step's move, as an arrow on its group in 3D. */
   const [stepArrow, setStepArrow] = useState<MoveArrow | null>(null);
   /** The motion as you drag a bar on the timeline, or as Kinora's cursor acts it out: the 3D view plays it meanwhile. */
@@ -372,6 +383,7 @@ export function ModelStage({
             motion={page === "motion" ? (trying ?? ghost ?? motionFile.motion) : null}
             motionOf={`${moduleId}/${revision}`}
             arrow={page === "motion" && !chatOpen ? stepArrow : null}
+            pins={pins}
             onMiddles={measuredGroups}
             onSizes={measured}
             onPick={pick}
@@ -388,7 +400,7 @@ export function ModelStage({
       )}
       {!shown && <Waiting tone={backdrop.style ? (backdrop.dark ? "dark" : "light") : undefined}>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId) })}</Waiting>}
       <StageNav workspace={workspace} module={module} revision={revision} current={page} edit={!phone && <UndoRedo history={history} />}>
-        <div className="flex items-center gap-2">
+        <div className="on-stage flex items-center gap-2">
           {phone && <ChatButton open={phoneChat} onToggle={() => setPhoneChat(!phoneChat)} />}
           <BuilderChip size="default" />
         </div>
@@ -491,6 +503,8 @@ export function ModelStage({
               motion={motionFile.motion}
               onAct={onAct}
               onPending={setPending}
+              listed={tree?.nodes}
+              onRefs={onRefs}
             />
           )}
         </SidePlace>
@@ -720,17 +734,34 @@ function useSelection(start: string | undefined) {
  * selected. Not while you type in a text field, nor while a menu or dialog is open, which takes the keys.
  */
 function useHideKeys(selected: string | null, hiding: HiddenParts) {
-  const press = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || typing(event.target) || menuOpen()) return;
-    const key = event.key.toLowerCase();
+  useStageKey((key, event) => {
     if (key === "i" && !event.shiftKey) hiding.showOnly(selected === null || hiding.only === selected ? null : selected);
     else if (key !== "h") return;
     else if (event.shiftKey) hiding.showAll();
     else if (selected !== null) hiding.toggle([selected]);
   });
+}
+
+const NOT_POINTED: { refs: readonly ChosenRef[]; lit: number | null } = { refs: [], lit: null };
+
+/** A adds the selected part to the chat. Not while you type in a text field, nor while a menu or dialog is open, which takes the keys. */
+function useAddKey(selected: string | null, add: (path: string) => void) {
+  useStageKey((key, event) => {
+    if (key !== "a" || event.shiftKey || selected === null) return;
+    event.preventDefault();
+    add(selected);
+  });
+}
+
+/** Hears a key pressed on the stage, Shift or not, by its lowercase name: never while you type in a text field, nor while a menu or dialog is open, which takes the keys. */
+function useStageKey(press: (key: string, event: KeyboardEvent) => void) {
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || typing(event.target) || menuOpen()) return;
+    press(event.key.toLowerCase(), event);
+  });
   useEffect(() => {
-    window.addEventListener("keydown", press);
-    return () => window.removeEventListener("keydown", press);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 }
 
@@ -822,7 +853,7 @@ function TreePlace({
     if (row.path !== null) return menuOf(row.path, row.kind === "assembly" ? openAll : []);
     // A row of copies stands for no one part: it only opens, and hides every copy at once.
     const hidden = row.paths.every(hiding.isHidden);
-    return [{ label: row.open ? "Close" : "Open", onClick: () => state.toggle(row) }, ...openAll, "line", { label: `${hidden ? "Show" : "Hide"} ${row.copies.toLocaleString("en")} copies`, onClick: () => hiding.toggle(row.paths) }];
+    return [{ label: row.open ? "Close" : "Open", onClick: () => state.toggle(row) }, ...openAll, copyNumber(row.label), "line", { label: `${hidden ? "Show" : "Hide"} ${row.copies.toLocaleString("en")} copies`, onClick: () => hiding.toggle(row.paths) }];
   };
   const tree = <PartsTree tree={state} label={`Parts of ${revision}`} selected={selected} onSelect={onSelect} isHidden={hiding.isHidden} onHide={hiding.toggle} onMenu={(row, at) => setMenu({ row, at })} menuFor={menu?.row.key ?? null} showingOnly={hiding.only !== null} />;
   const foot = <HiddenFoot hiding={hiding} fasteners={fasteners} canEdit={canEdit} selected={selected} nameOf={nameOf} onSelect={onSelect} />;
@@ -999,6 +1030,18 @@ function SidePlace({
     </StageDrawer>
   );
 }
+
+/** The menu line that copies a part's name without its copy number, which in most files is its part number. */
+const copyNumber = (name: string): MenuEntry => ({
+  label: "Copy part number",
+  onClick: () => {
+    const number = designName(name);
+    navigator.clipboard.writeText(number).then(
+      () => toast.success(`Copied ${number}`),
+      () => toast.error("Kinemate couldn't copy the part number."),
+    );
+  },
+});
 
 /** The curve a card unfolds on: a quick start and a long, fluid stop. */
 const FLUID = [0.22, 1, 0.36, 1] as const;

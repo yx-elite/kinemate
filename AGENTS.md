@@ -274,7 +274,11 @@ picks its checks from the truth file's `kind`.
       for a quick 3D view: never on the plain picture, nor once the view lowered its quality
       because it was slow. It is solid when the computer asks for less see-through, and when you
       turn **See-through** off (Settings › Appearance, or Display on the stage). That puts
-      `data-solid` on `<html>`, which also makes `veil` and `glass` solid. A card's title
+      `data-solid` on `<html>`, which also makes `veil` and `glass` solid. Over a dark background
+      on a light page, the stage also puts `data-tone="dark"` on `<html>`: every `menu` is then a
+      dark island with the dark theme's colours, so its words, icons and lines show on the dark that
+      glows through. `dark:` classes work inside it. A lone control on the stage with no card around
+      it, such as the builder's chip, joins with `on-stage`. A card's title
       row is `CARD_TITLE_ROW` in `components/model/stage-card.ts`: 48 px, its button 10 px
       from the top and the side, and the name in the display font (`CARD_TITLE`). No line
       stands under a card's title, and none splits its parts: they stand apart by space. Only a
@@ -292,6 +296,8 @@ picks its checks from the truth file's `kind`.
       `link-flow` is a line between two steps while the cycle plays: dashes in the main colour
       that flow to the step that comes next.
     - `tip`: tooltips.
+    - `tick`: the box beside an answer you tick with others, with the slim 3 px corner. A round you
+      choose one of is a ring with a dot (`Radio` in `components/motion/answers.tsx`).
     - `meter`: a meter's track and fill, round at both ends. A plan limit's fill says how much is
       left: `ok` while under half is used, `busy` from half, `bad` from 80%. Any other meter is
       in the text colour.
@@ -382,6 +388,13 @@ picks its checks from the truth file's `kind`.
     a row's "...". Its keys hide on a touch screen. The parts card and the part's menu show on
     Model, Look and Motion, and each page adds its own lines to the menu. A right-click on a step
     or a row of the timeline opens the same kind of menu.
+  - A thing you point Kinora at has a number: a part from **Add to chat** in its menu, or a part,
+    belt or moving group from **@** in the chat's box. The number is the same on its chip
+    (`RefBadge` in `components/motion/ref-mark.tsx`), on its pin in 3D and as "@1" in the words,
+    yours and Kinora's (`RefMark`), and it stays the same for the whole chat. The badge and the pin
+    are in the text colour; only the pin of the number under the pointer is lime. A thing you add drops
+    its number from its pin into its chip (`landChip` in `components/motion/land-chip.ts`), into the
+    card's box when the chat is open, else into the dock's bar, which opens wide for your words.
   - A question of Kinora's is `Answers` in `components/motion/answers.tsx`, in the chat and on the
     dock's card alike. One answer: a click on an option sends it. Several (`several`): rows you
     tick, then one Send. Questions asked together (`set`) are one card, `QuestionSet`: answer or

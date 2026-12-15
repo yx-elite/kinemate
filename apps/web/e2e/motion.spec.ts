@@ -291,7 +291,7 @@ test("Find what moves starts a chat, a follow-up resumes its Claude Code session
   await expect(footer(motion)).toContainText("Done");
 
   await script([{ say: "**The top belt** is the only one: part `Belt:1`, at $v = 0.2$ m/s." }]);
-  await expect(hintBox(motion)).toHaveAttribute("placeholder", "Ask a follow-up, or type / for commands");
+  await expect(hintBox(motion)).toHaveAttribute("placeholder", "Ask a follow-up, or type / for commands and @ for parts");
   await hintBox(motion).fill("which belt is faster?");
   await sendButton(motion).click();
   await expect(steps(motion)).toContainText("which belt is faster?");
@@ -507,7 +507,7 @@ test("you change the accepted cycle on the timeline and in the step card, each c
   // Chat with Kinora opens the chat with the step as a chip above the box, ready for your words.
   await card.getByRole("button", { name: "Chat with Kinora" }).click();
   const ask = page.locator("[data-ask]");
-  await expect(bar(page).getByRole("list", { name: "Chosen steps" })).toHaveText("Stopper 1: Extends 0 \u2192 25 mm");
+  await expect(bar(page).getByRole("list", { name: "Chosen for the message" })).toHaveText("Stopper 1: Extends 0 \u2192 25 mm");
   await expect(ask).toHaveValue("");
   await expect(ask).toBeFocused();
 });
@@ -623,6 +623,60 @@ test("you approve the cycle row by row, an edit of a step's time takes its appro
   await savedMotion((motion) => motion.steps[1].time === 0.3 && motion.steps[1].approved === undefined);
 });
 
+test("@ adds a moving group and a part to the message with numbers, pins stand on them in 3D, and Kinora's numbers in its answer light the pin and show the part", async ({ page }) => {
+  await acceptedOnTimeline(page);
+  await hintBox(page).click();
+  // Type @ and the groups whose name fits show, the belts and groups before the parts. Enter takes the first.
+  await hintBox(page).pressSequentially("Why does @sto");
+  const list = page.getByRole("listbox", { name: "Parts and groups" });
+  await expect(list.getByRole("option").first()).toContainText("Stopper 1");
+  await expect(list.getByRole("option").first()).toContainText("Moving group");
+  await page.keyboard.press("Enter");
+  await expect(hintBox(page)).toHaveValue("Why does @1 ");
+  const chips = bar(page).getByRole("list", { name: "Chosen for the message" });
+  await expect(chips).toHaveText("1Stopper 1");
+  // What waits above the bar is pinned in 3D already.
+  await expect(preview(page)).toHaveAttribute("data-pins", "1");
+  // A part is one copy, by its path. The same thing twice keeps its number and stays one chip.
+  await hintBox(page).pressSequentially("stop @Pallet (SUB):6");
+  await expect(list.getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await hintBox(page).pressSequentially("and @sto");
+  await expect(list.getByRole("option").first()).toContainText("1Stopper 1");
+  await page.keyboard.press("Enter");
+  await expect(hintBox(page)).toHaveValue("Why does @1 stop @2 and @1 ");
+  await expect(chips.getByRole("listitem")).toHaveText(["1Stopper 1", "2Pallet (SUB):6"]);
+  await expect(preview(page)).toHaveAttribute("data-pins", "2");
+
+  await script([{ say: "The stopper @1 is up, so pallet @2 waits. @7 is nothing." }]);
+  await sendButton(page).click();
+  const motion = card(page);
+  // Your message shows the chips and the numbers in your words; Kinora is told what each number is.
+  await expect(steps(motion).getByRole("list", { name: "Chosen for the message" }).getByRole("listitem")).toHaveText(["1Stopper 1", "2Pallet (SUB):6"]);
+  // A number the chat doesn't have stays words.
+  await expect(steps(motion)).toContainText("@7 is nothing.");
+  const started = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").map((record) => JSON.parse(record)).filter((record) => record.prompt !== undefined).at(-1);
+  expect(started.prompt).toContain("- @1: Stopper 1 (stop1), a moving group");
+  expect(started.prompt).toMatch(/- @2: the part .*Pallet \(SUB\):6, its middle at \[-?\d+, -?\d+, -?\d+\] mm in the drawing/);
+  expect(started.prompt).toContain("This message is about @1, @2.");
+  expect(started.prompt).toContain("Now: The engineer says: Why does @1 stop @2 and @1");
+
+  // Kinora's numbers are marks: pointing at one lights its pin, a click shows the thing in 3D.
+  // The number shows in your words too, and in the answer after them.
+  const mark = steps(motion).getByRole("button", { name: "2: Pallet (SUB):6" }).last();
+  await expect(preview(page)).toHaveAttribute("data-pins", "2");
+  await mark.hover();
+  await mark.click();
+  await expect(preview(page)).toHaveAttribute("data-marked", "1");
+  // The next message goes on counting, and a thing the chat knows keeps its number.
+  await hintBox(motion).pressSequentially("@Pallet (SUB):5");
+  await page.keyboard.press("Enter");
+  await expect(hintBox(motion)).toHaveValue("@3 ");
+  // A number of the chat written by hand is that thing, not the start of a name: no list.
+  await hintBox(motion).pressSequentially("or @2?");
+  await expect(list).toHaveCount(0);
+});
+
 /** Kinora's step tool that changes how long step `step` takes. */
 const timeOf = (step: string, time: number, why: string): Step => ({ call: "change_steps", args: { changes: [{ step, time, why }] } });
 /** Kinora's cursor on the timeline. */
@@ -635,14 +689,14 @@ test("the steps you chat about reach Kinora as chips; with Ask before on its cha
   await stepBars(dock).nth(1).click();
   await page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" }).getByRole("button", { name: "Chat with Kinora" }).click();
   const motion = card(page);
-  const chips = bar(motion).getByRole("list", { name: "Chosen steps" });
+  const chips = bar(motion).getByRole("list", { name: "Chosen for the message" });
   await expect(chips).toHaveText("Stopper 1: Extends 0 \u2192 25 mm");
 
   await script([timeOf("lift", 0.3, "The pallet is light."), timeOf("lift", 0.2, "The cylinder is quick.")]);
   await hintBox(motion).fill("Make it faster.");
   await sendButton(motion).click();
   // Your message shows its chip, and the run is told which step, with its fields as they are now.
-  await expect(steps(motion).getByRole("list", { name: "Chosen steps" })).toHaveText("Stopper 1: Extends 0 \u2192 25 mm");
+  await expect(steps(motion).getByRole("list", { name: "Chosen for the message" })).toHaveText("Stopper 1: Extends 0 \u2192 25 mm");
   await expect(chips).toHaveCount(0);
 
   // The change waits for you, and the timeline plays it meanwhile: the step see-through where it would be, its old place dashed.
@@ -1119,6 +1173,41 @@ test("a past chat opens again read-only, and Replay shows what Kinora looked at"
   await expect(hintBox(page)).toHaveCount(0);
 });
 
+/** Two chats played to their end, "Belt" then "Gripper": the chat card shows the second. */
+async function twoChats(page: Page) {
+  await script([{ say: "A short look." }]);
+  await onMotion(page);
+  const motion = card(page);
+  await startRun(page, "Belt");
+  await expect(footer(motion)).toContainText("Done");
+  await motion.getByRole("button", { name: "New chat" }).click();
+  await startRun(page, "Gripper");
+  await expect(footer(motion)).toContainText("Done");
+  return motion;
+}
+
+test("Continue makes a past chat the chat here again, and the next message goes on in it", async ({ page }) => {
+  const motion = await twoChats(page);
+
+  await motion.getByRole("button", { name: "Past chats" }).click();
+  await motion.getByRole("region", { name: "Past chats" }).getByRole("button", { name: /^Find what moves: Belt/ }).click();
+  await motion.getByRole("button", { name: "Continue" }).click();
+  // The chat is the one here now, ready for your words.
+  await expect(motion.getByRole("button", { name: "Continue" })).toHaveCount(0);
+  await expect(motion.getByRole("button", { name: "Past chats" })).toHaveAttribute("aria-pressed", "false");
+  await expect(steps(motion)).toContainText("Find what moves: Belt");
+  await expect(steps(motion)).not.toContainText("Find what moves: Gripper");
+  await expect(hintBox(motion)).toBeFocused();
+  await hintBox(motion).fill("And the gripper?");
+  await page.keyboard.press("Enter");
+  await expect(steps(motion)).toContainText("And the gripper?");
+  await expect(footer(motion)).toContainText("Done");
+  await expect(steps(motion)).toContainText("Find what moves: Belt");
+  // Still two chats: the message went on in the old one.
+  await motion.getByRole("button", { name: "Past chats" }).click();
+  await expect(motion.getByRole("region", { name: "Past chats" }).getByRole("listitem")).toHaveCount(2);
+});
+
 test("deleting a chat asks first, and once deleted it leaves the list and the card", async ({ page }) => {
   await script([{ say: "A short look." }, { hang: true }]);
   await onMotion(page);
@@ -1151,14 +1240,7 @@ test("deleting a chat asks first, and once deleted it leaves the list and the ca
 });
 
 test("the history groups chats by day, a search finds one by its words, and Clear history deletes them all after asking", async ({ page }) => {
-  await script([{ say: "A short look." }]);
-  await onMotion(page);
-  const motion = card(page);
-  await startRun(page, "Belt");
-  await expect(footer(motion)).toContainText("Done");
-  await motion.getByRole("button", { name: "New chat" }).click();
-  await startRun(page, "Gripper");
-  await expect(footer(motion)).toContainText("Done");
+  const motion = await twoChats(page);
 
   await motion.getByRole("button", { name: "Past chats" }).click();
   const history = motion.getByRole("region", { name: "Past chats" });

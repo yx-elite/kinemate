@@ -40,6 +40,7 @@ import { fit, type Seen, seenFrom } from "./framing.ts";
 import { createHiding, type Hiding } from "./hiding.ts";
 import { createFaceMarker } from "./face-marker.ts";
 import { createMoveArrow, type MoveArrow, movePath } from "./move-arrow.ts";
+import { createPins, type Pin } from "./pins.ts";
 import { createMarks } from "./marks.ts";
 import { createFading } from "./fading.ts";
 import { boxOf, createMoving, middleOfBox } from "./moving.ts";
@@ -432,6 +433,8 @@ export type Stage = {
   watchMiddles(listener?: (middles: ReadonlyMap<string, Vector3>, boxes: ReadonlyMap<string, DrawnBox>) => void): void;
   /** Shows which way and how far a step moves its group, as an arrow on it, or nothing. */
   setArrow(arrow: MoveArrow | null): void;
+  /** Stands numbered pins on parts, such as those a chat points at: each on top of its parts, where they are now. */
+  setPins(pins: readonly Pin[]): void;
   dispose(): void;
 };
 
@@ -506,8 +509,15 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const fading = createFading();
   const faceMarker = createFaceMarker();
   const moveArrow = createMoveArrow();
+  const pins = createPins();
+  pins.setDark(dark);
+  // The pins lie over the picture, in the box: it must be the thing they are placed in.
+  if (getComputedStyle(container).position === "static") container.style.position = "relative";
+  container.append(pins.layer);
   /** The chosen step's move, drawn as an arrow once the model and the cycle are both there. */
   let arrowFor: MoveArrow | null = null;
+  /** Where the model stood when the pins were last placed. */
+  const pinsAt = new Matrix4();
   /** The face marker moved or changed: one more picture, with no new shadow. */
   let marked = false;
   const disc = createFloorDisc();
@@ -590,6 +600,13 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let fadedPaths: readonly string[] = [];
   /** Hides the hidden parts, those see-through or on their way, whose glass stands in, and the things that fade. */
   const hideAll = () => hiding.apply(parts!, [...hidden, ...glass.held(), ...fadedPaths]);
+  /** Stands the pins on their parts as the parts stand and show now. */
+  const placePins = () => {
+    if (!pins.shown || !model || !parts) return;
+    pins.place(model, parts, hiding.hides, UP);
+    pinsAt.copy(model.matrixWorld);
+    dirty = true;
+  };
   /** Puts the moving groups where the cycle has them at the playhead, and the mark on them. */
   const pose = () => {
     if (!model || !parts || (!cycle && !moving.moved && faded.length === 0)) return;
@@ -621,6 +638,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     } else moving.apply(model, parts, moves, hiding.hides);
     fading.place(model, poses);
     if (marks.shown && cycle && (marksMove ??= markedMoves())) marks.follow();
+    placePins();
     dirty = true;
   };
   /** The paths of the selected and the marked parts. */
@@ -743,6 +761,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     model?.updateWorldMatrix(true, true);
     marks.show(parts ? markedPaths().flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece)) : []);
     marksMove = undefined;
+    placePins();
     dirty = true;
   };
   let tellPick: ((path: string | null) => void) | undefined;
@@ -1032,6 +1051,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     }
     if (faceMarker.shown) marked = faceMarker.step(camera.position, now) || marked;
     if (model && moveArrow.follow(model.matrixWorld)) dirty = true;
+    // The model stood up again or moved: the pins go with it.
+    if (model && pins.shown && !pinsAt.equals(model.matrixWorld)) placePins();
     if (marked) {
       glowed = true;
       marked = false;
@@ -1048,6 +1069,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       zoomGrid();
       renderer.shadowMap.needsUpdate = dirty;
       renderer.render(scene, camera);
+      if (pins.shown) pins.draw(camera, container.clientWidth, container.clientHeight);
       dirty = glowed = false;
       if (tellView) {
         const at = camera.matrixWorld.elements;
@@ -1634,6 +1656,11 @@ async function show(src: string, sameMachine: boolean) {
       arrowFor = arrow;
       drawArrow();
     },
+    setPins(next) {
+      pins.show(next);
+      placePins();
+      dirty = true;
+    },
     watchMiddles(listener) {
       tellMiddles = listener;
       if (listener && cycle && measured && measured.model === model) listener(measured.middles, measured.boxes);
@@ -1672,6 +1699,7 @@ async function show(src: string, sameMachine: boolean) {
     setDark(next) {
       floorShadow.opacity = next ? SHADOW.dark : SHADOW.light;
       grid.setDark(next);
+      pins.setDark(next);
       dirty = true;
     },
     setQuality(next) {
@@ -1720,6 +1748,7 @@ async function show(src: string, sameMachine: boolean) {
       trees = { built: true };
       faceMarker.dispose();
       moveArrow.dispose();
+      pins.dispose();
       grid.dispose();
       disc.dispose();
       factory.dispose();

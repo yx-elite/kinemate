@@ -54,6 +54,12 @@ test("shows the parts tree of an imported STEP file within 10 s, with every part
   expect(await tree.getByRole("listitem").first().evaluate((row) => row.getAnimations().some((motion) => motion instanceof CSSAnimation))).toBe(false);
   await tree.getByRole("button", { name: /^Pallet \(SUB\)/ }).click();
   await expect(tree.getByRole("listitem", { name: /^Pallet \(SUB\):6/ })).toBeVisible();
+  // A part's menu copies its part number: its name without the number of its copy.
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await tree.getByRole("button", { name: "More for Pallet (SUB):6" }).click();
+  await page.getByRole("menuitem", { name: "Copy part number" }).click();
+  await expect(page.getByText("Copied Pallet (SUB)", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Pallet (SUB)");
   // The arrow label sits inside each belt module. Close the pallets so its row has room.
   await tree.getByRole("button", { name: /^Pallet \(SUB\)/ }).first().click();
   await tree.getByRole("button", { name: /^Belt Module \(SUB\) ×2/ }).click();
@@ -948,6 +954,30 @@ test("the slider hides every part smaller than a size, this browser keeps it, an
   await expect(preview(page)).not.toHaveAttribute("data-hidden");
   await page.getByRole("button", { name: "Display" }).click();
   await expect(displayCard(page)).toContainText("Off");
+});
+
+test("Add to chat points Kinora at one copy of a part: a numbered chip above the chat's box, and its pin in 3D", async ({ page }) => {
+  await processed(page, conveyor);
+  await openModel(page);
+  const tree = parts(page).getByRole("list");
+  await tree.getByRole("button", { name: /^Pallet \(SUB\)/ }).click();
+  // From the part's menu, with the chat shut: the bar at the foot of the stage opens wide with the part as
+  // chip 1, ready for your words, and the chat stays shut.
+  await tree.getByRole("button", { name: "More for Pallet (SUB):6" }).click();
+  await page.getByRole("menuitem", { name: "Add to chat" }).click();
+  const chips = page.getByRole("list", { name: "Chosen for the message" });
+  await expect(chips.getByRole("listitem")).toHaveText(["1Pallet (SUB):6"]);
+  await expect(page.getByRole("textbox", { name: "Message Kinora" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Close the chat" })).toHaveCount(0);
+  await expect(preview(page)).toHaveAttribute("data-pins", "1");
+  // While you write on the bar, the cards step aside; leave it and they come back. The same part again
+  // stays one chip. Take it off and its pin goes.
+  await page.getByRole("textbox", { name: "Message Kinora" }).blur();
+  await tree.getByRole("button", { name: "More for Pallet (SUB):6" }).click();
+  await page.getByRole("menuitem", { name: "Add to chat" }).click();
+  await expect(chips.getByRole("listitem")).toHaveCount(1);
+  await chips.getByRole("button", { name: "Take off Pallet (SUB):6" }).click();
+  await expect(preview(page)).not.toHaveAttribute("data-pins");
 });
 
 test("Show only leaves out the rest of the machine, keeps what you hid, and the rest comes back as it was", async ({ page }) => {

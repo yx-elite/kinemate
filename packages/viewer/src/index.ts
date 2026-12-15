@@ -9,3 +9,4 @@ export { FINISHES } from "./materials.ts";
 export { VIEWS, type ViewSide } from "./views.ts";
 export { ViewCube } from "./view-cube.tsx";
 export type { MoveArrow } from "./move-arrow.ts";
+export type { Pin } from "./pins.ts";

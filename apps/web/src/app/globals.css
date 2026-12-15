@@ -5,7 +5,8 @@
 
 /* Dark when chosen, or when the system is dark and light was not chosen. Matches theme.css. */
 @custom-variant dark {
-  &:where([data-theme="dark"], [data-theme="dark"] *) {
+  /* Also a dark island: the cards and menus over a dark 3D stage on a light page (`data-tone` on <html>, set by the stage). */
+  &:where([data-theme="dark"], [data-theme="dark"] *, :root[data-tone="dark"] :is(.menu, .on-stage), :root[data-tone="dark"] :is(.menu, .on-stage) *) {
     @slot;
   }
   @media (prefers-color-scheme: dark) {
@@ -15,8 +16,10 @@
   }
 }
 
-/* Every colour comes from @kinemate/design. This file only gives shadcn's names to our tokens. */
-:root {
+/* Every colour comes from @kinemate/design. This file only gives shadcn's names to our tokens.
+   A dark island sets them again from its own dark tokens. */
+:root,
+:root[data-tone="dark"] :is(.menu, .on-stage) {
   --background: var(--km-shell);
   --foreground: var(--km-ink);
   --card: var(--km-surface);
@@ -42,7 +45,8 @@
  * Light: a hairline ring and a short contact shadow, like paper on a desk.
  * Dark: shadows don't show on dark, so a faint light ring and a light top edge do the work.
  */
-:root {
+:root,
+:root[data-tone="dark"] :is(.menu, .on-stage) {
   --edge: color-mix(in oklab, var(--km-carbon) 9%, transparent);
   --edge-strong: color-mix(in oklab, var(--km-carbon) 15%, transparent);
   --fill-raised: var(--km-surface);
@@ -534,6 +538,22 @@
   border-radius: calc(var(--radius-lg) + 4px);
 }
 
+/* The box beside an answer you tick with others: a ring with the slim corner, filled with a check once ticked (`data-on`). */
+@utility tick {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--muted-foreground);
+  border-radius: var(--radius-sm);
+  &[data-on] {
+    border-color: var(--foreground);
+    background-color: var(--foreground);
+    color: var(--background);
+  }
+}
+
 /* Inline code in Kinora's words, such as a part name: a quiet chip that wraps with the line. */
 @utility code {
   border-radius: var(--radius-md);
@@ -648,6 +668,10 @@
 @utility menu {
   @apply float;
   border-radius: calc(var(--radius-lg) + 4px);
+  /* A dark island: its words take the island's text colour, not the light page's. */
+  [data-tone="dark"] & {
+    color: var(--km-ink);
+  }
   [data-frost]:not([data-solid]) & {
     background-color: var(--fill-frost);
     backdrop-filter: blur(20px) saturate(1.5);
@@ -657,6 +681,14 @@
       background-color: var(--km-surface);
       backdrop-filter: none;
     }
+  }
+}
+
+/* A lone control that floats on a 3D stage with no card around it, such as the builder's chip. It adds no look of its own:
+   over a dark stage on a light page it is a dark island like the menus, so it doesn't stand there in white. */
+@utility on-stage {
+  [data-tone="dark"] & {
+    color: var(--km-ink);
   }
 }
 

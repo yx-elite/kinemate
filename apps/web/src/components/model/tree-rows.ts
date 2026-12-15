@@ -152,4 +152,5 @@ export function rowsBelow(index: TreeIndex, key: string): string[] {
 export const startOpen = (index: TreeIndex) => new Set(index.tops.flatMap((entry) => (entry.kind === "node" ? [entry.node.path] : [])));
 
 /** "Leg 870:3" is copy 3 of "Leg 870", as design programs name copies. */
-const designName = (name: string) => name.replace(/:\d+$/, "");
+/** A part's name without the number of its copy, such as "Leg 870" for "Leg 870:3": the name every copy shares, often its part number. */
+export const designName = (name: string) => name.replace(/:\d+$/, "");
