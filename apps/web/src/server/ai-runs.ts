@@ -407,6 +407,8 @@ export function createRuns({
     const chatStartedAt = Date.parse(current.startedAt);
     const { choice } = current.turn;
     const chat = await openChat(current, inputs, how);
+    /** The chat file's last line on its way: the run has finished only once it landed. */
+    let chatSaved = Promise.resolve();
     let cost: RunCost = { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0, usdExact: false };
     let limit: PlanLimit | undefined;
     let windows: PlanLimit[] | undefined;
@@ -463,7 +465,7 @@ export function createRuns({
       }
       const event = { ...happened, at: Math.round((clock() - chatStartedAt) / 100) / 10 };
       current.events.push(event);
-      chat.add(event).catch((error: unknown) => console.error("Kinemate couldn't add to the chat file:", error));
+      chatSaved = chat.add(event).catch((error: unknown) => console.error("Kinemate couldn't add to the chat file:", error));
       if (event.type === "cost") cost = { tokens: event.tokens, usd: event.usd, usdExact: event.usdExact };
       if (event.type === "limit") {
         limit = { window: event.window, used: event.used, resetsAt: event.resetsAt, status: event.status };
@@ -618,6 +620,7 @@ export function createRuns({
       clearInterval(lockCheck);
       await Promise.allSettled(applying);
       await noting;
+      await chatSaved;
       await addUsage(usage(end.end, end)).catch((error: unknown) => console.error("Kinemate couldn't add to the usage file:", error));
       await removeRunFolder(folder).catch((error: unknown) => console.error("Kinemate couldn't delete a run folder:", error));
     });
