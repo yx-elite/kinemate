@@ -4,10 +4,10 @@ import { gradedBy, type Level, type Preset, type Quality, SHADOW_DETAILS, SHARPN
 import type { Drawn } from "@kinemate/viewer";
 import { type Choice, Segmented } from "@/components/segmented";
 import { Switch } from "@/components/ui/switch";
-import { Advanced, EVEN, Group, Row, Settings } from "./parts";
+import { Advanced, EVEN, Group, Row, Settings, type LookState } from "./parts";
 
 const PRESETS: Choice<Preset>[] = [
-  { value: "automatic", label: "Automatic" },
+  { value: "automatic", label: "Auto" },
   { value: "standard", label: "Standard" },
   { value: "high", label: "High" },
   { value: "ultra", label: "Ultra" },
@@ -26,18 +26,15 @@ type Props = {
   onChange: (quality: Quality) => void;
   /** How the picture is drawn now, once the 3D view has said so. */
   drawn?: Drawn;
-  /** The floor grid, which each browser remembers for itself. */
-  grid: boolean;
-  onGrid: (on: boolean) => void;
-  /** The words at the foot: whether changes are saved. */
-  note: string;
+  /** Whether changes are saved, for the foot. */
+  state: LookState;
 };
 
 /**
  * The quality settings. A ready-made level comes first, with what the picture is drawn at now.
- * Then the floor's grid and shadow. Sharpness and shadow detail are folded under "Advanced".
+ * Then the floor's shadow. The floor grid lives in Display on the stage. Sharpness and shadow detail are folded under "Advanced".
  */
-export function QualitySettings({ quality, onChange, drawn, grid, onGrid, note }: Props) {
+export function QualitySettings({ quality, onChange, drawn, state }: Props) {
   const graded = gradedBy(quality, drawn?.lowered);
   const set = (change: Quality) => onChange({ ...quality, ...change });
   /** A ready-made level draws what it draws: a sharpness or shadow detail set by hand goes. */
@@ -49,18 +46,13 @@ export function QualitySettings({ quality, onChange, drawn, grid, onGrid, note }
   };
 
   return (
-    <Settings note={note} reset="Reset quality" chosen={quality} onReset={() => onChange({})}>
+    <Settings state={state} reset="Reset quality" chosen={quality} onReset={() => onChange({})}>
       <Group label="Quality" info={<span role="status" aria-label="Drawn at">{drawnWords(graded.preset, drawn)}</span>}>
         {() => <Segmented size="sm" label="Quality" value={graded.preset} onChange={choosePreset} choices={PRESETS} className={EVEN} />}
       </Group>
-      <div className="flex flex-col gap-1">
-        <Row label="Floor grid">
-          <Switch label="Floor grid" checked={grid} onChange={onGrid} />
-        </Row>
-        <Row label="Shadow on the floor">
-          <Switch label="Shadow on the floor" checked={graded.floorShadow} onChange={(floorShadow) => set({ floorShadow })} />
-        </Row>
-      </div>
+      <Row label="Shadow on the floor">
+        <Switch label="Shadow on the floor" checked={graded.floorShadow} onChange={(floorShadow) => set({ floorShadow })} />
+      </Row>
       <Advanced>
         <Group label="Sharpness">
           {() => <Segmented size="sm" label="Sharpness" value={String(graded.sharpness)} onChange={(value) => set({ sharpness: Number(value) as Quality["sharpness"] })} choices={SHARPNESS_CHOICES} className={EVEN} />}

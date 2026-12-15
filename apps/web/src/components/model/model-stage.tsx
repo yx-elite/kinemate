@@ -12,6 +12,7 @@ import { type CSSProperties, type KeyboardEvent as KeyEvent, type ReactNode, use
 import { ActionButton } from "@/components/action-button";
 import { backdropOf } from "@/components/look/backdrop";
 import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
+import { Skel } from "@/components/skel";
 import { ChatButton } from "@/components/motion/chat-button";
 import type { KinoraAct, PendingChange } from "@/components/motion/kinora-act";
 import { type ChatHandle, MOTION_WIDTH, MotionPanel, useMotionWidth } from "@/components/motion/motion-panel";
@@ -250,6 +251,8 @@ export function ModelStage({
   const [dock, setDock] = useState<HTMLElement | null>(null);
   /** Parts the chat marks, such as one moving group or what Claude looks at. */
   const [marked, setMarked] = useState<readonly string[]>(NO_PATHS);
+  /** The parts of the material under the pointer in the Look panel. */
+  const [pointed, setPointed] = useState<readonly string[]>(NO_PATHS);
   /** Counts the clicks beside the machine: each one clears everything chosen or marked, in the chat and on the timeline too. */
   const [clears, setClears] = useState(0);
   /** A click on the model chooses its part. Beside the machine it clears everything: no part, no marked group, no chosen step, nothing see-through. */
@@ -332,7 +335,7 @@ export function ModelStage({
             grid={grid}
             belowFloor={belowFloor}
             selected={selected}
-            marked={phone ? (phoneChat ? marked : stepMarked) : chatOpen ? marked : stepMarked}
+            marked={pointed.length > 0 ? pointed : phone ? (phoneChat ? marked : stepMarked) : chatOpen ? marked : stepMarked}
             hidden={hiding.hidden}
             motion={page === "motion" ? (trying ?? ghost ?? motionFile.motion) : null}
             motionOf={`${moduleId}/${revision}`}
@@ -397,7 +400,7 @@ export function ModelStage({
             width={lookWidth}
             onWidth={setLookWidth}
             range={LOOK_WIDTH}
-            drawerTitle={<LookTitle state={lookState} />}
+            drawerTitle={<LookTitle />}
           >
             {(titled) => (
               <LookPanel
@@ -414,8 +417,7 @@ export function ModelStage({
                 quality={quality.chosen}
                 onQuality={quality.change}
                 drawn={drawn}
-                grid={grid}
-                onGrid={showGrid}
+                onPointMaterial={setPointed}
                 state={lookState}
                 titled={titled}
                 closeHref={modelHref(workspaceId, moduleId, asked)}
@@ -859,15 +861,6 @@ const SKELETON_ROWS: readonly (readonly [depth: number, opens: boolean, length: 
   [1, false, 96, false],
   [1, false, 120, false],
 ];
-
-/**
- * One grey shape of the loading card: `at` is where it stands from the card's left, for the sweep,
- * and `corner` is the corner of what it stands for: a tag (md) or a button (lg).
- */
-function Skel({ at, corner, className, style }: { at: number; corner?: "md" | "lg"; className: string; style?: CSSProperties }) {
-  const shape = { ...style, "--skel-at": `${at}px`, "--skel-corner": corner && `var(--radius-${corner})` } as CSSProperties;
-  return <span className={cn("skel shrink-0", className)} style={shape} />;
-}
 
 /**
  * The parts card while the parts tree is read: the shape of a real tree, with arrows, icons, names,

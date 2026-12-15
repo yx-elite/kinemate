@@ -4,12 +4,14 @@ import type { Finish, MaterialChoice, Materials } from "@kinemate/schema";
 import { FINISHES, type FoundMaterials, type UsedMaterial } from "@kinemate/viewer";
 import { cn } from "cn";
 import { ChevronRight } from "lucide-react";
-import { type CSSProperties, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useState } from "react";
+import { Skel } from "@/components/skel";
+import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { GLIDE } from "@/lib/glide";
 import { colourName } from "@/lib/colour-name";
 import { type PartCopies, sourceOf } from "./part-copies";
-import { ColourRow, Group, Settings, type TileChoice, Tiles } from "./parts";
+import { ColourRow, Group, Settings, type TileChoice, Tiles, type LookState } from "./parts";
 
 const NAMES: Record<Finish, string> = {
   aluminium: "Aluminium",
@@ -102,19 +104,45 @@ type Props = {
   selected: string | null;
   /** The copies of each part, from the parts tree. */
   copies: PartCopies;
-  /** The words at the foot: whether changes are saved. */
-  note: string;
+  /** Hears the paths of the parts in the material under the pointer, to mark them in the 3D view, or none. */
+  onPoint: (paths: readonly string[]) => void;
+  /** Whether changes are saved, for the foot. */
+  state: LookState;
 };
+
+const NO_PATHS: readonly string[] = [];
+
+/** How long the name is on each loading row. Each row starts its sweep 12 px after the one above, so the light leans. */
+const SKELETON_NAMES = [128, 104, 116, 92, 136, 100];
+
+/** The list while the 3D view finds the materials: the shape of real rows, so nothing jumps when they come. */
+function MaterialsSkeleton() {
+  return (
+    <div aria-busy aria-label="Finding the materials" className="flex flex-col">
+      {SKELETON_NAMES.map((length, row) => (
+        <div key={length} aria-hidden className="flex h-10 items-center gap-2.5">
+          <Skel at={12 + row * 12} corner="md" className="size-6" />
+          <Skel at={46 + row * 12} className="h-2.5" style={{ width: length }} />
+          <Skel at={250 + row * 12} corner="md" className="ml-auto h-4.5 w-7" />
+          <span className="size-4" />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /**
  * What the machine's parts are made of. With nothing selected, it lists the CAD colours the machine
- * uses, each with the material Kinemate guessed from it, and a change applies to every part of that
+ * uses, each named by its colour and the material Kinemate guessed from it, with how many parts
+ * have it. Pointing at one marks its parts in the 3D view. A change applies to every part of that
  * colour. With a part selected, a change applies to that part and every copy of it, which the 3D
  * view always draws alike. The choice is saved under the copy it was made on, and replaces one
  * made on another copy.
  */
-export function MaterialsSettings({ materials, onChange, found, selected, copies, note }: Props) {
+export function MaterialsSettings({ materials, onChange, found, selected, copies, onPoint, state }: Props) {
   const [open, setOpen] = useState<string | null>(null);
+  // The list goes when a part is selected or the tab changes: nothing stays marked after it.
+  useEffect(() => () => onPoint(NO_PATHS), [selected, onPoint]);
   const used = found?.used ?? [];
   const byColour = materials.byColour ?? {};
   /** How a part of CAD colour `cad` shows when nobody chose for the part itself. */
@@ -129,7 +157,7 @@ export function MaterialsSettings({ materials, onChange, found, selected, copies
   const mine = useMemo(() => (selected === null ? undefined : copies.about(selected)), [copies, selected]);
   return (
     <Settings
-      note={note}
+      state={state}
       reset={mine ? "Reset this part" : "Reset materials"}
       chosen={mine ? without(materials.byPart, (key) => !mine(key)) : materials}
       onReset={() => onChange(mine ? tidy({ ...materials, byPart: without(materials.byPart, mine) }) : {})}
@@ -138,26 +166,40 @@ export function MaterialsSettings({ materials, onChange, found, selected, copies
         <Group label="Materials" info="Guessed from each colour. Click a part to change only that part and its copies.">
           {(labelId) =>
             used.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Finding the materials…</p>
+              <MaterialsSkeleton />
             ) : (
               <ul aria-labelledby={labelId} className="-mx-1.5 flex flex-col">
                 {used.map((entry) => {
                   const choice = byColour[entry.colour];
                   const shown = colourShows(entry.colour, entry);
                   const expanded = open === entry.colour;
+                  const point = () => onPoint(entry.paths);
                   return (
                     <li key={entry.colour} className="flex flex-col">
-                      <button type="button" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : entry.colour)} className="focus-ring item flex h-11 w-full items-center gap-2.5 px-1.5 text-left">
-                        <span aria-hidden style={{ ...finishPicture(shown), width: 28, height: 28 }} className="tile border" />
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate text-[13px] font-medium">
-                            {NAMES[shown.finish]}
-                            {!choice && <span className="font-normal text-muted-foreground"> · Auto</span>}
-                          </span>
-                          <span className="truncate text-xs text-muted-foreground">
-                            {colourName(entry.colour)} <span className="font-mono text-[11px] uppercase">{entry.colour}</span> · {entry.parts} {entry.parts === 1 ? "part" : "parts"}
-                          </span>
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        onClick={() => setOpen(expanded ? null : entry.colour)}
+                        onPointerEnter={point}
+                        onPointerLeave={() => onPoint(NO_PATHS)}
+                        onFocus={(event) => event.currentTarget.matches(":focus-visible") && point()}
+                        onBlur={() => onPoint(NO_PATHS)}
+                        className="group focus-ring item flex h-10 w-full items-center gap-2.5 px-1.5 text-left text-[13px]"
+                      >
+                        <span aria-hidden style={finishPicture(shown)} className="tile shrink-0 border" />
+                        <span className="min-w-0 flex-1 truncate">
+                          {colourName(choice?.colour ?? entry.colour)} {NAMES[shown.finish].toLowerCase()}
+                          <span className="ml-1.5 hidden font-mono text-[11px] text-muted-foreground uppercase group-hover:inline group-focus-visible:inline">{entry.colour}</span>
                         </span>
+                        {choice && (
+                          <span title="Changed" className="size-1.5 shrink-0 rounded-full bg-foreground">
+                            <span className="sr-only">Changed</span>
+                          </span>
+                        )}
+                        <Tag className="shrink-0 tabular-nums">
+                          {entry.parts.toLocaleString("en")}
+                          <span className="sr-only"> {entry.parts === 1 ? "part" : "parts"}</span>
+                        </Tag>
                         <ChevronRight aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform", GLIDE, expanded && "rotate-90")} />
                       </button>
                       {expanded && (

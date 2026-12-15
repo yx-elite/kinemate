@@ -559,7 +559,7 @@ test("the Look page keeps the model on the stage, and the builder's light and qu
   await lookPanel(page).getByRole("radio", { name: "Back", exact: true }).click();
   await lookPanel(page).getByRole("slider", { name: "Brightness" }).focus();
   for (let step = 0; step < 10; step++) await page.keyboard.press("ArrowLeft");
-  await expect(lookPanel(page).getByText("0.40")).toBeVisible();
+  await expect(lookPanel(page).getByText("40%")).toBeVisible();
   await expect(lookPanel(page).getByRole("status", { name: "Look" })).toHaveText("Saved");
   await expect.poll(savedLight).toEqual({ sun: "backlit", brightness: 0.4 });
   await expect.poll(() => brightness(page)).toBeLessThan(before - 3);
@@ -570,7 +570,7 @@ test("the Look page keeps the model on the stage, and the builder's light and qu
   expect(await width()).toBe(336);
   await edge.dblclick();
   await expect.poll(width).toBe(320);
-  await expect(lookPanel(page).getByText("0.40")).toBeVisible();
+  await expect(lookPanel(page).getByText("40%")).toBeVisible();
   // A direction set by hand is no ready-made main light any more.
   await lookPanel(page).getByRole("button", { name: "Advanced" }).click();
   await lookPanel(page).getByRole("slider", { name: "Light direction" }).focus();
@@ -585,7 +585,7 @@ test("the Look page keeps the model on the stage, and the builder's light and qu
   // Quality has its own tab. A level draws fewer or more pixels, and is saved like the light.
   const sharpness = () => preview(page).locator("canvas").evaluate((canvas: HTMLCanvasElement) => canvas.width / canvas.clientWidth / Math.min(devicePixelRatio, 2));
   await lookPanel(page).getByRole("radio", { name: "Quality" }).click();
-  await expect(lookPanel(page).getByRole("radio", { name: "Automatic" })).toBeChecked();
+  await expect(lookPanel(page).getByRole("radio", { name: "Auto" })).toBeChecked();
   expect(await sharpness()).toBeCloseTo(LEVELS.high.sharpness, 1);
   await lookPanel(page).getByRole("radio", { name: "Standard" }).click();
   await expect.poll(sharpness).toBeCloseTo(LEVELS.standard.sharpness, 1);
@@ -602,11 +602,6 @@ test("the Look page keeps the model on the stage, and the builder's light and qu
   await lookPanel(page).getByRole("switch", { name: "Shadow on the floor" }).click();
   await expect.poll(sharpness).toBeCloseTo(2, 1);
   await expect.poll(savedQuality).toEqual({ preset: "standard", sharpness: 2, floorShadow: false });
-  // The floor grid's switch is this browser's own: it is not part of the saved quality.
-  await expect(page.getByRole("status", { name: "Floor grid" })).toBeHidden();
-  await lookPanel(page).getByRole("switch", { name: "Floor grid" }).click();
-  await expect(page.getByRole("status", { name: "Floor grid" })).toBeVisible();
-  await lookPanel(page).getByRole("switch", { name: "Floor grid" }).click();
   await page.reload();
   await lookPanel(page).getByRole("radio", { name: "Quality" }).click({ timeout: 30_000 });
   await expect(lookPanel(page).getByRole("radio", { name: "Standard" })).toBeChecked();
@@ -759,19 +754,26 @@ test("the builder changes the material of every part in a colour, or of one part
   const savedMaterials = async () => (await savedLook()).materials;
   await pick("Materials");
 
-  // The list names each CAD colour with the material Kinemate guessed from it.
+  // The list names each CAD colour with the material Kinemate guessed from it, and how many parts have it.
   const list = lookPanel(page).getByRole("list", { name: "Materials" });
   await expect(list.getByRole("listitem").first()).toBeVisible();
   const first = list.getByRole("button").first();
   const colour = (await first.textContent())!.match(/#[0-9a-f]{6}/)![0];
-  await expect(first).toContainText("Auto");
+  const count = String(Number.parseInt((await first.textContent())!.split(colour)[1].replace(",", ""), 10));
+  await expect(first).not.toContainText("Changed");
+
+  // Pointing at a material marks its parts in the 3D view.
+  await first.hover();
+  await expect(preview(page)).toHaveAttribute("data-marked", count);
+  await lookPanel(page).getByRole("radio", { name: "Materials" }).hover();
+  await expect(preview(page)).not.toHaveAttribute("data-marked");
 
   // A finish changes every part of that colour, and is saved under the colour.
   await first.click();
   await pick("Rubber");
   await expect.poll(savedMaterials).toEqual({ byColour: { [colour]: { finish: "rubber" } } });
-  await expect(first).toContainText("Rubber");
-  await expect(first).not.toContainText("Auto");
+  await expect(first).toContainText("rubber");
+  await expect(first).toContainText("Changed");
   await lookPanel(page).getByRole("button", { name: "Clear my choice" }).click();
   await expect.poll(savedMaterials).toBeUndefined();
   await pick("Rubber");
@@ -1083,7 +1085,7 @@ test("someone who isn't building can try a light, it is never saved, and Reset b
   await lookPanel(page).getByRole("radio", { name: "Side" }).click();
   const banner = page.getByRole("status").filter({ hasText: "Trying a look" });
   await expect(banner).toContainText("Only the builder can save it.");
-  await expect(lookPanel(page).getByRole("status", { name: "Look" })).toHaveText("Not saved");
+  await expect(lookPanel(page).getByRole("status", { name: "Look" })).toHaveText("Only the builder can save");
   // Longer than a save takes to start: nothing was written.
   await page.waitForTimeout(800);
   expect(await savedLight()).toBeUndefined();
