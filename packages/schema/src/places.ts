@@ -1,5 +1,9 @@
-import { AWAY, carriedThings, GROUND, type Group, type MotionStep, type MoveProfile, type StepTime, timing } from "./ai-run.ts";
+import { AWAY, carriedThings, GROUND, type Group, type MotionStep, type MoveProfile, type StepTime, timing, turnsRound } from "./ai-run.ts";
 import { along, type MotionFile, startOfCycle } from "./motion.ts";
+import { linkage, pinLoops } from "./linkage.ts";
+import { dot, isStill, jointMove, type Move, minus, movedPoint, type Point, shift, STILL, after, turned, undo, unit } from "./moves.ts";
+
+export { isStill, type Move, movedPoint, STILL } from "./moves.ts";
 
 // Where everything is at any time of the cycle: the one sum the 3D view, the timeline and Kinora
 // all read. A slide or turn stands where its moves put it, on top of the group it is mounted on.
@@ -8,56 +12,9 @@ import { along, type MotionFile, startOfCycle } from "./motion.ts";
 // plays, and the thing keeps its place as it changes hands, so it goes on from where it was left.
 // See docs/motion.md.
 
-/** A point or a direction, in mm in the drawing's frame. */
-type Point = readonly [number, number, number];
 /** A box as drawn: its lowest and highest corner, in mm in the drawing's frame. */
 export type DrawnBox = readonly [Point, Point];
 
-/**
- * A move in space, from where something is drawn: a turn, then a shift in mm, as the three rows of
- * a matrix, four numbers each.
- */
-export type Move = readonly number[];
-/** No move at all: where the drawing shows it. */
-export const STILL: Move = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
-
-const shift = ([x, y, z]: Point): Move => [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z];
-/** `a` after `b`. */
-const then = (a: Move, b: Move): Move => {
-  const out = new Array<number>(12);
-  for (let row = 0; row < 3; row++) {
-    for (let column = 0; column < 4; column++) out[row * 4 + column] = a[row * 4] * b[column] + a[row * 4 + 1] * b[4 + column] + a[row * 4 + 2] * b[8 + column] + (column === 3 ? a[row * 4 + 3] : 0);
-  }
-  return out;
-};
-/** The move that takes `move` back: its turn the other way, then its shift undone. */
-const undo = (m: Move): Move => {
-  const turn = [m[0], m[4], m[8], m[1], m[5], m[9], m[2], m[6], m[10]];
-  const at = (row: number) => -(turn[row * 3] * m[3] + turn[row * 3 + 1] * m[7] + turn[row * 3 + 2] * m[11]);
-  return [turn[0], turn[1], turn[2], at(0), turn[3], turn[4], turn[5], at(1), turn[6], turn[7], turn[8], at(2)];
-};
-/** Where `move` puts a point. */
-export const movedPoint = (m: Move, [x, y, z]: Point): Point => [m[0] * x + m[1] * y + m[2] * z + m[3], m[4] * x + m[5] * y + m[6] * z + m[7], m[8] * x + m[9] * y + m[10] * z + m[11]];
-/** Where `move` points a direction: its turn alone. */
-const turned = (m: Move, [x, y, z]: Point): Point => [m[0] * x + m[1] * y + m[2] * z, m[4] * x + m[5] * y + m[6] * z, m[8] * x + m[9] * y + m[10] * z];
-/** A turn of `degrees` about the line through `origin` along the unit direction `axis`. */
-const turnAbout = ([x, y, z]: Point, origin: Point, degrees: number): Move => {
-  const angle = (degrees * Math.PI) / 180;
-  const c = Math.cos(angle);
-  const s = Math.sin(angle);
-  const k = 1 - c;
-  const turn: Move = [c + x * x * k, x * y * k - z * s, x * z * k + y * s, 0, y * x * k + z * s, c + y * y * k, y * z * k - x * s, 0, z * x * k - y * s, z * y * k + x * s, c + z * z * k, 0];
-  return then(shift(origin), then(turn, shift([-origin[0], -origin[1], -origin[2]])));
-};
-/** True for a move too small to see. */
-export const isStill = (m: Move) => m.every((value, at) => Math.abs(value - STILL[at]) < 1e-9);
-
-const unit = (v: readonly number[]): Point => {
-  const length = Math.hypot(v[0], v[1], v[2]) || 1;
-  return [v[0] / length, v[1] / length, v[2] / length];
-};
-const dot = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const minus = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const middle = ([low, high]: DrawnBox): Point => [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2];
 
 /** The box around `box` once `move` moved it: its middle and half its size each way. */
@@ -83,6 +40,8 @@ const REACH = 50;
 const BESIDE = 200;
 /** A thing this near a station stands at it, in mm. */
 const AT_STATION = 20;
+/** How far past its travel, in mm or degrees, the pin may take a group before it counts: the numbers Kinora reads off the drawing are near, not exact. */
+const PAST = 0.05;
 /** Two things whose boxes go this deep into each other, in mm, stand in the same place: drawings touch and overlap a little. */
 const CLASH = 10;
 
@@ -130,10 +89,18 @@ export type Places = {
   stationOf(id: string, t: number): string | undefined;
   /** Carried things the steps bring to stand in the same place, each pair once, with the moment it first shows: two things can't be in one place, so a step is missing or wrong. */
   clashes: Clash[];
+  /** Pinned loops that come apart, or push a group past its travel, somewhere the cycle takes them. */
+  pins: PinTrouble[];
 };
 
 /** Two carried things that stand in the same place from `from` seconds on. */
 export type Clash = { a: string; b: string; from: number };
+
+/**
+ * A pinned loop that goes wrong as the cycle plays, at the driver's place `at`: it comes apart there
+ * (`apart`: the loop can't close further), or the pin takes one of its groups past its travel.
+ */
+export type PinTrouble = { pin: string; driver: string; at: number } & ({ kind: "apart" } | { kind: "past"; group: string; to: number });
 
 /** How far along its time a move is when it has gone `share` of its way: `along`, the other way round. */
 function timeShare(share: number, profile: MoveProfile): number {
@@ -179,10 +146,16 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
     return seconds * (belts.get(id)?.speed ?? 0);
   };
 
-  /** Where a slide or turn stands on its own travel at `t`: each move takes it on from where the one before left it. A turn that follows a belt turns as far as the belt has run. */
+  // The pinned loops: their drivers move as their steps say, and the pin moves the rest.
+  const linkages = pinLoops(movers, new Set(movesOf.keys())).loops.flatMap(({ driver, ...loop }) => (driver === undefined ? [] : [{ ...loop, driver, linkage: linkage({ ...loop, driver }, movers) }]));
+  const followed = new Map(linkages.flatMap((loop) => loop.followers.map((id, index) => [id, { loop, index }] as const)));
+
+  /** Where a slide or turn stands on its own travel at `t`: each move takes it on from where the one before left it. A turn that follows a belt turns as far as the belt has run, and a group a pin moves goes where its loop's driver puts it. */
   const position = (id: string, t: number): number => {
     const group = movers.get(id);
     if (!group) return 0;
+    const pinned = followed.get(id);
+    if (pinned) return pinned.loop.linkage.follow(position(pinned.loop.driver, t))[pinned.index];
     let at = startOfCycle(group);
     if (group.kind === "turn" && group.drivenBy) return at + (beltRan(group.drivenBy.belt, t) / (Math.PI * group.drivenBy.diameter)) * 360;
     for (const move of movesOf.get(id) ?? []) {
@@ -198,9 +171,8 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
   const moverMove = (id: string, t: number, seen: readonly string[] = []): Move => {
     const group = movers.get(id);
     if (!group || seen.includes(id)) return STILL;
-    const by = position(id, t) - group.modelledAt;
-    const own = by === 0 ? STILL : group.kind === "slide" ? shift(unit(group.axis).map((value) => value * by) as unknown as Point) : turnAbout(unit(group.axis), group.origin, by);
-    return group.on === undefined ? own : then(moverMove(group.on, t, [...seen, id]), own);
+    const own = jointMove(group, position(id, t));
+    return group.on === undefined ? own : after(moverMove(group.on, t, [...seen, id]), own);
   };
 
   const things = carriedThings(motion.groups);
@@ -258,15 +230,15 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
     if (span.ride) {
       const { start, end, way, by, speed } = span.ride;
       const gone = speed !== undefined ? Math.min(by, speed * Math.max(0, Math.min(t, end) - start)) : by * (t >= end ? 1 : t <= start ? 0 : along((t - start) / (end - start), "smooth"));
-      if (gone !== 0) own = then(shift([way[0] * gone, way[1] * gone, way[2] * gone]), own);
+      if (gone !== 0) own = after(shift([way[0] * gone, way[1] * gone, way[2] * gone]), own);
     }
-    return then(holderMove(span.on, t, seen), own);
+    return after(holderMove(span.on, t, seen), own);
   }
   /** A thing changes hands at `t` and keeps its place, or stands where `world` puts it. */
   const hand = (id: string, t: number, on: string, rest: Pick<Span, "taken" | "why">, world?: Move) => {
     const list = spans.get(id)!;
     const now = world ?? worldOf(list.at(-1)!, t, [id]);
-    const next: Span = { from: t, on, base: then(undo(holderMove(on, t, [id])), now), ...rest };
+    const next: Span = { from: t, on, base: after(undo(holderMove(on, t, [id])), now), ...rest };
     // A change at the very moment of the last one takes its place.
     if (list.at(-1)!.from === t) list[list.length - 1] = next;
     else list.push(next);
@@ -334,7 +306,7 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
     if (was.on !== step.belt || !box) return;
     const way = unit(belts.get(step.belt)!.direction);
     // On the belt as drawn: a mounted belt carries along its own direction, and its stations are places on it as drawn.
-    const own = then(undo(beltMove(step.belt, t)), worldOf(was, t));
+    const own = after(undo(beltMove(step.belt, t)), worldOf(was, t));
     const centre = movedPoint(own, middle(box));
     const stops = stations.map((station) => {
       const to = minus(station.at, centre);
@@ -367,7 +339,7 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
       const station = step.at === undefined ? undefined : stations.find((found) => found.name === step.at);
       const box = boxes.get(step.thing);
       // Showing up at a station: its middle as drawn goes to the station, turned as drawn. A station of a mounted belt is a place on the belt as drawn, so it moves with the belt.
-      const world = station && box ? then(belts.has(step.to) ? beltMove(step.to, t) : STILL, shift(minus(station.at, middle(box)))) : undefined;
+      const world = station && box ? after(belts.has(step.to) ? beltMove(step.to, t) : STILL, shift(minus(station.at, middle(box)))) : undefined;
       const fade = step.to === AWAY ? 0 : was.on === AWAY ? 1 : undefined;
       if (fade !== undefined) fades.set(step.thing, [...(fades.get(step.thing) ?? []), { start: t, end: t + step.time, to: fade }]);
       // A thing can't come to hold what holds it: it stays on the ground where it is instead.
@@ -432,9 +404,36 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
     }
   });
 
+  /** Where each pinned loop comes apart, or pushes a group past its travel, over the places its driver goes in the cycle. */
+  function pinTroubles(): PinTrouble[] {
+    return linkages.flatMap((loop) => {
+      const driver = movers.get(loop.driver)!;
+      const { reach, round, table } = loop.linkage;
+      const spins = turnsRound(driver);
+      const goes = [startOfCycle(driver), ...(movesOf.get(loop.driver) ?? []).map((move) => move.to)];
+      const [low, high] = spins ? [-Infinity, Infinity] : [Math.min(...goes), Math.max(...goes)];
+      const found: PinTrouble[] = [];
+      const trouble = { pin: loop.pin, driver: loop.driver };
+      // Where the driver goes past the places the loop closes at: one that spins must close it all the way round.
+      const apart = spins ? (round ? undefined : reach[1]) : low < reach[0] - PAST ? reach[0] : high > reach[1] + PAST ? reach[1] : undefined;
+      if (apart !== undefined) found.push({ ...trouble, kind: "apart", at: apart });
+      const rows = [...table.filter((row) => row.at > low && row.at < high), ...(spins ? [] : [low, high].map((at) => ({ at, follow: loop.linkage.follow(at) })))];
+      loop.followers.forEach((id, index) => {
+        const group = movers.get(id)!;
+        if (turnsRound(group)) return;
+        const least = rows.reduce((best, row) => (row.follow[index] < best.follow[index] ? row : best));
+        const most = rows.reduce((best, row) => (row.follow[index] > best.follow[index] ? row : best));
+        if (least.follow[index] < -PAST) found.push({ ...trouble, kind: "past", group: id, to: least.follow[index], at: least.at });
+        if (most.follow[index] > group.travel + PAST) found.push({ ...trouble, kind: "past", group: id, to: most.follow[index], at: most.at });
+      });
+      return found;
+    });
+  }
+
   return {
     times,
     cycle,
+    pins: pinTroubles(),
     position,
     thing,
     held,
@@ -460,7 +459,7 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
       const place = thing(id, t);
       if (!box || !place) return undefined;
       const { bottom } = chainOf(id, t);
-      const point = movedPoint(then(undo(belts.has(bottom) ? beltMove(bottom, t) : STILL), place.move), middle(box));
+      const point = movedPoint(after(undo(belts.has(bottom) ? beltMove(bottom, t) : STILL), place.move), middle(box));
       return stations.find((station) => Math.hypot(...minus(station.at, point)) <= AT_STATION)?.name;
     },
   };

@@ -70,6 +70,7 @@ function groupLine(motion: Pick<MotionFile, "groups"> | null, words: ReturnType<
   if (before.startsAt !== after.startsAt) changed.push(`starts at ${round(before.startsAt ?? drawn)} → ${round(after.startsAt ?? drawn)}${unit}`);
   if (before.spins !== after.spins) changed.push(after.spins ? "spins round and round now" : "turns back and forth now");
   if (JSON.stringify(before.drivenBy) !== JSON.stringify(after.drivenBy)) changed.push(after.drivenBy ? `turns with ${words.nameOf(after.drivenBy.belt)} (pulley ${round(after.drivenBy.diameter)} mm)` : "has steps of its own now");
+  if (JSON.stringify(before.pinnedTo) !== JSON.stringify(after.pinnedTo)) changed.push(after.pinnedTo ? `pinned to ${words.nameOf(after.pinnedTo.group)}` : "pinned to nothing now");
   if (before.speed !== after.speed) changed.push(after.speed === undefined ? "no speed now" : `runs at ${round(after.speed)} mm/s`);
   const [had, has] = [new Set((before.copies ?? []).map((copy) => copy.id)), after.copies ?? []];
   const added = has.filter((copy) => !had.has(copy.id));

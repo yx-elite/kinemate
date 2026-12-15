@@ -7,6 +7,7 @@ packages/schema/test/proposal-problems.json holds cases both must pass.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Collection
 from typing import Any
 
@@ -141,6 +142,9 @@ def proposal_problems(proposal: dict[str, Any]) -> list[str]:
     holding = _loop_in({id: None if on == id else on for id, on in starts_on.items()})
     if holding:
         problems.append(f"Carried things hold each other in a loop: {' → '.join(holding)}.")
+    if not mounted:
+        moved = {found["group"] for found in proposal["cycle"] if found["do"] == "move"}
+        problems += pin_problems(movers, moved)
     steps = {found["id"] for found in proposal["cycle"]}
     for found in proposal["cycle"]:
         name = f'Step "{found["id"]}"'
@@ -184,6 +188,106 @@ def proposal_problems(proposal: dict[str, Any]) -> list[str]:
         problems.append(f"Steps wait for each other in a loop: {' → '.join(loop)}.")
     else:
         problems += _moves_at_once(proposal["cycle"])
+    return problems
+
+
+SAME_WAY = 0.01
+"""How far from the same way two directions may be and still count as one, as the sine of the
+angle: about half a degree."""
+
+
+def _chain_of(movers: dict[str, dict[str, Any]], id: str) -> list[str]:
+    """The slides and turns `id` is mounted on, itself first."""
+    chain: list[str] = []
+    at: str | None = id
+    while at is not None and at in movers and at not in chain:
+        chain.append(at)
+        at = movers[at].get("on")
+    return chain
+
+
+def _up_to(chain: list[str], other: list[str]) -> list[str]:
+    """The part of `chain` below where it meets `other`: all of it when they meet only at the
+    ground."""
+    meets = next((at for at, id in enumerate(chain) if id in other), None)
+    return chain if meets is None else chain[:meets]
+
+
+def _unit(v: list[float]) -> tuple[float, float, float]:
+    length = math.hypot(*v) or 1
+    return (v[0] / length, v[1] / length, v[2] / length)
+
+
+def _quoted(ids: list[str]) -> str:
+    return ", ".join(f'"{id}"' for id in ids)
+
+
+def pin_problems(movers: dict[str, dict[str, Any]], moved: set[str]) -> list[str]:
+    """What is wrong with each pin, as `pinLoops` in packages/schema says it: a pin joins a loop
+    of three slides and turns that move in one plane, and steps move only one of them."""
+    problems: list[str] = []
+    loops: list[list[str]] = []
+    for group in movers.values():
+        if "pinnedTo" not in group:
+            continue
+        id, to = group["id"], group["pinnedTo"]["group"]
+        if to == id:
+            problems.append(f'"{id}" is pinned to itself.')
+            continue
+        if to not in movers:
+            problems.append(f'"{id}" is pinned to "{to}", which is no slide or turn.')
+            continue
+        one, other = _chain_of(movers, id), _chain_of(movers, to)
+        joints = [*_up_to(one, other), *_up_to(other, one)]
+        if len(joints) != 3:
+            problems.append(
+                f'"{id}" is pinned to "{to}" through {len(joints)} slides and turns '
+                f"({_quoted(joints)}). A pin joins a loop of three, such as a cylinder's rod, "
+                "its body and the lever it pushes."
+            )
+            continue
+        turn = next((movers[j] for j in joints if movers[j]["kind"] == "turn"), None)
+        if turn is None:
+            problems.append(
+                f'The loop pinned at "{id}" has no turn. It needs one, such as a lever.'
+            )
+            continue
+        n = _unit(turn["axis"])
+
+        def flat(joint: dict[str, Any], n: tuple[float, float, float] = n) -> bool:
+            a = _unit(joint["axis"])
+            if joint["kind"] == "turn":
+                across = (
+                    a[1] * n[2] - a[2] * n[1],
+                    a[2] * n[0] - a[0] * n[2],
+                    a[0] * n[1] - a[1] * n[0],
+                )
+                return math.hypot(*across) <= SAME_WAY
+            return abs(a[0] * n[0] + a[1] * n[1] + a[2] * n[2]) <= SAME_WAY
+
+        if not all(flat(movers[j]) for j in joints):
+            problems.append(
+                f'The loop pinned at "{id}" doesn\'t move in one plane: its turns need one axis, '
+                "and its slides must move across it."
+            )
+            continue
+        drivers = [
+            j for j in joints if j in moved or "startsAt" in movers[j] or "drivenBy" in movers[j]
+        ]
+        if len(drivers) > 1:
+            problems.append(
+                f'In the loop pinned at "{id}", only one group may have steps or a start of its '
+                f"own, but {_quoted(drivers)} do. The pin moves the others."
+            )
+            continue
+        loops.append(joints)
+    seen: set[str] = set()
+    for joint in (j for joints in loops for j in joints):
+        if joint in seen:
+            problems.append(
+                f'"{joint}" is in two pinned loops. A slide or turn can be in one only.'
+            )
+        seen.add(joint)
     return problems
 
 

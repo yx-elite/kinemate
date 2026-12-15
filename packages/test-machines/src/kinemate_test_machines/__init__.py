@@ -5,9 +5,14 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from . import cell, conveyor, line
+from . import cell, conveyor, line, linkage
 
-MACHINES = {"cell": cell.write, "conveyor": conveyor.write, "line": line.write}
+MACHINES = {
+    "cell": cell.write,
+    "conveyor": conveyor.write,
+    "line": line.write,
+    "linkage": linkage.write,
+}
 
 
 def main() -> None:

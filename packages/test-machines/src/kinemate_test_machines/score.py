@@ -609,6 +609,8 @@ def main() -> None:
     args = parser.parse_args()
     proposal = json.loads(args.proposal.read_text(encoding="utf-8"))
     truth = json.loads(args.truth.read_text(encoding="utf-8"))
+    if truth["kind"] not in CHECKS:
+        sys.exit(f"kinemate-score can't score a {truth['kind']} machine yet.")
     checks = CHECKS[truth["kind"]]
     points = checks.points(proposal, truth)
     cycle = checks.cycle(proposal, truth)
