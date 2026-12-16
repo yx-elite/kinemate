@@ -22,8 +22,8 @@ import type { StepImporter } from "./source-files";
 export type Shown = Pick<LookFile, "light" | "background" | "materials">;
 
 /** A revision that processing has finished, so it has a 3D model and part counts to show. */
-type Processed = RevisionRow & { parts: NonNullable<RevisionRow["parts"]>; model: NonNullable<RevisionRow["model"]> };
-const isProcessed = (revision: RevisionRow): revision is Processed => revision.parts !== null && revision.model !== null;
+export type Processed = RevisionRow & { parts: NonNullable<RevisionRow["parts"]>; model: NonNullable<RevisionRow["model"]> };
+export const isProcessed = (revision: RevisionRow): revision is Processed => revision.parts !== null && revision.model !== null;
 
 /**
  * The top of the Overview: the newest processed revision, slowly turning, and its numbers on four cards. The

@@ -388,6 +388,8 @@ export type Stage = {
   cameraFrom(): Direction;
   /** Frames the whole model again from the starting side, after you turned, moved or zoomed it. The camera glides there. */
   resetView(): void;
+  /** Draws the scene now and gives it as a WebP picture (a data URL), such as for a module's card. */
+  snapshot(): string;
   /** Frames the whole model from the side the camera looks from now. */
   fitView(): void;
   /** Frames the whole model from `side`. From below, the camera may stay under the floor until you turn it back above. */
@@ -1753,6 +1755,11 @@ async function show(src: string, sameMachine: boolean) {
       counted = { since: performance.now(), offered: 0, drawn: 0 };
     },
     resetView: () => aim(CAMERA_FROM, true),
+    snapshot() {
+      // Read in the same task as the draw: the browser clears the picture once it is on screen.
+      renderer.render(scene, camera);
+      return renderer.domElement.toDataURL("image/webp", 0.85);
+    },
     fitView: () => aim(lookingFrom(), true),
     viewFrom: (side) => aim(directionOf(side), true),
     pose() {
