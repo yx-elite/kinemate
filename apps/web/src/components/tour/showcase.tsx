@@ -194,7 +194,7 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
           <AnimatePresence mode="wait">
             <motion.div key={shot.id} {...arrive} className="pointer-events-none absolute bottom-[calc(max(44px,7cqh)+max(28px,5cqh))] left-[max(20px,4cqw)] flex max-w-[min(720px,80cqw)] flex-col gap-3 text-paper">
               {kicker && <Kicker live={live}>{kicker}</Kicker>}
-              <h2 className="font-heading text-[clamp(28px,5cqw,64px)] leading-[1.02] font-semibold tracking-tight text-balance">{shot.title}</h2>
+              <h2 className="font-heading text-[clamp(24px,3.4cqw,44px)] leading-[1.05] font-semibold tracking-tight text-balance">{shot.title}</h2>
               {shot.words && <p className="max-w-[60ch] text-[clamp(14px,1.35cqw,18px)] leading-relaxed text-pretty text-paper/80">{shot.words}</p>}
             </motion.div>
           </AnimatePresence>
