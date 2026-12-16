@@ -13,6 +13,7 @@ import { PanelLeftOpenIcon } from "@/components/icons/panel-left-open";
 import { MODULE_HREFS } from "@/components/panels/module-panel";
 import { Tag } from "@/components/tag";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { useThumb } from "@/hooks/use-thumb";
 import { GLIDE } from "@/lib/glide";
 import { workspaceHref } from "@/lib/hrefs";
 import { Tool } from "./stage-tools";
@@ -66,13 +67,7 @@ export function StageNav({
         )}
       </WithPanelShut>
       <WithPanelShut shown={folded}>
-        <nav aria-label="Module pages" className="menu flex items-center gap-0.5 p-1">
-          {MODULE_PAGES.map(({ page, label, icon }) => (
-            <PageLink key={page} href={MODULE_HREFS[page](workspace.id, module.id)} current={page === current} icon={icon}>
-              {label}
-            </PageLink>
-          ))}
-        </nav>
+        <PageLinks workspaceId={workspace.id} moduleId={module.id} current={current} />
       </WithPanelShut>
       <div className="justify-self-end">{children}</div>
       {/* While the side panel is open the name's bar steps aside, so undo and redo keep a small bar of their own beside the panel. */}
@@ -90,14 +85,29 @@ export function StageNav({
   );
 }
 
+/** The module's pages, with the raised look sliding to the one you open, as in every set of choices. */
+function PageLinks({ workspaceId, moduleId, current }: { workspaceId: string; moduleId: string; current: ModulePage }) {
+  const { track, thumb, placed } = useThumb<HTMLElement>('[aria-current="page"]', [current]);
+  return (
+    <nav ref={track} aria-label="Module pages" className="menu relative isolate flex items-center gap-0.5 p-1">
+      {thumb}
+      {MODULE_PAGES.map(({ page, label, icon }) => (
+        <PageLink key={page} href={MODULE_HREFS[page](workspaceId, moduleId)} current={page === current} icon={icon} flat={placed}>
+          {label}
+        </PageLink>
+      ))}
+    </nav>
+  );
+}
+
 /** One module page in the bar. Its icon plays while you point at the link or it has focus. */
-function PageLink({ href, current, icon: Icon, children }: { href: string; current: boolean; icon: AnimatedIcon; children: ReactNode }) {
+function PageLink({ href, current, icon: Icon, flat, children }: { href: string; current: boolean; icon: AnimatedIcon; flat: boolean; children: ReactNode }) {
   const { ref, hover } = useIconHover<MouseEvent<HTMLAnchorElement>, FocusEvent<HTMLAnchorElement>>();
   return (
     <Link
       href={href}
       aria-current={current ? "page" : undefined}
-      className="item flex h-7 items-center gap-2 px-2.5 text-[13px] transition-[background-color,box-shadow] aria-[current=page]:font-medium"
+      className={cn("item flex h-7 items-center gap-2 px-2.5 text-[13px] transition-[background-color,box-shadow] aria-[current=page]:font-medium", flat && "segment-flat")}
       {...hover}
     >
       <Icon ref={ref} size={14} />

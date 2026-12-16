@@ -10,6 +10,7 @@ import { DialogHeading } from "@/components/app-dialog";
 import { ErrorNote } from "@/components/error-note";
 import { PersonAvatar } from "@/components/person-avatar";
 import { SEGMENT_SM, segment } from "@/components/segmented";
+import { useThumb } from "@/hooks/use-thumb";
 import { useThemeChoice } from "@/components/settings/theme-picker";
 import { Tag } from "@/components/tag";
 import { Dialog, DialogBody, DialogContent, DialogSheet } from "@/components/ui/dialog";
@@ -85,14 +86,16 @@ const THEME_CHOICES: { value: Theme; label: string }[] = [
 /** The theme, right in the menu. The menu opens fresh each time, so it starts from the page's own theme. */
 function ThemeRow() {
   const { theme, choose, error } = useThemeChoice(Theme.catch(DEFAULT_SETTINGS.theme).parse(document.documentElement.dataset.theme));
+  const { track, thumb, placed } = useThumb<HTMLDivElement>("[data-checked]", [theme]);
   return (
     <>
       <div className="flex h-8 items-center gap-2 px-2 text-[13px]">
         <Sun size={15} />
         Theme
-        <DropdownMenuRadioGroup aria-label="Theme" value={theme} onValueChange={(next) => void choose(next as Theme)} className="track ml-auto flex gap-0.5">
+        <DropdownMenuRadioGroup ref={track} aria-label="Theme" value={theme} onValueChange={(next) => void choose(next as Theme)} className="track relative isolate ml-auto flex gap-0.5">
+          {thumb}
           {THEME_CHOICES.map(({ value, label }) => (
-            <DropdownMenuRadioItem key={value} value={value} className={cn(segment, SEGMENT_SM, "px-2 text-xs")}>
+            <DropdownMenuRadioItem key={value} value={value} className={cn(segment, SEGMENT_SM, "px-2 text-xs", placed && "segment-flat")}>
               {label}
             </DropdownMenuRadioItem>
           ))}

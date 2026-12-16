@@ -3,6 +3,7 @@
 import { Check, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { at } from "@/components/action-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
 
 /**
@@ -17,9 +18,6 @@ export type MenuEntry =
 
 /** Where a menu opens: at the pointer for a right-click, or under its "..." button. */
 export type MenuAnchor = Element | { x: number; y: number };
-
-/** The place of a right-click, as a box with no size, for the menu to open at. */
-const at = ({ x, y }: { x: number; y: number }) => ({ getBoundingClientRect: () => DOMRect.fromRect({ x, y, width: 0, height: 0 }) });
 
 /**
  * The menu of a part, a sub-assembly, a row of copies or the empty stage, open while `anchor` is

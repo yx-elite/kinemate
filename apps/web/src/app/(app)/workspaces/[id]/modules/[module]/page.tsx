@@ -15,7 +15,7 @@ export default function ModulePage({ params }: PageProps<"/workspaces/[id]/modul
           <PageHeader title={module.name} description={`A module of ${workspace.name}. Its folder is modules/${module.id}.`} actions={
               <>
                 <BuilderChip />
-                <ModuleMenu workspaceId={workspace.id} module={module} />
+                <ModuleMenu workspace={workspace} module={module} className="-mr-1.5 self-center max-sm:flex-none!" />
               </>
             }
           />

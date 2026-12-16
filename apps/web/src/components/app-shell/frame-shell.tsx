@@ -104,7 +104,8 @@ export function FrameShell({ panel, title, current, you, stage, children }: { pa
     <FoldContext value={stage ? stageFold : fold}>
       <div ref={frameScope} className={`grid h-dvh grid-cols-[52px_minmax(0,1fr)] py-2.5 pr-2.5 max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] max-md:p-0 ${dragging ? "select-none" : ""}`}>
         <Rail current={current} you={you} />
-        <div className="shell relative flex min-h-0 overflow-hidden">
+        <div className="shell-frame flex min-h-0 min-w-0">
+        <div className="shell relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
           <aside
             ref={aside}
             aria-label="Side panel"
@@ -147,6 +148,7 @@ export function FrameShell({ panel, title, current, you, stage, children }: { pa
             <TopBar title={title} onMenu={() => setDrawerPage(pathname)} />
             {children}
           </ScrollArea>
+        </div>
         </div>
       </div>
 

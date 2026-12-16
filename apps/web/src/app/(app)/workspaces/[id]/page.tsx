@@ -21,7 +21,7 @@ export default async function WorkspacePage({ params }: PageProps<"/workspaces/[
     >
       <PageBody>
         <PageHeader title={name} description={displayPath(path)} actions={modules.length + broken.length > 0 && <AddModuleButton workspaceId={id} />} />
-        {modules.length + broken.length > 0 ? <ModuleRows workspaceId={id} modules={modules} broken={broken} /> : <NoModules workspaceId={id} />}
+        {modules.length + broken.length > 0 ? <ModuleRows workspace={{ id, path }} modules={modules} broken={broken} /> : <NoModules workspaceId={id} />}
       </PageBody>
     </Frame>
   );

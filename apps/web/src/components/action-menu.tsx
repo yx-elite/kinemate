@@ -2,7 +2,7 @@
 
 import { Ellipsis } from "lucide-react";
 import Link from "next/link";
-import { type ComponentType, Fragment, type ReactElement, type ReactNode } from "react";
+import { type ComponentType, Fragment, type ReactElement, type ReactNode, useState } from "react";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -46,17 +46,22 @@ export function ActionMenu({ label, groups, className, trigger, header, offset }
       <DropdownMenuTrigger render={opener} />
       <DropdownMenuContent align="end" sideOffset={offset} className="w-auto min-w-44">
         {header}
-        {groups.map((group, index) => (
-          <Fragment key={group[0]?.label ?? index}>
-            {(index > 0 || header) && <DropdownMenuSeparator />}
-            {group.map((action) => (
-              <ActionItem key={action.label} action={action} />
-            ))}
-          </Fragment>
-        ))}
+        <ActionGroups groups={groups} lineFirst={!!header} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** A menu's groups of rows, split by thin lines. `lineFirst` puts one above the first group too, under a header. */
+function ActionGroups({ groups, lineFirst = false }: { groups: Action[][]; lineFirst?: boolean }) {
+  return groups.map((group, index) => (
+    <Fragment key={group[0]?.label ?? index}>
+      {(index > 0 || lineFirst) && <DropdownMenuSeparator />}
+      {group.map((action) => (
+        <ActionItem key={action.label} action={action} />
+      ))}
+    </Fragment>
+  ));
 }
 
 /** One row of a menu: a static icon, a label, and maybe a tag or a quiet hint on the right. */
@@ -83,3 +88,79 @@ export function ActionItem({ action: { label, icon: Icon, onSelect, href, hint, 
     </DropdownMenuLinkItem>
   );
 }
+
+/** The place of a right-click, as a box with no size, for a menu to open at. */
+export const at = ({ x, y }: { x: number; y: number }) => ({ getBoundingClientRect: () => DOMRect.fromRect({ x, y, width: 0, height: 0 }) });
+
+type RowMenuProps = {
+  /** The name of the "..." button, such as "More actions for Infeed". */
+  label: string;
+  groups: Action[][];
+  /** Classes of the "..." button, such as how it hides until you point at its row (`dotsOnHover`). */
+  className?: string;
+  /**
+   * A row or a card that also opens the menu with a right-click. It gets the "..." button to place,
+   * and whether the menu is open, so it can hold its pointed-at look meanwhile. Without it, only the
+   * "..." button shows, as in a page header.
+   */
+  children?: (dots: ReactNode, open: boolean) => ReactNode;
+};
+
+/**
+ * The menu of a thing in a list, such as a workspace or a module: from its "..." button, or a
+ * right-click anywhere on its row or card. It opens to the right of its "...", then down, or right
+ * and down from the pointer, and flips only at the window's edge.
+ */
+export function RowMenu({ label, groups, className, children }: RowMenuProps) {
+  const [open, setOpen] = useState(false);
+  // Where a right-click opened it; none when "..." did. Kept after closing, so the menu fades out where it was.
+  const [point, setPoint] = useState<{ x: number; y: number }>();
+  // The menu's own trigger, so Enter or Space opens it with the first row focused.
+  const dots = (
+    <DropdownMenuTrigger render={<Button variant="quiet" size="icon-sm" aria-label={label} data-open={open ? "" : undefined} className={className} />}>
+      <Ellipsis />
+    </DropdownMenuTrigger>
+  );
+  return (
+    <DropdownMenu
+      open={open}
+      onOpenChange={(next) => {
+        // Only "..." opens it through here; a right-click opens it below.
+        if (next) setPoint(undefined);
+        setOpen(next);
+      }}
+      modal={false}
+    >
+      {children ? (
+        <div
+          className="contents"
+          onContextMenu={(event) => {
+            event.preventDefault();
+            setPoint({ x: event.clientX, y: event.clientY });
+            setOpen(true);
+          }}
+        >
+          {children(dots, open)}
+        </div>
+      ) : (
+        dots
+      )}
+      {/* Not modal: a modal menu lays an invisible cover over the page, and a card you point at under it
+          flips between the pointer and the cover, so its "Open" slid in and out. A click outside still closes it. */}
+      <DropdownMenuContent
+        anchor={point && at(point)}
+        side="right"
+        align="start"
+        sideOffset={point ? 0 : 4}
+        aria-label={label}
+        className="w-auto min-w-48"
+      >
+        <ActionGroups groups={groups} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The "..." of a row or card that hides until you point at it or its menu is open. A touch screen always shows it. */
+export const dotsOnHover =
+  "opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 data-open:opacity-100 [@media(hover:none)]:opacity-100";

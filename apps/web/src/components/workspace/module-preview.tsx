@@ -22,8 +22,8 @@ import type { StepImporter } from "./source-files";
 export type Shown = Pick<LookFile, "light" | "background" | "materials">;
 
 /** A revision that processing has finished, so it has a 3D model and part counts to show. */
-type Processed = RevisionRow & { parts: NonNullable<RevisionRow["parts"]>; model: NonNullable<RevisionRow["model"]> };
-const isProcessed = (revision: RevisionRow): revision is Processed => revision.parts !== null && revision.model !== null;
+export type Processed = RevisionRow & { parts: NonNullable<RevisionRow["parts"]>; model: NonNullable<RevisionRow["model"]> };
+export const isProcessed = (revision: RevisionRow): revision is Processed => revision.parts !== null && revision.model !== null;
 
 /**
  * The top of the Overview: the newest processed revision, slowly turning, and its numbers on four cards. The
@@ -108,12 +108,10 @@ function Preview({ revision, src, href, look }: { revision: Processed; src: stri
   const still = useReducedMotion();
   const backdrop = backdropOf(look.background, useDark());
   return (
-    <Link
-      href={href}
-      style={backdrop.style}
-      aria-label={`Open ${revision.id} in 3D`}
-      className={cn(FRAME, "card card-link stage relative block overflow-hidden")}
-    >
+    <Link href={href} aria-label={`Open ${revision.id} in 3D`} className={cn(FRAME, "card card-link relative block bg-transparent")}>
+      {/* The backdrop and all on it sit in one layer cut along one curve (`clip-card`): cut apart, the light
+          backdrop would show as a thin line round the dark fades on a monitor that is not Retina. */}
+      <span style={backdrop.style} className="stage clip-card absolute inset-0 block">
       {/* It never takes the pointer: on this page you scroll past it, and turn it on the Model page. */}
       <ModelPreview
         src={`${src}?made=${encodeURIComponent(revision.model.madeAt)}`}
@@ -150,6 +148,7 @@ function Preview({ revision, src, href, look }: { revision: Processed; src: stri
       <span className="absolute inset-x-3 bottom-3 flex items-center gap-2 text-xs text-muted-foreground">
         <PersonAvatar person={revision.model.madeBy} className="size-5" />
         <span className="truncate">Processed by {madeBy(revision.model.madeBy, revision.model.madeAt)}</span>
+      </span>
       </span>
     </Link>
   );
