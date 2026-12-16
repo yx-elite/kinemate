@@ -193,9 +193,11 @@ stays, and the heartbeat stops. Others see the countdown and may take over after
 
 ## Deleting
 
-Deleting a module is a change to it, so only the window that builds it can do it, like an import
-or a save. The app stops the module's jobs and heartbeat, checks the lock is still yours, and then
-deletes the folder with the lock in it.
+Deleting or renaming a module is a quick change that any window of yours can make, while nobody
+else may be building it. When this app builds the module, it uses that lock: for a delete it first
+stops the module's jobs and heartbeat. When nobody builds it, the app takes the lock just for the
+change, as it would to start building, and a rename frees it again. A delete checks the lock is
+still yours and then deletes the folder with the lock in it.
 
 Deleting a workspace touches every module, so the app first reads every module's lock. It refuses
 while someone else builds one, while a lock that can't be read hasn't stood still for 2 minutes,

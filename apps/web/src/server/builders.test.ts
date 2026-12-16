@@ -349,16 +349,41 @@ describe("deleting a module or a workspace", () => {
   ];
   const left = async () => (await readdir(path.join(root, "modules"))).sort();
 
-  it("deletes a module only for the window that builds, after its jobs stopped", async () => {
+  it("deletes a module from any window, after its jobs stopped", async () => {
     const helper = startHelper();
-    await expect(helper.deleteModule(infeed, "window-a")).rejects.toBeInstanceOf(NotBuildingError);
     await helper.act(infeed, "window-a", "take");
-    await expect(helper.deleteModule(infeed, "window-b")).rejects.toBeInstanceOf(NotBuildingError);
 
-    await helper.deleteModule(infeed, "window-a");
+    await helper.deleteModule(infeed);
 
     expect(asked).toContain("cancel infeed");
     expect(await left()).toEqual(["gripper"]);
+  });
+
+  it("deletes a module nobody builds, and refuses one someone else builds", async () => {
+    const mine = startHelper();
+    const theirs = startHelper({ you: { user: "Engineer B", computer: "Computer B" } });
+    await theirs.act({ root, moduleId: "gripper" }, "window-b", "take");
+
+    await expect(mine.deleteModule({ root, moduleId: "gripper" })).rejects.toBeInstanceOf(LockHeldError);
+    await mine.deleteModule(infeed);
+
+    expect(await left()).toEqual(["gripper"]);
+  });
+
+  it("renames a module from any window, frees a lock taken just for it, and refuses one someone else builds", async () => {
+    const named = (moduleId: string, name: string) =>
+      writeFile(path.join(root, "modules", moduleId, "module.json"), JSON.stringify({ format: 1, id: moduleId, name, kind: "module", createdAt: new Date().toISOString(), createdBy: currentPerson() }));
+    await Promise.all([named("infeed", "Infeed"), named("gripper", "Gripper")]);
+    const mine = startHelper();
+    const theirs = startHelper({ you: { user: "Engineer B", computer: "Computer B" } });
+
+    expect(await mine.renameModule(infeed, "Infeed", "Outfeed")).toBe("Outfeed");
+    expect((await theirs.act(infeed, "window-b", "take")).kind).toBe("mine");
+    await expect(mine.renameModule(infeed, "Outfeed", "Feeder")).rejects.toBeInstanceOf(LockHeldError);
+
+    await mine.act({ root, moduleId: "gripper" }, "window-a", "take");
+    expect(await mine.renameModule({ root, moduleId: "gripper" }, "Gripper", "Picker")).toBe("Picker");
+    expect((await mine.state({ root, moduleId: "gripper" }, "window-a")).kind).toBe("mine");
   });
 
   // Windows ignores a folder's read-only mark, and root ignores it everywhere, so the rename can't be made to fail there.
@@ -368,7 +393,7 @@ describe("deleting a module or a workspace", () => {
     await mine.act(infeed, "window-a", "take");
     // Its folder can't be renamed, as when another program holds one of its files open on Windows.
     await chmod(path.join(root, "modules"), 0o555);
-    await expect(mine.deleteModule(infeed, "window-a")).rejects.toThrow();
+    await expect(mine.deleteModule(infeed)).rejects.toThrow();
     await chmod(path.join(root, "modules"), 0o755);
 
     expect(await left()).toEqual(["gripper", "infeed"]);
