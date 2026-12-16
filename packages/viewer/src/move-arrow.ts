@@ -57,17 +57,19 @@ function ownPath(group: MovingGroup, middle: Vector3, from: number, to: number):
 
 /**
  * An arrow along `points`, `thick` thick, in `material`: a tube with a cone at its end. A short
- * stroke still shows its way: its arrow grows forward from where it starts. Its meshes share the
- * material, and their geometry is theirs to dispose of.
+ * stroke still shows its way: its arrow grows forward from where it starts, to the shortest length
+ * an arrow `sized` thick has. A glow round an arrow passes the arrow's own thickness as `sized`, so
+ * both end at the same tip. Its meshes share the material, and their geometry is theirs to dispose of.
  */
-export function arrowMeshes(points: readonly Vector3[], thick: number, material: Material): Mesh[] {
+export function arrowMeshes(points: readonly Vector3[], thick: number, material: Material, sized = thick): Mesh[] {
   const path = [...points];
   const end = path.at(-1)!;
   const way = end.clone().sub(path.at(-2)!).normalize();
   const length = path.reduce((sum, point, at) => (at === 0 ? 0 : sum + point.distanceTo(path[at - 1])), 0);
-  if (length < SHORTEST * thick) path[path.length - 1] = path[0].clone().addScaledVector(way, SHORTEST * thick);
+  const shortest = SHORTEST * sized;
+  if (length < shortest) path[path.length - 1] = path[0].clone().addScaledVector(way, shortest);
   const tip = path.at(-1)!;
-  const head = Math.min(HEAD.long * thick, Math.max(length, SHORTEST * thick) / 2);
+  const head = Math.min(HEAD.long * thick, Math.max(length, shortest) / 2);
   const base = tip.clone().addScaledVector(way, -head);
   const shaft = path.length === 2 ? [path[0], base] : [...path.slice(0, -1), base];
   const cone = new Mesh(new ConeGeometry(HEAD.wide * thick, head, 20), material);

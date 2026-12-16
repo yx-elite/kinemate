@@ -71,4 +71,15 @@ describe("createPins", () => {
     const words = (labels.layer as unknown as Made).children.map((label) => label.children[0]!.textContent);
     expect(words).toEqual(["Lift", "Station 1"]);
   });
+
+  it("steps labels on one point apart, up while there is room above, then down, so each stays in the picture", () => {
+    const labels = createLabels();
+    // Three stations on one point 25 pixels from the top of the picture: room above for one label.
+    labels.show(["A", "B", "C"].map((text) => ({ text, paths: [], at: [0, 25_000, 0] as [number, number, number] })));
+    for (const label of (labels.layer as unknown as Made).children) Object.assign(label.children[0]!, { offsetWidth: 40, offsetHeight: 15 });
+    labels.place(new Mesh(box, grey), indexOf({}), () => false, UP);
+    labels.draw(above(), 100, 100);
+    // Each is 20 high with its tip: the first stands on the point, the next ones under it, 3 apart.
+    expect(drawn(labels)).toEqual(["translate(50px, 25px)", "translate(50px, 48px)", "translate(50px, 71px)"]);
+  });
 });

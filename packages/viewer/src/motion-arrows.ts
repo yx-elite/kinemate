@@ -170,7 +170,7 @@ export function createMotionArrows() {
           if (path.length < 2) continue;
           arrow = new Group();
           arrow.matrixAutoUpdate = false;
-          const meshes = [...arrowMeshes(path, thick * 2, over.halo), ...arrowMeshes(path, thick, over.core)];
+          const meshes = [...arrowMeshes(path, thick * 2, over.halo, thick), ...arrowMeshes(path, thick, over.core)];
           for (const mesh of meshes) mesh.renderOrder = 10;
           arrow.add(...meshes);
           group.add(arrow);

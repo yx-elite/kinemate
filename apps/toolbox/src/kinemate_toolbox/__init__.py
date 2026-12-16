@@ -113,6 +113,8 @@ def _group_change_shape() -> dict[str, Any]:
 
 Proposal = Annotated[dict[str, Any], WithJsonSchema(_proposal_shape())]
 Views = Annotated[list[dict[str, Any]], WithJsonSchema(_shared_shape("SuggestedViews"))]
+# The longest name a view may have, as the shared shape says.
+VIEW_NAME_MAX: int = _shared_shape("SuggestedViews")["items"]["properties"]["name"]["maxLength"]
 Step = Annotated[dict[str, Any], WithJsonSchema(_step_shape())]
 StepChanges = Annotated[
     list[dict[str, Any]], WithJsonSchema({"type": "array", "items": _change_shape(), "minItems": 1})
@@ -541,6 +543,12 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         seen: set[str] = set()
         for view in views:
             name = view["name"].strip()
+            # The page counts a name's length after trimming, in UTF-16 units, as JavaScript does.
+            if not name:
+                problems.append("A view has no name: give each a short one.")
+                continue
+            if len(name.encode("utf-16-le")) // 2 > VIEW_NAME_MAX:
+                problems.append(f'"{name}" is too long: keep a name to {VIEW_NAME_MAX} characters.')
             if name.lower() in seen:
                 problems.append(f'Two views are called "{name}": give each its own name.')
             seen.add(name.lower())

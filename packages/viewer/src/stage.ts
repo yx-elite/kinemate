@@ -608,6 +608,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let tellSpace: ((space: number) => void) | undefined;
   /** The drag of the handle you hold, if any. */
   let held: Drag | undefined;
+  /** The pointer that holds it. */
+  let heldBy: number | undefined;
   /** How far the camera must see to take in the whole machine from as far as you can zoom. */
   let ownReach = 100;
   /** How far you can zoom out from the machine, outside the factory. */
@@ -656,6 +658,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let alsoMarked: readonly string[] = [];
   const hiding = createHiding();
   const moving = createMoving();
+  /** A number for each cycle worked out, so what is drawn from one is never taken for another's. */
+  const cycleNumbers = new WeakMap<object, number>();
+  let cyclesMade = 0;
+  const cycleNumber = (worked: object) => {
+    let number = cycleNumbers.get(worked);
+    if (number === undefined) cycleNumbers.set(worked, (number = ++cyclesMade));
+    return number;
+  };
   /** The cycle that plays, worked out once, with the parts of each moving group and their middles as drawn, in mm. */
   let cycle: (Cycle & { paths: Map<string, readonly string[]>; middles: Map<string, Vector3>; copyOf: Map<string, string>; beltBoxes: Map<string, DrawnBox> }) | null = null;
   /** Whose cycle plays, as `setMotion` named it. */
@@ -729,7 +739,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       if (!time || playhead < time.start || playhead >= time.end || !group || group.kind === "carried" || !middle) continue;
       const from = places.position(step.group, time.start);
       if (arrowChoices[step.group] !== "always" && travelOf(group, middle, from, step.to) < long) continue;
-      const key = `${step.id}:${from}:${step.to}:${scale}`;
+      // A cycle worked out again, for new steps, groups or a new model, draws its arrows afresh.
+      const key = `${cycleNumber(cycle)}:${step.id}:${from}:${step.to}:${scale}`;
       mounts.set(key, group.on === undefined ? undefined : poses.get(group.on)?.matrix);
       going.push({ key, points: () => movePath(group, middle, from, step.to), thick: camera.position.distanceTo(middle.clone().divideScalar(1000).applyMatrix4(model.matrixWorld)) * THICK * scale });
     }
@@ -746,7 +757,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const cutTo = (next: SectionCut | null, told = false) => {
     if (sameCut(next, cut.cut)) return;
     cut.show(next);
-    if (model) looks.clip(model, next ? cut.planes : null);
+    looks.clip(model ?? null, next ? cut.planes : null);
     placeCut();
     dirty = true;
     if (told) tellCut?.(next);
@@ -995,6 +1006,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       aimAt(event);
       held = grab(raycaster);
       if (!held) return;
+      heldBy = event.pointerId;
       event.stopImmediatePropagation();
       canvas.setPointerCapture(event.pointerId);
       canvas.style.cursor = "grabbing";
@@ -1015,17 +1027,16 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     },
     { capture: true },
   );
-  canvas.addEventListener(
-    "pointerup",
-    (event) => {
-      if (!held) return;
-      event.stopImmediatePropagation();
-      held = undefined;
-      canvas.releasePointerCapture(event.pointerId);
-      canvas.style.cursor = "grab";
-    },
-    { capture: true },
-  );
+  // The drag ends when its pointer lets go, and also when the browser takes the pointer away, such
+  // as for a pen that leaves the screen: else the handle would follow the pointer with nothing held.
+  const letGoHandle = (event: PointerEvent) => {
+    if (!held || event.pointerId !== heldBy) return;
+    event.stopImmediatePropagation();
+    held = heldBy = undefined;
+    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    canvas.style.cursor = "grab";
+  };
+  for (const end of ["pointerup", "pointercancel", "lostpointercapture"] as const) canvas.addEventListener(end, letGoHandle, { capture: true });
   canvas.addEventListener("pointerdown", (event) => (pressed = event.button === 0 && event.isPrimary ? { x: event.clientX, y: event.clientY, dragged: false } : undefined));
   canvas.addEventListener("pointerdown", (event) => {
     if (event.button === 2) rightPressed = { x: event.clientX, y: event.clientY, dragged: false };
@@ -1664,8 +1675,9 @@ async function show(src: string, sameMachine: boolean) {
     // them. Drawing the model before they are built would make the page wait.
     await renderer.compileAsync(made, camera, scene);
     newest(made);
-    // A choice made meanwhile changed only the model that was on the stage.
+    // A choice or a cut made meanwhile changed only the model that was on the stage.
     if (materials !== dressed) looks.apply(made, index, materials);
+    looks.clip(made, cut.cut ? cut.planes : null);
     const old = model;
     if (old) {
       upright.remove(old);
@@ -1700,6 +1712,7 @@ async function show(src: string, sameMachine: boolean) {
     tellSizes?.(sizes);
     mark();
     measure();
+    placeCut();
     if (old && sameMachine) {
       refit();
       dirty = true;
@@ -1992,10 +2005,12 @@ async function show(src: string, sameMachine: boolean) {
       if (!model || cut.cut) return;
       const made = model;
       const standIns = looks.clippedStandIns(made, [new Plane()]);
-      // The stand-ins before keep their shaders built until the new ones are.
+      // The stand-ins before keep their shaders built until the new ones are. Built for a model
+      // that went meanwhile, they go, and the ones of the model that shows now stay.
       void renderer.compileAsync(standIns.group, camera, scene).then(() => {
+        if (!live || model !== made) return standIns.dispose();
         cutShaders?.dispose();
-        cutShaders = live && model === made ? standIns : (standIns.dispose(), undefined);
+        cutShaders = standIns;
       });
     },
     watchCut(listener) {

@@ -195,6 +195,9 @@ def test_suggests_views_of_parts_from_a_side_and_refuses_what_it_cant_show(
     assert "no path in the part list" in error(
         server, "suggest_views", views=[{**view, "parts": [f"{top}/Nowhere:1"]}]
     )
+    # Names count as the page counts them: trimmed, and in UTF-16 units, so 21 emoji are 42.
+    assert "no name" in error(server, "suggest_views", views=[{**view, "name": "   "}])
+    assert "too long" in error(server, "suggest_views", views=[{**view, "name": "\U0001f527" * 21}])
     # The shape: a side of -1, 0 or 1, a cut that is true or false, and at most nine views.
     assert "Not suggested" in error(server, "suggest_views", views=[{**view, "cut": "yes"}])
     assert "Not suggested" in error(server, "suggest_views", views=[{**view, "from": [2, 0, 0]}])

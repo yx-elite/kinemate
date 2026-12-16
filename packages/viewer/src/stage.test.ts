@@ -18,6 +18,9 @@ const pretend = vi.hoisted(() => {
     ownerDocument = new EventTarget();
     setPointerCapture() {}
     releasePointerCapture() {}
+    hasPointerCapture() {
+      return true;
+    }
     getBoundingClientRect() {
       return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight };
     }
@@ -487,6 +490,61 @@ describe("camera poses and fitting a part", () => {
     expect((boxDrawn().material as MeshStandardMaterial).clippingPlanes).toBeNull();
   });
 
+  it("lets go of the cut's handle when the browser takes the pointer away, such as for a pen", async () => {
+    const stage = await staged();
+    const told: (SectionCut | null)[] = [];
+    stage.watchCut((cut) => told.push(cut));
+    stage.setCut({ normal: [0, 0, 1], at: 0.5 });
+    stage.setCutHandle(true);
+    play(1);
+    const canvas = pretend.renderer.domElement;
+    const pointer = (type: string, clientY: number) => Object.assign(new Event(type), { pointerId: 7, pointerType: "pen", isPrimary: true, button: 0, clientX: 410, clientY });
+    // Held where the handle stands in this view, just above the middle, and pulled up: the cut follows.
+    canvas.dispatchEvent(pointer("pointerdown", 210));
+    canvas.dispatchEvent(pointer("pointermove", 190));
+    expect(told).toHaveLength(1);
+    canvas.dispatchEvent(pointer("pointercancel", 190));
+    canvas.dispatchEvent(pointer("pointermove", 120));
+    expect(told).toHaveLength(1);
+  });
+
+  it("cuts a model that shows after the cut was made: before it loads, or while its shaders are built", async () => {
+    const cut: SectionCut = { normal: [0, -1, 0], at: 0 };
+    const early = newStage();
+    early.setCut(cut);
+    await early.load("machine.glb");
+    play(1);
+    expect((boxDrawn().material as MeshStandardMaterial).clippingPlanes).toHaveLength(1);
+
+    const meanwhile = await staged();
+    let built = () => {};
+    pretend.building = new Promise((resolve) => (built = resolve));
+    const next = meanwhile.load("machine.glb", true);
+    await vi.waitFor(() => expect(pretend.renderer.compiled).toHaveLength(2));
+    meanwhile.setCut(cut);
+    built();
+    await next;
+    play(1);
+    expect((boxDrawn().material as MeshStandardMaterial).clippingPlanes).toHaveLength(1);
+  });
+
+  it("keeps the cut's shaders of the model that shows, when those of the model before are built last", async () => {
+    const stage = await staged();
+    let builtFirst = () => {};
+    pretend.building = new Promise((resolve) => (builtFirst = resolve));
+    stage.prepareCut();
+    pretend.building = Promise.resolve();
+    await stage.load("machine.glb", true);
+    stage.prepareCut();
+    const kept = pretend.renderer.compiled.at(-1)!;
+    const gone = vi.fn();
+    kept.traverse((object) => ((object as Mesh).material as MeshStandardMaterial | undefined)?.addEventListener?.("dispose", gone));
+    await Promise.resolve();
+    builtFirst();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(gone).not.toHaveBeenCalled();
+  });
+
   it("works out a view's cut through the middle of its parts, square to the side it looks from", async () => {
     pretend.extras.push({ path: "Machine/Knob", side: 0.05, at: [0.3, -0.52, 0.8] });
     const stage = await staged();
@@ -566,17 +624,19 @@ describe("a carried thing that leaves the machine", () => {
 describe("playing a cycle", () => {
   const finding = { evidence: "Seen in the drawing", sure: "high" as const };
   const slide = { ...finding, kind: "slide" as const, axis: [0, 0, 1] as [number, number, number], travel: 100, modelledAt: 0 };
-  /** The lift goes 100 mm up in the first second of the cycle. */
-  const lifting = mergeProposal(
-    null,
-    "p001",
-    Proposal.parse({
-      belts: [],
-      groups: [{ ...slide, id: "lift", name: "Lift", parts: ["Machine/Lift"] }],
-      stations: [],
-      cycle: [{ id: "up", do: "move", group: "lift", to: 100, profile: "smooth", start: { first: true }, time: 1, why: "It lifts" }],
-    }),
-  );
+  /** The lift goes `travel` mm along `axis` in the first second of the cycle. */
+  const lift = (travel = 100, axis: [number, number, number] = [0, 0, 1]) =>
+    mergeProposal(
+      null,
+      "p001",
+      Proposal.parse({
+        belts: [],
+        groups: [{ ...slide, axis, travel, id: "lift", name: "Lift", parts: ["Machine/Lift"] }],
+        stations: [],
+        cycle: [{ id: "up", do: "move", group: "lift", to: travel, profile: "smooth", start: { first: true }, time: 1, why: "It lifts" }],
+      }),
+    );
+  const lifting = lift();
   const slower = { ...lifting, steps: lifting.steps.map((step) => ({ ...step, time: 2 })) };
   /** The blue meshes of the last picture: the motion arrows. */
   const blue = () => {
@@ -687,6 +747,29 @@ describe("playing a cycle", () => {
     stage.setArrowChoices({ lift: "always" });
     play(1);
     expect(blue().length).toBeGreaterThan(0);
+  });
+
+  it("draws a move's arrow afresh when its group goes another way, for the same step", async () => {
+    lifted();
+    const stage = await staged();
+    stage.setArrows("large");
+    stage.setArrowChoices({ lift: "always" });
+    const along = () => {
+      const box = new Box3();
+      for (const mesh of blue()) box.expandByObject(mesh);
+      return box.getSize(new Vector3());
+    };
+    // A long lift, so the arrow is much longer than it is thick.
+    stage.setMotion(lift(800));
+    stage.setPlayhead(0.5);
+    play(1);
+    // Up: taller than wide.
+    expect(along().z).toBeGreaterThan(2 * along().x);
+    // The same step, its group now sliding along X.
+    stage.setMotion(lift(800, [1, 0, 0]));
+    stage.setPlayhead(0.5);
+    play(1);
+    expect(along().x).toBeGreaterThan(2 * along().z);
   });
 
   it("goes on playing after an edit, and starts again, stopped, for another module's cycle", async () => {

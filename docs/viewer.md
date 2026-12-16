@@ -557,9 +557,11 @@ as a tool with OK and Cancel, as in a CAD program:
    over the machine and one size on screen, drags it along its normal: it follows the pointer at
    once and stands on a tenth of a millimetre. A card at the top middle says where it stands: on
    an axis, the axis and its place along it in millimetres, the drawing's own coordinate, which you
-   can type. A slanted cut says how far it stands from the drawing's origin along its normal
-   (**Along**). **Flip** keeps the other side of the same plane, so the number stays. The pointer
-   button picks another face, and the eraser removes the cut and closes the tool.
+   can type. A slanted cut says how far it stands from the drawing's origin along its normal, turned
+   to point the plus way of its first axis (**Along**). **Flip** keeps the other side of the same
+   plane, and the number stays, on an axis or slanted. The pointer button picks another face. The
+   eraser removes the cut and the tool stays open, saying "No section": Done keeps it removed, and
+   Cancel brings back the cut from before. A saved view without a cut does the same.
 3. **Done** or Enter keeps the cut: the card and the handle go, for a clean picture. **Cancel** or
    Escape undoes everything since you clicked Section: the cut you had before comes back, or none.
    Escape in another field, or with a menu open, is theirs. **Section** while the tool is open is

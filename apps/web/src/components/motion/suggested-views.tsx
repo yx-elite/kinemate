@@ -3,7 +3,7 @@
 import { type SavedView, type SavedViews, type SuggestedView, VIEW_KEYS, VIEWS_MAX } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { Bookmark, Check, Eye, ScissorsLineDashed } from "lucide-react";
-import { createContext, type ReactNode, type RefObject, use, useState } from "react";
+import { createContext, type ReactNode, type RefObject, use } from "react";
 import { toast } from "sonner";
 import { newId } from "@/components/model/views-card";
 import { Button } from "@/components/ui/button";
@@ -25,8 +25,16 @@ export function ViewsProvider({ value, children }: { value: ViewsHere; children:
 /** Add and Undo share one width, so they line up down the list. */
 const SIDE_BUTTON = "w-14";
 
-/** Whether `saved` is the view `suggested` became: the same name and the same parts. */
-const isFrom = (saved: SavedView, suggested: SuggestedView) => saved.name === suggested.name && saved.parts?.join("\n") === suggested.parts.join("\n");
+/** Whether the camera of `saved` looks from the side `from`, as a view framed from it does, within a tenth of a degree. */
+function looksFrom({ position, target }: SavedView, from: SuggestedView["from"]) {
+  const away = position.map((at, axis) => at - target[axis]!);
+  const along = away.reduce((sum, part, axis) => sum + part * from[axis]!, 0);
+  return along > 0.999998 * Math.hypot(...away) * Math.hypot(...from);
+}
+
+/** Whether `saved` is the view `suggested` became: the same name and parts, from the same side, cut if it asks for a cut. */
+const isFrom = (saved: SavedView, suggested: SuggestedView) =>
+  saved.name === suggested.name && saved.parts?.join("\n") === suggested.parts.join("\n") && !saved.cut === !suggested.cut && looksFrom(saved, suggested.from);
 
 /**
  * The views Kinora suggests, under its `suggest_views` row: a click on a name previews the view in
@@ -37,7 +45,6 @@ const isFrom = (saved: SavedView, suggested: SuggestedView) => saved.name === su
 export function SuggestedViewsCard({ suggested }: { suggested: readonly SuggestedView[] }) {
   const here = use(ViewsContext);
   const shift = useMac() ? "⇧" : "Shift+";
-  const [previewing, setPreviewing] = useState<number | null>(null);
   if (!here) return null;
   const { views, view, onChange } = here;
   /** The saved view each suggestion became, if it is saved. */
@@ -56,7 +63,6 @@ export function SuggestedViewsCard({ suggested }: { suggested: readonly Suggeste
     const pose = framed(found);
     if (!pose) return void toast(`None of the parts of “${found.name}” shows now.`);
     view.current?.goTo(pose);
-    setPreviewing(at);
   };
   const add = (ats: number[]) => {
     if (!onChange) return;
@@ -85,7 +91,7 @@ export function SuggestedViewsCard({ suggested }: { suggested: readonly Suggeste
           const index = savedAs[at]!;
           return (
             <li key={at} className="flex h-9 items-center gap-1">
-              <Button variant="quiet" size="sm" aria-pressed={previewing === at} title={`Show “${found.name}” in 3D`} className="min-w-0 flex-1 justify-start gap-2 pl-1.5" onClick={() => preview(at)}>
+              <Button variant="quiet" size="sm" title={`Show “${found.name}” in 3D`} className="min-w-0 flex-1 justify-start gap-2 pl-1.5" onClick={() => preview(at)}>
                 <Eye size={14} className="text-muted-foreground" />
                 <span className="truncate text-foreground">{found.name}</span>
                 {found.cut && <ScissorsLineDashed role="img" aria-label="with a section" className="shrink-0 text-muted-foreground" />}

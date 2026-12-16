@@ -19,7 +19,8 @@ type Picking = { kind: PickKind; missed: boolean };
  * Picking a face on the model: for the floor's height, the front, or where to cut. `missed` while the
  * pointer is over a face that can't be one, or after a click on one, so the hint says why before the
  * click. A face that can is `choose`n. Escape or Cancel stops picking, unless a menu or dialog is
- * open, which Escape closes first, and tells `onStop` which kind of face was not picked.
+ * open, which Escape closes first, and tells `onStop` which kind of face was not picked. Starting
+ * to pick another kind stops the one before the same way.
  */
 export function useFacePick(choose: (picked: FacePicked) => void, onStop?: (kind: PickKind) => void) {
   const [picking, setPicking] = useState<Picking>();
@@ -43,7 +44,11 @@ export function useFacePick(choose: (picked: FacePicked) => void, onStop?: (kind
     if (picked) choose(picked);
   };
   const onHover = (fits: boolean | null) => setPicking((now) => (now && now.missed !== (fits === false) ? { ...now, missed: fits === false } : now));
-  return { picking, start: (kind: PickKind) => setPicking({ kind, missed: false }), stop, onPick: picking ? onPick : undefined, onHover };
+  const start = (kind: PickKind) => {
+    if (picking && picking.kind !== kind) onStop?.(picking.kind);
+    setPicking({ kind, missed: false });
+  };
+  return { picking, start, stop, onPick: picking ? onPick : undefined, onHover };
 }
 
 /** The hint at the top of the stage while you pick a face, with a way to stop. */

@@ -178,16 +178,10 @@ function createMarkers<T extends { paths: readonly string[]; at?: readonly [numb
         let y = Math.round(((1 - spot.y) / 2) * height);
         const [wide, high] = picture.size?.() ?? [0, 0];
         if (wide > 0) {
-          // A label that would cover one before it steps up over it, until it is clear.
-          for (let moved = true; moved; ) {
-            moved = false;
-            for (const [left, right, top, bottom] of taken) {
-              if (x + wide / 2 > left && x - wide / 2 < right && y > top && y - high < bottom) {
-                y = top - APART;
-                moved = true;
-              }
-            }
-          }
+          // A label that would cover one before it steps up over it, until it is clear, or down
+          // under it when up would leave the picture.
+          const above = clear(taken, x, y, wide, high, true);
+          y = above - high >= 0 ? above : clear(taken, x, y, wide, high, false);
           taken.push([x - wide / 2, x + wide / 2, y - high, y]);
         }
         picture.whole.style.transform = `translate(${x - picture.foot[0]}px, ${y - picture.foot[1]}px)`;
@@ -198,6 +192,24 @@ function createMarkers<T extends { paths: readonly string[]; at?: readonly [numb
       layer.remove();
     },
   };
+}
+
+/**
+ * Where the foot of a picture `wide` by `high`, centred on `x` with its foot at `y`, stands clear of
+ * every box `taken` (left, right, top, bottom): stepping up over each one it would cover, or down
+ * under it.
+ */
+function clear(taken: readonly [number, number, number, number][], x: number, y: number, wide: number, high: number, up: boolean): number {
+  for (let moved = true; moved; ) {
+    moved = false;
+    for (const [left, right, top, bottom] of taken) {
+      if (x + wide / 2 > left && x - wide / 2 < right && y > top && y - high < bottom) {
+        y = up ? top - APART : bottom + high + APART;
+        moved = true;
+      }
+    }
+  }
+  return y;
 }
 
 /** Numbered pins on parts of the model, for the parts a chat points at: each stands on top of its parts. */

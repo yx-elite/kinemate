@@ -134,7 +134,8 @@ describe("createPartMaterials", () => {
     expect(leg1.castShadow).toBe(false);
     looks.apply(model, parts, {});
     expect(grey).toMatchObject({ transparent: false, depthWrite: true, opacity: 1 });
-    expect(Object.keys(grey.defines!)).toEqual(["STANDARD"]);
+    // A solid again: no glass lines left, only the mark of a solid.
+    expect(Object.keys(grey.defines!)).toEqual(["STANDARD", "KM_SOLID"]);
     expect(leg1.castShadow).toBe(true);
   });
 

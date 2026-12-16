@@ -549,7 +549,7 @@ export function ModelStage({
       {shown && (
         <div className={STAGE_TOP}>
           {facePick.picking && <PickHint picking={facePick.picking} onStop={facePick.stop} />}
-          {section.editing && section.cut && !facePick.picking && (
+          {section.editing && !facePick.picking && (
             <SectionCard cut={section.cut} onChange={section.onCut} onPick={() => facePick.start("cut")} onRemove={section.remove} onCancel={section.cancel} onDone={section.done} />
           )}
           {page === "look" && lookState === "trying" && !canEdit && !facePick.picking && (

@@ -112,10 +112,10 @@ export function createPartMaterials(plain: boolean) {
 
   return {
     restore,
-    /** Clips every material of `model` by `planes`, or by none for null. A material drawn later is clipped the same. */
-    clip(model: Object3D, planes: Plane[] | null) {
+    /** Clips every material of `model` by `planes`, or by none for null. A material drawn later, of any model, is clipped the same. */
+    clip(model: Object3D | null, planes: Plane[] | null) {
       clipping = planes;
-      eachDrawn(model, (material, finish, side) => dressIn(material, finish, side, planes));
+      if (model) eachDrawn(model, (material, finish, side) => dressIn(material, finish, side, planes));
     },
     /**
      * Stand-ins for every material of `model` as a cut by `planes` draws it, each on a mesh of the

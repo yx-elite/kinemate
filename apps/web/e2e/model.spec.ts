@@ -1486,8 +1486,17 @@ test("Section cuts along the face you click, kept with Done or Enter, undone wit
   await expect(views.getByRole("button", { name: /^Inside with a section/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(views).toBeHidden();
+  // Remove keeps the card open with no section, so Escape can bring the cut back. Done keeps it removed.
   await section.click();
   await card.getByRole("button", { name: "Remove the section" }).click();
+  await expect(card).toContainText("No section");
+  await expect(cut).not.toHaveAttribute("data-cut");
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect(cut).toHaveAttribute("data-cut", "");
+  await section.click();
+  await card.getByRole("button", { name: "Remove the section" }).click();
+  await card.getByRole("button", { name: "Done" }).click();
   await expect(card).toBeHidden();
   await expect(cut).not.toHaveAttribute("data-cut");
   await expect(section).toHaveAttribute("aria-pressed", "false");
