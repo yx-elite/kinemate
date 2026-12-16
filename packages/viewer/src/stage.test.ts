@@ -1,5 +1,6 @@
-import { FACTORY_DEFAULTS, mergeProposal, Proposal } from "@kinemate/schema";
-import { Box3, type Mesh, MeshMatcapMaterial, type MeshStandardMaterial, type Object3D, ShadowMaterial, Vector3 } from "three";
+import { stageArrow } from "@kinemate/design/tokens";
+import { FACTORY_DEFAULTS, mergeProposal, Proposal, type SectionCut } from "@kinemate/schema";
+import { Box3, DoubleSide, type Mesh, MeshMatcapMaterial, type MeshStandardMaterial, type Object3D, ShadowMaterial, Vector3 } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CameraPose } from "./camera-pose.ts";
 import { createStage, type Stage } from "./stage.ts";
@@ -373,6 +374,128 @@ describe("camera poses and fitting a part", () => {
     expect(apart(stage.pose()!, whole)).toBeLessThan(1e-6);
   });
 
+  it("frames a view's parts from the side it looks from, wherever they stand now, and goes to the pose when none shows", async () => {
+    pretend.extras.push({ path: "Machine/Knob", side: 0.05, at: [0.3, -0.52, 0.8] });
+    const stage = await staged();
+    const pose: CameraPose = { position: [3, -2, 1.5], target: [0.1, 0, 0.5] };
+    stage.goTo(pose);
+    play(40);
+    const side = stage.cameraFrom();
+    stage.fitPart("Machine/Knob");
+    play(40);
+    const knob = stage.pose()!;
+    // A view saved far away still frames the knob, from its own side.
+    stage.fitView();
+    play(40);
+    stage.goTo({ ...pose, parts: ["Machine/Knob"] });
+    play(40);
+    expect(apart(stage.pose()!, knob)).toBeLessThan(1e-6);
+    stage.cameraFrom().forEach((value, axis) => expect(value).toBeCloseTo(side[axis]!, 6));
+    // A part it names that is hidden or gone counts for nothing.
+    stage.goTo({ ...pose, parts: ["Machine/Knob", "Machine/Gone"] });
+    play(40);
+    expect(apart(stage.pose()!, knob)).toBeLessThan(1e-6);
+    stage.setHidden(["Machine/Knob"]);
+    stage.goTo({ ...pose, parts: ["Machine/Knob"] });
+    play(40);
+    expect(apart(stage.pose()!, pose)).toBeLessThan(1e-9);
+  });
+
+  it("works out a view of parts from a side of the machine without moving, and the same view wherever the front is", async () => {
+    pretend.extras.push({ path: "Machine/Knob", side: 0.05, at: [0.3, -0.52, 0.8] });
+    const stage = await staged();
+    const before = stage.pose()!;
+    const view = stage.viewOf(["Machine/Knob"], [1, -1, 1])!;
+    expect(apart(stage.pose()!, before)).toBe(0);
+    // It looks from that side, at the knob.
+    const away = view.position.map((value, axis) => value - view.target[axis]!);
+    const length = Math.hypot(...away);
+    away.forEach((value) => expect(Math.abs(value / length)).toBeCloseTo(1 / Math.sqrt(3), 6));
+    expect(Math.hypot(view.target[0] - 0.3, view.target[1] + 0.52, view.target[2] - 0.8)).toBeLessThan(0.05);
+    // Going there frames the knob as the view says.
+    stage.goTo({ ...view, parts: ["Machine/Knob"] });
+    play(40);
+    expect(apart(stage.pose()!, view)).toBeLessThan(1e-6);
+    // In the machine's own frame, so a new front changes nothing; straight from above works too.
+    stage.setPlacement("z", "+x");
+    expect(apart(stage.viewOf(["Machine/Knob"], [1, -1, 1])!, view)).toBeLessThan(1e-6);
+    expect(stage.viewOf(["Machine/Knob"], [0, 0, 1])!.position.every(Number.isFinite)).toBe(true);
+    stage.setHidden(["Machine/Knob"]);
+    expect(stage.viewOf(["Machine/Knob"], [1, -1, 1])).toBeNull();
+  });
+
+  it("goes on gliding to a view when a card opens on the way, and ends framed beside it", async () => {
+    const stage = await staged();
+    stage.viewFrom([0, 0, 1]);
+    play(5);
+    const early = stage.cameraFrom()[2];
+    expect(early).toBeLessThan(0.9);
+    stage.setCovered(300);
+    play(1);
+    // Still on its way: no jump to the end.
+    expect(stage.cameraFrom()[2]).toBeLessThan(0.9);
+    expect(stage.cameraFrom()[2]).toBeGreaterThan(early - 1e-9);
+    play(60);
+    expect(stage.cameraFrom()[2]).toBeGreaterThan(0.99);
+    // Framed in the free part, as a view that started with the card open.
+    const covered = stage.pose()!;
+    stage.viewFrom([0, 0, 1]);
+    play(60);
+    expect(apart(stage.pose()!, covered)).toBeLessThan(1e-6);
+  });
+
+  it("cuts the machine, keeps the cut in a pose, and takes it away going to a pose without one", async () => {
+    const stage = await staged();
+    const told: (SectionCut | null)[] = [];
+    stage.watchCut((cut) => told.push(cut));
+    const material = () => boxDrawn().material as MeshStandardMaterial;
+    const cut: SectionCut = { normal: [0, -1, 0], at: 0 };
+    stage.setCut(cut);
+    play(1);
+    expect(material().clippingPlanes).toHaveLength(1);
+    expect(material().side).toBe(DoubleSide);
+    // Set by the page: nothing to tell it.
+    expect(told).toEqual([]);
+    const pose = stage.pose()!;
+    expect(pose.cut).toEqual(cut);
+    stage.goTo({ position: pose.position, target: pose.target });
+    play(1);
+    expect(material().clippingPlanes).toBeNull();
+    expect(told).toEqual([null]);
+    stage.goTo(pose);
+    play(1);
+    expect(material().clippingPlanes).toHaveLength(1);
+    expect(told).toEqual([null, cut]);
+  });
+
+  it("builds a cut's shaders beside the page before the cut, without cutting the machine", async () => {
+    const stage = await staged();
+    const before = pretend.renderer.compiled.length;
+    stage.prepareCut();
+    const standIns = pretend.renderer.compiled.slice(before) as Object3D[];
+    expect(standIns).toHaveLength(1);
+    const materials: MeshStandardMaterial[] = [];
+    standIns[0]!.traverse((object) => {
+      if ((object as Mesh).isMesh) materials.push((object as Mesh).material as MeshStandardMaterial);
+    });
+    expect(materials.length).toBeGreaterThan(0);
+    for (const material of materials) {
+      expect(material.clippingPlanes).toHaveLength(1);
+      expect(material.side).toBe(DoubleSide);
+    }
+    play(1);
+    expect((boxDrawn().material as MeshStandardMaterial).clippingPlanes).toBeNull();
+  });
+
+  it("works out a view's cut through the middle of its parts, square to the side it looks from", async () => {
+    pretend.extras.push({ path: "Machine/Knob", side: 0.05, at: [0.3, -0.52, 0.8] });
+    const stage = await staged();
+    expect(stage.viewOf(["Machine/Knob"], [0, -1, 0])).not.toHaveProperty("cut");
+    const { cut } = stage.viewOf(["Machine/Knob"], [0, -1, 0], true)!;
+    expect(cut!.normal).toEqual([0, -1, 0]);
+    expect(cut!.at).toBeCloseTo(0.52, 3);
+  });
+
   it("has no pose before a model shows", () => {
     expect(newStage().pose()).toBeNull();
   });
@@ -455,7 +578,116 @@ describe("playing a cycle", () => {
     }),
   );
   const slower = { ...lifting, steps: lifting.steps.map((step) => ({ ...step, time: 2 })) };
+  /** The blue meshes of the last picture: the motion arrows. */
+  const blue = () => {
+    const found: Mesh[] = [];
+    pretend.renderer.pictures.at(-1)!.scene.traverseVisible((object) => {
+      const material = (object as Mesh).material as MeshStandardMaterial | undefined;
+      if ((object as Mesh).isMesh && material?.color?.getHexString() === stageArrow.blue.slice(1).toLowerCase()) found.push(object as Mesh);
+    });
+    return found;
+  };
   const lifted = () => pretend.extras.push({ path: "Machine/Lift", side: 0.2, at: [0.3, 0, 1.1] }, { path: "Machine/Crate", side: 0.2, at: [-0.3, 0, 1.1] });
+
+  it("draws blue chevrons flowing along a belt and an arrow on a long move while it goes, only while the arrows are on", async () => {
+    lifted();
+    const stage = await staged();
+    const running = mergeProposal(
+      null,
+      "p002",
+      Proposal.parse({
+        belts: [{ ...finding, id: "top", name: "Top belt", parts: ["Machine/Crate"], direction: [1, 0, 0], surface: 1200, speed: 100 }],
+        groups: [{ ...slide, travel: 300, id: "lift", name: "Lift", parts: ["Machine/Lift"] }],
+        stations: [],
+        cycle: [
+          { id: "run", do: "run", belt: "top", start: { first: true }, time: 1, why: "It carries" },
+          { id: "up", do: "move", group: "lift", to: 300, profile: "smooth", start: { after: "run" }, time: 1, why: "It lifts" },
+        ],
+      }),
+    );
+    const solid = (over: boolean) => blue().filter((mesh) => (mesh.material as MeshStandardMaterial).opacity === stageArrow.core && (mesh.material as MeshStandardMaterial).depthTest !== over);
+    const chevronsAt = () => solid(false).map((mesh) => new Vector3().setFromMatrixPosition(mesh.matrixWorld));
+    const moved = (before: Vector3[]) => chevronsAt().map((at, index) => at.x - before[index]!.x);
+    stage.setMotion(running);
+    stage.setPlayhead(1.5);
+    play(1);
+    expect(blue()).toHaveLength(0);
+
+    stage.setArrows("medium");
+    play(1);
+    const shown = chevronsAt();
+    expect(shown.length).toBeGreaterThan(0);
+    // On the belt's top: the crate's top, 1.2 m up, where the drawing says the belt's top is.
+    for (const at of shown) expect(at.z).toBeCloseTo(1.2, 1);
+    // The lift goes 300 mm up now, a long move for a machine 1.2 m high: its arrow is drawn over the machine.
+    expect(solid(true).length).toBeGreaterThan(0);
+
+    // While the cycle stands, the chevrons flow on at the belt's speed, the way it carries: 10 mm in a tenth of a second.
+    let before = chevronsAt();
+    play(6);
+    for (const x of moved(before).filter((x) => x > 0)) expect(x).toBeCloseTo(0.01, 3);
+    expect(moved(before).filter((x) => x > 0).length).toBeGreaterThan(0);
+
+    // While it plays they flow on, also where the belt has no run, as a belt runs on: at half speed, 12.5 mm in a quarter second.
+    stage.setPlayhead(0.2);
+    stage.play(0.5, true);
+    play(1);
+    before = chevronsAt();
+    play(15);
+    expect(moved(before).filter((x) => x > 0).length).toBeGreaterThan(0);
+    for (const x of moved(before).filter((x) => x > 0)) expect(x).toBeCloseTo(0.0125, 3);
+    // The lift stands then, so it has no arrow.
+    expect(solid(true)).toHaveLength(0);
+    stage.pause();
+
+    // The builder's choices: a belt or group set to never shows none.
+    stage.setPlayhead(1.5);
+    stage.setArrowChoices({ top: "never", lift: "never" });
+    play(1);
+    expect(blue()).toHaveLength(0);
+    stage.setArrowChoices({});
+    play(1);
+
+    // A belt that stops between runs flows only while the playhead is in one of its runs: not at 1.5 s, but at 0.5 s.
+    stage.setArrowChoices({ top: "stops" });
+    play(1);
+    before = chevronsAt();
+    play(6);
+    for (const x of moved(before)) expect(x).toBe(0);
+    stage.setPlayhead(0.5);
+    play(1);
+    before = chevronsAt();
+    play(6);
+    expect(moved(before).filter((x) => x > 0).length).toBeGreaterThan(0);
+    stage.setArrowChoices({});
+    play(1);
+
+    // Small draws the chevrons smaller, on the same belt.
+    const wide = () => Math.max(...solid(false).map((mesh) => new Vector3().setFromMatrixScale(mesh.matrixWorld).y));
+    const medium = wide();
+    stage.setArrows("small");
+    play(1);
+    expect(wide()).toBeLessThan(medium);
+
+    stage.setArrows(null);
+    play(1);
+    expect(blue()).toHaveLength(0);
+  });
+
+  it("draws no arrow on a short move, such as a stopper's, unless the builder chose always", async () => {
+    lifted();
+    const stage = await staged();
+    const nudge = { ...lifting, steps: lifting.steps.map((step) => (step.do === "move" ? { ...step, to: 20 } : step)) };
+    stage.setMotion(nudge);
+    stage.setArrows("large");
+    stage.setPlayhead(0.5);
+    play(1);
+    expect(blue()).toHaveLength(0);
+
+    stage.setArrowChoices({ lift: "always" });
+    play(1);
+    expect(blue().length).toBeGreaterThan(0);
+  });
 
   it("goes on playing after an edit, and starts again, stopped, for another module's cycle", async () => {
     lifted();

@@ -1,7 +1,9 @@
+import { stageCut } from "@kinemate/design/tokens";
 import type { Finish } from "@kinemate/schema";
 import {
   type BufferAttribute,
   type BufferGeometry,
+  Color,
   DoubleSide,
   Float32BufferAttribute,
   type InterleavedBufferAttribute,
@@ -148,6 +150,14 @@ const PLATE_FRAGMENT = `
 #endif
 `;
 
+/** The colour the inside of a cut part shows in, in linear light: its back faces, seen through the cut. */
+const CAP = `vec3(${new Color(stageCut.cap)
+  .toArray()
+  .map((part) => glsl(part))
+  .join(", ")})`;
+
+// A cut solid is drawn on both sides: where the cut opens it, its back faces show, filled in the
+// cut's colour, flat and unlit, so it reads as sliced, not hollow.
 // The material multiplies its colour by how much it covers after the stage's tone and screen colour
 // (premultipliedAlpha), so what is written here is the colour where it covers.
 // Glass: its tint covers part of what is behind it, its reflections add on top at full strength. A
@@ -166,6 +176,9 @@ const OUTPUT = `
   gl_FragColor = vec4(diffuseColor.rgb * ${glsl(BEAM.glow)}, kmLight * ${glsl(BEAM.cover)});
 #else
   #include <opaque_fragment>
+#endif
+#if NUM_CLIPPING_PLANES > 0 && !defined(KM_GLASS) && !defined(KM_BEAM)
+  if (!gl_FrontFacing) gl_FragColor = vec4(${CAP}, 1.0);
 #endif
 `;
 

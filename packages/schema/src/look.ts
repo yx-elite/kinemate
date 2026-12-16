@@ -243,11 +243,6 @@ export type Materials = z.infer<typeof Materials>;
 export const FastenerMarks = z.record(z.string(), z.boolean());
 export type FastenerMarks = z.infer<typeof FastenerMarks>;
 
-/**
- * <workspace>/modules/<module>/look.json: how the module is shown. Written only by its builder.
- * Everything in it is a choice someone made; what is absent is worked out, so a module without
- * the file shows fine.
- */
 /** How many saved views, from the top of the list, have a key: Shift and 1 to 9. */
 export const VIEW_KEYS = 9;
 
@@ -260,12 +255,61 @@ export const VIEWS_MAX = 200;
 const Point = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 
 /**
+ * A cut through the machine: a flat plane, in metres, in the machine's own frame, as a saved view's
+ * camera. It keeps what lies behind the plane, where a point p has p · normal ≤ at, and cuts away
+ * what lies in front of it, the side `normal` points to. `normal` is one unit long.
+ */
+export const SectionCut = z.object({
+  normal: Point.refine(([x, y, z]) => Math.abs(Math.hypot(x, y, z) - 1) < 1e-6, "A cut's normal is one unit long."),
+  at: z.number().finite(),
+});
+export type SectionCut = z.infer<typeof SectionCut>;
+
+/** The most parts one saved view frames. */
+export const VIEW_PARTS_MAX = 200;
+
+/**
  * One saved view: an id that stays when it is renamed or moved, its name, where the camera stands
  * and what it looks at. In metres, in the machine's own frame (the axes of its drawing), so the
- * view stays on the machine when its placement changes.
+ * view stays on the machine when its placement changes. `parts` says what the view is for: the
+ * paths of the parts it shows. A view with them frames those parts afresh each time, from the side
+ * its camera looks from, so it stays right after a new STEP revision. Without them, or when none of
+ * them shows, the camera goes where it was saved. With `cut`, the view cuts the machine there.
  */
-export const SavedView = z.object({ id: z.string().min(1).max(40), name: z.string().trim().min(1).max(VIEW_NAME_MAX), position: Point, target: Point });
+export const SavedView = z.object({
+  id: z.string().min(1).max(40),
+  name: z.string().trim().min(1).max(VIEW_NAME_MAX),
+  position: Point,
+  target: Point,
+  parts: z.array(z.string().min(1)).min(1).max(VIEW_PARTS_MAX).optional(),
+  cut: SectionCut.optional(),
+});
 export type SavedView = z.infer<typeof SavedView>;
+
+/** The most views Kinora suggests at once: as many as have keys. */
+export const VIEWS_SUGGESTED_MAX = VIEW_KEYS;
+
+const Toward = z.literal([-1, 0, 1]);
+
+/**
+ * A view Kinora suggests: its name, the paths of the parts it is for, and the side it looks from,
+ * in the drawing's own axes. Each part of `from` is -1, 0 or 1, as the view cube's faces, edges and
+ * corners, such as [1, -1, 1] from +X, -Y and +Z at once. The page works out where the camera
+ * stands, and a view you add from it is a saved view with these `parts`. With `cut`, the view cuts
+ * the machine through the middle of its parts, square to the side it looks from, so what stands in
+ * front of them is cut away, such as a guard round a lift.
+ */
+export const SuggestedView = z.object({
+  name: z.string().trim().min(1).max(VIEW_NAME_MAX),
+  parts: z.array(z.string().min(1)).min(1).max(VIEW_PARTS_MAX),
+  from: z.tuple([Toward, Toward, Toward]).refine((from) => from.some((part) => part !== 0), "A view looks from some side."),
+  cut: z.boolean().optional(),
+});
+export type SuggestedView = z.infer<typeof SuggestedView>;
+
+/** What `suggest_views` takes: one to nine views. */
+export const SuggestedViews = z.array(SuggestedView).min(1).max(VIEWS_SUGGESTED_MAX);
+export type SuggestedViews = z.infer<typeof SuggestedViews>;
 
 /** The builder's saved views, in the builder's order: the first nine have keys. */
 export const SavedViews = z
@@ -274,6 +318,24 @@ export const SavedViews = z
   .refine((views) => new Set(views.map((view) => view.id)).size === views.length, "Two saved views have the same id.");
 export type SavedViews = z.infer<typeof SavedViews>;
 
+/**
+ * How a belt or moving group shows its motion arrow: `always`, a group's even on a short move;
+ * `stops`, a belt's chevrons that flow only while it runs in the cycle, for a belt that stops between
+ * runs; or `never`. A belt or group not named here shows it as the rule says: every belt's chevrons
+ * flowing all the time, and each long slide or turn.
+ */
+export const ArrowShow = z.enum(["always", "stops", "never"]);
+export type ArrowShow = z.infer<typeof ArrowShow>;
+
+/** The builder's arrow choices, by belt or group id. */
+export const ArrowChoices = z.record(z.string().min(1), ArrowShow);
+export type ArrowChoices = z.infer<typeof ArrowChoices>;
+
+/**
+ * <workspace>/modules/<module>/look.json: how the module is shown. Written only by its builder.
+ * Everything in it is a choice someone made; what is absent is worked out, so a module without
+ * the file shows fine.
+ */
 export const LookFile = z.object({
   format: z.literal(1),
   /** The light the builder chose. Absent, or a setting absent in it: `litBy` fills it in. */
@@ -288,5 +350,7 @@ export const LookFile = z.object({
   fasteners: FastenerMarks.optional(),
   /** The views the builder saved, for everyone. Absent: none. */
   views: SavedViews.optional(),
+  /** Which belts and groups show their motion arrow, for everyone. Absent, or a belt or group absent in it: the rule decides. */
+  arrows: ArrowChoices.optional(),
 });
 export type LookFile = z.infer<typeof LookFile>;

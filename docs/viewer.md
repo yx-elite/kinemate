@@ -454,7 +454,7 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
 | Views | Shift+1 to Shift+9 | The views the builder saved, for everyone. See [Saved views](#saved-views) |
 | Placement | | Which axis is up, which side is the front, and the floor's height. See [Placement](#placement) |
 | Turn below the floor | | Lets you turn the camera under the floor. Off at first; your browser remembers it |
-| Display | | The floor grid, the counters and the small parts hidden, for you only |
+| Display | | The floor grid, the counters and the small parts hidden, and on the Motion page the arrows and labels, for you only |
 
 - Front is the side at -Y, where the camera starts. From the top, the front is at the bottom of the
   picture. The machine's own front is turned to face there (see [Placement](#placement)), so the
@@ -463,7 +463,8 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
   less motion. A drag or a scroll stops the glide. Between two sides across from each other, such as
   Left and Right, it goes round the machine, never under the floor.
 - A view is framed in the free part of the stage, like the first view, and stays framed there
-  when a card beside it opens or folds, until you move the camera yourself.
+  when a card beside it opens or folds, until you move the camera yourself. A card that opens
+  while the camera glides to a view turns the glide toward the new framing: it never jumps.
 - You can't turn the camera below the floor yourself, unless **Turn below the floor** is on. With it
   off, a drag after a level view, such as Front, stops at the floor. The bottom view goes under it,
   and you stay under the floor until you turn back above it. With it on, a drag goes all the way
@@ -510,6 +511,14 @@ them, and Undo takes any of that back.
   load. Each has an id that stays when it is renamed or moved.
 - A view is kept in the machine's own frame, so it stays on the same side of the machine when the
   builder changes which way is up or where the front is.
+- A view can also say what it is for: the parts it shows (`parts`). Such a view frames those
+  parts afresh each time you go to it, from the side its camera looks from, so it stays right after
+  a new STEP revision or when the parts moved. Parts that are hidden or gone count for nothing, and
+  when none of them shows the camera goes where the view was saved. The views Kinora suggests use
+  this; a view you save yourself is a plain camera.
+- A view saved while the machine is cut keeps its cut, and going to it cuts the machine there. A
+  view without one takes the cut away. Its row in the Views card, and in the card of views Kinora
+  suggests, shows a small scissors mark.
 - After you go to a view, or fit a part, the camera stays where it is when a card opens or folds,
   as after you move it yourself.
 
@@ -520,7 +529,12 @@ stands it upright and turns it to its front (`camera-pose.ts`). So a saved view 
 machine when its up axis or front changes. While the camera glides, it gives where the camera is
 going. `goTo(pose)` turns the pose back into the scene and glides there the same way a view does,
 or jumps for someone who asked for less motion. A pose from below the floor stays there, as the
-bottom view does. `fitPart(path)` frames the pieces of one part, or of every part in a
+bottom view does. A pose with `parts` (`ViewPose`) frames those parts from the pose's side, as
+`fitParts` does. `viewOf(paths, from)` works out such a pose without moving the camera: the parts
+framed from `from`, a direction in the machine's own frame, and with `cuts` also a cut through the
+middle of those parts, square to `from` (`cutFacing` in `cut.ts`). The chat uses it for the views
+Kinora suggests. `pose()` includes the cut while there is one, and `goTo` puts a pose's cut on the
+machine, or takes the cut away for a pose without one. `fitPart(path)` frames the pieces of one part, or of every part in a
 sub-assembly, from the side the camera looks from now, with the same framing as Fit to screen
 (`framing.ts`) and in the free part beside the cards. `fitParts(paths)` frames several together,
 such as one moving group, and `fitBox(low, high)` frames a space of the machine, given in metres
@@ -530,6 +544,60 @@ of it shows it does what `fitView` does. After `goTo` and `fitPart` the camera i
 put when a card opens or folds, until Reset view, Fit to screen, a view or a new machine frames it
 again. The zoom limits and how far the camera sees grow for the new distance, so a pose far out is
 not cut short and a small screw can be framed close up.
+
+## The cut
+
+**Section** in the stage's bar cuts the machine open, to see inside a guard or a housing. It works
+as a tool with OK and Cancel, as in a CAD program:
+
+1. Click **Section**, then click any face of the machine. The cut lies on that face, and what stands
+   in front of the face is cut away. A face that leans less than 5 degrees from an axis of the
+   drawing cuts square to that axis.
+2. While the tool is open, the cut is a preview you can change. A double arrow on the cut, drawn
+   over the machine and one size on screen, drags it along its normal: it follows the pointer at
+   once and stands on a tenth of a millimetre. A card at the top middle says where it stands: on
+   an axis, the axis and its place along it in millimetres, the drawing's own coordinate, which you
+   can type. A slanted cut says how far it stands from the drawing's origin along its normal
+   (**Along**). **Flip** keeps the other side of the same plane, so the number stays. The pointer
+   button picks another face, and the eraser removes the cut and closes the tool.
+3. **Done** or Enter keeps the cut: the card and the handle go, for a clean picture. **Cancel** or
+   Escape undoes everything since you clicked Section: the cut you had before comes back, or none.
+   Escape in another field, or with a menu open, is theirs. **Section** while the tool is open is
+   Done.
+
+To change a kept cut, click **Section** again: it opens on the cut you have. The inside of every cut
+part shows in one flat dark grey, darker than any metal, so a cut wall reads as solid and the cut
+stands out.
+
+The cut is only on this page, like the camera: a reload shows the whole machine. A saved view keeps
+it for everyone (see Saved views), and Kinora can suggest a view with a cut (`cut: true`, see
+`docs/ai-runs.md`).
+
+The stage's notes and the Section card stand in one column at the top middle (`STAGE_TOP` in
+`stage-card.ts`), one under another, so "Trying a look" never hides under the card.
+
+How it works (`cut.ts`): a cut is `SectionCut` in `@kinemate/schema`, a `normal` one unit long and
+a place `at` along it, in metres in the machine's own frame, as a pose is. It keeps the points
+where the point times the normal is at most `at`. The stage turns it into one three.js clipping
+plane, which every part's material gets as its own `clippingPlanes` (`clip` in
+`part-materials.ts`). The renderer turns on local clipping only, so the floor, the grid, the
+factory and the marks are never cut. While the machine is cut, the materials are drawn on both
+sides, and a back face, which you only see through a cut, is drawn in the cut's grey
+(`stageCut.cap` in `@kinemate/design`). That is cheaper than building a cap shape for each cut part.
+The shadows are clipped too, so light falls into the cut. The handle is one more stage handle beside
+the factory's (`Handle` in `stage.ts`): a press on it starts a drag that moves the cut, not the
+camera. The preview takes `cut`, shows its handle only with `cutHandle`, and tells the page through
+`onCut` when the cut changes on the stage itself: a drag or a view. `data-cut` is on the preview
+while there is a cut, for the tests. The page keeps the tool's state in `useSection`
+(`components/model/section.tsx`): the cut, and while the tool is open the cut it started from.
+
+A cut needs its own shaders: clipped, and on both sides. Built at the first cut, they held the page
+for 65 ms on the 54 MB conveyor. So while you pick the face, the stage builds them beside the page
+(`prepareCut`): on stand-ins, a copy of each material as the cut draws it, on a mesh of the same
+kind (`clippedStandIns`), given to three.js's `compileAsync`. The stand-ins keep the shaders built
+until the model goes, so a later cut, or a view with one, is quick too. Picking a face also starts
+building the search trees the pointer uses (`buildTrees`), in idle time, so aiming at the first face
+doesn't wait for them.
 
 ## The floor grid
 
@@ -615,8 +683,10 @@ shows the feet from below.
 
 ### Picking a face
 
-Picking for the front and for the floor is one flow. The card closes, the pointer is a crosshair, a
-click never selects a part, and a hint at the top says what to click. Escape or **Cancel** stops. A
+Picking for the front, for the floor and for the cut is one flow (`useFacePick` in
+`components/model/face-pick.tsx`). The card closes, the pointer is a crosshair, a
+click never selects a part, and a hint at the top says what to click. On the Motion page the timeline
+stays where it is, so the tools and the chat don't move while you pick. Escape or **Cancel** stops. A
 click beside the machine does nothing.
 
 - Before the click, a marker lies on the face under the pointer (`face-marker.ts`): a see-through
@@ -665,6 +735,41 @@ or revision, also when neither file came from a proposal.
 
 The selected and marked parts keep their mark while they move. The mark is drawn once and then only
 moved, and only while a marked part belongs to a group or belt of the cycle.
+
+### Motion arrows and labels
+
+On the Motion page the stage shows which way things move. Both are drawn from the motion, never by
+hand and never by Kinora, so they follow every change of the cycle.
+
+- **Chevrons** flow along the top of each belt, the way it carries, see-through blue with a soft
+  glow, as in the product prototype. They flow all the time, as most belts run on through the cycle
+  while stoppers hold what they carry: at the cycle's pace while it plays, slower at 0.25×, and on
+  while it stands, so you always see which way each belt carries. While it stands they draw a
+  picture at most every 33 ms, like the selected part's blink, and stay still for someone who asked
+  for less motion or on a computer with no graphics chip. A belt flows at its speed, or one and a
+  half chevron spacings a second when it has none. A belt on a lift carries its chevrons along. They
+  lie on the belt, so what rides on it covers them, all but their faint glow.
+- **An arrow** stands along each long slide or turn while it moves at the playhead, in the same
+  blue, drawn over the machine. Long means its middle travels at least a tenth of the machine's
+  longest side (`LONG` in `stage.ts`), such as a shuttle; a stopper's short stroke gets none. The
+  chosen step keeps its own arrow, whatever its length, so its group gets no second one.
+- **Each belt or group's choice**: a row's menu on the timeline has **Arrow**. A belt's has Always
+  (the rule, ticked at first), Stops or Never: Stops is for a belt that stops between runs, whose
+  chevrons flow only while the playhead is in one of its runs. A slide's or turn's has Auto (the
+  rule), Always or Never: Always shows the arrow on a short move too. Never hides a belt's chevrons
+  or a group's arrow. Only Stops, Never and a group's Always are saved: the rule needs no entry. The builder chooses, for everyone: it is saved in look.json
+  (`arrows`), with Undo, and the preview takes it as `arrowChoices`.
+- **Labels** name each belt, each group that moves on its own and each station, as small tags in
+  the pins' colours (`createLabels()` in `pins.ts`, the same marker layer as the pins). A label that
+  would cover another steps up above it.
+
+`createMotionArrows()` in `motion-arrows.ts` draws the arrows. The blue is `stageArrow` in
+`@kinemate/design`, the one place besides the view cube that uses blue. Under **Display** on the
+Motion page, **Motion arrows** (on at first) turns them on and off, with a size under it: Small,
+Medium (the size that fits each belt and move) or Large. **Labels** (off at first) turns the labels
+on. All three are for you only, saved on this computer (`motionArrows`, `arrowSize` and
+`motionLabels` in settings.json). The preview takes them as `arrows` (a size, or null for off) and
+`labels`.
 
 `coveredBottom` is how many pixels along the box's bottom lie under a card, such as the timeline:
 the model is framed in the free part above it, as beside the side cards.
@@ -728,6 +833,17 @@ How to read these numbers:
   The browser tests on CI cover "the page doesn't freeze" there.
 - The 546 MB sample is the real conveyor ten times over, so its draws stay near 260 while its
   triangles grow tenfold.
+
+The cut, on 2026-12-16 (Section, aim at a face from above for 1.5 s, click, then turn while cut):
+
+| File | Aiming | First cut shown after the click | Longest task at the first cut | Turning while cut |
+|---|---|---|---|---|
+| Test conveyor | no task over 50 ms | 14 ms | none over 50 ms | 60 fps |
+| Real conveyor, 54 MB STEP | no task over 50 ms | 36 ms | none over 50 ms | 60 fps |
+
+Before the shaders were built while you aim, the first cut on the 54 MB conveyor took 88 ms, with
+one 65 ms task. Aiming within 1 s of clicking Section, before the search trees are all built, can
+still hold the page about 160 ms on the 54 MB conveyor, as the first click on a part always could.
 
 ## Without a graphics chip
 

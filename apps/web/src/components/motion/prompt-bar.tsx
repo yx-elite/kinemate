@@ -181,6 +181,7 @@ const BUILT_IN: Command[] = [
   { name: "real", about: "Make it move like the real machine", text: "Make it move like the real machine, with real speeds and times. Ask me what you need to know." },
   { name: "check", about: "Check that the cycle repeats cleanly", text: "Check that the cycle repeats cleanly, and fix every Wrong line." },
   { name: "fill", about: "Fill the machine with pallets or parts", text: "Ask me how many pallets or parts are in the machine at once, and add copies where the others wait." },
+  { name: "views", about: "Suggest views of the machine at work", text: "Suggest views that show this machine at work, such as each station and the whole machine." },
 ];
 
 /** The / list for what follows the /: the built-in rows that fit, then your skills, which each find what moves with their hint. */
@@ -192,7 +193,7 @@ function commandsFor(typed: string, skills: readonly Skill[]): Command[] {
 /**
  * Where you ask Kinora: a box that grows with what you write, the model and effort, a microphone,
  * and the send arrow, which turns into Stop while Kinora works. Enter sends, Shift+Enter starts a
- * new line. Type / and the commands show above the bar: `/find`, `/real`, `/check` and `/fill`, then
+ * new line. Type / and the commands show above the bar: `/find`, `/real`, `/check`, `/fill` and `/views`, then
  * your skills. Pick one and it is written in. Type @ and the machine's groups and parts show: pick
  * one and it joins the message as a chip, with its number written where you typed.
  *

@@ -1,0 +1,67 @@
+{
+  "title": "SuggestedViews",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "minItems": 1,
+  "maxItems": 9,
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+      },
+      "parts": {
+        "minItems": 1,
+        "maxItems": 200,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "from": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "number",
+            "enum": [
+              -1,
+              0,
+              1
+            ]
+          },
+          {
+            "type": "number",
+            "enum": [
+              -1,
+              0,
+              1
+            ]
+          },
+          {
+            "type": "number",
+            "enum": [
+              -1,
+              0,
+              1
+            ]
+          }
+        ],
+        "items": false,
+        "minItems": 3,
+        "maxItems": 3
+      },
+      "cut": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "name",
+      "parts",
+      "from"
+    ],
+    "additionalProperties": false
+  }
+}

@@ -1,6 +1,6 @@
 """Kinemate's tool box: an MCP server that lets Claude look at one machine module, ask the engineer,
 hand in a proposal of what moves, change single steps of the cycle or how one group carries or is
-mounted, show steps on the timeline and name the parts that hide a step's move.
+mounted, show steps on the timeline, name the parts that hide a step's move and suggest views.
 
 Claude Code starts it for one run as `python -m kinemate_toolbox <run folder>`. The run folder holds
 request.json (the ToolboxRequest shape in packages/schema). See docs/ai-runs.md.
@@ -43,12 +43,18 @@ SPEAK = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint
 
 
 @cache
+def _shared_shape(name: str) -> dict[str, Any]:
+    """A shape from packages/schema, as Claude sees it."""
+    shape = json.loads((SCHEMAS / f"{name}.schema.json").read_text(encoding="utf-8"))
+    return {key: value for key, value in shape.items() if key not in ("$schema", "title")}
+
+
 def _proposal_shape() -> dict[str, Any]:
     """The Proposal shape, so Claude sees every field it must fill in. Without `allowed`, which only
     the tool box writes."""
-    shape = json.loads((SCHEMAS / "Proposal.schema.json").read_text(encoding="utf-8"))
+    shape = _shared_shape("Proposal")
     shape["properties"].pop("allowed", None)
-    return {key: value for key, value in shape.items() if key not in ("$schema", "title")}
+    return shape
 
 
 def _step_shape() -> dict[str, Any]:
@@ -106,6 +112,7 @@ def _group_change_shape() -> dict[str, Any]:
 
 
 Proposal = Annotated[dict[str, Any], WithJsonSchema(_proposal_shape())]
+Views = Annotated[list[dict[str, Any]], WithJsonSchema(_shared_shape("SuggestedViews"))]
 Step = Annotated[dict[str, Any], WithJsonSchema(_step_shape())]
 StepChanges = Annotated[
     list[dict[str, Any]], WithJsonSchema({"type": "array", "items": _change_shape(), "minItems": 1})
@@ -511,6 +518,47 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         return await change(
             content,
             "Proposed. The engineer sees the parts on the step's card and accepts or removes them.",
+        )
+
+    @server.tool(annotations=LOOK)
+    def suggest_views(views: Views) -> str:
+        """Suggests saved views, when the engineer asks for views of the machine: one for each
+        place worth a look, such as each station, a lift at its top, or where a gripper picks.
+        Each view has a short `name`, such as "Infeed stopper", the `parts` it shows (copy paths
+        from the tools; an assembly shows all its parts) and the side it looks `from`, in the
+        drawing's own axes: -1, 0 or 1 for each of X, Y and Z, such as [1, -1, 1] from +X, -Y and
+        above when Z is up. Look from a side where nothing hides the parts, and from above more
+        than from below. When something stands in front of the parts from every side, such as a
+        guard round a lift, set `cut` to true: the view cuts the machine through the middle of
+        its parts, square to that side, and what stands in front of them is cut away. Kinemate
+        frames the parts from that side; the engineer previews each view and adds the ones they
+        want, at most nine. Changes nothing until they do."""
+        problem = shape_problem("SuggestedViews", views)
+        if problem is not None:
+            raise ToolError(f"Not suggested: {problem}")
+        nodes = machine().nodes
+        problems: list[str] = []
+        seen: set[str] = set()
+        for view in views:
+            name = view["name"].strip()
+            if name.lower() in seen:
+                problems.append(f'Two views are called "{name}": give each its own name.')
+            seen.add(name.lower())
+            if not any(view["from"]):
+                problems.append(f'"{name}" looks from no side: give "from" a -1 or 1.')
+            unknown = next((path for path in view["parts"] if path not in nodes), None)
+            if unknown is not None:
+                problems.append(
+                    f'"{unknown}" in "{name}" is no path in the part list. '
+                    "Copy paths from the tools."
+                )
+        if problems:
+            listed = "\n".join(f"- {problem}" for problem in problems[: proposals.MOST])
+            raise ToolError(f"Not suggested. Fix these, then try again:\n{listed}")
+        count = "one view" if len(views) == 1 else f"{len(views)} views"
+        return (
+            f"Suggested {count}. The engineer previews them in the chat and adds the ones "
+            "they want."
         )
 
     @server.tool(annotations=SPEAK)

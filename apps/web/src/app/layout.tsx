@@ -35,7 +35,7 @@ async function savedLook() {
 }
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const { theme, seeThrough, floorGrid, counters } = await savedLook();
+  const { theme, seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels } = await savedLook();
   return (
     <html
       lang="en"
@@ -44,7 +44,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} ${unbounded.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
-        <SavedChoices saved={{ seeThrough, floorGrid, counters }}>{children}</SavedChoices>
+        <SavedChoices saved={{ seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels }}>{children}</SavedChoices>
       </body>
     </html>
   );

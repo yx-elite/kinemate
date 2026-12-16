@@ -11,7 +11,7 @@ const made = (): Made & Record<string, unknown> => {
   return element;
 };
 vi.stubGlobal("document", { createElement: made });
-const { createPins } = await import("./pins.ts");
+const { createLabels, createPins } = await import("./pins.ts");
 
 const box = new BoxGeometry(2, 2, 2);
 const grey = new MeshStandardMaterial();
@@ -24,7 +24,7 @@ const above = () => {
   camera.updateMatrixWorld();
   return camera;
 };
-const drawn = (pins: ReturnType<typeof createPins>) => (pins.layer as unknown as Made).children.map((pin) => (pin.style.visibility === "visible" ? pin.style.transform : "hidden"));
+const drawn = (pins: { layer: HTMLElement }) => (pins.layer as unknown as Made).children.map((pin) => (pin.style.visibility === "visible" ? pin.style.transform : "hidden"));
 
 describe("createPins", () => {
   it("stands a pin with its foot on top of its part, one copy of many too, and follows it when it moves", () => {
@@ -54,5 +54,21 @@ describe("createPins", () => {
     pins.place(part, indexOf({ "/a": [{ mesh: part }] }), () => true, UP);
     pins.draw(above(), 100, 100);
     expect(drawn(pins)).toEqual(["hidden"]);
+  });
+
+  it("stands a label's tip on top of its parts, or on its point in mm in the drawing's frame, with its words", () => {
+    const part = new Mesh(box, grey);
+    part.position.set(10, 0, 0);
+    const labels = createLabels();
+    labels.show([
+      { text: "Lift", paths: ["/a"] },
+      { text: "Station 1", paths: [], at: [-20_000, 10_000, 0] },
+    ]);
+    // The point is in mm in the model's own frame, which stands 10 units right.
+    labels.place(part, indexOf({ "/a": [{ mesh: part }] }), () => false, UP);
+    labels.draw(above(), 100, 100);
+    expect(drawn(labels)).toEqual(["translate(60px, 50px)", "translate(40px, 40px)"]);
+    const words = (labels.layer as unknown as Made).children.map((label) => label.children[0]!.textContent);
+    expect(words).toEqual(["Lift", "Station 1"]);
   });
 });

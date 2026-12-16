@@ -1,14 +1,23 @@
 "use client";
 
-import { type FactoryLayout, type Light, litBy, type Materials, type MotionFile, type Placement, type PlacementChange, type Quality, type Side, type DrawnBox } from "@kinemate/schema";
+import { type ArrowChoices, type ArrowSize, type FactoryLayout, type Light, litBy, type Materials, type MotionFile, type Placement, type PlacementChange, type Quality, type SectionCut, type Side, type DrawnBox } from "@kinemate/schema";
 import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { Floor } from "./floor-disc.ts";
 import type { MoveArrow } from "./move-arrow.ts";
 import type { Pin } from "./pins.ts";
 import type { FoundMaterials } from "./part-materials.ts";
-import { type Face, type FaceKind, MM, pickedBy, sideToward } from "./placement.ts";
+import type { FaceHit } from "./picking.ts";
+import { type FaceKind, MM, pickedBy, sideToward } from "./placement.ts";
 import { type Cost, createStage, type Drawn, MOST_WITHOUT_CHIP, type Stage } from "./stage.ts";
 
+/** What a click on a face picks: the floor or the front of the machine, or where to cut it. */
+export type PickKind = FaceKind | "cut";
+
+/** What a face you clicked picked: a change to the placement, or a cut. */
+export type FacePicked = PlacementChange | { cut: SectionCut };
+
+/** No arrow choices: every belt and group follows the rule. */
+const NO_CHOICES: ArrowChoices = {};
 /** No hidden parts. One list, so the default never looks like a change. */
 const NOTHING: readonly string[] = [];
 const NO_PINS: readonly Pin[] = [];
@@ -21,7 +30,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead"> & { frontInView(): Side | null };
+export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "viewOf" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead"> & { frontInView(): Side | null };
 
 /**
  * A plain 3D preview of a packed model.glb: it fills its box, frames the whole model, and you can
@@ -69,8 +78,8 @@ export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "
  * front, which faces the workspace's front (-Y), and the floor's height, where the floor, its
  * shadow, the grid and the factory stand. Without a floor height they stand at its lowest point.
  * While `pickFace` is given, a click on the model picks that kind of face instead of a part:
- * `onFacePick` hears the change it makes, a floor height or a front, or null when the face under
- * the pointer can't be one (see `pickedBy`). Before the click a marker shows the face under the
+ * `onFacePick` hears the change it makes, a floor height or a front (see `pickedBy`), or a cut along
+ * the face, or null when the face under the pointer can't be one. Before the click a marker shows the face under the
  * pointer, and `onFaceHover` and `data-face` ("fits" or "unfit") say whether it can be one.
  *
  * With `backdrop`, the scene that lights the machine shows behind it too, out of focus, in place of
@@ -101,6 +110,12 @@ export function ModelPreview({
   coveredRight = 0,
   coveredBottom = 0,
   grid = false,
+  arrows = null,
+  arrowChoices = NO_CHOICES,
+  cut = null,
+  onCut,
+  cutHandle = false,
+  labels = false,
   belowFloor = false,
   backdrop = false,
   floor = null,
@@ -148,6 +163,18 @@ export function ModelPreview({
   /** The same for the box's bottom, such as under the timeline. */
   coveredBottom?: number;
   grid?: boolean;
+  /** Shows which way the cycle's belts and long moves go, as blue arrows of this size drawn from the motion. Null hides them. */
+  arrows?: ArrowSize | null;
+  /** The builder's choice of which belts and groups always or never show their arrow. */
+  arrowChoices?: ArrowChoices;
+  /** Where the machine is cut, in its own frame, or null for no cut. `data-cut` is there while it is. */
+  cut?: SectionCut | null;
+  /** Hears the cut each time it changes on the stage itself: you drag its handle, or go to a view. */
+  onCut?: (cut: SectionCut | null) => void;
+  /** Shows the cut's handle, to drag it with, while the page lets you set the cut. */
+  cutHandle?: boolean;
+  /** Shows the names of the cycle's belts, slides, turns and stations in 3D. */
+  labels?: boolean;
   /** Lets you turn the camera below the floor. */
   belowFloor?: boolean;
   backdrop?: boolean;
@@ -170,8 +197,8 @@ export function ModelPreview({
   onMiddles?: (middles: ReadonlyMap<string, readonly [number, number, number]>, boxes: ReadonlyMap<string, DrawnBox>) => void;
   onPick?: (path: string | null) => void;
   onMenu?: (path: string | null, at: { x: number; y: number }) => void;
-  pickFace?: FaceKind;
-  onFacePick?: (change: PlacementChange | null) => void;
+  pickFace?: PickKind;
+  onFacePick?: (picked: FacePicked | null) => void;
   /** While a face is picked: whether the face under the pointer can be picked, or null off the model. */
   onFaceHover?: (fits: boolean | null) => void;
   onSquare?: (metres: number | null) => void;
@@ -212,6 +239,7 @@ export function ModelPreview({
     watchView: (listener) => stage.current?.watchView(listener),
     pose: () => stage.current?.pose() ?? null,
     goTo: (pose) => stage.current?.goTo(pose),
+    viewOf: (paths, from, cuts) => stage.current?.viewOf(paths, from, cuts) ?? null,
     fitPart: (path) => stage.current?.fitPart(path),
     fitParts: (paths, gentle) => stage.current?.fitParts(paths, gentle),
     fitBox: (low, high, gentle) => stage.current?.fitBox(low, high, gentle),
@@ -275,6 +303,19 @@ export function ModelPreview({
     return () => stage.current?.watchMiddles();
   }, [onMiddles]);
   useEffect(() => stage.current?.setGrid(grid), [grid]);
+  useEffect(() => stage.current?.setArrows(arrows), [arrows]);
+  useEffect(() => stage.current?.setArrowChoices(arrowChoices), [arrowChoices]);
+  useEffect(() => stage.current?.setCut(cut), [cut]);
+  useEffect(() => stage.current?.setCutHandle(cutHandle), [cutHandle]);
+  // Picking a face for a cut, or setting one: its shaders get built meanwhile.
+  useEffect(() => {
+    if (pickFace === "cut" || cutHandle) stage.current?.prepareCut();
+  }, [pickFace, cutHandle]);
+  useEffect(() => {
+    stage.current?.watchCut(onCut);
+    return () => stage.current?.watchCut();
+  }, [onCut]);
+  useEffect(() => stage.current?.setLabels(labels), [labels]);
   useEffect(() => stage.current?.setBelowFloor(belowFloor), [belowFloor]);
   // By value: a page may hand a new floor of the same look at each render.
   const floorKey = floor && JSON.stringify(floor);
@@ -304,8 +345,13 @@ export function ModelPreview({
   useEffect(() => stage.current?.setGround(height === undefined ? null : height / MM), [height]);
   // Effect events read the newest props, so a new render never starts the picking again, which
   // would drop the marker under the pointer.
-  const pickedFace = useEffectEvent((face: Face) => pickFace && onFacePick?.(pickedBy(pickFace, face, { up, front })));
-  const faceFits = useEffectEvent((face: Face) => pickFace !== undefined && pickedBy(pickFace, face, { up, front }) !== null);
+  const picked = (face: FaceHit): FacePicked | null => {
+    if (pickFace !== "cut") return pickFace ? pickedBy(pickFace, face, { up, front }) : null;
+    const made = stage.current?.cutAlong(face);
+    return made ? { cut: made } : null;
+  };
+  const pickedFace = useEffectEvent((face: FaceHit) => onFacePick?.(picked(face)));
+  const faceFits = useEffectEvent((face: FaceHit) => picked(face) !== null);
   const [faceHere, setFaceHere] = useState<boolean | null>(null);
   const overFace = useEffectEvent((fits: boolean | null) => {
     setFaceHere(fits);
@@ -360,5 +406,5 @@ export function ModelPreview({
 
   useEffect(() => onState?.(state), [state, onState]);
 
-  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-detail={state === "ready" ? shown.detail : undefined} data-turning={turns} data-up={up} data-front={front} data-footprint={footprint} data-selected={selected ?? undefined} data-marked={marked.length || undefined} data-pins={pins.length || undefined} data-hidden={hidden.length || undefined} data-see-through={seenThrough || undefined} data-face={faceHere === null ? undefined : faceHere ? "fits" : "unfit"} className={className} />;
+  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-detail={state === "ready" ? shown.detail : undefined} data-turning={turns} data-up={up} data-front={front} data-footprint={footprint} data-selected={selected ?? undefined} data-marked={marked.length || undefined} data-pins={pins.length || undefined} data-hidden={hidden.length || undefined} data-see-through={seenThrough || undefined} data-face={faceHere === null ? undefined : faceHere ? "fits" : "unfit"} data-cut={cut ? "" : undefined} className={className} />;
 }

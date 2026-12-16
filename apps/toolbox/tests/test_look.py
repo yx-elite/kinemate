@@ -37,7 +37,7 @@ def _in(truth: dict[str, Any], path: str) -> str:
     return f"{truth['name']}/{path}"
 
 
-def test_offers_sixteen_tools_and_the_eight_that_look_only_read(server: MCPServer) -> None:
+def test_offers_seventeen_tools_and_the_nine_that_look_only_read(server: MCPServer) -> None:
     async def tools() -> Any:
         async with Client(server) as client:
             return (await client.list_tools()).tools
@@ -45,7 +45,7 @@ def test_offers_sixteen_tools_and_the_eight_that_look_only_read(server: MCPServe
     found = {tool.name: tool for tool in anyio.run(tools)}
     speak = {"ask_engineer", "submit_proposal", "change_steps", "add_step", "remove_step"}
     speak |= {"change_group", "ask_to_change_approved", "propose_see_through"}
-    shows = {"cycle", "play", "select_steps"}
+    shows = {"cycle", "play", "select_steps", "suggest_views"}
     assert set(found) == LOOK_TOOLS | shows | speak
     assert all(found[name].annotations.read_only_hint for name in LOOK_TOOLS | shows)
     assert not any(found[name].annotations.read_only_hint for name in speak)
@@ -174,3 +174,28 @@ def test_on_the_line_a_hollow_square_column_is_not_round_but_a_sensor_is(
     assert column["long"] and not column["round"]
     sensor = "Test Line TL-1/Loader LH:1/Proximity Sensor M12:1"
     assert answer(server, "part_info", path=sensor)["shape"]["round"]
+
+
+def test_suggests_views_of_parts_from_a_side_and_refuses_what_it_cant_show(
+    server: MCPServer, truth: dict[str, Any]
+) -> None:
+    top = truth["name"]
+    view = {"name": "Whole line", "parts": [top], "from": [1, -1, 1]}
+    result = call(
+        server, "suggest_views", views=[view, {**view, "name": "Above", "from": [0, 0, 1]}]
+    )
+    assert not result.is_error, result.content
+    assert result.content[0].text.startswith("Suggested 2 views.")
+    cut = call(server, "suggest_views", views=[{**view, "name": "Inside", "cut": True}])
+    assert not cut.is_error, cut.content
+    assert "no side" in error(server, "suggest_views", views=[{**view, "from": [0, 0, 0]}])
+    assert "own name" in error(
+        server, "suggest_views", views=[view, {**view, "name": "whole line"}]
+    )
+    assert "no path in the part list" in error(
+        server, "suggest_views", views=[{**view, "parts": [f"{top}/Nowhere:1"]}]
+    )
+    # The shape: a side of -1, 0 or 1, a cut that is true or false, and at most nine views.
+    assert "Not suggested" in error(server, "suggest_views", views=[{**view, "cut": "yes"}])
+    assert "Not suggested" in error(server, "suggest_views", views=[{**view, "from": [2, 0, 0]}])
+    assert "Not suggested" in error(server, "suggest_views", views=[view] * 10)

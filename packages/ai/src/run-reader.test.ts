@@ -110,6 +110,18 @@ describe("the run reader", () => {
     expect(other).not.toHaveProperty("show");
   });
 
+  it("hands the page the views suggest_views suggests, only when they all fit", () => {
+    const reader = new RunReader();
+    const view = { name: "Infeed", parts: ["Line/Stopper:1"], from: [1, -1, 1] };
+    const [suggested] = reader.read(turn("m1", [{ type: "tool_use", id: "t1", name: "mcp__kinemate__suggest_views", input: { views: [view, { ...view, name: "Lift", cut: true }] } }]));
+    expect(suggested).toMatchObject({ type: "tool", words: "Suggesting 2 views", paths: [], views: [view, { ...view, name: "Lift", cut: true }] });
+    expect(toolWords("mcp__kinemate__suggest_views", { views: [view] }).words).toBe("Suggesting a view");
+    // A view the tool box will refuse, such as one from no side, offers nothing.
+    expect(toolWords("mcp__kinemate__suggest_views", { views: [{ ...view, from: [0, 0, 0] }] })).not.toHaveProperty("views");
+    const [other] = reader.read(turn("m2", [{ type: "tool_use", id: "t2", name: "suggest_views", input: { views: [view] } }]));
+    expect(other).not.toHaveProperty("views");
+  });
+
   it("stops the run when the tool box didn't connect", () => {
     const reader = new RunReader();
     reader.read(message({ type: "system", subtype: "init", mcp_servers: [{ name: "kinemate", status: "failed" }] }));

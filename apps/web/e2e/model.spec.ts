@@ -1083,6 +1083,40 @@ test("the builder saves views for everyone, renames and moves them, and Shift an
   await expect.poll(names).toEqual(["From above", "Right end"]);
 });
 
+test("a view that says its parts frames them afresh from its own side", async ({ page }) => {
+  const truth = await conveyorTruth();
+  const foot = `${truth.name}/Frame (SUB):1/Levelling Foot M12:1`;
+  await processed(page, conveyor);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openModel(page);
+  // A view saved from the right, of the whole machine, then said to be for one foot, as Kinora's are.
+  await page.keyboard.press("4");
+  await page.getByRole("button", { name: "Views" }).click();
+  const views = page.getByRole("dialog", { name: "Views" });
+  await views.getByLabel("Name of the view").fill("Foot");
+  await views.getByRole("button", { name: "Save view" }).click();
+  await expect.poll(async () => (await savedLook()).views?.length).toBe(1);
+  const look = await savedLook();
+  await writeFile(modulePaths(line.workspace.path, "infeed").look, JSON.stringify({ ...look, views: [{ ...look.views[0], parts: [foot] }] }));
+
+  // The foot fitted from the right, by hand, is the picture the view must give.
+  const opened = new URL(page.url());
+  opened.searchParams.set("part", foot);
+  await page.goto(opened.toString());
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await page.keyboard.press("4");
+  const card = page.getByRole("region", { name: "Selected part" });
+  await card.getByRole("button", { name: "Fit to screen" }).click();
+  await card.getByRole("button", { name: "Clear the selection" }).click();
+  await expect(card).toBeHidden();
+  const fitted = await stillModel(page);
+
+  await page.keyboard.press("0");
+  await expect.poll(async () => drift((await drawnModel(page))!, fitted)).toBeGreaterThan(40);
+  await page.keyboard.press("Shift+Digit1");
+  await expect.poll(async () => drift((await drawnModel(page))!, fitted)).toBeLessThanOrEqual(2);
+});
+
 test("Fit frames the selected part, and F frames the whole model again once nothing is selected", async ({ page }) => {
   const truth = await conveyorTruth();
   await processed(page, conveyor);
@@ -1385,6 +1419,86 @@ test("the front is the side you look at or a face you pick, is saved for everyon
   await expect(preview(page)).not.toHaveAttribute("data-face");
   await expect(preview(page)).toHaveAttribute("data-front", "-y");
   await expect.poll(savedPlacement).toEqual({ format: 1, up: "z", front: "-y" });
+});
+
+test("Section cuts along the face you click, kept with Done or Enter, undone with Escape, and a saved view keeps it for everyone", async ({ browser }) => {
+  const page = await onModelPage(browser);
+  const section = page.getByRole("button", { name: "Section", exact: true });
+  const hint = page.getByRole("status", { name: "Section" });
+  const card = page.getByRole("group", { name: "Section" });
+  const at = card.getByLabel("Section at Z");
+  const cut = preview(page);
+  const [x, y] = await middleBesideParts(page);
+
+  // From above, the stand-in cube's top is 10 mm up: the cut lies on it, and keeps what is under it.
+  await lookFrom(page, "5");
+  await section.click();
+  await expect(section).toHaveAttribute("aria-pressed", "true");
+  await expect(hint).toHaveText(/^Click a face to cut along\./);
+  await page.mouse.click(x, y);
+  await expect(hint).toBeHidden();
+  await expect(cut).toHaveAttribute("data-cut", "");
+  await expect(at).toHaveValue("10");
+  // Escape undoes it all: there was no cut before.
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect(cut).not.toHaveAttribute("data-cut");
+  await expect(section).toHaveAttribute("aria-pressed", "false");
+
+  // Typed, and Enter keeps it: the card goes, the cut stays.
+  await section.click();
+  await page.mouse.click(x, y);
+  await at.fill("4");
+  await at.press("Enter");
+  await expect(card).toBeHidden();
+  await expect(cut).toHaveAttribute("data-cut", "");
+  await expect(section).toHaveAttribute("aria-pressed", "true");
+
+  // Open again, dragged by its handle from the front, then Escape puts back the kept cut.
+  await lookFrom(page, "1");
+  await section.click();
+  await expect(at).toHaveValue("4");
+  const box = (await cut.boundingBox())!;
+  const handle: [number, number] = [x, box.y + box.height / 2];
+  await page.mouse.move(...handle);
+  await page.mouse.down();
+  await page.mouse.move(handle[0], handle[1] - 20, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => Number(await at.inputValue())).toBeGreaterThan(4);
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await section.click();
+  await expect(at).toHaveValue("4");
+  // A flip keeps the place, and the other side. Done keeps it.
+  await at.fill("6");
+  await at.blur();
+  await card.getByRole("button", { name: "Flip" }).click();
+  await expect(at).toHaveValue("6");
+  await card.getByRole("button", { name: "Done" }).click();
+  await expect(card).toBeHidden();
+
+  // Saved with a view, in look.json: going there cuts again, after the cut was removed.
+  await page.getByRole("button", { name: "Views" }).click();
+  const views = page.getByRole("dialog", { name: "Views" });
+  await views.getByLabel("Name of the view").fill("Inside");
+  await views.getByRole("button", { name: "Save view" }).click();
+  await expect.poll(async () => (await savedLook()).views?.[0]?.cut).toEqual({ normal: [0, 0, -1], at: -0.006 });
+  await expect(views.getByRole("button", { name: /^Inside with a section/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(views).toBeHidden();
+  await section.click();
+  await card.getByRole("button", { name: "Remove the section" }).click();
+  await expect(card).toBeHidden();
+  await expect(cut).not.toHaveAttribute("data-cut");
+  await expect(section).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Shift+Digit1");
+  await expect(cut).toHaveAttribute("data-cut", "");
+  await section.click();
+  await expect(at).toHaveValue("6");
+  // The bar's button keeps what the card shows, as Done does.
+  await section.click();
+  await expect(card).toBeHidden();
+  await expect(cut).toHaveAttribute("data-cut", "");
 });
 
 /** Moves the pointer to `x`, `y`, from a pixel beside it, so the stage looks under it again after the camera moved. */

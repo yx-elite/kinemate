@@ -17,7 +17,7 @@ holds the tool box's `request.json`:
   MCP server but the tool box (`strictMcpConfig`). Of Claude Code's own tools, only the two that
   look things up on the web (`tools: ["WebSearch", "WebFetch"]`): no shell, no file editing, no
   agents. Kinora acts only inside the module, through the tool box.
-- The tool box's sixteen tools and the two web tools are allowed by name (`allowedTools`), so they run
+- The tool box's seventeen tools and the two web tools are allowed by name (`allowedTools`), so they run
   without asking. Any other tool would go to the engineer as a `permission` event; none exists.
   Never "skip permissions". With **Ask first** chosen in the bar, no tool is allowed by name, so
   every tool use, the tool box's and the web's too, goes to the engineer first, in the same plain
@@ -217,10 +217,10 @@ going between them never loads the model again (`apps/web/src/components/motion/
   dark mode, the text colour in light mode. Where the stage is narrow, the dock stands above the tools bar.
 - **Send** (or Enter) sends what you wrote. It is grey while the box is empty. `/find` at the
   start asks Kinora to find what moves, with the rest as a hint; anything else is a question.
-  Three more commands write a whole request into the box, for people who don't know what to ask:
+  Four more commands write a whole request into the box, for people who don't know what to ask:
   `/real` (make it move like the real machine, with real speeds and times), `/check` (check that the
-  cycle repeats cleanly and fix every Wrong line) and `/fill` (ask how many pallets or parts are in
-  the machine at once, and add copies).
+  cycle repeats cleanly and fix every Wrong line), `/fill` (ask how many pallets or parts are in
+  the machine at once, and add copies) and `/views` (suggest views of the machine at work).
   Once a turn ended, the next message goes on in the same chat ("Ask a follow-up, or type / for commands"),
   until **New chat**. The bar flows in a soft arc into the chat card, which unfolds upward from its foot on
   the right. **Open the chat**, in the wide bar, opens the card without sending, for past chats.
@@ -263,8 +263,8 @@ going between them never loads the model again (`apps/web/src/components/motion/
   names it from its first words, such as `/belts-run-right`, saves it and says "Saved. Type / to
   use it." Only chats that start by finding what moves count, by their hint. Not now never offers
   that hint again, on this browser. Type **/** in the bar and the commands show above it: `/find`,
-  `/real`, `/check` and `/fill` first, then your skills. Pick one with the arrows and Enter, or a
-  click: `/find` is written into the box, the other three as their whole request, and a skill as
+  `/real`, `/check`, `/fill` and `/views` first, then your skills. Pick one with the arrows and Enter, or a
+  click: `/find` is written into the box, the other four as their whole request, and a skill as
   `/find` with its hint. **Settings › AI** lists your skills, each with a trash button that asks first.
   Skills live in `settings.json` (see [workspace-files.md](workspace-files.md)) and
   go through `/api/skills` (`skill-words.ts`, `skills.tsx`).
@@ -348,6 +348,7 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 | `select_steps(steps)` | Chooses steps on the engineer's timeline, so they see which ones Kinora talks about |
 | `play(start, end)` | Plays a part of the cycle on the engineer's page, in seconds |
 | `propose_see_through(step, parts, why)` | Names parts that hide a step's move: they turn see-through while it plays, once the engineer accepts (below) |
+| `suggest_views(views)` | Suggests saved views, each a name, the parts it shows and the side it looks from: the engineer previews them and adds the ones they want (below) |
 
 **The web.** Besides the tool box, Kinora has Claude Code's own `WebSearch` and `WebFetch`, to look
 up a part number or a datasheet, such as an air cylinder's stroke or an electric cylinder's speed.
@@ -513,6 +514,21 @@ put two pallets in one place, and fixes it before it stops.
 step's move, such as a guard over a pop-up. It goes through the same change path, never asking
 first: it only proposes. The step in `motion.json` gets `seeThrough` with the parts, the reason and
 `accepted: false`, and the step's card shows them with **Accept** and **Remove**.
+
+**Suggested views.** `suggest_views(views)` suggests one to nine views, each with a `name`, the
+`parts` it shows and the side it looks `from`, in the drawing's own axes: -1, 0 or 1 for each of X,
+Y and Z, as the view cube's faces, edges and corners (`SuggestedViews` in `@kinemate/schema`). With
+`cut: true` the view also cuts the machine through the middle of its parts, square to that side, so
+what stands in front of them, such as a guard, is cut away (see "The cut" in `docs/viewer.md`). The
+tool box checks the shape, that each name is its own and that each path is in the part list, and
+changes nothing. Like `play`, it reaches the page through its tool event: the run reader copies the
+views into the event when they fit, and the chat shows them under the tool's row as **Suggested
+views**. A click on a name frames its parts from that side, with its cut (`viewOf` in
+`@kinemate/viewer`). **Add** saves it at the end of the builder's views, with its `parts` and its cut,
+so it frames them afresh each time
+(see `docs/viewer.md`); an added view shows its key and **Undo**. **Add all** adds the rest. Each is
+one change of the views, so the stage's Undo takes it back too. A window that doesn't build only
+previews.
 
 **Steps you chose.** **Chat with Kinora** on a step's card puts the step as a chip above the box.
 The message carries the chips as `steps` (id and words), the `turn` event keeps them, and the run's

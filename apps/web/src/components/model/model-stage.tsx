@@ -1,13 +1,13 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { applyChanges, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, TreeFile } from "@kinemate/schema";
+import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, TreeFile } from "@kinemate/schema";
 import { type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
 import { toast } from "sonner";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { Box, ChevronDown, ChevronsDownUp, FileBox, ListTree, LoaderCircle, type LucideIcon, MonitorX, Search, TriangleAlert } from "lucide-react";
+import { Box, ChevronDown, ChevronsDownUp, FileBox, ListTree, LoaderCircle, type LucideIcon, MonitorX, ScissorsLineDashed, Search, TriangleAlert } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { type CSSProperties, type KeyboardEvent as KeyEvent, type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
@@ -17,6 +17,7 @@ import { Skel } from "@/components/skel";
 import { ChatButton } from "@/components/motion/chat-button";
 import type { KinoraAct, PendingChange } from "@/components/motion/kinora-act";
 import { type ChatHandle, MOTION_WIDTH, MotionPanel, useMotionWidth } from "@/components/motion/motion-panel";
+import { ViewsProvider } from "@/components/motion/suggested-views";
 import { pathsOf } from "@/components/motion/refs";
 import { TimelineDock } from "@/components/motion/timeline/dock";
 import { useMotion } from "@/components/motion/use-motion";
@@ -47,11 +48,13 @@ import { designName, type TreeRow } from "./tree-rows";
 import { type HiddenParts, useHiddenParts } from "./use-hidden-parts";
 import { PartsTree, partCount, usePartsTree } from "./parts-tree";
 import { SelectedPart } from "./selected-part";
-import { ABOVE_DOCK, CARD_TITLE, CARD_TITLE_ROW, STAGE_NOTE } from "./stage-card";
+import { ABOVE_DOCK, CARD_TITLE, CARD_TITLE_ROW, STAGE_NOTE, STAGE_TOP } from "./stage-card";
 import { StageNav } from "./stage-nav";
 import { DisplayMenu } from "./display-menu";
 import { ViewsCard } from "./views-card";
-import { PickHint, PlacementCard, type SavedPlacement, useFacePick, usePlacement } from "./placement-card";
+import { PickHint, useFacePick } from "./face-pick";
+import { PlacementCard, type SavedPlacement, usePlacement } from "./placement-card";
+import { SectionCard, useSection } from "./section";
 import { useSavedChoices } from "@/components/saved-choices";
 import { Readouts } from "./readouts";
 import { menuOpen, StageTools, Tool, typing, UndoRedo, useUndoKeys, VIEW_KEYS } from "./stage-tools";
@@ -65,6 +68,8 @@ const NO_SIZES: ReadonlyMap<string, number> = new Map();
 const NO_PATHS: readonly string[] = [];
 /** No saved views: a list, so the first save keeps the shape the file has. */
 const NO_VIEWS: SavedViews = [];
+/** No arrow choices: every belt and group follows the rule. */
+const NO_ARROWS: ArrowChoices = {};
 
 /** How far the floating cards sit from the stage's edge, in pixels: `left-3` and `top-3`. */
 const EDGE = 12;
@@ -91,6 +96,7 @@ export function ModelStage({
   background: savedBackground,
   materials: savedMaterials,
   views: savedViews,
+  arrows: savedArrows,
   part,
   view: page,
 }: {
@@ -109,6 +115,8 @@ export function ModelStage({
   materials?: Materials;
   /** The views the builder saved, if any. */
   views?: SavedViews;
+  /** Which belts and groups the builder chose to always or never show their motion arrow, if any. */
+  arrows?: ArrowChoices;
   /** The path of the part the address names: it opens selected. */
   part?: string;
   view: "model" | "look" | "motion";
@@ -128,7 +136,21 @@ export function ModelStage({
   const [look, changeLook] = useTreeLook(page === "model" ? undefined : page);
   const lookApi = moduleApi(workspaceId, moduleId, "look");
   const placement = usePlacement(moduleApi(workspaceId, moduleId, "placement"), savedPlacement, canEdit);
-  const facePick = useFacePick(placement.change);
+  const section = useSection();
+  const facePick = useFacePick(
+    (picked) => ("cut" in picked ? section.picked(picked.cut) : void placement.change(picked)),
+    (kind) => kind === "cut" && section.pickStopped(),
+  );
+  /** The Section button: opens the tool, from the cut there is or from a face you pick, or, while it is open, keeps what it shows. */
+  const toggleSection = () => {
+    if (!section.editing) {
+      section.open();
+      if (!section.cut) facePick.start("cut");
+    } else {
+      if (facePick.picking?.kind === "cut") facePick.stop();
+      section.done();
+    }
+  };
   const history = useHistory(canEdit);
   useUndoKeys(history);
   const light = useChoice<Light>(lookApi, "light", savedLight, canEdit, history);
@@ -136,6 +158,7 @@ export function ModelStage({
   const background = useChoice<Background>(lookApi, "background", savedBackground, canEdit, history);
   const materials = useChoice<Materials>(lookApi, "materials", savedMaterials, canEdit, history);
   const views = useChoice<SavedViews>(lookApi, "views", savedViews ?? NO_VIEWS, canEdit, history);
+  const arrowChoices = useChoice<ArrowChoices>(lookApi, "arrows", savedArrows ?? NO_ARROWS, canEdit, history);
   /** The CAD colours of the machine and of the selected part, as the 3D view found them. */
   const [found, setFound] = useState<FoundMaterials>();
   /** Whether the round handles on the factory floor show: while the factory's settings do. */
@@ -301,7 +324,7 @@ export function ModelStage({
   };
   /** The Display card's switches, saved on this computer. */
   const { choices, choose } = useSavedChoices();
-  const { counters, floorGrid: grid } = choices;
+  const { counters, floorGrid: grid, motionArrows, arrowSize, motionLabels } = choices;
   const counting = Object.values(counters).some(Boolean);
   /** What the picture costs, null until the first count comes. Only counted while a counter shows. */
   const [cost, setCost] = useState<Cost | null>(null);
@@ -364,6 +387,9 @@ export function ModelStage({
             factoryHandles={page === "look" && factoryHandles}
             onFactorySpace={(space) => background.change({ ...background.chosen, factory: { ...background.chosen.factory, space } })}
             placement={placement.placed}
+            cut={section.cut}
+            onCut={section.onCut}
+            cutHandle={section.editing && !facePick.picking}
             pickFace={facePick.picking?.kind}
             onFacePick={facePick.onPick}
             onFaceHover={facePick.onHover}
@@ -376,6 +402,9 @@ export function ModelStage({
             coveredRight={besideRight}
             coveredBottom={dockRoom}
             grid={grid}
+            arrows={motionArrows ? arrowSize : null}
+            arrowChoices={arrowChoices.chosen}
+            labels={motionLabels}
             belowFloor={belowFloor}
             selected={selected}
             marked={pointed.length > 0 ? pointed : phone ? (phoneChat ? marked : stepMarked) : chatOpen ? marked : stepMarked}
@@ -485,27 +514,29 @@ export function ModelStage({
           drawerTitle={<h2 className={CARD_TITLE}>Chat</h2>}
         >
           {(titled) => (
-            <MotionPanel
-              workspaceId={workspaceId}
-              moduleId={moduleId}
-              view={view}
-              onMark={setMarked}
-              titled={titled}
-              open={phone || chatOpen}
-              onOpen={() => (phone ? setPhoneChat(true) : setChatOpen(true))}
-              onClose={() => (phone ? setPhoneChat(false) : setChatOpen(false))}
-              dock={phone ? null : dock}
-              onEngage={setEngaged}
-              onNewest={setNewest}
-              handle={chat}
-              names={voiceNames}
-              clears={clears}
-              motion={motionFile.motion}
-              onAct={onAct}
-              onPending={setPending}
-              listed={tree?.nodes}
-              onRefs={onRefs}
-            />
+            <ViewsProvider value={{ views: views.chosen, view, ...(canEdit && { onChange: views.change }) }}>
+              <MotionPanel
+                workspaceId={workspaceId}
+                moduleId={moduleId}
+                view={view}
+                onMark={setMarked}
+                titled={titled}
+                open={phone || chatOpen}
+                onOpen={() => (phone ? setPhoneChat(true) : setChatOpen(true))}
+                onClose={() => (phone ? setPhoneChat(false) : setChatOpen(false))}
+                dock={phone ? null : dock}
+                onEngage={setEngaged}
+                onNewest={setNewest}
+                handle={chat}
+                names={voiceNames}
+                clears={clears}
+                motion={motionFile.motion}
+                onAct={onAct}
+                onPending={setPending}
+                listed={tree?.nodes}
+                onRefs={onRefs}
+              />
+            </ViewsProvider>
           )}
         </SidePlace>
       )}
@@ -515,19 +546,26 @@ export function ModelStage({
           <div ref={setDock} className="flex w-full justify-center" />
         </div>
       )}
-      {shown && facePick.picking && <PickHint picking={facePick.picking} onStop={facePick.stop} />}
-      {page === "look" && shown && lookState === "trying" && !canEdit && !facePick.picking && (
-        <div role="status" className={cn(STAGE_NOTE, "whitespace-nowrap")}>
-          Trying a look. Only the builder can save it.
-          <Button
-            variant="raised"
-            size="sm"
-            onClick={() => {
-              for (const choice of lookChoices) choice.reset();
-            }}
-          >
-            Reset
-          </Button>
+      {shown && (
+        <div className={STAGE_TOP}>
+          {facePick.picking && <PickHint picking={facePick.picking} onStop={facePick.stop} />}
+          {section.editing && section.cut && !facePick.picking && (
+            <SectionCard cut={section.cut} onChange={section.onCut} onPick={() => facePick.start("cut")} onRemove={section.remove} onCancel={section.cancel} onDone={section.done} />
+          )}
+          {page === "look" && lookState === "trying" && !canEdit && !facePick.picking && (
+            <div role="status" className={cn(STAGE_NOTE, "whitespace-nowrap")}>
+              Trying a look. Only the builder can save it.
+              <Button
+                variant="raised"
+                size="sm"
+                onClick={() => {
+                  for (const choice of lookChoices) choice.reset();
+                }}
+              >
+                Reset
+              </Button>
+            </div>
+          )}
         </div>
       )}
       {shown && (
@@ -540,6 +578,9 @@ export function ModelStage({
             belowFloor={belowFloor}
             onBelowFloor={(on) => keepBelow(on ? "on" : "off")}
           >
+            <Tool label="Section" render={<Button variant="quiet" size="icon-sm" aria-pressed={section.editing || section.cut !== null} onClick={toggleSection} />}>
+              <ScissorsLineDashed size={16} />
+            </Tool>
             <ViewsCard views={views.chosen} canEdit={canEdit} onChange={views.change} view={view} />
             <PlacementCard chosen={placement.chosen} placed={placement.placed} onChange={(change) => void placement.change(change)} onPick={facePick.start} view={view} />
             <DisplayMenu
@@ -550,6 +591,7 @@ export function ModelStage({
               smaller={hiding.smaller}
               small={hiding.small}
               onSmaller={hiding.hideSmaller}
+              onMotion={page === "motion"}
             />
           </StageTools>
         </Away>
@@ -568,7 +610,7 @@ export function ModelStage({
           <div style={{ width: EDGE + motionWidth }} className="shrink-0" />
         </div>
       )}
-      {page === "motion" && shown && motionFile.motion && !facePick.picking && (
+      {page === "motion" && shown && motionFile.motion && (
         <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col">
           <TimelineDock
             view={view}
@@ -582,6 +624,8 @@ export function ModelStage({
             clears={clears}
             onMark={setStepMarked}
             onArrow={setStepArrow}
+            arrows={arrowChoices.chosen}
+            {...(canEdit && { onArrows: arrowChoices.change })}
             onTrying={setTrying}
             phone={phone}
             onHeight={setDockHeight}

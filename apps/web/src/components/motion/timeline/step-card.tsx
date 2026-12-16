@@ -21,7 +21,7 @@ import { without } from "@/lib/without";
 import { KIND_ICONS } from "../proposal-view";
 import { ApprovedMark } from "./approve-check";
 import { NUDGE, waiting } from "./layout";
-import { NumberField } from "./number-field";
+import { NumberField } from "@/components/number-field";
 import { ProfileGraph } from "./profile-graph";
 import { round, type Way, type wordsFor } from "./words";
 

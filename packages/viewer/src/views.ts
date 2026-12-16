@@ -25,7 +25,14 @@ const LEAN = 1e-3;
 
 /** The direction from the model's centre to the camera for `side`. From above or below, the front shows at the bottom of the picture. */
 export function directionOf([x, y, z]: ViewSide): Vector3 {
-  return new Vector3(x, x === 0 && y === 0 ? -LEAN : y, z).normalize();
+  return leaning(new Vector3(x, y, z));
+}
+
+/** `direction`, of length 1, leaning toward the front when it looks straight down or up, so it has a left and a right. */
+export function leaning(direction: Vector3): Vector3 {
+  const level = Math.hypot(direction.x, direction.y);
+  if (level < 1e-9 * direction.length()) direction.set(0, -LEAN * Math.abs(direction.z), direction.z);
+  return direction.normalize();
 }
 
 /** Eases a glide in and out, for `t` from 0 to 1. */

@@ -1,5 +1,5 @@
 import type { Finish, MaterialChoice, Materials } from "@kinemate/schema";
-import { type BufferGeometry, type Color, InstancedMesh, Mesh, MeshStandardMaterial, type Object3D, type Side, Vector3 } from "three";
+import { type BufferGeometry, type Color, DoubleSide, Group, InstancedMesh, Mesh, MeshStandardMaterial, type Object3D, type Plane, type Side, Vector3 } from "three";
 import { castsShadow, DRAWINGS, dress, prepareBeam } from "./finish-shaders.ts";
 import { chosenLook, type Look, lookOf, PLAIN } from "./materials.ts";
 import type { PartIndex } from "./part-index.ts";
@@ -25,7 +25,9 @@ const keyOf = (colour: Color) => `#${colour.getHexString()}`;
  * colour, so a colour's choice changes one material. A part with a choice of its own gets its own
  * copy, and gives it back when the choice goes. Every copy of a part shows its choice, wherever
  * it sits, because the copies share one shape. The plain picture keeps every finish matt: with no
- * room to reflect, metal would show black. A part of glass or light casts no shadow.
+ * room to reflect, metal would show black. A part of glass or light casts no shadow. While the
+ * machine is cut (`clip`), every material is clipped by the cut and drawn on both sides, so the
+ * inside of what is cut shows in the cut's colour (`finish-shaders.ts`).
  */
 export function createPartMaterials(plain: boolean) {
   /** Each shared material as the model file gave it, before it was first drawn otherwise. */
@@ -36,6 +38,15 @@ export function createPartMaterials(plain: boolean) {
   const shadows = new WeakMap<Mesh, boolean>();
   /** The finish each material is drawn in now. */
   const drawn = new WeakMap<MeshStandardMaterial, Finish>();
+  /** The planes every material is clipped by while the machine is cut, else null. */
+  let clipping: Plane[] | null = null;
+  /** Draws `material` in `finish`, on the CAD file's `side`, or on both sides while clipped by `planes`. */
+  const dressIn = (material: MeshStandardMaterial, finish: Finish, side: Side, planes = clipping) => {
+    material.clippingPlanes = planes;
+    material.clipShadows = planes !== null;
+    dress(material, finish, planes ? DoubleSide : side, plain);
+    drawn.set(material, finish);
+  };
   const cadOf = (material: MeshStandardMaterial) => {
     let found = cad.get(material);
     if (!found) cad.set(material, (found = { colour: material.color.clone(), opacity: material.transparent ? material.opacity : 1, side: material.side }));
@@ -43,6 +54,22 @@ export function createPartMaterials(plain: boolean) {
   };
   /** The material a mesh is drawn in when nobody chose for its part. */
   const sharedOf = (mesh: Mesh) => shared.get(mesh) ?? (mesh.material instanceof MeshStandardMaterial ? mesh.material : undefined);
+  /**
+   * Each material of `model` drawn in a finish, with the finish, the CAD file's side and a mesh drawn
+   * in it: once for its plain meshes and once for its shared ones, which need a shader of their own.
+   */
+  const eachDrawn = (model: Object3D, use: (material: MeshStandardMaterial, finish: Finish, side: Side, mesh: Mesh) => void) => {
+    const done = new Set<string>();
+    model.traverse((mesh) => {
+      if (!(mesh instanceof Mesh) || !(mesh.material instanceof MeshStandardMaterial)) return;
+      const kind = `${mesh.material.uuid}|${mesh instanceof InstancedMesh}`;
+      if (done.has(kind)) return;
+      done.add(kind);
+      const finish = drawn.get(mesh.material);
+      const own = sharedOf(mesh);
+      if (finish && own) use(mesh.material, finish, cadOf(own).side, mesh);
+    });
+  };
   /** How a part of CAD material `from` is drawn when nobody chose. */
   const autoOf = (from: Cad) => lookOf(from.colour, from.opacity);
   const draw = (material: MeshStandardMaterial, look: Look, from: Cad) => {
@@ -50,8 +77,7 @@ export function createPartMaterials(plain: boolean) {
     else material.color.copy(from.colour);
     material.metalness = plain ? PLAIN.metal : look.metal;
     material.roughness = plain ? PLAIN.rough : look.rough;
-    dress(material, look.finish, from.side, plain);
-    drawn.set(material, look.finish);
+    dressIn(material, look.finish, from.side);
   };
   const scale = new Vector3();
   /** Sets whether `mesh` casts a shadow, by the finish it is drawn in, and readies a beam's fade. */
@@ -86,6 +112,28 @@ export function createPartMaterials(plain: boolean) {
 
   return {
     restore,
+    /** Clips every material of `model` by `planes`, or by none for null. A material drawn later is clipped the same. */
+    clip(model: Object3D, planes: Plane[] | null) {
+      clipping = planes;
+      eachDrawn(model, (material, finish, side) => dressIn(material, finish, side, planes));
+    },
+    /**
+     * Stand-ins for every material of `model` as a cut by `planes` draws it, each on a mesh of the
+     * same kind and shape: for the graphics chip to build the cut's shaders before a cut needs them.
+     * A shader stays built while a material uses it, so keep them until `dispose`.
+     */
+    clippedStandIns(model: Object3D, planes: Plane[]) {
+      const group = new Group();
+      const made: MeshStandardMaterial[] = [];
+      eachDrawn(model, (material, finish, side, mesh) => {
+        const twin = material.clone();
+        dressIn(twin, finish, side, planes);
+        made.push(twin);
+        const like = mesh instanceof InstancedMesh ? Object.assign(new InstancedMesh(mesh.geometry, twin, 1), { instanceColor: mesh.instanceColor }) : new Mesh(mesh.geometry, twin);
+        group.add(like);
+      });
+      return { group, dispose: () => made.forEach((twin) => twin.dispose()) };
+    },
     /** Draws every part of `model` in its material. `parts` is the model's index. */
     apply(model: Object3D, parts: PartIndex, materials: Materials) {
       const all = new Set<MeshStandardMaterial>();

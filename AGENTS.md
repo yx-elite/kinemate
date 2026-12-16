@@ -210,7 +210,10 @@ truth files say what moves and where each pin is; the score can't score them yet
   - One accent. Lime is the only bright colour. No blue or purple. Status uses `ok`,
     `busy` and `bad`, only on small dots, short text and the plan limit meters. The one exception is the
     `destructive` button. The view cube's X, Y and Z axes are red, green and blue, as in every
-    CAD program, and are the one place blue is used (`viewCube` in `@kinemate/design`). The
+    CAD program (`viewCube` in `@kinemate/design`). The other place blue is used is the motion
+    arrows on the Motion page: see-through blue chevrons that flow along each belt and an arrow along
+    each long slide or turn while it moves, with a soft glow, as in the product prototype (`stageArrow`).
+    They are drawn from the motion, never by hand, and never pass for the selection's lime. The
     Custom background tile shows a colour wheel with every hue, because it picks any colour.
   - Workspace covers are the one place for soft pastels: `WorkspaceCover` in
     `components/home/workspace-cover.tsx` draws a grainy mesh gradient from one of the

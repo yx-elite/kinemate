@@ -1,6 +1,6 @@
 "use client";
 
-import { applyChanges, type Belt, type ChangedStep, type ChosenStep, type DrawnBox, type Group, type MotionFile, type MotionStep, moveFrom, ownerOf, placesOf, type StepSeeThrough, timing as timingOf } from "@kinemate/schema";
+import { applyChanges, type ArrowChoices, type ArrowShow, type Belt, type ChangedStep, type ChosenStep, type DrawnBox, type Group, type MotionFile, type MotionStep, moveFrom, ownerOf, placesOf, type StepSeeThrough, timing as timingOf } from "@kinemate/schema";
 import type { MoveArrow, PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { ChevronDown, CirclePause, Pause, Play, Repeat, SkipBack, StepForward } from "lucide-react";
@@ -57,6 +57,10 @@ type Props = {
   onMark: (paths: readonly string[]) => void;
   /** Shows the chosen step's move in 3D as an arrow: which way and how far. Null for none. */
   onArrow: (arrow: MoveArrow | null) => void;
+  /** Which belts and groups always or never show their motion arrow, for everyone. */
+  arrows: ArrowChoices;
+  /** Changes them, for the window that builds: each row's menu then has an Arrow line. */
+  onArrows?: (arrows: ArrowChoices) => void;
   /** Hears the motion as you drag a bar or as Kinora's cursor acts it out, for the 3D view to play; null once that ends. */
   onTrying: (motion: MotionFile | null) => void;
   /** On a phone the dock holds the step list only. */
@@ -72,6 +76,29 @@ type Props = {
 };
 
 const NO_ACTS: readonly KinoraAct[] = [];
+/**
+ * The choices of a row's Arrow line, for a belt and for a slide or turn. "auto" leaves it to the rule,
+ * so it is named by what the rule does: a belt's chevrons flow always, and a slide or turn shows its
+ * arrow on a long move.
+ */
+const ARROW_SHOWS: Record<"belt" | "move", { id: ArrowShow | "auto"; label: string }[]> = {
+  belt: [
+    { id: "auto", label: "Always" },
+    { id: "stops", label: "Stops" },
+    { id: "never", label: "Never" },
+  ],
+  move: [
+    { id: "auto", label: "Auto" },
+    { id: "always", label: "Always" },
+    { id: "never", label: "Never" },
+  ],
+};
+
+/** `arrows` with the belt or group `id` set to `show`: Auto takes its choice out. */
+function withArrow(arrows: ArrowChoices, id: string, show: ArrowShow | "auto"): ArrowChoices {
+  const others = Object.fromEntries(Object.entries(arrows).filter(([named]) => named !== id));
+  return show === "auto" ? others : { ...others, [id]: show };
+}
 /** How long Kinora's cursor takes to act out one step's change, after it glided there. */
 const GESTURE_S = 0.5;
 /** At most this many steps of one change are acted out: the rest just show. */
@@ -112,7 +139,7 @@ function between(from: MotionStep, to: MotionStep, t: number, starts: readonly [
  * above it hears the new height at once, so everything moves together. Space plays and pauses, and
  * the arrow keys go to the step before or after, anywhere on the page but in a text field.
  */
-export function TimelineDock({ view, state, canEdit, cardPlace, middles, boxes, onAsk, clears, onMark, onArrow, onTrying, phone, onHeight, kinora }: Props) {
+export function TimelineDock({ view, state, canEdit, cardPlace, middles, boxes, onAsk, clears, onMark, onArrow, arrows, onArrows, onTrying, phone, onHeight, kinora }: Props) {
   /** The motion as it plays: Kinora's change as a preview while its card waits, or the motion itself. */
   const saved = kinora?.ghost ?? state.motion!;
   /** You change the motion only while no change of Kinora's waits: Accept or Reject it first. */
@@ -223,6 +250,9 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, boxes, 
       ...(canChange ? [{ label: "Add a step here", onClick: () => add(row) }] : []),
       ...(canEdit && row.steps.length > 0 ? [{ label: `Chat with ${AGENT} about it`, onClick: () => asking(row.steps) }] : []),
       ...(approves && row.steps.length > 0 ? [{ label: approvedOf(row.steps) === "all" ? "Take the approvals away" : "Approve all its steps", onClick: () => approveRow(row) }] : []),
+      ...(onArrows && row.kind !== "carried"
+        ? [{ label: "Arrow", sub: ARROW_SHOWS[row.kind === "belt" ? "belt" : "move"].map(({ id, label }) => ({ id, label, on: (arrows[row.id] ?? "auto") === id })), onSub: (id: string) => onArrows(withArrow(arrows, row.id, id as ArrowShow | "auto")) }]
+        : []),
     ];
   };
   // Another proposal's cycle leaves nothing chosen; an edit keeps the step chosen.
