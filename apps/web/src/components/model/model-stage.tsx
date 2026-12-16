@@ -159,6 +159,13 @@ export function ModelStage({
   // Menus and stage cards are frosted while a quick 3D view is behind them: never over the plain picture, and no longer
   // once the view lowered its quality because turning was slow, as the blur is drawn again with every picture.
   const frost = drawn !== undefined && !drawn.plain && !drawn.lowered;
+  // Off a stage every menu is frosted a little. On one it waits for `frost`, so a slow 3D view never blurs.
+  useEffect(() => {
+    document.documentElement.dataset.stage = "";
+    return () => {
+      delete document.documentElement.dataset.stage;
+    };
+  }, []);
   useEffect(() => {
     if (!frost) return;
     document.documentElement.dataset.frost = "";

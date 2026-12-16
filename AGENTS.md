@@ -274,11 +274,12 @@ truth files say what moves and where each pin is; the score can't score them yet
       holding a `sheet`.
     - `menu`: menus and popovers, such as "..." and the AI menu. The `float` look with a
       tighter corner and compact 28 px rows. Bars and cards that float on a 3D stage use it
-      too: their 36 px rows keep the 12 px corner from turning into a pill. While a 3D stage
-      shows, every `menu` is frosted (`--fill-frost`, 50% in light mode and 75% in dark, with a
-      blur), so the machine glows through. The stage turns it on (`data-frost` on `<html>`) only
-      for a quick 3D view: never on the plain picture, nor once the view lowered its quality
-      because it was slow. It is solid when the computer asks for less see-through, and when you
+      too: their 36 px rows keep the 12 px corner from turning into a pill. Every `menu` is
+      frosted, so all menus look alike: over a page a little (`--fill-frost-page`, 80% in light
+      mode and 85% in dark, with a blur), and while a 3D stage shows more (`--fill-frost`, 50% and
+      75%), so the machine glows through. The stage marks itself (`data-stage` on `<html>`) and
+      turns the stronger frost on (`data-frost`) only for a quick 3D view: on the plain picture,
+      or once the view lowered its quality because it was slow, its menus are solid. It is solid when the computer asks for less see-through, and when you
       turn **See-through** off (Settings › Appearance, or Display on the stage). That puts
       `data-solid` on `<html>`, which also makes `veil` and `glass` solid. Over a dark background
       on a light page, the stage also puts `data-tone="dark"` on `<html>`: every `menu` is then a
@@ -385,8 +386,10 @@ truth files say what moves and where each pin is; the score can't score them yet
   - Everyday page-to-page navigation (Home, workspaces, Settings) is instant. Never add
     full-page slide or fade transitions between regular routes.
   - Tabs and `<Segmented>` choices swap content instantly; only the active indicator or
-    button state transitions: the raised thumb of a `<Segmented>` slides to the new choice
-    (`segment-thumb`), and rows and buttons ease their fill over 150 ms (`item`).
+    button state transitions: the raised thumb slides to the new choice (`segment-thumb`), and
+    rows and buttons ease their fill over 150 ms (`item`). Every set of choices with a raised
+    chosen one slides this way, such as the theme in the profile menu and the pages on a 3D
+    stage: build it with `<Segmented>`, or `useThumb` in `src/hooks/use-thumb.tsx`.
   - Something you drag follows the pointer at once, with no steps and no easing: round the
     value when you let go, not while you pull. It stays under the pointer where you took it.
   - A part's menu is `PartMenu` in `components/model/part-menu.tsx`: a right-click on a row or the
