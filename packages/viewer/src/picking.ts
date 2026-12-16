@@ -1,4 +1,4 @@
-import { type Intersection, InstancedMesh, Matrix3, Matrix4, Mesh, type Object3D, type Raycaster, Sphere, type Vector3 } from "three";
+import { type Intersection, InstancedMesh, Matrix3, Matrix4, Mesh, type Object3D, type Raycaster, Sphere, Triangle, Vector3 } from "three";
 import { acceleratedRaycast, MeshBVH } from "three-mesh-bvh";
 import type { PartIndex, Piece } from "./part-index.ts";
 import type { Face } from "./placement.ts";
@@ -83,13 +83,52 @@ function normalOf(hit: Intersection, raycaster: Raycaster): Vector3 {
   return normal.dot(raycaster.ray.direction) > 0 ? normal.negate() : normal;
 }
 
-/** A face the ray met, and the point `at` where it met it, in the scene. */
-export type FaceHit = Face & { at: Vector3 };
+/**
+ * A face the ray met, and the point `at` where it met it, in the scene. `middle` works out the
+ * middle of the flat face around that point, only when asked, since it reads the whole shape.
+ */
+export type FaceHit = Face & { at: Vector3; middle?: () => Vector3 };
 
 /** The face the ray meets first: its height, its normal and the point met, in the scene. Undefined when the ray meets no face. A hidden part lets the ray through. */
 export function faceAt(model: Object3D, raycaster: Raycaster, hides = NONE): FaceHit | undefined {
   const [hit] = hits(model, raycaster, hides);
   if (!hit?.face) return undefined;
-  const { x, y, z } = normalOf(hit, raycaster);
-  return { height: hit.point.z, normal: [x, y, z], at: hit.point };
+  const normal = normalOf(hit, raycaster);
+  const { x, y, z } = normal;
+  return { height: hit.point.z, normal: [x, y, z], at: hit.point, middle: () => flatMiddle(hit, normal) };
+}
+
+/** How far a triangle may stand from the face's plane, and still be part of the flat face: 0.1 mm. */
+const FLAT = 1e-4;
+
+/**
+ * The middle of the flat face `hit` met, in the scene: the middle by area of every triangle of the
+ * shape that lies in the same plane and faces the same way, `normal`. The end of a pin or a shaft is
+ * a disc, so its middle is on the pin's axis. The point met itself, when the shape has no triangles.
+ */
+export function flatMiddle(hit: Intersection<Mesh>, normal: Vector3): Vector3 {
+  place.copy(hit.object.matrixWorld);
+  if (hit.object instanceof InstancedMesh && hit.instanceId !== undefined) place.multiply(hit.object.getMatrixAt(hit.instanceId, new Matrix4()));
+  const position = hit.object.geometry.getAttribute("position");
+  const index = hit.object.geometry.getIndex();
+  const count = index ? index.count : position.count;
+  const plane = normal.dot(hit.point);
+  const triangle = new Triangle();
+  const facing = new Vector3();
+  const centre = new Vector3();
+  const sum = new Vector3();
+  let area = 0;
+  const corner = (at: number, into: Vector3) => into.fromBufferAttribute(position, index ? index.getX(at) : at).applyMatrix4(place);
+  for (let at = 0; at + 2 < count; at += 3) {
+    corner(at, triangle.a);
+    corner(at + 1, triangle.b);
+    corner(at + 2, triangle.c);
+    if (Math.abs(normal.dot(triangle.a) - plane) > FLAT || Math.abs(normal.dot(triangle.b) - plane) > FLAT || Math.abs(normal.dot(triangle.c) - plane) > FLAT) continue;
+    // Either way round: a face drawn the wrong way round still lies in the plane.
+    if (Math.abs(triangle.getNormal(facing).dot(normal)) < 0.999) continue;
+    const size = triangle.getArea();
+    sum.addScaledVector(triangle.getMidpoint(centre), size);
+    area += size;
+  }
+  return area > 0 ? sum.divideScalar(area) : hit.point.clone();
 }

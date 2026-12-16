@@ -708,6 +708,12 @@ click beside the machine does nothing.
   more along one axis than another. A face seen from behind is flipped to face the camera.
 - The scene is the drawing in metres, turned only, never moved, so the height in the scene is the
   height in the drawing divided by 1,000.
+- A face for a move made by hand (`pickFace="move"`) fits anywhere on the machine. The stage hands
+  it back in the drawing's own frame, in mm (`faceAsDrawn` in `stage.ts`): its normal, the point
+  clicked and the middle of the flat face it lies on (`flatMiddle` in `picking.ts`, the middle of
+  the triangles of that mesh in the same plane, by their area). So a pin's end clicked near its edge
+  still gives the pin's middle. `measure(paths)` on the preview's handle gives the box of some
+  parts as drawn, in the same frame, for the move's middle and a belt's top.
 
 ### Rules for the saved choices
 
@@ -752,7 +758,9 @@ hand and never by Kinora, so they follow every change of the cycle.
   half chevron spacings a second when it has none. A belt on a lift carries its chevrons along. They
   lie on the belt, so what rides on it covers them, all but their faint glow.
 - **An arrow** stands along each long slide or turn while it moves at the playhead, in the same
-  blue, drawn over the machine. Long means its middle travels at least a tenth of the machine's
+  blue, drawn over the machine. A turn's arrow goes round its axis at its middle's distance. A turn
+  about its own middle (closer than 1 mm), such as a table, goes round at half its box across the
+  axis, corner to corner, just outside its parts. Long means its middle travels at least a tenth of the machine's
   longest side (`LONG` in `stage.ts`), such as a shuttle; a stopper's short stroke gets none. The
   chosen step keeps its own arrow, whatever its length, so its group gets no second one.
 - **Each belt or group's choice**: a row's menu on the timeline has **Arrow**. A belt's has Always

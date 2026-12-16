@@ -3,10 +3,10 @@
 import type { SectionCut } from "@kinemate/schema";
 import { flipped } from "@kinemate/viewer";
 import { Check, Eraser, FlipVertical2, MousePointerClick, X } from "lucide-react";
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { NumberField } from "@/components/number-field";
 import { Button } from "@/components/ui/button";
-import { menuOpen, Tool, typing } from "./stage-tools";
+import { Tool, useDoneKeys } from "./stage-tools";
 
 const AXES = ["X", "Y", "Z"] as const;
 
@@ -74,24 +74,7 @@ type Props = {
  * a menu is open or another field has the keys. On a phone it is narrower: Done is its tick alone.
  */
 export function SectionCard({ cut, onChange, onPick, onRemove, onCancel, onDone }: Props) {
-  const card = useRef<HTMLDivElement>(null);
-  /** Enter is Done and Escape is Cancel. Says whether the key was one of them. */
-  const finish = (key: string) => {
-    if (key === "Enter") onDone();
-    else if (key === "Escape") onCancel();
-    else return false;
-    return true;
-  };
-  // Keys pressed elsewhere on the page, heard before the selection does: this Escape only cancels the cut.
-  const press = useEffectEvent((event: KeyboardEvent) => {
-    const inCard = event.target instanceof Node && card.current?.contains(event.target);
-    if (inCard || event.defaultPrevented || typing(event.target) || menuOpen()) return;
-    if (finish(event.key)) event.preventDefault();
-  });
-  useEffect(() => {
-    window.addEventListener("keydown", press, { capture: true });
-    return () => window.removeEventListener("keydown", press, { capture: true });
-  }, []);
+  const keys = useDoneKeys<HTMLDivElement>(onDone, onCancel);
   const quiet = (label: string, onClick: () => void, icon: ReactNode, keys?: [string, string]) => (
     <Tool label={label} keys={keys} side="bottom" render={<Button variant="quiet" size="icon-sm" onClick={onClick} />}>
       {icon}
@@ -99,16 +82,9 @@ export function SectionCard({ cut, onChange, onPick, onRemove, onCancel, onDone 
   );
   return (
     <div
-      ref={card}
+      {...keys}
       role="group"
       aria-label="Section"
-      // Keys pressed in the card: after its field, so Enter keeps the typed number first.
-      onKeyDown={(event) => {
-        if (event.key === "Enter" && event.target instanceof HTMLButtonElement) return;
-        if (!finish(event.key)) return;
-        event.preventDefault();
-        event.stopPropagation();
-      }}
       className="menu flex max-w-full items-center gap-1 p-1"
     >
       <span className="pr-1 pl-2 text-[13px] font-medium max-md:hidden">Section</span>

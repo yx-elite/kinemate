@@ -227,11 +227,12 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
     );
   };
 
+  const groupCount = sections.reduce((count, section) => count + section.rows.length, 0);
   return (
     <div ref={root} className="flex min-h-0 flex-1 flex-col text-[13px]">
       <div className="grid h-6 shrink-0 grid-cols-[13rem_1fr] border-b">
         <span className="truncate px-3 leading-6 text-muted-foreground">
-          {sections.reduce((count, section) => count + section.rows.length, 0)} moving groups
+          {groupCount} {groupCount === 1 ? "moving group" : "moving groups"}
         </span>
         <div ref={lanes} role="group" aria-label="Ruler" title="Click or drag to move the playhead" className="relative cursor-ew-resize touch-none overflow-hidden select-none" onPointerDown={(event) => (event.currentTarget.setPointerCapture(event.pointerId), scrub(event))} onPointerMove={(event) => event.currentTarget.hasPointerCapture(event.pointerId) && scrub(event)}>
           {ticks.map((tick) => (

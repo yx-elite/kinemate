@@ -1,5 +1,5 @@
 import { stageLights } from "@kinemate/design/tokens";
-import { type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, gradedBy, type Level, type Lit, type Materials, type MotionFile, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up } from "@kinemate/schema";
+import { type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, gradedBy, type Group as MovingGroup, type Level, type Lit, type Materials, type MotionFile, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up } from "@kinemate/schema";
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
@@ -207,6 +207,13 @@ const COST_EVERY = 500;
  */
 export type SeeTarget = { paths: readonly string[] } | { low: readonly number[]; high: readonly number[] };
 
+/**
+ * A face you clicked, in the drawing's own frame: its `normal`, of length 1 and facing you, the point
+ * `at` where you clicked it, and the `middle` of the flat face around that point, both in mm.
+ */
+export type DrawnFace = { normal: Vec3; at: Vec3; middle: Vec3 };
+type Vec3 = [number, number, number];
+
 /** What hears a face being picked: the pick itself, whether a face can be picked, and which face the pointer is over. */
 export type FaceWatch = { pick: (face: FaceHit) => void; fits: (face: FaceHit) => boolean; hover?: (fits: boolean | null) => void };
 
@@ -349,6 +356,10 @@ export type Stage = {
   watchCut(listener?: (cut: SectionCut | null) => void): void;
   /** The cut along `face`, a face you clicked while picking one: it keeps the part the face is on. Null while no model shows. */
   cutAlong(face: FaceHit): SectionCut | null;
+  /** `face`, a face you clicked while picking one, in the drawing's own frame. Null while no model shows. */
+  faceAsDrawn(face: FaceHit): DrawnFace | null;
+  /** The box around the parts at `paths` as drawn, in mm in the drawing's frame. Null when none of them draws. */
+  measure(paths: readonly string[]): DrawnBox | null;
   /** Shows or hides the name tags of the cycle's belts, slides and turns, and its stations. */
   setLabels(on: boolean): void;
   /**
@@ -738,11 +749,11 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       const middle = middles.get(step.group);
       if (!time || playhead < time.start || playhead >= time.end || !group || group.kind === "carried" || !middle) continue;
       const from = places.position(step.group, time.start);
-      if (arrowChoices[step.group] !== "always" && travelOf(group, middle, from, step.to) < long) continue;
+      if (arrowChoices[step.group] !== "always" && travelOf(group, middle, from, step.to, aroundOf(group)) < long) continue;
       // A cycle worked out again, for new steps, groups or a new model, draws its arrows afresh.
       const key = `${cycleNumber(cycle)}:${step.id}:${from}:${step.to}:${scale}`;
       mounts.set(key, group.on === undefined ? undefined : poses.get(group.on)?.matrix);
-      going.push({ key, points: () => movePath(group, middle, from, step.to), thick: camera.position.distanceTo(middle.clone().divideScalar(1000).applyMatrix4(model.matrixWorld)) * THICK * scale });
+      going.push({ key, points: () => movePath(group, middle, from, step.to, undefined, aroundOf(group)), thick: camera.position.distanceTo(middle.clone().divideScalar(1000).applyMatrix4(model.matrixWorld)) * THICK * scale });
     }
     motionArrows.go(going, (key) => mounts.get(key));
   };
@@ -805,6 +816,16 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     const marked = new Set(markedPaths().flatMap((path) => parts!.piecesOf(path).map(pieceKey)));
     return [...cycle!.paths.values()].some((paths) => paths.some((path) => parts!.piecesOf(path).some((piece) => marked.has(pieceKey(piece)))));
   };
+  /**
+   * How far out a turn about its own middle goes round, in mm: half its group's box across the axis,
+   * corner to corner, so the arrow goes round just outside its parts.
+   */
+  const aroundOf = (group: MovingGroup) => {
+    const box = group.kind === "turn" && model && measured?.model === model ? measured.boxes.get(group.id) : undefined;
+    if (!box || group.kind !== "turn") return 0;
+    const axis = new Vector3(...group.axis).normalize().toArray();
+    return Math.sqrt(box[1].reduce((sum, high, side) => sum + (high - box[0][side]!) ** 2 * (1 - axis[side]! ** 2), 0)) / 2;
+  };
   /** Draws the chosen step's arrow, from the cycle's groups and their middles as drawn. */
   const drawArrow = () => {
     const group = arrowFor && cycle?.motion.groups.find((found) => found.id === arrowFor!.group);
@@ -813,7 +834,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     else {
       // A group mounted on another moves with it: the arrow stands where the mount has it as the step starts.
       const mount = group.kind !== "carried" && group.on !== undefined ? posesAt(cycle!, arrowFor.at).get(group.on)?.matrix : undefined;
-      moveArrow.show(movePath(group, middle, arrowFor.from, arrowFor.to, mount), model.matrixWorld, camera.position);
+      moveArrow.show(movePath(group, middle, arrowFor.from, arrowFor.to, mount, aroundOf(group)), model.matrixWorld, camera.position);
     }
     dirty = true;
   };
@@ -2020,6 +2041,16 @@ async function show(src: string, sameMachine: boolean) {
       if (!model) return null;
       upright.updateMatrixWorld();
       return cutAlong(face.at, new Vector3(...face.normal), upright.matrixWorld);
+    },
+    faceAsDrawn(face) {
+      if (!model) return null;
+      model.updateWorldMatrix(true, false);
+      const back = model.matrixWorld.clone().invert();
+      const mm = (point: Vector3): Vec3 => point.clone().applyMatrix4(back).multiplyScalar(1000).toArray();
+      return { normal: new Vector3(...face.normal).transformDirection(back).toArray(), at: mm(face.at), middle: mm(face.middle?.() ?? face.at) };
+    },
+    measure(paths) {
+      return model && parts ? (boxOf(model, parts, paths) ?? null) : null;
     },
     setArrowChoices(choices) {
       arrowChoices = choices;

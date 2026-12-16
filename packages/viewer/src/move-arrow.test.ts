@@ -24,6 +24,19 @@ describe("the move arrow's path", () => {
     ]);
   });
 
+  it("goes round a turn about its own middle, such as a table turned by hand, as far out as it is wide", () => {
+    const table: Group = { ...finding, id: "table", name: "Table", kind: "turn", parts: ["table"], axis: [0, 0, 1], origin: [100, 0, 500], travel: 90, modelledAt: 0 };
+    expect(movePath(table, new Vector3(100, 0, 500), 0, 90)).toEqual([]);
+    const path = movePath(table, new Vector3(100, 0, 500), 0, 90, undefined, 200);
+    const far = (point: Vector3) => Number(Math.hypot(point.x - 0.1, point.y).toFixed(6));
+    expect(path.length).toBeGreaterThan(2);
+    expect(path.every((point) => far(point) === 0.2 && Number(point.z.toFixed(6)) === 0.5)).toBe(true);
+    expect(path.at(-1)!.toArray().map((value) => Number(value.toFixed(6)) + 0)).toEqual([0.1, 0.2, 0.5]);
+    // A pivot rounded to 0.1 mm leaves the middle a hair off the axis: it still goes round as far out.
+    const rounded = movePath({ ...table, origin: [100.04, 0, 500] }, new Vector3(100, 0, 500), 0, 90, undefined, 200);
+    expect(far(rounded.at(-1)!)).toBeCloseTo(0.2, 3);
+  });
+
   it("ends a glow at its arrow's tip, also on a move so short that its arrow grows to show its way", () => {
     const short = [new Vector3(), new Vector3(0.001, 0, 0)];
     const material = new MeshBasicMaterial();
