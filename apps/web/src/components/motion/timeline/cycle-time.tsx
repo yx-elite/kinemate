@@ -5,7 +5,7 @@ import { Row } from "@/components/look/parts";
 import { CardTop } from "@/components/model/bar-card";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { NumberField } from "./number-field";
+import { NumberField } from "@/components/number-field";
 import { round } from "./words";
 
 /**

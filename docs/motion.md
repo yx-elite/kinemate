@@ -388,4 +388,9 @@ shrink and 1.9 ms with the fade, three runs each. Both stayed at 60 fps. Each th
 8 draws while it fades (51 draws, then 59 with one, 67 with two), because its copy draws its depth,
 its colour and its shadow.
 
+Blue chevrons flow along each belt the way it carries, an arrow stands on each long slide or turn
+while it moves, and labels can name the belts, groups and stations. A row's menu sets one belt's
+chevrons to Stops (between its runs) or Never, and one group's arrow to Always or Never. See "Motion arrows and labels" in
+[viewer.md](viewer.md#motion-arrows-and-labels).
+
 Not yet: see-through glass doesn't follow moving parts.

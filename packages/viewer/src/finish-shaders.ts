@@ -1,7 +1,9 @@
+import { stageCut } from "@kinemate/design/tokens";
 import type { Finish } from "@kinemate/schema";
 import {
   type BufferAttribute,
   type BufferGeometry,
+  Color,
   DoubleSide,
   Float32BufferAttribute,
   type InterleavedBufferAttribute,
@@ -148,6 +150,20 @@ const PLATE_FRAGMENT = `
 #endif
 `;
 
+/**
+ * Set on a solid material, in the plain picture too: only a solid shows its inside where a cut opens
+ * it. Glass and light stay see-through, as the plain picture draws them without their own lines.
+ */
+const SOLID = "KM_SOLID";
+
+/** The colour the inside of a cut part shows in, in linear light: its back faces, seen through the cut. */
+const CAP = `vec3(${new Color(stageCut.cap)
+  .toArray()
+  .map((part) => glsl(part))
+  .join(", ")})`;
+
+// A cut solid is drawn on both sides: where the cut opens it, its back faces show, filled in the
+// cut's colour, flat and unlit, so it reads as sliced, not hollow.
 // The material multiplies its colour by how much it covers after the stage's tone and screen colour
 // (premultipliedAlpha), so what is written here is the colour where it covers.
 // Glass: its tint covers part of what is behind it, its reflections add on top at full strength. A
@@ -166,6 +182,9 @@ const OUTPUT = `
   gl_FragColor = vec4(diffuseColor.rgb * ${glsl(BEAM.glow)}, kmLight * ${glsl(BEAM.cover)});
 #else
   #include <opaque_fragment>
+#endif
+#if NUM_CLIPPING_PLANES > 0 && defined(${SOLID})
+  if (!gl_FrontFacing) gl_FragColor = vec4(${CAP}, 1.0);
 #endif
 `;
 
@@ -193,8 +212,9 @@ export function dress(material: MeshStandardMaterial, finish: Finish, side: Side
   const seeThrough = drawing === "glass" || drawing === "beam";
   const before = shaderKey(material);
   material.onBeforeCompile = finishShader;
-  for (const name of Object.values(DEFINES)) if (name) delete material.defines?.[name];
+  for (const name of [...Object.values(DEFINES), SOLID]) if (name) delete material.defines?.[name];
   if (define) material.defines = { ...material.defines, [define]: "" };
+  if (!seeThrough) material.defines = { ...material.defines, [SOLID]: "" };
   material.transparent = seeThrough;
   material.depthWrite = !seeThrough;
   material.side = seeThrough ? DoubleSide : side;

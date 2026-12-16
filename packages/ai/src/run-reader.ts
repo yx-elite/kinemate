@@ -1,5 +1,5 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { type PlanLimit, type RunCost, type RunEnd, type RunEvent, type SessionTotal, TimelineShow, type Tokens } from "@kinemate/schema";
+import { type PlanLimit, type RunCost, type RunEnd, type RunEvent, type SessionTotal, type SuggestedView, SuggestedViews, TimelineShow, type Tokens } from "@kinemate/schema";
 import { estimateUsd, sumTokens } from "./run-prices.ts";
 
 /** The tool box's name as an MCP server. Claude Code names its tools `mcp__kinemate__<tool>`. */
@@ -20,7 +20,7 @@ const GROUP_FIELD_WORDS: Record<string, (id: string) => string> = {
   copies: (id) => `the copies of ${id}`,
 };
 
-/** The tool box's sixteen tools, all allowed without asking. */
+/** The tool box's seventeen tools, all allowed without asking. */
 export const TOOLBOX_TOOLS = [
   "overview",
   "list_children",
@@ -38,6 +38,7 @@ export const TOOLBOX_TOOLS = [
   "play",
   "select_steps",
   "propose_see_through",
+  "suggest_views",
 ].map((tool) => PREFIX + tool);
 
 /**
@@ -48,13 +49,19 @@ export const TOOLBOX_TOOLS = [
 export const WEB_TOOLS = ["WebSearch", "WebFetch"];
 
 type Vector = [number, number, number];
-type ToolWords = { words: string; paths: string[]; box?: [Vector, Vector]; show?: TimelineShow };
+type ToolWords = { words: string; paths: string[]; box?: [Vector, Vector]; show?: TimelineShow; views?: SuggestedView[] };
 
 /**
  * What a show tool shows on the timeline, when it fits: Claude may ask for a start before the cycle
  * or a step name no step can have. The tool box refuses those itself, and a run event must fit.
  */
 const onTimeline = (show: TimelineShow): { show?: TimelineShow } => (TimelineShow.safeParse(show).success ? { show } : {});
+
+/** The views `suggest_views` suggests, when they all fit: the tool box refuses the rest itself, and a run event must fit. */
+function suggested(views: unknown): { views?: SuggestedView[] } {
+  const read = SuggestedViews.safeParse(views);
+  return read.success ? { views: read.data } : {};
+}
 
 /** A number of seconds as the chat writes it: "1.25", not "1.250". */
 const secondsOf = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? Math.round(value * 100) / 100 : undefined);
@@ -112,6 +119,10 @@ export function toolWords(name: string, input: Record<string, unknown>): ToolWor
     case "propose_see_through": {
       const parts = Array.isArray(input.parts) ? input.parts.filter((part): part is string => typeof part === "string" && part.length > 0) : [];
       return { words: `Naming what hides step ${String(input.step)}`, paths: parts };
+    }
+    case "suggest_views": {
+      const count = Array.isArray(input.views) ? input.views.length : 0;
+      return { words: count === 1 ? "Suggesting a view" : `Suggesting ${count} views`, paths: [], ...suggested(input.views) };
     }
     case "WebSearch":
       return { words: typeof input.query === "string" && input.query.trim() ? `Searching the web for ${input.query.trim()}` : "Searching the web", paths: [] };
@@ -227,9 +238,10 @@ export class RunReader {
       if (block.type === "tool_use") {
         this.open.add(block.id);
         if (HAND_INS.has(block.name)) this.handIns.add(block.id);
-        const { show, ...said } = toolWords(block.name, block.input as Record<string, unknown>);
-        // Only the tool box's own show tools reach the timeline: the name alone could be any tool's.
-        events.push({ type: "tool", id: block.id, ...said, ...(show && block.name.startsWith(PREFIX) && { show }) });
+        const { show, views, ...said } = toolWords(block.name, block.input as Record<string, unknown>);
+        // Only the tool box's own tools reach the timeline and the views: the name alone could be any tool's.
+        const ours = block.name.startsWith(PREFIX);
+        events.push({ type: "tool", id: block.id, ...said, ...(show && ours && { show }), ...(views && ours && { views }) });
       }
     }
     const { id, model, usage } = message.message;

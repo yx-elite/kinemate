@@ -2,7 +2,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testWorkspaces } from "../playwright.config";
-import { ask, closeWindows, drift, makeLine, preview, stillModel } from "./helpers";
+import { ask, closeWindows, drift, makeLine, preview, stillBox, stillModel } from "./helpers";
 import { bar, card, conveyorTruth, dragToStart, findButton, findForReal, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, scoreRealRun, sendButton, stepBars, steps, untilDone, welcome } from "./motion-page";
 import { changeSettings, fakeSays } from "./provider";
 
@@ -270,7 +270,7 @@ test("a hint you ask three times this week is offered as a skill: Not now puts i
     await expect(hintBox(motion)).toHaveValue("/find The belts run right to left.");
     // A / alone lists the built-in commands first, /find leading, then the skills.
     await hintBox(motion).fill("/");
-    await expect(list.getByRole("option")).toHaveText([/^\/find/, /^\/real/, /^\/check/, /^\/fill/, /\/belts-run-right/]);
+    await expect(list.getByRole("option")).toHaveText([/^\/find/, /^\/real/, /^\/check/, /^\/fill/, /^\/views/, /\/belts-run-right/]);
     await page.keyboard.press("Escape");
     await expect(list).toBeHidden();
   } finally {
@@ -373,6 +373,20 @@ async function acceptedOnTimeline(page: Page) {
   await expect(cycleTime).toContainText("Cycle 0.9 s");
   return { dock, cycleTime };
 }
+
+test("picking a face keeps the timeline, with the tools between it and the chat", async ({ page }) => {
+  const dock = await draftOnTimeline(page);
+  const hint = page.getByRole("status", { name: "Section" });
+  await page.getByRole("button", { name: "Section", exact: true }).click();
+  await expect(hint).toBeVisible();
+  await expect(dock).toBeVisible();
+  const [tools, chat, timeline] = await Promise.all([stillBox(page.getByRole("toolbar", { name: "View" })), stillBox(card(page)), stillBox(dock)]);
+  expect(tools.y).toBeGreaterThan(chat.y + chat.height);
+  expect(tools.y + tools.height).toBeLessThan(timeline.y);
+  await page.keyboard.press("Escape");
+  await expect(hint).toBeHidden();
+  await expect(dock).toBeVisible();
+});
 
 test("the draft cycle plays on the timeline: scrub the ruler, step with the keys and Next step, read it as a list, and Accept all saves it", async ({ page }) => {
   const dock = await draftOnTimeline(page);
@@ -857,6 +871,74 @@ test("Kinora names parts to see through on a step: its card lists them with the 
   await savedMotion((saved) => (saved.steps[1] as { seeThrough?: { accepted: boolean } }).seeThrough?.accepted === true);
   // The step's start is chosen, so it plays now: the pulley turns see-through.
   await expect(preview(page)).toHaveAttribute("data-see-through", "1", { timeout: 10_000 });
+});
+
+test("/views asks Kinora for views: its card previews each one in 3D, a view that asks for a cut cuts the machine, Add saves it with its parts and a key, Undo takes it out, and Add all saves the rest", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const [stopper, pulleys] = await Promise.all([truthGroup("stop1"), truthGroup("pulleyTop")]);
+  const views = [
+    // The conveyor is drawn with Y up.
+    { name: "Stopper", parts: stopper, from: [1, 1, -1] },
+    { name: "Top pulleys", parts: pulleys, from: [0, 1, 0] },
+    // This one cuts away what stands between its side and the stopper.
+    { name: "Stopper from the side", parts: stopper, from: [-1, 0, 0], cut: true },
+  ];
+  await script([{ call: "suggest_views", args: { views } }, { say: "Three views to start with." }]);
+  await onMotion(page);
+  const motion = card(page);
+  const whole = await stillModel(page);
+  await hintBox(page).fill("/views");
+  await page.getByRole("listbox", { name: "Commands" }).getByRole("option", { name: /views/ }).click();
+  await expect(hintBox(page)).toHaveValue(/^Suggest views/);
+  await sendButton(page).click();
+  const offer = motion.getByRole("region", { name: "Views Kinora suggests" });
+  await expect(offer).toBeVisible();
+
+  // A click on a name frames its parts, from its own side.
+  await offer.getByRole("button", { name: "Stopper", exact: true }).click();
+  await expect.poll(async () => drift((await stillModel(page))!, whole)).toBeGreaterThan(40);
+  await expect(preview(page)).not.toHaveAttribute("data-cut");
+
+  // A view that asks for a cut shows its mark, and cuts the machine while it is shown.
+  await offer.getByRole("button", { name: "Stopper from the side with a section", exact: true }).click();
+  await expect(preview(page)).toHaveAttribute("data-cut", "");
+  await offer.getByRole("button", { name: "Stopper", exact: true }).click();
+  await expect(preview(page)).not.toHaveAttribute("data-cut");
+
+  const saved = async () => ((JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).views ?? []) as { name: string; parts?: string[] }[]).map((view) => `${view.name}: ${view.parts?.length}`);
+  await offer.getByRole("button", { name: "Add “Stopper” to the saved views" }).click();
+  await expect.poll(saved).toEqual([`Stopper: ${stopper.length}`]);
+  await expect(offer.getByRole("listitem").first()).toContainText(/(⇧|Shift\+)1/);
+  await offer.getByRole("button", { name: "Take “Stopper” out of the saved views" }).click();
+  await expect.poll(saved).toEqual([]);
+  await offer.getByRole("button", { name: "Add all" }).click();
+  await expect.poll(saved).toEqual([`Stopper: ${stopper.length}`, `Top pulleys: ${pulleys.length}`, `Stopper from the side: ${stopper.length}`]);
+  await expect(offer.getByRole("button", { name: "Add all" })).toBeHidden();
+  await expect(offer.getByRole("button", { name: /^Take/ })).toHaveCount(3);
+  // The cut is saved with its view, facing the side the view looks from.
+  const cuts = JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8")).views.map((view: { cut?: { normal: number[] } }) => view.cut?.normal);
+  expect(cuts).toEqual([undefined, undefined, [-1, 0, 0]]);
+});
+
+test("a belt's row menu sets its arrow to stops, never or always, for everyone, in look.json", async ({ page }) => {
+  const { dock } = await acceptedOnTimeline(page);
+  const motion = JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "motion.json"), "utf8"));
+  const belt = motion.belts[0].id as string;
+  const arrows = async () => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).arrows ?? {};
+  const row = dock.getByRole("list", { name: "Rows" }).getByRole("listitem").filter({ hasText: "Top belt" });
+  const choose = async (show: string) => {
+    await row.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Arrow" }).click();
+    await page.getByRole("menuitem", { name: show }).click();
+  };
+
+  await choose("Never");
+  await expect.poll(arrows).toEqual({ [belt]: "never" });
+  await choose("Stops");
+  await expect.poll(arrows).toEqual({ [belt]: "stops" });
+  // Always is the rule for a belt: its choice goes.
+  await choose("Always");
+  await expect.poll(arrows).toEqual({});
 });
 
 test("you add a step on a row with none, its card says which way it goes, Delete takes it away and Undo brings it back", async ({ page }) => {

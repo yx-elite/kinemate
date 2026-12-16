@@ -4,7 +4,7 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { testMachines, testWorkspaces } from "../playwright.config";
-import { importFresh, longTasks, middle, preview, ready, shownOnModelPage, watchLongTasks } from "./helpers";
+import { importFresh, longTasks, middle, preview, ready, shownOnModelPage, stillModel, watchLongTasks } from "./helpers";
 
 // How fast the 3D view is with the Mac's own graphics: the numbers in docs/viewer.md come from
 // here. CI's computers draw 3D on the processor, where a frame rate says nothing about the view,
@@ -68,6 +68,33 @@ for (const sample of samples) {
       await fresh.mouse.up();
       const zooming = await whileMoving(fresh, (step) => fresh.mouse.wheel(0, Math.floor(step / 15) % 2 ? 40 : -40));
       const moving = await longTasks(fresh);
+
+      // The first cut draws every part again, clipped and on both sides: how long that holds the page, and turning while cut.
+      // From above, the middle beside the parts card is on the machine.
+      await fresh.keyboard.press("5");
+      await stillModel(fresh);
+      const card = (await fresh.getByRole("region", { name: "Parts tree" }).boundingBox())!;
+      const onMachine: [number, number] = [(card.x + card.width + box.x + box.width) / 2, box.y + box.height / 2];
+      const toTop = await longTasks(fresh);
+      await fresh.getByRole("button", { name: "Section", exact: true }).click();
+      // Aiming takes a person a second or two: the search trees are built meanwhile, in idle time.
+      await fresh.waitForTimeout(1_000);
+      await fresh.mouse.move(...onMachine);
+      await fresh.waitForTimeout(500);
+      const aiming = await longTasks(fresh);
+      const picked = Date.now();
+      await fresh.mouse.click(...onMachine);
+      await expect(preview(fresh)).toHaveAttribute("data-cut", "");
+      await fresh.getByRole("group", { name: "Section" }).waitFor();
+      const cutShown = Date.now() - picked;
+      await fresh.waitForTimeout(1_000);
+      const cutting = await longTasks(fresh);
+      await fresh.keyboard.press("Enter");
+      await fresh.mouse.move(x, y);
+      await fresh.mouse.down();
+      const turningCut = await whileMoving(fresh, (step) => fresh.mouse.move(x + 200 * Math.sin(step / 10), y + 60 * Math.cos(step / 10)));
+      await fresh.mouse.up();
+      const movingCut = await longTasks(fresh);
       await context.close();
 
       const tasks = (list: number[]) => (list.length ? `${list.length} long tasks, longest ${Math.max(...list)} ms, ${list.reduce((sum, task) => sum + task, 0)} ms in all` : "no long task");
@@ -77,6 +104,8 @@ for (const sample of samples) {
           `  shown ${shown} ms after clicking Model; while opening: ${tasks(opening)}`,
           `  turning: ${middle(turning.rates)} fps (readings ${turning.rates.join(", ")}); zooming: ${middle(zooming.rates)} fps (readings ${zooming.rates.join(", ")})`,
           `  one picture: ${turning.cost}; while moving: ${tasks(moving)}`,
+          `  looking from above: ${tasks(toTop)}; aiming at a face for the first cut: ${tasks(aiming)}; first cut: shown ${cutShown} ms after the click; ${tasks(cutting)}`,
+          `  turning while cut: ${middle(turningCut.rates)} fps (readings ${turningCut.rates.join(", ")}); ${turningCut.cost}; ${tasks(movingCut)}`,
         ].join("\n"),
       );
       expect(turning.rates.length, "the counter never showed a frame rate while turning").toBeGreaterThan(0);

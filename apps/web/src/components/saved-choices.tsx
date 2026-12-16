@@ -6,7 +6,7 @@ import { useSavedSetting } from "@/hooks/use-saved-setting";
 import { api } from "@/lib/api";
 
 /** How you see the 3D view: the Display card's switches, saved in settings.json on this computer. */
-export type Choices = Pick<AppSettings, "seeThrough" | "floorGrid" | "counters">;
+export type Choices = Pick<AppSettings, "seeThrough" | "floorGrid" | "counters" | "motionArrows" | "arrowSize" | "motionLabels">;
 
 type Saved = { choices: Choices; choose: (change: Partial<Choices>) => void; error?: string };
 

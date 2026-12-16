@@ -1,5 +1,5 @@
 import { stageLights } from "@kinemate/design/tokens";
-import { carriedThings, type DrawnBox, type FactoryLayout, type FactorySide, gradedBy, type Level, type Lit, type Materials, type MotionFile, type Quality, type Scene as SceneName, type Side, type Up } from "@kinemate/schema";
+import { type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, gradedBy, type Level, type Lit, type Materials, type MotionFile, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up } from "@kinemate/schema";
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
@@ -32,20 +32,22 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { type CameraPose, placeOf, poseIn } from "./camera-pose.ts";
+import { type CutPose, placeOf, poseIn, type ViewPose } from "./camera-pose.ts";
 import { createFactory } from "./factory/factory.ts";
 import { createFloorDisc, DISC_RADIUSES, type Floor } from "./floor-disc.ts";
 import { createFloorGrid } from "./floor-grid.ts";
 import { fit, type Seen, seenFrom } from "./framing.ts";
 import { createHiding, type Hiding } from "./hiding.ts";
 import { createFaceMarker } from "./face-marker.ts";
-import { createMoveArrow, type MoveArrow, movePath } from "./move-arrow.ts";
-import { createPins, type Pin } from "./pins.ts";
+import { createMotionArrows, type Going } from "./motion-arrows.ts";
+import { createMoveArrow, type MoveArrow, movePath, THICK, travelOf } from "./move-arrow.ts";
+import { createCut, cutAlong, cutFacing, sameCut } from "./cut.ts";
+import { createLabels, createPins, type Label, type Pin } from "./pins.ts";
 import { createMarks } from "./marks.ts";
 import { createFading } from "./fading.ts";
 import { boxOf, createMoving, middleOfBox } from "./moving.ts";
 import { createSeeThrough, inTheWay } from "./see-through.ts";
-import { directionOf, easeInOut, turnToward, type ViewSide } from "./views.ts";
+import { directionOf, easeInOut, leaning, turnToward, type ViewSide } from "./views.ts";
 import { createPace } from "./pace.ts";
 import { type Cycle, cycleOf, movingParts, type Pose, posesAt } from "./poses.ts";
 import { indexParts, type PartIndex, type Piece } from "./part-index.ts";
@@ -63,6 +65,10 @@ import { scenePhoto } from "./scenes.ts";
 
 /** Up in every workspace. */
 const UP = new Vector3(0, 0, 1);
+/** How much bigger than they fit by themselves the motion arrows are drawn, for each size. */
+const ARROW_SCALE: Record<ArrowSize, number> = { small: 0.7, medium: 1, large: 1.4 };
+/** A slide or turn gets its arrow only when it carries its group at least this part of the machine's longest side: a long shuttle, not a stopper. */
+const LONG = 0.1;
 /** The turn that stands a module upright, by the axis its own drawing has up. */
 const UPRIGHT: Record<Up, number> = { z: 0, y: Math.PI / 2 };
 
@@ -202,7 +208,13 @@ const COST_EVERY = 500;
 export type SeeTarget = { paths: readonly string[] } | { low: readonly number[]; high: readonly number[] };
 
 /** What hears a face being picked: the pick itself, whether a face can be picked, and which face the pointer is over. */
-export type FaceWatch = { pick: (face: Face) => void; fits: (face: Face) => boolean; hover?: (fits: boolean | null) => void };
+export type FaceWatch = { pick: (face: FaceHit) => void; fits: (face: FaceHit) => boolean; hover?: (fits: boolean | null) => void };
+
+/** A handle you hold and drag: `move` follows the pointer, as `raycaster` points through it. */
+type Drag = { move(raycaster: Raycaster): void };
+
+/** A handle on the stage, such as the factory's or the cut's: the drag it starts when `raycaster` points at it, else undefined. */
+type Handle = (raycaster: Raycaster) => Drag | undefined;
 
 export type Stage = {
   /** Reports the cost twice a second to `listener`, until it is called with nothing. */
@@ -313,6 +325,33 @@ export type Stage = {
   /** Shows or hides the floor grid under the model. */
   setGrid(on: boolean): void;
   /**
+   * Shows the arrows of the cycle that plays at `size`, or hides them for null: blue chevrons that
+   * ride along each belt as it runs, and an arrow along each long slide or turn while it moves.
+   * Drawn from the motion, never by hand.
+   */
+  setArrows(size: ArrowSize | null): void;
+  /** The builder's choice of which belts and groups always or never show their arrow. Those not named follow the rule. */
+  setArrowChoices(choices: ArrowChoices): void;
+  /**
+   * Cuts the machine at `cut`, in its own frame, or takes the cut away for null. Every part's
+   * material is clipped, and the inside of what is cut shows in the cut's colour. A handle on the
+   * cut drags it along its normal.
+   */
+  setCut(cut: SectionCut | null): void;
+  /** Shows the cut's handle, while you set the cut, or hides it, for a clean picture of a cut you kept. */
+  setCutHandle(on: boolean): void;
+  /**
+   * Builds the shaders a cut needs beside the page, such as while you pick a face for it, so the cut
+   * then shows without holding the page. They stay built until the model goes.
+   */
+  prepareCut(): void;
+  /** Tells `listener` each time the cut changes on the stage itself: you drag its handle, or go to a view. */
+  watchCut(listener?: (cut: SectionCut | null) => void): void;
+  /** The cut along `face`, a face you clicked while picking one: it keeps the part the face is on. Null while no model shows. */
+  cutAlong(face: FaceHit): SectionCut | null;
+  /** Shows or hides the name tags of the cycle's belts, slides and turns, and its stations. */
+  setLabels(on: boolean): void;
+  /**
    * Lets you turn the camera below the floor, to look at the machine from under it. Off, you turn
    * down to just above the floor, and only a view from below, such as Bottom, goes under it.
    */
@@ -344,21 +383,32 @@ export type Stage = {
   viewFrom(side: ViewSide): void;
   /**
    * Where the camera stands and what it looks at, in the machine's own frame, so the pose stays on
-   * the machine when its placement changes. Where it is going while it glides. Null while no model
-   * shows.
+   * the machine when its placement changes, with the cut, if there is one. Where it is going while it
+   * glides. Null while no model shows.
    */
-  pose(): CameraPose | null;
+  pose(): CutPose | null;
   /**
    * Glides the camera to `pose`, or jumps there for someone who asked for less motion. From below
-   * the floor it may stay there, as the bottom view does. Afterwards the camera is yours.
+   * the floor it may stay there, as the bottom view does. Afterwards the camera is yours. A pose
+   * with `parts` frames the pieces of them that show, from the side it looks from, as `fitParts`
+   * does; when none of them shows, the camera goes to the pose itself. The machine is cut as the pose
+   * says: at its cut, or not at all.
    */
-  goTo(pose: CameraPose): void;
+  goTo(pose: ViewPose): void;
   /**
    * Frames the part at `path`, or every part under a sub-assembly, from the side the camera looks
    * from now: it glides there, and the camera is yours. Only the pieces that show count. When none
    * show, it frames the whole model, as `fitView` does.
    */
   fitPart(path: string): void;
+  /**
+   * Where a view of the parts at `paths` stands the camera, looking from `from`: a direction in the
+   * machine's own frame, such as [1, -1, 1]. It frames the pieces of them that show, as `fitParts`
+   * would from there, in the machine's own frame as `pose` gives it. With `cuts`, the view cuts the
+   * machine through the middle of those pieces, square to `from`. Moves nothing. Null while no
+   * model shows, or when none of the parts shows.
+   */
+  viewOf(paths: readonly string[], from: readonly [number, number, number], cuts?: boolean): CutPose | null;
   /**
    * Frames the parts at `paths` together, as `fitPart` frames one. `gentle` is for Kinora moving the
    * camera: it glides twice as long, easing in and out, so you can follow where it goes.
@@ -446,6 +496,15 @@ export type StageBackdrop = { scene: boolean; floor: Floor | null; factory: Fact
  * model. You can turn the model, move it and zoom, never look from below the floor. It draws
  * only while something changes.
  */
+/**
+ * The name tags of a cycle: each belt and each slide or turn on its parts, and each station on its
+ * point. A pulley that turns with its belt has none, nor has a carried thing: there are many of them.
+ */
+function labelsOf(motion: MotionFile): Label[] {
+  const movers = motion.groups.flatMap((group) => (group.kind === "carried" || (group.kind === "turn" && group.drivenBy) ? [] : [{ text: group.name, paths: group.parts }]));
+  return [...motion.belts.map((belt) => ({ text: belt.name, paths: belt.parts })), ...movers, ...motion.stations.map((station) => ({ text: station.name, paths: [], at: station.at }))];
+}
+
 export function createStage(container: HTMLElement, dark: boolean): Stage {
   const plain = withoutChip();
   const looks = createPartMaterials(plain);
@@ -456,6 +515,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   renderer.setPixelRatio(screenPixels);
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.shadowMap.enabled = !plain;
+  // A cut clips the model's materials only, never the floor, the grid or the factory.
+  renderer.localClippingEnabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   // The shadow is drawn again only for a picture where something changed: see `glowed`.
   renderer.shadowMap.autoUpdate = false;
@@ -511,9 +572,27 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const moveArrow = createMoveArrow();
   const pins = createPins();
   pins.setDark(dark);
-  // The pins lie over the picture, in the box: it must be the thing they are placed in.
+  const labels = createLabels();
+  labels.setDark(dark);
+  // The pins and labels lie over the picture, in the box: it must be the thing they are placed in.
   if (getComputedStyle(container).position === "static") container.style.position = "relative";
-  container.append(pins.layer);
+  container.append(labels.layer, pins.layer);
+  const motionArrows = createMotionArrows();
+  const cut = createCut();
+  cut.setDark(dark);
+  let tellCut: ((cut: SectionCut | null) => void) | undefined;
+  /** Where the machine stood when the cut was last placed. */
+  const cutPlacedAt = new Matrix4();
+  /** How big the arrows are drawn, as `ARROW_SCALE` says, or null while they are off. */
+  let arrowScale: number | null = null;
+  let arrowChoices: ArrowChoices = {};
+  /** When each belt that stops between runs runs in the cycle, in seconds: its chevrons flow only then. */
+  let beltRuns = new Map<string, { start: number; end: number }[]>();
+  /** Seconds since the chevrons last flowed while the cycle stands. */
+  let idle = 0;
+  let labelsOn = false;
+  /** The drawing's up, in its own frame, as the placement says: belts' tops are heights along it. */
+  const drawnUp = new Vector3(0, 0, 1);
   /** The chosen step's move, drawn as an arrow once the model and the cycle are both there. */
   let arrowFor: MoveArrow | null = null;
   /** Where the model stood when the pins were last placed. */
@@ -527,13 +606,15 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** The factory's layout while it shows. */
   let laidOut: FactoryLayout | null = null;
   let tellSpace: ((space: number) => void) | undefined;
-  /** The handle you are dragging, if any. */
-  let dragging: FactorySide | undefined;
+  /** The drag of the handle you hold, if any. */
+  let held: Drag | undefined;
+  /** The pointer that holds it. */
+  let heldBy: number | undefined;
   /** How far the camera must see to take in the whole machine from as far as you can zoom. */
   let ownReach = 100;
   /** How far you can zoom out from the machine, outside the factory. */
   let farthest = 10;
-  scene.add(key, key.target, fill, disc.mesh, floor, grid.mesh, marks.group, glass.group, fading.group, faceMarker.group, moveArrow.group, factory.group);
+  scene.add(key, key.target, fill, disc.mesh, floor, grid.mesh, marks.group, glass.group, fading.group, faceMarker.group, moveArrow.group, motionArrows.group, cut.handle, factory.group);
 
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.01, 100);
   // Before the controls are made: they turn the camera around whatever is up at that moment.
@@ -577,12 +658,20 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let alsoMarked: readonly string[] = [];
   const hiding = createHiding();
   const moving = createMoving();
+  /** A number for each cycle worked out, so what is drawn from one is never taken for another's. */
+  const cycleNumbers = new WeakMap<object, number>();
+  let cyclesMade = 0;
+  const cycleNumber = (worked: object) => {
+    let number = cycleNumbers.get(worked);
+    if (number === undefined) cycleNumbers.set(worked, (number = ++cyclesMade));
+    return number;
+  };
   /** The cycle that plays, worked out once, with the parts of each moving group and their middles as drawn, in mm. */
-  let cycle: (Cycle & { paths: Map<string, readonly string[]>; middles: Map<string, Vector3>; copyOf: Map<string, string> }) | null = null;
+  let cycle: (Cycle & { paths: Map<string, readonly string[]>; middles: Map<string, Vector3>; copyOf: Map<string, string>; beltBoxes: Map<string, DrawnBox> }) | null = null;
   /** Whose cycle plays, as `setMotion` named it. */
   let cycleOfWhom: string | undefined;
   /** The groups' boxes and middles as drawn, measured once per model and per set of moving parts. */
-  let measured: { model: Object3D; parts: string; middles: Map<string, Vector3>; boxes: Map<string, DrawnBox> } | undefined;
+  let measured: { model: Object3D; parts: string; middles: Map<string, Vector3>; boxes: Map<string, DrawnBox>; beltBoxes: Map<string, DrawnBox> } | undefined;
   /** Whether a marked part moves in the cycle: worked out again when the marks or the moving parts change, and only while something is marked. */
   let marksMove: boolean | undefined;
 
@@ -600,12 +689,78 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let fadedPaths: readonly string[] = [];
   /** Hides the hidden parts, those see-through or on their way, whose glass stands in, and the things that fade. */
   const hideAll = () => hiding.apply(parts!, [...hidden, ...glass.held(), ...fadedPaths]);
-  /** Stands the pins on their parts as the parts stand and show now. */
+  /** Stands the pins and the labels on their parts as the parts stand and show now. */
   const placePins = () => {
-    if (!pins.shown || !model || !parts) return;
+    if ((!pins.shown && !labels.shown) || !model || !parts) return;
     pins.place(model, parts, hiding.hides, UP);
+    labels.place(model, parts, hiding.hides, UP);
     pinsAt.copy(model.matrixWorld);
     dirty = true;
+  };
+
+  /** Lays the arrows on the cycle's belts and the labels on its things, as the switches say: called when the cycle, the model or the placement changes. */
+  const dressCycle = () => {
+    const shown = cycle && model ? cycle : null;
+    motionArrows.setBelts(
+      shown && arrowScale
+        ? shown.motion.belts.flatMap((belt) => {
+            const box = shown.beltBoxes.get(belt.id);
+            return box && arrowChoices[belt.id] !== "never" ? [{ id: belt.id, way: belt.direction, up: drawnUp, surface: belt.surface, box, ...(belt.speed !== undefined && { speed: belt.speed }) }] : [];
+          })
+        : [],
+      arrowScale ?? 1,
+    );
+    motionArrows.setShown(shown !== null && arrowScale !== null);
+    beltRuns = new Map();
+    for (const step of shown?.motion.steps ?? []) {
+      const time = step.do === "run" && arrowChoices[step.belt] === "stops" && shown!.places.times.get(step.id);
+      if (time) beltRuns.set(step.belt, [...(beltRuns.get(step.belt) ?? []), time]);
+    }
+
+    labels.show(shown && labelsOn ? labelsOf(shown.motion) : []);
+  };
+
+  /** Puts the belts' chevrons on what carries them at the playhead, and an arrow on each long move going on then. */
+  const rideArrows = (poses: ReadonlyMap<string, Pose>) => {
+    if (!arrowScale || !cycle || !model || !shape) return;
+    const scale = arrowScale;
+    const { places, motion, middles } = cycle;
+    const { x, y, z } = shape.box.getSize(new Vector3());
+    const long = Math.max(x, y, z) * 1000 * LONG;
+    motionArrows.follow(model.matrixWorld);
+    motionArrows.mount((id) => poses.get(id)?.matrix);
+    const mounts = new Map<string, Matrix4 | undefined>();
+    const going: Going[] = [];
+    for (const step of motion.steps) {
+      if (step.do !== "move" || step.group === arrowFor?.group || arrowChoices[step.group] === "never") continue;
+      const time = places.times.get(step.id);
+      const group = motion.groups.find((found) => found.id === step.group);
+      const middle = middles.get(step.group);
+      if (!time || playhead < time.start || playhead >= time.end || !group || group.kind === "carried" || !middle) continue;
+      const from = places.position(step.group, time.start);
+      if (arrowChoices[step.group] !== "always" && travelOf(group, middle, from, step.to) < long) continue;
+      // A cycle worked out again, for new steps, groups or a new model, draws its arrows afresh.
+      const key = `${cycleNumber(cycle)}:${step.id}:${from}:${step.to}:${scale}`;
+      mounts.set(key, group.on === undefined ? undefined : poses.get(group.on)?.matrix);
+      going.push({ key, points: () => movePath(group, middle, from, step.to), thick: camera.position.distanceTo(middle.clone().divideScalar(1000).applyMatrix4(model.matrixWorld)) * THICK * scale });
+    }
+    motionArrows.go(going, (key) => mounts.get(key));
+  };
+  /** Puts the cut's plane and handle where the machine stands now. */
+  const placeCut = () => {
+    if (!cut.cut || !shape) return;
+    upright.updateMatrixWorld();
+    cut.place(upright.matrixWorld, shape.centre);
+    cutPlacedAt.copy(upright.matrixWorld);
+  };
+  /** Cuts the machine at `next`, or takes the cut away for null. `told` tells the page: the cut changed on the stage itself. */
+  const cutTo = (next: SectionCut | null, told = false) => {
+    if (sameCut(next, cut.cut)) return;
+    cut.show(next);
+    looks.clip(model ?? null, next ? cut.planes : null);
+    placeCut();
+    dirty = true;
+    if (told) tellCut?.(next);
   };
   /** Puts the moving groups where the cycle has them at the playhead, and the mark on them. */
   const pose = () => {
@@ -639,6 +794,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     fading.place(model, poses);
     if (marks.shown && cycle && (marksMove ??= markedMoves())) marks.follow();
     placePins();
+    rideArrows(poses);
     dirty = true;
   };
   /** The paths of the selected and the marked parts. */
@@ -682,13 +838,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
         boxes.set(group.id, box);
         middles.set(group.id, middleOfBox(box));
       }
-      measured = { model, parts: movingNow, middles, boxes };
+      const beltBoxes = new Map(motion.belts.flatMap((belt) => [boxOf(model!, parts!, belt.parts)].flatMap((box) => (box ? [[belt.id, box] as const] : []))));
+      measured = { model, parts: movingNow, middles, boxes, beltBoxes };
       marksMove = undefined;
       tellMiddles?.(middles, boxes);
     }
-    const { middles, boxes } = model && measured?.model === model ? measured : { middles: new Map<string, Vector3>(), boxes: new Map<string, DrawnBox>() };
+    const { middles, boxes, beltBoxes } = model && measured?.model === model ? measured : { middles: new Map<string, Vector3>(), boxes: new Map<string, DrawnBox>(), beltBoxes: new Map<string, DrawnBox>() };
     const copyOf = new Map(carriedThings(motion.groups).flatMap((thing) => (thing.copyOf === undefined ? [] : [[thing.id, thing.copyOf] as const])));
-    return { ...cycleOf(motion, boxes), paths, middles, copyOf };
+    return { ...cycleOf(motion, boxes), paths, middles, copyOf, beltBoxes };
   };
   /** The paths of the parts someone hid. */
   let hidden: readonly string[] = [];
@@ -729,8 +886,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /**
    * Builds the model's search trees in spare moments, a few shapes at a time, so the first look for
    * what is in the way finds them ready: its rays cross half the machine, and building the trees of
-   * all it meets at once would hold the page for a moment. Started when there is something to look
-   * at, never while the model opens.
+   * all it meets at once would hold the page for a moment. The first face you aim at while picking one
+   * would too. Started when there is something to look at or a face to pick, never while the model
+   * opens.
    */
   const buildTrees = () => {
     if (trees.built || trees.next || !model) return;
@@ -787,6 +945,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     looks.restore(made);
     release(made);
   };
+  /** Stand-ins that keep the cut's shaders built, from `prepareCut`, until the model goes. */
+  let cutShaders: { dispose(): void } | undefined;
+  const dropCutShaders = () => {
+    cutShaders?.dispose();
+    cutShaders = undefined;
+  };
   /** Where the pointer went down, and whether it has left that spot since, to tell a click from a drag. */
   let pressed: { x: number; y: number; dragged: boolean } | undefined;
   const farFrom = (from: { x: number; y: number }, event: PointerEvent) => Math.hypot(event.clientX - from.x, event.clientY - from.y) > CLICK_WITHIN;
@@ -797,17 +961,52 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     const box = canvas.getBoundingClientRect();
     raycaster.setFromCamera(new Vector2(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2), camera);
   };
-  // A press on a factory handle drags it, and never turns the model or picks a part: these listen
-  // first, and stop the press from reaching the others.
+  // A press on a handle, the factory's or the cut's, drags it, and never turns the model or picks a
+  // part: these listen first, and stop the press from reaching the others.
   const floorPlane = new Plane();
   const onFloor = new Vector3();
+  const handles: Handle[] = [
+    // A factory handle moves the aisle line, and what stands beyond it, along the floor.
+    (aimed) => {
+      const side = laidOut ? factory.handleAt(aimed) : undefined;
+      if (!side) return undefined;
+      return {
+        move(at) {
+          floorPlane.set(UP, -factory.floorHeight());
+          if (!laidOut || !at.ray.intersectPlane(floorPlane, onFloor)) return;
+          const space = factory.spaceAt(side, onFloor);
+          if (space === laidOut.space) return;
+          laidOut = { ...laidOut, space };
+          factory.show(laidOut);
+          dirty = true;
+          tellSpace?.(space);
+        },
+      };
+    },
+    // The cut's handle moves the cut along its normal, from where it was taken.
+    (aimed) => {
+      const from = cut.cut;
+      const anchor = cut.handle.position.clone();
+      const start = from && cut.handleAt(aimed) ? cut.along(aimed.ray, anchor) : null;
+      if (!from || start === null) return undefined;
+      return {
+        move(at) {
+          const to = cut.along(at.ray, anchor);
+          if (to !== null) cutTo(cut.moved(from, to - start), true);
+        },
+      };
+    },
+  ];
+  /** The drag of the first handle `aimed` points at, if any. */
+  const grab = (aimed: Raycaster) => handles.reduce<Drag | undefined>((found, handle) => found ?? handle(aimed), undefined);
   canvas.addEventListener(
     "pointerdown",
     (event) => {
-      if (!laidOut || event.button !== 0) return;
+      if (event.button !== 0 || (!laidOut && !cut.cut)) return;
       aimAt(event);
-      dragging = factory.handleAt(raycaster);
-      if (!dragging) return;
+      held = grab(raycaster);
+      if (!held) return;
+      heldBy = event.pointerId;
       event.stopImmediatePropagation();
       canvas.setPointerCapture(event.pointerId);
       canvas.style.cursor = "grabbing";
@@ -817,35 +1016,27 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   canvas.addEventListener(
     "pointermove",
     (event) => {
-      if (!laidOut) return;
+      if (!held && !laidOut && !cut.cut) return;
       aimAt(event);
-      if (!dragging) {
-        canvas.style.cursor = factory.handleAt(raycaster) ? "grab" : restingCursor();
+      if (!held) {
+        canvas.style.cursor = grab(raycaster) ? "grab" : restingCursor();
         return;
       }
       event.stopImmediatePropagation();
-      floorPlane.set(UP, -factory.floorHeight());
-      if (!raycaster.ray.intersectPlane(floorPlane, onFloor)) return;
-      const space = factory.spaceAt(dragging, onFloor);
-      if (space === laidOut.space) return;
-      laidOut = { ...laidOut, space };
-      factory.show(laidOut);
-      dirty = true;
-      tellSpace?.(space);
+      held.move(raycaster);
     },
     { capture: true },
   );
-  canvas.addEventListener(
-    "pointerup",
-    (event) => {
-      if (!dragging) return;
-      event.stopImmediatePropagation();
-      dragging = undefined;
-      canvas.releasePointerCapture(event.pointerId);
-      canvas.style.cursor = "grab";
-    },
-    { capture: true },
-  );
+  // The drag ends when its pointer lets go, and also when the browser takes the pointer away, such
+  // as for a pen that leaves the screen: else the handle would follow the pointer with nothing held.
+  const letGoHandle = (event: PointerEvent) => {
+    if (!held || event.pointerId !== heldBy) return;
+    event.stopImmediatePropagation();
+    held = heldBy = undefined;
+    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    canvas.style.cursor = "grab";
+  };
+  for (const end of ["pointerup", "pointercancel", "lostpointercapture"] as const) canvas.addEventListener(end, letGoHandle, { capture: true });
   canvas.addEventListener("pointerdown", (event) => (pressed = event.button === 0 && event.isPrimary ? { x: event.clientX, y: event.clientY, dragged: false } : undefined));
   canvas.addEventListener("pointerdown", (event) => {
     if (event.button === 2) rightPressed = { x: event.clientX, y: event.clientY, dragged: false };
@@ -904,7 +1095,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (pressed && farFrom(pressed, event)) pressed.dragged = true;
     if (rightPressed && farFrom(rightPressed, event)) rightPressed.dragged = true;
     // Turning the model moves the face away: the marker waits for the pointer to come up.
-    if (tellFace && !dragging) hovered = pressed ? undefined : event;
+    if (tellFace && !held) hovered = pressed ? undefined : event;
     if (pressed?.dragged) faceUnder(null);
   });
   canvas.addEventListener("pointerleave", () => {
@@ -920,7 +1111,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     marked = true;
     if (fits === fitsHere) return;
     fitsHere = fits;
-    if (!dragging) canvas.style.cursor = restingCursor();
+    if (!held) canvas.style.cursor = restingCursor();
     tellFace?.hover?.(fits);
   };
   canvas.addEventListener("pointerup", (event) => {
@@ -1018,6 +1209,17 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     const seconds = (now - before) / 1000;
     before = now;
     follow(seconds);
+    // The belts' chevrons flow on all the time, the way each carries, as most belts run on while the
+    // cycle goes; a belt that stops between runs only while the playhead is in one. At the cycle's
+    // pace while it plays, and while it stands a picture at most every 33 ms, as the blink.
+    if (arrowScale && cycle && (playing || canTurn)) {
+      idle += seconds;
+      if (playing || idle >= BLINK_EVERY / 1000) {
+        const runs = (id: string) => arrowChoices[id] !== "stops" || (beltRuns.get(id) ?? []).some(({ start, end }) => playhead >= start && playhead < end);
+        if (motionArrows.flow(Math.min(idle, 0.1) * (playing?.speed ?? 1), runs)) glowed = true;
+        idle = 0;
+      }
+    }
     if (playing && cycle) {
       const length = cycle.places.cycle;
       playhead += Math.min(seconds, 0.1) * playing.speed;
@@ -1050,9 +1252,18 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       faceUnder(faceAt(model, raycaster, hiding.hides) ?? null);
     }
     if (faceMarker.shown) marked = faceMarker.step(camera.position, now) || marked;
+    // The machine stood up again or turned: the cut goes with it.
+    if (cut.cut && !cutPlacedAt.equals(upright.matrixWorld)) {
+      placeCut();
+      dirty = true;
+    }
     if (model && moveArrow.follow(model.matrixWorld)) dirty = true;
     // The model stood up again or moved: the pins go with it.
-    if (model && pins.shown && !pinsAt.equals(model.matrixWorld)) placePins();
+    if (model && (pins.shown || labels.shown) && !pinsAt.equals(model.matrixWorld)) placePins();
+    if (model && motionArrows.group.visible && !motionArrows.group.matrix.equals(model.matrixWorld)) {
+      motionArrows.follow(model.matrixWorld);
+      dirty = true;
+    }
     if (marked) {
       glowed = true;
       marked = false;
@@ -1067,9 +1278,11 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     counted.offered++;
     if (dirty || glowed) {
       zoomGrid();
+      if (cut.cut) cut.size(camera.position);
       renderer.shadowMap.needsUpdate = dirty;
       renderer.render(scene, camera);
       if (pins.shown) pins.draw(camera, container.clientWidth, container.clientHeight);
+      if (labels.shown) labels.draw(camera, container.clientWidth, container.clientHeight);
       dirty = glowed = false;
       if (tellView) {
         const at = camera.matrixWorld.elements;
@@ -1134,9 +1347,15 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     dirty = true;
   }
 
-  /** A free part that changed shape needs a new fit. A model that turns by itself keeps the side it shows, and a camera that is yours stays put. */
+  /**
+   * A free part that changed shape needs a new fit. A model that turns by itself keeps the side it
+   * shows, and a camera that is yours stays put. A glide that is under way keeps going, to the new
+   * fit: a card that opens while the camera glides to a view must not make it jump there.
+   */
   function refit() {
-    if (shape && !yours) frameModel(roomToTurn ? camera.position.clone().sub(controls.target).normalize() : facing);
+    if (!shape || yours) return;
+    const at = glide?.to ?? { position: camera.position, target: controls.target };
+    frameModel(roomToTurn ? at.position.clone().sub(at.target).normalize() : facing, "keep");
   }
 
   /** Moves the view a step toward the free part, unless the camera is yours. */
@@ -1202,9 +1421,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /**
    * Puts the lights, the floor and the camera around the model, sized to it. The camera looks from
    * `from`: `facing`, until the model has turned by itself. With `smooth` it glides there, unless
-   * you asked for less motion.
+   * you asked for less motion; with "keep", a glide under way goes there instead.
    */
-  function frameModel(from: Vector3, smooth = false) {
+  function frameModel(from: Vector3, smooth: boolean | "keep" = false) {
     const { box, centre, radius } = shape!;
     placeLights();
     placeFloor();
@@ -1223,8 +1442,19 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     moveTo(target, target.clone().addScaledVector(from, distance), smooth);
   }
 
-  /** Sends the camera to `position`, looking at `target`. With `smooth` it glides there in `seconds`, unless you asked for less motion. */
-  function moveTo(target: Vector3, position: Vector3, smooth: boolean, seconds = GLIDE_SECONDS) {
+  /**
+   * Sends the camera to `position`, looking at `target`. With `smooth` it glides there in `seconds`,
+   * unless you asked for less motion. With "keep", a glide under way turns toward the new end and
+   * goes on as far as it got, and with none the camera jumps there.
+   */
+  function moveTo(target: Vector3, position: Vector3, smooth: boolean | "keep", seconds = GLIDE_SECONDS) {
+    if (smooth === "keep") {
+      if (glide) {
+        glide.to = { target, position };
+        return;
+      }
+      smooth = false;
+    }
     glide = smooth && !still ? { from: { target: controls.target.clone(), position: camera.position.clone() }, to: { target, position }, done: 0, seconds } : undefined;
     if (!glide) {
       controls.target.copy(target);
@@ -1331,6 +1561,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     facingSeen = undefined;
     const box = new Box3().setFromPoints(partCorners(model, hiding, true));
     shape = { box, centre: box.getCenter(new Vector3()), radius: box.getSize(new Vector3()).length() / 2 || 1 };
+    placeCut();
   }
 
   /** Frames the whole model from `from`, the starting side unless given, in the free part of the box as it is now. */
@@ -1383,20 +1614,28 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** Frames the pieces of the parts at `paths` that show, or the whole model when none shows. */
   function fitPaths(paths: readonly string[], gentle = false) {
     if (!model || !parts || !shape) return;
-    const pieces = paths.flatMap((path) => parts!.piecesOf(path)).filter((piece) => !shownHiding.hides(piece));
+    const pieces = shownPieces(paths);
     if (pieces.length === 0) return aim(lookingFrom(), true);
     model.updateWorldMatrix(true, true);
     fitCorners(pieceCorners(pieces, shownHiding), gentle);
   }
-  /** Glides to frame the points `corners`, in the scene, from the side the camera looks from now, in the free part of the box. */
-  function fitCorners(corners: Vector3[], gentle = false) {
-    const centre = new Box3().setFromPoints(corners).getCenter(new Vector3());
-    const from = lookingFrom();
+  /** Glides to frame the points `corners`, in the scene, from `from` (the side the camera looks from now), in the free part of the box. */
+  function fitCorners(corners: Vector3[], gentle = false, from = lookingFrom()) {
     // Framed in the free part of the box, which `ready` points the picture at.
     ready(from);
-    const { distance, shift } = fit(seenFrom(corners, centre, from), (VIEW_TAN * open) / PART_ROOM, (VIEW_TAN * openHigh) / PART_ROOM);
-    closeIn(centre.add(shift), from, distance, gentle);
+    const { target, distance } = framing(corners, from);
+    closeIn(target, from, distance, gentle);
   }
+
+  /** What the camera looks at, and how far back it stands, to frame the points `corners` from `from`, in the free part of the box as it is now. */
+  function framing(corners: Vector3[], from: Vector3): { target: Vector3; distance: number } {
+    const centre = new Box3().setFromPoints(corners).getCenter(new Vector3());
+    const { distance, shift } = fit(seenFrom(corners, centre, from), (VIEW_TAN * open) / PART_ROOM, (VIEW_TAN * openHigh) / PART_ROOM);
+    return { target: centre.add(shift), distance };
+  }
+
+  /** The pieces of the parts at `paths` that show. */
+  const shownPieces = (paths: readonly string[]) => paths.flatMap((path) => parts!.piecesOf(path)).filter((piece) => !shownHiding.hides(piece));
 
   /** Glides the camera to look at `target` from `from`, `distance` away, and makes it yours, slower when `gentle`. Call `ready` first. */
   function closeIn(target: Vector3, from: Vector3, distance: number, gentle = false) {
@@ -1436,12 +1675,14 @@ async function show(src: string, sameMachine: boolean) {
     // them. Drawing the model before they are built would make the page wait.
     await renderer.compileAsync(made, camera, scene);
     newest(made);
-    // A choice made meanwhile changed only the model that was on the stage.
+    // A choice or a cut made meanwhile changed only the model that was on the stage.
     if (materials !== dressed) looks.apply(made, index, materials);
+    looks.clip(made, cut.cut ? cut.planes : null);
     const old = model;
     if (old) {
       upright.remove(old);
       drop(old);
+      dropCutShaders();
     }
     model = made;
     upright.add(model);
@@ -1460,6 +1701,7 @@ async function show(src: string, sameMachine: boolean) {
     hiding.apply(parts, hidden);
     if (cycle) {
       cycle = cycleFor(cycle.motion);
+      dressCycle();
       pose();
       marks.follow();
       drawArrow();
@@ -1470,6 +1712,7 @@ async function show(src: string, sameMachine: boolean) {
     tellSizes?.(sizes);
     mark();
     measure();
+    placeCut();
     if (old && sameMachine) {
       refit();
       dirty = true;
@@ -1495,10 +1738,11 @@ async function show(src: string, sameMachine: boolean) {
       if (!model) return null;
       const { position, target } = glide?.to ?? { position: camera.position, target: controls.target };
       upright.updateMatrixWorld();
-      return poseIn(upright.matrixWorld, position, target);
+      return { ...poseIn(upright.matrixWorld, position, target), ...(cut.cut && { cut: cut.cut }) };
     },
     goTo(pose) {
-      if (!model || !shape) return;
+      if (!model || !parts || !shape) return;
+      cutTo(pose.cut ?? null, true);
       upright.updateMatrixWorld();
       const { position, target } = placeOf(upright.matrixWorld, pose);
       const from = position.clone().sub(target);
@@ -1506,8 +1750,27 @@ async function show(src: string, sameMachine: boolean) {
       // A camera standing on the point it looks at faces no way.
       if (!(distance > 0)) return;
       from.divideScalar(distance);
+      const pieces = shownPieces(pose.parts ?? []);
+      if (pieces.length) {
+        model.updateWorldMatrix(true, true);
+        return fitCorners(pieceCorners(pieces, shownHiding), false, from);
+      }
       ready(from);
       closeIn(target, from, distance);
+    },
+    viewOf(paths, from, cuts = false) {
+      if (!model || !parts || !shape) return null;
+      const pieces = shownPieces(paths);
+      if (pieces.length === 0) return null;
+      model.updateWorldMatrix(true, true);
+      upright.updateMatrixWorld();
+      const side = leaning(new Vector3(...from).transformDirection(upright.matrixWorld));
+      const corners = pieceCorners(pieces, shownHiding);
+      const { target, distance } = framing(corners, side);
+      const pose = poseIn(upright.matrixWorld, target.clone().addScaledVector(side, Math.max(distance, CLOSEST)), target);
+      if (!cuts) return pose;
+      const middle = new Box3().setFromPoints(corners).getCenter(new Vector3()).applyMatrix4(upright.matrixWorld.clone().invert());
+      return { ...pose, cut: cutFacing(middle, from) };
     },
     fitPart: (path) => fitPaths([path]),
     fitParts: fitPaths,
@@ -1537,9 +1800,12 @@ async function show(src: string, sameMachine: boolean) {
       if (upright.rotation.x === UPRIGHT[up] && upright.rotation.z === turn) return;
       upright.rotation.x = UPRIGHT[up];
       upright.rotation.z = turn;
+      drawnUp.set(0, up === "y" ? 1 : 0, up === "z" ? 1 : 0);
+      dressCycle();
       mark();
       measure();
       aim();
+      pose();
     },
     cameraFrom() {
       const { x, y, z } = camera.position.clone().sub(controls.target).normalize();
@@ -1604,6 +1870,7 @@ async function show(src: string, sameMachine: boolean) {
       const same = cycle !== null && motion !== null && cycleOfWhom === of && cycle.motion.fromProposal === motion.fromProposal;
       cycle = motion ? cycleFor(motion) : null;
       cycleOfWhom = of;
+      dressCycle();
       drawArrow();
       playhead = same ? Math.min(playhead, cycle!.places.cycle) : 0;
       if (!same) playing = null;
@@ -1682,6 +1949,8 @@ async function show(src: string, sameMachine: boolean) {
     watchFacePick(watch) {
       tellFace = watch;
       hovered = undefined;
+      // The search trees, a few at a time while the page is idle, so aiming at a face never waits for them.
+      if (watch) buildTrees();
       // A pick's pulse plays on after the picking ends.
       if (!watch && !faceMarker.pulsing) faceUnder(null);
       fitsHere = null;
@@ -1690,7 +1959,7 @@ async function show(src: string, sameMachine: boolean) {
     setBackdrop(next) {
       backdrop = next.scene;
       // A handle you are dragging has moved the racks already.
-      laidOut = next.factory && dragging && laidOut ? { ...next.factory, space: laidOut.space } : next.factory;
+      laidOut = next.factory && held && laidOut ? { ...next.factory, space: laidOut.space } : next.factory;
       disc.show(laidOut ? null : next.floor);
       factory.show(laidOut);
       reach();
@@ -1700,6 +1969,8 @@ async function show(src: string, sameMachine: boolean) {
       floorShadow.opacity = next ? SHADOW.dark : SHADOW.light;
       grid.setDark(next);
       pins.setDark(next);
+      cut.setDark(next);
+      labels.setDark(next);
       dirty = true;
     },
     setQuality(next) {
@@ -1714,6 +1985,53 @@ async function show(src: string, sameMachine: boolean) {
     },
     setGrid(on) {
       gridOn = on;
+      dirty = true;
+    },
+    setArrows(size) {
+      const scale = size && ARROW_SCALE[size];
+      if (arrowScale === scale) return;
+      arrowScale = scale;
+      dressCycle();
+      if (!scale) motionArrows.go([], () => undefined);
+      pose();
+      dirty = true;
+    },
+    setCut: (next) => cutTo(next),
+    setCutHandle(on) {
+      cut.grip(on);
+      dirty = true;
+    },
+    prepareCut() {
+      if (!model || cut.cut) return;
+      const made = model;
+      const standIns = looks.clippedStandIns(made, [new Plane()]);
+      // The stand-ins before keep their shaders built until the new ones are. Built for a model
+      // that went meanwhile, they go, and the ones of the model that shows now stay.
+      void renderer.compileAsync(standIns.group, camera, scene).then(() => {
+        if (!live || model !== made) return standIns.dispose();
+        cutShaders?.dispose();
+        cutShaders = standIns;
+      });
+    },
+    watchCut(listener) {
+      tellCut = listener;
+    },
+    cutAlong(face) {
+      if (!model) return null;
+      upright.updateMatrixWorld();
+      return cutAlong(face.at, new Vector3(...face.normal), upright.matrixWorld);
+    },
+    setArrowChoices(choices) {
+      arrowChoices = choices;
+      dressCycle();
+      pose();
+      dirty = true;
+    },
+    setLabels(on) {
+      if (labelsOn === on) return;
+      labelsOn = on;
+      dressCycle();
+      placePins();
       dirty = true;
     },
     setBelowFloor(on) {
@@ -1738,6 +2056,7 @@ async function show(src: string, sameMachine: boolean) {
       watch.disconnect();
       controls.dispose();
       if (model) looks.restore(model);
+      dropCutShaders();
       release(scene);
       for (const made of scenes.values()) made.dispose();
       blur?.dispose();
@@ -1748,7 +2067,10 @@ async function show(src: string, sameMachine: boolean) {
       trees = { built: true };
       faceMarker.dispose();
       moveArrow.dispose();
+      motionArrows.dispose();
+      cut.dispose();
       pins.dispose();
+      labels.dispose();
       grid.dispose();
       disc.dispose();
       factory.dispose();

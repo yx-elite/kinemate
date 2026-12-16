@@ -1,6 +1,6 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { testWorkspaces } from "../playwright.config";
 
 /**
@@ -149,17 +149,24 @@ export type Drawn = NonNullable<Awaited<ReturnType<typeof drawnModel>>>;
 /** How far apart two boxes are at their farthest edge, in pixels. */
 export const drift = (a: Drawn, b: Drawn) => Math.max(...(["left", "top", "right", "bottom"] as const).map((edge) => Math.abs(a[edge] - b[edge])));
 
-/** The box around the drawn model once it stands still, such as after the camera's glide ends. */
-export async function stillModel(page: Page): Promise<Drawn> {
-  let last = await drawnModel(page);
+/** What `read` gives once two reads 150 ms apart are the `same`. */
+async function standStill<T>(page: Page, read: () => Promise<T | null>, same: (a: T, b: T) => boolean, what: string): Promise<T> {
+  let last = await read();
   for (let look = 0; look < 50; look++) {
     await page.waitForTimeout(150);
-    const next = await drawnModel(page);
-    if (last && next && drift(last, next) < 1) return next;
+    const next = await read();
+    if (last && next && same(last, next)) return next;
     last = next;
   }
-  throw new Error("The model never stood still.");
+  throw new Error(`${what} never stood still.`);
 }
+
+/** The box around the drawn model once it stands still, such as after the camera's glide ends. */
+export const stillModel = (page: Page): Promise<Drawn> => standStill(page, () => drawnModel(page), (a, b) => drift(a, b) < 1, "The model");
+
+/** Where `element` is on the page once it stands still, such as after a card's glide ends. */
+export const stillBox = (element: Locator) =>
+  standStill(element.page(), () => element.boundingBox(), (a, b) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height, "The box");
 
 /** Counts every task that holds the page for more than 50 ms, from the page's first moment. */
 export const watchLongTasks = (page: Page) =>

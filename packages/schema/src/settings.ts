@@ -95,6 +95,10 @@ export const VoiceSettings = z.object(
 export const VoiceChange = z.object(voiceFields).partial();
 export type VoiceChange = z.infer<typeof VoiceChange>;
 
+/** How big the motion arrows are drawn: smaller or bigger than they fit by themselves. */
+export const ArrowSize = z.enum(["small", "medium", "large"]);
+export type ArrowSize = z.infer<typeof ArrowSize>;
+
 export const AppSettings = z.object({
   format: z.literal(1),
   provider: Provider.nullable(),
@@ -118,6 +122,12 @@ export const AppSettings = z.object({
   seeThrough: z.boolean().default(true),
   floorGrid: z.boolean().default(true),
   counters: Counters.default(NO_COUNTERS),
+  /** Which way the cycle's belts and long moves go, as blue arrows on the Motion page. */
+  motionArrows: z.boolean().default(true),
+  /** How big the motion arrows are drawn. */
+  arrowSize: ArrowSize.default("medium"),
+  /** The names of the cycle's belts, slides, turns and stations, as tags on the Motion page. */
+  motionLabels: z.boolean().default(false),
   /** Voice input. Older files leave it out. */
   voice: VoiceSettings.default(DEFAULT_VOICE),
 });
@@ -137,6 +147,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   seeThrough: true,
   floorGrid: true,
   counters: NO_COUNTERS,
+  motionArrows: true,
+  arrowSize: "medium",
+  motionLabels: false,
   voice: DEFAULT_VOICE,
 };
 
@@ -155,6 +168,9 @@ export const SettingsChange = z
     seeThrough: AppSettings.shape.seeThrough.unwrap(),
     floorGrid: AppSettings.shape.floorGrid.unwrap(),
     counters: AppSettings.shape.counters.unwrap(),
+    motionArrows: AppSettings.shape.motionArrows.unwrap(),
+    arrowSize: AppSettings.shape.arrowSize.unwrap(),
+    motionLabels: AppSettings.shape.motionLabels.unwrap(),
     voice: AppSettings.shape.voice.unwrap(),
   })
   .partial();

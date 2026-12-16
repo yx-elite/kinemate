@@ -2,7 +2,7 @@
 
 import { type SavedView, type SavedViews, VIEW_KEYS, VIEW_NAME_MAX } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
-import { Bookmark, GripVertical, Pencil } from "lucide-react";
+import { Bookmark, GripVertical, Pencil, ScissorsLineDashed } from "lucide-react";
 import { motion, Reorder, useDragControls, useReducedMotion } from "motion/react";
 import { type FormEvent, type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
@@ -18,7 +18,7 @@ import { BarCard, CardTop } from "./bar-card";
 const SEARCH_FROM = 10;
 
 /** A short id for a new view, unique enough within one module's list. */
-const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+export const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 type Props = {
   views: SavedViews;
@@ -129,9 +129,9 @@ type RowProps = {
 };
 
 /**
- * One saved view: its grip in the builder's window, its name, which takes the camera there, its key,
- * and the builder's rename and delete buttons. While it is renamed, its name is a field: Enter or a
- * click away keeps the new name, Escape keeps the old one.
+ * One saved view: its grip in the builder's window, its name, which takes the camera there, a mark
+ * when it cuts the machine, its key, and the builder's rename and delete buttons. While it is
+ * renamed, its name is a field: Enter or a click away keeps the new name, Escape keeps the old one.
  */
 function ViewRow({ saved, keys, canEdit, ordering, renaming, onGo, onRename, onRenamed, onCancel, onMove, onDelete }: RowProps) {
   const drag = useDragControls();
@@ -190,6 +190,7 @@ function ViewRow({ saved, keys, canEdit, ordering, renaming, onGo, onRename, onR
       ) : (
         <Button variant="quiet" size="sm" title={saved.name} className={cn("min-w-0 flex-1 justify-start", !ordering && "pl-1.5", !canEdit && "pr-1.5")} onClick={onGo}>
           <span className="truncate text-foreground">{saved.name}</span>
+          {saved.cut && <ScissorsLineDashed role="img" aria-label="with a section" className="shrink-0 text-muted-foreground" />}
           {keys && <kbd className="ml-auto shrink-0 font-sans text-xs text-muted-foreground">{keys}</kbd>}
         </Button>
       )}

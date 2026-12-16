@@ -49,9 +49,10 @@ describe("dress", () => {
     expect(material.defines).toHaveProperty("KM_BEAM");
     expect(material.defines).not.toHaveProperty("KM_GLASS");
     expect(material.toneMapped).toBe(false);
+    expect(material.defines).not.toHaveProperty("KM_SOLID");
     dress(material, "paint", FrontSide, false);
     expect(material).toMatchObject({ transparent: false, depthWrite: true, opacity: 1, side: FrontSide, toneMapped: true });
-    expect(Object.keys(material.defines!)).toEqual(["STANDARD"]);
+    expect(Object.keys(material.defines!)).toEqual(["STANDARD", "KM_SOLID"]);
   });
 
   it("builds the shader again only when the way of drawing changes", () => {
@@ -69,9 +70,12 @@ describe("dress", () => {
     dress(material, "glass", FrontSide, true);
     expect(material.transparent).toBe(true);
     expect(material.opacity).toBeLessThan(1);
+    // Glass shows no inside where a cut opens it: only a solid does, in this picture too.
     expect(Object.keys(material.defines!)).toEqual(["STANDARD"]);
     dress(material, "checker-plate", FrontSide, true);
     expect(material.transparent).toBe(false);
+    expect(Object.keys(material.defines!)).toEqual(["STANDARD", "KM_SOLID"]);
+    dress(material, "light-beam", FrontSide, true);
     expect(Object.keys(material.defines!)).toEqual(["STANDARD"]);
   });
 });

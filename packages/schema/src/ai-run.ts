@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { madeFrom, Vector } from "./cache.ts";
 import { pinLoops, turnsRound } from "./linkage.ts";
+import { SuggestedViews } from "./look.ts";
 import { Person } from "./person.ts";
 import { Up } from "./placement.ts";
 import { ProviderKind } from "./provider.ts";
@@ -540,8 +541,20 @@ export const RunEvent = z.discriminatedUnion("type", [
   /** What you sent: your words, and whether you asked to find what moves (then the words are a hint), with the steps it is about and the things you pointed at. */
   z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), model: z.string().min(1), steps: z.array(ChosenStep).optional(), refs: z.array(ChosenRef).optional() }),
   z.object({ ...when, type: z.literal("text"), text: z.string() }),
-  /** `show` is what `play` or `select_steps` shows on the timeline once the tool ends well. */
-  z.object({ ...when, type: z.literal("tool"), id: z.string().min(1), words: z.string().min(1), paths: z.array(PartPath), box: z.tuple([Vector, Vector]).optional(), show: TimelineShow.optional() }),
+  /**
+   * `show` is what `play` or `select_steps` shows on the timeline once the tool ends well. `views`
+   * are the views `suggest_views` suggests, which the chat offers you once it ends well.
+   */
+  z.object({
+    ...when,
+    type: z.literal("tool"),
+    id: z.string().min(1),
+    words: z.string().min(1),
+    paths: z.array(PartPath),
+    box: z.tuple([Vector, Vector]).optional(),
+    show: TimelineShow.optional(),
+    views: SuggestedViews.optional(),
+  }),
   /** A tool use ended. A failed one says `why` in the tool's own words, such as what Kinemate's check refused, when it gave any. */
   z.object({ ...when, type: z.literal("tool-end"), id: z.string().min(1), failed: z.boolean(), why: z.string().max(2000).optional() }),
   /** `several`: you may tick more than one option. `recommended`: the options Kinora would pick itself. `set`: asked together with others, see `QuestionSet`. */

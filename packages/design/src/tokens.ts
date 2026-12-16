@@ -145,6 +145,21 @@ export const stageGrid = {
 export const stageMark = { lime, unfit: "#4B515B", glass: "#A9AFBA" } as const;
 
 /**
+ * The arrows that show which way things move on a Motion stage: chevrons riding along each belt, and
+ * an arrow along a slide or turn while it moves. Blue, see-through and glowing, as in the product
+ * prototype: the one place on the stage besides the view cube's Z axis where blue is used, so the
+ * arrows never pass for the selection's lime. `core` is how much the arrow itself shows, `halo` its glow.
+ */
+export const stageArrow = { blue: "#3B82F6", core: 0.7, halo: 0.22 } as const;
+
+/**
+ * A cut through the machine: the faces it cuts through are filled in `cap`, a dark cool grey, flat
+ * and unlit, darker than any metal, so a part reads as sliced, not hollow, and the cut stands out. The handle you drag the cut by is the page's ink on a
+ * light stage and paper on a dark one, as a pin.
+ */
+export const stageCut = { cap: "#454B53", handle: { light: carbon, dark: paper } } as const;
+
+/**
  * A numbered pin on a part in a 3D view, for a part the chat points at: the page's ink on a light
  * stage and paper on a dark one, like the main button. `lit` is the pin of the number under the
  * pointer in the chat: lime means the current item.

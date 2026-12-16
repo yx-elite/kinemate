@@ -45,7 +45,7 @@ to your motion. The diagram follows one turn that has a question, a proposal and
 | **Runner** | `packages/ai/src/run.ts` (`startRun`), inside the helper | Starts Claude Code through the Agent SDK, reads its messages as events, watches the run folder every 250 ms, writes the heartbeat every second |
 | **Claude Code** | your own install, found by `packages/ai` | The agent. It runs sealed: none of your settings, hooks, skills or other MCP servers, no shell and no file editing. Only the tool box and two web tools |
 | **Claude model** | Anthropic, over HTTPS | Thinks. Claude Code talks to it with your login or your API key |
-| **Tool box** | `apps/toolbox`, Python, an MCP server | The only way Kinora acts. Its sixteen tools read the part list and the cycle, ask you, hand in proposals and change steps |
+| **Tool box** | `apps/toolbox`, Python, an MCP server | The only way Kinora acts. Its seventeen tools read the part list and the cycle, ask you, hand in proposals, change steps and suggest views |
 | **Run folder** | `runs/run-<id>/` in the local cache | `request.json`, the `questions/` folder, the `beat` file, `check.txt` and `proposal.json`. The tool box and the helper talk only through it: no port is opened |
 | **Part list** | `tree.json` and `parts.json` in the cache | What the tool box answers from |
 | **Module** | the workspace, shared | `motion.json` and `proposals/pNNN/`. Only the helper writes here, through the one change path |
@@ -134,10 +134,14 @@ Type **/** and a list shows above the bar: the built-in commands first, then you
 | `/real` | "Make it move like the real machine, with real speeds and times. Ask me what you need to know." |
 | `/check` | "Check that the cycle repeats cleanly, and fix every Wrong line." |
 | `/fill` | "Ask me how many pallets or parts are in the machine at once, and add copies where the others wait." |
+| `/views` | "Suggest views that show this machine at work, such as each station and the whole machine." |
 
 `/real`, `/check` and `/fill` are plain messages, not `/find`: they work on the cycle you have, with
-the step tools, and each change waits on a change card. Picking one only writes its words into the
-box, so you can add to them or change them before you send.
+the step tools, and each change waits on a change card. `/views` is a plain message too: Kinora
+answers with `suggest_views`, and you add the views you want from the card in the chat. A view can
+also cut the machine, to show what a guard hides: its preview shows the cut, and the view keeps it.
+Picking a command only writes its words into the box, so you can add to them or change them before
+you send.
 
 **`/find` or plain words?** Both may describe a motion, such as "the stopper rises, the pallet
 arrives, then the pop-up lifts it":

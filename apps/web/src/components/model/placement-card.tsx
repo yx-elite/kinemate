@@ -4,7 +4,7 @@ import { placedAfter, placedBy, type PlacementChange, type PlacementChoice, type
 import type { FaceKind, PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { Eye, MousePointerClick, Rotate3d, RotateCcw } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useState } from "react";
+import { type ReactNode, type RefObject, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { EVEN, Group } from "@/components/look/parts";
@@ -14,8 +14,6 @@ import { separatorClass } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
 import { windowId } from "@/lib/window-id";
 import { BarCard } from "./bar-card";
-import { STAGE_NOTE } from "./stage-card";
-import { menuOpen } from "./stage-tools";
 
 /** The placement the builder chose, and the up axis Kinemate guessed from the STEP file's design program. */
 export type SavedPlacement = { chosen: PlacementChoice; guess: Up };
@@ -40,54 +38,6 @@ export function usePlacement(path: string, { chosen: saved, guess }: SavedPlacem
     }
   }
   return { chosen, placed: placedBy(chosen, guess), change };
-}
-
-/** What the hint at the top of the stage says while you pick a face: what to click, and what was wrong with the last click. */
-const PICK_WORDS: Record<FaceKind, { label: string; ask: string; missed: string }> = {
-  floor: { label: "Floor height", ask: "Click a flat face the machine stands on.", missed: "That face isn't flat. Click one that faces up or down." },
-  front: { label: "Front", ask: "Click a face on the front of the machine.", missed: "That face lies flat. Click one on a side of the machine." },
-};
-
-type Picking = { kind: FaceKind; missed: boolean };
-
-/**
- * Picking a face on the model, for the floor's height or the front: `missed` while the pointer is
- * over a face that can't be one, or after a click on one, so the hint says why before the click. A
- * face that can is `choose`n. Escape stops picking, unless a menu or dialog is open, which Escape
- * closes first.
- */
-export function useFacePick(choose: (change: PlacementChange) => void) {
-  const [picking, setPicking] = useState<Picking>();
-  useEffect(() => {
-    if (!picking) return;
-    // Before the selection hears it: this Escape only stops picking.
-    const stop = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || menuOpen()) return;
-      event.preventDefault();
-      setPicking(undefined);
-    };
-    window.addEventListener("keydown", stop, { capture: true });
-    return () => window.removeEventListener("keydown", stop, { capture: true });
-  }, [picking]);
-  const onPick = (change: PlacementChange | null) => {
-    setPicking((now) => (change || !now ? undefined : { ...now, missed: true }));
-    if (change) choose(change);
-  };
-  const onHover = (fits: boolean | null) => setPicking((now) => (now && now.missed !== (fits === false) ? { ...now, missed: fits === false } : now));
-  return { picking, start: (kind: FaceKind) => setPicking({ kind, missed: false }), stop: () => setPicking(undefined), onPick: picking ? onPick : undefined, onHover };
-}
-
-/** The hint at the top of the stage while you pick a face, with a way to stop. */
-export function PickHint({ picking: { kind, missed }, onStop }: { picking: Picking; onStop: () => void }) {
-  const words = PICK_WORDS[kind];
-  return (
-    <div role="status" aria-label={words.label} className={cn(STAGE_NOTE, "w-max max-w-[calc(100%-1.5rem)]")}>
-      {missed ? words.missed : words.ask}
-      <Button variant="link" size="sm" onClick={onStop}>
-        Cancel
-      </Button>
-    </div>
-  );
 }
 
 /** A side as an engineer writes it, such as "−Y", with a real minus sign. */

@@ -32,6 +32,14 @@ describe("Light", () => {
     expect(LookFile.parse({ format: 1, views: many }).views).toHaveLength(12);
     expect(() => LookFile.parse({ format: 1, views: [view, view] })).toThrow();
     expect(() => LookFile.parse({ format: 1, views: [{ ...view, name: " " }] })).toThrow();
+    // A view may say the parts it is for; an empty list says nothing, so it is refused.
+    expect(LookFile.parse({ format: 1, views: [{ ...view, parts: ["Machine/Lift"] }] }).views?.[0]?.parts).toEqual(["Machine/Lift"]);
+    expect(() => LookFile.parse({ format: 1, views: [{ ...view, parts: [] }] })).toThrow();
+    // A view may cut the machine: by a plane whose normal is one unit long.
+    const cut = { normal: [0, 0, 1], at: 0.25 };
+    expect(LookFile.parse({ format: 1, views: [{ ...view, cut }] }).views?.[0]?.cut).toEqual(cut);
+    expect(() => LookFile.parse({ format: 1, views: [{ ...view, cut: { ...cut, normal: [0, 0, 2] } }] })).toThrow();
+    expect(() => LookFile.parse({ format: 1, views: [{ ...view, cut: { ...cut, at: Number.NaN } }] })).toThrow();
   });
 });
 
