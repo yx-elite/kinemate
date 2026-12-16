@@ -224,7 +224,7 @@ export function ModelStage({
   useEffect(() => {
     took.current = motionFile.took;
   });
-  const onAct = useCallback((act: KinoraAct) => (act.kind === "motion" ? void took.current(act.after) : setActs((before) => [...before, act])), []);
+  const onAct = useCallback((act: KinoraAct) => (act.kind === "motion" ? void took.current(act) : setActs((before) => [...before, act])), []);
   /** Where the chosen step's card goes, on the stage's right, beside the chat when it is open. */
   const [cardPlace, setCardPlace] = useState<HTMLElement | null>(null);
   /** Where each moving group stands as drawn, in mm, which puts it under its station on the timeline. */

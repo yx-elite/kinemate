@@ -560,6 +560,10 @@ The Python rule (`approval_problems`) and the TypeScript one (`approvalProblems`
 `packages/schema`) run the same cases (`packages/schema/test/approval-problems.json`). The helper
 holds to it too: the draft never gets past an approval (`mergeProposal`).
 
+An approved move's group counts too: a draft that changes the `axis`, the `origin` or the
+`travel` of the group it moves is refused as `its group's "travel"`, and one that takes the group
+away as `its group`. The helper keeps the group as you saved it (`mergeProposal`).
+
 **Asking first.** `ask_to_change_approved(step, change, why)` asks the engineer: "Kinora asks to
 change a step you approved, "Stopper 1 to 25 mm": time 1 s → 0.3 s. The pallet is light." It is a
 question like `ask_engineer`'s, with exactly the options **Allow** and **Deny** (`ALLOW_OR_DENY` in
@@ -567,9 +571,14 @@ question like `ask_engineer`'s, with exactly the options **Allow** and **Deny** 
 first", with the tag "Approved step". Then:
 
 - **Allow** lets that one change through, for this run: Kinora gets "The engineer allowed it. Now
-  make exactly that change with change_steps or remove_step." The proposal it hands in names the
-  step in `allowed`, which only the tool box writes, so the draft takes the change. Kinora can't
-  write `allowed` itself: the tool box drops it.
+  make exactly that change with change_steps, submit_proposal (for its group) or remove_step." The proposal it
+  hands in names the step in `allowed`, with the time of the approval you saw
+  (`{ "id": "s2", "at": "2026-12-13T09:00:00.000Z" }`), which only the tool box writes, so the
+  draft takes the change. Kinora can't write `allowed` itself: the tool box drops it. Approve the
+  step again, and the Allow counts no more (`allowedIn` in `packages/schema`): Kinora asks again.
+  A plain step name, as older proposals have it, lets nothing through.
+- The change may be the step's `time`, `to`, `profile` or `at`, or the `axis`, `origin` (a turn's)
+  or `travel` of the group it moves: "its group's travel 25 mm → 30 mm".
 - **Deny**, or no answer: "The engineer kept this step as it is. Skip it." Words of the engineer's
   own come back with it.
 

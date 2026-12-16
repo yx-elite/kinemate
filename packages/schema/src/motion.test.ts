@@ -187,9 +187,12 @@ describe("approvals", () => {
   it("refuses any change to an approved step but its start, unless the engineer allowed it, as the tool box does", () => {
     for (const change of approvalCases.changes) {
       const cycle = structuredClone(approvalCases.cycle);
+      const groups = structuredClone(approvalCases.groups);
       for (const [[at, key], value] of change.sets) cycle[at][key] = value;
+      for (const [[at, key], value] of change.groupSets ?? []) groups[at][key] = value;
       if (change.remove !== undefined) cycle.splice(change.remove, 1);
-      expect(approvalProblems({ steps: approvalCases.steps }, { cycle, allowed: change.allowed })).toEqual(change.problems);
+      if (change.removeGroup !== undefined) groups.splice(change.removeGroup, 1);
+      expect(approvalProblems({ steps: approvalCases.steps, groups: approvalCases.groups }, { cycle, groups, allowed: change.allowed })).toEqual(change.problems);
     }
   });
 
@@ -229,9 +232,16 @@ describe("approvals", () => {
     expect(draft.steps[1]).toEqual({ ...saved.steps[1], start: { first: true } });
     expect(draft.steps[2]).toMatchObject({ id: "s3", time: 2, by: "kinora", guess: true });
     // With the engineer's yes, Kinora's change goes through, without the approval.
-    const allowed = mergeProposal(saved, "p002", { ...proposal, cycle, allowed: ["s2"] });
+    const allowed = mergeProposal(saved, "p002", { ...proposal, cycle, allowed: [{ id: "s2", at: approved.at }] });
     expect(allowed.steps[1]).toMatchObject({ time: 9, by: "kinora", profile: "air" });
     expect(allowed.steps[1]).not.toHaveProperty("approved");
+    // A yes the engineer gave an older approval of the step, or a plain id from an older file, lets nothing through.
+    for (const stale of [[{ id: "s2", at: "2026-12-12T09:00:00.000Z" }], ["s2"]]) expect(mergeProposal(saved, "p002", { ...proposal, cycle, allowed: stale }).steps[1]).toEqual({ ...saved.steps[1], start: { first: true } });
+    // The group the held step moves keeps the travel the engineer approved it with; with a yes it takes Kinora's.
+    const longer = { ...proposal, cycle, groups: proposal.groups.map((group) => (group.id === "stop1" ? { ...group, travel: 40 } : group)) };
+    const stop1 = (made: MotionFile) => made.groups.find((group) => group.id === "stop1");
+    expect(stop1(mergeProposal(saved, "p002", longer))).toEqual(stop1(saved));
+    expect(stop1(mergeProposal(saved, "p002", { ...longer, allowed: [{ id: "s2", at: approved.at }] }))).toMatchObject({ travel: 40 });
     // An approved step the proposal leaves out stays.
     expect(mergeProposal(saved, "p003", { ...proposal, cycle: cycle.filter((found) => found.id !== "s2").map((found) => (found.id === "s3" ? { ...found, start: { first: true as const } } : found)) }).steps.map((found) => found.id)).toEqual(["s1", "s3", "s2"]);
   });
@@ -283,7 +293,9 @@ describe("Kinora's changes to the saved motion", () => {
     const faster = { ...cycleStep("s2"), time: 0.1 };
     expect(() => kinoraChange(saved, { format: 1, why: "Faster.", steps: [{ id: "s2", step: faster }] })).toThrow('Step "s2" is approved by the engineer. You may only move its start, not change "time". Ask first with ask_to_change_approved.');
     expect(() => kinoraChange(saved, { format: 1, why: "Not needed.", steps: [{ id: "s2", step: null }] })).toThrow("You can't remove it.");
-    const allowed = kinoraChange(saved, { format: 1, why: "Faster.", steps: [{ id: "s2", step: faster }], allowed: ["s2"] });
+    const allowed = kinoraChange(saved, { format: 1, why: "Faster.", steps: [{ id: "s2", step: faster }], allowed: [{ id: "s2", at: approved.at }] });
+    // A yes to an approval the engineer has since given again counts for nothing.
+    expect(() => kinoraChange(saved, { format: 1, why: "Faster.", steps: [{ id: "s2", step: faster }], allowed: [{ id: "s2", at: "2026-12-12T09:00:00.000Z" }] })).toThrow("not change");
     expect(allowed.steps[0].after).toMatchObject({ time: 0.1, by: "kinora" });
     expect(allowed.steps[0].after).not.toHaveProperty("approved");
     expect(() => kinoraChange(saved, { format: 1, why: "?", steps: [{ id: "s9", step: null }] })).toThrow('There is no step "s9" to remove.');

@@ -1,5 +1,5 @@
 {
-  "about": "Approved steps, and changes to a draft of their cycle with the problems they must give, in TypeScript (approvalProblems) and in the tool box (approval_problems) alike. Each change sets every value in `sets` (a path into `cycle`, then the value), takes out the step at `remove`, and lets the draft change the steps in `allowed`.",
+  "about": "Approved steps, the groups they move, and changes to a draft of their cycle with the problems they must give, in TypeScript (approvalProblems) and in the tool box (approval_problems) alike. Each change sets every value in `sets` (a path into `cycle`, then the value) and in `groupSets` (a path into `groups`), takes out the step at `remove` and the group at `removeGroup`, and lets the draft change the steps in `allowed`, each with the time of the approval the engineer saw.",
   "steps": [
     { "id": "s1", "do": "run", "belt": "top", "start": { "first": true }, "time": 3, "by": "you", "approved": { "by": "Ada", "at": "2026-12-13T09:00:00.000Z" } },
     { "id": "s2", "do": "move", "group": "stop1", "to": 0, "profile": "air", "start": { "after": "s1", "wait": 0.2 }, "time": 0.3, "by": "kinora", "why": "Lets the pallet go", "approved": { "by": "Ada", "at": "2026-12-13T09:00:00.000Z" } },
@@ -9,6 +9,10 @@
     { "id": "s1", "do": "run", "belt": "top", "start": { "first": true }, "time": 3, "why": "Brings the pallet in" },
     { "id": "s2", "do": "move", "group": "stop1", "to": 0, "start": { "after": "s1", "wait": 0.2 }, "time": 0.3, "why": "Lets the pallet go" },
     { "id": "s3", "do": "move", "group": "arm", "to": 90, "start": { "with": "s2" }, "time": 1, "why": "Swings out" }
+  ],
+  "groups": [
+    { "id": "stop1", "kind": "slide", "axis": [0, 0, 1], "travel": 25 },
+    { "id": "arm", "kind": "turn", "axis": [0, 0, 1], "origin": [100, 0, 300], "travel": 90 }
   ],
   "changes": [
     { "sets": [], "problems": [] },
@@ -21,8 +25,15 @@
     { "sets": [[[1, "group"], "arm"]], "problems": ["Step \"s2\" is approved by the engineer. You may only move its start, not change what it moves. Ask first with ask_to_change_approved."] },
     { "sets": [[[0, "time"], 2]], "problems": ["Step \"s1\" is approved by the engineer. You may only move its start, not change \"time\". Ask first with ask_to_change_approved."] },
     { "sets": [], "remove": 1, "problems": ["Step \"s2\" is approved by the engineer. You can't remove it. Ask first with ask_to_change_approved."] },
-    { "sets": [], "remove": 1, "allowed": ["s2"], "problems": [] },
-    { "sets": [[[1, "time"], 0.5]], "allowed": ["s2"], "problems": [] },
-    { "sets": [[[1, "time"], 0.5], [[0, "time"], 4]], "allowed": ["s2"], "problems": ["Step \"s1\" is approved by the engineer. You may only move its start, not change \"time\". Ask first with ask_to_change_approved."] }
+    { "sets": [], "remove": 1, "allowed": [{ "id": "s2", "at": "2026-12-13T09:00:00.000Z" }], "problems": [] },
+    { "sets": [[[1, "time"], 0.5]], "allowed": [{ "id": "s2", "at": "2026-12-13T09:00:00.000Z" }], "problems": [] },
+    { "sets": [[[1, "time"], 0.5], [[0, "time"], 4]], "allowed": [{ "id": "s2", "at": "2026-12-13T09:00:00.000Z" }], "problems": ["Step \"s1\" is approved by the engineer. You may only move its start, not change \"time\". Ask first with ask_to_change_approved."] },
+    { "sets": [], "groupSets": [[[0, "travel"], 30]], "problems": ["Step \"s2\" is approved by the engineer. You may only move its start, not change its group's \"travel\". Ask first with ask_to_change_approved."] },
+    { "sets": [[[1, "time"], 0.5]], "groupSets": [[[0, "axis"], [1, 0, 0]], [[0, "travel"], 30]], "problems": ["Step \"s2\" is approved by the engineer. You may only move its start, not change \"time\" or its group's \"axis\" or \"travel\". Ask first with ask_to_change_approved."] },
+    { "sets": [], "groupSets": [[[1, "origin"], [0, 0, 0]], [[1, "travel"], 180]], "problems": [] },
+    { "sets": [], "removeGroup": 0, "problems": ["Step \"s2\" is approved by the engineer. You may only move its start, not change its group. Ask first with ask_to_change_approved."] },
+    { "sets": [], "groupSets": [[[0, "travel"], 30]], "allowed": [{ "id": "s2", "at": "2026-12-13T09:00:00.000Z" }], "problems": [] },
+    { "sets": [[[1, "time"], 0.5]], "allowed": [{ "id": "s2", "at": "2026-12-12T09:00:00.000Z" }], "problems": ["Step \"s2\" is approved by the engineer. You may only move its start, not change \"time\". Ask first with ask_to_change_approved."] },
+    { "sets": [[[1, "time"], 0.5]], "allowed": ["s2"], "problems": ["Step \"s2\" is approved by the engineer. You may only move its start, not change \"time\". Ask first with ask_to_change_approved."] }
   ]
 }

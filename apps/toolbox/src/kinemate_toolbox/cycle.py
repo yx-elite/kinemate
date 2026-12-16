@@ -83,14 +83,49 @@ def _either(words: list[str]) -> str:
     return words[0] if len(words) < 2 else f"{', '.join(words[:-1])} or {words[-1]}"
 
 
+SHAPE = ("axis", "origin", "travel")
+"""What a slide or turn does that its approved steps count on: the way it goes, the point a turn
+turns about, and how far. `SHAPE` in packages/schema's motion.ts."""
+
+
+def _group_fields(approved: dict[str, Any] | None, other: dict[str, Any] | None) -> list[str]:
+    """What changed, between a group an approved step moves and another version of it, that
+    changes the step: its kind, or it is gone, or its axis, origin or travel."""
+    if approved is None or approved["kind"] == "carried":
+        return []
+    if other is None or other["kind"] != approved["kind"]:
+        return ["its group"]
+    changed = [f'"{key}"' for key in SHAPE if approved.get(key) != other.get(key)]
+    return [f"its group's {_either(changed)}"] if changed else []
+
+
+def allowed_in(allowed: Collection[Any], steps: Collection[dict[str, Any]]) -> set[str]:
+    """The approved `steps` that `allowed` lets Kinora change: each still approved as the engineer
+    saw it when they said yes. A plain id, as older files have it, lets nothing through."""
+    yes = {(one["id"], one["at"]) for one in allowed if isinstance(one, dict)}
+    return {
+        found["id"]
+        for found in steps
+        if "approved" in found and (found["id"], found["approved"]["at"]) in yes
+    }
+
+
 def approval_problems(
-    steps: list[dict[str, Any]], cycle: list[dict[str, Any]], allowed: Collection[str]
+    steps: list[dict[str, Any]],
+    cycle: list[dict[str, Any]],
+    allowed: Collection[Any],
+    saved_groups: list[dict[str, Any]],
+    groups: list[dict[str, Any]],
 ) -> list[str]:
-    """How a draft cycle breaks the approvals of the saved `steps`, unless `allowed` names them."""
+    """How a draft cycle and its `groups` break the approvals of the saved `steps` and the
+    `saved_groups` they move, unless `allowed` lets them."""
     now = {found["id"]: found for found in cycle}
+    was = {group["id"]: group for group in saved_groups}
+    theirs = {group["id"]: group for group in groups}
+    yes = allowed_in(allowed, steps)
     problems: list[str] = []
     for found in steps:
-        if "approved" not in found or found["id"] in allowed:
+        if "approved" not in found or found["id"] in yes:
             continue
         named = f'Step "{found["id"]}" is approved by the engineer.'
         other = now.get(found["id"])
@@ -98,6 +133,8 @@ def approval_problems(
             problems.append(f"{named} You can't remove it. Ask first with ask_to_change_approved.")
             continue
         fields = _changed_fields(found, other)
+        if found["do"] == "move":
+            fields += _group_fields(was.get(found["group"]), theirs.get(found["group"]))
         if fields:
             problems.append(
                 f"{named} You may only move its start, not change {_either(fields)}. Ask first "
@@ -148,6 +185,8 @@ class Cycle:
     waiting: bool
     """True when the draft is Kinora's and the engineer hasn't taken it whole."""
     allowances: dict[str, dict[str, Any]] = field(default_factory=dict)
+    """The changes to approved steps the engineer allowed in this run, by step name: each
+    `{"change", "at"}`, with the time of the approval they saw."""
 
     @property
     def approved(self) -> dict[str, dict[str, Any]]:
@@ -163,22 +202,34 @@ class Cycle:
             raise CycleError(f'There is no step "{id}". The steps are: {names}.')
         return found
 
-    def allowed(self, proposal: dict[str, Any]) -> list[str]:
-        """The approved steps `proposal` may change: exactly as the engineer allowed in this run, or
-        as an earlier draft already had them with the engineer's yes."""
+    def allowed(self, proposal: dict[str, Any]) -> list[dict[str, str]]:
+        """The approved steps `proposal` may change, each with the approval the engineer saw:
+        exactly as they allowed in this run, or as an earlier draft already had them with their
+        yes. A step or its group changed in any other way, or approved again since, is not."""
         now = {found["id"]: found for found in proposal["cycle"]}
+        theirs = {group["id"]: group for group in proposal["groups"]}
         before = {found["id"]: found for found in self.draft["cycle"]} if self.draft else {}
-        earlier = set(self.draft.get("allowed", [])) if self.draft else set()
-        found: list[str] = []
+        drafted = {group["id"]: group for group in self.draft["groups"]} if self.draft else {}
+        saved = {group["id"]: group for group in self.saved["groups"]} if self.saved else {}
+        earlier = (
+            allowed_in(self.draft.get("allowed", []), self.approved.values())
+            if self.draft
+            else set()
+        )
+        found: list[dict[str, str]] = []
         for id, step in self.approved.items():
-            mine = now.get(id)
-            if same_beyond_start(step, mine):
+            group = step["group"] if step["do"] == "move" else ""
+            mine = (now.get(id), theirs.get(group))
+            if _same(mine, step, saved.get(group)):
                 continue
-            change = self.allowances.get(id)
-            if (change is not None and same_beyond_start(_changed(step, change), mine)) or (
-                id in earlier and same_beyond_start(before.get(id), mine)
-            ):
-                found.append(id)
+            at = step["approved"]["at"]
+            allowance = self.allowances.get(id)
+            change = allowance["change"] if allowance and allowance["at"] == at else None
+            if (
+                change is not None
+                and _same(mine, _changed(step, change), _changed_group(saved.get(group), change))
+            ) or (id in earlier and _same(mine, before.get(id), drafted.get(group))):
+                found.append({"id": id, "at": at})
         return found
 
     def summary(self) -> dict[str, Any]:
@@ -232,6 +283,23 @@ def _changed(step: dict[str, Any], change: dict[str, Any]) -> dict[str, Any] | N
     if change.get("remove"):
         return None
     return step | {key: value for key, value in change.items() if key in EDITABLE[1:]}
+
+
+def _same(
+    mine: tuple[dict[str, Any] | None, dict[str, Any] | None],
+    step: dict[str, Any] | None,
+    group: dict[str, Any] | None,
+) -> bool:
+    """Whether a proposal's step and the group it moves (`mine`) are `step` and `group`, beyond
+    the step's start."""
+    return same_beyond_start(step, mine[0]) and not _group_fields(group, mine[1])
+
+
+def _changed_group(group: dict[str, Any] | None, change: dict[str, Any]) -> dict[str, Any] | None:
+    """A saved group with the allowed change to its axis, origin or travel made."""
+    if group is None:
+        return None
+    return group | {key: value for key, value in change.items() if key in SHAPE}
 
 
 def read_cycle(request: dict[str, Any], allowances: dict[str, dict[str, Any]]) -> Cycle:
@@ -381,7 +449,20 @@ def change_words(step: dict[str, Any], change: dict[str, Any], groups: list[dict
     if "profile" in change:
         was, now = _profile_words(step.get("profile")), _profile_words(change["profile"])
         said.append(f"profile {was} → {now}")
+    group = next((g for g in groups if g["id"] == step.get("group")), {})
+    for key in SHAPE:
+        if key in change:
+            was, now = group.get(key), change[key]
+            said.append(
+                f"its group's {key} {place(was) if key == 'travel' else _point(was)} → "
+                f"{place(now) if key == 'travel' else _point(now)}"
+            )
     return ", ".join(said)
+
+
+def _point(value: Any) -> str:
+    """A point or a way in 3D, such as "(0, 0, 1)"."""
+    return "nothing" if value is None else f"({', '.join(number(one) for one in value)})"
 
 
 def _profile_words(profile: Any) -> str:

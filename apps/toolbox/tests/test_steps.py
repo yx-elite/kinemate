@@ -13,6 +13,7 @@ import anyio
 import pytest
 from jsonschema import Draft202012Validator
 from kinemate_toolbox.cycle import approval_problems
+from kinemate_toolbox.proposal import number
 from kinemate_worker.messages import write_json
 from kinemate_worker.shapes import shape_problem
 from mcp import Client
@@ -97,12 +98,17 @@ def _handed_in(folder: Path) -> dict[str, Any]:
 def test_finds_the_same_approval_problems_as_the_helper() -> None:
     shared = json.loads((SHARED / "approval-problems.json").read_text(encoding="utf-8"))
     for change in shared["changes"]:
-        cycle = copy.deepcopy(shared["cycle"])
+        cycle, groups = copy.deepcopy(shared["cycle"]), copy.deepcopy(shared["groups"])
         for (at, key), value in change["sets"]:
             cycle[at][key] = value
+        for (at, key), value in change.get("groupSets", []):
+            groups[at][key] = value
         if "remove" in change:
             del cycle[change["remove"]]
-        problems = approval_problems(shared["steps"], cycle, change.get("allowed", []))
+        if "removeGroup" in change:
+            del groups[change["removeGroup"]]
+        allowed = change.get("allowed", [])
+        problems = approval_problems(shared["steps"], cycle, allowed, shared["groups"], groups)
         assert problems == change["problems"]
 
 
@@ -197,7 +203,46 @@ def test_refuses_to_change_an_approved_step_until_the_engineer_allows_it(
     # Only the change allowed goes through, and the change says the engineer allowed it.
     assert "not change" in error(server, "change_steps", changes=[faster[0] | {"time": 0.1}])
     _text(call(server, "change_steps", changes=faster))
-    assert taken[-1]["allowed"] == ["s2"]
+    assert taken[-1]["allowed"] == [{"id": "s2", "at": APPROVED["at"]}]
+
+
+def test_an_allow_counts_only_for_the_approval_the_engineer_saw(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path)
+    taken = _takes_changes(tmp_path / "questions")
+    _answer_later(tmp_path / "questions", "Allow")
+    call(server, "ask_to_change_approved", step="s2", change={"time": 0.2}, why="Light.")
+    # The engineer approves the step again before Kinora makes the change.
+    motion = json.loads((tmp_path / "motion.json").read_text(encoding="utf-8"))
+    motion["steps"][1]["approved"] = APPROVED | {"at": "2026-12-14T09:00:00.000Z"}
+    write_json(tmp_path / "motion.json", motion)
+    faster = [{"step": "s2", "time": 0.2, "why": "Light."}]
+    assert 'not change "time"' in error(server, "change_steps", changes=faster)
+    assert taken == []
+
+
+def test_the_group_under_an_approved_step_changes_only_once_the_engineer_allows_it(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path)
+    whole = _proposal(conveyor[1])
+    stopper = next(group for group in whole["groups"] if group["id"] == "stop1")
+    travel = stopper["travel"]
+    stopper["travel"] = travel + 5
+    assert 'its group\'s "travel"' in error(server, "submit_proposal", proposal=whole)
+    origin = {"step": "s2", "change": {"origin": [0, 0, 0]}, "why": "It turns."}
+    assert "is a slide" in error(server, "ask_to_change_approved", **origin)
+    asked = _answer_later(tmp_path / "questions", "Allow")
+    ask = {"step": "s2", "change": {"travel": travel + 5}, "why": "It goes further."}
+    call(server, "ask_to_change_approved", **ask)
+    question = json.loads(asked[0].read_text(encoding="utf-8"))["question"]
+    assert f"its group's travel {number(travel)} mm → {number(travel + 5)} mm" in question
+    stopper["travel"] = travel + 10
+    assert 'its group\'s "travel"' in error(server, "submit_proposal", proposal=whole)
+    stopper["travel"] = travel + 5
+    assert not call(server, "submit_proposal", proposal=whole).is_error
+    assert _handed_in(tmp_path)["allowed"] == [{"id": "s2", "at": APPROVED["at"]}]
 
 
 def test_while_a_draft_waits_step_edits_go_into_it(
@@ -223,7 +268,7 @@ def test_while_a_draft_waits_step_edits_go_into_it(
     call(server, "ask_to_change_approved", step="s2", change={"time": 0.2}, why="Light.")
     _text(call(server, "change_steps", changes=[{"step": "s2", "time": 0.2, "why": "Light."}]))
     call(server, "change_steps", changes=[{"step": "s1", "time": 2, "why": "Faster belt."}])
-    assert _handed_in(tmp_path)["allowed"] == ["s2"]
+    assert _handed_in(tmp_path)["allowed"] == [{"id": "s2", "at": APPROVED["at"]}]
     assert "hasn't taken your draft" in error(
         server, "propose_see_through", step="s2", parts=["x"], why="Hidden."
     )
