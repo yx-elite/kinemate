@@ -32,7 +32,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { type CutPose, placeOf, poseIn, type ViewPose } from "./camera-pose.ts";
+import { type CameraPose, type CutPose, placeOf, poseIn, type ViewPose } from "./camera-pose.ts";
 import { createFactory } from "./factory/factory.ts";
 import { createFloorDisc, DISC_RADIUSES, type Floor } from "./floor-disc.ts";
 import { createFloorGrid } from "./floor-grid.ts";
@@ -66,7 +66,7 @@ import { scenePhoto } from "./scenes.ts";
 /** Up in every workspace. */
 const UP = new Vector3(0, 0, 1);
 /** How much bigger than they fit by themselves the motion arrows are drawn, for each size. */
-const ARROW_SCALE: Record<ArrowSize, number> = { small: 0.7, medium: 1, large: 1.4 };
+const ARROW_SCALE: Record<ArrowSize, number> = { small: 0.5, medium: 0.7, large: 1 };
 /** A slide or turn gets its arrow only when it carries its group at least this part of the machine's longest side: a long shuttle, not a stopper. */
 const LONG = 0.1;
 /** The turn that stands a module upright, by the axis its own drawing has up. */
@@ -90,6 +90,20 @@ const pieceKey = ({ mesh, copy }: Piece) => `${mesh.id}:${copy ?? -1}`;
  * of the stage, so the machine around it shows where it is, and a card on the right leaves it clear.
  */
 const PART_ROOM = 1.8;
+/**
+ * The same for a tour's shot of some parts: closer, as nothing covers the stage while a tour plays
+ * and the shot's own move adds room. A shot of the whole machine fills the view as the model does.
+ */
+const SHOT_PART_ROOM = 1.1;
+/** The least a tour's shot shows, as a share of the machine's size: a small part, such as a stopper, keeps the machine round it in the picture. */
+const SHOT_LEAST = 0.22;
+/**
+ * The most a tour's shot of some parts shows across, as a share of the machine's size: a long part,
+ * such as a belt, is framed round its middle, and the shot's move travels along the rest.
+ */
+const SHOT_MOST = 0.4;
+/** How high over what it shows a tour's camera stands for a shot of some parts, in degrees: low, as a camera on the floor beside the machine. */
+const SHOT_HEIGHT = 18;
 /** The camera never stands closer than this to what it looks at, in metres, even for a part with no size. */
 const CLOSEST = 0.001;
 /**
@@ -423,6 +437,30 @@ export type Stage = {
    */
   viewOf(paths: readonly string[], from: readonly [number, number, number], cuts?: boolean): CutPose | null;
   /**
+   * Where a tour's shot of the parts at `paths` stands the camera, looking from `from`, as `viewOf`
+   * does, but framed in the whole box, as nothing covers the machine while a tour plays. It frames
+   * the parts where they stand at each of the cycle's `seconds`, so a part that travels stays in the
+   * picture all the way. No `paths` frame the whole machine. Moves nothing. Null while no model
+   * shows, or when none of the parts shows.
+   */
+  shotOf(paths: readonly string[], from: readonly [number, number, number], seconds?: readonly number[]): CameraPose | null;
+  /**
+   * Holds the camera at `pose` until the next call, for a tour that moves it each frame: no glide and
+   * no turning by hand, and the picture fills the whole box. Null gives the camera back where it
+   * stands now.
+   */
+  steer(pose: CameraPose | null): void;
+  /** Where `points`, in metres in the machine's own frame, fall on the box, in CSS pixels from its top left: null for one behind the camera. */
+  onScreen(points: readonly (readonly number[])[]): ({ x: number; y: number } | null)[];
+  /** The middle of the pieces of the parts at `paths` that show, where they stand now, in the machine's own frame. Null when none shows. */
+  middleOf(paths: readonly string[]): [number, number, number] | null;
+  /**
+   * A small picture for each of `shots`: the machine seen from its pose, with the cycle at its
+   * `at` seconds, `width` CSS pixels wide and as tall as the box is for its width, as a PNG data
+   * address. The view on screen stays as it was. None while no model shows.
+   */
+  snapshots(shots: readonly { pose: CameraPose; at: number }[], width: number): string[];
+  /**
    * Frames the parts at `paths` together, as `fitPart` frames one. `gentle` is for Kinora moving the
    * camera: it glides twice as long, easing in and out, so you can follow where it goes.
    */
@@ -430,9 +468,10 @@ export type Stage = {
   /**
    * Frames a space of the machine from the side the camera looks from now, as `fitPart` frames a
    * part: the box from corner `low` to corner `high`, in metres, in the machine's own frame (the
-   * axes of its drawing, as `pose` uses them). `gentle` as for `fitParts`.
+   * axes of its drawing, as `pose` uses them). `gentle` as for `fitParts`. With `from`, a direction
+   * in the machine's own frame, it frames the space from that side instead.
    */
-  fitBox(low: readonly number[], high: readonly number[], gentle?: boolean): void;
+  fitBox(low: readonly number[], high: readonly number[], gentle?: boolean, from?: readonly [number, number, number]): void;
   /**
    * Tells `listener` which way the camera faces with the next picture, and again each time the camera
    * turns: its right, up and back directions in the scene, three numbers each. For a view cube. Until
@@ -651,6 +690,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     yours = true;
     glide = undefined;
   });
+  /** A tour holds the camera: `steer` places it each frame, and the controls keep still. */
+  let steering = false;
   let tellView: ((axes: number[]) => void) | undefined;
   /**
    * Which way the camera faced when the view was last told, so it is told only when the camera
@@ -1260,7 +1301,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       tellPlayhead?.(playhead, playing !== null, movedGroups, fadingGroups);
     }
     if (glide) glideOn(seconds);
-    else {
+    else if (!steering) {
       controls.update(Math.min(seconds, 0.1));
       // Back above the floor, you stay above it, unless you may turn below it.
       if (!belowFloor && controls.maxPolarAngle > LOWEST && controls.getPolarAngle() <= LOWEST) controls.maxPolarAngle = LOWEST;
@@ -1650,11 +1691,35 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     closeIn(target, from, distance, gentle);
   }
 
-  /** What the camera looks at, and how far back it stands, to frame the points `corners` from `from`, in the free part of the box as it is now. */
-  function framing(corners: Vector3[], from: Vector3): { target: Vector3; distance: number } {
+  /**
+   * What the camera looks at, and how far back it stands, to frame the points `corners` from `from`,
+   * in the free part of the box as it is now, or in the whole box when `whole`. `room` is how much
+   * less of the view they fill than they could.
+   */
+  function framing(corners: Vector3[], from: Vector3, whole = false, room = PART_ROOM): { target: Vector3; distance: number } {
     const centre = new Box3().setFromPoints(corners).getCenter(new Vector3());
-    const { distance, shift } = fit(seenFrom(corners, centre, from), (VIEW_TAN * open) / PART_ROOM, (VIEW_TAN * openHigh) / PART_ROOM);
+    const [wide, high] = whole ? [container.clientWidth / (container.clientHeight || 1), 1] : [open, openHigh];
+    const { distance, shift } = fit(seenFrom(corners, centre, from), (VIEW_TAN * wide) / room, (VIEW_TAN * high) / room);
     return { target: centre.add(shift), distance };
+  }
+
+  /** The corners of the pieces of the parts at `paths` that show, or of the whole machine for no `paths`, where they stand now, in the scene. */
+  function cornersOf(paths: readonly string[]): Vector3[] {
+    model!.updateWorldMatrix(true, true);
+    return paths.length ? pieceCorners(shownPieces(paths), shownHiding) : shownCorners();
+  }
+
+  /** Runs `run` with the cycle at `seconds`, then puts it back where it was. */
+  function posedAt<T>(seconds: number, run: () => T): T {
+    const now = playhead;
+    playhead = seconds;
+    pose();
+    try {
+      return run();
+    } finally {
+      playhead = now;
+      pose();
+    }
   }
 
   /** The pieces of the parts at `paths` that show. */
@@ -1800,11 +1865,116 @@ async function show(src: string, sameMachine: boolean) {
       const middle = new Box3().setFromPoints(corners).getCenter(new Vector3()).applyMatrix4(upright.matrixWorld.clone().invert());
       return { ...pose, cut: cutFacing(middle, from) };
     },
+    shotOf(paths, from, seconds = []) {
+      if (!model || !parts || !shape) return null;
+      upright.updateMatrixWorld();
+      const corners = [cornersOf(paths), ...seconds.map((second) => posedAt(second, () => cornersOf(paths)))].flat();
+      if (corners.length === 0) return null;
+      // Too small a space grows round its middle to the least a shot shows.
+      const space = new Box3().setFromPoints(corners);
+      const least = shape.radius * 2 * SHOT_LEAST;
+      if (space.getSize(new Vector3()).length() < least) {
+        const [middle, half] = [space.getCenter(new Vector3()), least / Math.sqrt(3) / 2];
+        for (const x of [-half, half]) for (const y of [-half, half]) for (const z of [-half, half]) corners.push(middle.clone().add(new Vector3(x, y, z)));
+      }
+      let side = leaning(new Vector3(...from).transformDirection(upright.matrixWorld));
+      if (paths.length > 0) {
+        // Too long a space is cut to the most a shot shows across the floor, round its middle.
+        space.setFromPoints(corners);
+        const [middle, size] = [space.getCenter(new Vector3()), space.getSize(new Vector3())];
+        const half = new Vector3(Math.min(size.x, shape.radius * 2 * SHOT_MOST), Math.min(size.y, shape.radius * 2 * SHOT_MOST), size.z).multiplyScalar(0.5);
+        corners.splice(0, corners.length, ...[0, 1, 2, 3, 4, 5, 6, 7].map((at) => middle.clone().add(new Vector3(at & 1 ? half.x : -half.x, at & 2 ? half.y : -half.y, at & 4 ? half.z : -half.z))));
+        // A camera on a side stands low, as one beside the machine; one above stays above.
+        const level = Math.hypot(side.x, side.y);
+        if (level > 1e-6 && side.z > 0) {
+          const height = (SHOT_HEIGHT * Math.PI) / 180;
+          side = new Vector3((side.x / level) * Math.cos(height), (side.y / level) * Math.cos(height), Math.sin(height));
+        }
+      }
+      const { target, distance } = framing(corners, side, true, paths.length ? SHOT_PART_ROOM : 1);
+      return poseIn(upright.matrixWorld, target.clone().addScaledVector(side, Math.max(distance, CLOSEST)), target);
+    },
+    steer(next) {
+      if (!model || !shape) return;
+      if (!next) {
+        if (!steering) return;
+        steering = false;
+        controls.enabled = true;
+        shown = { ...besideCards() };
+        look();
+        controls.update();
+        return;
+      }
+      if (!steering) {
+        steering = true;
+        glide = undefined;
+        yours = true;
+        controls.enabled = false;
+        shown = { left: 0, right: 0, bottom: 0 };
+        look();
+      }
+      upright.updateMatrixWorld();
+      const { position, target } = placeOf(upright.matrixWorld, next);
+      controls.target.copy(target);
+      camera.position.copy(position);
+      camera.lookAt(target);
+      allow(Math.max(position.distanceTo(target), CLOSEST));
+    },
+    onScreen(points) {
+      const { clientWidth: width, clientHeight: height } = container;
+      upright.updateMatrixWorld();
+      camera.updateMatrixWorld();
+      return points.map((point) => {
+        const scene = new Vector3(point[0], point[1], point[2]).applyMatrix4(upright.matrixWorld);
+        if (scene.clone().applyMatrix4(camera.matrixWorldInverse).z >= 0) return null;
+        const seen = scene.project(camera);
+        return { x: ((seen.x + 1) / 2) * width, y: ((1 - seen.y) / 2) * height };
+      });
+    },
+    middleOf(paths) {
+      if (!model || !parts) return null;
+      const corners = cornersOf(paths);
+      if (corners.length === 0) return null;
+      upright.updateMatrixWorld();
+      return new Box3().setFromPoints(corners).getCenter(new Vector3()).applyMatrix4(upright.matrixWorld.clone().invert()).toArray();
+    },
+    snapshots(shots, width) {
+      const { clientWidth: boxWidth, clientHeight: boxHeight } = container;
+      const picture = document.createElement("canvas").getContext("2d");
+      if (!model || !shape || !boxWidth || !boxHeight || !picture) return [];
+      const scale = Math.min(devicePixelRatio, 2);
+      picture.canvas.width = Math.round(width * scale);
+      picture.canvas.height = Math.round((width * scale * boxHeight) / boxWidth);
+      const [position, quaternion, before] = [camera.position.clone(), camera.quaternion.clone(), { ...shown }];
+      shown = { left: 0, right: 0, bottom: 0 };
+      look();
+      upright.updateMatrixWorld();
+      const taken = shots.map((shot) =>
+        posedAt(shot.at, () => {
+          const placed = placeOf(upright.matrixWorld, shot.pose);
+          camera.position.copy(placed.position);
+          camera.lookAt(placed.target);
+          allow(Math.max(placed.position.distanceTo(placed.target), CLOSEST));
+          camera.updateMatrixWorld();
+          renderer.shadowMap.needsUpdate = true;
+          renderer.render(scene, camera);
+          // Read at once, in the same task as the render: the canvas keeps no picture after it.
+          picture.drawImage(renderer.domElement, 0, 0, picture.canvas.width, picture.canvas.height);
+          return picture.canvas.toDataURL("image/png");
+        }),
+      );
+      camera.position.copy(position);
+      camera.quaternion.copy(quaternion);
+      shown = before;
+      look();
+      return taken;
+    },
     fitPart: (path) => fitPaths([path]),
     fitParts: fitPaths,
-    fitBox(low, high, gentle) {
+    fitBox(low, high, gentle, from) {
       if (!model || !shape) return;
-      fitCorners(spaceCorners(low, high), gentle);
+      upright.updateMatrixWorld();
+      fitCorners(spaceCorners(low, high), gentle, from ? leaning(new Vector3(...from).transformDirection(upright.matrixWorld)) : lookingFrom());
     },
     watchView(listener) {
       tellView = listener;

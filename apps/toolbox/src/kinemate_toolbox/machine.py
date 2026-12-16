@@ -143,12 +143,17 @@ class Machine:
         box = self.nodes[path].box
         return {"path": path} | ({"at": box.facts()["at"]} if box is not None else {})
 
-    def overview(self) -> dict[str, Any]:
+    def box(self) -> _Box:
+        """The box around the whole machine: endless the wrong way round while it has no parts."""
         whole = _Box([math.inf] * 3, [-math.inf] * 3)
         for root in self.roots:
             box = self.nodes[root].box
             if box is not None:
                 whole.grow(box.low, box.high)
+        return whole
+
+    def overview(self) -> dict[str, Any]:
+        whole = self.box()
         part_designs = {n.design for n in self.nodes.values() if n.kind == "part"}
         repeated = sorted(
             (d for d in part_designs if len(self.copies[d]) > 1),

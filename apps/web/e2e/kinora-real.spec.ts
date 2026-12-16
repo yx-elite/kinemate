@@ -2,11 +2,11 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { checkText } from "@kinemate/ai";
-import { carriedThings, type Group, type MotionFile, type MotionStep, ownerOf, timing } from "@kinemate/schema";
+import { carriedThings, type Group, type MotionFile, type MotionStep, ownerOf, timing, type TourShot } from "@kinemate/schema";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { firstHelperEnv, firstPort, realClaude, testHome, testWorkspaces } from "../playwright.config";
 import { closeWindows, makeLine, preview } from "./helpers";
-import { bar, card, conveyorTruth, dragToStart, findButton, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, scoreProposal, sendButton, steps, welcome } from "./motion-page";
+import { bar, card, conveyorTruth, dragToStart, findButton, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, playTourOnce, scoreProposal, sendButton, steps, welcome } from "./motion-page";
 import { changeSettings } from "./provider";
 
 // Costs real money: your own Claude Code takes the test conveyor from "find what moves" to a cycle
@@ -511,6 +511,40 @@ test("@local Kinora takes the test conveyor from finding what moves to an approv
       const wrong = wrongLines(after);
       note(wrong.length === 0, `Wrong lines left: ${wrong.join(" ")}`);
       result.info.push(`${things.filter((thing) => thing.copyOf).length} copies, ${seen.questions.length} questions, ${seen.changes.length} change cards`);
+    });
+
+    // 10. A showcase tour from the / list: Kinora reads the tour guide, then films the whole machine and its movers, timed to real steps, with cameras of its own that follow the pallet; Use tour keeps it, and it plays.
+    await request(10, "/tour: suggest a showcase tour", async (result, note) => {
+      await command(page, "tour");
+      const seen = await answerRun(page, result);
+      const offer = card(page).getByRole("region", { name: "Tour Kinora suggests" });
+      await expect(offer).toBeVisible();
+      await offer.getByRole("button", { name: "Use tour" }).click();
+      const lookFile = path.join(line.workspace.path, "modules", "infeed", "look.json");
+      await expect.poll(async () => JSON.parse(await readFile(lookFile, "utf8").catch(() => "{}")).tour?.shots?.length ?? 0).toBeGreaterThan(0);
+      const shots: TourShot[] = JSON.parse(await readFile(lookFile, "utf8")).tour.shots;
+      await writeFile(path.join(folder, "tour.json"), JSON.stringify(shots, null, 2));
+      const after = await readMotion();
+      const steps = new Set(after.steps.map((step) => step.id));
+      const overlaps = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+      // A shot shows the groups its parts touch, and the belt, group or carried thing its step moves.
+      const owners = new Map(after.steps.map((step) => [step.id, ownerOf(step)]));
+      const framed = shots.flatMap((shot) => after.groups.filter((group) => shot.parts?.some((part) => group.parts.some((own) => overlaps(part, own)))).flatMap((group) => truthOf(group, truth) ?? []));
+      const shown = new Set([...framed, ...shots.flatMap((shot) => owners.get(shot.step ?? "") ?? [])]);
+      note(shots.length >= 4 && shots.length <= 12, `${shots.length} shots`);
+      note(shots.some((shot) => !shot.parts), "no shot of the whole machine");
+      note(shots.filter((shot) => shot.step).length >= 2, "fewer than two shots wait for a step");
+      note(shots.every((shot) => !shot.step || steps.has(shot.step)), "a shot waits for a step the cycle doesn't have");
+      note(shown.size >= 3, `the shots show ${shown.size} things at work`);
+      note(seen.changes.length === 0, `${seen.changes.length} change cards`);
+      note(await card(page).getByText("Planning the tour").isVisible(), "it never read the tour guide");
+      const pallets = new Set(carriedThings(after.groups).map((thing) => thing.id));
+      const placed = shots.filter((shot) => shot.camera);
+      note(placed.length >= 2, `${placed.length} shots place their own camera`);
+      note(placed.some((shot) => shot.camera?.follow && pallets.has(shot.camera.follow)), "no camera follows a pallet");
+      // It plays from the Tour's chat card, and Escape ends it.
+      await playTourOnce(page, offer.getByRole("listitem").first().getByRole("button"));
+      result.info.push(`${shots.length} shots: ${shots.map((shot) => `${shot.title} (${shot.move}, ${shot.seconds} s${shot.step ? `, ${shot.step}` : ""}${shot.parts ? "" : ", whole"}${shot.camera ? `, camera${shot.camera.follow ? ` following ${shot.camera.follow}` : ""}` : ""})`).join(" / ")}; shown at work: ${[...shown].join(", ")}`);
     });
   } finally {
     await writeFile(path.join(folder, "results.json"), JSON.stringify({ sent, results }, null, 2));

@@ -3,7 +3,7 @@ import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testWorkspaces } from "../playwright.config";
 import { ask, closeWindows, drift, makeLine, preview, stillBox, stillModel } from "./helpers";
-import { bar, card, conveyorTruth, dragToStart, findButton, findForReal, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, scoreRealRun, sendButton, stepBars, steps, untilDone, welcome } from "./motion-page";
+import { bar, card, conveyorTruth, dragToStart, findButton, findForReal, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, playTourOnce, scoreRealRun, sendButton, stepBars, steps, untilDone, welcome } from "./motion-page";
 import { changeSettings, fakeSays } from "./provider";
 
 // The Motion page, with the stand-in Claude Code: it plays a script against the real tool box, so
@@ -68,6 +68,8 @@ async function proposal() {
 
 const motionUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`;
 const onMotion = (page: Page) => openMotion(page, line.workspace.id);
+/** The module's tour as look.json keeps it: empty while the tour is made from the motion. */
+const savedTour = async (): Promise<{ look?: string; shots?: { title: string; camera?: { start: { position: number[] }; follow?: string } }[] }> => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tour ?? {};
 
 /** Asks Kinora to find what moves with `/find` and the hint, and sends, wherever the bar is. */
 async function startRun(place: Page | Locator, hint: string) {
@@ -270,7 +272,7 @@ test("a hint you ask three times this week is offered as a skill: Not now puts i
     await expect(hintBox(motion)).toHaveValue("/find The belts run right to left.");
     // A / alone lists the built-in commands first, /find leading, then the skills.
     await hintBox(motion).fill("/");
-    await expect(list.getByRole("option")).toHaveText([/^\/find/, /^\/real/, /^\/check/, /^\/fill/, /^\/views/, /\/belts-run-right/]);
+    await expect(list.getByRole("option")).toHaveText([/^\/find/, /^\/real/, /^\/check/, /^\/fill/, /^\/views/, /^\/tour/, /\/belts-run-right/]);
     await page.keyboard.press("Escape");
     await expect(list).toBeHidden();
   } finally {
@@ -1006,6 +1008,84 @@ test("/views asks Kinora for views: its card previews each one in 3D, a view tha
   // The cut is saved with its view, facing the side the view looks from.
   const cuts = JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8")).views.map((view: { cut?: { normal: number[] } }) => view.cut?.normal);
   expect(cuts).toEqual([undefined, undefined, [-1, 0, 0]]);
+});
+
+test("the Tour card lists a tour made from the motion: a new title, look and camera are kept in look.json, Play tour plays it until Escape, and reset makes it from the motion again", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await acceptedOnTimeline(page);
+  await page.getByRole("button", { name: "Showcase tour", exact: true }).click();
+  const tourCard = page.getByRole("dialog", { name: "Showcase tour" });
+  const rows = tourCard.getByRole("list", { name: "Shots" }).getByRole("listitem");
+  await expect(rows.last()).toContainText("One full cycle");
+  const made = await rows.count();
+  expect(made).toBeGreaterThan(2);
+
+  // A new title makes the tour the builder's own, saved with its look.
+  // The row's own button, the one with its move and length.
+  await rows.first().getByRole("button", { expanded: false }).filter({ hasText: " s" }).click();
+  await tourCard.getByRole("textbox", { name: "Title of the shot" }).fill("Opening");
+  await tourCard.getByRole("textbox", { name: "Title of the shot" }).press("Tab");
+  await expect.poll(async () => (await savedTour()).shots?.[0]?.title).toBe("Opening");
+  await tourCard.getByRole("radio", { name: "Caption" }).click();
+  await expect.poll(async () => (await savedTour()).look).toBe("caption");
+
+  // Set start keeps where the camera stands now as the shot's own camera, in mm. It may follow a
+  // thing the cycle moves, and the shot frames itself again once the camera is taken off.
+  const cameraOf = async () => (await savedTour()).shots?.[0]?.camera;
+  await tourCard.getByRole("button", { name: "Set start" }).click();
+  await expect.poll(async () => (await cameraOf())?.start.position.length).toBe(3);
+  await expect(rows.first()).toContainText("Set view");
+  await expect(tourCard.getByRole("button", { name: "Camera move" })).toBeHidden();
+  await tourCard.getByRole("button", { name: "What the camera follows" }).click();
+  await page.getByRole("menuitemradio").nth(1).click();
+  await expect.poll(async () => (await cameraOf())?.follow).toBeTruthy();
+  await expect(rows.first()).toContainText("Follows");
+  await tourCard.getByRole("button", { name: "Frame the shot by itself again" }).click();
+  await expect.poll(cameraOf).toBeUndefined();
+  await expect(tourCard.getByRole("button", { name: "Camera move" })).toBeVisible();
+
+  await tourCard.getByRole("button", { name: /^Play tour/ }).click();
+  const tour = page.getByRole("region", { name: "Showcase tour" });
+  await expect(tour.getByRole("heading", { name: "Opening" })).toBeVisible();
+  await expect(tourCard).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(tour).toBeHidden();
+
+  await page.getByRole("button", { name: "Showcase tour", exact: true }).click();
+  await tourCard.getByRole("button", { name: "Make the tour from the motion again" }).click();
+  await page.getByRole("button", { name: "Make again" }).click();
+  await expect.poll(savedTour).toEqual({ look: "caption" });
+  await expect(rows).toHaveCount(made);
+});
+
+test("/tour asks Kinora for a tour: its card plays the tour from a shot, Use tour keeps it in look.json, and Undo brings the tour before back", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const stopper = await truthGroup("stop1");
+  const shots = [
+    // The conveyor is drawn with Y up.
+    { title: "The whole line", words: "Pallets ride the belt from end to end.", from: [1, 1, 1], move: "orbit", seconds: 5 },
+    { title: "Stopper", words: "It holds each pallet at the station.", parts: stopper, from: [1, 1, -1], move: "push", seconds: 4 },
+  ];
+  await script([{ call: "suggest_tour", args: { shots } }, { say: "A short tour." }]);
+  await onMotion(page);
+  await hintBox(page).fill("/tour");
+  await page.getByRole("listbox", { name: "Commands" }).getByRole("option", { name: /tour/ }).click();
+  await expect(hintBox(page)).toHaveValue(/^Suggest a showcase tour/);
+  await sendButton(page).click();
+  const offer = card(page).getByRole("region", { name: "Tour Kinora suggests" });
+  await expect(offer.getByRole("listitem")).toHaveText([/The whole line.*Orbit · 5 s/, /Stopper.*Push in · 4 s/]);
+
+  // A click on a shot plays the tour, and Escape ends it, without keeping it.
+  await playTourOnce(page, offer.getByRole("button", { name: "Play from “Stopper”" }));
+  const kept = async () => (await savedTour()).shots?.map((shot) => shot.title) ?? null;
+  expect(await kept()).toBeNull();
+
+  await offer.getByRole("button", { name: "Use tour" }).click();
+  await expect.poll(kept).toEqual(["The whole line", "Stopper"]);
+  await expect(offer).toContainText("In use");
+  await offer.getByRole("button", { name: "Bring the tour before back" }).click();
+  await expect.poll(kept).toBeNull();
+  await expect(offer.getByRole("button", { name: "Use tour" })).toBeVisible();
 });
 
 test("a belt's row menu sets its arrow to stops, never or always, for everyone, in look.json", async ({ page }) => {

@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { madeFrom, Vector } from "./cache.ts";
 import { pinLoops, turnsRound } from "./linkage.ts";
-import { SuggestedViews } from "./look.ts";
+import { SuggestedTour, SuggestedViews } from "./look.ts";
 import { Person } from "./person.ts";
-import { Up } from "./placement.ts";
+import { Side, Up } from "./placement.ts";
 import { ProviderKind } from "./provider.ts";
 import { RevisionId } from "./revision.ts";
 
@@ -554,7 +554,8 @@ export const RunEvent = z.discriminatedUnion("type", [
   z.object({ ...when, type: z.literal("text"), text: z.string() }),
   /**
    * `show` is what `play` or `select_steps` shows on the timeline once the tool ends well. `views`
-   * are the views `suggest_views` suggests, which the chat offers you once it ends well.
+   * are the views `suggest_views` suggests, which the chat offers you once it ends well, and
+   * `tour` the showcase tour `suggest_tour` suggests.
    */
   z.object({
     ...when,
@@ -565,6 +566,7 @@ export const RunEvent = z.discriminatedUnion("type", [
     box: z.tuple([Vector, Vector]).optional(),
     show: TimelineShow.optional(),
     views: SuggestedViews.optional(),
+    tour: SuggestedTour.optional(),
   }),
   /** A tool use ended. A failed one says `why` in the tool's own words, such as what Kinemate's check refused, when it gave any. */
   z.object({ ...when, type: z.literal("tool-end"), id: z.string().min(1), failed: z.boolean(), why: z.string().max(2000).optional() }),
@@ -655,6 +657,8 @@ export const ToolboxRequest = z.object({
   parts: z.string().min(1),
   /** Which axis of the drawing is up, so "above" means something to Claude. */
   up: Up,
+  /** Which side of the machine is its front, where people stand, so a tour can film it from there. */
+  front: Side.optional(),
   questions: z.string().min(1),
   proposal: z.string().min(1),
   beat: z.string().min(1),
@@ -663,6 +667,8 @@ export const ToolboxRequest = z.object({
   motion: z.string().min(1).optional(),
   proposals: z.string().min(1).optional(),
   check: z.string().min(1).optional(),
+  /** Where the tour guide's facts are kept: where each thing that moves stands as each step starts. The helper writes them with the check. */
+  tour: z.string().min(1).optional(),
 });
 export type ToolboxRequest = z.infer<typeof ToolboxRequest>;
 

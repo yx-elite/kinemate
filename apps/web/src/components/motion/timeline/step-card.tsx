@@ -438,15 +438,15 @@ function SeeThroughList({ glass, onGlass }: { glass: StepSeeThrough; onGlass?: (
 /** What a step moves, for its icon: a belt, a slide, a turn or a carried thing. */
 const kindOf = (motion: MotionFile, step: MotionStep) => (step.do === "run" ? "belt" : step.do === "pass" ? "carried" : (motion.groups.find((group) => group.id === step.group)?.kind ?? "slide"));
 
-type Option = { value: string; label: string; icon?: LucideIcon; detail?: string };
+export type Option = { value: string; label: string; icon?: LucideIcon; detail?: string };
 
 /** One of a few things picked from a menu, as wide as every control in the card: each with its name, and an icon and a detail when it has them. */
-function PickMenu({ label, value, options, disabled, onChange }: { label: string; value: string; options: readonly Option[]; disabled: boolean; onChange: (value: string) => void }) {
+export function PickMenu({ label, value, options, disabled, onChange, className }: { label: string; value: string; options: readonly Option[]; disabled: boolean; onChange: (value: string) => void; className?: string }) {
   const chosen = options.find((option) => option.value === value);
   const Icon = chosen?.icon;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger disabled={disabled} aria-label={label} className="field group flex h-7 w-44 shrink-0 items-center gap-1.5 px-2 text-left transition-shadow disabled:opacity-50">
+      <DropdownMenuTrigger disabled={disabled} aria-label={label} className={cn("field group flex h-7 w-44 shrink-0 items-center gap-1.5 px-2 text-left transition-shadow disabled:opacity-50", className)}>
         {Icon && <Icon aria-hidden size={14} className="shrink-0 text-muted-foreground" />}
         <span className="min-w-0 flex-1 truncate">{chosen?.label ?? value}</span>
         <ChevronDown aria-hidden size={14} className={cn("shrink-0 text-muted-foreground transition-transform group-aria-expanded:rotate-180", GLIDE)} />

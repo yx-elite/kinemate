@@ -1,6 +1,7 @@
 """Kinemate's tool box: an MCP server that lets Claude look at one machine module, ask the engineer,
 hand in a proposal of what moves, change single steps of the cycle or how one group carries or is
-mounted, show steps on the timeline, name the parts that hide a step's move and suggest views.
+mounted, show steps on the timeline, name the parts that hide a step's move, and suggest views and
+a showcase tour.
 
 Claude Code starts it for one run as `python -m kinemate_toolbox <run folder>`. The run folder holds
 request.json (the ToolboxRequest shape in packages/schema). See docs/ai-runs.md.
@@ -37,6 +38,7 @@ from .run_folder import (
     marks_of,
     watch_heartbeat,
 )
+from .tour import camera_problems, guide
 
 LOOK = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 SPEAK = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
@@ -125,6 +127,9 @@ Proposal = Annotated[dict[str, Any], WithJsonSchema(_proposal_shape())]
 Views = Annotated[list[dict[str, Any]], WithJsonSchema(_shared_shape("SuggestedViews"))]
 # The longest name a view may have, as the shared shape says.
 VIEW_NAME_MAX: int = _shared_shape("SuggestedViews")["items"]["properties"]["name"]["maxLength"]
+Shots = Annotated[list[dict[str, Any]], WithJsonSchema(_shared_shape("SuggestedTour"))]
+# The longest title a shot of the tour may have, as the shared shape says.
+SHOT_TITLE_MAX: int = _shared_shape("SuggestedTour")["items"]["properties"]["title"]["maxLength"]
 Step = Annotated[dict[str, Any], WithJsonSchema(_step_shape())]
 StepChanges = Annotated[
     list[dict[str, Any]], WithJsonSchema({"type": "array", "items": _change_shape(), "minItems": 1})
@@ -584,6 +589,77 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         return (
             f"Suggested {count}. The engineer previews them in the chat and adds the ones "
             "they want."
+        )
+
+    @server.tool(annotations=LOOK)
+    def tour_guide() -> dict[str, Any]:
+        """How to film a showcase tour of this machine, as a film crew would: read it before
+        suggest_tour. The `playbook` and `recipes` by kind of machine say what to film and how;
+        `machine` gives its box, up, front and right; `distances` how far a wide, station and
+        close-up camera stands, in mm; `example` a wide shot worked out; and `cycle` what moves,
+        with where each product and group stands as each step starts, so each camera is placed
+        where the product is at that time."""
+        facts = Path(request["tour"]) if "tour" in request else None
+        known = facts.read_text(encoding="utf-8") if facts is not None and facts.exists() else None
+        return guide(machine(), request.get("front"), known)
+
+    @server.tool(annotations=LOOK)
+    def suggest_tour(shots: Shots) -> str:
+        """Suggests a showcase tour, when the engineer asks for one: the cycle plays on and on
+        while the camera goes from shot to shot, for a demo or a video. Read tour_guide first.
+        Two to twenty shots, in order. Each shot has a short `title`, a line of `words` saying
+        what to watch for, the `parts` it frames (copy paths from the tools; leave it out for the
+        whole machine, or for the parts of its step), the side it looks `from` as for
+        suggest_views, its camera `move` (push, orbit, crane, slide or pull), the `step` it waits
+        for (an id from the cycle tool; the camera gets there just before it starts) and how many
+        `seconds` it stays, 3 to 30. Give a shot its own `camera` to place it exactly, as
+        tour_guide shows: a `start` and an `end`, each a `position` and a `target` in mm, and
+        `follow`, the id of a carried thing or group to ride along with (its poses are then as the
+        step starts). The engineer previews the tour and uses it in place of theirs. Changes
+        nothing until they do."""
+        problem = shape_problem("SuggestedTour", shots)
+        if problem is not None:
+            raise ToolError(f"Not suggested: {problem}")
+        nodes = machine().nodes
+        # The steps a shot may wait for and the groups a camera may follow: only read when needed.
+        known: set[str] = set()
+        groups: set[str] = set()
+        if any("step" in shot or "follow" in shot.get("camera", {}) for shot in shots):
+            cycle = read_cycle()
+            known = {found["id"] for found in (cycle.draft["cycle"] if cycle.draft else [])}
+            known |= {found["id"] for found in (cycle.saved["steps"] if cycle.saved else [])}
+            drafted = cycle.draft["groups"] if cycle.draft else []
+            for found in drafted + (cycle.saved["groups"] if cycle.saved else []):
+                groups.add(found["id"])
+                groups |= {copy["id"] for copy in found.get("copies", [])}
+        problems: list[str] = camera_problems(shots, machine(), groups)
+        for at, shot in enumerate(shots, start=1):
+            title = shot["title"].strip()
+            if not title:
+                problems.append(f"Shot {at} has no title: give each a short one.")
+            elif len(title.encode("utf-16-le")) // 2 > SHOT_TITLE_MAX:
+                problems.append(
+                    f'"{title}" is too long: keep a title to {SHOT_TITLE_MAX} characters.'
+                )
+            unknown = next((path for path in shot.get("parts", []) if path not in nodes), None)
+            if unknown is not None:
+                problems.append(
+                    f'"{unknown}" in shot {at} is no path in the part list. '
+                    "Copy paths from the tools."
+                )
+            step = shot.get("step")
+            if step is not None and step not in known:
+                names = ", ".join(sorted(known)) or "none"
+                problems.append(
+                    f'Shot {at} waits for step "{step}", which the cycle hasn\'t. '
+                    f"The steps are: {names}."
+                )
+        if problems:
+            listed = "\n".join(f"- {problem}" for problem in problems[: proposals.MOST])
+            raise ToolError(f"Not suggested. Fix these, then try again:\n{listed}")
+        return (
+            f"Suggested a tour of {len(shots)} shots. The engineer previews it in the chat and "
+            "uses it in place of theirs."
         )
 
     @server.tool(annotations=SPEAK)

@@ -43,7 +43,7 @@ async function imported({ listed = true } = {}) {
 }
 
 describe("runInputs", () => {
-  it("gives the names, the newest STEP file's part list and the up axis the builder chose", async () => {
+  it("gives the names, the newest STEP file's part list, the up axis the builder chose and the front that goes with it", async () => {
     const { revision, cache } = await imported();
     await savePlacement(held, { format: 1, up: "y" });
 
@@ -54,6 +54,7 @@ describe("runInputs", () => {
       sha256: revision.sha256,
       recipe: expect.any(Number),
       up: "y",
+      front: "+z",
       tree: cache.tree,
       parts: cache.parts,
       motion: modulePaths(root, "infeed").motion,
@@ -70,7 +71,7 @@ describe("runInputs", () => {
 
 describe("run folders", () => {
   it("holds the tool box's request.json, on this computer's own disk", async () => {
-    const { folder, request } = await makeRunFolder({ tree: "/t/tree.json", parts: "/t/parts.json", up: "z", answerWithin: 1800, motion: "/m/motion.json", proposals: "/m/proposals" });
+    const { folder, request } = await makeRunFolder({ tree: "/t/tree.json", parts: "/t/parts.json", up: "z", front: "-y", answerWithin: 1800, motion: "/m/motion.json", proposals: "/m/proposals" });
 
     expect(path.dirname(folder)).toBe(localRunsFolder());
     expect(JSON.parse(await readFile(path.join(folder, "request.json"), "utf8"))).toEqual(request);
@@ -79,10 +80,12 @@ describe("run folders", () => {
       tree: "/t/tree.json",
       parts: "/t/parts.json",
       up: "z",
+      front: "-y",
       questions: path.join(folder, "questions"),
       proposal: path.join(folder, "proposal.json"),
       beat: path.join(folder, "beat"),
       check: path.join(folder, "check.txt"),
+      tour: path.join(folder, "tour.txt"),
       answerWithin: 1800,
       motion: "/m/motion.json",
       proposals: "/m/proposals",

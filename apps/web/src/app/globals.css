@@ -800,6 +800,16 @@
     0 1px 4px color-mix(in oklab, var(--km-carbon) 30%, transparent);
 }
 
+/* A small picture of a shot of the showcase tour, such as in the Tour card and the storyboard: a tag's
+   corner, a hairline edge drawn inside it, and the hover fill while the picture is still on its way. */
+@utility still {
+  flex-shrink: 0;
+  overflow: clip;
+  border-radius: var(--radius-md);
+  background-color: var(--km-hover);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+
 @utility tile {
   display: grid;
   place-items: center;

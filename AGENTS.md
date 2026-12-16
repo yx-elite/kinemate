@@ -320,6 +320,7 @@ truth files say what moves and where each pin is; the score can't score them yet
       still works beside it.
     - `glass`: the sticky top bar only. Over a still or dimmed page, glass just looks grey.
     - `shell`: the frame around the panel and the page.
+    - `still`: a small picture of a shot of the showcase tour, in the Tour card and the storyboard.
     - `tile`: the small square behind a panel row's icon. Every row gets the same tile; the
       current page is shown by its raised row, not by colour.
     - `tag`: small chips such as "Soon", through `<Tag>`.

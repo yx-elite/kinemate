@@ -11,3 +11,4 @@ export { VIEWS, type ViewSide } from "./views.ts";
 export { ViewCube } from "./view-cube.tsx";
 export type { MoveArrow } from "./move-arrow.ts";
 export type { Pin } from "./pins.ts";
+export { dollyPose, glidePose, SHOT_ROOM, shotPose } from "./tour-camera.ts";

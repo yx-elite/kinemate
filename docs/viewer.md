@@ -545,7 +545,30 @@ put when a card opens or folds, until Reset view, Fit to screen, a view or a new
 again. The zoom limits and how far the camera sees grow for the new distance, so a pose far out is
 not cut short and a small screw can be framed close up.
 
-## The cut
+### The tour's camera
+
+The showcase tour (see "The showcase tour" in `docs/motion.md`) moves the camera itself, each frame.
+Five more calls on the preview's handle serve it. `shotOf(paths, from, seconds)` works out where a
+shot's camera stands, as `viewOf` does, but framed in the whole box, because no card covers the
+machine while a tour plays. It frames the parts where they stand at each of the cycle's `seconds`,
+so a part that travels stays in the picture, with room for the camera's move (`SHOT_ROOM`). It shows
+at least a share of the machine's size, so a small part is not filled edge to edge, and at most 40%
+of it across the floor (`SHOT_MOST`): a long part, such as a belt, is framed round its middle, and the
+shot's move travels along the rest. A shot of parts looks from 18° above them (`SHOT_HEIGHT`), low, as
+a camera beside the machine; one from the top stays above. No `paths` frame the whole machine. `steer(pose)` holds the camera at a pose until the next call: no glide, no
+turning by hand, and the picture fills the whole box. `steer(null)` gives the camera back.
+`onScreen(points)` says where points of the machine fall on the box, for the Callout look's line and
+ring and the camera path, and `middleOf(paths)` where the middle of some parts stands now.
+`snapshots(shots, width)` draws a small picture of each shot's pose, with the cycle at its time, as
+PNG data addresses, for the Tour card and the storyboard; the view on screen stays as it was.
+
+How the camera moves within a shot is `shotPose(base, move, u, up)` in `tour-camera.ts`: a slow,
+even pace with soft ends, as a camera on a dolly, that keeps what the shot shows in the picture and
+stays near its framing. `dollyPose(start, end, u)` moves a shot that sets its own camera straight
+from its start to its end, with the same pace. `glidePose(from, to, t)` goes from one shot to the
+next: what it looks at moves straight across while the camera swings round it. `playhead()` on the
+handle says where the cycle stands, so **Set start** can set a following camera back to its step's
+start.
 
 **Section** in the stage's bar cuts the machine open, to see inside a guard or a housing. It works
 as a tool with OK and Cancel, as in a CAD program:
@@ -756,7 +779,8 @@ hand and never by Kinora, so they follow every change of the cycle.
   picture at most every 33 ms, like the selected part's blink, and stay still for someone who asked
   for less motion or on a computer with no graphics chip. A belt flows at its speed, or one and a
   half chevron spacings a second when it has none. A belt on a lift carries its chevrons along. They
-  lie on the belt, so what rides on it covers them, all but their faint glow.
+  lie on the belt, glow and all, so what rides on it or stands over it, such as a pallet or a rail,
+  covers them.
 - **An arrow** stands along each long slide or turn while it moves at the playhead, in the same
   blue, drawn over the machine. A turn's arrow goes round its axis at its middle's distance. A turn
   about its own middle (closer than 1 mm), such as a table, goes round at half its box across the
@@ -775,8 +799,8 @@ hand and never by Kinora, so they follow every change of the cycle.
 
 `createMotionArrows()` in `motion-arrows.ts` draws the arrows. The blue is `stageArrow` in
 `@kinemate/design`, the one place besides the view cube that uses blue. Under **Display** on the
-Motion page, **Motion arrows** (on at first) turns them on and off, with a size under it: Small,
-Medium (the size that fits each belt and move) or Large. **Labels** (off at first) turns the labels
+Motion page, **Motion arrows** (on at first) turns them on and off, with a size under it: Small (half
+the size that fits each belt and move), Medium (0.7 of it, the default) or Large (the size that fits). **Labels** (off at first) turns the labels
 on. All three are for you only, saved on this computer (`motionArrows`, `arrowSize` and
 `motionLabels` in settings.json). The preview takes them as `arrows` (a size, or null for off) and
 `labels`.
