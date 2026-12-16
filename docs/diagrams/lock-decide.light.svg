@@ -1,56 +1,64 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="700" height="576" viewBox="0 0 700 576" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif">
-<title>A flowchart of how each app decides what to show for a module&#x27;s lock, asking six questions in order: is there a lock.json, does your app hold it, can it be read, is it yours on this computer with no claim, did it beat in the last 20 seconds, and has it been quiet for 2 minutes</title>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 40 720 824" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="lock-decide-title lock-decide-desc" id="lock-decide-root">
+<title id="lock-decide-title">How your app reads a module's lock</title>
+<desc id="lock-decide-desc">Each app asks six questions in order to decide what to show for a module's lock: is there a lock.json, does your app hold it, can it be read, is it yours on this computer with no claim, did it beat in the last 20 seconds, and has it been quiet for 2 minutes.</desc>
 <defs>
-<marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1.5,1.5 L8.5,5 L1.5,8.5 Z" fill="#6B7280" stroke="#6B7280" stroke-width="1.5" stroke-linejoin="round"/></marker>
-</defs>
-<path d="M292,36 L408,36" fill="none" stroke="#6B7280" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<text x="350" y="26" font-size="11" font-weight="500" fill="#5B5B66" text-anchor="middle">no</text>
-<path d="M152,60 L152,96" fill="none" stroke="#6B7280" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<text x="160" y="82" font-size="11" font-weight="500" fill="#5B5B66" text-anchor="start">yes</text>
-<path d="M292,120 L408,120" fill="none" stroke="#6B7280" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<text x="350" y="110" font-size="11" font-weight="500" fill="#5B5B66" text-anchor="middle">yes</text>
-<path d="M152,144 L152,180" fill="none" stroke="#6B7280" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<text x="160" y="166" font-size="11" font-weight="500" fill="#5B5B66" text-anchor="start">no</text>
-<path d="M292,204 L408,204" fill="none" stroke="#6B7280" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<text x="350" y="194" font-size="11" font-weight="500" fill="#5B5B66" text-anchor="middle">no</text>
-<path d="M152,228 L152,264" fill="none" stroke="#6B7280" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<text x="160" y="250" font-size="11" font-weight="500" fill="#5B5B66" text-anchor="start">yes</text>
-<path d="M292,288 L408,288" fill="none" stroke="#6B7280" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<text x="350" y="278" font-size="11" font-weight="500" fill="#5B5B66" text-anchor="middle">yes</text>
-<path d="M152,312 L152,348" fill="none" stroke="#6B7280" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<text x="160" y="334" font-size="11" font-weight="500" fill="#5B5B66" text-anchor="start">no</text>
-<path d="M292,372 L408,372" fill="none" stroke="#6B7280" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<text x="350" y="362" font-size="11" font-weight="500" fill="#5B5B66" text-anchor="middle">yes</text>
-<path d="M152,396 L152,432" fill="none" stroke="#6B7280" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<text x="160" y="418" font-size="11" font-weight="500" fill="#5B5B66" text-anchor="start">no</text>
-<path d="M292,456 L408,456" fill="none" stroke="#6B7280" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<text x="350" y="446" font-size="11" font-weight="500" fill="#5B5B66" text-anchor="middle">yes</text>
-<path d="M152,480 L152,516" fill="none" stroke="#6B7280" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<text x="160" y="502" font-size="11" font-weight="500" fill="#5B5B66" text-anchor="start">no</text>
-<rect x="16" y="16" width="272" height="40" rx="9" fill="#F6F6F7" stroke="#E2E2E6" stroke-width="1"/>
-<text x="152" y="40.32" font-size="12" font-weight="500" fill="#18181B" text-anchor="middle">Is there a lock.json?</text>
-<rect x="412" y="16" width="272" height="40" rx="9" fill="#F6F6F7" stroke="#E2E2E6" stroke-width="1"/>
-<text x="548" y="40.32" font-size="12" font-weight="500" fill="#18181B" text-anchor="middle">Nobody is building</text>
-<rect x="16" y="100" width="272" height="40" rx="9" fill="#F6F6F7" stroke="#E2E2E6" stroke-width="1"/>
-<text x="152" y="124.32" font-size="12" font-weight="500" fill="#18181B" text-anchor="middle">Does your app hold it?</text>
-<rect x="412" y="100" width="272" height="40" rx="9" fill="#16A34A" fill-opacity="0.14" stroke="#16A34A" stroke-opacity="0.5" stroke-width="1"/>
-<text x="548" y="124.5" font-size="12.5" font-weight="600" fill="#16A34A" text-anchor="middle">Building: you</text>
-<rect x="16" y="184" width="272" height="40" rx="9" fill="#F6F6F7" stroke="#E2E2E6" stroke-width="1"/>
-<text x="152" y="208.32" font-size="12" font-weight="500" fill="#18181B" text-anchor="middle">Can lock.json be read?</text>
-<rect x="412" y="184" width="272" height="40" rx="9" fill="#B45309" fill-opacity="0.14" stroke="#B45309" stroke-opacity="0.5" stroke-width="1"/>
-<text x="548" y="208.5" font-size="12.5" font-weight="600" fill="#B45309" text-anchor="middle">Building: unknown</text>
-<rect x="16" y="268" width="272" height="40" rx="9" fill="#F6F6F7" stroke="#E2E2E6" stroke-width="1"/>
-<text x="152" y="292.32" font-size="12" font-weight="500" fill="#18181B" text-anchor="middle">Yours, this computer, no claim?</text>
-<rect x="412" y="268" width="272" height="40" rx="9" fill="#B45309" fill-opacity="0.14" stroke="#B45309" stroke-opacity="0.5" stroke-width="1"/>
-<text x="548" y="292.5" font-size="12.5" font-weight="600" fill="#B45309" text-anchor="middle">you, checking → Resume</text>
-<rect x="16" y="352" width="272" height="40" rx="9" fill="#F6F6F7" stroke="#E2E2E6" stroke-width="1"/>
-<text x="152" y="376.32" font-size="12" font-weight="500" fill="#18181B" text-anchor="middle">Did it beat in the last 20 s?</text>
-<rect x="412" y="352" width="272" height="40" rx="9" fill="#F6F6F7" stroke="#E2E2E6" stroke-width="1"/>
-<text x="548" y="376.32" font-size="12" font-weight="500" fill="#18181B" text-anchor="middle">Building: name</text>
-<rect x="16" y="436" width="272" height="40" rx="9" fill="#F6F6F7" stroke="#E2E2E6" stroke-width="1"/>
-<text x="152" y="460.32" font-size="12" font-weight="500" fill="#18181B" text-anchor="middle">Quiet for 2 minutes?</text>
-<rect x="412" y="436" width="272" height="40" rx="9" fill="#7AA116" fill-opacity="0.14" stroke="#7AA116" stroke-opacity="0.5" stroke-width="1"/>
-<text x="548" y="460.5" font-size="12.5" font-weight="600" fill="#5F8A0F" text-anchor="middle">Take over</text>
-<rect x="16" y="520" width="272" height="40" rx="9" fill="#B45309" fill-opacity="0.14" stroke="#B45309" stroke-opacity="0.5" stroke-width="1"/>
-<text x="152" y="544.5" font-size="12.5" font-weight="600" fill="#B45309" text-anchor="middle">Countdown to Take over</text>
+      <style>#lock-decide-root { --color-paper:   #F6F7F8;
+      --color-ink:     #2A2C32;
+      --color-muted:   #5F626A;
+      --color-accent:  #2A2C32;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', 'Noto Serif KR', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #lock-decide-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #lock-decide-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#lock-decide-root .diagram-container { overflow-x: visible; }
+}</style><marker id="lock-decide-lock-decide-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto-start-reverse"><polygon points="0 0, 8 3, 0 6" fill="#5F626A"/></marker><marker id="lock-decide-lock-decide-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto-start-reverse"><polygon points="0 0, 8 3, 0 6" fill="#2A2C32"/></marker><marker id="lock-decide-lock-decide-arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polyline points="0 0, 8 3, 0 6" fill="none" stroke="#5F626A" stroke-width="1.2"/></marker></defs>
+<rect x="0" y="40" width="720" height="824" fill="#F6F7F8"/>
+<path d="M 400,108 L 456,108" fill="none" stroke="#5F626A" stroke-width="1.2" marker-end="url(#lock-decide-lock-decide-arrow)"/>
+<path d="M 220,144 L 220,176" fill="none" stroke="#5F626A" stroke-width="1.2" marker-end="url(#lock-decide-lock-decide-arrow)"/>
+<path d="M 400,212 L 456,212" fill="none" stroke="#5F626A" stroke-width="1.2" marker-end="url(#lock-decide-lock-decide-arrow)"/>
+<path d="M 220,248 L 220,280" fill="none" stroke="#5F626A" stroke-width="1.2" marker-end="url(#lock-decide-lock-decide-arrow)"/>
+<path d="M 400,316 L 456,316" fill="none" stroke="#5F626A" stroke-width="1.2" marker-end="url(#lock-decide-lock-decide-arrow)"/>
+<path d="M 220,352 L 220,384" fill="none" stroke="#5F626A" stroke-width="1.2" marker-end="url(#lock-decide-lock-decide-arrow)"/>
+<path d="M 400,420 L 456,420" fill="none" stroke="#5F626A" stroke-width="1.2" marker-end="url(#lock-decide-lock-decide-arrow)"/>
+<path d="M 220,456 L 220,488" fill="none" stroke="#5F626A" stroke-width="1.2" marker-end="url(#lock-decide-lock-decide-arrow)"/>
+<path d="M 400,524 L 456,524" fill="none" stroke="#5F626A" stroke-width="1.2" marker-end="url(#lock-decide-lock-decide-arrow)"/>
+<path d="M 220,560 L 220,592" fill="none" stroke="#5F626A" stroke-width="1.2" marker-end="url(#lock-decide-lock-decide-arrow)"/>
+<path d="M 400,628 L 456,628" fill="none" stroke="#5F626A" stroke-width="1.2" marker-end="url(#lock-decide-lock-decide-arrow)"/>
+<path d="M 220,664 L 220,696" fill="none" stroke="#5F626A" stroke-width="1.2" marker-end="url(#lock-decide-lock-decide-arrow)"/>
+<rect x="416" y="88" width="24" height="12" rx="2" fill="#F6F7F8"/><text x="428" y="97" fill="#5F626A" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">NO</text>
+<rect x="228" y="154" width="28" height="12" rx="2" fill="#F6F7F8"/><text x="242" y="163" fill="#5F626A" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">YES</text>
+<rect x="414" y="192" width="28" height="12" rx="2" fill="#F6F7F8"/><text x="428" y="201" fill="#5F626A" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">YES</text>
+<rect x="228" y="258" width="24" height="12" rx="2" fill="#F6F7F8"/><text x="240" y="267" fill="#5F626A" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">NO</text>
+<rect x="416" y="296" width="24" height="12" rx="2" fill="#F6F7F8"/><text x="428" y="305" fill="#5F626A" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">NO</text>
+<rect x="228" y="362" width="28" height="12" rx="2" fill="#F6F7F8"/><text x="242" y="371" fill="#5F626A" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">YES</text>
+<rect x="414" y="400" width="28" height="12" rx="2" fill="#F6F7F8"/><text x="428" y="409" fill="#5F626A" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">YES</text>
+<rect x="228" y="466" width="24" height="12" rx="2" fill="#F6F7F8"/><text x="240" y="475" fill="#5F626A" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">NO</text>
+<rect x="414" y="504" width="28" height="12" rx="2" fill="#F6F7F8"/><text x="428" y="513" fill="#5F626A" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">YES</text>
+<rect x="228" y="570" width="24" height="12" rx="2" fill="#F6F7F8"/><text x="240" y="579" fill="#5F626A" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">NO</text>
+<rect x="414" y="608" width="28" height="12" rx="2" fill="#F6F7F8"/><text x="428" y="617" fill="#5F626A" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">YES</text>
+<rect x="228" y="674" width="24" height="12" rx="2" fill="#F6F7F8"/><text x="240" y="683" fill="#5F626A" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">NO</text>
+<polygon points="220,72 400,108 220,144 40,108" fill="#F6F7F8"/><polygon points="220,72 400,108 220,144 40,108" fill="#FFFFFF" stroke="#A9ACB3" stroke-width="1"/><text x="220" y="112" fill="#2A2C32" font-size="11" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Is there a lock.json?</text>
+<rect x="456" y="80" width="224" height="56" rx="28" fill="#F6F7F8"/><rect x="456" y="80" width="224" height="56" rx="28" fill="#FFFFFF" stroke="#A9ACB3" stroke-width="1"/><text x="568" y="112" fill="#2A2C32" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Nobody is building</text>
+<polygon points="220,176 400,212 220,248 40,212" fill="#F6F7F8"/><polygon points="220,176 400,212 220,248 40,212" fill="#FFFFFF" stroke="#A9ACB3" stroke-width="1"/><text x="220" y="216" fill="#2A2C32" font-size="11" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Does your app hold it?</text>
+<rect x="456" y="184" width="224" height="56" rx="6" fill="#F6F7F8"/><rect x="456" y="184" width="224" height="56" rx="6" fill="#FFFFFF" stroke="#2A2C32" stroke-width="2"/><text x="568" y="216" fill="#2A2C32" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Building: you</text>
+<polygon points="220,280 400,316 220,352 40,316" fill="#F6F7F8"/><polygon points="220,280 400,316 220,352 40,316" fill="#FFFFFF" stroke="#A9ACB3" stroke-width="1"/><text x="220" y="320" fill="#2A2C32" font-size="11" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Can lock.json be read?</text>
+<rect x="456" y="288" width="224" height="56" rx="28" fill="#F6F7F8"/><rect x="456" y="288" width="224" height="56" rx="28" fill="#FFFFFF" stroke="#A9ACB3" stroke-width="1"/><text x="568" y="320" fill="#2A2C32" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Building: unknown</text>
+<polygon points="220,384 400,420 220,456 40,420" fill="#F6F7F8"/><polygon points="220,384 400,420 220,456 40,420" fill="#FFFFFF" stroke="#A9ACB3" stroke-width="1"/><text x="220" y="424" fill="#2A2C32" font-size="11" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Yours, this computer, no claim?</text>
+<rect x="456" y="392" width="224" height="56" rx="28" fill="#F6F7F8"/><rect x="456" y="392" width="224" height="56" rx="28" fill="#FFFFFF" stroke="#A9ACB3" stroke-width="1"/><text x="568" y="424" fill="#2A2C32" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">You, checking → Resume</text>
+<polygon points="220,488 400,524 220,560 40,524" fill="#F6F7F8"/><polygon points="220,488 400,524 220,560 40,524" fill="#FFFFFF" stroke="#A9ACB3" stroke-width="1"/><text x="220" y="528" fill="#2A2C32" font-size="11" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Did it beat in the last 20 s?</text>
+<rect x="456" y="496" width="224" height="56" rx="28" fill="#F6F7F8"/><rect x="456" y="496" width="224" height="56" rx="28" fill="#FFFFFF" stroke="#A9ACB3" stroke-width="1"/><text x="568" y="528" fill="#2A2C32" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Building: name</text>
+<polygon points="220,592 400,628 220,664 40,628" fill="#F6F7F8"/><polygon points="220,592 400,628 220,664 40,628" fill="#FFFFFF" stroke="#A9ACB3" stroke-width="1"/><text x="220" y="632" fill="#2A2C32" font-size="11" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Quiet for 2 minutes?</text>
+<rect x="456" y="600" width="224" height="56" rx="6" fill="#F6F7F8"/><rect x="456" y="600" width="224" height="56" rx="6" fill="#FFFFFF" stroke="#2A2C32" stroke-width="2"/><text x="568" y="632" fill="#2A2C32" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Take over</text>
+<rect x="100" y="696" width="240" height="56" rx="28" fill="#F6F7F8"/><rect x="100" y="696" width="240" height="56" rx="28" fill="#FFFFFF" stroke="#A9ACB3" stroke-width="1"/><text x="220" y="728" fill="#2A2C32" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Countdown to Take over</text>
+<line x1="40" y1="800" x2="680" y2="800" stroke="#2a2c32" stroke-width="0.8" stroke-opacity="0.12"/>
+<text x="40" y="818" fill="#5F626A" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" letter-spacing="0.18em">LEGEND</text>
+<rect x="40" y="830" width="16" height="12" rx="2" fill="#FFFFFF" stroke="#2A2C32" stroke-width="2"/>
+<text x="62" y="839" fill="#5F626A" font-size="9" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">What you can act on</text>
+<rect x="188" y="830" width="16" height="12" rx="2" fill="#FFFFFF" stroke="#A9ACB3" stroke-width="1"/>
+<text x="210" y="839" fill="#5F626A" font-size="9" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">Question or what it shows</text>
+<line x1="364" y1="836" x2="392" y2="836" stroke="#5F626A" stroke-width="1.2" marker-end="url(#lock-decide-lock-decide-arrow)"/>
+<text x="400" y="839" fill="#5F626A" font-size="9" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">Answer</text>
 </svg>

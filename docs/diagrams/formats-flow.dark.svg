@@ -1,85 +1,56 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="700" height="868" viewBox="0 0 700 868" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif">
-<title>How Kinemate turns one STEP file into eight files in four formats: a scan of the STEP text writes tree.json for the parts tree in the browser; processing reads model.step in full with OpenCascade and saves the fast reopen copy reopen-r2.xbf; its shapes are measured into parts.json for the AI tool box and made into triangles in raw.glb; the pack step turns raw.glb into the model folder with model.glb, model-far.glb and model.json, which the 3D view in the browser opens</title>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 40 760 872" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="formats-flow-dark-title formats-flow-dark-desc" id="formats-flow-dark-root">
+<title id="formats-flow-dark-title">From one STEP file to eight files</title>
+<desc id="formats-flow-dark-desc">Kinemate turns one STEP file into eight files in four formats: a scan of the STEP text writes tree.json for the parts tree; processing reads model.step in full with OpenCascade and saves reopen-r2.xbf; its shapes are measured into parts.json for the AI tool box and made into triangles in raw.glb; the pack step turns raw.glb into model.glb, model-far.glb and model.json, which the 3D view opens.</desc>
 <defs>
-<marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1.5,1.5 L8.5,5 L1.5,8.5 Z" fill="#8E949B" stroke="#8E949B" stroke-width="1.5" stroke-linejoin="round"/></marker>
-</defs>
-<rect x="444" y="394" width="192" height="290" rx="12" fill="#A1A1A6" fill-opacity="0.04" stroke="#A1A1A6" stroke-opacity="0.8" stroke-width="1.25" stroke-dasharray="5 4"/>
-<text x="458" y="420" font-size="13" font-weight="600" fill="#A1A1A6" text-anchor="start">model/</text>
-<path d="M252,90 L252,104 Q252,114 242,114 L106,114 Q96,114 96,124 L96,138" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<text x="174" y="104" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="middle">scan the text</text>
-<path d="M252,90 L252,104 Q252,114 262,114 L398,114 Q408,114 408,124 L408,138" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<text x="330" y="104" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="middle">read in full</text>
-<path d="M408,216 L408,230 Q408,240 398,240 L286,240 Q276,240 276,250 L276,264" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<text x="342" y="230" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="middle">measure</text>
-<path d="M408,216 L408,230 Q408,240 418,240 L530,240 Q540,240 540,250 L540,264" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<text x="474" y="230" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="middle">make triangles</text>
-<path d="M540,342 L540,390" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<text x="548" y="370" font-size="11" font-weight="500" fill="#A1A1A6" text-anchor="start">pack</text>
-<path d="M96,216 L96,736" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<path d="M276,342 L276,736" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<path d="M540,688 L540,736" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<rect x="172" y="16" width="160" height="70" rx="9" fill="#60A5FA" fill-opacity="0.14" stroke="#60A5FA" stroke-opacity="0.5" stroke-width="1"/>
-
-<rect x="16" y="142" width="160" height="70" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
-
-<rect x="328" y="142" width="160" height="70" rx="9" fill="#60A5FA" fill-opacity="0.14" stroke="#60A5FA" stroke-opacity="0.5" stroke-width="1"/>
-
-<rect x="196" y="268" width="160" height="70" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
-
-<rect x="460" y="268" width="160" height="70" rx="9" fill="#4ADE80" fill-opacity="0.14" stroke="#4ADE80" stroke-opacity="0.5" stroke-width="1"/>
-
-<rect x="460" y="434" width="160" height="70" rx="9" fill="#4ADE80" fill-opacity="0.14" stroke="#4ADE80" stroke-opacity="0.5" stroke-width="1"/>
-
-<rect x="460" y="516" width="160" height="70" rx="9" fill="#4ADE80" fill-opacity="0.14" stroke="#4ADE80" stroke-opacity="0.5" stroke-width="1"/>
-
-<rect x="460" y="598" width="160" height="70" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
-
-<rect x="16" y="740" width="160" height="70" rx="9" fill="none" stroke="#2E2E33" stroke-width="1.25" stroke-dasharray="4 4" stroke-linecap="round"/>
-
-<rect x="196" y="740" width="160" height="70" rx="9" fill="none" stroke="#2E2E33" stroke-width="1.25" stroke-dasharray="4 4" stroke-linecap="round"/>
-
-<rect x="460" y="740" width="160" height="70" rx="9" fill="none" stroke="#2E2E33" stroke-width="1.25" stroke-dasharray="4 4" stroke-linecap="round"/>
-
-<rect x="16" y="838" width="14" height="14" rx="9" fill="#60A5FA" fill-opacity="0.14" stroke="#60A5FA" stroke-opacity="0.5" stroke-width="1"/>
-
-<rect x="196.15" y="838" width="14" height="14" rx="9" fill="#4ADE80" fill-opacity="0.14" stroke="#4ADE80" stroke-opacity="0.5" stroke-width="1"/>
-
-<rect x="319.99" y="838" width="14" height="14" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
-
-<rect x="455.77" y="838" width="14" height="14" rx="9" fill="none" stroke="#2E2E33" stroke-width="1.25" stroke-dasharray="4 4" stroke-linecap="round"/>
-
-<text x="252" y="36" font-size="10.5" font-weight="700" letter-spacing="0.84" fill="#60A5FA" text-anchor="middle">STEP</text>
-<text x="252" y="55" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">model.step</text>
-<text x="252" y="71" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">the file you import</text>
-<text x="96" y="162" font-size="10.5" font-weight="700" letter-spacing="0.84" fill="#A1A1A6" text-anchor="middle">JSON</text>
-<text x="96" y="181" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">tree.json</text>
-<text x="96" y="197" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">every part&#x27;s path and name</text>
-<text x="408" y="162" font-size="10.5" font-weight="700" letter-spacing="0.84" fill="#60A5FA" text-anchor="middle">XBF</text>
-<text x="408" y="181" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">reopen-r2.xbf</text>
-<text x="408" y="197" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">OpenCascade&#x27;s fast copy</text>
-<text x="276" y="288" font-size="10.5" font-weight="700" letter-spacing="0.84" fill="#A1A1A6" text-anchor="middle">JSON</text>
-<text x="276" y="307" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">parts.json</text>
-<text x="276" y="323" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">every part, measured in mm</text>
-<text x="540" y="288" font-size="10.5" font-weight="700" letter-spacing="0.84" fill="#4ADE80" text-anchor="middle">GLB</text>
-<text x="540" y="307" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">raw.glb</text>
-<text x="540" y="323" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">one mesh for every part</text>
-<text x="540" y="454" font-size="10.5" font-weight="700" letter-spacing="0.84" fill="#4ADE80" text-anchor="middle">GLB</text>
-<text x="540" y="473" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">model.glb</text>
-<text x="540" y="489" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">shared and compressed</text>
-<text x="540" y="536" font-size="10.5" font-weight="700" letter-spacing="0.84" fill="#4ADE80" text-anchor="middle">GLB</text>
-<text x="540" y="555" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">model-far.glb</text>
-<text x="540" y="571" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">simplified to within 3 mm</text>
-<text x="540" y="618" font-size="10.5" font-weight="700" letter-spacing="0.84" fill="#A1A1A6" text-anchor="middle">JSON</text>
-<text x="540" y="637" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">model.json</text>
-<text x="540" y="653" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">sizes, counts and timings</text>
-<text x="96" y="772" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">Parts tree</text>
-<text x="96" y="788" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">in the browser</text>
-<text x="276" y="772" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">AI tool box</text>
-<text x="276" y="788" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">proposes what moves</text>
-<text x="540" y="772" font-size="12.5" font-weight="600" fill="#EDEDED" text-anchor="middle">3D view</text>
-<text x="540" y="788" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">in the browser</text>
-<text x="38" y="849" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="start">Exact shapes: STEP, XBF</text>
-<text x="218.15" y="849" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="start">Triangles: GLB</text>
-<text x="341.99" y="849" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="start">Plain data: JSON</text>
-<text x="477.77" y="849" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="start">Where it is used</text>
+      <style>#formats-flow-dark-root { --color-paper:   #18191C;
+      --color-ink:     #F5F5F4;
+      --color-muted:   #ACAEB6;
+      --color-accent:  #C6F432;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', 'Noto Serif KR', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #formats-flow-dark-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #formats-flow-dark-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#formats-flow-dark-root .diagram-container { overflow-x: visible; }
+}</style><marker id="formats-flow-dark-formats-flow-dark-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto-start-reverse"><polygon points="0 0, 8 3, 0 6" fill="#ACAEB6"/></marker><marker id="formats-flow-dark-formats-flow-dark-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto-start-reverse"><polygon points="0 0, 8 3, 0 6" fill="#C6F432"/></marker><marker id="formats-flow-dark-formats-flow-dark-arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polyline points="0 0, 8 3, 0 6" fill="none" stroke="#ACAEB6" stroke-width="1.2"/></marker></defs>
+<rect x="0" y="40" width="760" height="872" fill="#18191C"/>
+<rect x="500" y="440" width="240" height="296" rx="8" fill="#f5f5f4" stroke="#f5f5f4" stroke-width="0.8" stroke-dasharray="4,4" fill-opacity="0.02" stroke-opacity="0.18"/>
+<rect x="512" y="444" width="40" height="12" rx="2" fill="#18191C"/>
+<text x="532" y="453" fill="#ACAEB6" font-size="7" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.14em">MODEL/</text>
+<path d="M 230,136 L 230,160 Q 230,168 222,168 L 148,168 Q 140,168 140,176 L 140,200" fill="none" stroke="#ACAEB6" stroke-width="1.2" marker-end="url(#formats-flow-dark-formats-flow-dark-arrow)"/>
+<path d="M 290,136 L 290,160 Q 290,168 298,168 L 492,168 Q 500,168 500,176 L 500,200" fill="none" stroke="#ACAEB6" stroke-width="1.2" marker-end="url(#formats-flow-dark-formats-flow-dark-arrow)"/>
+<path d="M 470,264 L 470,288 Q 470,296 462,296 L 388,296 Q 380,296 380,304 L 380,328" fill="none" stroke="#ACAEB6" stroke-width="1.2" marker-end="url(#formats-flow-dark-formats-flow-dark-arrow)"/>
+<path d="M 530,264 L 530,288 Q 530,296 538,296 L 612,296 Q 620,296 620,304 L 620,328" fill="none" stroke="#ACAEB6" stroke-width="1.2" marker-end="url(#formats-flow-dark-formats-flow-dark-arrow)"/>
+<path d="M 620,392 L 620,440" fill="none" stroke="#ACAEB6" stroke-width="1.2" marker-end="url(#formats-flow-dark-formats-flow-dark-arrow)"/>
+<path d="M 140,264 L 140,776" fill="none" stroke="#ACAEB6" stroke-width="1.2" marker-end="url(#formats-flow-dark-formats-flow-dark-arrow)"/>
+<path d="M 380,392 L 380,776" fill="none" stroke="#ACAEB6" stroke-width="1.2" marker-end="url(#formats-flow-dark-formats-flow-dark-arrow)"/>
+<path d="M 620,736 L 620,776" fill="none" stroke="#ACAEB6" stroke-width="1.2" marker-end="url(#formats-flow-dark-formats-flow-dark-arrow)"/>
+<rect x="143" y="150" width="84" height="12" rx="2" fill="#18191C"/><text x="185" y="159" fill="#ACAEB6" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">SCAN THE TEXT</text>
+<rect x="357" y="150" width="76" height="12" rx="2" fill="#18191C"/><text x="395" y="159" fill="#ACAEB6" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">READ IN FULL</text>
+<rect x="399" y="278" width="52" height="12" rx="2" fill="#18191C"/><text x="425" y="287" fill="#ACAEB6" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">MEASURE</text>
+<rect x="545" y="278" width="60" height="12" rx="2" fill="#18191C"/><text x="575" y="287" fill="#ACAEB6" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">TRIANGLES</text>
+<rect x="628" y="410" width="32" height="12" rx="2" fill="#18191C"/><text x="644" y="419" fill="#ACAEB6" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">PACK</text>
+<rect x="160" y="72" width="200" height="64" rx="6" fill="#18191C"/><rect x="160" y="72" width="200" height="64" rx="6" fill="#232428" stroke="#C6F432" stroke-width="1.6"/><rect x="168" y="80" width="32" height="12" rx="2" fill="#C6F432"/><text x="184" y="89" fill="#0B0B0C" font-size="7" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">STEP</text><text x="260" y="108.5" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">model.step</text><text x="260" y="123.5" fill="#ACAEB6" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">the file you import</text>
+<rect x="40" y="200" width="200" height="64" rx="6" fill="#18191C"/><rect x="40" y="200" width="200" height="64" rx="6" fill="#f5f5f4" stroke="#ACAEB6" stroke-width="1" fill-opacity="0.05"/><rect x="48" y="208" width="32" height="12" rx="2" fill="none" stroke="#acaeb6" stroke-width="0.8" stroke-opacity="0.6"/><text x="64" y="217" fill="#ACAEB6" font-size="7" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">JSON</text><text x="140" y="236.5" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">tree.json</text><text x="140" y="251.5" fill="#ACAEB6" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">every part's path and name</text>
+<rect x="400" y="200" width="200" height="64" rx="6" fill="#18191C"/><rect x="400" y="200" width="200" height="64" rx="6" fill="#232428" stroke="#7C7E86" stroke-width="1"/><rect x="408" y="208" width="28" height="12" rx="2" fill="none" stroke="#acaeb6" stroke-width="0.8" stroke-opacity="0.6"/><text x="422" y="217" fill="#ACAEB6" font-size="7" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">XBF</text><text x="500" y="236.5" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">reopen-r2.xbf</text><text x="500" y="251.5" fill="#ACAEB6" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">OpenCascade's fast copy</text>
+<rect x="280" y="328" width="200" height="64" rx="6" fill="#18191C"/><rect x="280" y="328" width="200" height="64" rx="6" fill="#f5f5f4" stroke="#ACAEB6" stroke-width="1" fill-opacity="0.05"/><rect x="288" y="336" width="32" height="12" rx="2" fill="none" stroke="#acaeb6" stroke-width="0.8" stroke-opacity="0.6"/><text x="304" y="345" fill="#ACAEB6" font-size="7" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">JSON</text><text x="380" y="364.5" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">parts.json</text><text x="380" y="379.5" fill="#ACAEB6" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">every part, measured in mm</text>
+<rect x="520" y="328" width="200" height="64" rx="6" fill="#18191C"/><rect x="520" y="328" width="200" height="64" rx="6" fill="#232428" stroke="#7C7E86" stroke-width="1"/><rect x="528" y="336" width="28" height="12" rx="2" fill="none" stroke="#acaeb6" stroke-width="0.8" stroke-opacity="0.6"/><text x="542" y="345" fill="#ACAEB6" font-size="7" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">GLB</text><text x="620" y="364.5" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">raw.glb</text><text x="620" y="379.5" fill="#ACAEB6" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">one mesh for every part</text>
+<rect x="520" y="472" width="200" height="64" rx="6" fill="#18191C"/><rect x="520" y="472" width="200" height="64" rx="6" fill="#232428" stroke="#7C7E86" stroke-width="1"/><rect x="528" y="480" width="28" height="12" rx="2" fill="none" stroke="#acaeb6" stroke-width="0.8" stroke-opacity="0.6"/><text x="542" y="489" fill="#ACAEB6" font-size="7" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">GLB</text><text x="620" y="508.5" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">model.glb</text><text x="620" y="523.5" fill="#ACAEB6" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">shared and compressed</text>
+<rect x="520" y="568" width="200" height="64" rx="6" fill="#18191C"/><rect x="520" y="568" width="200" height="64" rx="6" fill="#232428" stroke="#7C7E86" stroke-width="1"/><rect x="528" y="576" width="28" height="12" rx="2" fill="none" stroke="#acaeb6" stroke-width="0.8" stroke-opacity="0.6"/><text x="542" y="585" fill="#ACAEB6" font-size="7" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">GLB</text><text x="620" y="604.5" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">model-far.glb</text><text x="620" y="619.5" fill="#ACAEB6" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">simplified to within 3 mm</text>
+<rect x="520" y="664" width="200" height="56" rx="6" fill="#18191C"/><rect x="520" y="664" width="200" height="56" rx="6" fill="#f5f5f4" stroke="#ACAEB6" stroke-width="1" fill-opacity="0.05"/><rect x="528" y="672" width="32" height="12" rx="2" fill="none" stroke="#acaeb6" stroke-width="0.8" stroke-opacity="0.6"/><text x="544" y="681" fill="#ACAEB6" font-size="7" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">JSON</text><text x="620" y="696.5" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">model.json</text><text x="620" y="711.5" fill="#ACAEB6" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">sizes, counts, timings</text>
+<rect x="40" y="776" width="200" height="64" rx="6" fill="#18191C"/><rect x="40" y="776" width="200" height="64" rx="6" fill="#f5f5f4" stroke="#f5f5f4" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.03" stroke-opacity="0.32"/><text x="140" y="804.5" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Parts tree</text><text x="140" y="819.5" fill="#ACAEB6" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">in the browser</text>
+<rect x="280" y="776" width="200" height="64" rx="6" fill="#18191C"/><rect x="280" y="776" width="200" height="64" rx="6" fill="#f5f5f4" stroke="#f5f5f4" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.03" stroke-opacity="0.32"/><text x="380" y="804.5" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">AI tool box</text><text x="380" y="819.5" fill="#ACAEB6" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">proposes what moves</text>
+<rect x="520" y="776" width="200" height="64" rx="6" fill="#18191C"/><rect x="520" y="776" width="200" height="64" rx="6" fill="#f5f5f4" stroke="#f5f5f4" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.03" stroke-opacity="0.32"/><text x="620" y="804.5" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">3D view</text><text x="620" y="819.5" fill="#ACAEB6" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">in the browser</text>
+<line x1="40" y1="856" x2="720" y2="856" stroke="#f5f5f4" stroke-width="0.8" stroke-opacity="0.12"/>
+<text x="40" y="874" fill="#ACAEB6" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" letter-spacing="0.18em">LEGEND</text>
+<rect x="40" y="886" width="16" height="12" rx="2" fill="#232428" stroke="#C6F432" stroke-width="1.6"/>
+<text x="62" y="895" fill="#ACAEB6" font-size="9" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">What you import</text>
+<rect x="168" y="886" width="16" height="12" rx="2" fill="#232428" stroke="#7C7E86" stroke-width="1"/>
+<text x="190" y="895" fill="#ACAEB6" font-size="9" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">Shapes: XBF, GLB</text>
+<rect x="300" y="886" width="16" height="12" rx="2" fill="#f5f5f4" stroke="#ACAEB6" stroke-width="1" fill-opacity="0.05"/>
+<text x="322" y="895" fill="#ACAEB6" font-size="9" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">Plain data: JSON</text>
+<rect x="432" y="886" width="16" height="12" rx="2" fill="#f5f5f4" stroke="#f5f5f4" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.32"/>
+<text x="454" y="895" fill="#ACAEB6" font-size="9" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">Where it is used</text>
 </svg>

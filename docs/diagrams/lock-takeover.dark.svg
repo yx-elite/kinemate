@@ -1,31 +1,49 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="700" height="168" viewBox="0 0 700 168" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif">
-<title>A timeline: while Engineer A beats, Engineer B sees A building; when A&#x27;s app stops, B still sees A for up to 20 seconds, then a countdown, and after 2 minutes of silence B takes over</title>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 56 952 280" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="lock-takeover-dark-title lock-takeover-dark-desc" id="lock-takeover-dark-root">
+<title id="lock-takeover-dark-title">When the builder goes quiet</title>
+<desc id="lock-takeover-dark-desc">While Engineer A beats, Engineer B sees A building; when A's app stops, B still sees A for up to 20 seconds, then a countdown, and after 2 minutes of silence B takes over.</desc>
 <defs>
-<marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1.5,1.5 L8.5,5 L1.5,8.5 Z" fill="#8E949B" stroke="#8E949B" stroke-width="1.5" stroke-linejoin="round"/></marker>
-</defs>
-<path d="M238,132 L266,132" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<path d="M388,132 L416,132" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<path d="M538,132 L566,132" fill="none" stroke="#8E949B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>
-<rect x="120" y="48" width="114" height="40" rx="9" fill="#4ADE80" fill-opacity="0.14" stroke="#4ADE80" stroke-opacity="0.5" stroke-width="1"/>
-<text x="177" y="72.5" font-size="12.5" font-weight="600" fill="#4ADE80" text-anchor="middle">beats every 10 s</text>
-<rect x="270" y="48" width="114" height="40" rx="9" fill="#F87171" fill-opacity="0.14" stroke="#F87171" stroke-opacity="0.5" stroke-width="1"/>
-<text x="327" y="72.5" font-size="12.5" font-weight="600" fill="#F87171" text-anchor="middle">stopped</text>
-<rect x="420" y="48" width="114" height="40" rx="9" fill="none" stroke="#2E2E33" stroke-width="1.25" stroke-dasharray="4 4" stroke-linecap="round"/>
-<text x="477" y="71.96" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">silent</text>
-<rect x="570" y="48" width="114" height="40" rx="9" fill="none" stroke="#2E2E33" stroke-width="1.25" stroke-dasharray="4 4" stroke-linecap="round"/>
-<text x="627" y="71.96" font-size="11" font-weight="400" fill="#A1A1A6" text-anchor="middle">silent</text>
-<rect x="120" y="112" width="114" height="40" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
-<text x="177" y="136.32" font-size="12" font-weight="500" fill="#EDEDED" text-anchor="middle">sees A building</text>
-<rect x="270" y="112" width="114" height="40" rx="9" fill="#18181B" stroke="#2E2E33" stroke-width="1"/>
-<text x="327" y="136.32" font-size="12" font-weight="500" fill="#EDEDED" text-anchor="middle">still sees A</text>
-<rect x="420" y="112" width="114" height="40" rx="9" fill="#F5A524" fill-opacity="0.14" stroke="#F5A524" stroke-opacity="0.5" stroke-width="1"/>
-<text x="477" y="136.5" font-size="12.5" font-weight="600" fill="#F5A524" text-anchor="middle">countdown</text>
-<rect x="570" y="112" width="114" height="40" rx="9" fill="#7AA116" fill-opacity="0.14" stroke="#8FBF2A" stroke-opacity="0.5" stroke-width="1"/>
-<text x="627" y="136.5" font-size="12.5" font-weight="600" fill="#8FBF2A" text-anchor="middle">takes over</text>
-<text x="177" y="30" font-size="12" font-weight="600" fill="#EDEDED" text-anchor="middle">Normal</text>
-<text x="327" y="30" font-size="12" font-weight="600" fill="#EDEDED" text-anchor="middle">A&#x27;s app stops</text>
-<text x="477" y="30" font-size="12" font-weight="600" fill="#EDEDED" text-anchor="middle">20 s silent</text>
-<text x="627" y="30" font-size="12" font-weight="600" fill="#EDEDED" text-anchor="middle">2 min silent</text>
-<text x="16" y="73" font-size="13" font-weight="600" fill="#EDEDED" text-anchor="start">Engineer A</text>
-<text x="16" y="137" font-size="13" font-weight="600" fill="#EDEDED" text-anchor="start">Engineer B</text>
+      <style>#lock-takeover-dark-root { --color-paper:   #18191C;
+      --color-ink:     #F5F5F4;
+      --color-muted:   #ACAEB6;
+      --color-accent:  #C6F432;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', 'Noto Serif KR', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #lock-takeover-dark-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #lock-takeover-dark-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#lock-takeover-dark-root .diagram-container { overflow-x: visible; }
+}</style><marker id="lock-takeover-dark-lock-takeover-dark-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto-start-reverse"><polygon points="0 0, 8 3, 0 6" fill="#ACAEB6"/></marker><marker id="lock-takeover-dark-lock-takeover-dark-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto-start-reverse"><polygon points="0 0, 8 3, 0 6" fill="#C6F432"/></marker><marker id="lock-takeover-dark-lock-takeover-dark-arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polyline points="0 0, 8 3, 0 6" fill="none" stroke="#ACAEB6" stroke-width="1.2"/></marker></defs>
+<rect x="0" y="56" width="952" height="280" fill="#18191C"/>
+<path d="M 360,136 L 392,136" fill="none" stroke="#ACAEB6" stroke-width="1.2" marker-end="url(#lock-takeover-dark-lock-takeover-dark-arrow)"/>
+<path d="M 544,136 L 576,136" fill="none" stroke="#ACAEB6" stroke-width="1.2" marker-end="url(#lock-takeover-dark-lock-takeover-dark-arrow)"/>
+<path d="M 728,136 L 760,136" fill="none" stroke="#ACAEB6" stroke-width="1.2" marker-end="url(#lock-takeover-dark-lock-takeover-dark-arrow)"/>
+<path d="M 360,216 L 392,216" fill="none" stroke="#ACAEB6" stroke-width="1.2" marker-end="url(#lock-takeover-dark-lock-takeover-dark-arrow)"/>
+<path d="M 544,216 L 576,216" fill="none" stroke="#ACAEB6" stroke-width="1.2" marker-end="url(#lock-takeover-dark-lock-takeover-dark-arrow)"/>
+<path d="M 728,216 L 760,216" fill="none" stroke="#ACAEB6" stroke-width="1.2" marker-end="url(#lock-takeover-dark-lock-takeover-dark-arrow)"/>
+<text x="284" y="88" fill="#F5F5F4" font-size="10" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle" letter-spacing="0">Normal</text>
+<text x="468" y="88" fill="#F5F5F4" font-size="10" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle" letter-spacing="0">A's app stops</text>
+<text x="652" y="88" fill="#F5F5F4" font-size="10" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle" letter-spacing="0">20 s silent</text>
+<text x="836" y="88" fill="#F5F5F4" font-size="10" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle" letter-spacing="0">2 min silent</text>
+<text x="40" y="142" fill="#F5F5F4" font-size="11" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="start" letter-spacing="0">Engineer A</text>
+<rect x="208" y="112" width="152" height="48" rx="6" fill="#18191C"/><rect x="208" y="112" width="152" height="48" rx="6" fill="#232428" stroke="#7C7E86" stroke-width="1"/><text x="284" y="140" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">beats every 10 s</text>
+<rect x="392" y="112" width="152" height="48" rx="6" fill="#18191C"/><rect x="392" y="112" width="152" height="48" rx="6" fill="#f5f5f4" stroke="#f5f5f4" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.03" stroke-opacity="0.32"/><text x="468" y="140" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">stopped</text>
+<rect x="576" y="112" width="152" height="48" rx="6" fill="#18191C"/><rect x="576" y="112" width="152" height="48" rx="6" fill="#f5f5f4" stroke="#f5f5f4" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.03" stroke-opacity="0.32"/><text x="652" y="140" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">silent</text>
+<rect x="760" y="112" width="152" height="48" rx="6" fill="#18191C"/><rect x="760" y="112" width="152" height="48" rx="6" fill="#f5f5f4" stroke="#f5f5f4" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.03" stroke-opacity="0.32"/><text x="836" y="140" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">silent</text>
+<text x="40" y="222" fill="#F5F5F4" font-size="11" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="start" letter-spacing="0">Engineer B</text>
+<rect x="208" y="192" width="152" height="48" rx="6" fill="#18191C"/><rect x="208" y="192" width="152" height="48" rx="6" fill="#f5f5f4" stroke="#ACAEB6" stroke-width="1" fill-opacity="0.05"/><text x="284" y="220" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">sees A building</text>
+<rect x="392" y="192" width="152" height="48" rx="6" fill="#18191C"/><rect x="392" y="192" width="152" height="48" rx="6" fill="#f5f5f4" stroke="#ACAEB6" stroke-width="1" fill-opacity="0.05"/><text x="468" y="220" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">still sees A</text>
+<rect x="576" y="192" width="152" height="48" rx="6" fill="#18191C"/><rect x="576" y="192" width="152" height="48" rx="6" fill="#232428" stroke="#7C7E86" stroke-width="1"/><text x="652" y="220" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">countdown</text>
+<rect x="760" y="192" width="152" height="48" rx="6" fill="#18191C"/><rect x="760" y="192" width="152" height="48" rx="6" fill="#232428" stroke="#C6F432" stroke-width="1.6"/><text x="836" y="220" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">takes over</text>
+<line x1="40" y1="272" x2="912" y2="272" stroke="#f5f5f4" stroke-width="0.8" stroke-opacity="0.12"/>
+<text x="40" y="290" fill="#ACAEB6" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" letter-spacing="0.18em">LEGEND</text>
+<rect x="40" y="302" width="16" height="12" rx="2" fill="#232428" stroke="#C6F432" stroke-width="1.6"/>
+<text x="62" y="311" fill="#ACAEB6" font-size="9" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">B builds now</text>
+<rect x="152" y="302" width="16" height="12" rx="2" fill="#232428" stroke="#7C7E86" stroke-width="1"/>
+<text x="174" y="311" fill="#ACAEB6" font-size="9" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">Busy</text>
+<rect x="224" y="302" width="16" height="12" rx="2" fill="#f5f5f4" stroke="#f5f5f4" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.32"/>
+<text x="246" y="311" fill="#ACAEB6" font-size="9" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">Silent</text>
+<rect x="304" y="302" width="16" height="12" rx="2" fill="#f5f5f4" stroke="#ACAEB6" stroke-width="1" fill-opacity="0.05"/>
+<text x="326" y="311" fill="#ACAEB6" font-size="9" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">What B sees</text>
 </svg>
