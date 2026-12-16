@@ -20,6 +20,7 @@ import { type ChatHandle, MOTION_WIDTH, MotionPanel, useMotionWidth } from "@/co
 import { ViewsProvider } from "@/components/motion/suggested-views";
 import { pathsOf } from "@/components/motion/refs";
 import { TimelineDock } from "@/components/motion/timeline/dock";
+import { MakeMoveCard, useMakeMove } from "@/components/motion/make-move-card";
 import { useMotion } from "@/components/motion/use-motion";
 import type { WidthRange } from "@/hooks/use-kept-width";
 import { partCopies } from "@/components/look/part-copies";
@@ -136,21 +137,6 @@ export function ModelStage({
   const [look, changeLook] = useTreeLook(page === "model" ? undefined : page);
   const lookApi = moduleApi(workspaceId, moduleId, "look");
   const placement = usePlacement(moduleApi(workspaceId, moduleId, "placement"), savedPlacement, canEdit);
-  const section = useSection();
-  const facePick = useFacePick(
-    (picked) => ("cut" in picked ? section.picked(picked.cut) : void placement.change(picked)),
-    (kind) => kind === "cut" && section.pickStopped(),
-  );
-  /** The Section button: opens the tool, from the cut there is or from a face you pick, or, while it is open, keeps what it shows. */
-  const toggleSection = () => {
-    if (!section.editing) {
-      section.open();
-      if (!section.cut) facePick.start("cut");
-    } else {
-      if (facePick.picking?.kind === "cut") facePick.stop();
-      section.done();
-    }
-  };
   const history = useHistory(canEdit);
   useUndoKeys(history);
   const light = useChoice<Light>(lookApi, "light", savedLight, canEdit, history);
@@ -211,6 +197,24 @@ export function ModelStage({
   /** The newest proposal, whose draft cycle plays on the Motion page until you accept it. */
   const [newest, setNewest] = useState<ProposalListed>();
   const motionFile = useMotion(workspaceId, moduleId, newest, canEdit, history, you);
+  /** A move you make by hand, from a part's menu on the Motion page: never while Kinora's draft shows, which you accept first. */
+  const makeMove = useMakeMove({ view, motion: motionFile.saved ?? null, change: motionFile.change, up: placement.placed.up, nameOf });
+  const canMake = page === "motion" && canEdit && motionFile.saved !== undefined && !motionFile.draft;
+  const section = useSection();
+  const facePick = useFacePick(
+    (picked) => ("cut" in picked ? section.picked(picked.cut) : "face" in picked ? makeMove.picked(picked.face) : void placement.change(picked)),
+    (kind) => kind === "cut" && section.pickStopped(),
+  );
+  /** The Section button: opens the tool, from the cut there is or from a face you pick, or, while it is open, keeps what it shows. */
+  const toggleSection = () => {
+    if (!section.editing) {
+      section.open();
+      if (!section.cut) facePick.start("cut");
+    } else {
+      if (facePick.picking?.kind === "cut") facePick.stop();
+      section.done();
+    }
+  };
   /** Kinora's change that waits for your Accept: the timeline and the 3D view play it as a preview meanwhile. */
   const [pending, setPending] = useState<PendingChange | null>(null);
   const ghost = useMemo(() => (pending && motionFile.motion && !motionFile.draft ? previewOf(motionFile.motion, pending) : null), [pending, motionFile.motion, motionFile.draft]);
@@ -252,6 +256,7 @@ export function ModelStage({
       ...(page === "look" ? [{ label: "Change its material", onClick: () => select(path) }] : []),
       ...(facts && page === "model" ? [{ label: facts.fastener ? "Not a fastener" : "Mark as fastener", onClick: () => void fasteners.mark(path, !facts.fastener) }] : []),
       ...(mover ? [{ label: `Show ${mover.name}`, onClick: () => setStepMarked(mover.parts) }] : []),
+      ...(!mover && canMake && !makeMove.draft ? [{ label: "Make this move", onClick: () => startMove(path) }] : []),
     ];
     return [
       { label: "Fit to screen", keys: "F", disabled: hidden, onClick: () => view.current?.fitPart(path) },
@@ -264,6 +269,13 @@ export function ModelStage({
       ...(chatting && mover ? [{ label: `Add ${mover.name} to chat`, onClick: () => addMoverToChat(mover) }] : []),
       copyNumber(nameOf(path)),
     ];
+  };
+  /** Opens the card that makes a move of the part at `path`, in place of the chosen step's card. */
+  const startMove = (path: string) => {
+    select(null);
+    setStepArrow(null);
+    setClears((count) => count + 1);
+    makeMove.start(path);
   };
   /** The belt or moving group a part belongs to on the timeline, if any. */
   const moverOf = (path: string) => {
@@ -294,6 +306,7 @@ export function ModelStage({
   if (pageWas !== page) {
     setPageWas(page);
     setChatOpen(false);
+    makeMove.cancel();
   }
   /**
    * While you ask Kinora or read the chat, the cards step aside, so the chat and the machine have the
@@ -314,6 +327,8 @@ export function ModelStage({
   const [clears, setClears] = useState(0);
   /** A click on the model chooses its part. Beside the machine it clears everything: no part, no marked group, no chosen step, nothing see-through. */
   const pick = (path: string | null) => {
+    // While you make a move, a click on a part adds it to the move or takes it away.
+    if (makeMove.draft) return void (path && makeMove.toggle(path));
     select(path);
     if (path !== null) return;
     setMarked(NO_PATHS);
@@ -322,6 +337,21 @@ export function ModelStage({
     view.current?.seeThrough(null);
     setClears((count) => count + 1);
   };
+  /** The card of the move you make, on the stage's right, or under the bar on a phone. Away while you pick a face for it, so the hint shows. */
+  const moveCard = makeMove.draft && !facePick.picking && (
+    <MakeMoveCard
+      key="new-move"
+      draft={makeMove.draft}
+      measured={makeMove.box !== null}
+      nameOf={nameOf}
+      onChange={makeMove.change}
+      onKind={makeMove.kind}
+      onPick={() => facePick.start("move")}
+      onRemove={makeMove.toggle}
+      onMake={makeMove.make}
+      onCancel={makeMove.cancel}
+    />
+  );
   /** The Display card's switches, saved on this computer. */
   const { choices, choose } = useSavedChoices();
   const { counters, floorGrid: grid, motionArrows, arrowSize, motionLabels } = choices;
@@ -362,7 +392,7 @@ export function ModelStage({
   const shown = model && preview === "ready" && fasteners.ready;
 
   return (
-    <div style={{ ...backdrop.style, "--dock": `${dockRoom}px` } as CSSProperties} className="stage-floor @container/stage absolute inset-0 overflow-hidden max-md:top-band">
+    <div style={{ ...backdrop.style, "--dock": `${dockRoom}px` } as CSSProperties} className="stage-floor @container/stage absolute inset-0 overflow-clip max-md:top-band">
       {/* The grid waits on any background while the model opens, in lines that suit it, and goes as the model comes. Once it shows, the 3D view draws its own. */}
       <motion.div
         aria-hidden
@@ -407,11 +437,11 @@ export function ModelStage({
             labels={motionLabels}
             belowFloor={belowFloor}
             selected={selected}
-            marked={pointed.length > 0 ? pointed : phone ? (phoneChat ? marked : stepMarked) : chatOpen ? marked : stepMarked}
+            marked={makeMove.draft?.parts ?? (pointed.length > 0 ? pointed : phone ? (phoneChat ? marked : stepMarked) : chatOpen ? marked : stepMarked)}
             hidden={hiding.hidden}
-            motion={page === "motion" ? (trying ?? ghost ?? motionFile.motion) : null}
+            motion={page === "motion" ? (makeMove.preview?.motion ?? trying ?? ghost ?? motionFile.motion) : null}
             motionOf={`${moduleId}/${revision}`}
-            arrow={page === "motion" && !chatOpen ? stepArrow : null}
+            arrow={page === "motion" && !chatOpen ? (makeMove.preview?.arrow ?? stepArrow) : null}
             pins={pins}
             onMiddles={measuredGroups}
             onSizes={measured}
@@ -436,7 +466,7 @@ export function ModelStage({
       </StageNav>
       {treeHere && tree && revision && (
         <Away away={quiet}>
-          <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} selected={selected} onSelect={select} hiding={hiding} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} nameOf={nameOf} />
+          <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} selected={selected} onSelect={makeMove.draft ? makeMove.toggle : select} hiding={hiding} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} nameOf={nameOf} />
         </Away>
       )}
       {treeHere && !phone && revision && !tree && (tree === undefined || (job && isLive(job))) && <TreeSkeleton width={look.width} />}
@@ -549,6 +579,7 @@ export function ModelStage({
       {shown && (
         <div className={STAGE_TOP}>
           {facePick.picking && <PickHint picking={facePick.picking} onStop={facePick.stop} />}
+          {phone && <AnimatePresence>{moveCard}</AnimatePresence>}
           {section.editing && !facePick.picking && (
             <SectionCard cut={section.cut} onChange={section.onCut} onPick={() => facePick.start("cut")} onRemove={section.remove} onCancel={section.cancel} onDone={section.done} />
           )}
@@ -606,7 +637,9 @@ export function ModelStage({
           this row, and the row slides over it while the chat is shut, so resizing the open chat moves the card at once. */}
       {page === "motion" && shown && !phone && (
         <div style={{ right: EDGE, transform: chatOpen ? undefined : `translateX(${EDGE + motionWidth}px)` }} className={cn("pointer-events-none absolute top-15 bottom-[calc(var(--dock,0px)+3.5rem)] flex transition-transform", GLIDE)}>
-          <div ref={setCardPlace} className="flex h-full flex-col items-end" />
+          <div ref={setCardPlace} className="flex h-full flex-col items-end">
+            <AnimatePresence>{moveCard}</AnimatePresence>
+          </div>
           <div style={{ width: EDGE + motionWidth }} className="shrink-0" />
         </div>
       )}

@@ -8,13 +8,13 @@ import type { Pin } from "./pins.ts";
 import type { FoundMaterials } from "./part-materials.ts";
 import type { FaceHit } from "./picking.ts";
 import { type FaceKind, MM, pickedBy, sideToward } from "./placement.ts";
-import { type Cost, createStage, type Drawn, MOST_WITHOUT_CHIP, type Stage } from "./stage.ts";
+import { type Cost, createStage, type Drawn, type DrawnFace, MOST_WITHOUT_CHIP, type Stage } from "./stage.ts";
 
 /** What a click on a face picks: the floor or the front of the machine, or where to cut it. */
-export type PickKind = FaceKind | "cut";
+export type PickKind = FaceKind | "cut" | "move";
 
-/** What a face you clicked picked: a change to the placement, or a cut. */
-export type FacePicked = PlacementChange | { cut: SectionCut };
+/** What a face you clicked picked: a change to the placement, a cut, or the face itself as drawn, such as the way a part moves. */
+export type FacePicked = PlacementChange | { cut: SectionCut } | { face: DrawnFace };
 
 /** No arrow choices: every belt and group follows the rule. */
 const NO_CHOICES: ArrowChoices = {};
@@ -30,7 +30,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "viewOf" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead"> & { frontInView(): Side | null };
+export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "viewOf" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & { frontInView(): Side | null };
 
 /**
  * A plain 3D preview of a packed model.glb: it fills its box, frames the whole model, and you can
@@ -248,6 +248,7 @@ export function ModelPreview({
     setPlayhead: (seconds) => stage.current?.setPlayhead(seconds),
     play: (speed, loop, until) => stage.current?.play(speed, loop, until),
     pause: () => stage.current?.pause(),
+    measure: (paths) => stage.current?.measure(paths) ?? null,
     watchPlayhead: (listener) => {
       playheadListener.current = listener;
       listener?.(...lastPlayhead.current);
@@ -346,12 +347,17 @@ export function ModelPreview({
   // Effect events read the newest props, so a new render never starts the picking again, which
   // would drop the marker under the pointer.
   const picked = (face: FaceHit): FacePicked | null => {
+    if (pickFace === "move") {
+      const drawn = stage.current?.faceAsDrawn(face);
+      return drawn ? { face: drawn } : null;
+    }
     if (pickFace !== "cut") return pickFace ? pickedBy(pickFace, face, { up, front }) : null;
     const made = stage.current?.cutAlong(face);
     return made ? { cut: made } : null;
   };
   const pickedFace = useEffectEvent((face: FaceHit) => onFacePick?.(picked(face)));
-  const faceFits = useEffectEvent((face: FaceHit) => picked(face) !== null);
+  // Every face shows the way a part moves: the middle of the face is worked out only once it is clicked.
+  const faceFits = useEffectEvent((face: FaceHit) => pickFace === "move" || picked(face) !== null);
   const [faceHere, setFaceHere] = useState<boolean | null>(null);
   const overFace = useEffectEvent((fits: boolean | null) => {
     setFaceHere(fits);

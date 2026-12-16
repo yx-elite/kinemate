@@ -4,7 +4,7 @@ import type { SavedViews } from "@kinemate/schema";
 import { type PreviewHandle, type ViewSide, VIEWS } from "@kinemate/viewer";
 import { cn } from "cn";
 import { ArrowDownFromLine, Fullscreen, Redo2, Scan, Undo2 } from "lucide-react";
-import { type ReactElement, type ReactNode, type RefObject, useEffect, useEffectEvent } from "react";
+import { type KeyboardEvent as KeyEvent, type ReactElement, type ReactNode, type RefObject, useEffect, useEffectEvent, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { GLIDE } from "@/lib/glide";
@@ -27,6 +27,39 @@ export const typing = (target: EventTarget | null) =>
 
 /** Whether a menu or dialog is open: it takes the keys for itself, Escape too, which closes it first. */
 export const menuOpen = () => document.querySelector('[role="dialog"], [role="menu"]') !== null;
+
+/**
+ * Enter is Done and Escape is Cancel for a tool's card on the stage, such as the Section card. A key
+ * pressed elsewhere on the page is heard before the selection does, unless a menu is open or a field
+ * has the keys. A key pressed in the card is heard after its field, so Enter keeps a typed number
+ * first; Enter on one of its buttons presses that button. Give the card `ref` and `onKeyDown`.
+ */
+export function useDoneKeys<T extends HTMLElement>(onDone: () => void, onCancel: () => void) {
+  const ref = useRef<T>(null);
+  /** Says whether the key was Enter or Escape. */
+  const finish = (key: string) => {
+    if (key === "Enter") onDone();
+    else if (key === "Escape") onCancel();
+    else return false;
+    return true;
+  };
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    const inCard = event.target instanceof Node && ref.current?.contains(event.target);
+    if (inCard || event.defaultPrevented || typing(event.target) || menuOpen()) return;
+    if (finish(event.key)) event.preventDefault();
+  });
+  useEffect(() => {
+    window.addEventListener("keydown", press, { capture: true });
+    return () => window.removeEventListener("keydown", press, { capture: true });
+  }, []);
+  const onKeyDown = (event: KeyEvent) => {
+    if (event.key === "Enter" && event.target instanceof HTMLButtonElement) return;
+    if (!finish(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  return { ref, onKeyDown };
+}
 
 /**
  * The bar at the bottom right of the stage: undo and redo, the two views that frame the model, the

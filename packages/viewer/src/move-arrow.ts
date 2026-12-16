@@ -16,39 +16,53 @@ const ALONG = new Vector3(0, 1, 0);
 /**
  * The path of a move in the drawing's frame, in metres: a slide's straight line from where its
  * middle stands before the move to where it stands after, or a turn's arc about its axis, through
- * its middle. `middle` is the group's middle as drawn, in mm. `mount` is the move of the group it
- * is mounted on, in the drawing's frame in metres, which carries the whole path along. Empty for a
- * move that goes nowhere.
+ * its middle. A turn about its own middle, such as an index table's, goes round `around` mm from
+ * its axis instead, such as at the edge of its parts. `middle` is the group's middle as drawn, in
+ * mm. `mount` is the move of the group it is mounted on, in the drawing's frame in metres, which
+ * carries the whole path along. Empty for a move that goes nowhere.
  */
-export function movePath(group: MovingGroup, middle: Vector3, from: number, to: number, mount?: Matrix4): Vector3[] {
-  const path = ownPath(group, middle, from, to);
+export function movePath(group: MovingGroup, middle: Vector3, from: number, to: number, mount?: Matrix4, around = 0): Vector3[] {
+  const path = ownPath(group, middle, from, to, around);
   return mount ? path.map((point) => point.applyMatrix4(mount)) : path;
 }
 
-/** How far a move carries its group's middle, in mm: along a slide, or round the arc of a turn. */
-export function travelOf(group: MovingGroup, middle: Vector3, from: number, to: number): number {
+/** How far a move carries its group's middle, in mm: along a slide, or round the arc of a turn, `around` mm out for a turn about its own middle. */
+export function travelOf(group: MovingGroup, middle: Vector3, from: number, to: number, around = 0): number {
   if (group.kind === "carried") return 0;
   if (group.kind === "slide") return Math.abs(to - from);
+  return ((Math.abs(to - from) * Math.PI) / 180) * armOf(group, middle, around).out.length();
+}
+
+/**
+ * Where a turn's `middle` stands from its axis, in mm: how far along the axis from its origin
+ * (`along`), and how far out from it (`out`). A middle on the axis stands `around` mm out instead,
+ * the way the drawing's X, or Y for a turn about X, goes square to the axis.
+ */
+function armOf(group: Extract<MovingGroup, { kind: "turn" }>, middle: Vector3, around: number) {
   const axis = new Vector3(...group.axis).normalize();
   const arm = middle.clone().sub(new Vector3(...group.origin));
-  const reach = arm.sub(axis.multiplyScalar(arm.dot(axis))).length();
-  return ((Math.abs(to - from) * Math.PI) / 180) * reach;
+  const along = axis.clone().multiplyScalar(arm.dot(axis));
+  const out = arm.sub(along);
+  // A middle closer than 1 mm counts as on the axis, as a pivot rounded to 0.1 mm leaves it.
+  if (out.length() >= 1) return { along, out };
+  const square = new Vector3(Math.abs(axis.x) > 0.9 ? 0 : 1, Math.abs(axis.x) > 0.9 ? 1 : 0, 0);
+  return { along, out: square.sub(axis.clone().multiplyScalar(square.dot(axis))).setLength(around) };
 }
 
 /** A move's path as `movePath` gives it, for a group that is mounted on nothing. */
-function ownPath(group: MovingGroup, middle: Vector3, from: number, to: number): Vector3[] {
+function ownPath(group: MovingGroup, middle: Vector3, from: number, to: number, around: number): Vector3[] {
   if (group.kind === "carried" || from === to) return [];
   const axis = new Vector3(...group.axis).normalize();
   if (group.kind === "slide") return [from, to].map((at) => middle.clone().addScaledVector(axis, at - group.modelledAt).divideScalar(1000));
   const origin = new Vector3(...group.origin);
   // The middle's place round the axis, through its own height on it.
-  const arm = middle.clone().sub(origin);
-  const onAxis = axis.clone().multiplyScalar(arm.dot(axis));
-  if (arm.clone().sub(onAxis).length() < 1e-6) return [];
+  const { along, out } = armOf(group, middle, around);
+  if (out.length() < 1e-6) return [];
   const turned = (angle: number) =>
-    arm
+    out
       .clone()
       .applyAxisAngle(axis, ((angle - group.modelledAt) * Math.PI) / 180)
+      .add(along)
       .add(origin)
       .divideScalar(1000);
   const count = Math.max(2, Math.ceil(Math.abs(to - from) / 5) + 1);

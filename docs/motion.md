@@ -291,7 +291,8 @@ Once you accepted a proposal, the window that builds can change the cycle on the
   parts, its reason, and **Accept** and **Remove**.
 - **A step's arrow in 3D:** while a step is chosen, a see-through lime arrow on its group shows which
   way it moves and how far: a straight arrow for a slide, an arc for a turn (`move-arrow.ts` in
-  `@kinemate/viewer`). On a group mounted on another, it stands where the mount has it as the
+  `@kinemate/viewer`). A turn about its own middle, such as a table, goes round just outside its
+  parts. On a group mounted on another, it stands where the mount has it as the
   step starts, such as on a lift that is up.
 - **Add a step:** every moving group has a row, also with no steps. Point at a row and a quiet **+**
   shows at the playhead; click it, or double-click the row's empty space, to add a step there. A
@@ -312,6 +313,35 @@ the module's lock). Saves go one after another. If one fails, the page says why 
 again. **Undo** and **Redo** put the cycle back the same way, as the changes between the two
 (`changesBetween`). A step added or removed, an approval and Accept all are each one undo step of
 their own, however quickly the next change follows.
+
+## Making a move by hand
+
+When Kinora missed something that moves, make it yourself. On the Motion page, a part's menu (a
+right-click on its row or in 3D, a long press on a touch screen, or the row's "...") has **Make this
+move**, for a part that moves with nothing yet. The builder's window only, and not while a draft of
+Kinora's is open. A card opens on the stage's right (under the top bar on a phone,
+`make-move-card.tsx`), and it starts as a slide of that part, 100 mm up, named after the part. Each
+choice has its name above it, top to bottom in the order you decide them:
+
+- **Parts:** while the card is open, a click on a part, in 3D or in the parts tree, adds it to the
+  move, and a click on it again takes it out. So do the crosses in the card's list. A part that
+  already moves with another group, that holds parts of one that moves on its own, or whose
+  assembly is in the move already can't join, and a note says why (`cantJoin` in `make-move.ts`).
+- **Kind:** Slide, Turn or Belt. A slide and a turn start again from their own first travel
+  (100 mm, 90°), as mm and degrees don't mix. A belt runs across the floor, so a belt that would go
+  up runs along the longer side of its parts instead.
+- **Way:** − or + along X, Y or Z in the drawing, or **Pick face**: the move goes square to the face
+  you click, the same pick as for the front or the cut. A slanted face gives a slanted way, shown as
+  **Face**, with **Flip** in place of − and +. For a turn this is the axis it turns about, and the face's middle
+  is the point it turns about (**Pivot**). Without a face it turns about the middle of its parts.
+- **Stroke** or **Angle**, and **Drawn at**: how far it goes, and where it stands in the drawing
+  (`modelledAt`). The bar under them drags Drawn at from one end of the stroke to the other. A belt has a **Speed** instead, in mm/s, left out when 0.
+
+Meanwhile the stage shows the new move as it would be: its parts in lime and the arrow of its whole
+travel, as a chosen step's. A belt's arrow runs the length of its parts. **Make move** (or Enter)
+adds it to the motion as one change (`adding` in `make-move.ts`), so **Undo** takes it away. It is
+made by hand, sure, with no steps yet: its row on the timeline is where you add them. Its id comes
+from its name (`idFor`), and a belt's top is the top of its parts. Escape or **Cancel** drops it.
 
 ## Kinora's changes
 

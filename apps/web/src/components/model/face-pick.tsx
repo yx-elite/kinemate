@@ -11,12 +11,13 @@ const PICK_WORDS: Record<PickKind, { label: string; ask: string; missed: string 
   floor: { label: "Floor height", ask: "Click a flat face the machine stands on.", missed: "That face isn't flat. Click one that faces up or down." },
   front: { label: "Front", ask: "Click a face on the front of the machine.", missed: "That face lies flat. Click one on a side of the machine." },
   cut: { label: "Section", ask: "Click a face to cut along.", missed: "Click a face on the machine." },
+  move: { label: "Way it moves", ask: "Click a face the move goes square to.", missed: "Click a face on the machine." },
 };
 
 type Picking = { kind: PickKind; missed: boolean };
 
 /**
- * Picking a face on the model: for the floor's height, the front, or where to cut. `missed` while the
+ * Picking a face on the model: for the floor's height, the front, where to cut, or the way a move goes. `missed` while the
  * pointer is over a face that can't be one, or after a click on one, so the hint says why before the
  * click. A face that can is `choose`n. Escape or Cancel stops picking, unless a menu or dialog is
  * open, which Escape closes first, and tells `onStop` which kind of face was not picked. Starting

@@ -50,7 +50,7 @@ async function stopLeftRun(page: Page, baseURL: string) {
 const script = (steps: Step[], end: "success" | "budget" = "success") => writeFile(fakeClaudeScript, JSON.stringify({ steps, end }));
 
 /** The paths of a moving group of the conveyor, from its answer key, as the parts tree names them. */
-async function truthGroup(group: "stop1" | "pulleyTop" | "pulleyBottom"): Promise<string[]> {
+async function truthGroup(group: "stop1" | "pulleyTop" | "pulleyBottom" | "popup"): Promise<string[]> {
   const truth = JSON.parse(await readFile(conveyorTruth, "utf8"));
   return (truth.groups[group] as string[]).map((part) => `${truth.name}/${part}`);
 }
@@ -386,6 +386,74 @@ test("picking a face keeps the timeline, with the tools between it and the chat"
   await page.keyboard.press("Escape");
   await expect(hint).toBeHidden();
   await expect(dock).toBeVisible();
+});
+
+test("you make a move by hand from a part's menu: click parts to add them, pick a face for its way, and it is saved as a slide that Undo takes away", async ({ page }) => {
+  await onMotion(page);
+  const tree = page.getByRole("region", { name: "Parts tree" });
+  const rows = tree.getByRole("list").getByRole("listitem");
+  const search = tree.getByRole("searchbox", { name: "Search parts" });
+  const card = page.getByRole("region", { name: "New move" });
+  const way = card.getByRole("radiogroup", { name: "Axis it goes along" });
+  const popup = (await truthGroup("popup")).filter((part) => !part.includes("Sensor"));
+  await tree.getByRole("button", { name: "Search parts" }).click();
+  await search.fill("lift carriage");
+  await rows.filter({ hasText: "Lift Carriage" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Make this move" }).click();
+  await expect(card.getByLabel("Name of the move")).toHaveValue("Lift Carriage:1");
+  // The menu never scrolls the stage aside: the cards waiting off its right edge stay clipped.
+  expect((await tree.boundingBox())!.x - (await page.locator("main").boundingBox())!.x).toBe(12);
+  // It starts going up: the test conveyor is drawn with Y up.
+  await expect(way.getByRole("radio", { name: "Y" })).toBeChecked();
+  await expect(preview(page)).toHaveAttribute("data-marked", "1");
+
+  // A click on a part adds it, and a click on it again takes it away.
+  await search.fill("cylinder rod");
+  const rod = (n: number) => tree.getByRole("listitem", { name: `Cylinder Rod 16:${n}`, exact: true }).getByRole("button").first();
+  // The two rods are copies of one part: their row opens to show each.
+  await tree.getByRole("button", { name: "Cylinder Rod 16 ×2", exact: true }).click();
+  await rod(1).click();
+  await rod(2).click();
+  await expect(card.getByRole("list", { name: "Parts of the move" }).getByRole("listitem")).toHaveCount(3);
+  await rod(2).click();
+  await expect(card.getByRole("list", { name: "Parts of the move" }).getByRole("listitem")).toHaveCount(2);
+  await rod(2).click();
+  await expect(preview(page)).toHaveAttribute("data-marked", "3");
+  await card.getByLabel("Name of the move").fill("Pop-up");
+
+  // Along X, then a face seen from above sets its way back to up, square to the face.
+  await way.getByRole("radio", { name: "X" }).click();
+  await expect(way.getByRole("radio", { name: "X" })).toBeChecked();
+  await page.keyboard.press("5");
+  // Seen from above, the middle of the machine is the top of the lift carriage.
+  const machine = await stillModel(page);
+  await card.getByRole("button", { name: "Pick face" }).click();
+  await expect(page.getByRole("status", { name: "Way it moves" })).toHaveText(/^Click a face the move goes square to\./);
+  await page.mouse.click((machine.left + machine.right) / 2, (machine.top + machine.bottom) / 2);
+  await expect(way.getByRole("radio", { name: "Y" })).toBeChecked();
+  // The bar under the numbers drags where it is drawn, from one end of its stroke to the other.
+  const drawnAt = card.getByRole("slider", { name: "Drawn at" });
+  await drawnAt.press("End");
+  await expect(card.getByRole("textbox", { name: "Drawn at" })).toHaveValue("100");
+  await drawnAt.press("Home");
+  await expect(card.getByRole("textbox", { name: "Drawn at" })).toHaveValue("0");
+  await card.getByRole("textbox", { name: "Stroke" }).fill("80");
+  await card.getByRole("textbox", { name: "Stroke" }).press("Enter");
+
+  const saved = await savedMotion((motion) => motion.groups.length === 1);
+  expect(saved.groups[0]).toEqual({ id: "pop-up", name: "Pop-up", parts: expect.arrayContaining(popup), evidence: "Made by hand on the Motion page.", sure: "high", kind: "slide", axis: [0, 1, 0], travel: 80, modelledAt: 0 });
+  await expect(card).toBeHidden();
+  const dock = page.getByRole("region", { name: "Timeline" });
+  await expect(dock.getByRole("list", { name: "Rows" })).toContainText("Pop-up");
+  // Its parts move with it now, so their menu shows it instead.
+  await search.fill("lift carriage");
+  await rows.filter({ hasText: "Lift Carriage" }).click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Show Pop-up" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Make this move" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await savedMotion((motion) => motion.groups.length === 0);
 });
 
 test("the draft cycle plays on the timeline: scrub the ruler, step with the keys and Next step, read it as a list, and Accept all saves it", async ({ page }) => {

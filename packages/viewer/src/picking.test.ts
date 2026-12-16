@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from "three";
+import { BoxGeometry, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { faceAt } from "./picking.ts";
 import { pickedBy } from "./placement.ts";
@@ -50,5 +50,22 @@ describe("faceAt", () => {
     const fromFront = new Raycaster(new Vector3(0, -10, 0), new Vector3(0, 1, 0));
     const { normal } = faceAt(alone(turned), fromFront)!;
     expect(normal.map((part) => Math.round(part) + 0)).toEqual([0, -1, 0]);
+  });
+
+  it("finds the middle of the flat face it meets, such as the end of a pin clicked near its edge, also of a copy", () => {
+    // A pin 20 mm thick standing up at 0.3, 0.2, its top end at 0.05 m: clicked 8 mm from its axis.
+    // three.js stands a cylinder along Y: turned to stand along Z.
+    const upright = () => new CylinderGeometry(0.01, 0.01, 0.1, 24).rotateX(Math.PI / 2);
+    const pin = new Mesh(upright(), grey);
+    pin.position.set(0.3, 0.2, 0);
+    const end = faceAt(alone(pin), downAt(0.308, 0.2))!;
+    expect(end.at.x).toBeCloseTo(0.308);
+    const middle = end.middle!();
+    expect([middle.x, middle.y, middle.z].map((part) => Number(part.toFixed(6)) + 0)).toEqual([0.3, 0.2, 0.05]);
+
+    const copies = new InstancedMesh(upright(), grey, 2);
+    copies.setMatrixAt(1, new Matrix4().makeTranslation(-0.5, 0, 0));
+    const copy = faceAt(alone(copies), downAt(-0.495, 0.004))!.middle!();
+    expect([copy.x, copy.y, copy.z].map((part) => Number(part.toFixed(6)) + 0)).toEqual([-0.5, 0, 0.05]);
   });
 });
