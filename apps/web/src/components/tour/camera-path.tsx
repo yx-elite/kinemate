@@ -55,12 +55,17 @@ export function CameraPath({ showcase, view, placement, dark, onHeight, onDone, 
   const svg = useRef<SVGSVGElement>(null);
   const board = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
-  /** The path in the machine's frame: each shot's framing, the pass from the first shot, and the points of each move and each glide. Found a frame after the shots change. */
-  const [path, setPath] = useState<Path | null>(null);
+  /**
+   * The path in the machine's frame: each shot's framing, the pass from the first shot, and the
+   * points of each move and each glide. Found a frame after the shots change, and kept with the shots
+   * and timing it was found for, so a path of shots that are gone, as after an Undo, never shows.
+   */
+  const [found, setFound] = useState<{ path: Path | null; shots: typeof shots; timing: typeof timing } | null>(null);
   useEffect(() => {
-    const frame = requestAnimationFrame(() => setPath(pathOf(view.current, shots, timing, showcase.partsOf, sky)));
+    const frame = requestAnimationFrame(() => setFound({ path: pathOf(view.current, shots, timing, showcase.partsOf, sky), shots, timing }));
     return () => cancelAnimationFrame(frame);
   }, [view, shots, timing, showcase.partsOf, sky]);
+  const path = found && found.shots === shots && found.timing === timing ? found.path : null;
 
   // The board takes room along the bottom, which the view frames above.
   useEffect(() => {

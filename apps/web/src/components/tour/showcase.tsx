@@ -130,6 +130,9 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
 
   const keys = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || typing(event.target) || menuOpen() || event.metaKey || event.ctrlKey || event.altKey) return;
+    // A control of the tour with the focus, such as Next shot or the look, takes Space and the arrows for itself.
+    const control = event.target instanceof Element && event.target !== box.current && box.current?.contains(event.target);
+    if (control && [" ", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
     if (event.key === "Escape" || event.key === "s" || event.key === "S") tour.stop();
     else if (event.key === " ") tour.pause();
     else if (event.key === "ArrowRight") tour.skip(1);
