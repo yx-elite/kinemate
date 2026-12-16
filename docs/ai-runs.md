@@ -17,7 +17,7 @@ holds the tool box's `request.json`:
   MCP server but the tool box (`strictMcpConfig`). Of Claude Code's own tools, only the two that
   look things up on the web (`tools: ["WebSearch", "WebFetch"]`): no shell, no file editing, no
   agents. Kinora acts only inside the module, through the tool box.
-- The tool box's seventeen tools and the two web tools are allowed by name (`allowedTools`), so they run
+- The tool box's eighteen tools and the two web tools are allowed by name (`allowedTools`), so they run
   without asking. Any other tool would go to the engineer as a `permission` event; none exists.
   Never "skip permissions". With **Ask first** chosen in the bar, no tool is allowed by name, so
   every tool use, the tool box's and the web's too, goes to the engineer first, in the same plain
@@ -217,10 +217,11 @@ going between them never loads the model again (`apps/web/src/components/motion/
   dark mode, the text colour in light mode. Where the stage is narrow, the dock stands above the tools bar.
 - **Send** (or Enter) sends what you wrote. It is grey while the box is empty. `/find` at the
   start asks Kinora to find what moves, with the rest as a hint; anything else is a question.
-  Four more commands write a whole request into the box, for people who don't know what to ask:
+  Five more commands write a whole request into the box, for people who don't know what to ask:
   `/real` (make it move like the real machine, with real speeds and times), `/check` (check that the
   cycle repeats cleanly and fix every Wrong line), `/fill` (ask how many pallets or parts are in
-  the machine at once, and add copies) and `/views` (suggest views of the machine at work).
+  the machine at once, and add copies), `/views` (suggest views of the machine at work) and `/tour`
+  (suggest a showcase tour).
   Once a turn ended, the next message goes on in the same chat ("Ask a follow-up, or type / for commands"),
   until **New chat**. The bar flows in a soft arc into the chat card, which unfolds upward from its foot on
   the right. **Open the chat**, in the wide bar, opens the card without sending, for past chats.
@@ -263,7 +264,7 @@ going between them never loads the model again (`apps/web/src/components/motion/
   names it from its first words, such as `/belts-run-right`, saves it and says "Saved. Type / to
   use it." Only chats that start by finding what moves count, by their hint. Not now never offers
   that hint again, on this browser. Type **/** in the bar and the commands show above it: `/find`,
-  `/real`, `/check`, `/fill` and `/views` first, then your skills. Pick one with the arrows and Enter, or a
+  `/real`, `/check`, `/fill`, `/views` and `/tour` first, then your skills. Pick one with the arrows and Enter, or a
   click: `/find` is written into the box, the other four as their whole request, and a skill as
   `/find` with its hint. **Settings › AI** lists your skills, each with a trash button that asks first.
   Skills live in `settings.json` (see [workspace-files.md](workspace-files.md)) and
@@ -349,6 +350,7 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 | `play(start, end)` | Plays a part of the cycle on the engineer's page, in seconds |
 | `propose_see_through(step, parts, why)` | Names parts that hide a step's move: they turn see-through while it plays, once the engineer accepts (below) |
 | `suggest_views(views)` | Suggests saved views, each a name, the parts it shows and the side it looks from: the engineer previews them and adds the ones they want (below) |
+| `suggest_tour(shots)` | Suggests a showcase tour, each shot a title, a few words, the parts it frames, the side it looks from, its camera move and length, and maybe its step: the engineer plays it and uses it if they like it (below) |
 
 **The web.** Besides the tool box, Kinora has Claude Code's own `WebSearch` and `WebFetch`, to look
 up a part number or a datasheet, such as an air cylinder's stroke or an electric cylinder's speed.
@@ -530,6 +532,16 @@ so it frames them afresh each time
 one change of the views, so the stage's Undo takes it back too. A window that doesn't build only
 previews.
 
+**Suggested tour.** `suggest_tour(shots)` suggests a showcase tour of two to twenty shots
+(`SuggestedTour` in `@kinemate/schema`). Each has a `title`, maybe `words`, maybe the `parts` it
+frames (the whole machine without them), the side it looks `from` as a suggested view does, its
+camera `move` (push, orbit, crane, slide or pull), its `seconds`, and maybe the `step` it waits for.
+The tool box checks the shape, that each path is in the part list and that each step is in the
+cycle, and changes nothing. The chat shows the shots under the tool's row as **Suggested tour**, in
+the same card as the suggested views. A click on a shot plays the tour from there without keeping
+it. **Use tour** puts it in the Tour card in place of the builder's, as one change of `look.json`,
+and **Undo** brings the one before back. A window that doesn't build only plays it.
+
 **Steps you chose.** **Chat with Kinora** on a step's card puts the step as a chip above the box.
 The message carries the chips as `steps` (id and words), the `turn` event keeps them, and the run's
 first message says, before your words, "The engineer chose this step on the timeline … Change only
@@ -701,6 +713,9 @@ against fixed numbers:
    and has no steps, Kinora asks at most four questions, and the check has no Wrong line after.
 9. `/fill`, with "There are 8 pallets in the machine at once.": the pallets and their copies come to
    8, each copy stands at a station, and the check has no Wrong line after.
+10. `/tour`: Kinora suggests a tour of 4 to 12 shots, with one of the whole machine, at least two that
+   wait for a step the cycle has, and shots of at least three moving groups. **Use tour** keeps it in
+   `look.json`, and it plays from its chat card until Escape.
 
 ```sh
 KINEMATE_E2E_REAL_CLAUDE=1 pnpm e2e:local --grep "Kinora takes"
@@ -736,6 +751,11 @@ brackets, or its first word when that is the only group's. 8 passed in 202 s for
 6 change cards, and the one Wrong line left (a lift that jumped as the cycle started again) gone. 9 put
 the two copies at the two free end stations, with no Wrong line, for US $0.33; the test then counted
 only pallets named by their parts, not by their assembly, and now takes both.
+
+10, `/tour` (16 December 2026, Medium, one try, on the cycle a kept proposal gave): one run, 27 s, US
+$0.37, 2,706 output tokens, no change cards. Kinora suggested 8 shots in the cycle's order: the whole
+conveyor orbited, then the pop-up, the stoppers and the belts, each waiting for its step, and the
+whole cycle pulled back from at the end. They showed 6 moving groups.
 
 On the test cell, with no answers to its questions, the same prompt got 19/19 in 128 s for US $0.48.
 It marked the index table as spinning, with a move of 90 degrees each cycle, gave the outfeed belt a

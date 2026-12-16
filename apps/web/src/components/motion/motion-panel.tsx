@@ -1,5 +1,6 @@
 "use client";
 
+import { tourPlaying } from "@/components/tour/showcase";
 import type { ChatListed, ChosenRef, MotionFile, ProposalListed, RunEvent } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
@@ -256,10 +257,10 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     },
   }));
   // Escape shuts the open card, before the stage hears it, so a chosen part stays chosen. A menu or
-  // dialog on top, or the list of commands, takes its own Escape first.
+  // dialog on top, the list of commands or a tour that plays takes its own Escape first.
   const shut = useEffectEvent((event: KeyboardEvent) => {
     // While Kinora's cursor acts, Escape skips it instead.
-    if (event.key !== "Escape" || event.defaultPrevented || menuOpen() || kinoraActing() || document.querySelector('[role="listbox"]')) return;
+    if (event.key !== "Escape" || event.defaultPrevented || menuOpen() || tourPlaying() || kinoraActing() || document.querySelector('[role="listbox"]')) return;
     event.preventDefault();
     closeChat();
   });

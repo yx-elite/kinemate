@@ -427,4 +427,66 @@ while it moves, and labels can name the belts, groups and stations. A row's menu
 chevrons to Stops (between its runs) or Never, and one group's arrow to Always or Never. See "Motion arrows and labels" in
 [viewer.md](viewer.md#motion-arrows-and-labels).
 
+
 Not yet: see-through glass doesn't follow moving parts.
+
+## The showcase tour
+
+The tour shows the machine at work, as a short film to show a customer or a team: the camera goes
+from shot to shot while the cycle plays on, and never stops it. **Showcase tour** in the stage's bar
+on the Motion page opens the Tour card; **Play tour** there, or S on the stage, starts it.
+
+**Shots.** A tour is a list of up to 20 shots (`Tour` in `@kinemate/schema`). Each has a title (48
+characters at most), maybe a few words, the parts it frames (the whole machine without them), the
+side it looks from (one of nine, from back left to front right, or the top), how the camera moves
+(`push` in, `orbit`, `crane` up, `slide` or `pull` back), how long it lasts once the camera got
+there (3 to 30 s), and maybe the step it shows.
+
+**Timing.** The camera glides 1.5 s from one shot to the next (`TOUR_GLIDE`). A shot of a step gets
+there half a second before its step starts (`TOUR_SETTLE`), in the first loop of the cycle that
+leaves it time to come, or joins a long move late while a second of it is still to come. Until the
+camera must set out, the shot before stays on screen and its move goes on more slowly. The tour
+starts with the cycle where its first shot of a step is on time, so nothing waits
+(`tourTimes` and `tourStart`). At the end it starts again from the first shot, with the cycle where
+it is.
+
+**The tour made from the motion.** Until the builder changes it, the tour is made from the cycle
+(`autoTour` in `apps/web/src/components/tour/auto-tour.ts`): the whole machine orbited, then each
+belt and moving group once, in the order the cycle first moves it, then one full cycle pulled back
+from. Each mover is shown in its first move out from where it stands, such as a lift going up, never
+in the one that brings it home. A belt is followed with a slide, a lift craned, a slide pushed in on
+and a turn orbited. Each shot lasts as long as its step and a little, at most 8 s, and the sides
+take turns between the front corners, a little above.
+
+**The Tour card.** A list of the shots, each with a small picture of where its camera stands
+(`snapshots` in the 3D view), its move and a button that plays from it. A click opens its fields:
+title, words, camera, side, step, what it shows (the machine, the step's parts or the shot's own
+parts) and length. Rows move by their grip, as saved views do. **Add shot** adds one at the end,
+and the reset button goes back to the tour made from the motion. Every change is one change of
+`look.json` (`tour`), so the stage's Undo takes it back. Only the builder changes the tour; everyone
+plays it.
+
+**Looks.** Three ways to show the words, picked in the Tour card or while the tour plays, and saved
+in `look.json` as `tour.look`:
+
+- **Cinema** (the default): black bars above and below, and the title large at the bottom left.
+- **Caption**: the shots as chapters along the top, and a band along the bottom with the shot's
+  number, title and words, and what the cycle does now.
+- **Callout**: a small card beside the parts the shot shows, with a line and a ring that point at
+  them, drawn each frame.
+
+**While it plays.** Every card and bar steps aside and nothing marks the machine. The controls show
+while you move the pointer: the shot before, pause, the next shot, the look, full screen and Esc.
+Escape or S ends the tour, Space pauses it, and the arrow keys go to the shot before or after. It
+takes those keys first, also when it was started from the chat. For someone who asked for less
+motion the camera cuts from shot to shot and holds still in each.
+
+**Camera path.** **Camera path** in the Tour card shows how the camera flows, from above or from
+the side: a numbered pin where each shot starts, a line with an arrow for its move, and dotted lines
+for the glides. Under it, the storyboard, one picture a shot, and a ruler of the shots against the
+steps they wait for. **Run the camera** sends a marker along the path while the machine moves, and
+the view stays yours to turn.
+
+**Kinora.** `/tour` asks Kinora for a tour. It answers with `suggest_tour`, and its card in the chat
+plays the tour from any shot; **Use tour** puts it in the Tour card, and Undo brings yours back (see
+"Suggested tour" in `docs/ai-runs.md`).

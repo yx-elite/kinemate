@@ -129,3 +129,12 @@ export const lastWords = (chat: { events: ChatEvent[] }) =>
     .filter((event) => event.type === "text")
     .map((event) => event.text)
     .join(" ");
+
+/** Starts the showcase tour with `start`, sees it play, and ends it with Escape. */
+export async function playTourOnce(page: Page, start: Locator) {
+  await start.click();
+  const tour = page.getByRole("region", { name: "Showcase tour" });
+  await expect(tour).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tour).toBeHidden();
+}

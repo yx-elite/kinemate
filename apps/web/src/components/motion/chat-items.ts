@@ -13,7 +13,7 @@ export type ChatItem =
   /** What you sent: `turn` counts from 0, the chat's first message. `steps` are the steps you chose on the timeline with it, `refs` the things of the machine you pointed at, by number. */
   | { kind: "you"; key: string; at?: number; turn: number; message: string; find: boolean; steps?: ChosenStep[]; refs?: ChosenRef[] }
   | { kind: "text"; key: string; at?: number; text: string }
-  | { kind: "tool"; key: string; at?: number; id: string; words: string; paths: string[]; box?: Event<"tool">["box"]; show?: Event<"tool">["show"]; views?: Event<"tool">["views"]; state: "running" | "done" | "failed"; seconds?: number; why?: string }
+  | { kind: "tool"; key: string; at?: number; id: string; words: string; paths: string[]; box?: Event<"tool">["box"]; show?: Event<"tool">["show"]; views?: Event<"tool">["views"]; tour?: Event<"tool">["tour"]; state: "running" | "done" | "failed"; seconds?: number; why?: string }
   | { kind: "question"; key: string; at?: number; id: string; question: string; options: string[]; several?: boolean; recommended?: string[]; set?: QuestionSet; answer?: string | null }
   | { kind: "permission"; key: string; at?: number; id: string; words: string; allow?: boolean }
   | { kind: "proposal"; key: string; at?: number; proposal: string }
@@ -56,7 +56,7 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
         if (event.text.trim()) add({ kind: "text", key, at: event.at, text: event.text.trim() });
         break;
       case "tool":
-        add({ kind: "tool", key, at: event.at, id: event.id, words: event.words, paths: event.paths, box: event.box, show: event.show, ...(event.views && { views: event.views }), state: "running" });
+        add({ kind: "tool", key, at: event.at, id: event.id, words: event.words, paths: event.paths, box: event.box, show: event.show, ...(event.views && { views: event.views }), ...(event.tour && { tour: event.tour }), state: "running" });
         break;
       case "tool-end": {
         const tool = byId.get(`tool:${event.id}`);

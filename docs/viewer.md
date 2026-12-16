@@ -545,7 +545,25 @@ put when a card opens or folds, until Reset view, Fit to screen, a view or a new
 again. The zoom limits and how far the camera sees grow for the new distance, so a pose far out is
 not cut short and a small screw can be framed close up.
 
-## The cut
+### The tour's camera
+
+The showcase tour (see "The showcase tour" in `docs/motion.md`) moves the camera itself, each frame.
+Five more calls on the preview's handle serve it. `shotOf(paths, from, seconds)` works out where a
+shot's camera stands, as `viewOf` does, but framed in the whole box, because no card covers the
+machine while a tour plays. It frames the parts where they stand at each of the cycle's `seconds`,
+so a part that travels stays in the picture, with room for the camera's move (`SHOT_ROOM`) and never
+closer than a share of the machine's size, so a small part is not filled edge to edge. No `paths`
+frame the whole machine. `steer(pose)` holds the camera at a pose until the next call: no glide, no
+turning by hand, and the picture fills the whole box. `steer(null)` gives the camera back.
+`onScreen(points)` says where points of the machine fall on the box, for the Callout look's line and
+ring and the camera path, and `middleOf(paths)` where the middle of some parts stands now.
+`snapshots(shots, width)` draws a small picture of each shot's pose, with the cycle at its time, as
+PNG data addresses, for the Tour card and the storyboard; the view on screen stays as it was.
+
+How the camera moves within a shot is `shotPose(base, move, u, up)` in `tour-camera.ts`: a slow,
+even pace with soft ends, as a camera on a dolly, that keeps what the shot shows in the picture and
+stays near its framing. `glidePose(from, to, t)` goes from one shot to the next: what it looks at
+moves straight across while the camera swings round it.
 
 **Section** in the stage's bar cuts the machine open, to see inside a guard or a housing. It works
 as a tool with OK and Cancel, as in a CAD program:

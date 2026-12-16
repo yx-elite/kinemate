@@ -2,7 +2,7 @@
 
 import { type SavedView, type SavedViews, VIEW_KEYS, VIEW_NAME_MAX } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
-import { Bookmark, GripVertical, Pencil, ScissorsLineDashed } from "lucide-react";
+import { Bookmark, Pencil, ScissorsLineDashed } from "lucide-react";
 import { motion, Reorder, useDragControls, useReducedMotion } from "motion/react";
 import { type FormEvent, type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useMac } from "@/lib/shortcuts";
 import { BarCard, CardTop } from "./bar-card";
+import { movedIn, ReorderGrip } from "./reorder-grip";
 
 /** From this many views on, the card can find one by its name. */
 const SEARCH_FROM = 10;
@@ -58,12 +59,8 @@ export function ViewsCard({ views, canEdit, onChange, view }: Props) {
     if (trimmed && trimmed !== views.find((saved) => saved.id === id)?.name) onChange(views.map((saved) => (saved.id === id ? { ...saved, name: trimmed } : saved)));
   };
   const move = (id: string, by: -1 | 1) => {
-    const at = views.findIndex((saved) => saved.id === id);
-    const to = at + by;
-    if (to < 0 || to >= views.length) return;
-    const next = [...views];
-    [next[at], next[to]] = [next[to]!, next[at]!];
-    onChange(next);
+    const next = movedIn(views, views.findIndex((saved) => saved.id === id), by);
+    if (next) onChange(next);
   };
 
   return (
@@ -150,11 +147,6 @@ function ViewRow({ saved, keys, canEdit, ordering, renaming, onGo, onRename, onR
       renameButton.current?.focus();
     }
   }, [renaming]);
-  const onGripKey = (event: KeyboardEvent) => {
-    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-    event.preventDefault();
-    onMove(event.key === "ArrowUp" ? -1 : 1);
-  };
   const onFieldKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "Enter" && event.key !== "Escape") return;
     // Focus moves to the Rename button at once, so the key must not go on and press it too.
@@ -173,18 +165,7 @@ function ViewRow({ saved, keys, canEdit, ordering, renaming, onGo, onRename, onR
   };
   return (
     <Reorder.Item value={saved} as="li" dragListener={false} dragControls={drag} drag={ordering ? "y" : false} transition={still ? { duration: 0 } : undefined} onDragStart={() => setLifted(true)} onDragEnd={() => setLifted(false)} className={cn("flex h-9 items-center gap-0.5", lifted && "bg-popover")}>
-      {ordering && (
-        <button
-          type="button"
-          aria-label={`Move ${saved.name}`}
-          title="Drag, or use the arrow keys"
-          onPointerDown={(event) => drag.start(event)}
-          onKeyDown={onGripKey}
-          className="focus-ring item grid h-7 w-5 shrink-0 cursor-grab touch-none place-items-center text-muted-foreground active:cursor-grabbing"
-        >
-          <GripVertical size={14} />
-        </button>
-      )}
+      {ordering && <ReorderGrip name={saved.name} drag={drag} onMove={onMove} />}
       {renaming ? (
         <Input aria-label={`New name for ${saved.name}`} defaultValue={saved.name} maxLength={VIEW_NAME_MAX} autoFocus onKeyDown={onFieldKey} onBlur={onFieldBlur} className="h-7" />
       ) : (

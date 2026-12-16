@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, TreeFile } from "@kinemate/schema";
+import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Tour, TreeFile } from "@kinemate/schema";
 import { type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
 import { toast } from "sonner";
@@ -61,6 +61,11 @@ import { Readouts } from "./readouts";
 import { menuOpen, StageTools, Tool, typing, UndoRedo, useUndoKeys, VIEW_KEYS } from "./stage-tools";
 import { useHistory } from "./use-history";
 import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
+import { CameraPath } from "@/components/tour/camera-path";
+import { Showcase } from "@/components/tour/showcase";
+import { TourProvider } from "@/components/tour/suggested-tour";
+import { TourCard } from "@/components/tour/tour-card";
+import { useShowcase } from "@/components/tour/use-showcase";
 
 /** A tree not read yet. */
 const NO_NODES: TreeFile["nodes"] = [];
@@ -98,6 +103,7 @@ export function ModelStage({
   materials: savedMaterials,
   views: savedViews,
   arrows: savedArrows,
+  tour: savedTour,
   part,
   view: page,
 }: {
@@ -118,6 +124,8 @@ export function ModelStage({
   views?: SavedViews;
   /** Which belts and groups the builder chose to always or never show their motion arrow, if any. */
   arrows?: ArrowChoices;
+  /** The showcase tour the builder made, if any. */
+  tour?: Tour;
   /** The path of the part the address names: it opens selected. */
   part?: string;
   view: "model" | "look" | "motion";
@@ -390,9 +398,22 @@ export function ModelStage({
   const copies = useMemo(() => partCopies(tree?.nodes ?? NO_NODES), [tree]);
   // The model shows once the fasteners are known too, so they never vanish after it appears.
   const shown = model && preview === "ready" && fasteners.ready;
+  const stageBox = useRef<HTMLDivElement>(null);
+  const showcase = useShowcase({ view, motion: page === "motion" ? motionFile.motion : null, placement: placement.placed, name: module.name, saved: savedTour, lookApi, canEdit, history, ready: Boolean(shown) });
+  /** While the tour plays, the stage is the tour's alone: every card and bar steps aside, and nothing marks the machine. */
+  const touring = showcase.player.state !== null;
+  /** The camera path of the tour: it has the stage too, with its board along the bottom. */
+  const pathing = page === "motion" && showcase.path && !touring;
+  const [pathRoom, setPathRoom] = useState(0);
+  /** Every card and bar steps aside while the tour plays or its path shows. */
+  const aside = touring || pathing;
+  useTourKey(page === "motion" && Boolean(shown) && showcase.shots.length > 0 && !touring, () => {
+    showcase.setPath(false);
+    showcase.play();
+  });
 
   return (
-    <div style={{ ...backdrop.style, "--dock": `${dockRoom}px` } as CSSProperties} className="stage-floor @container/stage absolute inset-0 overflow-clip max-md:top-band">
+    <div ref={stageBox} style={{ ...backdrop.style, "--dock": `${dockRoom}px` } as CSSProperties} className="stage-floor @container/stage absolute inset-0 overflow-clip max-md:top-band">
       {/* The grid waits on any background while the model opens, in lines that suit it, and goes as the model comes. Once it shows, the 3D view draws its own. */}
       <motion.div
         aria-hidden
@@ -417,7 +438,7 @@ export function ModelStage({
             factoryHandles={page === "look" && factoryHandles}
             onFactorySpace={(space) => background.change({ ...background.chosen, factory: { ...background.chosen.factory, space } })}
             placement={placement.placed}
-            cut={section.cut}
+            cut={aside ? null : section.cut}
             onCut={section.onCut}
             cutHandle={section.editing && !facePick.picking}
             pickFace={facePick.picking?.kind}
@@ -428,21 +449,21 @@ export function ModelStage({
             materials={materials.chosen}
             onMaterials={setFound}
             onDrawn={setDrawn}
-            covered={besideLeft}
-            coveredRight={besideRight}
-            coveredBottom={dockRoom}
+            covered={aside ? 0 : besideLeft}
+            coveredRight={aside ? 0 : besideRight}
+            coveredBottom={touring ? 0 : pathing ? pathRoom : dockRoom}
             grid={grid}
             arrows={motionArrows ? arrowSize : null}
             arrowChoices={arrowChoices.chosen}
-            labels={motionLabels}
+            labels={motionLabels && !aside}
             belowFloor={belowFloor}
-            selected={selected}
-            marked={makeMove.draft?.parts ?? (pointed.length > 0 ? pointed : phone ? (phoneChat ? marked : stepMarked) : chatOpen ? marked : stepMarked)}
+            selected={aside ? null : selected}
+            marked={aside ? NO_PATHS : makeMove.draft?.parts ?? (pointed.length > 0 ? pointed : phone ? (phoneChat ? marked : stepMarked) : chatOpen ? marked : stepMarked)}
             hidden={hiding.hidden}
             motion={page === "motion" ? (makeMove.preview?.motion ?? trying ?? ghost ?? motionFile.motion) : null}
             motionOf={`${moduleId}/${revision}`}
-            arrow={page === "motion" && !chatOpen ? (makeMove.preview?.arrow ?? stepArrow) : null}
-            pins={pins}
+            arrow={page === "motion" && !chatOpen && !aside ? (makeMove.preview?.arrow ?? stepArrow) : null}
+            pins={aside ? NO_PINS : pins}
             onMiddles={measuredGroups}
             onSizes={measured}
             onPick={pick}
@@ -458,14 +479,16 @@ export function ModelStage({
         </motion.div>
       )}
       {!shown && <Waiting tone={backdrop.style ? (backdrop.dark ? "dark" : "light") : undefined}>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId) })}</Waiting>}
+      <Away away={touring}>
       <StageNav workspace={workspace} module={module} revision={revision} current={page} edit={!phone && <UndoRedo history={history} />}>
         <div className="on-stage flex items-center gap-2">
           {phone && <ChatButton open={phoneChat} onToggle={() => setPhoneChat(!phoneChat)} />}
           <BuilderChip size="default" />
         </div>
       </StageNav>
+      </Away>
       {treeHere && tree && revision && (
-        <Away away={quiet}>
+        <Away away={quiet || aside}>
           <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} selected={selected} onSelect={makeMove.draft ? makeMove.toggle : select} hiding={hiding} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} nameOf={nameOf} />
         </Away>
       )}
@@ -477,7 +500,7 @@ export function ModelStage({
         onClose={() => setStageMenu(null)}
       />
       {page === "model" && tree && revision && shown && selected !== null && (
-        <Away away={quiet}>
+        <Away away={quiet || aside}>
           <SelectedPart
             nodes={tree.nodes}
             path={selected}
@@ -531,6 +554,7 @@ export function ModelStage({
       )}
       {/* One place for the chat on every page, so it stays the same card when you go between them. */}
       {shown && (
+        <Away away={aside}>
         <SidePlace
           label="Chat"
           resize="Resize the chat"
@@ -545,6 +569,14 @@ export function ModelStage({
         >
           {(titled) => (
             <ViewsProvider value={{ views: views.chosen, view, ...(canEdit && { onChange: views.change }) }}>
+              <TourProvider
+                value={{
+                  shots: showcase.shots,
+                  made: showcase.made,
+                  play: showcase.player.play,
+                  ...(canEdit && { use: showcase.changeShots }),
+                }}
+              >
               <MotionPanel
                 workspaceId={workspaceId}
                 moduleId={moduleId}
@@ -566,17 +598,19 @@ export function ModelStage({
                 listed={tree?.nodes}
                 onRefs={onRefs}
               />
+              </TourProvider>
             </ViewsProvider>
           )}
         </SidePlace>
+        </Away>
       )}
       {/* The dock: the chat's bar at the bottom middle. Lifted over the tools bar where the stage is narrow. */}
       {shown && !phone && (
-        <div className={cn("pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2 @max-[1200px]/stage:bottom-14", ABOVE_DOCK, GLIDE, job && isLive(job) && "invisible")}>
+        <div className={cn("pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2 @max-[1200px]/stage:bottom-14", ABOVE_DOCK, GLIDE, ((job && isLive(job)) || aside) && "invisible")}>
           <div ref={setDock} className="flex w-full justify-center" />
         </div>
       )}
-      {shown && (
+      {shown && !aside && (
         <div className={STAGE_TOP}>
           {facePick.picking && <PickHint picking={facePick.picking} onStop={facePick.stop} />}
           {phone && <AnimatePresence>{moveCard}</AnimatePresence>}
@@ -600,7 +634,7 @@ export function ModelStage({
         </div>
       )}
       {shown && (
-        <Away away={!phone && engaged}>
+        <Away away={(!phone && engaged) || aside}>
           <StageTools
             lead={phone && <UndoRedo history={history} />}
             view={view}
@@ -613,6 +647,25 @@ export function ModelStage({
               <ScissorsLineDashed size={16} />
             </Tool>
             <ViewsCard views={views.chosen} canEdit={canEdit} onChange={views.change} view={view} />
+            {page === "motion" && motionFile.motion && showcase.shots.length > 0 && (
+              <TourCard
+                shots={showcase.shots}
+                made={showcase.made}
+                look={showcase.look}
+                length={showcase.length}
+                canEdit={canEdit}
+                onShots={showcase.changeShots}
+                onLook={showcase.changeLook}
+                onPlay={showcase.play}
+                steps={showcase.steps}
+                sides={showcase.sides}
+                selected={selected ? { path: selected, name: nameOf(selected) } : null}
+                pictures={showcase.pictures}
+                onOpenChange={showcase.setCardOpen}
+                path={showcase.path}
+                onPath={showcase.setPath}
+              />
+            )}
             <PlacementCard chosen={placement.chosen} placed={placement.placed} onChange={(change) => void placement.change(change)} onPick={facePick.start} view={view} />
             <DisplayMenu
               counters={counters}
@@ -628,7 +681,7 @@ export function ModelStage({
         </Away>
       )}
       {shown && (
-        <div className={cn("pointer-events-none absolute bottom-3 left-3 flex flex-col items-start gap-2 max-md:bottom-16", ABOVE_DOCK, GLIDE)}>
+        <div className={cn("pointer-events-none absolute bottom-3 left-3 flex flex-col items-start gap-2 max-md:bottom-16", ABOVE_DOCK, GLIDE, aside && "invisible")}>
           <ViewCube view={view} dark={backdrop.dark} className="pointer-events-auto ml-2" />
           <Readouts square={square} cost={counting ? cost : undefined} counters={counters} />
         </div>
@@ -636,7 +689,7 @@ export function ModelStage({
       {/* The chosen step's card, on the right. It glides aside as the chat opens: the room for the chat is part of
           this row, and the row slides over it while the chat is shut, so resizing the open chat moves the card at once. */}
       {page === "motion" && shown && !phone && (
-        <div style={{ right: EDGE, transform: chatOpen ? undefined : `translateX(${EDGE + motionWidth}px)` }} className={cn("pointer-events-none absolute top-15 bottom-[calc(var(--dock,0px)+3.5rem)] flex transition-transform", GLIDE)}>
+        <div style={{ right: EDGE, transform: chatOpen ? undefined : `translateX(${EDGE + motionWidth}px)` }} className={cn("pointer-events-none absolute top-15 bottom-[calc(var(--dock,0px)+3.5rem)] flex transition-transform", GLIDE, aside && "invisible")}>
           <div ref={setCardPlace} className="flex h-full flex-col items-end">
             <AnimatePresence>{moveCard}</AnimatePresence>
           </div>
@@ -644,7 +697,7 @@ export function ModelStage({
         </div>
       )}
       {page === "motion" && shown && motionFile.motion && (
-        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col">
+        <div className={cn("pointer-events-none absolute inset-x-3 bottom-3 flex flex-col", aside && "invisible")}>
           <TimelineDock
             view={view}
             state={motionFile}
@@ -665,6 +718,36 @@ export function ModelStage({
           />
         </div>
       )}
+      {pathing && shown && (
+        <CameraPath
+          showcase={showcase}
+          view={view}
+          placement={placement.placed}
+          dark={backdrop.dark}
+          onHeight={setPathRoom}
+          onDone={() => showcase.setPath(false)}
+          onPlay={(from) => {
+            showcase.setPath(false);
+            showcase.play(from);
+          }}
+        />
+      )}
+      <AnimatePresence>
+        {touring && (
+          <Showcase
+            key="showcase"
+            tour={showcase.player}
+            look={showcase.look}
+            onLook={showcase.changeLook}
+            name={module.name}
+            timing={showcase.timing}
+            stepWords={showcase.stepWords}
+            partsOf={showcase.shotParts}
+            view={view}
+            stage={stageBox}
+          />
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {job && isLive(job) && (
           <motion.div
@@ -820,6 +903,23 @@ function useHideKeys(selected: string | null, hiding: HiddenParts) {
 }
 
 const NOT_POINTED: { refs: readonly ChosenRef[]; lit: number | null } = { refs: [], lit: null };
+/** No pins: while the tour plays, nothing stands on the machine. */
+const NO_PINS: readonly { n: number; paths: readonly string[]; lit: boolean }[] = [];
+
+/** S starts the showcase tour while `on`, anywhere on the page but in a field or an open menu. The tour hears its own keys once it plays. */
+function useTourKey(on: boolean, start: () => void) {
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "s" && event.key !== "S") return;
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || typing(event.target) || menuOpen()) return;
+    event.preventDefault();
+    start();
+  });
+  useEffect(() => {
+    if (!on) return;
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  }, [on]);
+}
 
 /** A adds the selected part to the chat. Not while you type in a text field, nor while a menu or dialog is open, which takes the keys. */
 function useAddKey(selected: string | null, add: (path: string) => void) {

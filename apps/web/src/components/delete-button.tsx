@@ -2,7 +2,7 @@
 
 import { cn } from "cn";
 import { Trash2 } from "lucide-react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { toast } from "sonner";
 import { AppDialog } from "@/components/app-dialog";
 import { DeleteForm } from "@/components/delete-form";
@@ -13,6 +13,8 @@ type Props = Omit<ComponentProps<typeof DeleteForm>, "onDelete" | "submitLabel">
   label: string;
   /** Shows `label` as the button's words, for a settings row. */
   words?: boolean;
+  /** The icon in place of the trash, for a clear that is no delete, such as making something again. */
+  icon?: ReactNode;
   /** The red button's words in the dialog. The button's own label when left out. */
   submitLabel?: string;
   disabled?: boolean;
@@ -30,7 +32,7 @@ type Props = Omit<ComponentProps<typeof DeleteForm>, "onDelete" | "submitLabel">
  * it or while its dialog is open. It never deletes at once: the dialog says what goes, and its red
  * button does it. Delete buttons inside a "..." menu are a `danger` item with the same dialog.
  */
-export function DeleteButton({ label, words, submitLabel = label, disabled, className, onDelete, done, onDone, ...form }: Props) {
+export function DeleteButton({ label, words, icon, submitLabel = label, disabled, className, onDelete, done, onDone, ...form }: Props) {
   return (
     <AppDialog
       trigger={
@@ -42,7 +44,7 @@ export function DeleteButton({ label, words, submitLabel = label, disabled, clas
           disabled={disabled}
           className={cn("hover:text-bad aria-expanded:text-bad", className)}
         >
-          {words ? label : <Trash2 />}
+          {words ? label : (icon ?? <Trash2 />)}
         </Button>
       }
     >

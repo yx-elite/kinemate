@@ -19,6 +19,7 @@ import { RefBadge, WithRefs } from "./ref-mark";
 import { type Chosen, chosenKey, isRef } from "./refs";
 import { RichText } from "./rich-text";
 import { SuggestedViewsCard } from "./suggested-views";
+import { SuggestedTourCard } from "@/components/tour/suggested-tour";
 import { AGENT } from "@/lib/agent";
 
 type Tool = Extract<ChatItem, { kind: "tool" }>;
@@ -360,6 +361,7 @@ function ToolRow({ tool, focused, onTool }: { tool: Tool; focused: boolean; onTo
       </div>
       {failed && tool.why && <p className="mb-1 ml-7 line-clamp-4 text-xs leading-5 whitespace-pre-line text-muted-foreground">{tool.why}</p>}
       {tool.state === "done" && tool.views && <SuggestedViewsCard suggested={tool.views} />}
+      {tool.state === "done" && tool.tour && <SuggestedTourCard suggested={tool.tour} />}
     </li>
   );
 }

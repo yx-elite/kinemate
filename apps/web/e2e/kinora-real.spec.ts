@@ -2,11 +2,11 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { checkText } from "@kinemate/ai";
-import { carriedThings, type Group, type MotionFile, type MotionStep, ownerOf, timing } from "@kinemate/schema";
+import { carriedThings, type Group, type MotionFile, type MotionStep, ownerOf, timing, type TourShot } from "@kinemate/schema";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { firstHelperEnv, firstPort, realClaude, testHome, testWorkspaces } from "../playwright.config";
 import { closeWindows, makeLine, preview } from "./helpers";
-import { bar, card, conveyorTruth, dragToStart, findButton, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, scoreProposal, sendButton, steps, welcome } from "./motion-page";
+import { bar, card, conveyorTruth, dragToStart, findButton, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, playTourOnce, scoreProposal, sendButton, steps, welcome } from "./motion-page";
 import { changeSettings } from "./provider";
 
 // Costs real money: your own Claude Code takes the test conveyor from "find what moves" to a cycle
@@ -511,6 +511,32 @@ test("@local Kinora takes the test conveyor from finding what moves to an approv
       const wrong = wrongLines(after);
       note(wrong.length === 0, `Wrong lines left: ${wrong.join(" ")}`);
       result.info.push(`${things.filter((thing) => thing.copyOf).length} copies, ${seen.questions.length} questions, ${seen.changes.length} change cards`);
+    });
+
+    // 10. A showcase tour from the / list: shots of the whole machine and its movers, timed to real steps; Use tour keeps it, and it plays.
+    await request(10, "/tour: suggest a showcase tour", async (result, note) => {
+      await command(page, "tour");
+      const seen = await answerRun(page, result);
+      const offer = card(page).getByRole("region", { name: "Tour Kinora suggests" });
+      await expect(offer).toBeVisible();
+      await offer.getByRole("button", { name: "Use tour" }).click();
+      const lookFile = path.join(line.workspace.path, "modules", "infeed", "look.json");
+      await expect.poll(async () => JSON.parse(await readFile(lookFile, "utf8").catch(() => "{}")).tour?.shots?.length ?? 0).toBeGreaterThan(0);
+      const shots: TourShot[] = JSON.parse(await readFile(lookFile, "utf8")).tour.shots;
+      await writeFile(path.join(folder, "tour.json"), JSON.stringify(shots, null, 2));
+      const after = await readMotion();
+      const steps = new Set(after.steps.map((step) => step.id));
+      const overlaps = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+      const shown = new Set(shots.flatMap((shot) => after.groups.filter((group) => shot.parts?.some((part) => group.parts.some((own) => overlaps(part, own)))).flatMap((group) => truthOf(group, truth) ?? [])));
+      note(shots.length >= 4 && shots.length <= 12, `${shots.length} shots`);
+      note(shots.some((shot) => !shot.parts), "no shot of the whole machine");
+      note(shots.filter((shot) => shot.step).length >= 2, "fewer than two shots wait for a step");
+      note(shots.every((shot) => !shot.step || steps.has(shot.step)), "a shot waits for a step the cycle doesn't have");
+      note(shown.size >= 3, `the shots show ${shown.size} moving groups`);
+      note(seen.changes.length === 0, `${seen.changes.length} change cards`);
+      // It plays from the Tour's chat card, and Escape ends it.
+      await playTourOnce(page, offer.getByRole("listitem").first().getByRole("button"));
+      result.info.push(`${shots.length} shots: ${shots.map((shot) => `${shot.title} (${shot.move}, ${shot.seconds} s${shot.step ? `, ${shot.step}` : ""}${shot.parts ? "" : ", whole"})`).join(" / ")}; groups shown: ${[...shown].join(", ")}`);
     });
   } finally {
     await writeFile(path.join(folder, "results.json"), JSON.stringify({ sent, results }, null, 2));
