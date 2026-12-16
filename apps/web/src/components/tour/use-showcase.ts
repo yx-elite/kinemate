@@ -1,14 +1,15 @@
 "use client";
 
-import { type MotionFile, ownerOf, type Side, timing, type Tour, type TourLook, type TourShot, tourStart, tourTimes, type Up } from "@kinemate/schema";
-import { type PreviewHandle, shotPose } from "@kinemate/viewer";
+import { carriedThings, type DrawnBox, type MotionFile, ownerOf, type ShotCamera, type Side, timing, type Tour, type TourLook, type TourShot, tourStart, tourTimes, type Up } from "@kinemate/schema";
+import type { PreviewHandle } from "@kinemate/viewer";
 import { useReducedMotion } from "motion/react";
 import { type RefObject, useCallback, useEffect, useMemo, useState } from "react";
 import { useChoice } from "@/components/look/use-choice";
 import type { History } from "@/components/model/use-history";
 import { round, wordsFor } from "@/components/motion/timeline/words";
 import { autoTour, compass } from "./auto-tour";
-import { shotBases, useTour } from "./use-tour";
+import { followOf, type ShotFrame, shotFrames } from "./tour-path";
+import { useTour } from "./use-tour";
 
 /** How long after the last change to the shots their pictures are taken again, in ms. */
 const PICTURES_AFTER = 300;
@@ -30,6 +31,8 @@ type Input = {
   history: History;
   /** Whether the 3D view shows the machine, so it can take the shots' pictures. */
   ready: boolean;
+  /** The groups' boxes as drawn, in mm, by group id: a shot's camera follows a group by its box. */
+  boxes?: ReadonlyMap<string, DrawnBox>;
 };
 
 /**
@@ -37,7 +40,7 @@ type Input = {
  * they change one, the look it shows in, and the player. Its pictures are taken while the Tour
  * card or the camera path shows them.
  */
-export function useShowcase({ view, motion, placement, name, saved, lookApi, canEdit, history, ready }: Input) {
+export function useShowcase({ view, motion, placement, name, saved, lookApi, canEdit, history, ready, boxes }: Input) {
   const choice = useChoice<Tour>(lookApi, "tour", saved, canEdit, history);
   const steps = motion?.steps;
   const times = useMemo(() => timing(steps ?? []), [steps]);
@@ -56,7 +59,13 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
     [motion],
   );
   const still = useReducedMotion() ?? false;
-  const player = useTour({ view, timing: times, up, still, partsOf });
+  const follow = useMemo(() => (motion && boxes ? followOf(motion, boxes) : undefined), [motion, boxes]);
+  /** The frame of each of `of`, as the 3D view frames it now: null while no model shows. */
+  const framesOf = (of: readonly TourShot[]) => {
+    const stage = view.current;
+    return stage && shotFrames(stage, of, times, partsOf, up === "z" ? [0, 0, 1] : [0, 1, 0], follow);
+  };
+  const player = useTour({ view, timing: times, still, framesOf });
   const length = useMemo(() => tourTimes(shots, times, tourStart(shots, times)).length, [shots, times]);
   const words = useMemo(() => (motion ? wordsFor(motion, motion.steps) : null), [motion]);
   const stepList = useMemo(
@@ -72,10 +81,15 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
   );
   const stepWords = useCallback((id: string) => stepList.find((step) => step.id === id)?.label, [stepList]);
   const sides = useMemo(() => compass(up, front), [up, front]);
+  /** What a shot's camera can follow: the carried things first, then the slides and turns. */
+  const followable = useMemo(
+    () => (motion ? [...carriedThings(motion.groups).map(({ id, name }) => ({ value: id, label: name })), ...motion.groups.flatMap((group) => (group.kind === "carried" ? [] : [{ value: group.id, label: group.name }]))] : []),
+    [motion],
+  );
 
   const [cardOpen, setCardOpen] = useState(false);
   const [path, setPath] = useState(false);
-  const pictures = usePictures(view, shots, times, up, partsOf, ready && (cardOpen || path) && player.state === null);
+  const pictures = usePictures(view, shots, times, framesOf, ready && (cardOpen || path) && player.state === null);
 
   return {
     player,
@@ -88,8 +102,23 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
     steps: stepList,
     stepWords,
     sides,
+    followable,
     pictures,
-    partsOf,
+    framesOf,
+    /**
+     * Where the camera stands now, in mm in the drawing's axes, as a pose for the camera of `shot`:
+     * for one that follows a group, set back to where that group stood as the shot's step starts.
+     * Null while no model shows.
+     */
+    viewFor(shot: TourShot): ShotCamera["start"] | null {
+      const stage = view.current;
+      const pose = stage?.pose();
+      if (!stage || !pose) return null;
+      const id = shot.camera?.follow;
+      const [now, then] = id && follow ? [follow(id, stage.playhead()), follow(id, times.times.get(shot.step ?? "")?.start ?? 0)] : [null, null];
+      const mm = (point: readonly number[]) => [0, 1, 2].map((axis) => Math.round((point[axis]! - (now && then ? now[axis]! - then[axis]! : 0)) * 1000)) as [number, number, number];
+      return { position: mm(pose.position), target: mm(pose.target) };
+    },
     /** The parts a shot frames: its own, or its step's, or none for the whole machine. */
     shotParts: (shot: TourShot) => shot.parts ?? (shot.step ? partsOf(shot.step) : []),
     path,
@@ -109,26 +138,26 @@ export type Showcase = ReturnType<typeof useShowcase>;
  * A picture of each shot, as its camera sees it halfway through its move with the cycle halfway
  * through its step, taken while `on`, shortly after the shots last changed. Undefined until taken.
  */
-function usePictures(view: RefObject<PreviewHandle | null>, shots: readonly TourShot[], times: ReturnType<typeof timing>, up: Up, partsOf: (step: string) => readonly string[], on: boolean) {
+function usePictures(view: RefObject<PreviewHandle | null>, shots: readonly TourShot[], times: ReturnType<typeof timing>, framesOf: (shots: readonly TourShot[]) => ShotFrame[] | null, on: boolean) {
   const [pictures, setPictures] = useState<{ of: readonly TourShot[]; taken: readonly string[] }>({ of: NO_SHOTS, taken: [] });
   useEffect(() => {
     if (!on) return;
     const timer = setTimeout(() => {
       const stage = view.current;
-      const bases = stage && shotBases(stage, shots, times, partsOf);
-      if (!stage || !bases) return;
-      const sky = up === "z" ? [0, 0, 1] : [0, 1, 0];
+      const frames = framesOf(shots);
+      if (!stage || !frames) return;
       const taken = stage.snapshots(
         shots.map((shot, at) => {
           const time = times.times.get(shot.step ?? "");
-          return { pose: shotPose(bases[at]!, shot.move, 0.5, sky), at: time ? (time.start + time.end) / 2 : 0 };
+          const middle = time ? (time.start + time.end) / 2 : 0;
+          return { pose: frames[at]!(0.5, middle), at: middle };
         }),
         PICTURE_WIDTH,
       );
       setPictures({ of: shots, taken });
     }, PICTURES_AFTER);
     return () => clearTimeout(timer);
-  }, [on, view, shots, times, up, partsOf]);
+  }, [on, view, shots, times, framesOf]);
   // A picture stays with its shot while the others move about, until they are taken again.
   return shots.map((shot) => {
     const at = pictures.of.findIndex((other) => other.id === shot.id);

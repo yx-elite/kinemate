@@ -1,9 +1,9 @@
 "use client";
 
-import type { Timing, TourShot, Up } from "@kinemate/schema";
+import type { Timing, TourShot } from "@kinemate/schema";
 import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { momentOf, type Pass, passOf } from "./tour-path";
+import { momentOf, type Pass, passOf, type ShotFrame } from "./tour-path";
 
 /** What the screen needs each frame of a tour: which shot shows, how far through it and the whole tour it is, and where the cycle stands. */
 export type TourFrame = {
@@ -23,20 +23,19 @@ export type TourState = { shot: number; paused: boolean };
 /**
  * Plays a tour of `shots` in the 3D view: the cycle plays on and on at its own speed, and the camera
  * goes from shot to shot as the tour's times say, with each shot's slow move while it holds. At the
- * end it starts again from the first shot, as the cycle never stops. `partsOf` gives the parts of a
- * step, which a shot of a step with no parts of its own frames. `still` is for someone who asked for
- * less motion: the camera cuts from shot to shot and holds still.
+ * end it starts again from the first shot, as the cycle never stops. `framesOf` gives the frame of
+ * each shot, as the 3D view frames it when the tour starts. `still` is for someone who asked for less
+ * motion: the camera cuts from shot to shot and holds still.
  */
-export function useTour({ view, timing, up, still, partsOf }: { view: RefObject<PreviewHandle | null>; timing: Timing; up: Up; still: boolean; partsOf: (step: string) => readonly string[] }) {
+export function useTour({ view, timing, still, framesOf }: { view: RefObject<PreviewHandle | null>; timing: Timing; still: boolean; framesOf: (shots: readonly TourShot[]) => ShotFrame[] | null }) {
   const [state, setState] = useState<TourState | null>(null);
   const [shots, setShots] = useState<readonly TourShot[]>([]);
   const listeners = useRef(new Set<(frame: TourFrame) => void>());
-  /** What a tour needs between frames: the shots, each one's framing, the pass under way and how far into it, and where the camera stood before. */
-  const live = useRef<{ shots: readonly TourShot[]; bases: CameraPose[]; pass: Pass; t: number; paused: boolean; home: CameraPose | null; shown: number; frame: number; before: number } | null>(null);
-  const sky = up === "z" ? [0, 0, 1] : [0, 1, 0];
-  const setup = useRef({ timing, sky, still, partsOf });
+  /** What a tour needs between frames: the shots, each one's frame, the pass under way and how far into it, and where the camera stood before. */
+  const live = useRef<{ shots: readonly TourShot[]; frames: ShotFrame[]; pass: Pass; t: number; paused: boolean; home: CameraPose | null; shown: number; frame: number; before: number } | null>(null);
+  const setup = useRef({ timing, still, framesOf });
   useEffect(() => {
-    setup.current = { timing, sky, still, partsOf };
+    setup.current = { timing, still, framesOf };
   });
 
   const here = (): CameraPose => view.current?.pose() ?? { position: [1, -1, 1], target: [0, 0, 0] };
@@ -46,7 +45,7 @@ export function useTour({ view, timing, up, still, partsOf }: { view: RefObject<
     const tour = live.current;
     const stage = view.current;
     if (!tour || !stage) return;
-    const { timing: now, sky: up, still: calm } = setup.current;
+    const { timing: now, still: calm } = setup.current;
     if (!tour.paused) tour.t += Math.min(seconds, 0.1);
     if (tour.t >= tour.pass.times.length) {
       // Round again, from the first shot, with the cycle where it is: it never stops.
@@ -54,7 +53,7 @@ export function useTour({ view, timing, up, still, partsOf }: { view: RefObject<
       tour.pass = passOf(tour.shots, 0, now, here(), playhead);
       tour.t = 0;
     }
-    const moment = momentOf(tour.pass, tour.t, tour.shots, tour.bases, now, up, calm);
+    const moment = momentOf(tour.pass, tour.t, tour.frames, now, calm);
     if (now.cycle > 0) stage.setPlayhead(moment.playhead);
     stage.steer(moment.pose);
     if (moment.shot !== tour.shown) {
@@ -75,14 +74,14 @@ export function useTour({ view, timing, up, still, partsOf }: { view: RefObject<
   /** Plays the tour of `all` from shot `first`: the camera glides there from where it is. */
   function play(all: readonly TourShot[], first = 0) {
     const stage = view.current;
-    const { timing: now, partsOf: parts } = setup.current;
-    const bases = stage ? shotBases(stage, all, now, parts) : null;
-    if (!stage || !bases || all.length === 0) return;
+    const { timing: now } = setup.current;
+    const frames = setup.current.framesOf(all);
+    if (!stage || !frames || all.length === 0) return;
     const was = live.current;
     const from = Math.min(Math.max(0, first), all.length - 1);
     const pass = passOf(all, from, now, here());
     if (!was) stage.pause();
-    live.current = { shots: all, bases, pass, t: 0, paused: false, home: was?.home ?? stage.pose(), shown: -1, frame: was?.frame ?? 0, before: performance.now() };
+    live.current = { shots: all, frames, pass, t: 0, paused: false, home: was?.home ?? stage.pose(), shown: -1, frame: was?.frame ?? 0, before: performance.now() };
     setShots(all);
     if (!was) live.current.frame = requestAnimationFrame(loop);
     step(0);
@@ -139,18 +138,3 @@ export function useTour({ view, timing, up, still, partsOf }: { view: RefObject<
 }
 
 export type TourPlayer = ReturnType<typeof useTour>;
-
-/**
- * Where each of `shots` stands the camera at the heart of its move, as the 3D view frames what it
- * shows: its parts, or its step's, wherever they go during the step, or the whole machine. Null
- * while no model shows.
- */
-export function shotBases(stage: PreviewHandle, shots: readonly TourShot[], { times }: Pick<Timing, "times">, partsOf: (step: string) => readonly string[]): CameraPose[] | null {
-  const bases = shots.map((shot) => {
-    const time = times.get(shot.step ?? "");
-    const paths = shot.parts ?? (shot.step ? partsOf(shot.step) : []);
-    const during = time ? [time.start, (time.start + time.end) / 2, time.end] : [];
-    return stage.shotOf(paths, shot.from, during) ?? stage.shotOf([], shot.from);
-  });
-  return bases.every((base) => base !== null) ? (bases as CameraPose[]) : null;
-}

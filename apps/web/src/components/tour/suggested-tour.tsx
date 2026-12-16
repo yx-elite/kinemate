@@ -6,7 +6,7 @@ import { createContext, type ReactNode, use, useMemo, useState } from "react";
 import { newId } from "@/components/model/views-card";
 import { Button } from "@/components/ui/button";
 import { AGENT } from "@/lib/agent";
-import { MOVE_NAMES } from "./tour-card";
+import { shotMove } from "./tour-card";
 
 /**
  * The module's tour, for the chat: its shots now, whether they are the ones made from the motion, a
@@ -94,7 +94,7 @@ export function SuggestedTourCard({ suggested }: { suggested: SuggestedTour }) {
             >
               <Play size={14} className="text-muted-foreground" />
               <span className="truncate text-foreground">{shot.title}</span>
-              <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground tabular-nums">{`${MOVE_NAMES[shot.move]} · ${shot.seconds} s`}</span>
+              <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground tabular-nums">{shotMove(shot)}</span>
             </Button>
           </li>
         ))}

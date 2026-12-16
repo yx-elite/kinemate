@@ -564,8 +564,11 @@ PNG data addresses, for the Tour card and the storyboard; the view on screen sta
 
 How the camera moves within a shot is `shotPose(base, move, u, up)` in `tour-camera.ts`: a slow,
 even pace with soft ends, as a camera on a dolly, that keeps what the shot shows in the picture and
-stays near its framing. `glidePose(from, to, t)` goes from one shot to the next: what it looks at
-moves straight across while the camera swings round it.
+stays near its framing. `dollyPose(start, end, u)` moves a shot that sets its own camera straight
+from its start to its end, with the same pace. `glidePose(from, to, t)` goes from one shot to the
+next: what it looks at moves straight across while the camera swings round it. `playhead()` on the
+handle says where the cycle stands, so **Set start** can set a following camera back to its step's
+start.
 
 **Section** in the stage's bar cuts the machine open, to see inside a guard or a housing. It works
 as a tool with OK and Cancel, as in a CAD program:

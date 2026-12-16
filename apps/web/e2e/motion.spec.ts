@@ -69,7 +69,7 @@ async function proposal() {
 const motionUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`;
 const onMotion = (page: Page) => openMotion(page, line.workspace.id);
 /** The module's tour as look.json keeps it: empty while the tour is made from the motion. */
-const savedTour = async (): Promise<{ look?: string; shots?: { title: string }[] }> => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tour ?? {};
+const savedTour = async (): Promise<{ look?: string; shots?: { title: string; camera?: { start: { position: number[] }; follow?: string } }[] }> => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tour ?? {};
 
 /** Asks Kinora to find what moves with `/find` and the hint, and sends, wherever the bar is. */
 async function startRun(place: Page | Locator, hint: string) {
@@ -1010,7 +1010,7 @@ test("/views asks Kinora for views: its card previews each one in 3D, a view tha
   expect(cuts).toEqual([undefined, undefined, [-1, 0, 0]]);
 });
 
-test("the Tour card lists a tour made from the motion: a new title and look are kept in look.json, Play tour plays it until Escape, and reset makes it from the motion again", async ({ page }) => {
+test("the Tour card lists a tour made from the motion: a new title, look and camera are kept in look.json, Play tour plays it until Escape, and reset makes it from the motion again", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await acceptedOnTimeline(page);
   await page.getByRole("button", { name: "Showcase tour", exact: true }).click();
@@ -1028,6 +1028,21 @@ test("the Tour card lists a tour made from the motion: a new title and look are 
   await expect.poll(async () => (await savedTour()).shots?.[0]?.title).toBe("Opening");
   await tourCard.getByRole("radio", { name: "Caption" }).click();
   await expect.poll(async () => (await savedTour()).look).toBe("caption");
+
+  // Set start keeps where the camera stands now as the shot's own camera, in mm. It may follow a
+  // thing the cycle moves, and the shot frames itself again once the camera is taken off.
+  const cameraOf = async () => (await savedTour()).shots?.[0]?.camera;
+  await tourCard.getByRole("button", { name: "Set start" }).click();
+  await expect.poll(async () => (await cameraOf())?.start.position.length).toBe(3);
+  await expect(rows.first()).toContainText("Set view");
+  await expect(tourCard.getByRole("button", { name: "Camera move" })).toBeHidden();
+  await tourCard.getByRole("button", { name: "What the camera follows" }).click();
+  await page.getByRole("menuitemradio").nth(1).click();
+  await expect.poll(async () => (await cameraOf())?.follow).toBeTruthy();
+  await expect(rows.first()).toContainText("Follows");
+  await tourCard.getByRole("button", { name: "Frame the shot by itself again" }).click();
+  await expect.poll(cameraOf).toBeUndefined();
+  await expect(tourCard.getByRole("button", { name: "Camera move" })).toBeVisible();
 
   await tourCard.getByRole("button", { name: /^Play tour/ }).click();
   const tour = page.getByRole("region", { name: "Showcase tour" });

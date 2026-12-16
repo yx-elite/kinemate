@@ -343,6 +343,23 @@ export const TOUR_SECONDS = { least: 3, most: 30 } as const;
 /** The side a camera looks from, in the drawing's own axes: -1, 0 or 1 along each, as the view cube's faces, edges and corners. */
 const From = z.tuple([Toward, Toward, Toward]).refine((from) => from.some((part) => part !== 0), "A shot looks from some side.");
 
+/** Where a shot's camera stands and the point it looks at, in mm in the drawing's own axes, as the part list gives places. */
+const ShotPose = z
+  .object({ position: Point, target: Point })
+  .refine(({ position, target }) => Math.hypot(...position.map((at, axis) => at - target[axis]!)) >= 1, "A camera stands away from what it looks at.");
+
+/**
+ * A camera a shot sets itself, as a film camera on a dolly: it stands at `start` as the shot begins
+ * and glides to `end` through the shot, what it looks at moving with it. A shot with one frames
+ * nothing by itself: its parts, side and move are kept for when the camera is taken off.
+ *
+ * With `follow`, the id of a carried thing or a moving group, the poses are where the camera stands
+ * with the cycle at the shot's step start (0 s for a shot with no step), and the whole camera moves
+ * with that group's middle as the cycle plays on: a product filmed on its way stays in the picture.
+ */
+export const ShotCamera = z.object({ start: ShotPose, end: ShotPose, follow: z.string().min(1).optional() });
+export type ShotCamera = z.infer<typeof ShotCamera>;
+
 /** What a shot of the tour is, without the id the tour keeps it by: the shape Kinora suggests. */
 const ShotFields = z.object({
   title: z.string().trim().min(1).max(TOUR_TITLE_MAX),
@@ -352,12 +369,14 @@ const ShotFields = z.object({
   move: TourMove,
   step: z.string().min(1).optional(),
   seconds: z.number().min(TOUR_SECONDS.least).max(TOUR_SECONDS.most),
+  camera: ShotCamera.optional(),
 });
 
 /**
  * One shot of the showcase tour: a title and a few words that say what it shows, the parts it frames
  * (the whole machine without them), the side it looks from, how the camera moves, and how long it
- * lasts once the camera got there. With `step`, the shot is that step's: the camera gets there as
+ * lasts once the camera got there. With `camera`, the shot's own camera goes from its start to its
+ * end instead. With `step`, the shot is that step's: the camera gets there as
  * the step starts, while the cycle plays on.
  */
 export const TourShot = ShotFields.extend({ id: z.string().min(1).max(40) });

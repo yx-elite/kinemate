@@ -399,7 +399,7 @@ export function ModelStage({
   // The model shows once the fasteners are known too, so they never vanish after it appears.
   const shown = model && preview === "ready" && fasteners.ready;
   const stageBox = useRef<HTMLDivElement>(null);
-  const showcase = useShowcase({ view, motion: page === "motion" ? motionFile.motion : null, placement: placement.placed, name: module.name, saved: savedTour, lookApi, canEdit, history, ready: Boolean(shown) });
+  const showcase = useShowcase({ view, motion: page === "motion" ? motionFile.motion : null, placement: placement.placed, name: module.name, saved: savedTour, lookApi, canEdit, history, ready: Boolean(shown), boxes });
   /** While the tour plays, the stage is the tour's alone: every card and bar steps aside, and nothing marks the machine. */
   const touring = showcase.player.state !== null;
   /** The camera path of the tour: it has the stage too, with its board along the bottom. */
@@ -664,6 +664,8 @@ export function ModelStage({
                 onOpenChange={showcase.setCardOpen}
                 path={showcase.path}
                 onPath={showcase.setPath}
+                viewFor={showcase.viewFor}
+                followable={showcase.followable}
               />
             )}
             <PlacementCard chosen={placement.chosen} placed={placement.placed} onChange={(change) => void placement.change(change)} onPick={facePick.start} view={view} />

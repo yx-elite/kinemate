@@ -1,7 +1,7 @@
-import { timing, TOUR_GLIDE, type TourShot } from "@kinemate/schema";
-import { type CameraPose, shotPose } from "@kinemate/viewer";
+import { type ShotCamera, timing, TOUR_GLIDE, type TourShot } from "@kinemate/schema";
+import { type CameraPose, dollyPose, shotPose } from "@kinemate/viewer";
 import { describe, expect, it } from "vitest";
-import { momentOf, passOf } from "./tour-path";
+import { cameraFrame, type ShotFrame, momentOf, passOf } from "./tour-path";
 
 const steps = [
   { id: "up", start: { first: true as const }, time: 2 },
@@ -18,7 +18,8 @@ const bases: CameraPose[] = [
 ];
 const hold: CameraPose = { position: [10, 0, 0], target: [0, 0, 0] };
 const sky = [0, 0, 1];
-const at = (pass: ReturnType<typeof passOf>, t: number, still = false) => momentOf(pass, t, shots, bases, cycle, sky, still);
+const frames: ShotFrame[] = shots.map((shot, n) => (u) => shotPose(bases[n]!, shot.move, u, sky));
+const at = (pass: ReturnType<typeof passOf>, t: number, still = false) => momentOf(pass, t, frames, cycle, still);
 
 describe("a pass of the tour", () => {
   it("plays the shots from the one it starts at, after a still one that holds the camera where it stood", () => {
@@ -53,5 +54,33 @@ describe("a pass of the tour", () => {
     const lift = pass.times.shots[2]!;
     expect(at(pass, lift.start + 0.1, true).pose).toEqual(shotPose(bases[1]!, "push", 0.5, sky));
     expect(at(pass, lift.end, true).pose).toEqual(shotPose(bases[1]!, "push", 0.5, sky));
+  });
+});
+
+describe("a shot that sets its own camera", () => {
+  const still: ShotCamera["start"] = { position: [1000, -2000, 500], target: [0, 0, 0] };
+
+  it("dollies from its start to its end, given in mm", () => {
+    const frame = cameraFrame({ start: still, end: { position: [3000, -2000, 500], target: [1000, 0, 0] } }, 0);
+    const start: CameraPose = { position: [1, -2, 0.5], target: [0, 0, 0] };
+    const end: CameraPose = { position: [3, -2, 0.5], target: [1, 0, 0] };
+    expect(frame(0, 0)).toEqual(start);
+    expect(frame(1, 0)).toEqual(end);
+    expect(frame(0.5, 0)).toEqual(dollyPose(start, end, 0.5));
+  });
+
+  it("moves with the thing it follows, from where the thing stood as its step started", () => {
+    // The pallet rides 100 mm along x for each second of the cycle.
+    const follow = (id: string, seconds: number) => (id === "pallet" ? [seconds / 10, 0, 0] : null);
+    const frame = cameraFrame({ start: still, end: still, follow: "pallet" }, 2, follow);
+    expect(frame(0, 2).position).toEqual([1, -2, 0.5]);
+    const later = frame(0.5, 5);
+    expect(later.position[0]).toBeCloseTo(1.3);
+    expect(later.target[0]).toBeCloseTo(0.3);
+  });
+
+  it("stays where its poses say when the thing's place is not known", () => {
+    const frame = cameraFrame({ start: still, end: still, follow: "lost" }, 0, () => null);
+    expect(frame(1, 3).position).toEqual([1, -2, 0.5]);
   });
 });

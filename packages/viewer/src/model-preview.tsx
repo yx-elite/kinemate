@@ -30,7 +30,11 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "viewOf" | "shotOf" | "steer" | "onScreen" | "middleOf" | "snapshots" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & { frontInView(): Side | null };
+export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "viewOf" | "shotOf" | "steer" | "onScreen" | "middleOf" | "snapshots" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & {
+  frontInView(): Side | null;
+  /** Where the cycle stands now, in seconds. */
+  playhead(): number;
+};
 
 /**
  * A plain 3D preview of a packed model.glb: it fills its box, frames the whole model, and you can
@@ -259,6 +263,7 @@ export function ModelPreview({
       listener?.(...lastPlayhead.current);
     },
     frontInView: () => (stage.current ? sideToward(stage.current.cameraFrom(), placement) : null),
+    playhead: () => lastPlayhead.current[0],
   }));
   useEffect(() => stage.current?.setDark(dark), [dark]);
   useEffect(() => stage.current?.setMotion(motion, motionOf), [motion, motionOf]);

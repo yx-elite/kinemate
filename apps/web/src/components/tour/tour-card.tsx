@@ -1,6 +1,6 @@
 "use client";
 
-import { TOUR_SECONDS, TOUR_SHOTS_MAX, TOUR_TITLE_MAX, TOUR_WORDS_MAX, type TourLook, type TourMove, type TourShot } from "@kinemate/schema";
+import { type ShotCamera, TOUR_SECONDS, TOUR_SHOTS_MAX, TOUR_TITLE_MAX, TOUR_WORDS_MAX, type TourLook, type TourMove, type TourShot } from "@kinemate/schema";
 import { cn } from "cn";
 import { Clapperboard, Play, Plus, RotateCcw, Route } from "lucide-react";
 import { motion, Reorder, useDragControls, useReducedMotion } from "motion/react";
@@ -23,6 +23,8 @@ import { Still } from "./still";
 /** Each camera move by its name on screen. */
 export const MOVE_NAMES: Record<TourMove, string> = { push: "Push in", orbit: "Orbit", crane: "Crane up", slide: "Slide", pull: "Pull back" };
 const MOVES = (Object.keys(MOVE_NAMES) as TourMove[]).map((value) => ({ value, label: MOVE_NAMES[value] }));
+/** How a shot's camera moves and how long the shot lasts, as its row says: a shot with its own camera says whether it follows something. */
+export const shotMove = (shot: TourShot) => `${shot.camera ? (shot.camera.follow ? "Follows" : "Set view") : MOVE_NAMES[shot.move]} · ${shot.seconds} s`;
 /** The compass's nine places, as `compass` lays them out. */
 const SIDE_NAMES = ["Back left", "Back", "Back right", "Left", "Top", "Right", "Front left", "Front", "Front right"];
 /** The compass's places as arrows from the middle, for its buttons. */
@@ -56,6 +58,10 @@ type Props = {
   /** Whether the stage shows the camera's path, and a way to show it or not. */
   path: boolean;
   onPath: (on: boolean) => void;
+  /** Where the camera stands now, as a pose for the camera of a shot, in mm. */
+  viewFor: (shot: TourShot) => ShotCamera["start"] | null;
+  /** What a shot's camera can follow, by id, with its name. */
+  followable: readonly { value: string; label: string }[];
 };
 
 /**
@@ -65,7 +71,7 @@ type Props = {
  * one shot. The look picks how the tour shows. The first tour is made from the motion; the first
  * change keeps a copy of it, and Reset makes it from the motion again. Undo takes back any change.
  */
-export function TourCard({ shots, made, look, length, canEdit, onShots, onLook, onPlay, steps, sides, selected, pictures, onOpenChange, path, onPath }: Props) {
+export function TourCard({ shots, made, look, length, canEdit, onShots, onLook, onPlay, steps, sides, selected, pictures, onOpenChange, path, onPath, viewFor, followable }: Props) {
   const [opened, setOpened] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const openCard = (next: boolean) => {
@@ -131,7 +137,7 @@ export function TourCard({ shots, made, look, length, canEdit, onShots, onLook, 
               }}
               onRemove={shots.length > 1 ? () => onShots(shots.filter((other) => other.id !== shot.id)) : undefined}
             >
-              <ShotFields shot={shot} steps={steps} sides={sides} selected={selected} onChange={(next) => change(shot.id, next)} />
+              <ShotFields shot={shot} steps={steps} sides={sides} selected={selected} viewFor={viewFor} followable={followable} onChange={(next) => change(shot.id, next)} />
             </ShotRow>
           ))}
         </Reorder.Group>
@@ -168,8 +174,8 @@ export function TourCard({ shots, made, look, length, canEdit, onShots, onLook, 
 
 /** A shot without the fields that have nothing in them, as the file keeps it. */
 function tidy(shot: TourShot): TourShot {
-  const { words, parts, step, ...rest } = shot;
-  return { ...rest, ...(words?.trim() && { words }), ...(parts?.length && { parts }), ...(step && { step }) };
+  const { words, parts, step, camera, ...rest } = shot;
+  return { ...rest, ...(words?.trim() && { words }), ...(parts?.length && { parts }), ...(step && { step }), ...(camera && { camera }) };
 }
 
 type RowProps = {
@@ -205,7 +211,7 @@ function ShotRow({ shot, at, picture, step, canEdit, open, onOpen, onPlay, onMov
             <span className="truncate text-[13px] font-medium">{shot.title}</span>
             <span className="truncate text-xs text-muted-foreground">{shows}</span>
           </span>
-          <Tag className="shrink-0 font-mono text-[10.5px] text-muted-foreground tabular-nums">{`${MOVE_NAMES[shot.move]} · ${shot.seconds} s`}</Tag>
+          <Tag className="shrink-0 font-mono text-[10.5px] text-muted-foreground tabular-nums">{shotMove(shot)}</Tag>
         </button>
         <Tooltip>
           <TooltipTrigger aria-label={`Play from ${shot.title}`} render={<Button variant="quiet" size="icon-sm" onClick={onPlay} />}>
@@ -237,8 +243,15 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 /** What a shot shows: the whole machine, its step's parts, or parts you chose. */
 type Shows = "machine" | "step" | "parts";
 
-/** The fields of an open shot: its title and words, camera move, side, step, what it shows, and how long it stays. */
-function ShotFields({ shot, steps, sides, selected, onChange }: { shot: TourShot; steps: Props["steps"]; sides: readonly From[]; selected: Props["selected"]; onChange: (next: Partial<TourShot>) => void }) {
+type FieldsProps = Pick<Props, "steps" | "sides" | "selected" | "viewFor" | "followable"> & { shot: TourShot; onChange: (next: Partial<TourShot>) => void };
+
+/**
+ * The fields of an open shot: its title and words, its view, camera move, side, step, what it shows,
+ * and how long it stays. A shot whose start or end was set from the view has its own camera: it
+ * dollies between them, and may follow a thing, so the move, side and what it shows step aside.
+ */
+function ShotFields({ shot, steps, sides, selected, viewFor, followable, onChange }: FieldsProps) {
+  const camera = shot.camera;
   const shows: Shows = shot.parts ? "parts" : shot.step ? "step" : "machine";
   const showsChoices = [
     { value: "machine" as const, label: "Machine" },
@@ -265,10 +278,26 @@ function ShotFields({ shot, steps, sides, selected, onChange }: { shot: TourShot
           onBlur={(event) => event.target.value !== (shot.words ?? "") && onChange({ words: event.target.value })}
         />
       </Field>
-      <Field label="Camera">
-        <PickMenu label="Camera move" value={shot.move} options={MOVES} disabled={false} onChange={(move) => onChange({ move: move as TourMove })} className="w-full" />
+      <Field label="View">
+        <ViewButtons shot={shot} viewFor={viewFor} onChange={onChange} />
       </Field>
-      <Field label="From">
+      {camera ? (
+        <Field label="Follow">
+          <PickMenu
+            label="What the camera follows"
+            value={camera.follow ?? ""}
+            options={[{ value: "", label: "Nothing: the camera keeps its path" }, ...followable]}
+            disabled={false}
+            onChange={(follow) => onChange({ camera: { start: camera.start, end: camera.end, ...(follow && { follow }) } })}
+            className="w-full"
+          />
+        </Field>
+      ) : (
+        <>
+          <Field label="Camera">
+            <PickMenu label="Camera move" value={shot.move} options={MOVES} disabled={false} onChange={(move) => onChange({ move: move as TourMove })} className="w-full" />
+          </Field>
+          <Field label="From">
         <div role="radiogroup" aria-label="Side the camera looks from" className="grid grid-cols-3 gap-0.5">
           {sides.map((side, at) => (
             <Tooltip key={SIDE_NAMES[at]}>
@@ -281,8 +310,10 @@ function ShotFields({ shot, steps, sides, selected, onChange }: { shot: TourShot
             </Tooltip>
           ))}
         </div>
-        <span className="text-xs text-muted-foreground">{SIDE_NAMES[sides.findIndex((side) => sameFrom(side, shot.from))] ?? "Kinora's side"}</span>
-      </Field>
+            <span className="text-xs text-muted-foreground">{SIDE_NAMES[sides.findIndex((side) => sameFrom(side, shot.from))] ?? "Kinora's side"}</span>
+          </Field>
+        </>
+      )}
       <Field label="Step">
         <PickMenu
           label="The step it waits for"
@@ -293,9 +324,11 @@ function ShotFields({ shot, steps, sides, selected, onChange }: { shot: TourShot
           className="w-full"
         />
       </Field>
-      <Field label="Shows">
-        <Segmented size="sm" label="What the shot shows" value={shows} onChange={show} choices={showsChoices} />
-      </Field>
+      {!camera && (
+        <Field label="Shows">
+          <Segmented size="sm" label="What the shot shows" value={shows} onChange={show} choices={showsChoices} />
+        </Field>
+      )}
       <Field label="Length">
         <Input
           aria-label="Seconds the shot stays"
@@ -317,3 +350,33 @@ function ShotFields({ shot, steps, sides, selected, onChange }: { shot: TourShot
   );
 }
 
+/**
+ * Set start and Set end: the camera's place now becomes where the shot starts or ends, and the other
+ * end stays, or is the same place for a shot with no camera yet. Auto gives the framing back.
+ */
+function ViewButtons({ shot, viewFor, onChange }: Pick<FieldsProps, "shot" | "viewFor" | "onChange">) {
+  const set = (end: "start" | "end") => {
+    const here = viewFor(shot);
+    if (!here) return;
+    const before = shot.camera;
+    onChange({ camera: { start: before?.start ?? here, end: before?.end ?? here, ...(before?.follow && { follow: before.follow }), [end]: here } });
+  };
+  return (
+    <>
+      {(["start", "end"] as const).map((end) => (
+        <Tooltip key={end}>
+          <TooltipTrigger render={<Button variant="raised" size="sm" onClick={() => set(end)} />}>{end === "start" ? "Set start" : "Set end"}</TooltipTrigger>
+          <TooltipContent side="top">{end === "start" ? "Start from this view" : "End from this view"}</TooltipContent>
+        </Tooltip>
+      ))}
+      {shot.camera && (
+        <Tooltip>
+          <TooltipTrigger aria-label="Frame the shot by itself again" render={<Button variant="quiet" size="icon-sm" onClick={() => onChange({ camera: undefined })} />}>
+            <RotateCcw size={14} />
+          </TooltipTrigger>
+          <TooltipContent side="top">Frame it by itself again</TooltipContent>
+        </Tooltip>
+      )}
+    </>
+  );
+}

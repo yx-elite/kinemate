@@ -82,3 +82,12 @@ export function glidePose(from: CameraPose, to: CameraPose, t: number): CameraPo
   const target = fromTarget.clone().lerp(toTarget, e);
   return toPose(target.clone().addScaledVector(turnToward(start.normalize(), end.normalize(), e), distance), target);
 }
+
+/**
+ * Where a camera that goes straight from `start` to `end` stands a share `u` (0 to 1) of the way, with
+ * the dolly's soft ends: both where it stands and what it looks at move along their lines together.
+ */
+export function dollyPose(start: CameraPose, end: CameraPose, u: number): CameraPose {
+  const e = dolly(u);
+  return toPose(vector(start.position).lerp(vector(end.position), e), vector(start.target).lerp(vector(end.target), e));
+}

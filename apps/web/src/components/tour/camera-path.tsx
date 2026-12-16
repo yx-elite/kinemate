@@ -1,7 +1,7 @@
 "use client";
 
 import type { Timing, TourShot } from "@kinemate/schema";
-import { type CameraPose, type PreviewHandle, shotPose } from "@kinemate/viewer";
+import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { Pause, Play, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -10,9 +10,8 @@ import { CARD_TITLE } from "@/components/model/stage-card";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { MOVE_NAMES, clock } from "./tour-card";
-import { momentOf, type Pass, passOf } from "./tour-path";
-import { shotBases } from "./use-tour";
+import { clock, shotMove } from "./tour-card";
+import { momentOf, type Pass, passOf, type ShotFrame } from "./tour-path";
 import type { Showcase } from "./use-showcase";
 import { alongSide } from "./auto-tour";
 import { Still } from "./still";
@@ -61,10 +60,11 @@ export function CameraPath({ showcase, view, placement, dark, onHeight, onDone, 
    * and timing it was found for, so a path of shots that are gone, as after an Undo, never shows.
    */
   const [found, setFound] = useState<{ path: Path | null; shots: typeof shots; timing: typeof timing } | null>(null);
+  const { framesOf } = showcase;
   useEffect(() => {
-    const frame = requestAnimationFrame(() => setFound({ path: pathOf(view.current, shots, timing, showcase.partsOf, sky), shots, timing }));
+    const frame = requestAnimationFrame(() => setFound({ path: pathOf(framesOf(shots), shots, timing), shots, timing }));
     return () => cancelAnimationFrame(frame);
-  }, [view, shots, timing, showcase.partsOf, sky]);
+  }, [shots, timing, framesOf]);
   const path = found && found.shots === shots && found.timing === timing ? found.path : null;
 
   // The board takes room along the bottom, which the view frames above.
@@ -123,7 +123,7 @@ export function CameraPath({ showcase, view, placement, dark, onHeight, onDone, 
       box.querySelector(`[data-aim="${leg}"]`)?.setAttribute("d", pin && aim ? `M${pin.x.toFixed(1)} ${pin.y.toFixed(1)} L${aim.x.toFixed(1)} ${aim.y.toFixed(1)}` : "");
     });
     // The camera on its run along the path, with what it looks at.
-    const moment = momentOf(path.pass, t.current, shots, path.bases, timing, sky, reduced);
+    const moment = momentOf(path.pass, t.current, path.frames, timing, reduced);
     const [camera, target] = stage.onScreen([moment.pose.position, moment.pose.target]);
     const runner = box.querySelector<SVGGElement>("[data-camera]");
     runner?.setAttribute("transform", camera ? `translate(${camera.x.toFixed(1)} ${camera.y.toFixed(1)})` : "translate(-99 -99)");
@@ -156,7 +156,7 @@ export function CameraPath({ showcase, view, placement, dark, onHeight, onDone, 
     if (!time || !path) return;
     t.current = time.arrive;
     setCurrent(at);
-    if (timing.cycle > 0) view.current?.setPlayhead(momentOf(path.pass, t.current, shots, path.bases, timing, sky, reduced).playhead);
+    if (timing.cycle > 0) view.current?.setPlayhead(momentOf(path.pass, t.current, path.frames, timing, reduced).playhead);
   };
 
   const ink = dark ? "stroke-paper" : "stroke-carbon";
@@ -222,7 +222,7 @@ export function CameraPath({ showcase, view, placement, dark, onHeight, onDone, 
                     <span className="absolute top-1 left-1 font-mono text-[10.5px] text-paper drop-shadow-sm tabular-nums">{at + 1}</span>
                   </Still>
                   <span className="truncate text-xs font-medium">{shot.title}</span>
-                  <span className="-mt-1 truncate font-mono text-[10.5px] text-muted-foreground">{`${MOVE_NAMES[shot.move]} · ${shot.seconds} s`}</span>
+                  <span className="-mt-1 truncate font-mono text-[10.5px] text-muted-foreground">{shotMove(shot)}</span>
                 </button>
               </li>
             ))}
@@ -234,18 +234,18 @@ export function CameraPath({ showcase, view, placement, dark, onHeight, onDone, 
   );
 }
 
-type Path = { pass: Pass; bases: CameraPose[]; legs: { glide: number[][]; move: number[][]; aim: CameraPose }[] };
+type Path = { pass: Pass; frames: ShotFrame[]; legs: { glide: number[][]; move: number[][]; aim: CameraPose }[] };
 
-/** The camera's path through the tour of `shots`, from the first shot on, as the 3D view frames each. Null while no model shows. */
-function pathOf(stage: PreviewHandle | null, shots: readonly TourShot[], timing: Timing, partsOf: (step: string) => readonly string[], sky: readonly number[]): Path | null {
-  const bases = stage && shotBases(stage, shots, timing, partsOf);
-  if (!bases || shots.length === 0) return null;
-  const pass = passOf(shots, 0, timing, shotPose(bases[0]!, shots[0]!.move, 0, sky));
-  const at = (t: number) => momentOf(pass, t, shots, bases, timing, sky, false).pose;
+/** The camera's path through the tour of `shots`, from the first shot on, through each shot's frame. Null while no model shows. */
+function pathOf(frames: ShotFrame[] | null, shots: readonly TourShot[], timing: Timing): Path | null {
+  if (!frames || shots.length === 0) return null;
+  const first = passOf(shots, 0, timing, { position: [0, 0, 1], target: [0, 0, 0] });
+  const pass = { ...first, hold: frames[0]!(0, first.times.from) };
+  const at = (t: number) => momentOf(pass, t, frames, timing, false).pose;
   const along = (from: number, to: number) => Array.from({ length: POINTS + 1 }, (_, n) => at(from + ((to - from) * n) / POINTS).position);
   // The pass's first time is the still start; each shot after it is one of the tour's.
   const legs = pass.times.shots.slice(1).map((time) => ({ glide: along(time.start, time.arrive), move: along(time.arrive, time.end), aim: at((time.arrive + time.end) / 2) }));
-  return { pass, bases, legs };
+  return { pass, frames, legs };
 }
 
 /** The ruler under the storyboard: each shot as a bar in the tour's time, its glide in hatching, and under it the step it waits for, when the cycle runs it. */

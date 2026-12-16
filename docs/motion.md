@@ -440,7 +440,17 @@ on the Motion page opens the Tour card; **Play tour** there, or S on the stage, 
 characters at most), maybe a few words, the parts it frames (the whole machine without them), the
 side it looks from (one of nine, from back left to front right, or the top), how the camera moves
 (`push` in, `orbit`, `crane` up, `slide` or `pull` back), how long it lasts once the camera got
-there (3 to 30 s), and maybe the step it shows.
+there (3 to 30 s), and maybe the step it shows. A shot may also set its own camera (`camera`), as a
+film crew places one: where it stands and what it looks at as the shot starts and as it ends, in mm
+in the drawing's axes. It goes from one to the other in a straight line with soft ends, and the
+side, move and parts step aside until it is taken off.
+
+**Following the product.** A product is somewhere else at each time of the cycle, so a shot is tied
+to the cycle by its step: it plays while that step runs. A shot's camera may also follow a carried
+thing or a moving group (`camera.follow`). Its poses are then where the camera stands with the cycle
+at the step's start (0 s for a shot with no step), and the whole camera moves with the thing's
+middle as the cycle plays on, so a pallet filmed on the belt stays in the picture
+(`cameraFrame` and `followOf` in `apps/web/src/components/tour/tour-path.ts`).
 
 **Timing.** The camera glides 1.5 s from one shot to the next (`TOUR_GLIDE`). A shot of a step gets
 there half a second before its step starts (`TOUR_SETTLE`), in the first loop of the cycle that
@@ -462,8 +472,12 @@ in `docs/viewer.md`).
 
 **The Tour card.** A list of the shots, each with a small picture of where its camera stands
 (`snapshots` in the 3D view), its move and a button that plays from it. A click opens its fields:
-title, words, camera, side, step, what it shows (the machine, the step's parts or the shot's own
-parts) and length. Rows move by their grip, as saved views do. **Add shot** adds one at the end,
+title, words, view, camera, side, step, what it shows (the machine, the step's parts or the shot's
+own parts) and length. **Set start** and **Set end** keep where the 3D view's camera stands now as
+the shot's own camera: its start or its end, the other end staying where it was (the same place the
+first time). For a camera that follows something, the pose is set back to where that thing stood as
+the step starts. **Follow** picks what it rides along with, and the reset button beside them gives
+the shot its own framing back. The row then says "Set view" or "Follows" in place of the move. Rows move by their grip, as saved views do. **Add shot** adds one at the end,
 and the reset button goes back to the tour made from the motion. Every change is one change of
 `look.json` (`tour`), so the stage's Undo takes it back. Only the builder changes the tour; everyone
 plays it.
