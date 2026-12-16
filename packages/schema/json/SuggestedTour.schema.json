@@ -1,0 +1,89 @@
+{
+  "title": "SuggestedTour",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "minItems": 2,
+  "maxItems": 20,
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 48
+      },
+      "words": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "parts": {
+        "minItems": 1,
+        "maxItems": 200,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "from": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "number",
+            "enum": [
+              -1,
+              0,
+              1
+            ]
+          },
+          {
+            "type": "number",
+            "enum": [
+              -1,
+              0,
+              1
+            ]
+          },
+          {
+            "type": "number",
+            "enum": [
+              -1,
+              0,
+              1
+            ]
+          }
+        ],
+        "items": false,
+        "minItems": 3,
+        "maxItems": 3
+      },
+      "move": {
+        "type": "string",
+        "enum": [
+          "push",
+          "orbit",
+          "crane",
+          "slide",
+          "pull"
+        ]
+      },
+      "step": {
+        "type": "string",
+        "minLength": 1
+      },
+      "seconds": {
+        "type": "number",
+        "minimum": 3,
+        "maximum": 30
+      }
+    },
+    "required": [
+      "title",
+      "from",
+      "move",
+      "seconds"
+    ],
+    "additionalProperties": false
+  }
+}

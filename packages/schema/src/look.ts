@@ -318,6 +318,65 @@ export const SavedViews = z
   .refine((views) => new Set(views.map((view) => view.id)).size === views.length, "Two saved views have the same id.");
 export type SavedViews = z.infer<typeof SavedViews>;
 
+/** How a shot of the showcase tour moves the camera while its step plays, as a film camera moves. */
+export const TOUR_MOVES = ["push", "orbit", "crane", "slide", "pull"] as const;
+/**
+ * `push` comes closer, `orbit` circles round what it shows, `crane` rises, `slide` travels sideways,
+ * and `pull` goes back to show more.
+ */
+export const TourMove = z.enum(TOUR_MOVES);
+export type TourMove = z.infer<typeof TourMove>;
+
+/** How the tour shows its words: `cinema` large over the picture, `caption` in the bar under it, `callout` in a note beside the part. */
+export const TourLook = z.enum(["cinema", "caption", "callout"]);
+export type TourLook = z.infer<typeof TourLook>;
+
+/** The most shots one tour has. */
+export const TOUR_SHOTS_MAX = 20;
+/** The longest title of a shot. */
+export const TOUR_TITLE_MAX = 48;
+/** The most words of a shot, in characters: one or two short sentences. */
+export const TOUR_WORDS_MAX = 200;
+/** How long a shot may last, in seconds, once the camera got there. */
+export const TOUR_SECONDS = { least: 3, most: 30 } as const;
+
+/** The side a camera looks from, in the drawing's own axes: -1, 0 or 1 along each, as the view cube's faces, edges and corners. */
+const From = z.tuple([Toward, Toward, Toward]).refine((from) => from.some((part) => part !== 0), "A shot looks from some side.");
+
+/** What a shot of the tour is, without the id the tour keeps it by: the shape Kinora suggests. */
+const ShotFields = z.object({
+  title: z.string().trim().min(1).max(TOUR_TITLE_MAX),
+  words: z.string().trim().min(1).max(TOUR_WORDS_MAX).optional(),
+  parts: z.array(z.string().min(1)).min(1).max(VIEW_PARTS_MAX).optional(),
+  from: From,
+  move: TourMove,
+  step: z.string().min(1).optional(),
+  seconds: z.number().min(TOUR_SECONDS.least).max(TOUR_SECONDS.most),
+});
+
+/**
+ * One shot of the showcase tour: a title and a few words that say what it shows, the parts it frames
+ * (the whole machine without them), the side it looks from, how the camera moves, and how long it
+ * lasts once the camera got there. With `step`, the shot is that step's: the camera gets there as
+ * the step starts, while the cycle plays on.
+ */
+export const TourShot = ShotFields.extend({ id: z.string().min(1).max(40) });
+export type TourShot = z.infer<typeof TourShot>;
+
+/**
+ * The module's showcase tour, as the builder keeps it: how it shows its words, and its shots in
+ * order. Without `shots`, the tour is made from the motion each time it plays.
+ */
+export const Tour = z.object({
+  look: TourLook.optional(),
+  shots: z.array(TourShot).min(1).max(TOUR_SHOTS_MAX).optional(),
+});
+export type Tour = z.infer<typeof Tour>;
+
+/** What `suggest_tour` takes: the shots of a tour, in order, two at least. */
+export const SuggestedTour = z.array(ShotFields).min(2).max(TOUR_SHOTS_MAX);
+export type SuggestedTour = z.infer<typeof SuggestedTour>;
+
 /**
  * How a belt or moving group shows its motion arrow: `always`, a group's even on a short move;
  * `stops`, a belt's chevrons that flow only while it runs in the cycle, for a belt that stops between
@@ -352,5 +411,7 @@ export const LookFile = z.object({
   views: SavedViews.optional(),
   /** Which belts and groups show their motion arrow, for everyone. Absent, or a belt or group absent in it: the rule decides. */
   arrows: ArrowChoices.optional(),
+  /** The showcase tour, for everyone. Absent: one made from the motion, in the cinema look. */
+  tour: Tour.optional(),
 });
 export type LookFile = z.infer<typeof LookFile>;

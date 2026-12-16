@@ -13,6 +13,7 @@ export * from "./provider.ts";
 export * from "./revision.ts";
 export * from "./settings.ts";
 export * from "./speech.ts";
+export * from "./tour.ts";
 export * from "./version.ts";
 export * from "./worker.ts";
 export * from "./workspace.ts";
