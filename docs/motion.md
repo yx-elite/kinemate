@@ -320,7 +320,8 @@ When Kinora missed something that moves, make it yourself. On the Motion page, a
 right-click on its row or in 3D, a long press on a touch screen, or the row's "...") has **Make this
 move**, for a part that moves with nothing yet. The builder's window only, and not while a draft of
 Kinora's is open. A card opens on the stage's right (under the top bar on a phone,
-`make-move-card.tsx`), and it starts as a slide of that part, 100 mm up, named after the part:
+`make-move-card.tsx`), and it starts as a slide of that part, 100 mm up, named after the part. Each
+choice has its name above it, top to bottom in the order you decide them:
 
 - **Parts:** while the card is open, a click on a part, in 3D or in the parts tree, adds it to the
   move, and a click on it again takes it out. So do the crosses in the card's list. A part that
@@ -329,12 +330,12 @@ Kinora's is open. A card opens on the stage's right (under the top bar on a phon
 - **Kind:** Slide, Turn or Belt. A slide and a turn start again from their own first travel
   (100 mm, 90°), as mm and degrees don't mix. A belt runs across the floor, so a belt that would go
   up runs along the longer side of its parts instead.
-- **Way:** X, Y or Z in the drawing, **Flip** for the other way, or **Pick a face**: the move goes
-  square to the face you click, the same pick as for the front or the cut. A slanted face gives a
-  slanted way, shown as **Face**. For a turn this is the axis it turns about, and the face's middle
+- **Way:** − or + along X, Y or Z in the drawing, or **Pick face**: the move goes square to the face
+  you click, the same pick as for the front or the cut. A slanted face gives a slanted way, shown as
+  **Face**, with **Flip** in place of − and +. For a turn this is the axis it turns about, and the face's middle
   is the point it turns about (**Pivot**). Without a face it turns about the middle of its parts.
 - **Stroke** or **Angle**, and **Drawn at**: how far it goes, and where it stands in the drawing
-  (`modelledAt`). A belt has a **Speed** instead, in mm/s, left out when 0.
+  (`modelledAt`). The bar under them drags Drawn at from one end of the stroke to the other. A belt has a **Speed** instead, in mm/s, left out when 0.
 
 Meanwhile the stage shows the new move as it would be: its parts in lime and the arrow of its whole
 travel, as a chosen step's. A belt's arrow runs the length of its parts. **Make move** (or Enter)

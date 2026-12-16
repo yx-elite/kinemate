@@ -427,10 +427,16 @@ test("you make a move by hand from a part's menu: click parts to add them, pick 
   await page.keyboard.press("5");
   // Seen from above, the middle of the machine is the top of the lift carriage.
   const machine = await stillModel(page);
-  await card.getByRole("button", { name: "Pick a face" }).click();
+  await card.getByRole("button", { name: "Pick face" }).click();
   await expect(page.getByRole("status", { name: "Way it moves" })).toHaveText(/^Click a face the move goes square to\./);
   await page.mouse.click((machine.left + machine.right) / 2, (machine.top + machine.bottom) / 2);
   await expect(way.getByRole("radio", { name: "Y" })).toBeChecked();
+  // The bar under the numbers drags where it is drawn, from one end of its stroke to the other.
+  const drawnAt = card.getByRole("slider", { name: "Drawn at" });
+  await drawnAt.press("End");
+  await expect(card.getByRole("textbox", { name: "Drawn at" })).toHaveValue("100");
+  await drawnAt.press("Home");
+  await expect(card.getByRole("textbox", { name: "Drawn at" })).toHaveValue("0");
   await card.getByRole("textbox", { name: "Stroke" }).fill("80");
   await card.getByRole("textbox", { name: "Stroke" }).press("Enter");
 
