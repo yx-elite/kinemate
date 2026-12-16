@@ -19,3 +19,8 @@ ignoredOptionalDependencies:
   - "@anthropic-ai/claude-agent-sdk-linux-x64-musl"
   - "@anthropic-ai/claude-agent-sdk-win32-arm64"
   - "@anthropic-ai/claude-agent-sdk-win32-x64"
+
+# rehype-katex and remark-math ask for katex 0.16, which has a known security bug (fixed in
+# 0.18.2). Every package uses the web app's own katex instead, so the maths matches its styles.
+overrides:
+  katex: "^0.19.1"
