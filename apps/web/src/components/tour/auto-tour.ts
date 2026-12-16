@@ -33,12 +33,21 @@ const seconds = (value: number) => Math.min(TOUR_SECONDS.most, Math.max(TOUR_SEC
 /** The longest a shot of one step lasts: a belt that runs all cycle is shown for a while, and the tour goes on. */
 const LONGEST_SHOT = 8;
 
+/** Of `sides`, the first that looks most square to `way` across the floor, `upAxis` being up, so a slide along the camera's right follows a belt. */
+function squareTo(way: readonly number[], sides: readonly From[], upAxis: number): From {
+  const along = (side: From) => {
+    const level = side.map((part, axis): number => (axis === upAxis ? 0 : part));
+    return Math.abs(level.reduce((sum, part, axis) => sum + part * way[axis]!, 0)) / (Math.hypot(...level) * Math.hypot(...way) || 1);
+  };
+  return sides.reduce((best, side) => (along(side) < along(best) - 1e-6 ? side : best));
+}
+
 /**
  * The tour Kinemate makes from the motion, until the builder makes their own: the whole machine
  * first, then one shot of each belt and moving group, in the order the cycle first moves them, then
  * the whole cycle once more from farther back. Each shot is named after what it shows and says what
  * its step does, and frames its step's parts. The camera looks from the front corners in turn, a
- * little above.
+ * little above, and square to a belt, so its slide follows the belt.
  */
 export function autoTour(motion: Pick<MotionFile, "belts" | "groups" | "steps">, { up, front }: { up: Up; front: Side }, { times, cycle }: Pick<Timing, "times" | "cycle">, name: string): TourShot[] {
   const corners = compass(up, front);
@@ -72,7 +81,7 @@ export function autoTour(motion: Pick<MotionFile, "belts" | "groups" | "steps">,
       id: fit(`shot-${owner}`, 40),
       title: fit(mover.name, TOUR_TITLE_MAX),
       words: fit(words.does(step, from).words, TOUR_WORDS_MAX),
-      from: firsts.length % 2 === 0 ? frontRight : frontLeft,
+      from: kind === "belt" && "direction" in mover ? squareTo(mover.direction, [corners[7]!, corners[3]!, corners[5]!], sky) : firsts.length % 2 === 0 ? frontRight : frontLeft,
       move: lifts ? "crane" : MOVE_OF[kind],
       step: step.id,
       seconds: seconds(Math.min(time.end - time.start + 2.5, LONGEST_SHOT)),

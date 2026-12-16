@@ -551,9 +551,11 @@ The showcase tour (see "The showcase tour" in `docs/motion.md`) moves the camera
 Five more calls on the preview's handle serve it. `shotOf(paths, from, seconds)` works out where a
 shot's camera stands, as `viewOf` does, but framed in the whole box, because no card covers the
 machine while a tour plays. It frames the parts where they stand at each of the cycle's `seconds`,
-so a part that travels stays in the picture, with room for the camera's move (`SHOT_ROOM`) and never
-closer than a share of the machine's size, so a small part is not filled edge to edge. No `paths`
-frame the whole machine. `steer(pose)` holds the camera at a pose until the next call: no glide, no
+so a part that travels stays in the picture, with room for the camera's move (`SHOT_ROOM`). It shows
+at least a share of the machine's size, so a small part is not filled edge to edge, and at most 40%
+of it across the floor (`SHOT_MOST`): a long part, such as a belt, is framed round its middle, and the
+shot's move travels along the rest. A shot of parts looks from 18° above them (`SHOT_HEIGHT`), low, as
+a camera beside the machine; one from the top stays above. No `paths` frame the whole machine. `steer(pose)` holds the camera at a pose until the next call: no glide, no
 turning by hand, and the picture fills the whole box. `steer(null)` gives the camera back.
 `onScreen(points)` says where points of the machine fall on the box, for the Callout look's line and
 ring and the camera path, and `middleOf(paths)` where the middle of some parts stands now.

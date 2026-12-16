@@ -43,9 +43,11 @@ describe("the tour made from the motion", () => {
     expect(made.map((shot) => shot.seconds)).toEqual([6, 5, 4, 4, 5, 7]);
   });
 
-  it("looks from the front corners in turn, a little above", () => {
-    expect(made[1]?.from).toEqual([1, -1, 1]);
+  it("looks square to a belt, so its slide follows it, and from the front corners in turn, a little above", () => {
+    // The infeed belt runs along X, and the front is -Y.
+    expect(made[1]?.from).toEqual([0, -1, 1]);
     expect(made[2]?.from).toEqual([-1, -1, 1]);
+    expect(made[3]?.from).toEqual([1, -1, 1]);
   });
 
   it("shows a mover in its first move out from where it stands, not in one that brings it home", () => {

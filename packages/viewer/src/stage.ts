@@ -94,9 +94,16 @@ const PART_ROOM = 1.8;
  * The same for a tour's shot of some parts: closer, as nothing covers the stage while a tour plays
  * and the shot's own move adds room. A shot of the whole machine fills the view as the model does.
  */
-const SHOT_PART_ROOM = 1.45;
+const SHOT_PART_ROOM = 1.1;
 /** The least a tour's shot shows, as a share of the machine's size: a small part, such as a stopper, keeps the machine round it in the picture. */
-const SHOT_LEAST = 0.16;
+const SHOT_LEAST = 0.22;
+/**
+ * The most a tour's shot of some parts shows across, as a share of the machine's size: a long part,
+ * such as a belt, is framed round its middle, and the shot's move travels along the rest.
+ */
+const SHOT_MOST = 0.4;
+/** How high over what it shows a tour's camera stands for a shot of some parts, in degrees: low, as a camera on the floor beside the machine. */
+const SHOT_HEIGHT = 18;
 /** The camera never stands closer than this to what it looks at, in metres, even for a part with no size. */
 const CLOSEST = 0.001;
 /**
@@ -1863,7 +1870,20 @@ async function show(src: string, sameMachine: boolean) {
         const [middle, half] = [space.getCenter(new Vector3()), least / Math.sqrt(3) / 2];
         for (const x of [-half, half]) for (const y of [-half, half]) for (const z of [-half, half]) corners.push(middle.clone().add(new Vector3(x, y, z)));
       }
-      const side = leaning(new Vector3(...from).transformDirection(upright.matrixWorld));
+      let side = leaning(new Vector3(...from).transformDirection(upright.matrixWorld));
+      if (paths.length > 0) {
+        // Too long a space is cut to the most a shot shows across the floor, round its middle.
+        space.setFromPoints(corners);
+        const [middle, size] = [space.getCenter(new Vector3()), space.getSize(new Vector3())];
+        const half = new Vector3(Math.min(size.x, shape.radius * 2 * SHOT_MOST), Math.min(size.y, shape.radius * 2 * SHOT_MOST), size.z).multiplyScalar(0.5);
+        corners.splice(0, corners.length, ...[0, 1, 2, 3, 4, 5, 6, 7].map((at) => middle.clone().add(new Vector3(at & 1 ? half.x : -half.x, at & 2 ? half.y : -half.y, at & 4 ? half.z : -half.z))));
+        // A camera on a side stands low, as one beside the machine; one above stays above.
+        const level = Math.hypot(side.x, side.y);
+        if (level > 1e-6 && side.z > 0) {
+          const height = (SHOT_HEIGHT * Math.PI) / 180;
+          side = new Vector3((side.x / level) * Math.cos(height), (side.y / level) * Math.cos(height), Math.sin(height));
+        }
+      }
       const { target, distance } = framing(corners, side, true, paths.length ? SHOT_PART_ROOM : 1);
       return poseIn(upright.matrixWorld, target.clone().addScaledVector(side, Math.max(distance, CLOSEST)), target);
     },

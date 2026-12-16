@@ -7,14 +7,14 @@ import { easeInOut, turnToward } from "./views";
  * How much farther back a shot stands than a plain fit of its parts: the room its camera moves in,
  * and around its words and the bars, so a part is never cut off at the picture's edge.
  */
-export const SHOT_ROOM = 1.18;
+export const SHOT_ROOM = 1.08;
 
 /** How far an orbit circles round what it shows, in degrees, from one end of the shot to the other. */
-const ORBIT_DEGREES = 30;
+const ORBIT_DEGREES = 60;
 /** How far a crane rises, in degrees of the camera's height over what it shows. */
-const CRANE_DEGREES = 16;
+const CRANE_DEGREES = 22;
 /** How far a slide travels sideways, as a share of the camera's distance. */
-const SLIDE_SHARE = 0.28;
+const SLIDE_SHARE = 0.5;
 /** The camera never looks straight down or up during a crane: a picture from the pole spins. */
 const STEEPEST = Math.cos((8 * Math.PI) / 180);
 
@@ -49,9 +49,9 @@ export function shotPose(base: CameraPose, move: TourMove, u: number, up: readon
   const e = dolly(u);
   switch (move) {
     case "push":
-      return toPose(target.clone().addScaledVector(n, distance * (1.12 - 0.3 * e)), target);
+      return toPose(target.clone().addScaledVector(n, distance * (1.2 - 0.4 * e)), target);
     case "pull":
-      return toPose(target.clone().addScaledVector(n, distance * (0.84 + 0.36 * e)), target);
+      return toPose(target.clone().addScaledVector(n, distance * (0.8 + 0.45 * e)), target);
     case "orbit": {
       const turned = n.clone().applyAxisAngle(sky, ((e - 0.5) * ORBIT_DEGREES * Math.PI) / 180);
       return toPose(target.clone().addScaledVector(turned, distance), target);

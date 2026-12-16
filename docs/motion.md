@@ -455,8 +455,10 @@ it is.
 belt and moving group once, in the order the cycle first moves it, then one full cycle pulled back
 from. Each mover is shown in its first move out from where it stands, such as a lift going up, never
 in the one that brings it home. A belt is followed with a slide, a lift craned, a slide pushed in on
-and a turn orbited. Each shot lasts as long as its step and a little, at most 8 s, and the sides
-take turns between the front corners, a little above.
+and a turn orbited. Each shot lasts as long as its step and a little, at most 8 s. A belt is seen
+square to its way, so the slide follows it; the other shots take turns between the front corners.
+A shot of parts films them close and low, as a camera beside the machine (see "The tour's camera"
+in `docs/viewer.md`).
 
 **The Tour card.** A list of the shots, each with a small picture of where its camera stands
 (`snapshots` in the 3D view), its move and a button that plays from it. A click opens its fields:
