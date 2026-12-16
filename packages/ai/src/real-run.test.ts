@@ -1,14 +1,15 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { runProgram } from "@kinemate/programs";
-import type { RunEvent, Up } from "@kinemate/schema";
+import { mergeProposal, type Proposal, type RunEvent, type Up } from "@kinemate/schema";
 import { expect, it } from "vitest";
 import { findClaudeCode } from "./find-claude-code.ts";
 import { RUN_RECORDING, recordingText } from "./recording.ts";
 import { type Run, startRun } from "./run.ts";
 import { runMessage } from "./run-prompt.ts";
 import { PYTHON, REPO } from "./test-helpers.ts";
+import { checkText, type PartBoxes } from "./timeline-text.ts";
 
 // @local: one real run of your Claude Code (about US $0.30 of your plan). It prints what Claude
 // does, the cost and, on the test conveyor, the score. Questions get no answer, so Claude goes
@@ -46,6 +47,18 @@ async function partList(step: string, folder: string) {
   return { tree: path.join(job, "tree.json"), parts: path.join(job, "parts.json") };
 }
 
+/**
+ * Keeps each proposal the run hands in as the helper does: as the next pNNN in `proposals`, then
+ * what holds what in it in `check`, so Kinora's `cycle` tool reads its draft as in the app.
+ */
+async function keepProposal(proposal: Proposal, proposals: string, check: string, parts: PartBoxes): Promise<string> {
+  const id = `p${String((await readdir(proposals)).length + 1).padStart(3, "0")}`;
+  await mkdir(path.join(proposals, id));
+  await writeFile(path.join(proposals, id, "proposal.json"), JSON.stringify({ format: 1, proposal }));
+  await writeFile(check, checkText(mergeProposal(null, id, proposal), parts));
+  return id;
+}
+
 it.skipIf(!WHAT)(
   "@local finds what moves with your real Claude Code",
   async () => {
@@ -64,7 +77,20 @@ it.skipIf(!WHAT)(
     const run = path.join(folder, "run");
     await mkdir(run, { recursive: true });
     const up: Up = process.env.KINEMATE_REAL_RUN_UP === "z" ? "z" : "y";
-    const request = { format: 1, ...lists, up, questions: path.join(run, "questions"), proposal: path.join(run, "proposal.json"), beat: path.join(run, "beat") };
+    // As the app gives a run in a module with nothing saved yet: no motion.json, no proposals.
+    const request = {
+      format: 1,
+      ...lists,
+      up,
+      questions: path.join(run, "questions"),
+      proposal: path.join(run, "proposal.json"),
+      beat: path.join(run, "beat"),
+      check: path.join(run, "check.txt"),
+      motion: path.join(run, "motion.json"),
+      proposals: path.join(run, "proposals"),
+    };
+    await mkdir(request.proposals);
+    const parts: PartBoxes = JSON.parse(await readFile(lists.parts, "utf8")).parts;
     await writeFile(path.join(run, "request.json"), JSON.stringify({ ...request, answerWithin: 1800 }));
 
     const events: RunEvent[] = [];
@@ -82,6 +108,7 @@ it.skipIf(!WHAT)(
       spendingLimitUsd: SPENDING_LIMIT_USD,
       timeLimitMs: TIME_LIMIT_MS,
       onMessage: (message) => messages.push(message),
+      onProposal: (proposal) => keepProposal(proposal, request.proposals, request.check, parts),
       onEvent(event) {
         events.push(event);
         if (event.type === "text") say(event.text.trim());
