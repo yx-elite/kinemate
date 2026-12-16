@@ -22,6 +22,17 @@
         "z"
       ]
     },
+    "front": {
+      "type": "string",
+      "enum": [
+        "+x",
+        "-x",
+        "+y",
+        "-y",
+        "+z",
+        "-z"
+      ]
+    },
     "questions": {
       "type": "string",
       "minLength": 1
@@ -47,6 +58,10 @@
       "minLength": 1
     },
     "check": {
+      "type": "string",
+      "minLength": 1
+    },
+    "tour": {
       "type": "string",
       "minLength": 1
     }

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { chatSoFar, checkText, chosenRefsText, chosenText, type EndEvent, findClaudeCode, forgetSession, type PartBoxes, readApiKey, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, turnMessage, turnsOf } from "@kinemate/ai";
+import { chatSoFar, checkText, chosenRefsText, chosenText, type EndEvent, findClaudeCode, forgetSession, type PartBoxes, readApiKey, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
 import {
   allowedIn,
@@ -440,13 +440,13 @@ export function createRuns({
     };
     note();
 
-    /** What holds what in `motion`, placed by the part list's boxes. */
-    const checkOf = (motion: MotionFile) => checkText(motion, parts);
+    /** What holds what in `motion`, placed by the part list's boxes, and where things stand as each step starts, for the tour guide. */
+    const factsOf = (motion: MotionFile) => ({ check: checkText(motion, parts), tour: tourText(motion, parts ?? []) });
     /** Writes what holds what in the cycle as it plays now, Kinora's waiting draft if any, for the tool box's `cycle` tool. A file that can't be read leaves it as it was. */
     const refreshCheck = async () => {
       const [[newest], motion] = await Promise.all([listProposals(held.root, held.moduleId).catch(() => []), readMotion(held.root, held.moduleId).catch(() => null)]);
       const playing = draftOf(motion, newest) ?? motion;
-      if (playing) await writeRunCheck(folder, checkOf(playing)).catch(() => {});
+      if (playing) await writeRunCheck(folder, factsOf(playing)).catch(() => {});
     };
     await refreshCheck();
     current.refreshCheck = refreshCheck;
@@ -582,9 +582,9 @@ export function createRuns({
         const { steps, groups, saved } = done;
         onEvent({ type: "change-end", id, result: "applied", steps, ...(groups.length > 0 && { groups }) });
         // Kinora sees what the change did at once, as the 3D view plays it.
-        const check = checkOf(saved);
-        await writeRunCheck(folder, check).catch(() => {});
-        return { answer: CHANGE_ACCEPTED, check };
+        const facts = factsOf(saved);
+        await writeRunCheck(folder, facts).catch(() => {});
+        return { answer: CHANGE_ACCEPTED, check: facts.check };
       } catch (error) {
         if (error instanceof LockLostError) {
           stopCurrent(current, "lock-lost");

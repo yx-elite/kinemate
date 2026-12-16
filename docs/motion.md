@@ -503,6 +503,8 @@ for the glides. Under it, the storyboard, one picture a shot, and a ruler of the
 steps they wait for. **Run the camera** sends a marker along the path while the machine moves, and
 the view stays yours to turn.
 
-**Kinora.** `/tour` asks Kinora for a tour. It answers with `suggest_tour`, and its card in the chat
-plays the tour from any shot; **Use tour** puts it in the Tour card, and Undo brings yours back (see
+**Kinora.** `/tour` asks Kinora for a tour. It reads `tour_guide` first: how to film any machine,
+as a film crew would, with this machine's numbers and where each product stands as each step starts.
+Then it answers with `suggest_tour`, placing each camera close to what it shows, and its card in the
+chat plays the tour from any shot; **Use tour** puts it in the Tour card, and Undo brings yours back (see
 "Suggested tour" in `docs/ai-runs.md`).

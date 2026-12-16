@@ -130,6 +130,7 @@ describe("the run reader", () => {
     expect(suggested).toMatchObject({ type: "tool", words: "Suggesting a tour of 2 shots", paths: [], tour: [whole, stopper] });
     // A tour the tool box will refuse, such as one shot alone or a move it has no name for, offers nothing.
     expect(toolWords("mcp__kinemate__suggest_tour", { shots: [whole] })).not.toHaveProperty("tour");
+    expect(toolWords("mcp__kinemate__tour_guide", {})).toEqual({ words: "Planning the tour", paths: [] });
     expect(toolWords("mcp__kinemate__suggest_tour", { shots: [whole, { ...stopper, move: "zoom" }] })).not.toHaveProperty("tour");
     const [other] = reader.read(turn("m2", [{ type: "tool_use", id: "t2", name: "suggest_tour", input: { shots: [whole, stopper] } }]));
     expect(other).not.toHaveProperty("tour");

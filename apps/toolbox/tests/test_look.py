@@ -37,7 +37,7 @@ def _in(truth: dict[str, Any], path: str) -> str:
     return f"{truth['name']}/{path}"
 
 
-def test_offers_eighteen_tools_and_the_ten_that_look_only_read(server: MCPServer) -> None:
+def test_offers_nineteen_tools_and_the_eleven_that_look_only_read(server: MCPServer) -> None:
     async def tools() -> Any:
         async with Client(server) as client:
             return (await client.list_tools()).tools
@@ -45,7 +45,7 @@ def test_offers_eighteen_tools_and_the_ten_that_look_only_read(server: MCPServer
     found = {tool.name: tool for tool in anyio.run(tools)}
     speak = {"ask_engineer", "submit_proposal", "change_steps", "add_step", "remove_step"}
     speak |= {"change_group", "ask_to_change_approved", "propose_see_through"}
-    shows = {"cycle", "play", "select_steps", "suggest_views", "suggest_tour"}
+    shows = {"cycle", "play", "select_steps", "suggest_views", "tour_guide", "suggest_tour"}
     assert set(found) == LOOK_TOOLS | shows | speak
     assert all(found[name].annotations.read_only_hint for name in LOOK_TOOLS | shows)
     assert not any(found[name].annotations.read_only_hint for name in speak)
@@ -225,3 +225,63 @@ def test_suggests_a_tour_of_shots_and_refuses_what_it_cant_show(
     assert "Not suggested" in error(server, "suggest_tour", shots=[shot])
     assert "Not suggested" in error(server, "suggest_tour", shots=[shot, {**shot, "move": "zoom"}])
     assert "Not suggested" in error(server, "suggest_tour", shots=[shot, {**shot, "seconds": 2}])
+
+
+def test_the_tour_guide_gives_the_playbook_and_the_machines_numbers(
+    conveyor: tuple[Path, dict[str, Any]], server: MCPServer, tmp_path: Path
+) -> None:
+    told = answer(server, "tour_guide")
+    whole = answer(server, "overview")
+    assert told["machine"]["size"] == [round(part) for part in whole["size"]]
+    # Drawn with Y up and no front chosen, the front is +Z and the right +X.
+    assert (told["machine"]["up"], told["machine"]["front"], told["machine"]["right"]) == (
+        "+Y",
+        "+Z",
+        "+X",
+    )
+    wide, station = told["distances"]["wide"], told["distances"]["station"]
+    assert station[1] < wide[0] < wide[1]
+    assert any("product" in line for line in told["playbook"])
+    assert "conveyor or line" in told["recipes"]
+    assert told["cycle"].startswith("No cycle to film yet")
+    # The example stands in front of the machine, above its middle.
+    position, target = told["example"]["camera"]["position"], told["example"]["camera"]["target"]
+    assert position[2] > target[2] and position[1] > target[1]
+    # With the helper's facts, it gives them as they are.
+    facts = tmp_path / "tour.txt"
+    facts.write_text("The cycle lasts 4 s.", encoding="utf-8")
+    known = make_server_for(conveyor[0], tour=str(facts), front="-x")
+    told = answer(known, "tour_guide")
+    assert told["cycle"] == "The cycle lasts 4 s."
+    assert told["machine"]["front"] == "-X"
+
+
+def test_refuses_a_camera_inside_a_part_or_looking_away(
+    conveyor: tuple[Path, dict[str, Any]], server: MCPServer
+) -> None:
+    parts = json.loads(Path(read_request(conveyor[0])["parts"]).read_text(encoding="utf-8"))
+    low, high = max(parts["parts"], key=lambda part: part["box"][1][0] - part["box"][0][0])["box"]
+    inside = [(a + b) / 2 for a, b in zip(low, high, strict=True)]
+    told = answer(server, "tour_guide")
+    clear = told["example"]["camera"]
+    whole = {"title": "The line", "from": [1, -1, 1], "move": "orbit", "seconds": 6}
+    shot = {**whole, "title": "Close", "camera": {"start": clear, "end": clear}}
+    result = call(server, "suggest_tour", shots=[whole, shot])
+    assert not result.is_error, result.content
+    inner = {"position": inside, "target": clear["target"]}
+    assert "inside" in error(
+        server, "suggest_tour", shots=[whole, {**shot, "camera": {"start": inner, "end": clear}}]
+    )
+    away = {"position": clear["position"], "target": [100_000, 0, 0]}
+    assert "away from the machine" in error(
+        server, "suggest_tour", shots=[whole, {**shot, "camera": {"start": clear, "end": away}}]
+    )
+    far = {"position": [1_000_000, 0, 0], "target": clear["target"]}
+    assert "too far" in error(
+        server, "suggest_tour", shots=[whole, {**shot, "camera": {"start": far, "end": clear}}]
+    )
+    # A camera that follows a group needs the cycle, which this run has none of.
+    follows = {"start": clear, "end": clear, "follow": "pallet"}
+    assert "can't read the cycle" in error(
+        server, "suggest_tour", shots=[whole, {**shot, "camera": follows}]
+    )

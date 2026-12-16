@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
-import { CACHE_RECIPE, guessUp, ModuleFile, placedBy, RunNote, ToolboxRequest, type Up, WorkspaceFile } from "@kinemate/schema";
+import { CACHE_RECIPE, guessUp, ModuleFile, placedBy, RunNote, type Side, ToolboxRequest, type Up, WorkspaceFile } from "@kinemate/schema";
 import { continueChat } from "./chats.ts";
 import { ModuleNotFoundError, NoSourceRevisionError, NotAWorkspaceError, PartListMissingError } from "./errors.ts";
 import { readRevision } from "./cache.ts";
@@ -22,6 +22,8 @@ export type RunInputs = {
   recipe: number;
   /** Which axis of the drawing is up, as the builder chose or Kinemate guessed. */
   up: Up;
+  /** Which side of the machine is its front, as the builder chose or the one Kinemate takes. */
+  front: Side;
   tree: string;
   parts: string;
   /** The module's motion.json and proposals folder: the step tools read the cycle from them. */
@@ -43,7 +45,7 @@ export async function runInputs(root: string, moduleId: string): Promise<RunInpu
   if (!revision || !file) throw new NoSourceRevisionError();
   const { tree, parts } = paths.revisionCache(revision);
   if (!(await exists(tree)) || !(await exists(parts))) throw new PartListMissingError();
-  const { up } = placedBy(await readPlacement(root, moduleId), guessUp(file.program));
+  const { up, front } = placedBy(await readPlacement(root, moduleId), guessUp(file.program));
   return {
     workspace: { id: workspace.id, name: workspace.name },
     module: { id: moduleId, name: module.name },
@@ -51,6 +53,7 @@ export async function runInputs(root: string, moduleId: string): Promise<RunInpu
     sha256: file.sha256,
     recipe: CACHE_RECIPE,
     up,
+    front,
     tree,
     parts,
     motion: paths.motion,
@@ -63,7 +66,7 @@ export async function runInputs(root: string, moduleId: string): Promise<RunInpu
  * Questions, answers, the heartbeat and the proposal go into it too, and Claude Code starts in its
  * own empty folder inside. Remove it with `removeRunFolder` when the run ends.
  */
-export async function makeRunFolder({ tree, parts, up, answerWithin, motion, proposals }: Pick<ToolboxRequest, "tree" | "parts" | "up" | "answerWithin" | "motion" | "proposals">): Promise<{ folder: string; request: ToolboxRequest }> {
+export async function makeRunFolder({ tree, parts, up, front, answerWithin, motion, proposals }: Pick<ToolboxRequest, "tree" | "parts" | "up" | "front" | "answerWithin" | "motion" | "proposals">): Promise<{ folder: string; request: ToolboxRequest }> {
   await mkdir(localRunsFolder(), { recursive: true });
   const folder = await mkdtemp(path.join(localRunsFolder(), "run-"));
   const request: ToolboxRequest = {
@@ -71,10 +74,12 @@ export async function makeRunFolder({ tree, parts, up, answerWithin, motion, pro
     tree,
     parts,
     up,
+    ...(front && { front }),
     questions: path.join(folder, "questions"),
     proposal: path.join(folder, "proposal.json"),
     beat: path.join(folder, "beat"),
     check: path.join(folder, CHECK_FILE),
+    tour: path.join(folder, TOUR_FILE),
     answerWithin,
     ...(motion && { motion }),
     ...(proposals && { proposals }),
@@ -85,10 +90,17 @@ export async function makeRunFolder({ tree, parts, up, answerWithin, motion, pro
 
 /** The file in a run's folder that says what holds what in the cycle as it plays now. */
 const CHECK_FILE = "check.txt";
+/** The file in a run's folder that says where each thing that moves stands as each step starts, for the tour guide. */
+const TOUR_FILE = "tour.txt";
 
-/** Writes what holds what in the cycle as it plays now into the run's folder, in one step, for the tool box's `cycle` tool. */
-export function writeRunCheck(folder: string, text: string): Promise<void> {
-  return writeTextSafely(path.join(folder, CHECK_FILE), text, { makeFolder: false });
+/**
+ * Writes what the tool box knows of the cycle as it plays now into the run's folder, each file in one
+ * step: what holds what, for its `cycle` tool, and where things stand as each step starts, for its
+ * `tour_guide` tool.
+ */
+export async function writeRunCheck(folder: string, { check, tour }: { check: string; tour: string }): Promise<void> {
+  await writeTextSafely(path.join(folder, CHECK_FILE), check, { makeFolder: false });
+  await writeTextSafely(path.join(folder, TOUR_FILE), tour, { makeFolder: false });
 }
 
 /** Writes what the run cost so far, and which chat is its, into its folder: what the next start needs if the app closes now. */

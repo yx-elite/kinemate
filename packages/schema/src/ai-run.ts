@@ -3,7 +3,7 @@ import { madeFrom, Vector } from "./cache.ts";
 import { pinLoops, turnsRound } from "./linkage.ts";
 import { SuggestedTour, SuggestedViews } from "./look.ts";
 import { Person } from "./person.ts";
-import { Up } from "./placement.ts";
+import { Side, Up } from "./placement.ts";
 import { ProviderKind } from "./provider.ts";
 import { RevisionId } from "./revision.ts";
 
@@ -657,6 +657,8 @@ export const ToolboxRequest = z.object({
   parts: z.string().min(1),
   /** Which axis of the drawing is up, so "above" means something to Claude. */
   up: Up,
+  /** Which side of the machine is its front, where people stand, so a tour can film it from there. */
+  front: Side.optional(),
   questions: z.string().min(1),
   proposal: z.string().min(1),
   beat: z.string().min(1),
@@ -665,6 +667,8 @@ export const ToolboxRequest = z.object({
   motion: z.string().min(1).optional(),
   proposals: z.string().min(1).optional(),
   check: z.string().min(1).optional(),
+  /** Where the tour guide's facts are kept: where each thing that moves stands as each step starts. The helper writes them with the check. */
+  tour: z.string().min(1).optional(),
 });
 export type ToolboxRequest = z.infer<typeof ToolboxRequest>;
 

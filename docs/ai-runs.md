@@ -17,7 +17,7 @@ holds the tool box's `request.json`:
   MCP server but the tool box (`strictMcpConfig`). Of Claude Code's own tools, only the two that
   look things up on the web (`tools: ["WebSearch", "WebFetch"]`): no shell, no file editing, no
   agents. Kinora acts only inside the module, through the tool box.
-- The tool box's eighteen tools and the two web tools are allowed by name (`allowedTools`), so they run
+- The tool box's nineteen tools and the two web tools are allowed by name (`allowedTools`), so they run
   without asking. Any other tool would go to the engineer as a `permission` event; none exists.
   Never "skip permissions". With **Ask first** chosen in the bar, no tool is allowed by name, so
   every tool use, the tool box's and the web's too, goes to the engineer first, in the same plain
@@ -350,7 +350,8 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 | `play(start, end)` | Plays a part of the cycle on the engineer's page, in seconds |
 | `propose_see_through(step, parts, why)` | Names parts that hide a step's move: they turn see-through while it plays, once the engineer accepts (below) |
 | `suggest_views(views)` | Suggests saved views, each a name, the parts it shows and the side it looks from: the engineer previews them and adds the ones they want (below) |
-| `suggest_tour(shots)` | Suggests a showcase tour, each shot a title, a few words, the parts it frames, the side it looks from, its camera move and length, and maybe its step: the engineer plays it and uses it if they like it (below) |
+| `tour_guide()` | How to film a showcase tour of this machine: the playbook, recipes by kind of machine, the machine's box, up, front and distances, and where each product stands as each step starts (below) |
+| `suggest_tour(shots)` | Suggests a showcase tour, each shot a title, a few words, the parts it frames, the side it looks from, its camera move and length, maybe its step, and maybe its own camera: the engineer plays it and uses it if they like it (below) |
 
 **The web.** Besides the tool box, Kinora has Claude Code's own `WebSearch` and `WebFetch`, to look
 up a part number or a datasheet, such as an air cylinder's stroke or an electric cylinder's speed.
@@ -536,8 +537,25 @@ previews.
 (`SuggestedTour` in `@kinemate/schema`). Each has a `title`, maybe `words`, maybe the `parts` it
 frames (the whole machine without them), the side it looks `from` as a suggested view does, its
 camera `move` (push, orbit, crane, slide or pull), its `seconds`, and maybe the `step` it waits for.
-The tool box checks the shape, that each path is in the part list and that each step is in the
-cycle, and changes nothing. The chat shows the shots under the tool's row as **Suggested tour**, in
+A shot may also set its own `camera`, as a film crew places one: a `start` and an `end`, each a
+`position` and a `target` in mm in the drawing's axes, and maybe `follow`, the id of a carried thing
+or a moving group the whole camera rides along with. The tool box checks the shape, that each path
+is in the part list, that each step is in the cycle, that no camera stands inside a part, looks away
+from the machine or stands far off it, and that each `follow` is a group of the cycle. It changes
+nothing.
+
+**The tour guide.** The prompt tells Kinora to call `tour_guide()` before `suggest_tour`. It
+answers with a `playbook` (one story that follows the product, close-ups 3 to 6 times the size of
+what they show, purposeful dolly moves, the front first, never inside a part), `recipes` by kind of
+machine (a conveyor, a cell, a lift, an index table, a linkage), the `machine`'s box, up, front and
+right, the `distances` for a wide, station and close-up shot worked out from its size, a wide shot
+worked out as an `example`, and the `cycle`: the helper's facts (`tourText` in
+`packages/ai/src/tour-text.ts`). They give each moving thing's box as drawn, and, as each step
+starts, where each carried thing and the group the step moves stand, in mm, with where they get to
+by the step's end. A product is somewhere else at each time of the cycle, so Kinora places the
+camera of a step's shot where the product is as that step starts. The helper writes the facts to
+`tour.txt` in the run folder with `check.txt`, at the start and after each change
+(`writeRunCheck`), and `request.json` names the file as `tour`, and the machine's `front`. The chat shows the shots under the tool's row as **Suggested tour**, in
 the same card as the suggested views. A click on a shot plays the tour from there without keeping
 it. **Use tour** puts it in the Tour card in place of the builder's, as one change of `look.json`,
 and **Undo** brings the one before back. A window that doesn't build only plays it.
@@ -713,9 +731,11 @@ against fixed numbers:
    and has no steps, Kinora asks at most four questions, and the check has no Wrong line after.
 9. `/fill`, with "There are 8 pallets in the machine at once.": the pallets and their copies come to
    8, each copy stands at a station, and the check has no Wrong line after.
-10. `/tour`: Kinora suggests a tour of 4 to 12 shots, with one of the whole machine, at least two that
-   wait for a step the cycle has, and shots of at least three moving groups. **Use tour** keeps it in
-   `look.json`, and it plays from its chat card until Escape.
+10. `/tour`: Kinora reads the tour guide ("Planning the tour" in the chat), then suggests a tour of 4
+   to 12 shots, with one of the whole machine, at least two that wait for a step the cycle has, at
+   least two with a camera of its own, one of which follows a pallet, and at least three things at
+   work (the groups its parts frame and what its steps move). **Use tour** keeps it in `look.json`,
+   and it plays from its chat card until Escape.
 
 ```sh
 KINEMATE_E2E_REAL_CLAUDE=1 pnpm e2e:local --grep "Kinora takes"
@@ -756,6 +776,14 @@ only pallets named by their parts, not by their assembly, and now takes both.
 $0.37, 2,706 output tokens, no change cards. Kinora suggested 8 shots in the cycle's order: the whole
 conveyor orbited, then the pop-up, the stoppers and the belts, each waiting for its step, and the
 whole cycle pulled back from at the end. They showed 6 moving groups.
+
+With the tour guide and cameras of its own (same day, same kept proposal, two tries): the first, in
+50 s for US $0.44, placed a camera in all 7 shots, close to what each shows, but followed nothing, as
+the guide only offered it. The guide and the prompt now say at least one shot follows the product on
+its way. The second, in 47 s for US $0.30 with 4,807 output tokens and no change cards, placed all 8
+cameras and followed a pallet twice: one to Stopper 1 on the top belt, one along the return belt
+under it. It showed both belts, the pop-up and two pallets at work; the test then counted only the
+groups a shot's parts frame, and now counts what its steps move too.
 
 On the test cell, with no answers to its questions, the same prompt got 19/19 in 128 s for US $0.48.
 It marked the index table as spinning, with a move of 90 degrees each cycle, gave the outfeed belt a

@@ -466,25 +466,34 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
 }
 
 /**
+ * The box as drawn around the parts at `paths`, and the parts inside a sub-assembly one names, from
+ * the part list's boxes. None when none of them has a box.
+ */
+export function boxAround(paths: readonly string[], parts: readonly { path: string; box: DrawnBox }[]): DrawnBox | undefined {
+  const low = [Infinity, Infinity, Infinity];
+  const high = [-Infinity, -Infinity, -Infinity];
+  for (const part of parts) {
+    if (!paths.some((path) => part.path === path || part.path.startsWith(`${path}/`))) continue;
+    for (let axis = 0; axis < 3; axis++) {
+      low[axis] = Math.min(low[axis], part.box[0][axis]);
+      high[axis] = Math.max(high[axis], part.box[1][axis]);
+    }
+  }
+  return low[0] === Infinity ? undefined : [low as unknown as Point, high as unknown as Point];
+}
+
+/**
  * The box as drawn of each group the cycle places by its box, the carried things and the slides and
- * turns that carry them, by group id, from the part list's boxes: around every part the group names,
- * and the parts inside a sub-assembly it names. A group none of whose parts has a box is left out.
- * The helper works the cycle out with these; the 3D view measures its own from the model.
+ * turns that carry them, by group id, from the part list's boxes. A group none of whose parts has a
+ * box is left out. The helper works the cycle out with these; the 3D view measures its own from the
+ * model.
  */
 export function boxesOf(groups: readonly Group[], parts: readonly { path: string; box: DrawnBox }[]): Map<string, DrawnBox> {
   const boxes = new Map<string, DrawnBox>();
   for (const group of groups) {
     if (group.kind !== "carried" && !group.carries) continue;
-    const low = [Infinity, Infinity, Infinity];
-    const high = [-Infinity, -Infinity, -Infinity];
-    for (const part of parts) {
-      if (!group.parts.some((path) => part.path === path || part.path.startsWith(`${path}/`))) continue;
-      for (let axis = 0; axis < 3; axis++) {
-        low[axis] = Math.min(low[axis], part.box[0][axis]);
-        high[axis] = Math.max(high[axis], part.box[1][axis]);
-      }
-    }
-    if (low[0] !== Infinity) boxes.set(group.id, [low as unknown as Point, high as unknown as Point]);
+    const box = boxAround(group.parts, parts);
+    if (box) boxes.set(group.id, box);
   }
   return boxes;
 }

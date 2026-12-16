@@ -513,7 +513,7 @@ test("@local Kinora takes the test conveyor from finding what moves to an approv
       result.info.push(`${things.filter((thing) => thing.copyOf).length} copies, ${seen.questions.length} questions, ${seen.changes.length} change cards`);
     });
 
-    // 10. A showcase tour from the / list: shots of the whole machine and its movers, timed to real steps; Use tour keeps it, and it plays.
+    // 10. A showcase tour from the / list: Kinora reads the tour guide, then films the whole machine and its movers, timed to real steps, with cameras of its own that follow the pallet; Use tour keeps it, and it plays.
     await request(10, "/tour: suggest a showcase tour", async (result, note) => {
       await command(page, "tour");
       const seen = await answerRun(page, result);
@@ -527,16 +527,24 @@ test("@local Kinora takes the test conveyor from finding what moves to an approv
       const after = await readMotion();
       const steps = new Set(after.steps.map((step) => step.id));
       const overlaps = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
-      const shown = new Set(shots.flatMap((shot) => after.groups.filter((group) => shot.parts?.some((part) => group.parts.some((own) => overlaps(part, own)))).flatMap((group) => truthOf(group, truth) ?? [])));
+      // A shot shows the groups its parts touch, and the belt, group or carried thing its step moves.
+      const owners = new Map(after.steps.map((step) => [step.id, ownerOf(step)]));
+      const framed = shots.flatMap((shot) => after.groups.filter((group) => shot.parts?.some((part) => group.parts.some((own) => overlaps(part, own)))).flatMap((group) => truthOf(group, truth) ?? []));
+      const shown = new Set([...framed, ...shots.flatMap((shot) => owners.get(shot.step ?? "") ?? [])]);
       note(shots.length >= 4 && shots.length <= 12, `${shots.length} shots`);
       note(shots.some((shot) => !shot.parts), "no shot of the whole machine");
       note(shots.filter((shot) => shot.step).length >= 2, "fewer than two shots wait for a step");
       note(shots.every((shot) => !shot.step || steps.has(shot.step)), "a shot waits for a step the cycle doesn't have");
-      note(shown.size >= 3, `the shots show ${shown.size} moving groups`);
+      note(shown.size >= 3, `the shots show ${shown.size} things at work`);
       note(seen.changes.length === 0, `${seen.changes.length} change cards`);
+      note(await card(page).getByText("Planning the tour").isVisible(), "it never read the tour guide");
+      const pallets = new Set(carriedThings(after.groups).map((thing) => thing.id));
+      const placed = shots.filter((shot) => shot.camera);
+      note(placed.length >= 2, `${placed.length} shots place their own camera`);
+      note(placed.some((shot) => shot.camera?.follow && pallets.has(shot.camera.follow)), "no camera follows a pallet");
       // It plays from the Tour's chat card, and Escape ends it.
       await playTourOnce(page, offer.getByRole("listitem").first().getByRole("button"));
-      result.info.push(`${shots.length} shots: ${shots.map((shot) => `${shot.title} (${shot.move}, ${shot.seconds} s${shot.step ? `, ${shot.step}` : ""}${shot.parts ? "" : ", whole"})`).join(" / ")}; groups shown: ${[...shown].join(", ")}`);
+      result.info.push(`${shots.length} shots: ${shots.map((shot) => `${shot.title} (${shot.move}, ${shot.seconds} s${shot.step ? `, ${shot.step}` : ""}${shot.parts ? "" : ", whole"}${shot.camera ? `, camera${shot.camera.follow ? ` following ${shot.camera.follow}` : ""}` : ""})`).join(" / ")}; shown at work: ${[...shown].join(", ")}`);
     });
   } finally {
     await writeFile(path.join(folder, "results.json"), JSON.stringify({ sent, results }, null, 2));

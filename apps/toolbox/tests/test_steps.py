@@ -439,7 +439,7 @@ def test_a_run_may_go_to_a_station_by_name(
     Draft202012Validator(approved).validate({"to": "Station 1"})
 
 
-def test_a_tour_waits_only_for_steps_the_cycle_has(
+def test_a_tour_waits_only_for_steps_the_cycle_has_and_follows_only_its_groups(
     conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
 ) -> None:
     server = _server(conveyor, tmp_path)
@@ -449,3 +449,11 @@ def test_a_tour_waits_only_for_steps_the_cycle_has(
     assert not said.is_error, said.content
     refused = error(server, "suggest_tour", shots=[whole, {**shot, "step": "s9"}])
     assert 'waits for step "s9"' in refused and "s1, s2" in refused
+    # A camera may follow a group of the cycle, such as the stopper, and nothing else.
+    clear = call(server, "tour_guide").structured_content["example"]["camera"]
+    group = _proposal(conveyor[1])["groups"][0]["id"]
+    follows = {**shot, "step": "s2", "camera": {"start": clear, "end": clear, "follow": group}}
+    said = call(server, "suggest_tour", shots=[whole, follows])
+    assert not said.is_error, said.content
+    lost = {**follows, "camera": {**follows["camera"], "follow": "nowhere"}}
+    assert 'follows "nowhere"' in error(server, "suggest_tour", shots=[whole, lost])

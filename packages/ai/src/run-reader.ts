@@ -39,6 +39,7 @@ export const TOOLBOX_TOOLS = [
   "select_steps",
   "propose_see_through",
   "suggest_views",
+  "tour_guide",
   "suggest_tour",
 ].map((tool) => PREFIX + tool);
 
@@ -131,6 +132,8 @@ export function toolWords(name: string, input: Record<string, unknown>): ToolWor
       const count = Array.isArray(input.views) ? input.views.length : 0;
       return { words: count === 1 ? "Suggesting a view" : `Suggesting ${count} views`, paths: [], ...suggested(input.views) };
     }
+    case "tour_guide":
+      return { words: "Planning the tour", paths: [] };
     case "suggest_tour": {
       const count = Array.isArray(input.shots) ? input.shots.length : 0;
       return { words: `Suggesting a tour of ${count} shots`, paths: [], ...suggestedTour(input.shots) };
