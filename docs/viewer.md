@@ -774,7 +774,8 @@ hand and never by Kinora, so they follow every change of the cycle.
   picture at most every 33 ms, like the selected part's blink, and stay still for someone who asked
   for less motion or on a computer with no graphics chip. A belt flows at its speed, or one and a
   half chevron spacings a second when it has none. A belt on a lift carries its chevrons along. They
-  lie on the belt, so what rides on it covers them, all but their faint glow.
+  lie on the belt, glow and all, so what rides on it or stands over it, such as a pallet or a rail,
+  covers them.
 - **An arrow** stands along each long slide or turn while it moves at the playhead, in the same
   blue, drawn over the machine. A turn's arrow goes round its axis at its middle's distance. A turn
   about its own middle (closer than 1 mm), such as a table, goes round at half its box across the
@@ -793,8 +794,8 @@ hand and never by Kinora, so they follow every change of the cycle.
 
 `createMotionArrows()` in `motion-arrows.ts` draws the arrows. The blue is `stageArrow` in
 `@kinemate/design`, the one place besides the view cube that uses blue. Under **Display** on the
-Motion page, **Motion arrows** (on at first) turns them on and off, with a size under it: Small,
-Medium (the size that fits each belt and move) or Large. **Labels** (off at first) turns the labels
+Motion page, **Motion arrows** (on at first) turns them on and off, with a size under it: Small (half
+the size that fits each belt and move), Medium (0.7 of it, the default) or Large (the size that fits). **Labels** (off at first) turns the labels
 on. All three are for you only, saved on this computer (`motionArrows`, `arrowSize` and
 `motionLabels` in settings.json). The preview takes them as `arrows` (a size, or null for off) and
 `labels`.

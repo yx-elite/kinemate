@@ -66,7 +66,7 @@ import { scenePhoto } from "./scenes.ts";
 /** Up in every workspace. */
 const UP = new Vector3(0, 0, 1);
 /** How much bigger than they fit by themselves the motion arrows are drawn, for each size. */
-const ARROW_SCALE: Record<ArrowSize, number> = { small: 0.7, medium: 1, large: 1.4 };
+const ARROW_SCALE: Record<ArrowSize, number> = { small: 0.5, medium: 0.7, large: 1 };
 /** A slide or turn gets its arrow only when it carries its group at least this part of the machine's longest side: a long shuttle, not a stopper. */
 const LONG = 0.1;
 /** The turn that stands a module upright, by the axis its own drawing has up. */

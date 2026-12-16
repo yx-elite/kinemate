@@ -52,13 +52,14 @@ type Ride = { id: string; chevrons: Group[]; length: number; spacing: number; fl
  * The arrows that show which way things move on a Motion stage: blue chevrons that flow along each
  * belt the way it carries, and an arrow along each long slide or turn while it moves. Both glow: a bigger, fainter
  * copy lies around each. They are drawn from the motion, never by hand, so they follow every change.
- * The chevrons lie on the belt's top, so what rides on it covers them, all but their glow; the moves'
- * arrows are drawn over the machine, as the chosen step's arrow is. Nothing here is lit or casts a shadow.
+ * The chevrons and their glow lie on the belt's top, so what rides on it or stands over it covers them;
+ * the moves' arrows are drawn over the machine, as the chosen step's arrow is. Nothing here is lit or casts a shadow.
  */
 export function createMotionArrows() {
   const colour = new Color(stageArrow.blue);
   const made = (opacity: number, depthTest: boolean) => new MeshBasicMaterial({ color: colour, transparent: true, opacity, depthTest, depthWrite: false, toneMapped: false, side: DoubleSide });
   const flat = made(stageArrow.core, true);
+  const flatHalo = made(stageArrow.halo, true);
   const over = { core: made(stageArrow.core, false), halo: made(stageArrow.halo, false) };
   const shape = chevron();
   const group = new Group();
@@ -77,9 +78,8 @@ export function createMotionArrows() {
   const chevronOf = (size: number) => {
     const one = new Group();
     const core = new Mesh(shape, flat);
-    // The glow shows through what stands over the belt, so a chevron behind a rail or under what it
-    // carries still reads, faintly.
-    const halo = new Mesh(shape, over.halo);
+    // The glow lies on the belt as the chevron does: a rail or what the belt carries covers both.
+    const halo = new Mesh(shape, flatHalo);
     halo.scale.setScalar(GLOW);
     halo.position.z = -0.01;
     one.add(halo, core);
@@ -198,7 +198,7 @@ export function createMotionArrows() {
       this.setBelts([]);
       this.go([], () => undefined);
       shape.dispose();
-      for (const material of [flat, over.core, over.halo] as Material[]) material.dispose();
+      for (const material of [flat, flatHalo, over.core, over.halo] as Material[]) material.dispose();
     },
   };
 }
