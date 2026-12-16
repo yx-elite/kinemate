@@ -4,6 +4,9 @@ For contributors. How Kinemate starts your own Claude Code for an AI run, and ho
 machine, asks the engineer and hands in a proposal of what moves, how the helper runs it for the
 page, and how the chat shows it.
 
+For the whole loop in diagrams, where Kinora stops and waits for you, see
+[kinora-in-the-loop.md](kinora-in-the-loop.md).
+
 ## Starting a run
 
 `startRun` in `packages/ai` (`run.ts`) starts your own Claude Code through the Agent SDK, sealed,

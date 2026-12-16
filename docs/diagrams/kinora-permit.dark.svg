@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 32 940 604" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="kinora-permit-dark-title kinora-permit-dark-desc" id="kinora-permit-dark-root">
+<title id="kinora-permit-dark-title">Ask first: you allow each tool</title>
+<desc id="kinora-permit-dark-desc">With Ask first, Claude Code asks the helper before every tool; the helper shows Allow and Deny on the page; Allow lets the tool run, Deny tells Claude the engineer said no.</desc>
+<defs>
+      <style>#kinora-permit-dark-root { --color-paper:   #18191C;
+      --color-ink:     #F5F5F4;
+      --color-muted:   #ACAEB6;
+      --color-accent:  #C6F432;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', 'Noto Serif KR', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #kinora-permit-dark-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #kinora-permit-dark-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#kinora-permit-dark-root .diagram-container { overflow-x: visible; }
+}</style><marker id="kinora-permit-dark-kinora-permit-dark-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto-start-reverse"><polygon points="0 0, 8 3, 0 6" fill="#ACAEB6"/></marker><marker id="kinora-permit-dark-kinora-permit-dark-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto-start-reverse"><polygon points="0 0, 8 3, 0 6" fill="#C6F432"/></marker><marker id="kinora-permit-dark-kinora-permit-dark-arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polyline points="0 0, 8 3, 0 6" fill="none" stroke="#ACAEB6" stroke-width="1.2"/></marker></defs>
+<rect x="0" y="32" width="940" height="604" fill="#18191C"/>
+<rect x="312" y="292" width="512" height="188" rx="4" fill="#f5f5f4" stroke="#f5f5f4" stroke-width="1" fill-opacity="0.025" stroke-opacity="0.22"/>
+<rect x="312" y="292" width="44" height="16" rx="2" fill="#18191C" stroke="#f5f5f4" stroke-width="1" stroke-opacity="0.22"/>
+<text x="334" y="303" fill="#ACAEB6" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.12em">ALT</text>
+<text x="364" y="304" fill="#ACAEB6" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" letter-spacing="0.04em">[allow]</text>
+<line x1="320" y1="412" x2="816" y2="412" stroke="#f5f5f4" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.22"/>
+<text x="324" y="426" fill="#ACAEB6" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" letter-spacing="0.04em">[deny]</text>
+<line x1="128" y1="128" x2="128" y2="552" stroke="#f5f5f4" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
+<line x1="348" y1="128" x2="348" y2="552" stroke="#f5f5f4" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
+<line x1="568" y1="128" x2="568" y2="552" stroke="#f5f5f4" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
+<line x1="788" y1="128" x2="788" y2="552" stroke="#f5f5f4" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.22"/>
+<path d="M 568,192 L 350,192" fill="none" stroke="#ACAEB6" stroke-width="1.2" marker-end="url(#kinora-permit-dark-kinora-permit-dark-arrow)"/>
+<path d="M 348,228 L 130,228" fill="none" stroke="#ACAEB6" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#kinora-permit-dark-kinora-permit-dark-arrow)"/>
+<path d="M 128,264 L 346,264" fill="none" stroke="#ACAEB6" stroke-width="1.2" marker-end="url(#kinora-permit-dark-kinora-permit-dark-arrow)"/>
+<path d="M 348,332 L 566,332" fill="none" stroke="#C6F432" stroke-width="1.6" marker-end="url(#kinora-permit-dark-kinora-permit-dark-arrow-accent)"/>
+<path d="M 568,364 L 786,364" fill="none" stroke="#ACAEB6" stroke-width="1.2" marker-end="url(#kinora-permit-dark-kinora-permit-dark-arrow)"/>
+<path d="M 788,396 L 570,396" fill="none" stroke="#ACAEB6" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#kinora-permit-dark-kinora-permit-dark-arrow)"/>
+<path d="M 348,456 L 566,456" fill="none" stroke="#ACAEB6" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#kinora-permit-dark-kinora-permit-dark-arrow)"/>
+<path d="M 348,528 L 130,528" fill="none" stroke="#ACAEB6" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#kinora-permit-dark-kinora-permit-dark-arrow)"/>
+<rect x="400" y="174" width="116" height="12" rx="2" fill="#18191C"/><text x="458" y="183" fill="#ACAEB6" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">MAY I USE PART_INFO</text>
+<rect x="192" y="210" width="92" height="12" rx="2" fill="#18191C"/><text x="238" y="219" fill="#ACAEB6" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">PERMISSION CARD</text>
+<rect x="196" y="246" width="84" height="12" rx="2" fill="#18191C"/><text x="238" y="255" fill="#ACAEB6" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">ALLOW OR DENY</text>
+<rect x="438" y="314" width="40" height="12" rx="2" fill="#18191C"/><text x="458" y="323" fill="#C6F432" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">ALLOW</text>
+<rect x="648" y="346" width="60" height="12" rx="2" fill="#18191C"/><text x="678" y="355" fill="#ACAEB6" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">PART_INFO</text>
+<rect x="656" y="378" width="44" height="12" rx="2" fill="#18191C"/><text x="678" y="387" fill="#ACAEB6" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">ANSWER</text>
+<rect x="398" y="438" width="120" height="12" rx="2" fill="#18191C"/><text x="458" y="447" fill="#ACAEB6" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">THE ENGINEER SAID NO</text>
+<rect x="208" y="510" width="60" height="12" rx="2" fill="#18191C"/><text x="238" y="519" fill="#ACAEB6" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">PERMITTED</text>
+<rect x="40.0" y="64" width="176" height="64" rx="6" fill="#18191C"/><rect x="40.0" y="64" width="176" height="64" rx="6" fill="#232428" stroke="#C6F432" stroke-width="1.6"/><rect x="48.0" y="72" width="28" height="12" rx="2" fill="#C6F432"/><text x="62" y="81" fill="#0B0B0C" font-size="7" font-weight="600" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">YOU</text><text x="128" y="100.5" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Motion page</text><text x="128" y="115.5" fill="#ACAEB6" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">Allow · Deny</text>
+<rect x="260.0" y="64" width="176" height="64" rx="6" fill="#18191C"/><rect x="260.0" y="64" width="176" height="64" rx="6" fill="#232428" stroke="#7C7E86" stroke-width="1"/><rect x="268.0" y="72" width="40" height="12" rx="2" fill="none" stroke="#acaeb6" stroke-width="0.8" stroke-opacity="0.6"/><text x="288" y="81" fill="#ACAEB6" font-size="7" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">HELPER</text><text x="348" y="100.5" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Local helper</text><text x="348" y="115.5" fill="#ACAEB6" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">canUseTool</text>
+<rect x="480.0" y="64" width="176" height="64" rx="6" fill="#18191C"/><rect x="480.0" y="64" width="176" height="64" rx="6" fill="#232428" stroke="#7C7E86" stroke-width="1"/><rect x="488.0" y="72" width="36" height="12" rx="2" fill="none" stroke="#acaeb6" stroke-width="0.8" stroke-opacity="0.6"/><text x="506" y="81" fill="#ACAEB6" font-size="7" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">AGENT</text><text x="568" y="100.5" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Claude Code</text><text x="568" y="115.5" fill="#ACAEB6" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">Agent SDK</text>
+<rect x="700.0" y="64" width="176" height="64" rx="6" fill="#18191C"/><rect x="700.0" y="64" width="176" height="64" rx="6" fill="#232428" stroke="#7C7E86" stroke-width="1"/><rect x="708.0" y="72" width="28" height="12" rx="2" fill="none" stroke="#acaeb6" stroke-width="0.8" stroke-opacity="0.6"/><text x="722" y="81" fill="#ACAEB6" font-size="7" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">MCP</text><text x="788" y="100.5" fill="#F5F5F4" font-size="12" font-weight="600" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Tool box</text><text x="788" y="115.5" fill="#ACAEB6" font-size="9" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">Python</text>
+<line x1="40" y1="568" x2="900" y2="568" stroke="#f5f5f4" stroke-width="0.8" stroke-opacity="0.12"/>
+<text x="40" y="586" fill="#ACAEB6" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" letter-spacing="0.18em">LEGEND</text>
+<rect x="40" y="598" width="16" height="12" rx="2" fill="#232428" stroke="#C6F432" stroke-width="1.6"/>
+<text x="62" y="607" fill="#ACAEB6" font-size="9" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">You</text>
+<rect x="108" y="598" width="16" height="12" rx="2" fill="#232428" stroke="#7C7E86" stroke-width="1"/>
+<text x="130" y="607" fill="#ACAEB6" font-size="9" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">Program</text>
+<line x1="196" y1="604" x2="224" y2="604" stroke="#ACAEB6" stroke-width="1.2" marker-end="url(#kinora-permit-dark-kinora-permit-dark-arrow)"/>
+<text x="232" y="607" fill="#ACAEB6" font-size="9" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">Call</text>
+<line x1="280" y1="604" x2="308" y2="604" stroke="#ACAEB6" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#kinora-permit-dark-kinora-permit-dark-arrow)"/>
+<text x="316" y="607" fill="#ACAEB6" font-size="9" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">Answer</text>
+<line x1="376" y1="604" x2="404" y2="604" stroke="#C6F432" stroke-width="1.2" marker-end="url(#kinora-permit-dark-kinora-permit-dark-arrow-accent)"/>
+<text x="412" y="607" fill="#ACAEB6" font-size="9" font-family="'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">Tool may run</text>
+</svg>
