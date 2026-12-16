@@ -602,7 +602,9 @@ does: its next turn resumes the chat's Claude Code session (see [Turns](#turns))
 Tests never spend money, but the prompt and the tool answers are only right when a real Claude
 finds what moves. `real-run.test.ts` in `packages/ai` runs your own Claude Code once, signed in,
 on the test conveyor. It builds the conveyor, makes its part list with the worker as the helper
-does, starts a run, and gives no answer to questions, so Claude goes with its evidence. It prints
+does, starts a run, and gives no answer to questions, so Claude goes with its evidence. The run
+gets the same files as one in a new module of the app: each proposal it hands in is kept as the
+next `pNNN`, with what holds what in it, so its `cycle` tool reads and checks its draft. It prints
 what Claude does, the time, the cost and the score, and keeps everything in `.cache/real-runs/`.
 CI never runs it. Each run spends real money from your plan or key: about US $0.30 on the test
 conveyor, and the run stops at a US $2 spending limit.
