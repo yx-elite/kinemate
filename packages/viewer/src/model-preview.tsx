@@ -30,7 +30,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "viewOf" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & { frontInView(): Side | null };
+export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "viewOf" | "shotOf" | "steer" | "onScreen" | "middleOf" | "snapshots" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & { frontInView(): Side | null };
 
 /**
  * A plain 3D preview of a packed model.glb: it fills its box, frames the whole model, and you can
@@ -240,9 +240,14 @@ export function ModelPreview({
     pose: () => stage.current?.pose() ?? null,
     goTo: (pose) => stage.current?.goTo(pose),
     viewOf: (paths, from, cuts) => stage.current?.viewOf(paths, from, cuts) ?? null,
+    shotOf: (paths, from, seconds) => stage.current?.shotOf(paths, from, seconds) ?? null,
+    steer: (pose) => stage.current?.steer(pose),
+    onScreen: (points) => stage.current?.onScreen(points) ?? points.map(() => null),
+    middleOf: (paths) => stage.current?.middleOf(paths) ?? null,
+    snapshots: (shots, width) => stage.current?.snapshots(shots, width) ?? [],
     fitPart: (path) => stage.current?.fitPart(path),
     fitParts: (paths, gentle) => stage.current?.fitParts(paths, gentle),
-    fitBox: (low, high, gentle) => stage.current?.fitBox(low, high, gentle),
+    fitBox: (low, high, gentle, from) => stage.current?.fitBox(low, high, gentle, from),
     seeThrough: (target) => stage.current?.seeThrough(target),
     setGlass: (paths) => stage.current?.setGlass(paths),
     setPlayhead: (seconds) => stage.current?.setPlayhead(seconds),
