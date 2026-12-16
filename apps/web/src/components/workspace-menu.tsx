@@ -3,9 +3,9 @@
 import type { WorkspaceCard } from "@kinemate/schema";
 import { ArrowUpRight, Copy, FolderOpen, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { type Action, ActionMenu } from "@/components/action-menu";
+import { type Action, RowMenu } from "@/components/action-menu";
 import { AppDialog } from "@/components/app-dialog";
 import { DeleteForm } from "@/components/delete-form";
 import { api } from "@/lib/api";
@@ -18,22 +18,15 @@ type Props = {
   /** Inside the workspace, removing or deleting it leads back home. */
   leaveOnRemove?: boolean;
   className?: string;
+  /** A row or a card that also opens the menu with a right-click: see `RowMenu`. */
+  children?: (dots: ReactNode, open: boolean) => ReactNode;
 };
 
-/** The "..." menu of a workspace: on its card and in its side panel. */
-export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className }: Props) {
+/** The menu of a workspace: from its "..." or a right-click, on its card, its recent row and in its side panel. */
+export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, children }: Props) {
   const router = useRouter();
   const [deleting, setDeleting] = useState(false);
   const leave = () => (leaveOnRemove ? router.push("/") : router.refresh());
-
-  async function copyPath() {
-    try {
-      await navigator.clipboard.writeText(workspace.path);
-      toast.success("Path copied");
-    } catch {
-      toast.error("Kinemate couldn't copy the path.");
-    }
-  }
 
   async function remove() {
     try {
@@ -48,17 +41,19 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className }:
   const open: Action[] = withOpen ? [{ label: "Open", icon: ArrowUpRight, onSelect: () => router.push(workspaceHref(workspace.id)) }] : [];
   return (
     <>
-      <ActionMenu
+      <RowMenu
         label={`More actions for ${workspace.name}`}
         className={className}
         groups={[
-          [...open, { label: revealLabel(), icon: FolderOpen, soon: "Soon" }, { label: "Copy path", icon: Copy, onSelect: copyPath }],
+          [...open, { label: revealLabel(), icon: FolderOpen, soon: "Soon" }, { label: "Copy path", icon: Copy, onSelect: () => copyPath(workspace.path) }],
           [
             { label: "Remove from list", icon: X, onSelect: remove },
             { label: "Delete workspace", icon: Trash2, danger: true, onSelect: () => setDeleting(true) },
           ],
         ]}
-      />
+      >
+        {children}
+      </RowMenu>
       <AppDialog open={deleting} onOpenChange={setDeleting}>
         {(close) => (
           <DeleteForm
@@ -83,7 +78,17 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className }:
   );
 }
 
+/** Copies a folder's path, and says whether that worked. */
+export async function copyPath(path: string) {
+  try {
+    await navigator.clipboard.writeText(path);
+    toast.success("Path copied");
+  } catch {
+    toast.error("Kinemate couldn't copy the path.");
+  }
+}
+
 // The items only show in the browser, after a click, so the server's guess is never seen.
-function revealLabel(): string {
+export function revealLabel(): string {
   return typeof navigator !== "undefined" && navigator.userAgent.includes("Windows") ? "Show in Explorer" : "Show in Finder";
 }

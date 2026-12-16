@@ -22,6 +22,22 @@ export function PanelBody({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * A panel whose top stays put while its list scrolls under it, such as a workspace's modules. The
+ * list fades out at an edge while there is more past it, so it never ends in a hard cut above the
+ * usage box.
+ */
+export function PanelSplit({ top, children }: { top: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex h-full w-full min-w-[200px] flex-col">
+      <div className="flex shrink-0 flex-col gap-0.5 px-2">{top}</div>
+      <ScrollArea fade className="flex-1" viewportClassName="flex flex-col gap-0.5 px-2 pb-3">
+        {children}
+      </ScrollArea>
+    </div>
+  );
+}
+
 /** The panel's name. Without a back link above it, it sits in the 56 px top band. */
 export function PanelTitle({ children, action }: { children: string; action?: ReactNode }) {
   return (
@@ -45,8 +61,15 @@ export function PanelBack({ href, children }: { href: string; children: string }
   );
 }
 
-export function PanelLabel({ children }: { children: string }) {
-  return <div className="shrink-0 px-2 pt-4 pb-1 text-xs font-medium text-muted-foreground">{children}</div>;
+/** The name of a group of rows. Its button, such as "+", sits on the right where the rows' "..." sit. */
+export function PanelLabel({ children, action }: { children: string; action?: ReactNode }) {
+  if (!action) return <div className="shrink-0 px-2 pt-4 pb-1 text-xs font-medium text-muted-foreground">{children}</div>;
+  return (
+    <div className="flex shrink-0 items-center justify-between gap-2 pt-3 pl-2 text-xs font-medium text-muted-foreground">
+      {children}
+      {action}
+    </div>
+  );
 }
 
 function Tile({ icon: Icon, iconRef }: { icon: AnimatedIcon; iconRef?: Ref<IconHandle> }) {
@@ -57,13 +80,27 @@ function Tile({ icon: Icon, iconRef }: { icon: AnimatedIcon; iconRef?: Ref<IconH
   );
 }
 
-export function PanelLink({ href, icon, label, current }: { href: string; icon: AnimatedIcon; label: string; current?: boolean }) {
+/** A row that goes to a page. `action`, such as a "..." button, sits on its right, beside the link and not in it. */
+export function PanelLink({ href, icon, label, current, action }: { href: string; icon: AnimatedIcon; label: string; current?: boolean; action?: ReactNode }) {
   const { ref, hover } = useIconHover();
   return (
-    <Link href={href} aria-current={current ? "page" : undefined} className={panelRow} {...hover}>
-      <Tile icon={icon} iconRef={ref} />
-      <span className="truncate">{label}</span>
-    </Link>
+    <PanelActionRow action={action}>
+      <Link href={href} aria-current={current ? "page" : undefined} className={cn(panelRow, action && "pr-9")} {...hover}>
+        <Tile icon={icon} iconRef={ref} />
+        <span className="truncate">{label}</span>
+      </Link>
+    </PanelActionRow>
+  );
+}
+
+/** A panel row with a button on its right, such as "...", beside the row's link and not in it. Give the link `pr-9`. */
+export function PanelActionRow({ action, children }: { action?: ReactNode; children: ReactNode }) {
+  if (!action) return children;
+  return (
+    <div className="group relative flex shrink-0">
+      {children}
+      <span className="absolute top-1/2 right-1 -translate-y-1/2">{action}</span>
+    </div>
   );
 }
 

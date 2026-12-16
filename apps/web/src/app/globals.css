@@ -101,6 +101,8 @@
   --ink-muted-on-dark: color-mix(in oklab, var(--km-paper) 60%, transparent);
   /* The frosted menus and stage cards: more shows through in light mode, where light over light hides the frost. */
   --fill-frost: color-mix(in oklab, var(--km-surface) 50%, transparent);
+  /* Menus over a page, off the 3D stage: a little see-through, so they look like the stage's menus but stay easy to read. */
+  --fill-frost-page: color-mix(in oklab, var(--km-surface) 80%, transparent);
   /* The light that runs round the chat's bar (`glow-ring`): the text colour in light mode, where lime may not sit on white. */
   --glow: color-mix(in oklab, var(--km-ink) 70%, transparent);
   --glow-soft: color-mix(in oklab, var(--km-ink) 35%, transparent);
@@ -112,6 +114,7 @@
     --skel-fill: var(--km-hover);
     --skel-shine: color-mix(in oklab, var(--km-paper) 7%, transparent);
     --fill-frost: color-mix(in oklab, var(--km-surface) 75%, transparent);
+    --fill-frost-page: color-mix(in oklab, var(--km-surface) 85%, transparent);
     /* Lime in dark mode: the one glow round lime, on the chat's bar. */
     --glow: var(--km-lime);
     --glow-soft: color-mix(in oklab, var(--km-lime) 55%, transparent);
@@ -399,7 +402,8 @@
   }
 }
 @utility segment-flat {
-  &[data-checked][data-checked] {
+  &[data-checked][data-checked],
+  &[aria-current="page"][aria-current="page"] {
     background-color: transparent;
     box-shadow: none;
   }
@@ -662,9 +666,10 @@
 }
 
 /* Menus and popovers, such as "..." and the AI menu: float with a tighter corner. Its 8 px rows sit 4 px in, so the corners stay parallel.
-   While a 3D stage shows (`data-frost` on <html>, set by the stage), menus and the cards on the stage are frosted, so the
-   machine glows through softly. Solid again when the computer asks for less see-through, or when you turn See-through off
-   (`data-solid` on <html>). */
+   Every menu is frosted, so they all look alike. Over a page a little (`--fill-frost-page`). While a quick 3D view shows
+   (`data-frost` on <html>, set by the stage), more, so the machine glows through softly; on a stage that is slow or drawn
+   as a plain picture (`data-stage` without `data-frost`) they stay solid, as the blur is drawn again with every picture.
+   Solid when the computer asks for less see-through, or when you turn See-through off (`data-solid` on <html>). */
 @utility menu {
   @apply float;
   border-radius: calc(var(--radius-lg) + 4px);
@@ -672,12 +677,17 @@
   [data-tone="dark"] & {
     color: var(--km-ink);
   }
+  :root:not([data-solid], [data-stage]) & {
+    background-color: var(--fill-frost-page);
+    backdrop-filter: blur(20px) saturate(1.5);
+  }
   [data-frost]:not([data-solid]) & {
     background-color: var(--fill-frost);
     backdrop-filter: blur(20px) saturate(1.5);
   }
+  /* Stronger than both rules above, so asking the computer for less see-through always wins. */
   @media (prefers-reduced-transparency: reduce) {
-    [data-frost] & {
+    :root:root:root & {
       background-color: var(--km-surface);
       backdrop-filter: none;
     }
@@ -721,11 +731,29 @@
 @utility shell {
   border-radius: var(--radius-2xl);
   background-color: var(--km-shell);
+  /* Cut once, with the panel and the page inside it: cut apart, the shell's own colour shows as a dim sliver round the
+     panel's corners on a monitor that is not Retina. A cut also hides an outer ring, so `shell-frame` around it draws that. */
+  clip-path: inset(0 round var(--radius-2xl));
+  @media (width < 48rem) {
+    border-radius: 0;
+    clip-path: none;
+  }
+}
+
+/* The edge round the shell: a hairline ring outside it, over the grey round the shell, so it stays a light rim on every screen. */
+@utility shell-frame {
+  border-radius: var(--radius-2xl);
   box-shadow: 0 0 0 1px var(--edge);
   @media (width < 48rem) {
     border-radius: 0;
     box-shadow: none;
   }
+}
+
+/* A card's contents and their ground, cut along the card's curve in one go (see "Sharp on every screen" in AGENTS.md).
+   For a layer inside a `card` whose colour differs from the card's, such as a 3D preview's backdrop. */
+@utility clip-card {
+  clip-path: inset(0 round var(--radius-xl));
 }
 
 /* The small square behind a row's icon. Every row gets the same tile; the raised row marks the current page. */

@@ -30,7 +30,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "viewOf" | "shotOf" | "steer" | "onScreen" | "middleOf" | "snapshots" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & {
+export type PreviewHandle = Pick<Stage, "resetView" | "snapshot" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "viewOf" | "shotOf" | "steer" | "onScreen" | "middleOf" | "snapshots" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & {
   frontInView(): Side | null;
   /** Where the cycle stands now, in seconds. */
   playhead(): number;
@@ -238,6 +238,7 @@ export function ModelPreview({
 
   useImperativeHandle(ref, () => ({
     resetView: () => stage.current?.resetView(),
+    snapshot: () => stage.current?.snapshot() ?? "",
     fitView: () => stage.current?.fitView(),
     viewFrom: (side) => stage.current?.viewFrom(side),
     watchView: (listener) => stage.current?.watchView(listener),

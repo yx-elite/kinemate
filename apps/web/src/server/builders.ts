@@ -18,6 +18,7 @@ import {
   deleteModule,
   deleteVersion,
   releaseLock,
+  renameModule,
   savePlacement,
   saveVersion,
   startHeartbeat,
@@ -156,6 +157,19 @@ export function createBuilders({
     return entry.building;
   }
 
+  /**
+   * A lock for one quick change from any window, such as a delete or a rename: the one this helper
+   * builds with (`borrowed` false), or one taken now while nobody else may build, to free after.
+   */
+  async function holdBriefly(entry: Entry, module: ModuleRef): Promise<{ held: HeldLock; borrowed: boolean }> {
+    const state = await check(entry);
+    if (entry.building) return { held: entry.building.held, borrowed: false };
+    const person = await yourself();
+    if (state.kind === "free") return { held: await takeLock(module.root, module.moduleId, person), borrowed: true };
+    if (someoneMayBuild(state) || state.kind === "mine") throw new LockHeldError(state.lock);
+    return { held: await takeOver(module.root, module.moduleId, state, person), borrowed: true };
+  }
+
   async function stop(entry: Entry, window?: string): Promise<void> {
     const { building } = entry;
     if (!building || (window && building.window !== window)) return;
@@ -245,13 +259,15 @@ export function createBuilders({
     deleteVersion: (module: ModuleRef, window: string, id: string) => inOrder(module, async (entry) => deleteVersion((await buildingIn(entry, window)).held, id)),
 
     /**
-     * Deletes the module, for the window that builds. Its jobs and heartbeat stop first, so nothing
-     * writes into it while its folder goes. When it can't go, such as while another program holds a
-     * file open, building stops as with Stop building, so nobody waits for a lock without a heartbeat.
+     * Deletes the module, from any window of yours, such as from its row on the Overview. It fails
+     * with `LockHeldError` while someone else may build it. When this helper builds it, its jobs and
+     * heartbeat stop first, so nothing writes into it while its folder goes. Otherwise it takes the
+     * lock just for the delete, as nobody builds. When it can't go, such as while another program
+     * holds a file open, the lock is freed, so nobody waits for a lock without a heartbeat.
      */
-    deleteModule: (module: ModuleRef, window: string) =>
+    deleteModule: (module: ModuleRef) =>
       inOrder(module, async (entry) => {
-        const { held } = await buildingIn(entry, window);
+        const { held } = await holdBriefly(entry, module);
         await forget(entry);
         try {
           await deleteModule(held);
@@ -260,6 +276,20 @@ export function createBuilders({
           throw error;
         }
         entries.delete(moduleKey(module));
+      }),
+
+    /**
+     * Renames the module from any window of yours, while nobody else may build it. `seen` is the name
+     * the screen showed; see `renameModule`. A lock taken just for this is freed again.
+     */
+    renameModule: (module: ModuleRef, seen: string, name: string) =>
+      inOrder(module, async (entry) => {
+        const { held, borrowed } = await holdBriefly(entry, module);
+        try {
+          return await renameModule(held, seen, name);
+        } finally {
+          if (borrowed) await releaseLock(held).catch((error: unknown) => console.error("Kinemate couldn't free the lock:", error));
+        }
       }),
 
     /**

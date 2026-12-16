@@ -57,7 +57,7 @@ Line A.kinemate/
 | `workspace.json` | A random id, the name, the units (always mm), and who made it and when. The id stays the same when the folder is copied or moved. | Once, when the workspace is made |
 | `exports/` | Files made for use outside Kinemate. Empty for now. | Later milestones |
 | `modules/<id>/` | One machine part that one person builds at a time, such as an infeed. The folder name is the module's id. | When the module is added |
-| `module.json` | The id, the name as it was typed, and who made it and when. | Once, when the module is added |
+| `module.json` | The id, the name as it was typed, and who made it and when. The name is unique in the workspace, upper and lower case alike. | When the module is added, and when it is renamed |
 | `lock.json` | Who is building this module right now, and since when. Missing when nobody is. | Each time someone starts building |
 | `lock-beats/` | The heartbeat that shows the builder is still there. | Every few seconds while someone builds |
 | `source/revNN/model.step` | One imported STEP file, copied byte for byte. | Once, when the file is imported |
@@ -88,10 +88,17 @@ short, counts as missing: it is made again, and the helper's log says which file
 
 ## Deleting a module or a workspace
 
-**A module** is deleted from the "..." menu in its page header, only by the window that builds
-it, after you type its name. Its jobs and heartbeat stop first. Then its folder is renamed to a
-hidden `modules/.deleting-<name>-<id>/` in one step, so nobody opens it half deleted, and that
-folder is deleted. Module lists skip folders whose name starts with a dot.
+**A module** is deleted from its menu, after you type its name: "..." in its page header, or "..."
+or a right-click on its row in the side panel or on the Overview. It is refused while someone else
+may be building it (see [builder-lock.md](builder-lock.md#deleting)). Its jobs and heartbeat stop
+first. Then its folder is renamed to a hidden `modules/.deleting-<name>-<id>/` in one step, so
+nobody opens it half deleted, and that folder is deleted. Module lists skip folders whose name
+starts with a dot.
+
+**Renaming a module** changes only the name in its `module.json`. Its folder keeps its id, so links
+and open windows keep working. The same lock rule applies. The screen sends the name it showed, and
+when someone renamed the module first, nothing is saved: the page shows their name, and saving again
+renames it anyway.
 
 **A workspace** is deleted from its "..." menu, on its card or in its side panel, after you type
 its name. It is refused while anyone else may be building one of its modules (see
