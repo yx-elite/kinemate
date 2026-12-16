@@ -4,12 +4,12 @@ import { type CardBuilder, CardBuilders, shownName, type WorkspaceCard } from "@
 import { Monitor, Server } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { useState } from "react";
+import { type ReactNode, type Ref, useState } from "react";
 import { cn } from "cn";
-import { useIconHover } from "@/components/animated-icon";
 import { ASK_EVERY } from "@/components/builder-state";
 import { WorkspaceCover } from "@/components/home/workspace-cover";
 import { ArrowUpRightIcon } from "@/components/icons/arrow-up-right";
+import type { IconHandle } from "@/components/still-icon";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { PersonAvatar } from "@/components/person-avatar";
 import { FLUID } from "@/components/reveal";
@@ -20,6 +20,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { WorkspaceMenu } from "@/components/workspace-menu";
+import { useCardHover } from "@/hooks/use-card-hover";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api } from "@/lib/api";
 import { moduleHref, workspaceHref } from "@/lib/hrefs";
@@ -66,34 +67,29 @@ export function WorkspaceGrid({ cards }: { cards: WorkspaceCard[] }) {
 }
 
 function Card({ card, builders }: { card: WorkspaceCard; builders: CardBuilder[] }) {
-  const [hovered, setHovered] = useState(false);
-  const { ref: arrowRef, hover: arrowHover } = useIconHover();
+  // Above the link that covers the card, so it opens the menu instead of the workspace. Pulled out
+  // by its padding, so the dots end where the text does. A right-click anywhere on the card opens it too.
+  return (
+    <WorkspaceMenu workspace={card} withOpen className="relative z-[2] -my-1.5 -mr-1.5 shrink-0">
+      {(dots, menuOpen) => <CardBody card={card} builders={builders} dots={dots} menuOpen={menuOpen} />}
+    </WorkspaceMenu>
+  );
+}
+
+function CardBody({ card, builders, dots, menuOpen }: { card: WorkspaceCard; builders: CardBuilder[]; dots: ReactNode; menuOpen: boolean }) {
+  const { hovered, arrowRef, props } = useCardHover(menuOpen);
   const moduleCount = `${card.modules} ${card.modules === 1 ? "module" : "modules"}`;
   const stacked = new Set(builders.map((builder) => builder.person?.user)).size > 1;
 
   return (
-    <motion.article
-      whileHover={{ y: -2 }}
-      transition={{ duration: 0.2, ease: "easeOut" }}
-      onMouseEnter={(e) => {
-        setHovered(true);
-        arrowHover.onMouseEnter(e);
-      }}
-      onMouseLeave={(e) => {
-        setHovered(false);
-        arrowHover.onMouseLeave(e);
-      }}
-      className="tray card-link group relative flex w-full flex-col has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring"
-    >
+    <motion.article {...props}>
       <Link href={workspaceHref(card.id)} aria-label={`Open ${card.name}`} className="absolute inset-0 z-[1] outline-none" />
       <div className="sheet flex flex-1 flex-col overflow-hidden">
         <WorkspaceCover id={card.id} moving={hovered} />
         <div className="relative flex flex-1 flex-col px-3.5 pt-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="truncate text-[15px] leading-snug font-semibold">{card.name}</h3>
-            {/* Above the link that covers the card, so it opens the menu instead of the workspace.
-                Pulled out by its padding, so the dots end where the text does. */}
-            <WorkspaceMenu workspace={card} withOpen className="relative z-[2] -my-1.5 -mr-1.5 shrink-0" />
+            {dots}
           </div>
           <FolderPath folder={card.folder} network={card.network} href={workspaceHref(card.id)} />
           <div className="mt-auto flex h-11 items-center justify-between gap-2 border-t text-[13px]">
@@ -109,19 +105,24 @@ function Card({ card, builders }: { card: WorkspaceCard; builders: CardBuilder[]
             {/* When multiple people are stacked, the faces own the corner and fan out on hover. With 0 or 1 person, hovering slides "Open" in. */}
             <span className="flex shrink-0 items-center">
               <BuilderFaces workspaceId={card.id} builders={builders} cardHovered={stacked && hovered} />
-              {!stacked && (
-                <motion.span aria-hidden initial={false} animate={hovered ? { width: "auto", opacity: 1, y: 0 } : { width: 0, opacity: 0, y: 4 }} transition={FLUID} className="overflow-hidden">
-                  <span className="inline-flex items-center gap-1 pl-2.5 text-xs font-medium whitespace-nowrap text-foreground">
-                    Open
-                    <ArrowUpRightIcon ref={arrowRef} size={13} />
-                  </span>
-                </motion.span>
-              )}
+              {!stacked && <OpenHint shown={hovered} arrowRef={arrowRef} />}
             </span>
           </div>
         </div>
       </div>
     </motion.article>
+  );
+}
+
+/** "Open ↗", which slides in at the foot of a card while you point at it. */
+export function OpenHint({ shown, arrowRef }: { shown: boolean; arrowRef: Ref<IconHandle> }) {
+  return (
+    <motion.span aria-hidden initial={false} animate={shown ? { width: "auto", opacity: 1, y: 0 } : { width: 0, opacity: 0, y: 4 }} transition={FLUID} className="overflow-hidden">
+      <span className="inline-flex items-center gap-1 pl-2.5 text-xs font-medium whitespace-nowrap text-foreground">
+        Open
+        <ArrowUpRightIcon ref={arrowRef} size={13} />
+      </span>
+    </motion.span>
   );
 }
 
@@ -166,7 +167,7 @@ const FACE_SPREAD = 10;
 const FAN = { type: "spring", stiffness: 420, damping: 30, mass: 0.8 } as const;
 
 /** A stack of faces, one per person on the card. Hovering the card fans them out once smoothly; pointing at, tabbing to or tapping the stack lists everyone who is building. */
-function BuilderFaces({ workspaceId, builders, cardHovered }: { workspaceId: string; builders: CardBuilder[]; cardHovered: boolean }) {
+export function BuilderFaces({ workspaceId, builders, cardHovered }: { workspaceId: string; builders: CardBuilder[]; cardHovered: boolean }) {
   const [open, setOpen] = useState(false);
   const still = useReducedMotion();
   if (builders.length === 0) return null;

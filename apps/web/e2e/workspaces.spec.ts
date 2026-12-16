@@ -120,7 +120,7 @@ test("opening a pasted folder puts that workspace once, at the top of the list",
 test("removing a workspace from the list keeps its folder", async ({ page, request, baseURL }) => {
   const workspace = await makeWorkspace(request, baseURL!, "Old job");
   await page.goto("/");
-  await page.getByRole("button", { name: "More actions for Old job" }).click();
+  await main(page).getByRole("button", { name: "More actions for Old job" }).click();
   await page.getByRole("menuitem", { name: "Remove from list" }).click();
 
   await expect(main(page).getByText("No workspaces yet")).toBeVisible();
@@ -132,7 +132,7 @@ test("a workspace is deleted from its card menu once its name is typed", async (
   const workspace = await makeWorkspace(request, baseURL!, "Old line");
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Infeed" });
   await page.goto("/");
-  await page.getByRole("button", { name: "More actions for Old line" }).click();
+  await main(page).getByRole("button", { name: "More actions for Old line" }).click();
   await page.getByRole("menuitem", { name: "Delete workspace" }).click();
 
   const remove = dialog(page).getByRole("button", { name: "Delete workspace" });
@@ -145,35 +145,57 @@ test("a workspace is deleted from its card menu once its name is typed", async (
   expect(await onDisk(workspace.path)).toBe(false);
 });
 
-test("a module is deleted from its menu, only by the window that builds it", async ({ page, request, baseURL }) => {
+test("a module is deleted from its menu on its page, or with a right-click on its row", async ({ page, request, baseURL }) => {
   const workspace = await makeWorkspace(request, baseURL!, "Packer");
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Infeed" });
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Gripper" });
   await page.goto(`/workspaces/${workspace.id}/modules/infeed`);
-  const more = main(page).getByRole("button", { name: "More actions for Infeed" });
-  await more.click();
-  await expect(page.getByRole("menuitem", { name: /^Delete module/ })).toBeDisabled();
-  await page.keyboard.press("Escape");
-
-  await main(page).getByRole("button", { name: "Start building" }).click();
-  await expect(main(page).getByRole("button", { name: /^Building: you/ })).toBeVisible();
-  await more.click();
-  await page.getByRole("menuitem", { name: "Delete module" }).click();
+  await main(page).getByRole("button", { name: "More actions for Infeed" }).click();
+  await page.getByRole("menuitem", { name: "Delete module…" }).click();
   await dialog(page).getByLabel("Type Infeed to confirm").fill("Infeed");
   await dialog(page).getByRole("button", { name: "Delete module" }).click();
 
   await expect(page).toHaveURL(new RegExp(`/workspaces/${workspace.id}$`));
   await expect(page.getByText("Deleted Infeed")).toBeVisible();
   await expect(main(page).getByRole("link", { name: /Infeed/ })).toHaveCount(0);
-  await expect(main(page).getByRole("link", { name: /Gripper/ })).toBeVisible();
   expect(await onDisk(path.join(workspace.path, "modules", "infeed"))).toBe(false);
+
+  await main(page).getByRole("link", { name: /Gripper/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete module…" }).click();
+  await dialog(page).getByLabel("Type Gripper to confirm").fill("Gripper");
+  await dialog(page).getByRole("button", { name: "Delete module" }).click();
+  await expect(page.getByText("Deleted Gripper")).toBeVisible();
+  await expect(main(page).getByText("No modules yet")).toBeVisible();
+  expect(await onDisk(path.join(workspace.path, "modules", "gripper"))).toBe(false);
 });
 
-test("the card menu works with the keyboard only", async ({ page, context, request, baseURL }) => {
+test("a module is renamed from its row in the side panel, keeps its folder, and never takes another module's name", async ({ page, request, baseURL }) => {
+  const workspace = await makeWorkspace(request, baseURL!, "Labeller");
+  await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Infeed" });
+  await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Gripper" });
+  await page.goto(`/workspaces/${workspace.id}`);
+  const panel = page.getByRole("complementary", { name: "Side panel" });
+  await panel.getByRole("link", { name: "Infeed" }).hover();
+  await panel.getByRole("button", { name: "More actions for Infeed" }).click();
+  await page.getByRole("menuitem", { name: "Rename…" }).click();
+
+  await dialog(page).getByLabel("Name").fill("GRIPPER");
+  await dialog(page).getByRole("button", { name: "Rename" }).click();
+  await expect(dialog(page).getByText('already has a module called "GRIPPER"')).toBeVisible();
+
+  await dialog(page).getByLabel("Name").fill("Pallet infeed");
+  await dialog(page).getByRole("button", { name: "Rename" }).click();
+  await expect(page.getByText("Renamed to Pallet infeed")).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Pallet infeed" })).toBeVisible();
+  await panel.getByRole("link", { name: "Pallet infeed" }).click();
+  await expect(page).toHaveURL(new RegExp(`/workspaces/${workspace.id}/modules/infeed$`));
+});
+
+test("the card menu works with the keyboard only",async ({ page, context, request, baseURL }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const workspace = await makeWorkspace(request, baseURL!, "Keyboard job");
   await page.goto("/");
-  const more = page.getByRole("button", { name: "More actions for Keyboard job" });
+  const more = main(page).getByRole("button", { name: "More actions for Keyboard job" });
   for (let i = 0; i < 30 && !(await more.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
   await expect(more).toBeFocused();
 
@@ -208,7 +230,8 @@ test("Settings sets the default folder and clears the recent list", async ({ pag
 
   await main(page).getByRole("button", { name: "Clear recent list" }).click();
   await dialog(page).getByRole("button", { name: "Clear recent list" }).click();
-  await expect(main(page).getByText("Empty", { exact: true })).toBeVisible();
+  // Local copies can say "Empty" too, so the cleared list shows by its button.
+  await expect(main(page).getByRole("button", { name: "Clear recent list" })).toBeDisabled();
   await expect(dialog(page)).toHaveCount(0);
   await page.goto("/");
   await expect(main(page).getByText("No workspaces yet")).toBeVisible();
