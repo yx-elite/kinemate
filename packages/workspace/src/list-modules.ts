@@ -1,3 +1,4 @@
+import { stat } from "node:fs/promises";
 import { type BrokenModule, ModuleFile, type ModuleSummary } from "@kinemate/schema";
 import { KinemateError } from "./errors.ts";
 import { readFolder } from "./fs/read-folder.ts";
@@ -23,9 +24,22 @@ async function readModule(root: string, folder: string): Promise<Listed> {
   try {
     const file = await readJson(modulePaths(root, folder).file, ModuleFile);
     if (!file) return { broken: { folder, problem: "It has no module.json." } };
-    return { module: { id: folder, name: file.name, latestRevision: await latestRevision(root, folder) } };
+    const latest = await latestRevision(root, folder);
+    return { module: { id: folder, name: file.name, latestRevision: latest, updatedAt: await lastChange(root, folder, latest) } };
   } catch (error) {
     if (error instanceof KinemateError) return { broken: { folder, problem: error.message } };
     throw error;
   }
+}
+
+/**
+ * When anything in the module last changed: the newest of its own files, its newest STEP file and
+ * its versions folder, which changes as a version is saved or deleted. Files it doesn't have yet are
+ * left out; module.json is always there.
+ */
+async function lastChange(root: string, folder: string, latest: string | null): Promise<string> {
+  const paths = modulePaths(root, folder);
+  const files = [paths.file, paths.look, paths.placement, paths.motion, paths.versions, ...(latest ? [paths.revision(latest).file] : [])];
+  const times = await Promise.all(files.map((file) => stat(file).then((info) => info.mtimeMs, () => 0)));
+  return new Date(Math.max(...times)).toISOString();
 }
