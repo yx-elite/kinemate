@@ -84,13 +84,25 @@ def _change_shape() -> dict[str, Any]:
     }
 
 
+def _group_shape_fields() -> dict[str, Any]:
+    """Every field a slide or turn group has, as a proposal has it."""
+    return {
+        key: value
+        for kind in _proposal_shape()["properties"]["groups"]["items"]["oneOf"]
+        for key, value in kind["properties"].items()
+    }
+
+
 def _approved_change_shape() -> dict[str, Any]:
-    """A change to an approved step the engineer must allow first, or its removal."""
+    """A change to an approved step the engineer must allow first, or to what the group it moves
+    does, or its removal."""
     fields = _step_fields()
+    group = _group_shape_fields()
     return {
         "type": "object",
         "properties": {
             **{key: fields[key] for key in cycles.EDITABLE[1:]},
+            **{key: group[key] for key in cycles.SHAPE},
             "remove": {"type": "boolean"},
         },
         "additionalProperties": False,
@@ -100,9 +112,7 @@ def _approved_change_shape() -> dict[str, Any]:
 def _group_change_shape() -> dict[str, Any]:
     """A change to one group or belt: each field change_group may set, each null to clear."""
     shape = _proposal_shape()["properties"]
-    fields: dict[str, Any] = shape["belts"]["items"]["properties"].copy()
-    for kind in shape["groups"]["items"]["oneOf"]:
-        fields |= kind["properties"]
+    fields = shape["belts"]["items"]["properties"] | _group_shape_fields()
     return {
         "type": "object",
         "properties": {key: {"anyOf": [fields[key], {"type": "null"}]} for key in cycles.ALL_HOLDS},
@@ -251,7 +261,8 @@ def make_server(request: dict[str, Any]) -> MCPServer:
             return await ask_set(folder, asked, within)
         return await ask(folder, question, options or [], within, several, recommended)
 
-    # The changes to approved steps the engineer allowed in this run, by step name.
+    # The changes to approved steps the engineer allowed in this run, by step name, each with the
+    # time of the approval they saw.
     allowances: dict[str, dict[str, Any]] = {}
 
     def read_cycle() -> cycles.Cycle:
@@ -267,15 +278,21 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         approved steps the engineer let it change in `allowed`."""
         proposal = {key: value for key, value in proposal.items() if key != "allowed"}
         problems = proposals.check(proposal, machine().nodes)
-        allowed: list[str] = []
+        allowed: list[dict[str, str]] = []
         if cycle is not None and cycle.saved is not None and not problems:
             allowed = cycle.allowed(proposal)
-            problems = cycles.approval_problems(cycle.saved["steps"], proposal["cycle"], allowed)
+            problems = cycles.approval_problems(
+                cycle.saved["steps"],
+                proposal["cycle"],
+                allowed,
+                cycle.saved["groups"],
+                proposal["groups"],
+            )
         if problems:
             listed = "\n".join(f"- {problem}" for problem in problems[: proposals.MOST])
             raise ToolError(f"{refused}\n{listed}")
         if allowed:
-            proposal["allowed"] = sorted(allowed)
+            proposal["allowed"] = sorted(allowed, key=lambda one: one["id"])
         return proposal
 
     def hand_in(proposal: dict[str, Any], cycle: cycles.Cycle | None, refused: str) -> None:
@@ -572,8 +589,9 @@ def make_server(request: dict[str, Any]) -> MCPServer:
     @server.tool(annotations=SPEAK)
     async def ask_to_change_approved(step: str, change: ApprovedChange, why: str) -> str:
         """Asks the engineer to allow one change to a step they approved: its `time`, `to`,
-        `profile` or `at`, or `remove` it. Say `why` in one short sentence. Waits for Allow or
-        Deny. After Allow, make exactly that change with change_steps or remove_step."""
+        `profile` or `at`, the `axis`, `origin` (a turn's) or `travel` of the group a move step
+        moves, or `remove` it. Say `why` in one short sentence. Waits for Allow or Deny. After
+        Allow, make exactly that change with change_steps, submit_proposal or remove_step."""
         cycle = read_cycle()
         approved = cycle.approved.get(step)
         if approved is None:
@@ -582,12 +600,20 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         removes = change.get("remove")
         if not keys or removes is False or (removes and keys != {"remove"}):
             raise ToolError(
-                'Ask for one change: "time", "to", "profile" or "at", or {"remove": true}.'
+                'Ask for one change: "time", "to", "profile", "at", "axis", "origin" or '
+                '"travel", or {"remove": true}.'
             )
         if approved["do"] != "move" and "profile" in keys:
             raise ToolError(f'Step "{step}" is no move: it has no "profile".')
         if approved["do"] != "pass" and "at" in keys:
             raise ToolError(f'Step "{step}" is no pass: it has no "at".')
+        group = next((g for g in cycle.saved["groups"] if g["id"] == approved.get("group")), None)
+        if keys & set(cycles.SHAPE) and group is None:
+            raise ToolError(
+                f'Step "{step}" moves no group: it has no "axis", "origin" or "travel".'
+            )
+        if "origin" in keys and group is not None and group["kind"] != "turn":
+            raise ToolError(f'"{group["id"]}" is a slide: it has no "origin".')
         things = [*cycle.saved["belts"], *cycle.saved["groups"]]
         question = (
             f'Kinora asks to change a step you approved, "{cycles.step_words(approved, things)}": '
@@ -595,10 +621,10 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         )
         answer = await ask_for(Path(request["questions"]), question, request["answerWithin"])
         if answer == ALLOW:
-            allowances[step] = change
+            allowances[step] = {"change": change, "at": approved["approved"]["at"]}
             return (
-                "The engineer allowed it. Now make exactly that change with change_steps or "
-                "remove_step."
+                "The engineer allowed it. Now make exactly that change with change_steps, "
+                "submit_proposal (for its group) or remove_step."
             )
         if answer is None or answer == "Deny":
             return "The engineer kept this step as it is. Skip it."

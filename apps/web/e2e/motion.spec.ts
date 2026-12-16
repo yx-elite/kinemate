@@ -528,10 +528,10 @@ type SavedMotion = {
 
 async function savedMotion(check: (motion: SavedMotion) => boolean) {
   const file = path.join(line.workspace.path, "modules", "infeed", "motion.json");
-  let found;
+  let found: SavedMotion | undefined;
   await expect
     .poll(async () => {
-      found = JSON.parse(await readFile(file, "utf8"));
+      found = JSON.parse(await readFile(file, "utf8")) as SavedMotion;
       return check(found);
     })
     .toBe(true);
@@ -914,6 +914,26 @@ test("with Ask before off Kinora's changes go in at once, its cursor acts them o
   await expect(cycleTime).toContainText("Cycle 0.9 s");
   await savedMotion((saved) => saved.steps[0].time === 0.4 && saved.steps[1].time === 0.5);
   await expect(changes.first()).toContainText("Undone.");
+});
+
+test("each of Kinora's changes is its own Undo, also two that land together: Undo takes back the last, then the one before", async ({ page }) => {
+  await changeSettings({ askBeforeChange: false });
+  const { cycleTime } = await acceptedOnTimeline(page);
+  // Both in one turn, with nothing between them, so the page hears of them together.
+  await script([{ together: [timeOf("lift", 0.3, "The pallet is light."), timeOf("run", 0.3, "The belt is quick.")] }]);
+  const motion = card(page);
+  await hintBox(motion).fill("Make the cycle faster.");
+  await sendButton(motion).click();
+  await expect(footer(motion)).toContainText("Done");
+  await savedMotion((saved) => saved.steps[0].time === 0.3 && saved.steps[1].time === 0.3);
+  await expect(cycleTime).toContainText("Cycle 0.6 s");
+
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await undo.click();
+  const once = await savedMotion((saved) => saved.steps.some((step) => step.time !== 0.3));
+  expect(once.steps.filter((step) => step.time === 0.3)).toHaveLength(1);
+  await undo.click();
+  await savedMotion((saved) => saved.steps[0].time === 0.4 && saved.steps[1].time === 0.5);
 });
 
 test("Kinora names parts to see through on a step: its card lists them with the reason, Accept turns them see-through while it plays; with less motion no cursor plays", async ({ page }) => {

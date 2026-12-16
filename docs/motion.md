@@ -223,8 +223,11 @@ Each approval is a change like any other, so Undo and Redo cover it. When you ch
 step's time, profile, travel or what it moves, it loses its approval and the check goes out
 (`editStep`). Moving only its start (a drag, its start rule, its wait) keeps it.
 
-Kinora may move an approved step's start, but nothing else, and it may not remove one. The tool box
-refuses any other change in plain words, unless you allowed it (see `docs/ai-runs.md`). The same rule
+Kinora may move an approved step's start, but nothing else, and it may not remove one. Nor may it
+change the axis, the origin or the travel of the group an approved move moves: the step counts on
+them. The tool box refuses any other change in plain words, unless you allowed it (see
+`docs/ai-runs.md`). Your Allow counts for the approval you saw: approve the step again, and Kinora
+must ask again. The same rule
 is written twice, once in TypeScript (`approvalProblems`) and once in Python
 (`apps/toolbox/src/kinemate_toolbox/cycle.py`), and both are checked against the same cases
 (`packages/schema/test/approval-problems.json`).
@@ -359,7 +362,8 @@ as the first one. Once the cycle is yours, each change Kinora makes goes into th
 - **Off:** the change goes in at once.
 
 Either way, a change in the motion is one line in the chat with **Undo**, and one step of the page's
-Undo too. **Undo all**, at the chat's end, takes back every change Kinora made in that chat, and
+Undo too, also when two of Kinora's changes land at the same time: each is built from its own
+steps, in the order they went in. **Undo all**, at the chat's end, takes back every change Kinora made in that chat, and
 only those. When a step changed since, Undo refuses in words, so your own edit is never lost.
 
 **Kinora's cursor.** A lime pointer on carbon, named Kinora, acts each change out on the timeline:

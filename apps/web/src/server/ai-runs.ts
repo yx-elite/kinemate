@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { chatSoFar, checkText, chosenRefsText, chosenText, type EndEvent, findClaudeCode, forgetSession, type PartBoxes, readApiKey, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
 import {
+  allowedIn,
   CHANGE_ACCEPTED,
   CHANGE_REJECTED,
   type ChangedGroup,
@@ -554,7 +555,7 @@ export function createRuns({
         return errorText(error);
       }
       if (shown.steps.length === 0 && shown.groups.length === 0) return "Nothing changed: the steps are like that already.";
-      const allowed = new Set(change.allowed ?? []);
+      const allowed = allowedIn(change.allowed, shown.steps.flatMap((step) => (step.before ? [step.before] : [])));
       const ask = !change.seeThrough && (await loadSettings()).askBeforeChange && (shown.groups.length > 0 || !shown.steps.every((step) => allowed.has(step.id)));
       onEvent({ type: "change", id, why: change.why, steps: shown.steps, ...(shown.groups.length > 0 && { groups: shown.groups }), ask });
       if (ask) {

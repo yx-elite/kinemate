@@ -1,6 +1,6 @@
 "use client";
 
-import { acceptSteps, applyChanges, changesBetween, draftOf, editStep, EMPTY_MOTION, type MotionChange, MotionFile, type MotionStep, type ProposalListed } from "@kinemate/schema";
+import { acceptSteps, applyChanges, changesBetween, changesOf, draftOf, editStep, EMPTY_MOTION, type MotionChange, MotionFile, type MotionStep, type ProposalListed } from "@kinemate/schema";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { History } from "@/components/model/use-history";
@@ -8,11 +8,22 @@ import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { windowId } from "@/lib/window-id";
 import { without } from "@/lib/without";
+import type { PendingChange } from "./kinora-act";
 
 const Saved = MotionFile.nullable();
 
 /** Reads the module's motion.json from `route`: undefined when it can't be read. */
 const readSaved = (route: string) => api.get(route, Saved).catch(() => undefined);
+
+/** `motion` with one change of Kinora's made, or null when it doesn't fit, so the file is read instead. */
+function withChange(motion: MotionFile, made: PendingChange): MotionFile | null {
+  try {
+    const checked = MotionFile.safeParse(applyChanges(motion, changesOf(motion, made.steps, made.groups)));
+    return checked.success ? checked.data : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The module's motion as the timeline shows it. `saved` is motion.json, null before anything was
@@ -115,21 +126,30 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
     return change(changesBetween(base, next), true, true);
   };
 
+  /** Kinora's changes, taken one after another. */
+  const taking = useRef<Promise<unknown>>(Promise.resolve());
   /**
-   * Kinora changed the saved motion in the helper, or you undid its changes there: shows the file as
-   * it is now, given or read again, and puts the change in `history` as one step of its own. Your own
-   * saves on their way land first, so the file read holds them; `after`, made before they landed,
-   * may not, so then it is read again too.
+   * Kinora changed the saved motion in the helper, or you undid its changes there: shows the motion
+   * as it is now, and puts the change in `history` as one step of its own. A change of Kinora's
+   * (`made`) is made on the motion as the change before it left it, the same way the helper made it
+   * on the file, so two that land together are two undo steps, in order. `after` is the file as the
+   * helper gave it; without either the file is read. Your own saves on their way land first, so the
+   * file read holds them; `after`, made before they landed, may not, so then it is read again too.
    */
-  const took = async (after?: MotionFile) => {
+  const took = ({ after, made }: { after?: MotionFile; made?: PendingChange }) => {
     const given = unsent.current === 0 ? after : undefined;
-    await sending.current;
-    // Called from the chat's news, which may hold an older copy of this function.
-    const before = latest.current;
-    const now = given ?? (await readSaved(route));
-    if (!now) return;
-    if (before !== undefined) history.record("motion", before ?? EMPTY_MOTION, now, { alone: true });
-    setSaved(now);
+    const next = taking.current.then(async () => {
+      await sending.current;
+      // Called from the chat's news, which may hold an older copy of this function.
+      const before = latest.current;
+      const now = (made && before !== undefined && withChange(before ?? EMPTY_MOTION, made)) || given || (await readSaved(route));
+      if (!now) return;
+      if (before !== undefined) history.record("motion", before ?? EMPTY_MOTION, now, { alone: true });
+      latest.current = now;
+      setSaved(now);
+    });
+    taking.current = next.catch(() => undefined);
+    return next;
   };
 
   const accept = async () => {

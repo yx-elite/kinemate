@@ -172,6 +172,16 @@ export const Approval = z.object({ by: z.string().min(1), at: z.iso.datetime() }
 export type Approval = z.infer<typeof Approval>;
 
 /**
+ * The engineer's yes to change an approved step: its `id`, and `at`, when the approval they saw was
+ * given. A step approved again since has another `at`, so the yes no longer counts for it.
+ */
+export const Allowance = z.object({ id: Id, at: z.iso.datetime() });
+export type Allowance = z.infer<typeof Allowance>;
+
+/** The approved steps the engineer let Kinora change. A plain id, as older files have it, names no approval, so it counts for none (`allowedIn`). */
+const Allowed = z.array(z.union([Allowance, Id]));
+
+/**
  * Parts that turn see-through while a step plays, so its move can be seen, such as a guard over a
  * pop-up: Kinora names them with a reason, and they stay a proposal until the engineer accepts them.
  */
@@ -238,7 +248,8 @@ export type ChangedGroup = z.infer<typeof ChangedGroup>;
 /**
  * What Claude hands in through `submit_proposal` or a step tool: what moves, and a draft of the
  * cycle. In the drawing's own axes, in mm. `allowed` names the approved steps the engineer let
- * Kinora change in it: only the tool box writes it, never Claude (see docs/motion.md).
+ * Kinora change in it, each with the approval they saw: only the tool box writes it, never Claude
+ * (see docs/motion.md).
  */
 export const Proposal = z
   .object({
@@ -246,7 +257,7 @@ export const Proposal = z
     groups: z.array(Group),
     stations: z.array(Station),
     cycle: z.array(CycleStep),
-    allowed: z.array(Id).optional(),
+    allowed: Allowed.optional(),
   })
   .superRefine((proposal, context) => {
     for (const message of proposalProblems(proposal)) context.addIssue({ code: "custom", message });
@@ -689,7 +700,7 @@ export const ToolboxChange = z.object({
   why: z.string().min(1),
   steps: z.array(z.object({ id: Id, step: CycleStep.nullable() })).optional(),
   groups: z.array(GroupHold.extend({ id: Id })).optional(),
-  allowed: z.array(Id).optional(),
+  allowed: Allowed.optional(),
   seeThrough: z.object({ step: Id, parts: z.array(PartPath).min(1) }).optional(),
 });
 export type ToolboxChange = z.infer<typeof ToolboxChange>;
