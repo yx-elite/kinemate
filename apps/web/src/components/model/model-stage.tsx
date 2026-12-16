@@ -392,7 +392,7 @@ export function ModelStage({
   const shown = model && preview === "ready" && fasteners.ready;
 
   return (
-    <div style={{ ...backdrop.style, "--dock": `${dockRoom}px` } as CSSProperties} className="stage-floor @container/stage absolute inset-0 overflow-hidden max-md:top-band">
+    <div style={{ ...backdrop.style, "--dock": `${dockRoom}px` } as CSSProperties} className="stage-floor @container/stage absolute inset-0 overflow-clip max-md:top-band">
       {/* The grid waits on any background while the model opens, in lines that suit it, and goes as the model comes. Once it shows, the 3D view draws its own. */}
       <motion.div
         aria-hidden

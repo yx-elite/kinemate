@@ -401,6 +401,8 @@ test("you make a move by hand from a part's menu: click parts to add them, pick 
   await rows.filter({ hasText: "Lift Carriage" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Make this move" }).click();
   await expect(card.getByLabel("Name of the move")).toHaveValue("Lift Carriage:1");
+  // The menu never scrolls the stage aside: the cards waiting off its right edge stay clipped.
+  expect((await tree.boundingBox())!.x - (await page.locator("main").boundingBox())!.x).toBe(12);
   // It starts going up: the test conveyor is drawn with Y up.
   await expect(way.getByRole("radio", { name: "Y" })).toBeChecked();
   await expect(preview(page)).toHaveAttribute("data-marked", "1");
