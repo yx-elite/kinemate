@@ -731,11 +731,29 @@
 @utility shell {
   border-radius: var(--radius-2xl);
   background-color: var(--km-shell);
+  /* Cut once, with the panel and the page inside it: cut apart, the shell's own colour shows as a dim sliver round the
+     panel's corners on a monitor that is not Retina. A cut also hides an outer ring, so `shell-frame` around it draws that. */
+  clip-path: inset(0 round var(--radius-2xl));
+  @media (width < 48rem) {
+    border-radius: 0;
+    clip-path: none;
+  }
+}
+
+/* The edge round the shell: a hairline ring outside it, over the grey round the shell, so it stays a light rim on every screen. */
+@utility shell-frame {
+  border-radius: var(--radius-2xl);
   box-shadow: 0 0 0 1px var(--edge);
   @media (width < 48rem) {
     border-radius: 0;
     box-shadow: none;
   }
+}
+
+/* A card's contents and their ground, cut along the card's curve in one go (see "Sharp on every screen" in AGENTS.md).
+   For a layer inside a `card` whose colour differs from the card's, such as a 3D preview's backdrop. */
+@utility clip-card {
+  clip-path: inset(0 round var(--radius-xl));
 }
 
 /* The small square behind a row's icon. Every row gets the same tile; the raised row marks the current page. */

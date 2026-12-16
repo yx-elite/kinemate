@@ -360,6 +360,18 @@ truth files say what moves and where each pin is; the score can't score them yet
     (6 px) for a 28 px icon button (`size="icon-sm"`), `-mr-2.5` (10 px) on the right of a
     `size="sm"` text button. Measure it: its icon's edge must match the edges above it.
     A button with a leading icon has 2 px less padding on that side.
+  - Sharp on every screen: it must look as clean on a plain monitor (1 pixel per CSS pixel) as on
+    a Mac's Retina screen. Boxes often land on half pixels, and a plain monitor then smooths each
+    edge over two half-lit pixels. So:
+    - A box that cuts its contents at a round corner never paints a different colour under them.
+      Cut apart, the box's own colour shows as a thin line or a dim corner round the contents.
+      Cut the contents and their ground in one go with `clip-path`, as `shell` and `clip-card` do.
+      A cut also hides a ring outside the box, so draw that ring on a box around it (`shell-frame`).
+      Never move a ring inside onto a dark fill: there it comes out the grey of the page round it
+      and the edge vanishes.
+    - A hairline is a ring (`--edge`), never a light fill peeking out from under something.
+    - Check every new or changed frame, card and picture in a screenshot with
+      `deviceScaleFactor: 1`, in light and dark mode, zoomed into a corner.
   - Focus: a 2 px outline, carbon in light mode and lime in dark mode (`--ring`). It is an
     outline, so it never fights the recipe shadows.
   - Disabled buttons turn grey. Never fade lime, because faded lime looks olive.
