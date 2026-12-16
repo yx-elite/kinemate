@@ -103,23 +103,31 @@ export const preview = (page: Page) => page.getByRole("img", { name: /^3D previe
  */
 export async function drawnModel(page: Page): Promise<{ left: number; top: number; right: number; bottom: number } | null> {
   const box = preview(page);
-  const where = (await box.boundingBox())!;
-  const shot = async () => (await box.screenshot({ animations: "disabled" })).toString("base64");
-  const show = (shown: boolean) =>
-    box.evaluate((element, shown) => {
-      const layer = element.parentElement!;
-      const over = [...layer.parentElement!.children].filter((other) => other !== layer);
-      for (const other of [...over, ...document.querySelectorAll('aside[aria-label="Side panel"]')]) (other as HTMLElement).style.visibility = shown ? "" : "hidden";
-    }, shown);
-  const canvas = (shown: boolean) => box.locator("canvas").evaluate((element, shown) => (element.style.visibility = shown ? "" : "hidden"), shown);
-  await show(false);
+  // Few questions to the page per look, since each waits for the 3D view: one script hides what
+  // lies over the stage and gives where it is, each picture is of that part of the page, and the
+  // last script shows again what was hidden, marked with `data-e2e-hidden`, and compares.
+  const where = await box.evaluate((element) => {
+    const layer = element.parentElement!;
+    for (const other of [...[...layer.parentElement!.children].filter((other) => other !== layer), ...document.querySelectorAll('aside[aria-label="Side panel"]')]) {
+      (other as HTMLElement).style.visibility = "hidden";
+      other.setAttribute("data-e2e-hidden", "");
+    }
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return { x, y, width, height };
+  });
+  const shot = async () => (await page.screenshot({ clip: where, animations: "disabled" })).toString("base64");
   const withModel = await shot();
-  await canvas(false);
+  await box.locator("canvas").evaluate((canvas) => {
+    canvas.style.visibility = "hidden";
+    canvas.setAttribute("data-e2e-hidden", "");
+  });
   const without = await shot();
-  await canvas(true);
-  await show(true);
   const drawn = await page.evaluate(
     async ([a, b]) => {
+      for (const hidden of document.querySelectorAll<HTMLElement>("[data-e2e-hidden]")) {
+        hidden.style.visibility = "";
+        hidden.removeAttribute("data-e2e-hidden");
+      }
       const pixels = async (png: string) => {
         const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
         const canvas = new OffscreenCanvas(image.width, image.height);
@@ -149,9 +157,9 @@ export type Drawn = NonNullable<Awaited<ReturnType<typeof drawnModel>>>;
 /** How far apart two boxes are at their farthest edge, in pixels. */
 export const drift = (a: Drawn, b: Drawn) => Math.max(...(["left", "top", "right", "bottom"] as const).map((edge) => Math.abs(a[edge] - b[edge])));
 
-/** What `read` gives once two reads 150 ms apart are the `same`. */
-async function standStill<T>(page: Page, read: () => Promise<T | null>, same: (a: T, b: T) => boolean, what: string): Promise<T> {
-  let last = await read();
+/** What `read` gives once two reads 150 ms apart are the `same`. `first` is a read just made, if any. */
+async function standStill<T>(page: Page, read: () => Promise<T | null>, same: (a: T, b: T) => boolean, what: string, first?: T): Promise<T> {
+  let last = first ?? (await read());
   for (let look = 0; look < 50; look++) {
     await page.waitForTimeout(150);
     const next = await read();
@@ -161,8 +169,11 @@ async function standStill<T>(page: Page, read: () => Promise<T | null>, same: (a
   throw new Error(`${what} never stood still.`);
 }
 
-/** The box around the drawn model once it stands still, such as after the camera's glide ends. */
-export const stillModel = (page: Page): Promise<Drawn> => standStill(page, () => drawnModel(page), (a, b) => drift(a, b) < 1, "The model");
+/**
+ * The box around the drawn model once it stands still, such as after the camera's glide ends.
+ * `first` is a box just measured, if any: it counts as the first look.
+ */
+export const stillModel = (page: Page, first?: Drawn): Promise<Drawn> => standStill(page, () => drawnModel(page), (a, b) => drift(a, b) < 1, "The model", first);
 
 /** Where `element` is on the page once it stands still, such as after a card's glide ends. */
 export const stillBox = (element: Locator) =>

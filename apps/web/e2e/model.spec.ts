@@ -1321,14 +1321,20 @@ test("scrolling zooms the model, and Reset view frames it again, also right afte
 });
 
 test("the view cube and the number keys look from each side, and Fit and Reset view frame the whole model again", async ({ browser }) => {
-  const page = await onModelPage(browser);
+  const page = await importOnSecond(browser, "ok");
+  // Asked for less motion, the camera goes to each view at once instead of gliding there: this checks
+  // where it looks from, and each frame of a glide costs much time where 3D has no graphics chip.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openModel(page);
   const framed = await stillModel(page);
-  // The camera glides to each view: wait until it has set out, then until it stands still. More than
-  // the 2 px two still pictures of one view may differ by: the test model is a box, and seen from the
-  // top it fills the stage's height as it does at the start, so the two pictures differ by 10 px.
+  // Wait until the camera has moved, then until it stands still. More than the 2 px two still
+  // pictures of one view may differ by: the test model is a box, and seen from the top it fills the
+  // stage's height as it does at the start, so the two pictures differ by 10 px. The look that saw it
+  // move is the first of those that wait for it to stand still.
   const movedFrom = async (from: Drawn) => {
-    await expect.poll(async () => drift((await drawnModel(page))!, from)).toBeGreaterThan(2);
-    return stillModel(page);
+    let moved: Drawn | undefined;
+    await expect.poll(async () => drift((moved = (await drawnModel(page))!), from)).toBeGreaterThan(2);
+    return stillModel(page, moved);
   };
   await page.keyboard.press("5");
   const top = await movedFrom(framed);
