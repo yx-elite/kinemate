@@ -122,6 +122,19 @@ describe("the run reader", () => {
     expect(other).not.toHaveProperty("views");
   });
 
+  it("hands the page the tour suggest_tour suggests, only when it fits", () => {
+    const reader = new RunReader();
+    const whole = { title: "The whole line", from: [1, 1, 1], move: "orbit", seconds: 6 };
+    const stopper = { title: "Stopper", words: "It holds each pallet.", parts: ["Line/Stopper:1"], from: [1, -1, 1], move: "push", step: "stop", seconds: 4 };
+    const [suggested] = reader.read(turn("m1", [{ type: "tool_use", id: "t1", name: "mcp__kinemate__suggest_tour", input: { shots: [whole, stopper] } }]));
+    expect(suggested).toMatchObject({ type: "tool", words: "Suggesting a tour of 2 shots", paths: [], tour: [whole, stopper] });
+    // A tour the tool box will refuse, such as one shot alone or a move it has no name for, offers nothing.
+    expect(toolWords("mcp__kinemate__suggest_tour", { shots: [whole] })).not.toHaveProperty("tour");
+    expect(toolWords("mcp__kinemate__suggest_tour", { shots: [whole, { ...stopper, move: "zoom" }] })).not.toHaveProperty("tour");
+    const [other] = reader.read(turn("m2", [{ type: "tool_use", id: "t2", name: "suggest_tour", input: { shots: [whole, stopper] } }]));
+    expect(other).not.toHaveProperty("tour");
+  });
+
   it("stops the run when the tool box didn't connect", () => {
     const reader = new RunReader();
     reader.read(message({ type: "system", subtype: "init", mcp_servers: [{ name: "kinemate", status: "failed" }] }));

@@ -125,6 +125,9 @@ Proposal = Annotated[dict[str, Any], WithJsonSchema(_proposal_shape())]
 Views = Annotated[list[dict[str, Any]], WithJsonSchema(_shared_shape("SuggestedViews"))]
 # The longest name a view may have, as the shared shape says.
 VIEW_NAME_MAX: int = _shared_shape("SuggestedViews")["items"]["properties"]["name"]["maxLength"]
+Shots = Annotated[list[dict[str, Any]], WithJsonSchema(_shared_shape("SuggestedTour"))]
+# The longest title a shot of the tour may have, as the shared shape says.
+SHOT_TITLE_MAX: int = _shared_shape("SuggestedTour")["items"]["properties"]["title"]["maxLength"]
 Step = Annotated[dict[str, Any], WithJsonSchema(_step_shape())]
 StepChanges = Annotated[
     list[dict[str, Any]], WithJsonSchema({"type": "array", "items": _change_shape(), "minItems": 1})
@@ -584,6 +587,59 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         return (
             f"Suggested {count}. The engineer previews them in the chat and adds the ones "
             "they want."
+        )
+
+    @server.tool(annotations=LOOK)
+    def suggest_tour(shots: Shots) -> str:
+        """Suggests a showcase tour, when the engineer asks for one: the cycle plays on and on
+        while the camera goes from shot to shot, for a demo or a video. Two to twenty shots, in
+        order. Start with the whole machine, then one shot for each thing worth seeing at work,
+        in cycle order, and end on the whole cycle. Each shot has a short `title`, a line of
+        `words` saying what to watch for, the `parts` it frames (copy paths from the tools; leave
+        it out for the whole machine, or for the parts of its step), the side it looks `from` as
+        for suggest_views, its camera `move` (push, orbit, crane, slide or pull), the `step` it
+        waits for (an id from the cycle tool; the camera gets there just before it starts) and
+        how many `seconds` it stays, 3 to 30. A lift reads best with crane, a turn with orbit, a
+        belt with slide, the first shot with orbit and the last with pull. The engineer previews
+        the tour and uses it in place of theirs. Changes nothing until they do."""
+        problem = shape_problem("SuggestedTour", shots)
+        if problem is not None:
+            raise ToolError(f"Not suggested: {problem}")
+        nodes = machine().nodes
+        # The steps a shot may wait for: only read when a shot waits for one.
+        known: set[str] = set()
+        if any("step" in shot for shot in shots):
+            cycle = read_cycle()
+            known = {found["id"] for found in (cycle.draft["cycle"] if cycle.draft else [])}
+            known |= {found["id"] for found in (cycle.saved["steps"] if cycle.saved else [])}
+        problems: list[str] = []
+        for at, shot in enumerate(shots, start=1):
+            title = shot["title"].strip()
+            if not title:
+                problems.append(f"Shot {at} has no title: give each a short one.")
+            elif len(title.encode("utf-16-le")) // 2 > SHOT_TITLE_MAX:
+                problems.append(
+                    f'"{title}" is too long: keep a title to {SHOT_TITLE_MAX} characters.'
+                )
+            unknown = next((path for path in shot.get("parts", []) if path not in nodes), None)
+            if unknown is not None:
+                problems.append(
+                    f'"{unknown}" in shot {at} is no path in the part list. '
+                    "Copy paths from the tools."
+                )
+            step = shot.get("step")
+            if step is not None and step not in known:
+                names = ", ".join(sorted(known)) or "none"
+                problems.append(
+                    f'Shot {at} waits for step "{step}", which the cycle hasn\'t. '
+                    f"The steps are: {names}."
+                )
+        if problems:
+            listed = "\n".join(f"- {problem}" for problem in problems[: proposals.MOST])
+            raise ToolError(f"Not suggested. Fix these, then try again:\n{listed}")
+        return (
+            f"Suggested a tour of {len(shots)} shots. The engineer previews it in the chat and "
+            "uses it in place of theirs."
         )
 
     @server.tool(annotations=SPEAK)

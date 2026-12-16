@@ -37,7 +37,7 @@ def _in(truth: dict[str, Any], path: str) -> str:
     return f"{truth['name']}/{path}"
 
 
-def test_offers_seventeen_tools_and_the_nine_that_look_only_read(server: MCPServer) -> None:
+def test_offers_eighteen_tools_and_the_ten_that_look_only_read(server: MCPServer) -> None:
     async def tools() -> Any:
         async with Client(server) as client:
             return (await client.list_tools()).tools
@@ -45,7 +45,7 @@ def test_offers_seventeen_tools_and_the_nine_that_look_only_read(server: MCPServ
     found = {tool.name: tool for tool in anyio.run(tools)}
     speak = {"ask_engineer", "submit_proposal", "change_steps", "add_step", "remove_step"}
     speak |= {"change_group", "ask_to_change_approved", "propose_see_through"}
-    shows = {"cycle", "play", "select_steps", "suggest_views"}
+    shows = {"cycle", "play", "select_steps", "suggest_views", "suggest_tour"}
     assert set(found) == LOOK_TOOLS | shows | speak
     assert all(found[name].annotations.read_only_hint for name in LOOK_TOOLS | shows)
     assert not any(found[name].annotations.read_only_hint for name in speak)
@@ -202,3 +202,26 @@ def test_suggests_views_of_parts_from_a_side_and_refuses_what_it_cant_show(
     assert "Not suggested" in error(server, "suggest_views", views=[{**view, "cut": "yes"}])
     assert "Not suggested" in error(server, "suggest_views", views=[{**view, "from": [2, 0, 0]}])
     assert "Not suggested" in error(server, "suggest_views", views=[view] * 10)
+
+
+def test_suggests_a_tour_of_shots_and_refuses_what_it_cant_show(
+    server: MCPServer, truth: dict[str, Any]
+) -> None:
+    top = truth["name"]
+    whole = {"title": "The line", "words": "Pallets go round.", "from": [1, -1, 1]}
+    shot = {**whole, "title": "Pop-up", "parts": [top], "move": "crane", "seconds": 4}
+    result = call(server, "suggest_tour", shots=[{**whole, "move": "orbit", "seconds": 6}, shot])
+    assert not result.is_error, result.content
+    assert result.content[0].text.startswith("Suggested a tour of 2 shots.")
+    assert "no path in the part list" in error(
+        server, "suggest_tour", shots=[shot, {**shot, "parts": [f"{top}/Nowhere:1"]}]
+    )
+    # A shot that waits for a step needs the cycle, which this run has none of.
+    assert "can't read the cycle" in error(
+        server, "suggest_tour", shots=[shot, {**shot, "step": "nowhere"}]
+    )
+    assert "no title" in error(server, "suggest_tour", shots=[shot, {**shot, "title": "  "}])
+    # The shape: two shots at least, a move it knows, and 3 to 30 seconds each.
+    assert "Not suggested" in error(server, "suggest_tour", shots=[shot])
+    assert "Not suggested" in error(server, "suggest_tour", shots=[shot, {**shot, "move": "zoom"}])
+    assert "Not suggested" in error(server, "suggest_tour", shots=[shot, {**shot, "seconds": 2}])

@@ -437,3 +437,15 @@ def test_a_run_may_go_to_a_station_by_name(
     Draft202012Validator(change).validate({"step": "s1", "to": "Station 1", "why": "Further."})
     approved = shapes["ask_to_change_approved"]["properties"]["change"]
     Draft202012Validator(approved).validate({"to": "Station 1"})
+
+
+def test_a_tour_waits_only_for_steps_the_cycle_has(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path)
+    shot = {"title": "Stopper", "from": [1, -1, 1], "move": "push", "seconds": 4}
+    whole = {**shot, "title": "The line", "move": "orbit"}
+    said = call(server, "suggest_tour", shots=[whole, {**shot, "step": "s2"}])
+    assert not said.is_error, said.content
+    refused = error(server, "suggest_tour", shots=[whole, {**shot, "step": "s9"}])
+    assert 'waits for step "s9"' in refused and "s1, s2" in refused

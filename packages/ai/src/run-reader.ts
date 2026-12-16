@@ -1,5 +1,5 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { type PlanLimit, type RunCost, type RunEnd, type RunEvent, type SessionTotal, type SuggestedView, SuggestedViews, TimelineShow, type Tokens } from "@kinemate/schema";
+import { type PlanLimit, type RunCost, type RunEnd, type RunEvent, type SessionTotal, type SuggestedView, SuggestedViews, SuggestedTour, TimelineShow, type Tokens } from "@kinemate/schema";
 import { estimateUsd, sumTokens } from "./run-prices.ts";
 
 /** The tool box's name as an MCP server. Claude Code names its tools `mcp__kinemate__<tool>`. */
@@ -39,6 +39,7 @@ export const TOOLBOX_TOOLS = [
   "select_steps",
   "propose_see_through",
   "suggest_views",
+  "suggest_tour",
 ].map((tool) => PREFIX + tool);
 
 /**
@@ -49,7 +50,7 @@ export const TOOLBOX_TOOLS = [
 export const WEB_TOOLS = ["WebSearch", "WebFetch"];
 
 type Vector = [number, number, number];
-type ToolWords = { words: string; paths: string[]; box?: [Vector, Vector]; show?: TimelineShow; views?: SuggestedView[] };
+type ToolWords = { words: string; paths: string[]; box?: [Vector, Vector]; show?: TimelineShow; views?: SuggestedView[]; tour?: SuggestedTour };
 
 /**
  * What a show tool shows on the timeline, when it fits: Claude may ask for a start before the cycle
@@ -61,6 +62,12 @@ const onTimeline = (show: TimelineShow): { show?: TimelineShow } => (TimelineSho
 function suggested(views: unknown): { views?: SuggestedView[] } {
   const read = SuggestedViews.safeParse(views);
   return read.success ? { views: read.data } : {};
+}
+
+/** The tour `suggest_tour` suggests, when it fits, as the views are. */
+function suggestedTour(shots: unknown): { tour?: SuggestedTour } {
+  const read = SuggestedTour.safeParse(shots);
+  return read.success ? { tour: read.data } : {};
 }
 
 /** A number of seconds as the chat writes it: "1.25", not "1.250". */
@@ -123,6 +130,10 @@ export function toolWords(name: string, input: Record<string, unknown>): ToolWor
     case "suggest_views": {
       const count = Array.isArray(input.views) ? input.views.length : 0;
       return { words: count === 1 ? "Suggesting a view" : `Suggesting ${count} views`, paths: [], ...suggested(input.views) };
+    }
+    case "suggest_tour": {
+      const count = Array.isArray(input.shots) ? input.shots.length : 0;
+      return { words: `Suggesting a tour of ${count} shots`, paths: [], ...suggestedTour(input.shots) };
     }
     case "WebSearch":
       return { words: typeof input.query === "string" && input.query.trim() ? `Searching the web for ${input.query.trim()}` : "Searching the web", paths: [] };
@@ -238,10 +249,10 @@ export class RunReader {
       if (block.type === "tool_use") {
         this.open.add(block.id);
         if (HAND_INS.has(block.name)) this.handIns.add(block.id);
-        const { show, views, ...said } = toolWords(block.name, block.input as Record<string, unknown>);
-        // Only the tool box's own tools reach the timeline and the views: the name alone could be any tool's.
+        const { show, views, tour, ...said } = toolWords(block.name, block.input as Record<string, unknown>);
+        // Only the tool box's own tools reach the timeline, the views and the tour: the name alone could be any tool's.
         const ours = block.name.startsWith(PREFIX);
-        events.push({ type: "tool", id: block.id, ...said, ...(show && ours && { show }), ...(views && ours && { views }) });
+        events.push({ type: "tool", id: block.id, ...said, ...(show && ours && { show }), ...(views && ours && { views }), ...(tour && ours && { tour }) });
       }
     }
     const { id, model, usage } = message.message;
