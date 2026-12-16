@@ -228,7 +228,14 @@ class Cycle:
             if (
                 change is not None
                 and _same(mine, _changed(step, change), _changed_group(saved.get(group), change))
-            ) or (id in earlier and _same(mine, before.get(id), drafted.get(group))):
+            ) or (
+                id in earlier
+                and _same(
+                    (_with_profile(mine[0], step), mine[1]),
+                    _with_profile(before.get(id), step),
+                    drafted.get(group),
+                )
+            ):
                 found.append({"id": id, "at": at})
         return found
 
@@ -293,6 +300,14 @@ def _same(
     """Whether a proposal's step and the group it moves (`mine`) are `step` and `group`, beyond
     the step's start."""
     return same_beyond_start(step, mine[0]) and not _group_fields(group, mine[1])
+
+
+def _with_profile(draft: dict[str, Any] | None, step: dict[str, Any]) -> dict[str, Any] | None:
+    """A draft's step with the saved `step`'s profile when it names none, as the helper keeps it,
+    so two drafts compare by the profile each would really have."""
+    if draft is None or "profile" in draft or "profile" not in step:
+        return draft
+    return draft | {"profile": step["profile"]}
 
 
 def _changed_group(group: dict[str, Any] | None, change: dict[str, Any]) -> dict[str, Any] | None:

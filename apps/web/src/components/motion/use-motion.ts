@@ -126,38 +126,28 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
     return change(changesBetween(base, next), true, true);
   };
 
-  /** Kinora's changes, taken one after another, and how many still wait their turn. */
+  /** Kinora's changes, taken one after another. */
   const taking = useRef<Promise<unknown>>(Promise.resolve());
-  const waiting = useRef(0);
   /**
    * Kinora changed the saved motion in the helper, or you undid its changes there: shows the motion
    * as it is now, and puts the change in `history` as one step of its own. A change of Kinora's
-   * (`made`) is made on the motion as the change before it left it, so two that land together are
-   * two undo steps, in order; once none waits, the file is read again to be sure. `after` is the
-   * file as the helper gave it; without either the file is read. Your own saves on their way land
-   * first, so the file read holds them; `after`, made before they landed, may not, so then it is
-   * read again too.
+   * (`made`) is made on the motion as the change before it left it, the same way the helper made it
+   * on the file, so two that land together are two undo steps, in order. `after` is the file as the
+   * helper gave it; without either the file is read. Your own saves on their way land first, so the
+   * file read holds them; `after`, made before they landed, may not, so then it is read again too.
    */
   const took = ({ after, made }: { after?: MotionFile; made?: PendingChange }) => {
     const given = unsent.current === 0 ? after : undefined;
-    waiting.current += 1;
-    const next = taking.current
-      .then(async () => {
-        await sending.current;
-        // Called from the chat's news, which may hold an older copy of this function.
-        const before = latest.current;
-        const now = (made && before !== undefined && withChange(before ?? EMPTY_MOTION, made)) || given || (await readSaved(route));
-        if (!now) return;
-        if (before !== undefined) history.record("motion", before ?? EMPTY_MOTION, now, { alone: true });
-        latest.current = now;
-        setSaved(now);
-      })
-      .finally(async () => {
-        waiting.current -= 1;
-        if (!made || waiting.current > 0) return;
-        const found = await readSaved(route);
-        if (found !== undefined && waiting.current === 0 && unsent.current === 0) show(found);
-      });
+    const next = taking.current.then(async () => {
+      await sending.current;
+      // Called from the chat's news, which may hold an older copy of this function.
+      const before = latest.current;
+      const now = (made && before !== undefined && withChange(before ?? EMPTY_MOTION, made)) || given || (await readSaved(route));
+      if (!now) return;
+      if (before !== undefined) history.record("motion", before ?? EMPTY_MOTION, now, { alone: true });
+      latest.current = now;
+      setSaved(now);
+    });
     taking.current = next.catch(() => undefined);
     return next;
   };

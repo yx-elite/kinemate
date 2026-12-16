@@ -12,7 +12,7 @@ from typing import Any
 import anyio
 import pytest
 from jsonschema import Draft202012Validator
-from kinemate_toolbox.cycle import approval_problems
+from kinemate_toolbox.cycle import Cycle, approval_problems
 from kinemate_toolbox.proposal import number
 from kinemate_worker.messages import write_json
 from kinemate_worker.shapes import shape_problem
@@ -220,6 +220,26 @@ def test_an_allow_counts_only_for_the_approval_the_engineer_saw(
     faster = [{"step": "s2", "time": 0.2, "why": "Light."}]
     assert 'not change "time"' in error(server, "change_steps", changes=faster)
     assert taken == []
+
+
+def test_an_earlier_allowed_draft_lets_no_other_profile_through(
+    conveyor: tuple[Path, dict[str, Any]],
+) -> None:
+    proposal = _proposal(conveyor[1])
+    saved = _motion(proposal)
+    stopper = next(group for group in proposal["groups"] if group["id"] == "stop1")
+    longer = [
+        group | {"travel": stopper["travel"] + 5} if group is stopper else group
+        for group in proposal["groups"]
+    ]
+    # An earlier draft took the allowed travel and names no profile, so it keeps "air".
+    earlier = proposal | {"groups": longer, "allowed": [{"id": "s2", "at": APPROVED["at"]}]}
+    cycle = Cycle(saved, earlier, True)
+    assert cycle.allowed(earlier) == [{"id": "s2", "at": APPROVED["at"]}]
+    smooth = [
+        step | {"profile": "smooth"} if step["id"] == "s2" else step for step in earlier["cycle"]
+    ]
+    assert cycle.allowed(earlier | {"cycle": smooth}) == []
 
 
 def test_the_group_under_an_approved_step_changes_only_once_the_engineer_allows_it(
