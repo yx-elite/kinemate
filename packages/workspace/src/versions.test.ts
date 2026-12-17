@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { mergeProposal, Proposal } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
-import { LockLostError, NoSourceRevisionError, VersionNotFoundError } from "./errors.ts";
+import { LockLostError, NoSourceRevisionError, RevisionNotFoundError, VersionNotFoundError } from "./errors.ts";
 import { cleanLeftovers } from "./leftovers.ts";
 import { type HeldLock } from "./lock/lock.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
@@ -260,6 +260,16 @@ describe("restoreVersion", () => {
     await saveMotion(held, motion);
     await someoneTakesOver();
     await expect(restoreVersion(held, "v001")).rejects.toBeInstanceOf(LockLostError);
+    expect(await readMotion(root, "infeed")).toEqual(motion);
+    expect(await ids()).toEqual(["v001"]);
+  });
+
+  it("refuses a version whose STEP file is gone, before it saves or changes anything", async () => {
+    await saveNew("a");
+    await importFile("b");
+    await saveMotion(held, motion);
+    await rm(path.dirname(modulePaths(root, "infeed").revision("rev01").file), { recursive: true });
+    await expect(restoreVersion(held, "v001")).rejects.toBeInstanceOf(RevisionNotFoundError);
     expect(await readMotion(root, "infeed")).toEqual(motion);
     expect(await ids()).toEqual(["v001"]);
   });

@@ -54,6 +54,7 @@ export async function importStep(held: HeldLock, file: IncomingFile, signal?: Ab
     const same = (await listRevisions(held.root, held.moduleId)).find((revision) => revision.sha256 === sha256);
     if (same) {
       // Importing a file it has already is putting the module back on it.
+      signal?.throwIfAborted();
       await showRevision(held, same.id);
       return { kind: "same", revision: same };
     }

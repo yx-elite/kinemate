@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { windowId } from "@/lib/window-id";
 import { without } from "@/lib/without";
+import { useLandsBeforeVersion } from "@/hooks/use-lands-before-version";
 import type { PendingChange } from "./kinora-act";
 
 const Saved = MotionFile.nullable();
@@ -65,6 +66,7 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
     sending.current = sent.catch(() => undefined);
     return sent;
   };
+  useLandsBeforeVersion(() => sending.current);
   /** Whether a save failed since the file was last shown as it is: the motion shown may hold that save's change. */
   const failed = useRef(false);
   const show = (found: MotionFile | null) => {

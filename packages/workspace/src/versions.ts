@@ -3,7 +3,7 @@ import { mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { NoteFile, type RestoreResult, type SaveResult, type Version, VersionFile } from "@kinemate/schema";
-import { ModuleNotFoundError, NoSourceRevisionError, VersionNotFoundError } from "./errors.ts";
+import { ModuleNotFoundError, NoSourceRevisionError, RevisionNotFoundError, VersionNotFoundError } from "./errors.ts";
 import { exists } from "./fs/exists.ts";
 import { listRecords, moveToNextNumberedFolder, type NumberedRecords, namesIn, numbered, removeUnfinished, withId } from "./fs/numbered-folders.ts";
 import { readJson } from "./fs/read-json.ts";
@@ -76,12 +76,14 @@ async function makeVersionsFolder(paths: ModulePaths): Promise<void> {
  * "Before restoring vNNN" (or found the same as the newest version), so nothing is lost. Then the
  * version's motion, look and placement take the place of the module's, and the module is on the
  * STEP file the version was made from. A version from before Kinemate kept those brings back only
- * its STEP file. Fails with `VersionNotFoundError` and `LockLostError`; a failure after the save
- * first leaves that save, so the work from before is always kept.
+ * its STEP file. Fails with `VersionNotFoundError`, `RevisionNotFoundError` when its STEP file is
+ * gone, and `LockLostError`; a failure after the save first leaves that save, so the work from
+ * before is always kept.
  */
 export async function restoreVersion(held: HeldLock, id: string): Promise<RestoreResult> {
   const paths = modulePaths(held.root, held.moduleId);
   const restored = await findVersion(held.root, held.moduleId, id);
+  if (!(await exists(paths.revision(restored.revision).file))) throw new RevisionNotFoundError();
   const before = await saveVersion(held, `Before restoring ${id}`);
   if (restored.full) await writeMachine(held, paths, await readMachine(paths.version(id)));
   await showRevision(held, restored.revision);

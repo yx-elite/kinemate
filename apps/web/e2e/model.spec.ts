@@ -659,6 +659,21 @@ async function onLookPage(page: Page) {
   };
 }
 
+test("a version saved right after a Look change keeps that change, though the change is saved a moment later", async ({ page }) => {
+  const { savedBackground, pick } = await onLookPage(page);
+  await pick("Scene");
+  await pick("Soft dark");
+  await expect.poll(savedBackground).toEqual({ backdrop: "studio-dark-soft" });
+  await pick("Dark studio");
+  await page.keyboard.press("ControlOrMeta+Alt+s");
+  await page.keyboard.press("Enter");
+  const saved = page.getByText(/^Saved as v\d+$/);
+  await expect(saved).toBeVisible();
+  const version = (await saved.textContent())!.slice("Saved as ".length);
+  const kept = await readFile(path.join(modulePaths(line.workspace.path, "infeed").version(version).look), "utf8");
+  expect(JSON.parse(kept).background).toEqual({ backdrop: "studio-dark" });
+});
+
 test("the background the builder picks shows behind the machine, on the Overview too, and is saved for everyone", async ({ page }) => {
   const { savedBackground, pick } = await onLookPage(page);
   const sum = (colour: number[]) => colour[0] + colour[1] + colour[2];

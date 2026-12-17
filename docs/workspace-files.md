@@ -104,9 +104,11 @@ short, counts as missing: it is made again, and the helper's log says which file
 from the Versions card on the Overview, from the building chip's card on the 3D stage, or with
 ⌥⌘S (Ctrl+Alt+S on Windows), which opens the same note card. Kinemate saves every change by itself,
 so ⌘S (Ctrl+S) makes no version: it only says so, instead of the browser's "Save page" box. A new
-STEP revision comes only from importing a file.
+STEP revision comes only from importing a file. A version waits for every edit made before Save,
+also one still on its way, such as a Look choice, which is sent a moment after you stop.
 
-**Restore** brings a version back, for the builder, in this order:
+**Restore** brings a version back, for the builder. It is refused when the version's STEP file is
+gone, before anything changes. Then, in this order:
 
 1. The work as it is now is saved first, as the next version with the note "Before restoring
    vNNN". When nothing changed since the newest version, that one already keeps it.

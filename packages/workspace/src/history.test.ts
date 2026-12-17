@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { exists } from "./fs/exists.ts";
 import { listHistory, recordEvent } from "./history.ts";
 import { modulePaths } from "./paths.ts";
 import { tempFolder } from "./test-helpers.ts";
@@ -23,6 +24,7 @@ describe("the module's history", () => {
   it("leaves out a file it can't read, and is empty before anything happened", async () => {
     const root = await tempFolder("history");
     expect(await listHistory(root, "infeed")).toEqual({ events: [], total: 0 });
+    await mkdir(modulePaths(root, "infeed").root, { recursive: true });
     await recordEvent(root, "infeed", { kind: "build", by: ADA });
     await writeFile(path.join(modulePaths(root, "infeed").history, "2026-12-17T10-00-00-000Z-broken.json"), "{");
     expect((await listHistory(root, "infeed")).events.map((event) => event.kind)).toEqual(["build"]);
@@ -34,5 +36,11 @@ describe("the module's history", () => {
     await mkdir(path.dirname(modulePaths(root, "infeed").root), { recursive: true });
     await writeFile(modulePaths(root, "infeed").root, "");
     await expect(recordEvent(root, "infeed", { kind: "build", by: ADA })).resolves.toBeUndefined();
+  });
+
+  it("never makes the folder of a module someone deleted again", async () => {
+    const root = await tempFolder("history");
+    await recordEvent(root, "infeed", { kind: "stop", by: ADA });
+    expect(await exists(modulePaths(root, "infeed").root)).toBe(false);
   });
 });

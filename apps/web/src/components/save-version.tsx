@@ -4,6 +4,7 @@ import { NOTE_LONGEST, SaveResult, VersionNote } from "@kinemate/schema";
 import { useEffect, useEffectEvent, useId, useState } from "react";
 import { toast } from "sonner";
 import { useBuilder } from "@/components/builder-state";
+import { editsLanded } from "@/hooks/use-lands-before-version";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, ApiError } from "@/lib/api";
@@ -34,11 +35,14 @@ export function useVersionNote({ onSend, onAnswer }: { onSend: () => void; onAns
     setSaving(true);
     onSend();
     try {
+      // Every edit made before Save goes into the version, also one still on its way.
+      await editsLanded();
       const result = await api.post(moduleApi(module.workspaceId, module.moduleId, "versions"), SaveResult, { window: windowId(), ...(note && { note }) });
       if (result.kind === "same") toast(`Nothing changed since ${result.version.id}. Nothing was saved.`);
       else {
         toast.success(`Saved as ${result.version.id}`);
-        setTyped("");
+        // A note typed again while this save was on its way stays.
+        setTyped((now) => (now === typed ? "" : now));
       }
       onAnswer?.();
     } catch (failure) {

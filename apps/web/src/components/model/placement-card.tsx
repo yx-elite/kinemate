@@ -4,7 +4,7 @@ import { placedAfter, placedBy, type PlacementChange, type PlacementChoice, type
 import type { FaceKind, PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { Eye, MousePointerClick, Rotate3d, RotateCcw } from "lucide-react";
-import { type ReactNode, type RefObject, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { EVEN, Group } from "@/components/look/parts";
@@ -12,6 +12,7 @@ import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { separatorClass } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
+import { useLandsBeforeVersion } from "@/hooks/use-lands-before-version";
 import { windowId } from "@/lib/window-id";
 import { BarCard } from "./bar-card";
 
@@ -25,13 +26,18 @@ export type SavedPlacement = { chosen: PlacementChoice; guess: Up };
  */
 export function usePlacement(path: string, { chosen: saved, guess }: SavedPlacement, canSave: boolean) {
   const [chosen, setChosen] = useState(saved);
+  /** The last save on its way. */
+  const sending = useRef<Promise<unknown>>(Promise.resolve());
+  useLandsBeforeVersion(() => sending.current);
   async function change(made: PlacementChange) {
     const before = chosen;
     const next = placedAfter(chosen, guess, made);
     setChosen(next);
     if (!canSave) return void toast("Only you see this. The builder can save it for everyone.");
     try {
-      await api.post(path, z.unknown(), { window: windowId(), placement: { ...next, format: 1 } });
+      const sent = api.post(path, z.unknown(), { window: windowId(), placement: { ...next, format: 1 } });
+      sending.current = sent.catch(() => undefined);
+      await sent;
     } catch (failure) {
       setChosen(before);
       toast.error((failure as Error).message);
