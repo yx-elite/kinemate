@@ -1,7 +1,6 @@
 import { LookFile } from "@kinemate/schema";
 import { readJson } from "./fs/read-json.ts";
-import { writeJsonSafely } from "./fs/write-json-safely.ts";
-import { assertStillMine, type HeldLock } from "./lock/lock.ts";
+import { assertStillMine, type HeldLock, writeAsBuilder } from "./lock/lock.ts";
 import { modulePaths } from "./paths.ts";
 import { keepOldUp } from "./placement.ts";
 
@@ -21,6 +20,6 @@ export async function changeLook(held: HeldLock, change: (look: LookFile) => Loo
   const next = change(await readLook(held.root, held.moduleId));
   await assertStillMine(held);
   await keepOldUp(held);
-  await writeJsonSafely(modulePaths(held.root, held.moduleId).look, LookFile, next);
+  await writeAsBuilder(held, modulePaths(held.root, held.moduleId).look, LookFile, next);
   return next;
 }

@@ -3,7 +3,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { CACHE_RECIPE, type ModelFile, type PartsFile, type Shape, type TreeFile } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
-import { publishCache, publishModel, readCache, readPartCounts } from "./cache.ts";
+import { openModelFile, publishCache, publishModel, readCache, readPartCounts } from "./cache.ts";
 import { LockLostError, NewerFormatError } from "./errors.ts";
 import { makeLocalJobFolder, removeLocalJobFolders } from "./local-jobs.ts";
 import { type HeldLock } from "./lock/lock.ts";
@@ -194,6 +194,20 @@ describe("publishModel", () => {
     const first = await readCache(root, "infeed", "rev01", "model");
     expect(await publishModel(held, "rev01", await finishedModel(sha256))).toBe(false);
     expect(await readCache(root, "infeed", "rev01", "model")).toEqual(first);
+  });
+
+  it("names a 3D file by when its model was made only while model.json surely describes its bytes", async () => {
+    await publishModel(held, "rev01", await finishedModel(sha256));
+    const made = (await readCache(root, "infeed", "rev01", "model"))!.madeAt;
+    const opened = await openModelFile(root, "infeed", "rev01", "model.glb");
+    expect(opened).toMatchObject({ bytes: 1, madeAt: made });
+    expect(await new Response(opened!.stream).text()).toBe("g");
+
+    // Bytes that don't match model.json, such as a file changed under it: the browser must not keep them for good.
+    await writeFile(path.join(modulePaths(root, "infeed").revisionCache("rev01").modelFolder, "model.glb"), "gg");
+    const changed = await openModelFile(root, "infeed", "rev01", "model.glb");
+    expect(changed).toMatchObject({ bytes: 2, madeAt: null });
+    await changed!.stream.cancel();
   });
 });
 

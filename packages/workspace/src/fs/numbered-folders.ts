@@ -1,7 +1,8 @@
-import { readdir, rm, stat } from "node:fs/promises";
+import { readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type { z } from "zod";
 import { tryCreateFolder } from "./create-new.ts";
+import { retryWhileBusy } from "./retry-while-busy.ts";
 import { readFolder } from "./read-folder.ts";
 import { type FileSchema, readJson } from "./read-json.ts";
 
@@ -39,6 +40,27 @@ export async function createNextNumberedFolder({ parent, ...numbering }: Numberi
   for (let number = (last?.number ?? 0) + 1; ; number++) {
     const name = `${numbering.prefix}${String(number).padStart(numbering.width, "0")}`;
     if (await tryCreateFolder(path.join(parent, name))) return name;
+  }
+}
+
+/**
+ * Moves the finished folder `source`, which already holds its record, to the folder after the
+ * biggest one in `parent`, in one rename, and returns its name. A folder can't be renamed onto a
+ * full one, so when someone else took that number first, it tries the next. Nothing is ever made
+ * half way: until the rename, the record is not in `parent` at all.
+ */
+export async function moveToNextNumberedFolder(source: string, { parent, ...numbering }: Numbering & { parent: string }): Promise<string> {
+  const [last] = numbered(await readdir(parent), numbering);
+  for (let number = (last?.number ?? 0) + 1; ; number++) {
+    const name = `${numbering.prefix}${String(number).padStart(numbering.width, "0")}`;
+    const target = path.join(parent, name);
+    if (await exists(target)) continue;
+    try {
+      await retryWhileBusy(() => rename(source, target));
+      return name;
+    } catch (error) {
+      if (!(await exists(target))) throw error;
+    }
   }
 }
 

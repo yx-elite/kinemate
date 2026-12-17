@@ -1,6 +1,6 @@
 "use client";
 
-import { acceptSteps, applyChanges, changesBetween, changesOf, draftOf, editStep, EMPTY_MOTION, type MotionChange, MotionFile, type MotionStep, type ProposalListed } from "@kinemate/schema";
+import { acceptSteps, applyChanges, changesBetween, changesOf, draftOf, editStep, EMPTY_MOTION, type MotionChange, MotionFile, type MotionStep, motionStamp, type ProposalListed } from "@kinemate/schema";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { History } from "@/components/model/use-history";
@@ -11,6 +11,9 @@ import { without } from "@/lib/without";
 import type { PendingChange } from "./kinora-act";
 
 const Saved = MotionFile.nullable();
+
+/** The one message for saves that failed together. */
+const SAVE_FAILED = "motion-save-failed";
 
 /** Reads the module's motion.json from `route`: undefined when it can't be read. */
 const readSaved = (route: string) => api.get(route, Saved).catch(() => undefined);
@@ -37,20 +40,15 @@ function withChange(motion: MotionFile, made: PendingChange): MotionFile | null 
  * yours to an approved step's time, profile or travel takes its approval away (`editStep`). A
  * change that doesn't fit, such as a loop, is refused here before anything is sent. Only in the
  * window that builds. `you` is the name an approval keeps.
+ *
+ * Every save names the motion it was made on, and the helper refuses one made on an older copy, such
+ * as after another window of yours built here. The file is read again when the tab shows, when this
+ * window starts or stops building, and after a save failed.
  */
 export function useMotion(workspaceId: string, moduleId: string, newest: ProposalListed | undefined, canEdit: boolean, history: History, you = "You") {
   const route = moduleApi(workspaceId, moduleId, "motion");
   const [saved, setSaved] = useState<MotionFile | null>();
   const [accepting, setAccepting] = useState(false);
-  // Read again when a new proposal comes: a teammate may have accepted it.
-  const newestId = newest?.id;
-  useEffect(() => {
-    let live = true;
-    void readSaved(route).then((found) => live && found !== undefined && setSaved(found));
-    return () => {
-      live = false;
-    };
-  }, [route, newestId]);
   const latest = useRef(saved);
   useEffect(() => {
     latest.current = saved;
@@ -60,9 +58,10 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
   /** Saves run one after another, in the order they were made. `unsent` counts those not answered yet. */
   const sending = useRef<Promise<unknown>>(Promise.resolve());
   const unsent = useRef(0);
-  const post = (body: object) => {
+  /** Saves a change made on the motion `on`. */
+  const post = (on: MotionFile | null, body: object) => {
     unsent.current += 1;
-    const sent = sending.current.then(() => api.post(route, MotionFile, { window: windowId(), ...body })).finally(() => (unsent.current -= 1));
+    const sent = sending.current.then(() => api.post(route, MotionFile, { window: windowId(), on: motionStamp(on), ...body })).finally(() => (unsent.current -= 1));
     sending.current = sent.catch(() => undefined);
     return sent;
   };
@@ -72,6 +71,27 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
     failed.current = false;
     setSaved(found);
   };
+  /**
+   * Reads the file again in turn with the saves, so a save made before the read lands first. A save
+   * made after it shows the file with its own answer. Nothing shows once `live` says no.
+   */
+  const readAgain = (live = () => true) => {
+    sending.current = sending.current.then(() => readSaved(route)).then((found) => found !== undefined && unsent.current === 0 && live() && show(found));
+  };
+  // Read again when a new proposal comes, as a teammate may have accepted it, when this window starts
+  // or stops building, and when the tab shows: another window may have changed the file meanwhile.
+  const newestId = newest?.id;
+  useEffect(() => {
+    let live = true;
+    const read = () => readAgain(() => live);
+    const shown = () => document.visibilityState === "visible" && read();
+    read();
+    document.addEventListener("visibilitychange", shown);
+    return () => {
+      live = false;
+      document.removeEventListener("visibilitychange", shown);
+    };
+  }, [route, newestId, canEdit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
    * Makes `changes`, and keeps them for undo unless they are an undo or redo. Gives whether they fit.
@@ -95,15 +115,14 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
     }
     if (record) history.record("motion", base, checked.data, { alone: alone || made.some((one) => one.change === "add" || one.change === "remove") });
     setSaved(checked.data);
-    post({ changes: made }).then(
+    post(base, { changes: made }).then(
       // Once a save failed, the last save's answer shows the file: it holds every save before it.
       (after) => failed.current && unsent.current === 0 && show(after),
       (failure: Error) => {
-        toast.error(failure.message);
+        // The saves made on top of a refused one are refused too: one message says it for all.
+        toast.error(failure.message, { id: SAVE_FAILED });
         failed.current = true;
-        // Read again in turn with the saves, so a save made before the read lands first. A save made
-        // after it shows the file with its own answer.
-        sending.current = sending.current.then(() => readSaved(route)).then((found) => found !== undefined && unsent.current === 0 && show(found));
+        readAgain();
       },
     );
     return true;
@@ -157,12 +176,13 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
     setAccepting(true);
     const before = saved;
     try {
-      const after = await post({ accept: draft.fromProposal });
+      const after = await post(before ?? null, { accept: draft.fromProposal });
       setSaved(after);
       // Undo takes it back, through the same path as any change.
       history.record("motion", before ?? EMPTY_MOTION, after, { alone: true });
     } catch (failure) {
-      toast.error((failure as Error).message);
+      toast.error((failure as Error).message, { id: SAVE_FAILED });
+      readAgain();
     } finally {
       setAccepting(false);
     }

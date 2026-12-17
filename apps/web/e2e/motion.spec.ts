@@ -596,6 +596,38 @@ test("you change the accepted cycle on the timeline and in the step card, each c
   await expect(ask).toBeFocused();
 });
 
+/** Moves building to `page` from another window of yours, through the builder chip. */
+async function buildInThisWindow(page: Page) {
+  const chip = page.getByRole("main").getByRole("button", { name: "Building: you, in another window" });
+  await chip.click({ timeout: 10_000 });
+  await page.getByRole("dialog").getByRole("button", { name: "Build in this window" }).click();
+  await expect(page.getByRole("main").getByRole("button", { name: "Building: you" })).toBeVisible();
+}
+
+test("a window that builds again reads the motion another window changed meanwhile, and its next change is made on it", async ({ page, context }) => {
+  const { cycleTime } = await acceptedOnTimeline(page);
+
+  // A second window of yours builds now, and makes the stopper's step take 1 s.
+  const other = await context.newPage();
+  await other.goto(motionUrl());
+  await buildInThisWindow(other);
+  const otherDock = other.getByRole("region", { name: "Timeline" });
+  await stepBars(otherDock).nth(1).click();
+  const time = other.getByRole("region", { name: "Step: Stopper 1 to 25 mm" }).getByRole("textbox", { name: "Time", exact: true });
+  await time.fill("1");
+  await time.press("Enter");
+  await savedMotion((motion) => motion.steps[1].time === 1);
+
+  // Building here again shows that change, and a change made here keeps it.
+  await buildInThisWindow(page);
+  await expect(cycleTime).toContainText("Cycle 1.4 s");
+  await cycleTime.click();
+  const target = page.getByRole("dialog", { name: "Target cycle time" }).getByRole("textbox", { name: "Target" });
+  await target.fill("2");
+  await target.press("Enter");
+  await savedMotion((motion) => motion.target === 2 && motion.steps[1].time === 1);
+});
+
 test("a bar you drag past another row's step moves its row, and is saved where you let go, even over the ruler", async ({ page }) => {
   const found = await proposal();
   const low = { id: "low", name: "Bottom belt", parts: await truthGroup("pulleyBottom"), evidence: "Its pulleys turn.", sure: "medium", direction: [1, 0, 0], surface: 900 };

@@ -10,7 +10,8 @@ export const GET = defineRoute({
     const found = name && (await openModelFile(root, moduleId, revisionOf(params), name));
     if (!found) return fail(404, "MODEL_NOT_READY", "This STEP file has no such 3D file yet.");
     // The page names the file by when its model was made, so that address always means these bytes, and the browser keeps them.
-    const named = new URL(request.url).searchParams.get("made") === found.madeAt;
+    // Only while the helper is sure the bytes are that model's: else the browser asks again next time.
+    const named = found.madeAt !== null && new URL(request.url).searchParams.get("made") === found.madeAt;
     return new Response(found.stream, {
       headers: { "Content-Type": "model/gltf-binary", "Content-Length": String(found.bytes), "Cache-Control": named ? "private, max-age=31536000, immutable" : "no-cache" },
     });

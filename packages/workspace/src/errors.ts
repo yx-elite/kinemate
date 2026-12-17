@@ -171,6 +171,13 @@ export class ProposalNotFoundError extends KinemateError {
   }
 }
 
+/** A window saved a change made on an older copy of the motion: another window changed it since. Nothing was saved. */
+export class MotionChangedError extends KinemateError {
+  constructor() {
+    super("MOTION_CHANGED", "The motion was changed in another window, so your change was not saved. It now shows as it is.");
+  }
+}
+
 /** A change to the motion before any was accepted, or one that doesn't fit, such as a loop. Nothing was saved. */
 export class MotionChangeError extends KinemateError {
   constructor(problem: string) {

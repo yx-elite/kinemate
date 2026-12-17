@@ -420,6 +420,15 @@ describe("deleting a module or a workspace", () => {
     expect((await helper.state(infeed, "window-a")).kind).toBe("free");
     expect(asked).toContain("cancel infeed");
   });
+
+  it("refuses when asked again after a teammate started building in the meantime", async () => {
+    const mine = startHelper();
+    const theirs = startHelper({ you: { user: "Engineer B", computer: "Computer B" } });
+    await mine.clearWorkspace(root, modules);
+    await theirs.act(infeed, "window-b", "take");
+
+    await expect(mine.nobodyElseBuilds(root, modules)).rejects.toThrow("Engineer B on Computer B is building");
+  });
 });
 
 describe("your profile", () => {

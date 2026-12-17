@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { type MotionStep, MoveProfile, Proposal, timing } from "./ai-run.ts";
-import { acceptSteps, along, applyChanges, approvalProblems, changesBetween, changesOf, draftOf, editStep, EMPTY_MOTION, kinoraChange, mergeProposal, MotionFile, moveFrom, moveSpeeds, moveTime, PROFILES, sameStep, speedAt, standsAt, undoChanges, waitingOn } from "./motion.ts";
+import { acceptSteps, along, applyChanges, approvalProblems, changesBetween, changesOf, draftOf, editStep, EMPTY_MOTION, kinoraChange, mergeProposal, MotionFile, motionStamp, moveFrom, moveSpeeds, moveTime, PROFILES, sameStep, speedAt, standsAt, undoChanges, waitingOn } from "./motion.ts";
 
 /** The sample conveyor the proposal tests use: a belt brings a pallet in, a stopper drops, an arm swings out with it. */
 const proposal = Proposal.parse(JSON.parse(readFileSync(new URL("../test/proposal-problems.json", import.meta.url), "utf-8")).proposal);
@@ -22,6 +22,16 @@ describe("draftOf", () => {
     expect(draftOf(motion, { id: "p001", proposal })).toBeNull();
     expect(draftOf(motion, { id: "p002", proposal })).toEqual(mergeProposal(motion, "p002", proposal));
     expect(draftOf(motion, undefined)).toBeNull();
+  });
+});
+
+describe("motionStamp", () => {
+  it("is the same for the same motion in any key order, and changes with any change", () => {
+    const reordered = Object.fromEntries(Object.entries(structuredClone(motion)).reverse()) as MotionFile;
+    expect(motionStamp(reordered)).toBe(motionStamp(motion));
+    expect(motionStamp(null)).toBe(motionStamp(EMPTY_MOTION));
+    expect(motionStamp({ ...motion, target: 4 })).not.toBe(motionStamp(motion));
+    expect(motionStamp({ ...motion, steps: motion.steps.map((step, at) => (at === 0 ? { ...step, time: step.time + 0.01 } : step)) })).not.toBe(motionStamp(motion));
   });
 });
 

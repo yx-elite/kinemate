@@ -176,8 +176,11 @@ To take over, an app:
    one rename. The new lock records who held it before (`takenOverFrom`).
 3. Removes the old claims and the old heartbeat.
 
-The old builder's next write fails with `LockLostError`, because every write first checks that
-`lock.json` still holds its token (`assertStillMine`).
+The old builder's next write fails with `LockLostError`, because every write checks that
+`lock.json` still holds its token (`assertStillMine`). A file is written beside the old one first,
+and the lock is checked again right before the new one takes its place (`writeAsBuilder`), so an
+old builder whose computer stalled for minutes never saves over the new builder's file. Only the
+instant of the rename itself is left open.
 
 ## Closing the app, or a crash
 
@@ -202,8 +205,9 @@ still yours and then deletes the folder with the lock in it.
 Deleting a workspace touches every module, so the app first reads every module's lock. It refuses
 while someone else builds one, while a lock that can't be read hasn't stood still for 2 minutes,
 or while another Kinemate of yours may hold one. Modules you build in this app stop building
-first. Someone could still start building in the moment between that check and the delete; their
-next heartbeat then fails, as after any folder that disappears.
+first, and then every lock is read again, so someone who started building while those stopped is
+seen too. Someone could still start building in the moment between that last check and the delete;
+their next heartbeat then fails, as after any folder that disappears.
 
 ## Coming back after a crash
 
@@ -245,20 +249,22 @@ same for 2 minutes counts as gone.
 - **An empty or broken `lock.json`.** It counts as a lock held by an unknown person. The screen
   shows "Building: unknown" with the same countdown and **Take over**. Every broken `lock.json`
   looks the same inside, so others tell one from the next by when the file last changed.
-- **A STEP import that was cancelled or crashed.** An import writes into a temporary folder,
-  `source/.importing-<id>/`, and becomes `source/revNN/` only at the end, with `revision.json`
-  written last. A folder without `revision.json` is not a revision. Only the builder imports, so
+- **A STEP import that was cancelled or crashed.** An import makes the whole revision, the STEP
+  file and `revision.json`, in a temporary folder, `source/.importing-<id>/`, and renames it to
+  `source/revNN/` as its last step. A cancel or a failure only ever deletes that folder, never a
+  revision, not even one a teammate imported after a takeover. Only the builder imports, so
   when you start building, nobody else can be importing: the app deletes these leftovers then.
 - **A version save that crashed.** A save makes `versions/vNNN/`, then writes `version.json`
   into it. A crash in between leaves a folder without `version.json`, which is not a version.
   Only the builder saves, so the app deletes these leftovers when you start building too. A
   deleted version is different: deleting renames its `version.json` to `deleted.json` in one step,
   and the folder stays, so its number is never used again. Cleanup leaves it alone.
-- **An import while someone takes over.** The import checks the lock right before it saves,
-  like every write. It fails with `LockLostError` and saves nothing.
+- **An import while someone takes over.** The import checks the lock right before it moves its
+  folder into place, like every write. It fails with `LockLostError` and saves nothing.
 
 Two saves or imports at the same moment always get different numbers, such as `v001` and `v002`:
-making a folder is all or nothing, so only one of them can make each one.
+making a folder is all or nothing, and so is renaming a folder onto a name nobody uses, so only one
+of them can take each number. The other takes the next.
 
 `pnpm test:race` checks all of this with real processes on a real disk. CI also runs it on a
 Windows network share. To try each case by hand, including a crash and a resume, see

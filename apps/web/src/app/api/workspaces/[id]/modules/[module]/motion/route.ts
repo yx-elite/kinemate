@@ -11,10 +11,11 @@ export const GET = moduleListRoute(readMotion);
 /**
  * Changes the module's motion, for the window that builds, and answers with the saved file: either
  * `accept`, everything a proposal found in place of the motion before, or `changes`, edits to it.
+ * `on` is the motion the window made them on (`motionStamp`): one made on an older copy is refused.
  * A run of Kinora's going on there gets the check of the motion as it is now.
  */
-export const POST = builderChangeRoute({ accept: ProposalId.optional(), changes: z.array(MotionChange).min(1).optional() }, async (module, window, { accept, changes }) => {
-  const saved = await (accept ? helperBuilders().acceptProposal(module, window, accept) : helperBuilders().changeMotion(module, window, changes ?? []));
+export const POST = builderChangeRoute({ on: z.string(), accept: ProposalId.optional(), changes: z.array(MotionChange).min(1).optional() }, async (module, window, { on, accept, changes }) => {
+  const saved = await (accept ? helperBuilders().acceptProposal(module, window, accept, on) : helperBuilders().changeMotion(module, window, changes ?? [], on));
   await helperRuns().motionChanged(module);
   return saved;
 });

@@ -121,6 +121,21 @@ describe("importStep", () => {
     expect(await tree(source())).toEqual([]);
   });
 
+  it("never deletes a teammate's revision when cancelled after they took over and imported", async () => {
+    const cancel = new AbortController();
+    const body = pieces(stepText("a"), 7, async (index) => {
+      if (index !== 3) return;
+      // This helper stops building; a teammate starts, cleans up and imports; then this import is cancelled.
+      await releaseLock(held);
+      const theirs = await takeLock(root, "infeed", { user: "Engineer B", computer: "Computer B" });
+      await cleanLeftovers(theirs);
+      await importStep(theirs, incoming(stepText("b")));
+      cancel.abort();
+    });
+    await expect(importStep(held, { name: "a.stp", body }, cancel.signal)).rejects.toBeInstanceOf(ImportCancelledError);
+    expect((await listRevisions(root, "infeed")).map((revision) => revision.importedBy.user)).toEqual(["Engineer B"]);
+  });
+
   it("never brings back a module someone removed", async () => {
     await rm(modulePaths(root, "infeed").root, { recursive: true, force: true });
     await expect(importStep(held, incoming(stepText("a")))).rejects.toBeInstanceOf(ModuleNotFoundError);

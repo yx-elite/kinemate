@@ -1,9 +1,8 @@
 import { ModuleFile, moduleNameProblem } from "@kinemate/schema";
 import { KinemateError, ModuleExistsError, ModuleNotFoundError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
-import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { listModules } from "./list-modules.ts";
-import { assertStillMine, type HeldLock } from "./lock/lock.ts";
+import { type HeldLock, writeAsBuilder } from "./lock/lock.ts";
 import { checkName } from "./names.ts";
 import { modulePaths } from "./paths.ts";
 
@@ -34,7 +33,6 @@ export async function renameModule(held: HeldLock, seen: string, name: string): 
   if (file.name !== seen) throw new RenamedMeanwhileError(file.name);
   if (file.name === cleanName) return cleanName;
   if (await nameTaken(held.root, cleanName, held.moduleId)) throw new ModuleExistsError(cleanName);
-  await assertStillMine(held);
-  await writeJsonSafely(paths.file, ModuleFile, { ...file, name: cleanName });
+  await writeAsBuilder(held, paths.file, ModuleFile, { ...file, name: cleanName });
   return cleanName;
 }

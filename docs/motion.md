@@ -313,7 +313,10 @@ a step added or removed, what moves, the proposal it came from, or the target), 
 checks and shows at once, then saves through
 `POST …/modules/<module>/motion` with `{ changes }` (`changeMotion` in `@kinemate/workspace`, under
 the module's lock). Saves go one after another. If one fails, the page says why and reads the file
-again. **Undo** and **Redo** put the cycle back the same way, as the changes between the two
+again. Each save names the motion it was made on (`on`, a fingerprint from `motionStamp`), and one
+made on an older copy is refused, so a window that missed a change made in another window of yours
+never undoes it. The page also reads the file again when its tab shows and when building moves to
+or from its window. **Undo** and **Redo** put the cycle back the same way, as the changes between the two
 (`changesBetween`). A step added or removed, an approval and Accept all are each one undo step of
 their own, however quickly the next change follows.
 

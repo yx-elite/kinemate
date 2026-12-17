@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { mergeProposal, Proposal } from "@kinemate/schema";
+import { mergeProposal, motionStamp, Proposal } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
-import { InvalidFileError, LockLostError, MotionChangeError, ProposalNotFoundError } from "./errors.ts";
+import { InvalidFileError, LockLostError, MotionChangedError, MotionChangeError, ProposalNotFoundError } from "./errors.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
 import { acceptProposal, changeMotion, readMotion, saveMotion } from "./motion.ts";
 import { saveProposal } from "./proposals.ts";
@@ -77,5 +77,19 @@ describe("motion.json", () => {
     await expect(changeMotion(held, [{ change: "step", step: loop }])).rejects.toThrow(/in a loop/);
     await expect(changeMotion(held, [{ change: "step", step: { ...slower, id: "s9" } }])).rejects.toThrow(/no step "s9"/);
     expect(await readMotion(root, "infeed")).toEqual(saved);
+  });
+
+  it("refuses a change made on an older copy of the file, saving nothing, as from a window that missed another's change", async () => {
+    const held = await takeLock(root, "infeed");
+    const old = motionStamp(null);
+    await saveMotion(held, motion);
+    const target = { change: "target", target: 4 } as const;
+    await expect(changeMotion(held, [target], old)).rejects.toBeInstanceOf(MotionChangedError);
+    const run = { adapter: "claude-code", model: "claude-opus-5-5", usd: 0.3, usdExact: false, seconds: 50 } as const;
+    const id = await saveProposal(held, { format: 1, revision: "rev01", sha256: "a".repeat(64), recipe: 1, madeAt: "2026-12-12T10:00:00.000Z", madeBy: held.lock.builder, run, hint: "", proposal, questions: [] });
+    await expect(acceptProposal(held, id, old)).rejects.toBeInstanceOf(MotionChangedError);
+    expect(await readMotion(root, "infeed")).toEqual(motion);
+    const saved = await changeMotion(held, [target], motionStamp(motion));
+    expect(saved.target).toBe(4);
   });
 });

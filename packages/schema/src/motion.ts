@@ -429,6 +429,25 @@ function withFields<T extends Group | Belt>(found: T, hold: GroupHold): T {
 /** JSON with every object's keys in order, so two steps compare the same however they were built or read. */
 const stable = (value: unknown): string => JSON.stringify(value, (_, inner: unknown) => (inner && typeof inner === "object" && !Array.isArray(inner) ? Object.fromEntries(Object.entries(inner).sort(([a], [b]) => a.localeCompare(b))) : inner));
 
+/**
+ * A short fingerprint of a motion, the same for the same motion whatever the order of its keys. A
+ * window's save names the motion it was made on with it, so a save made on an old copy is refused
+ * (no file counts as `EMPTY_MOTION`).
+ */
+export function motionStamp(motion: MotionFile | null): string {
+  const text = stable(motion ?? EMPTY_MOTION);
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let at = 0; at < text.length; at++) {
+    const code = text.charCodeAt(at);
+    a = Math.imul(a ^ code, 2654435761);
+    b = Math.imul(b ^ code, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
+
 /** True when two steps, or two missing steps, are the same. */
 export const sameStep = (a: MotionStep | null | undefined, b: MotionStep | null | undefined) => stable(a ?? null) === stable(b ?? null);
 

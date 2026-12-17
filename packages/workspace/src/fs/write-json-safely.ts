@@ -9,20 +9,24 @@ import { retryWhileBusy } from "./retry-while-busy.ts";
  * Checks `data` against its shape and writes it over `target` with `writeTextSafely`. `compact`
  * leaves out the spaces and line breaks, for big files that only Kinemate reads.
  */
-export async function writeJsonSafely<S extends FileSchema>(target: string, schema: S, data: z.infer<S>, { makeFolder = true, compact = false } = {}): Promise<void> {
-  return writeTextSafely(target, jsonText(target, schema, data, compact), { makeFolder });
+export async function writeJsonSafely<S extends FileSchema>(target: string, schema: S, data: z.infer<S>, { makeFolder = true, compact = false, beforeRename }: SafeWrite & { compact?: boolean } = {}): Promise<void> {
+  return writeTextSafely(target, jsonText(target, schema, data, compact), { makeFolder, beforeRename });
 }
+
+/** `beforeRename` runs once the new text is on disk, right before it takes the old file's place. If it throws, nothing changes. */
+type SafeWrite = { makeFolder?: boolean; beforeRename?: () => Promise<void> };
 
 /**
  * Writes `text` to a temporary file, then renames it over `target`. A rename is all or nothing, so
  * a crash halfway leaves the old file whole. The folder is made when it is missing, unless
  * `makeFolder` is false: then a missing folder fails the write.
  */
-export async function writeTextSafely(target: string, text: string, { makeFolder = true } = {}): Promise<void> {
+export async function writeTextSafely(target: string, text: string, { makeFolder = true, beforeRename }: SafeWrite = {}): Promise<void> {
   if (makeFolder) await mkdir(path.dirname(target), { recursive: true });
   const temp = `${target}.${randomUUID()}.tmp`;
   try {
     await writeFile(temp, text, "utf8");
+    await beforeRename?.();
     await retryWhileBusy(() => rename(temp, target));
   } catch (error) {
     await rm(temp, { force: true });
