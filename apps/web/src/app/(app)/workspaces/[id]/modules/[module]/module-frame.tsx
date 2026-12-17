@@ -6,6 +6,7 @@ import type { ModulePage } from "@/components/app-shell/nav";
 import { BuilderProvider } from "@/components/builder-state";
 import { Missing } from "@/components/page/missing";
 import { ModulePanel } from "@/components/panels/module-panel";
+import type { Viewing } from "@/lib/hrefs";
 
 type Loaded = { workspace: OpenedWorkspace; module: ModuleSummary };
 
@@ -17,12 +18,15 @@ export async function ModuleFrame({
   current,
   title,
   stage,
+  viewing,
   children,
 }: {
   params: Promise<{ id: string; module: string }>;
   current: ModulePage;
   title: (loaded: Loaded) => string;
   stage?: boolean;
+  /** The saved version or the STEP file the stage shows, if any: the panel's stage pages keep showing it. */
+  viewing?: Viewing;
   children: (loaded: Loaded) => ReactNode;
 }) {
   const { id, module: moduleId } = await params;
@@ -32,9 +36,11 @@ export async function ModuleFrame({
   const found = workspace.modules.find((candidate) => candidate.id === decodeURIComponent(moduleId));
   if (!found) return <Missing title={CANT_OPEN} message={new ModuleNotFoundError().message} />;
   const loaded = { workspace, module: found };
+  // The STEP file the module is on is the module as it is now, whatever the address names.
+  const shown = viewing?.revision === found.revision ? { version: viewing?.version } : viewing;
 
   return (
-    <Frame panel={<ModulePanel workspace={workspace} module={found} current={current} />} title={title(loaded)} stage={stage} current={{ id: workspace.id, name: workspace.name }}>
+    <Frame panel={<ModulePanel workspace={workspace} module={found} current={current} viewing={shown} />} title={title(loaded)} stage={stage} current={{ id: workspace.id, name: workspace.name }}>
       <BuilderProvider key={`${workspace.id}/${found.id}`} workspaceId={workspace.id} moduleId={found.id}>
         {children(loaded)}
       </BuilderProvider>

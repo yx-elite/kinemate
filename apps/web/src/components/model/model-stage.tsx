@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, type Light, type Materials, ModelFile, moverOf, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Tour, TreeFile } from "@kinemate/schema";
+import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, type Light, type Materials, ModelFile, moverOf, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Tour, TreeFile, type Version } from "@kinemate/schema";
 import { type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
 import { toast } from "sonner";
@@ -39,8 +39,9 @@ import { usePhone } from "@/hooks/use-phone";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { api } from "@/lib/api";
 import { GLIDE } from "@/lib/glide";
-import { lookHref, modelHref, moduleApi, moduleHref } from "@/lib/hrefs";
+import { lookHref, modelHref, moduleApi, moduleHref, modulePageHref } from "@/lib/hrefs";
 import { ProcessingCard, STEP_WORDS } from "@/components/workspace/processing-card";
+import { useVersions } from "@/components/workspace/saved-versions";
 import { isLive, revisionJob, useModuleJobs } from "@/components/workspace/use-module-jobs";
 import { type Fasteners, useFasteners } from "./fasteners";
 import { HiddenFoot } from "./hidden-foot";
@@ -49,8 +50,10 @@ import { designName, type TreeRow } from "./tree-rows";
 import { type HiddenParts, useHiddenParts } from "./use-hidden-parts";
 import { PartsTree, partCount, usePartsTree } from "./parts-tree";
 import { SelectedPart } from "./selected-part";
+import { OtherFileNote, ViewingBanner } from "./viewing-banner";
 import { ABOVE_DOCK, CARD_TITLE, CARD_TITLE_ROW, STAGE_NOTE, STAGE_TOP } from "./stage-card";
 import { StageNav } from "./stage-nav";
+import type { StepFile } from "./version-switch";
 import { DisplayMenu } from "./display-menu";
 import { ViewsCard } from "./views-card";
 import { PickHint, useFacePick } from "./face-pick";
@@ -96,6 +99,7 @@ export function ModelStage({
   workspace,
   module,
   revision,
+  revisions,
   placement: savedPlacement,
   light: savedLight,
   quality: savedQuality,
@@ -106,10 +110,13 @@ export function ModelStage({
   tour: savedTour,
   part,
   view: page,
+  version,
 }: {
   workspace: Pick<OpenedWorkspace, "id" | "name">;
-  module: Pick<ModuleSummary, "id" | "name">;
+  module: Pick<ModuleSummary, "id" | "name" | "revision">;
   revision: string | null;
+  /** The module's STEP files, newest first, for the switch beside its name. */
+  revisions: StepFile[];
   /** How the builder placed the machine, and the up axis guessed from the STEP file's design program. */
   placement: SavedPlacement;
   /** The light the builder chose, if any. */
@@ -129,12 +136,23 @@ export function ModelStage({
   /** The path of the part the address names: it opens selected. */
   part?: string;
   view: "model" | "look" | "motion";
+  /** The saved version shown instead of the module as it is now: then nothing can be changed. */
+  version?: Version;
 }) {
   const { id: workspaceId } = workspace;
   const { id: moduleId } = module;
   const voiceNames = useMemo(() => [workspace.name, module.name], [workspace.name, module.name]);
   const view = useRef<PreviewHandle>(null);
-  const { canEdit, you } = useBuilder();
+  const builder = useBuilder();
+  const { you } = builder;
+  /** Another STEP file than the one the module is on, named by the address. */
+  const otherFile = !version && revision !== null && revision !== module.revision ? revision : undefined;
+  /**
+   * Why nothing can be changed, while the stage shows something else than the module as it is now:
+   * an old version, or another STEP file. Either only plays, for the builder too.
+   */
+  const viewingWhy = version ? "A saved version never changes." : otherFile ? "Go back to Current to change it." : undefined;
+  const canEdit = builder.canEdit && !viewingWhy;
   const [tree, setTree] = useRevisionFile<TreeFile>(revision);
   const [model, setModel] = useRevisionFile<ModelFile>(revision);
   const [preview, setPreview] = useState<PreviewState>("loading");
@@ -146,6 +164,17 @@ export function ModelStage({
   const lookApi = moduleApi(workspaceId, moduleId, "look");
   const placement = usePlacement(moduleApi(workspaceId, moduleId, "placement"), savedPlacement, canEdit);
   const history = useHistory(canEdit);
+  /** The module's versions, for the switch beside its name, which says whether one keeps the module just as it is now. */
+  const [versions, readVersions] = useVersions(workspaceId, moduleId);
+  const versionsAsOf = useRef(history.mark);
+  const readAfterChange = useEffectEvent(readVersions);
+  // A change makes the module differ from its versions, and Undo may make it the same as one again: read once the change had time to be saved.
+  useEffect(() => {
+    if (versionsAsOf.current === history.mark) return;
+    versionsAsOf.current = history.mark;
+    const timer = setTimeout(readAfterChange, 1500);
+    return () => clearTimeout(timer);
+  }, [history.mark]);
   useUndoKeys(history);
   const light = useChoice<Light>(lookApi, "light", savedLight, canEdit, history);
   const quality = useChoice<Quality>(lookApi, "quality", savedQuality, canEdit, history);
@@ -211,7 +240,7 @@ export function ModelStage({
   const chat = useRef<ChatHandle>(null);
   /** The newest proposal, whose draft cycle plays on the Motion page until you accept it. */
   const [newest, setNewest] = useState<ProposalListed>();
-  const motionFile = useMotion(workspaceId, moduleId, newest, canEdit, history, you);
+  const motionFile = useMotion(workspaceId, moduleId, version ? undefined : newest, canEdit, history, you, version?.id);
   /** A move you make by hand, from a part's menu on the Motion page: never while Kinora's draft shows, which you accept first. */
   const makeMove = useMakeMove({ view, motion: motionFile.saved ?? null, change: motionFile.change, up: placement.placed.up, nameOf });
   const canMake = page === "motion" && canEdit && motionFile.saved !== undefined && !motionFile.draft;
@@ -487,10 +516,11 @@ export function ModelStage({
       )}
       {!shown && <Waiting tone={backdrop.style ? (backdrop.dark ? "dark" : "light") : undefined}>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId) })}</Waiting>}
       <Away away={touring}>
-      <StageNav workspace={workspace} module={module} revision={revision} current={page} edit={!phone && <UndoRedo history={history} />}>
+      {/* A saved version has nothing to undo, no chat and no version to save: those all act on the module as it is now. */}
+      <StageNav workspace={workspace} module={module} shown={{ version, revision, on: module.revision, revisions, versions, onRead: readVersions }} current={page} edit={!phone && !viewingWhy && <UndoRedo history={history} />}>
         <div className="on-stage flex items-center gap-2">
-          {phone && <ChatButton open={phoneChat} onToggle={() => setPhoneChat(!phoneChat)} />}
-          <BuilderChip size="default" saveVersion />
+          {phone && !viewingWhy && <ChatButton open={phoneChat} onToggle={() => setPhoneChat(!phoneChat)} />}
+          <BuilderChip size="default" saveVersion={!viewingWhy} />
         </div>
       </StageNav>
       </Away>
@@ -560,7 +590,7 @@ export function ModelStage({
         </Away>
       )}
       {/* One place for the chat on every page, so it stays the same card when you go between them. */}
-      {shown && (
+      {shown && !viewingWhy && (
         <Away away={aside}>
         <SidePlace
           label="Chat"
@@ -617,16 +647,19 @@ export function ModelStage({
           <div ref={setDock} className="flex w-full justify-center" />
         </div>
       )}
-      {shown && !aside && (
+      {/* The note of a saved version shows from the start, before the model is drawn, and also when there is none to draw. */}
+      {(shown || version || otherFile) && !aside && (
         <div className={STAGE_TOP}>
-          {facePick.picking && <PickHint picking={facePick.picking} onStop={facePick.stop} />}
-          {phone && <AnimatePresence>{moveCard}</AnimatePresence>}
-          {section.editing && !facePick.picking && (
+          {version && <ViewingBanner version={version} now={modulePageHref(page, workspaceId, moduleId)} same={versions?.live === version.id} />}
+          {otherFile && <OtherFileNote revision={otherFile} now={modulePageHref(page, workspaceId, moduleId)} />}
+          {shown && facePick.picking && <PickHint picking={facePick.picking} onStop={facePick.stop} />}
+          {shown && phone && <AnimatePresence>{moveCard}</AnimatePresence>}
+          {shown && section.editing && !facePick.picking && (
             <SectionCard cut={section.cut} onChange={section.onCut} onPick={() => facePick.start("cut")} onRemove={section.remove} onCancel={section.cancel} onDone={section.done} />
           )}
-          {page === "look" && lookState === "trying" && !canEdit && !facePick.picking && (
+          {shown && page === "look" && lookState === "trying" && !canEdit && !facePick.picking && (
             <div role="status" className={cn(STAGE_NOTE, "whitespace-nowrap")}>
-              Trying a look. Only the builder can save it.
+              {`Trying a look. ${viewingWhy ?? "Only the builder can save it."}`}
               <Button
                 variant="raised"
                 size="sm"
@@ -643,7 +676,7 @@ export function ModelStage({
       {shown && (
         <Away away={(!phone && engaged) || aside}>
           <StageTools
-            lead={phone && <UndoRedo history={history} />}
+            lead={phone && !viewingWhy && <UndoRedo history={history} />}
             view={view}
             selected={selected}
             views={views.chosen}
@@ -711,6 +744,7 @@ export function ModelStage({
             view={view}
             state={motionFile}
             canEdit={canEdit}
+            viewingWhy={viewingWhy}
             cardPlace={cardPlace}
             middles={middles}
             boxes={boxes}

@@ -32,6 +32,7 @@ export const MODULE_PAGES = [
   { page: "model", label: "Model", icon: BoxIcon },
   { page: "look", label: "Look", icon: PaletteIcon },
   { page: "motion", label: "Motion", icon: SparklesIcon },
+  { page: "versions", label: "Versions", icon: HistoryIcon },
 ] as const;
 
 export type ModulePage = (typeof MODULE_PAGES)[number]["page"];
@@ -41,6 +42,5 @@ export const LATER_MODULE_PAGES: { label: string; icon: AnimatedIcon; milestone:
   { label: "Play", icon: PlayIcon, milestone: "M5" },
   { label: "Record video", icon: still(Video), milestone: "M8" },
   { label: "Design changes", icon: GitCompareIcon, milestone: "M7" },
-  { label: "Versions", icon: HistoryIcon, milestone: "M6" },
   { label: "Share", icon: still(Share2), milestone: "M8" },
 ];

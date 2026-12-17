@@ -1,7 +1,7 @@
 "use client";
 
 import { NOTE_LONGEST, SaveResult, VersionNote } from "@kinemate/schema";
-import { useEffect, useEffectEvent, useId, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useId, useState } from "react";
 import { toast } from "sonner";
 import { useBuilder } from "@/components/builder-state";
 import { editsLanded } from "@/hooks/use-lands-before-version";
@@ -10,10 +10,11 @@ import { Input } from "@/components/ui/input";
 import { api, ApiError } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { useMac, versionKeys } from "@/lib/shortcuts";
+import { onAskToSaveVersion, versionsChanged } from "@/lib/version-signals";
 import { windowId } from "@/lib/window-id";
 
 /** What is wrong with a note, or nothing when it is fine. An empty note is fine: it saves no note. */
-const noteProblem = (note: string) => (note ? VersionNote.safeParse(note).error?.issues[0].message : undefined);
+export const noteProblem = (note: string) => (note ? VersionNote.safeParse(note).error?.issues[0].message : undefined);
 
 /** The note you type for a version, and the save that takes it. */
 export type VersionNoteState = { typed: string; setTyped: (typed: string) => void; saving: boolean; save: () => void };
@@ -38,12 +39,13 @@ export function useVersionNote({ onSend, onAnswer }: { onSend: () => void; onAns
       // Every edit made before Save goes into the version, also one still on its way.
       await editsLanded();
       const result = await api.post(moduleApi(module.workspaceId, module.moduleId, "versions"), SaveResult, { window: windowId(), ...(note && { note }) });
-      if (result.kind === "same") toast(`Nothing changed since ${result.version.id}. Nothing was saved.`);
+      if (result.kind === "same") toast(`This is saved already, as ${result.version.id}. Nothing new was saved.`);
       else {
         toast.success(`Saved as ${result.version.id}`);
         // A note typed again while this save was on its way stays.
         setTyped((now) => (now === typed ? "" : now));
       }
+      versionsChanged();
       onAnswer?.();
     } catch (failure) {
       toast.error(failure instanceof ApiError ? failure.message : "Kinemate couldn't save the version.");
@@ -56,21 +58,16 @@ export function useVersionNote({ onSend, onAnswer }: { onSend: () => void; onAns
 }
 
 /**
- * What the card that saves a version asks: an optional note of one line. Enter saves, with or
- * without one. The Versions card on the Overview and the builder's card on the 3D stage both show it.
+ * The box for a version's note, one line and optional, with how long it is under it, or what is
+ * wrong with it. `hint` shows there while the box is empty, and `children`, such as the Save button,
+ * stand at the end of that line. `small` is the 28 px box of a menu-sized card.
  */
-export function VersionNoteForm({ note: { typed, setTyped, save } }: { note: VersionNoteState }) {
+export function NoteField({ typed, onTyped, hint, small, children }: { typed: string; onTyped: (typed: string) => void; hint: string; small?: boolean; children?: ReactNode }) {
   const noteId = useId();
   const note = typed.trim();
   const problem = noteProblem(note);
   return (
-    <form
-      className="flex flex-col gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        save();
-      }}
-    >
+    <div className="flex flex-col gap-2">
       <label htmlFor={noteId} className="flex items-baseline justify-between text-[13px] font-medium">
         Note
         <span className="text-xs font-normal text-muted-foreground">Optional</span>
@@ -78,22 +75,41 @@ export function VersionNoteForm({ note: { typed, setTyped, save } }: { note: Ver
       <Input
         id={noteId}
         value={typed}
-        onChange={(event) => setTyped(event.target.value)}
+        onChange={(event) => onTyped(event.target.value)}
         placeholder="Before the gripper change"
         autoComplete="off"
         autoFocus
         aria-invalid={!!problem}
         aria-describedby={`${noteId}-foot`}
-        className="h-7 px-2.5 text-[13px] md:text-[13px]"
+        className={small ? "h-7 px-2.5 text-[13px] md:text-[13px]" : "text-sm md:text-sm"}
       />
       <div className="flex items-center justify-between gap-3">
         <p id={`${noteId}-foot`} role={problem ? "alert" : undefined} className={problem ? "text-xs text-bad" : "text-xs text-muted-foreground tabular-nums"}>
-          {problem ?? (note ? `${note.length} / ${NOTE_LONGEST}` : "Enter saves, with or without a note.")}
+          {problem ?? (note ? `${note.length} / ${NOTE_LONGEST}` : hint)}
         </p>
-        <Button type="submit" size="sm" disabled={!!problem}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * What the card that saves a version asks: an optional note of one line. Enter saves, with or
+ * without one. The Versions card on the Overview and the builder's card on the 3D stage both show it.
+ */
+export function VersionNoteForm({ note: { typed, setTyped, save } }: { note: VersionNoteState }) {
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        save();
+      }}
+    >
+      <NoteField typed={typed} onTyped={setTyped} hint="Enter saves, with or without a note." small>
+        <Button type="submit" size="sm" disabled={!!noteProblem(typed.trim())}>
           Save
         </Button>
-      </div>
+      </NoteField>
     </form>
   );
 }
@@ -105,12 +121,16 @@ const SAVES_ITSELF = "saves-itself";
  * The save keys on a module's pages, wherever the focus is. ⌘S (Ctrl+S on Windows) never opens the
  * browser's "Save page" box: a toast says that Kinemate saves by itself, and how to keep a version.
  * ⌥⌘S (Ctrl+Alt+S) calls `ask`, which opens the card that saves a version, or says what to do first
- * while this window isn't building. One part of a page listens, the one that owns that card, and
- * only while `on`.
+ * while this window isn't building. A menu row that saves a version asks the same way
+ * (`askToSaveVersion`). One part of a page listens, the one that owns that card, and only while `on`.
  */
 export function useVersionKeys(ask: () => void, on = true) {
   const { canEdit } = useBuilder();
   const mac = useMac();
+  const asked = useEffectEvent(() => {
+    if (canEdit) ask();
+  });
+  useEffect(() => (on ? onAskToSaveVersion(asked) : undefined), [on]);
   const press = useEffectEvent((event: KeyboardEvent) => {
     // By the key's place, not its letter: Option+S types "ß" on a Mac. AltGr is Ctrl+Alt on Windows, and types a letter there.
     if (event.code !== "KeyS" || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.getModifierState("AltGraph")) return;

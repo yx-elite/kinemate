@@ -67,6 +67,8 @@ export function useHistory(canEdit: boolean) {
   }
 
   return {
+    /** Changes whenever a step is made, undone or redone. */
+    mark: `${done.length}/${undone.length}`,
     canUndo: allowed(done.at(-1)),
     canRedo: allowed(undone.at(-1)),
     undo,

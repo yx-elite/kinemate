@@ -16,7 +16,7 @@ import { readMotion, saveMotion } from "./motion.ts";
 import { readPlacement, savePlacement } from "./placement.ts";
 import { currentRevision } from "./revisions.ts";
 import { stepText, tempFolder, tree, useTempHome } from "./test-helpers.ts";
-import { deleteVersion, listVersions, restoreVersion, saveVersion, setVersionNote } from "./versions.ts";
+import { deleteVersion, listVersions, readVersion, restoreVersion, saveVersion, setVersionNote, versionList } from "./versions.ts";
 
 const proposal = Proposal.parse(JSON.parse(readFileSync(new URL("../../schema/test/proposal-problems.json", import.meta.url), "utf-8")).proposal);
 const motion = mergeProposal(null, "p001", proposal);
@@ -79,12 +79,27 @@ describe("saveVersion", () => {
     expect(await listVersions(root, "infeed")).toEqual([expect.objectContaining({ id: "v001", note: "Before the gripper change" })]);
   });
 
-  it('says "same" when nothing changed since the newest version, and saves nothing', async () => {
+  it('says "same" when nothing changed since a version, and saves nothing', async () => {
     await saveNew("a");
     expect(await saveVersion(held)).toMatchObject({ kind: "same", version: { id: "v001" } });
     expect(await ids()).toEqual(["v001"]);
 
     expect(await saveNew("b")).toMatchObject({ kind: "saved", version: { id: "v002", revision: "rev02" } });
+    // Back on rev01 as v001 keeps it: that older version already holds the work.
+    await importFile("a");
+    expect(await saveVersion(held)).toMatchObject({ kind: "same", version: { id: "v001" } });
+  });
+
+  it("says which version keeps the module just as it is now, if any", async () => {
+    expect(await versionList(root, "infeed")).toEqual({ versions: [], live: null });
+    await saveNew("a");
+    await saveMotion(held, motion);
+    await saveVersion(held);
+    expect(await versionList(root, "infeed")).toMatchObject({ versions: [{ id: "v002" }, { id: "v001" }], live: "v002" });
+    await restoreVersion(held, "v001");
+    expect((await versionList(root, "infeed")).live).toBe("v001");
+    await savePlacement(held, { format: 1, up: "y" });
+    expect((await versionList(root, "infeed")).live).toBeNull();
   });
 
   it("refuses before the first import, and saves nothing", async () => {
@@ -182,6 +197,29 @@ describe("cleanLeftovers", () => {
   });
 });
 
+describe("readVersion", () => {
+  it("gives a version and the motion, look and placement it kept, while the module goes on changing", async () => {
+    await importFile("a");
+    await saveMotion(held, motion);
+    await savePlacement(held, { format: 1, up: "y" });
+    await saveVersion(held, "Before the gripper change");
+    await saveMotion(held, { ...motion, steps: [] });
+    const { version, machine } = await readVersion(root, "infeed", "v001");
+    expect(version).toMatchObject({ id: "v001", revision: "rev01", note: "Before the gripper change" });
+    expect(machine).toEqual({ motion, look: { format: 1 }, placement: { format: 1, up: "y" } });
+  });
+
+  it("gives no motion and nothing chosen for a version from before versions kept them, and refuses one that isn't there", async () => {
+    await importFile("a");
+    await saveMotion(held, motion);
+    await mkdir(path.join(versions(), "v001"));
+    await writeFile(path.join(versions(), "v001", "version.json"), JSON.stringify({ format: 1, revision: "rev01", savedAt: new Date().toISOString(), savedBy: held.lock.builder }));
+    expect((await readVersion(root, "infeed", "v001")).machine).toEqual({ motion: null, look: { format: 1 }, placement: { format: 1 } });
+    await expect(readVersion(root, "infeed", "v002")).rejects.toBeInstanceOf(VersionNotFoundError);
+    await expect(readVersion(root, "infeed", "../infeed")).rejects.toBeInstanceOf(VersionNotFoundError);
+  });
+});
+
 describe("setVersionNote", () => {
   it("writes, changes and clears a version's note, and only for a version that is there", async () => {
     await saveNew("a");
@@ -206,6 +244,12 @@ describe("setVersionNote", () => {
 });
 
 describe("restoreVersion", () => {
+  /** Restores v002 while v001 keeps the work as it is now: nothing is saved first, so the two versions are all there is. */
+  async function backToV002() {
+    expect(await restoreVersion(held, "v002")).toMatchObject({ before: { kind: "same", version: { id: "v001" } } });
+    expect(await ids()).toEqual(["v002", "v001"]);
+  }
+
   it("saves the work first, then brings back the version's motion, look and placement, and its STEP file", async () => {
     await importFile("a");
     await saveMotion(held, motion);
@@ -224,16 +268,20 @@ describe("restoreVersion", () => {
     // The work from before is all in v002.
     expect(JSON.parse(await readFile(path.join(versions(), "v002", "motion.json"), "utf8"))).toEqual(later);
 
-    // Going back to v002 keeps v001's state as v003 first.
-    expect(await restoreVersion(held, "v002")).toMatchObject({ before: { kind: "saved", version: { id: "v003", revision: "rev01" } } });
+    // Going back to v002 saves nothing first: v001 keeps the work as it is now.
+    await backToV002();
     expect(await readMotion(root, "infeed")).toEqual(later);
     expect(await currentRevision(root, "infeed")).toBe("rev02");
   });
 
-  it("saves nothing first when nothing changed since the newest version", async () => {
+  it("saves nothing first when a version keeps the work already, also right after another restore", async () => {
     await saveNew("a");
     expect(await restoreVersion(held, "v001")).toMatchObject({ before: { kind: "same", version: { id: "v001" } } });
     expect(await ids()).toEqual(["v001"]);
+    await saveMotion(held, motion);
+    await saveVersion(held);
+    await restoreVersion(held, "v001");
+    await backToV002();
   });
 
   it("takes away a motion the version didn't have", async () => {
