@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { api, ApiError } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { useMac, versionKeys } from "@/lib/shortcuts";
-import { onAskToSaveVersion, versionsChanged } from "@/lib/version-signals";
+import { onAskToSaveVersion, versionsChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
 
 /** What is wrong with a note, or nothing when it is fine. An empty note is fine: it saves no note. */

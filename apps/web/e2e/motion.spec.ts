@@ -1,6 +1,6 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testWorkspaces } from "../playwright.config";
 import { ask, closeWindows, drift, makeLine, preview, stillBox, stillModel } from "./helpers";
 import { bar, card, conveyorTruth, dragToStart, findButton, findForReal, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, playTourOnce, scoreRealRun, sendButton, stepBars, steps, untilDone, welcome } from "./motion-page";
@@ -596,6 +596,14 @@ test("you change the accepted cycle on the timeline and in the step card, each c
   await expect(ask).toBeFocused();
 });
 
+/** Engineer B on Computer B opens the same folder, as on a shared drive, and its Motion page. */
+async function teammateOnMotion(browser: Browser) {
+  await ask(secondHelper, "workspaces/open", { path: line.workspace.path });
+  const teammate = await (await browser.newContext({ baseURL: secondHelper })).newPage();
+  await teammate.goto(motionUrl());
+  return teammate;
+}
+
 /** Moves building to `page` from another window of yours, through the builder chip. */
 async function buildInThisWindow(page: Page) {
   const chip = page.getByRole("main").getByRole("button", { name: "Building: you, in another window" });
@@ -626,6 +634,51 @@ test("a window that builds again reads the motion another window changed meanwhi
   await target.fill("2");
   await target.press("Enter");
   await savedMotion((motion) => motion.target === 2 && motion.steps[1].time === 1);
+});
+
+test("a teammate's open page shows the builder's changes as they happen, and a look they only try stays theirs until Reset", async ({ page, browser }) => {
+  const { dock, cycleTime } = await acceptedOnTimeline(page);
+  const teammate = await teammateOnMotion(browser);
+  const theirCycle = teammate.getByRole("region", { name: "Timeline" }).getByLabel("Cycle time");
+  await expect(theirCycle).toContainText("Cycle 0.9 s", { timeout: 30_000 });
+  // A mark on the teammate's 3D view, which stays only while the view is never drawn anew.
+  const theirView = preview(teammate).locator("canvas");
+  await theirView.evaluate((canvas) => canvas.setAttribute("data-e2e-kept", ""));
+
+  // The builder makes the stopper's step take 1 s: the teammate's timeline shows it, with no reload.
+  await stepBars(dock).nth(1).click();
+  const time = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" }).getByRole("textbox", { name: "Time", exact: true });
+  await time.fill("1");
+  await time.press("Enter");
+  await expect(cycleTime).toContainText("Cycle 1.4 s");
+  await expect(theirCycle).toContainText("Cycle 1.4 s", { timeout: 10_000 });
+
+  // Both open the Look page, and the teammate tries a light of their own.
+  const look = (on: Page) => on.getByRole("region", { name: "Look" });
+  for (const each of [page, teammate]) {
+    await each.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Look" }).click();
+    await expect(look(each)).toBeVisible();
+  }
+  await look(teammate).getByRole("radio", { name: "Side" }).click();
+  const trying = teammate.getByRole("status").filter({ hasText: "Trying a look" });
+  await expect(trying).toBeVisible();
+
+  // The builder chooses another light and another quality. The teammate's quality follows at once;
+  // their light stays the one they try.
+  await look(page).getByRole("radio", { name: "Back", exact: true }).click();
+  await look(page).getByRole("radio", { name: "Quality" }).click();
+  await look(page).getByRole("radio", { name: "Standard" }).click();
+  await expect(look(page).getByRole("status", { name: "Look" })).toHaveText("Saved");
+  await look(teammate).getByRole("radio", { name: "Quality" }).click();
+  await expect(look(teammate).getByRole("radio", { name: "Standard" })).toBeChecked({ timeout: 10_000 });
+  await look(teammate).getByRole("radio", { name: "Scene", exact: true }).click();
+  await expect(look(teammate).getByRole("radio", { name: "Side" })).toBeChecked();
+
+  // Reset brings back the builder's newest light.
+  await trying.getByRole("button", { name: "Reset" }).click();
+  await expect(trying).toBeHidden();
+  await expect(look(teammate).getByRole("radio", { name: "Back", exact: true })).toBeChecked();
+  await expect(theirView).toHaveAttribute("data-e2e-kept", "");
 });
 
 test("a bar you drag past another row's step moves its row, and is saved where you let go, even over the ruler", async ({ page }) => {
@@ -1573,10 +1626,7 @@ test("a teammate's window sees the newest proposal, but no Find what moves and n
   await startRun(page, "For the team");
   await expect(footer(card(page))).toContainText("Done");
 
-  // Engineer B on Computer B opens the same folder, as on a shared drive.
-  await ask(secondHelper, "workspaces/open", { path: line.workspace.path });
-  const teammate = await (await browser.newContext({ baseURL: secondHelper })).newPage();
-  await teammate.goto(motionUrl());
+  const teammate = await teammateOnMotion(browser);
   const motion = card(teammate);
   await teammate.getByRole("button", { name: "See what Kinora found" }).click();
   await expect(motion).toContainText("Only the builder can chat with Kinora.");

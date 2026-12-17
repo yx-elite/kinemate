@@ -13,6 +13,10 @@ import { Count } from "./worker.ts";
 export const ModuleSummary = z.object({ id: z.string(), name: z.string(), revision: z.string().nullable(), updatedAt: z.iso.datetime() });
 export type ModuleSummary = z.infer<typeof ModuleSummary>;
 
+/** When anything a teammate sees of a module last changed, as screens that watch someone else build ask for it. Only whether it moved counts. */
+export const ModuleChanged = z.object({ changedAt: z.iso.datetime() });
+export type ModuleChanged = z.infer<typeof ModuleChanged>;
+
 /** A module folder whose module.json can't be read. It is listed, never fatal. */
 export const BrokenModule = z.object({ folder: z.string(), problem: z.string() });
 export type BrokenModule = z.infer<typeof BrokenModule>;

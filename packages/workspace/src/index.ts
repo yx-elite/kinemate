@@ -11,7 +11,7 @@ export { defaultFolder, listFolders } from "./list-folders.ts";
 export { clearLocalCopies, type LocalCopies, localCopies } from "./local-copies.ts";
 export { localStep } from "./local-copy.ts";
 export { changeLook, readLook } from "./look.ts";
-export { listModules } from "./list-modules.ts";
+export { listModules, moduleChangedAt } from "./list-modules.ts";
 export { makeLocalJobFolder, removeLocalJobFolders, removeUnfinishedSaves } from "./local-jobs.ts";
 export { displayPath } from "./location.ts";
 export { startHeartbeat, type Heartbeat } from "./lock/heartbeat.ts";

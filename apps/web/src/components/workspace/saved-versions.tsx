@@ -14,7 +14,7 @@ import { useNewestAnswer } from "@/hooks/use-newest-answer";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api } from "@/lib/api";
 import { moduleApi, versionsHref } from "@/lib/hrefs";
-import { onVersionsChanged, versionsChanged } from "@/lib/version-signals";
+import { onVersionsChanged, versionsChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
 import { madeBy, RecordList, RecordRow } from "./record-row";
 
@@ -23,7 +23,8 @@ const SaveIcon = still(Save);
 /**
  * The module's saved versions, newest first, and `read`, which reads them again. Undefined until the
  * first read. `live` is the version that keeps the module just as it is now, if any. It reads again
- * by itself when a version is saved, restored or deleted anywhere on the page.
+ * by itself when a version is saved, restored or deleted anywhere on the page, and when the builder
+ * changed the module while you watch.
  */
 export function useVersions(workspaceId: string, moduleId: string): [VersionList | undefined, () => void] {
   const [list, read] = useNewestAnswer(() => api.get(moduleApi(workspaceId, moduleId, "versions"), VersionList));

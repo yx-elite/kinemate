@@ -29,6 +29,14 @@ The person who adds a module builds it at once, in the window they added it from
 import its STEP file straight away. If that first lock can't be taken, the module is still made
 and its page shows **Start building**.
 
+While someone else builds, every other open page of the module follows their changes, with no
+reload. Every 3 seconds it asks its app when the module last changed
+(`GET .../modules/<id>/changed`, the newest time of its look, motion, placement, STEP file,
+versions and history files), and once more when the lock changes hands. When that time moved, the
+page reads the module again: the look, the placement, the motion, the fastener answers, the
+versions and the history. A look you only try on your own stays yours until **Reset**, which then
+brings back the builder's newest. The window that builds never asks.
+
 ### On the home page
 
 Each workspace card shows the people building in it as round faces, up to three and then "+N".

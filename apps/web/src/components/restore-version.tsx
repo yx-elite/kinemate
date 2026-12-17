@@ -10,7 +10,7 @@ import { useAction } from "@/hooks/use-action";
 import { editsLanded } from "@/hooks/use-lands-before-version";
 import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
-import { versionsChanged } from "@/lib/version-signals";
+import { versionsChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
 
 const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });

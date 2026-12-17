@@ -13,7 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkIt
 import { CurrentTag } from "@/components/workspace/record-row";
 import { modulePageHref, type Viewing, versionsHref } from "@/lib/hrefs";
 import { useMac, versionKeys } from "@/lib/shortcuts";
-import { askToSaveVersion } from "@/lib/version-signals";
+import { askToSaveVersion } from "@/lib/module-signals";
 
 /** A STEP file of the module, as the switch lists it. */
 export type StepFile = Pick<Revision, "id" | "fileName" | "importedAt" | "importedBy">;

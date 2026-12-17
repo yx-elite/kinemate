@@ -6,23 +6,33 @@ import { api } from "@/lib/api";
 import { windowId } from "@/lib/window-id";
 import type { History } from "@/components/model/use-history";
 import { useLandsBeforeVersion } from "@/hooks/use-lands-before-version";
+import { same, useNewSaved } from "@/hooks/use-new-saved";
 import type { LookState } from "./look-panel";
 
 /** How long after the last change a choice is saved, in ms: a slider you drag saves once, when you stop. */
 const SAVE_AFTER = 400;
-
-const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * One group of choices for how the module shows, such as its light, and a way to change it. `name`
  * is the group's key in look.json. In the window that builds (`canSave`), a change is saved to
  * `path` for everyone shortly after. In any other window it is only tried: it shows here, is never
  * saved, and `reset` brings back the saved choices. Each change goes into `history`, so you can undo it.
+ * When the builder saves a new choice while you watch, it shows here too, unless you tried one of
+ * your own: that stays until `reset`, which then brings back the new one, also when the builder
+ * saved the same meanwhile.
  */
 export function useChoice<T extends object>(path: string, name: Exclude<keyof LookFile, "format" | "fasteners">, saved: T | undefined, canSave: boolean, history: History) {
   const [chosen, setChosen] = useState<T>(saved ?? ({} as T));
   /** What the module's file holds, as far as this window knows. */
   const [kept, setKept] = useState<T>(saved ?? ({} as T));
+  /** Whether you tried a choice of your own while someone else builds. Only Reset ends it. */
+  const [trying, setTrying] = useState(false);
+  useNewSaved(saved, () => {
+    const next = saved ?? ({} as T);
+    // A change of the builder's own still on its way stays too: the file isn't there yet.
+    if (!trying && same(chosen, kept)) setChosen(next);
+    setKept(next);
+  });
   /** How many saves are waiting or on their way. */
   const [saving, setSaving] = useState(0);
   const waiting = useRef<{ timer: ReturnType<typeof setTimeout>; send: () => void }>(undefined);
@@ -51,6 +61,7 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
   function change(next: T) {
     // A window that doesn't build only tries a choice, for itself.
     history.record(name, chosen, next, { personal: !canSave });
+    if (!canSave) setTrying(true);
     put(next);
   }
 
@@ -71,5 +82,9 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
   });
 
   const state: LookState = saving > 0 ? "saving" : same(chosen, kept) ? "saved" : "trying";
-  return { chosen, change, state, reset: () => setChosen(kept) };
+  const reset = () => {
+    setChosen(kept);
+    setTrying(false);
+  };
+  return { chosen, change, state, reset };
 }

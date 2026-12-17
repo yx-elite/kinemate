@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import type { History } from "@/components/model/use-history";
 import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
+import { onModuleChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
 import { without } from "@/lib/without";
 import { useLandsBeforeVersion } from "@/hooks/use-lands-before-version";
@@ -44,8 +45,8 @@ function withChange(motion: MotionFile, made: PendingChange): MotionFile | null 
  *
  * Every save names the motion it was made on, and the helper refuses one made on an older copy, such
  * as after another window of yours built here. The file is read again when the tab shows, when this
- * window starts or stops building, and after a save failed. With `version` it is that saved
- * version's motion, read-only.
+ * window starts or stops building, when the builder changed the module while you watch, and after a
+ * save failed. With `version` it is that saved version's motion, read-only.
  */
 export function useMotion(workspaceId: string, moduleId: string, newest: ProposalListed | undefined, canEdit: boolean, history: History, you = "You", version?: string) {
   const route = moduleApi(workspaceId, moduleId, version ? `versions/${version}/motion` : "motion");
@@ -82,7 +83,8 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
     sending.current = sending.current.then(() => readSaved(route)).then((found) => found !== undefined && unsent.current === 0 && live() && show(found));
   };
   // Read again when a new proposal comes, as a teammate may have accepted it, when this window starts
-  // or stops building, and when the tab shows: another window may have changed the file meanwhile.
+  // or stops building, when the tab shows, and when the builder changed the module while you watch:
+  // another window may have changed the file meanwhile. A saved version never changes.
   const newestId = newest?.id;
   useEffect(() => {
     let live = true;
@@ -90,9 +92,11 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
     const shown = () => document.visibilityState === "visible" && read();
     read();
     document.addEventListener("visibilitychange", shown);
+    const stopHearing = version ? undefined : onModuleChanged(read);
     return () => {
       live = false;
       document.removeEventListener("visibilitychange", shown);
+      stopHearing?.();
     };
   }, [route, newestId, canEdit]); // eslint-disable-line react-hooks/exhaustive-deps
 

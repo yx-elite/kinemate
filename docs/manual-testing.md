@@ -101,6 +101,15 @@ How the lock works, with diagrams: [Builder lock](builder-lock.md).
    not change".
 3. As Engineer B, open another module. Engineer B can build it while Engineer A builds Infeed.
 
+### Watch the builder's changes
+
+1. With Engineer A building Infeed, open its Look page as Engineer A and as Engineer B, side by
+   side.
+2. As Engineer A, change the light. Within a few seconds Engineer B's page shows it, with no
+   reload. The same goes for a step on the Motion page, and for a version saved on the Versions page.
+3. As Engineer B, try another light, then let Engineer A change the light again. Engineer B keeps
+   their try. **Reset** shows Engineer A's newest light.
+
 ### Close the app while building
 
 1. With Engineer A building Infeed, press `a` to close Engineer A gently.

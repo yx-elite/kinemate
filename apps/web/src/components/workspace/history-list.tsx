@@ -11,7 +11,7 @@ import { useNewestAnswer } from "@/hooks/use-newest-answer";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api } from "@/lib/api";
 import { modelHref, moduleApi, viewingHref } from "@/lib/hrefs";
-import { onVersionsChanged } from "@/lib/version-signals";
+import { onVersionsChanged } from "@/lib/module-signals";
 import { byDay, timeText } from "@/lib/when";
 
 /** How many events the list shows at first, and how many more each "Show more" adds. */
@@ -20,7 +20,7 @@ const PAGE = 50;
 /**
  * The module's history: its newest `limit` events, newest first, and how many there are in all.
  * Undefined until the first read. It reads again when a version is saved, restored or deleted on
- * this page, when the lock changes hands, when the tab comes back, and when `limit` grows. A change
+ * this page, when the builder changed the module while you watch, when the lock changes hands, when the tab comes back, and when `limit` grows. A change
  * of hands also runs `onLock`: a teammate may have saved a version before they stopped.
  */
 function useHistory(workspaceId: string, moduleId: string, limit: number, onLock: () => void): HistoryList | undefined {
