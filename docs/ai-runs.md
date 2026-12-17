@@ -541,8 +541,9 @@ A shot may also set its own `camera`, as a film crew places one: a `start` and a
 `position` and a `target` in mm in the drawing's axes, and maybe `follow`, what the whole camera
 rides along with: the id of a carried thing or a moving group, or the path of a part or sub-assembly
 inside one, such as the gripper at the end of a turning arm, and maybe its `transition`, how the
-tour goes into it: a `cut`, a `fade` through dark, or a glide when left out. The tool box checks the shape, that each
-path is in the part list, that each step is in the cycle, that no camera stands inside a part, looks
+tour goes into it: a `cut`, a `fade` through dark, or a glide when left out, and maybe `seeThrough`,
+the parts it draws see-through: `auto` for what is in the way, or a list of paths. The tool box checks the shape, that each
+path is in the part list (its parts and its see-through list), that each step is in the cycle, that no camera stands inside a part, looks
 away from the machine or stands far off it, and that the cycle moves what each `follow` names. It
 changes nothing.
 

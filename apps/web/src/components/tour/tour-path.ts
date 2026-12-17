@@ -146,3 +146,17 @@ export function momentOf(pass: Pass, t: number, frames: readonly ShotFrame[], { 
     dark: fade ? 1 - Math.abs(1 - 2 * way) : 0,
   };
 }
+
+/**
+ * Where the camera stands, and the cycle, at three moments of the shot at `k` in `pass`: as the
+ * camera gets there, halfway through, and as it ends. What is in the way of the shot is found at
+ * these, so it stays see-through for the whole shot.
+ */
+export function shotViews(pass: Pass, k: number, frames: readonly ShotFrame[], timing: Pick<Timing, "cycle">, still: boolean): { pose: CameraPose; at: number }[] {
+  const time = pass.times.shots[k + 1];
+  if (!time) return [];
+  return [time.arrive, (time.arrive + time.end) / 2, Math.max(time.arrive, time.end - 1e-3)].map((t) => {
+    const { pose, playhead } = momentOf(pass, t, frames, timing, still);
+    return { pose, at: playhead };
+  });
+}

@@ -69,7 +69,7 @@ async function proposal() {
 const motionUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`;
 const onMotion = (page: Page) => openMotion(page, line.workspace.id);
 /** The module's tour as look.json keeps it: empty while the tour is made from the motion. */
-const savedTour = async (): Promise<{ look?: string; shots?: { title: string; transition?: string; camera?: { start: { position: number[] }; follow?: string } }[] }> => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tour ?? {};
+const savedTour = async (): Promise<{ look?: string; shots?: { title: string; transition?: string; seeThrough?: string | string[]; camera?: { start: { position: number[] }; follow?: string } }[] }> => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tour ?? {};
 
 /** Asks Kinora to find what moves with `/find` and the hint, and sends, wherever the bar is. */
 async function startRun(place: Page | Locator, hint: string) {
@@ -1042,6 +1042,15 @@ test("the Tour card lists a tour made from the motion: a new title, look and cam
   await expect.poll(async () => (await savedTour()).shots?.[0]?.transition).toBe("cut");
   await wayIn.getByRole("radio", { name: "Glide" }).click();
   await expect.poll(async () => Object.keys((await savedTour()).shots?.[0] ?? {})).not.toContain("transition");
+  // See through: the part selected on the stage, then whatever is in the way, then nothing again.
+  const glass = tourCard.getByRole("radiogroup", { name: "What the shot draws see-through" });
+  await glass.getByRole("radio", { name: "Selected" }).click();
+  await expect.poll(async () => (await savedTour()).shots?.[0]?.seeThrough).toEqual([(await truthGroup("stop1"))[1]]);
+  await expect(glass.getByRole("radio", { name: "Chosen" })).toBeChecked();
+  await glass.getByRole("radio", { name: "Auto" }).click();
+  await expect.poll(async () => (await savedTour()).shots?.[0]?.seeThrough).toBe("auto");
+  await glass.getByRole("radio", { name: "Off" }).click();
+  await expect.poll(async () => Object.keys((await savedTour()).shots?.[0] ?? {})).not.toContain("seeThrough");
 
   // Set start keeps where the camera stands now as the shot's own camera, in mm. It may follow a
   // thing the cycle moves, and the shot frames itself again once the camera is taken off.

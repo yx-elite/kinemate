@@ -87,5 +87,10 @@ describe("tour shapes", () => {
     expect(SuggestedTour.safeParse([shot, { ...shot, from: [0, 0, 0] }]).success).toBe(false);
     expect(SuggestedTour.safeParse([shot, { ...shot, seconds: 1 }]).success).toBe(false);
     expect(SuggestedTour.safeParse([shot, { ...shot, move: "zoom" }]).success).toBe(false);
+    // What a shot draws see-through: the parts in the way, or chosen parts, and nothing else.
+    expect(SuggestedTour.safeParse([shot, { ...shot, seeThrough: "auto" }]).success).toBe(true);
+    expect(SuggestedTour.safeParse([shot, { ...shot, seeThrough: ["Line/Guard:1"] }]).success).toBe(true);
+    expect(SuggestedTour.safeParse([shot, { ...shot, seeThrough: "yes" }]).success).toBe(false);
+    expect(SuggestedTour.safeParse([shot, { ...shot, seeThrough: [] }]).success).toBe(false);
   });
 });

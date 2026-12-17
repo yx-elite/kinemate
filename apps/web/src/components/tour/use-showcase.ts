@@ -1,7 +1,7 @@
 "use client";
 
 import { carriedThings, type DrawnBox, type MotionFile, moverOf, ownerOf, type ShotCamera, type Side, timing, type Tour, type TourLook, type TourShot, tourStart, tourTimes, type Up } from "@kinemate/schema";
-import type { PreviewHandle } from "@kinemate/viewer";
+import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
 import { useReducedMotion } from "motion/react";
 import { type RefObject, useCallback, useEffect, useMemo, useState } from "react";
 import { useChoice } from "@/components/look/use-choice";
@@ -71,7 +71,23 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
     const stage = view.current;
     return stage && shotFrames(stage, of, times, partsOf, up === "z" ? [0, 0, 1] : [0, 1, 0], follow);
   };
-  const player = useTour({ view, timing: times, still, framesOf });
+  /** The parts a shot frames: its own, or its step's, or none for the whole machine. */
+  const shotParts = (shot: TourShot) => shot.parts ?? (shot.step ? partsOf(shot.step) : []);
+  /** The parts a shot looks at: what its camera follows, a group or a part inside one, or else what it frames. */
+  const lookedAt = (shot: TourShot): readonly string[] => {
+    const id = shot.camera?.follow;
+    if (id === undefined) return shotParts(shot);
+    const group = motion?.groups.find((found) => found.id === id);
+    return group ? group.parts : motion && moverOf(motion.groups, id) ? [id] : [];
+  };
+  /** The parts a shot draws see-through: those it chose, or with `auto` those in the way of what it looks at, from where its camera stands at `views`. */
+  const glassOf = (shot: TourShot, views: () => { pose: CameraPose; at: number }[]) => {
+    const wanted = shot.seeThrough;
+    if (wanted !== "auto") return wanted ?? null;
+    const paths = lookedAt(shot);
+    return view.current?.inTheWayOf(views().map((one) => ({ ...one, paths }))) ?? null;
+  };
+  const player = useTour({ view, timing: times, still, framesOf, glassOf });
   const length = useMemo(() => tourTimes(shots, times, tourStart(shots, times)).length, [shots, times]);
   const words = useMemo(() => (motion ? wordsFor(motion, motion.steps) : null), [motion]);
   const stepList = useMemo(
@@ -140,8 +156,7 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
       const mm = (point: readonly number[]) => [0, 1, 2].map((axis) => Math.round((point[axis]! - (now && then ? now[axis]! - then[axis]! : 0)) * 1000)) as [number, number, number];
       return { position: mm(pose.position), target: mm(pose.target) };
     },
-    /** The parts a shot frames: its own, or its step's, or none for the whole machine. */
-    shotParts: (shot: TourShot) => shot.parts ?? (shot.step ? partsOf(shot.step) : []),
+    shotParts,
     path,
     setPath,
     setCardOpen,

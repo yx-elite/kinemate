@@ -240,7 +240,7 @@ function ShotRow({ shot, at, picture, step, canEdit, open, onOpen, onPlay, onMov
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-h-7 items-center gap-2">
-      <span className="w-14 shrink-0 text-xs text-muted-foreground">{label}</span>
+      <span className="w-18 shrink-0 text-xs text-muted-foreground">{label}</span>
       <div className="flex min-w-0 flex-1 items-center gap-1.5">{children}</div>
     </div>
   );
@@ -249,11 +249,38 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 /** What a shot shows: the whole machine, its step's parts, or parts you chose. */
 type Shows = "machine" | "step" | "parts";
 
+/**
+ * What a shot draws see-through while it shows: nothing, the parts in the way of what it looks at,
+ * found for the whole shot, or parts you chose, starting with the one selected on the stage. While
+ * some are chosen, the selected part can join them.
+ */
+function SeeThroughField({ shot, selected, onChange }: Pick<FieldsProps, "shot" | "selected" | "onChange">) {
+  const chosen = Array.isArray(shot.seeThrough) ? shot.seeThrough : null;
+  const value = shot.seeThrough === "auto" ? "auto" : chosen ? "chosen" : "off";
+  const choices = [{ value: "off" as const, label: "Off" }, { value: "auto" as const, label: "Auto" }, ...(chosen || selected ? [{ value: "chosen" as const, label: chosen ? "Chosen" : "Selected" }] : [])];
+  const pick = (next: typeof value) => onChange({ seeThrough: next === "off" ? undefined : next === "auto" ? "auto" : (chosen ?? (selected ? [selected.path] : undefined)) });
+  const joins = chosen && selected && !chosen.includes(selected.path) ? selected : null;
+  return (
+    <>
+      <Segmented size="sm" label="What the shot draws see-through" value={value} onChange={pick} choices={choices} />
+      {chosen && <span className="truncate text-xs text-muted-foreground">{chosen.length === 1 ? "1 part" : `${chosen.length} parts`}</span>}
+      {joins && (
+        <Tooltip>
+          <TooltipTrigger aria-label={`Add ${joins.name} to see through`} render={<Button variant="quiet" size="icon-sm" onClick={() => onChange({ seeThrough: [...chosen!, joins.path] })} />}>
+            <Plus size={14} />
+          </TooltipTrigger>
+          <TooltipContent side="top">Add the selected part</TooltipContent>
+        </Tooltip>
+      )}
+    </>
+  );
+}
+
 type FieldsProps = Pick<Props, "steps" | "sides" | "selected" | "viewFor" | "followChoices"> & { shot: TourShot; onChange: (next: Partial<TourShot>) => void };
 
 /**
  * The fields of an open shot: its title and words, its view, camera move, side, how the tour goes
- * into it, its step, what it shows, and how long it stays. A shot whose start or end was set from the view has its own camera: it
+ * into it, its step, what it draws see-through, what it shows, and how long it stays. A shot whose start or end was set from the view has its own camera: it
  * dollies between them, and may follow a thing, so the move, side and what it shows step aside.
  */
 function ShotFields({ shot, steps, sides, selected, viewFor, followChoices, onChange }: FieldsProps) {
@@ -332,6 +359,9 @@ function ShotFields({ shot, steps, sides, selected, viewFor, followChoices, onCh
           onChange={(step) => onChange({ step: step || undefined })}
           className="w-full"
         />
+      </Field>
+      <Field label="See through">
+        <SeeThroughField shot={shot} selected={selected} onChange={onChange} />
       </Field>
       {!camera && (
         <Field label="Shows">

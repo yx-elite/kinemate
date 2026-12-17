@@ -335,6 +335,13 @@ export const TOUR_TRANSITIONS = ["glide", "cut", "fade"] as const;
 export const TourTransition = z.enum(TOUR_TRANSITIONS);
 export type TourTransition = z.infer<typeof TourTransition>;
 
+/**
+ * What a shot draws see-through while it shows: `auto`, every part between its camera and what it
+ * looks at, found once for the whole shot; or the parts at these paths.
+ */
+export const ShotSeeThrough = z.union([z.literal("auto"), z.array(z.string().min(1)).min(1).max(VIEW_PARTS_MAX)]);
+export type ShotSeeThrough = z.infer<typeof ShotSeeThrough>;
+
 /** How the tour shows its words: `cinema` large over the picture, `caption` in the bar under it, `callout` in a note beside the part. */
 export const TourLook = z.enum(["cinema", "caption", "callout"]);
 export type TourLook = z.infer<typeof TourLook>;
@@ -381,6 +388,7 @@ const ShotFields = z.object({
   seconds: z.number().min(TOUR_SECONDS.least).max(TOUR_SECONDS.most),
   camera: ShotCamera.optional(),
   transition: TourTransition.optional(),
+  seeThrough: ShotSeeThrough.optional(),
 });
 
 /**
@@ -389,7 +397,8 @@ const ShotFields = z.object({
  * lasts once the camera got there. With `camera`, the shot's own camera goes from its start to its
  * end instead. With `step`, the shot is that step's: the camera gets there as
  * the step starts, while the cycle plays on. `transition` is how the tour goes into it from the shot
- * before, or from where the camera stands as the tour starts: it glides there when left out.
+ * before, or from where the camera stands as the tour starts: it glides there when left out. With
+ * `seeThrough`, parts in the way turn see-through while it shows.
  */
 export const TourShot = ShotFields.extend({ id: z.string().min(1).max(40) });
 export type TourShot = z.infer<typeof TourShot>;

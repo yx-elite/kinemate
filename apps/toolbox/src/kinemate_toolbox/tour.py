@@ -41,6 +41,9 @@ PLAYBOOK = [
     "one before. `cut` for one far off or seen from another side, as films cut: cut to a station "
     "as its step starts. `fade` through dark for a new chapter, once or twice a tour at most, "
     "such as into the last wide shot of the whole cycle.",
+    "See through only when something hides what the shot shows, such as a part behind a guard "
+    "or inside a frame: set `seeThrough` to `auto` and the parts in the way turn to glass while "
+    "it shows, or list the paths of the parts to see through. Leave it out when the view is clear.",
     "Film from the front, where people stand, and its corners. Go round the back only for what "
     "moves there.",
     "Stay outside the machine: a camera inside a part is refused. Above a belt, beside a lift "

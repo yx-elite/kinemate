@@ -466,6 +466,18 @@ controls (`momentOf` in `tour-path.ts`, `dark` on each frame). With less motion 
 a fade still fades, as it moves nothing. A shot that follows something is aimed at where it is at
 that moment, so the way in lands on a moving thing without a jump.
 
+**See through.** A shot may draw parts see-through while it shows, so a gripper inside a guard or a
+pallet behind a frame stays in sight (`seeThrough`). Left out, nothing turns see-through, which suits
+most shots. `auto` finds the parts in the way once, as the tour starts: rays from where the camera
+stands as it arrives, halfway and at its end to what the shot looks at (what it follows, else its
+parts or its step's parts), with the cycle where it will be then, and turns the parts they meet to
+glass while the shot shows (`inTheWayOf` on the 3D view, `glassOf` in
+`apps/web/src/components/tour/use-showcase.ts`). A list of paths turns those parts to glass instead.
+**See through** in a shot's row of the Tour card picks Off, Auto or the part selected on the stage;
+while some are chosen, **+** adds the selected part to them. The glass fades in as the shot starts
+and out as it ends, and is gone when the tour stops. It stays where the parts were found: a moving
+part's glass doesn't move with it (see below).
+
 **Timing.** The way into a shot takes as long as its transition. A shot of a step gets
 there half a second before its step starts (`TOUR_SETTLE`), in the first loop of the cycle that
 leaves it time to come, or joins a long move late while a second of it is still to come. Until the

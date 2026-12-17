@@ -1,7 +1,7 @@
 import { type DrawnBox, mergeProposal, type ShotCamera, timing, TOUR_FADE, TOUR_GLIDE, type TourShot } from "@kinemate/schema";
 import { type CameraPose, dollyPose, shotPose } from "@kinemate/viewer";
 import { describe, expect, it } from "vitest";
-import { cameraFrame, followOf, type ShotFrame, momentOf, passOf } from "./tour-path";
+import { cameraFrame, followOf, momentOf, passOf, type ShotFrame, shotViews } from "./tour-path";
 
 const steps = [
   { id: "up", start: { first: true as const }, time: 2 },
@@ -84,6 +84,18 @@ describe("the way into a shot", () => {
 
   it("still fades with less motion, as a fade does not move the camera", () => {
     expect(at(into("fade"), into("fade").times.shots[2]!.start + TOUR_FADE / 2, true).dark).toBeCloseTo(1);
+  });
+});
+
+describe("where a shot looks from", () => {
+  it("gives the views as it arrives, halfway and at its end, each with the cycle's time, to find what is in the way", () => {
+    const pass = passOf(shots, 0, cycle, hold, 0);
+    const lift = pass.times.shots[2]!;
+    const views = shotViews(pass, 1, frames, cycle, false);
+    expect(views).toHaveLength(3);
+    expect(views[0]).toEqual({ pose: shotPose(bases[1]!, "push", 0, sky), at: at(pass, lift.arrive).playhead });
+    expect(views[2]!.pose.position[0]).toBeCloseTo(shotPose(bases[1]!, "push", 1, sky).position[0]!, 2);
+    expect(shotViews(pass, 5, frames, cycle, false)).toEqual([]);
   });
 });
 
