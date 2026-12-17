@@ -10,7 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { useKeptWidth } from "@/hooks/use-kept-width";
 import { MachineColours } from "./colour-picker";
 import { MaterialsSettings } from "./materials-settings";
-import { EVEN, type LookState } from "./parts";
+import { EVEN, type LookState, ONLY_BUILDER, TryingWhy } from "./parts";
 import { QualitySettings } from "./quality-settings";
 import { SceneSettings } from "./scene-settings";
 
@@ -40,6 +40,8 @@ type Props = Omit<Parameters<typeof SceneSettings>[0], "state" | "factoryOpen" |
     /** Hears whether the round handles on the factory floor should show: while the factory's page does. */
     onFactoryHandles: (on: boolean) => void;
     state: LookState;
+    /** Why nothing saves here, while the stage shows a saved version or another STEP file. */
+    viewingWhy?: string;
     /** Whether the panel shows its own title. Not in a drawer, which has one. */
     titled?: boolean;
     /** Where its title's close button goes: the Model page, the same stage without the settings. */
@@ -57,7 +59,7 @@ export function LookTitle() {
  * around it, what its parts are made of and how fine it is drawn, one tab each. The foot says
  * whether what you see is saved. Selecting a part opens its material.
  */
-export function LookPanel({ light, onLight, background, onBackground, materials, onMaterials, found, selected, copies, quality, onQuality, drawn, onFactoryHandles, onPointMaterial, state, titled = true, closeHref, className }: Props) {
+export function LookPanel({ light, onLight, background, onBackground, materials, onMaterials, found, selected, copies, quality, onQuality, drawn, onFactoryHandles, onPointMaterial, state, viewingWhy, titled = true, closeHref, className }: Props) {
   // A part selected before the panel opens, such as from the part's card, opens on its material.
   const [tab, setTab] = useState<Tab>(selected === null ? "scene" : "materials");
   const [factoryOpen, setFactoryOpen] = useState(false);
@@ -92,9 +94,12 @@ export function LookPanel({ light, onLight, background, onBackground, materials,
         <div className="shrink-0 px-3 pt-1 pb-2">
           <Segmented size="sm" label="Settings" value={tab} onChange={setTab} choices={TABS} className={EVEN} />
         </div>
-        {tab === "scene" && <SceneSettings light={light} onLight={onLight} background={background} onBackground={onBackground} factoryOpen={factoryOpen} onFactoryOpen={setFactoryOpen} state={state} />}
-        {tab === "materials" && <MaterialsSettings materials={materials} onChange={onMaterials} found={found} selected={selected} copies={copies} onPoint={onPointMaterial} state={state} />}
-        {tab === "quality" && <QualitySettings quality={quality} onChange={onQuality} drawn={drawn} state={state} />}
+        {/* The foot of every tab says why a look you try isn't saved. */}
+        <TryingWhy value={viewingWhy ?? ONLY_BUILDER}>
+          {tab === "scene" && <SceneSettings light={light} onLight={onLight} background={background} onBackground={onBackground} factoryOpen={factoryOpen} onFactoryOpen={setFactoryOpen} state={state} />}
+          {tab === "materials" && <MaterialsSettings materials={materials} onChange={onMaterials} found={found} selected={selected} copies={copies} onPoint={onPointMaterial} state={state} />}
+          {tab === "quality" && <QualitySettings quality={quality} onChange={onQuality} drawn={drawn} state={state} />}
+        </TryingWhy>
       </div>
     </MachineColours>
   );

@@ -584,6 +584,7 @@ export function ModelStage({
                 drawn={drawn}
                 onPointMaterial={setPointed}
                 state={lookState}
+                viewingWhy={viewingWhy}
                 titled={titled}
                 closeHref={modelHref(workspaceId, moduleId, asked)}
               />

@@ -82,6 +82,9 @@ export type HistoryFile = z.infer<typeof HistoryFile>;
 export const HistoryEvent = HistoryFile.omit({ format: true }).extend({ id: z.string() });
 export type HistoryEvent = z.infer<typeof HistoryEvent>;
 
+/** The most events one read of the history returns. "Show more" stops there. */
+export const HISTORY_MOST = 10_000;
+
 /** The newest events of a module, newest first, and how many there are in all. */
 export const HistoryList = z.object({ events: z.array(HistoryEvent), total: z.number().int().min(0) });
 export type HistoryList = z.infer<typeof HistoryList>;

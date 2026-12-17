@@ -13,3 +13,27 @@ export function whenText(iso: string, now = Date.now()): string {
   if (at.toDateString() === yesterday.toDateString()) return "Yesterday";
   return at.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(at.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) });
 }
+
+/** The day of a time on this computer's clock: "Today", "Yesterday", then the date, such as "12 Dec" or "12 Dec 2025". */
+export function dayText(iso: string): string {
+  const at = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  if (at.toDateString() === today.toDateString()) return "Today";
+  if (at.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return at.toLocaleDateString(undefined, { day: "numeric", month: "short", year: at.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+}
+
+/** The time of day, such as "9:45 AM", as version rows show it. */
+export const timeText = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
+/** Things in the order given, split by the day of their time (`at`), each day named by `dayText`. */
+export function byDay<Item>(items: readonly Item[], at: (item: Item) => string): { day: string; items: Item[] }[] {
+  const days: { day: string; items: Item[] }[] = [];
+  for (const item of items) {
+    const day = dayText(at(item));
+    if (days.at(-1)?.day === day) days.at(-1)!.items.push(item);
+    else days.push({ day, items: [item] });
+  }
+  return days;
+}

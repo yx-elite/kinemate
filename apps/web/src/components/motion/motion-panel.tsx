@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useKept } from "@/hooks/use-kept";
 import { useKeptWidth } from "@/hooks/use-kept-width";
+import { byDay, timeText } from "@/lib/when";
 import { api } from "@/lib/api";
 import { windowId } from "@/lib/window-id";
 import { moduleApi } from "@/lib/hrefs";
@@ -702,7 +703,7 @@ function PastChats({
   const all = chats ?? [];
   const words = query.trim().toLowerCase();
   const found = words ? all.filter((chat) => askedText(chat.hint, chat.find).toLowerCase().includes(words)) : all;
-  const days = byDay(found);
+  const days = byDay(found, (chat) => chat.startedAt);
   const clearable = all.filter((chat) => chat.id !== going);
   return (
     <>
@@ -722,7 +723,7 @@ function PastChats({
         {chats?.length === 0 && <p className="px-3 py-3 text-[13px] text-muted-foreground">No chats on this computer yet.</p>}
         {words && found.length === 0 && <p className="px-3 py-3 text-[13px] text-muted-foreground">No chat asked &ldquo;{query.trim()}&rdquo;.</p>}
         <section aria-label="Past chats">
-        {days.map(({ day, chats: those }) => (
+        {days.map(({ day, items: those }) => (
           <div key={day} className="pt-1.5 pb-1">
             <div className="flex h-7 items-center justify-between px-3 text-xs text-muted-foreground">
               <span className="font-medium">{day}</span>
@@ -797,30 +798,6 @@ function ChatDot({ chat, going }: { chat: ChatListed; going: boolean }) {
 function costOf(chats: readonly ChatListed[]) {
   return { usd: chats.reduce((sum, chat) => sum + (chat.ended?.usd ?? 0), 0), usdExact: chats.every((chat) => chat.ended?.usdExact ?? true) };
 }
-
-/** Chats, newest first, split by the day they started on this computer's clock: Today, Yesterday, then the date. */
-function byDay(chats: readonly ChatListed[]) {
-  const days: { day: string; chats: ChatListed[] }[] = [];
-  for (const chat of chats) {
-    const day = dayText(chat.startedAt);
-    if (days.at(-1)?.day === day) days.at(-1)!.chats.push(chat);
-    else days.push({ day, chats: [chat] });
-  }
-  return days;
-}
-
-function dayText(iso: string) {
-  const start = new Date(iso);
-  const today = new Date();
-  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-  const date = start.toLocaleDateString(undefined, { day: "numeric", month: "short", year: start.getFullYear() === today.getFullYear() ? undefined : "numeric" });
-  if (same(start, today)) return "Today";
-  if (same(start, yesterday)) return "Yesterday";
-  return date;
-}
-
-const timeText = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 
 /**
  * One past chat, read-only. Its tool uses still show their parts. **Replay** walks the camera

@@ -201,3 +201,13 @@ export async function importFresh(page: Page, baseURL: string, parent: string, f
   await expect(page.getByText("Imported as rev01")).toBeVisible({ timeout: 150_000 });
   return { workspace, chosen, imported: Date.now() };
 }
+
+/**
+ * Stops building from the builder's chip, on a module with changes no version keeps: the dialog
+ * asks first, and this stops without saving one.
+ */
+export async function stopWithoutSaving(page: Page) {
+  await page.getByRole("main").getByRole("button", { name: /^Building:/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Stop building" }).click();
+  await page.getByRole("dialog", { name: "Save a version before you stop?" }).getByRole("button", { name: "Don't save" }).click();
+}

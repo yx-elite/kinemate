@@ -188,8 +188,9 @@ export function createBuilders({
     const { building } = entry;
     if (!building || (window && building.window !== window)) return;
     await forget(entry);
-    await releaseLock(building.held);
+    // The event first: a screen that sees the lock free reads the history, and must find it there.
     await recordEvent(building.held.root, building.held.moduleId, { kind: "stop", by: building.held.lock.builder });
+    await releaseLock(building.held);
   }
 
   const ACTIONS: Record<LockAction, (entry: Entry, module: ModuleRef, window: string) => Promise<void>> = {

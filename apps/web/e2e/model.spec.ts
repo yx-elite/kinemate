@@ -7,7 +7,7 @@ import { secondHelper, secondHome, standInPids, testMachines } from "../playwrig
 import { drawnCopies, editGlb, readModel, worldBox } from "@kinemate/geometry/read-model";
 import { LEVELS, ModelFile, PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { ask, choose, type Drawn, drawnModel, drift, freshLine, longTasks, openAndBuild, post, preview, ready, reportGraphics, shownOnModelPage, sourceCard, stillModel, watchLongTasks } from "./helpers";
+import { ask, choose, type Drawn, drawnModel, drift, freshLine, longTasks, openAndBuild, post, preview, ready, reportGraphics, shownOnModelPage, sourceCard, stillModel, stopWithoutSaving, watchLongTasks } from "./helpers";
 import { readSettings } from "./provider";
 
 const line = freshLine("model");
@@ -1156,8 +1156,7 @@ test("Fit frames the selected part, and F frames the whole model again once noth
 
 test("someone who isn't building can try a light, it is never saved, and Reset brings the saved one back", async ({ page }) => {
   await processed(page, conveyor);
-  await builderChip(page).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Stop building" }).click();
+  await stopWithoutSaving(page);
   await page.getByRole("link", { name: "Look" }).first().click();
   await page.waitForURL(/view=look/);
   await expect(lookPanel(page)).toBeVisible({ timeout: 30_000 });
@@ -1248,8 +1247,7 @@ test("@share a processed module opens from its cache: made again by itself once 
 
   // With the cache deleted, starting to build processes the newest revision again without a
   // click. The shapes come from this computer's reopen copy, so they aren't built again.
-  await builderChip(page).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Stop building" }).click();
+  await stopWithoutSaving(page);
   const paths = modulePaths(line.workspace.path, "infeed");
   await rm(paths.cache, { recursive: true });
   await page.getByRole("main").getByRole("button", { name: "Start building" }).click();
@@ -1892,8 +1890,7 @@ test("a teammate sees the processing on the builder's computer, with no Cancel",
   await expect(sourceCard(page).getByRole("button", { name: "Cancel" })).toHaveCount(0);
 
   // Stopping building stops the job, so the teammate's screen no longer shows it.
-  await builder.getByRole("main").getByRole("button", { name: /^Building:/ }).click();
-  await builder.getByRole("dialog").getByRole("button", { name: "Stop building" }).click();
+  await stopWithoutSaving(builder);
   await expect(processing).toBeHidden({ timeout: 10_000 });
 });
 

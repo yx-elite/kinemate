@@ -2,7 +2,7 @@
 
 import { shownName, type Version, VersionList } from "@kinemate/schema";
 import { Save } from "lucide-react";
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { useBuilder } from "@/components/builder-state";
 import { DeleteButton } from "@/components/delete-button";
@@ -10,6 +10,7 @@ import { useVersionKeys, useVersionNote, VersionNoteForm } from "@/components/sa
 import { SectionCard } from "@/components/section-card";
 import { still } from "@/components/still-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useNewestAnswer } from "@/hooks/use-newest-answer";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api } from "@/lib/api";
 import { moduleApi, versionsHref } from "@/lib/hrefs";
@@ -25,19 +26,7 @@ const SaveIcon = still(Save);
  * by itself when a version is saved, restored or deleted anywhere on the page.
  */
 export function useVersions(workspaceId: string, moduleId: string): [VersionList | undefined, () => void] {
-  const [list, setList] = useState<VersionList>();
-  /** How many reads started: an answer to an older read than the newest one shown is thrown away. */
-  const asked = useRef(0);
-  const shownRead = useRef(0);
-  // A failed read keeps the list shown. The next one tries again.
-  const read = () => {
-    const mine = ++asked.current;
-    return api.get(moduleApi(workspaceId, moduleId, "versions"), VersionList).then((found) => {
-      if (mine < shownRead.current) return;
-      shownRead.current = mine;
-      setList(found);
-    }, () => undefined);
-  };
+  const [list, read] = useNewestAnswer(() => api.get(moduleApi(workspaceId, moduleId, "versions"), VersionList));
   // Someone on another computer may save too, so read again whenever this tab comes back.
   useReadWhileShown(read);
   const again = useEffectEvent(() => void read());

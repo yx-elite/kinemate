@@ -2,7 +2,7 @@ import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import { cn } from "cn";
 import { Check, ChevronDown, Info as InfoIcon } from "lucide-react";
-import { type CSSProperties, type ReactNode, useId, useState } from "react";
+import { createContext, type CSSProperties, type ReactNode, use, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -139,16 +139,27 @@ export function Advanced({ children }: { children: ReactNode }) {
 export type LookState = "saved" | "saving" | "trying";
 
 /**
+ * Why a look you try isn't saved, for the foot of every tab. The panel sets it once: while the stage
+ * shows an old version or another STEP file, the reason is that, not who builds.
+ */
+export const ONLY_BUILDER = "Only the builder can save";
+export const TryingWhy = createContext(ONLY_BUILDER);
+
+/**
  * Whether the look is saved, in the foot. Saved is the quiet, usual state: a grey check, no colour.
  * Saving shows the busy dot; a look only you see, because someone else builds, a hollow one.
  */
 function SaveState({ state }: { state: LookState }) {
+  const why = use(TryingWhy);
+  const words = state === "saved" ? "Saved" : state === "saving" ? "Saving…" : why;
   return (
     <span role="status" aria-label="Look" className="flex min-w-0 items-center gap-1.5">
       <span aria-hidden className="grid size-3 shrink-0 place-items-center">
         {state === "saved" ? <Check className="size-3" strokeWidth={2.5} /> : <span className={cn("size-2 rounded-full", DOTS[state === "saving" ? "busy" : "empty"])} />}
       </span>
-      <span className="truncate">{state === "saved" ? "Saved" : state === "saving" ? "Saving…" : "Only the builder can save"}</span>
+      <span className="truncate" title={words}>
+        {words}
+      </span>
     </span>
   );
 }
