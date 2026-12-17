@@ -11,6 +11,7 @@ import { AppDialog, DialogHeading, FormFooter } from "@/components/app-dialog";
 import { useBuilder } from "@/components/builder-state";
 import { DeleteForm } from "@/components/delete-form";
 import { ErrorNote } from "@/components/error-note";
+import { HistoryCard } from "@/components/workspace/history-list";
 import { RestoreDialog } from "@/components/restore-version";
 import { NoteField, noteProblem } from "@/components/save-version";
 import { SectionCard } from "@/components/section-card";
@@ -27,26 +28,30 @@ import { deleteVersion, deleteVersionWords, SaveVersionButton, useVersions, Vers
 type Module = { workspaceId: string; moduleId: string };
 
 /**
- * The Versions page's card: every saved version of the module, newest first. Anyone can view one
- * on the 3D stage. The builder also saves a new one, brings one back, changes its note and deletes it.
+ * The Versions page's cards. The first holds every saved version of the module, newest first. Anyone
+ * can view one on the 3D stage. The builder also saves a new one, brings one back, changes its note
+ * and deletes it. Under it the History card, which shares the one read of the list.
  */
-export function VersionsList({ workspaceId, moduleId }: Module) {
+export function VersionsAndHistory({ workspaceId, moduleId }: Module) {
   const { canEdit } = useBuilder();
   const [list, read] = useVersions(workspaceId, moduleId);
   const versions = list?.versions;
   return (
-    <SectionCard titleId="versions-title" title="Saved versions" description="View a version, or bring it back. Restore saves your work first." actions={<SaveVersionButton onSaved={read} />}>
-      {versions &&
-        (versions.length === 0 ? (
-          <NoVersions canEdit={canEdit} />
-        ) : (
-          <ul aria-label="Saved versions" className="divide-y divide-border/50">
-            {versions.map((version, index) => (
-              <VersionActions key={version.id} workspaceId={workspaceId} moduleId={moduleId} version={version} latest={index === 0} now={version.id === list.live} canEdit={canEdit} onChange={read} />
-            ))}
-          </ul>
-        ))}
-    </SectionCard>
+    <>
+      <SectionCard titleId="versions-title" title="Saved versions" description="View a version, or bring it back. Restore saves your work first." actions={<SaveVersionButton onSaved={read} />}>
+        {versions &&
+          (versions.length === 0 ? (
+            <NoVersions canEdit={canEdit} />
+          ) : (
+            <ul aria-label="Saved versions" className="divide-y divide-border/50">
+              {versions.map((version, index) => (
+                <VersionActions key={version.id} workspaceId={workspaceId} moduleId={moduleId} version={version} latest={index === 0} now={version.id === list.live} canEdit={canEdit} onChange={read} />
+              ))}
+            </ul>
+          ))}
+      </SectionCard>
+      <HistoryCard workspaceId={workspaceId} moduleId={moduleId} versions={list} />
+    </>
   );
 }
 

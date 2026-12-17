@@ -7,6 +7,7 @@ import { ActionButton } from "@/components/action-button";
 import { useBuilder } from "@/components/builder-state";
 import { useVersionKeys, useVersionNote, VersionNoteForm } from "@/components/save-version";
 import { StatusDot } from "@/components/status-dot";
+import { useStopAsks } from "@/components/stop-building";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { itemClass, separatorClass } from "@/components/ui/dropdown-menu";
@@ -21,9 +22,23 @@ import { useMac, versionKeys } from "@/lib/shortcuts";
  * about it as a button, such as Stop building. On a 3D stage it takes the default `size`, as tall
  * as the bar's other controls, and `saveVersion`: while you build, its card then lists what you can
  * do as menu rows, Save version (with its keys) and Stop building, and the version keys open it.
+ * Stop building asks first when there are changes no version keeps (`useStopAsks`).
  */
 export function BuilderChip({ size = "sm", saveVersion = false }: { size?: "sm" | "default"; saveVersion?: boolean }) {
-  const { view, busy, act, canEdit } = useBuilder();
+  const stopAsks = useStopAsks();
+  // The dialog stands beside the chip, not in it: it must stay while the chip turns into Start building.
+  return (
+    <>
+      <Chip size={size} saveVersion={saveVersion} stopAsks={stopAsks} />
+      {stopAsks.dialog}
+    </>
+  );
+}
+
+function Chip({ size, saveVersion, stopAsks }: { size: "sm" | "default"; saveVersion: boolean; stopAsks: { stop: () => void; checking: boolean } }) {
+  const builder = useBuilder();
+  const { view, act, canEdit } = builder;
+  const busy = builder.busy || stopAsks.checking;
   const [open, setOpen] = useState(false);
   // What the card shows: the note for a version, or who builds. It stays as it was while the card closes.
   const [noting, setNoting] = useState(false);
@@ -57,7 +72,8 @@ export function BuilderChip({ size = "sm", saveVersion = false }: { size?: "sm" 
   const canSave = saveVersion && canEdit;
   const stop = () => {
     setOpen(false);
-    if (step) act(step.action);
+    if (step?.action === "stop") stopAsks.stop();
+    else if (step) act(step.action);
   };
   return (
     <Popover

@@ -16,6 +16,15 @@ import { windowId } from "@/lib/window-id";
 /** What is wrong with a note, or nothing when it is fine. An empty note is fine: it saves no note. */
 export const noteProblem = (note: string) => (note ? VersionNote.safeParse(note).error?.issues[0].message : undefined);
 
+/**
+ * Saves a version of `module` with `note` when there is one, and tells every list on the page. It
+ * waits first: every edit made before the save goes into the version, also one still on its way.
+ */
+export async function saveVersion(module: { workspaceId: string; moduleId: string }, note: string): Promise<SaveResult> {
+  await editsLanded();
+  return api.post(moduleApi(module.workspaceId, module.moduleId, "versions"), SaveResult, { window: windowId(), ...(note && { note }) }).finally(versionsChanged);
+}
+
 /** The note you type for a version, and the save that takes it. */
 export type VersionNoteState = { typed: string; setTyped: (typed: string) => void; saving: boolean; save: () => void };
 
@@ -36,16 +45,13 @@ export function useVersionNote({ onSend, onAnswer }: { onSend: () => void; onAns
     setSaving(true);
     onSend();
     try {
-      // Every edit made before Save goes into the version, also one still on its way.
-      await editsLanded();
-      const result = await api.post(moduleApi(module.workspaceId, module.moduleId, "versions"), SaveResult, { window: windowId(), ...(note && { note }) });
+      const result = await saveVersion(module, note);
       if (result.kind === "same") toast(`This is saved already, as ${result.version.id}. Nothing new was saved.`);
       else {
         toast.success(`Saved as ${result.version.id}`);
         // A note typed again while this save was on its way stays.
         setTyped((now) => (now === typed ? "" : now));
       }
-      versionsChanged();
       onAnswer?.();
     } catch (failure) {
       toast.error(failure instanceof ApiError ? failure.message : "Kinemate couldn't save the version.");

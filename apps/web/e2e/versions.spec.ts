@@ -1,7 +1,7 @@
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { ask, choose, freshLine, openAndBuild, post } from "./helpers";
+import { ask, choose, freshLine, openAndBuild, post, stopWithoutSaving } from "./helpers";
 
 const line = freshLine("versions");
 
@@ -106,7 +106,7 @@ test("deletes a version after asking, and never uses its number again", async ({
 
   await versionsCard(page).getByRole("button", { name: "Delete v002" }).click();
   await dialog.getByRole("button", { name: "Delete version" }).click();
-  await expect(page.getByText("Deleted v002")).toBeVisible();
+  await expect(page.getByText("Deleted v002", { exact: true })).toBeVisible();
   await expect(dialog).toHaveCount(0);
   await expect(rows(page)).toHaveCount(1);
   expect(await readdir(path.join(versionsFolder(), "v002"))).toEqual(expect.arrayContaining(["deleted.json"]));
@@ -304,12 +304,11 @@ test("the Versions page lists every version with what you can do, and only View 
   // Delete asks first, from the row's menu.
   await fromMenu(page, "v003", "Delete version…");
   await page.getByRole("dialog", { name: "Delete v003?" }).getByRole("button", { name: "Delete version" }).click();
-  await expect(page.getByText("Deleted v003")).toBeVisible();
+  await expect(page.getByText("Deleted v003", { exact: true })).toBeVisible();
   await expect(pageRows(page)).toHaveCount(2);
 
-  // Without the lock you can still view a version, and nothing else.
-  await builderChip(page).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Stop building" }).click();
+  // Without the lock you can still view a version, and nothing else. v003 kept the dimmed light, so Stop asks.
+  await stopWithoutSaving(page);
   await expect(versionsPage(page).getByRole("button", { name: "Save version" })).toBeDisabled();
   await expect(versionsPage(page).getByRole("link", { name: "View v001" })).toBeVisible();
   await expect(versionsPage(page).getByRole("button", { name: /^(Restore|More actions for) v001$/ })).toHaveCount(0);
@@ -527,4 +526,151 @@ test("the version the module is just like now is marked, and has no Restore", as
   await page.reload();
   await expect(versionsPage(page).getByRole("button", { name: /^Restore v00\d$/ })).toHaveCount(2);
   await expect(versionsPage(page).getByText("Current", { exact: true })).toHaveCount(0);
+});
+
+/** The dialog that asks before Stop building, when there are changes no version keeps. */
+const stopDialog = (page: Page) => page.getByRole("dialog", { name: "Save a version before you stop?" });
+const startBuilding = (page: Page) => page.getByRole("main").getByRole("button", { name: "Start building" });
+
+/** Presses Stop building in the builder's card. */
+async function pressStop(page: Page) {
+  await builderChip(page).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Stop building" }).click();
+}
+
+test("Stop building asks first when there are changes no version keeps: save and stop, stop without saving, or keep building", async ({ page, baseURL }) => {
+  // Before the first import there is nothing to save: it stops at once.
+  await openAndBuild(page, line.workspace.id);
+  await pressStop(page);
+  await expect(startBuilding(page)).toBeVisible();
+  await expect(stopDialog(page)).toHaveCount(0);
+
+  // An imported STEP file is in no version: Stop asks, and Cancel keeps you building.
+  await startBuilding(page).click();
+  await importStep(page, "a", "rev01");
+  await pressStop(page);
+  await expect(stopDialog(page)).toContainText("You made changes that no version keeps yet.");
+  await expect(stopDialog(page).getByRole("textbox", { name: "Note" })).toBeFocused();
+  await stopDialog(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(stopDialog(page)).toHaveCount(0);
+  await expect(builderChip(page)).toHaveAccessibleName("Building: you");
+  expect(await readdir(versionsFolder()).catch(() => [])).toEqual([]);
+
+  // A note that is too long saves nothing. Save saves with the note, then stops.
+  await pressStop(page);
+  await stopDialog(page).getByRole("textbox", { name: "Note" }).fill("x".repeat(121));
+  await expect(stopDialog(page).getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await stopDialog(page).getByRole("textbox", { name: "Note" }).fill("Belt done");
+  await stopDialog(page).getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved as v001. You stopped building.")).toBeVisible();
+  await expect(stopDialog(page)).toHaveCount(0);
+  await expect(startBuilding(page)).toBeVisible();
+  await expect(rows(page).first().getByTitle("Belt done")).toBeVisible();
+
+  // v001 keeps the module as it is: Stop stops at once.
+  await startBuilding(page).click();
+  await expect(builderChip(page)).toHaveAccessibleName("Building: you");
+  await pressStop(page);
+  await expect(startBuilding(page)).toBeVisible();
+  await expect(stopDialog(page)).toHaveCount(0);
+
+  // A change made a moment ago is seen: Stop reads the versions again. Don't save saves nothing.
+  await startBuilding(page).click();
+  await expect(builderChip(page)).toHaveAccessibleName("Building: you");
+  await dim(page, 0.5);
+  await pressStop(page);
+  await stopDialog(page).getByRole("button", { name: "Don't save" }).click();
+  await expect(startBuilding(page)).toBeVisible();
+  await expect(stopDialog(page)).toHaveCount(0);
+  expect(await readdir(versionsFolder())).toEqual(["v001"]);
+
+  // On the 3D stage the builder's card asks the same way, and Enter saves and stops.
+  await startBuilding(page).click();
+  await sidePanel(page).getByRole("link", { name: "Model" }).click();
+  await page.waitForURL(/\/model$/);
+  await (await builderCard(page)).getByRole("button", { name: "Stop building" }).click();
+  await expect(stopDialog(page).getByRole("textbox", { name: "Note" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Saved as v002. You stopped building.")).toBeVisible();
+  await expect(startBuilding(page)).toBeVisible();
+  expect((await moduleFile("versions", "v002", "look.json")).light).toEqual({ brightness: 0.5 });
+
+  // A save that fails keeps you building and says why: here another window took the lock meanwhile.
+  await startBuilding(page).click();
+  await expect(builderChip(page)).toHaveAccessibleName("Building: you");
+  await dim(page, 0.6);
+  await (await builderCard(page)).getByRole("button", { name: "Stop building" }).click();
+  await expect(stopDialog(page)).toBeVisible();
+  const lock = `workspaces/${line.workspace.id}/modules/infeed/lock`;
+  await ask(baseURL!, lock, { window: crypto.randomUUID(), action: "take" });
+  await stopDialog(page).getByRole("button", { name: "Save", exact: true }).click();
+  await expect(stopDialog(page).getByRole("alert")).toBeVisible();
+  expect(await readdir(versionsFolder())).toEqual(["v001", "v002"]);
+  expect(await moduleFile("lock.json")).toMatchObject({ builder: { user: "Engineer A" } });
+});
+
+/** The History card of the Versions page, and its rows, newest first. */
+const historyCard = (page: Page) => page.getByRole("region", { name: "History", exact: true });
+const historyRows = (page: Page) => historyCard(page).getByRole("listitem");
+
+/** Writes one event into the module's history, as a Kinemate on another computer would. */
+async function writeEvent(at: Date, event: object) {
+  const folder = path.join(line.workspace.path, "modules", "infeed", "history");
+  await mkdir(folder, { recursive: true });
+  const name = `${at.toISOString().replace(/[:.]/g, "-")}-${crypto.randomUUID().slice(0, 8)}.json`;
+  await writeFile(path.join(folder, name), JSON.stringify({ format: 1, at: at.toISOString(), ...event }));
+}
+
+test("the Versions page lists the history, newest first, in plain words, and Show more brings the rest", async ({ page }) => {
+  // Before anything happened, the card says what it will show.
+  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/versions`);
+  await expect(historyCard(page)).toContainText("Nothing happened yet");
+
+  await sidePanel(page).getByRole("link", { name: "Overview" }).click();
+  await twoVersions(page);
+  await toVersions(page);
+  await versionsPage(page).getByRole("button", { name: "Restore v001" }).click();
+  await page.getByRole("dialog", { name: "Restore v001?" }).getByRole("button", { name: "Restore v001" }).click();
+  await expect(page.getByText("Restored v001.")).toBeVisible();
+  await fromMenu(page, "v002", "Delete version…");
+  await page.getByRole("dialog", { name: "Delete v002?" }).getByRole("button", { name: "Delete version" }).click();
+  await expect(page.getByText("Deleted v002", { exact: true })).toBeVisible();
+  // v001 keeps the module as it is, so Stop stops at once. The list shows it without a reload.
+  await pressStop(page);
+
+  await expect(historyRows(page)).toHaveText([
+    /^Engineer A stopped building\d/,
+    /^Engineer A deleted v002\d/,
+    /^Engineer A restored v001 \(the work before is in v002\)\d/,
+    /^Engineer A saved v002\d/,
+    /^Engineer A saved v001\d/,
+    /^Engineer A started building · on Computer A\d/,
+  ]);
+  await expect(historyCard(page).getByRole("heading", { name: "Today" })).toBeVisible();
+  // A version that still exists leads to viewing it. A deleted one is only its number.
+  await expect(historyCard(page).getByRole("link", { name: "v001" })).toHaveCount(2);
+  await expect(historyCard(page).getByRole("link", { name: "v001" }).first()).toHaveAttribute("href", `${modelUrl()}?version=v001`);
+  await expect(historyCard(page).getByRole("link", { name: "v002" })).toHaveCount(0);
+  await expect(historyCard(page).getByRole("button", { name: "Show more" })).toHaveCount(0);
+
+  // A teammate on another computer takes over, then finds their own old session there: the list
+  // reads again when the tab comes back, here on a reload.
+  const b = { user: "Engineer B", computer: "Computer B" };
+  await writeEvent(new Date(Date.now() + 1000), { kind: "take-over", by: b, from: { user: "Engineer A", computer: "Computer A" } });
+  await writeEvent(new Date(Date.now() + 2000), { kind: "take-over", by: { ...b, computer: "Laptop B" }, from: b });
+  await writeEvent(new Date(Date.now() + 3000), { kind: "stop", by: { ...b, computer: "Laptop B" } });
+  // More than one page of older events, from two days ago.
+  const before = Date.now() - 2 * 24 * 60 * 60 * 1000;
+  for (let i = 0; i < 50; i++) await writeEvent(new Date(before - i * 60_000), { kind: i % 2 ? "stop" : "build", by: b });
+  await page.reload();
+  await expect(historyRows(page)).toHaveCount(50);
+  await expect(historyRows(page).nth(0)).toHaveText(/^Engineer B stopped building · on Laptop B\d/);
+  await expect(historyRows(page).nth(1)).toHaveText(/^Engineer B took over from Computer B · on Laptop B\d/);
+  await expect(historyRows(page).nth(2)).toHaveText(/^Engineer B took over from Engineer A · on Computer B\d/);
+  await expect(historyCard(page)).toContainText("50 of 59");
+
+  await historyCard(page).getByRole("button", { name: "Show more" }).click();
+  await expect(historyRows(page)).toHaveCount(59);
+  await expect(historyCard(page).getByRole("button", { name: "Show more" })).toHaveCount(0);
+  await expect(historyCard(page)).not.toContainText("of 59");
 });

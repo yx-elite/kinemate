@@ -285,7 +285,9 @@ truth files say what moves and where each pin is; the score can't score them yet
       on a light page, the stage also puts `data-tone="dark"` on `<html>`: every `menu` is then a
       dark island with the dark theme's colours, so its words, icons and lines show on the dark that
       glows through. `dark:` classes work inside it. A lone control on the stage with no card around
-      it, such as the builder's chip, joins with `on-stage`. A card's title
+      it, such as the builder's chip, joins with `on-stage`. The version switch beside the module's
+      name (`VersionSwitch` in `components/model/version-switch.tsx`) says what the stage shows (Current,
+      a saved version or another STEP file), and its menu leads to the others. A card's title
       row is `CARD_TITLE_ROW` in `components/model/stage-card.ts`: 48 px, its button 10 px
       from the top and the side, and the name in the display font (`CARD_TITLE`). No line
       stands under a card's title, and none splits its parts: they stand apart by space. Only a
