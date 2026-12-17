@@ -3,7 +3,7 @@ import { along, type MotionFile, startOfCycle } from "./motion.ts";
 import { linkage, pinLoops } from "./linkage.ts";
 import { dot, isStill, jointMove, type Move, minus, movedPoint, type Point, shift, STILL, after, turned, undo, unit } from "./moves.ts";
 
-export { isStill, type Move, movedPoint, STILL } from "./moves.ts";
+export { isStill, type Move, movedPoint, STILL, undo } from "./moves.ts";
 
 // Where everything is at any time of the cycle: the one sum the 3D view, the timeline and Kinora
 // all read. A slide or turn stands where its moves put it, on top of the group it is mounted on.
@@ -465,6 +465,12 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
   };
 }
 
+/** Whether `path` is `other`, or a part or sub-assembly inside it. */
+export const inside = (path: string, other: string) => path === other || path.startsWith(`${other}/`);
+
+/** The one of `movers` that moves the part or sub-assembly at `path`: the one it is, or is inside. */
+export const moverOf = <T extends { parts: readonly string[] }>(movers: readonly T[], path: string): T | undefined => movers.find((mover) => mover.parts.some((part) => inside(path, part)));
+
 /**
  * The box as drawn around the parts at `paths`, and the parts inside a sub-assembly one names, from
  * the part list's boxes. None when none of them has a box.
@@ -473,7 +479,7 @@ export function boxAround(paths: readonly string[], parts: readonly { path: stri
   const low = [Infinity, Infinity, Infinity];
   const high = [-Infinity, -Infinity, -Infinity];
   for (const part of parts) {
-    if (!paths.some((path) => part.path === path || part.path.startsWith(`${path}/`))) continue;
+    if (!paths.some((path) => inside(part.path, path))) continue;
     for (let axis = 0; axis < 3; axis++) {
       low[axis] = Math.min(low[axis], part.box[0][axis]);
       high[axis] = Math.max(high[axis], part.box[1][axis]);

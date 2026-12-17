@@ -1,8 +1,8 @@
-import type { TreeNode } from "@kinemate/schema";
+import { inside, type TreeNode } from "@kinemate/schema";
 import { useEffect, useMemo, useState } from "react";
 import { useKept } from "@/hooks/use-kept";
 import type { History } from "./use-history";
-import { above, childrenIn, groupHidden, type Groups, type Hiding, hiddenParts, hideIn, isHidden, NOTHING_HIDDEN, outside, parseHidden, showIn, within } from "./hidden-parts";
+import { above, childrenIn, groupHidden, type Groups, type Hiding, hiddenParts, hideIn, isHidden, NOTHING_HIDDEN, outside, parseHidden, showIn } from "./hidden-parts";
 
 /**
  * The parts this person hid in the 3D view of one revision, kept by this browser under `key`, and
@@ -39,8 +39,8 @@ export function useHiddenParts(key: string, nodes: TreeNode[], groups: Groups, h
     // The sub-assemblies above it show, as it is inside them.
     const route = new Set(above(only));
     return {
-      hidden: [...outside(only, roots, childrenOf), ...yours.filter((path) => within(only, path))],
-      has: (path: string) => (within(only, path) ? asLeft(path) : !route.has(path)),
+      hidden: [...outside(only, roots, childrenOf), ...yours.filter((path) => inside(path, only))],
+      has: (path: string) => (inside(path, only) ? asLeft(path) : !route.has(path)),
     };
   }, [hiding, grouped, asLeft, only, roots, childrenOf]);
   const count = useMemo(() => (hidden.length ? hiddenParts(has, nodes) : 0), [hidden, has, nodes]);
@@ -84,7 +84,7 @@ export function useHiddenParts(key: string, nodes: TreeNode[], groups: Groups, h
       const found = paths.filter((path) => known.has(path));
       if (!found.length) return;
       const showing = found.every(has);
-      const ends = only !== null && !found.every((path) => within(only, path));
+      const ends = only !== null && !found.every((path) => inside(path, only));
       change({ hiding: showing ? showIn(hiding, found, groups, childrenOf) : hideIn(hiding, found, groups), ...(ends && { isolated: null }) });
     },
     /** Shows only the part or sub-assembly at `path`, and itself even if it was hidden, or ends Show only for null. */

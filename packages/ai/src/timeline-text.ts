@@ -1,4 +1,4 @@
-import { AWAY, type Belt, boxesOf, boxMiddle, carriedThings, type ChosenRef, type CycleStep, type DrawnBox, GROUND, type Group, type MotionFile, type MotionStep, type MoveProfile, draftOf, movedPoint, moveFrom, ownerOf, placesOf, type Proposal, timing, turnsRound } from "@kinemate/schema";
+import { AWAY, type Belt, boxAround, boxesOf, boxMiddle, carriedThings, type ChosenRef, type CycleStep, type DrawnBox, GROUND, type Group, type MotionFile, type MotionStep, type MoveProfile, draftOf, movedPoint, moveFrom, ownerOf, placesOf, type Proposal, timing, turnsRound } from "@kinemate/schema";
 
 /** A step of the timeline or of a proposal's draft cycle: what both have, and what only the timeline's steps have. */
 type AnyStep = CycleStep | (MotionStep & { approved?: unknown });
@@ -217,14 +217,6 @@ export function chosenText(motion: Pick<MotionFile, "belts" | "groups" | "steps"
   return `The engineer chose ${which} on the timeline, and the message is about ${chosen.length === 1 ? "it" : "them"}. Change only ${chosen.length === 1 ? "it" : "them"}, with the step tools:\n\`\`\`json\n${JSON.stringify(chosen, null, 1)}\n\`\`\``;
 }
 
-/** The box of the part at `path`, or around every part inside it when it is a sub-assembly. */
-function boxAround(path: string, parts?: PartBoxes): DrawnBox | undefined {
-  const inside = parts?.filter((part) => part.path === path || part.path.startsWith(`${path}/`)) ?? [];
-  if (inside.length === 0) return undefined;
-  const side = (pick: (...values: number[]) => number, corner: 0 | 1) => [0, 1, 2].map((axis) => pick(...inside.map((part) => part.box[corner][axis]))) as [number, number, number];
-  return [side(Math.min, 0), side(Math.max, 1)];
-}
-
 /**
  * What the engineer points at in this chat, by number: each part by its path in the part list, which
  * ends with the copy's number, so it names one copy of a part the machine has several of, with
@@ -242,7 +234,7 @@ export function chosenRefsText(earlier: readonly ChosenRef[], now: readonly Chos
         const mover = motion && [...motion.belts, ...motion.groups].find((found) => found.id === ref.mover);
         return `- @${ref.n}: ${mover ? `${mover.name} (${ref.mover}), a ${motion.belts.includes(mover as Belt) ? "belt" : "moving group"}` : `${ref.words} (${ref.mover})`}`;
       }
-      const box = boxAround(ref.path, parts);
+      const box = boxAround([ref.path], parts ?? []);
       return `- @${ref.n}: the part ${ref.path}${box ? `, its middle at [${boxMiddle(box).map((value) => Math.round(value)).join(", ")}] mm in the drawing` : ""}`;
     });
   const about = now.map((ref) => `@${ref.n}`).join(", ");

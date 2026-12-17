@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MotionFile, type MotionStep } from "./index.ts";
-import { type DrawnBox, movedPoint, placesOf } from "./places.ts";
+import { type DrawnBox, inside, movedPoint, moverOf, placesOf } from "./places.ts";
 
 // A small line, up along Y: the top belt carries pallets toward −X past Station 1 (x 500) to
 // Station 2 (x 0), where a pop-up under the belt lifts the pallet 70 mm of its 80 mm stroke: it
@@ -370,5 +370,25 @@ describe("placesOf with real speeds, start places, endless turns and copies", ()
     expect(places.held.get("pallet-c")).toEqual([{ from: 0, on: "top" }]);
     // Put where Pallet B stands as drawn, it stands in the same place from the start.
     expect(placesOf(copied("Station 1"), boxes(0, 900)).clashes).toContainEqual({ a: "pallet-b", b: "pallet-c", from: 0 });
+  });
+});
+
+describe("paths inside others", () => {
+  it("takes in the part itself and every part inside it, not one whose name only starts the same", () => {
+    expect(inside("Line/Frame:1", "Line/Frame:1")).toBe(true);
+    expect(inside("Line/Frame:1/Feet:1/Foot:2", "Line/Frame:1")).toBe(true);
+    expect(inside("Line/Motor:10", "Line/Motor:1")).toBe(false);
+    expect(inside("Line", "Line/Frame:1")).toBe(false);
+  });
+
+  it("finds what moves a part: the mover it is, or is inside", () => {
+    const movers = [
+      { id: "lift", parts: ["Line/Lift:1"] },
+      { id: "arm", parts: ["Line/Arm:1/Link", "Line/Arm:1/Gripper:1"] },
+    ];
+    expect(moverOf(movers, "Line/Lift:1")?.id).toBe("lift");
+    expect(moverOf(movers, "Line/Arm:1/Gripper:1/Finger:2")?.id).toBe("arm");
+    expect(moverOf(movers, "Line/Arm:1")).toBeUndefined();
+    expect(moverOf(movers, "Line/Frame:1")).toBeUndefined();
   });
 });
