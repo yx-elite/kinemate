@@ -1,7 +1,8 @@
 "use client";
 
-import { type LockAction, shownName, WindowLockState } from "@kinemate/schema";
+import { type LockAction, ModuleChanged, shownName, WindowLockState } from "@kinemate/schema";
 import { AppWindow } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, use, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { HandGrabIcon } from "@/components/icons/hand-grab";
@@ -12,6 +13,7 @@ import { type AnimatedIcon, still } from "@/components/still-icon";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
+import { moduleChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
 
 /** How often a screen asks for the lock, so changes made elsewhere show within a few seconds. */
@@ -76,9 +78,48 @@ export function BuilderProvider({ workspaceId, moduleId, children }: { workspace
     });
   }
 
+  useFollowChanges(moduleApi(workspaceId, moduleId, "changed"), state?.kind);
+
   const view = state && { ...describeLock(state, secondsLeft), kind: state.kind };
   const you = state?.kind === "mine" ? shownName(state.lock.builder) : undefined;
   return <BuilderContext value={{ module: { workspaceId, moduleId }, view, canEdit: state?.kind === "mine", you, busy, act }}>{children}</BuilderContext>;
+}
+
+/**
+ * While someone else builds, asks every few seconds whether the module changed, and once more each
+ * time the lock changes hands, as the builder may have saved just before they stopped. When it
+ * moved, the page reads again: the server's part once, which brings the look and the placement, and
+ * every part that reads for itself, through `moduleChanged`. The window that builds asks no more: its
+ * own saves are no news to it.
+ */
+function useFollowChanges(path: string, kind: WindowLockState["kind"] | undefined) {
+  const router = useRouter();
+  const watching = kind !== undefined && kind !== "mine" && kind !== "free";
+  /** When the module last changed, as far as the page shows. Undefined until the first read, and while this window builds. */
+  const seen = useRef<string>(undefined);
+  const now = useRef(kind);
+  /** Reads run one after another, so two never both find the same move. */
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const read = () => {
+    queue.current = queue.current
+      .then(async () => {
+        const { changedAt } = await api.get(path, ModuleChanged);
+        if (seen.current !== undefined && seen.current !== changedAt) {
+          router.refresh();
+          moduleChanged();
+        }
+        seen.current = now.current === "mine" ? undefined : changedAt;
+      })
+      // A failed read changes nothing. The next one tries again.
+      .catch(() => undefined);
+    return queue.current;
+  };
+  useReadWhileShown(() => (watching ? read() : Promise.resolve()), ASK_EVERY);
+  const readOnce = useEffectEvent(() => void read());
+  useEffect(() => {
+    now.current = kind;
+    if (kind !== undefined) readOnce();
+  }, [kind]);
 }
 
 export function useBuilder(): Builder {

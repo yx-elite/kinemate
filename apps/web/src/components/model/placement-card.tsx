@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { separatorClass } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
 import { useLandsBeforeVersion } from "@/hooks/use-lands-before-version";
+import { same, useNewSaved } from "@/hooks/use-new-saved";
 import { windowId } from "@/lib/window-id";
 import { BarCard } from "./bar-card";
 
@@ -22,10 +23,14 @@ export type SavedPlacement = { chosen: PlacementChoice; guess: Up };
 /**
  * How the machine stands, and a way to change it, which takes effect at once. In the window that
  * builds (`canSave`) each change is saved to `path` for everyone, and put back when that fails.
- * Anyone else's lasts until they leave the page.
+ * Anyone else's lasts until they leave the page. When the builder saves a new placement while you
+ * watch, it shows here too, unless you changed it yourself.
  */
 export function usePlacement(path: string, { chosen: saved, guess }: SavedPlacement, canSave: boolean) {
   const [chosen, setChosen] = useState(saved);
+  useNewSaved(saved, (before) => {
+    if (same(chosen, before)) setChosen(saved);
+  });
   /** The last save on its way. */
   const sending = useRef<Promise<unknown>>(Promise.resolve());
   useLandsBeforeVersion(() => sending.current);

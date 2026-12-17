@@ -21,7 +21,7 @@ import { useAction } from "@/hooks/use-action";
 import { usePhone } from "@/hooks/use-phone";
 import { api } from "@/lib/api";
 import { modelHref, moduleApi, viewingHref } from "@/lib/hrefs";
-import { versionsChanged } from "@/lib/version-signals";
+import { versionsChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
 import { deleteVersion, deleteVersionWords, SaveVersionButton, useVersions, VersionRow } from "./saved-versions";
 
