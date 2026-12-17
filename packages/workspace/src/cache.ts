@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { mkdir, rm, stat } from "node:fs/promises";
+import { mkdir, open, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { CACHE_RECIPE, ModelFile, PartsFile, RevisionFile, TreeFile } from "@kinemate/schema";
@@ -9,8 +8,7 @@ import { InvalidFileError } from "./errors.ts";
 import { publishFolder } from "./fs/publish-folder.ts";
 import { readFolder } from "./fs/read-folder.ts";
 import { type FileSchema, readJson } from "./fs/read-json.ts";
-import { writeJsonSafely } from "./fs/write-json-safely.ts";
-import { assertStillMine, type HeldLock } from "./lock/lock.ts";
+import { assertStillMine, type HeldLock, writeAsBuilder } from "./lock/lock.ts";
 import { type ModulePaths, modulePaths } from "./paths.ts";
 
 /** The files in a revision's cache folder, each with its shape. */
@@ -56,8 +54,7 @@ export async function readCache<K extends CacheKind>(root: string, moduleId: str
  */
 export async function publishCache<K extends CacheKind>(held: HeldLock, revisionId: string, kind: K, data: CacheShape<K>): Promise<void> {
   const { shape, file } = CACHE_FILES[kind];
-  await assertStillMine(held);
-  await writeJsonSafely(modulePaths(held.root, held.moduleId).revisionCache(revisionId)[file], shape, data, { compact: true });
+  await writeAsBuilder(held, modulePaths(held.root, held.moduleId).revisionCache(revisionId)[file], shape, data, { compact: true });
 }
 
 /**
@@ -118,22 +115,37 @@ export async function publishModel(held: HeldLock, revisionId: string, folder: s
 export const MODEL_FILES = ["model.glb", "model-far.glb"] as const;
 export type ModelFileName = (typeof MODEL_FILES)[number];
 
+/** Which size in model.json belongs to each 3D file. */
+const RECORDED = { "model.glb": "model", "model-far.glb": "far" } as const satisfies Record<ModelFileName, string>;
+
 /**
  * One of revision `revisionId`'s 3D files, as a stream for the browser, with its size and when its
  * model was made. Null until it is made, or when its model.json doesn't match the revision.
+ *
+ * The browser keeps a file for good under an address named by `madeAt`, so `madeAt` must surely
+ * belong to these bytes. A model made again in the moment between reading model.json and opening
+ * the file would pair the new bytes with the old time. So the file is opened first and model.json
+ * read again: `madeAt` is null unless both reads agree and the size is the one model.json gives.
  */
 export async function openModelFile(
   root: string,
   moduleId: string,
   revisionId: string,
   name: ModelFileName,
-): Promise<{ stream: ReadableStream<Uint8Array>; bytes: number; madeAt: string } | null> {
-  const model = await readCache(root, moduleId, revisionId, "model");
-  if (!model) return null;
+): Promise<{ stream: ReadableStream<Uint8Array>; bytes: number; madeAt: string | null } | null> {
+  const before = await readCache(root, moduleId, revisionId, "model");
+  if (!before) return null;
   const file = path.join(modulePaths(root, moduleId).revisionCache(revisionId).modelFolder, name);
-  const found = await stat(file).catch(() => null);
-  if (!found?.isFile()) return null;
-  return { stream: Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>, bytes: found.size, madeAt: model.madeAt };
+  const handle = await open(file).catch(() => null);
+  if (!handle) return null;
+  const found = await handle.stat();
+  if (!found.isFile()) {
+    await handle.close();
+    return null;
+  }
+  const after = await readCache(root, moduleId, revisionId, "model");
+  const sure = after?.madeAt === before.madeAt && before.files[RECORDED[name]] === found.size;
+  return { stream: Readable.toWeb(handle.createReadStream()) as ReadableStream<Uint8Array>, bytes: found.size, madeAt: sure ? before.madeAt : null };
 }
 
 /**

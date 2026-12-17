@@ -99,6 +99,14 @@ export function createBuilders({
     return state;
   }
 
+  /** Fails with `WorkspaceInUseError` while anyone else may build one of `moduleIds`. */
+  async function nobodyElseBuilds(root: string, moduleIds: { id: string; name: string }[]): Promise<void> {
+    for (const { id, name } of moduleIds) {
+      const state = await inOrder({ root, moduleId: id }, check);
+      if (someoneMayBuild(state)) throw new WorkspaceInUseError(name, state.lock);
+    }
+  }
+
   async function forget(entry: Entry): Promise<void> {
     const { building } = entry;
     entry.building = undefined;
@@ -249,11 +257,11 @@ export function createBuilders({
     /** Saves the module's placement.json, for the window that builds. */
     savePlacement: (module: ModuleRef, window: string, file: PlacementFile) => inOrder(module, async (entry) => savePlacement((await buildingIn(entry, window)).held, file)),
 
-    /** Makes changes to the module's motion.json, for the window that builds, and gives the saved file. */
-    changeMotion: (module: ModuleRef, window: string, changes: MotionChange[]) => inOrder(module, async (entry) => changeMotion((await buildingIn(entry, window)).held, changes)),
+    /** Makes changes to the module's motion.json, for the window that builds, and gives the saved file. `madeOn` is the motion they were made on (`motionStamp`). */
+    changeMotion: (module: ModuleRef, window: string, changes: MotionChange[], madeOn: string) => inOrder(module, async (entry) => changeMotion((await buildingIn(entry, window)).held, changes, madeOn)),
 
-    /** Accepts everything proposal `id` found as the module's motion.json, for the window that builds, and gives the saved file. */
-    acceptProposal: (module: ModuleRef, window: string, id: string) => inOrder(module, async (entry) => acceptProposal((await buildingIn(entry, window)).held, id)),
+    /** Accepts everything proposal `id` found as the module's motion.json, for the window that builds, and gives the saved file. `madeOn` as for `changeMotion`. */
+    acceptProposal: (module: ModuleRef, window: string, id: string, madeOn: string) => inOrder(module, async (entry) => acceptProposal((await buildingIn(entry, window)).held, id, madeOn)),
 
     /** Deletes version `id`, for the window that builds. */
     deleteVersion: (module: ModuleRef, window: string, id: string) => inOrder(module, async (entry) => deleteVersion((await buildingIn(entry, window)).held, id)),
@@ -295,14 +303,12 @@ export function createBuilders({
     /**
      * Gets the modules of the workspace at `root` ready for it to be deleted. Fails with
      * `WorkspaceInUseError` while someone else may build one, and then nothing changes. Otherwise it
-     * stops building the ones this helper builds. Someone could still start building in the moment
-     * before the folder goes; their next heartbeat then fails, as after any lost folder.
+     * stops building the ones this helper builds. The route asks `nobodyElseBuilds` again right
+     * before the folder goes. Someone could still start building in the last moment between; their
+     * next heartbeat then fails, as after any lost folder.
      */
     clearWorkspace: async (root: string, moduleIds: { id: string; name: string }[]) => {
-      for (const { id, name } of moduleIds) {
-        const state = await inOrder({ root, moduleId: id }, check);
-        if (someoneMayBuild(state)) throw new WorkspaceInUseError(name, state.lock);
-      }
+      await nobodyElseBuilds(root, moduleIds);
       await Promise.all(
         moduleIds.map(({ id }) =>
           inOrder({ root, moduleId: id }, async (entry) => {
@@ -312,6 +318,12 @@ export function createBuilders({
         ),
       );
     },
+
+    /**
+     * Fails with `WorkspaceInUseError` while anyone else may build one of `moduleIds`. Deleting
+     * asks again right before the folder goes: a teammate may have started building meanwhile.
+     */
+    nobodyElseBuilds: (root: string, moduleIds: { id: string; name: string }[]) => nobodyElseBuilds(root, moduleIds),
 
     /** Stops every heartbeat and frees every lock this helper holds. For when the helper quits. */
     releaseAll: () => Promise.allSettled([...entries.values()].map((entry) => queued(entry, stop))),

@@ -6,9 +6,15 @@ import { defineRoute } from "@/server/define-route";
 export const DELETE = defineRoute({
   handler: async (_: undefined, { id }: { id: string }) => {
     const root = await findWorkspacePath(id);
-    const { modules, broken } = await listModules(root);
     // A module whose module.json is damaged can still be built, so its lock is checked too.
-    await helperBuilders().clearWorkspace(root, [...modules, ...broken.map(({ folder }) => ({ id: folder, name: folder }))]);
+    const all = async () => {
+      const { modules, broken } = await listModules(root);
+      return [...modules, ...broken.map(({ folder }) => ({ id: folder, name: folder }))];
+    };
+    const builders = helperBuilders();
+    await builders.clearWorkspace(root, await all());
+    // Stopping took a moment: a teammate may have started building, or added a module, meanwhile.
+    await builders.nobodyElseBuilds(root, await all());
     await deleteWorkspace(root, id);
   },
 });

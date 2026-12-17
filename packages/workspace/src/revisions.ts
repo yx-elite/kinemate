@@ -1,12 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { mkdir, open, rename, rm } from "node:fs/promises";
+import { mkdir, open, rm } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { type ImportResult, type Revision, RevisionFile } from "@kinemate/schema";
 import { ImportCancelledError, ModuleNotFoundError, NotAStepFileError } from "./errors.ts";
-import { createNextNumberedFolder, listRecords, type NumberedRecords, namesIn, newestRecord, removeUnfinished, withId } from "./fs/numbered-folders.ts";
-import { retryWhileBusy } from "./fs/retry-while-busy.ts";
+import { listRecords, moveToNextNumberedFolder, type NumberedRecords, namesIn, newestRecord, removeUnfinished, withId } from "./fs/numbered-folders.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { LocalCopy } from "./local-copy.ts";
 import { assertStillMine, type HeldLock } from "./lock/lock.ts";
@@ -30,14 +29,16 @@ export type IncomingFile = { name: string; body: AsyncIterable<Uint8Array> };
  * writes a copy to this computer's own disk (`localPaths`), for the worker. When an earlier revision
  * holds the same file, it saves nothing in the workspace and says which one.
  *
+ * The whole revision is made in the import's own temporary folder and moved into place as the last
+ * step. So a cancel or a failure only ever deletes that folder, never a revision: not even one a
+ * teammate imported after this helper stopped building.
+ *
  * Fails with `NotAStepFileError`, `LockLostError` or `ImportCancelledError`, and then nothing is
  * saved. A crash leaves only a temporary folder, which `removeImportLeftovers` deletes.
  */
 export async function importStep(held: HeldLock, file: IncomingFile, signal?: AbortSignal): Promise<ImportResult> {
   const paths = modulePaths(held.root, held.moduleId);
   const temp = path.join(paths.source, `${IMPORTING}${randomUUID()}`);
-  // The revision folder this import made. A failure deletes it again.
-  let made: string | undefined;
   const local = new LocalCopy();
   try {
     // Not recursive: a module removed by someone else must not come back as an empty folder.
@@ -51,17 +52,14 @@ export async function importStep(held: HeldLock, file: IncomingFile, signal?: Ab
     const same = (await listRevisions(held.root, held.moduleId)).find((revision) => revision.sha256 === sha256);
     if (same) return { kind: "same", revision: same };
 
-    await assertStillMine(held);
-    made = await createNextNumberedFolder(revisionsIn(paths));
-    const revision = paths.revision(made);
     const saved: RevisionFile = { format: 1, fileName: file.name, bytes, sha256, importedAt: new Date().toISOString(), importedBy: held.lock.builder, program };
-    await retryWhileBusy(() => rename(tempModel, revision.model));
-    // Written last: a folder without revision.json is not a revision yet.
-    await writeJsonSafely(revision.file, RevisionFile, saved);
+    await writeJsonSafely(path.join(temp, "revision.json"), RevisionFile, saved);
+    signal?.throwIfAborted();
+    await assertStillMine(held);
+    const made = await moveToNextNumberedFolder(temp, revisionsIn(paths));
     return { kind: "imported", revision: withId(made, saved) };
   } catch (error) {
     await local.discard();
-    if (made) await rm(paths.revision(made).folder, { recursive: true, force: true });
     throw signal?.aborted ? new ImportCancelledError() : error;
   } finally {
     await rm(temp, { recursive: true, force: true });

@@ -1,8 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { type BrokenLock, LockFile } from "@kinemate/schema";
+import type { z } from "zod";
 import { InvalidFileError, LockLostError } from "../errors.ts";
 import { readFolder } from "../fs/read-folder.ts";
-import { readJson } from "../fs/read-json.ts";
+import { type FileSchema, readJson } from "../fs/read-json.ts";
+import { writeJsonSafely } from "../fs/write-json-safely.ts";
 import { retryWhileBusy } from "../fs/retry-while-busy.ts";
 import { modulePaths } from "../paths.ts";
 
@@ -44,4 +46,14 @@ export async function isStillMine(held: HeldLock): Promise<boolean> {
 /** Call before every write into the module. Throws `LockLostError` when someone took over. */
 export async function assertStillMine(held: HeldLock): Promise<void> {
   if (!(await isStillMine(held))) throw new LockLostError();
+}
+
+/**
+ * Writes `data` over the module's file `target`, for its builder. The lock is checked once the new
+ * file is written, right before it takes the old one's place: a builder whose computer stalled past
+ * a takeover finds out then, and never saves over the new builder's file. Fails with
+ * `LockLostError`, and then nothing changes. Only the moment of the rename itself is left open.
+ */
+export function writeAsBuilder<S extends FileSchema>(held: HeldLock, target: string, schema: S, data: z.infer<S>, options: { compact?: boolean } = {}): Promise<void> {
+  return writeJsonSafely(target, schema, data, { ...options, beforeRename: () => assertStillMine(held) });
 }

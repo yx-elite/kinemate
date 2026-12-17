@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
-import { HeartbeatFile, type LeftLock, type LockFile, type LockState, type Person } from "@kinemate/schema";
+import { HeartbeatFile, type LeftLock, PlacementFile, type LockFile, type LockState, type Person } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { LockHeldError, LockLostError, ModuleNotFoundError } from "../errors.ts";
 import { exists } from "../fs/exists.ts";
@@ -11,7 +11,7 @@ import { modulePaths } from "../paths.ts";
 import { currentPerson } from "../person.ts";
 import { tempFolder } from "../test-helpers.ts";
 import { startHeartbeat } from "./heartbeat.ts";
-import { assertStillMine, type HeldLock, LOCK_TIMING } from "./lock.ts";
+import { assertStillMine, type HeldLock, LOCK_TIMING, writeAsBuilder } from "./lock.ts";
 import { releaseLock, takeLock, takeOver } from "./take-lock.ts";
 import { watchLock } from "./watch-lock.ts";
 
@@ -247,6 +247,21 @@ describe("takeOver", () => {
     other.wait(TWO_MINUTES);
     expect(await other.check()).toEqual(staleState(taken.lock));
     expect(await readFile(modulePaths(root, "infeed").lock, "utf8")).toBe(lockText);
+  });
+
+  it("never lets the old builder save over a file once someone took over, and leaves no temporary file", async () => {
+    const old = await takeLock(root, "infeed");
+    const file = modulePaths(root, "infeed").placement;
+    await writeAsBuilder(old, file, PlacementFile, { format: 1, up: "z" });
+    const saved = await readFile(file, "utf8");
+    const taken = await takeOver(root, "infeed", await watchUntilStale());
+    await writeAsBuilder(taken, file, PlacementFile, { format: 1, up: "y" });
+    const theirs = await readFile(file, "utf8");
+    expect(theirs).not.toBe(saved);
+
+    await expect(writeAsBuilder(old, file, PlacementFile, { format: 1, up: "z" })).rejects.toBeInstanceOf(LockLostError);
+    expect(await readFile(file, "utf8")).toBe(theirs);
+    expect((await readdir(modulePaths(root, "infeed").root)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
 
   it("lets exactly one of two people win when both take over the same stale lock at once", async () => {
