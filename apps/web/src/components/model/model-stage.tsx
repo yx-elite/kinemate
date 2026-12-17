@@ -672,7 +672,7 @@ export function ModelStage({
                 path={showcase.path}
                 onPath={showcase.setPath}
                 viewFor={showcase.viewFor}
-                followable={showcase.followable}
+                followChoices={showcase.followChoices}
               />
             )}
             <PlacementCard chosen={placement.chosen} placed={placement.placed} onChange={(change) => void placement.change(change)} onPick={facePick.start} view={view} />

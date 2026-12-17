@@ -1,4 +1,4 @@
-import { boxMiddle, carriedThings, type DrawnBox, type MotionFile, movedPoint, placesOf, STILL, type ShotCamera, shotAt, type Timing, type TourShot, type TourTimes, tourStart, tourTimes } from "@kinemate/schema";
+import { boxMiddle, carriedThings, type DrawnBox, type MotionFile, movedPoint, moverOf, placesOf, STILL, undo, type ShotCamera, shotAt, type Timing, type TourShot, type TourTimes, tourStart, tourTimes } from "@kinemate/schema";
 import { type CameraPose, dollyPose, glidePose, type PreviewHandle, shotPose } from "@kinemate/viewer";
 
 /**
@@ -7,26 +7,55 @@ import { type CameraPose, dollyPose, glidePose, type PreviewHandle, shotPose } f
  */
 export type ShotFrame = (u: number, playhead: number) => CameraPose;
 
-/** Where the middle of the group `id` stands at `seconds` into the cycle, in metres in the machine's own frame, or null when it is not known. */
-export type Follow = (id: string, seconds: number) => readonly number[] | null;
-
-/**
- * Where each group of `motion` stands as the cycle plays, from its box as drawn (mm, by group id): a
- * copy of a carried thing goes by the box of the thing it copies.
- */
-export function followOf(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, boxes: ReadonlyMap<string, DrawnBox>): Follow {
-  const places = placesOf(motion, boxes);
-  const copies = new Map(carriedThings(motion.groups).flatMap((thing) => (thing.copyOf === undefined ? [] : [[thing.id, thing.copyOf] as const])));
-  return (id, seconds) => {
-    const box = boxes.get(id) ?? boxes.get(copies.get(id) ?? "");
-    if (!box) return null;
-    return movedPoint(places.at(seconds).get(id)?.move ?? STILL, boxMiddle(box)).map((at) => at / 1000);
-  };
-}
-
 type Point = CameraPose["position"];
 const moved = (point: readonly number[], by: (at: number, axis: number) => number): Point => [by(point[0]!, 0), by(point[1]!, 1), by(point[2]!, 2)];
 const metres = ({ position, target }: ShotCamera["start"]): CameraPose => ({ position: moved(position, (at) => at / 1000), target: moved(target, (at) => at / 1000) });
+
+/** What a camera follows, as the cycle moves it: the group that moves it, and its middle as drawn, in mm. */
+type Anchor = { group: string; middle: readonly [number, number, number] };
+
+/**
+ * Where the middle of what a camera follows stands at `seconds` into the cycle, in metres in the
+ * machine's own frame, or null when it is not known: a group or carried thing by its id, or a part
+ * or sub-assembly inside one by its path.
+ */
+export type Follow = (id: string, seconds: number) => readonly number[] | null;
+
+/** Where the parts at `paths` stand now, in metres in the machine's own frame, and the second of the cycle that is, as the 3D view shows them. Null when none shows. */
+export type Measure = (paths: readonly string[]) => { middle: readonly number[]; seconds: number } | null;
+
+/**
+ * Where each group of `motion` stands as the cycle plays, from its box as drawn (mm, by group id): a
+ * copy of a carried thing goes by the box of the thing it copies. A part or sub-assembly inside a
+ * group goes with that group, from where `measure` finds it; the group's middle stands in for it
+ * while none of it shows.
+ */
+export function followOf(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, boxes: ReadonlyMap<string, DrawnBox>, measure?: Measure): Follow {
+  const places = placesOf(motion, boxes);
+  const moveOf = (group: string, seconds: number) => places.at(seconds).get(group)?.move ?? STILL;
+  const copies = new Map(carriedThings(motion.groups).flatMap((thing) => (thing.copyOf === undefined ? [] : [[thing.id, thing.copyOf] as const])));
+  /** The middle as drawn of each part or sub-assembly followed, in mm, by its path, once measured. */
+  const drawn = new Map<string, Anchor>();
+  const anchorOf = (id: string): Anchor | null => {
+    const box = boxes.get(id) ?? boxes.get(copies.get(id) ?? "");
+    if (box) return { group: id, middle: boxMiddle(box) };
+    const known = drawn.get(id);
+    if (known) return known;
+    const group = moverOf(motion.groups, id);
+    const own = group && boxes.get(group.id);
+    if (!group || !own) return null;
+    const now = measure?.([id]);
+    if (!now) return { group: group.id, middle: boxMiddle(own) };
+    // Where the part stands now, taken back by its group's move at that moment, is where it is drawn.
+    const found = { group: group.id, middle: movedPoint(undo(moveOf(group.id, now.seconds)), moved(now.middle, (at) => at * 1000)) };
+    drawn.set(id, found);
+    return found;
+  };
+  return (id, seconds) => {
+    const anchor = anchorOf(id);
+    return anchor && movedPoint(moveOf(anchor.group, seconds), anchor.middle).map((at) => at / 1000);
+  };
+}
 
 /**
  * The frame of a shot that sets its own camera: it dollies from its start to its end. With `follow`,

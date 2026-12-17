@@ -1010,9 +1010,17 @@ test("/views asks Kinora for views: its card previews each one in 3D, a view tha
   expect(cuts).toEqual([undefined, undefined, [-1, 0, 0]]);
 });
 
-test("the Tour card lists a tour made from the motion: a new title, look and camera are kept in look.json, Play tour plays it until Escape, and reset makes it from the motion again", async ({ page }) => {
+test("the Tour card lists a tour made from the motion: a new title, look and camera, which may follow a part, are kept in look.json, Play tour plays it until Escape, and reset makes it from the motion again", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await acceptedOnTimeline(page);
+  // The stopper's roller, chosen on the stage, is one more thing a camera can follow.
+  await card(page).getByRole("button", { name: "Close the chat" }).click();
+  const tree = page.getByRole("region", { name: "Parts tree" });
+  await tree.getByRole("button", { name: "Search parts" }).click();
+  await tree.getByRole("searchbox", { name: "Search parts" }).fill("stopper roller");
+  // The line has more than one stopper unit, and Stopper 1 moves the parts of the first.
+  await tree.getByRole("button", { name: "Stopper Unit (SUB) ×2", exact: true }).click();
+  await tree.getByRole("listitem", { name: "Stopper Roller:1", exact: true }).first().getByRole("button").first().click();
   await page.getByRole("button", { name: "Showcase tour", exact: true }).click();
   const tourCard = page.getByRole("dialog", { name: "Showcase tour" });
   const rows = tourCard.getByRole("list", { name: "Shots" }).getByRole("listitem");
@@ -1038,8 +1046,12 @@ test("the Tour card lists a tour made from the motion: a new title, look and cam
   await expect(tourCard.getByRole("button", { name: "Camera move" })).toBeHidden();
   await tourCard.getByRole("button", { name: "What the camera follows" }).click();
   await page.getByRole("menuitemradio").nth(1).click();
-  await expect.poll(async () => (await cameraOf())?.follow).toBeTruthy();
+  await expect.poll(async () => (await cameraOf())?.follow).toBe("stop1");
   await expect(rows.first()).toContainText("Follows");
+  // A part inside a moving group shows with that group's name, and is followed by its path.
+  await tourCard.getByRole("button", { name: "What the camera follows" }).click();
+  await page.getByRole("menuitemradio", { name: /Stopper Roller.*Stopper 1/ }).click();
+  await expect.poll(async () => (await cameraOf())?.follow).toBe((await truthGroup("stop1"))[1]);
   await tourCard.getByRole("button", { name: "Frame the shot by itself again" }).click();
   await expect.poll(cameraOf).toBeUndefined();
   await expect(tourCard.getByRole("button", { name: "Camera move" })).toBeVisible();

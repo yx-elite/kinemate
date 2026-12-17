@@ -447,10 +447,14 @@ side, move and parts step aside until it is taken off.
 
 **Following the product.** A product is somewhere else at each time of the cycle, so a shot is tied
 to the cycle by its step: it plays while that step runs. A shot's camera may also follow a carried
-thing or a moving group (`camera.follow`). Its poses are then where the camera stands with the cycle
-at the step's start (0 s for a shot with no step), and the whole camera moves with the thing's
-middle as the cycle plays on, so a pallet filmed on the belt stays in the picture
-(`cameraFrame` and `followOf` in `apps/web/src/components/tour/tour-path.ts`).
+thing or a moving group, or a part or sub-assembly inside one (`camera.follow`: an id or a path). Its
+poses are then where the camera stands with the cycle at the step's start (0 s for a shot with no
+step), and the whole camera moves with the middle of what it follows as the cycle plays on, so a
+pallet filmed on the belt stays in the picture, and so does a gripper at the end of a turning arm,
+which swings far from the arm's middle (`cameraFrame` and `followOf` in
+`apps/web/src/components/tour/tour-path.ts`). A part goes with the group it is in: the 3D view finds
+where it stands once, and the group's move takes it from there. While none of it shows, such as a
+hidden fastener, the camera follows the group's middle.
 
 **Timing.** The camera glides 1.5 s from one shot to the next (`TOUR_GLIDE`). A shot of a step gets
 there half a second before its step starts (`TOUR_SETTLE`), in the first loop of the cycle that
@@ -476,7 +480,8 @@ title, words, view, camera, side, step, what it shows (the machine, the step's p
 own parts) and length. **Set start** and **Set end** keep where the 3D view's camera stands now as
 the shot's own camera: its start or its end, the other end staying where it was (the same place the
 first time). For a camera that follows something, the pose is set back to where that thing stood as
-the step starts. **Follow** picks what it rides along with, and the reset button beside them gives
+the step starts. **Follow** picks what it rides along with: a carried thing, a moving group, or the
+part chosen on the stage when a group moves it, with that group's name beside it. The reset button beside them gives
 the shot its own framing back. The row then says "Set view" or "Follows" in place of the move. Rows move by their grip, as saved views do. **Add shot** adds one at the end,
 and the reset button goes back to the tour made from the motion. Every change is one change of
 `look.json` (`tour`), so the stage's Undo takes it back. Only the builder changes the tour; everyone

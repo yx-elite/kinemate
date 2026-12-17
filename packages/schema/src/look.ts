@@ -353,9 +353,11 @@ const ShotPose = z
  * and glides to `end` through the shot, what it looks at moving with it. A shot with one frames
  * nothing by itself: its parts, side and move are kept for when the camera is taken off.
  *
- * With `follow`, the id of a carried thing or a moving group, the poses are where the camera stands
- * with the cycle at the shot's step start (0 s for a shot with no step), and the whole camera moves
- * with that group's middle as the cycle plays on: a product filmed on its way stays in the picture.
+ * With `follow`, the id of a carried thing or a moving group, or the path of a part or sub-assembly
+ * inside one, the poses are where the camera stands with the cycle at the shot's step start (0 s for
+ * a shot with no step), and the whole camera moves with the middle of what it follows as the cycle
+ * plays on: a product filmed on its way stays in the picture, and so does a gripper at the end of a
+ * turning arm.
  */
 export const ShotCamera = z.object({ start: ShotPose, end: ShotPose, follow: z.string().min(1).optional() });
 export type ShotCamera = z.infer<typeof ShotCamera>;

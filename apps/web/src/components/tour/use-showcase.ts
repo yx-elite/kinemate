@@ -1,6 +1,6 @@
 "use client";
 
-import { carriedThings, type DrawnBox, type MotionFile, ownerOf, type ShotCamera, type Side, timing, type Tour, type TourLook, type TourShot, tourStart, tourTimes, type Up } from "@kinemate/schema";
+import { carriedThings, type DrawnBox, type MotionFile, moverOf, ownerOf, type ShotCamera, type Side, timing, type Tour, type TourLook, type TourShot, tourStart, tourTimes, type Up } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { useReducedMotion } from "motion/react";
 import { type RefObject, useCallback, useEffect, useMemo, useState } from "react";
@@ -31,7 +31,7 @@ type Input = {
   history: History;
   /** Whether the 3D view shows the machine, so it can take the shots' pictures. */
   ready: boolean;
-  /** The groups' boxes as drawn, in mm, by group id: a shot's camera follows a group by its box. */
+  /** The groups' boxes as drawn, in mm, by group id: a shot's camera follows a group, or a part inside one, from its box. */
   boxes?: ReadonlyMap<string, DrawnBox>;
 };
 
@@ -59,7 +59,13 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
     [motion],
   );
   const still = useReducedMotion() ?? false;
-  const follow = useMemo(() => (motion && boxes ? followOf(motion, boxes) : undefined), [motion, boxes]);
+  /** Where the 3D view shows the parts at `paths` now, for a camera that follows a part. */
+  const measure = (paths: readonly string[]) => {
+    const stage = view.current;
+    const middle = stage?.middleOf(paths);
+    return stage && middle ? { middle, seconds: stage.playhead() } : null;
+  };
+  const follow = motion && boxes ? followOf(motion, boxes, measure) : undefined;
   /** The frame of each of `of`, as the 3D view frames it now: null while no model shows. */
   const framesOf = (of: readonly TourShot[]) => {
     const stage = view.current;
@@ -102,12 +108,27 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
     steps: stepList,
     stepWords,
     sides,
-    followable,
+    /**
+     * What a shot's camera can follow: the carried things and the slides and turns, then the part it
+     * follows `now` and the part `selected` on the stage, each with the group that moves it, when one does.
+     */
+    followChoices(now: string | undefined, selected: { path: string; name: string } | null) {
+      const parts = [...(now ? [{ path: now, name: now.split("/").at(-1) ?? now }] : []), ...(selected ? [selected] : [])];
+      const listed = new Set(followable.map(({ value }) => value));
+      return [
+        ...followable,
+        ...parts.flatMap(({ path, name }) => {
+          const group = motion && !listed.has(path) ? moverOf(motion.groups, path) : undefined;
+          listed.add(path);
+          return group ? [{ value: path, label: name, detail: group.name }] : [];
+        }),
+      ];
+    },
     pictures,
     framesOf,
     /**
      * Where the camera stands now, in mm in the drawing's axes, as a pose for the camera of `shot`:
-     * for one that follows a group, set back to where that group stood as the shot's step starts.
+     * for one that follows something, set back to where that stood as the shot's step starts.
      * Null while no model shows.
      */
     viewFor(shot: TourShot): ShotCamera["start"] | null {

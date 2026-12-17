@@ -1,7 +1,7 @@
-import { type ShotCamera, timing, TOUR_GLIDE, type TourShot } from "@kinemate/schema";
+import { type DrawnBox, mergeProposal, type ShotCamera, timing, TOUR_GLIDE, type TourShot } from "@kinemate/schema";
 import { type CameraPose, dollyPose, shotPose } from "@kinemate/viewer";
 import { describe, expect, it } from "vitest";
-import { cameraFrame, type ShotFrame, momentOf, passOf } from "./tour-path";
+import { cameraFrame, followOf, type ShotFrame, momentOf, passOf } from "./tour-path";
 
 const steps = [
   { id: "up", start: { first: true as const }, time: 2 },
@@ -82,5 +82,34 @@ describe("a shot that sets its own camera", () => {
   it("stays where its poses say when the thing's place is not known", () => {
     const frame = cameraFrame({ start: still, end: still, follow: "lost" }, 0, () => null);
     expect(frame(1, 3).position).toEqual([1, -2, 0.5]);
+  });
+});
+
+describe("what a camera follows", () => {
+  // An arm 1 m long turns a quarter round the z axis at its foot in its 1 s step; its gripper is at its far end.
+  const arm = mergeProposal(null, "p001", {
+    belts: [],
+    groups: [{ id: "arm", name: "Arm", parts: ["/m/arm"], evidence: "a hinge", sure: "high", kind: "turn", axis: [0, 0, 1], origin: [0, 0, 0], travel: 90, modelledAt: 0 }],
+    stations: [],
+    cycle: [{ id: "swing", do: "move", group: "arm", to: 90, start: { first: true }, time: 1, why: "swings" }],
+  });
+  const boxes = new Map<string, DrawnBox>([["arm", [[0, -10, 0], [1000, 10, 20]]]]);
+  const close = (point: readonly number[] | null, to: readonly number[]) => to.forEach((at, axis) => expect(point?.[axis]).toBeCloseTo(at));
+
+  it("follows a group by the middle of its box", () => {
+    close(followOf(arm, boxes)("arm", 1), [0, 0.5, 0.01]);
+  });
+
+  it("follows a part inside a group from where the 3D view finds it, round with its group", () => {
+    // The view finds the gripper with the arm turned all the way: it is drawn at the arm's far end.
+    const follow = followOf(arm, boxes, () => ({ middle: [0, 1, 0.01], seconds: 1 }));
+    close(follow("/m/arm/gripper", 0), [1, 0, 0.01]);
+    close(follow("/m/arm/gripper", 1), [0, 1, 0.01]);
+  });
+
+  it("follows the group's middle while none of the part shows, and nothing for a part no group moves", () => {
+    const follow = followOf(arm, boxes, () => null);
+    close(follow("/m/arm/gripper", 1), [0, 0.5, 0.01]);
+    expect(follow("/m/frame", 1)).toBeNull();
   });
 });

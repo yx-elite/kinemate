@@ -614,24 +614,23 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         for (an id from the cycle tool; the camera gets there just before it starts) and how many
         `seconds` it stays, 3 to 30. Give a shot its own `camera` to place it exactly, as
         tour_guide shows: a `start` and an `end`, each a `position` and a `target` in mm, and
-        `follow`, the id of a carried thing or group to ride along with (its poses are then as the
-        step starts). The engineer previews the tour and uses it in place of theirs. Changes
-        nothing until they do."""
+        `follow`, what it rides along with (its poses are then as the step starts): the id of a
+        carried thing or group, or the path of a part or sub-assembly inside one, such as the
+        gripper at the end of a turning arm. The engineer previews the tour and uses it in place of
+        theirs. Changes nothing until they do."""
         problem = shape_problem("SuggestedTour", shots)
         if problem is not None:
             raise ToolError(f"Not suggested: {problem}")
         nodes = machine().nodes
         # The steps a shot may wait for and the groups a camera may follow: only read when needed.
         known: set[str] = set()
-        groups: set[str] = set()
+        groups: list[dict[str, Any]] = []
         if any("step" in shot or "follow" in shot.get("camera", {}) for shot in shots):
             cycle = read_cycle()
             known = {found["id"] for found in (cycle.draft["cycle"] if cycle.draft else [])}
             known |= {found["id"] for found in (cycle.saved["steps"] if cycle.saved else [])}
             drafted = cycle.draft["groups"] if cycle.draft else []
-            for found in drafted + (cycle.saved["groups"] if cycle.saved else []):
-                groups.add(found["id"])
-                groups |= {copy["id"] for copy in found.get("copies", [])}
+            groups = drafted + (cycle.saved["groups"] if cycle.saved else [])
         problems: list[str] = camera_problems(shots, machine(), groups)
         for at, shot in enumerate(shots, start=1):
             title = shot["title"].strip()
