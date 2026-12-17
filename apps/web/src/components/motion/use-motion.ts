@@ -44,10 +44,11 @@ function withChange(motion: MotionFile, made: PendingChange): MotionFile | null 
  *
  * Every save names the motion it was made on, and the helper refuses one made on an older copy, such
  * as after another window of yours built here. The file is read again when the tab shows, when this
- * window starts or stops building, and after a save failed.
+ * window starts or stops building, and after a save failed. With `version` it is that saved
+ * version's motion, read-only.
  */
-export function useMotion(workspaceId: string, moduleId: string, newest: ProposalListed | undefined, canEdit: boolean, history: History, you = "You") {
-  const route = moduleApi(workspaceId, moduleId, "motion");
+export function useMotion(workspaceId: string, moduleId: string, newest: ProposalListed | undefined, canEdit: boolean, history: History, you = "You", version?: string) {
+  const route = moduleApi(workspaceId, moduleId, version ? `versions/${version}/motion` : "motion");
   const [saved, setSaved] = useState<MotionFile | null>();
   const [accepting, setAccepting] = useState(false);
   const latest = useRef(saved);

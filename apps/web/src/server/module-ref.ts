@@ -46,12 +46,12 @@ export function builderChangeRoute<S extends z.ZodRawShape, P extends ModulePara
   });
 }
 
-/** A GET route that lists something in a module, such as its revisions. Anyone can look. */
-export function moduleListRoute(list: (root: string, moduleId: string) => Promise<unknown>) {
+/** A GET route that reads something in a module, such as its revisions, or a version's motion with the route's params. Anyone can look. */
+export function moduleListRoute<P extends ModuleParams = ModuleParams>(list: (root: string, moduleId: string, params: P) => Promise<unknown>) {
   return defineRoute({
-    handler: async (_, params: ModuleParams) => {
+    handler: async (_, params: P) => {
       const { root, moduleId } = await moduleOf(params);
-      return list(root, moduleId);
+      return list(root, moduleId, params);
     },
   });
 }

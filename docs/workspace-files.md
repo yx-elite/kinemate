@@ -111,7 +111,8 @@ also one still on its way, such as a Look choice, which is sent a moment after y
 gone, before anything changes. Then, in this order:
 
 1. The work as it is now is saved first, as the next version with the note "Before restoring
-   vNNN". When nothing changed since the newest version, that one already keeps it.
+   vNNN". When a version keeps the work just as it is, such as right after a restore, nothing new
+   is saved.
 2. The version's motion, look and placement take the place of the module's, one file after
    another, each with the lock checked right before. A motion the version didn't have is removed.
 3. The module is put on the STEP file the version was made from (`current.json`), and that file's
@@ -119,6 +120,14 @@ gone, before anything changes. Then, in this order:
 
 A failure halfway, such as a takeover, leaves the save from step 1, so the work from before is
 never lost. A version from before Kinemate kept the module's files brings back only its STEP file.
+
+**Viewing.** The switch beside the module's name on the 3D stage always says what the stage shows:
+**Current**, the module as it is now (with the version that keeps it just so, or "Changed"), a
+saved version, or another STEP file. Its menu leads to each, and the Versions page lists them all.
+A saved version (`?version=v003`) shows its own STEP file, motion, look and placement. Another
+STEP file (`?revision=rev01`) shows with the module's own look and motion. Both are read-only, for
+the builder too, with a note on the stage and **Back to current**. The version that keeps the module
+just as it is now is marked Current and offers no Restore, which would change nothing.
 
 ## Deleting a module or a workspace
 

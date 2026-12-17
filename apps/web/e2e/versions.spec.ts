@@ -1,7 +1,7 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { choose, freshLine, openAndBuild, post } from "./helpers";
+import { ask, choose, freshLine, openAndBuild, post } from "./helpers";
 
 const line = freshLine("versions");
 
@@ -47,14 +47,14 @@ test("saves a version only when something changed, and lists the newest first", 
 
   await importStep(page, "a", "rev01");
   await save(page, "Saved as v001");
-  await save(page, "Nothing changed since v001. Nothing was saved.");
+  await save(page, "This is saved already, as v001. Nothing new was saved.");
   await expect(rows(page)).toHaveCount(1);
 
   await importStep(page, "b", "rev02");
   await save(page, "Saved as v002");
   await expect(rows(page)).toHaveCount(2);
   await expect(rows(page).first()).toContainText("v002");
-  await expect(rows(page).first()).toContainText("Made from rev02");
+  await expect(rows(page).first()).toContainText("Engineer A");
   await expect(rows(page).first()).toContainText("Latest");
 
   const saved = JSON.parse(await readFile(path.join(versionsFolder(), "v001", "version.json"), "utf8"));
@@ -64,9 +64,9 @@ test("saves a version only when something changed, and lists the newest first", 
 test("saves a version with a note, shows it on the row, and refuses a note that is too long", async ({ page, baseURL }) => {
   await twoVersions(page, "  Before the gripper change  ");
 
-  await expect(rows(page).first()).toContainText("Made from rev02");
+  await expect(rows(page).first()).toContainText("v002");
   await expect(rows(page).first().getByTitle("Before the gripper change")).toBeVisible();
-  await expect(rows(page).last()).toContainText("Made from rev01");
+  await expect(rows(page).last()).toContainText("No note");
   expect(JSON.parse(await readFile(path.join(versionsFolder(), "v002", "note.json"), "utf8"))).toEqual({ format: 1, note: "Before the gripper change" });
   expect(await readdir(path.join(versionsFolder(), "v001"))).not.toContain("note.json");
 
@@ -133,6 +133,14 @@ const sidePanel = (page: Page) => page.getByRole("complementary", { name: "Side 
 /** Back from the stage, whose own bar lists the module's pages while the side panel is folded. */
 const toOverview = (page: Page) => page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Overview" }).click();
 
+/** Opens the builder's card on the stage, which says who builds and always offers Stop building. */
+async function builderCard(page: Page) {
+  await builderChip(page).click();
+  const state = page.getByRole("dialog", { name: "You are building" });
+  await expect(state.getByRole("button", { name: "Stop building" })).toBeVisible();
+  return state;
+}
+
 /** Starts building, imports rev01 and goes to the 3D stage, which shows the builder's chip before any model is drawn. */
 async function onStage(page: Page) {
   await openAndBuild(page, line.workspace.id);
@@ -146,9 +154,7 @@ test("on the 3D stage the builder's card saves a version with a note, and the Ov
   await onStage(page);
 
   // The card says who builds, and offers Save version beside Stop building.
-  await builderChip(page).click();
-  const state = page.getByRole("dialog", { name: "You are building" });
-  await expect(state.getByRole("button", { name: "Stop building" })).toBeVisible();
+  const state = await builderCard(page);
   await state.getByRole("button", { name: "Save version" }).click();
   await expect(state).toHaveCount(0);
   await expect(noteBox(page)).toBeFocused();
@@ -166,7 +172,7 @@ test("on the 3D stage the builder's card saves a version with a note, and the Ov
   await state.getByRole("button", { name: "Save version" }).click();
   await expect(noteBox(page)).toHaveValue("");
   await page.keyboard.press("Enter");
-  await expect(page.getByText("Nothing changed since v001. Nothing was saved.")).toBeVisible();
+  await expect(page.getByText("This is saved already, as v001. Nothing new was saved.")).toBeVisible();
 
   await toOverview(page);
   await expect(rows(page)).toHaveCount(1);
@@ -231,4 +237,294 @@ test("the save keys never open the browser's box: one says Kinemate saves by its
   await expect(savesItself).toBeVisible();
   await expect(noteCard(page)).toBeVisible();
   expect(await readdir(versionsFolder())).toEqual(["v001"]);
+});
+
+/** The Versions page's card, and its rows, newest first. */
+const versionsPage = (page: Page) => page.getByRole("region", { name: "Saved versions" });
+const pageRows = (page: Page) => versionsPage(page).getByRole("listitem");
+const viewing = (page: Page, version: string) => page.getByRole("status", { name: `Viewing ${version}` });
+/** The switch beside the module's name on the stage, which says what the stage shows, and its menu. */
+const stageSwitch = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Showing:/ });
+const switchMenu = (page: Page) => page.getByRole("menu", { name: "What the stage shows" });
+/** A row of the switch's menu, by how it starts: "Current", "v001", "STEP files". */
+const switchRow = (page: Page, start: string) => page.getByRole("menuitem", { name: new RegExp(`^${start}`) });
+const modelUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model`;
+const moduleFile = async (...file: string[]) => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", ...file), "utf8"));
+const toVersions = async (page: Page) => {
+  await sidePanel(page).getByRole("link", { name: "Versions" }).click();
+  await page.waitForURL(/\/versions$/);
+};
+
+/** Opens a row's "..." menu and picks `item`. */
+async function fromMenu(page: Page, version: string, item: string) {
+  await versionsPage(page).getByRole("button", { name: `More actions for ${version}` }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
+/** Makes the module's light `brightness` through its helper, as the Look page does: a change that needs no STEP file. */
+async function dim(page: Page, brightness: number) {
+  const window = await page.evaluate(() => sessionStorage.getItem("kinemate.window"));
+  await ask(test.info().project.use.baseURL!, `workspaces/${line.workspace.id}/modules/infeed/look`, { window, light: { brightness } });
+}
+
+test("the Versions page lists every version with what you can do, and only View while you aren't building", async ({ page }) => {
+  // Before the first save, the page says what a version is.
+  await openAndBuild(page, line.workspace.id);
+  await toVersions(page);
+  await expect(page.getByRole("heading", { name: "Versions", level: 1 })).toBeVisible();
+  await expect(versionsPage(page)).toContainText("No versions yet");
+  await expect(versionsPage(page)).toContainText("Save one before a big change");
+
+  // The Overview's card leads to the page, which lists the newest first, with its note, who saved it and its STEP file.
+  await sidePanel(page).getByRole("link", { name: "Overview" }).click();
+  await importStep(page, "a", "rev01");
+  await save(page, "Saved as v001");
+  await importStep(page, "b", "rev02");
+  await save(page, "Saved as v002", "Before the gripper change");
+  await versionsCard(page).getByRole("link", { name: "View or restore" }).click();
+  await page.waitForURL(/\/versions$/);
+  await expect(pageRows(page)).toHaveCount(2);
+  await expect(pageRows(page).first()).toContainText("v002");
+  await expect(pageRows(page).first()).toContainText("Latest");
+  await expect(pageRows(page).first()).toContainText("Before the gripper change");
+  await expect(pageRows(page).first()).toContainText(/Engineer A · .+ · Made from rev02/);
+  await expect(pageRows(page).last()).toContainText("No note");
+  await expect(pageRows(page).last()).toContainText("Made from rev01");
+  await expect(versionsPage(page).getByRole("link", { name: "View v001" })).toBeVisible();
+  await expect(versionsPage(page).getByRole("button", { name: "Restore v001" })).toBeVisible();
+
+  // Save version works here as on the Overview.
+  await dim(page, 0.5);
+  await versionsPage(page).getByRole("button", { name: "Save version" }).click();
+  await noteBox(page).fill("Dimmed");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Saved as v003")).toBeVisible();
+  await expect(pageRows(page)).toHaveCount(3);
+
+  // Delete asks first, from the row's menu.
+  await fromMenu(page, "v003", "Delete version…");
+  await page.getByRole("dialog", { name: "Delete v003?" }).getByRole("button", { name: "Delete version" }).click();
+  await expect(page.getByText("Deleted v003")).toBeVisible();
+  await expect(pageRows(page)).toHaveCount(2);
+
+  // Without the lock you can still view a version, and nothing else.
+  await builderChip(page).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Stop building" }).click();
+  await expect(versionsPage(page).getByRole("button", { name: "Save version" })).toBeDisabled();
+  await expect(versionsPage(page).getByRole("link", { name: "View v001" })).toBeVisible();
+  await expect(versionsPage(page).getByRole("button", { name: /^(Restore|More actions for) v001$/ })).toHaveCount(0);
+});
+
+test("the Versions page writes, changes and removes a version's note", async ({ page }) => {
+  await twoVersions(page);
+  await toVersions(page);
+  const dialog = page.getByRole("dialog", { name: "Note for v001" });
+  const box = dialog.getByRole("textbox", { name: "Note" });
+  const saveNote = dialog.getByRole("button", { name: "Save note" });
+
+  // A version without a note gets one. Nothing to save until you type, and a note that is too long is refused.
+  await fromMenu(page, "v001", "Add note…");
+  await expect(box).toBeFocused();
+  await expect(saveNote).toBeDisabled();
+  await box.fill("x".repeat(121));
+  await expect(dialog.getByRole("alert")).toHaveText("A note is at most 120 characters.");
+  await expect(saveNote).toBeDisabled();
+  await box.fill("  First import  ");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Saved the note of v001")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(pageRows(page).last().getByTitle("First import")).toBeVisible();
+  expect(await moduleFile("versions", "v001", "note.json")).toEqual({ format: 1, note: "First import" });
+
+  // The box opens with the note, and an empty box removes it.
+  await fromMenu(page, "v001", "Edit note…");
+  await expect(box).toHaveValue("First import");
+  await box.fill("");
+  await saveNote.click();
+  await expect(page.getByText("Removed the note of v001")).toBeVisible();
+  await expect(pageRows(page).last()).toContainText("No note");
+  expect(await readdir(path.join(versionsFolder(), "v001"))).not.toContain("note.json");
+});
+
+test("restoring from the Versions page saves your work first, then brings the version back", async ({ page }) => {
+  await twoVersions(page);
+  await toVersions(page);
+
+  // The dialog says what happens, and Cancel changes nothing.
+  await versionsPage(page).getByRole("button", { name: "Restore v001" }).click();
+  const dialog = page.getByRole("dialog", { name: "Restore v001?" });
+  await expect(dialog).toContainText("Your work is saved as a new version first.");
+  await expect(dialog).toContainText("Then v001 is brought back, with its STEP file rev01.");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // Nothing changed since v002, so it already keeps the work: no new version, and the module is on v001's STEP file.
+  await versionsPage(page).getByRole("button", { name: "Restore v001" }).click();
+  await dialog.getByRole("button", { name: "Restore v001" }).click();
+  await expect(page.getByText("Restored v001. Your work from before is in v002.")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(pageRows(page)).toHaveCount(2);
+  expect(await moduleFile("current.json")).toMatchObject({ revision: "rev01" });
+
+  // A dimmed light is in no version, so a restore saves it as v003 first. Then the light is v002's again.
+  await dim(page, 0.3);
+  await versionsPage(page).getByRole("button", { name: "Restore v002" }).click();
+  await page.getByRole("dialog", { name: "Restore v002?" }).getByRole("button", { name: "Restore v002" }).click();
+  await expect(page.getByText("Restored v002. Your work from before is saved as v003.")).toBeVisible();
+  await expect(pageRows(page)).toHaveCount(3);
+  await expect(pageRows(page).first()).toContainText("v003");
+  await expect(pageRows(page).first()).toContainText("Before restoring v002");
+  await expect(pageRows(page).first()).toContainText("Made from rev01");
+  expect((await moduleFile("versions", "v003", "look.json")).light).toEqual({ brightness: 0.3 });
+  // v002 kept no look, so the module has none again.
+  expect((await moduleFile("look.json").catch(() => ({}))).light).toBeUndefined();
+});
+
+test("View opens the stage on that version, read-only, until Back to current", async ({ page }) => {
+  await twoVersions(page, "Before the gripper change");
+  await dim(page, 0.3);
+  await toVersions(page);
+
+  // The stage shows v001: the address names it, the switch beside the module's name says so, and the note says nothing can change. These small files have no parts to draw.
+  await versionsPage(page).getByRole("link", { name: "View v001" }).click();
+  await page.waitForURL(/\/model\?version=v001$/);
+  await expect(stageSwitch(page)).toHaveAccessibleName("Showing: Viewing v001, read-only");
+  await expect(viewing(page, "v001")).toContainText("Read-only · A saved version never changes.");
+  await expect(viewing(page, "v001").getByRole("button", { name: "Restore" })).toBeVisible();
+
+  // Nothing here saves a version: the builder's card only stops building, and the keys say where to save.
+  const state = await builderCard(page);
+  await expect(state.getByRole("button", { name: "Save version" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+Alt+s");
+  await expect(page.getByText("Go back to Current to save a version.")).toBeVisible();
+  await expect(noteCard(page)).toHaveCount(0);
+
+  // The stage's other pages stay on the version.
+  await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Look" }).click();
+  await page.waitForURL(/\/model\?view=look&version=v001$/);
+  await expect(viewing(page, "v001")).toBeVisible();
+
+  // Back to current shows the module as it is now, on the same page. A version that isn't there leads there too.
+  await viewing(page, "v001").getByRole("link", { name: "Back to current" }).click();
+  await page.waitForURL(/\/model\?view=look$/);
+  await expect(page.getByRole("status", { name: /^Viewing/ })).toHaveCount(0);
+  await page.goto(`${modelUrl()}?version=v009`);
+  await page.waitForURL(/\/model$/);
+  await expect(builderChip(page)).toBeVisible();
+
+  // Restore from the note saves the dimmed light first, then the stage is the module as it is now: v001 brought back.
+  await page.goto(`${modelUrl()}?version=v001`);
+  await viewing(page, "v001").getByRole("button", { name: "Restore" }).click();
+  await page.getByRole("dialog", { name: "Restore v001?" }).getByRole("button", { name: "Restore v001" }).click();
+  await expect(page.getByText("Restored v001. Your work from before is saved as v003.")).toBeVisible();
+  await page.waitForURL(/\/model$/);
+  await expect(page.getByRole("status", { name: /^Viewing/ })).toHaveCount(0);
+  expect(await moduleFile("current.json")).toMatchObject({ revision: "rev01" });
+});
+
+test("the switch beside the module's name says what the stage shows, and leads to a version, a STEP file and back to now", async ({ page }) => {
+  await twoVersions(page, "Before the gripper change");
+  await page.goto(modelUrl());
+
+  // Nothing changed since v002, so the module as it is now is just like it. The menu lists Current first, then the versions.
+  await expect(stageSwitch(page)).toHaveAccessibleName("Showing: Current, same as v002");
+  await stageSwitch(page).click();
+  await expect(switchRow(page, "Current")).toHaveAttribute("aria-current", "true");
+  await expect(switchRow(page, "v002")).toContainText("Before the gripper change");
+  await expect(switchRow(page, "v002")).toContainText(/rev02 · Engineer A · .+Current$/);
+  await expect(switchRow(page, "v001")).toContainText("No note");
+  await expect(switchMenu(page).getByRole("menuitem", { name: "Save version…" })).toBeVisible();
+
+  // Choosing a version shows it, read-only, and the switch says so. By the keyboard: down to v001, the third row, and Enter.
+  await page.keyboard.press("Escape");
+  await stageSwitch(page).press("Enter");
+  await expect(switchRow(page, "Current")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(switchRow(page, "v001")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/model\?version=v001$/);
+  await expect(stageSwitch(page)).toHaveAccessibleName("Showing: Viewing v001, read-only");
+  await expect(stageSwitch(page)).toContainText("Read-only");
+  await expect(viewing(page, "v001")).toBeVisible();
+
+  // The switch stays on the page you are on: from Look of v001 to Look of the module as it is now. No version is saved from an old one.
+  await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Look" }).click();
+  await page.waitForURL(/\/model\?view=look&version=v001$/);
+  await stageSwitch(page).click();
+  await expect(switchRow(page, "v001")).toHaveAttribute("aria-current", "true");
+  await expect(switchMenu(page).getByRole("menuitem", { name: "Save version…" })).toHaveCount(0);
+  await switchRow(page, "Current").click();
+  await page.waitForURL(/\/model\?view=look$/);
+  await expect(page.getByRole("status", { name: /^Viewing/ })).toHaveCount(0);
+
+  // A dimmed light is in no version: the switch says the module changed, and its menu saves a version.
+  await dim(page, 0.5);
+  await stageSwitch(page).click();
+  await expect(stageSwitch(page)).toHaveAccessibleName("Showing: Current, with changes no version keeps");
+  await expect(switchRow(page, "v002")).not.toContainText(/Current$/);
+  await switchMenu(page).getByRole("menuitem", { name: "Save version…" }).click();
+  await expect(noteBox(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Saved as v003")).toBeVisible();
+  await expect(stageSwitch(page)).toHaveAccessibleName("Showing: Current, same as v003");
+
+  // The STEP files are one step further in: another one than the module's shows alone, with a note, until Back to current.
+  await stageSwitch(page).click();
+  await switchRow(page, "STEP files").click();
+  const files = page.getByRole("menu", { name: "STEP files" });
+  await expect(files.getByRole("menuitem", { name: /^rev02/ })).toContainText("In use");
+  await files.getByRole("menuitem", { name: /^rev01/ }).click();
+  await page.waitForURL(/\/model\?view=look&revision=rev01$/);
+  await expect(stageSwitch(page)).toHaveAccessibleName("Showing: Viewing STEP file rev01");
+  const note = page.getByRole("status", { name: "Viewing STEP file rev01" });
+  await expect(note).toContainText("Not the STEP file in use");
+  // It only plays: nothing here may change the module, whose look and motion it shows.
+  await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Model" }).click();
+  await page.waitForURL(/\/model\?revision=rev01$/);
+  await note.getByRole("link", { name: "Back to current" }).click();
+  await page.waitForURL(/\/model$/);
+  await expect(stageSwitch(page)).toHaveAccessibleName("Showing: Current, same as v003");
+
+  // All versions leads to the Versions page.
+  await stageSwitch(page).click();
+  await switchMenu(page).getByRole("menuitem", { name: "All versions" }).click();
+  await page.waitForURL(/\/versions$/);
+});
+
+test("the version the module is just like now is marked, and has no Restore", async ({ page }) => {
+  await twoVersions(page);
+  await toVersions(page);
+
+  // v002 keeps the module just as it is: bringing it back would change nothing.
+  await expect(pageRows(page).first()).toContainText("v002");
+  await expect(pageRows(page).first().getByText("Current", { exact: true })).toBeVisible();
+  await expect(versionsPage(page).getByRole("link", { name: "View v002" })).toBeVisible();
+  await expect(versionsPage(page).getByRole("button", { name: "Restore v002" })).toHaveCount(0);
+  await expect(versionsPage(page).getByRole("button", { name: "Restore v001" })).toBeVisible();
+  await expect(pageRows(page).last().getByText("Current", { exact: true })).toHaveCount(0);
+
+  // The stage's note has no Restore for it either, and says why.
+  await versionsPage(page).getByRole("link", { name: "View v002" }).click();
+  await page.waitForURL(/\/model\?version=v002$/);
+  await expect(viewing(page, "v002")).toContainText("The module is just like this now.");
+  await expect(viewing(page, "v002").getByRole("link", { name: "Back to current" })).toBeVisible();
+  await expect(viewing(page, "v002").getByRole("button", { name: "Restore" })).toHaveCount(0);
+
+  // After a restore of v001 the mark moves there, and v002 can be brought back again.
+  await page.goBack();
+  await versionsPage(page).getByRole("button", { name: "Restore v001" }).click();
+  await page.getByRole("dialog", { name: "Restore v001?" }).getByRole("button", { name: "Restore v001" }).click();
+  await expect(page.getByText("Restored v001. Your work from before is in v002.")).toBeVisible();
+  await expect(pageRows(page).last().getByText("Current", { exact: true })).toBeVisible();
+  await expect(versionsPage(page).getByRole("button", { name: "Restore v001" })).toHaveCount(0);
+  await expect(versionsPage(page).getByRole("button", { name: "Restore v002" })).toBeVisible();
+
+  // A change is in no version, so every version can be brought back.
+  await dim(page, 0.4);
+  await page.reload();
+  await expect(versionsPage(page).getByRole("button", { name: /^Restore v00\d$/ })).toHaveCount(2);
+  await expect(versionsPage(page).getByText("Current", { exact: true })).toHaveCount(0);
 });

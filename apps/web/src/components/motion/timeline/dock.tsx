@@ -43,6 +43,8 @@ type Props = {
   state: MotionState;
   /** Whether this window builds: it accepts a draft and changes the motion. */
   canEdit: boolean;
+  /** Why nobody changes this timeline, the builder neither, such as while it plays a saved version. */
+  viewingWhy?: string;
   /** Where the chosen step's card goes, on the stage's right. */
   cardPlace: HTMLElement | null;
   /** Where each group stands as drawn, in mm, once the 3D view knows: it puts each group under its nearest station. */
@@ -139,7 +141,7 @@ function between(from: MotionStep, to: MotionStep, t: number, starts: readonly [
  * above it hears the new height at once, so everything moves together. Space plays and pauses, and
  * the arrow keys go to the step before or after, anywhere on the page but in a text field.
  */
-export function TimelineDock({ view, state, canEdit, cardPlace, middles, boxes, onAsk, clears, onMark, onArrow, arrows, onArrows, onTrying, phone, onHeight, kinora }: Props) {
+export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, middles, boxes, onAsk, clears, onMark, onArrow, arrows, onArrows, onTrying, phone, onHeight, kinora }: Props) {
   /** The motion as it plays: Kinora's change as a preview while its card waits, or the motion itself. */
   const saved = kinora?.ghost ?? state.motion!;
   /** You change the motion only while no change of Kinora's waits: Accept or Reject it first. */
@@ -541,7 +543,7 @@ export function TimelineDock({ view, state, canEdit, cardPlace, middles, boxes, 
                 onDelete={canChange ? () => remove(chosen) : undefined}
                 onAsk={canEdit ? onAsk : undefined}
                 onClose={close}
-                readOnlyWhy={canChange ? undefined : kinora?.ghost ? `Accept or reject ${AGENT}\u2019s change in the chat first.` : state.draft ? (canEdit ? "Accept all to change this step." : `Only the builder can accept ${AGENT}\u2019s draft.`) : "Only the builder can change the motion."}
+                readOnlyWhy={canChange ? undefined : kinora?.ghost ? `Accept or reject ${AGENT}\u2019s change in the chat first.` : state.draft ? (canEdit ? "Accept all to change this step." : `Only the builder can accept ${AGENT}\u2019s draft.`) : (viewingWhy ?? "Only the builder can change the motion.")}
               />
             )}
           </AnimatePresence>,

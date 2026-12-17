@@ -64,7 +64,7 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
     waiting.current.send();
   };
   // Leaving the page right after a change still saves it, and so does saving a version.
-  useEffect(() => sendNow, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => sendNow, []);
   useLandsBeforeVersion(() => {
     sendNow();
     return sending.current;

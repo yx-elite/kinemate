@@ -37,6 +37,10 @@ export type NoteFile = z.infer<typeof NoteFile>;
 export const Version = VersionFile.omit({ format: true }).extend({ id: z.string(), note: VersionNote.optional() });
 export type Version = z.infer<typeof Version>;
 
+/** The module's versions, newest first, and the one that keeps the module just as it is now, if any. */
+export const VersionList = z.object({ versions: z.array(Version), live: z.string().nullable() });
+export type VersionList = z.infer<typeof VersionList>;
+
 /** What a save did: saved a new version, or found nothing changed since the newest one. */
 export const SaveResult = z.object({ kind: z.enum(["saved", "same"]), version: Version });
 export type SaveResult = z.infer<typeof SaveResult>;

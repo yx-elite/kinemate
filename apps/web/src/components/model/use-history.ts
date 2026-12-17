@@ -27,7 +27,8 @@ export type History = ReturnType<typeof useHistory>;
  */
 export function useHistory(canEdit: boolean) {
   const [apply] = useState(() => new Map<string, (value: unknown) => void>());
-  const [{ done, undone }, setSteps] = useState<{ done: Step[]; undone: Step[] }>({ done: [], undone: [] });
+  /** `made` counts every change, undo and redo, also one that joins the step before. */
+  const [{ done, undone, made }, setSteps] = useState<{ done: Step[]; undone: Step[]; made: number }>({ done: [], undone: [], made: 0 });
 
   /**
    * Tells one change. An `alone` change, such as a step you add, is always a step of its own, however
@@ -35,13 +36,13 @@ export function useHistory(canEdit: boolean) {
    */
   function record(name: string, before: unknown, after: unknown, { alone = false, personal = false } = {}) {
     const at = Date.now();
-    setSteps(({ done }) => {
+    setSteps(({ done, made }) => {
       const last = done.at(-1);
       const near = last && (at - last.at < ONE_ACTION_WITHIN || (name in last.changes && at - last.at < ONE_STEP_WITHIN));
       const joins = near && !alone && !last.alone && Boolean(last.personal) === personal;
-      if (!joins) return { done: [...done.slice(1 - MOST_STEPS), { changes: { [name]: { before, after } }, at, alone, personal }], undone: [] };
+      if (!joins) return { done: [...done.slice(1 - MOST_STEPS), { changes: { [name]: { before, after } }, at, alone, personal }], undone: [], made: made + 1 };
       const kept = last.changes[name]?.before ?? before;
-      return { done: [...done.slice(0, -1), { changes: { ...last.changes, [name]: { before: kept, after } }, at, personal }], undone: [] };
+      return { done: [...done.slice(0, -1), { changes: { ...last.changes, [name]: { before: kept, after } }, at, personal }], undone: [], made: made + 1 };
     });
   }
 
@@ -56,17 +57,19 @@ export function useHistory(canEdit: boolean) {
     const step = done.at(-1);
     if (!allowed(step)) return;
     put(step, "before");
-    setSteps({ done: done.slice(0, -1), undone: [...undone, { ...step, at: 0 }] });
+    setSteps({ done: done.slice(0, -1), undone: [...undone, { ...step, at: 0 }], made: made + 1 });
   }
 
   function redo() {
     const step = undone.at(-1);
     if (!allowed(step)) return;
     put(step, "after");
-    setSteps({ done: [...done, step], undone: undone.slice(0, -1) });
+    setSteps({ done: [...done, step], undone: undone.slice(0, -1), made: made + 1 });
   }
 
   return {
+    /** Changes whenever a change is made, undone or redone. */
+    mark: made,
     canUndo: allowed(done.at(-1)),
     canRedo: allowed(undone.at(-1)),
     undo,

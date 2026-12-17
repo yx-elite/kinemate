@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { NoteFile, type RestoreResult, type SaveResult, type Version, VersionFile } from "@kinemate/schema";
+import { NoteFile, type RestoreResult, type SaveResult, type Version, VersionFile, type VersionList } from "@kinemate/schema";
 import { ModuleNotFoundError, NoSourceRevisionError, RevisionNotFoundError, VersionNotFoundError } from "./errors.ts";
 import { exists } from "./fs/exists.ts";
 import { listRecords, moveToNextNumberedFolder, type NumberedRecords, namesIn, numbered, removeUnfinished, withId } from "./fs/numbered-folders.ts";
@@ -11,7 +11,7 @@ import { retryWhileBusy } from "./fs/retry-while-busy.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { recordEvent } from "./history.ts";
 import { assertStillMine, type HeldLock, removeAsBuilder, writeAsBuilder } from "./lock/lock.ts";
-import { readMachine, writeMachine, writeMachineCopy } from "./machine.ts";
+import { type Machine, readMachine, writeMachine, writeMachineCopy } from "./machine.ts";
 import { machineFiles, type ModulePaths, modulePaths } from "./paths.ts";
 import { currentRevision, showRevision } from "./revisions.ts";
 
@@ -29,8 +29,8 @@ const SAVING = ".saving-";
 
 /**
  * Saves the module as it is now as the next version, with an optional `note`: the STEP file it is on,
- * and a copy of its motion, look and placement. When nothing changed since the newest version, it
- * saves nothing and says which one. The version is made in a folder of its own and moved into place
+ * and a copy of its motion, look and placement. When a version keeps the module just as it is now,
+ * such as right after a save or a restore, it saves nothing and says which one. The version is made in a folder of its own and moved into place
  * as the last step, so a version is there whole or not at all. Fails with `NoSourceRevisionError`
  * before the first import, and with `LockLostError` when someone took over. Then nothing is saved.
  */
@@ -39,8 +39,8 @@ export async function saveVersion(held: HeldLock, note?: string): Promise<SaveRe
   const revision = await currentRevision(held.root, held.moduleId);
   if (!revision) throw new NoSourceRevisionError();
   const machine = await readMachine(paths);
-  const [newest] = await listVersions(held.root, held.moduleId);
-  if (newest?.full && newest.revision === revision && isDeepStrictEqual(await readMachine(paths.version(newest.id)), machine)) return { kind: "same", version: newest };
+  const same = await versionLike(paths, await listVersions(held.root, held.moduleId), revision, machine);
+  if (same) return { kind: "same", version: same };
 
   const saved: VersionFile = { format: 1, revision, savedAt: new Date().toISOString(), savedBy: held.lock.builder, full: true };
   const temp = path.join(paths.versions, `${SAVING}${randomUUID()}`);
@@ -60,6 +60,19 @@ export async function saveVersion(held: HeldLock, note?: string): Promise<SaveRe
   return { kind: "saved", version: { ...withId(id, saved), ...(note ? { note } : {}) } };
 }
 
+/**
+ * The newest of `versions` that keeps the module just as `machine` on `revision`. Only a full version
+ * can. A version whose files can't be read is no match: it must not stop a save or the list.
+ */
+async function versionLike(paths: ModulePaths, versions: Version[], revision: string, machine: Machine): Promise<Version | undefined> {
+  for (const version of versions) {
+    if (!version.full || version.revision !== revision) continue;
+    const kept = await readMachine(paths.version(version.id)).catch(() => undefined);
+    if (isDeepStrictEqual(kept, machine)) return version;
+  }
+  return undefined;
+}
+
 /** Makes versions/ when the module has none yet. Not recursive: a module someone removed must not come back as an empty folder. */
 async function makeVersionsFolder(paths: ModulePaths): Promise<void> {
   try {
@@ -73,7 +86,7 @@ async function makeVersionsFolder(paths: ModulePaths): Promise<void> {
 
 /**
  * Brings version `id` back, for the builder. The work as it is now is saved first, with the note
- * "Before restoring vNNN" (or found the same as the newest version), so nothing is lost. Then the
+ * "Before restoring vNNN", unless a version keeps it already, so nothing is lost. Then the
  * version's motion, look and placement take the place of the module's, and the module is on the
  * STEP file the version was made from. A version from before Kinemate kept those brings back only
  * its STEP file. Fails with `VersionNotFoundError`, `RevisionNotFoundError` when its STEP file is
@@ -122,6 +135,14 @@ export async function deleteVersion(held: HeldLock, id: string): Promise<void> {
   await recordEvent(held.root, held.moduleId, { kind: "delete-version", by: held.lock.builder, version: id });
 }
 
+/** Every version of a module, newest first, and which one keeps the module just as it is now (`live`), if any. Anyone can look. */
+export async function versionList(root: string, moduleId: string): Promise<VersionList> {
+  const paths = modulePaths(root, moduleId);
+  const [versions, revision, machine] = await Promise.all([listVersions(root, moduleId), currentRevision(root, moduleId), readMachine(paths)]);
+  const live = revision ? await versionLike(paths, versions, revision, machine) : undefined;
+  return { versions, live: live?.id ?? null };
+}
+
 /** Every version of a module, newest first, each with its note. A folder without version.json is an unfinished save, so it is left out. */
 export async function listVersions(root: string, moduleId: string): Promise<Version[]> {
   const paths = modulePaths(root, moduleId);
@@ -133,6 +154,16 @@ export async function listVersions(root: string, moduleId: string): Promise<Vers
       return note ? { ...version, note } : version;
     }),
   );
+}
+
+/**
+ * Version `id`, and how the machine moved, looked and stood when it was saved, for viewing it. A
+ * version from before Kinemate kept those has no motion and nothing chosen. Anyone can look. Fails
+ * with `VersionNotFoundError`.
+ */
+export async function readVersion(root: string, moduleId: string, id: string): Promise<{ version: Version; machine: Machine }> {
+  const version = await findVersion(root, moduleId, id);
+  return { version, machine: await readMachine(modulePaths(root, moduleId).version(id)) };
 }
 
 /** Version `id` of the module. Fails with `VersionNotFoundError` when there is none, or it was deleted. */

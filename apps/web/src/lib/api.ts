@@ -54,6 +54,9 @@ export const api = {
   postBytes: <T>(path: string, schema: z.ZodType<T>, body: BodyInit) => call(path, schema, { method: "POST", headers: { "content-type": "application/octet-stream" }, body }),
   put: <T>(path: string, schema: z.ZodType<T>, body: unknown) =>
     call(path, schema, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+  /** Changes a part of something, such as a version's note. */
+  patch: <T>(path: string, schema: z.ZodType<T>, body: unknown) =>
+    call(path, schema, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   delete: (path: string, body?: unknown) =>
     call(path, z.null(), body === undefined ? { method: "DELETE" } : { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   upload,
