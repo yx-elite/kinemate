@@ -25,6 +25,21 @@ export function workspacePaths(root: string) {
   };
 }
 
+/**
+ * The files that say how a module moves, looks and stands, in `folder`: the module's own folder, or
+ * a version's, which keeps a copy of each.
+ */
+export function machineFiles(folder: string) {
+  return {
+    /** What moves and the machine's cycle, accepted from a proposal and edited since. */
+    motion: path.join(folder, "motion.json"),
+    /** How the module is shown: what its builder chose, such as its light. */
+    look: path.join(folder, "look.json"),
+    /** How the module's machine stands in the world: its up axis, its front and its floor. */
+    placement: path.join(folder, "placement.json"),
+  };
+}
+
 /** Where everything in one module lives. `moduleId` is the module's folder name. */
 export function modulePaths(root: string, moduleId: string) {
   const folder = path.join(workspacePaths(root).modules, moduleId);
@@ -32,12 +47,11 @@ export function modulePaths(root: string, moduleId: string) {
   return {
     root: folder,
     file: path.join(folder, "module.json"),
-    /** How the module is shown: what its builder chose, such as its light. */
-    look: path.join(folder, "look.json"),
-    /** How the module's machine stands in the world: its up axis, its front and its floor. */
-    placement: path.join(folder, "placement.json"),
-    /** What moves and the machine's cycle, accepted from a proposal and edited since. */
-    motion: path.join(folder, "motion.json"),
+    ...machineFiles(folder),
+    /** The STEP file the module is on when it is not the newest, as after a restore. */
+    current: path.join(folder, "current.json"),
+    /** What happened to the module: one file per event. */
+    history: path.join(folder, "history"),
     source: path.join(folder, "source"),
     cache: path.join(folder, "cache"),
     versions: path.join(folder, "versions"),
@@ -73,6 +87,9 @@ export function modulePaths(root: string, moduleId: string) {
       file: path.join(folder, "versions", id, "version.json"),
       /** A deleted version's version.json, renamed. Its folder stays, so its number is never used again. */
       deleted: path.join(folder, "versions", id, "deleted.json"),
+      /** The version's note, the one file of it that can change. */
+      note: path.join(folder, "versions", id, "note.json"),
+      ...machineFiles(path.join(folder, "versions", id)),
     }),
     /** What AI runs handed in, one numbered folder each. */
     proposals: path.join(folder, "proposals"),

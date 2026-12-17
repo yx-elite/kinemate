@@ -10,7 +10,7 @@ import {
   type IncomingFile,
   importStep,
   KinemateError,
-  latestRevision,
+  currentRevision,
   LockHeldError,
   type LockTiming,
   type LockWatch,
@@ -20,7 +20,10 @@ import {
   releaseLock,
   renameModule,
   savePlacement,
+  recordEvent,
+  restoreVersion,
   saveVersion,
+  setVersionNote,
   startHeartbeat,
   takeLock,
   takeOver,
@@ -139,15 +142,18 @@ export function createBuilders({
     else if ((state.kind === "theirs-stale" || state.kind === "unknown-stale") && takeOverStale) held = await takeOver(module.root, module.moduleId, state, person);
     else throw new LockHeldError(state.lock);
     entry.building = { held, window, heartbeat: startHeartbeat(held, options.timing), imports: new AbortController() };
+    const tookOver = state.kind === "theirs-stale" || state.kind === "unknown-stale";
+    const from = tookOver && "builder" in state.lock ? { from: state.lock.builder } : {};
+    await recordEvent(module.root, module.moduleId, { kind: tookOver ? "take-over" : "build", by: held.lock.builder, ...from });
     // Only the builder imports and saves, and this helper cancelled its own imports when it last
     // stopped, so whatever an import or a save left in the module is a leftover. Leftovers do no
     // harm, so failing to delete them never stops you building.
     await cleanLeftovers(held).catch((error: unknown) => console.error("Kinemate couldn't delete leftovers:", error));
-    // Converge: a crash, a deleted cache or a newer recipe all end with the newest revision
+    // Converge: a crash, a deleted cache or a newer recipe all end with the revision the module is on
     // processed again, without remembering what was going on. A file that can only fail again,
     // such as one OpenCascade can't read, keeps its failure until you press Try again.
-    const newest = await latestRevision(held.root, held.moduleId);
-    if (newest) await processRevision(held, newest);
+    const current = await currentRevision(held.root, held.moduleId);
+    if (current) await processRevision(held, current);
   }
 
   /** Queues the scan for a revision's parts tree, then its processing, unless their results are saved. */
@@ -183,6 +189,7 @@ export function createBuilders({
     if (!building || (window && building.window !== window)) return;
     await forget(entry);
     await releaseLock(building.held);
+    await recordEvent(building.held.root, building.held.moduleId, { kind: "stop", by: building.held.lock.builder });
   }
 
   const ACTIONS: Record<LockAction, (entry: Entry, module: ModuleRef, window: string) => Promise<void>> = {
@@ -247,8 +254,23 @@ export function createBuilders({
      */
     inTurn: <T>(module: ModuleRef, work: () => Promise<T>) => inOrder(module, () => work()),
 
-    /** Saves the module as its next version, for the window that builds. It is quick, so it waits its turn in the module's queue. */
-    saveVersion: (module: ModuleRef, window: string) => inOrder(module, async (entry) => saveVersion((await buildingIn(entry, window)).held)),
+    /** Saves the module as its next version, with an optional note, for the window that builds. It is quick, so it waits its turn in the module's queue. */
+    saveVersion: (module: ModuleRef, window: string, note?: string) => inOrder(module, async (entry) => saveVersion((await buildingIn(entry, window)).held, note)),
+
+    /**
+     * Brings version `id` back, for the window that builds, after saving the work as it is now. The
+     * module may be on another STEP file then, so its processing is queued, unless its results are saved.
+     */
+    restoreVersion: (module: ModuleRef, window: string, id: string) =>
+      inOrder(module, async (entry) => {
+        const { held } = await buildingIn(entry, window);
+        const result = await restoreVersion(held, id);
+        await processRevision(held, result.restored.revision);
+        return result;
+      }),
+
+    /** Gives version `id` a note, or takes it away (null), for the window that builds. */
+    setVersionNote: (module: ModuleRef, window: string, id: string, note: string | null) => inOrder(module, async (entry) => setVersionNote((await buildingIn(entry, window)).held, id, note)),
 
     /** Changes the module's look.json, for the window that builds. */
     changeLook: (module: ModuleRef, window: string, change: (look: LookFile) => LookFile) =>

@@ -8,9 +8,9 @@ import { Count } from "./worker.ts";
 
 // What the helper sends back to the screens. The screens check every answer against these shapes.
 
-/** A module as the screens list it. `id` is its folder name. `latestRevision` is its newest STEP file, such as "rev02". */
+/** A module as the screens list it. `id` is its folder name. `revision` is the STEP file it is on, such as "rev02": the newest, unless a restore chose another. */
 /** A module in a list. `updatedAt` is when anything in it last changed, such as a STEP import, a version, its look or its motion. */
-export const ModuleSummary = z.object({ id: z.string(), name: z.string(), latestRevision: z.string().nullable(), updatedAt: z.iso.datetime() });
+export const ModuleSummary = z.object({ id: z.string(), name: z.string(), revision: z.string().nullable(), updatedAt: z.iso.datetime() });
 export type ModuleSummary = z.infer<typeof ModuleSummary>;
 
 /** A module folder whose module.json can't be read. It is listed, never fatal. */

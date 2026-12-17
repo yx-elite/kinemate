@@ -4,7 +4,7 @@ import { KinemateError } from "./errors.ts";
 import { readFolder } from "./fs/read-folder.ts";
 import { readJson } from "./fs/read-json.ts";
 import { modulePaths, workspacePaths } from "./paths.ts";
-import { latestRevision } from "./revisions.ts";
+import { currentRevision } from "./revisions.ts";
 
 type Listed = { module: ModuleSummary } | { broken: BrokenModule };
 
@@ -24,8 +24,8 @@ async function readModule(root: string, folder: string): Promise<Listed> {
   try {
     const file = await readJson(modulePaths(root, folder).file, ModuleFile);
     if (!file) return { broken: { folder, problem: "It has no module.json." } };
-    const latest = await latestRevision(root, folder);
-    return { module: { id: folder, name: file.name, latestRevision: latest, updatedAt: await lastChange(root, folder, latest) } };
+    const revision = await currentRevision(root, folder);
+    return { module: { id: folder, name: file.name, revision, updatedAt: await lastChange(root, folder, revision) } };
   } catch (error) {
     if (error instanceof KinemateError) return { broken: { folder, problem: error.message } };
     throw error;

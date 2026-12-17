@@ -36,7 +36,7 @@ export function useModuleShots(workspaceId: string, modules: ModuleSummary[]): {
   };
 
   // A module with no STEP file yet has no machine to show, so it never waits for a turn.
-  const shotOf = (module: ModuleSummary) => (module.latestRevision ? shots.get(keyOf(module)) : null);
+  const shotOf = (module: ModuleSummary) => (module.revision ? shots.get(keyOf(module)) : null);
   const next = modules.find((module) => shotOf(module) === undefined);
   const nextKey = next ? keyOf(next) : null;
   const [job, setJob] = useState<Job | null>(null);

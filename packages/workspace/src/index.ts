@@ -29,8 +29,9 @@ export { currentPerson, currentPersonWithProfile, currentProfile, isSamePerson }
 export { clearRecent, findWorkspacePath, listRecent, removeRecent } from "./recent.ts";
 export { fastenerList, fastenerName, readFasteners, withMark } from "./fasteners.ts";
 export { cleanLeftovers } from "./leftovers.ts";
-export { importStep, type IncomingFile, latestRevision, listRevisions } from "./revisions.ts";
+export { currentRevision, importStep, type IncomingFile, listRevisions, showRevision } from "./revisions.ts";
 export { deleteSkill, loadSettings, saveProvider, saveSettings, saveSkill, saveVoice, settingsPath, skipWelcome, tryLoadSettings } from "./settings-store.ts";
 export { addUsage, USAGE_PAGE, usagePath, usageReport, usageSummary } from "./usage.ts";
-export { deleteVersion, listVersions, saveVersion } from "./versions.ts";
+export { deleteVersion, listVersions, restoreVersion, saveVersion, setVersionNote } from "./versions.ts";
+export { HISTORY_PAGE, listHistory, recordEvent } from "./history.ts";
 export { listRecentBuilders, listRecentCards, listSearchWorkspaces, summarizeWorkspace } from "./workspace-summary.ts";

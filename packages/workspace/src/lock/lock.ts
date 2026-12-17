@@ -1,3 +1,4 @@
+import { rm } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { type BrokenLock, LockFile } from "@kinemate/schema";
 import type { z } from "zod";
@@ -46,6 +47,12 @@ export async function isStillMine(held: HeldLock): Promise<boolean> {
 /** Call before every write into the module. Throws `LockLostError` when someone took over. */
 export async function assertStillMine(held: HeldLock): Promise<void> {
   if (!(await isStillMine(held))) throw new LockLostError();
+}
+
+/** Removes the module's file `target`, if it is there, for its builder. Fails with `LockLostError` when someone took over, and then it stays. */
+export async function removeAsBuilder(held: HeldLock, target: string): Promise<void> {
+  await assertStillMine(held);
+  await retryWhileBusy(() => rm(target, { force: true }));
 }
 
 /**

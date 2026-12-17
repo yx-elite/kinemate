@@ -1,15 +1,12 @@
 import { LookFile } from "@kinemate/schema";
-import { readJson } from "./fs/read-json.ts";
 import { assertStillMine, type HeldLock, writeAsBuilder } from "./lock/lock.ts";
+import { lookIn } from "./machine.ts";
 import { modulePaths } from "./paths.ts";
 import { keepOldUp } from "./placement.ts";
 
-/** What nobody has chosen yet: a module without look.json. */
-const NOTHING_CHOSEN: LookFile = { format: 1 };
-
 /** How a module is shown: its look.json, or nothing chosen when it has none. Anyone can read it. */
-export async function readLook(root: string, moduleId: string): Promise<LookFile> {
-  return (await readJson(modulePaths(root, moduleId).look, LookFile)) ?? NOTHING_CHOSEN;
+export function readLook(root: string, moduleId: string): Promise<LookFile> {
+  return lookIn(modulePaths(root, moduleId));
 }
 
 /**

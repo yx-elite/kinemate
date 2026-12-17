@@ -7,7 +7,7 @@ import { type HeldLock } from "./lock/lock.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
 import { localCacheFolder, localPaths, modulePaths } from "./paths.ts";
 import { cleanLeftovers } from "./leftovers.ts";
-import { importStep, latestRevision, listRevisions } from "./revisions.ts";
+import { currentRevision, importStep, listRevisions, showRevision } from "./revisions.ts";
 import { stepText, tempFolder, tree, useTempHome } from "./test-helpers.ts";
 
 // Imports also keep a local copy, which must never land in your real cache folder.
@@ -157,13 +157,50 @@ describe("listRevisions", () => {
 
   it("is empty for a module with no source folder", async () => {
     expect(await listRevisions(root, "gripper")).toEqual([]);
-    expect(await latestRevision(root, "gripper")).toBeNull();
+    expect(await currentRevision(root, "gripper")).toBeNull();
   });
 
   it("names the newest finished revision as the latest", async () => {
     for (const seed of ["a", "b"]) await importStep(held, incoming(stepText(seed)));
     await mkdir(path.join(source(), "rev03"));
-    expect(await latestRevision(root, "infeed")).toBe("rev02");
+    expect(await currentRevision(root, "infeed")).toBe("rev02");
+  });
+});
+
+describe("currentRevision", () => {
+  const importSeed = (seed: string) => importStep(held, incoming(stepText(seed)));
+
+  it("is the one a restore chose until a newer STEP file is imported, then the newest", async () => {
+    for (const seed of ["a", "b"]) await importSeed(seed);
+    await showRevision(held, "rev01");
+    expect(await currentRevision(root, "infeed")).toBe("rev01");
+    await importSeed("c");
+    expect(await currentRevision(root, "infeed")).toBe("rev03");
+  });
+
+  it("is the revision whose file you import again", async () => {
+    for (const seed of ["a", "b"]) await importSeed(seed);
+    expect(await importSeed("a")).toMatchObject({ kind: "same", revision: { id: "rev01" } });
+    expect(await currentRevision(root, "infeed")).toBe("rev01");
+    await importSeed("b");
+    expect(await currentRevision(root, "infeed")).toBe("rev02");
+  });
+
+  it("counts a current.json that can't be read, or names a revision that is gone, as no choice", async () => {
+    for (const seed of ["a", "b"]) await importSeed(seed);
+    const current = modulePaths(root, "infeed").current;
+    await writeFile(current, "{ broken");
+    expect(await currentRevision(root, "infeed")).toBe("rev02");
+    await showRevision(held, "rev01");
+    await rm(path.join(source(), "rev01"), { recursive: true });
+    expect(await currentRevision(root, "infeed")).toBe("rev02");
+  });
+
+  it("is chosen only by the builder", async () => {
+    await importSeed("a");
+    await releaseLock(held);
+    await takeLock(root, "infeed", { user: "Engineer B", computer: "Computer B" });
+    await expect(showRevision(held, "rev01")).rejects.toBeInstanceOf(LockLostError);
   });
 });
 

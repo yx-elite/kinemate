@@ -4,7 +4,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Person } from "@kinemate/schema";
-import { currentPerson, ImportCancelledError, listRevisions, listVersions, LockHeldError, saveSettings, takeLock } from "@kinemate/workspace";
+import { currentPerson, currentRevision, ImportCancelledError, listHistory, listRevisions, listVersions, LockHeldError, saveSettings, takeLock } from "@kinemate/workspace";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Builders, createBuilders, NotBuildingError } from "./builders";
 import type { ModuleRef } from "./module-ref";
@@ -139,6 +139,7 @@ describe("two computers", () => {
     await expect(helper.act(infeed, "window-b", "take")).rejects.toBeInstanceOf(LockHeldError);
     const taken = await helper.act(infeed, "window-b", "take-over");
     expect(taken).toMatchObject({ kind: "mine", lock: { takenOverFrom: crashed.lock.builder } });
+    expect((await listHistory(root, "infeed")).events).toEqual([expect.objectContaining({ kind: "take-over", by: taken.kind === "mine" && taken.lock.builder, from: crashed.lock.builder })]);
   });
 
   it("stops counting itself the builder once someone took over, and can't free their lock", async () => {
@@ -339,6 +340,35 @@ describe("saving and deleting a version", () => {
     expect((await listVersions(root, "infeed")).map((version) => version.id)).toEqual(["v001"]);
     await helper.deleteVersion(infeed, "window-a", "v001");
     expect(await listVersions(root, "infeed")).toEqual([]);
+  });
+
+  it("restores and notes a version only for the window that builds, and processes the STEP file it brings back", async () => {
+    const helper = startHelper();
+    await helper.act(infeed, "window-a", "take");
+    const importSeed = (seed: string) => helper.importStep(infeed, "window-a", { name: `${seed}.stp`, body: Readable.from([Buffer.from(`ISO-10303-21;\n/* ${seed} */\n`)]) }, new AbortController().signal);
+    await importSeed("a");
+    await helper.saveVersion(infeed, "window-a", "On a");
+    await importSeed("b");
+    await expect(helper.restoreVersion(infeed, "window-b", "v001")).rejects.toBeInstanceOf(NotBuildingError);
+    await expect(helper.setVersionNote(infeed, "window-b", "v001", "No")).rejects.toBeInstanceOf(NotBuildingError);
+
+    asked = [];
+    await expect(helper.restoreVersion(infeed, "window-a", "v001")).resolves.toMatchObject({ before: { version: { id: "v002", revision: "rev02" } }, restored: { id: "v001", revision: "rev01" } });
+    expect(await currentRevision(root, "infeed")).toBe("rev01");
+    expect(asked).toEqual(["scan infeed rev01 by itself", "process infeed rev01 by itself"]);
+    await expect(helper.setVersionNote(infeed, "window-a", "v001", "The first line")).resolves.toMatchObject({ id: "v001", note: "The first line" });
+  });
+
+  it("writes down who built and stopped in the module's history", async () => {
+    const helper = startHelper({ you: { user: "Ada", computer: "Computer A" } });
+    await helper.act(infeed, "window-a", "take");
+    await helper.act(infeed, "window-b", "take");
+    await helper.act(infeed, "window-b", "stop");
+    const { events } = await listHistory(root, "infeed");
+    expect(events.map((event) => [event.kind, event.by.user])).toEqual([
+      ["stop", "Ada"],
+      ["build", "Ada"],
+    ]);
   });
 });
 
