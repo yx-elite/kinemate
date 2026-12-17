@@ -1,5 +1,5 @@
 import { stageLights } from "@kinemate/design/tokens";
-import { type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, gradedBy, type Group as MovingGroup, type Level, type Lit, type Materials, type MotionFile, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up } from "@kinemate/schema";
+import { type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, type Graded, gradedBy, type Group as MovingGroup, type Level, type Lit, type Materials, type MotionFile, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up } from "@kinemate/schema";
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
@@ -85,6 +85,11 @@ const GENTLE_SECONDS = 0.9;
 const LOOKED_AT = 0.05;
 /** How long the camera rests before the view looks for what is in the way again, in milliseconds. */
 const REST_MS = 200;
+/**
+ * The most pixels drawn for each pixel of the screen while you turn, move or zoom: a sharper
+ * picture comes back once the camera rests, so turning stays smooth at Ultra too.
+ */
+const SHARP_WHILE_TURNING = 1;
 /** One piece of the model as a key: its mesh, and its copy for a mesh drawn many times. */
 const pieceKey = ({ mesh, copy }: Piece) => `${mesh.id}:${copy ?? -1}`;
 /**
@@ -699,6 +704,11 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   controls.addEventListener("start", () => {
     yours = true;
     glide = undefined;
+    grabbed = turning = true;
+    sharpen();
+  });
+  controls.addEventListener("end", () => {
+    grabbed = false;
   });
   /** A tour holds the camera: `steer` places it each frame, and the controls keep still. */
   let steering = false;
@@ -1230,10 +1240,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let dirty = true;
   /** The mark's blink moved on: the mark casts no shadow, so a picture for it alone keeps the last shadow. */
   let glowed = false;
+  /** Only the camera moved: the sun stands still with the machine, so a picture for it keeps the last shadow. */
+  let viewed = false;
   // The controls say when they moved the camera. They also move it between two frames, such as on
   // a scroll that zooms, which the draw loop would never see.
   controls.addEventListener("change", () => {
-    dirty = true;
+    viewed = true;
     movedAt = performance.now();
     if (looking()) seeAgain = true;
   });
@@ -1247,10 +1259,22 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** How many models are loading: the page is busy then, which says nothing about the picture. */
   let loading = 0;
   let tellLevel: ((drawn: Drawn) => void) | undefined;
+  /** Whether you hold the camera now, and whether it has moved since without resting. */
+  let grabbed = false;
+  let turning = false;
+  /** Pixels drawn for each pixel of the screen: the chosen sharpness, or less while the camera turns. */
+  const sharpness = (graded: Graded) => (turning ? Math.min(graded.sharpness, SHARP_WHILE_TURNING) : graded.sharpness);
+  /** Draws as sharp as the camera allows now, when that changed. */
+  const sharpen = () => {
+    const ratio = screenPixels * sharpness(gradedBy(quality, lowered));
+    if (renderer.getPixelRatio() === ratio) return;
+    renderer.setPixelRatio(ratio);
+    viewed = true;
+  };
   /** Draws at the chosen quality. */
   const grade = () => {
     const graded = gradedBy(quality, lowered);
-    renderer.setPixelRatio(screenPixels * graded.sharpness);
+    renderer.setPixelRatio(screenPixels * sharpness(graded));
     if (key.shadow.mapSize.x !== graded.shadowDetail) {
       key.shadow.mapSize.set(graded.shadowDetail, graded.shadowDetail);
       // The shadow's picture is made at one size: a new size needs a new one.
@@ -1319,6 +1343,10 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       if (!belowFloor && controls.maxPolarAngle > LOWEST && controls.getPolarAngle() <= LOWEST) controls.maxPolarAngle = LOWEST;
     }
     if (seeAgain && !glide && now - movedAt >= REST_MS) lookThrough();
+    if (turning && !grabbed && now - movedAt >= REST_MS) {
+      turning = false;
+      sharpen();
+    }
     const faded = glass.step(now);
     if (faded.fading) dirty = true;
     if (faded.solid) applyHidden();
@@ -1352,14 +1380,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     // A row of factory racks between the camera and the machine steps aside.
     if (laidOut && factory.facing(camera.position)) dirty = true;
     counted.offered++;
-    if (dirty || glowed) {
+    if (dirty || glowed || viewed) {
       zoomGrid();
       if (cut.cut) cut.size(camera.position);
       renderer.shadowMap.needsUpdate = dirty;
       renderer.render(scene, camera);
       if (pins.shown) pins.draw(camera, container.clientWidth, container.clientHeight);
       if (labels.shown) labels.draw(camera, container.clientWidth, container.clientHeight);
-      dirty = glowed = false;
+      dirty = glowed = viewed = false;
       if (tellView) {
         const at = camera.matrixWorld.elements;
         const axes = [at[0], at[1], at[2], at[4], at[5], at[6], at[8], at[9], at[10]];
@@ -1585,7 +1613,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     controls.target.lerpVectors(from.target, to.target, t);
     camera.position.copy(controls.target).addScaledVector(turnToward(start.normalize(), end.normalize(), t), distance);
     camera.lookAt(controls.target);
-    dirty = true;
+    viewed = true;
     if (going.done < 1) return;
     glide = undefined;
     controls.update();

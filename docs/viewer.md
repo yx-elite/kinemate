@@ -241,6 +241,15 @@ The **Quality** tab says how fine the picture is drawn. It is saved in `look.jso
   the tab says so. A file that is loading doesn't count. It never steps back up by itself: choose
   a level again, or open the page again. The 27 (clear of a 30 Hz screen) and the second and a half are a first guess, not
   measured on slow computers yet (`packages/viewer/src/pace.ts`).
+- **Sharp when still.** While you turn, move or zoom, the picture is drawn at 1× at most, and at
+  its own sharpness again 0.2 s after the camera rests (`SHARP_WHILE_TURNING` in `stage.ts`). So
+  Ultra or a sharpness above 1× looks the same in a still picture, and turns smoothly. Standard and
+  High draw at 1× or less already, so nothing changes there. On the 220 MB full line at Ultra and
+  2× sharpness, on an Apple M4 at Retina size, turning went from 17 to 48 pictures a second.
+- **The shadow stays while the camera moves.** The sun stands still with the machine, so turning
+  the camera draws the picture again but not the shadow. Only a change to the machine draws the
+  shadow again: a part that moves, hides, fades or is cut. At Automatic on the same full line this
+  took turning from 37 to 48 pictures a second.
 - **Shadow on the floor** shows or hides the machine's shadow on the floor.
 - **Floor grid** is the same switch as under Display. It is yours, not part of the saved
   quality.

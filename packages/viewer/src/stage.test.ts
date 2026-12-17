@@ -38,9 +38,13 @@ const pretend = vi.hoisted(() => {
     constructor() {
       pretend.renderer = this;
     }
-    setPixelRatio() {}
+    /** Pixels drawn for each pixel of the page. */
+    ratio = 1;
+    setPixelRatio(ratio: number) {
+      this.ratio = ratio;
+    }
     getPixelRatio() {
-      return 1;
+      return this.ratio;
     }
     setSize() {}
     render(scene: Object3D, camera: Object3D) {
@@ -195,6 +199,22 @@ describe("createStage", () => {
     stage.viewFrom(VIEWS.left);
     play(40);
     expect(told).toHaveBeenCalled();
+  });
+
+  it("turns the camera without drawing the shadow again, and less sharp at Ultra until the camera rests", async () => {
+    const stage = await staged();
+    stage.setQuality({ preset: "ultra" });
+    play(2);
+    const { pictures } = pretend.renderer;
+    expect(pretend.renderer.getPixelRatio()).toBe(1.5);
+    const before = pictures.length;
+    drag(80, 0);
+    expect(pretend.renderer.getPixelRatio()).toBe(1);
+    play(5);
+    expect(pictures.length).toBeGreaterThan(before);
+    expect(pictures.slice(before).some(({ shadow }) => shadow)).toBe(false);
+    play(300);
+    expect(pretend.renderer.getPixelRatio()).toBe(1.5);
   });
 
   it("draws the model in the materials chosen while its shaders were built", async () => {
