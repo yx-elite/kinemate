@@ -46,21 +46,25 @@ export async function createNextNumberedFolder({ parent, ...numbering }: Numberi
 /**
  * Moves the finished folder `source`, which already holds its record, to the folder after the
  * biggest one in `parent`, in one rename, and returns its name. A folder can't be renamed onto a
- * full one, so when someone else took that number first, it tries the next. Nothing is ever made
- * half way: until the rename, the record is not in `parent` at all.
+ * full one, so when someone else took that number first, it tries the next at once: Windows calls
+ * that clash busy, and waiting would only lose the race again. Nothing is ever made half way: until
+ * the rename, the record is not in `parent` at all.
  */
 export async function moveToNextNumberedFolder(source: string, { parent, ...numbering }: Numbering & { parent: string }): Promise<string> {
   const [last] = numbered(await readdir(parent), numbering);
   for (let number = (last?.number ?? 0) + 1; ; number++) {
     const name = `${numbering.prefix}${String(number).padStart(numbering.width, "0")}`;
     const target = path.join(parent, name);
-    if (await exists(target)) continue;
-    try {
-      await retryWhileBusy(() => rename(source, target));
-      return name;
-    } catch (error) {
-      if (!(await exists(target))) throw error;
-    }
+    const moved = await retryWhileBusy(() =>
+      rename(source, target).then(
+        () => true,
+        async (error: unknown) => {
+          if (await exists(target)) return false;
+          throw error;
+        },
+      ),
+    );
+    if (moved) return name;
   }
 }
 

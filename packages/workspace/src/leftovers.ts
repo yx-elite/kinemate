@@ -9,7 +9,7 @@ import type { HeldLock } from "./lock/lock.ts";
 import { JOB_PREFIX, type ModulePaths, modulePaths } from "./paths.ts";
 import { removeImportLeftovers } from "./revisions.ts";
 import { proposalsIn } from "./proposals.ts";
-import { versionsIn } from "./versions.ts";
+import { removeVersionLeftovers } from "./versions.ts";
 
 /**
  * Deletes what cancelled or crashed imports, saves, proposals and jobs left in a module, and cache files made
@@ -18,7 +18,7 @@ import { versionsIn } from "./versions.ts";
  */
 export async function cleanLeftovers(held: HeldLock): Promise<void> {
   const paths = modulePaths(held.root, held.moduleId);
-  await Promise.all([removeImportLeftovers(paths), removeUnfinished(versionsIn(paths)), removeUnfinished(proposalsIn(paths)), removeCacheLeftovers(paths)]);
+  await Promise.all([removeImportLeftovers(paths), removeVersionLeftovers(paths), removeUnfinished(proposalsIn(paths)), removeCacheLeftovers(paths)]);
 }
 
 /**

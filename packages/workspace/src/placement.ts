@@ -1,6 +1,7 @@
-import { OldLookFile, PlacementFile } from "@kinemate/schema";
+import { PlacementFile } from "@kinemate/schema";
 import { readJson } from "./fs/read-json.ts";
 import { type HeldLock, writeAsBuilder } from "./lock/lock.ts";
+import { placementIn } from "./machine.ts";
 import { modulePaths } from "./paths.ts";
 
 /**
@@ -8,12 +9,8 @@ import { modulePaths } from "./paths.ts";
  * read it. A module from before placement.json may have its up axis in look.json: that counts
  * until the builder saves a placement.
  */
-export async function readPlacement(root: string, moduleId: string): Promise<PlacementFile> {
-  const paths = modulePaths(root, moduleId);
-  const file = await readJson(paths.placement, PlacementFile);
-  if (file) return file;
-  const old = await readJson(paths.look, OldLookFile);
-  return old?.up ? { format: 1, up: old.up } : { format: 1 };
+export function readPlacement(root: string, moduleId: string): Promise<PlacementFile> {
+  return placementIn(modulePaths(root, moduleId));
 }
 
 /** Saves the module's placement.json, for its builder. Fails with `LockLostError` when someone took over, and then nothing is written. */

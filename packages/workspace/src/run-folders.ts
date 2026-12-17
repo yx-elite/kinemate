@@ -10,10 +10,10 @@ import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely, writeTextSafely } from "./fs/write-json-safely.ts";
 import { localRunsFolder, modulePaths, workspacePaths } from "./paths.ts";
 import { readPlacement } from "./placement.ts";
-import { latestRevision } from "./revisions.ts";
+import { currentRevision } from "./revisions.ts";
 import { addUsage } from "./usage.ts";
 
-/** What an AI run on a module starts from: the names the screens show, and the newest STEP file's part list. */
+/** What an AI run on a module starts from: the names the screens show, and the part list of the STEP file the module is on. */
 export type RunInputs = {
   workspace: { id: string; name: string };
   module: { id: string; name: string };
@@ -33,14 +33,14 @@ export type RunInputs = {
 
 /**
  * What a run on the module would look at. Fails with `NoSourceRevisionError` before the first
- * import, and with `PartListMissingError` while the newest STEP file's part list isn't made yet.
+ * import, and with `PartListMissingError` while the part list of the STEP file it is on isn't made yet.
  */
 export async function runInputs(root: string, moduleId: string): Promise<RunInputs> {
   const paths = modulePaths(root, moduleId);
   const [workspace, module] = await Promise.all([readJson(workspacePaths(root).file, WorkspaceFile), readJson(paths.file, ModuleFile)]);
   if (!workspace) throw new NotAWorkspaceError(root);
   if (!module) throw new ModuleNotFoundError();
-  const revision = await latestRevision(root, moduleId);
+  const revision = await currentRevision(root, moduleId);
   const file = revision && (await readRevision(root, moduleId, revision));
   if (!revision || !file) throw new NoSourceRevisionError();
   const { tree, parts } = paths.revisionCache(revision);

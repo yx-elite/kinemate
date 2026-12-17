@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import type { History } from "./use-history";
 import { windowId } from "@/lib/window-id";
 import { Segmented } from "@/components/segmented";
+import { useLandsBeforeVersion } from "@/hooks/use-lands-before-version";
 
 /** No fasteners. One list, so the default never looks like a change. */
 const NONE: readonly string[] = [];
@@ -69,6 +70,7 @@ export function useFasteners(path: string, made: string | undefined, history: Hi
     queue.current = queue.current.then(send);
     return queue.current;
   };
+  useLandsBeforeVersion(() => queue.current);
   // Undo and redo send the answer before or after, without counting as a change. An answer for
   // another revision's list stays as it is.
   useEffect(() =>

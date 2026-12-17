@@ -1,46 +1,39 @@
 "use client";
 
-import { SaveResult, shownName, Version } from "@kinemate/schema";
+import { shownName, Version } from "@kinemate/schema";
 import { Save } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { z } from "zod";
 import { ActionButton } from "@/components/action-button";
 import { DeleteButton } from "@/components/delete-button";
+import { useVersionKeys, useVersionNote, VersionNoteForm } from "@/components/save-version";
 import { SectionCard } from "@/components/section-card";
 import { still } from "@/components/still-icon";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { windowId } from "@/lib/window-id";
 import { madeBy, RecordList, RecordRow } from "./record-row";
 
 const SaveIcon = still(Save);
 
-/** The module's saved versions, newest first, the Save version button, and a delete button on each. */
+/**
+ * The module's saved versions, newest first, each with its note, and a delete button on each. Save
+ * version opens a small card that asks for a note: Enter saves, with or without one. The version
+ * keys open it too.
+ */
 export function SavedVersions({ workspaceId, moduleId }: { workspaceId: string; moduleId: string }) {
   const path = moduleApi(workspaceId, moduleId, "versions");
   const [versions, setVersions] = useState<Version[]>();
-  const [saving, setSaving] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   // A failed read keeps the list shown. The next one tries again.
   const read = () => api.get(path, z.array(Version)).then(setVersions, () => undefined);
   // Someone on another computer may save too, so read again whenever this tab comes back.
   useReadWhileShown(read);
-
-  async function save() {
-    setSaving(true);
-    try {
-      const result = await api.post(path, SaveResult, { window: windowId() });
-      if (result.kind === "same") toast(`Nothing changed since ${result.version.id}. Nothing was saved.`);
-      else toast.success(`Saved as ${result.version.id}`);
-      void read();
-    } catch (failure) {
-      toast.error(failure instanceof ApiError ? failure.message : "Kinemate couldn't save the version.");
-    } finally {
-      setSaving(false);
-    }
-  }
+  const note = useVersionNote({ onSend: () => setAsking(false), onAnswer: () => void read() });
+  useVersionKeys(() => setAsking(true));
 
   return (
     <SectionCard
@@ -48,9 +41,12 @@ export function SavedVersions({ workspaceId, moduleId }: { workspaceId: string; 
       title="Versions"
       description="Each version is a fixed point you can go back to."
       actions={
-        <ActionButton icon={SaveIcon} variant="raised" size="sm" disabled={saving} onClick={() => void save()}>
-          Save version
-        </ActionButton>
+        <Popover open={asking} onOpenChange={setAsking}>
+          <PopoverTrigger render={<ActionButton icon={SaveIcon} variant="raised" size="sm" disabled={note.saving} />}>Save version</PopoverTrigger>
+          <PopoverContent aria-label="Save version" align="end" sideOffset={8} collisionPadding={12} className="w-80 max-w-[calc(100vw-1.5rem)] p-3">
+            <VersionNoteForm note={note} />
+          </PopoverContent>
+        </Popover>
       }
     >
       <RecordList
@@ -63,6 +59,13 @@ export function SavedVersions({ workspaceId, moduleId }: { workspaceId: string; 
             title={`Made from ${version.revision}`}
             detail={madeBy(version.savedBy, version.savedAt)}
             latest={latest}
+            below={
+              version.note && (
+                <p className="truncate text-[13px]" title={version.note}>
+                  {version.note}
+                </p>
+              )
+            }
             action={<DeleteVersion path={`${path}/${version.id}`} version={version} onDeleted={() => void read()} />}
           />
         )}

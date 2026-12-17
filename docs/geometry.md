@@ -335,7 +335,8 @@ each time, the middle of 3 runs:
 The browser tests that run on every push use software graphics, which take about 1 s more to draw
 the first picture. People never use those, so the speed is checked with the Mac's own graphics.
 
-**It fixes itself.** When you start building a module, Kinemate looks at its newest revision. If
+**It fixes itself.** When you start building a module, Kinemate looks at the revision it is on, the
+newest unless a restore chose another. If
 its parts tree or its 3D model is missing, it processes it again, without a click. So a crash, a
 deleted `cache/` folder or a newer recipe all end the same way. Older revisions wait until you
 press **Process** on their row. A failure that would only come back, because the file isn't STEP,

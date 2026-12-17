@@ -4,7 +4,9 @@ import { RevisionId } from "./revision.ts";
 
 /**
  * <workspace>/modules/<module>/versions/vNNN/version.json, written once, when you save a version.
- * Later milestones add the motion and the rest of the machine to this same file.
+ * A full version (`full`) is a copy of the module as it was: its folder also holds the module's
+ * motion.json (when it had one), look.json and placement.json. Versions saved before Kinemate kept
+ * those hold only the STEP file they were made from.
  */
 export const VersionFile = z.object({
   format: z.literal(1),
@@ -12,13 +14,70 @@ export const VersionFile = z.object({
   revision: RevisionId,
   savedAt: z.iso.datetime(),
   savedBy: Person,
+  full: z.literal(true).optional(),
 });
 export type VersionFile = z.infer<typeof VersionFile>;
 
+/** The longest note a version takes, in characters. */
+export const NOTE_LONGEST = 120;
+
+/** A short note on a version, such as "Before the gripper change": one line, at most `NOTE_LONGEST` characters. */
+export const VersionNote = z
+  .string()
+  .trim()
+  .min(1, "A note can't be empty.")
+  .max(NOTE_LONGEST, `A note is at most ${NOTE_LONGEST} characters.`)
+  .refine((note) => !/[\r\n]/.test(note), "A note is one line.");
+
+/** versions/vNNN/note.json. The one part of a version that can change: the builder can write or clear its note later. */
+export const NoteFile = z.object({ format: z.literal(1), note: VersionNote });
+export type NoteFile = z.infer<typeof NoteFile>;
+
 /** A version as the screens list it. `id` is its folder name, such as "v001". */
-export const Version = VersionFile.omit({ format: true }).extend({ id: z.string() });
+export const Version = VersionFile.omit({ format: true }).extend({ id: z.string(), note: VersionNote.optional() });
 export type Version = z.infer<typeof Version>;
 
 /** What a save did: saved a new version, or found nothing changed since the newest one. */
 export const SaveResult = z.object({ kind: z.enum(["saved", "same"]), version: Version });
 export type SaveResult = z.infer<typeof SaveResult>;
+
+/** What a restore did: the version that keeps the work from before (`before`), and the version brought back. */
+export const RestoreResult = z.object({ before: SaveResult, restored: Version });
+export type RestoreResult = z.infer<typeof RestoreResult>;
+
+/**
+ * <workspace>/modules/<module>/current.json: the STEP file the module is on (`revision`), as after a
+ * restore. `newest` is the newest STEP file when it was chosen: once a newer one is imported, the
+ * choice ends and the module is on the newest again.
+ */
+export const CurrentFile = z.object({ format: z.literal(1), revision: RevisionId, newest: RevisionId });
+export type CurrentFile = z.infer<typeof CurrentFile>;
+
+/** What happened to a module, for its history. */
+export const HistoryKind = z.enum(["build", "take-over", "stop", "save", "restore", "delete-version"]);
+export type HistoryKind = z.infer<typeof HistoryKind>;
+
+/**
+ * <workspace>/modules/<module>/history/<time>-<random>.json: one thing that happened, written once by
+ * the app that did it, so two computers never write the same file. `version` is the version it
+ * saved, restored or deleted; a restore's `before` is the version that keeps the work from before.
+ * A take-over's `from` is whose lock it took, when that could be read.
+ */
+export const HistoryFile = z.object({
+  format: z.literal(1),
+  kind: HistoryKind,
+  at: z.iso.datetime(),
+  by: Person,
+  version: z.string().optional(),
+  before: z.string().optional(),
+  from: Person.optional(),
+});
+export type HistoryFile = z.infer<typeof HistoryFile>;
+
+/** One event as the screens list it. `id` is its file name without ".json". */
+export const HistoryEvent = HistoryFile.omit({ format: true }).extend({ id: z.string() });
+export type HistoryEvent = z.infer<typeof HistoryEvent>;
+
+/** The newest events of a module, newest first, and how many there are in all. */
+export const HistoryList = z.object({ events: z.array(HistoryEvent), total: z.number().int().min(0) });
+export type HistoryList = z.infer<typeof HistoryList>;

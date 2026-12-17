@@ -3,12 +3,14 @@ import { createWriteStream } from "node:fs";
 import { mkdir, open, rm } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
-import { type ImportResult, type Revision, RevisionFile } from "@kinemate/schema";
-import { ImportCancelledError, ModuleNotFoundError, NotAStepFileError } from "./errors.ts";
+import { CurrentFile, type ImportResult, type Revision, RevisionFile } from "@kinemate/schema";
+import { ImportCancelledError, ModuleNotFoundError, NotAStepFileError, RevisionNotFoundError } from "./errors.ts";
+import { exists } from "./fs/exists.ts";
+import { readJson } from "./fs/read-json.ts";
 import { listRecords, moveToNextNumberedFolder, type NumberedRecords, namesIn, newestRecord, removeUnfinished, withId } from "./fs/numbered-folders.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { LocalCopy } from "./local-copy.ts";
-import { assertStillMine, type HeldLock } from "./lock/lock.ts";
+import { assertStillMine, type HeldLock, writeAsBuilder } from "./lock/lock.ts";
 import { type ModulePaths, modulePaths } from "./paths.ts";
 import { HEADER_BYTES, stepProgram } from "./step-header.ts";
 
@@ -50,7 +52,12 @@ export async function importStep(held: HeldLock, file: IncomingFile, signal?: Ab
     await local.finish(sha256);
 
     const same = (await listRevisions(held.root, held.moduleId)).find((revision) => revision.sha256 === sha256);
-    if (same) return { kind: "same", revision: same };
+    if (same) {
+      // Importing a file it has already is putting the module back on it.
+      signal?.throwIfAborted();
+      await showRevision(held, same.id);
+      return { kind: "same", revision: same };
+    }
 
     const saved: RevisionFile = { format: 1, fileName: file.name, bytes, sha256, importedAt: new Date().toISOString(), importedBy: held.lock.builder, program };
     await writeJsonSafely(path.join(temp, "revision.json"), RevisionFile, saved);
@@ -89,9 +96,24 @@ async function programIn(file: string): Promise<string | undefined> {
   }
 }
 
-/** The newest revision of a module, such as "rev02", or null before the first import. */
-export function latestRevision(root: string, moduleId: string): Promise<string | null> {
-  return newestRecord(revisionsIn(modulePaths(root, moduleId)));
+/**
+ * The STEP file the module is on, such as "rev02", or null before the first import: the one chosen
+ * in current.json, as by a restore, until a newer one is imported; else the newest. A current.json
+ * that can't be read, or names a revision that is gone, counts as no choice.
+ */
+export async function currentRevision(root: string, moduleId: string): Promise<string | null> {
+  const paths = modulePaths(root, moduleId);
+  const [chosen, newest] = await Promise.all([readJson(paths.current, CurrentFile).catch(() => undefined), newestRecord(revisionsIn(paths))]);
+  if (chosen && chosen.newest === newest && (await exists(paths.revision(chosen.revision).file))) return chosen.revision;
+  return newest;
+}
+
+/** Puts the module on revision `id`, for its builder, until a newer one is imported. Fails with `LockLostError` when someone took over. */
+export async function showRevision(held: HeldLock, id: string): Promise<void> {
+  const paths = modulePaths(held.root, held.moduleId);
+  const newest = await newestRecord(revisionsIn(paths));
+  if (!newest) throw new RevisionNotFoundError();
+  await writeAsBuilder(held, paths.current, CurrentFile, { format: 1, revision: id, newest });
 }
 
 /** Deletes what cancelled or crashed imports left in a module. See `cleanLeftovers`. */

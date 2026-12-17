@@ -24,6 +24,9 @@ export const useMac = () => useSyncExternalStore(subscribeNever, () => isAppleAg
 /** "⌘K" on a Mac, "Ctrl+K" on Windows. */
 export const keysOf = (shortcut: Shortcut, mac: boolean) => (mac ? `⌘${shortcut.key}` : `Ctrl+${shortcut.key}`);
 
+/** The keys that open the card that saves a version, on a module's pages: "⌥⌘S" on a Mac, "Ctrl+Alt+S" on Windows. */
+export const versionKeys = (mac: boolean) => (mac ? "⌥⌘S" : "Ctrl+Alt+S");
+
 /** Runs `run` when the shortcut is pressed, wherever the focus is. */
 export function useShortcut(shortcut: Shortcut, run: () => void) {
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {

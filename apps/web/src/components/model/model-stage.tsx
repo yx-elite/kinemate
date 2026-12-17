@@ -490,7 +490,7 @@ export function ModelStage({
       <StageNav workspace={workspace} module={module} revision={revision} current={page} edit={!phone && <UndoRedo history={history} />}>
         <div className="on-stage flex items-center gap-2">
           {phone && <ChatButton open={phoneChat} onToggle={() => setPhoneChat(!phoneChat)} />}
-          <BuilderChip size="default" />
+          <BuilderChip size="default" saveVersion />
         </div>
       </StageNav>
       </Away>

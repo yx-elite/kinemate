@@ -5,6 +5,7 @@ import { z } from "zod";
 import { api } from "@/lib/api";
 import { windowId } from "@/lib/window-id";
 import type { History } from "@/components/model/use-history";
+import { useLandsBeforeVersion } from "@/hooks/use-lands-before-version";
 import type { LookState } from "./look-panel";
 
 /** How long after the last change a choice is saved, in ms: a slider you drag saves once, when you stop. */
@@ -56,15 +57,18 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
   // Undo and redo put a choice back the same way, without counting as a change.
   useEffect(() => history.follow(name, (value) => put(value as T)));
 
-  // Leaving the page right after a change still saves it.
-  useEffect(
-    () => () => {
-      if (!waiting.current) return;
-      clearTimeout(waiting.current.timer);
-      waiting.current.send();
-    },
-    [],
-  );
+  /** Saves a change that waits, now. */
+  const sendNow = () => {
+    if (!waiting.current) return;
+    clearTimeout(waiting.current.timer);
+    waiting.current.send();
+  };
+  // Leaving the page right after a change still saves it, and so does saving a version.
+  useEffect(() => sendNow, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useLandsBeforeVersion(() => {
+    sendNow();
+    return sending.current;
+  });
 
   const state: LookState = saving > 0 ? "saving" : same(chosen, kept) ? "saved" : "trying";
   return { chosen, change, state, reset: () => setChosen(kept) };

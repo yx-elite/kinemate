@@ -1,14 +1,10 @@
+import { VersionNote } from "@kinemate/schema";
 import { listVersions } from "@kinemate/workspace";
-import { z } from "zod";
 import { helperBuilders } from "@/server/builders";
-import { defineRoute } from "@/server/define-route";
-import { type ModuleParams as Params, moduleListRoute, moduleOf, WindowId } from "@/server/module-ref";
+import { builderChangeRoute, moduleListRoute } from "@/server/module-ref";
 
-/** The module's saved versions, newest first. */
+/** The module's saved versions, newest first, each with its note. */
 export const GET = moduleListRoute(listVersions);
 
-/** Saves the module as its next version, for the window that builds. */
-export const POST = defineRoute({
-  input: z.object({ window: WindowId }),
-  handler: async ({ window }, params: Params) => helperBuilders().saveVersion(await moduleOf(params), window),
-});
+/** Saves the module as its next version, with an optional note, for the window that builds. */
+export const POST = builderChangeRoute({ note: VersionNote.optional() }, (module, window, { note }) => helperBuilders().saveVersion(module, window, note));

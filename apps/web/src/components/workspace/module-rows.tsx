@@ -54,7 +54,7 @@ export function ModuleRows({ workspace, modules, broken }: Props) {
 }
 
 /** The module's STEP file, such as "STEP rev02". */
-const stepText = (module: ModuleSummary) => (module.latestRevision ? `STEP ${module.latestRevision}` : "No STEP yet");
+const stepText = (module: ModuleSummary) => (module.revision ? `STEP ${module.revision}` : "No STEP yet");
 
 /** The name screen readers hear for a module's link. */
 const linkName = (module: ModuleSummary) => `${module.name}, ${stepText(module)}`;
@@ -179,7 +179,7 @@ function ModuleList({ workspace, modules, broken }: Props) {
                   <span className="truncate text-sm font-medium">{module.name}</span>
                   <span className="truncate font-mono text-xs text-muted-foreground">modules/{module.id}</span>
                 </span>
-                <StatusDot state={module.latestRevision ? "ok" : "empty"} className="text-[13px] text-muted-foreground max-sm:hidden">
+                <StatusDot state={module.revision ? "ok" : "empty"} className="text-[13px] text-muted-foreground max-sm:hidden">
                   {stepText(module)}
                 </StatusDot>
                 <Updated module={module} className="truncate text-right text-[13px] whitespace-nowrap text-muted-foreground max-sm:hidden" />

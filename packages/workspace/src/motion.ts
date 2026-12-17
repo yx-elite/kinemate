@@ -2,11 +2,12 @@ import { applyChanges, EMPTY_MOTION, type MotionChange, MotionFile, mergeProposa
 import { MotionChangedError, MotionChangeError, ProposalNotFoundError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { type HeldLock, writeAsBuilder } from "./lock/lock.ts";
+import { motionIn } from "./machine.ts";
 import { modulePaths } from "./paths.ts";
 
 /** A module's motion.json, or null before a proposal was accepted. Anyone can read it. */
-export async function readMotion(root: string, moduleId: string): Promise<MotionFile | null> {
-  return (await readJson(modulePaths(root, moduleId).motion, MotionFile)) ?? null;
+export function readMotion(root: string, moduleId: string): Promise<MotionFile | null> {
+  return motionIn(modulePaths(root, moduleId));
 }
 
 /** Saves the module's motion.json, for its builder. Fails with `LockLostError` when someone took over, and then nothing is written. */
