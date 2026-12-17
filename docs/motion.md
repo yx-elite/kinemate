@@ -456,7 +456,17 @@ which swings far from the arm's middle (`cameraFrame` and `followOf` in
 where it stands once, and the group's move takes it from there. While none of it shows, such as a
 hidden fastener, the camera follows the group's middle.
 
-**Timing.** The camera glides 1.5 s from one shot to the next (`TOUR_GLIDE`). A shot of a step gets
+**The way into a shot.** Each shot says how the tour goes into it from the shot before, or from
+where the camera stands as the tour starts (`transition`). Left out, the camera glides there in
+1.5 s (`TOUR_GLIDE`): what it looks at slides across while the camera swings round it, with soft
+ends. A `cut` is there at once, as films cut. A `fade` takes 1 s (`TOUR_FADE`): the picture goes
+dark on the shot before, the camera jumps while it is dark, and it comes back on the new shot, whose
+words show from the dark on. The dark is a layer over the picture, under the bars, the words and the
+controls (`momentOf` in `tour-path.ts`, `dark` on each frame). With less motion a glide cuts too, and
+a fade still fades, as it moves nothing. A shot that follows something is aimed at where it is at
+that moment, so the way in lands on a moving thing without a jump.
+
+**Timing.** The way into a shot takes as long as its transition. A shot of a step gets
 there half a second before its step starts (`TOUR_SETTLE`), in the first loop of the cycle that
 leaves it time to come, or joins a long move late while a second of it is still to come. Until the
 camera must set out, the shot before stays on screen and its move goes on more slowly. The tour
@@ -476,7 +486,7 @@ in `docs/viewer.md`).
 
 **The Tour card.** A list of the shots, each with a small picture of where its camera stands
 (`snapshots` in the 3D view), its move and a button that plays from it. A click opens its fields:
-title, words, view, camera, side, step, what it shows (the machine, the step's parts or the shot's
+title, words, view, camera, side, the way in (**Glide**, **Cut** or **Fade**), step, what it shows (the machine, the step's parts or the shot's
 own parts) and length. **Set start** and **Set end** keep where the 3D view's camera stands now as
 the shot's own camera: its start or its end, the other end staying where it was (the same place the
 first time). For a camera that follows something, the pose is set back to where that thing stood as

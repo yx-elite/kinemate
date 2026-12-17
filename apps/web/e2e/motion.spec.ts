@@ -69,7 +69,7 @@ async function proposal() {
 const motionUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`;
 const onMotion = (page: Page) => openMotion(page, line.workspace.id);
 /** The module's tour as look.json keeps it: empty while the tour is made from the motion. */
-const savedTour = async (): Promise<{ look?: string; shots?: { title: string; camera?: { start: { position: number[] }; follow?: string } }[] }> => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tour ?? {};
+const savedTour = async (): Promise<{ look?: string; shots?: { title: string; transition?: string; camera?: { start: { position: number[] }; follow?: string } }[] }> => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tour ?? {};
 
 /** Asks Kinora to find what moves with `/find` and the hint, and sends, wherever the bar is. */
 async function startRun(place: Page | Locator, hint: string) {
@@ -1036,6 +1036,12 @@ test("the Tour card lists a tour made from the motion: a new title, look and cam
   await expect.poll(async () => (await savedTour()).shots?.[0]?.title).toBe("Opening");
   await tourCard.getByRole("radio", { name: "Caption" }).click();
   await expect.poll(async () => (await savedTour()).look).toBe("caption");
+  // The way into a shot: a cut is kept, and a glide, the usual way, is left out again.
+  const wayIn = tourCard.getByRole("radiogroup", { name: "How the tour goes into the shot" });
+  await wayIn.getByRole("radio", { name: "Cut" }).click();
+  await expect.poll(async () => (await savedTour()).shots?.[0]?.transition).toBe("cut");
+  await wayIn.getByRole("radio", { name: "Glide" }).click();
+  await expect.poll(async () => Object.keys((await savedTour()).shots?.[0] ?? {})).not.toContain("transition");
 
   // Set start keeps where the camera stands now as the shot's own camera, in mm. It may follow a
   // thing the cycle moves, and the shot frames itself again once the camera is taken off.

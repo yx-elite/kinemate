@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { SuggestedTour, Tour } from "./look.ts";
-import { shotAt, TOUR_GLIDE, TOUR_SETTLE, tourStart, tourTimes } from "./tour.ts";
+import { shotAt, TOUR_FADE, TOUR_GLIDE, TOUR_SETTLE, tourStart, tourTimes } from "./tour.ts";
 
 /** A cycle of 10 s: the lift starts at 2 s, the stopper at 6 s. */
 const timing = {
@@ -49,6 +49,17 @@ describe("tour times", () => {
       { start: 9 + TOUR_GLIDE, arrive: 9 + 2 * TOUR_GLIDE, end: 15 + 2 * TOUR_GLIDE },
     ]);
     expect(length).toBe(15 + 2 * TOUR_GLIDE);
+  });
+
+  test("a cut takes no time and a fade takes its own, and the shot before stays until it starts", () => {
+    const { shots, length } = tourTimes([{ seconds: 5 }, { seconds: 4, transition: "cut" }, { seconds: 3, step: "stop", transition: "fade" }], timing);
+    // The cut is there at once. The stopper starts at 6 s, past by 9 s: the fade ends just before it
+    // starts in the next loop, at 15.5 s, and the cut shot stays until the fade begins.
+    expect(shots[1]).toEqual({ start: 5, arrive: 5, end: 15.5 - TOUR_FADE });
+    expect(shots[2]).toEqual({ start: 15.5 - TOUR_FADE, arrive: 15.5, end: 18.5 });
+    expect(length).toBe(18.5);
+    // The tour starts with the cycle where the first shot of a step needs no wait, its cut included.
+    expect(tourStart([{ seconds: 5 }, { seconds: 3, step: "lift", transition: "cut" }], timing)).toBeCloseTo(2 - TOUR_SETTLE - 5 + timing.cycle);
   });
 
   test("a machine with no cycle plays its shots one after another", () => {

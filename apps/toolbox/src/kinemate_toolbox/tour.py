@@ -37,6 +37,10 @@ PLAYBOOK = [
     "other way. Slide: move both along the belt or the travel, a third to half its length. Crane: "
     "raise the end 20 to 30 degrees. Round a thing: end 30 to 50 degrees round it at the same "
     "distance (a straight line cuts inside the circle, so keep it short).",
+    "Choose the way into each shot with `transition`. Leave it out to glide, for a shot near the "
+    "one before. `cut` for one far off or seen from another side, as films cut: cut to a station "
+    "as its step starts. `fade` through dark for a new chapter, once or twice a tour at most, "
+    "such as into the last wide shot of the whole cycle.",
     "Film from the front, where people stand, and its corners. Go round the back only for what "
     "moves there.",
     "Stay outside the machine: a camera inside a part is refused. Above a belt, beside a lift "

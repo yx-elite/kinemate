@@ -15,6 +15,8 @@ export type TourFrame = {
   length: number;
   /** Where the cycle stands, in seconds. */
   playhead: number;
+  /** How dark the picture is, from 0 to 1, in a fade between two shots. */
+  dark: number;
 };
 
 /** A tour on screen: the shot it shows, and whether it waits. */
@@ -25,7 +27,7 @@ export type TourState = { shot: number; paused: boolean };
  * goes from shot to shot as the tour's times say, with each shot's slow move while it holds. At the
  * end it starts again from the first shot, as the cycle never stops. `framesOf` gives the frame of
  * each shot, as the 3D view frames it when the tour starts. `still` is for someone who asked for less
- * motion: the camera cuts from shot to shot and holds still.
+ * motion: the camera cuts from shot to shot and holds still, though a fade still fades.
  */
 export function useTour({ view, timing, still, framesOf }: { view: RefObject<PreviewHandle | null>; timing: Timing; still: boolean; framesOf: (shots: readonly TourShot[]) => ShotFrame[] | null }) {
   const [state, setState] = useState<TourState | null>(null);
@@ -60,7 +62,7 @@ export function useTour({ view, timing, still, framesOf }: { view: RefObject<Pre
       tour.shown = moment.shot;
       setState({ shot: moment.shot, paused: tour.paused });
     }
-    for (const listener of listeners.current) listener({ shot: moment.shot, through: moment.through, at: tour.t, length: tour.pass.times.length, playhead: moment.playhead });
+    for (const listener of listeners.current) listener({ shot: moment.shot, through: moment.through, at: tour.t, length: tour.pass.times.length, playhead: moment.playhead, dark: moment.dark });
   };
 
   const loop = (now: number) => {

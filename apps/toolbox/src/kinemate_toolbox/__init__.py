@@ -616,8 +616,9 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         tour_guide shows: a `start` and an `end`, each a `position` and a `target` in mm, and
         `follow`, what it rides along with (its poses are then as the step starts): the id of a
         carried thing or group, or the path of a part or sub-assembly inside one, such as the
-        gripper at the end of a turning arm. The engineer previews the tour and uses it in place of
-        theirs. Changes nothing until they do."""
+        gripper at the end of a turning arm. `transition` is how the tour goes into a shot: it
+        glides there when left out, or a `cut` or a `fade` through dark. The engineer previews the
+        tour and uses it in place of theirs. Changes nothing until they do."""
         problem = shape_problem("SuggestedTour", shots)
         if problem is not None:
             raise ToolError(f"Not suggested: {problem}")

@@ -1,4 +1,4 @@
-import { type DrawnBox, mergeProposal, type ShotCamera, timing, TOUR_GLIDE, type TourShot } from "@kinemate/schema";
+import { type DrawnBox, mergeProposal, type ShotCamera, timing, TOUR_FADE, TOUR_GLIDE, type TourShot } from "@kinemate/schema";
 import { type CameraPose, dollyPose, shotPose } from "@kinemate/viewer";
 import { describe, expect, it } from "vitest";
 import { cameraFrame, followOf, type ShotFrame, momentOf, passOf } from "./tour-path";
@@ -54,6 +54,36 @@ describe("a pass of the tour", () => {
     const lift = pass.times.shots[2]!;
     expect(at(pass, lift.start + 0.1, true).pose).toEqual(shotPose(bases[1]!, "push", 0.5, sky));
     expect(at(pass, lift.end, true).pose).toEqual(shotPose(bases[1]!, "push", 0.5, sky));
+  });
+});
+
+describe("the way into a shot", () => {
+  const into = (transition: TourShot["transition"]) => passOf([shots[0]!, { ...shots[1]!, transition }], 0, cycle, hold, 0);
+
+  it("cuts to the next shot at once, with no glide", () => {
+    const pass = into("cut");
+    const lift = pass.times.shots[2]!;
+    expect(lift.arrive).toBe(lift.start);
+    expect(at(pass, lift.start - 0.01).shot).toBe(0);
+    expect(at(pass, lift.start)).toMatchObject({ shot: 1, pose: shotPose(bases[1]!, "push", 0, sky), dark: 0 });
+  });
+
+  it("fades to dark on the shot before, jumps while dark, and comes back on the next shot with its words", () => {
+    const pass = into("fade");
+    const lift = pass.times.shots[2]!;
+    expect(lift.arrive - lift.start).toBe(TOUR_FADE);
+    const quarter = at(pass, lift.start + TOUR_FADE / 4);
+    expect(quarter).toMatchObject({ shot: 0, pose: shotPose(bases[0]!, "orbit", 1, sky) });
+    expect(quarter.dark).toBeCloseTo(0.5);
+    expect(at(pass, lift.start + TOUR_FADE / 2).dark).toBeCloseTo(1);
+    const later = at(pass, lift.start + (3 * TOUR_FADE) / 4);
+    expect(later).toMatchObject({ shot: 1, pose: shotPose(bases[1]!, "push", 0, sky) });
+    expect(later.dark).toBeCloseTo(0.5);
+    expect(at(pass, lift.arrive).dark).toBe(0);
+  });
+
+  it("still fades with less motion, as a fade does not move the camera", () => {
+    expect(at(into("fade"), into("fade").times.shots[2]!.start + TOUR_FADE / 2, true).dark).toBeCloseTo(1);
   });
 });
 

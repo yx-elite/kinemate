@@ -1,6 +1,6 @@
 "use client";
 
-import { type ShotCamera, TOUR_SECONDS, TOUR_SHOTS_MAX, TOUR_TITLE_MAX, TOUR_WORDS_MAX, type TourLook, type TourMove, type TourShot } from "@kinemate/schema";
+import { type ShotCamera, TOUR_SECONDS, TOUR_SHOTS_MAX, TOUR_TITLE_MAX, TOUR_WORDS_MAX, type TourLook, type TourMove, type TourShot, type TourTransition } from "@kinemate/schema";
 import { cn } from "cn";
 import { Clapperboard, Play, Plus, RotateCcw, Route } from "lucide-react";
 import { motion, Reorder, useDragControls, useReducedMotion } from "motion/react";
@@ -23,6 +23,12 @@ import { Still } from "./still";
 /** Each camera move by its name on screen. */
 export const MOVE_NAMES: Record<TourMove, string> = { push: "Push in", orbit: "Orbit", crane: "Crane up", slide: "Slide", pull: "Pull back" };
 const MOVES = (Object.keys(MOVE_NAMES) as TourMove[]).map((value) => ({ value, label: MOVE_NAMES[value] }));
+/** How the tour goes into a shot: the camera glides there, cuts to it, or the picture fades through dark. */
+const TRANSITIONS: readonly { value: TourTransition; label: string }[] = [
+  { value: "glide", label: "Glide" },
+  { value: "cut", label: "Cut" },
+  { value: "fade", label: "Fade" },
+];
 /** How a shot's camera moves and how long the shot lasts, as its row says: a shot with its own camera says whether it follows something. */
 export const shotMove = (shot: TourShot) => `${shot.camera ? (shot.camera.follow ? "Follows" : "Set view") : MOVE_NAMES[shot.move]} · ${shot.seconds} s`;
 /** The compass's nine places, as `compass` lays them out. */
@@ -174,8 +180,8 @@ export function TourCard({ shots, made, look, length, canEdit, onShots, onLook, 
 
 /** A shot without the fields that have nothing in them, as the file keeps it. */
 function tidy(shot: TourShot): TourShot {
-  const { words, parts, step, camera, ...rest } = shot;
-  return { ...rest, ...(words?.trim() && { words }), ...(parts?.length && { parts }), ...(step && { step }), ...(camera && { camera }) };
+  const { words, parts, step, camera, transition, ...rest } = shot;
+  return { ...rest, ...(words?.trim() && { words }), ...(parts?.length && { parts }), ...(step && { step }), ...(camera && { camera }), ...(transition && transition !== "glide" && { transition }) };
 }
 
 type RowProps = {
@@ -246,8 +252,8 @@ type Shows = "machine" | "step" | "parts";
 type FieldsProps = Pick<Props, "steps" | "sides" | "selected" | "viewFor" | "followChoices"> & { shot: TourShot; onChange: (next: Partial<TourShot>) => void };
 
 /**
- * The fields of an open shot: its title and words, its view, camera move, side, step, what it shows,
- * and how long it stays. A shot whose start or end was set from the view has its own camera: it
+ * The fields of an open shot: its title and words, its view, camera move, side, how the tour goes
+ * into it, its step, what it shows, and how long it stays. A shot whose start or end was set from the view has its own camera: it
  * dollies between them, and may follow a thing, so the move, side and what it shows step aside.
  */
 function ShotFields({ shot, steps, sides, selected, viewFor, followChoices, onChange }: FieldsProps) {
@@ -314,6 +320,9 @@ function ShotFields({ shot, steps, sides, selected, viewFor, followChoices, onCh
           </Field>
         </>
       )}
+      <Field label="Way in">
+        <Segmented size="sm" label="How the tour goes into the shot" value={shot.transition ?? "glide"} onChange={(transition) => onChange({ transition })} choices={TRANSITIONS} />
+      </Field>
       <Field label="Step">
         <PickMenu
           label="The step it waits for"

@@ -327,6 +327,14 @@ export const TOUR_MOVES = ["push", "orbit", "crane", "slide", "pull"] as const;
 export const TourMove = z.enum(TOUR_MOVES);
 export type TourMove = z.infer<typeof TourMove>;
 
+/**
+ * How the tour goes into a shot from the one before: the camera `glide`s there, `cut`s to it at once,
+ * or the picture `fade`s to dark and back while the camera jumps.
+ */
+export const TOUR_TRANSITIONS = ["glide", "cut", "fade"] as const;
+export const TourTransition = z.enum(TOUR_TRANSITIONS);
+export type TourTransition = z.infer<typeof TourTransition>;
+
 /** How the tour shows its words: `cinema` large over the picture, `caption` in the bar under it, `callout` in a note beside the part. */
 export const TourLook = z.enum(["cinema", "caption", "callout"]);
 export type TourLook = z.infer<typeof TourLook>;
@@ -372,6 +380,7 @@ const ShotFields = z.object({
   step: z.string().min(1).optional(),
   seconds: z.number().min(TOUR_SECONDS.least).max(TOUR_SECONDS.most),
   camera: ShotCamera.optional(),
+  transition: TourTransition.optional(),
 });
 
 /**
@@ -379,7 +388,8 @@ const ShotFields = z.object({
  * (the whole machine without them), the side it looks from, how the camera moves, and how long it
  * lasts once the camera got there. With `camera`, the shot's own camera goes from its start to its
  * end instead. With `step`, the shot is that step's: the camera gets there as
- * the step starts, while the cycle plays on.
+ * the step starts, while the cycle plays on. `transition` is how the tour goes into it from the shot
+ * before, or from where the camera stands as the tour starts: it glides there when left out.
  */
 export const TourShot = ShotFields.extend({ id: z.string().min(1).max(40) });
 export type TourShot = z.infer<typeof TourShot>;

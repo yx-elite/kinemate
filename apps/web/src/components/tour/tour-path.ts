@@ -1,4 +1,4 @@
-import { boxMiddle, carriedThings, type DrawnBox, type MotionFile, movedPoint, moverOf, placesOf, STILL, undo, type ShotCamera, shotAt, type Timing, type TourShot, type TourTimes, tourStart, tourTimes } from "@kinemate/schema";
+import { boxMiddle, carriedThings, type DrawnBox, type MotionFile, movedPoint, moverOf, placesOf, STILL, undo, type ShotCamera, shotAt, type Timing, type TourShot, type TourTimes, type TourTransition, tourStart, tourTimes } from "@kinemate/schema";
 import { type CameraPose, dollyPose, glidePose, type PreviewHandle, shotPose } from "@kinemate/viewer";
 
 /**
@@ -96,13 +96,13 @@ export function shotFrames(stage: PreviewHandle, shots: readonly TourShot[], { t
  * One pass of a tour: the shots it plays, by their place in the tour, after a still first one that
  * holds the camera where it stood, and the times of all of them.
  */
-export type Pass = { order: number[]; times: TourTimes; hold: CameraPose };
+export type Pass = { order: number[]; times: TourTimes; hold: CameraPose; transitions: TourTransition[] };
 
 /** A pass from shot `first` on, setting off from `hold`, with the cycle at `from` seconds, or where it should be for the first shot to be on time. */
 export function passOf(shots: readonly TourShot[], first: number, timing: Pick<Timing, "times" | "cycle">, hold: CameraPose, from?: number): Pass {
   const order = shots.map((_, index) => index).slice(first);
   const timed = [{ seconds: 0 }, ...order.map((index) => shots[index]!)];
-  return { order, times: tourTimes(timed, timing, from ?? tourStart(timed, timing)), hold };
+  return { order, times: tourTimes(timed, timing, from ?? tourStart(timed, timing)), hold, transitions: order.map((index) => shots[index]!.transition ?? "glide") };
 }
 
 /** What a tour shows at one moment of a pass. */
@@ -115,12 +115,16 @@ export type Moment = {
   through: number;
   /** Where the cycle stands, in seconds. */
   playhead: number;
+  /** How dark the picture is, from 0 to 1: dark halfway through a fade, while the camera jumps. */
+  dark: number;
 };
 
 /**
- * What a pass shows `t` seconds in: the cycle, and the camera, on its way to a shot or moving
- * through it as the shot's frame says. With `still`, the camera cuts from shot to shot and holds
- * still in each.
+ * What a pass shows `t` seconds in: the cycle, and the camera, on its way to a shot as its transition
+ * says or moving through it as the shot's frame says. A glide swings the camera there; a cut is
+ * there at once; a fade darkens the picture, jumps while it is dark, and lightens it again on the new
+ * shot, whose words show from then. With `still`, a glide cuts too, and the camera holds still in
+ * each shot.
  */
 export function momentOf(pass: Pass, t: number, frames: readonly ShotFrame[], { cycle }: Pick<Timing, "cycle">, still: boolean): Moment {
   const { times, order, hold } = pass;
@@ -129,11 +133,16 @@ export function momentOf(pass: Pass, t: number, frames: readonly ShotFrame[], { 
   const at = Math.max(0, shotAt(times, t));
   const time = times.shots[at]!;
   const u = time.end > time.arrive ? Math.min(1, Math.max(0, (t - time.arrive) / (time.end - time.arrive))) : 1;
-  const gliding = at > 0 && t < time.arrive && !still;
+  // How far along the way in it is, from 0 to 1, while it goes into a shot.
+  const way = at > 0 && t < time.arrive ? (t - time.start) / (time.arrive - time.start) : null;
+  const fade = way !== null && pass.transitions[at - 1] === "fade";
+  // Until a fade is dark, the shot before still shows.
+  const shown = fade && way < 0.5 ? at - 1 : at;
   return {
-    pose: gliding ? glidePose(poseOf(at - 1, 1), poseOf(at, 0), (t - time.start) / (time.arrive - time.start)) : poseOf(at, u),
-    shot: order[Math.max(0, at - 1)] ?? 0,
+    pose: fade ? poseOf(shown, shown < at ? 1 : 0) : way !== null && !still ? glidePose(poseOf(at - 1, 1), poseOf(at, 0), way) : poseOf(at, u),
+    shot: order[Math.max(0, shown - 1)] ?? 0,
     through: at === 0 ? 0 : time.end > time.start ? Math.min(1, Math.max(0, (t - time.start) / (time.end - time.start))) : 1,
     playhead,
+    dark: fade ? 1 - Math.abs(1 - 2 * way) : 0,
   };
 }

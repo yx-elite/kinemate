@@ -178,6 +178,14 @@
           "end"
         ],
         "additionalProperties": false
+      },
+      "transition": {
+        "type": "string",
+        "enum": [
+          "glide",
+          "cut",
+          "fade"
+        ]
       }
     },
     "required": [
