@@ -1,9 +1,18 @@
 import { AWAY, carriedThings, GROUND, type MotionChange, type MotionFile, type MotionStep, ownerOf, type Start, standsAt, type StepTime, waitingOn, waitsFor } from "@kinemate/schema";
 
 /** One row of the timeline: a belt, a group that slides or turns, or a carried thing, with its steps first to last. */
-export type Row = { id: string; name: string; kind: "belt" | "slide" | "turn" | "carried"; steps: MotionStep[] };
+export type Row = {
+  id: string;
+  name: string;
+  kind: "belt" | "slide" | "turn" | "carried";
+  steps: MotionStep[];
+  /** For a pulley that turns with its belt and has no steps of its own: that belt's id. */
+  follows?: string;
+};
 /** The heading over the rows of what the machine carries. */
 export const CARRIED = "Carried";
+/** The heading over the pulleys that only turn with their belt. */
+const COUPLED = "Coupled pulleys";
 /** Rows under one heading: the belts, a station, the groups near none, or what the machine carries. */
 export type Section = { name: string; rows: Row[] };
 
@@ -16,8 +25,9 @@ const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1], a[
  * The timeline's rows under their headings: the belts first, then each station with the groups
  * nearest to it, as `middles` places them, then the groups the 3D view hasn't placed yet, then what
  * the machine carries: a carried thing's row holds the steps that pass it on, and shows who holds
- * it. Rows go by when they first move, and those that never move last; carried things keep the
- * file's order. A heading with no rows is left out.
+ * it, with the pulleys that only turn with their belt (`drivenBy`, with no steps of their own) just
+ * before it, each its own row, in the order of their belts. Rows go by when they first move, and those that
+ * never move last; carried things keep the file's order. A heading with no rows is left out.
  */
 export function sectionsOf(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, times: ReadonlyMap<string, StepTime>, middles?: ReadonlyMap<string, Point>): Section[] {
   const stepsOf = new Map<string, MotionStep[]>();
@@ -32,9 +42,14 @@ export function sectionsOf(motion: Pick<MotionFile, "belts" | "groups" | "statio
   const sections: Section[] = [{ name: "Belts", rows: byStart(motion.belts.map((belt) => rowOf(belt.id, belt.name, "belt"))) }];
   const atStation = motion.stations.map((station): Section => ({ name: station.name, rows: [] }));
   const unplaced: Section = { name: motion.stations.length ? "Not at a station" : "Moving groups", rows: [] };
+  const coupled: Section = { name: COUPLED, rows: [] };
   for (const group of motion.groups) {
     if (group.kind === "carried") continue;
     const row = rowOf(group.id, group.name, group.kind);
+    if (group.kind === "turn" && group.drivenBy && row.steps.length === 0) {
+      coupled.rows.push({ ...row, follows: group.drivenBy.belt });
+      continue;
+    }
     const middle = middles?.get(group.id);
     const nearest = middle === undefined ? -1 : motion.stations.reduce((best, station, at) => (best < 0 || distance(middle, station.at) < distance(middle, motion.stations[best].at) ? at : best), -1);
     (nearest < 0 ? unplaced : atStation[nearest]).rows.push(row);
@@ -43,6 +58,9 @@ export function sectionsOf(motion: Pick<MotionFile, "belts" | "groups" | "statio
     byStart(section.rows);
     sections.push(section);
   }
+  const beltAt = new Map(motion.belts.map((belt, at) => [belt.id, at]));
+  coupled.rows.sort((a, b) => (beltAt.get(a.follows!) ?? Infinity) - (beltAt.get(b.follows!) ?? Infinity) || a.name.localeCompare(b.name));
+  sections.push(coupled);
   sections.push({ name: CARRIED, rows: carriedThings(motion.groups).map((thing) => rowOf(thing.id, thing.name, "carried")) });
   return sections.filter((section) => section.rows.length > 0);
 }
@@ -78,6 +96,34 @@ export function tickEvery(perSecond: number, least = 56): number {
   for (const every of [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]) if (every * perSecond >= least) return every;
   const ten = 10 ** Math.floor(Math.log10(least / perSecond));
   return [1, 2, 5].map((times) => times * ten).find((every) => every * perSecond >= least) ?? 10 * ten;
+}
+
+/** The small marks between two of the ruler's labels, by how far the labels stand apart, in seconds. */
+const MINOR: Readonly<Record<number, number>> = { 0.1: 0.05, 0.2: 0.1, 0.5: 0.1, 1: 1 / 3, 2: 1, 5: 1, 10: 5, 15: 5, 30: 10, 60: 30, 120: 60, 300: 60, 600: 300 };
+
+/**
+ * The ruler's marks at `perSecond` pixels a second, which grows as you zoom in: a label every `major`
+ * seconds, never crowded (see `tickEvery`), and a small mark every `minor` seconds between them, such
+ * as a label each second with two small marks between, at each third.
+ */
+export function rulerMarks(perSecond: number): { major: number; minor: number } {
+  const major = tickEvery(perSecond);
+  return { major, minor: MINOR[major] ?? major / 2 };
+}
+
+/** How far you may zoom in on a ruler that fits its cycle at `fit` pixels a second: until a label stands at each tenth of a second, and never out past the fit. */
+export function zoomMost(fit: number, least = 56): number {
+  return fit > 0 ? Math.max(1, (least / 0.1) / fit) : 1;
+}
+
+/**
+ * Where the ruler scrolls to, in pixels, after a zoom from `was` to `now` pixels a second, so the
+ * time under the pointer stays under it: `at` is the pointer from the view's left, `scroll` how far
+ * it was scrolled, and `pad` the room left of 0 s.
+ */
+export function scrollAfterZoom(scroll: number, at: number, was: number, now: number, pad: number): number {
+  const seconds = was > 0 ? (scroll + at - pad) / was : 0;
+  return pad + seconds * now - at;
 }
 
 /** The step that starts after `seconds`, or before it, in `order`: where the arrow keys and Next step go. */

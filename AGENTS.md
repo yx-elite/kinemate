@@ -298,12 +298,16 @@ truth files say what moves and where each pin is; the score can't score them yet
       "i", never as lines of text. Its list rows line up their words with the title.
     - `bed` and `thumb`: a slider with a bed, such as the effort slider. `bed` is its 20 px track,
       with the same 4 px corner as its handle; `thumb` its handle, a slim blank `raised` button, white in dark mode.
-    - `bar` and `bar-done`: a step on the motion timeline, a flat grey bar 22 px high in a 28 px
-      row, with the slim 3 px corner; steps side by side stand 2 px apart. The chosen one rises, a
-      step that runs now has an edge in the main colour, and `bar-done` hatches the part already
-      played. `tag-slim` is the time over the playhead: the accent tag with the same corner.
-      `link-flow` is a line between two steps while the cycle plays: dashes in the main colour
-      that flow to the step that comes next.
+    - `bar` and `bar-done`: a step on the motion timeline, a flat grey bar 24 px high in a 28 px
+      row, with a 5 px corner (`--radius-bar`); steps side by side stand 2 px apart. The chosen one
+      rises, and it and the step that runs now have an edge and a 4 px stripe on the left in the main
+      colour. A step already played has an edge in the text colour, and `bar-done` hatches the part
+      played. With Critical path on, the steps off it step back (`--tl-dim`). `bar-follows` is a
+      pulley's dotted stretch while its belt runs, with a slimmer 3 px stripe. `bar-beside` is the
+      words of a step too short for them. `tl-band`, `tl-tick`, `tl-grid`, `tl-link` and
+      `tl-link-done` are the timeline's greys. `tag-slim` is the time over the playhead: the accent
+      tag with the slim 3 px corner. `link-flow` is a line between two steps while the cycle plays:
+      dashes in the main colour that flow to the step that comes next.
     - `tip`: tooltips.
     - `tick`: the box beside an answer you tick with others, with the slim 3 px corner. A round you
       choose one of is a ring with a dot (`Radio` in `components/motion/answers.tsx`).
@@ -319,7 +323,9 @@ truth files say what moves and where each pin is; the score can't score them yet
       scrolls uses it, never `overflow-auto`, so every bar looks the same: a 3 px line, 4 px in from
       the edge, that takes no room. Hidden at rest, shown while you scroll or point inside, a little
       darker while you point at it. Only its thumb takes the pointer, so an edge you drag to resize
-      still works beside it.
+      still works beside it. The motion timeline's sideways bar, at its foot while you zoom in, wears
+      the same recipe on a thumb of its own, because its ruler and bars scroll together without a
+      `<ScrollArea>`.
     - `glass`: the sticky top bar only. Over a still or dimmed page, glass just looks grey.
     - `shell`: the frame around the panel and the page.
     - `still`: a small picture of a shot of the showcase tour, in the Tour card and the storyboard.
@@ -337,8 +343,9 @@ truth files say what moves and where each pin is; the score can't score them yet
       outer corners round (the grid, the machine's strip and the spectrum), and `handle` the round
       handle you drag on a colour field. A chosen square wears a frame, dark outside and light inside.
       Their colours are the colours you pick, so they are the one place a screen draws any hue.
-  - One corner scale: slim things on the timeline 3 px (`--radius-sm`: a step's bar and the time
-    chip, because a bigger corner turns something that small into a pill), tags and tiles 6 px
+  - One corner scale: slim things on the timeline 3 px (`--radius-sm`: the time chip, because a
+    bigger corner turns something that small into a pill), a step's 24 px bar on the timeline 5 px
+    (`--radius-bar`), tags and tiles 6 px
     (`--radius-md`), controls 8 px (`--radius-lg`),
     the track 11 px (8 px plus its 3 px padding), menus 12 px (8 px plus their 4 px
     padding), cards and floats 20 px (`--radius-xl`), the shell 16 px (`--radius-2xl`).

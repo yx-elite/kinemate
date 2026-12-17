@@ -241,20 +241,37 @@ the free part above it, and the view cube, the tools bar and the chat move up ou
 - **The bar:** to the start, Play and Pause, **Go round again**, the speed (0.25× to 2×), the time,
   **Next step** (plays the next step and stops at its end), **Pause after each step**, **Find a
   part** (keeps the rows whose name or parts match), the cycle time, and **Timeline** or **Steps**.
+  On the timeline, **Critical path** (kept in this browser) makes the steps on the longest chain
+  stand out. A tag says how many steps Kinora's draft or change has.
 - **The timeline:** the belts first, then each station with the groups nearest to it (by the
-  group's middle as drawn, which the 3D view measures), then the groups near none. 28 px rows, one grey bar for each step, 22 px high with a
-  slim 3 px corner, labelled with where it goes. Steps that follow each other on a row stand 2 px
-  apart, so they read as one line. A station folds to one row that shows when it is busy. The steps on the longest chain have
-  a thin dark edge, the steps that run now one in the main colour, and the part already played is
-  hatched. A line runs from each step to the step that waits for it, faint until that step is
-  done and darker after, with a small circle where one step starts several. A line always leaves
-  its bar level and comes into the next one level, with round turns: after a wait it goes level,
-  straight down half way between the two bars, and level again; with no wait it swings out of the
-  first bar and into the second; steps that start together are joined on their left, like a
-  bracket (`linkPath` in `timeline/chart.tsx`). While the cycle plays, dashes in the main colour
+  group's middle as drawn, which the 3D view measures), then the groups near none, then
+  **Coupled pulleys** (pulleys that only turn with their belt, each with a dotted stretch for each
+  run of that belt), then **Carried**. A station's heading is a slim 22 px band, and the rows under
+  it 28 px, with one grey bar for each step, 24 px high with a 5 px corner, labelled with where it
+  goes. A step too short for its words has them beside it when the row has room. Steps that follow
+  each other on a row stand 2 px apart, so they read as one line. A station folds to one row that
+  shows when it is busy. The chosen step and the steps that run now have an edge and a stripe on
+  the left in the main colour; a step already played has an edge in the text colour, and the part
+  already played is hatched. With **Critical path** on, the steps on the longest chain and the
+  lines between them darken, and the others step back. A line runs from each step to the step that
+  waits for it, dashed and faint until that step is done and solid and darker after, with a small
+  circle where one step starts several. A line is an elbow with small round turns: after a wait it
+  leaves its bar level, goes straight down half way between the two bars, and comes into the next
+  one level; with no wait it drops straight from the instant both share onto the second bar's edge;
+  steps that start together are joined on their left, like a bracket (`linkPath` in
+  `timeline/chart.tsx`). While the cycle plays, dashes in the main colour
   flow along the lines to the steps that come next. Click a bar to choose its step:
   its parts are marked in 3D and the playhead goes to its start. Click or drag along the ruler to
-  move the playhead; the time stands over it in a small chip with the bars' corner.
+  move the playhead; the time stands over it in a small chip with a slim 3 px corner, and stays
+  inside the ruler at both ends. The ruler labels the seconds, with small marks between (thirds of
+  a second between whole seconds), a mark where the cycle ends, and a faint line down the rows at
+  each label.
+- **Zoom:** the ruler fits the whole cycle at first. Zoom in and out with the buttons at the foot, a
+  pinch, or Ctrl or ⌘ and the wheel, round the pointer, until a label stands at each tenth of a
+  second. Zoomed in, the ruler and the bars scroll sideways together (the wheel sideways, Shift and
+  the wheel, or the bar at the foot), the names stay, and the view pages on to keep a playing
+  playhead in sight. **Fit the whole cycle** goes back. The foot also names the chosen step, what it
+  does, and its start, end and length.
 - **Steps:** the same cycle as a numbered list, in the order the steps start: the steps that run now
   lit, those done ticked. On a phone the dock holds only this list.
 - **Keys**, anywhere on the page but in a text field: Space plays and pauses, the arrow keys go to
@@ -437,7 +454,8 @@ Not yet: see-through glass doesn't follow moving parts.
 
 The tour shows the machine at work, as a short film to show a customer or a team: the camera goes
 from shot to shot while the cycle plays on, and never stops it. **Showcase tour** in the stage's bar
-on the Motion page opens the Tour card; **Play tour** there, or S on the stage, starts it.
+on the Motion page opens the Tour card; **Play tour** there, or S on the stage, starts it. On Model
+and Look the same button takes you to Motion with the card open (`&tour=open` in the address).
 
 **Shots.** A tour is a list of up to 20 shots (`Tour` in `@kinemate/schema`). Each has a title (48
 characters at most), maybe a few words, the parts it frames (the whole machine without them), the

@@ -243,8 +243,8 @@ test("the save keys never open the browser's box: one says Kinemate saves by its
 const versionsPage = (page: Page) => page.getByRole("region", { name: "Saved versions" });
 const pageRows = (page: Page) => versionsPage(page).getByRole("listitem");
 const viewing = (page: Page, version: string) => page.getByRole("status", { name: `Viewing ${version}` });
-/** The switch beside the module's name on the stage, which says what the stage shows, and its menu. */
-const stageSwitch = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Showing:/ });
+/** The module's name on the stage, which is the switch that says what the stage shows, and its menu. */
+const stageSwitch = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Infeed\. Showing:/ });
 const switchMenu = (page: Page) => page.getByRole("menu", { name: "What the stage shows" });
 /** A row of the switch's menu, by how it starts: "Current", "v001", "STEP files". */
 const switchRow = (page: Page, start: string) => page.getByRole("menuitem", { name: new RegExp(`^${start}`) });
@@ -384,10 +384,10 @@ test("View opens the stage on that version, read-only, until Back to current", a
   await dim(page, 0.3);
   await toVersions(page);
 
-  // The stage shows v001: the address names it, the switch beside the module's name says so, and the note says nothing can change. These small files have no parts to draw.
+  // The stage shows v001: the address names it, the module's name, which is the switch, says so, and the note says nothing can change. These small files have no parts to draw.
   await versionsPage(page).getByRole("link", { name: "View v001" }).click();
   await page.waitForURL(/\/model\?version=v001$/);
-  await expect(stageSwitch(page)).toHaveAccessibleName("Showing: Viewing v001, read-only");
+  await expect(stageSwitch(page)).toHaveAccessibleName("Infeed. Showing: Viewing v001, read-only");
   await expect(viewing(page, "v001")).toContainText("Read-only · A saved version never changes.");
   await expect(viewing(page, "v001").getByRole("button", { name: "Restore" })).toBeVisible();
 
@@ -422,30 +422,31 @@ test("View opens the stage on that version, read-only, until Back to current", a
   expect(await moduleFile("current.json")).toMatchObject({ revision: "rev01" });
 });
 
-test("the switch beside the module's name says what the stage shows, and leads to a version, a STEP file and back to now", async ({ page }) => {
+test("the module's name is the switch that says what the stage shows, and leads to a version, a STEP file and back to now", async ({ page }) => {
   await twoVersions(page, "Before the gripper change");
   await page.goto(modelUrl());
 
-  // Nothing changed since v002, so the module as it is now is just like it. The menu lists Current first, then the versions.
-  await expect(stageSwitch(page)).toHaveAccessibleName("Showing: Current, same as v002");
+  // Nothing changed since v002, so the module as it is now is just like it: v002 stands for it, and no Current row is needed.
+  await expect(stageSwitch(page)).toHaveAccessibleName("Infeed. Showing: Current, same as v002");
   await stageSwitch(page).click();
-  await expect(switchRow(page, "Current")).toHaveAttribute("aria-current", "true");
+  await expect(switchRow(page, "Current")).toHaveCount(0);
+  await expect(switchRow(page, "v002")).toHaveAttribute("aria-current", "true");
   await expect(switchRow(page, "v002")).toContainText("Before the gripper change");
-  await expect(switchRow(page, "v002")).toContainText(/rev02 · Engineer A · .+Current$/);
+  // Who saved it shows when you point at the row.
+  await expect(switchRow(page, "v002")).toHaveAttribute("title", /rev02 · Engineer A/);
   await expect(switchRow(page, "v001")).toContainText("No note");
   await expect(switchMenu(page).getByRole("menuitem", { name: "Save version…" })).toBeVisible();
 
-  // Choosing a version shows it, read-only, and the switch says so. By the keyboard: down to v001, the third row, and Enter.
+  // Choosing a version shows it, read-only, and the switch says so. By the keyboard: down to v001, the second row, and Enter.
   await page.keyboard.press("Escape");
   await stageSwitch(page).press("Enter");
-  await expect(switchRow(page, "Current")).toBeFocused();
-  await page.keyboard.press("ArrowDown");
+  await expect(switchRow(page, "v002")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(switchRow(page, "v001")).toBeFocused();
   await page.keyboard.press("Enter");
   await page.waitForURL(/\/model\?version=v001$/);
-  await expect(stageSwitch(page)).toHaveAccessibleName("Showing: Viewing v001, read-only");
-  await expect(stageSwitch(page)).toContainText("Read-only");
+  await expect(stageSwitch(page)).toHaveAccessibleName("Infeed. Showing: Viewing v001, read-only");
+  await expect(stageSwitch(page)).toContainText("v001");
   await expect(viewing(page, "v001")).toBeVisible();
 
   // The switch stays on the page you are on: from Look of v001 to Look of the module as it is now. No version is saved from an old one.
@@ -454,38 +455,47 @@ test("the switch beside the module's name says what the stage shows, and leads t
   await stageSwitch(page).click();
   await expect(switchRow(page, "v001")).toHaveAttribute("aria-current", "true");
   await expect(switchMenu(page).getByRole("menuitem", { name: "Save version…" })).toHaveCount(0);
-  await switchRow(page, "Current").click();
+  // v002 is just like the module now, so its row leads there.
+  await switchRow(page, "v002").click();
   await page.waitForURL(/\/model\?view=look$/);
   await expect(page.getByRole("status", { name: /^Viewing/ })).toHaveCount(0);
 
-  // A dimmed light is in no version: the switch says the module changed, and its menu saves a version.
+  // A dimmed light is in no version: the switch says the module changed, its menu gets a Current row, and saves a version.
   await dim(page, 0.5);
   await stageSwitch(page).click();
-  await expect(stageSwitch(page)).toHaveAccessibleName("Showing: Current, with changes no version keeps");
-  await expect(switchRow(page, "v002")).not.toContainText(/Current$/);
+  await expect(stageSwitch(page)).toHaveAccessibleName("Infeed. Showing: Current, with changes no version keeps");
+  await expect(switchRow(page, "Current")).toHaveAttribute("aria-current", "true");
+  await expect(switchRow(page, "Current")).toContainText("Changed");
+  await expect(switchRow(page, "v002")).not.toHaveAttribute("aria-current");
   await switchMenu(page).getByRole("menuitem", { name: "Save version…" }).click();
   await expect(noteBox(page)).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Saved as v003")).toBeVisible();
-  await expect(stageSwitch(page)).toHaveAccessibleName("Showing: Current, same as v003");
+  await expect(stageSwitch(page)).toHaveAccessibleName("Infeed. Showing: Current, same as v003");
 
   // The STEP files are one step further in: another one than the module's shows alone, with a note, until Back to current.
   await stageSwitch(page).click();
   await switchRow(page, "STEP files").click();
   const files = page.getByRole("menu", { name: "STEP files" });
-  await expect(files.getByRole("menuitem", { name: /^rev02/ })).toContainText("In use");
+  await expect(files.getByRole("menuitem", { name: /^rev02/ })).toHaveAttribute("aria-current", "true");
   await files.getByRole("menuitem", { name: /^rev01/ }).click();
   await page.waitForURL(/\/model\?view=look&revision=rev01$/);
-  await expect(stageSwitch(page)).toHaveAccessibleName("Showing: Viewing STEP file rev01");
+  await expect(stageSwitch(page)).toHaveAccessibleName("Infeed. Showing: Viewing STEP file rev01");
   const note = page.getByRole("status", { name: "Viewing STEP file rev01" });
   await expect(note).toContainText("Not the STEP file in use");
+  // While another file shows, the module's own is marked "In use".
+  await stageSwitch(page).click();
+  await switchRow(page, "STEP files").click();
+  await expect(files.getByRole("menuitem", { name: /^rev02/ })).toContainText("In use");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
   // It only plays: nothing here may change the module, whose look and motion it shows.
   await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
   await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Model" }).click();
   await page.waitForURL(/\/model\?revision=rev01$/);
   await note.getByRole("link", { name: "Back to current" }).click();
   await page.waitForURL(/\/model$/);
-  await expect(stageSwitch(page)).toHaveAccessibleName("Showing: Current, same as v003");
+  await expect(stageSwitch(page)).toHaveAccessibleName("Infeed. Showing: Current, same as v003");
 
   // All versions leads to the Versions page.
   await stageSwitch(page).click();

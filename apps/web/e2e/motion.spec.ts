@@ -1168,6 +1168,15 @@ test("the Tour card lists a tour made from the motion: a new title, look and cam
   await page.getByRole("button", { name: "Make again" }).click();
   await expect.poll(savedTour).toEqual({ look: "caption" });
   await expect(rows).toHaveCount(made);
+
+  // On Model the tour's button leads back to Motion with its card open, and the address forgets it asked.
+  await page.keyboard.press("Escape");
+  await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Model" }).click();
+  await page.waitForURL(/\/model(\?|$)/);
+  await page.getByRole("button", { name: "Showcase tour", exact: true }).click();
+  await expect(tourCard).toBeVisible();
+  await expect(page).toHaveURL(/\/model\?view=motion(&|$)/);
+  await expect(page).not.toHaveURL(/tour=/);
 });
 
 test("/tour asks Kinora for a tour: its card plays the tour from a shot, Use tour keeps it in look.json, and Undo brings the tour before back", async ({ page }) => {

@@ -3,6 +3,7 @@
 import { carriedThings, type DrawnBox, type MotionFile, moverOf, ownerOf, type ShotCamera, type Side, timing, type Tour, type TourLook, type TourShot, tourStart, tourTimes, type Up } from "@kinemate/schema";
 import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
 import { useReducedMotion } from "motion/react";
+import { useSearchParams } from "next/navigation";
 import { type RefObject, useCallback, useEffect, useMemo, useState } from "react";
 import { useChoice } from "@/components/look/use-choice";
 import type { History } from "@/components/model/use-history";
@@ -34,6 +35,33 @@ type Input = {
   /** The groups' boxes as drawn, in mm, by group id: a shot's camera follows a group, or a part inside one, from its box. */
   boxes?: ReadonlyMap<string, DrawnBox>;
 };
+
+/** What the address says to open the tour's card with on the Motion page, as the tour's button on Model and Look does. */
+export const TOUR_OPEN = "tour=open";
+
+/**
+ * The tour's card, open or shut. It opens when the address asks with `?tour=open`, which then leaves
+ * the address in place, so a reload or Back doesn't open it again. It shuts when you leave Motion.
+ */
+function useCardOpen() {
+  const address = useSearchParams();
+  const asked = address.get("tour") === "open";
+  const onMotion = address.get("view") === "motion";
+  const [open, setOpen] = useState(asked);
+  const [was, setWas] = useState({ asked, onMotion });
+  if (was.asked !== asked || was.onMotion !== onMotion) {
+    setWas({ asked, onMotion });
+    if (asked) setOpen(true);
+    else if (!onMotion) setOpen(false);
+  }
+  useEffect(() => {
+    if (!asked) return;
+    const next = new URL(window.location.href);
+    next.searchParams.delete("tour");
+    window.history.replaceState(null, "", next);
+  }, [asked]);
+  return [open, setOpen] as const;
+}
 
 /**
  * The showcase tour of the Motion page: the builder's shots, or those made from the motion until
@@ -109,7 +137,7 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
     [motion],
   );
 
-  const [cardOpen, setCardOpen] = useState(false);
+  const [cardOpen, setCardOpen] = useCardOpen();
   const [path, setPath] = useState(false);
   const pictures = usePictures(view, shots, times, framesOf, ready && (cardOpen || path) && player.state === null);
 
@@ -159,6 +187,7 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
     shotParts,
     path,
     setPath,
+    cardOpen,
     setCardOpen,
     /** Plays the tour from shot `from`. */
     play: (from = 0) => player.play(shots, from),

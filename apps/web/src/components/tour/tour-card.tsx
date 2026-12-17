@@ -20,6 +20,10 @@ import type { From } from "./auto-tour";
 import { TOUR_LOOKS } from "./showcase";
 import { Still } from "./still";
 
+/** The tour's name and icon, on its card and on the button that brings you to it from Model or Look. */
+export const TOUR_LABEL = "Showcase tour";
+export const TourIcon = Clapperboard;
+
 /** Each camera move by its name on screen. */
 export const MOVE_NAMES: Record<TourMove, string> = { push: "Push in", orbit: "Orbit", crane: "Crane up", slide: "Slide", pull: "Pull back" };
 const MOVES = (Object.keys(MOVE_NAMES) as TourMove[]).map((value) => ({ value, label: MOVE_NAMES[value] }));
@@ -60,6 +64,8 @@ type Props = {
   selected: { path: string; name: string } | null;
   /** A picture of each shot, once taken. */
   pictures: readonly (string | undefined)[];
+  /** Whether the card is open, and a way to open or shut it. The stage keeps it, so the tour's button on another page can open it. */
+  open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Whether the stage shows the camera's path, and a way to show it or not. */
   path: boolean;
@@ -77,13 +83,8 @@ type Props = {
  * one shot. The look picks how the tour shows. The first tour is made from the motion; the first
  * change keeps a copy of it, and Reset makes it from the motion again. Undo takes back any change.
  */
-export function TourCard({ shots, made, look, length, canEdit, onShots, onLook, onPlay, steps, sides, selected, pictures, onOpenChange, path, onPath, viewFor, followChoices }: Props) {
+export function TourCard({ shots, made, look, length, canEdit, onShots, onLook, onPlay, steps, sides, selected, pictures, open, onOpenChange: openCard, path, onPath, viewFor, followChoices }: Props) {
   const [opened, setOpened] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
-  const openCard = (next: boolean) => {
-    setOpen(next);
-    onOpenChange(next);
-  };
   /** The card makes way for the tour it starts. */
   const play = (from: number) => {
     openCard(false);
@@ -97,11 +98,11 @@ export function TourCard({ shots, made, look, length, canEdit, onShots, onLook, 
     setOpened(shot.id);
   };
   return (
-    <BarCard label="Showcase tour" icon={<Clapperboard size={16} />} className="flex w-[25rem] flex-col p-0" open={open} onOpenChange={openCard}>
+    <BarCard label={TOUR_LABEL} icon={<TourIcon size={16} />} className="flex w-[25rem] flex-col p-0" open={open} onOpenChange={openCard}>
       <div className="flex items-center pr-1.5">
         <div className="min-w-0 flex-1">
           <CardTop
-            title="Showcase tour"
+            title={TOUR_LABEL}
             tag={<Tag className="tabular-nums">{`${shots.length} shots · ${clock(length)}`}</Tag>}
             info={made ? "Made from the motion: one shot of each thing that moves. Change any shot to make it your own." : "The cycle plays on while the camera goes from shot to shot. Press S to start or stop it."}
           />

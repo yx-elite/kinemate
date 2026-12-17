@@ -1,6 +1,6 @@
 import { applyChanges, type MotionFile, motionProblems, timing } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { newStep, nextEnd, nudged, phaseAt, removal, sectionsOf, startAt, startAtTime, stepBeside, stepOrder, tickEvery } from "./layout";
+import { newStep, nextEnd, nudged, phaseAt, removal, sectionsOf, startAt, startAtTime, rulerMarks, scrollAfterZoom, stepBeside, stepOrder, tickEvery, zoomMost } from "./layout";
 
 const finding = { evidence: "seen", sure: "high" } as const;
 const motion: MotionFile = {
@@ -41,6 +41,23 @@ describe("the timeline's rows", () => {
       ["Carried", ["pallet"]],
     ]);
     expect(sections[1].rows[0].steps.map((step) => step.id)).toEqual(["lift-up", "lift-down"]);
+  });
+
+  it("puts the pulleys that only turn with their belt under one heading before what is carried, each its own row, by their belts", () => {
+    const pulley = (id: string, name: string, belt: string) => ({ id, name, kind: "turn" as const, parts: [id], axis: [0, 1, 0] as [number, number, number], origin: [0, 0, 0] as [number, number, number], travel: 360, modelledAt: 0, drivenBy: { belt, diameter: 60 }, ...finding });
+    const belts = [...motion.belts, { ...motion.belts[0], id: "return", name: "Return belt" }];
+    const withPulleys = { ...motion, belts, groups: [pulley("r-end", "Return end pulley", "return"), pulley("t-end", "Top end pulley", "top"), ...motion.groups, pulley("t-drive", "Top drive pulley", "top")] };
+    const sections = sectionsOf(withPulleys, times);
+    expect(sections.map((section) => [section.name, section.rows.map((row) => row.id)])).toEqual([
+      ["Belts", ["top", "return"]],
+      ["Not at a station", ["stop1", "lift", "arm"]],
+      ["Coupled pulleys", ["t-drive", "t-end", "r-end"]],
+      ["Carried", ["pallet"]],
+    ]);
+    expect(sections[2].rows.map((row) => row.follows)).toEqual(["top", "top", "return"]);
+    // A pulley with a step of its own stays with the groups that move.
+    const stepped = { ...withPulleys, steps: [...motion.steps, { id: "spin", do: "move" as const, group: "t-end", to: 90, profile: "smooth" as const, start: { after: "run" }, time: 1, by: "you" as const }] };
+    expect(sectionsOf(stepped, timing(stepped.steps).times).at(-2)!.rows.map((row) => row.id)).toEqual(["t-drive", "r-end"]);
   });
 
   it("keeps the groups the 3D view hasn't placed under one heading until it has", () => {
@@ -88,6 +105,27 @@ describe("going through the steps", () => {
       expect(span / every).toBeLessThan(20);
     }
     expect(tickEvery(56 / 1000)).toBe(1000);
+  });
+
+  it("puts small marks between the ruler's labels, finer as you zoom in", () => {
+    expect(rulerMarks(74)).toEqual({ major: 1, minor: 1 / 3 });
+    expect(rulerMarks(300)).toEqual({ major: 0.2, minor: 0.1 });
+    expect(rulerMarks(560)).toEqual({ major: 0.1, minor: 0.05 });
+    expect(rulerMarks(20)).toEqual({ major: 5, minor: 1 });
+    expect(rulerMarks(56 / 1000)).toEqual({ major: 1000, minor: 500 });
+  });
+
+  it("zooms in until a label stands at each tenth of a second, and never out past the fit", () => {
+    expect(zoomMost(70)).toBe(8);
+    expect(zoomMost(2000)).toBe(1);
+    expect(zoomMost(0)).toBe(1);
+  });
+
+  it("keeps the time under the pointer in place through a zoom", () => {
+    // 2 s stands 208 px into the ruler, under a pointer 108 px from the view's left.
+    const scroll = scrollAfterZoom(100, 108, 100, 200, 8);
+    expect(scroll).toBe(300);
+    expect((scroll + 108 - 8) / 200).toBe(2);
   });
 });
 

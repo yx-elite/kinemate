@@ -39,7 +39,7 @@ import { usePhone } from "@/hooks/use-phone";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { api } from "@/lib/api";
 import { GLIDE } from "@/lib/glide";
-import { lookHref, modelHref, moduleApi, moduleHref, modulePageHref } from "@/lib/hrefs";
+import { lookHref, modelHref, moduleApi, moduleHref, modulePageHref, viewingOf } from "@/lib/hrefs";
 import { ProcessingCard, STEP_WORDS } from "@/components/workspace/processing-card";
 import { useVersions } from "@/components/workspace/saved-versions";
 import { isLive, revisionJob, useModuleJobs } from "@/components/workspace/use-module-jobs";
@@ -67,8 +67,8 @@ import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
 import { CameraPath } from "@/components/tour/camera-path";
 import { Showcase } from "@/components/tour/showcase";
 import { TourProvider } from "@/components/tour/suggested-tour";
-import { TourCard } from "@/components/tour/tour-card";
-import { useShowcase } from "@/components/tour/use-showcase";
+import { TOUR_LABEL, TourCard, TourIcon } from "@/components/tour/tour-card";
+import { TOUR_OPEN, useShowcase } from "@/components/tour/use-showcase";
 
 /** A tree not read yet. */
 const NO_NODES: TreeFile["nodes"] = [];
@@ -146,7 +146,8 @@ export function ModelStage({
   const builder = useBuilder();
   const { you } = builder;
   /** Another STEP file than the one the module is on, named by the address. */
-  const otherFile = !version && revision !== null && revision !== module.revision ? revision : undefined;
+  const viewing = viewingOf(version?.id, revision, module.revision);
+  const otherFile = viewing.revision;
   /**
    * Why nothing can be changed, while the stage shows something else than the module as it is now:
    * an old version, or another STEP file. Either only plays, for the builder too.
@@ -690,8 +691,16 @@ export function ModelStage({
               <ScissorsLineDashed size={16} />
             </Tool>
             <ViewsCard views={views.chosen} canEdit={canEdit} onChange={views.change} view={view} />
+            {/* The tour plays the motion, so it lives on Motion. Elsewhere its button takes you there, with its card open. */}
+            {/* Shots are only made on Motion, so here the motion alone says there is a tour. */}
+            {page !== "motion" && motionFile.motion && (
+              <Tool label={TOUR_LABEL} render={<Button variant="quiet" size="icon-sm" nativeButton={false} render={<Link href={`${modulePageHref("motion", workspaceId, moduleId, viewing)}&${TOUR_OPEN}`} />} />}>
+                <TourIcon size={16} />
+              </Tool>
+            )}
             {page === "motion" && motionFile.motion && showcase.shots.length > 0 && (
               <TourCard
+                open={showcase.cardOpen}
                 shots={showcase.shots}
                 made={showcase.made}
                 look={showcase.look}

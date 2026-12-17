@@ -2,7 +2,7 @@
 
 import type { MotionStep, Timing } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { nextEnd, phaseAt, stepBeside } from "./layout";
 
 export const SPEEDS = ["0.25", "0.5", "1", "2"] as const;
@@ -57,6 +57,12 @@ export function usePlayer(view: RefObject<PreviewHandle | null>, timing: Timing,
     if (playing) play(all);
   };
   const seek = (seconds: number) => view.current?.setPlayhead(seconds);
+  /** Whoever moves with the playhead, each frame, from where it is now. Gives a way to stop hearing it. The same function on every render, so a page hears it once. */
+  const onFrame = useCallback((frame: (seconds: number) => void) => {
+    frames.current.add(frame);
+    frame(at.current);
+    return () => void frames.current.delete(frame);
+  }, []);
   /** Goes to the step after the playhead, or the one before it, without playing. */
   const goBeside = (way: 1 | -1) => {
     const step = stepBeside(order, times, at.current, way);
@@ -73,12 +79,7 @@ export function usePlayer(view: RefObject<PreviewHandle | null>, timing: Timing,
     goBeside,
     /** Where the playhead is now, in seconds. */
     now: () => at.current,
-    /** Whoever moves with the playhead, each frame. Gives a way to stop hearing it. */
-    onFrame(frame: (seconds: number) => void) {
-      frames.current.add(frame);
-      frame(at.current);
-      return () => void frames.current.delete(frame);
-    },
+    onFrame,
     toggle: () => (playing ? view.current?.pause() : play(settings)),
     /** Plays from where the playhead is, as `next` says, until `until` seconds when given. */
     play,
