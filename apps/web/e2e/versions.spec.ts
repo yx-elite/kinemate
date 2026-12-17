@@ -562,7 +562,7 @@ test("Stop building asks first when there are changes no version keeps: save and
   await expect(stopDialog(page).getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   await stopDialog(page).getByRole("textbox", { name: "Note" }).fill("Belt done");
   await stopDialog(page).getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Saved as v001. You stopped building.")).toBeVisible();
+  await expect(page.getByText("Saved as v001", { exact: true })).toBeVisible();
   await expect(stopDialog(page)).toHaveCount(0);
   await expect(startBuilding(page)).toBeVisible();
   await expect(rows(page).first().getByTitle("Belt done")).toBeVisible();
@@ -591,7 +591,7 @@ test("Stop building asks first when there are changes no version keeps: save and
   await (await builderCard(page)).getByRole("button", { name: "Stop building" }).click();
   await expect(stopDialog(page).getByRole("textbox", { name: "Note" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByText("Saved as v002. You stopped building.")).toBeVisible();
+  await expect(page.getByText("Saved as v002", { exact: true })).toBeVisible();
   await expect(startBuilding(page)).toBeVisible();
   expect((await moduleFile("versions", "v002", "look.json")).light).toEqual({ brightness: 0.5 });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { RevisionRow, VersionList } from "@kinemate/schema";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { AppDialog, DialogHeading } from "@/components/app-dialog";
@@ -38,6 +38,12 @@ export function useStopAsks(): { stop: () => void; checking: boolean; dialog: Re
   const { module, act } = useBuilder();
   const [checking, setChecking] = useState(false);
   const [asking, setAsking] = useState(false);
+  // Whether the dialog is still open, for a save that answers after a Cancel.
+  const open = useRef(false);
+  const ask = (on: boolean) => {
+    open.current = on;
+    setAsking(on);
+  };
 
   async function stop() {
     if (checking) return;
@@ -45,7 +51,7 @@ export function useStopAsks(): { stop: () => void; checking: boolean; dialog: Re
     // When the helper can't say, ask: one question too many is better than work no version keeps.
     const changes = await changesNoVersionKeeps(module).catch(() => true);
     setChecking(false);
-    if (changes) setAsking(true);
+    if (changes) ask(true);
     else act("stop");
   }
 
@@ -53,8 +59,8 @@ export function useStopAsks(): { stop: () => void; checking: boolean; dialog: Re
     stop: () => void stop(),
     checking,
     dialog: (
-      <AppDialog open={asking} onOpenChange={setAsking}>
-        {(close) => <StopForm close={close} />}
+      <AppDialog open={asking} onOpenChange={ask}>
+        {(close) => <StopForm close={close} stillAsked={() => open.current} />}
       </AppDialog>
     ),
   };
@@ -63,9 +69,10 @@ export function useStopAsks(): { stop: () => void; checking: boolean; dialog: Re
 /**
  * What the dialog asks: an optional note, and three ways on. The title says that both Save and
  * Don't save stop building, so the buttons stay short verbs. Enter saves and stops. A save that
- * fails says why and keeps you building, so no work is left without a version by accident.
+ * fails says why and keeps you building, so no work is left without a version by accident. So does
+ * Cancel while the save is on its way: the version is kept, but nothing stops.
  */
-function StopForm({ close }: { close: () => void }) {
+function StopForm({ close, stillAsked }: { close: () => void; stillAsked: () => boolean }) {
   const { module, act } = useBuilder();
   const [typed, setTyped] = useState("");
   const action = useAction();
@@ -77,10 +84,13 @@ function StopForm({ close }: { close: () => void }) {
         event.preventDefault();
         if (problem || action.pending) return;
         action.run(async () => {
-          const { version } = await saveVersion(module, note);
+          const result = await saveVersion(module, note);
+          // The builder's chip says when the stop is done; a stop that fails says so there.
+          if (result.kind === "same") toast(`This is saved already, as ${result.version.id}. Nothing new was saved.`);
+          else toast.success(`Saved as ${result.version.id}`);
+          if (!stillAsked()) return;
           return () => {
             close();
-            toast.success(`Saved as ${version.id}. You stopped building.`);
             act("stop");
           };
         });

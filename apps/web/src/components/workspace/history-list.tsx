@@ -1,8 +1,8 @@
 "use client";
 
-import { type HistoryEvent, HistoryList, type Person, shownName, type VersionList } from "@kinemate/schema";
+import { HISTORY_MOST, type HistoryEvent, HistoryList, type Person, shownName, type VersionList } from "@kinemate/schema";
 import Link from "next/link";
-import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useBuilder } from "@/components/builder-state";
 import { PersonAvatar } from "@/components/person-avatar";
 import { SectionCard } from "@/components/section-card";
@@ -20,19 +20,31 @@ const PAGE = 50;
 /**
  * The module's history: its newest `limit` events, newest first, and how many there are in all.
  * Undefined until the first read. It reads again when a version is saved, restored or deleted on
- * this page, when the lock changes hands, when the tab comes back, and when `limit` grows.
+ * this page, when the lock changes hands, when the tab comes back, and when `limit` grows. A change
+ * of hands also runs `onLock`: a teammate may have saved a version before they stopped.
  */
-function useHistory(workspaceId: string, moduleId: string, limit: number): HistoryList | undefined {
+function useHistory(workspaceId: string, moduleId: string, limit: number, onLock: () => void): HistoryList | undefined {
   const { view } = useBuilder();
   const [list, read] = useNewestAnswer(() => api.get(`${moduleApi(workspaceId, moduleId, "history")}?limit=${limit}`, HistoryList));
   useReadWhileShown(read);
   const again = useEffectEvent(() => void read());
+  const lockChanged = useEffectEvent(onLock);
   useEffect(() => onVersionsChanged(again), []);
   // Who builds is asked every few seconds: a change there is an event, here or on another computer.
   const lock = view && `${view.kind} ${view.title}`;
+  const lockSeen = useRef(lock);
   useEffect(() => {
-    if (lock) again();
-  }, [lock, limit]);
+    // The first one seen needs no read: the screen just read as it showed.
+    if (!lock || lockSeen.current === lock) return;
+    const first = !lockSeen.current;
+    lockSeen.current = lock;
+    if (first) return;
+    again();
+    lockChanged();
+  }, [lock]);
+  useEffect(() => {
+    if (limit > PAGE) again();
+  }, [limit]);
   return list;
 }
 
@@ -41,9 +53,9 @@ function useHistory(workspaceId: string, moduleId: string, limit: number): Histo
  * newest first and split by day. It shows the newest 50, and "Show more" asks for 50 more. A version
  * in a row leads to viewing it on the 3D stage while it is still in `versions`.
  */
-export function HistoryCard({ workspaceId, moduleId, versions }: { workspaceId: string; moduleId: string; versions: VersionList | undefined }) {
+export function HistoryCard({ workspaceId, moduleId, versions, readVersions }: { workspaceId: string; moduleId: string; versions: VersionList | undefined; readVersions: () => void }) {
   const [limit, setLimit] = useState(PAGE);
-  const list = useHistory(workspaceId, moduleId, limit);
+  const list = useHistory(workspaceId, moduleId, limit, readVersions);
   const kept = new Set(versions?.versions.map((version) => version.id));
   const twoComputers = peopleOnTwoComputers(list?.events ?? []);
   const version = (id: string | undefined) => {
@@ -94,8 +106,8 @@ export function HistoryCard({ workspaceId, moduleId, versions }: { workspaceId: 
             {list.total > list.events.length && (
               <div className="flex items-center justify-between gap-3 border-t border-border/50 py-1.5 pr-4 pl-1.5">
                 {/* Gone once everything was asked for: a file that can't be read is counted, but never shows. */}
-                {limit < list.total ? (
-                  <Button variant="quiet" size="sm" onClick={() => setLimit(limit + PAGE)}>
+                {limit < Math.min(list.total, HISTORY_MOST) ? (
+                  <Button variant="quiet" size="sm" onClick={() => setLimit(Math.min(limit + PAGE, HISTORY_MOST))}>
                     Show more
                   </Button>
                 ) : (

@@ -50,7 +50,7 @@ export function VersionsAndHistory({ workspaceId, moduleId }: Module) {
             </ul>
           ))}
       </SectionCard>
-      <HistoryCard workspaceId={workspaceId} moduleId={moduleId} versions={list} />
+      <HistoryCard workspaceId={workspaceId} moduleId={moduleId} versions={list} readVersions={read} />
     </>
   );
 }
