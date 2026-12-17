@@ -1,6 +1,6 @@
 "use client";
 
-import { type ShotCamera, TOUR_SECONDS, TOUR_SHOTS_MAX, TOUR_TITLE_MAX, TOUR_WORDS_MAX, type TourLook, type TourMove, type TourShot, type TourTransition } from "@kinemate/schema";
+import { type ShotCamera, TOUR_SECONDS, TOUR_SHOTS_MAX, TOUR_TITLE_MAX, TOUR_WORDS_MAX, type TourLook, type TourMove, type TourShot, type TourTransition, VIEW_PARTS_MAX } from "@kinemate/schema";
 import { cn } from "cn";
 import { Clapperboard, Play, Plus, RotateCcw, Route } from "lucide-react";
 import { motion, Reorder, useDragControls, useReducedMotion } from "motion/react";
@@ -259,7 +259,8 @@ function SeeThroughField({ shot, selected, onChange }: Pick<FieldsProps, "shot" 
   const value = shot.seeThrough === "auto" ? "auto" : chosen ? "chosen" : "off";
   const choices = [{ value: "off" as const, label: "Off" }, { value: "auto" as const, label: "Auto" }, ...(chosen || selected ? [{ value: "chosen" as const, label: chosen ? "Chosen" : "Selected" }] : [])];
   const pick = (next: typeof value) => onChange({ seeThrough: next === "off" ? undefined : next === "auto" ? "auto" : (chosen ?? (selected ? [selected.path] : undefined)) });
-  const joins = chosen && selected && !chosen.includes(selected.path) ? selected : null;
+  // A list holds as many parts as a view frames, at most.
+  const joins = chosen && chosen.length < VIEW_PARTS_MAX && selected && !chosen.includes(selected.path) ? selected : null;
   return (
     <>
       <Segmented size="sm" label="What the shot draws see-through" value={value} onChange={pick} choices={choices} />

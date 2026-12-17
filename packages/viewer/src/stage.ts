@@ -2086,13 +2086,14 @@ async function show(src: string, sameMachine: boolean) {
     inTheWayOf(views) {
       if (!model || !parts) return [];
       buildTrees();
-      // Every part solid while the rays look, and see-through again after.
-      hiding.apply(parts, hidden);
+      // Every part solid while the rays look, and see-through again after. Posing can hide glass
+      // again, so each pose makes them solid once more.
       upright.updateMatrixWorld();
       const found = new Set<string>();
       try {
         for (const view of views) {
           posedAt(view.at, () => {
+            hiding.apply(parts!, hidden);
             model!.updateWorldMatrix(true, true);
             const { position, target } = placeOf(upright.matrixWorld, view.pose);
             for (const path of blocking(position, view.paths, new Box3().setFromCenterAndSize(target, new Vector3().setScalar(LOOKED_AT)))) found.add(path);

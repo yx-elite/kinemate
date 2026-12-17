@@ -73,7 +73,7 @@ describe("the way into a shot", () => {
     const lift = pass.times.shots[2]!;
     expect(lift.arrive - lift.start).toBe(TOUR_FADE);
     const quarter = at(pass, lift.start + TOUR_FADE / 4);
-    expect(quarter).toMatchObject({ shot: 0, pose: shotPose(bases[0]!, "orbit", 1, sky) });
+    expect(quarter).toMatchObject({ shot: 0, pose: shotPose(bases[0]!, "orbit", 1, sky), through: 1 });
     expect(quarter.dark).toBeCloseTo(0.5);
     expect(at(pass, lift.start + TOUR_FADE / 2).dark).toBeCloseTo(1);
     const later = at(pass, lift.start + (3 * TOUR_FADE) / 4);
@@ -153,5 +153,13 @@ describe("what a camera follows", () => {
     const follow = followOf(arm, boxes, () => null);
     close(follow("/m/arm/gripper", 1), [0, 0.5, 0.01]);
     expect(follow("/m/frame", 1)).toBeNull();
+  });
+
+  it("keeps following the group's middle once it stood in, so the camera never jumps when the part shows again", () => {
+    let shows = false;
+    const follow = followOf(arm, boxes, () => (shows ? { middle: [0, 1, 0.01], seconds: 1 } : null));
+    const before = follow("/m/arm/gripper", 1);
+    shows = true;
+    expect(follow("/m/arm/gripper", 1)).toEqual(before);
   });
 });

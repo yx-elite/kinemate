@@ -632,8 +632,12 @@ def make_server(request: dict[str, Any]) -> MCPServer:
             cycle = read_cycle()
             known = {found["id"] for found in (cycle.draft["cycle"] if cycle.draft else [])}
             known |= {found["id"] for found in (cycle.saved["steps"] if cycle.saved else [])}
-            drafted = cycle.draft["groups"] if cycle.draft else []
-            groups = drafted + (cycle.saved["groups"] if cycle.saved else [])
+            # A group the draft has is the one that plays: its parts stand in for the saved ones.
+            drafted = {
+                group["id"]: group for group in (cycle.draft["groups"] if cycle.draft else [])
+            }
+            saved = cycle.saved["groups"] if cycle.saved else []
+            groups = [*drafted.values(), *(group for group in saved if group["id"] not in drafted)]
         problems: list[str] = camera_problems(shots, machine(), groups)
         for at, shot in enumerate(shots, start=1):
             title = shot["title"].strip()

@@ -45,7 +45,13 @@ export function followOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
     const own = group && boxes.get(group.id);
     if (!group || !own) return null;
     const now = measure?.([id]);
-    if (!now) return { group: group.id, middle: boxMiddle(own) };
+    // While none of it shows, the group's middle stands in, and keeps standing in: a frame that set
+    // out from it and then switched to the part would jump by the gap between the two.
+    if (!now) {
+      const stand = { group: group.id, middle: boxMiddle(own) };
+      drawn.set(id, stand);
+      return stand;
+    }
     // Where the part stands now, taken back by its group's move at that moment, is where it is drawn.
     const found = { group: group.id, middle: movedPoint(undo(moveOf(group.id, now.seconds)), moved(now.middle, (at) => at * 1000)) };
     drawn.set(id, found);
@@ -141,7 +147,8 @@ export function momentOf(pass: Pass, t: number, frames: readonly ShotFrame[], { 
   return {
     pose: fade ? poseOf(shown, shown < at ? 1 : 0) : way !== null && !still ? glidePose(poseOf(at - 1, 1), poseOf(at, 0), way) : poseOf(at, u),
     shot: order[Math.max(0, shown - 1)] ?? 0,
-    through: at === 0 ? 0 : time.end > time.start ? Math.min(1, Math.max(0, (t - time.start) / (time.end - time.start))) : 1,
+    // The shot before stays done while it still shows through a fade.
+    through: at === 0 ? 0 : shown < at ? 1 : time.end > time.start ? Math.min(1, Math.max(0, (t - time.start) / (time.end - time.start))) : 1,
     playhead,
     dark: fade ? 1 - Math.abs(1 - 2 * way) : 0,
   };
