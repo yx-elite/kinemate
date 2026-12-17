@@ -40,8 +40,8 @@ async function Stage({ workspace, module, page, asked }: { workspace: OpenedWork
   const viewing = asked.version === undefined ? null : await readVersion(workspace.path, module.id, asked.version).catch(notFound);
   if (asked.version !== undefined && !viewing) redirect(modulePageHref(page, workspace.id, module.id));
   const [revisions, look, placement] = await Promise.all([listRevisions(workspace.path, module.id), viewing?.machine.look ?? readLook(workspace.path, module.id), viewing?.machine.placement ?? readPlacement(workspace.path, module.id)]);
-  const wanted = viewing?.version.revision ?? asked.revision;
-  const shown = revisions.find((revision) => revision.id === wanted) ?? revisions.find((revision) => revision.id === module.revision);
+  // A version shows its own STEP file or none, never another one under its name.
+  const shown = viewing ? revisions.find((revision) => revision.id === viewing.version.revision) : (revisions.find((revision) => revision.id === asked.revision) ?? revisions.find((revision) => revision.id === module.revision));
   // The stage starts anew when it goes from a version to the module as it is now, or to another version: nothing of the one stays in the other.
   const files = revisions.map(({ id, fileName, importedAt, importedBy }) => ({ id, fileName, importedAt, importedBy }));
   return <ModelStage key={viewing?.version.id ?? "now"} workspace={workspace} module={module} revision={shown?.id ?? null} revisions={files} placement={{ chosen: placement, guess: guessUp(shown?.program) }} light={look.light} quality={look.quality} background={look.background} materials={look.materials} views={look.views} arrows={look.arrows} tour={look.tour} part={asked.part} view={page} version={viewing?.version} />;

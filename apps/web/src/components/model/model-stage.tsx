@@ -236,7 +236,9 @@ export function ModelStage({
    * bottom of the stage, and the card opens once you send or click the dock. On a phone the chat is
    * a drawer that the Chat button opens.
    */
-  const [chatOpen, setChatOpen] = useState(false);
+  const [chatWanted, setChatOpen] = useState(false);
+  /** The chat is about the module as it is now: it is never open while the stage shows something else. */
+  const chatOpen = chatWanted && !viewingWhy;
   const chat = useRef<ChatHandle>(null);
   /** The newest proposal, whose draft cycle plays on the Motion page until you accept it. */
   const [newest, setNewest] = useState<ProposalListed>();
@@ -356,7 +358,7 @@ export function ModelStage({
    * While you ask Kinora or read the chat, the cards step aside, so the chat and the machine have the
    * stage. They come back as they were. Kinora's changes show on the machine itself.
    */
-  const quiet = !phone && (chatOpen || engaged);
+  const quiet = !phone && !viewingWhy && (chatOpen || engaged);
   /** How much of the stage's right side the cards cover: the chat card, or the look settings. */
   const besideRight = phone ? 0 : chatOpen ? EDGE + motionWidth : page === "look" ? EDGE + lookWidth : 0;
   /** How much of the stage's left side the parts card covers. */
@@ -514,7 +516,7 @@ export function ModelStage({
           />
         </motion.div>
       )}
-      {!shown && <Waiting tone={backdrop.style ? (backdrop.dark ? "dark" : "light") : undefined}>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId) })}</Waiting>}
+      {!shown && <Waiting tone={backdrop.style ? (backdrop.dark ? "dark" : "light") : undefined}>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId), ofVersion: Boolean(version) })}</Waiting>}
       <Away away={touring}>
       {/* A saved version has nothing to undo, no chat and no version to save: those all act on the module as it is now. */}
       <StageNav workspace={workspace} module={module} shown={{ version, revision, on: module.revision, revisions, versions, onRead: readVersions }} current={page} edit={!phone && !viewingWhy && <UndoRedo history={history} />}>
@@ -650,7 +652,7 @@ export function ModelStage({
       {/* The note of a saved version shows from the start, before the model is drawn, and also when there is none to draw. */}
       {(shown || version || otherFile) && !aside && (
         <div className={STAGE_TOP}>
-          {version && <ViewingBanner version={version} now={modulePageHref(page, workspaceId, moduleId)} same={versions?.live === version.id} />}
+          {version && <ViewingBanner version={version} now={modulePageHref(page, workspaceId, moduleId)} same={versions === undefined || versions.live === version.id} />}
           {otherFile && <OtherFileNote revision={otherFile} now={modulePageHref(page, workspaceId, moduleId)} />}
           {shown && facePick.picking && <PickHint picking={facePick.picking} onStop={facePick.stop} />}
           {shown && phone && <AnimatePresence>{moveCard}</AnimatePresence>}
@@ -824,10 +826,13 @@ type WaitingInput = {
   busy: boolean;
   start: (kind: JobKind, revision: string) => void;
   overview: string;
+  /** The stage shows a saved version: one with no STEP file lost it, as nothing else stands in. */
+  ofVersion: boolean;
 };
 
 /** What the empty stage says, and the one thing you can do about it. */
-function waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview }: WaitingInput): Wait {
+function waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview, ofVersion }: WaitingInput): Wait {
+  if (!revision && ofVersion) return { icon: FileBox, title: "This version's STEP file is gone", detail: "Someone deleted it from the module's folder. The version can't show or come back." };
   if (!revision) {
     return {
       icon: FileBox,

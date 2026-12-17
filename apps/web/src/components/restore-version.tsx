@@ -44,11 +44,11 @@ function RestoreForm({ version, close, onRestored }: { version: Version; close: 
         action.run(async () => {
           // Every edit made before Restore goes into the version that keeps the work, also one still on its way.
           await editsLanded();
-          const result = await api.post(moduleApi(module.workspaceId, module.moduleId, `versions/${version.id}/restore`), RestoreResult, { window: windowId() });
+          // A restore that failed half way may still have saved the work first: the list shows it either way.
+          const result = await api.post(moduleApi(module.workspaceId, module.moduleId, `versions/${version.id}/restore`), RestoreResult, { window: windowId() }).finally(versionsChanged);
           return () => {
             close();
             toast.success(restoredWords(result));
-            versionsChanged();
             onRestored();
           };
         });

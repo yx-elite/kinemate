@@ -90,6 +90,14 @@ describe("saveVersion", () => {
     expect(await saveVersion(held)).toMatchObject({ kind: "same", version: { id: "v001" } });
   });
 
+  it("passes over a version whose files can't be read, for a save and for the list", async () => {
+    await saveNew("a");
+    await writeFile(path.join(versions(), "v001", "look.json"), "{");
+    await saveMotion(held, motion);
+    expect(await saveVersion(held)).toMatchObject({ kind: "saved", version: { id: "v002" } });
+    expect(await versionList(root, "infeed")).toMatchObject({ versions: [{ id: "v002" }, { id: "v001" }], live: "v002" });
+  });
+
   it("says which version keeps the module just as it is now, if any", async () => {
     expect(await versionList(root, "infeed")).toEqual({ versions: [], live: null });
     await saveNew("a");

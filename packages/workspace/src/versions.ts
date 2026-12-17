@@ -60,10 +60,15 @@ export async function saveVersion(held: HeldLock, note?: string): Promise<SaveRe
   return { kind: "saved", version: { ...withId(id, saved), ...(note ? { note } : {}) } };
 }
 
-/** The newest of `versions` that keeps the module just as `machine` on `revision`. Only a full version can. */
+/**
+ * The newest of `versions` that keeps the module just as `machine` on `revision`. Only a full version
+ * can. A version whose files can't be read is no match: it must not stop a save or the list.
+ */
 async function versionLike(paths: ModulePaths, versions: Version[], revision: string, machine: Machine): Promise<Version | undefined> {
   for (const version of versions) {
-    if (version.full && version.revision === revision && isDeepStrictEqual(await readMachine(paths.version(version.id)), machine)) return version;
+    if (!version.full || version.revision !== revision) continue;
+    const kept = await readMachine(paths.version(version.id)).catch(() => undefined);
+    if (isDeepStrictEqual(kept, machine)) return version;
   }
   return undefined;
 }

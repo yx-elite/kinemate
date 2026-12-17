@@ -94,11 +94,14 @@ function VersionActions({ workspaceId, moduleId, version, latest, now, canEdit, 
         full
         action={
           <div className="flex items-center gap-1.5">
-            <Link href={view} aria-label={`View ${version.id}`} className={buttonVariants({ variant: "raised", size: "sm", className: "max-md:hidden" })}>
-              View
-            </Link>
-            {canRestore && (
-              <Button variant="raised" size="sm" aria-label={`Restore ${version.id}`} className="max-md:hidden" onClick={() => setAsking("restore")}>
+            {/* The same test as the menu's, so View and Restore are always in one of the two. */}
+            {!phone && (
+              <Link href={view} aria-label={`View ${version.id}`} className={buttonVariants({ variant: "raised", size: "sm" })}>
+                View
+              </Link>
+            )}
+            {!phone && canRestore && (
+              <Button variant="raised" size="sm" aria-label={`Restore ${version.id}`} onClick={() => setAsking("restore")}>
                 Restore
               </Button>
             )}

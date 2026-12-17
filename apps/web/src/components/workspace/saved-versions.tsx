@@ -2,7 +2,7 @@
 
 import { shownName, type Version, VersionList } from "@kinemate/schema";
 import { Save } from "lucide-react";
-import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { useBuilder } from "@/components/builder-state";
 import { DeleteButton } from "@/components/delete-button";
@@ -26,8 +26,18 @@ const SaveIcon = still(Save);
  */
 export function useVersions(workspaceId: string, moduleId: string): [VersionList | undefined, () => void] {
   const [list, setList] = useState<VersionList>();
+  /** How many reads started: an answer to an older read than the newest one shown is thrown away. */
+  const asked = useRef(0);
+  const shownRead = useRef(0);
   // A failed read keeps the list shown. The next one tries again.
-  const read = () => api.get(moduleApi(workspaceId, moduleId, "versions"), VersionList).then(setList, () => undefined);
+  const read = () => {
+    const mine = ++asked.current;
+    return api.get(moduleApi(workspaceId, moduleId, "versions"), VersionList).then((found) => {
+      if (mine < shownRead.current) return;
+      shownRead.current = mine;
+      setList(found);
+    }, () => undefined);
+  };
   // Someone on another computer may save too, so read again whenever this tab comes back.
   useReadWhileShown(read);
   const again = useEffectEvent(() => void read());

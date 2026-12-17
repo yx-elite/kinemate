@@ -15,7 +15,14 @@ export function useLandsBeforeVersion(landed: () => Promise<unknown>) {
   useEffect(() => {
     const call = () => latest.current();
     edits.add(call);
-    return () => void edits.delete(call);
+    return () => {
+      // Leaving the page sends what waits: a version or a restore made right after still waits for it.
+      edits.delete(call);
+      const sent = latest.current().catch(() => undefined);
+      const landed = () => sent;
+      edits.add(landed);
+      void sent.then(() => edits.delete(landed));
+    };
   }, []);
 }
 
