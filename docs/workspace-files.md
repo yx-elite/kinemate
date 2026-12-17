@@ -27,6 +27,7 @@ Line A.kinemate/
         ├── look.json
         ├── placement.json
         ├── motion.json
+        ├── current.json
         ├── lock.json
         ├── lock-beats/
         ├── source/
@@ -36,8 +37,14 @@ Line A.kinemate/
         │   └── rev02/
         ├── versions/
         │   ├── v001/
-        │   │   └── version.json
+        │   │   ├── version.json
+        │   │   ├── note.json
+        │   │   ├── motion.json
+        │   │   ├── look.json
+        │   │   └── placement.json
         │   └── v002/
+        ├── history/
+        │   └── 2026-12-17T10-22-05-123Z-1a2b3c4d.json
         ├── proposals/
         │   └── p001/
         │       └── proposal.json
@@ -65,8 +72,12 @@ Line A.kinemate/
 | `placement.json` | How the module's machine stands in the world, as its builder chose it: which axis of the drawing is up (`up`: `y` or `z`), which side is its front (`front`: one of `+x`, `-x`, `+y`, `-y`, `+z`, `-z`, across the up axis), and the floor's height (`floor`: mm along the up axis, the face the machine stands on). The front and the floor are kept only with the `up` they were set with, so a file with either one always has `up`, and a new up axis drops both. What is absent is worked out: the up axis from the design program, the front that already faces the workspace's front, the floor at the lowest point. It is the module's own data, apart from its look, for a later layout of many modules. Before this file, `look.json` held the builder's `up`: while a module has no `placement.json`, that old `up` still counts, and the next save of the placement or the look writes it into `placement.json`. | When the builder changes the placement |
 | `motion.json` | What moves and the machine's cycle (the `MotionFile` shape): the belts, groups and stations accepted from proposal `fromProposal`, the cycle's `steps`, and the cycle time you aim for (`target`, seconds), if any. A step moves a group to `to` (mm or degrees) with a motion profile, or runs a belt, carrying its pallets to the station `to` when it names one. Each starts first, after another step ends, or with another step, plus a wait; it records who set it last (`by`: `you` or `kinora`), Kinora's reason (`why`) and whether its time is still a guess (`guess`). Steps never wait for each other in a loop. See [motion.md](motion.md). | When the builder accepts a proposal or changes the cycle |
 | `source/revNN/revision.json` | The file's original name, its size, its SHA-256, who imported it and when, and the design program its header names, such as "Autodesk Inventor 2025". The same file is never saved twice. | Once, with the STEP file |
-| `versions/vNNN/version.json` | A saved version: which revision it was made from, and who saved it and when. Later milestones add the motion here. | Once, when you save a version |
+| `current.json` | The STEP file the module is on (`revision`) when a restore chose one, and the newest STEP file at that moment (`newest`). Once a newer file is imported, the choice ends by itself and the module is on the newest again. Importing a file the module has already puts it back on that one. Missing, or unreadable, means the newest. | When the builder restores a version, or imports a file the module has |
+| `versions/vNNN/version.json` | A saved version: which revision it was made from, who saved it and when, and `full: true` when its folder also keeps the module's files. Versions saved before Kinemate kept them have only this file. | Once, when you save a version |
+| `versions/vNNN/motion.json`, `look.json` and `placement.json` | Copies of the module's files as they were, so the version plays and looks the same years later. `motion.json` is missing when no proposal was accepted yet. A save makes the whole version in a `.saving-<id>/` folder inside `versions/` and renames it to `vNNN/` as its last step, so a version is there whole or not at all. Nothing is saved when the STEP file and all three files are as the newest version keeps them. | Once, when you save a version |
+| `versions/vNNN/note.json` | The version's note, one line of at most 120 characters, such as "Before the gripper change". The one part of a version that can change: the builder can write or clear it later. | When you save with a note, or change it |
 | `versions/vNNN/deleted.json` | A deleted version. The folder stays, so its number is never used again. | When you delete a version |
+| `history/<time>-<random>.json` | One thing that happened to the module: who started building, took over (and from whom), stopped, saved, restored (and which version keeps the work from before) or deleted a version, and when. One file per event, written once by the app that did it, so two computers never write the same file. A crash writes no "stop": the take-over after it says whose lock it took. Writing it never stops the work. | Each time it happens |
 | `proposals/pNNN/proposal.json` | What one AI run handed in: what moves (belts, moving groups, stations) and a first draft of the cycle, with the part list it was made from (revision, SHA-256, recipe), who ran it and when, the model, the cost and time so far, the engineer's message that turn, and every question Claude asked with the answer. Everyone can read it; the chat that led to it stays on the computer that ran it. See [ai-runs.md](ai-runs.md). | Once, by the builder's computer, the moment Claude hands it in |
 | `cache/` | Results the computer can make again from the source files. Safe to delete. The parts tree and the part list are written on one line, without spaces, because a part list can be tens of MB. | When a STEP file is processed |
 | `cache/revNN/rN/tree.json` | The parts tree of one revision: every part's path, name and design. It also holds the STEP file's SHA-256 and the recipe number `rN`, so a stale result is never used. See [geometry.md](geometry.md). | Right after the import, by the builder's computer |
@@ -82,9 +93,30 @@ Only the builder writes into `cache/`, and only while still holding the lock. Te
 results. A job runs in a folder on the builder's own disk (see [Local copies](#local-copies)):
 only its `job.json` and its checked result reach `cache/`. When you start building, Kinemate
 deletes job and `.publishing-` folders left by a crash, and recipe folders older than its own. A
-newer recipe's folder stays, for a newer Kinemate on your team. Then, if the newest revision has no
+newer recipe's folder stays, for a newer Kinemate on your team. Then, if the revision the module is on has no
 finished results, it processes it again by itself. A cache file that can't be read, such as one cut
 short, counts as missing: it is made again, and the helper's log says which file it was.
+
+## Versions and restore
+
+**Save version** keeps the module as it is now: the STEP file it is on, and copies of its
+`motion.json`, `look.json` and `placement.json`, with an optional note. Only the builder saves:
+from the Versions card on the Overview, from the building chip's card on the 3D stage, or with
+⌥⌘S (Ctrl+Alt+S on Windows), which opens the same note card. Kinemate saves every change by itself,
+so ⌘S (Ctrl+S) makes no version: it only says so, instead of the browser's "Save page" box. A new
+STEP revision comes only from importing a file.
+
+**Restore** brings a version back, for the builder, in this order:
+
+1. The work as it is now is saved first, as the next version with the note "Before restoring
+   vNNN". When nothing changed since the newest version, that one already keeps it.
+2. The version's motion, look and placement take the place of the module's, one file after
+   another, each with the lock checked right before. A motion the version didn't have is removed.
+3. The module is put on the STEP file the version was made from (`current.json`), and that file's
+   processing starts by itself when its results aren't there.
+
+A failure halfway, such as a takeover, leaves the save from step 1, so the work from before is
+never lost. A version from before Kinemate kept the module's files brings back only its STEP file.
 
 ## Deleting a module or a workspace
 

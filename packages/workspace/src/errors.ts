@@ -192,10 +192,10 @@ export class ChatNotFoundError extends KinemateError {
   }
 }
 
-/** An AI run looks at the newest STEP file's part list, and it isn't made yet. Nothing started. */
+/** An AI run looks at the part list of the STEP file the module is on, and it isn't made yet. Nothing started. */
 export class PartListMissingError extends KinemateError {
   constructor() {
-    super("PART_LIST_MISSING", "Kinemate is still reading the newest STEP file. Find what moves once it has listed its parts.");
+    super("PART_LIST_MISSING", "Kinemate is still reading the STEP file. Find what moves once it has listed its parts.");
   }
 }
 

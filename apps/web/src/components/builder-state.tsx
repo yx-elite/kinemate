@@ -18,6 +18,8 @@ import { windowId } from "@/lib/window-id";
 export const ASK_EVERY = 3_000;
 
 type Builder = {
+  /** The module this is about. */
+  module: { workspaceId: string; moduleId: string };
   /** Undefined until the helper first answers. */
   view?: LockView;
   /** True only in the window that builds. Edit controls work only then. */
@@ -76,7 +78,7 @@ export function BuilderProvider({ workspaceId, moduleId, children }: { workspace
 
   const view = state && { ...describeLock(state, secondsLeft), kind: state.kind };
   const you = state?.kind === "mine" ? shownName(state.lock.builder) : undefined;
-  return <BuilderContext value={{ view, canEdit: state?.kind === "mine", you, busy, act }}>{children}</BuilderContext>;
+  return <BuilderContext value={{ module: { workspaceId, moduleId }, view, canEdit: state?.kind === "mine", you, busy, act }}>{children}</BuilderContext>;
 }
 
 export function useBuilder(): Builder {

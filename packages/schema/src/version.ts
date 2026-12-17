@@ -18,12 +18,15 @@ export const VersionFile = z.object({
 });
 export type VersionFile = z.infer<typeof VersionFile>;
 
-/** A short note on a version, such as "Before the gripper change": one line, at most 120 characters. */
+/** The longest note a version takes, in characters. */
+export const NOTE_LONGEST = 120;
+
+/** A short note on a version, such as "Before the gripper change": one line, at most `NOTE_LONGEST` characters. */
 export const VersionNote = z
   .string()
   .trim()
-  .min(1)
-  .max(120)
+  .min(1, "A note can't be empty.")
+  .max(NOTE_LONGEST, `A note is at most ${NOTE_LONGEST} characters.`)
   .refine((note) => !/[\r\n]/.test(note), "A note is one line.");
 
 /** versions/vNNN/note.json. The one part of a version that can change: the builder can write or clear its note later. */

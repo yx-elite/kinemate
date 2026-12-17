@@ -114,6 +114,10 @@ other computer's clock never counts.
 - **`<token>.ending.<n>`** is a claim. Stopping and taking over both create one first, so only one
   person can end a lock.
 
+Starting to build, taking over and stopping are also written down in the module's history
+(`history/`, see [workspace-files.md](workspace-files.md)), with who did it, and for a take-over whose
+lock it took. A crash writes nothing, so the take-over after it is the record.
+
 ## The heartbeat
 
 <picture>
@@ -254,9 +258,10 @@ same for 2 minutes counts as gone.
   `source/revNN/` as its last step. A cancel or a failure only ever deletes that folder, never a
   revision, not even one a teammate imported after a takeover. Only the builder imports, so
   when you start building, nobody else can be importing: the app deletes these leftovers then.
-- **A version save that crashed.** A save makes `versions/vNNN/`, then writes `version.json`
-  into it. A crash in between leaves a folder without `version.json`, which is not a version.
-  Only the builder saves, so the app deletes these leftovers when you start building too. A
+- **A version save that crashed.** A save makes the whole version in a temporary folder,
+  `versions/.saving-<id>/`, and renames it to `versions/vNNN/` as its last step. A crash leaves only
+  the temporary folder. Only the builder saves, so the app deletes these leftovers when you start
+  building too, and any `vNNN/` folder without `version.json` from older Kinemates. A
   deleted version is different: deleting renames its `version.json` to `deleted.json` in one step,
   and the folder stays, so its number is never used again. Cleanup leaves it alone.
 - **An import while someone takes over.** The import checks the lock right before it moves its
