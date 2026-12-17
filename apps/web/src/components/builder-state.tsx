@@ -87,16 +87,19 @@ export function BuilderProvider({ workspaceId, moduleId, children }: { workspace
 
 /**
  * While someone else builds, asks every few seconds whether the module changed, and once more each
- * time the lock changes hands, as the builder may have saved just before they stopped. When it
- * moved, the page reads again: the server's part once, which brings the look and the placement, and
- * every part that reads for itself, through `moduleChanged`. The window that builds asks no more: its
- * own saves are no news to it.
+ * time the lock changes hands, as the builder may have saved just before they stopped, and when the
+ * tab comes back, as a whole turn of building may have passed while it was hidden. When it moved,
+ * the page reads again: the server's part once, which brings the look and the placement, and every
+ * part that reads for itself, through `moduleChanged`. The window that builds asks no more: its own
+ * saves are no news to it.
  */
 function useFollowChanges(path: string, kind: WindowLockState["kind"] | undefined) {
   const router = useRouter();
   const watching = kind !== undefined && kind !== "mine" && kind !== "free";
   /** When the module last changed, as far as the page shows. Undefined until the first read, and while this window builds. */
   const seen = useRef<string>(undefined);
+  /** Whether this window built since the last read: someone may have changed the module before the next one, so it reads again in any case. */
+  const built = useRef(false);
   const now = useRef(kind);
   /** Reads run one after another, so two never both find the same move. */
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -104,17 +107,24 @@ function useFollowChanges(path: string, kind: WindowLockState["kind"] | undefine
     queue.current = queue.current
       .then(async () => {
         const { changedAt } = await api.get(path, ModuleChanged);
-        if (seen.current !== undefined && seen.current !== changedAt) {
+        if (now.current === "mine") {
+          seen.current = undefined;
+          built.current = true;
+          return;
+        }
+        if (seen.current === undefined ? built.current : seen.current !== changedAt) {
           router.refresh();
           moduleChanged();
         }
-        seen.current = now.current === "mine" ? undefined : changedAt;
+        seen.current = changedAt;
+        built.current = false;
       })
       // A failed read changes nothing. The next one tries again.
       .catch(() => undefined);
     return queue.current;
   };
-  useReadWhileShown(() => (watching ? read() : Promise.resolve()), ASK_EVERY);
+  // Every few seconds only while someone else builds; once when the tab comes back, unless this window builds.
+  useReadWhileShown(() => (now.current === "mine" ? Promise.resolve() : read()), watching ? ASK_EVERY : undefined);
   const readOnce = useEffectEvent(() => void read());
   useEffect(() => {
     now.current = kind;

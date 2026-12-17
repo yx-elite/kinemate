@@ -7,6 +7,7 @@ import { moduleChangedAt } from "./list-modules.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
 import { changeLook } from "./look.ts";
 import { saveMotion } from "./motion.ts";
+import { saveProposal } from "./proposals.ts";
 import { modulePaths } from "./paths.ts";
 import { savePlacement } from "./placement.ts";
 import { tempFolder, tree } from "./test-helpers.ts";
@@ -25,7 +26,7 @@ async function backdate() {
 }
 
 describe("moduleChangedAt", () => {
-  it("moves after the builder changes the look, the motion, the placement or the history", async () => {
+  it("moves after the builder changes the look, the motion, the placement, the history or the proposals", async () => {
     const held = await takeLock(root, "infeed");
     const writes = [
       () => changeLook(held, (look) => ({ ...look, light: { scene: "warehouse" } })),
@@ -33,6 +34,13 @@ describe("moduleChangedAt", () => {
       () => saveMotion(held, EMPTY_MOTION),
       () => savePlacement(held, { format: 1, up: "y" }),
       () => recordEvent(root, "infeed", { kind: "stop", by: held.lock.builder }),
+      () =>
+        saveProposal(held, {
+          ...{ format: 1, revision: "rev01", sha256: "b".repeat(64), recipe: 1, madeAt: new Date().toISOString(), madeBy: held.lock.builder, hint: "" },
+          run: { adapter: "claude-code", model: "claude-opus-5-5", usd: 0, usdExact: true, seconds: 1 },
+          proposal: { belts: [], groups: [], stations: [], cycle: [] },
+          questions: [],
+        }),
     ];
     for (const write of writes) {
       await backdate();

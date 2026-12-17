@@ -8,7 +8,7 @@ import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { api } from "@/lib/api";
-import { onModuleChanged } from "@/lib/module-signals";
+import { useModuleChanges } from "@/hooks/use-module-changes";
 import type { History } from "./use-history";
 import { windowId } from "@/lib/window-id";
 import { Segmented } from "@/components/segmented";
@@ -34,9 +34,8 @@ const NOT_FOUND: FastenerFacts = { fastener: false, marked: null, found: null };
 export function useFasteners(path: string, made: string | undefined, history: History) {
   const [read, setRead] = useState<{ key: string; list: FastenerList | null }>();
   const key = `${path}?${made}`;
-  /** Counts the builder's changes while you watch: each reads the list again, as the answers may have changed. */
-  const [changes, setChanges] = useState(0);
-  useEffect(() => onModuleChanged(() => setChanges((count) => count + 1)), []);
+  // The builder's changes while you watch read the list again, as the answers may have changed.
+  const changes = useModuleChanges();
   /** How many answers were sent: only a failed newest one reads the list again. */
   const sent = useRef(0);
   /** The answers on their way, sent one after another, so the file keeps the last one given, as the screen does. */
@@ -44,10 +43,13 @@ export function useFasteners(path: string, made: string | undefined, history: Hi
   useEffect(() => {
     if (made === undefined) return;
     let current = true;
+    // An answer sent meanwhile brings a newer list: this read's is older, and stays out.
+    const answers = sent.current;
+    const fresh = () => current && sent.current === answers;
     api.get(path, FastenerList.nullable()).then(
-      (list) => current && setRead({ key, list }),
+      (list) => fresh() && setRead({ key, list }),
       // Without the list nothing is hidden as a fastener, and the model still shows.
-      () => current && setRead({ key, list: null }),
+      () => fresh() && setRead({ key, list: null }),
     );
     return () => {
       current = false;

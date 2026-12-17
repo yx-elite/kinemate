@@ -46,9 +46,9 @@ async function lastChange(root: string, folder: string, latest: string | null, a
 
 /**
  * When anything a teammate sees of the module last changed: what `updatedAt` covers, and its
- * history too. A teammate's screen asks for it every few seconds while someone else builds, and
+ * history and proposals too. A teammate's screen asks for it every few seconds while someone else builds, and
  * reads the module again when it moves. Fastener answers live in look.json, so they count.
  */
 export async function moduleChangedAt(root: string, moduleId: string): Promise<string> {
-  return lastChange(root, moduleId, await currentRevision(root, moduleId), [modulePaths(root, moduleId).history]);
+  return lastChange(root, moduleId, await currentRevision(root, moduleId), [modulePaths(root, moduleId).history, modulePaths(root, moduleId).proposals]);
 }

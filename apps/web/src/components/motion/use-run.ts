@@ -3,6 +3,7 @@
 import { Chat, ChatListed, type ChosenRef, type ChosenStep, MotionFile, ProposalListed, type RunEvent, RunNews } from "@kinemate/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { useModuleChanges } from "@/hooks/use-module-changes";
 import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { windowId } from "@/lib/window-id";
@@ -72,10 +73,12 @@ export function useRun(workspaceId: string, moduleId: string) {
 
 /**
  * A list the helper keeps for the module, read once and again whenever `again` changes, such as
- * when a run ends. Undefined until read, and kept as it was when a read fails.
+ * when a run ends, and when the builder changed the module while you watch, as a proposal they
+ * accepted or a new one. Undefined until read, and kept as it was when a read fails.
  */
 function useList<T>(route: string, schema: z.ZodType<T[]>, again: unknown): T[] | undefined {
   const [list, setList] = useState<T[]>();
+  const changes = useModuleChanges();
   useEffect(() => {
     let live = true;
     api
@@ -85,7 +88,7 @@ function useList<T>(route: string, schema: z.ZodType<T[]>, again: unknown): T[] 
     return () => {
       live = false;
     };
-  }, [route, schema, again]);
+  }, [route, schema, again, changes]);
   return list;
 }
 
