@@ -213,8 +213,24 @@ def test_suggests_a_tour_of_shots_and_refuses_what_it_cant_show(
     result = call(server, "suggest_tour", shots=[{**whole, "move": "orbit", "seconds": 6}, shot])
     assert not result.is_error, result.content
     assert result.content[0].text.startswith("Suggested a tour of 2 shots.")
+    # The way into a shot: a glide, a cut or a fade, and nothing else.
+    cut = call(server, "suggest_tour", shots=[shot, {**shot, "transition": "cut"}])
+    assert not cut.is_error, cut.content
+    assert "Not suggested" in error(
+        server, "suggest_tour", shots=[shot, {**shot, "transition": "wipe"}]
+    )
     assert "no path in the part list" in error(
         server, "suggest_tour", shots=[shot, {**shot, "parts": [f"{top}/Nowhere:1"]}]
+    )
+    # See through: what is in the way, or parts by their paths, and only paths it has.
+    for glass in ("auto", [top]):
+        seen = call(server, "suggest_tour", shots=[shot, {**shot, "seeThrough": glass}])
+        assert not seen.is_error, seen.content
+    assert "no path in the part list" in error(
+        server, "suggest_tour", shots=[shot, {**shot, "seeThrough": [f"{top}/Nowhere:1"]}]
+    )
+    assert "Not suggested" in error(
+        server, "suggest_tour", shots=[shot, {**shot, "seeThrough": []}]
     )
     # A shot that waits for a step needs the cycle, which this run has none of.
     assert "can't read the cycle" in error(

@@ -1,6 +1,6 @@
 import type { TreeNode } from "@kinemate/schema";
 import { expect, test } from "vitest";
-import { childrenIn, groupHidden, hiddenParts, hide, hideIn, isHidden, NOTHING_HIDDEN, outside, parseHidden, show, showIn, within } from "./hidden-parts";
+import { childrenIn, groupHidden, hiddenParts, hide, hideIn, isHidden, NOTHING_HIDDEN, outside, parseHidden, show, showIn } from "./hidden-parts";
 
 const node = (path: string, kind: TreeNode["kind"] = "part"): TreeNode => {
   const at = path.lastIndexOf("/");
@@ -130,9 +130,3 @@ test("showing only a part leaves out what lies beside it at each level, and noth
   expect(outside("Line", roots, children)).toEqual([]);
 });
 
-test("within takes in the part itself and every part inside it, not one whose name only starts the same", () => {
-  expect(within("Line/Frame:1", "Line/Frame:1")).toBe(true);
-  expect(within("Line/Frame:1", "Line/Frame:1/Feet:1/Foot:2")).toBe(true);
-  expect(within("Line/Motor:1", "Line/Motor:10")).toBe(false);
-  expect(within("Line/Frame:1", "Line")).toBe(false);
-});

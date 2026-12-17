@@ -13,9 +13,6 @@ export function above(path: string): string[] {
   return found;
 }
 
-/** Whether `path` is `only` or a part inside it. */
-export const within = (only: string, path: string) => path === only || path.startsWith(`${only}/`);
-
 /**
  * The paths to leave out so that `only` shows alone, with every part inside it: at each level above
  * it, the sub-assemblies and parts beside the way down. `roots` are the paths at the top of the tree,

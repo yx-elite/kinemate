@@ -59,6 +59,8 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
   const { state, shots } = tour.state ? tour : kept;
   const reduced = useReducedMotion() ?? false;
   const box = useRef<HTMLDivElement>(null);
+  /** The dark over the picture, which a fade between two shots darkens. */
+  const dim = useRef<HTMLDivElement>(null);
   const [awake, setAwake] = useState(true);
   const sleep = useRef<ReturnType<typeof setTimeout>>(undefined);
   const wake = () => {
@@ -111,6 +113,7 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
   const onFrame = useEffectEvent((frame: TourFrame) => {
     const root = box.current;
     if (!root) return;
+    if (dim.current) dim.current.style.opacity = String(frame.dark);
     const fill = root.querySelectorAll<HTMLElement>(`[data-fill="${frame.shot}"]`);
     for (const bar of fill) bar.style.transform = `scaleX(${frame.through})`;
     const time = shot?.step ? timing.times.get(shot.step) : undefined;
@@ -176,6 +179,8 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
 
   return (
     <div ref={box} role="region" tabIndex={-1} aria-label="Showcase tour" aria-roledescription="tour" onPointerMove={wake} onPointerDown={wake} className="@container/tour absolute inset-0 z-30 overflow-clip outline-none" style={{ cursor: shown ? undefined : "none" }}>
+      {/* The picture goes dark in a fade between two shots, under the bars, the words and the controls. */}
+      <div ref={dim} aria-hidden className="pointer-events-none absolute inset-0 bg-carbon opacity-0" />
       {look === "cinema" &&
         bars(
           "h-[max(40px,7cqh)]",

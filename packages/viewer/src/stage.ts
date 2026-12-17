@@ -46,7 +46,7 @@ import { createLabels, createPins, type Label, type Pin } from "./pins.ts";
 import { createMarks } from "./marks.ts";
 import { createFading } from "./fading.ts";
 import { boxOf, createMoving, middleOfBox } from "./moving.ts";
-import { createSeeThrough, inTheWay } from "./see-through.ts";
+import { createSeeThrough, inTheWay, MOST_SEE_THROUGH } from "./see-through.ts";
 import { directionOf, easeInOut, leaning, turnToward, type ViewSide } from "./views.ts";
 import { createPace } from "./pace.ts";
 import { type Cycle, cycleOf, movingParts, type Pose, posesAt } from "./poses.ts";
@@ -81,6 +81,8 @@ const LOWEST = Math.PI * 0.495;
 const GLIDE_SECONDS = 0.45;
 /** How long the camera takes to glide when Kinora moves it, not you: slower and calmer, so you can follow where it goes. */
 const GENTLE_SECONDS = 0.9;
+/** How wide the box is round the point a view looks at, in metres, for what is in the way of it when it looks at no parts. */
+const LOOKED_AT = 0.05;
 /** How long the camera rests before the view looks for what is in the way again, in milliseconds. */
 const REST_MS = 200;
 /**
@@ -506,9 +508,17 @@ export type Stage = {
   /**
    * Draws the parts at `paths` see-through, such as those a step names while it plays, in place of
    * what `seeThrough` looks at. A click on the stage leaves them. With null, `seeThrough`'s target
-   * shows again.
+   * shows again. `from` names who asks, a step by default or the tour: each keeps its own parts,
+   * and all of them show together.
    */
-  setGlass(paths: readonly string[] | null): void;
+  setGlass(paths: readonly string[] | null, from?: string): void;
+  /**
+   * The parts in the way of each of `views`, all together, at most 40: from where its
+   * `pose` stands, with the cycle at `at` seconds, every part between the camera and the parts at
+   * `paths`, or what the pose looks at when none of them shows. Never those parts, a marked one, or a
+   * hidden one. Nothing changes on screen.
+   */
+  inTheWayOf(views: readonly { pose: CameraPose; at: number; paths: readonly string[] }[]): string[];
   /** Tells `listener` the paths of the parts drawn see-through, each time they change. Until it is called with nothing. */
   watchSeeThrough(listener?: (paths: readonly string[]) => void): void;
   /**
@@ -927,6 +937,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let seeTarget: SeeTarget | null = null;
   /** The parts a playing step draws see-through, in place of what `seeTarget` looks at. */
   let stepGlass: readonly string[] | null = null;
+  /** The parts each one that asked wants see-through, by who asked, such as a step or the tour: `stepGlass` is all of them. */
+  const glassFrom = new Map<string, readonly string[]>();
   /** Whether anything is drawn see-through on purpose: a target looked at, or a step's glass. */
   const looking = () => seeTarget !== null || stepGlass !== null;
   /** The paths of the parts drawn see-through. Their own pieces are hidden, so clicks go through them. */
@@ -1686,11 +1698,20 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (!seeTarget) return;
     hiding.apply(parts, hidden);
     model.updateWorldMatrix(true, true);
-    const looked = "paths" in seeTarget ? seeTarget.paths.flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece)) : [];
-    const box = new Box3().setFromPoints("paths" in seeTarget ? pieceCorners(looked, hiding) : spaceCorners(seeTarget.low, seeTarget.high));
-    // What is looked at, and the marked parts, stay solid: the rays go through them.
+    const around = "paths" in seeTarget ? new Box3() : new Box3().setFromPoints(spaceCorners(seeTarget.low, seeTarget.high));
+    showSeeing(blocking(camera.position, "paths" in seeTarget ? seeTarget.paths : [], around));
+  }
+
+  /**
+   * The parts in the way, seen from `from`, of the parts at `paths`, or of the box `around` when none
+   * of them shows. What is looked at, the marked parts and the hidden ones stay solid: the rays go
+   * through them. Every other part must be solid, and the model's places up to date.
+   */
+  function blocking(from: Vector3, paths: readonly string[], around: Box3): string[] {
+    const looked = paths.flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece));
+    const box = looked.length > 0 ? new Box3().setFromPoints(pieceCorners(looked, hiding)) : around;
     const kept = new Set([...looked, ...markedPaths().flatMap((path) => parts!.piecesOf(path))].map(pieceKey));
-    showSeeing(inTheWay(model, parts, camera.position, box, (piece) => hiding.hides(piece) || kept.has(pieceKey(piece))));
+    return inTheWay(model!, parts!, from, box, (piece) => hiding.hides(piece) || kept.has(pieceKey(piece)));
   }
 
   /** Draws the parts `next` see-through, and tells who listens when they changed. */
@@ -2084,9 +2105,32 @@ async function show(src: string, sameMachine: boolean) {
       if (target) buildTrees();
       solidAgain();
     },
-    setGlass(paths) {
-      stepGlass = paths;
+    setGlass(paths, from = "step") {
+      if (paths) glassFrom.set(from, paths);
+      else glassFrom.delete(from);
+      stepGlass = glassFrom.size > 0 ? [...new Set([...glassFrom.values()].flat())] : null;
       solidAgain();
+    },
+    inTheWayOf(views) {
+      if (!model || !parts) return [];
+      buildTrees();
+      // Every part solid while the rays look, and see-through again after. Posing can hide glass
+      // again, so each pose makes them solid once more.
+      upright.updateMatrixWorld();
+      const found = new Set<string>();
+      try {
+        for (const view of views) {
+          posedAt(view.at, () => {
+            hiding.apply(parts!, hidden);
+            model!.updateWorldMatrix(true, true);
+            const { position, target } = placeOf(upright.matrixWorld, view.pose);
+            for (const path of blocking(position, view.paths, new Box3().setFromCenterAndSize(target, new Vector3().setScalar(LOOKED_AT)))) found.add(path);
+          });
+        }
+      } finally {
+        applyHidden();
+      }
+      return [...found].slice(0, MOST_SEE_THROUGH);
     },
     watchSeeThrough(listener) {
       tellSeeThrough = listener;

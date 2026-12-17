@@ -364,6 +364,11 @@ chat's title turns it off, on this browser. It is on at first.
   see-through, in place of what is looked at. A click on the stage leaves them. `setGlass(null)`
   brings back what is looked at. The dock sets it while the step plays and clears it after, or when
   it goes.
+- **A tour shot's glass.** `setGlass(paths, "tour")` sets glass from the tour, kept apart from the
+  step's, and the stage draws both. `inTheWayOf(views)` finds what is in the way for a list of
+  views, each a camera pose, the cycle's time and the paths looked at: it poses the machine at that
+  time, casts the same rays at the parts looked at, or at a small box round the camera's target
+  when none of them shows, and gives the parts they meet, at most 40.
 - **It fades.** A part never jumps: it fades from its own look into glass in 0.35 s, easing in and
   out, and back the same way. Meanwhile a copy in its own materials fades out as the glass fades
   in, so the look stays the same at the start and the end. A part that fades back keeps its own
