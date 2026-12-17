@@ -1,4 +1,4 @@
-import type { MaterialChoice, TreeNode } from "@kinemate/schema";
+import { inside, type MaterialChoice, type TreeNode } from "@kinemate/schema";
 
 /**
  * Copies of one part or sub-assembly, as the parts tree knows them: the paths that share a
@@ -27,7 +27,6 @@ export function partCopies(nodes: readonly TreeNode[]): PartCopies {
     if (list) list.push(path);
     else byDesign.set(design, [path]);
   }
-  const inside = (key: string, path: string) => key === path || key.startsWith(`${path}/`);
   return {
     of: (path) => byDesign.get(designOf.get(path) ?? "") ?? [path],
     about(path) {

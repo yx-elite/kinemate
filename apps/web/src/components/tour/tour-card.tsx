@@ -1,6 +1,6 @@
 "use client";
 
-import { type ShotCamera, TOUR_SECONDS, TOUR_SHOTS_MAX, TOUR_TITLE_MAX, TOUR_WORDS_MAX, type TourLook, type TourMove, type TourShot } from "@kinemate/schema";
+import { type ShotCamera, TOUR_SECONDS, TOUR_SHOTS_MAX, TOUR_TITLE_MAX, TOUR_WORDS_MAX, type TourLook, type TourMove, type TourShot, type TourTransition, VIEW_PARTS_MAX } from "@kinemate/schema";
 import { cn } from "cn";
 import { Clapperboard, Play, Plus, RotateCcw, Route } from "lucide-react";
 import { motion, Reorder, useDragControls, useReducedMotion } from "motion/react";
@@ -23,6 +23,12 @@ import { Still } from "./still";
 /** Each camera move by its name on screen. */
 export const MOVE_NAMES: Record<TourMove, string> = { push: "Push in", orbit: "Orbit", crane: "Crane up", slide: "Slide", pull: "Pull back" };
 const MOVES = (Object.keys(MOVE_NAMES) as TourMove[]).map((value) => ({ value, label: MOVE_NAMES[value] }));
+/** How the tour goes into a shot: the camera glides there, cuts to it, or the picture fades through dark. */
+const TRANSITIONS: readonly { value: TourTransition; label: string }[] = [
+  { value: "glide", label: "Glide" },
+  { value: "cut", label: "Cut" },
+  { value: "fade", label: "Fade" },
+];
 /** How a shot's camera moves and how long the shot lasts, as its row says: a shot with its own camera says whether it follows something. */
 export const shotMove = (shot: TourShot) => `${shot.camera ? (shot.camera.follow ? "Follows" : "Set view") : MOVE_NAMES[shot.move]} · ${shot.seconds} s`;
 /** The compass's nine places, as `compass` lays them out. */
@@ -60,8 +66,8 @@ type Props = {
   onPath: (on: boolean) => void;
   /** Where the camera stands now, as a pose for the camera of a shot, in mm. */
   viewFor: (shot: TourShot) => ShotCamera["start"] | null;
-  /** What a shot's camera can follow, by id, with its name. */
-  followable: readonly { value: string; label: string }[];
+  /** What a shot's camera can follow, by id or path, with its name: also the part it follows `now` and the part `selected`, when a group moves them. */
+  followChoices: (now: string | undefined, selected: Props["selected"]) => readonly { value: string; label: string; detail?: string }[];
 };
 
 /**
@@ -71,7 +77,7 @@ type Props = {
  * one shot. The look picks how the tour shows. The first tour is made from the motion; the first
  * change keeps a copy of it, and Reset makes it from the motion again. Undo takes back any change.
  */
-export function TourCard({ shots, made, look, length, canEdit, onShots, onLook, onPlay, steps, sides, selected, pictures, onOpenChange, path, onPath, viewFor, followable }: Props) {
+export function TourCard({ shots, made, look, length, canEdit, onShots, onLook, onPlay, steps, sides, selected, pictures, onOpenChange, path, onPath, viewFor, followChoices }: Props) {
   const [opened, setOpened] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const openCard = (next: boolean) => {
@@ -137,7 +143,7 @@ export function TourCard({ shots, made, look, length, canEdit, onShots, onLook, 
               }}
               onRemove={shots.length > 1 ? () => onShots(shots.filter((other) => other.id !== shot.id)) : undefined}
             >
-              <ShotFields shot={shot} steps={steps} sides={sides} selected={selected} viewFor={viewFor} followable={followable} onChange={(next) => change(shot.id, next)} />
+              <ShotFields shot={shot} steps={steps} sides={sides} selected={selected} viewFor={viewFor} followChoices={followChoices} onChange={(next) => change(shot.id, next)} />
             </ShotRow>
           ))}
         </Reorder.Group>
@@ -174,8 +180,8 @@ export function TourCard({ shots, made, look, length, canEdit, onShots, onLook, 
 
 /** A shot without the fields that have nothing in them, as the file keeps it. */
 function tidy(shot: TourShot): TourShot {
-  const { words, parts, step, camera, ...rest } = shot;
-  return { ...rest, ...(words?.trim() && { words }), ...(parts?.length && { parts }), ...(step && { step }), ...(camera && { camera }) };
+  const { words, parts, step, camera, transition, ...rest } = shot;
+  return { ...rest, ...(words?.trim() && { words }), ...(parts?.length && { parts }), ...(step && { step }), ...(camera && { camera }), ...(transition && transition !== "glide" && { transition }) };
 }
 
 type RowProps = {
@@ -234,7 +240,7 @@ function ShotRow({ shot, at, picture, step, canEdit, open, onOpen, onPlay, onMov
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-h-7 items-center gap-2">
-      <span className="w-14 shrink-0 text-xs text-muted-foreground">{label}</span>
+      <span className="w-18 shrink-0 text-xs text-muted-foreground">{label}</span>
       <div className="flex min-w-0 flex-1 items-center gap-1.5">{children}</div>
     </div>
   );
@@ -243,14 +249,42 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 /** What a shot shows: the whole machine, its step's parts, or parts you chose. */
 type Shows = "machine" | "step" | "parts";
 
-type FieldsProps = Pick<Props, "steps" | "sides" | "selected" | "viewFor" | "followable"> & { shot: TourShot; onChange: (next: Partial<TourShot>) => void };
+/**
+ * What a shot draws see-through while it shows: nothing, the parts in the way of what it looks at,
+ * found for the whole shot, or parts you chose, starting with the one selected on the stage. While
+ * some are chosen, the selected part can join them.
+ */
+function SeeThroughField({ shot, selected, onChange }: Pick<FieldsProps, "shot" | "selected" | "onChange">) {
+  const chosen = Array.isArray(shot.seeThrough) ? shot.seeThrough : null;
+  const value = shot.seeThrough === "auto" ? "auto" : chosen ? "chosen" : "off";
+  const choices = [{ value: "off" as const, label: "Off" }, { value: "auto" as const, label: "Auto" }, ...(chosen || selected ? [{ value: "chosen" as const, label: chosen ? "Chosen" : "Selected" }] : [])];
+  const pick = (next: typeof value) => onChange({ seeThrough: next === "off" ? undefined : next === "auto" ? "auto" : (chosen ?? (selected ? [selected.path] : undefined)) });
+  // A list holds as many parts as a view frames, at most.
+  const joins = chosen && chosen.length < VIEW_PARTS_MAX && selected && !chosen.includes(selected.path) ? selected : null;
+  return (
+    <>
+      <Segmented size="sm" label="What the shot draws see-through" value={value} onChange={pick} choices={choices} />
+      {chosen && <span className="truncate text-xs text-muted-foreground">{chosen.length === 1 ? "1 part" : `${chosen.length} parts`}</span>}
+      {joins && (
+        <Tooltip>
+          <TooltipTrigger aria-label={`Add ${joins.name} to see through`} render={<Button variant="quiet" size="icon-sm" onClick={() => onChange({ seeThrough: [...chosen!, joins.path] })} />}>
+            <Plus size={14} />
+          </TooltipTrigger>
+          <TooltipContent side="top">Add the selected part</TooltipContent>
+        </Tooltip>
+      )}
+    </>
+  );
+}
+
+type FieldsProps = Pick<Props, "steps" | "sides" | "selected" | "viewFor" | "followChoices"> & { shot: TourShot; onChange: (next: Partial<TourShot>) => void };
 
 /**
- * The fields of an open shot: its title and words, its view, camera move, side, step, what it shows,
- * and how long it stays. A shot whose start or end was set from the view has its own camera: it
+ * The fields of an open shot: its title and words, its view, camera move, side, how the tour goes
+ * into it, its step, what it draws see-through, what it shows, and how long it stays. A shot whose start or end was set from the view has its own camera: it
  * dollies between them, and may follow a thing, so the move, side and what it shows step aside.
  */
-function ShotFields({ shot, steps, sides, selected, viewFor, followable, onChange }: FieldsProps) {
+function ShotFields({ shot, steps, sides, selected, viewFor, followChoices, onChange }: FieldsProps) {
   const camera = shot.camera;
   const shows: Shows = shot.parts ? "parts" : shot.step ? "step" : "machine";
   const showsChoices = [
@@ -286,7 +320,7 @@ function ShotFields({ shot, steps, sides, selected, viewFor, followable, onChang
           <PickMenu
             label="What the camera follows"
             value={camera.follow ?? ""}
-            options={[{ value: "", label: "Nothing: the camera keeps its path" }, ...followable]}
+            options={[{ value: "", label: "Nothing: the camera keeps its path" }, ...followChoices(camera.follow, selected)]}
             disabled={false}
             onChange={(follow) => onChange({ camera: { start: camera.start, end: camera.end, ...(follow && { follow }) } })}
             className="w-full"
@@ -314,6 +348,9 @@ function ShotFields({ shot, steps, sides, selected, viewFor, followable, onChang
           </Field>
         </>
       )}
+      <Field label="Way in">
+        <Segmented size="sm" label="How the tour goes into the shot" value={shot.transition ?? "glide"} onChange={(transition) => onChange({ transition })} choices={TRANSITIONS} />
+      </Field>
       <Field label="Step">
         <PickMenu
           label="The step it waits for"
@@ -323,6 +360,9 @@ function ShotFields({ shot, steps, sides, selected, viewFor, followable, onChang
           onChange={(step) => onChange({ step: step || undefined })}
           className="w-full"
         />
+      </Field>
+      <Field label="See through">
+        <SeeThroughField shot={shot} selected={selected} onChange={onChange} />
       </Field>
       {!camera && (
         <Field label="Shows">

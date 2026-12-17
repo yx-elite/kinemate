@@ -2,6 +2,8 @@ import { boxAround, boxesOf, boxMiddle, carriedThings, type DrawnBox, type Motio
 import type { PartBoxes } from "./timeline-text.ts";
 
 const mm = (point: readonly number[]) => `[${point.map((value) => Math.round(value)).join(", ")}]`;
+/** A direction, to two places. */
+const way = (direction: readonly number[]) => `[${direction.map((value) => Math.round(value * 100) / 100).join(", ")}]`;
 const secondsOf = (value: number) => `${Math.round(value * 100) / 100} s`;
 /** How far a middle must go, in mm, for the facts to say it moved. */
 const MOVED = 1;
@@ -9,7 +11,8 @@ const MOVED = 1;
 /**
  * What the tour guide tells Kinora about the cycle, so the cameras it places line up with it: the box
  * of each thing that moves, as drawn, and, as each step starts, where each carried thing and the
- * group the step moves stand, in mm in the drawing's axes, with where they get to by the step's end.
+ * group the step moves stand, in mm in the drawing's axes, with where they get to by the step's end,
+ * and how far a turn has turned, for a camera that follows a part of it.
  * A product is somewhere else at each time of the cycle: a shot of a step films it there.
  */
 export function tourText(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, parts: PartBoxes): string {
@@ -51,7 +54,10 @@ export function tourText(motion: Pick<MotionFile, "belts" | "groups" | "stations
     const owner = ownerOf(step);
     const name = names.get(owner) ?? owner;
     const [from, to] = [middleAt(owner, start), middleAt(owner, end)];
-    const does = step.do === "run" ? `runs ${name}` : step.do === "pass" ? `passes ${name} on` : `moves ${name}${from && to ? `, its middle ${mm(from)} to ${mm(to)}` : ""}`;
+    const group = motion.groups.find((found) => found.id === owner);
+    // A part of a turn goes round with it, so the facts say how far it has turned, and round what.
+    const turn = group?.kind === "turn" ? `, turned ${[start, end].map((t) => `${Math.round(places.position(owner, t) - group.modelledAt)}°`).join(" to ")} from as drawn round the line along ${way(group.axis)} through ${mm(group.origin)}` : "";
+    const does = step.do === "run" ? `runs ${name}` : step.do === "pass" ? `passes ${name} on` : `moves ${name}${from && to ? `, its middle ${mm(from)} to ${mm(to)}` : ""}${turn}`;
     const carried = things.flatMap((thing) => thingAt(thing.id, start, end) ?? []);
     lines.push(`- ${secondsOf(start)} to ${secondsOf(end)}, step ${step.id}: ${does}.${carried.length > 0 ? ` ${carried.join("; ")}.` : ""}`);
   }

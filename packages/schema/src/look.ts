@@ -327,6 +327,21 @@ export const TOUR_MOVES = ["push", "orbit", "crane", "slide", "pull"] as const;
 export const TourMove = z.enum(TOUR_MOVES);
 export type TourMove = z.infer<typeof TourMove>;
 
+/**
+ * How the tour goes into a shot from the one before: the camera `glide`s there, `cut`s to it at once,
+ * or the picture `fade`s to dark and back while the camera jumps.
+ */
+export const TOUR_TRANSITIONS = ["glide", "cut", "fade"] as const;
+export const TourTransition = z.enum(TOUR_TRANSITIONS);
+export type TourTransition = z.infer<typeof TourTransition>;
+
+/**
+ * What a shot draws see-through while it shows: `auto`, every part between its camera and what it
+ * looks at, found once for the whole shot; or the parts at these paths.
+ */
+export const ShotSeeThrough = z.union([z.literal("auto"), z.array(z.string().min(1)).min(1).max(VIEW_PARTS_MAX)]);
+export type ShotSeeThrough = z.infer<typeof ShotSeeThrough>;
+
 /** How the tour shows its words: `cinema` large over the picture, `caption` in the bar under it, `callout` in a note beside the part. */
 export const TourLook = z.enum(["cinema", "caption", "callout"]);
 export type TourLook = z.infer<typeof TourLook>;
@@ -353,9 +368,11 @@ const ShotPose = z
  * and glides to `end` through the shot, what it looks at moving with it. A shot with one frames
  * nothing by itself: its parts, side and move are kept for when the camera is taken off.
  *
- * With `follow`, the id of a carried thing or a moving group, the poses are where the camera stands
- * with the cycle at the shot's step start (0 s for a shot with no step), and the whole camera moves
- * with that group's middle as the cycle plays on: a product filmed on its way stays in the picture.
+ * With `follow`, the id of a carried thing or a moving group, or the path of a part or sub-assembly
+ * inside one, the poses are where the camera stands with the cycle at the shot's step start (0 s for
+ * a shot with no step), and the whole camera moves with the middle of what it follows as the cycle
+ * plays on: a product filmed on its way stays in the picture, and so does a gripper at the end of a
+ * turning arm.
  */
 export const ShotCamera = z.object({ start: ShotPose, end: ShotPose, follow: z.string().min(1).optional() });
 export type ShotCamera = z.infer<typeof ShotCamera>;
@@ -370,6 +387,8 @@ const ShotFields = z.object({
   step: z.string().min(1).optional(),
   seconds: z.number().min(TOUR_SECONDS.least).max(TOUR_SECONDS.most),
   camera: ShotCamera.optional(),
+  transition: TourTransition.optional(),
+  seeThrough: ShotSeeThrough.optional(),
 });
 
 /**
@@ -377,7 +396,9 @@ const ShotFields = z.object({
  * (the whole machine without them), the side it looks from, how the camera moves, and how long it
  * lasts once the camera got there. With `camera`, the shot's own camera goes from its start to its
  * end instead. With `step`, the shot is that step's: the camera gets there as
- * the step starts, while the cycle plays on.
+ * the step starts, while the cycle plays on. `transition` is how the tour goes into it from the shot
+ * before, or from where the camera stands as the tour starts: it glides there when left out. With
+ * `seeThrough`, parts in the way turn see-through while it shows.
  */
 export const TourShot = ShotFields.extend({ id: z.string().min(1).max(40) });
 export type TourShot = z.infer<typeof TourShot>;

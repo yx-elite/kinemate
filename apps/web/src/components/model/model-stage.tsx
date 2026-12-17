@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, type Light, type Materials, ModelFile, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Tour, TreeFile } from "@kinemate/schema";
+import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, type Light, type Materials, ModelFile, moverOf, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Tour, TreeFile } from "@kinemate/schema";
 import { type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
 import { toast } from "sonner";
@@ -263,7 +263,7 @@ export function ModelStage({
     const hidden = hiding.isHidden(path);
     const only = hiding.only === path;
     const facts = canEdit && nodeOf.get(path)?.kind === "part" ? fasteners.factsOf(path) : undefined;
-    const mover = page === "motion" ? moverOf(path) : undefined;
+    const mover = page === "motion" ? beltOrGroupOf(path) : undefined;
     // The chat is there once the 3D view shows.
     const chatting = canEdit && shown;
     const onPage: MenuEntry[] = [
@@ -293,9 +293,9 @@ export function ModelStage({
     makeMove.start(path);
   };
   /** The belt or moving group a part belongs to on the timeline, if any. */
-  const moverOf = (path: string) => {
+  const beltOrGroupOf = (path: string) => {
     const found = motionFile.motion;
-    return found ? [...found.belts, ...found.groups].find((mover) => mover.parts.some((part) => path === part || path.startsWith(`${part}/`))) : undefined;
+    return found ? moverOf([...found.belts, ...found.groups], path) : undefined;
   };
   /** Points Kinora at a belt or moving group. */
   const addMoverToChat = (mover: { id: string; name: string }) => chat.current?.ask([{ mover: mover.id, words: mover.name }]);
@@ -502,7 +502,7 @@ export function ModelStage({
       {treeHere && !phone && revision && !tree && (tree === undefined || (job && isLive(job))) && <TreeSkeleton width={look.width} />}
       <PartMenu
         anchor={stageMenu?.at ?? null}
-        title={stageMenu?.path ? [nameOf(stageMenu.path), page === "motion" && moverOf(stageMenu.path)?.name].filter(Boolean).join(" · in ") : undefined}
+        title={stageMenu?.path ? [nameOf(stageMenu.path), page === "motion" && beltOrGroupOf(stageMenu.path)?.name].filter(Boolean).join(" · in ") : undefined}
         entries={stageMenu ? (stageMenu.path === null ? cameraMenu : menuOf(stageMenu.path)) : []}
         onClose={() => setStageMenu(null)}
       />
@@ -672,7 +672,7 @@ export function ModelStage({
                 path={showcase.path}
                 onPath={showcase.setPath}
                 viewFor={showcase.viewFor}
-                followable={showcase.followable}
+                followChoices={showcase.followChoices}
               />
             )}
             <PlacementCard chosen={placement.chosen} placed={placement.placed} onChange={(change) => void placement.change(change)} onPick={facePick.start} view={view} />

@@ -614,8 +614,12 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         for (an id from the cycle tool; the camera gets there just before it starts) and how many
         `seconds` it stays, 3 to 30. Give a shot its own `camera` to place it exactly, as
         tour_guide shows: a `start` and an `end`, each a `position` and a `target` in mm, and
-        `follow`, the id of a carried thing or group to ride along with (its poses are then as the
-        step starts). The engineer previews the tour and uses it in place of theirs. Changes
+        `follow`, what it rides along with (its poses are then as the step starts): the id of a
+        carried thing or group, or the path of a part or sub-assembly inside one, such as the
+        gripper at the end of a turning arm. `transition` is how the tour goes into a shot: it
+        glides there when left out, or a `cut` or a `fade` through dark. `seeThrough` draws parts
+        see-through while the shot shows: `auto` for the parts in the way of what it looks at, or
+        a list of paths. The engineer previews the tour and uses it in place of theirs. Changes
         nothing until they do."""
         problem = shape_problem("SuggestedTour", shots)
         if problem is not None:
@@ -623,15 +627,17 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         nodes = machine().nodes
         # The steps a shot may wait for and the groups a camera may follow: only read when needed.
         known: set[str] = set()
-        groups: set[str] = set()
+        groups: list[dict[str, Any]] = []
         if any("step" in shot or "follow" in shot.get("camera", {}) for shot in shots):
             cycle = read_cycle()
             known = {found["id"] for found in (cycle.draft["cycle"] if cycle.draft else [])}
             known |= {found["id"] for found in (cycle.saved["steps"] if cycle.saved else [])}
-            drafted = cycle.draft["groups"] if cycle.draft else []
-            for found in drafted + (cycle.saved["groups"] if cycle.saved else []):
-                groups.add(found["id"])
-                groups |= {copy["id"] for copy in found.get("copies", [])}
+            # A group the draft has is the one that plays: its parts stand in for the saved ones.
+            drafted = {
+                group["id"]: group for group in (cycle.draft["groups"] if cycle.draft else [])
+            }
+            saved = cycle.saved["groups"] if cycle.saved else []
+            groups = [*drafted.values(), *(group for group in saved if group["id"] not in drafted)]
         problems: list[str] = camera_problems(shots, machine(), groups)
         for at, shot in enumerate(shots, start=1):
             title = shot["title"].strip()
@@ -641,7 +647,9 @@ def make_server(request: dict[str, Any]) -> MCPServer:
                 problems.append(
                     f'"{title}" is too long: keep a title to {SHOT_TITLE_MAX} characters.'
                 )
-            unknown = next((path for path in shot.get("parts", []) if path not in nodes), None)
+            glass = shot.get("seeThrough")
+            listed = shot.get("parts", []) + (glass if isinstance(glass, list) else [])
+            unknown = next((path for path in listed if path not in nodes), None)
             if unknown is not None:
                 problems.append(
                     f'"{unknown}" in shot {at} is no path in the part list. '

@@ -69,7 +69,7 @@ async function proposal() {
 const motionUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`;
 const onMotion = (page: Page) => openMotion(page, line.workspace.id);
 /** The module's tour as look.json keeps it: empty while the tour is made from the motion. */
-const savedTour = async (): Promise<{ look?: string; shots?: { title: string; camera?: { start: { position: number[] }; follow?: string } }[] }> => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tour ?? {};
+const savedTour = async (): Promise<{ look?: string; shots?: { title: string; transition?: string; seeThrough?: string | string[]; camera?: { start: { position: number[] }; follow?: string } }[] }> => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tour ?? {};
 
 /** Asks Kinora to find what moves with `/find` and the hint, and sends, wherever the bar is. */
 async function startRun(place: Page | Locator, hint: string) {
@@ -1010,9 +1010,17 @@ test("/views asks Kinora for views: its card previews each one in 3D, a view tha
   expect(cuts).toEqual([undefined, undefined, [-1, 0, 0]]);
 });
 
-test("the Tour card lists a tour made from the motion: a new title, look and camera are kept in look.json, Play tour plays it until Escape, and reset makes it from the motion again", async ({ page }) => {
+test("the Tour card lists a tour made from the motion: a new title, look and camera, which may follow a part, are kept in look.json, Play tour plays it until Escape, and reset makes it from the motion again", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await acceptedOnTimeline(page);
+  // The stopper's roller, chosen on the stage, is one more thing a camera can follow.
+  await card(page).getByRole("button", { name: "Close the chat" }).click();
+  const tree = page.getByRole("region", { name: "Parts tree" });
+  await tree.getByRole("button", { name: "Search parts" }).click();
+  await tree.getByRole("searchbox", { name: "Search parts" }).fill("stopper roller");
+  // The line has more than one stopper unit, and Stopper 1 moves the parts of the first.
+  await tree.getByRole("button", { name: "Stopper Unit (SUB) ×2", exact: true }).click();
+  await tree.getByRole("listitem", { name: "Stopper Roller:1", exact: true }).first().getByRole("button").first().click();
   await page.getByRole("button", { name: "Showcase tour", exact: true }).click();
   const tourCard = page.getByRole("dialog", { name: "Showcase tour" });
   const rows = tourCard.getByRole("list", { name: "Shots" }).getByRole("listitem");
@@ -1028,6 +1036,21 @@ test("the Tour card lists a tour made from the motion: a new title, look and cam
   await expect.poll(async () => (await savedTour()).shots?.[0]?.title).toBe("Opening");
   await tourCard.getByRole("radio", { name: "Caption" }).click();
   await expect.poll(async () => (await savedTour()).look).toBe("caption");
+  // The way into a shot: a cut is kept, and a glide, the usual way, is left out again.
+  const wayIn = tourCard.getByRole("radiogroup", { name: "How the tour goes into the shot" });
+  await wayIn.getByRole("radio", { name: "Cut" }).click();
+  await expect.poll(async () => (await savedTour()).shots?.[0]?.transition).toBe("cut");
+  await wayIn.getByRole("radio", { name: "Glide" }).click();
+  await expect.poll(async () => Object.keys((await savedTour()).shots?.[0] ?? {})).not.toContain("transition");
+  // See through: the part selected on the stage, then whatever is in the way, then nothing again.
+  const glass = tourCard.getByRole("radiogroup", { name: "What the shot draws see-through" });
+  await glass.getByRole("radio", { name: "Selected" }).click();
+  await expect.poll(async () => (await savedTour()).shots?.[0]?.seeThrough).toEqual([(await truthGroup("stop1"))[1]]);
+  await expect(glass.getByRole("radio", { name: "Chosen" })).toBeChecked();
+  await glass.getByRole("radio", { name: "Auto" }).click();
+  await expect.poll(async () => (await savedTour()).shots?.[0]?.seeThrough).toBe("auto");
+  await glass.getByRole("radio", { name: "Off" }).click();
+  await expect.poll(async () => Object.keys((await savedTour()).shots?.[0] ?? {})).not.toContain("seeThrough");
 
   // Set start keeps where the camera stands now as the shot's own camera, in mm. It may follow a
   // thing the cycle moves, and the shot frames itself again once the camera is taken off.
@@ -1038,8 +1061,12 @@ test("the Tour card lists a tour made from the motion: a new title, look and cam
   await expect(tourCard.getByRole("button", { name: "Camera move" })).toBeHidden();
   await tourCard.getByRole("button", { name: "What the camera follows" }).click();
   await page.getByRole("menuitemradio").nth(1).click();
-  await expect.poll(async () => (await cameraOf())?.follow).toBeTruthy();
+  await expect.poll(async () => (await cameraOf())?.follow).toBe("stop1");
   await expect(rows.first()).toContainText("Follows");
+  // A part inside a moving group shows with that group's name, and is followed by its path.
+  await tourCard.getByRole("button", { name: "What the camera follows" }).click();
+  await page.getByRole("menuitemradio", { name: /Stopper Roller.*Stopper 1/ }).click();
+  await expect.poll(async () => (await cameraOf())?.follow).toBe((await truthGroup("stop1"))[1]);
   await tourCard.getByRole("button", { name: "Frame the shot by itself again" }).click();
   await expect.poll(cameraOf).toBeUndefined();
   await expect(tourCard.getByRole("button", { name: "Camera move" })).toBeVisible();

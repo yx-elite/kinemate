@@ -538,11 +538,14 @@ previews.
 frames (the whole machine without them), the side it looks `from` as a suggested view does, its
 camera `move` (push, orbit, crane, slide or pull), its `seconds`, and maybe the `step` it waits for.
 A shot may also set its own `camera`, as a film crew places one: a `start` and an `end`, each a
-`position` and a `target` in mm in the drawing's axes, and maybe `follow`, the id of a carried thing
-or a moving group the whole camera rides along with. The tool box checks the shape, that each path
-is in the part list, that each step is in the cycle, that no camera stands inside a part, looks away
-from the machine or stands far off it, and that each `follow` is a group of the cycle. It changes
-nothing.
+`position` and a `target` in mm in the drawing's axes, and maybe `follow`, what the whole camera
+rides along with: the id of a carried thing or a moving group, or the path of a part or sub-assembly
+inside one, such as the gripper at the end of a turning arm, and maybe its `transition`, how the
+tour goes into it: a `cut`, a `fade` through dark, or a glide when left out, and maybe `seeThrough`,
+the parts it draws see-through: `auto` for what is in the way, or a list of paths. The tool box checks the shape, that each
+path is in the part list (its parts and its see-through list), that each step is in the cycle, that no camera stands inside a part, looks
+away from the machine or stands far off it, and that the cycle moves what each `follow` names. It
+changes nothing.
 
 **The tour guide.** The prompt tells Kinora to call `tour_guide()` before `suggest_tour`. It
 answers with a `playbook` (one story that follows the product, close-ups 3 to 6 times the size of
@@ -552,7 +555,8 @@ right, the `distances` for a wide, station and close-up shot worked out from its
 worked out as an `example`, and the `cycle`: the helper's facts (`tourText` in
 `packages/ai/src/tour-text.ts`). They give each moving thing's box as drawn, and, as each step
 starts, where each carried thing and the group the step moves stand, in mm, with where they get to
-by the step's end. A product is somewhere else at each time of the cycle, so Kinora places the
+by the step's end, and how far a turn has turned and round which line, so Kinora can place a camera
+that follows a part of it. A product is somewhere else at each time of the cycle, so Kinora places the
 camera of a step's shot where the product is as that step starts. The helper writes the facts to
 `tour.txt` in the run folder with `check.txt`, at the start and after each change
 (`writeRunCheck`), and `request.json` names the file as `tour`, and the machine's `front`. The chat shows the shots under the tool's row as **Suggested tour**, in

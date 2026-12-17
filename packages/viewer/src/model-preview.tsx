@@ -30,7 +30,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "snapshot" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "viewOf" | "shotOf" | "steer" | "onScreen" | "middleOf" | "snapshots" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & {
+export type PreviewHandle = Pick<Stage, "resetView" | "snapshot" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "viewOf" | "shotOf" | "steer" | "onScreen" | "middleOf" | "snapshots" | "inTheWayOf" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & {
   frontInView(): Side | null;
   /** Where the cycle stands now, in seconds. */
   playhead(): number;
@@ -254,7 +254,8 @@ export function ModelPreview({
     fitParts: (paths, gentle) => stage.current?.fitParts(paths, gentle),
     fitBox: (low, high, gentle, from) => stage.current?.fitBox(low, high, gentle, from),
     seeThrough: (target) => stage.current?.seeThrough(target),
-    setGlass: (paths) => stage.current?.setGlass(paths),
+    setGlass: (paths, from) => stage.current?.setGlass(paths, from),
+    inTheWayOf: (views) => stage.current?.inTheWayOf(views) ?? [],
     setPlayhead: (seconds) => stage.current?.setPlayhead(seconds),
     play: (speed, loop, until) => stage.current?.play(speed, loop, until),
     pause: () => stage.current?.pause(),

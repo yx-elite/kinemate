@@ -1,14 +1,21 @@
 import type { Timing } from "./ai-run.ts";
+import type { TourTransition } from "./look.ts";
 
 /** How long the camera takes to go from one shot to the next, in seconds. */
 export const TOUR_GLIDE = 1.5;
+/** How long a fade between two shots takes, in seconds: the picture goes dark, the camera jumps, and it comes back. */
+export const TOUR_FADE = 1;
+
+/** How long the tour takes to go into `shot`, in seconds, as its `transition` says: none for the `first`, nor for a cut. */
+export const transitionTime = (shot: { transition?: TourTransition }, first: boolean) => (first || shot.transition === "cut" ? 0 : shot.transition === "fade" ? TOUR_FADE : TOUR_GLIDE);
+
 /** How long before its step starts a shot's camera gets there, when it can: the move begins in a picture that has settled. */
 export const TOUR_SETTLE = 0.5;
 /** How much of a long step's move a shot that comes late must still show, in seconds. */
 export const TOUR_SEEN = 1;
 
-/** What the schedule needs of a shot: how long it lasts once the camera got there, and the step it shows, if any. */
-type Timed = { seconds: number; step?: string };
+/** What the schedule needs of a shot: how long it lasts once the camera got there, the step it shows, if any, and how the tour goes into it. */
+type Timed = { seconds: number; step?: string; transition?: TourTransition };
 
 /**
  * One shot of a tour in time, in seconds of the tour: the camera sets out for it at `start`, gets
@@ -27,24 +34,25 @@ export type TourTimes = { shots: ShotTime[]; length: number; from: number };
  * starts, in the first loop of the cycle that leaves the camera time to come; a long move may also
  * be joined late, while `TOUR_SEEN` of it is still to come. Until the camera must set out, the shot
  * before stays, its camera moving on more slowly. A shot of no step, or of a step the cycle doesn't
- * have, follows the one before it at once.
+ * have, follows the one before it at once. The way into a shot takes as long as its `transition`:
+ * `TOUR_GLIDE`, `TOUR_FADE`, or nothing for a cut.
  */
 export function tourTimes(shots: readonly Timed[], { times, cycle }: Pick<Timing, "times" | "cycle">, from = 0): TourTimes {
   const placed: ShotTime[] = [];
   let now = 0;
   for (const [at, shot] of shots.entries()) {
-    const glide = at === 0 ? 0 : TOUR_GLIDE;
+    const coming = transitionTime(shot, at === 0);
     const step = times.get(shot.step ?? "");
-    let arrive = now + glide;
+    let arrive = now + coming;
     if (step && cycle > 0) {
       // The window the camera may get there in, in the cycle's own seconds, and the first loop whose window it can still reach.
       const [early, late] = [step.start - TOUR_SETTLE, step.start + Math.max(0, step.end - step.start - TOUR_SEEN)];
       const loops = Math.ceil((arrive - (late - from)) / cycle - 1e-9);
       arrive = Math.max(arrive, early - from + loops * cycle);
       const before = placed.at(-1);
-      if (before) before.end = arrive - glide;
+      if (before) before.end = arrive - coming;
     }
-    placed.push({ start: arrive - glide, arrive, end: arrive + shot.seconds });
+    placed.push({ start: arrive - coming, arrive, end: arrive + shot.seconds });
     now = arrive + shot.seconds;
   }
   return { shots: placed, length: now, from };
@@ -60,8 +68,8 @@ export function tourStart(shots: readonly Timed[], timing: Pick<Timing, "times" 
   let before = 0;
   for (const [at, shot] of shots.entries()) {
     const start = times.get(shot.step ?? "")?.start;
-    if (start !== undefined) return (((start - TOUR_SETTLE - before - (at === 0 ? 0 : TOUR_GLIDE)) % cycle) + cycle) % cycle;
-    before += (at === 0 ? 0 : TOUR_GLIDE) + shot.seconds;
+    if (start !== undefined) return (((start - TOUR_SETTLE - before - transitionTime(shot, at === 0)) % cycle) + cycle) % cycle;
+    before += transitionTime(shot, at === 0) + shot.seconds;
   }
   return 0;
 }

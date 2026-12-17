@@ -24,6 +24,11 @@ PLAYBOOK = [
     "lift or a transfer) a camera with `follow` set to the product's id and the `step` that moves "
     "it. Set its poses from where `cycle` says the product stands as that step starts: the camera "
     "then rides along with it, so it stays in the picture the whole way.",
+    "Follow a part when the group is too big: `follow` also takes the path of a part or "
+    "sub-assembly inside a moving group or carried thing, such as the gripper at the end of a "
+    "turning arm, which swings far from the arm's middle. Place its poses from where that part "
+    "stands as the step starts: from its box in the part list, turned as far as `cycle` says its "
+    "turn has turned by then.",
     "Get close. A close-up stands 3 to 6 times the size of what it shows away, at least "
     f"{CLOSE_LEAST} mm, a station shot about a third to half the machine's length, a wide shot "
     "about the machine's length. Look down 10 to 25 degrees, never straight down.",
@@ -32,6 +37,13 @@ PLAYBOOK = [
     "other way. Slide: move both along the belt or the travel, a third to half its length. Crane: "
     "raise the end 20 to 30 degrees. Round a thing: end 30 to 50 degrees round it at the same "
     "distance (a straight line cuts inside the circle, so keep it short).",
+    "Choose the way into each shot with `transition`. Leave it out to glide, for a shot near the "
+    "one before. `cut` for one far off or seen from another side, as films cut: cut to a station "
+    "as its step starts. `fade` through dark for a new chapter, once or twice a tour at most, "
+    "such as into the last wide shot of the whole cycle.",
+    "See through only when something hides what the shot shows, such as a part behind a guard "
+    "or inside a frame: set `seeThrough` to `auto` and the parts in the way turn to glass while "
+    "it shows, or list the paths of the parts to see through. Leave it out when the view is clear.",
     "Film from the front, where people stand, and its corners. Go round the back only for what "
     "moves there.",
     "Stay outside the machine: a camera inside a part is refused. Above a belt, beside a lift "
@@ -125,9 +137,27 @@ def guide(machine: Machine, front: str | None, facts: str | None) -> dict[str, A
     }
 
 
-def camera_problems(shots: list[dict[str, Any]], machine: Machine, groups: set[str]) -> list[str]:
+def _within(path: str, other: str) -> bool:
+    """Whether `path` is `other`, or a part or sub-assembly inside it."""
+    return path == other or path.startswith(f"{other}/")
+
+
+def _followable(follow: str, machine: Machine, groups: list[dict[str, Any]]) -> bool:
+    """Whether a camera can follow `follow`: a group or carried thing of the cycle, a copy of one,
+    or a part or sub-assembly inside one."""
+    for group in groups:
+        if follow == group["id"] or any(copy["id"] == follow for copy in group.get("copies", [])):
+            return True
+    return follow in machine.nodes and any(
+        _within(follow, part) for group in groups for part in group.get("parts", [])
+    )
+
+
+def camera_problems(
+    shots: list[dict[str, Any]], machine: Machine, groups: list[dict[str, Any]]
+) -> list[str]:
     """What is wrong with the cameras of `shots`: one inside a part, one that looks away from the
-    machine or stands far off it, and a `follow` that is not one of `groups`."""
+    machine or stands far off it, and a `follow` that nothing in `groups` moves."""
     box = machine.box()
     size, middle = box.facts()["size"], box.facts()["at"]
     reach = 3 * math.hypot(*size)
@@ -161,9 +191,13 @@ def camera_problems(shots: list[dict[str, Any]], machine: Machine, groups: set[s
                     "would be a dot. Use the distances of tour_guide."
                 )
         follow = camera.get("follow")
-        if follow is not None and follow not in groups:
-            names = ", ".join(sorted(groups)) or "none"
+        if follow is not None and not _followable(follow, machine, groups):
+            ids = sorted(
+                {group["id"] for group in groups}
+                | {copy["id"] for group in groups for copy in group.get("copies", [])}
+            )
             problems.append(
-                f'Shot {at} follows "{follow}", which the cycle hasn\'t. It can follow: {names}.'
+                f'Shot {at} follows "{follow}", which the cycle doesn\'t move. It can follow '
+                f"{', '.join(ids) or 'nothing'}, or the path of a part inside one of them."
             )
     return problems

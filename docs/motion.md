@@ -447,12 +447,38 @@ side, move and parts step aside until it is taken off.
 
 **Following the product.** A product is somewhere else at each time of the cycle, so a shot is tied
 to the cycle by its step: it plays while that step runs. A shot's camera may also follow a carried
-thing or a moving group (`camera.follow`). Its poses are then where the camera stands with the cycle
-at the step's start (0 s for a shot with no step), and the whole camera moves with the thing's
-middle as the cycle plays on, so a pallet filmed on the belt stays in the picture
-(`cameraFrame` and `followOf` in `apps/web/src/components/tour/tour-path.ts`).
+thing or a moving group, or a part or sub-assembly inside one (`camera.follow`: an id or a path). Its
+poses are then where the camera stands with the cycle at the step's start (0 s for a shot with no
+step), and the whole camera moves with the middle of what it follows as the cycle plays on, so a
+pallet filmed on the belt stays in the picture, and so does a gripper at the end of a turning arm,
+which swings far from the arm's middle (`cameraFrame` and `followOf` in
+`apps/web/src/components/tour/tour-path.ts`). A part goes with the group it is in: the 3D view finds
+where it stands once, and the group's move takes it from there. While none of it shows, such as a
+hidden fastener, the camera follows the group's middle.
 
-**Timing.** The camera glides 1.5 s from one shot to the next (`TOUR_GLIDE`). A shot of a step gets
+**The way into a shot.** Each shot says how the tour goes into it from the shot before, or from
+where the camera stands as the tour starts (`transition`). Left out, the camera glides there in
+1.5 s (`TOUR_GLIDE`): what it looks at slides across while the camera swings round it, with soft
+ends. A `cut` is there at once, as films cut. A `fade` takes 1 s (`TOUR_FADE`): the picture goes
+dark on the shot before, the camera jumps while it is dark, and it comes back on the new shot, whose
+words show from the dark on. The dark is a layer over the picture, under the bars, the words and the
+controls (`momentOf` in `tour-path.ts`, `dark` on each frame). With less motion a glide cuts too, and
+a fade still fades, as it moves nothing. A shot that follows something is aimed at where it is at
+that moment, so the way in lands on a moving thing without a jump.
+
+**See through.** A shot may draw parts see-through while it shows, so a gripper inside a guard or a
+pallet behind a frame stays in sight (`seeThrough`). Left out, nothing turns see-through, which suits
+most shots. `auto` finds the parts in the way once, as the tour starts: rays from where the camera
+stands as it arrives, halfway and at its end to what the shot looks at (what it follows, else its
+parts or its step's parts), with the cycle where it will be then, and turns the parts they meet to
+glass while the shot shows (`inTheWayOf` on the 3D view, `glassOf` in
+`apps/web/src/components/tour/use-showcase.ts`). A list of paths turns those parts to glass instead.
+**See through** in a shot's row of the Tour card picks Off, Auto or the part selected on the stage;
+while some are chosen, **+** adds the selected part to them. The glass fades in as the shot starts
+and out as it ends, and is gone when the tour stops. It stays where the parts were found: a moving
+part's glass doesn't move with it (see below).
+
+**Timing.** The way into a shot takes as long as its transition. A shot of a step gets
 there half a second before its step starts (`TOUR_SETTLE`), in the first loop of the cycle that
 leaves it time to come, or joins a long move late while a second of it is still to come. Until the
 camera must set out, the shot before stays on screen and its move goes on more slowly. The tour
@@ -472,11 +498,12 @@ in `docs/viewer.md`).
 
 **The Tour card.** A list of the shots, each with a small picture of where its camera stands
 (`snapshots` in the 3D view), its move and a button that plays from it. A click opens its fields:
-title, words, view, camera, side, step, what it shows (the machine, the step's parts or the shot's
+title, words, view, camera, side, the way in (**Glide**, **Cut** or **Fade**), step, what it shows (the machine, the step's parts or the shot's
 own parts) and length. **Set start** and **Set end** keep where the 3D view's camera stands now as
 the shot's own camera: its start or its end, the other end staying where it was (the same place the
 first time). For a camera that follows something, the pose is set back to where that thing stood as
-the step starts. **Follow** picks what it rides along with, and the reset button beside them gives
+the step starts. **Follow** picks what it rides along with: a carried thing, a moving group, or the
+part chosen on the stage when a group moves it, with that group's name beside it. The reset button beside them gives
 the shot its own framing back. The row then says "Set view" or "Follows" in place of the move. Rows move by their grip, as saved views do. **Add shot** adds one at the end,
 and the reset button goes back to the tour made from the motion. Every change is one change of
 `look.json` (`tour`), so the stage's Undo takes it back. Only the builder changes the tour; everyone

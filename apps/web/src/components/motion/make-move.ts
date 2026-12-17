@@ -1,4 +1,4 @@
-import { AWAY, type Belt, type DrawnBox, EMPTY_MOTION, GROUND, type Group, type MotionChange, type MotionFile, type Up } from "@kinemate/schema";
+import { AWAY, type Belt, type DrawnBox, EMPTY_MOTION, GROUND, type Group, inside, type MotionChange, type MotionFile, type Up } from "@kinemate/schema";
 import type { MoveArrow } from "@kinemate/viewer";
 
 // A move you make by hand on the Motion page: a slide, a turn or a belt, from parts you pick. It
@@ -79,9 +79,6 @@ export function idFor(name: string, taken: ReadonlySet<string>): string {
   for (let n = 2; ; n++) if (free(`${base}-${n}`)) return `${base}-${n}`;
 }
 
-/** Whether `path` is `other`, or a part or sub-assembly inside it. */
-const within = (path: string, other: string) => path === other || path.startsWith(`${other}/`);
-
 /**
  * Why the part or sub-assembly at `path` can't join a move made of `parts` in `motion`, or null when
  * it can: it moves with a belt or group already, or holds one that moves on its own, or it is in
@@ -89,17 +86,17 @@ const within = (path: string, other: string) => path === other || path.startsWit
  */
 export function cantJoin(path: string, parts: readonly string[], motion: MotionFile | null, nameOf: (path: string) => string): string | null {
   for (const mover of motion ? [...motion.belts, ...motion.groups] : []) {
-    if (mover.parts.some((part) => within(path, part))) return `${nameOf(path)} moves with ${mover.name} already.`;
-    if (mover.parts.some((part) => within(part, path))) return `${nameOf(path)} holds parts of ${mover.name}, which moves on its own.`;
+    if (mover.parts.some((part) => inside(path, part))) return `${nameOf(path)} moves with ${mover.name} already.`;
+    if (mover.parts.some((part) => inside(part, path))) return `${nameOf(path)} holds parts of ${mover.name}, which moves on its own.`;
   }
-  const holder = parts.find((part) => part !== path && within(path, part));
+  const holder = parts.find((part) => part !== path && inside(path, part));
   return holder ? `${nameOf(path)} is in ${nameOf(holder)}, which is in this move already.` : null;
 }
 
 /** `parts` with the one at `path` taken away, or added: in place of the parts of it that were there. */
 export function toggled(parts: readonly string[], path: string): string[] {
   if (parts.includes(path)) return parts.filter((part) => part !== path);
-  return [...parts.filter((part) => !within(part, path)), path];
+  return [...parts.filter((part) => !inside(part, path)), path];
 }
 
 /** The middle of a box, in mm. */

@@ -178,6 +178,31 @@
           "end"
         ],
         "additionalProperties": false
+      },
+      "transition": {
+        "type": "string",
+        "enum": [
+          "glide",
+          "cut",
+          "fade"
+        ]
+      },
+      "seeThrough": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "auto"
+          },
+          {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ]
       }
     },
     "required": [
