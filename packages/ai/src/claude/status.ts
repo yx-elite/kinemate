@@ -2,6 +2,7 @@ import type { CheckProblem, ProviderStatus } from "@kinemate/schema";
 import type { ClaudeKind } from "./kind.ts";
 import { KeychainError, readApiKey } from "../keychain.ts";
 import { errorText, NO_SAVED_KEY, problem } from "../problems.ts";
+import { claudeRunsOnWords, yourGateway } from "./environment.ts";
 import { claudeCodeVersion } from "./find-claude-code.ts";
 import { signedIn } from "./login-status.ts";
 
@@ -11,7 +12,8 @@ export async function claudeStatus(kind: ClaudeKind): Promise<Exclude<ProviderSt
   if (!found) return { state: "problem", kind, check: problem("installed", "missing") };
   const second = await secondCheck(kind, found.program);
   if ("check" in second) return { state: "problem", kind, check: second.check };
-  return { state: "ready", kind, version: found.version, ...(second.account && { account: second.account }) };
+  const host = kind === "claude-code" ? yourGateway() : undefined;
+  return { state: "ready", kind, version: found.version, ...(second.account && { account: second.account }), ...(host && { runsOn: claudeRunsOnWords(host) }) };
 }
 
 /** The signed-in tick, or a saved key. Gives the problem, or the account's email when all is well. */

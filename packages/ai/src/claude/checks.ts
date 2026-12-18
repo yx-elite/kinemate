@@ -3,6 +3,7 @@ import type { CheckResult, CheckStep } from "@kinemate/schema";
 import type { ClaudeKind } from "./kind.ts";
 import { readApiKey, saveApiKey } from "../keychain.ts";
 import { NO_SAVED_KEY, passed, problem } from "../problems.ts";
+import { claudeRunsOnWords, yourGateway } from "./environment.ts";
 import { claudeCodeVersion, findClaudeCode } from "./find-claude-code.ts";
 import { signedInCheck } from "./login-status.ts";
 import { askTestQuestion } from "./test-question.ts";
@@ -69,5 +70,8 @@ async function testQuestionTick(step: CheckStep, mode: ClaudeKind, apiKey?: stri
   if (!program) return problem(step, "missing");
   const outcome = await askTestQuestion(program, mode, apiKey);
   if (!outcome.ok) return problem(step, outcome.problem, outcome.message);
+  // Through another service the price is Anthropic's, and Claude's web search runs on Anthropic's servers only.
+  const host = mode === "claude-code" ? yourGateway() : undefined;
+  if (host) return passed(step, `Answered in ${outcome.seconds.toFixed(1)} s · ${claudeRunsOnWords(host)}. Web search may not work there.`);
   return passed(step, `Answered in ${outcome.seconds.toFixed(1)} s · US $${outcome.costUsd.toFixed(4)}`);
 }
