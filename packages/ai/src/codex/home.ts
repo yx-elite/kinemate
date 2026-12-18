@@ -1,4 +1,5 @@
-import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parse, stringify, type TomlTable } from "smol-toml";
@@ -121,7 +122,12 @@ export async function keepRefreshedSignIn(yourHome: string, prepared: PreparedHo
   if (renewed === undefined || renewed === prepared.signIn) return;
   const yours = path.join(yourHome, "auth.json");
   if ((await readFile(yours, "utf8").catch(() => undefined)) !== prepared.signIn) return;
-  const temp = `${yours}.kinemate.tmp`;
-  await writeFile(temp, renewed, { mode: 0o600 });
-  await rename(temp, yours);
+  // A name of its own: two runs ending at once never write into the same file.
+  const temp = `${yours}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temp, renewed, { mode: 0o600 });
+    await rename(temp, yours);
+  } finally {
+    await rm(temp, { force: true });
+  }
 }
