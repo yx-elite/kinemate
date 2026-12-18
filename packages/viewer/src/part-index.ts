@@ -10,7 +10,7 @@ export type Piece = { mesh: Mesh; copy?: number };
  * `extras.paths`. The far and the full model have the same paths.
  */
 export type PartIndex = {
-  /** The pieces of the part at `path`, or of every part under it when it is a sub-assembly. */
+  /** The pieces of the part at `path`, or of every part under it when it is a sub-assembly. The list is shared: never change it. */
   piecesOf(path: string): Piece[];
   /** The path of the part a piece belongs to, if the model names one. */
   pathOf(piece: Piece): string | undefined;
@@ -65,6 +65,11 @@ export function indexParts(model: Object3D): PartIndex {
     }
   });
   let sizes: Map<string, number> | undefined;
+  /**
+   * The pieces of each sub-assembly asked for, found once: a cycle asks for its moving
+   * sub-assemblies on every frame, and finding them looks through every part of the machine.
+   */
+  const inside = new Map<string, Piece[]>();
   return {
     sizes() {
       if (sizes) return sizes;
@@ -94,11 +99,12 @@ export function indexParts(model: Object3D): PartIndex {
       return sizes;
     },
     piecesOf(path) {
-      const own = pieces.get(path);
+      const own = pieces.get(path) ?? inside.get(path);
       if (own) return own;
       const under = `${path}/`;
       const found: Piece[] = [];
       for (const [candidate, list] of pieces) if (candidate.startsWith(under)) found.push(...list);
+      inside.set(path, found);
       return found;
     },
     isPart: (path) => pieces.has(path),

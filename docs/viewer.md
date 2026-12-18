@@ -893,6 +893,30 @@ Before the shaders were built while you aim, the first cut on the 54 MB conveyor
 one 65 ms task. Aiming within 1 s of clicking Section, before the search trees are all built, can
 still hold the page about 160 ms on the 54 MB conveyor, as the first click on a part always could.
 
+### The Motion page on a long line
+
+On 2026-12-18, on a palletizing cell of 10,264 parts, 582 shapes and about 7 million triangles, with
+733 steps, 72 moving groups and 49 carried pallets. Apple M4, a 1440 × 900 window, with the
+graphics chip, page frames a second:
+
+| Quality | Turning, before | Turning, after | Playing, before | Playing, after |
+|---|---|---|---|---|
+| Standard | 4 fps | 100 fps | 2 fps | 80 fps |
+| High | | 100 fps | | 73 fps |
+| Ultra | | 100 fps | | 54 fps |
+
+- **It was the processor, not the graphics chip.** The page worked the whole cycle out again on
+  every render (`followOf` in `use-showcase.ts`), and it renders on every frame while the cycle
+  plays or the camera turns. Working the cycle out checked every pair of carried things at every
+  step's end for a clash: about 860,000 checks, 540 ms each time. So no quality setting helped.
+- **What changed:** the tour works the cycle out once for each cycle. `placesOf` works out the
+  clashes and the pins' trouble only when they are read; only Kinora's words read them. The clash
+  check places each thing once a moment, not once for each other thing: 62 ms, with the same
+  answers. `piecesOf` finds the pieces of a sub-assembly once, not on every frame.
+- **What is left is the graphics chip.** While the cycle plays, the shadow is drawn again in every
+  picture: 1,255 draws and 14 million triangles, twice what one still picture holds. That is why
+  Ultra plays slower than it turns.
+
 ## Without a graphics chip
 
 Some computers draw 3D on the processor: a virtual machine, a remote desktop, a PC with a broken
