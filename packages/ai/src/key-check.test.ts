@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { useFakeClaude } from "./claude/test-helpers.ts";
 import { keepKeyThatWorked, typedOrSaved } from "./key-check.ts";
-import { deleteSecret, readSecret, saveSecret } from "./keychain.ts";
+import { deleteSecret, readSecret, saveApiKey, saveSecret } from "./keychain.ts";
+import { deleteProviderKey } from "./registry.ts";
+import { quietStatus } from "./status.ts";
 import { passed, problem } from "./problems.ts";
 
 // The real keychain, under a service name made for each test (`useFakeClaude`).
@@ -25,5 +27,12 @@ describe("a key typed for a program", () => {
     expect(await typedOrSaved("codex-api-key", undefined)).toBe("sk-saved");
     expect(await typedOrSaved("codex-api-key", "sk-typed")).toBe("sk-typed");
     expect(await typedOrSaved(undefined, undefined)).toBeUndefined();
+  });
+
+  it("is looked for again once Remove key deleted it, not taken from the status kept before", async () => {
+    await saveApiKey("sk-ant-saved");
+    expect(await quietStatus({ kind: "api-key" })).toMatchObject({ state: "ready" });
+    await deleteProviderKey("api-key");
+    expect(await quietStatus({ kind: "api-key" })).toMatchObject({ state: "problem", check: { problem: "keychain" } });
   });
 });

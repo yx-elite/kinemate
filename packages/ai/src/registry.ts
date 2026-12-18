@@ -6,6 +6,7 @@ import { claudeAdapter } from "./claude/adapter.ts";
 import type { ClaudeConnection } from "./claude/run.ts";
 import { codexAdapter } from "./codex/adapter.ts";
 import { deleteSecret } from "./keychain.ts";
+import { forgetQuietStatus } from "./status.ts";
 import type { CodexConnection } from "./codex/run.ts";
 
 /** What a run needs to reach the AI, as the adapter of its `kind` found it with `connect`. */
@@ -45,6 +46,8 @@ export function capabilitiesOf(connection: Connection): Capabilities {
 export async function deleteProviderKey(kind: ProviderKind): Promise<{ needsKey: boolean }> {
   const secret = adapterFor(kind).keySecret;
   if (secret) await deleteSecret(secret);
+  // The status said "with your key", or a keychain problem: the next one must look again.
+  forgetQuietStatus();
   return { needsKey: kind === "api-key" };
 }
 
