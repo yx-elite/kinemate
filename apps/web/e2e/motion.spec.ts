@@ -1734,8 +1734,9 @@ test("@local your real Claude Code finds what moves through the page, its propos
   expect(followed, "the camera never followed what Kinora looked at").toBe(true);
 
   const { saved, folder, scored } = await scoreRealRun(baseURL!, line.workspace.id, "page");
-  expect(scored.right, "not every point is right").toBe(true);
-  expect(saved.run.usd).toBeLessThan(1);
+  // Soft, so a run that misses a point still checks its follow-up: the test fails at its end either way.
+  expect.soft(scored.right, "not every point is right").toBe(true);
+  expect.soft(saved.run.usd).toBeLessThan(1);
 
   // A follow-up goes on in the same chat: Kinora answers from what it found, and hands in nothing new.
   const proposals = async () => (await (await fetch(`${baseURL}/api/workspaces/${line.workspace.id}/modules/infeed/proposals`)).json()).length;
