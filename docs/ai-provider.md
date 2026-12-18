@@ -111,7 +111,10 @@ same AI saw.
 - **Spent** (API key): today, this week and this month.
 - **Spending limit per run**: a switch and $1, $2, $5 or $10. It only applies to an API key, where
   it is on unless you turn it off (`spendingLimitOn` and `spendingLimitUsd` in `settings.json`). On a
-  plan it is off and locked, because the plan's own limits stop runs.
+  plan it is off and locked, because the plan's own limits stop runs. An AI that says no price
+  (`exactCost` off), such as Codex on an API key, can't be held to it, so a run on it doesn't start
+  while the limit is on (`startRunWith`). Whether it is a plan comes from how your AI is reached
+  (`planLimit` of `GET /api/usage/account`), so Codex on an API key shows the API key's card.
 - **All runs**: opens the Usage page.
 
 **Settings → Usage.** Every run on this computer (`components/usage/`, from
@@ -685,6 +688,9 @@ one model has the model's name in front (`codex/plan-usage.ts`). The answer is c
 | Searches the web (`webSearch`) | Yes | Yes | Yes |
 | Says the real cost (`exactCost`) | No | No | No |
 | Pays per run (`paysPerRun`) | No | Yes | Yes |
+
+Codex says no price, so with an API key or your own provider a run can't stop at the spending
+limit. It doesn't start while the limit is on, and says to turn it off in Settings › AI.
 
 **Checks.** **Installed** (found, with its `--version`), **signed in** (`account/read` in a
 temporary Codex folder made the same way) and **the test question** (one short turn in a thread
