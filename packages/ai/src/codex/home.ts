@@ -16,8 +16,8 @@ const OPENAI = "openai";
 
 /**
  * What Kinemate sets in every run's own Codex settings, so Codex is Kinora and nothing else: no
- * shell, no subagents, no plugins, apps, hooks, skills or project instructions, and no
- * history of what you typed. Kinora's instructions and the tool box come with `thread/start`.
+ * shell, no image viewer (it reads any picture on your disk without asking), no subagents, no
+ * plugins, apps, hooks, skills or project instructions, and no history of what you typed. Kinora's instructions and the tool box come with `thread/start`.
  */
 export const SEALED: TomlTable = {
   project_doc_max_bytes: 0,
@@ -26,7 +26,7 @@ export const SEALED: TomlTable = {
   history: { persistence: "none" },
   agents: { enabled: false },
   skills: { include_instructions: false },
-  features: { shell_tool: false, apps: false, plugins: false, hooks: false, image_generation: false, computer_use: false, browser_use: false, goals: false, memories: false },
+  features: { shell_tool: false, view_image: false, apps: false, plugins: false, hooks: false, image_generation: false, computer_use: false, browser_use: false, goals: false, memories: false },
 };
 
 /** Your own Codex folder: `CODEX_HOME` when you set one, else `.codex` in your home folder. */

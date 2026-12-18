@@ -601,8 +601,9 @@ whole chat, because Codex keeps its threads there. Before every start, Kinemate 
   hooks, skills and plugins stay out.
 - Kinemate's own settings (`SEALED`): no `AGENTS.md` (`project_doc_max_bytes = 0`), no text about
   asking for more rights, live web search, no history of what you typed, no subagents, no skill
-  instructions, and Codex's shell, apps, plugins, hooks, image making, computer use, browser use,
-  goals and memories turned off.
+  instructions, and Codex's shell, image viewer, apps, plugins, hooks, image making, computer use,
+  browser use, goals and memories turned off. The image viewer (`view_image`) would read any
+  picture on your disk without asking, because a read-only sandbox still reads everything.
 
 Codex may renew a ChatGPT sign-in during a run. When the run's copy changed and yours is still the
 one copied, Stop and the end of a run write the renewed one back to your folder, so your own Codex
@@ -622,8 +623,10 @@ running `-m kinemate_toolbox <run folder>`, with a 60-second start and a tool ti
 question may wait, plus 5 minutes. Codex offers MCP tools to the model through its own `exec` tool;
 each call shows as an `mcpToolCall` item on the `kinemate` server, which the reader
 (`codex/reader.ts`) turns into the tool box's names. `webSearch` items become `web_search`, or
-`web_fetch` when they open a page. With these settings the model sees only Codex's `exec` and wait
-tools and the tool box.
+`web_fetch` when they open a page. With these settings the model sees only Codex's `exec`, wait,
+clock and question tools. Inside `exec` it finds the tool box, Codex's file edits (`apply_patch`,
+which always asks, and Kinemate refuses) and the tool box's MCP resources. It has no shell: a
+probe with Codex 0.178.0 found no `exec_command` or `shell` inside `exec`.
 
 **Permissions.** The thread runs with `sandbox: read-only` and `approvalPolicy: on-request`. What
 Codex asks gets (`answerCodex` in `codex/run.ts`):
