@@ -1,10 +1,10 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { RunEvent } from "@kinemate/schema";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 import type { Adapter, EndEvent, Run, RunSettings } from "../adapter.ts";
-import { writeRunFolder } from "./index.ts";
+import { type FakeProgram, writeFakeProgram, writeRunFolder } from "./index.ts";
 
 /**
  * The cases every adapter must pass. For each, the driver makes its fake program do one thing:
@@ -203,4 +203,54 @@ export function adapterContract<C>(name: string, driver: ContractDriver<C>): voi
       else it(scenario, CASES[scenario], CASE_MS);
     }
   });
+}
+
+/**
+ * Registers the test that a Stop before the program started keeps it from starting at all. `start`
+ * starts a run on the run folder `folder` with the fake program `fake`, which never answers.
+ */
+export function stopsBeforeStart(name: string, start: (folder: string, fake: FakeProgram) => Promise<Run>): void {
+  it(`never starts ${name} when Stop comes before it started`, async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "km-early-stop-"));
+    try {
+      const folder = path.join(root, "run");
+      await mkdir(folder, { recursive: true });
+      await writeRunFolder(folder);
+      const fake = await writeFakeProgram(root, "program", [{ hang: true }]);
+      const run = await start(folder, fake);
+      run.stop();
+      expect((await run.ended).end).toBe("stopped");
+      // Long enough for a program started anyway to write down its start.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(await fake.calls()).toEqual([]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+}
+
+/**
+ * The contract's transcripts in `folder`, one for each program and case, such as
+ * antigravity-1.5.25-stop.ndjson. Gives the file of one, for any version.
+ */
+export async function contractTranscripts(folder: string): Promise<(program: string, scenario: string) => string> {
+  const files = await readdir(folder);
+  return (program, scenario) => {
+    const found = files.find((file) => file.startsWith(`${program}-`) && file.endsWith(`-${scenario.replace(/ /g, "-")}.ndjson`));
+    if (!found) throw new Error(`No contract transcript for ${program}: ${scenario}.`);
+    return path.join(folder, found);
+  };
+}
+
+/**
+ * A list for the fakes a driver writes. After each test, every frame Kinemate sent must have fit
+ * their transcripts. Checked while the fake's folder is still there: the contract deletes its
+ * folders when its cases end, and a missing note reads as no mismatch.
+ */
+export function checkedFakes(): FakeProgram[] {
+  const fakes: FakeProgram[] = [];
+  afterEach(async () => {
+    for (const fake of fakes.splice(0)) expect(await fake.mismatch()).toBeNull();
+  });
+  return fakes;
 }

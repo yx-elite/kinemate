@@ -29,10 +29,18 @@ export function fileNames(command: string, { platform, env }: Pick<Computer, "pl
  * use. A Windows `.cmd` or `.bat` launcher, as npm installs one, gives the script behind it, which
  * runs with Node: a launcher can't start without a shell, and Kinemate never starts a shell.
  */
-export async function findAcpProgram(spec: AcpProgram, computer: Computer = thisComputer()): Promise<string | null> {
-  const set = computer.env[pathVariable(spec)];
+export function findAcpProgram(spec: AcpProgram, computer: Computer = thisComputer()): Promise<string | null> {
+  return findCommand(spec.command, pathVariable(spec), spec.installFolders, computer);
+}
+
+/**
+ * Finds `command` as `findAcpProgram` does, for any program: the variable `variable` first (for
+ * tests), then the search paths and the folders `installFolders` gives. Null when it isn't installed.
+ */
+export async function findCommand(command: string, variable: string, installFolders: (computer: Computer) => string[], computer: Computer = thisComputer()): Promise<string | null> {
+  const set = computer.env[variable];
   if (set) return usableProgram(set);
-  return searchFolders(computer, fileNames(spec.command, computer), () => spec.installFolders(computer), usableProgram);
+  return searchFolders(computer, fileNames(command, computer), () => installFolders(computer), usableProgram);
 }
 
 /** The program to start for this file, or null. A Windows launcher gives the program it points at. */
@@ -58,8 +66,12 @@ export function olderThan(a: string, b: string): boolean {
 /** The program and its version, or null when it can't be found or won't say its version. */
 export async function acpProgramVersion(spec: AcpProgram, computer?: Computer): Promise<{ program: string; version: string } | null> {
   const program = await findAcpProgram(spec, computer);
-  if (!program) return null;
-  const output = await runProgram(program, spec.versionArgs, { env: { ...process.env, ...spec.env }, timeoutMs: 10_000 }).catch(() => null);
+  return program ? programVersion(program, spec.versionArgs, { ...process.env, ...spec.env }) : null;
+}
+
+/** `program` and the version it prints with `args`, or null when it won't say one. */
+export async function programVersion(program: string, args: readonly string[], env: NodeJS.ProcessEnv): Promise<{ program: string; version: string } | null> {
+  const output = await runProgram(program, args, { env, timeoutMs: 10_000 }).catch(() => null);
   const version = output?.code === 0 ? versionIn(`${output.stdout}\n${output.stderr}`) : undefined;
   return version ? { program, version } : null;
 }
