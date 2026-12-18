@@ -4,7 +4,7 @@ import path from "node:path";
 import { stopProgram } from "@kinemate/programs";
 import { type AiModel, AiModels, RunEffort, RunModel } from "@kinemate/schema";
 import { ProbeTimeout } from "../acp/probe.ts";
-import { isObject } from "../program-lines.ts";
+import { isObject, stderrLine } from "../program-lines.ts";
 import { type CodexPeer, initialize, openCodex } from "./connection.ts";
 import { keepRefreshedSignIn, type PreparedHome, prepareHome } from "./home.ts";
 import { codexPlan } from "./plan-usage.ts";
@@ -34,9 +34,16 @@ export async function withCodex<T>(program: string, yourHome: string, timeoutMs:
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new ProbeTimeout("Codex", Math.round(timeoutMs / 1000))), timeoutMs)));
   let listen: (method: string, params: Record<string, unknown>) => void = () => {};
+  let closed = false;
   try {
     const run = async () => {
-      prepared = await prepareHome(yourHome, path.join(folder, "home"));
+      const home = await prepareHome(yourHome, path.join(folder, "home"));
+      if (closed) {
+        // Too late: the time ran out and the folder was deleted. Never start Codex, and take your sign-in away again.
+        await rm(folder, { recursive: true, force: true });
+        throw new ProbeTimeout("Codex", Math.round(timeoutMs / 1000));
+      }
+      prepared = home;
       peer = openCodex(program, { cwd: folder, env: codexEnvironment(prepared.home) }, {
         notification: (method, params) => listen(method, params),
         // No tools in a probe: anything asked is refused.
@@ -59,13 +66,16 @@ export async function withCodex<T>(program: string, yourHome: string, timeoutMs:
           };
         });
         await live.request("turn/start", { threadId: thread.thread.id, input: [{ type: "text", text, text_elements: [] }], effort: "low" });
-        await done;
+        // A Codex that ends mid-turn never says the turn ended: say why it ended instead of waiting out the time.
+        const ended = live.exited.then(() => Promise.reject(new Error(stderrLine(live.stderr()) || "Codex ended.")));
+        await Promise.race([done, ended]);
         return { said, ...(failed && { failed }) };
       };
       return work({ peer: live, ...(version && { version }), prepared, ask });
     };
     return await Promise.race([run(), timeout]);
   } finally {
+    closed = true;
     clearTimeout(timer);
     await stopProgram(peer?.child).catch(() => {});
     if (prepared) await keepRefreshedSignIn(yourHome, prepared).catch(() => {});
