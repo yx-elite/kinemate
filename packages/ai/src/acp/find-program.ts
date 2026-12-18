@@ -8,13 +8,17 @@ export type { Computer } from "../search.ts";
 /** The variable that points Kinemate at a program by hand, such as `KINEMATE_ANTIGRAVITY_PATH`. Tests use it. */
 export const pathVariable = (spec: AcpProgram) => `KINEMATE_${spec.kind.replace(/-/g, "_").toUpperCase()}_PATH`;
 
+/** The endings Kinemate can start on Windows without a shell: programs, and launchers it reads (`usableProgram`). */
+const STARTABLE = new Set([".com", ".exe", ".bat", ".cmd"]);
+
 /**
- * The file names a command may have. On Windows each ending in PATHEXT, as a terminal tries them,
- * with `.com` and `.exe` first; elsewhere the bare name.
+ * The file names a command may have. On Windows each ending in PATHEXT that Kinemate can start, as a
+ * terminal tries them, with `.com` and `.exe` first; elsewhere the bare name. Others, such as npm's
+ * `.ps1` launcher, are left out: one found first would hide the launcher that works.
  */
 export function fileNames(command: string, { platform, env }: Pick<Computer, "platform" | "env">): string[] {
   if (platform !== "win32") return [command];
-  const endings = (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").map((ending) => ending.trim().toLowerCase()).filter(Boolean);
+  const endings = (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").map((ending) => ending.trim().toLowerCase()).filter((ending) => STARTABLE.has(ending));
   const ordered = [...new Set([".com", ".exe", ...endings])];
   return ordered.map((ending) => `${command}${ending}`);
 }

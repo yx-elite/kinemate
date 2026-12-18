@@ -445,9 +445,9 @@ the ones you chose with `session/set_config_option`; a model it doesn't offer le
 **Finding it.** `findAcpProgram` (`acp/find-program.ts`) looks, in order, at
 `KINEMATE_<KIND>_PATH` (such as `KINEMATE_ANTIGRAVITY_PATH`, for tests), your search path, your
 terminal's search path, and the folders its installers use (such as `~/.gemini/bin` for agy, and
-npm's, pnpm's and Homebrew's). On Windows it tries each ending in `PATHEXT`. An npm `.cmd`
-launcher can't start without a shell, so Kinemate starts the script behind it with Node instead,
-as for Claude Code.
+npm's, pnpm's and Homebrew's). On Windows it tries each ending in `PATHEXT` it can start
+(`.com`, `.exe`, `.bat` and `.cmd`). An npm `.cmd` launcher can't start without a shell, so
+Kinemate starts the script behind it with Node instead, as for Claude Code.
 
 **Kinora's instructions.** They go where each program reads them:
 

@@ -22,8 +22,8 @@ async function put(file: string, text = ""): Promise<void> {
 const computer = (home: string, more: Partial<Computer> = {}): Computer => ({ platform: "darwin", env: {}, home, loginShellPath: async () => [], ...more });
 
 describe("finding an ACP program", () => {
-  it("tries each ending in PATHEXT on Windows, .com and .exe first", () => {
-    expect(fileNames("agy", { platform: "win32", env: { PATHEXT: ".CMD;.EXE;.PS1" } })).toEqual(["agy.com", "agy.exe", "agy.cmd", "agy.ps1"]);
+  it("tries each ending in PATHEXT it can start on Windows, .com and .exe first", () => {
+    expect(fileNames("agy", { platform: "win32", env: { PATHEXT: ".PS1;.CMD;.EXE;.VBS" } })).toEqual(["agy.com", "agy.exe", "agy.cmd"]);
     expect(fileNames("agy", { platform: "darwin", env: {} })).toEqual(["agy"]);
   });
 
