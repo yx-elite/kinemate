@@ -28,16 +28,19 @@ describe("finding an ACP program", () => {
   });
 
   it("searches the search path, then your terminal's, then the installers' folders", async () => {
+    // As this computer, so the search path is split as it really is (Windows paths hold a ":").
     const home = await folder();
-    const installed = path.join(home, ".gemini", "bin", "agy");
+    const here = (more: Partial<Computer> = {}) => computer(home, { platform: process.platform, ...more });
+    const [name] = fileNames("agy", here());
+    const installed = path.join(ANTIGRAVITY.installFolders(here())[0], name);
     await put(installed);
-    expect(await findAcpProgram(ANTIGRAVITY, computer(home))).toBe(installed);
+    expect(await findAcpProgram(ANTIGRAVITY, here())).toBe(installed);
     const shell = path.join(home, "shell");
-    await put(path.join(shell, "agy"));
-    expect(await findAcpProgram(ANTIGRAVITY, computer(home, { loginShellPath: async () => [shell] }))).toBe(path.join(shell, "agy"));
+    await put(path.join(shell, name));
+    expect(await findAcpProgram(ANTIGRAVITY, here({ loginShellPath: async () => [shell] }))).toBe(path.join(shell, name));
     const onPath = path.join(home, "on-path");
-    await put(path.join(onPath, "agy"));
-    expect(await findAcpProgram(ANTIGRAVITY, computer(home, { env: { PATH: onPath }, loginShellPath: async () => [shell] }))).toBe(path.join(onPath, "agy"));
+    await put(path.join(onPath, name));
+    expect(await findAcpProgram(ANTIGRAVITY, here({ env: { PATH: onPath }, loginShellPath: async () => [shell] }))).toBe(path.join(onPath, name));
   });
 
   it("takes its own variable first, for tests", async () => {
