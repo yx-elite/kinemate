@@ -3,7 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { parse } from "smol-toml";
 import { afterAll, describe, expect, it } from "vitest";
-import { keepRefreshedSignIn, ownProvider, prepareHome, readYourChoice, SEALED, yourCodexHome } from "./home.ts";
+import { KEY_VARIABLE, keepRefreshedSignIn, ownProvider, prepareHome, readYourChoice, SEALED, yourCodexHome } from "./home.ts";
+import { codexCapabilities, codexEnvironment } from "./run.ts";
 
 let scratch: string | undefined;
 let made = 0;
@@ -99,6 +100,29 @@ describe("a run's own Codex folder", () => {
     const prepared = await prepareHome(yours, home);
     expect(prepared.signIn).toBeUndefined();
     await expect(readFile(path.join(home, "auth.json"))).rejects.toThrow();
+  });
+
+  it("runs on OpenAI with your saved key from the environment, never your sign-in, and never writes the key", async () => {
+    const { yours, home } = await folders({ "config.toml": 'model = "gpt-6.2-sol"\n', "auth.json": '{"tokens":"yours"}' });
+    // An earlier run's copy of your sign-in goes too.
+    await mkdir(home, { recursive: true });
+    await writeFile(path.join(home, "auth.json"), '{"tokens":"yours"}');
+    const prepared = await prepareHome(yours, home, "sk-saved-key");
+    expect(prepared).toEqual({ home, apiKey: "sk-saved-key" });
+    const config = parse(await readFile(path.join(home, "config.toml"), "utf8"));
+    expect(config).toMatchObject({ model_provider: "kinemate-openai-key", model: "gpt-6.2-sol", model_providers: { "kinemate-openai-key": { base_url: "https://api.openai.com/v1", env_key: KEY_VARIABLE, wire_api: "responses" } } });
+    await expect(readFile(path.join(home, "auth.json"))).rejects.toThrow();
+    for (const file of await readdir(home)) expect(await readFile(path.join(home, file), "utf8")).not.toContain("sk-saved-key");
+    expect(codexEnvironment(prepared)).toMatchObject({ CODEX_HOME: home, [KEY_VARIABLE]: "sk-saved-key" });
+    expect(codexCapabilities("api-key")).toMatchObject({ paysPerRun: true, planLimit: false, exactCost: false });
+  });
+
+  it("takes your model with the key only when you chose it for OpenAI", async () => {
+    const { yours, home } = await folders({ "config.toml": SWITCHED });
+    await prepareHome(yours, home, "sk-saved-key");
+    const config = parse(await readFile(path.join(home, "config.toml"), "utf8"));
+    expect(config.model).toBeUndefined();
+    expect(Object.keys(config.model_providers as object)).toEqual(["kinemate-openai-key"]);
   });
 
   it("finds your Codex folder where CODEX_HOME says, with ~ as your home", () => {

@@ -1,19 +1,21 @@
 import { type InitializeResponse, type LoadSessionResponse, type NewSessionResponse, type PromptResponse, RequestError, type ResumeSessionResponse, type SessionConfigOption } from "@agentclientprotocol/sdk/unstable";
 import { stopProgram } from "@kinemate/programs";
-import { SessionId } from "@kinemate/schema";
-import type { Ending, Run, RunSettings } from "../adapter.ts";
-import { readSecret } from "../keychain.ts";
+import { type ProviderVia, SessionId } from "@kinemate/schema";
+import { type Ending, type Run, type RunSettings, withKey } from "../adapter.ts";
 import { errorText } from "../problems.ts";
-import { type Attempt, type AttemptInput, startRunWith } from "../run.ts";
+import { priceOf } from "../prices.ts";
+import { type Attempt, type AttemptInput, noPriceWords, startRunWith } from "../run.ts";
 import { type AcpPeer, type Direction, initializeParams, isObject, openAcp, stderrLine } from "./connection.ts";
 import { type AcpKind, type AcpProgram, ACP_PROGRAMS } from "./programs.ts";
 import { AcpReader } from "./reader.ts";
-import { choices, configOption, goOnWith, KINEMATE_VERSION, NoInstructions, placeInstructions, sessionMeta, toolboxServer } from "./session.ts";
+import { choices, configOption, goOnWith, KINEMATE_VERSION, launchArgs, NoInstructions, placeInstructions, sessionMeta, toolboxServer } from "./session.ts";
 
 /** What a run needs to reach an ACP program: which one, where it is and, when it takes one, a saved API key. */
 export type AcpConnection = {
   kind: AcpKind;
   program: string;
+  /** How it reaches the AI: with the saved API key, or with the program's own sign-in. Left out means sign-in. */
+  via?: ProviderVia;
   apiKey?: string;
   /** Each frame both ways, as it is, for a recording. */
   onFrame?: (direction: Direction, frame: unknown) => void;
@@ -22,11 +24,6 @@ export type AcpConnection = {
 /** The environment the program starts with: yours, its own extras and, when one is saved, its API key. */
 export function acpEnvironment(spec: AcpProgram, apiKey?: string): Record<string, string | undefined> {
   return { ...process.env, ...spec.env, ...(apiKey && spec.apiKey && { [spec.apiKey.env]: apiKey }) };
-}
-
-/** The saved API key the program takes, or undefined. */
-export async function savedKey(spec: AcpProgram): Promise<string | undefined> {
-  return spec.apiKey ? ((await readSecret(spec.apiKey.secret).catch(() => null)) ?? undefined) : undefined;
 }
 
 /** True when an error from the program says no one is signed in: ACP's "auth required", or HTTP 401. */
@@ -54,7 +51,7 @@ export function quotaError(spec: AcpProgram, error: unknown): boolean {
  */
 export function startAcpRun(settings: RunSettings, connection: AcpConnection): Promise<Run> {
   const spec = ACP_PROGRAMS[connection.kind];
-  return startRunWith({ capabilities: spec.capabilities, workFolder: spec.kind, start: (input) => acpAttempt(spec, input, connection) }, settings);
+  return startRunWith({ capabilities: connection.apiKey ? withKey(spec.capabilities) : spec.capabilities, workFolder: spec.kind, start: (input) => acpAttempt(spec, input, connection) }, settings);
 }
 
 /** How a turn ended, by the reason the program gave. */
@@ -102,10 +99,8 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
     // Kinora acts only through the tool box and looks things up on the web: any other tool of the
     // program's own, such as its shell or its file editing, is refused without asking.
     if (tool.kind === "other") return reject();
-    const raw = isObject(call.rawInput) ? call.rawInput : {};
-    const { toolSummary: _summary, ...input } = raw;
     const id = typeof call.toolCallId === "string" ? call.toolCallId : undefined;
-    if (!(await permit(id, tool, input))) return reject();
+    if (!(await permit(id, tool, reader.inputFor(call)))) return reject();
     // Only ever "once": a program may keep an "always" past this run, and then Ask first, turned on
     // later, would never be asked again. A program that offers no "once" is refused.
     const allow = pick("allow_once");
@@ -124,12 +119,14 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
 
   const ending = (async (): Promise<Ending> => {
     try {
-      await placeInstructions(spec, work);
-      // The run's own Stop counts too: a new try made while the old one ended must not start.
+      await placeInstructions(spec, work, !!connection.apiKey);
+      const args = await launchArgs(spec, work, connection.apiKey);
+      // The run's own Stop counts too: a new try made while the old one ended must not start. Checked
+      // after the last wait, so a Stop during it never leaves a program running that no one stops.
       if (stopped || signal.aborted) return { end: "stopped" };
       peer = openAcp(
         connection.program,
-        spec.args,
+        args,
         { cwd: work, env: acpEnvironment(spec, connection.apiKey) },
         {
           update(params) {
@@ -166,6 +163,9 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
         if (SessionId.safeParse(session).success) emit({ type: "session", id: session });
       }
       reader.model = await choose(peer, session, options, settings) ?? reader.model;
+      // The program kept its own model, such as when it doesn't offer the one chosen: with no price for
+      // that one, Kinemate's estimate would stay at 0 and the spending limit would never stop the run.
+      if (settings.spendingLimitUsd !== undefined && !spec.capabilities.exactCost && !priceOf(reader.model)) return { end: "failed", message: noPriceWords(reader.model) };
 
       prompting = true;
       // A turn that ended in an error ended too: Stop then has nothing to cancel.

@@ -1,5 +1,6 @@
 import { type CanUseTool, deleteSession, type Options, query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { stopProgram } from "@kinemate/programs";
+import type { RunCost, RunEvent } from "@kinemate/schema";
 import type { ClaudeKind } from "./kind.ts";
 import type { Capabilities, Ending, Run, RunSettings } from "../adapter.ts";
 import { errorText } from "../problems.ts";
@@ -17,6 +18,13 @@ export type ClaudeConnection = {
   program: string;
   /** API key mode only. */
   apiKey?: string;
+  /** The host it runs on when your Claude Code settings send it through another service, such as a gateway. */
+  runsOn?: string;
+  /**
+   * The model service from your Claude Code settings as `connect` read it (`yourClaudeProvider`), so
+   * the run goes where `runsOn` says even if the file changes in between. Left out, it is read at the start.
+   */
+  provider?: Record<string, string>;
   /** Each message Claude Code sends, as it is, for a recording. */
   onMessage?: (message: SDKMessage) => void;
 };
@@ -27,7 +35,10 @@ export const CLAUDE_TOOLBOX_TOOLS = TOOLBOX_TOOLS.map((tool) => PREFIX + tool);
 export const CLAUDE_WEB = [...CLAUDE_WEB_TOOLS.keys()];
 
 /** What each way of running Claude can do. */
-export function claudeCapabilities(kind: ClaudeKind): Capabilities {
+export function claudeCapabilities(kind: ClaudeKind, runsOn?: string): Capabilities {
+  // Through another service, such as a gateway, each run is paid for as it goes, and there is no Claude
+  // plan to read. Claude Code's price is Anthropic's, not that service's, so the cost is an estimate.
+  if (runsOn) return { permissionPrompts: true, planLimit: false, resume: true, webSearch: true, exactCost: false, paysPerRun: true };
   return { permissionPrompts: true, planLimit: kind === "claude-code", resume: true, webSearch: true, exactCost: true, paysPerRun: kind === "api-key" };
 }
 
@@ -37,7 +48,8 @@ export function claudeCapabilities(kind: ClaudeKind): Capabilities {
  * hand-ins; this part only talks to Claude Code. See docs/ai-runs.md.
  */
 export function startClaudeRun(settings: RunSettings, connection: ClaudeConnection): Promise<Run> {
-  return startRunWith({ capabilities: claudeCapabilities(connection.kind), workFolder: "claude", start: (input) => claudeAttempt(input, connection) }, settings);
+  // Claude Code says its own cost at Anthropic's prices and stops at `maxBudgetUsd`, so a run through a gateway is held to the limit by that.
+  return startRunWith({ capabilities: claudeCapabilities(connection.kind, connection.runsOn), ownEstimate: true, workFolder: "claude", start: (input) => claudeAttempt(input, connection) }, settings);
 }
 
 /** One start of Claude Code, until it says how the turn ended. */
@@ -48,6 +60,9 @@ function claudeAttempt({ prompt, resume, before, settings, work, request, tools,
   const abort = new AbortController();
   if (signal.aborted) abort.abort();
   else signal.addEventListener("abort", () => abort.abort(), { once: true });
+
+  // Through another service Claude Code still prices a run at Anthropic's prices, which may not be what you pay.
+  const notExact = <T extends RunEvent | RunCost>(cost: T): T => (connection.runsOn && "usdExact" in cost ? { ...cost, usdExact: false } : cost);
 
   const canUseTool: CanUseTool = async (name, input, { toolUseID }) =>
     (await permit(toolUseID, toolOf(name), input)) ? { behavior: "allow", updatedInput: input } : { behavior: "deny", message: "The engineer said no." };
@@ -81,7 +96,7 @@ function claudeAttempt({ prompt, resume, before, settings, work, request, tools,
     effort: settings.effort,
     maxBudgetUsd: settings.spendingLimitUsd,
     cwd: work,
-    env: cleanEnvironment(connection.kind, connection.apiKey),
+    env: cleanEnvironment(connection.kind, connection.apiKey, process.env, process.platform, connection.provider),
     abortController: abort,
     canUseTool,
     spawnClaudeCodeProcess: claude.spawn,
@@ -92,7 +107,7 @@ function claudeAttempt({ prompt, resume, before, settings, work, request, tools,
     try {
       for await (const message of query({ prompt, options })) {
         connection.onMessage?.(message);
-        for (const event of reader.read(message)) emit(event);
+        for (const event of reader.read(message)) emit(notExact(event));
         if (reader.ending) return reader.ending;
       }
       return { end: "failed", message: stderr.trim().split("\n").at(-1) || "Claude Code ended without an answer." };
@@ -106,7 +121,7 @@ function claudeAttempt({ prompt, resume, before, settings, work, request, tools,
     ending,
     pid: () => claude.child()?.pid,
     stop: () => stopProgram(claude.child()),
-    cost: () => reader.cost(),
+    cost: () => notExact(reader.cost()),
     models: () => reader.byModel(),
   };
 }

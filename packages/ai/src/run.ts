@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promise
 import path from "node:path";
 import { Proposal, type RunCost, type RunEnd, type RunEvent, type SessionTotal, type Tokens, ToolboxChange, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
 import type { Capabilities, EndEvent, Ending, Run, RunSettings } from "./adapter.ts";
+import { priceOf } from "./prices.ts";
 import { errorText } from "./problems.ts";
 import { runsWithoutAsking, type Tool, ToolUses, toolWords } from "./tools.ts";
 
@@ -47,10 +48,19 @@ export type Attempt = {
 /** What an adapter brings to the shared run: what it can do, and how to start its program once. */
 export type Talk = {
   capabilities: Capabilities;
+  /**
+   * The program says its own estimate of the cost while it runs, and stops at the limit itself, as
+   * Claude Code does through a gateway. Kinemate then needs no price of its own for the model.
+   */
+  ownEstimate?: boolean;
   /** The name of the empty folder inside the run folder the program works in, when `work` is left out. */
   workFolder: string;
   start(input: AttemptInput): Attempt;
 };
+
+/** Why a run with the spending limit on can't start on a model with no price. */
+export const noPriceWords = (model: string) =>
+  `Kinemate has no price for ${model ? `the model ${model}` : "this AI's default model"}, so it can't stop a run at your spending limit. Pick a model it knows, or turn the limit off in Settings › AI.`;
 
 /** Events that say nothing of what Kinora did, so a resumed session that fails after them can still start again unseen. */
 const QUIET: ReadonlySet<RunEvent["type"]> = new Set(["cost", "limit", "session"]);
@@ -67,9 +77,11 @@ const BEAT_EVERY_MS = 1000;
  * the chat's session, and starts a new one from `fresh` when that can't be done. See docs/ai-runs.md.
  */
 export async function startRunWith(talk: Talk, settings: RunSettings): Promise<Run> {
-  // A limit nothing can hold would only look safe, such as on Codex with an API key, which says no price.
-  if (settings.spendingLimitUsd !== undefined && !talk.capabilities.exactCost) {
-    throw new Error("This AI doesn't say what a run costs, so Kinemate can't stop a run at your spending limit. To run it anyway, turn the limit off in Settings › AI.");
+  // A program that says no price, such as Codex with an API key, is held to the limit by Kinemate's
+  // own estimate from the tokens (`prices.ts`). A model with no price there can't be: a limit nothing
+  // holds would only look safe. A program with its own estimate holds it by that.
+  if (settings.spendingLimitUsd !== undefined && !talk.capabilities.exactCost && !talk.ownEstimate && !priceOf(settings.model)) {
+    throw new Error(noPriceWords(settings.model));
   }
   const request = ToolboxRequest.parse(JSON.parse(await readFile(path.join(settings.folder, "request.json"), "utf8")));
   const work = settings.work ?? path.join(settings.folder, talk.workFolder);
@@ -129,14 +141,20 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   let held: RunEvent[] | undefined = settings.resume ? [] : undefined;
   const emit = (event: RunEvent) => {
     if (ended || (event.type === "limit" && !talk.capabilities.planLimit)) return;
-    if (held && QUIET.has(event.type)) return void held.push(event);
+    const overLimit = event.type === "cost" && !event.usdExact && settings.spendingLimitUsd !== undefined && event.usd > settings.spendingLimitUsd;
+    if (held && QUIET.has(event.type)) {
+      held.push(event);
+      // A held cost past the limit ends the run too: the end sends what was held first.
+      if (overLimit) finish("spending-limit");
+      return;
+    }
     if (held) {
       const waited = held;
       held = undefined;
       for (const early of waited) emit(early);
     }
     settings.onEvent(event);
-    if (event.type === "cost" && !event.usdExact && settings.spendingLimitUsd !== undefined && event.usd > settings.spendingLimitUsd) finish("spending-limit");
+    if (overLimit) finish("spending-limit");
     if (event.type === "tool-end" && !event.failed && tools.handsIn(event.id)) handingIn = handingIn.then(handIn);
   };
 

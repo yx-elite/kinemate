@@ -24,6 +24,13 @@ describe("the tool a call uses", () => {
     expect(toolNameOf(OPENCODE, { title: "printf hello" })).toBe("printf hello");
   });
 
+  it("is found in Gemini CLI 0.74's ids, titles and the server it names when it asks", () => {
+    expect(toolNameOf(GEMINI_CLI, { toolCallId: "mcp_kinemate_overview__mcp_kinemate_overview_1797594613072_0", title: "overview (kinemate MCP Server)" })).toBe("mcp_kinemate_overview");
+    expect(toolNameOf(GEMINI_CLI, { toolCallId: "x_1", title: "ask_engineer(question: Which way?)" })).toBe("ask_engineer");
+    expect(toolNameOf(GEMINI_CLI, { toolCallId: "x_2", title: "Ask", _meta: { "gemini-cli": { mcp: { server_name: "kinemate", tool_name: "overview" } } } })).toBe("mcp_kinemate_overview");
+    expect(toolOf(GEMINI_CLI, toolNameOf(GEMINI_CLI, { toolCallId: "read_file_1", title: "read_file(absolute_path: /etc)" }))).toMatchObject({ kind: "other" });
+  });
+
   it("is the call's name alone when it gives one, whatever its title says", () => {
     expect(toolOfCall(ANTIGRAVITY, { name: "browser_subagent", title: "Run mcp_kinemate_overview", kind: "other" })).toEqual({ name: "browser_subagent", kind: "other" });
   });
@@ -41,6 +48,9 @@ describe("tokens", () => {
     expect(tokensOf({ inputTokens: 7667, outputTokens: 31, thoughtTokens: 30, cachedReadTokens: 16128, totalTokens: 23856 })).toEqual({ in: 7667, out: 61, cacheRead: 16128, cacheWrite: 0 });
     // agy: its output has the thinking in it already.
     expect(tokensOf({ inputTokens: 3218, outputTokens: 253, cachedReadTokens: 104570, cachedWriteTokens: 0, thoughtTokens: 155, totalTokens: 108041 })).toEqual({ in: 3218, out: 253, cacheRead: 104570, cacheWrite: 0 });
+    // Gemini CLI 0.74.1: the input holds the cache reads, and neither the output nor the total the thinking.
+    expect(tokensOf({ inputTokens: 1200, outputTokens: 60, cachedReadTokens: 800, thoughtTokens: 30, totalTokens: 1260 }, GEMINI_CLI.geminiCounts)).toEqual({ in: 400, out: 90, cacheRead: 800, cacheWrite: 0 });
+    expect(tokensOf({ inputTokens: 1200, outputTokens: 60, thoughtTokens: 30, totalTokens: 1260 }, GEMINI_CLI.geminiCounts)).toEqual({ in: 1200, out: 90, cacheRead: 0, cacheWrite: 0 });
   });
 });
 
@@ -73,6 +83,15 @@ describe("the reader", () => {
     expect(start).toMatchObject({ type: "tool", id: "call_1" });
     const [end] = reader.read({ sessionUpdate: "tool_call_update", toolCallId: "call_1", status: "failed", content: [{ type: "content", content: { type: "text", text: "No such path." } }] });
     expect(end).toMatchObject({ type: "tool-end", id: "call_1", failed: true, why: "No such path." });
+  });
+
+  it("gives a permission with no input the input the program told of before", () => {
+    const reader = new AcpReader(OPENCODE, "opencode/big-pickle");
+    const call = { toolCallId: "call_1", name: "kinemate_list_children", title: "kinemate_list_children", kind: "other" };
+    reader.read({ sessionUpdate: "tool_call", ...call, status: "pending", rawInput: { path: "Unit" } });
+    expect(reader.inputFor({ toolCallId: "call_1", rawInput: {} })).toEqual({ path: "Unit" });
+    expect(reader.inputFor({ toolCallId: "call_1", rawInput: { path: "Other" } })).toEqual({ path: "Other" });
+    expect(reader.inputFor({ toolCallId: "call_2" })).toEqual({});
   });
 
   it("counts only this turn's share of a session's cost", () => {

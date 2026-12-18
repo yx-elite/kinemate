@@ -1,12 +1,12 @@
-// Writes the transcripts the ACP adapter's contract plays (src/acp/contract.test.ts): one per program
-// and case, as packages/ai/test/acp/contract/<program>-<version>-<case>.ndjson.
+// Writes the transcripts the ACP adapter's contract plays for Antigravity (src/acp/contract.test.ts):
+// one per case, as packages/ai/test/acp/contract/<program>-<version>-<case>.ndjson.
 //
 //   pnpm --filter @kinemate/ai contract:acp
 //
-// Antigravity's opening frames come from its real recordings beside them. Gemini CLI and OpenCode
-// were not run for real: their frames follow the ACP schema and the frames recorded in other open
-// source projects (see LICENSE-NOTICE). Run it again after a change here, and commit what it writes.
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+// Antigravity's opening frames come from its real recordings beside them, and the rest follows them.
+// OpenCode's and Gemini CLI's are recorded from the real programs instead
+// (scripts/acp-stand-in-transcripts.ts). Run it again after a change here, and commit what it writes.
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ContractCase } from "../src/testing/contract.ts";
@@ -26,7 +26,6 @@ const [SAID_START, SAID_END] = [CONTRACT_WORDS.said.slice(0, 10), CONTRACT_WORDS
 const send = (label: string, frame: unknown): TranscriptEntry => ({ type: "send", label, frame: { jsonrpc: "2.0", ...(frame as object) } });
 const receive = (label: string, frame: unknown, afterMs = 5): TranscriptEntry => ({ type: "receive", label, frame: { jsonrpc: "2.0", ...(frame as object) }, afterMs });
 const result = (label: string, id: number | string, value: unknown) => receive(`${label} result`, { id, result: value });
-const error = (label: string, id: number, value: unknown) => receive(`${label} error`, { id, error: value });
 
 /** How one program talks, as far as the contract needs it. */
 type Dialect = {
@@ -92,105 +91,6 @@ async function antigravity(): Promise<Dialect> {
   };
 }
 
-function geminiCli(): Dialect {
-  const session = "5d1c2b9e-7a43-4f0e-b8d2-6c9a0e3f1a27";
-  const toolCallId = "mcp_kinemate_ask_engineer-1781817126354";
-  const title = "ask_engineer (kinemate MCP Server)";
-  return {
-    kind: "gemini-cli",
-    version: "0.68.0",
-    note: "Not recorded from a real Gemini CLI: made from the ACP schema and Gemini CLI's own ACP code, for the version named.",
-    session,
-    initialized: {
-      protocolVersion: 1,
-      authMethods: [
-        { id: "oauth-personal", name: "Log in with Google", description: null },
-        { id: "gemini-api-key", name: "Use Gemini API key", description: "Requires setting the `GEMINI_API_KEY` environment variable" },
-        { id: "vertex-ai", name: "Vertex AI", description: null },
-      ],
-      agentCapabilities: { loadSession: true, promptCapabilities: { image: true, audio: true, embeddedContext: true }, mcpCapabilities: { http: true, sse: true } },
-    },
-    made: { sessionId: session, modes: { availableModes: [{ id: "default", name: "Default", description: "Prompts for approval" }], currentModeId: "default" } },
-    goOn: {
-      method: "session/load",
-      replay: [
-        { sessionUpdate: "user_message_chunk", content: { type: "text", text: "What moves here?" } },
-        { sessionUpdate: "agent_message_chunk", content: { type: "text", text: CONTRACT_WORDS.said } },
-      ],
-      answer: { modes: { availableModes: [{ id: "default", name: "Default", description: "Prompts for approval" }], currentModeId: "default" } },
-    },
-    ask: (id) => ({
-      before: [
-        receive("session/request_permission", {
-          id: 0,
-          method: "session/request_permission",
-          params: {
-            sessionId: id,
-            options: [
-              { optionId: "proceed_always_server", name: "Always allow all tools from server kinemate", kind: "allow_always" },
-              { optionId: "proceed_always_tool", name: "Always allow ask_engineer from server kinemate", kind: "allow_always" },
-              { optionId: "proceed_once", name: "Allow", kind: "allow_once" },
-              { optionId: "cancel", name: "Reject", kind: "reject_once" },
-            ],
-            toolCall: { toolCallId, status: "pending", title, content: [], locations: [], kind: "other" },
-          },
-        }),
-        send("session/request_permission result", { id: 0, result: { outcome: { outcome: "selected", optionId: "proceed_once" } } }),
-        update(id, { sessionUpdate: "tool_call", toolCallId, status: "in_progress", title, content: [], locations: [], kind: "other" }),
-      ],
-      after: [update(id, { sessionUpdate: "tool_call_update", toolCallId, status: "completed", content: [{ type: "content", content: { type: "text", text: '{"answer": "Up"}' } }] })],
-    }),
-    usage: { updates: [], answer: {} },
-    // A failed call to the model's service carries its HTTP status as the error code.
-    failed: () => [error("session/prompt", 2, { code: 400, message: CONTRACT_WORDS.failed })],
-    limit: () => [error("session/prompt", 2, { code: 429, message: "You have exhausted your capacity on this model. Your quota will reset after 2h14m." })],
-  };
-}
-
-function opencode(): Dialect {
-  const session = "ses_14af70943001KmContract01";
-  const toolCallId = "call_54ffbe02d04b4842a2494b02";
-  const options = [
-    { id: "model", name: "Model", category: "model", type: "select", currentValue: "opencode/big-pickle", options: [{ value: "opencode/beam-free", name: "opencode/Beam Free" }, { value: "opencode/big-pickle", name: "opencode/Big Pickle" }] },
-    { id: "effort", name: "Effort", category: "thought_level", type: "select", currentValue: "default", options: [{ value: "default", name: "Default" }, { value: "low", name: "Low" }, { value: "high", name: "High" }] },
-    { id: "mode", name: "Mode", category: "mode", type: "select", currentValue: "build", options: [{ value: "build", name: "build" }, { value: "plan", name: "plan" }] },
-  ];
-  const tool = { toolCallId, name: "kinemate_ask_engineer", title: "kinemate_ask_engineer", kind: "other", locations: [] };
-  const failure = (message: string) => [error("session/prompt", 2, { code: -32603, message: `Internal error: ${message}`, data: { service: "session", errorName: "APIError" } })];
-  return {
-    kind: "opencode",
-    version: "2.0.21",
-    note: "Not recorded from a real OpenCode: made from the ACP schema and frames recorded from OpenCode 2.0 in another open source project (see LICENSE-NOTICE).",
-    session,
-    initialized: {
-      protocolVersion: 1,
-      agentCapabilities: { loadSession: true, mcpCapabilities: { http: true, sse: true }, promptCapabilities: { embeddedContext: true, image: true }, sessionCapabilities: { close: {}, fork: {}, list: {}, resume: {} } },
-      authMethods: [{ id: "opencode-login", name: "Login with opencode", description: "Run `opencode auth login` in the terminal" }],
-      agentInfo: { name: "OpenCode", version: "2.0.21" },
-    },
-    made: { sessionId: session, configOptions: options },
-    goOn: {
-      method: "session/load",
-      replay: [
-        { sessionUpdate: "user_message_chunk", content: { type: "text", text: "What moves here?" } },
-        { sessionUpdate: "agent_message_chunk", messageId: "msg_14af77369001wSHXSP8Cuz3Hym", content: { type: "text", text: CONTRACT_WORDS.said } },
-      ],
-      answer: { configOptions: options },
-    },
-    // It runs MCP tools without asking. It tells of a call first with no input, then with it.
-    ask: (id) => ({
-      before: [update(id, { sessionUpdate: "tool_call", ...tool, status: "pending", rawInput: {} }), update(id, { sessionUpdate: "tool_call_update", ...tool, status: "in_progress", rawInput: ASK })],
-      after: [update(id, { sessionUpdate: "tool_call_update", toolCallId, status: "completed", locations: [], content: [{ type: "content", content: { type: "text", text: '{"answer": "Up"}' } }], rawOutput: { output: '{"answer": "Up"}', metadata: { truncated: false } } })],
-    }),
-    usage: {
-      updates: [{ sessionUpdate: "usage_update", used: 11941, size: 200000, cost: { amount: 0.0123, currency: "USD" } }],
-      answer: { usage: { inputTokens: 7667, outputTokens: 31, totalTokens: 23856, thoughtTokens: 30, cachedReadTokens: 16128 }, _meta: {} },
-    },
-    failed: () => failure(CONTRACT_WORDS.failed),
-    limit: () => failure("You exceeded your current quota, please check your plan and billing details."),
-  };
-}
-
 /** Every transcript of one program: the contract's cases, the second turn of "two turns" apart. */
 function transcripts(d: Dialect): Record<string, TranscriptEntry[]> {
   const s = d.session;
@@ -218,9 +118,8 @@ function transcripts(d: Dialect): Record<string, TranscriptEntry[]> {
   return { ...cases, "two turns-2": turn(false) };
 }
 
-await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
-for (const dialect of [await antigravity(), geminiCli(), opencode()]) {
+for (const dialect of [await antigravity()]) {
   for (const [scenario, entries] of Object.entries(transcripts(dialect))) {
     const header: TranscriptHeader = { type: "transcript", provider: dialect.kind, protocol: "acp", version: dialect.version, scenario: `contract: ${scenario}`, note: `${dialect.note} Written by scripts/acp-contract-transcripts.ts.` };
     const file = path.join(OUT, `${dialect.kind}-${dialect.version}-${scenario.replace(/ /g, "-")}.ndjson`);

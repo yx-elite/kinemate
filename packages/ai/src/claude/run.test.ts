@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import type { RunEvent } from "@kinemate/schema";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Run, RunSettings } from "../adapter.ts";
 import { PYTHON, REPO, ROD, TWO_PART_PROPOSAL as PROPOSAL, writeRunFolder } from "../testing/index.ts";
 import { type ClaudeConnection, CLAUDE_TOOLBOX_TOOLS, CLAUDE_WEB, startClaudeRun } from "./run.ts";
@@ -18,8 +18,10 @@ async function run(
     motion,
     kind = "claude-code",
     apiKey,
+    runsOn,
+    provider,
     ...options
-  }: Partial<Omit<RunSettings, "onEvent">> & Partial<Pick<ClaudeConnection, "kind" | "apiKey">> & { end?: string; onEvent?: (event: RunEvent, run: Run) => void; sessions?: string; motion?: boolean } = {},
+  }: Partial<Omit<RunSettings, "onEvent">> & Partial<Pick<ClaudeConnection, "kind" | "apiKey" | "runsOn" | "provider">> & { end?: string; onEvent?: (event: RunEvent, run: Run) => void; sessions?: string; motion?: boolean } = {},
 ) {
   const folder = await writeRunFolder(await scratchFolder(), motion);
   await playScript(folder, { steps, end }, sessions);
@@ -38,7 +40,7 @@ async function run(
       if (started) onEvent?.(event, started);
     },
   };
-  started = await startClaudeRun(settings, { kind, program: FAKE_CLAUDE, ...(apiKey && { apiKey }) });
+  started = await startClaudeRun(settings, { kind, program: FAKE_CLAUDE, ...(apiKey && { apiKey }), ...(runsOn && { runsOn }), ...(provider && { provider }) });
   const records = async () => (await readFile(path.join(folder, "run.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
   return { run: started, events, folder, records };
 }
@@ -172,6 +174,24 @@ describe("a run", () => {
     expect(await byClaude.run.ended).toMatchObject({ end: "spending-limit", usdExact: true });
     const byEstimate = await run([{ say: "One turn" }, { hang: true }], { spendingLimitUsd: 0.0001 });
     expect(await byEstimate.run.ended).toMatchObject({ end: "spending-limit", usdExact: false });
+  });
+
+  it("holds a run through a gateway to the spending limit by Claude Code's own estimate, with no price of Kinemate's for the model", async () => {
+    const byClaude = await run([{ say: "One turn" }], { end: "budget", runsOn: "gateway.example", model: "claude-opus-5-5" });
+    expect(await byClaude.run.ended).toMatchObject({ end: "spending-limit", usdExact: false });
+    const [start] = await fake.starts();
+    expect(start.args).toContain("--max-budget-usd=2");
+    const byEstimate = await run([{ say: "One turn" }, { hang: true }], { spendingLimitUsd: 0.0001, runsOn: "gateway.example", model: "claude-opus-5-5" });
+    expect(await byEstimate.run.ended).toMatchObject({ end: "spending-limit", usdExact: false });
+  });
+
+  it("goes to the service your Claude Code settings named when it connected, even if they changed since", async () => {
+    vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(REPO, "no-such-claude-folder"));
+    const provider = { ANTHROPIC_BASE_URL: "https://gateway.example", ANTHROPIC_AUTH_TOKEN: "gw-token" };
+    const { run: started } = await run([{ say: "One turn" }], { runsOn: "gateway.example", provider });
+    await started.ended;
+    const [start] = await fake.starts();
+    expect(start.env).toMatchObject(provider);
   });
 
   it("counts only the time Claude works, not the time a question waits for you", async () => {

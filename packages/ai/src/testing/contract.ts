@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { RunEvent } from "@kinemate/schema";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { olderThan } from "../acp/find-program.ts";
 import type { Adapter, EndEvent, Run, RunSettings } from "../adapter.ts";
 import { type FakeProgram, writeFakeProgram, writeRunFolder } from "./index.ts";
 
@@ -231,12 +232,17 @@ export function stopsBeforeStart(name: string, start: (folder: string, fake: Fak
 
 /**
  * The contract's transcripts in `folder`, one for each program and case, such as
- * antigravity-1.5.25-stop.ndjson. Gives the file of one, for any version.
+ * antigravity-1.5.25-stop.ndjson. Gives the file of one, of the newest version there is.
  */
 export async function contractTranscripts(folder: string): Promise<(program: string, scenario: string) => string> {
   const files = await readdir(folder);
   return (program, scenario) => {
-    const found = files.find((file) => file.startsWith(`${program}-`) && file.endsWith(`-${scenario.replace(/ /g, "-")}.ndjson`));
+    const ending = `-${scenario.replace(/ /g, "-")}.ndjson`;
+    const versionOf = (file: string) => file.slice(program.length + 1, -ending.length);
+    // The newest version's, so a recording made again on a newer program counts even while the old one is still there.
+    const found = files
+      .filter((file) => file.startsWith(`${program}-`) && file.endsWith(ending) && /^\d+(\.\d+)*$/.test(versionOf(file)))
+      .sort((a, b) => (olderThan(versionOf(a), versionOf(b)) ? 1 : olderThan(versionOf(b), versionOf(a)) ? -1 : 0))[0];
     if (!found) throw new Error(`No contract transcript for ${program}: ${scenario}.`);
     return path.join(folder, found);
   };

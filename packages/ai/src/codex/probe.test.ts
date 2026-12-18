@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -42,7 +43,7 @@ describe("a short-lived Codex", () => {
   it("says why Codex ended in the middle of a turn, instead of waiting out the time", async () => {
     await plays([...OPENED, ANY, answer(1, { thread: { id: "t1" } }), ANY, answer(2, {}), { type: "exit", status: 1 }], "Out of memory.\n");
     const started = performance.now();
-    await expect(withCodex(programOf(fake), path.join(scratch, "yours"), 20_000, ({ ask }) => ask("Reply with the single word: ready."))).rejects.toThrow("Out of memory.");
+    await expect(withCodex(programOf(fake), { yourHome: path.join(scratch, "yours") }, 20_000, ({ ask }) => ask("Reply with the single word: ready."))).rejects.toThrow("Out of memory.");
     expect(performance.now() - started).toBeLessThan(10_000);
   }, 30_000);
 
@@ -51,7 +52,7 @@ describe("a short-lived Codex", () => {
     gate.held = new Promise((resolve) => (release = resolve));
     const before = (await fake.calls()).length;
     try {
-      await expect(withCodex(programOf(fake), path.join(scratch, "yours"), 50, async () => "done")).rejects.toThrow();
+      await expect(withCodex(programOf(fake), { yourHome: path.join(scratch, "yours") }, 50, async () => "done")).rejects.toThrow();
       release();
       await new Promise((resolve) => setTimeout(resolve, 500));
       expect((await fake.calls()).length).toBe(before);
@@ -66,6 +67,8 @@ describe("connecting to Codex", () => {
   it("sees a sign-in at once, never the signed-out answer from before it", async () => {
     vi.stubEnv(CODEX_PATH_VARIABLE, programOf(fake));
     vi.stubEnv("CODEX_HOME", path.join(scratch, "yours"));
+    // A keychain of the test's own, with no key: a Codex key saved in yours would connect with it at once.
+    vi.stubEnv("KINEMATE_KEYCHAIN_SERVICE", `Kinemate tests ${randomUUID()}`);
     const adapter = codexAdapter();
     await plays([...OPENED, ANY, answer(1, { account: null, requiresOpenaiAuth: true })]);
     expect(await adapter.connect()).toHaveProperty("missing");

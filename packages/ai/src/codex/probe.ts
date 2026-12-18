@@ -21,13 +21,16 @@ export type Probe = {
   ask(text: string): Promise<{ said: string; failed?: { end: string; message?: string } }>;
 };
 
+/** Where a Codex gets its sign-in and provider: your own Codex folder, and your saved OpenAI API key when there is one. */
+export type CodexWay = { yourHome: string; apiKey?: string };
+
 /**
  * Starts Codex's app server in a new, empty temporary folder with a Codex folder of its own, made
  * the way a run makes it (`prepareHome`), and runs `work` with it. Opening the server, reading the
  * account, the models and the limits ask the AI nothing. Afterwards it ends Codex and deletes the
  * folder, also when `work` fails or Codex hangs past `timeoutMs`.
  */
-export async function withCodex<T>(program: string, yourHome: string, timeoutMs: number, work: (probe: Probe) => Promise<T>): Promise<T> {
+export async function withCodex<T>(program: string, { yourHome, apiKey }: CodexWay, timeoutMs: number, work: (probe: Probe) => Promise<T>): Promise<T> {
   const folder = await mkdtemp(path.join(os.tmpdir(), "km-codex-"));
   let peer: CodexPeer | undefined;
   let prepared: PreparedHome | undefined;
@@ -37,14 +40,14 @@ export async function withCodex<T>(program: string, yourHome: string, timeoutMs:
   let closed = false;
   try {
     const run = async () => {
-      const home = await prepareHome(yourHome, path.join(folder, "home"));
+      const home = await prepareHome(yourHome, path.join(folder, "home"), apiKey);
       if (closed) {
         // Too late: the time ran out and the folder was deleted. Never start Codex, and take your sign-in away again.
         await rm(folder, { recursive: true, force: true });
         throw new ProbeTimeout("Codex", Math.round(timeoutMs / 1000));
       }
       prepared = home;
-      peer = openCodex(program, { cwd: folder, env: codexEnvironment(prepared.home) }, {
+      peer = openCodex(program, { cwd: folder, env: codexEnvironment(prepared) }, {
         notification: (method, params) => listen(method, params),
         // No tools in a probe: anything asked is refused.
         request: (method, params) => answerCodex(method, params, { aborted: () => false, permit: async () => false }),
