@@ -152,6 +152,8 @@ function usage() {
  * while a browser test's helper has a script set.
  */
 function converse() {
+  // A run script with `hangAtStart`: started, but it never reads or answers anything.
+  if (hangsAtStart()) return void setInterval(() => {}, 60_000);
   const resumed = args.find((arg) => arg.startsWith("--resume="))?.slice("--resume=".length);
   const kept = resumed && keptSession(resumed);
   const session = resumed ?? randomUUID();
@@ -188,6 +190,15 @@ function converse() {
   lines.on("close", () => {
     if (answer !== "hang") process.exit(0);
   });
+}
+
+/** True when the run script asks the stand-in to never answer. A missing or odd script asks nothing. */
+function hangsAtStart() {
+  try {
+    return JSON.parse(readFileSync(process.env.FAKE_CLAUDE_SCRIPT ?? "", "utf8")).hangAtStart === true;
+  } catch {
+    return false;
+  }
 }
 
 function reply(send) {

@@ -4,14 +4,45 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeEach, vi } from "vitest";
-import { deleteApiKey } from "./keychain.ts";
-import { FAKE_CLAUDE } from "./testing.ts";
+import { deleteApiKey } from "../keychain.ts";
+import { FAKE_CLAUDE } from "../testing/index.ts";
 
-export { FAKE_CLAUDE, PYTHON, REPO } from "./testing.ts";
+export { FAKE_CLAUDE, PYTHON, REPO } from "../testing/index.ts";
 
-const FAKE_BROWSER = fileURLToPath(new URL("../test/fake-browser.mjs", import.meta.url));
+const FAKE_BROWSER = fileURLToPath(new URL("../../test/fake-browser.mjs", import.meta.url));
 
 export type FakeCase = "ok" | "signed-out" | "sign-in-fails" | "sign-out-fails" | "key-rejected" | "usage-limit" | "billing" | "too-old" | "hang";
+
+/** One step the stand-in plays in a run (see fake-claude-run.mjs). */
+export type ScriptStep = {
+  say?: string;
+  call?: string;
+  web?: string;
+  fails?: string;
+  args?: object;
+  permission?: string;
+  input?: object;
+  limit?: object;
+  hang?: true;
+  crash?: string;
+};
+
+/** What the stand-in plays in a run: its steps, how the turn ends, and whether it never answers at all. */
+export type Script = { steps: ScriptStep[]; end?: string; error?: string; hangAtStart?: boolean };
+
+/**
+ * Makes the stand-in play `script` in the run folder `folder`, against the real tool box. It keeps
+ * its sessions in `sessions`, never in your own Claude Code folder: by default a folder inside the
+ * run folder.
+ */
+export async function playScript(folder: string, script: Script, sessions = path.join(folder, "sessions")): Promise<void> {
+  await mkdir(sessions, { recursive: true });
+  vi.stubEnv("FAKE_CLAUDE_SESSIONS", sessions);
+  const file = path.join(folder, "script.json");
+  await writeFile(file, JSON.stringify(script));
+  vi.stubEnv("FAKE_CLAUDE_SCRIPT", file);
+  vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", path.join(folder, "run.jsonl"));
+}
 
 /** One start of the fake Claude Code, as it wrote it down. */
 export type FakeStart = { args: string[]; env: Record<string, string>; cwd: string; pid: number; script: string };

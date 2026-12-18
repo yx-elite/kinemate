@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { KeychainError, readApiKey, saveApiKey } from "./keychain.ts";
 import { quietStatus } from "./status.ts";
-import { FAKE_CLAUDE } from "./test-helpers.ts";
+import { FAKE_CLAUDE } from "./claude/test-helpers.ts";
 
 // A keychain that refuses everything, as a locked or broken one does.
 vi.mock("@napi-rs/keyring", () => ({

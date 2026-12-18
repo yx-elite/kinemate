@@ -2,7 +2,7 @@ import os from "node:os";
 import { type Query, query } from "@anthropic-ai/claude-agent-sdk";
 import { stopProgram } from "@kinemate/programs";
 import type { ProviderKind } from "@kinemate/schema";
-import { claudeProcess } from "./claude-process.ts";
+import { claudeProcess } from "./process.ts";
 import { cleanEnvironment } from "./environment.ts";
 
 const TIME_LIMIT_MS = 15_000;

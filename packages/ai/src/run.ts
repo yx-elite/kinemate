@@ -1,119 +1,84 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { type CanUseTool, deleteSession, type Options, query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { stopProgram } from "@kinemate/programs";
-import { Proposal, type ProviderKind, type RunEffort, type RunEnd, type RunEvent, type SessionTotal, type Tokens, ToolboxChange, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
-import { claudeProcess } from "./claude-process.ts";
-import { cleanEnvironment } from "./environment.ts";
+import { Proposal, type RunCost, type RunEnd, type RunEvent, type SessionTotal, type Tokens, ToolboxChange, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
+import type { Capabilities, EndEvent, Ending, Run, RunSettings } from "./adapter.ts";
 import { errorText } from "./problems.ts";
-import { RUN_INSTRUCTIONS } from "./run-prompt.ts";
-import { type Ending, RunReader, TOOLBOX, TOOLBOX_TOOLS, toolWords, WEB_TOOLS } from "./run-reader.ts";
+import { runsWithoutAsking, type Tool, ToolUses, toolWords } from "./tools.ts";
 
-export type RunSettings = {
-  /** Your Claude Code. */
-  program: string;
-  mode: ProviderKind;
-  /** API key mode only. */
-  apiKey?: string;
-  /** The Python that runs the tool box: the worker's, in `.venv`. */
-  python: string;
-  /** The run folder on this computer, which already holds the tool box's request.json. */
-  folder: string;
-  /** The run's first message: the timeline now and what the engineer sent, from `turnMessage`. */
-  message: string;
-  /**
-   * The folder Claude Code works in. Claude Code keeps its sessions by folder, so a chat gives every
-   * turn the same one. Without it, an empty folder inside the run folder.
-   */
-  work?: string;
-  /** The chat's Claude Code session, which this run goes on from, so Kinora remembers what it looked at and why. */
+/** What one start of the program gets from the shared run. */
+export type AttemptInput = {
+  /** The first message of this start. */
+  prompt: string;
+  /** The session it goes on from, and what that session cost so far. Left out for a new session. */
   resume?: string;
-  /** What that session cost so far, as Claude Code last said: it counts a resumed session's earlier turns too. */
   before?: SessionTotal;
+  settings: RunSettings;
+  /** The folder the program works in. It already exists. */
+  work: string;
+  /** The tool box's request.json, as read from the run folder. */
+  request: ToolboxRequest;
+  /** The tool uses of this start: the reader tells it each one, and sends on the events it gives. */
+  tools: ToolUses;
+  /** Hands on one run event. */
+  emit(event: RunEvent): void;
   /**
-   * The first message when the session can't go on, such as when its file is gone: the chat so far
-   * as text, so a new session starts from it. Without it, `message`.
+   * Asks the engineer if `tool` may run, and waits for the answer. A tool box or web tool runs at
+   * once unless they chose Ask first. `id` is the program's own id for the request, if it has one.
    */
-  fresh?: string;
-  model: string;
-  /** How hard the model thinks, such as "high". Without one, the model's own default. */
-  effort?: RunEffort;
-  /** Asks the engineer before every tool use, the tool box's too. Without it the tool box's tools run at once. */
-  ask?: boolean;
-  /** Where a run stops, in US dollars. Without it a run never stops for its cost: a Claude plan has its own limits. */
-  spendingLimitUsd?: number;
-  /** Time Claude works, not counting time it waits for you. */
-  timeLimitMs: number;
-  onEvent: (event: RunEvent) => void;
-  /**
-   * Saves a proposal the moment the tool box took it, and gives its id, such as "p001", for the
-   * "proposal" event. Undefined saves nothing. The run ends only after it is done.
-   */
-  onProposal?: (proposal: Proposal) => Promise<string | undefined>;
-  /**
-   * Takes a change the tool box hands in to the saved motion, by its id such as "c3": shows it,
-   * waits for the engineer when they ask first, makes it, and gives the answer the tool box gets
-   * ("Accept", "Reject", or words that say why it couldn't be made), or null for no answer in time.
-   * A change that went in may come with `check`, what holds what after it, which the tool box hands
-   * on to Kinora. The run's time limit stands still while it waits. `ended` aborts the moment the
-   * run is told to end, before its end event: from then on the change must not be made. Without it,
-   * every change is refused.
-   */
-  onChange?: (id: string, change: ToolboxChange, ended: AbortSignal) => Promise<string | null | { answer: string; check: string }>;
-  /** Each message Claude Code sends, as it is, for a recording. */
-  onMessage?: (message: SDKMessage) => void;
+  permit(id: string | undefined, tool: Tool, input: Record<string, unknown>): Promise<boolean>;
+  /** Aborts the moment the run ends. */
+  signal: AbortSignal;
 };
 
-export type EndEvent = Extract<RunEvent, { type: "end" }>;
-
-export type Run = {
-  /** The end event, once the run ended and Claude Code and the tool box are gone. */
-  ended: Promise<EndEvent>;
-  /** Ends the run at once: "stopped", "lock-lost" when the builder lock went, or "app-closed" when Kinemate quits. */
-  stop(end?: Extract<RunEnd, "stopped" | "lock-lost" | "app-closed">): void;
-  /** Answers a question the tool box asked. Null tells Claude to go with its best evidence. */
-  answer(id: string, answer: string | null): Promise<void>;
-  /** Allows or denies a tool Claude asked to use. */
-  permit(id: string, allow: boolean): void;
-  /** Claude Code's process number, once it runs. */
+/** One start of the program, made by an adapter, until it said how the turn ended. */
+export type Attempt = {
+  ending: Promise<Ending>;
+  /** The program's process number, once it runs. */
   pid(): number | undefined;
-  /** The tokens so far, by model, such as "claude-opus-5-5". */
-  models(): Record<string, Tokens>;
+  /** Ends the program and every program it started, such as the tool box. */
+  stop(): Promise<void>;
+  /** What this start cost so far. */
+  cost(): RunCost;
+  /** The tokens so far, by model. */
+  models(): Map<string, Tokens>;
 };
 
-/** What each way of running Claude can do. The page reads these, never the way's name. */
-export function runCapabilities(mode: ProviderKind) {
-  return { permissionPrompts: true, planLimit: mode === "claude-code", resume: true };
-}
+/** What an adapter brings to the shared run: what it can do, and how to start its program once. */
+export type Talk = {
+  capabilities: Capabilities;
+  /** The name of the empty folder inside the run folder the program works in, when `work` is left out. */
+  workFolder: string;
+  start(input: AttemptInput): Attempt;
+};
 
-/** Events that say nothing of what Claude did, so a resumed session that fails after them can still start again unseen. */
+/** Events that say nothing of what Kinora did, so a resumed session that fails after them can still start again unseen. */
 const QUIET: ReadonlySet<RunEvent["type"]> = new Set(["cost", "limit", "session"]);
 
 const LOOK_EVERY_MS = 250;
 const BEAT_EVERY_MS = 1000;
 
 /**
- * Starts a run: your own Claude Code, sealed, with Kinemate's tool box and the web as its only
- * tools. The tool box and this runner talk through the run folder: questions and answers, and the
- * heartbeat that tells the tool box the app is still here. With `resume`, it goes on from the chat's
- * Claude Code session, and starts a new one from `fresh` when that can't be done. See
- * docs/ai-runs.md.
+ * Starts a run, with the program `talk` starts, and Kinemate's tool box and the web as its only
+ * tools. This part is the same for every provider: the tool box and this runner talk through the run
+ * folder (questions, changes and answers, and the heartbeat that tells the tool box the app is still
+ * here), the clock that stands still while the engineer answers, the hand-in of proposals, and the
+ * events of a resumed session held back until Kinora does something. With `resume`, it goes on from
+ * the chat's session, and starts a new one from `fresh` when that can't be done. See docs/ai-runs.md.
  */
-export async function startRun(settings: RunSettings): Promise<Run> {
+export async function startRunWith(talk: Talk, settings: RunSettings): Promise<Run> {
   const request = ToolboxRequest.parse(JSON.parse(await readFile(path.join(settings.folder, "request.json"), "utf8")));
-  const work = settings.work ?? path.join(settings.folder, "claude");
+  const work = settings.work ?? path.join(settings.folder, talk.workFolder);
   await mkdir(work, { recursive: true });
   await mkdir(request.questions, { recursive: true });
 
-  let reader = new RunReader({ resumed: settings.resume, before: settings.before });
   const abort = new AbortController();
   const started = performance.now();
-  let stderr = "";
-  const claude = claudeProcess((text) => (stderr += text));
   const asked = new Set<string>();
   const permits = new Map<string, (allow: boolean) => void>();
   let ended = false;
+  let tools = new ToolUses();
+  let attempt: Attempt | undefined;
 
   /** Questions and permissions the engineer hasn't answered. The time limit stands still while there are any. */
   const waiting = new Set<string>();
@@ -154,12 +119,12 @@ export async function startRun(settings: RunSettings): Promise<Run> {
   };
 
   /**
-   * Events of a resumed session, held back until Claude does something: when the session can't go
+   * Events of a resumed session, held back until Kinora does something: when the session can't go
    * on, the run starts again from `fresh`, and the engineer never sees the try that failed.
    */
   let held: RunEvent[] | undefined = settings.resume ? [] : undefined;
   const emit = (event: RunEvent) => {
-    if (ended || (event.type === "limit" && !runCapabilities(settings.mode).planLimit)) return;
+    if (ended || (event.type === "limit" && !talk.capabilities.planLimit)) return;
     if (held && QUIET.has(event.type)) return void held.push(event);
     if (held) {
       const waited = held;
@@ -168,7 +133,7 @@ export async function startRun(settings: RunSettings): Promise<Run> {
     }
     settings.onEvent(event);
     if (event.type === "cost" && !event.usdExact && settings.spendingLimitUsd !== undefined && event.usd > settings.spendingLimitUsd) finish("spending-limit");
-    if (event.type === "tool-end" && !event.failed && reader.handsIn(event.id)) handingIn = handingIn.then(handIn);
+    if (event.type === "tool-end" && !event.failed && tools.handsIn(event.id)) handingIn = handingIn.then(handIn);
   };
 
   let resolveEnded: (event: EndEvent) => void = () => {};
@@ -178,21 +143,22 @@ export async function startRun(settings: RunSettings): Promise<Run> {
     // A run that said nothing still tells its cost and its session.
     for (const event of held ?? []) settings.onEvent(event);
     held = undefined;
-    for (const event of reader.closeOpen()) settings.onEvent(event);
+    for (const event of tools.closeOpen()) settings.onEvent(event);
     ended = true;
     clearInterval(beat);
     clearInterval(look);
     abort.abort();
     for (const deny of permits.values()) deny(false);
-    void Promise.all([stopProgram(claude.child()), handingIn]).finally(() => {
-      const event: EndEvent = { type: "end", end, ...(message && { message }), seconds: (performance.now() - started) / 1000, ...reader.cost() };
+    void Promise.all([attempt?.stop(), handingIn]).finally(() => {
+      const cost: RunCost = attempt?.cost() ?? { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0, usdExact: false };
+      const event: EndEvent = { type: "end", end, ...(message && { message }), seconds: (performance.now() - started) / 1000, ...cost };
       settings.onEvent(event);
       resolveEnded(event);
     });
   }
 
-  // Claude Code's process number: on Windows the tool box can't find it as its parent.
-  const touch = () => writeFile(request.beat, String(claude.child()?.pid ?? "")).catch(() => {});
+  // The program's process number: on Windows the tool box can't find it as its parent.
+  const touch = () => writeFile(request.beat, String(attempt?.pid() ?? "")).catch(() => {});
   await touch();
   const beat = setInterval(touch, BEAT_EVERY_MS);
   const look = setInterval(async () => {
@@ -230,81 +196,36 @@ export async function startRun(settings: RunSettings): Promise<Run> {
     if (!ended) await writeAnswer(id, words, check).catch(() => {});
   };
 
-  const canUseTool: CanUseTool = async (name, input, { toolUseID }) => {
-    if (!settings.ask && (TOOLBOX_TOOLS.includes(name) || WEB_TOOLS.includes(name))) return { behavior: "allow", updatedInput: input };
-    // Claude has no other tool. Should one ever be asked for, the engineer decides.
-    const id = toolUseID ?? randomUUID();
+  const permit: AttemptInput["permit"] = async (toolId, tool, input) => {
+    if (!settings.ask && runsWithoutAsking(tool)) return true;
+    // Kinora has no other tool. Should one ever be asked for, the engineer decides.
+    const id = toolId ?? randomUUID();
     // Ready for the answer before anyone hears the question: the answer may come at once.
     const allowed = new Promise<boolean>((resolve) => permits.set(id, resolve));
     wait(id);
-    emit({ type: "permission", id, words: toolWords(name, input).words });
+    emit({ type: "permission", id, words: toolWords(tool.name, input).words });
     const allow = await allowed;
     permits.delete(id);
     answered(id);
     emit({ type: "permitted", id, allow });
-    return allow ? { behavior: "allow", updatedInput: input } : { behavior: "deny", message: "The engineer said no." };
+    return allow;
   };
 
-  const options: Options = {
-    pathToClaudeCodeExecutable: settings.program,
-    settingSources: [],
-    // Only the web: no shell, no file editing, no agents. Kinora acts only inside the module, through the tool box.
-    tools: WEB_TOOLS,
-    skills: [],
-    mcpServers: {
-      [TOOLBOX]: {
-        type: "stdio",
-        command: settings.python,
-        args: ["-m", "kinemate_toolbox", settings.folder],
-        env: { PYTHONUTF8: "1" },
-        // A tool call may wait for the engineer's answer as long as a question waits, and more.
-        timeout: (request.answerWithin + 300) * 1000,
-        alwaysLoad: true,
-      },
-    },
-    strictMcpConfig: true,
-    // A tool listed here runs without `canUseTool`, so asking first lists none.
-    allowedTools: settings.ask ? [] : [...TOOLBOX_TOOLS, ...WEB_TOOLS],
-    // Claude Code keeps the chat's session in your Claude Code folder, so the next turn resumes it.
-    persistSession: true,
-    systemPrompt: RUN_INSTRUCTIONS,
-    model: settings.model,
-    // Claude thinks before it acts at every effort; the effort says how hard.
-    thinking: { type: "adaptive" },
-    effort: settings.effort,
-    maxBudgetUsd: settings.spendingLimitUsd,
-    cwd: work,
-    env: cleanEnvironment(settings.mode, settings.apiKey),
-    abortController: abort,
-    canUseTool,
-    spawnClaudeCodeProcess: claude.spawn,
-  };
-
-  /** One start of Claude Code, until it says how it ended. */
-  const attempt = async (prompt: string, resume?: string): Promise<Ending> => {
-    try {
-      for await (const message of query({ prompt, options: { ...options, ...(resume && { resume }) } })) {
-        settings.onMessage?.(message);
-        for (const event of reader.read(message)) emit(event);
-        if (reader.ending) return reader.ending;
-      }
-      return { end: "failed", message: stderr.trim().split("\n").at(-1) || "Claude Code ended without an answer." };
-    } catch (error) {
-      // After a spending limit the SDK throws, once Claude Code has said so (measured in Step 0).
-      return { end: reader.ending?.end ?? "failed", message: reader.ending?.message ?? errorText(error) };
-    }
+  /** One start of the program, until it says how it ended. */
+  const once = (prompt: string, resume?: string, before?: SessionTotal): Promise<Ending> => {
+    tools = new ToolUses();
+    attempt = talk.start({ prompt, resume, before, settings, work, request, tools, emit, permit, signal: abort.signal });
+    return attempt.ending;
   };
 
   void (async () => {
-    let ending = await attempt(settings.message, settings.resume);
-    // The session couldn't go on before Claude did anything, such as when its file is gone, it was
+    let ending = await once(settings.message, settings.resume, settings.before);
+    // The session couldn't go on before Kinora did anything, such as when its file is gone, it was
     // kept on another computer, or the new model refused it: start a new one from the chat so far.
     if (held && ending.end === "failed" && !ended) {
       held = undefined;
-      await stopProgram(claude.child());
-      stderr = "";
-      reader = new RunReader();
-      ending = await attempt(settings.fresh ?? settings.message);
+      await attempt?.stop();
+      ending = await once(settings.fresh ?? settings.message);
     }
     finish(ending.end, ending.message);
   })();
@@ -318,16 +239,7 @@ export async function startRun(settings: RunSettings): Promise<Run> {
       await writeAnswer(id, answer);
     },
     permit: (id, allow) => permits.get(id)?.(allow),
-    pid: () => claude.child()?.pid,
-    models: () => Object.fromEntries(reader.byModel()),
+    pid: () => attempt?.pid(),
+    models: () => Object.fromEntries(attempt?.models() ?? []),
   };
-}
-
-/**
- * Deletes a chat's Claude Code session from your Claude Code folder once the chat is deleted, so
- * nothing of it stays behind. `folder` is the one the chat's runs worked in. A session that is
- * already gone, or was kept on another computer, is fine.
- */
-export async function forgetSession(id: string, folder: string): Promise<void> {
-  await deleteSession(id, { dir: folder }).catch(() => {});
 }

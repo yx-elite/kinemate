@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { runCheck } from "./checks.ts";
-import { saveApiKey } from "./keychain.ts";
-import { forgetQuietStatus, quietStatus } from "./status.ts";
+import { runCheck } from "../checks.ts";
+import { saveApiKey } from "../keychain.ts";
+import { forgetQuietStatus, quietStatus } from "../status.ts";
 import { useFakeClaude } from "./test-helpers.ts";
 
 describe("the quiet status", () => {

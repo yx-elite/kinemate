@@ -3,9 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { type Options, query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ProviderKind } from "@kinemate/schema";
-import { claudeProcess } from "./claude-process.ts";
+import { claudeProcess } from "./process.ts";
 import { cleanEnvironment } from "./environment.ts";
-import { errorText } from "./problems.ts";
+import { errorText } from "../problems.ts";
 import { readTestQuestion, type TestOutcome } from "./read-errors.ts";
 import { stopProgram } from "@kinemate/programs";
 

@@ -1,7 +1,8 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
-import { estimateUsd } from "./run-prices.ts";
-import { RunReader, toolWords } from "./run-reader.ts";
+import { estimateUsd } from "./prices.ts";
+import { toolWords } from "../tools.ts";
+import { RunReader, toolOf } from "./reader.ts";
 
 const message = (fields: object) => fields as SDKMessage;
 const OPUS = "claude-opus-5-5";
@@ -23,11 +24,11 @@ describe("the price list", () => {
 
 describe("tool words", () => {
   it("names the part a tool looks at, and the space", () => {
-    expect(toolWords("mcp__kinemate__list_children", { path: "Line/Stopper Unit (SUB):2" })).toEqual({
+    expect(toolWords("list_children", { path: "Line/Stopper Unit (SUB):2" })).toEqual({
       words: "Looking inside Stopper Unit (SUB)",
       paths: ["Line/Stopper Unit (SUB):2"],
     });
-    expect(toolWords("mcp__kinemate__parts_in_region", { low: [0, 0, 0], high: [1, 2, 3] })).toEqual({
+    expect(toolWords("parts_in_region", { low: [0, 0, 0], high: [1, 2, 3] })).toEqual({
       words: "Looking at the parts in one place",
       paths: [],
       box: [
@@ -35,14 +36,26 @@ describe("tool words", () => {
         [1, 2, 3],
       ],
     });
-    expect(toolWords("mcp__kinemate__search_parts", { text: "cylinder" }).words).toBe('Searching for "cylinder"');
+    expect(toolWords("search_parts", { text: "cylinder" }).words).toBe('Searching for "cylinder"');
   });
 
   it("says what a web search looks for and which site a page is on", () => {
-    expect(toolWords("WebSearch", { query: " AB32-25 cylinder " })).toEqual({ words: "Searching the web for AB32-25 cylinder", paths: [] });
-    expect(toolWords("WebSearch", {}).words).toBe("Searching the web");
-    expect(toolWords("WebFetch", { url: "https://www.example.com/cylinders/ab32?x=1", prompt: "stroke" }).words).toBe("Reading example.com");
-    expect(toolWords("WebFetch", { url: "not a page" }).words).toBe("Reading a web page");
+    expect(toolWords("web_search", { query: " AB32-25 cylinder " })).toEqual({ words: "Searching the web for AB32-25 cylinder", paths: [] });
+    expect(toolWords("web_search", {}).words).toBe("Searching the web");
+    expect(toolWords("web_fetch", { url: "https://www.example.com/cylinders/ab32?x=1", prompt: "stroke" }).words).toBe("Reading example.com");
+    expect(toolWords("web_fetch", { url: "not a page" }).words).toBe("Reading a web page");
+  });
+});
+
+describe("Claude Code's tool names", () => {
+  it("become the tool box's own names and Kinemate's web names; any other keeps Claude Code's", () => {
+    expect(toolOf("mcp__kinemate__part_info")).toEqual({ name: "part_info", kind: "toolbox" });
+    expect(toolOf("WebSearch")).toEqual({ name: "web_search", kind: "web" });
+    expect(toolOf("WebFetch")).toEqual({ name: "web_fetch", kind: "web" });
+    expect(toolOf("Bash")).toEqual({ name: "Bash", kind: "other" });
+    // A name the tool box doesn't have, and one without the prefix, are no tool box tools.
+    expect(toolOf("mcp__kinemate__format_disk")).toEqual({ name: "mcp__kinemate__format_disk", kind: "other" });
+    expect(toolOf("play")).toEqual({ name: "play", kind: "other" });
   });
 });
 
@@ -61,7 +74,7 @@ describe("the run reader", () => {
     reader.read(turn("m2", [{ type: "tool_use", id: "t2", name: "mcp__kinemate__overview", input: {} }]));
     const ended = reader.read(message({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", is_error: true }] } }));
     expect(ended).toEqual([{ type: "tool-end", id: "t1", failed: true }]);
-    expect(reader.closeOpen()).toEqual([{ type: "tool-end", id: "t2", failed: true }]);
+    expect(reader.tools.closeOpen()).toEqual([{ type: "tool-end", id: "t2", failed: true }]);
   });
 
   it("keeps why a tool failed, in the tool's own words", () => {
@@ -76,10 +89,10 @@ describe("the run reader", () => {
     const reader = new RunReader();
     const tools = ["submit_proposal", "change_steps", "add_step", "remove_step", "cycle", "ask_to_change_approved"];
     tools.forEach((tool, at) => reader.read(turn(`m${at}`, [{ type: "tool_use", id: `t${at}`, name: `mcp__kinemate__${tool}`, input: {} }])));
-    expect(tools.map((_, at) => reader.handsIn(`t${at}`))).toEqual([true, true, true, true, false, false]);
-    expect(toolWords("mcp__kinemate__change_steps", { changes: [{}, {}] }).words).toBe("Changing 2 steps");
-    expect(toolWords("mcp__kinemate__ask_to_change_approved", {}).words).toBe("Asking to change a step you approved");
-    const group = (id: string, change: object) => toolWords("mcp__kinemate__change_group", { id, change }).words;
+    expect(tools.map((_, at) => reader.tools.handsIn(`t${at}`))).toEqual([true, true, true, true, false, false]);
+    expect(toolWords("change_steps", { changes: [{}, {}] }).words).toBe("Changing 2 steps");
+    expect(toolWords("ask_to_change_approved", {}).words).toBe("Asking to change a step you approved");
+    const group = (id: string, change: object) => toolWords("change_group", { id, change }).words;
     expect(group("top", { on: "lift" })).toBe("Changing what top is mounted on");
     expect(group("popup", { carries: null })).toBe("Changing what popup carries");
     expect(group("arm", { on: "lift", carries: { from: 1 } })).toBe("Changing what arm is mounted on and what it carries");
@@ -96,15 +109,15 @@ describe("the run reader", () => {
     expect(played).toMatchObject({ type: "tool", words: "Playing 1.23 to 3 s of the cycle", show: { from: 1.23, to: 3 } });
     const [chose] = reader.read(turn("m2", [{ type: "tool_use", id: "t2", name: "mcp__kinemate__select_steps", input: { steps: ["lift", "drop"] } }]));
     expect(chose).toMatchObject({ words: "Choosing 2 steps on the timeline", show: { steps: ["lift", "drop"] } });
-    expect(toolWords("mcp__kinemate__select_steps", { steps: ["lift"] }).words).toBe("Choosing step lift on the timeline");
-    expect(toolWords("mcp__kinemate__play", {}).show).toEqual({ from: 0 });
-    expect(toolWords("mcp__kinemate__propose_see_through", { step: "lift", parts: ["Line/Guard:1"] })).toEqual({ words: "Naming what hides step lift", paths: ["Line/Guard:1"] });
+    expect(toolWords("select_steps", { steps: ["lift"] }).words).toBe("Choosing step lift on the timeline");
+    expect(toolWords("play", {}).show).toEqual({ from: 0 });
+    expect(toolWords("propose_see_through", { step: "lift", parts: ["Line/Guard:1"] })).toEqual({ words: "Naming what hides step lift", paths: ["Line/Guard:1"] });
     // What doesn't fit the timeline, such as a start before the cycle or a step name with spaces, shows nothing there.
     const [early] = reader.read(turn("m4", [{ type: "tool_use", id: "t4", name: "mcp__kinemate__play", input: { start: -1 } }]));
     expect(early).toMatchObject({ type: "tool", words: "Playing the cycle from -1 s" });
     expect(early).not.toHaveProperty("show");
-    expect(toolWords("mcp__kinemate__select_steps", { steps: ["Lift Up"] })).not.toHaveProperty("show");
-    expect(toolWords("mcp__kinemate__propose_see_through", { step: "lift", parts: [""] }).paths).toEqual([]);
+    expect(toolWords("select_steps", { steps: ["Lift Up"] })).not.toHaveProperty("show");
+    expect(toolWords("propose_see_through", { step: "lift", parts: [""] }).paths).toEqual([]);
     // Another tool of the same name never reaches the timeline.
     const [other] = reader.read(turn("m3", [{ type: "tool_use", id: "t3", name: "play", input: { start: 1 } }]));
     expect(other).not.toHaveProperty("show");
@@ -115,9 +128,9 @@ describe("the run reader", () => {
     const view = { name: "Infeed", parts: ["Line/Stopper:1"], from: [1, -1, 1] };
     const [suggested] = reader.read(turn("m1", [{ type: "tool_use", id: "t1", name: "mcp__kinemate__suggest_views", input: { views: [view, { ...view, name: "Lift", cut: true }] } }]));
     expect(suggested).toMatchObject({ type: "tool", words: "Suggesting 2 views", paths: [], views: [view, { ...view, name: "Lift", cut: true }] });
-    expect(toolWords("mcp__kinemate__suggest_views", { views: [view] }).words).toBe("Suggesting a view");
+    expect(toolWords("suggest_views", { views: [view] }).words).toBe("Suggesting a view");
     // A view the tool box will refuse, such as one from no side, offers nothing.
-    expect(toolWords("mcp__kinemate__suggest_views", { views: [{ ...view, from: [0, 0, 0] }] })).not.toHaveProperty("views");
+    expect(toolWords("suggest_views", { views: [{ ...view, from: [0, 0, 0] }] })).not.toHaveProperty("views");
     const [other] = reader.read(turn("m2", [{ type: "tool_use", id: "t2", name: "suggest_views", input: { views: [view] } }]));
     expect(other).not.toHaveProperty("views");
   });
@@ -129,9 +142,9 @@ describe("the run reader", () => {
     const [suggested] = reader.read(turn("m1", [{ type: "tool_use", id: "t1", name: "mcp__kinemate__suggest_tour", input: { shots: [whole, stopper] } }]));
     expect(suggested).toMatchObject({ type: "tool", words: "Suggesting a tour of 2 shots", paths: [], tour: [whole, stopper] });
     // A tour the tool box will refuse, such as one shot alone or a move it has no name for, offers nothing.
-    expect(toolWords("mcp__kinemate__suggest_tour", { shots: [whole] })).not.toHaveProperty("tour");
-    expect(toolWords("mcp__kinemate__tour_guide", {})).toEqual({ words: "Planning the tour", paths: [] });
-    expect(toolWords("mcp__kinemate__suggest_tour", { shots: [whole, { ...stopper, move: "zoom" }] })).not.toHaveProperty("tour");
+    expect(toolWords("suggest_tour", { shots: [whole] })).not.toHaveProperty("tour");
+    expect(toolWords("tour_guide", {})).toEqual({ words: "Planning the tour", paths: [] });
+    expect(toolWords("suggest_tour", { shots: [whole, { ...stopper, move: "zoom" }] })).not.toHaveProperty("tour");
     const [other] = reader.read(turn("m2", [{ type: "tool_use", id: "t2", name: "suggest_tour", input: { shots: [whole, stopper] } }]));
     expect(other).not.toHaveProperty("tour");
   });

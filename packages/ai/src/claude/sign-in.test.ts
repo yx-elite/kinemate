@@ -1,7 +1,7 @@
 import type { SignInState } from "@kinemate/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cancelSignIn, signInState, signOut, startSignIn } from "./sign-in.ts";
-import { quietStatus } from "./status.ts";
+import { quietStatus } from "../status.ts";
 import { installBehindLauncher, LAUNCHERS, plantLeftovers, useFakeClaude } from "./test-helpers.ts";
 
 const SIGN_IN_PAGE = /^https:\/\/claude\.(ai|com)\/.*oauth\/authorize\?.*redirect_uri=http%3A%2F%2Flocalhost/;

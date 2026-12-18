@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deleteApiKey, deleteSecret, readApiKey, readSecret, saveApiKey, saveSecret } from "./keychain.ts";
-import { useFakeClaude } from "./test-helpers.ts";
+import { useFakeClaude } from "./claude/test-helpers.ts";
 
 // These use this computer's real keychain (Mac Keychain, Windows Credential Manager), under a
 // service name made for each test, and remove what they saved.

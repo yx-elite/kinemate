@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { chatSoFar, checkText, chosenRefsText, chosenText, type EndEvent, findClaudeCode, forgetSession, type PartBoxes, readApiKey, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
+import { adapterFor, chatSoFar, checkText, chosenRefsText, chosenText, type Connection, type EndEvent, forgetSession, type PartBoxes, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
 import {
   allowedIn,
@@ -19,7 +19,6 @@ import {
   type PlanLimit,
   type Proposal,
   type ProposalFile,
-  type ProviderKind,
   type RunCost,
   type RunEffort,
   type RunEnd,
@@ -134,7 +133,7 @@ export class UndoClashError extends KinemateError {
 }
 
 /** How this computer talks to Claude, and the Python that runs the tool box. */
-export type Setup = Pick<RunSettings, "program" | "mode" | "apiKey" | "python">;
+export type Setup = { connection: Connection; python: string };
 
 /** The model and effort you chose, and whether every tool use asks you first. */
 type Choice = { model: RunModel; effort: RunEffort; ask: boolean };
@@ -194,7 +193,7 @@ export type Runs = ReturnType<typeof createRuns>;
  * when it ends. See docs/ai-runs.md.
  */
 export function createRuns({
-  setup = yourClaude,
+  setup = yourSetup,
   launch = startRun,
   forget: forgetClaude = forgetSession,
   clock = Date.now,
@@ -204,7 +203,7 @@ export function createRuns({
   inTurn = (_, work) => work(),
 }: {
   setup?: () => Promise<Setup>;
-  launch?: (settings: RunSettings) => Promise<Run>;
+  launch?: (settings: RunSettings, connection: Connection) => Promise<Run>;
   /** Deletes a Claude Code session a deleted chat kept, given the folder its runs worked in. */
   forget?: (session: string, folder: string) => Promise<void>;
   clock?: () => number;
@@ -380,7 +379,7 @@ export function createRuns({
       revision: inputs.revision,
       hint: current.hint,
       find: current.find,
-      adapter: how.mode,
+      adapter: how.connection.kind,
       model: current.turn.choice.model,
     });
     for (const event of current.events) await writer.add(event);
@@ -421,7 +420,7 @@ export function createRuns({
       at: new Date(clock()).toISOString(),
       workspace: inputs.workspace,
       module: inputs.module,
-      adapter: how.mode,
+      adapter: how.connection.kind,
       model: choice.model,
       tokens: end.tokens,
       usd: end.usd,
@@ -490,7 +489,7 @@ export function createRuns({
         recipe: inputs.recipe,
         madeAt: new Date(clock()).toISOString(),
         madeBy: held.lock.builder,
-        run: { adapter: how.mode, model: choice.model, usd: cost.usd, usdExact: cost.usdExact, seconds: seconds() },
+        run: { adapter: how.connection.kind, model: choice.model, usd: cost.usd, usdExact: cost.usdExact, seconds: seconds() },
         hint: current.turn.message,
         proposal,
         questions: [...questions.values()],
@@ -602,8 +601,8 @@ export function createRuns({
       // With an API key, Settings › AI sets where a run stops: $2 unless you changed it or turned it off. A normal
       // run costs about $0.30, and $0.85 on a big real file. A Claude plan has its own limits, so its runs have none.
       const { spendingLimitUsd, spendingLimitOn } = await loadSettings();
-      const limit = how.mode === "api-key" && spendingLimitOn ? { spendingLimitUsd } : {};
-      current.run = await launch({ ...how, ...limit, timeLimitMs: limits.timeLimitMs, folder, ...told, ...choice, onEvent, onProposal, onChange });
+      const limit = how.connection.kind === "api-key" && spendingLimitOn ? { spendingLimitUsd } : {};
+      current.run = await launch({ python: how.python, ...limit, timeLimitMs: limits.timeLimitMs, folder, ...told, ...choice, onEvent, onProposal, onChange }, how.connection);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       onEvent({ type: "end", end: "failed", message, seconds: seconds(), ...cost });
@@ -831,20 +830,18 @@ function askedText(turn: { message: string; find: boolean }): string {
   return words.length > USAGE_ASKED_LENGTH ? `${words.slice(0, USAGE_ASKED_LENGTH - 1)}…` : words;
 }
 
-/** Your own Claude Code, the way Settings says to use it. */
-export async function yourClaudeCode(): Promise<Omit<Setup, "python">> {
+/** The way to the AI Settings says to use, as its adapter found it. */
+export async function yourConnection(): Promise<Connection> {
   const { provider } = await loadSettings();
   if (!provider) throw new AiNotSetUpError();
-  const program = await findClaudeCode();
-  if (!program) throw new ClaudeCodeMissingError();
-  const apiKey = provider.kind === "api-key" ? await readApiKey() : undefined;
-  if (provider.kind === "api-key" && !apiKey) throw new ClaudeCodeMissingError("No API key is saved. Add yours in Settings.");
-  return { program, mode: provider.kind satisfies ProviderKind, ...(apiKey && { apiKey }) };
+  const found = await adapterFor(provider.kind).connect();
+  if ("missing" in found) throw new ClaudeCodeMissingError(found.missing);
+  return found;
 }
 
-/** Your own Claude Code, and the Python of the Kinemate folder for the tool box. */
-async function yourClaude(): Promise<Setup> {
-  return { ...(await yourClaudeCode()), python: await findPython() };
+/** The way to the AI, and the Python of the Kinemate folder for the tool box. */
+async function yourSetup(): Promise<Setup> {
+  return { connection: await yourConnection(), python: await findPython() };
 }
 
 const KEY = Symbol.for("kinemate.ai-runs.kept");

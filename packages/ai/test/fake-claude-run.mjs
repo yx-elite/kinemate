@@ -3,9 +3,13 @@
 // It answers in the message shapes of Claude Code 2.1.337. Set by the test:
 //   FAKE_CLAUDE_SCRIPT      a JSON file: { steps, end, usage }. Each step is one of
 //                           { say: text }, { call: tool, args }, { web: tool, args, fails? }, { permission: tool, input? }, { limit: info },
-//                           { hang: true }, or { together: [steps] }, played at the same time. `end` is "success" (the default) or "budget".
+//                           { hang: true }, { crash: words }, or { together: [steps] }, played at the same time.
+//                           `end` is "success" (the default), "budget", "error" (the turn failed, with the words
+//                           `error`) or "limit" (the plan's limit stopped it).
 //                           `usage` is what each turn costs in tokens. `web` uses one of Claude Code's own web
 //                           tools, such as WebSearch, and answers it with made-up results, or the error `fails`.
+//                           `crash` prints its words as an error and exits with code 3 at once, as a crash does.
+//                           With `hangAtStart`, the stand-in never answers anything (fake-claude.mjs).
 //   FAKE_CLAUDE_RUN_RECORD  a file. It gets a line with the MCP servers sent, the tool box's process
 //                           number, the first message, the session it resumed and the folder it ran in,
 //                           then a line with the answer to each permission.
@@ -48,6 +52,10 @@ export async function playRun({ send, ask, servers, prompt, session }) {
     if (step.say) turn([{ type: "text", text: step.say }]);
     if (step.limit) send({ type: "rate_limit_event", rate_limit_info: step.limit });
     if (step.hang) await new Promise(() => {});
+    if (step.crash) {
+      process.stderr.write(`${step.crash}\n`);
+      process.exit(3);
+    }
     if (step.permission) {
       const response = await ask({ subtype: "can_use_tool", tool_name: step.permission, input: step.input ?? {}, tool_use_id: randomUUID() });
       note({ permission: response.behavior });
@@ -67,7 +75,7 @@ export async function playRun({ send, ask, servers, prompt, session }) {
     }
   };
   for (const step of script.steps) await play(step);
-  send(result(script.end ?? "success", usage, turns, session?.keep));
+  send(result(script.end ?? "success", usage, turns, session?.keep, script.error));
   await toolbox.client?.close();
 }
 
@@ -92,7 +100,7 @@ async function startToolbox(server) {
  * The last message. Like Claude Code, a resumed session's totals go on from the ones it kept, so
  * they count its earlier turns too; then the session keeps the new totals.
  */
-function result(end, usage, turns, keep) {
+function result(end, usage, turns, keep, error = "Claude Code stopped with an error.") {
   const was = keep?.before?.tokens ?? { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 };
   const tokens = {
     inputTokens: was.inputTokens + usage.input_tokens * turns,
@@ -107,5 +115,8 @@ function result(end, usage, turns, keep) {
   }
   const common = { type: "result", duration_ms: 900, duration_api_ms: 600, num_turns: turns, usage: {}, total_cost_usd: usd, modelUsage: { [MODEL]: { ...tokens, costUSD: usd } }, permission_denials: [] };
   if (end === "budget") return { ...common, subtype: "error_max_budget_usd", is_error: true, stop_reason: null, errors: ["Reached maximum budget"] };
+  if (end === "error") return { ...common, subtype: "error_during_execution", is_error: true, stop_reason: null, errors: [error] };
+  // At the plan's limit Claude Code ends with a "success" that is an error, in its own words.
+  if (end === "limit") return { ...common, subtype: "success", is_error: true, stop_reason: null, result: "You've hit your limit" };
   return { ...common, subtype: "success", is_error: false, stop_reason: "end_turn", result: "Handed in." };
 }

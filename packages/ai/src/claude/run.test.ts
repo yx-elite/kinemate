@@ -1,64 +1,31 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import { mergeProposal, Proposal, type RunEvent } from "@kinemate/schema";
-import { describe, expect, it, vi } from "vitest";
-import { type Run, type RunSettings, startRun } from "./run.ts";
-import { TOOLBOX_TOOLS, WEB_TOOLS } from "./run-reader.ts";
-import { FAKE_CLAUDE, PYTHON, plantLeftovers, REPO, scratchFolder, useFakeClaude } from "./test-helpers.ts";
-import { ROD, TWO_PART_PROPOSAL as PROPOSAL, twoPartMachine } from "./testing.ts";
-
-/**
- * A run folder with the tool box's request.json and a tiny part list. With `motion`, the module saved
- * the motion of its one proposal, so the step tools change the engineer's motion.
- */
-async function runFolder(motion = false): Promise<string> {
-  const folder = await scratchFolder();
-  const { tree, parts } = twoPartMachine();
-  await writeFile(path.join(folder, "tree.json"), JSON.stringify(tree));
-  await writeFile(path.join(folder, "parts.json"), JSON.stringify(parts));
-  const module = motion && { motion: path.join(folder, "motion.json"), proposals: path.join(folder, "proposals") };
-  if (module) {
-    await mkdir(path.join(module.proposals, "p001"), { recursive: true });
-    await writeFile(path.join(module.proposals, "p001", "proposal.json"), JSON.stringify({ proposal: PROPOSAL }));
-    await writeFile(module.motion, JSON.stringify(mergeProposal(null, "p001", Proposal.parse(PROPOSAL))));
-  }
-  const request = {
-    ...module,
-    format: 1,
-    tree: path.join(folder, "tree.json"),
-    parts: path.join(folder, "parts.json"),
-    up: "y",
-    questions: path.join(folder, "questions"),
-    proposal: path.join(folder, "proposal.json"),
-    beat: path.join(folder, "beat"),
-    answerWithin: 1800,
-  };
-  await writeFile(path.join(folder, "request.json"), JSON.stringify(request));
-  return folder;
-}
-
-type Step = { say?: string; call?: string; web?: string; fails?: string; args?: object; permission?: string; input?: object; limit?: object; hang?: true };
+import type { RunEvent } from "@kinemate/schema";
+import { describe, expect, it } from "vitest";
+import type { Run, RunSettings } from "../adapter.ts";
+import { PYTHON, REPO, ROD, TWO_PART_PROPOSAL as PROPOSAL, writeRunFolder } from "../testing/index.ts";
+import { type ClaudeConnection, CLAUDE_TOOLBOX_TOOLS, CLAUDE_WEB, startClaudeRun } from "./run.ts";
+import { FAKE_CLAUDE, plantLeftovers, playScript, type ScriptStep, scratchFolder, useFakeClaude } from "./test-helpers.ts";
 
 /** Starts a run of the stand-in Claude Code, which plays `steps` against the real tool box. */
 async function run(
-  steps: Step[],
-  { end, onEvent, sessions, motion, ...options }: Partial<Omit<RunSettings, "onEvent">> & { end?: string; onEvent?: (event: RunEvent, run: Run) => void; sessions?: string; motion?: boolean } = {},
+  steps: ScriptStep[],
+  {
+    end,
+    onEvent,
+    sessions,
+    motion,
+    kind = "claude-code",
+    apiKey,
+    ...options
+  }: Partial<Omit<RunSettings, "onEvent">> & Partial<Pick<ClaudeConnection, "kind" | "apiKey">> & { end?: string; onEvent?: (event: RunEvent, run: Run) => void; sessions?: string; motion?: boolean } = {},
 ) {
-  const folder = await runFolder(motion);
-  // The stand-in keeps its sessions here, never in your own Claude Code folder.
-  const kept = sessions ?? path.join(folder, "sessions");
-  await mkdir(kept, { recursive: true });
-  vi.stubEnv("FAKE_CLAUDE_SESSIONS", kept);
-  const script = path.join(folder, "script.json");
-  await writeFile(script, JSON.stringify({ steps, end }));
-  vi.stubEnv("FAKE_CLAUDE_SCRIPT", script);
-  vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", path.join(folder, "run.jsonl"));
+  const folder = await writeRunFolder(await scratchFolder(), motion);
+  await playScript(folder, { steps, end }, sessions);
   const events: RunEvent[] = [];
   let started: Run | undefined;
   const settings: RunSettings = {
-    program: FAKE_CLAUDE,
-    mode: "claude-code",
     python: PYTHON,
     folder,
     message: "Find what moves in this machine.",
@@ -71,7 +38,7 @@ async function run(
       if (started) onEvent?.(event, started);
     },
   };
-  started = await startRun(settings);
+  started = await startClaudeRun(settings, { kind, program: FAKE_CLAUDE, ...(apiKey && { apiKey }) });
   const records = async () => (await readFile(path.join(folder, "run.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
   return { run: started, events, folder, records };
 }
@@ -99,7 +66,7 @@ describe("a run", () => {
     // Claude Code keeps the session, so the next turn can resume it.
     expect(start.args).not.toContain("--no-session-persistence");
     expect(start.args.join(" ")).not.toMatch(/skip-permissions|bypassPermissions/);
-    for (const tool of [...TOOLBOX_TOOLS, ...WEB_TOOLS]) expect(start.args.join(" ")).toContain(tool);
+    for (const tool of [...CLAUDE_TOOLBOX_TOOLS, ...CLAUDE_WEB]) expect(start.args.join(" ")).toContain(tool);
     expect(start.env.ANTHROPIC_API_KEY).toBeUndefined();
     expect(await realpath(start.cwd)).toBe(await realpath(path.join(folder, "claude")));
     const [{ mcpServers }] = await records();
@@ -107,7 +74,7 @@ describe("a run", () => {
   });
 
   it("passes the key only in API key mode", async () => {
-    const { run: started } = await run([], { mode: "api-key", apiKey: "sk-ant-the-saved-key" });
+    const { run: started } = await run([], { kind: "api-key", apiKey: "sk-ant-the-saved-key" });
     await started.ended;
     expect((await fake.starts())[0].env.ANTHROPIC_API_KEY).toBe("sk-ant-the-saved-key");
   });
@@ -231,7 +198,7 @@ describe("a run", () => {
     await plan.run.ended;
     const shown = { window: "five_hour", used: 0.42, resetsAt: "2027-01-15T08:00:00.000Z", status: "allowed" };
     expect(plan.events).toContainEqual({ type: "limit", ...shown, windows: [shown] });
-    const key = await run([{ limit }], { mode: "api-key", apiKey: "sk-ant-the-saved-key" });
+    const key = await run([{ limit }], { kind: "api-key", apiKey: "sk-ant-the-saved-key" });
     await key.run.ended;
     expect(kinds(key.events)).not.toContain("limit");
   }, 20_000);

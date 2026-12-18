@@ -1,7 +1,7 @@
 import { CHECK_STEPS, type CheckResult } from "@kinemate/schema";
 import { describe, expect, it, vi } from "vitest";
-import { runCheck } from "./checks.ts";
-import { readApiKey } from "./keychain.ts";
+import { runCheck } from "../checks.ts";
+import { readApiKey } from "../keychain.ts";
 import { useFakeClaude } from "./test-helpers.ts";
 
 const KEY = "sk-ant-api03-this-is-the-secret-part";

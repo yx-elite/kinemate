@@ -22,15 +22,3 @@ export function estimateUsd(byModel: ReadonlyMap<string, Tokens>): number {
   }
   return usd / 1_000_000;
 }
-
-/** Tokens added together. */
-export function sumTokens(all: Iterable<Tokens>): Tokens {
-  const sum = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 };
-  for (const tokens of all) {
-    sum.in += tokens.in;
-    sum.out += tokens.out;
-    sum.cacheRead += tokens.cacheRead;
-    sum.cacheWrite += tokens.cacheWrite;
-  }
-  return sum;
-}

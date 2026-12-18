@@ -1,11 +1,9 @@
+export type { Adapter, Capabilities, EndEvent, Run, RunSettings } from "./adapter.ts";
+export { adapterFor, type Connection, forgetSession, startRun } from "./registry.ts";
 export { runCheck } from "./checks.ts";
-export { findClaudeCode } from "./find-claude-code.ts";
-export { deleteApiKey, deleteSecret, KeychainError, readApiKey, readSecret, saveSecret, type Secret } from "./keychain.ts";
-export { listModels } from "./models.ts";
-export { readPlan } from "./plan-usage.ts";
 export { quietStatus } from "./status.ts";
-export { cancelSignIn, SIGN_IN_WAIT_MS, signInState, signOut, startSignIn } from "./sign-in.ts";
-export { type EndEvent, forgetSession, type Run, type RunSettings, runCapabilities, startRun } from "./run.ts";
+export { deleteApiKey, deleteSecret, KeychainError, readApiKey, readSecret, saveSecret, type Secret } from "./keychain.ts";
+export { cancelSignIn, SIGN_IN_WAIT_MS, signInState, signOut, startSignIn } from "./claude/sign-in.ts";
 export { chatSoFar, savedProposal, sessionOf, type Turn, turnsOf } from "./chat-so-far.ts";
 export { checkText, chosenRefsText, chosenText, type PartBoxes, timelineNow } from "./timeline-text.ts";
 export { tourText } from "./tour-text.ts";
