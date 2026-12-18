@@ -1,7 +1,7 @@
 // The body of every fake program `writeFakeProgram` writes. Plain Node runs it, without a build, so
 // it imports nothing but Node itself and the transcript player, and the MCP client only once a
 // transcript calls a tool.
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { matchFrame, readTranscript, Replayer, TranscriptMismatch } from "./transcript.ts";
 
@@ -39,7 +39,11 @@ export async function runFake(settingsFile: URL): Promise<void> {
 /** Plays the program's side of a transcript, writes down how far it got and any mismatch, and gives its exit code. */
 async function play(settings: FakeSettings, file: string, workspace: string | undefined): Promise<number> {
   const replayer = new Replayer(readTranscript(readFileSync(file, "utf8")), workspace);
-  const used = () => writeFileSync(settings.used, JSON.stringify(replayer.used()));
+  // Written beside, then moved in place, so a program stopped while it writes never leaves half a file.
+  const used = () => {
+    writeFileSync(`${settings.used}.part`, JSON.stringify(replayer.used()));
+    renameSync(`${settings.used}.part`, settings.used);
+  };
   const lines = createInterface({ input: process.stdin });
   const input = lines[Symbol.asyncIterator]();
   const toolbox = new Toolbox();
