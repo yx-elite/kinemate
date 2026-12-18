@@ -3,20 +3,13 @@ import os from "node:os";
 import path from "node:path";
 import { stopProgram } from "@kinemate/programs";
 import { type AiModel, AiModels, RunEffort, RunModel } from "@kinemate/schema";
+import { ProbeTimeout } from "../acp/probe.ts";
 import { isObject } from "../program-lines.ts";
 import { type CodexPeer, initialize, openCodex } from "./connection.ts";
 import { keepRefreshedSignIn, type PreparedHome, prepareHome } from "./home.ts";
 import { codexPlan } from "./plan-usage.ts";
 import { failedEnding } from "./reader.ts";
-import { type CodexAccount, codexEnvironment } from "./run.ts";
-
-/** The probe ran out of time: Codex didn't answer. */
-export class ProbeTimeout extends Error {
-  constructor(seconds: number) {
-    super(`Codex didn't answer within ${seconds} s.`);
-    this.name = "ProbeTimeout";
-  }
-}
+import { answerCodex, type CodexAccount, codexEnvironment } from "./run.ts";
 
 /** A short-lived app server, with what it said, and a way to ask it one question. */
 export type Probe = {
@@ -39,7 +32,7 @@ export async function withCodex<T>(program: string, yourHome: string, timeoutMs:
   let peer: CodexPeer | undefined;
   let prepared: PreparedHome | undefined;
   let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new ProbeTimeout(Math.round(timeoutMs / 1000))), timeoutMs)));
+  const timeout = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new ProbeTimeout("Codex", Math.round(timeoutMs / 1000))), timeoutMs)));
   let listen: (method: string, params: Record<string, unknown>) => void = () => {};
   try {
     const run = async () => {
@@ -47,7 +40,7 @@ export async function withCodex<T>(program: string, yourHome: string, timeoutMs:
       peer = openCodex(program, { cwd: folder, env: codexEnvironment(prepared.home) }, {
         notification: (method, params) => listen(method, params),
         // No tools in a probe: anything asked is refused.
-        request: async (method) => (method === "mcpServer/elicitation/request" ? { action: "decline", content: null, _meta: null } : { decision: "decline" }),
+        request: (method, params) => answerCodex(method, params, { aborted: () => false, permit: async () => false }),
       });
       const version = await initialize(peer);
       const live = peer;

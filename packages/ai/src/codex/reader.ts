@@ -1,4 +1,4 @@
-import type { PlanLimit, RunCost, RunEvent, SessionTotal, Tokens } from "@kinemate/schema";
+import type { RunCost, RunEvent, SessionTotal, Tokens } from "@kinemate/schema";
 import type { Ending } from "../adapter.ts";
 import { isObject } from "../program-lines.ts";
 import { sumTokens } from "../tokens.ts";
@@ -62,7 +62,7 @@ export function failedEnding(error: unknown): Ending {
 /**
  * Turns what Codex's app server tells of one turn into Kinemate's run events. A message comes in
  * small pieces: they are joined, and the text goes out whole once the message is done or something
- * else happens. It keeps this turn's tokens, the plan's limits as they last came, and how the turn ended.
+ * else happens. It keeps this turn's tokens and how the turn ended.
  */
 export class CodexReader {
   readonly tools: ToolUses;
@@ -84,8 +84,6 @@ export class CodexReader {
   private error?: Ending;
   /** How the turn ended, once Codex said. */
   ending?: Ending;
-  /** The plan's limits as they last came. */
-  limit?: PlanLimit;
 
   constructor(model: string, tools = new ToolUses(), before?: SessionTotal) {
     this.model = model;
@@ -174,7 +172,6 @@ export class CodexReader {
     if (windows.length === 0) return [];
     // The window nearest its end stands for the plan.
     const nearest = windows.reduce((a, b) => (b.used > a.used ? b : a));
-    this.limit = nearest;
     return [{ type: "limit", ...nearest, windows }];
   }
 
