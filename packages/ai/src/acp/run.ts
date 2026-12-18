@@ -104,8 +104,9 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
     const { toolSummary: _summary, ...input } = raw;
     const id = typeof call.toolCallId === "string" ? call.toolCallId : undefined;
     if (!(await permit(id, tool, input))) return reject();
-    // Never "always": with Ask first, every use is asked.
-    const allow = pick("allow_once") ?? (settings.ask ? undefined : pick("allow_always"));
+    // Only ever "once": a program may keep an "always" past this run, and then Ask first, turned on
+    // later, would never be asked again. A program that offers no "once" is refused.
+    const allow = pick("allow_once");
     return allow === undefined ? reject() : { outcome: { outcome: "selected", optionId: allow } };
   };
 

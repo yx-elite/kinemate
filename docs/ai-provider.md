@@ -472,8 +472,8 @@ programs leave out the call's `name`, so the reader also looks in its title and 
 **Permissions.** When the program asks before a tool (`session/request_permission`):
 
 - A tool box or web tool runs without asking you, unless you chose Ask first. Then you get the
-  same approval card as on Claude Code. Kinemate picks "allow once", never "allow always", when you
-  ask first.
+  same approval card as on Claude Code. Kinemate always picks "allow once", never "allow always":
+  a program may keep an "always", and Ask first, turned on later, would then never ask.
 - Any other tool of the program's own, such as its shell, file edits or file writes, is refused at
   once, without asking you. So is any call whose kind says it touches this computer (`read`,
   `edit`, `delete`, `move`, `execute`), whatever its name.

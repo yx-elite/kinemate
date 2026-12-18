@@ -103,6 +103,15 @@ describe("an ACP program's own tools", () => {
     expect(events).toContainEqual(expect.objectContaining({ type: "tool-end", failed: false }));
   });
 
+  it("leave the tool box refused when the program offers only always", async () => {
+    const overview = { toolCallId: "call-1", name: "mcp_kinemate_overview", title: "Run mcp_kinemate_overview", kind: "other", rawInput: {} };
+    const turn = asking(overview, "deny");
+    const permission = turn.find((entry) => entry.label === "session/request_permission") as { frame: { params: { options: object[] } } };
+    permission.frame.params.options = options.filter((option) => option.kind !== "allow_once");
+    const { events } = await play(turn, false);
+    expect(events.some((event) => event.type === "permission")).toBe(false);
+  });
+
   it("ask the engineer first for the tool box's tools with Ask first", async () => {
     const overview = { toolCallId: "call-1", name: "mcp_kinemate_overview", title: "Run mcp_kinemate_overview", kind: "other", rawInput: { toolSummary: "Machine overview" } };
     const { events } = await play(asking(overview, "allow"), true, (event, run) => event.type === "permission" && run.permit(event.id, true));
