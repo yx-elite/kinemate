@@ -40,9 +40,12 @@ export function codexAdapter(): Adapter<CodexConnection> {
         // Asked again next time: Codex may only have been busy.
         connection.catch(() => (kept = undefined));
       }
-      const connection = await kept.connection;
-      if (connection.account === "signed-out") return { missing: "Codex is installed, but you are not signed in. Open a terminal, run codex login, then try again." };
-      return connection;
+      const asked = kept.connection;
+      const connection = await asked;
+      if (connection.account !== "signed-out") return connection;
+      // Never kept: once you sign in, the next run must see it.
+      if (kept?.connection === asked) kept = undefined;
+      return { missing: "Codex is installed, but you are not signed in. Open a terminal, run codex login, then try again." };
     },
     listModels: ({ program, yourHome }) => withCodex(program, yourHome, PROBE_MS, ({ peer }) => readModels(peer)),
     startRun: startCodexRun,
