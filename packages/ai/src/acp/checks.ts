@@ -14,14 +14,17 @@ const TEST_QUESTION_MS = 60_000;
 /** Words of Google's and OpenAI's services that say an API key was refused. */
 const KEY_REFUSED = /api key not valid|invalid api key|incorrect api key|api_key_invalid/i;
 
+/** Words that say the program is older than Kinemate works with, or undefined. A run doesn't start on it either. */
+export function tooOld(spec: AcpProgram, version: string): string | undefined {
+  if (spec.minimumVersion && olderThan(version, spec.minimumVersion)) return `Update ${spec.name} to version ${spec.minimumVersion} or newer. This one is ${version}.`;
+}
+
 /** The program, or the problem that stops every tick after "installed". */
 async function installed(spec: AcpProgram, step: CheckStep): Promise<{ program: string; version: string } | CheckProblem> {
   const found = await acpProgramVersion(spec);
   if (!found) return problem(step, "missing", `Kinemate can't find ${spec.name} on this computer.`, spec.fixes.install);
-  if (spec.minimumVersion && olderThan(found.version, spec.minimumVersion)) {
-    return problem(step, "too-old", `Update ${spec.name} to version ${spec.minimumVersion} or newer. This one is ${found.version}.`, spec.fixes.update);
-  }
-  return found;
+  const old = tooOld(spec, found.version);
+  return old ? problem(step, "too-old", old, spec.fixes.update) : found;
 }
 
 /** A failed probe as a tick: signed out, a key refused, out of quota, or the program's own words. */

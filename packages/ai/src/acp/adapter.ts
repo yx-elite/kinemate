@@ -1,7 +1,7 @@
 import { CHECK_STEPS } from "@kinemate/schema";
 import { type Adapter, withKey } from "../adapter.ts";
 import { typedOrSaved } from "../key-check.ts";
-import { acpCheck, acpModels } from "./checks.ts";
+import { acpCheck, acpModels, tooOld } from "./checks.ts";
 import { acpProgramVersion, findAcpProgram } from "./find-program.ts";
 import { forgetAcpSession } from "./probe.ts";
 import { type AcpKind, type AcpProgram, ACP_PROGRAMS } from "./programs.ts";
@@ -33,8 +33,12 @@ export function acpAdapter(kind: AcpKind): Adapter<AcpConnection> {
       return { state: "ready", kind, version: found?.version ?? "", via: (await savedKey(spec)) ? "key" : "sign-in" };
     },
     async connect() {
-      const program = await findAcpProgram(spec);
-      if (!program) return { missing: `Kinemate can't find ${spec.name} on this computer. Install it, then try again.` };
+      // An older version may offer its own tools that the lockdown of this one takes away.
+      const found = await acpProgramVersion(spec);
+      if (!found) return { missing: `Kinemate can't find ${spec.name} on this computer. Install it, then try again.` };
+      const old = tooOld(spec, found.version);
+      if (old) return { missing: old };
+      const { program } = found;
       const apiKey = await savedKey(spec);
       return { kind, program, via: apiKey ? "key" : "sign-in", ...(apiKey && { apiKey }) };
     },

@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 import type { NewSessionResponse } from "@agentclientprotocol/sdk/unstable";
 import { afterAll, describe, expect, it } from "vitest";
 import { writeFakeProgram } from "../testing/index.ts";
-import { acpModels, modelsOf } from "./checks.ts";
-import { OPENCODE } from "./programs.ts";
+import { acpModels, modelsOf, tooOld } from "./checks.ts";
+import { GEMINI_CLI, OPENCODE } from "./programs.ts";
 import { configOption } from "./session.ts";
 import { programOf } from "./test-helpers.ts";
 
@@ -47,5 +47,14 @@ describe("the models an ACP program offers", () => {
     const session = made?.frame?.result;
     expect(configOption(session?.configOptions, "model")?.currentValue).toBe("stand-in/model");
     expect(modelsOf(session?.configOptions)).toContainEqual(expect.objectContaining({ id: "stand-in/model" }));
+  });
+});
+
+describe("an old version", () => {
+  it("is refused below the version its lockdown was proven on", () => {
+    expect(tooOld(OPENCODE, "1.0.0")).toBe("Update OpenCode to version 1.19.6 or newer. This one is 1.0.0.");
+    expect(tooOld(GEMINI_CLI, "0.68.0")).toContain("0.74.1");
+    expect(tooOld(OPENCODE, "1.19.6")).toBeUndefined();
+    expect(tooOld(OPENCODE, "2.0.0")).toBeUndefined();
   });
 });

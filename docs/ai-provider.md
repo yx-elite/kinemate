@@ -564,7 +564,8 @@ server of "your own". The stand-in asks for a read outside the folder, a glob, t
 your server's tool and a tool box tool. It prints the tools offered and what each call gave back:
 only the tool box's runs. On OpenCode 1.19.6 and Gemini CLI 0.74.1 the others were never offered
 ("unavailable tool" and "not found in registry"). The oldest versions above are the ones it was
-proven on.
+proven on, and a run doesn't start on an older one (`tooOld`): OpenCode 1.0.0 offered the model its
+shell, its file tools and your own MCP servers under the same settings.
 
 **What it says, as run events.**
 
