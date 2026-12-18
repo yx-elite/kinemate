@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parse, stringify, type TomlTable } from "smol-toml";
@@ -99,14 +99,17 @@ export type PreparedHome = { home: string; provider?: OwnProvider; signIn?: stri
 /**
  * Makes the chat's own Codex folder `home` ready for a run: writes its settings from yours
  * (`privateConfig`) and copies your sign-in (`auth.json`), when you have one. Nothing else of
- * yours is copied. Gives the sign-in as copied, so `keepRefreshedSignIn` can tell a change.
+ * yours is copied. Gives the sign-in as copied, so `keepRefreshedSignIn` can tell a change. When
+ * yours is gone or can't be read, such as after `codex logout`, the copy an earlier run left goes too.
  */
 export async function prepareHome(yourHome: string, home: string): Promise<PreparedHome> {
   await mkdir(home, { recursive: true, mode: 0o700 });
   const choice = await readYourChoice(yourHome);
   await writeFile(path.join(home, "config.toml"), privateConfig(choice), { mode: 0o600 });
   const signIn = await readFile(path.join(yourHome, "auth.json"), "utf8").catch(() => undefined);
-  if (signIn !== undefined) await copyFile(path.join(yourHome, "auth.json"), path.join(home, "auth.json"));
+  const copy = path.join(home, "auth.json");
+  if (signIn === undefined) await rm(copy, { force: true });
+  else await writeFile(copy, signIn, { mode: 0o600 });
   const provider = ownProvider(choice);
   return { home, ...(provider && { provider }), ...(signIn !== undefined && { signIn }) };
 }
@@ -121,11 +124,12 @@ export async function keepRefreshedSignIn(yourHome: string, prepared: PreparedHo
   const renewed = await readFile(path.join(prepared.home, "auth.json"), "utf8").catch(() => undefined);
   if (renewed === undefined || renewed === prepared.signIn) return;
   const yours = path.join(yourHome, "auth.json");
-  if ((await readFile(yours, "utf8").catch(() => undefined)) !== prepared.signIn) return;
-  // A name of its own: two runs ending at once never write into the same file.
+  // A name of its own: two runs ending at once never write into the same file. Written before yours
+  // is looked at, so only a moment stands between the look and the swap.
   const temp = `${yours}.${randomUUID()}.tmp`;
   try {
     await writeFile(temp, renewed, { mode: 0o600 });
+    if ((await readFile(yours, "utf8").catch(() => undefined)) !== prepared.signIn) return;
     await rename(temp, yours);
   } finally {
     await rm(temp, { force: true });

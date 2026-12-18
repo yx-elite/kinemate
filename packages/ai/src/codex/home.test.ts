@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parse } from "smol-toml";
@@ -88,6 +88,17 @@ describe("a run's own Codex folder", () => {
     await writeFile(path.join(yours, "auth.json"), "you signed in again");
     await keepRefreshedSignIn(yours, again);
     expect(await readFile(path.join(yours, "auth.json"), "utf8")).toBe("you signed in again");
+    expect(await readdir(yours)).toEqual(["auth.json"]);
+  });
+
+  it("takes the chat's copy of your sign-in away once you signed out", async () => {
+    const { yours, home } = await folders({ "auth.json": "signed in" });
+    await prepareHome(yours, home);
+    expect(await readFile(path.join(home, "auth.json"), "utf8")).toBe("signed in");
+    await rm(path.join(yours, "auth.json"));
+    const prepared = await prepareHome(yours, home);
+    expect(prepared.signIn).toBeUndefined();
+    await expect(readFile(path.join(home, "auth.json"))).rejects.toThrow();
   });
 
   it("finds your Codex folder where CODEX_HOME says, with ~ as your home", () => {
