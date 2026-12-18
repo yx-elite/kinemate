@@ -10,14 +10,48 @@ DiceBear (MIT License, Copyright (c) 2024 Florian Körner)
 Notionists artwork (CC0 1.0, by Zoish)
   - The faces in the default profile pictures.
 
-Kinemate's own code follows ideas from the projects below. No code was copied from them.
+Kinemate's own code follows ideas from the projects below. No code was copied from them. Some
+test frames were: see the OpenCode transcripts under Orca.
 
 Orca (MIT License, Copyright (c) 2026 Lovecast Inc.)
   - Reading the text of an npm or pnpm `claude.cmd` launcher on Windows to find the real
-    Claude Code program (packages/ai/src/windows-launcher.ts).
+    Claude Code program (packages/ai/src/windows-launcher.ts). ACP programs installed with
+    npm are found the same way, and their script is started with Node
+    (packages/ai/src/acp/find-program.ts).
   - Removing leftover Claude Code session settings from the environment, with names matched
-    whatever their case on Windows (packages/ai/src/environment.ts).
+    whatever their case on Windows (packages/ai/src/claude/environment.ts).
+  - Each ACP program as data: its command, its arguments, its environment, where its
+    instructions go, its oldest version, its install folders and how its sessions go on
+    (packages/ai/src/acp/programs.ts).
+  - Giving Antigravity its instructions in `_meta.antigravity.systemPrompt.append` only when it
+    says it takes them there, and refusing to start a program that can't take them
+    (packages/ai/src/acp/session.ts).
+  - Writing Gemini CLI's instructions to a marked GEMINI.md in the folder it works in, which it
+    reads only in a folder it trusts (packages/ai/src/acp/session.ts,
+    packages/ai/src/acp/programs.ts).
+  - Going on from a session with `session/resume` or `session/load`, the one each program
+    prefers when it offers both (packages/ai/src/acp/session.ts).
+  - Telling Gemini CLI is signed out by the Google sign-in address it prints instead of ACP
+    (packages/ai/src/acp/connection.ts, packages/ai/src/acp/run.ts).
+  - Offering an ACP program no files and no terminal, and never answering a permission with
+    "allow always" (packages/ai/src/acp/connection.ts, packages/ai/src/acp/run.ts).
+  - The OpenCode transcripts for the ACP tests use frames recorded from OpenCode by Orca's ACP
+    test fixtures, used under the MIT License
+    (packages/ai/test/acp/contract/opencode-2.0.21-*.ndjson; see
+    packages/ai/test/acp/LICENSE-NOTICE).
 
 T3 Code (MIT License, Copyright (c) 2026 T3 Tools Inc.)
   - Looking next to a `claude.cmd` launcher for `claude.exe`, then `cli.js`
     (packages/ai/src/windows-launcher.ts).
+  - Trying each ending in PATHEXT when looking for a program on Windows
+    (packages/ai/src/acp/find-program.ts).
+  - Reading what an ACP program says it can do in `initialize`, never its name, to choose how
+    its session goes on (packages/ai/src/acp/session.ts).
+  - Asking Antigravity to start Kinemate's tool box with the session (`eagerMcpServers`)
+    (packages/ai/src/acp/programs.ts).
+  - Choosing the model and the effort through the program's own choices
+    (`session/set_config_option`) (packages/ai/src/acp/session.ts, packages/ai/src/acp/run.ts).
+  - Stopping a turn with `session/cancel`, then ending the program and all it started
+    (packages/ai/src/acp/run.ts).
+  - Telling whether a program counts its thinking inside its output tokens
+    (packages/ai/src/acp/reader.ts).
