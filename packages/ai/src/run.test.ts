@@ -1,11 +1,11 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { RunEvent } from "@kinemate/schema";
 import { afterAll, describe, expect, it } from "vitest";
 import type { Ending, RunSettings } from "./adapter.ts";
 import { type Attempt, type AttemptInput, startRunWith, type Talk } from "./run.ts";
-import { writeRunFolder } from "./testing/index.ts";
+import { TWO_PART_PROPOSAL, writeRunFolder } from "./testing/index.ts";
 
 const scratch: string[] = [];
 afterAll(() => Promise.all(scratch.map((folder) => rm(folder, { recursive: true, force: true }))));
@@ -70,6 +70,41 @@ describe("the shared run", () => {
     const { settings } = settingsFor(await runFolder());
     const run = await startRunWith(talkOf([() => ({ ending: Promise.reject(new Error("The pipe broke.")) })]), settings);
     expect(await run.ended).toMatchObject({ end: "failed", message: "The pipe broke." });
+  });
+
+  it("still waits for the proposal to be saved when the program can't be stopped, and says so", async () => {
+    const folder = await runFolder();
+    let saved!: () => void;
+    const saving = new Promise<void>((resolve) => (saved = resolve));
+    const order: string[] = [];
+    const { settings } = settingsFor(folder, {
+      onProposal: async () => {
+        await saving;
+        order.push("saved");
+        return "p001";
+      },
+    });
+    let input!: AttemptInput;
+    const run = await startRunWith(
+      talkOf([
+        (given) => {
+          input = given;
+          return { ending: new Promise<Ending>(() => {}), stop: () => Promise.reject(new Error("Access is denied.")) };
+        },
+      ]),
+      settings,
+    );
+    await writeFile(path.join(folder, "proposal.json"), JSON.stringify(TWO_PART_PROPOSAL));
+    input.emit(input.tools.start("t1", { name: "submit_proposal", kind: "toolbox" }, {}));
+    for (const event of input.tools.end("t1", false)) input.emit(event);
+    run.stop();
+    const ended = run.ended.then((end) => order.push("ended") && end);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(order).toEqual([]);
+    saved();
+    const end = await ended;
+    expect(order).toEqual(["saved", "ended"]);
+    expect(end).toMatchObject({ end: "failed", message: "Kinemate couldn't end the program: Access is denied." });
   });
 
   it("keeps the end it was given when the program stops", async () => {

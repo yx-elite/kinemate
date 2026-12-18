@@ -149,7 +149,14 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
     clearInterval(look);
     abort.abort();
     for (const deny of permits.values()) deny(false);
-    void Promise.all([attempt?.stop(), handingIn]).finally(() => {
+    // Waits for both, even when the program couldn't be stopped: the proposal is still saved first.
+    const stopping = (async () => attempt?.stop())();
+    void Promise.allSettled([stopping, handingIn]).then(([stopped]) => {
+      if (stopped.status === "rejected") {
+        // The program may still run, so the run didn't end as it should have.
+        message = [end === "failed" ? message : undefined, `Kinemate couldn't end the program: ${errorText(stopped.reason)}`].filter(Boolean).join(" ");
+        end = "failed";
+      }
       const cost: RunCost = attempt?.cost() ?? { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0, usdExact: false };
       const event: EndEvent = { type: "end", end, ...(message && { message }), seconds: (performance.now() - started) / 1000, ...cost };
       settings.onEvent(event);
