@@ -834,13 +834,15 @@ export const RunNote = z.object({
 export type RunNote = z.infer<typeof RunNote>;
 
 /**
- * A model your Claude Code offers, by the id it takes for `--model`, such as "claude-fable-5-2".
- * Claude Code says which ones (`AiModel`), so a new model needs no change here.
+ * A model your AI offers, by the id it takes, such as "claude-fable-5-2", or "opencode/big-pickle"
+ * where a program names the service first. The program says which ones (`AiModel`), so a new model
+ * needs no change here. No spaces, no `..`, and no `/` at either end or twice in a row.
  */
 export const RunModel = z
   .string()
-  .max(80)
-  .regex(/^[a-z0-9][\w.[\]-]*$/i, "That is not a model name.");
+  .max(120)
+  .regex(/^[a-z0-9][\w.[\]-]*(?:\/[\w.[\]-]+)*$/i, "That is not a model name.")
+  .refine((id) => !id.includes(".."), "That is not a model name.");
 export type RunModel = z.infer<typeof RunModel>;
 
 /** How hard the model thinks before it acts: more finds more, and costs more. */
