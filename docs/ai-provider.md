@@ -8,6 +8,8 @@ the AI in one of these ways, and you choose which:
 - **Use Antigravity, Gemini CLI or OpenCode**: your own copy of one of these programs, with its
   own sign-in, over the Agent Client Protocol (see [ACP programs](#acp-programs)). Settings can't
   choose them yet.
+- **Use Codex**: your own Codex, with your ChatGPT sign-in, an API key, or the provider set up in
+  your Codex settings (see [Codex](#codex)). Settings can't choose it yet.
 
 Before any chat exists, Kinemate checks that the way you chose really works. This page explains
 the checks, exactly what Kinemate runs on your computer, and what it never keeps. It is written
@@ -35,7 +37,8 @@ plugs in without changing the helper or the screens. An adapter:
 
 `registry.ts` maps each kind to its adapter. `claude-code` and `api-key` are the Claude adapter
 (`packages/ai/src/claude/`), in its two ways. `antigravity`, `gemini-cli` and `opencode` are the
-ACP adapter (`packages/ai/src/acp/`), one for each program.
+ACP adapter (`packages/ai/src/acp/`), one for each program. `codex` is the Codex adapter
+(`packages/ai/src/codex/`).
 
 **What is shared and what is the adapter's own.** A run has two parts:
 
@@ -571,6 +574,130 @@ from OpenCode 2.0 (see `test/acp/LICENSE-NOTICE`), and Gemini CLI's follow the A
 CLI and OpenCode have not run for real yet. Every program opts out of the contract's permission
 case, because its own tools are refused without asking; the same file tests that they are, and
 that Ask first asks for the tool box's.
+
+## Codex
+
+Kinora can run on your own Codex (`packages/ai/src/codex/`), with your ChatGPT sign-in, an OpenAI
+API key, or a model provider you set up in your Codex settings. Settings can't choose it yet.
+
+**Starting it.** Kinemate starts `codex app-server` itself, never through a shell, in the chat's
+own folder. Codex speaks JSON-RPC, one message per line, but with no `jsonrpc` field
+(`codex/connection.ts`). Kinemate sends `initialize`, then `initialized`, opens a thread
+(`thread/start`) and sends your message (`turn/start`, with the effort you chose). The version comes
+from `userAgent` in the answer to `initialize`.
+
+**Finding it.** `findCodex` (`codex/checks.ts`) looks at `KINEMATE_CODEX_PATH` (for tests), your
+search path, your terminal's search path, and the folders npm, pnpm, Homebrew and `~/.local/bin`
+use, as for the ACP programs. On Windows the npm launcher `codex.cmd` becomes the script behind it
+(`@openai/codex/bin/codex.js`), started with Node.
+
+**A Codex folder of its own.** Codex never runs with your `~/.codex`. Each chat gets its own
+folder, `codex-home` in the folder the chat's runs work in, set as `CODEX_HOME`. It stays for the
+whole chat, because Codex keeps its threads there. Before every start, Kinemate writes its
+`config.toml` and copies your `auth.json` into it, and nothing else (`codex/home.ts`):
+
+- From your `config.toml` (read with `smol-toml`, pinned exactly): only `model_provider`, `model`
+  and the `[model_providers.<id>]` table of the provider you chose. Your MCP servers, profiles,
+  hooks, skills and plugins stay out.
+- Kinemate's own settings (`SEALED`): no `AGENTS.md` (`project_doc_max_bytes = 0`), no text about
+  asking for more rights, live web search, no history of what you typed, no subagents, no skill
+  instructions, and Codex's shell, apps, plugins, hooks, image making, computer use, browser use,
+  goals and memories turned off.
+
+Codex may renew a ChatGPT sign-in during a run. When the run's copy changed and yours is still the
+one copied, Stop and the end of a run write the renewed one back to your folder, so your own Codex
+stays signed in. A sign-in you changed meanwhile is left alone. Kinemate never reads the keys in it
+and never logs them.
+
+**Your own provider.** When your Codex settings choose a provider other than OpenAI, such as one a
+switcher tool wrote, the run uses it with its model. The AI menu then says "Runs on <host> (from
+your Codex settings)", with the host from the provider's `base_url`, or its name. Its key stays
+where your settings say: an `env_key` reaches Codex through the environment Kinemate starts it with.
+
+**Kinora's instructions.** They go in `developerInstructions` of `thread/start`. A thread keeps them,
+so going on from it sends none.
+
+**Tools.** The tool box goes in the thread's `config` as `mcp_servers.kinemate`: the `.venv` Python
+running `-m kinemate_toolbox <run folder>`, with a 60-second start and a tool time as long as a
+question may wait, plus 5 minutes. Codex offers MCP tools to the model through its own `exec` tool;
+each call shows as an `mcpToolCall` item on the `kinemate` server, which the reader
+(`codex/reader.ts`) turns into the tool box's names. `webSearch` items become `web_search`, or
+`web_fetch` when they open a page. With these settings the model sees only Codex's `exec` and wait
+tools and the tool box.
+
+**Permissions.** The thread runs with `sandbox: read-only` and `approvalPolicy: on-request`. What
+Codex asks gets (`answerCodex` in `codex/run.ts`):
+
+| Codex asks | Kinemate answers |
+|---|---|
+| `item/commandExecution/requestApproval`, `item/fileChange/requestApproval` (and the older `execCommandApproval`, `applyPatchApproval`) | Refused, without asking you |
+| `item/permissions/requestApproval` | No added rights |
+| `mcpServer/elicitation/request` for a tool box tool | Without Ask first it never comes (`default_tools_approval_mode = "approve"`). With Ask first (`"prompt"`), the same approval card as on Claude Code; "accept" only for this once, never for the session |
+| `mcpServer/elicitation/request` for anything else | Refused |
+| `item/tool/requestUserInput` | No answers: Kinora asks you through the tool box's `ask_engineer` |
+
+**What it says, as run events.**
+
+| Codex notification | Run event |
+|---|---|
+| `item/agentMessage/delta` | Joined into one `text`, sent once something else happens or the turn ends |
+| `item/started`, `item/completed` of a tool item | `tool`, then `tool-end` |
+| `thread/tokenUsage/updated` of this turn | The tokens: the last total, less what the thread had before the turn. Cached input is counted apart |
+| `error` | Kept: the turn's end may need its words |
+| `turn/completed` | How the turn ended: `completed` is `done`, `interrupted` is `stopped`, `failed` is `failed` with Codex's words |
+| `account/rateLimits/updated` | The plan's limits, as they are now |
+
+A failed turn whose `codexErrorInfo` is `usageLimitExceeded` (your plan's limit) or a spend limit
+ends as `plan-limit`; `unauthorized` says you are not signed in. A Codex that ends in the middle of
+the turn is `failed`, with the last line it wrote on its error output.
+
+**Stop.** Kinemate sends `turn/interrupt`, waits at most 1 second for the turn to end, then ends
+Codex and all it started (`stopProgram`), such as the tool box.
+
+**The next turn.** It goes on from the same thread with `thread/resume`, in the same Codex folder.
+When the thread is gone ("no rollout found"), the shared run starts a fresh thread from the chat so
+far. Deleting a chat deletes its thread's file in that folder (`forgetCodexThread`).
+
+**Models.** `model/list`, page by page; only models and efforts Kinemate can name are kept.
+
+**Sign-in and plan limits.** `account/read` says how Codex reaches the AI: a ChatGPT account (with
+its email and plan), an API key, a provider of your own that needs no OpenAI sign-in, or signed out.
+With a ChatGPT sign-in, `account/rateLimits/read` gives the plan's limits: each window becomes one
+`PlanLimit`. A 5-hour (300 minutes) and a weekly (10080 minutes) window get the same ids as Claude's
+(`five_hour`, `seven_day`); any other is `codex_<minutes>m` with its length as its name. A limit of
+one model has the model's name in front (`codex/plan-usage.ts`). The answer is checked with Zod.
+
+**Capabilities.** They depend on how Codex reaches the AI (`capabilitiesFor`, and
+`capabilitiesOf(connection)` in `registry.ts`):
+
+| | ChatGPT sign-in | API key | Your own provider |
+|---|---|---|---|
+| Asks before a tool (`permissionPrompts`) | Yes | Yes | Yes |
+| Tells a plan's limit (`planLimit`) | Yes | No | No |
+| Goes on from a session (`resume`) | Yes | Yes | Yes |
+| Searches the web (`webSearch`) | Yes | Yes | Yes |
+| Says the real cost (`exactCost`) | No | No | No |
+| Pays per run (`paysPerRun`) | No | Yes | Yes |
+
+**Checks.** **Installed** (found, with its `--version`), **signed in** (`account/read` in a
+temporary Codex folder made the same way) and **the test question** (one short turn in a thread
+Codex doesn't keep, at low effort).
+
+**Known limits.** A sign-in kept in the system keyring (`cli_auth_credentials_store = "keyring"`)
+has no `auth.json`, so a run's own folder can't use it. These have not run on a real Codex yet: a
+ChatGPT or API key sign-in, real limit windows, web search, a renewed sign-in, a provider's
+`env_key`, and `codex.cmd` on Windows.
+
+**Tests.** No Codex needs to be installed. `codex/contract.test.ts` runs the contract with a fake
+program playing `test/codex/contract/codex-<version>-<case>.ndjson`. Those transcripts come from a
+real Codex talking to a stand-in model on this computer, so no AI is asked:
+`pnpm --filter @kinemate/ai contract:codex -- --program <path to codex>` writes them again
+(`scripts/codex-contract-transcripts.ts`, with the stand-in in `scripts/codex-stand-in-model.ts`).
+Codex opts out of the permission case, because its own tools are refused without asking;
+`codex/run.test.ts` tests that they are, and that Ask first asks for the tool box's. Unit tests
+cover the reader, the plan limits, the Codex folder (plain ChatGPT and a provider of your own) and
+finding the program. Real turns are recorded with `record:codex`, as for the ACP programs (see
+[ai-runs.md](ai-runs.md#real-runs-and-the-score)).
 
 ## How it compares
 
