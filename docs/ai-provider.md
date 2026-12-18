@@ -824,7 +824,8 @@ the run).
 
 The run doesn't start only when the program says no price at all, the model is not in the table,
 and the limit is on (`startRunWith`). It then says to pick a model Kinemate knows, or to turn the limit off
-in Settings › AI. Check the price pages again when you add a model, and change the date.
+in Settings › AI. An ACP program that doesn't offer the model chosen keeps its own: when that one
+has no price, the run ends the same way before Kinora is asked anything. Check the price pages again when you add a model, and change the date.
 
 Models in the table: OpenAI `gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-sol`,
 `gpt-6.1-terra`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.6-terra`,

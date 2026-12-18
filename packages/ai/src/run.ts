@@ -58,6 +58,10 @@ export type Talk = {
   start(input: AttemptInput): Attempt;
 };
 
+/** Why a run with the spending limit on can't start on a model with no price. */
+export const noPriceWords = (model: string) =>
+  `Kinemate has no price for ${model ? `the model ${model}` : "this AI's default model"}, so it can't stop a run at your spending limit. Pick a model it knows, or turn the limit off in Settings › AI.`;
+
 /** Events that say nothing of what Kinora did, so a resumed session that fails after them can still start again unseen. */
 const QUIET: ReadonlySet<RunEvent["type"]> = new Set(["cost", "limit", "session"]);
 
@@ -77,7 +81,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   // own estimate from the tokens (`prices.ts`). A model with no price there can't be: a limit nothing
   // holds would only look safe. A program with its own estimate holds it by that.
   if (settings.spendingLimitUsd !== undefined && !talk.capabilities.exactCost && !talk.ownEstimate && !priceOf(settings.model)) {
-    throw new Error(`Kinemate has no price for ${settings.model ? `the model ${settings.model}` : "this AI's default model"}, so it can't stop a run at your spending limit. Pick a model it knows, or turn the limit off in Settings › AI.`);
+    throw new Error(noPriceWords(settings.model));
   }
   const request = ToolboxRequest.parse(JSON.parse(await readFile(path.join(settings.folder, "request.json"), "utf8")));
   const work = settings.work ?? path.join(settings.folder, talk.workFolder);

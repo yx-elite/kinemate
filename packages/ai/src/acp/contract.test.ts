@@ -107,4 +107,22 @@ describe("an ACP program's own tools", () => {
   });
 });
 
+describe("a model the program keeps", () => {
+  afterAll(cleanUpTurns);
+
+  it("ends the run before the turn when it has no price and the spending limit is on", async () => {
+    const model = { id: "model", name: "Model", category: "model", type: "select", currentValue: "gemini-4-argon", options: [{ value: "gemini-4-argon", name: "Argon" }] };
+    const entries = [
+      { type: "send", label: "initialize", frame: { jsonrpc: "2.0", id: 0, method: "initialize", params: "<any>" } },
+      { type: "receive", label: "initialize result", frame: { jsonrpc: "2.0", id: 0, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } } },
+      { type: "send", label: "session/new", frame: { jsonrpc: "2.0", id: 1, method: "session/new", params: "<any>" } },
+      { type: "receive", label: "session/new result", frame: { jsonrpc: "2.0", id: 1, result: { sessionId: "ses_1", configOptions: [model] } } },
+    ];
+    // The model chosen has a price, but the program doesn't offer it and keeps its own, which has none.
+    const { end, sent } = await playTurn("gemini-cli", entries, { model: "gemini-4-neon", spendingLimitUsd: 2 });
+    expect(end).toMatchObject({ end: "failed", message: expect.stringContaining("no price for the model gemini-4-argon") });
+    expect(sent.some((frame) => (frame as { method?: string }).method === "session/prompt")).toBe(false);
+  });
+});
+
 stopsBeforeStart("the program", (folder, fake) => startAcpRun({ python: PYTHON, folder, message: "What moves here?", model: "", timeLimitMs: 60_000, onEvent: () => {} }, { kind: "gemini-cli", program: programOf(fake) }));

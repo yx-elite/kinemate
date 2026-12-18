@@ -3,7 +3,8 @@ import { stopProgram } from "@kinemate/programs";
 import { type ProviderVia, SessionId } from "@kinemate/schema";
 import { type Ending, type Run, type RunSettings, withKey } from "../adapter.ts";
 import { errorText } from "../problems.ts";
-import { type Attempt, type AttemptInput, startRunWith } from "../run.ts";
+import { priceOf } from "../prices.ts";
+import { type Attempt, type AttemptInput, noPriceWords, startRunWith } from "../run.ts";
 import { type AcpPeer, type Direction, initializeParams, isObject, openAcp, stderrLine } from "./connection.ts";
 import { type AcpKind, type AcpProgram, ACP_PROGRAMS } from "./programs.ts";
 import { AcpReader } from "./reader.ts";
@@ -160,6 +161,9 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
         if (SessionId.safeParse(session).success) emit({ type: "session", id: session });
       }
       reader.model = await choose(peer, session, options, settings) ?? reader.model;
+      // The program kept its own model, such as when it doesn't offer the one chosen: with no price for
+      // that one, Kinemate's estimate would stay at 0 and the spending limit would never stop the run.
+      if (settings.spendingLimitUsd !== undefined && !spec.capabilities.exactCost && !priceOf(reader.model)) return { end: "failed", message: noPriceWords(reader.model) };
 
       prompting = true;
       // A turn that ended in an error ended too: Stop then has nothing to cancel.
