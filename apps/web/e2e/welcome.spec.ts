@@ -44,7 +44,7 @@ async function signedOut(page: Page) {
   return signedIn;
 }
 
-test("first start goes to the welcome page, which asks how teammates see you first", async ({ page }) => {
+test("first start goes to the welcome page, which asks how teammates see you first", { tag: ["@welcome", "@home"] }, async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/welcome$/);
   await expect(page.getByRole("heading", { name: "Welcome to Kinemate" })).toBeVisible();
@@ -56,7 +56,7 @@ test("first start goes to the welcome page, which asks how teammates see you fir
   expect((await readSettings()).profile).toBeUndefined();
 });
 
-test("Shuffle draws a new face, and Continue saves the name and picture, then asks about the AI", async ({ page }) => {
+test("Shuffle draws a new face, and Continue saves the name and picture, then asks about the AI", { tag: ["@welcome"] }, async ({ page }) => {
   await page.goto("/welcome");
   const before = await face(page).getAttribute("src");
   await page.getByRole("button", { name: "Shuffle" }).click();
@@ -71,14 +71,14 @@ test("Shuffle draws a new face, and Continue saves the name and picture, then as
   expect((await readSettings()).profile).toEqual({ name: "Ana Lim", picture: { seed: expect.any(String), colour: 6 } });
 });
 
-test("Continue with nothing changed saves no name and no picture, so files keep following your user name", async ({ page }) => {
+test("Continue with nothing changed saves no name and no picture, so files keep following your user name", { tag: ["@welcome"] }, async ({ page }) => {
   await page.goto("/welcome");
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(claudeCode(page)).toBeVisible();
   expect((await readSettings()).profile).toEqual({});
 });
 
-test("Claude Code mode shows three ticks and lands home", async ({ page }) => {
+test("Claude Code mode shows three ticks and lands home", { tag: ["@welcome"] }, async ({ page }) => {
   await openAiStep(page);
   await claudeCode(page).click();
   await expect(passedTicks(page)).toHaveCount(3);
@@ -92,7 +92,7 @@ test("Claude Code mode shows three ticks and lands home", async ({ page }) => {
   expect(await readSettings()).toMatchObject({ provider: { kind: "claude-code" }, welcomed: true });
 });
 
-test("a signed-out Claude Code shows the fix, and Try again works", async ({ page }) => {
+test("a signed-out Claude Code shows the fix, and Try again works", { tag: ["@welcome"] }, async ({ page }) => {
   const signedIn = await signedOut(page);
   await expect(signedIn).toContainText("you are not signed in");
   await expect(signedIn.getByText("claude auth login")).toBeVisible();
@@ -106,7 +106,7 @@ test("a signed-out Claude Code shows the fix, and Try again works", async ({ pag
   await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
 });
 
-test("Sign in opens the browser, waits, and goes on by itself once you are signed in", async ({ page }) => {
+test("Sign in opens the browser, waits, and goes on by itself once you are signed in", { tag: ["@welcome"] }, async ({ page }) => {
   const signedIn = await signedOut(page);
   const before = (await browserOpened()).length;
   await signedIn.getByRole("button", { name: "Sign in" }).click();
@@ -119,7 +119,7 @@ test("Sign in opens the browser, waits, and goes on by itself once you are signe
   await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
 });
 
-test("Cancel stops the sign-in and offers Sign in again", async ({ page }) => {
+test("Cancel stops the sign-in and offers Sign in again", { tag: ["@welcome"] }, async ({ page }) => {
   const signedIn = await signedOut(page);
   await signedIn.getByRole("button", { name: "Sign in" }).click();
   await signedIn.getByRole("button", { name: "Cancel" }).click();
@@ -129,7 +129,7 @@ test("Cancel stops the sign-in and offers Sign in again", async ({ page }) => {
   await expect(signedIn.getByText("claude auth login")).toBeVisible();
 });
 
-test("an API key that isn't one is caught before anything is sent", async ({ page }) => {
+test("an API key that isn't one is caught before anything is sent", { tag: ["@welcome"] }, async ({ page }) => {
   const asked: string[] = [];
   page.on("request", (request) => void (request.url().includes("/api/provider/check") && asked.push(request.url())));
   await checkKey(page, "not-a-key");
@@ -138,7 +138,7 @@ test("an API key that isn't one is caught before anything is sent", async ({ pag
   expect(asked).toEqual([]);
 });
 
-test("a rejected API key is never saved", async ({ page }) => {
+test("a rejected API key is never saved", { tag: ["@welcome"] }, async ({ page }) => {
   await fakeSays("key-rejected");
   await checkKey(page, KEY);
 
@@ -154,7 +154,7 @@ test("a rejected API key is never saved", async ({ page }) => {
   expect(JSON.stringify(settings)).not.toContain("secret-part");
 });
 
-test("a working API key goes only to the keychain, never to settings.json or the page", async ({ page }) => {
+test("a working API key goes only to the keychain, never to settings.json or the page", { tag: ["@welcome"] }, async ({ page }) => {
   const bodies: string[] = [];
   page.on("response", (response) => void response.text().then((text) => bodies.push(text), () => undefined));
   await checkKey(page, KEY);
@@ -170,7 +170,7 @@ test("a working API key goes only to the keychain, never to settings.json or the
   expect(bodies.join("\n")).not.toContain("secret-part");
 });
 
-test("Set up later goes home, and the welcome page doesn't come back", async ({ page }) => {
+test("Set up later goes home, and the welcome page doesn't come back", { tag: ["@welcome", "@home"] }, async ({ page }) => {
   await openAiStep(page);
   await page.getByRole("button", { name: "Set up later" }).click();
   await expect(page).toHaveURL(/\/$/);
@@ -180,7 +180,7 @@ test("Set up later goes home, and the welcome page doesn't come back", async ({ 
   expect(await readSettings()).toMatchObject({ provider: null, welcomed: true });
 });
 
-test("the welcome page works with the keyboard only", async ({ page }) => {
+test("the welcome page works with the keyboard only", { tag: ["@welcome"] }, async ({ page }) => {
   await page.goto("/welcome");
   const skip = page.getByRole("button", { name: "Skip" });
   for (let i = 0; i < 20 && !(await skip.evaluate((el) => el === document.activeElement)); i++) {
@@ -208,7 +208,7 @@ test("the welcome page works with the keyboard only", async ({ page }) => {
   await expect(page).toHaveURL(/\/$/);
 });
 
-test("Back returns to your profile with what you chose, and the step count follows", async ({ page }) => {
+test("Back returns to your profile with what you chose, and the step count follows", { tag: ["@welcome"] }, async ({ page }) => {
   await page.goto("/welcome");
   await expect(page.getByText("Step 1 of 2")).toBeVisible();
   await page.getByLabel("Display name").fill("Ana Lim");
@@ -227,7 +227,7 @@ test("Back returns to your profile with what you chose, and the step count follo
 test.describe("with motion", () => {
   test.use({ reducedMotion: "no-preference" });
 
-  test("the brand moment plays in the middle first, then the heading and the card come in", async ({ page }) => {
+  test("the brand moment plays in the middle first, then the heading and the card come in", { tag: ["@welcome"] }, async ({ page }) => {
     await page.goto("/welcome", { waitUntil: "domcontentloaded" });
     const heading = page.getByRole("heading", { name: "Welcome to Kinemate" });
     const opacity = () => heading.evaluate((el) => getComputedStyle(el.parentElement!).opacity);

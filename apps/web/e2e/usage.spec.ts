@@ -56,7 +56,7 @@ const tracker = (page: Page) => page.getByRole("complementary", { name: "Side pa
 const accountCard = (page: Page) => page.locator("section").filter({ has: page.getByRole("heading", { name: "Account and limits", exact: true }) });
 const row = (page: Page, label: string) => accountCard(page).locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
 
-test("Settings › AI shows your Claude plan, its account and every window of its limit, and no spending limit", async ({ page }) => {
+test("Settings › AI shows your Claude plan, its account and every window of its limit, and no spending limit", { tag: ["@settings"] }, async ({ page }) => {
   await page.goto("/settings/ai");
   await expect(row(page, "Signed in as")).toContainText("Claude Max");
   await expect(row(page, "Signed in as")).toContainText("engineer@example.com");
@@ -78,7 +78,7 @@ test("Settings › AI shows your Claude plan, its account and every window of it
   await expect(limit.getByRole("radiogroup", { name: "Spending limit" }).getByRole("radio", { name: "$2" })).toBeDisabled();
 });
 
-test("with an API key, Settings › AI shows what it paid, and the spending limit is on and saved for the next run", async ({ page }) => {
+test("with an API key, Settings › AI shows what it paid, and the spending limit is on and saved for the next run", { tag: ["@settings"] }, async ({ page }) => {
   await changeSettings({ provider: { kind: "api-key" } });
   await writeRuns();
   await page.goto("/settings/ai");
@@ -105,7 +105,7 @@ test("with an API key, Settings › AI shows what it paid, and the spending limi
   await expect(limit).toContainText("No limit");
 });
 
-test("Settings › Usage adds up the runs, splits them by provider, and keeps what the filters choose", async ({ page }) => {
+test("Settings › Usage adds up the runs, splits them by provider, and keeps what the filters choose", { tag: ["@settings"] }, async ({ page }) => {
   await writeRuns();
   await page.goto("/settings/usage");
   const totals = page.getByRole("region", { name: "Totals" });
@@ -144,7 +144,7 @@ test("Settings › Usage adds up the runs, splits them by provider, and keeps wh
   await expect(totals).toContainText("Runs3");
 });
 
-test("the side panel's foot shows your plan, its account and each window, and opens Settings", async ({ page }) => {
+test("the side panel's foot shows your plan, its account and each window, and opens Settings", { tag: ["@settings", "@home"] }, async ({ page }) => {
   await page.goto("/settings/appearance");
   const usage = tracker(page);
   await expect(usage).toContainText("Claude Max");
@@ -158,7 +158,7 @@ test("the side panel's foot shows your plan, its account and each window, and op
   await expect(page).toHaveURL(/\/settings\/ai$/);
 });
 
-test("with an API key the side panel's foot shows what today and this month cost, and before the AI is set up it stays away", async ({ page }) => {
+test("with an API key the side panel's foot shows what today and this month cost, and before the AI is set up it stays away", { tag: ["@settings", "@home"] }, async ({ page }) => {
   await changeSettings({ provider: { kind: "api-key" } });
   await writeFile(usageFile, `${JSON.stringify(line(minutesAgo(2), 0.5, { adapter: "api-key", usdExact: true }))}\n`);
   await page.goto("/settings/appearance");

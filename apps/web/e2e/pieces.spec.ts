@@ -68,7 +68,7 @@ async function importConveyor(browser: Browser, helper: string, folder: string, 
   return { cache, copies: drawnCopies(await readModel(await glb.body())), drawn };
 }
 
-test("a file too big for this computer goes piece by piece by itself, and looks the same as a whole read", async ({ browser, baseURL }) => {
+test("a file too big for this computer goes piece by piece by itself, and looks the same as a whole read", { tag: ["@model"] }, async ({ browser, baseURL }) => {
   test.setTimeout(240_000);
   const whole = await importConveyor(browser, baseURL!, "whole");
   const pieces = await importConveyor(browser, smallHelper, "pieces", async (page) => {

@@ -36,7 +36,7 @@ async function whileMoving(page: Page, move: (step: number) => Promise<void>) {
 }
 
 for (const sample of samples) {
-  test(`@local how fast the ${sample.name} opens, turns and zooms`, async ({ browser, page, baseURL }) => {
+  test(`@local how fast the ${sample.name} opens, turns and zooms`, { tag: ["@model"] }, async ({ browser, page, baseURL }) => {
     if (sample.file.startsWith(testMachines)) execFileSync("uv", ["run", "kinemate-make-test-machine", "conveyor", "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
     test.skip(!existsSync(sample.file), `${sample.file} is not on this computer`);
     test.setTimeout(900_000);

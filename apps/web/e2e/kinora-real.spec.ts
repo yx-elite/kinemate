@@ -241,7 +241,7 @@ async function restartHelper(helper: string) {
   await expect.poll(up, { timeout: 60_000 }).toBe(true);
 }
 
-test("@local Kinora takes the test conveyor from finding what moves to an approved cycle, through the Motion page", async ({ page, browser, baseURL }) => {
+test("@local Kinora takes the test conveyor from finding what moves to an approved cycle, through the Motion page", { tag: ["@chat", "@motion"] }, async ({ page, browser, baseURL }) => {
   test.skip(!realClaude, "Set KINEMATE_E2E_REAL_CLAUDE=1 to pay for real runs");
   makeConveyor();
   const truth: Truth = JSON.parse(await readFile(conveyorTruth, "utf8"));

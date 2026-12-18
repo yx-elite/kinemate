@@ -1,6 +1,8 @@
 # Manual testing
 
-Automatic checks (`pnpm test`, `pnpm test:race`, `pnpm e2e`) cover most of Kinemate. Some
+Automatic checks (`pnpm test`, `pnpm test:race`, `pnpm e2e`) cover most of Kinemate.
+While you build, `pnpm test:changed` and `pnpm e2e:changed` run only the tests your change can
+touch: see "Run only the tests your change can touch" below. Some
 behaviour needs a person and real time, such as a builder that crashes and a 2-minute
 takeover. This guide shows how to check it on one computer.
 
@@ -37,6 +39,41 @@ frees nothing, so the other person sees a countdown. The terminal says which one
 
 The keys work the same on macOS and Windows. The script asks the app to quit over a private
 channel (IPC), because on Windows a signal can't ask politely: it ends the app at once.
+
+## Run only the tests your change can touch
+
+On your computer, run the changed tests while you build. CI runs the full suite on every pull
+request. Never merge on red.
+
+```
+pnpm test:changed
+pnpm e2e:changed
+```
+
+- `pnpm test:changed` runs the unit tests that your changes reach, against `origin/main`.
+  Vitest follows the imports, so a test runs when a file it loads changed. Changes you have
+  not committed count too.
+- `pnpm e2e:changed` lists the files you changed against `origin/main`, committed or not, and
+  turns them into areas with the map in `apps/web/e2e/areas.mts`. It prints the areas it picked
+  and which files made it pick them, then runs the browser tests tagged with those areas, and
+  every test file you changed yourself. A changed browser test helper, such as
+  `e2e/provider.ts`, runs every test file that imports it. It never runs the `@local` tests.
+  When no change touches a browser test, such as a change to the docs only, it says so and runs
+  nothing.
+- A change in a place every page shares, such as the layout, `globals.css`,
+  `packages/design`, `packages/schema`, `packages/workspace`, the Playwright config or a
+  browser test helper no test file imports, picks every area.
+- A file you moved counts at its old place and its new one.
+- `pnpm e2e:changed --area chat,settings` runs the areas you name instead. Other arguments go
+  to Playwright, such as `--list` to see which tests it would run. Your own `--grep-invert`
+  joins the one that leaves out the `@local` tests.
+- Run `git fetch origin` now and then, so `origin/main` is new. An old one makes the list of
+  changed files longer than it is.
+
+Every browser test has at least one area as a tag, such as `{ tag: ["@motion", "@chat"] }`. The
+areas, and which folders belong to them, are in `apps/web/e2e/areas.mts`. `pnpm lint` fails when
+a test has no area, or a tag that is no area. When you add a folder that only some pages use,
+add it to the map; a file the map doesn't know under `apps/web` or `packages` picks every area.
 
 ## Run the browser tests on a slow computer
 

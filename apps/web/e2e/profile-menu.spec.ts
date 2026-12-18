@@ -9,7 +9,7 @@ test.afterEach(async ({ request, baseURL }) => {
   await request.post("/api/settings", { data: { theme: "system" }, headers: { origin: baseURL! } });
 });
 
-test("your menu shows who you are, and Edit profile opens your profile", async ({ page }) => {
+test("your menu shows who you are, and Edit profile opens your profile", { tag: ["@home", "@settings"] }, async ({ page }) => {
   await page.goto("/");
   const menu = await openMenu(page);
   await expect(menu.getByText("Engineer A on Computer A")).toBeVisible();
@@ -19,7 +19,7 @@ test("your menu shows who you are, and Edit profile opens your profile", async (
   await expect(page.getByRole("button", { name: "Your profile and settings" })).toHaveAttribute("aria-current", "page");
 });
 
-test("the theme changes from your menu and is saved", async ({ page }) => {
+test("the theme changes from your menu and is saved", { tag: ["@home", "@settings"] }, async ({ page }) => {
   await page.goto("/");
   const menu = await openMenu(page);
   await expect(menu.getByRole("menuitemradio", { name: "Auto" })).toBeChecked();
@@ -32,7 +32,7 @@ test("the theme changes from your menu and is saved", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
-test("Report a problem fills in the version and system, and nothing that names you", async ({ page }) => {
+test("Report a problem fills in the version and system, and nothing that names you", { tag: ["@home", "@settings"] }, async ({ page }) => {
   await page.goto("/");
   const menu = await openMenu(page);
   const href = (await menu.getByRole("menuitem", { name: "Report a problem" }).getAttribute("href"))!;
@@ -44,7 +44,7 @@ test("Report a problem fills in the version and system, and nothing that names y
   for (const personal of ["Engineer A", "Computer A", "e2e-home"]) expect(text).not.toContain(personal);
 });
 
-test("Keyboard shortcuts lists the shortcuts, and the Settings one works", async ({ page }) => {
+test("Keyboard shortcuts lists the shortcuts, and the Settings one works", { tag: ["@home", "@settings"] }, async ({ page }) => {
   await page.goto("/");
   const menu = await openMenu(page);
   await menu.getByRole("menuitem", { name: "Keyboard shortcuts" }).click();

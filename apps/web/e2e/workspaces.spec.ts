@@ -33,7 +33,7 @@ const onDisk = (target: string) => access(target).then(() => true, () => false);
 const main = (page: Page) => page.getByRole("main");
 const dialog = (page: Page) => page.getByRole("dialog");
 
-test("a new workspace is still there after a restart, and opens from the list", async ({ page, browser }) => {
+test("a new workspace is still there after a restart, and opens from the list", { tag: ["@home"] }, async ({ page, browser }) => {
   await page.goto("/");
   await expect(main(page).getByText("No workspaces yet")).toBeVisible();
 
@@ -55,7 +55,7 @@ test("a new workspace is still there after a restart, and opens from the list", 
   await fresh.close();
 });
 
-test("a module is added from its dialog, and the same name twice is refused", async ({ page, request, baseURL }) => {
+test("a module is added from its dialog, and the same name twice is refused", { tag: ["@home", "@model"] }, async ({ page, request, baseURL }) => {
   const workspace = await makeWorkspace(request, baseURL!, "Packer");
   await page.goto(`/workspaces/${workspace.id}`);
   await expect(main(page).getByText("No modules yet")).toBeVisible();
@@ -83,7 +83,7 @@ test("a module is added from its dialog, and the same name twice is refused", as
   await expect(dialog(page)).toBeVisible();
 });
 
-test("a module named in any language opens its own pages", async ({ page, request, baseURL }) => {
+test("a module named in any language opens its own pages", { tag: ["@home", "@model"] }, async ({ page, request, baseURL }) => {
   const workspace = await makeWorkspace(request, baseURL!, "Linie");
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Förderband" });
   await page.goto(`/workspaces/${workspace.id}`);
@@ -93,7 +93,7 @@ test("a module named in any language opens its own pages", async ({ page, reques
   await expect(page.getByText("No STEP file yet")).toBeVisible();
 });
 
-test("opening a pasted folder puts that workspace once, at the top of the list", async ({ page, request, baseURL }) => {
+test("opening a pasted folder puts that workspace once, at the top of the list", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
   const line = await makeWorkspace(request, baseURL!, "Test Line");
   await makeWorkspace(request, baseURL!, "Other job");
   await page.goto("/");
@@ -117,7 +117,7 @@ test("opening a pasted folder puts that workspace once, at the top of the list",
   await expect(cards.first()).toHaveAccessibleName("Open Test Line");
 });
 
-test("removing a workspace from the list keeps its folder", async ({ page, request, baseURL }) => {
+test("removing a workspace from the list keeps its folder", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
   const workspace = await makeWorkspace(request, baseURL!, "Old job");
   await page.goto("/");
   await main(page).getByRole("button", { name: "More actions for Old job" }).click();
@@ -128,7 +128,7 @@ test("removing a workspace from the list keeps its folder", async ({ page, reque
   expect(await onDisk(path.join(workspace.path, "workspace.json"))).toBe(true);
 });
 
-test("a workspace is deleted from its card menu once its name is typed", async ({ page, request, baseURL }) => {
+test("a workspace is deleted from its card menu once its name is typed", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
   const workspace = await makeWorkspace(request, baseURL!, "Old line");
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Infeed" });
   await page.goto("/");
@@ -145,7 +145,7 @@ test("a workspace is deleted from its card menu once its name is typed", async (
   expect(await onDisk(workspace.path)).toBe(false);
 });
 
-test("a module is deleted from its menu on its page, or with a right-click on its row", async ({ page, request, baseURL }) => {
+test("a module is deleted from its menu on its page, or with a right-click on its row", { tag: ["@home", "@model"] }, async ({ page, request, baseURL }) => {
   const workspace = await makeWorkspace(request, baseURL!, "Packer");
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Infeed" });
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Gripper" });
@@ -169,7 +169,7 @@ test("a module is deleted from its menu on its page, or with a right-click on it
   expect(await onDisk(path.join(workspace.path, "modules", "gripper"))).toBe(false);
 });
 
-test("a module is renamed from its row in the side panel, keeps its folder, and never takes another module's name", async ({ page, request, baseURL }) => {
+test("a module is renamed from its row in the side panel, keeps its folder, and never takes another module's name", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
   const workspace = await makeWorkspace(request, baseURL!, "Labeller");
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Infeed" });
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Gripper" });
@@ -191,7 +191,7 @@ test("a module is renamed from its row in the side panel, keeps its folder, and 
   await expect(page).toHaveURL(new RegExp(`/workspaces/${workspace.id}/modules/infeed$`));
 });
 
-test("the card menu works with the keyboard only",async ({ page, context, request, baseURL }) => {
+test("the card menu works with the keyboard only", { tag: ["@home"] }, async ({ page, context, request, baseURL }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const workspace = await makeWorkspace(request, baseURL!, "Keyboard job");
   await page.goto("/");
@@ -215,7 +215,7 @@ test("the card menu works with the keyboard only",async ({ page, context, reques
   await expect(page).toHaveURL(new RegExp(`/workspaces/${workspace.id}$`));
 });
 
-test("Settings sets the default folder and clears the recent list", async ({ page, request, baseURL }) => {
+test("Settings sets the default folder and clears the recent list", { tag: ["@home", "@settings"] }, async ({ page, request, baseURL }) => {
   const workspace = await makeWorkspace(request, baseURL!, "Settings job");
   const elsewhere = path.join(parent, "Elsewhere");
   await mkdir(elsewhere);
@@ -241,7 +241,7 @@ test("Settings sets the default folder and clears the recent list", async ({ pag
   await expect(dialog(page).getByLabel("Folder")).toHaveValue(elsewhere);
 });
 
-test("a workspace whose folder is gone says so instead of crashing", async ({ page, request, baseURL }) => {
+test("a workspace whose folder is gone says so instead of crashing", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
   const workspace = await makeWorkspace(request, baseURL!, "Gone job");
   await rm(workspace.path, { recursive: true });
   await page.goto("/");

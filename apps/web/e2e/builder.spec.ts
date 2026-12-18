@@ -37,7 +37,7 @@ async function chooseInChip(page: Page, action: string) {
   await page.getByRole("dialog").getByRole("button", { name: action }).click();
 }
 
-test("two computers: while Engineer A builds, Engineer B sees their name and can't change the module", async ({ browser, baseURL }) => {
+test("two computers: while Engineer A builds, Engineer B sees their name and can't change the module", { tag: ["@teamwork"] }, async ({ browser, baseURL }) => {
   const engineerA = await openOn(browser, baseURL!);
   const engineerB = await openOn(browser, secondHelper);
   await expect(startBuilding(engineerA)).toBeVisible();
@@ -67,7 +67,7 @@ test("two computers: while Engineer A builds, Engineer B sees their name and can
   await expect(chip(engineerA)).toHaveAccessibleName(/^Viewing · Engineer B is building/, soon);
 });
 
-test("one computer, two windows: only one window builds, and building moves without a takeover", async ({ context }) => {
+test("one computer, two windows: only one window builds, and building moves without a takeover", { tag: ["@teamwork"] }, async ({ context }) => {
   const first = await context.newPage();
   await first.goto(moduleUrl());
   const second = await context.newPage();
@@ -89,7 +89,7 @@ test("one computer, two windows: only one window builds, and building moves with
   expect(await readLockFile()).toEqual(lock);
 });
 
-test("a lock.json left empty by a crash shows an unknown builder, and a countdown to take over", async ({ page }) => {
+test("a lock.json left empty by a crash shows an unknown builder, and a countdown to take over", { tag: ["@teamwork"] }, async ({ page }) => {
   await writeFile(lockFile(), "");
   await page.goto(moduleUrl());
   await expect(chip(page)).toHaveAccessibleName(/^Building: unknown [12]:\d\d$/);
@@ -97,7 +97,7 @@ test("a lock.json left empty by a crash shows an unknown builder, and a countdow
   await expect(banner(page).getByRole("button", { name: /^Take over in [12]:\d\d$/ })).toBeDisabled();
 });
 
-test("after Engineer A's Kinemate crashed, Engineer A resumes building within seconds, without the 2-minute wait", async ({ browser, baseURL }) => {
+test("after Engineer A's Kinemate crashed, Engineer A resumes building within seconds, without the 2-minute wait", { tag: ["@teamwork"] }, async ({ browser, baseURL }) => {
   // Most of this test is waiting: about 20 s pass before a silent builder counts as stopped.
   test.setTimeout(60_000);
   // What a crash leaves: a lock naming Engineer A on Computer A, and no heartbeat.

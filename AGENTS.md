@@ -54,10 +54,21 @@ Run commands from the repo root:
 - `pnpm build`: build every package
 - `pnpm test`: unit tests (Vitest). Test files sit next to their code as `*.test.ts`
   inside a `src/` folder.
+- `pnpm test:changed`: only the unit tests your changes reach, against `origin/main`
+  (Vitest follows the imports). Changes you have not committed count too.
 - `pnpm test:race`: the lock stress test. Separate programs race for one module's lock on a
   real disk. Set `KINEMATE_RACE_FOLDER` to race on another folder, such as a network share.
 - `pnpm e2e`: browser tests (Playwright, in `apps/web/e2e`). Locally it builds the app
   first. Run `pnpm --filter web exec playwright install chromium` once before the first run.
+- `pnpm e2e:changed`: only the browser tests your changes can touch. It turns the files changed
+  against `origin/main` into areas, prints them and why, and runs the tests of those areas and
+  every test file you changed. Never the `@local` ones. `--area chat,settings` picks areas by
+  hand. See `docs/manual-testing.md`.
+- On your computer, run the changed tests while you build. CI runs the full suite on every pull
+  request. Never merge on red.
+- Every browser test needs an area tag, such as `{ tag: ["@motion", "@chat"] }`. The areas, and
+  the map from folders to areas, live in `apps/web/e2e/areas.mts`. `pnpm lint` fails on a test
+  with no area. Add a new folder that only some pages use to the map.
 - `pnpm two-people`: runs the last build twice, as two people on two pretend computers,
   for testing teamwork by hand. See `docs/manual-testing.md`.
 - `pnpm e2e:local`: browser tests tagged `@local`, which need things only your Mac has,

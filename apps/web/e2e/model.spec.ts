@@ -35,7 +35,7 @@ async function processed(page: Page, machine: string) {
   await expect(ready(page)).toBeVisible({ timeout: 60_000 });
 }
 
-test("shows the parts tree of an imported STEP file within 10 s, with every part of the truth file", async ({ page }) => {
+test("shows the parts tree of an imported STEP file within 10 s, with every part of the truth file", { tag: ["@model"] }, async ({ page }) => {
   const truth = await conveyorTruth();
   await openAndBuild(page, line.workspace.id);
   await choose(page, conveyor);
@@ -76,7 +76,7 @@ test("shows the parts tree of an imported STEP file within 10 s, with every part
   await expect(drawer).toBeHidden();
 });
 
-test("processing counts every part of the truth file, and the model is framed at a desk and on a phone", async ({ page }) => {
+test("processing counts every part of the truth file, and the model is framed at a desk and on a phone", { tag: ["@model"] }, async ({ page }) => {
   const truth = await conveyorTruth();
   await processed(page, conveyor);
   await expect(page.getByLabel("Model facts").getByText(truth.counts.leafInstances.toLocaleString(), { exact: true })).toBeVisible();
@@ -89,7 +89,7 @@ test("processing counts every part of the truth file, and the model is framed at
   await expectFramed(page, [page.getByRole("button", { name: /^Parts/ }), builderChip(page)]);
 });
 
-test("the machine stands upright by the program its STEP file names, and the builder's other choice is saved", async ({ page }) => {
+test("the machine stands upright by the program its STEP file names, and the builder's other choice is saved", { tag: ["@model"] }, async ({ page }) => {
   await processed(page, conveyor);
   // The Overview's preview is ready too, so measuring before the Model page shows would take it as upright.
   await openModel(page);
@@ -160,7 +160,7 @@ test("the machine stands upright by the program its STEP file names, and the bui
   await expect.poll(spare).toBe(0);
 });
 
-test("a new front turns the machine inside the same factory, and a view only moves the camera", async ({ page }) => {
+test("a new front turns the machine inside the same factory, and a view only moves the camera", { tag: ["@model"] }, async ({ page }) => {
   await processed(page, conveyor);
   // The factory's sides are named from the machine's front: a dock behind it, racks in front.
   const background = { backdrop: "factory", factory: { zones: { back: "dock", front: "racks" } } };
@@ -219,7 +219,7 @@ async function pickFaceFor(page: Page, row: keyof typeof QUESTIONS) {
   await expect(card).toBeHidden();
 }
 
-test("the machine stands on a floor grid that says how big a square is, until you hide it, you may turn below the floor, and See-through can be turned off", async ({ page }) => {
+test("the machine stands on a floor grid that says how big a square is, until you hide it, you may turn below the floor, and See-through can be turned off", { tag: ["@model"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await openAndBuild(page, line.workspace.id, { floorGrid: true });
   await choose(page, conveyor);
@@ -296,7 +296,7 @@ async function brightness(page: Page): Promise<number> {
   }, shot);
 }
 
-test("the light the builder saved shows on the machine, also after a reload, and a wrong value is refused", async ({ page, baseURL }) => {
+test("the light the builder saved shows on the machine, also after a reload, and a wrong value is refused", { tag: ["@model", "@look"] }, async ({ page, baseURL }) => {
   await processed(page, conveyor);
   /** Opens the Model page, or the module's Overview, and says how bright its preview is drawn. */
   const open = async (where: "/model" | "" = "/model") => {
@@ -363,7 +363,7 @@ async function changedPixel(page: Page, before: Buffer, after: Buffer) {
   return at && { x: box.x + at.x, y: box.y + at.y, count: at.count };
 }
 
-test("a tree row marks its part in 3D, a click on the part finds its row, and a link opens with it selected", async ({ page }) => {
+test("a tree row marks its part in 3D, a click on the part finds its row, and a link opens with it selected", { tag: ["@model"] }, async ({ page }) => {
   const truth = await conveyorTruth();
   await processed(page, conveyor);
   await page.getByRole("link", { name: "Model" }).click();
@@ -443,7 +443,7 @@ test("a tree row marks its part in 3D, a click on the part finds its row, and a 
   }).toPass();
 });
 
-test("the search pops open below the parts title, finds rows with the levels above them, and Collapse all folds the tree", async ({ page }) => {
+test("the search pops open below the parts title, finds rows with the levels above them, and Collapse all folds the tree", { tag: ["@model"] }, async ({ page }) => {
   await processed(page, conveyor);
   await page.getByRole("link", { name: "Model" }).click();
   await page.waitForURL(/\/model$/);
@@ -525,7 +525,7 @@ const savedLook = async () => JSON.parse(await readFile(modulePaths(line.workspa
 const savedLight = async () => (await savedLook()).light;
 const savedQuality = async () => (await savedLook()).quality;
 
-test("the Look page keeps the model on the stage, and the builder's light and quality are saved for everyone", async ({ page }) => {
+test("the Look page keeps the model on the stage, and the builder's light and quality are saved for everyone", { tag: ["@look"] }, async ({ page }) => {
   await processed(page, conveyor);
   await page.getByRole("link", { name: "Model" }).click();
   await page.waitForURL(/\/model$/);
@@ -659,7 +659,7 @@ async function onLookPage(page: Page) {
   };
 }
 
-test("a version saved right after a Look change keeps that change, though the change is saved a moment later", async ({ page }) => {
+test("a version saved right after a Look change keeps that change, though the change is saved a moment later", { tag: ["@look", "@versions"] }, async ({ page }) => {
   const { savedBackground, pick } = await onLookPage(page);
   await pick("Scene");
   await pick("Soft dark");
@@ -674,7 +674,7 @@ test("a version saved right after a Look change keeps that change, though the ch
   expect(JSON.parse(kept).background).toEqual({ backdrop: "studio-dark" });
 });
 
-test("the background the builder picks shows behind the machine, on the Overview too, and is saved for everyone", async ({ page }) => {
+test("the background the builder picks shows behind the machine, on the Overview too, and is saved for everyone", { tag: ["@look"] }, async ({ page }) => {
   const { savedBackground, pick } = await onLookPage(page);
   const sum = (colour: number[]) => colour[0] + colour[1] + colour[2];
 
@@ -744,7 +744,7 @@ test("the background the builder picks shows behind the machine, on the Overview
   await expect.poll(() => stageColour(page)).toEqual(own);
 });
 
-test("undo and redo step through look changes, by button and by key, and the look settings end above them", async ({ page }) => {
+test("undo and redo step through look changes, by button and by key, and the look settings end above them", { tag: ["@look"] }, async ({ page }) => {
   const { savedBackground, pick } = await onLookPage(page);
   const [undo, redo] = ["Undo", "Redo"].map((name) => page.getByRole("button", { name }));
 
@@ -771,7 +771,7 @@ test("undo and redo step through look changes, by button and by key, and the loo
   await expect(redo).toBeDisabled();
 });
 
-test("the builder changes the material of every part in a colour, or of one part, and it is saved for everyone", async ({ page }) => {
+test("the builder changes the material of every part in a colour, or of one part, and it is saved for everyone", { tag: ["@look"] }, async ({ page }) => {
   const { pick } = await onLookPage(page);
   const savedMaterials = async () => (await savedLook()).materials;
   await pick("Materials");
@@ -827,7 +827,7 @@ test("the builder changes the material of every part in a colour, or of one part
   await expect.poll(savedMaterials).toBeUndefined();
 });
 
-test("a material chosen on one copy of a part shows on every copy, and Reset works from any copy", async ({ page }) => {
+test("a material chosen on one copy of a part shows on every copy, and Reset works from any copy", { tag: ["@look"] }, async ({ page }) => {
   const truth = await conveyorTruth();
   await processed(page, conveyor);
   await page.getByRole("link", { name: "Model" }).click();
@@ -862,7 +862,7 @@ test("a material chosen on one copy of a part shows on every copy, and Reset wor
   await expect(lookPanel(page)).toContainText("Same as its colour");
 });
 
-test("the conveyor opens with its fasteners hidden, the note shows them, and the builder's answer holds for every copy", async ({ page }) => {
+test("the conveyor opens with its fasteners hidden, the note shows them, and the builder's answer holds for every copy", { tag: ["@model"] }, async ({ page }) => {
   const truth = await conveyorTruth();
   const fasteners = truth.fasteners as string[];
   await processed(page, conveyor);
@@ -934,7 +934,7 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
   expect(await savedAnswers()).toBeDefined();
 });
 
-test("the slider hides every part smaller than a size, this browser keeps it, and Show all brings them back", async ({ page }) => {
+test("the slider hides every part smaller than a size, this browser keeps it, and Show all brings them back", { tag: ["@model"] }, async ({ page }) => {
   const truth = await conveyorTruth();
   const fasteners = (truth.fasteners as string[]).length;
   const leaves = (truth.counts as { leafInstances: number }).leafInstances;
@@ -971,7 +971,7 @@ test("the slider hides every part smaller than a size, this browser keeps it, an
   await expect(displayCard(page)).toContainText("Off");
 });
 
-test("Add to chat points Kinora at one copy of a part: a numbered chip above the chat's box, and its pin in 3D", async ({ page }) => {
+test("Add to chat points Kinora at one copy of a part: a numbered chip above the chat's box, and its pin in 3D", { tag: ["@model", "@chat"] }, async ({ page }) => {
   await processed(page, conveyor);
   await openModel(page);
   const tree = parts(page).getByRole("list");
@@ -995,7 +995,7 @@ test("Add to chat points Kinora at one copy of a part: a numbered chip above the
   await expect(preview(page)).not.toHaveAttribute("data-pins");
 });
 
-test("Show only leaves out the rest of the machine, keeps what you hid, and the rest comes back as it was", async ({ page }) => {
+test("Show only leaves out the rest of the machine, keeps what you hid, and the rest comes back as it was", { tag: ["@model"] }, async ({ page }) => {
   const truth = await conveyorTruth();
   const unit = "Pop-up Unit (SUB):1";
   const inUnit = (truth.groups.popup as string[])[0]!;
@@ -1038,7 +1038,7 @@ test("Show only leaves out the rest of the machine, keeps what you hid, and the 
   await expect(preview(page)).toHaveAttribute("data-hidden", yours!);
 });
 
-test("the builder saves views for everyone, renames and moves them, and Shift and a number go back to one", async ({ page }) => {
+test("the builder saves views for everyone, renames and moves them, and Shift and a number go back to one", { tag: ["@model"] }, async ({ page }) => {
   await processed(page, conveyor);
   // Views jump instead of gliding, so each picture is taken where the camera ends.
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1098,7 +1098,7 @@ test("the builder saves views for everyone, renames and moves them, and Shift an
   await expect.poll(names).toEqual(["From above", "Right end"]);
 });
 
-test("a view that says its parts frames them afresh from its own side", async ({ page }) => {
+test("a view that says its parts frames them afresh from its own side", { tag: ["@model"] }, async ({ page }) => {
   const truth = await conveyorTruth();
   const foot = `${truth.name}/Frame (SUB):1/Levelling Foot M12:1`;
   await processed(page, conveyor);
@@ -1132,7 +1132,7 @@ test("a view that says its parts frames them afresh from its own side", async ({
   await expect.poll(async () => drift((await drawnModel(page))!, fitted)).toBeLessThanOrEqual(2);
 });
 
-test("Fit frames the selected part, and F frames the whole model again once nothing is selected", async ({ page }) => {
+test("Fit frames the selected part, and F frames the whole model again once nothing is selected", { tag: ["@model"] }, async ({ page }) => {
   const truth = await conveyorTruth();
   await processed(page, conveyor);
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1154,7 +1154,7 @@ test("Fit frames the selected part, and F frames the whole model again once noth
   await expect.poll(async () => drift((await drawnModel(page))!, framed)).toBeLessThanOrEqual(2);
 });
 
-test("someone who isn't building can try a light, it is never saved, and Reset brings the saved one back", async ({ page }) => {
+test("someone who isn't building can try a light, it is never saved, and Reset brings the saved one back", { tag: ["@look", "@teamwork"] }, async ({ page }) => {
   await processed(page, conveyor);
   await stopWithoutSaving(page);
   await page.getByRole("link", { name: "Look" }).first().click();
@@ -1181,7 +1181,7 @@ test("someone who isn't building can try a light, it is never saved, and Reset b
  */
 const LONGEST_FREEZE = 1_500;
 
-test("opening the model never holds the page still for long", async ({ page }) => {
+test("opening the model never holds the page still for long", { tag: ["@model"] }, async ({ page }) => {
   // Without a graphics chip the page itself waits for every picture. CI has none; say so here too,
   // so the test checks the same thing on a computer that has one.
   await reportGraphics(page, "SwiftShader");
@@ -1197,12 +1197,12 @@ test("opening the model never holds the page still for long", async ({ page }) =
   expect(Math.max(0, ...tasks)).toBeLessThan(LONGEST_FREEZE);
 });
 
-test("a long machine seen at an angle fills the free space, not just its box", async ({ page }) => {
+test("a long machine seen at an angle fills the free space, not just its box", { tag: ["@model"] }, async ({ page }) => {
   await processed(page, longLine);
   await openFramed(page);
 });
 
-test("the 3D file draws every part of the part list once, in its place, sharing repeated parts", async ({ page }) => {
+test("the 3D file draws every part of the part list once, in its place, sharing repeated parts", { tag: ["@model"] }, async ({ page }) => {
   const truth = await conveyorTruth();
   await processed(page, conveyor);
 
@@ -1242,7 +1242,7 @@ test("the 3D file draws every part of the part list once, in its place, sharing 
   expect(pieces).toBeLessThan(copies.length / 5);
 });
 
-test("@share a processed module opens from its cache: made again by itself once deleted, and opened by a teammate without a worker", async ({ browser, page }) => {
+test("@share a processed module opens from its cache: made again by itself once deleted, and opened by a teammate without a worker", { tag: ["@model", "@teamwork"] }, async ({ browser, page }) => {
   await processed(page, conveyor);
 
   // With the cache deleted, starting to build processes the newest revision again without a
@@ -1273,7 +1273,7 @@ test("@share a processed module opens from its cache: made again by itself once 
   expect(jobs).toEqual([]);
 });
 
-test("the Model page is a stage: the side panel is shut, opens over the model, and a reload keeps your choice", async ({ browser }) => {
+test("the Model page is a stage: the side panel is shut, opens over the model, and a reload keeps your choice", { tag: ["@model"] }, async ({ browser }) => {
   const page = await onModelPage(browser);
   const panel = page.getByRole("complementary", { name: "Side panel" });
   const pages = page.getByRole("navigation", { name: "Module pages" });
@@ -1297,7 +1297,7 @@ test("the Model page is a stage: the side panel is shut, opens over the model, a
   await expect(panel).toBeHidden();
 });
 
-test("the parts card folds to its title: a reload keeps it folded, and the model is framed in the space left", async ({ browser }) => {
+test("the parts card folds to its title: a reload keeps it folded, and the model is framed in the space left", { tag: ["@model"] }, async ({ browser }) => {
   const page = await onModelPage(browser);
 
   // Folded, the model is framed in the whole stage, and beside the card again once it opens.
@@ -1312,7 +1312,7 @@ test("the parts card folds to its title: a reload keeps it folded, and the model
   await expectFramed(page, [parts(page)]);
 });
 
-test("a camera you moved stays put when the parts card folds", async ({ browser }) => {
+test("a camera you moved stays put when the parts card folds", { tag: ["@model"] }, async ({ browser }) => {
   const page = await onModelPage(browser);
   const turned = await turnModel(page);
   await page.getByRole("button", { name: "Fold the parts" }).click();
@@ -1320,7 +1320,7 @@ test("a camera you moved stays put when the parts card folds", async ({ browser 
   expect(drift(await stillModel(page), turned)).toBeLessThanOrEqual(2);
 });
 
-test("scrolling zooms the model, and Reset view frames it again, also right after a drag", async ({ browser }) => {
+test("scrolling zooms the model, and Reset view frames it again, also right after a drag", { tag: ["@model"] }, async ({ browser }) => {
   const page = await onModelPage(browser);
   const framed = await stillModel(page);
   const stage = (await preview(page).boundingBox())!;
@@ -1333,7 +1333,7 @@ test("scrolling zooms the model, and Reset view frames it again, also right afte
   expect(drift(await stillModel(page), framed)).toBeLessThanOrEqual(2);
 });
 
-test("the view cube and the number keys look from each side, and Fit and Reset view frame the whole model again", async ({ browser }) => {
+test("the view cube and the number keys look from each side, and Fit and Reset view frame the whole model again", { tag: ["@model"] }, async ({ browser }) => {
   const page = await importOnSecond(browser, "ok");
   // Asked for less motion, the camera goes to each view at once instead of gliding there: this checks
   // where it looks from, and each frame of a glide costs much time where 3D has no graphics chip.
@@ -1369,7 +1369,7 @@ test("the view cube and the number keys look from each side, and Fit and Reset v
   expect(drift(await movedFrom(zoomed), top)).toBeLessThanOrEqual(2);
 });
 
-test("the floor stands on the flat face you pick, is saved for everyone, and goes back to the lowest point", async ({ browser }) => {
+test("the floor stands on the flat face you pick, is saved for everyone, and goes back to the lowest point", { tag: ["@model"] }, async ({ browser }) => {
   const page = await onModelPage(browser);
   const hint = page.getByRole("status", { name: "Floor height" });
   const [x, y] = await middleBesideParts(page);
@@ -1402,7 +1402,7 @@ test("the floor stands on the flat face you pick, is saved for everyone, and goe
   await expect(lowest).toBeDisabled();
 });
 
-test("the front is the side you look at or a face you pick, is saved for everyone, and turns the machine", async ({ browser }) => {
+test("the front is the side you look at or a face you pick, is saved for everyone, and turns the machine", { tag: ["@model"] }, async ({ browser }) => {
   const page = await onModelPage(browser);
   const hint = page.getByRole("status", { name: "Front" });
   const [x, y] = await middleBesideParts(page);
@@ -1440,7 +1440,7 @@ test("the front is the side you look at or a face you pick, is saved for everyon
   await expect.poll(savedPlacement).toEqual({ format: 1, up: "z", front: "-y" });
 });
 
-test("Section cuts along the face you click, kept with Done or Enter, undone with Escape, and a saved view keeps it for everyone", async ({ browser }) => {
+test("Section cuts along the face you click, kept with Done or Enter, undone with Escape, and a saved view keeps it for everyone", { tag: ["@model"] }, async ({ browser }) => {
   const page = await onModelPage(browser);
   const section = page.getByRole("button", { name: "Section", exact: true });
   const hint = page.getByRole("status", { name: "Section" });
@@ -1548,7 +1548,7 @@ async function middleBesideParts(page: Page): Promise<[number, number]> {
   return [(card.x + card.width + stage.x + stage.width) / 2, stage.y + stage.height / 2];
 }
 
-test("a parts card dragged wide leaves the model framed beside it, and stays on the stage when the side panel opens", async ({ browser }) => {
+test("a parts card dragged wide leaves the model framed beside it, and stays on the stage when the side panel opens", { tag: ["@model"] }, async ({ browser }) => {
   const page = await onModelPage(browser);
   const edge = parts(page).getByRole("separator");
   const at = (await edge.boundingBox())!;
@@ -1579,7 +1579,7 @@ test("a parts card dragged wide leaves the model framed beside it, and stays on 
   expect(fold.x + fold.width).toBeLessThanOrEqual(stage.x + stage.width);
 });
 
-test("the Overview opens the revision it shows, while a newer one has no 3D model", async ({ browser }) => {
+test("the Overview opens the revision it shows, while a newer one has no 3D model", { tag: ["@model", "@home"] }, async ({ browser }) => {
   const page = await readyOnSecond(browser);
   // The page's list of revisions answers late, as on a slow computer, so the click comes while the
   // page still believes rev01 is the newest.
@@ -1597,7 +1597,7 @@ test("the Overview opens the revision it shows, while a newer one has no 3D mode
   await expect(page.getByRole("img", { name: /^3D preview of rev01: drag/ })).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
 });
 
-test("a browser that can't draw 3D keeps the Overview, and both pages say the model can't show", async ({ browser }) => {
+test("a browser that can't draw 3D keeps the Overview, and both pages say the model can't show", { tag: ["@model"] }, async ({ browser }) => {
   const page = await readyOnSecond(browser);
   await page.addInitScript(() => {
     const real = HTMLCanvasElement.prototype.getContext;
@@ -1612,7 +1612,7 @@ test("a browser that can't draw 3D keeps the Overview, and both pages say the mo
   await expect(page.getByRole("main").getByRole("status")).toContainText("Kinemate couldn't open the 3D model");
 });
 
-test("a module with no STEP file says where to import one", async ({ page }) => {
+test("a module with no STEP file says where to import one", { tag: ["@model"] }, async ({ page }) => {
   await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
   await expect(page.getByRole("main").getByRole("status")).toContainText("No STEP file yet");
   await page.getByRole("link", { name: "Go to Overview" }).click();
@@ -1636,7 +1636,7 @@ async function importOnSecond(browser: Browser, mode: string): Promise<Page> {
   return page;
 }
 
-test("Cancel stops the worker and every program it started", async ({ browser }) => {
+test("Cancel stops the worker and every program it started", { tag: ["@model"] }, async ({ browser }) => {
   await rm(standInPids, { force: true });
   const page = await importOnSecond(browser, "hang");
 
@@ -1670,7 +1670,7 @@ test("Cancel stops the worker and every program it started", async ({ browser })
   await expect(page.getByRole("button", { name: "Read the parts tree" })).toBeVisible();
 });
 
-test("a crash shows on the revision row, and Details shows the worker's log", async ({ browser }) => {
+test("a crash shows on the revision row, and Details shows the worker's log", { tag: ["@model"] }, async ({ browser }) => {
   const page = await importOnSecond(browser, "crash");
   const row = sourceCard(page).getByRole("status").filter({ hasText: "stopped unexpectedly" });
   await expect(row).toBeVisible({ timeout: 10_000 });
@@ -1707,7 +1707,7 @@ async function openModel(page: Page) {
   await expect(parts(page).getByRole("list")).toBeVisible();
 }
 
-test("you hide a part from the tree, its card or with H, a reload keeps it hidden, and nobody else sees it hidden", async ({ browser }) => {
+test("you hide a part from the tree, its card or with H, a reload keeps it hidden, and nobody else sees it hidden", { tag: ["@model", "@teamwork"] }, async ({ browser }) => {
   const page = await onModelPage(browser);
   const tree = parts(page).getByRole("list");
   const row = tree.getByRole("listitem").first();
@@ -1777,7 +1777,7 @@ test("you hide a part from the tree, its card or with H, a reload keeps it hidde
   await expect.poll(drawn).toBe(true);
 });
 
-test("the simpler model shows first, and the full one takes its place with the camera where you left it", async ({ browser }) => {
+test("the simpler model shows first, and the full one takes its place with the camera where you left it", { tag: ["@model"] }, async ({ browser }) => {
   const page = await importOnSecond(browser, "ok");
   // The full model waits until the simpler one has been turned.
   let send = () => {};
@@ -1795,7 +1795,7 @@ test("the simpler model shows first, and the full one takes its place with the c
   expect(drift(await stillModel(page), turned)).toBeLessThanOrEqual(2);
 });
 
-test("a big machine stays on its simpler model without a graphics chip, and gets the full one with a chip", async ({ browser }) => {
+test("a big machine stays on its simpler model without a graphics chip, and gets the full one with a chip", { tag: ["@model"] }, async ({ browser }) => {
   const page = await importOnSecond(browser, "ok");
   await reportGraphics(page, "SwiftShader");
   // The stand-in's cube is tiny, so the page is told it has five million triangles.
@@ -1818,7 +1818,7 @@ test("a big machine stays on its simpler model without a graphics chip, and gets
   await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
 });
 
-test("the preview loads nothing that a changed model file points at elsewhere", async ({ browser }) => {
+test("the preview loads nothing that a changed model file points at elsewhere", { tag: ["@model"] }, async ({ browser }) => {
   const page = await readyOnSecond(browser);
   // A teammate can change the shared model.glb, such as to point at a web address that learns who opens it.
   // The page opens both: the simpler model first, then the full one.
@@ -1851,7 +1851,7 @@ test("the preview loads nothing that a changed model file points at elsewhere", 
   expect(outside).toEqual([]);
 });
 
-test("a 3D file that isn't there is not found, and the one the page asks for stays in the browser", async ({ browser }) => {
+test("a 3D file that isn't there is not found, and the one the page asks for stays in the browser", { tag: ["@model"] }, async ({ browser }) => {
   const page = await readyOnSecond(browser);
   const files = `/api/workspaces/${line.workspace.id}/modules/infeed/revisions/rev01/model`;
   expect((await page.request.get(`${files}/model.json`)).status()).toBe(404);
@@ -1866,7 +1866,7 @@ test("a 3D file that isn't there is not found, and the one the page asks for sta
   expect(unnamed.headers()["cache-control"]).toBe("no-cache");
 });
 
-test("the model stays turned the way you turned it when the stage changes size", async ({ browser }) => {
+test("the model stays turned the way you turned it when the stage changes size", { tag: ["@model"] }, async ({ browser }) => {
   const page = await onModelPage(browser);
   const size = page.viewportSize()!;
   const turned = await turnModel(page);
@@ -1879,7 +1879,7 @@ test("the model stays turned the way you turned it when the stage changes size",
   expect(drift(await stillModel(page), turned)).toBeLessThanOrEqual(2);
 });
 
-test("a teammate sees the processing on the builder's computer, with no Cancel", async ({ browser, page }) => {
+test("a teammate sees the processing on the builder's computer, with no Cancel", { tag: ["@model", "@teamwork"] }, async ({ browser, page }) => {
   const builder = await importOnSecond(browser, "hang");
   await expect(builder.getByRole("region", { name: "Processing" })).toBeVisible();
 
@@ -1894,7 +1894,7 @@ test("a teammate sees the processing on the builder's computer, with no Cancel",
   await expect(processing).toBeHidden({ timeout: 10_000 });
 });
 
-test("Settings shows how much disk the local copies use, and clears them", async ({ browser }) => {
+test("Settings shows how much disk the local copies use, and clears them", { tag: ["@settings", "@model"] }, async ({ browser }) => {
   const page = await importOnSecond(browser, "ok");
   await expect(ready(page)).toBeVisible({ timeout: 30_000 });
   await page.goto("/settings/workspaces");

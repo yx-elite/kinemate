@@ -40,7 +40,7 @@ async function twoVersions(page: Page, note?: string) {
   await save(page, "Saved as v002", note);
 }
 
-test("saves a version only when something changed, and lists the newest first", async ({ page }) => {
+test("saves a version only when something changed, and lists the newest first", { tag: ["@versions"] }, async ({ page }) => {
   await openAndBuild(page, line.workspace.id);
   await save(page, "Import a STEP file before you save a version.");
   await expect(versionsCard(page)).toContainText("No saved versions yet");
@@ -61,7 +61,7 @@ test("saves a version only when something changed, and lists the newest first", 
   expect(saved).toMatchObject({ format: 1, revision: "rev01", savedBy: { user: "Engineer A" } });
 });
 
-test("saves a version with a note, shows it on the row, and refuses a note that is too long", async ({ page, baseURL }) => {
+test("saves a version with a note, shows it on the row, and refuses a note that is too long", { tag: ["@versions"] }, async ({ page, baseURL }) => {
   await twoVersions(page, "  Before the gripper change  ");
 
   await expect(rows(page).first()).toContainText("v002");
@@ -96,7 +96,7 @@ test("saves a version with a note, shows it on the row, and refuses a note that 
   expect((await shown.boundingBox())!.height).toBeLessThan(24);
 });
 
-test("deletes a version after asking, and never uses its number again", async ({ page }) => {
+test("deletes a version after asking, and never uses its number again", { tag: ["@versions"] }, async ({ page }) => {
   await twoVersions(page);
 
   await versionsCard(page).getByRole("button", { name: "Delete v002" }).click();
@@ -116,7 +116,7 @@ test("deletes a version after asking, and never uses its number again", async ({
   await save(page, "Saved as v003");
 });
 
-test("turns Save version and delete off while you aren't building", async ({ page }) => {
+test("turns Save version and delete off while you aren't building", { tag: ["@versions"] }, async ({ page }) => {
   await openAndBuild(page, line.workspace.id);
   await importStep(page, "a", "rev01");
   await save(page, "Saved as v001");
@@ -150,7 +150,7 @@ async function onStage(page: Page) {
   await expect(builderChip(page)).toBeVisible();
 }
 
-test("on the 3D stage the builder's card saves a version with a note, and the Overview lists it", async ({ page }) => {
+test("on the 3D stage the builder's card saves a version with a note, and the Overview lists it", { tag: ["@versions", "@model"] }, async ({ page }) => {
   await onStage(page);
 
   // The card says who builds, and offers Save version beside Stop building.
@@ -180,7 +180,7 @@ test("on the 3D stage the builder's card saves a version with a note, and the Ov
   await expect(rows(page).first().getByTitle("Before the gripper change")).toBeVisible();
 });
 
-test("the save keys never open the browser's box: one says Kinemate saves by itself, the other opens the note's card while you build", async ({ page }) => {
+test("the save keys never open the browser's box: one says Kinemate saves by itself, the other opens the note's card while you build", { tag: ["@versions", "@model"] }, async ({ page }) => {
   await onStage(page);
   // What the browser would do with each S key: nothing, when the page took the key.
   await page.evaluate(() => {
@@ -267,7 +267,7 @@ async function dim(page: Page, brightness: number) {
   await ask(test.info().project.use.baseURL!, `workspaces/${line.workspace.id}/modules/infeed/look`, { window, light: { brightness } });
 }
 
-test("the Versions page lists every version with what you can do, and only View while you aren't building", async ({ page }) => {
+test("the Versions page lists every version with what you can do, and only View while you aren't building", { tag: ["@versions"] }, async ({ page }) => {
   // Before the first save, the page says what a version is.
   await openAndBuild(page, line.workspace.id);
   await toVersions(page);
@@ -314,7 +314,7 @@ test("the Versions page lists every version with what you can do, and only View 
   await expect(versionsPage(page).getByRole("button", { name: /^(Restore|More actions for) v001$/ })).toHaveCount(0);
 });
 
-test("the Versions page writes, changes and removes a version's note", async ({ page }) => {
+test("the Versions page writes, changes and removes a version's note", { tag: ["@versions"] }, async ({ page }) => {
   await twoVersions(page);
   await toVersions(page);
   const dialog = page.getByRole("dialog", { name: "Note for v001" });
@@ -345,7 +345,7 @@ test("the Versions page writes, changes and removes a version's note", async ({ 
   expect(await readdir(path.join(versionsFolder(), "v001"))).not.toContain("note.json");
 });
 
-test("restoring from the Versions page saves your work first, then brings the version back", async ({ page }) => {
+test("restoring from the Versions page saves your work first, then brings the version back", { tag: ["@versions"] }, async ({ page }) => {
   await twoVersions(page);
   await toVersions(page);
 
@@ -379,7 +379,7 @@ test("restoring from the Versions page saves your work first, then brings the ve
   expect((await moduleFile("look.json").catch(() => ({}))).light).toBeUndefined();
 });
 
-test("View opens the stage on that version, read-only, until Back to current", async ({ page }) => {
+test("View opens the stage on that version, read-only, until Back to current", { tag: ["@versions", "@model"] }, async ({ page }) => {
   await twoVersions(page, "Before the gripper change");
   await dim(page, 0.3);
   await toVersions(page);
@@ -422,7 +422,7 @@ test("View opens the stage on that version, read-only, until Back to current", a
   expect(await moduleFile("current.json")).toMatchObject({ revision: "rev01" });
 });
 
-test("the module's name is the switch that says what the stage shows, and leads to a version, a STEP file and back to now", async ({ page }) => {
+test("the module's name is the switch that says what the stage shows, and leads to a version, a STEP file and back to now", { tag: ["@versions", "@model"] }, async ({ page }) => {
   await twoVersions(page, "Before the gripper change");
   await page.goto(modelUrl());
 
@@ -503,7 +503,7 @@ test("the module's name is the switch that says what the stage shows, and leads 
   await page.waitForURL(/\/versions$/);
 });
 
-test("the version the module is just like now is marked, and has no Restore", async ({ page }) => {
+test("the version the module is just like now is marked, and has no Restore", { tag: ["@versions", "@model"] }, async ({ page }) => {
   await twoVersions(page);
   await toVersions(page);
 
@@ -548,7 +548,7 @@ async function pressStop(page: Page) {
   await page.getByRole("dialog").getByRole("button", { name: "Stop building" }).click();
 }
 
-test("Stop building asks first when there are changes no version keeps: save and stop, stop without saving, or keep building", async ({ page, baseURL }) => {
+test("Stop building asks first when there are changes no version keeps: save and stop, stop without saving, or keep building", { tag: ["@versions", "@teamwork", "@model"] }, async ({ page, baseURL }) => {
   // Before the first import there is nothing to save: it stops at once.
   await openAndBuild(page, line.workspace.id);
   await pressStop(page);
@@ -631,7 +631,7 @@ async function writeEvent(at: Date, event: object) {
   await writeFile(path.join(folder, name), JSON.stringify({ format: 1, at: at.toISOString(), ...event }));
 }
 
-test("the Versions page lists the history, newest first, in plain words, and Show more brings the rest", async ({ page }) => {
+test("the Versions page lists the history, newest first, in plain words, and Show more brings the rest", { tag: ["@versions"] }, async ({ page }) => {
   // Before anything happened, the card says what it will show.
   await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/versions`);
   await expect(historyCard(page)).toContainText("Nothing happened yet");

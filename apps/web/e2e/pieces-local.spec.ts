@@ -30,7 +30,7 @@ async function shoot(page: Page, name: string) {
   await page.emulateMedia({ colorScheme: "light" });
 }
 
-test("@local a file too big for this Mac goes piece by piece, with every part", async ({ page, baseURL }) => {
+test("@local a file too big for this Mac goes piece by piece, with every part", { tag: ["@model"] }, async ({ page, baseURL }) => {
   test.skip(!existsSync(sample), `${sample} is not on this computer`);
   test.setTimeout(3_600_000);
   const parent = path.join(testWorkspaces, "pieces-local");

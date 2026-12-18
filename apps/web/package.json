@@ -8,8 +8,9 @@
     "build": "next build",
     "start": "next start -H 127.0.0.1",
     "two-people": "node scripts/two-people.mjs",
-    "lint": "eslint",
+    "lint": "eslint && node scripts/check-e2e-areas.mts",
     "e2e": "playwright test --grep-invert @local",
+    "e2e:changed": "node scripts/e2e-changed.mts",
     "e2e:local": "playwright test --grep @local --pass-with-no-tests",
     "e2e:slow": "node scripts/e2e-slow.mjs"
   },
