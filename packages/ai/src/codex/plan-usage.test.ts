@@ -20,13 +20,13 @@ describe("a ChatGPT plan's limits from Codex", () => {
     ]);
   });
 
-  it("reads the plan, its email and every limit from account/rateLimits/read", () => {
+  it("reads the plan, its email and every limit from account/rateLimits/read, each once, by its key when it names no id", () => {
     const answer = {
       ordinaryUsageAllowed: true,
       rateLimits: { limitId: "codex", limitName: null, primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: at("2026-12-18T11:00:00Z") }, secondary: { usedPercent: 40, windowDurationMins: 10080, resetsAt: null }, credits: null, planType: "plus" },
       rateLimitsByLimitId: {
-        codex: { limitId: "codex", primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: null } },
-        codex_spark: { limitId: "codex_spark", limitName: "Spark", primary: { usedPercent: 3, windowDurationMins: 10080, resetsAt: null } },
+        codex: { limitId: null, primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: null } },
+        codex_spark: { limitName: "Spark", primary: { usedPercent: 3, windowDurationMins: 10080, resetsAt: null } },
       },
     };
     const plan = codexPlan(answer, "you@example.com", NOW);

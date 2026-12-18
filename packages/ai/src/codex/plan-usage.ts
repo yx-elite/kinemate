@@ -80,7 +80,8 @@ export function codexPlan(answer: unknown, email: string | undefined, now = new 
   const read = z.object({ rateLimits: RateLimits, rateLimitsByLimitId: z.record(z.string(), RateLimits.nullish()).nullish().catch(null) }).safeParse(answer);
   if (!read.success) return null;
   const { rateLimits, rateLimitsByLimitId } = read.data;
-  const others = Object.values(rateLimitsByLimitId ?? {}).filter((limits): limits is RateLimits => !!limits && limits.limitId !== (rateLimits.limitId ?? "codex"));
+  // A limit in the map without its own id goes by its key there, so the plan's own is never counted twice.
+  const others = Object.entries(rateLimitsByLimitId ?? {}).flatMap(([id, limits]) => (limits && (limits.limitId ?? id) !== (rateLimits.limitId ?? "codex") ? [{ ...limits, limitId: limits.limitId ?? id }] : []));
   const limits = [rateLimits, ...others].flatMap(codexLimits).map((limit) => ({ ...limit, seenAt: now.toISOString() }));
   return { plan: planName(rateLimits.planType), ...(email && { email }), limits, extraUsage: null };
 }
