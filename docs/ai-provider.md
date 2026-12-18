@@ -112,8 +112,9 @@ same AI saw.
 - **Spending limit per run**: a switch and $1, $2, $5 or $10. It only applies to an API key, where
   it is on unless you turn it off (`spendingLimitOn` and `spendingLimitUsd` in `settings.json`). On a
   plan it is off and locked, because the plan's own limits stop runs. An AI that says no price
-  (`exactCost` off), such as Codex on an API key, can't be held to it, so a run on it doesn't start
-  while the limit is on (`startRunWith`). Whether it is a plan comes from how your AI is reached
+  (`exactCost` off), such as Codex on an API key, is held to it by Kinemate's estimate; a run on a
+  model with no price doesn't start while the limit is on (see [The spending
+  limit](#the-spending-limit)). Whether it is a plan comes from how your AI is reached
   (`planLimit` of `GET /api/usage/account`), so Codex on an API key shows the API key's card.
 - **All runs**: opens the Usage page.
 
@@ -246,6 +247,25 @@ In Claude Code mode these `CLAUDE_CODE_*` names are kept, because you set them y
 `CLAUDE_CODE_USE_FOUNDRY` and `CLAUDE_CODE_GIT_BASH_PATH`. API key mode keeps only
 `CLAUDE_CODE_GIT_BASH_PATH`. On Windows, names match whatever their case.
 
+**Your own model service.** Runs load none of your Claude Code settings (`--setting-sources=`), so
+a gateway or another model service you set there would be lost. In Claude Code mode Kinemate reads
+only these names from the `env` block of `settings.json` in your Claude Code folder
+(`CLAUDE_CONFIG_DIR`, else `~/.claude`), and adds them to the environment: `ANTHROPIC_BASE_URL`,
+`ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL` and every `ANTHROPIC_DEFAULT_*_MODEL`
+(`yourClaudeProvider` in `claude/environment.ts`). Nothing else of the file is read, and the token
+is never logged, saved or shown. API key mode never takes them: Kinemate's key goes only to
+Anthropic. When `ANTHROPIC_BASE_URL` points anywhere but `api.anthropic.com`:
+
+- The status says "Runs on <host> (from your Claude Code settings)" (`runsOn`).
+- The test question's tick says so too, and that web search may not work there: Claude's web
+  search runs on Anthropic's own servers.
+- The cost is not exact: Claude Code prices a run at Anthropic's prices, which may not be what the
+  service charges. There is no Claude plan to read either (`claudeCapabilities`).
+
+A probe with Claude Code 2.1.337 and a stand-in gateway on this computer, with an empty Claude Code
+folder whose `settings.json` named the gateway and a token: the status was ready with "Runs on
+127.0.0.1:<port>", and the test question went to the gateway's `/v1/messages` with that token.
+
 ## Signing in and out
 
 **Sign in.** When Claude Code is installed but you are not signed in, the "You are signed in" tick
@@ -294,6 +314,28 @@ In the computer's own keychain, through `@napi-rs/keyring`:
 
 - Mac: the Keychain, service `Kinemate`, account `anthropic-api-key`.
 - Windows: the Credential Manager, under the same names.
+
+Each way to the AI that takes a key has its own entry (`keySecret` of its adapter):
+`anthropic-api-key` (Claude Code), `gemini-api-key` (Gemini CLI), `antigravity-api-key` (a Gemini
+key for Antigravity) and `codex-api-key` (an OpenAI key for Codex). `openai-api-key` belongs to the
+speech service. A key typed on the screen goes in `apiKey` of `POST /api/provider/check`: the
+signed-in tick and the test question then use it instead of the saved one, and it is saved only
+once it answered the test question (`keepKeyThatWorked` in `key-check.ts`). A saved key wins over
+the program's own sign-in, and the status and the connection say which one a run uses (`via`:
+`key` or `sign-in`). `DELETE /api/provider/key` removes the key of the AI you chose; only Claude Code
+in API key mode then goes back to not chosen, the others to their own sign-in.
+
+| Program | How the key reaches it |
+|---|---|
+| Gemini CLI | `GEMINI_API_KEY` in its environment, and `security.auth.selectedType: "gemini-api-key"` in the settings Kinemate writes into the chat's folder, which win over a Google sign-in your own settings choose |
+| Antigravity | `GEMINI_API_KEY` in its environment, and `--gemini-dir` pointing at a folder of its own in the chat's folder (`antigravity-key`), whose `antigravity-cli/settings.json` says `"modelProvider": "gemini"`. Your own agy settings, MCP servers, plugins and sign-in stay out of the run |
+| Codex | `KINEMATE_OPENAI_API_KEY` in its environment, and a provider of Kinemate's own in the run's Codex settings (`kinemate-openai-key`: OpenAI's address, `env_key` naming that variable). Codex's app server takes no key from its environment for OpenAI itself, and logging in with the key would write it to a file. Your sign-in is not copied |
+
+No key is ever written to a file. With a key a run pays as it goes and has no plan (`paysPerRun`
+on, `planLimit` off). Proven with keys the services refused, which costs nothing: agy 1.5.25 and
+Codex 0.178.0 sent the key to Google and OpenAI (Kinemate's own check said "key-rejected"), and
+Gemini CLI 0.74.1 used the key against the stand-in model even with your settings choosing a Google
+sign-in. No run with a real key has been made.
 
 The key is stored as UTF-8 bytes. Kinemate reads it back as bytes too, because that read fails
 loudly when the keychain is locked or broken. A broken keychain then shows as a keychain
@@ -546,8 +588,10 @@ neither works, the shared run starts a fresh session from the chat so far, as fo
 **Usage and cost.** The tokens come from `usage` in the answer to `session/prompt`. Some programs
 count thinking inside the output tokens and some apart: when the parts add up to the total only
 with the thinking, Kinemate adds it to the output. Only OpenCode says a cost, in `usage_update`,
-for the whole session: Kinemate takes off what the session cost before. agy and Gemini CLI run on
-your plan and say no cost, so it shows as 0, not exact.
+for the whole session: Kinemate takes off what the session cost before. agy and Gemini CLI say no
+cost: Kinemate estimates it from the tokens and the price table (see [The spending
+limit](#the-spending-limit)), never exact, and 0 for a model with no price there. They tell their
+tokens only at the end of the turn, so with a key the estimate can stop a run only after its turn.
 
 **Capabilities.**
 
@@ -558,7 +602,9 @@ your plan and say no cost, so it shows as 0, not exact.
 | Goes on from a session (`resume`) | Yes, `session/resume` | Yes, `session/load` | Yes, `session/load` |
 | Searches the web (`webSearch`) | Yes | Yes | Yes |
 | Says the real cost (`exactCost`) | No | No | Yes |
-| Pays per run (`paysPerRun`) | No | No | Yes |
+| Pays per run (`paysPerRun`) | No, Yes with a key | No, Yes with a key | Yes |
+
+With a saved key, Antigravity tells no plan's limit either (`capabilitiesFor`).
 
 **Antigravity's plan.** `readAntigravityPlan` (`acp/plan-usage.ts`) runs
 `agy usage --output-format json`, with no shell and a 30-second limit. An agy older than 1.5.22 has
@@ -707,7 +753,7 @@ one model has the model's name in front (`codex/plan-usage.ts`). The answer is c
 **Capabilities.** They depend on how Codex reaches the AI (`capabilitiesFor`, and
 `capabilitiesOf(connection)` in `registry.ts`):
 
-| | ChatGPT sign-in | API key | Your own provider |
+| | ChatGPT sign-in | API key (Codex's own, or saved in Kinemate) | Your own provider |
 |---|---|---|---|
 | Asks before a tool (`permissionPrompts`) | Yes | Yes | Yes |
 | Tells a plan's limit (`planLimit`) | Yes | No | No |
@@ -716,8 +762,13 @@ one model has the model's name in front (`codex/plan-usage.ts`). The answer is c
 | Says the real cost (`exactCost`) | No | No | No |
 | Pays per run (`paysPerRun`) | No | Yes | Yes |
 
-Codex says no price, so with an API key or your own provider a run can't stop at the spending
-limit. It doesn't start while the limit is on, and says to turn it off in Settings › AI.
+Codex says no price, so with an API key or your own provider Kinemate estimates it from the
+tokens, each time Codex tells them (`thread/tokenUsage/updated`), and the spending limit stops a
+run by that estimate (see [The spending limit](#the-spending-limit)).
+
+**Your OpenAI API key.** With a key saved in Kinemate's keychain (`codex-api-key`), a run uses it
+instead of Codex's own sign-in: see [Where the key lives](#where-the-key-lives). Your model comes
+along only when you chose it for OpenAI.
 
 **Checks.** **Installed** (found, with its `--version`), **signed in** (`account/read` in a
 temporary Codex folder made the same way) and **the test question** (one short turn in a thread
@@ -725,8 +776,8 @@ Codex doesn't keep, at low effort).
 
 **Known limits.** A sign-in kept in the system keyring (`cli_auth_credentials_store = "keyring"`)
 has no `auth.json`, so a run's own folder can't use it. These have not run on a real Codex yet: a
-ChatGPT or API key sign-in, real limit windows, web search, a renewed sign-in, a provider's
-`env_key`, and `codex.cmd` on Windows.
+ChatGPT or API key sign-in, real limit windows, web search (also through Kinemate's key provider),
+a renewed sign-in, a provider's `env_key` with a real key, and `codex.cmd` on Windows.
 
 **Tests.** No Codex needs to be installed. `codex/contract.test.ts` runs the contract with a fake
 program playing `test/codex/contract/codex-<version>-<case>.ndjson`. Those transcripts come from a
@@ -738,6 +789,52 @@ Codex opts out of the permission case, because its own tools are refused without
 cover the reader, the plan limits, the Codex folder (plain ChatGPT and a provider of your own) and
 finding the program. Real turns are recorded with `record:codex`, as for the ACP programs (see
 [ai-runs.md](ai-runs.md#real-runs-and-the-score)).
+
+## The spending limit
+
+A run that is paid as it goes stops at your spending limit (`spendingLimitUsd`). When the program
+says what a run cost (Claude Code with an API key, OpenCode) that number counts. When it says no
+price (Codex, and Gemini CLI or Antigravity with a key), Kinemate estimates it from the tokens with
+its own price table, `packages/ai/src/prices.ts`: US dollars per million input, output and
+cache-read tokens for the common OpenAI and Gemini models, with the date they were checked
+(2026-12-18) and links to the price pages. Cache writes count as input. A name with its service in
+front or a dated ending is found by the longest name in the table it starts with. An estimate is
+never exact (`usdExact: false`), and the screens show it with "about".
+
+The run doesn't start only when the program says no price, the model is not in the table, and the
+limit is on (`startRunWith`). It then says to pick a model Kinemate knows, or to turn the limit off
+in Settings › AI. Check the price pages again when you add a model, and change the date.
+
+Models in the table: OpenAI `gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-sol`,
+`gpt-6.1-terra`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.6-terra`,
+`gpt-5.6-luna`, `gpt-5.5`, `gpt-5.5-pro`, `gpt-5.4`, `gpt-5.4-pro`, `gpt-5.4-mini`, `gpt-5.4-nano`,
+`gpt-5.2`, `gpt-5.1`, `gpt-4.1` and `gpt-4.1-mini`; Gemini `gemini-4-carbon`, `gemini-4-neon`,
+`gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.5-flash-lite`,
+`gemini-3.1-pro` (and `-preview`), `gemini-3.1-flash-lite`, `gemini-3-flash-preview` and
+`gemini-2.5-flash-lite`. Gemini 3.6 and 3.8 Flash cost less until the end of 2026: the table holds
+their 2027 prices, so the estimate errs high. `gemini-4-argon` and `gemini-3.7-flash`, which agy
+offers, have no published price yet.
+
+## Other services through OpenCode
+
+OpenCode reaches many model services: its own, and any provider you set up in OpenCode
+(`opencode auth login`, or `provider` in your `opencode.json`). Kinemate keeps that choice:
+
+1. Kinemate starts `opencode acp` with your own environment and settings folders.
+   `OPENCODE_CONFIG_CONTENT` adds only Kinemate's permission rules and the `build` agent on top of
+   your settings, so your providers, their keys, your sign-ins and your chosen `model` stay.
+2. `session/new` answers with OpenCode's choices: its `model` choice lists the models of every
+   provider you set up, by `provider/model`, with yours chosen. Kinemate reads them as the model
+   list (`modelsOf` in `acp/checks.ts`), so Settings and the chat's model menu show them.
+3. The model you pick goes back with `session/set_config_option`; one OpenCode doesn't offer leaves
+   its own choice.
+4. OpenCode says the cost of each turn when it knows the model's price and context size, so a
+   provider of your own is priced as you set it in OpenCode. Its keys stay in OpenCode; Kinemate
+   never reads them.
+
+The recorded transcripts prove it: a real OpenCode 1.19.6, with a provider of "your own" pointing at
+the stand-in model, offered `stand-in/model` among its choices, had it chosen, and ran the turn on
+it under Kinemate's settings (`acp/checks.test.ts`).
 
 ## How it compares
 

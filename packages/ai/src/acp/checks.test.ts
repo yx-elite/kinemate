@@ -1,10 +1,13 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import type { NewSessionResponse } from "@agentclientprotocol/sdk/unstable";
 import { afterAll, describe, expect, it } from "vitest";
 import { writeFakeProgram } from "../testing/index.ts";
-import { acpModels } from "./checks.ts";
+import { acpModels, modelsOf } from "./checks.ts";
 import { OPENCODE } from "./programs.ts";
+import { configOption } from "./session.ts";
 import { programOf } from "./test-helpers.ts";
 
 const folders: string[] = [];
@@ -32,5 +35,17 @@ describe("the models an ACP program offers", () => {
       { id: "opencode/big-pickle", name: "Big Pickle", about: "", efforts: ["low", "high"] },
     ]);
     expect(await fake.mismatch()).toBeNull();
+  });
+
+  it("holds the model of a provider of your own in OpenCode, as a real OpenCode offered it under Kinemate's settings", async () => {
+    const file = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "test", "acp", "contract", "opencode-1.19.6-one-turn.ndjson");
+    const made = (await readFile(file, "utf8"))
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as { label?: string; frame?: { result?: NewSessionResponse } })
+      .find((entry) => entry.label === "session/new result");
+    const session = made?.frame?.result;
+    expect(configOption(session?.configOptions, "model")?.currentValue).toBe("stand-in/model");
+    expect(modelsOf(session?.configOptions)).toContainEqual(expect.objectContaining({ id: "stand-in/model" }));
   });
 });
