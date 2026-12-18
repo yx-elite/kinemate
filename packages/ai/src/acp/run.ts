@@ -120,11 +120,13 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
   const ending = (async (): Promise<Ending> => {
     try {
       await placeInstructions(spec, work, !!connection.apiKey);
-      // The run's own Stop counts too: a new try made while the old one ended must not start.
+      const args = await launchArgs(spec, work, connection.apiKey);
+      // The run's own Stop counts too: a new try made while the old one ended must not start. Checked
+      // after the last wait, so a Stop during it never leaves a program running that no one stops.
       if (stopped || signal.aborted) return { end: "stopped" };
       peer = openAcp(
         connection.program,
-        await launchArgs(spec, work, connection.apiKey),
+        args,
         { cwd: work, env: acpEnvironment(spec, connection.apiKey) },
         {
           update(params) {
