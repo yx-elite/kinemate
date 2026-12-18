@@ -52,11 +52,29 @@ describe("the shared run", () => {
     expect(events).toEqual([]);
   });
 
-  it("refuses a spending limit when the AI says no price, and starts nothing", async () => {
+  it("refuses a spending limit when the AI says no price and Kinemate has none for the model, and starts nothing", async () => {
     const folder = await runFolder();
     const { settings } = settingsFor(folder, { spendingLimitUsd: 2 });
-    await expect(startRunWith(talkOf([]), settings)).rejects.toThrow("can't stop a run at your spending limit");
+    await expect(startRunWith(talkOf([]), settings)).rejects.toThrow("Kinemate has no price for the model a-model");
+    await expect(startRunWith(talkOf([]), { ...settings, model: "" })).rejects.toThrow("Pick a model it knows, or turn the limit off");
+    // A program that says its price, or a model Kinemate can estimate, starts.
     await expect(startRunWith({ ...talkOf([]), capabilities: { ...CAPABILITIES, exactCost: true } }, settings)).rejects.toThrow("No more starts.");
+    await expect(startRunWith(talkOf([]), { ...settings, model: "gpt-6.2-sol" })).rejects.toThrow("No more starts.");
+  });
+
+  it("ends a run at the spending limit by Kinemate's estimate", async () => {
+    const folder = await runFolder();
+    const { settings, events } = settingsFor(folder, { spendingLimitUsd: 0.5, model: "gemini-4-neon" });
+    const talk = talkOf([
+      ({ emit }) => {
+        // $3 per million in and $15 out: 100,000 in and 20,000 out is $0.60.
+        emit({ type: "cost", tokens: { in: 100_000, out: 20_000, cacheRead: 0, cacheWrite: 0 }, usd: 0.6, usdExact: false });
+        return { ending: new Promise<Ending>(() => {}) };
+      },
+    ]);
+    const run = await startRunWith(talk, settings);
+    expect(await run.ended).toMatchObject({ end: "spending-limit" });
+    expect(events.some((event) => event.type === "cost")).toBe(true);
   });
 
   it("ends as a failed run when the new session it starts again with can't start", async () => {

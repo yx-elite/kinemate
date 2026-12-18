@@ -1,6 +1,7 @@
 import type { RunCost, RunEvent, SessionTotal, Tokens } from "@kinemate/schema";
 import type { Ending } from "../adapter.ts";
 import { isObject } from "../program-lines.ts";
+import { estimateUsd } from "../prices.ts";
 import { sumTokens } from "../tokens.ts";
 import { TOOLBOX, TOOLBOX_TOOLS, type Tool, ToolUses } from "../tools.ts";
 import { codexLimits, RateLimits } from "./plan-usage.ts";
@@ -114,7 +115,8 @@ export class CodexReader {
         // Codex may first tell the thread's tokens of the turn before: only this turn's count.
         if (!this.turn || params.turnId !== this.turn || !isObject(params.tokenUsage)) return [];
         this.tokensFrom(params.tokenUsage);
-        return [];
+        // The estimate so far, so a spending limit can stop the run before it ends.
+        return [{ type: "cost", ...this.cost() }];
       case "error":
         if (isObject(params.error) && params.willRetry !== true) this.error = failedEnding(params.error);
         return [];
@@ -198,9 +200,12 @@ export class CodexReader {
     return this.latest && this.start ? less(this.latest, this.start) : sumTokens([]);
   }
 
-  /** What the run cost. Codex says no price, and Kinemate keeps none for its models: the dollars stay 0. */
+  /**
+   * What the run cost. Codex says no price, so it is Kinemate's estimate from the tokens
+   * (`prices.ts`), never exact, and 0 for a model with no price there.
+   */
   cost(): RunCost {
-    return { tokens: this.tokens(), usd: 0, usdExact: false };
+    return { tokens: this.tokens(), usd: estimateUsd(this.byModel()) ?? 0, usdExact: false };
   }
 
   byModel(): Map<string, Tokens> {

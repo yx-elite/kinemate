@@ -1,5 +1,6 @@
 import type { RunCost, RunEvent, SessionTotal, Tokens } from "@kinemate/schema";
 import type { Ending } from "../adapter.ts";
+import { estimateUsd } from "../prices.ts";
 import { sumTokens } from "../tokens.ts";
 import { TOOLBOX_TOOLS, type Tool, ToolUses } from "../tools.ts";
 import { isObject } from "./connection.ts";
@@ -154,12 +155,12 @@ export class AcpReader {
 
   /**
    * What the run cost. The program's own number counts the whole session, so this run's share is
-   * the total less what the session cost before. Without one, the dollars stay 0: Kinemate has no
-   * price list for these models, and a plan doesn't pay per run.
+   * the total less what the session cost before. Without one, it is Kinemate's estimate from the
+   * tokens (`prices.ts`), never exact, and 0 for a model with no price there.
    */
   cost(exact = true): RunCost {
     const tokens = this.tokens ?? sumTokens([]);
-    if (this.sessionUsd === undefined) return { tokens, usd: 0, usdExact: false };
+    if (this.sessionUsd === undefined) return { tokens, usd: estimateUsd(this.byModel()) ?? 0, usdExact: false };
     return { tokens, usd: Math.max(0, this.sessionUsd - (this.before?.usd ?? 0)), usdExact: exact };
   }
 

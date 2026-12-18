@@ -56,7 +56,8 @@ describe("reading Codex", () => {
     reader.read("thread/tokenUsage/updated", on({ tokenUsage: usage(400, 200) }));
     reader.read("thread/tokenUsage/updated", on({ tokenUsage: usage(600, 200) }));
     expect(reader.tokens()).toEqual({ in: 200, out: 40, cacheRead: 200, cacheWrite: 0 });
-    expect(reader.cost()).toEqual({ tokens: reader.tokens(), usd: 0, usdExact: false });
+    // Estimated from the price table: 200 in at $2, 40 out at $10 and 200 cache reads at $0.10 per million.
+    expect(reader.cost()).toEqual({ tokens: reader.tokens(), usd: expect.closeTo(0.00082, 10), usdExact: false });
     expect(reader.total().models["gpt-6.2-sol"]).toEqual({ in: 210, out: 41, cacheRead: 210, cacheWrite: 0 });
   });
 

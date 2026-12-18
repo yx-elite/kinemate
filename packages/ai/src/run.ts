@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promise
 import path from "node:path";
 import { Proposal, type RunCost, type RunEnd, type RunEvent, type SessionTotal, type Tokens, ToolboxChange, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
 import type { Capabilities, EndEvent, Ending, Run, RunSettings } from "./adapter.ts";
+import { priceOf } from "./prices.ts";
 import { errorText } from "./problems.ts";
 import { runsWithoutAsking, type Tool, ToolUses, toolWords } from "./tools.ts";
 
@@ -67,9 +68,11 @@ const BEAT_EVERY_MS = 1000;
  * the chat's session, and starts a new one from `fresh` when that can't be done. See docs/ai-runs.md.
  */
 export async function startRunWith(talk: Talk, settings: RunSettings): Promise<Run> {
-  // A limit nothing can hold would only look safe, such as on Codex with an API key, which says no price.
-  if (settings.spendingLimitUsd !== undefined && !talk.capabilities.exactCost) {
-    throw new Error("This AI doesn't say what a run costs, so Kinemate can't stop a run at your spending limit. To run it anyway, turn the limit off in Settings › AI.");
+  // A program that says no price, such as Codex with an API key, is held to the limit by Kinemate's
+  // own estimate from the tokens (`prices.ts`). A model with no price there can't be: a limit nothing
+  // holds would only look safe.
+  if (settings.spendingLimitUsd !== undefined && !talk.capabilities.exactCost && !priceOf(settings.model)) {
+    throw new Error(`Kinemate has no price for ${settings.model ? `the model ${settings.model}` : "this AI's default model"}, so it can't stop a run at your spending limit. Pick a model it knows, or turn the limit off in Settings › AI.`);
   }
   const request = ToolboxRequest.parse(JSON.parse(await readFile(path.join(settings.folder, "request.json"), "utf8")));
   const work = settings.work ?? path.join(settings.folder, talk.workFolder);
