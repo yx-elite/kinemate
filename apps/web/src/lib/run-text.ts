@@ -49,6 +49,11 @@ export const END_SHORT: Record<RunEnd, string> = {
   "app-closed": "Kinemate closed",
 };
 
+/** A count with its word, such as "1 step", "4 steps" or "1,200 parts": `many` is the word for more than one, `one` with an "s" unless you name it. */
+export function countOf(count: number, one: string, many = `${one}s`): string {
+  return `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
+}
+
 /** A count in short, such as "980", "12.4k" or "4.8M". */
 export function countText(count: number): string {
   if (count < 1000) return String(count);

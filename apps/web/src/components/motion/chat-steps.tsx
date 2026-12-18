@@ -328,6 +328,12 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
 }
 
 /**
+ * A tool use's row, the same whether it is a button (it shows parts in 3D) or plain words: 6 px to its icon and from its
+ * check, as Kinora's words above and below it, so every icon, word, time and check stands in one line down the chat.
+ */
+const TOOL_ROW = "relative flex h-7 min-w-0 flex-1 items-center gap-2 overflow-hidden px-1.5 text-left text-[13px]";
+
+/**
  * One tool use. While it runs, a fill wipes slowly across the row and its seconds count up. Then it
  * shows how long it took, with a check, or a cross in red when it failed. A failed one says why under
  * it, in the tool's words, such as what Kinemate's check refused: Kinora reads the same words and
@@ -352,11 +358,11 @@ function ToolRow({ tool, focused, onTool }: { tool: Tool; focused: boolean; onTo
     <li data-chat-key={tool.key} className="flex flex-col">
       <div className="flex h-7 items-center">
       {looks ? (
-        <Button variant="quiet" size="sm" aria-pressed={focused} title={`${tool.words}: show in 3D`} className="relative min-w-0 flex-1 justify-start gap-2 overflow-hidden pl-1.5 font-normal text-foreground" onClick={() => onTool(tool)}>
+        <button type="button" aria-pressed={focused} title={`${tool.words}: show in 3D`} className={cn(TOOL_ROW, "item select-none")} onClick={() => onTool(tool)}>
           {words}
-        </Button>
+        </button>
       ) : (
-        <div className="relative flex h-7 min-w-0 flex-1 items-center gap-2 overflow-hidden px-1.5 text-[13px]">{words}</div>
+        <div className={TOOL_ROW}>{words}</div>
       )}
       </div>
       {failed && tool.why && <p className="mb-1 ml-7 line-clamp-4 text-xs leading-5 whitespace-pre-line text-muted-foreground">{tool.why}</p>}

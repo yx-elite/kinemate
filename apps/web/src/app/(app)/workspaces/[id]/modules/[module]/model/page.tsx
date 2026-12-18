@@ -11,6 +11,7 @@ import { ModuleFrame } from "../module-frame";
  * address names, as `?part=Line/Motor:1`, opens selected. With
  * `?view=look` it is the Look page: the same stage, with the scene, materials and quality settings beside it.
  * With `?view=motion` it is the Motion page: the same stage, with the chat that finds what moves.
+ * There `&tour=open` opens the showcase tour's card, as the tour's button on Model and Look does.
  * With `?version=v003` it shows that saved version instead, read-only: its STEP file, motion, look
  * and placement, on all three pages. A version that isn't there, or was deleted meanwhile, leads to
  * the same page of the module as it is now. The switch beside the module's name says which of these

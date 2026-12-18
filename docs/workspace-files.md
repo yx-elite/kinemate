@@ -121,9 +121,13 @@ gone, before anything changes. Then, in this order:
 A failure halfway, such as a takeover, leaves the save from step 1, so the work from before is
 never lost. A version from before Kinemate kept the module's files brings back only its STEP file.
 
-**Viewing.** The switch beside the module's name on the 3D stage always says what the stage shows:
-**Current**, the module as it is now (with the version that keeps it just so, or "Changed"), a
-saved version, or another STEP file. Its menu leads to each, and the Versions page lists them all.
+**Viewing.** The module's name on the 3D stage is the switch for what the stage shows. After the
+name comes only what matters: a green dot while the module has changes no version keeps, or, small
+and grey, the saved version or other STEP file on the stage. Its menu lists the newest versions,
+one line each (number, note and day; who saved it and when shows when you point at it), with a
+check on what the stage shows. The version the module is just like leads to the module as it is
+now. Only while no version keeps the module as it is does a **Current** row, marked "Changed", stand
+on top. The STEP files are in a smaller menu, and the Versions page lists everything.
 A saved version (`?version=v003`) shows its own STEP file, motion, look and placement. Another
 STEP file (`?revision=rev01`) shows with the module's own look and motion. Both are read-only, for
 the builder too, with a note on the stage and **Back to current**. The version that keeps the module

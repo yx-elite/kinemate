@@ -139,7 +139,8 @@ export async function drawnModel(page: Page): Promise<{ left: number; top: numbe
       let [left, top, right, bottom] = [Infinity, Infinity, -1, -1];
       for (let i = 0; i < shown.data.length; i += 4) {
         const change = Math.abs(shown.data[i] - hidden.data[i]) + Math.abs(shown.data[i + 1] - hidden.data[i + 1]) + Math.abs(shown.data[i + 2] - hidden.data[i + 2]);
-        if (change > 24) {
+        // The stage's light grey is close to the test machine's flat grey, so a small change counts.
+        if (change > 12) {
           const x = (i / 4) % shown.width;
           const y = Math.floor(i / 4 / shown.width);
           [left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x + 1), Math.max(bottom, y + 1)];

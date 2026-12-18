@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
 <defs><radialGradient id="whitedark"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient></defs>
-<rect width="120" height="120" fill="#18191C"/>
+<rect width="120" height="120" fill="#181A1E"/>
 <path d="M57 55 L57.00 19.00 A36 36 0 0 1 60.14 19.14 Z" fill="hsl(0 85% 62%)" stroke="hsl(0 85% 62%)" stroke-width="0.6"/>
 <path d="M57 55 L60.14 19.14 A36 36 0 0 1 63.25 19.55 Z" fill="hsl(5 85% 62%)" stroke="hsl(5 85% 62%)" stroke-width="0.6"/>
 <path d="M57 55 L63.25 19.55 A36 36 0 0 1 66.32 20.23 Z" fill="hsl(10 85% 62%)" stroke="hsl(10 85% 62%)" stroke-width="0.6"/>
@@ -74,6 +74,6 @@
 <path d="M57 55 L50.75 19.55 A36 36 0 0 1 53.86 19.14 Z" fill="hsl(350 85% 62%)" stroke="hsl(350 85% 62%)" stroke-width="0.6"/>
 <path d="M57 55 L53.86 19.14 A36 36 0 0 1 57.00 19.00 Z" fill="hsl(355 85% 62%)" stroke="hsl(355 85% 62%)" stroke-width="0.6"/>
 <circle cx="57" cy="55" r="36" fill="url(#whitedark)"/>
-<circle cx="83" cy="81" r="12" fill="#18191C" stroke="#323338" stroke-width="1.5"/>
-<path d="M83 75.5 V86.5 M77.5 81 H88.5" stroke="#ACAEB6" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="83" cy="81" r="12" fill="#181A1E" stroke="#262930" stroke-width="1.5"/>
+<path d="M83 75.5 V86.5 M77.5 81 H88.5" stroke="#A9B0BC" stroke-width="1.6" stroke-linecap="round"/>
 </svg>

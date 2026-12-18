@@ -3,7 +3,7 @@
 import { applyChanges, type ArrowChoices, type ArrowShow, type Belt, type ChangedStep, type ChosenStep, type DrawnBox, type Group, type MotionFile, type MotionStep, moveFrom, ownerOf, placesOf, type StepSeeThrough, timing as timingOf } from "@kinemate/schema";
 import type { MoveArrow, PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
-import { ChevronDown, CirclePause, Pause, Play, Repeat, SkipBack, StepForward } from "lucide-react";
+import { ChevronDown, CirclePause, Pause, Play, Repeat, SkipBack, StepForward, TrendingUp } from "lucide-react";
 import { animate, AnimatePresence, useReducedMotion } from "motion/react";
 import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -19,6 +19,7 @@ import { useKept } from "@/hooks/use-kept";
 import { useKeptWidth } from "@/hooks/use-kept-width";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { GLIDE } from "@/lib/glide";
+import { countOf } from "@/lib/run-text";
 import { without } from "@/lib/without";
 import { type Cursor, type Ghost, TimelineChart } from "./chart";
 import type { KinoraAct } from "../kinora-act";
@@ -208,6 +209,8 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
   const shut = shutKept === "shut";
   const [listKept, keepList] = useKept("km-timeline-view");
   const list = phone || listKept === "steps";
+  const [chainKept, keepChain] = useKept("km-timeline-chain");
+  const chainOn = chainKept === "on";
   const [height, setHeight] = useKeptWidth("km-timeline-height", HEIGHT);
   const { dragging, edge } = useResizeEdge({ label: "Resize the timeline", side: "top", width: height, least: HEIGHT.least, most: HEIGHT.most, onWidth: setHeight, onReset: () => setHeight(HEIGHT.start) });
 
@@ -415,7 +418,8 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
   }, [phone, shut, height, onHeight]);
   useEffect(() => () => onHeight(0), [onHeight]);
   const clock = useRef<HTMLSpanElement>(null);
-  useEffect(() => player.onFrame((seconds) => clock.current && (clock.current.textContent = seconds.toFixed(2))), [player]);
+  const { onFrame } = player;
+  useEffect(() => onFrame((seconds) => clock.current && (clock.current.textContent = seconds.toFixed(2))), [onFrame]);
 
   const { playing, settings, change } = player;
   return (
@@ -458,16 +462,25 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
           </Tool>
         )}
         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
-          {state.draft && (
+          {!phone && !shut && !list && (
             <>
-              <Tag className="max-md:hidden">{AGENT}&rsquo;s draft</Tag>
-              {canEdit && (
-                <Tooltip>
-                  <TooltipTrigger render={<Button size="sm" disabled={state.accepting} onClick={() => void state.accept()} />}>Accept all</TooltipTrigger>
-                  <TooltipContent side="top">Save everything {AGENT} found</TooltipContent>
-                </Tooltip>
-              )}
+              <Button variant="quiet" size="sm" aria-pressed={chainOn} title="Show the steps that decide the cycle time" onClick={() => keepChain(chainOn ? "off" : "on")} className="@max-[1100px]/stage:hidden">
+                <TrendingUp />
+                Critical path
+              </Button>
+              <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border @max-[1100px]/stage:hidden" />
             </>
+          )}
+          {(state.draft || pending) && (
+            <Tag className="whitespace-nowrap max-md:hidden">
+              {AGENT}&rsquo;s {state.draft ? `draft · ${countOf(saved.steps.length, "step")}` : `change · ${countOf(pending!.length, "step")}`}
+            </Tag>
+          )}
+          {state.draft && canEdit && (
+            <Tooltip>
+              <TooltipTrigger render={<Button size="sm" disabled={state.accepting} onClick={() => void state.accept()} />}>Accept all</TooltipTrigger>
+              <TooltipContent side="top">Save everything {AGENT} found</TooltipContent>
+            </Tooltip>
           )}
           {!phone && <SearchField label="Find a part" value={find} onChange={setFind} className="w-40 @max-[900px]/stage:hidden" />}
           <CycleTime cycle={timing.cycle} target={saved.target} onTarget={canChange ? (target) => state.change([{ change: "target", target }]) : undefined} />
@@ -521,6 +534,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
             ghost={ghost}
             cursor={cursor}
             least={Math.max(held, ghost ? realTiming.cycle : 0)}
+            chainOn={chainOn}
           />
         )}
         </div>

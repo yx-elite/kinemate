@@ -14,6 +14,8 @@ export const lookHref = (workspaceId: string, moduleId: string, revision?: strin
 export const versionsHref = (workspaceId: string, moduleId: string) => `${moduleHref(workspaceId, moduleId)}/versions`;
 /** What the 3D stage shows in place of the module as it is now: a saved version, or one of its STEP files. Empty for the module as it is now. */
 export type Viewing = { version?: string; revision?: string };
+/** What the stage shows: the saved version `version`, or else the STEP file `revision` when it isn't the one the module is on (`on`). Empty for the module as it is now. */
+export const viewingOf = (version: string | undefined, revision: string | null, on: string | null): Viewing => (version ? { version } : revision !== null && revision !== on ? { revision } : {});
 /** `href`, a page of the 3D stage, showing a saved version or a STEP file instead of the module as it is now. The same address for the module as it is now. */
 export const viewingHref = (href: string, { version, revision }: Viewing = {}) => (version || revision ? `${href}${href.includes("?") ? "&" : "?"}${version ? `version=${version}` : `revision=${revision}`}` : href);
 /** The Motion page: the same stage, with the chat that finds what moves beside it. */

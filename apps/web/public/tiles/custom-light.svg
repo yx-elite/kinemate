@@ -74,6 +74,6 @@
 <path d="M57 55 L50.75 19.55 A36 36 0 0 1 53.86 19.14 Z" fill="hsl(350 85% 62%)" stroke="hsl(350 85% 62%)" stroke-width="0.6"/>
 <path d="M57 55 L53.86 19.14 A36 36 0 0 1 57.00 19.00 Z" fill="hsl(355 85% 62%)" stroke="hsl(355 85% 62%)" stroke-width="0.6"/>
 <circle cx="57" cy="55" r="36" fill="url(#whitelight)"/>
-<circle cx="83" cy="81" r="12" fill="#FFFFFF" stroke="#DEDFE3" stroke-width="1.5"/>
-<path d="M83 75.5 V86.5 M77.5 81 H88.5" stroke="#5F626A" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="83" cy="81" r="12" fill="#FFFFFF" stroke="#DFE2E7" stroke-width="1.5"/>
+<path d="M83 75.5 V86.5 M77.5 81 H88.5" stroke="#5C626D" stroke-width="1.6" stroke-linecap="round"/>
 </svg>
