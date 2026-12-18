@@ -14,6 +14,43 @@ The code lives in `packages/ai` (`@kinemate/ai`). Only the local helper uses it,
 The shapes it hands to screens (`CheckResult`, `ProviderStatus`) live in
 `packages/schema/src/provider.ts`.
 
+## Adapters
+
+Each way to the AI is an **adapter**: one object with one shape (`Adapter` in
+`packages/ai/src/adapter.ts`). The rest of Kinemate talks only to that shape, so a new provider
+plugs in without changing the helper or the screens. An adapter:
+
+- says its `kind` (the way, as `settings.json` names it) and its **capabilities**: can it ask
+  before a tool (`permissionPrompts`), does it tell a plan's limit (`planLimit`), can a chat go on
+  from the same session (`resume`), can it search the web (`webSearch`), and does it say the real
+  cost at the end (`exactCost`). The helper and the screens read these, never the provider's name.
+- runs the setup ticks (`checks` and `check`) and the quiet status (`status`).
+- finds what a run needs (`connect`): for Claude Code, the program and, in API key mode, the key.
+  When something is missing, it says what in words.
+- lists its models (`listModels`), starts one turn of a chat (`startRun`), deletes a chat's
+  session (`forgetSession`) and, with `planLimit`, reads the plan (`readPlan`).
+
+`registry.ts` maps each kind to its adapter. Today both kinds, `claude-code` and `api-key`, are the
+Claude adapter (`packages/ai/src/claude/`), in its two ways.
+
+**What is shared and what is the adapter's own.** A run has two parts:
+
+| Part | Where | What it does |
+|---|---|---|
+| Shared, the same for every provider | `run.ts` (`startRunWith`), `tools.ts`, `run-prompt.ts` | The run folder: questions, changes and answers, and the heartbeat. The clock that stands still while you answer. Handing in proposals. Asking you before a tool. Holding back a resumed session's first events until Kinora does something, and starting again from the chat so far when the session can't go on. The tool words, and which tools hand in a draft. Kinora's instructions, one text for every provider |
+| The adapter's own | `claude/run.ts`, `claude/reader.ts` and the rest of `claude/` | Starting the program, giving it the instructions and the tool box, reading what it says as run events, its cost, and stopping it |
+
+The settings of a run are split the same way. `RunSettings` holds what every run needs: the run
+folder, Python, the message, the session to go on from (`resume`, `before`, `fresh`), the model and
+effort, Ask first, the spending and time limits, and the callbacks. The adapter's own part comes
+from `connect`: for Claude Code, its program and the API key.
+
+**Tool names.** The shared part knows the tool box's tools by their own names (`overview`,
+`part_info`, …) and the two web tools as `web_search` and `web_fetch`. The Claude adapter takes the
+`mcp__kinemate__` off Claude Code's names, and maps `WebSearch` and `WebFetch` to the web names
+(`toolOf` in `claude/reader.ts`). Any other tool keeps its program's own name, so it never passes
+for one of the tool box's.
+
 ## The screens
 
 **The welcome page** (`/welcome`). On first start, Home sends you here. The brand moment, the mark
@@ -49,9 +86,10 @@ status below, so opening a page never asks the AI anything.
 
 **Settings → AI settings → Account and limits.** A second card (`account-limits.tsx`). It reads
 `GET /api/usage/account`, which asks Claude Code who is signed in and how much of the plan is used.
-That question costs nothing: it opens a sealed session (`askQuietly` in `quiet-session.ts`) that
-sends no prompt, and reads the plan with `readPlan` (`plan-usage.ts`). The helper keeps the answer
-for 60 seconds.
+That question costs nothing: it opens a sealed session (`askQuietly` in
+`claude/quiet-session.ts`) that sends no prompt, and reads the plan with `readPlan`
+(`claude/plan-usage.ts`). The helper keeps the answer for 60 seconds. It asks only when the
+adapter can read a plan (`planLimit` in its capabilities, below).
 
 - **Signed in as** (Claude plan): the plan name, such as "Claude Max", and the email, with
   **Read** to ask again. With an API key it says "API key · Pay as you go".
@@ -302,13 +340,13 @@ wording doesn't break it.
   Settings, and check that a key never reaches `settings.json` or anything the page receives.
 - **One recorded real run** (`packages/ai/test/recordings/test-question-ok.jsonl`). A unit test
   plays it back through the same reading code and expects a tick. The recorder keeps only the
-  fields Kinemate reads (`recorder` in `recording.ts`), so ids, folders, account details, skill
+  fields Kinemate reads (`recorder` in `claude/recording.ts`), so ids, folders, account details, skill
   names and the plan's usage share are never saved, and a test checks the saved file. To
   record it again, for example after updating the Agent SDK, run this on your own computer. It
   asks your real Claude Code once:
 
   ```sh
-  KINEMATE_RECORD_CLAUDE=1 pnpm exec vitest run packages/ai/src/record-claude.test.ts
+  KINEMATE_RECORD_CLAUDE=1 pnpm exec vitest run packages/ai/src/claude/record-claude.test.ts
   ```
 
   Look at the file by eye before you commit it.
@@ -316,6 +354,60 @@ wording doesn't break it.
   remove what they saved.
 - **Windows launchers.** Tests write npm-style and pnpm-style `claude.cmd` launchers and start
   the fake through them. This runs on every computer, because it only reads the launcher's text.
+
+### The test kit for adapters
+
+Tests can't install every provider's program, so `packages/ai/src/testing/` has a kit that stands
+in for them. It is in `@kinemate/ai/testing`.
+
+**Transcripts** (`transcript.ts`). A transcript writes down one conversation with a program, one
+JSON value per line (NDJSON):
+
+```
+{"type":"transcript","provider":"…","protocol":"json-rpc","version":"1.2.3","scenario":"one turn","note":"…"}
+{"type":"send","label":"initialize","frame":{"id":0,"method":"initialize","params":{"cwd":"<workspace>"}}}
+{"type":"receive","label":"initialized","frame":{"id":0,"result":{}},"afterMs":10}
+{"type":"exit","status":0}
+```
+
+The first line is the header: which provider, protocol and version, the scenario, and a note.
+Then `send` is a frame Kinemate must send, in this order; `receive` is what the program answers,
+`afterMs` after the line before; and `exit` ends the program. Two placeholders: `"<any>"` fits any
+value, or any text when it stands inside a string, and `"<workspace>"` is the folder the test
+works in. Objects must have the same keys, so a field Kinemate adds by mistake fails too.
+
+`Replayer` plays the program's side. When Kinemate sends a frame that doesn't fit, it throws
+`TranscriptMismatch`, which says the line, its label, and the frame it expected and got.
+`finish()` fails when part of the transcript was never used.
+
+**Fake programs** (`fake-program.ts`). `writeFakeProgram(folder, name, answers, env)` writes a fake
+command-line program: a `.mjs` stub, a launcher (a `sh` script on macOS and Linux; a `.cmd` file
+with Windows line ends on Windows), and a JSON side file. The side file says what it answers, by
+its arguments: words on its output and errors, an exit code, never ending (`hang`), or a whole
+transcript played over its input and output. It also holds the environment the fake adds to its
+own, so an adapter that cleans the environment can't change what the test asked for. The fake
+writes down each start (its arguments, folder and environment), how much of its transcript it
+used, and any mismatch. Use it for version checks, argument checks, exit codes and error words.
+
+**The contract** (`contract.ts`). Every adapter must pass the same cases, started through its own
+`startRun` on the two-part machine, with the real tool box:
+
+| Case | The fake program | The run must |
+|---|---|---|
+| One turn | Says something, ends the turn | End `done`, with the words, and the program gone |
+| Two turns | The same, twice | Go on from the first turn's session in the second |
+| Stop | Says something, then keeps working | End `stopped` when told, and the program gone |
+| A tool box question | Asks `ask_engineer` | Show the question, take the answer, end `done` |
+| A permission | Asks to use a tool that isn't the tool box's | Ask you, take the answer, end `done` |
+| A failed turn | Ends with an error | End `failed` with the program's words |
+| A usage limit | Stops at the plan's limit | End `plan-limit` |
+| A crash | Exits in the middle of the turn | End `failed`, not hang |
+| A hang at start | Never answers | End on the time limit, not hang |
+
+Each adapter has a small driver: for each case it readies its fake and gives the connection. An
+adapter that can't support a case opts out of it with the reason, which shows in the test run.
+The Claude adapter's driver (`claude/contract.test.ts`) plays each case with the stand-in Claude
+Code above.
 
 ## How it compares
 

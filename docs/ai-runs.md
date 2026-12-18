@@ -9,8 +9,9 @@ For the whole loop in diagrams, where Kinora stops and waits for you, see
 
 ## Starting a run
 
-`startRun` in `packages/ai` (`run.ts`) starts your own Claude Code through the Agent SDK, sealed,
-as the test question does (see [ai-provider.md](ai-provider.md)), with a run folder that already
+`startRun` in `packages/ai` starts a run with the adapter of the way you chose (see "Adapters" in
+[ai-provider.md](ai-provider.md)). For Claude Code (`claude/run.ts`) it starts your own Claude
+Code through the Agent SDK, sealed, as the test question does, with a run folder that already
 holds the tool box's `request.json`:
 
 - No settings, instructions, hooks or plugins of yours (`settingSources: []`), no skills, and no
@@ -44,7 +45,7 @@ reads these, never the way's name.
 words with the parts or space it looks at ("Looking inside Stopper Unit (SUB)"), its end, the cost
 so far and the plan's usage limit. Claude Code repeats a message's usage with each of its parts, so
 tokens are counted once per message. While the run goes on, the cost is an estimate from a price
-list (`run-prices.ts`); Claude Code's own `total_cost_usd` replaces it at the end. On a plan login
+list (`claude/prices.ts`); Claude Code's own `total_cost_usd` replaces it at the end. On a plan login
 the share of the limit used is in `unifiedWindows` (measured), so that is read first.
 
 **The run folder.** Every 250 ms the runner looks for new questions and turns each into a
@@ -357,7 +358,7 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 up a part number or a datasheet, such as an air cylinder's stroke or an electric cylinder's speed.
 The instructions say to name the site each fact came from. The chat shows them as tool rows with a
 globe: "Searching the web for AB32-25 cylinder" and "Reading example.com" (`toolWords` in
-`run-reader.ts`). A page that can't be read fails its row and says why under it, like any tool.
+`tools.ts`). A page that can't be read fails its row and says why under it, like any tool.
 
 The first five, `cycle`, `select_steps` and `play` only read, and are marked so. `select_steps` and
 `play` check what they name, then the page shows it: their tool event carries `show` (the steps, or
@@ -457,7 +458,7 @@ depends on whose the cycle is:
 **A change to the engineer's motion.** The tool box writes `c1.change.json` (the `ToolboxChange`
 shape: why, each step it changes, adds or takes away, each group whose mount or carrying it
 changes, and `allowed`) and waits for `c1.answer.json`,
-as `ask_engineer` waits, with the same time limit. The runner (`run.ts`) hands it to the helper
+as `ask_engineer` waits, with the same time limit. The shared runner (`run.ts`) hands it to the helper
 (`onChange` in `RunSettings`), which:
 
 1. reads the motion as it is now and makes the change on it (`kinoraChange` in `packages/schema`):
@@ -634,7 +635,7 @@ does: its next turn resumes the chat's Claude Code session (see [Turns](#turns))
 ## Real runs and the score
 
 Tests never spend money, but the prompt and the tool answers are only right when a real Claude
-finds what moves. `real-run.test.ts` in `packages/ai` runs your own Claude Code once, signed in,
+finds what moves. `claude/real-run.test.ts` in `packages/ai` runs your own Claude Code once, signed in,
 on the test conveyor. It builds the conveyor, makes its part list with the worker as the helper
 does, starts a run, and gives no answer to questions, so Claude goes with its evidence. The run
 gets the same files as one in a new module of the app: each proposal it hands in is kept as the
@@ -644,7 +645,7 @@ CI never runs it. Each run spends real money from your plan or key: about US $0.
 conveyor, and the run stops at a US $2 spending limit.
 
 ```sh
-KINEMATE_REAL_RUN=conveyor pnpm exec vitest run packages/ai/src/real-run.test.ts --silent=false
+KINEMATE_REAL_RUN=conveyor pnpm exec vitest run packages/ai/src/claude/real-run.test.ts --silent=false
 ```
 
 `KINEMATE_REAL_RUN` can also be a STEP file of your own (add `KINEMATE_REAL_RUN_UP=z` when Z is up).
