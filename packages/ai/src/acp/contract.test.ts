@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { RunEvent } from "@kinemate/schema";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 import type { Run } from "../adapter.ts";
 import { adapterContract } from "../testing/contract.ts";
 import { type FakeProgram, PYTHON, writeFakeProgram, writeRunFolder } from "../testing/index.ts";
@@ -23,9 +23,10 @@ function transcriptFor(kind: AcpKind, scenario: string): string {
 }
 
 const fakes: FakeProgram[] = [];
-afterAll(async () => {
-  // Every frame Kinemate sent fit the transcripts.
-  for (const fake of fakes) expect(await fake.mismatch()).toBeNull();
+// Every frame Kinemate sent fit the transcripts. Checked after each test, while the fake's folder is
+// still there: the contract deletes its folders when its cases end, and a missing note reads as no mismatch.
+afterEach(async () => {
+  for (const fake of fakes.splice(0)) expect(await fake.mismatch()).toBeNull();
 });
 
 const NAMES: Record<AcpKind, string> = { antigravity: "Antigravity", "gemini-cli": "Gemini CLI", opencode: "OpenCode" };
