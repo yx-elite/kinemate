@@ -1168,13 +1168,15 @@ test("the Tour card lists a tour made from the motion: a new title, look and cam
   await page.getByRole("button", { name: "Make again" }).click();
   await expect.poll(savedTour).toEqual({ look: "caption" });
   await expect(rows).toHaveCount(made);
+});
 
-  // On Model the tour's button leads back to Motion with its card open, and the address forgets it asked.
-  await page.keyboard.press("Escape");
+test("on Model the tour's button leads to Motion with the Tour card open, and the address forgets it asked", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await acceptedOnTimeline(page);
   await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Model" }).click();
   await page.waitForURL(/\/model(\?|$)/);
   await page.getByRole("button", { name: "Showcase tour", exact: true }).click();
-  await expect(tourCard).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Showcase tour" })).toBeVisible();
   await expect(page).toHaveURL(/\/model\?view=motion(&|$)/);
   await expect(page).not.toHaveURL(/tour=/);
 });
