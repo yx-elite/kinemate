@@ -75,14 +75,25 @@ export async function findForReal(page: Page, watch: () => Promise<void> = async
   await untilDone(page, watch);
 }
 
-/** Waits until Kinora's run is done, and skips each question it asks. `watch` is called once a second meanwhile. */
+/**
+ * Waits until Kinora's run is done, and skips each question it asks: a lone question by its skip
+ * button, a set of questions by skipping each one, then sending them. `watch` is called once a
+ * second meanwhile.
+ */
 export async function untilDone(page: Page, watch: () => Promise<void> = async () => {}) {
   const motion = card(page);
   const stop = motion.getByRole("button", { name: "Stop", exact: true });
   await expect(stop).toBeVisible();
-  const skip = motion.getByRole("button", { name: "Skip, use your best guess" });
+  const skipOne = motion.getByRole("button", { name: "Skip, use your best guess" });
+  const asks = motion.getByRole("region", { name: "Kinora asks" });
+  const skipInSet = asks.getByRole("button", { name: "Skip", exact: true });
+  const sendSet = asks.getByRole("button", { name: "Send answers" });
   while (await stop.isVisible()) {
-    if (await skip.count()) await skip.first().click();
+    if (await skipOne.count()) await skipOne.first().click();
+    else if (await skipInSet.count()) {
+      if (await skipInSet.first().isEnabled()) await skipInSet.first().click();
+      if ((await sendSet.count()) && (await sendSet.first().isEnabled())) await sendSet.first().click();
+    }
     await watch();
     await page.waitForTimeout(1_000);
   }
