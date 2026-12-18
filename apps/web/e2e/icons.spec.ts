@@ -21,14 +21,14 @@ async function hover(row: Locator) {
 /** Lets the page draw a few frames: Motion starts a hover animation on the next one. */
 const nextFrames = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done())))));
 
-test("icons play when the pointer reaches the whole row", { tag: ["@home"] }, async ({ page }) => {
+test("icons play when the pointer reaches the whole row", { tag: ["@home", "@settings"] }, async ({ page }) => {
   await page.goto("/settings/appearance");
   for (const row of [page.getByRole("link", { name: "Home", exact: true }), page.getByRole("link", { name: "Appearance" }), page.getByRole("radio", { name: "Dark" }), page.getByRole("radio", { name: "Light" })]) {
     await expect.poll(await hover(row)).toBe(true);
   }
 });
 
-test("icons stay still when the computer asks for less motion", { tag: ["@home"] }, async ({ page }) => {
+test("icons stay still when the computer asks for less motion", { tag: ["@home", "@settings"] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/settings/appearance");
   for (const row of [page.getByRole("link", { name: "Home", exact: true }), page.getByRole("radio", { name: "Dark" })]) {

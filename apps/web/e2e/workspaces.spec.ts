@@ -55,7 +55,7 @@ test("a new workspace is still there after a restart, and opens from the list", 
   await fresh.close();
 });
 
-test("a module is added from its dialog, and the same name twice is refused", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
+test("a module is added from its dialog, and the same name twice is refused", { tag: ["@home", "@model"] }, async ({ page, request, baseURL }) => {
   const workspace = await makeWorkspace(request, baseURL!, "Packer");
   await page.goto(`/workspaces/${workspace.id}`);
   await expect(main(page).getByText("No modules yet")).toBeVisible();
@@ -83,7 +83,7 @@ test("a module is added from its dialog, and the same name twice is refused", { 
   await expect(dialog(page)).toBeVisible();
 });
 
-test("a module named in any language opens its own pages", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
+test("a module named in any language opens its own pages", { tag: ["@home", "@model"] }, async ({ page, request, baseURL }) => {
   const workspace = await makeWorkspace(request, baseURL!, "Linie");
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Förderband" });
   await page.goto(`/workspaces/${workspace.id}`);
@@ -145,7 +145,7 @@ test("a workspace is deleted from its card menu once its name is typed", { tag: 
   expect(await onDisk(workspace.path)).toBe(false);
 });
 
-test("a module is deleted from its menu on its page, or with a right-click on its row", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
+test("a module is deleted from its menu on its page, or with a right-click on its row", { tag: ["@home", "@model"] }, async ({ page, request, baseURL }) => {
   const workspace = await makeWorkspace(request, baseURL!, "Packer");
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Infeed" });
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Gripper" });

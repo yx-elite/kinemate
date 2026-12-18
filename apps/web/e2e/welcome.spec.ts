@@ -44,7 +44,7 @@ async function signedOut(page: Page) {
   return signedIn;
 }
 
-test("first start goes to the welcome page, which asks how teammates see you first", { tag: ["@welcome"] }, async ({ page }) => {
+test("first start goes to the welcome page, which asks how teammates see you first", { tag: ["@welcome", "@home"] }, async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/welcome$/);
   await expect(page.getByRole("heading", { name: "Welcome to Kinemate" })).toBeVisible();
@@ -170,7 +170,7 @@ test("a working API key goes only to the keychain, never to settings.json or the
   expect(bodies.join("\n")).not.toContain("secret-part");
 });
 
-test("Set up later goes home, and the welcome page doesn't come back", { tag: ["@welcome"] }, async ({ page }) => {
+test("Set up later goes home, and the welcome page doesn't come back", { tag: ["@welcome", "@home"] }, async ({ page }) => {
   await openAiStep(page);
   await page.getByRole("button", { name: "Set up later" }).click();
   await expect(page).toHaveURL(/\/$/);

@@ -503,7 +503,7 @@ test("the module's name is the switch that says what the stage shows, and leads 
   await page.waitForURL(/\/versions$/);
 });
 
-test("the version the module is just like now is marked, and has no Restore", { tag: ["@versions"] }, async ({ page }) => {
+test("the version the module is just like now is marked, and has no Restore", { tag: ["@versions", "@model"] }, async ({ page }) => {
   await twoVersions(page);
   await toVersions(page);
 
@@ -548,7 +548,7 @@ async function pressStop(page: Page) {
   await page.getByRole("dialog").getByRole("button", { name: "Stop building" }).click();
 }
 
-test("Stop building asks first when there are changes no version keeps: save and stop, stop without saving, or keep building", { tag: ["@versions", "@teamwork"] }, async ({ page, baseURL }) => {
+test("Stop building asks first when there are changes no version keeps: save and stop, stop without saving, or keep building", { tag: ["@versions", "@teamwork", "@model"] }, async ({ page, baseURL }) => {
   // Before the first import there is nothing to save: it stops at once.
   await openAndBuild(page, line.workspace.id);
   await pressStop(page);
