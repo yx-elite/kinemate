@@ -1,5 +1,5 @@
 import path from "node:path";
-import { type UsageBucket, UsageLine, UsageQuery, type UsageReport, type UsageSummary, type UsageTotal } from "@kinemate/schema";
+import { type ProviderKind, type UsageBucket, UsageLine, UsageQuery, type UsageReport, type UsageSummary, type UsageTotal } from "@kinemate/schema";
 import { appendJsonLine, readJsonLines } from "./fs/json-lines.ts";
 import { settingsFolder } from "./settings-store.ts";
 
@@ -20,9 +20,10 @@ export function addUsage(line: UsageLine): Promise<void> {
 /**
  * This computer's runs added up for today, this week from Monday and this month, by this
  * computer's clock at `now`, with the newest runs and each window of the plan's limit as the newest
- * run that saw it left it. A line cut short by a crash is skipped.
+ * run that saw it left it: a run of `adapter` when given, so one AI's plan never shows another's
+ * limits. A line cut short by a crash is skipped.
  */
-export async function usageSummary(now = new Date()): Promise<UsageSummary> {
+export async function usageSummary(now = new Date(), adapter?: ProviderKind): Promise<UsageSummary> {
   const lines = await readJsonLines(usagePath(), UsageLine);
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   // getDay() is 0 on Sunday, and a week starts on Monday.
@@ -30,7 +31,7 @@ export async function usageSummary(now = new Date()): Promise<UsageSummary> {
   const month = new Date(now.getFullYear(), now.getMonth(), 1);
   const since = (start: Date) => total(lines.filter((line) => new Date(line.at) >= start));
   const newestFirst = lines.toReversed();
-  const seen = newestFirst.find((line) => line.limit);
+  const seen = newestFirst.find((line) => line.limit && (!adapter || line.adapter === adapter));
   return {
     today: since(today),
     week: since(monday),

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ChatHead, Proposal, proposalProblems, RunEvent, ToolboxRequest, UsageLine } from "./ai-run.ts";
+import { ChatHead, Proposal, proposalProblems, RunEvent, RunModel, ToolboxRequest, UsageLine } from "./ai-run.ts";
 
 /** The changes the tool box's tests check too, so both give the same problems. */
 const shared = JSON.parse(readFileSync(new URL("../test/proposal-problems.json", import.meta.url), "utf-8"));
@@ -94,5 +94,15 @@ describe("files on this computer", () => {
     const request = { format: 1, tree: "/a/tree.json", parts: "/a/parts.json", up: "y", questions: "/r/questions", proposal: "/r/proposal.json", beat: "/r/beat", answerWithin: 1800 };
     expect(ToolboxRequest.parse(request)).toEqual(request);
     expect(ToolboxRequest.safeParse({ ...request, up: "x" }).success).toBe(false);
+  });
+});
+
+describe("RunModel", () => {
+  it("takes a model id, also one that names its service first, as OpenCode's do", () => {
+    for (const id of ["claude-opus-5-5", "gemini-3-pro", "claude-opus-4-6[1m]", "opencode/big-pickle", "openrouter/anthropic/claude-opus"]) expect(RunModel.safeParse(id).success, id).toBe(true);
+  });
+
+  it("refuses spaces, `..`, a `/` at either end or twice, and long ids", () => {
+    for (const id of ["", "two words", "/opencode/big-pickle", "opencode/", "opencode//big-pickle", "../secret", "opencode/../x", "a".repeat(121)]) expect(RunModel.safeParse(id).success, id).toBe(false);
   });
 });

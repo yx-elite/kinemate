@@ -1,11 +1,12 @@
-import type { CheckProblem, ProviderKind, ProviderStatus } from "@kinemate/schema";
+import type { CheckProblem, ProviderStatus } from "@kinemate/schema";
+import type { ClaudeKind } from "./kind.ts";
 import { KeychainError, readApiKey } from "../keychain.ts";
 import { errorText, NO_SAVED_KEY, problem } from "../problems.ts";
 import { claudeCodeVersion } from "./find-claude-code.ts";
 import { signedIn } from "./login-status.ts";
 
 /** Is Claude Code installed, and are you signed in (or is a key saved)? It never asks the AI anything. */
-export async function claudeStatus(kind: ProviderKind): Promise<Exclude<ProviderStatus, { state: "not-chosen" }>> {
+export async function claudeStatus(kind: ClaudeKind): Promise<Exclude<ProviderStatus, { state: "not-chosen" }>> {
   const found = await claudeCodeVersion();
   if (!found) return { state: "problem", kind, check: problem("installed", "missing") };
   const second = await secondCheck(kind, found.program);
@@ -14,7 +15,7 @@ export async function claudeStatus(kind: ProviderKind): Promise<Exclude<Provider
 }
 
 /** The signed-in tick, or a saved key. Gives the problem, or the account's email when all is well. */
-async function secondCheck(kind: ProviderKind, program: string): Promise<{ check: CheckProblem } | { account?: string }> {
+async function secondCheck(kind: ClaudeKind, program: string): Promise<{ check: CheckProblem } | { account?: string }> {
   try {
     if (kind === "claude-code") {
       const { check, email } = await signedIn(program);

@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 /** How often the usage is read again while the window is in front. The helper keeps a read of the plan for a minute. */
 const EVERY_MS = 60_000;
 
-type Usage = { summary?: UsageSummary; provider?: ProviderKind | null; plan?: PlanUsage | null };
+type Usage = { summary?: UsageSummary; provider?: ProviderKind | null; planLimit?: boolean; plan?: PlanUsage | null };
 
 /** The newest read, so a page the side panel moves to shows it at once and reads it again behind. */
 const kept: Usage = {};
@@ -16,15 +16,16 @@ const kept: Usage = {};
 async function readUsage(): Promise<Usage> {
   const [summary, account] = await Promise.all([
     api.get("usage", UsageSummary).catch(() => kept.summary),
-    api.get("usage/account", UsageAccount).catch(() => ({ provider: kept.provider ?? null, plan: kept.plan ?? null })),
+    api.get("usage/account", UsageAccount).catch(() => ({ provider: kept.provider ?? null, planLimit: kept.planLimit ?? false, plan: kept.plan ?? null })),
   ]);
   return Object.assign(kept, { summary, ...account });
 }
 
 /**
- * This computer's runs added up, the AI you chose, and your Claude plan as Claude Code reads it, read
- * again every minute while the window is in front and when it comes back. `plan` is null with an API
- * key or when Claude Code can't answer, and undefined until the first read. `refresh` reads all now.
+ * This computer's runs added up, the AI you chose, whether it runs on a plan (`planLimit`), and that
+ * plan as its program reads it, read again every minute while the window is in front and when it
+ * comes back. `plan` is null with an API key or when the program can't answer, and undefined until
+ * the first read. `refresh` reads all now.
  */
 export function useUsage(initial?: UsageSummary) {
   const [usage, setUsage] = useState<Usage>({ ...kept, summary: kept.summary ?? initial });

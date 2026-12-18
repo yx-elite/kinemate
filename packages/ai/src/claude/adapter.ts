@@ -1,4 +1,5 @@
-import { CHECK_STEPS, type ProviderKind } from "@kinemate/schema";
+import { CHECK_STEPS } from "@kinemate/schema";
+import type { ClaudeKind } from "./kind.ts";
 import type { Adapter } from "../adapter.ts";
 import { readApiKey } from "../keychain.ts";
 import { CLAUDE_CHECKS } from "./checks.ts";
@@ -12,7 +13,7 @@ import { claudeStatus } from "./status.ts";
  * Your own Claude Code, for one way of running it: with your own sign-in and plan ("claude-code"),
  * or with your Anthropic API key from the keychain ("api-key").
  */
-export function claudeAdapter(kind: ProviderKind): Adapter<ClaudeConnection> {
+export function claudeAdapter(kind: ClaudeKind): Adapter<ClaudeConnection> {
   const capabilities = claudeCapabilities(kind);
   return {
     kind,

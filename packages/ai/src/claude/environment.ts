@@ -1,4 +1,4 @@
-import type { ProviderKind } from "@kinemate/schema";
+import type { ClaudeKind } from "./kind.ts";
 
 /**
  * Settings that a running Claude Code session leaves behind. Kinemate may itself be started
@@ -9,7 +9,7 @@ const SESSION_LEFTOVERS = ["CLAUDECODE", "CLAUDE_AGENT_SDK_VERSION", "CLAUDE_PID
 const SESSION_PREFIX = "CLAUDE_CODE_";
 
 /** For each mode: `CLAUDE_CODE_` settings that a person sets on purpose, and sign-ins that must not leak in. */
-const RULES: Record<ProviderKind, { kept: string[]; removed: string[] }> = {
+const RULES: Record<ClaudeKind, { kept: string[]; removed: string[] }> = {
   // Your own sign-in. A stray API key would bill you by surprise, so it goes.
   "claude-code": {
     kept: [
@@ -34,7 +34,7 @@ const RULES: Record<ProviderKind, { kept: string[]; removed: string[] }> = {
  * this starts from yours and takes out what doesn't belong. On Windows, names ignore case.
  */
 export function cleanEnvironment(
-  mode: ProviderKind,
+  mode: ClaudeKind,
   apiKey: string | undefined,
   source: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,

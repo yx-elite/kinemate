@@ -18,6 +18,9 @@ export function limitName(window: string, { small = false, scoped = false } = {}
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+/** A name the program gave, shorter for the side panel: "Gemini Models · Weekly" becomes "Gemini · Weekly". */
+const shortName = (name: string) => name.replace(/ models(?= · )/i, "");
+
 const TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const DAY_AND_TIME = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const WEEKDAY_AND_TIME = new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
@@ -44,7 +47,7 @@ function fillOf(used: number): string {
 }
 
 /**
- * Each window of your Claude plan's limit: its name, when it resets, how much is used and a thin bar
+ * Each window of your plan's limit: its name, as the program gives it or from its window, when it resets, how much is used and a thin bar
  * whose colour says how much is left.
  * A window that reset since Kinemate saw it shows 0%, as nothing used it since. Small in the side
  * panel, larger in Settings.
@@ -56,7 +59,7 @@ export function PlanLimits({ limits, now = new Date(), small = false }: { limits
       {limits.map((limit) => {
         const reset = limit.resetsAt !== null && new Date(limit.resetsAt) <= now;
         const used = reset ? 0 : Math.min(100, Math.round(limit.used * 100));
-        const name = limitName(limit.window, { small, scoped });
+        const name = limit.name ? (small ? shortName(limit.name) : limit.name) : limitName(limit.window, { small, scoped });
         return (
           <li key={limit.window} className="flex flex-col gap-1.5">
             <div className={cn("flex items-baseline justify-between gap-3", small ? "text-xs" : "text-sm")}>

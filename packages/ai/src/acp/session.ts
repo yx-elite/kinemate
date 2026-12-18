@@ -1,0 +1,91 @@
+import { readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import type { InitializeResponse, McpServerStdio, SessionConfigOption } from "@agentclientprotocol/sdk/unstable";
+import { RUN_INSTRUCTIONS } from "../run-prompt.ts";
+import { isObject } from "./connection.ts";
+import { type AcpProgram, ACP_PROGRAMS, SERVER_NAME } from "./programs.ts";
+
+/** Kinemate's version, as it introduces itself in `initialize`. */
+export const KINEMATE_VERSION = "0.1.0";
+
+/** The first line of an instructions file Kinemate writes, so it knows the file is its own. */
+const MARK = "<!-- Kinora's instructions. Kinemate writes this file before every run: changes are lost. -->";
+
+/** The tool box as an MCP server the program starts, exactly as the Claude Code adapter starts it. */
+export function toolboxServer(python: string, folder: string): McpServerStdio {
+  return { name: SERVER_NAME, command: python, args: ["-m", "kinemate_toolbox", folder], env: [{ name: "PYTHONUTF8", value: "1" }] };
+}
+
+/** The value at `keys` inside `value`, or undefined. */
+function at(value: unknown, keys: readonly string[]): unknown {
+  return keys.reduce<unknown>((inside, key) => (isObject(inside) ? inside[key] : undefined), value);
+}
+
+/** `value` placed at `keys`, such as { a: { b: value } } for ["a", "b"]. */
+function nest(keys: readonly string[], value: unknown): Record<string, unknown> {
+  return keys.reduceRight<Record<string, unknown>>((inside, key) => ({ [key]: inside }), value as Record<string, unknown>);
+}
+
+/** `a` and `b` merged, objects inside them too. */
+function merge(a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> {
+  const merged = { ...a };
+  for (const [key, value] of Object.entries(b)) merged[key] = isObject(merged[key]) && isObject(value) ? merge(merged[key] as Record<string, unknown>, value) : value;
+  return merged;
+}
+
+/** The program can't take Kinora's instructions, so the run doesn't start without them. */
+export class NoInstructions extends Error {
+  constructor(spec: AcpProgram) {
+    super(`This version of ${spec.name} can't take Kinora's instructions. Update ${spec.name}, then try again.`);
+    this.name = "NoInstructions";
+  }
+}
+
+/**
+ * The `_meta` of `session/new`: the program's own extras and, for a program that takes them there,
+ * Kinora's instructions. Throws `NoInstructions` when the program doesn't advertise the place.
+ * Going on from a session gets only the extras: the program kept the instructions with it.
+ */
+export function sessionMeta(spec: AcpProgram, initialized: InitializeResponse, fresh: boolean): { _meta?: Record<string, unknown> } {
+  let meta: Record<string, unknown> = { ...spec.sessionMeta };
+  if (spec.instructions.via === "session-meta") {
+    if (at(initialized.agentCapabilities?._meta, spec.instructions.path) !== true) throw new NoInstructions(spec);
+    if (fresh) meta = merge(meta, nest(spec.instructions.path, RUN_INSTRUCTIONS));
+  }
+  return Object.keys(meta).length > 0 ? { _meta: meta } : {};
+}
+
+/**
+ * Writes Kinora's instructions into the folder the program works in, for a program that reads
+ * them from a file there, and takes away such files of the other programs that Kinemate wrote:
+ * a chat may have run on another program before, and some read each other's files.
+ */
+export async function placeInstructions(spec: AcpProgram, work: string): Promise<void> {
+  const files = new Set(Object.values(ACP_PROGRAMS).flatMap((program) => (program.instructions.via === "folder-file" ? [program.instructions.file] : [])));
+  for (const file of files) {
+    if (spec.instructions.via === "folder-file" && spec.instructions.file === file) continue;
+    const place = path.join(work, file);
+    if ((await readFile(place, "utf8").catch(() => "")).startsWith(MARK)) await rm(place, { force: true });
+  }
+  if (spec.instructions.via === "folder-file") await writeFile(path.join(work, spec.instructions.file), `${MARK}\n\n${RUN_INSTRUCTIONS}\n`, { mode: 0o600 });
+}
+
+/** How the session can go on, by what the program advertised: Kinemate's choice first, else the other. */
+export function goOnWith(spec: AcpProgram, initialized: InitializeResponse): "resume" | "load" | undefined {
+  const caps = initialized.agentCapabilities;
+  const offers = { resume: isObject(caps?.sessionCapabilities) && isObject(caps.sessionCapabilities.resume), load: caps?.loadSession === true };
+  const other = spec.resumeWith === "resume" ? "load" : "resume";
+  return offers[spec.resumeWith] ? spec.resumeWith : offers[other] ? other : undefined;
+}
+
+/** A choice the program offers, such as the model, by its category or its id. */
+export function configOption(options: readonly SessionConfigOption[] | null | undefined, category: string): Extract<SessionConfigOption, { type: "select" }> | undefined {
+  const found = (options ?? []).find((option) => option.category === category || option.id === category);
+  return found?.type === "select" ? found : undefined;
+}
+
+/** The values of a choice the program offers, flat, with their names. */
+export function choices(option: Extract<SessionConfigOption, { type: "select" }> | undefined): { value: string; name: string; description?: string | null }[] {
+  if (!option) return [];
+  return option.options.flatMap((entry) => ("options" in entry ? entry.options : [entry]));
+}

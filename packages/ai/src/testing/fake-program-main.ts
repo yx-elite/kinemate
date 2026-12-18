@@ -1,6 +1,7 @@
 // The body of every fake program `writeFakeProgram` writes. Plain Node runs it, without a build, so
-// it imports nothing but Node itself and the transcript player.
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+// it imports nothing but Node itself and the transcript player, and the MCP client only once a
+// transcript calls a tool.
+import { appendFileSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { matchFrame, readTranscript, Replayer, TranscriptMismatch } from "./transcript.ts";
 
@@ -38,9 +39,14 @@ export async function runFake(settingsFile: URL): Promise<void> {
 /** Plays the program's side of a transcript, writes down how far it got and any mismatch, and gives its exit code. */
 async function play(settings: FakeSettings, file: string, workspace: string | undefined): Promise<number> {
   const replayer = new Replayer(readTranscript(readFileSync(file, "utf8")), workspace);
-  const used = () => writeFileSync(settings.used, JSON.stringify(replayer.used()));
+  // Written beside, then moved in place, so a program stopped while it writes never leaves half a file.
+  const used = () => {
+    writeFileSync(`${settings.used}.part`, JSON.stringify(replayer.used()));
+    renameSync(`${settings.used}.part`, settings.used);
+  };
   const lines = createInterface({ input: process.stdin });
   const input = lines[Symbol.asyncIterator]();
+  const toolbox = new Toolbox();
   try {
     used();
     for (;;) {
@@ -51,12 +57,19 @@ async function play(settings: FakeSettings, file: string, workspace: string | un
         used();
       }
       if (step.then === "exit") return step.status ?? 0;
+      if (step.tool) {
+        await toolbox.call(step.tool.name, step.tool.args);
+        used();
+        continue;
+      }
       // Waits for Kinemate's next frame. Once all is said, a closed input ends it as a program does,
       // and any frame still sent doesn't fit.
       const line = await input.next();
       if (line.done) return 0;
       try {
-        replayer.send(JSON.parse(line.value));
+        const frame = JSON.parse(line.value) as unknown;
+        replayer.send(frame);
+        toolbox.heard(frame);
         used();
       } catch (error) {
         const mismatch = error instanceof TranscriptMismatch ? error : new TranscriptMismatch(replayer.used().used, "(not JSON)", null, line.value);
@@ -69,5 +82,43 @@ async function play(settings: FakeSettings, file: string, workspace: string | un
     // Let go of the input, so Node can end while Kinemate still holds it open.
     lines.close();
     process.stdin.destroy();
+    await toolbox.close();
+  }
+}
+
+/** One MCP server as an ACP client sends it (`mcpServers` of `session/new`). */
+type StdioServer = { name: string; command: string; args: string[]; env?: { name: string; value: string }[] };
+type McpClient = { callTool(params: { name: string; arguments: Record<string, unknown> }, schema?: undefined, options?: { timeout: number }): Promise<unknown>; close(): Promise<void> };
+
+/**
+ * The tool box, as a program starts it: from the last `mcpServers` Kinemate sent, on its first use,
+ * over the MCP SDK's own client. A tool's answer is not checked: the transcript says what comes next.
+ */
+class Toolbox {
+  private server?: StdioServer;
+  private client?: McpClient;
+
+  /** Keeps the MCP server in a frame Kinemate sent, if it holds one. */
+  heard(frame: unknown): void {
+    const params = frame && typeof frame === "object" ? (frame as { params?: { mcpServers?: unknown } }).params : undefined;
+    const servers = Array.isArray(params?.mcpServers) ? (params.mcpServers as StdioServer[]) : [];
+    if (servers[0]) this.server = servers[0];
+  }
+
+  async call(name: string, args: Record<string, unknown>): Promise<void> {
+    if (!this.client) {
+      if (!this.server) throw new Error("The transcript calls a tool, but Kinemate sent no MCP server.");
+      const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+      const { StdioClientTransport } = await import("@modelcontextprotocol/sdk/client/stdio.js");
+      const env = Object.fromEntries([...Object.entries(process.env), ...(this.server.env ?? []).map(({ name, value }) => [name, value])].filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+      const client = new Client({ name: "fake-acp-program", version: "1.0.0" });
+      await client.connect(new StdioClientTransport({ command: this.server.command, args: this.server.args, env, stderr: "inherit" }));
+      this.client = client as unknown as McpClient;
+    }
+    await this.client.callTool({ name, arguments: args }, undefined, { timeout: 3_600_000 });
+  }
+
+  async close(): Promise<void> {
+    await this.client?.close().catch(() => {});
   }
 }

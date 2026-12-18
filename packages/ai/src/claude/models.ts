@@ -1,4 +1,5 @@
-import { type AiModel, AiModels, type ProviderKind, RunEffort } from "@kinemate/schema";
+import { type AiModel, AiModels, RunEffort } from "@kinemate/schema";
+import type { ClaudeKind } from "./kind.ts";
 import { askQuietly } from "./quiet-session.ts";
 
 /**
@@ -7,7 +8,7 @@ import { askQuietly } from "./quiet-session.ts";
  * name such as "opus" becomes the model it stands for, and "Default" is left out, because its model
  * is listed too.
  */
-export function listModels(program: string, mode: ProviderKind, apiKey?: string): Promise<AiModel[]> {
+export function listModels(program: string, mode: ClaudeKind, apiKey?: string): Promise<AiModel[]> {
   return askQuietly(program, mode, apiKey, async (session) => {
     const listed = new Map<string, AiModel>();
     for (const row of await session.supportedModels()) {

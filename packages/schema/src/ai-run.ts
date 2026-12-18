@@ -469,10 +469,12 @@ export type RunCost = z.infer<typeof RunCost>;
 export const RunEnd = z.enum(["done", "stopped", "spending-limit", "time-limit", "plan-limit", "lock-lost", "failed", "app-closed"]);
 export type RunEnd = z.infer<typeof RunEnd>;
 
-/** How much of a Claude plan's usage limit is used, from Claude Code's rate limit event. Plan logins only. */
+/** How much of a plan's usage limit is used, such as from Claude Code's rate limit event. Plan logins only. */
 export const PlanLimit = z.object({
-  /** Which limit, such as "five_hour" or "seven_day". */
+  /** Which limit, such as "five_hour" or "seven_day", or "gemini-5h" in Antigravity. */
   window: z.string().min(1),
+  /** Its name on screen, when the program names it, such as "Gemini Models · 5-hour". Without it the screens name the window. */
+  name: z.string().min(1).optional(),
   /** From 0 to 1. */
   used: z.number().min(0),
   resetsAt: z.iso.datetime().nullable(),
@@ -521,8 +523,8 @@ export type TimelineShow = z.infer<typeof TimelineShow>;
 /** When a run event happened: seconds after its chat started. */
 const when = { at: z.number().nonnegative().optional() };
 
-/** A Claude Code session's id. It goes to Claude Code as an argument, so only safe letters. */
-export const SessionId = z.string().regex(/^[A-Za-z0-9-]{1,100}$/);
+/** A session's id, as the program that keeps it names it. It may go to a program as an argument, so only safe letters. */
+export const SessionId = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
 
 /**
  * What a Claude Code session cost so far, as Claude Code counts it at the end of a run. A resumed
@@ -733,9 +735,10 @@ export const UsageSummary = z.object({ today: UsageTotal, week: UsageTotal, mont
 export type UsageSummary = z.infer<typeof UsageSummary>;
 
 /**
- * Your Claude plan as Claude Code reads it, without asking the AI anything: its name, the account's
- * email, every window of its limit (5-hour, weekly, weekly for one model) and whether extra usage is
- * on. A window of one model only has the id `seven_day:<model>`, such as `seven_day:Fable`.
+ * Your plan as its program reads it, without asking the AI anything: its name, the account's email,
+ * every window of its limit (5-hour, weekly, weekly for one model) and whether extra usage is on.
+ * Null where the program doesn't say. In Claude Code, a window of one model only has the id
+ * `seven_day:<model>`, such as `seven_day:Fable`.
  */
 export const PlanUsage = z.object({
   plan: z.string().min(1).nullable(),
@@ -745,8 +748,11 @@ export const PlanUsage = z.object({
 });
 export type PlanUsage = z.infer<typeof PlanUsage>;
 
-/** Which AI you chose, and its plan when it has one: what the side panel and Settings › AI show at the top. */
-export const UsageAccount = z.object({ provider: ProviderKind.nullable(), plan: PlanUsage.nullable() });
+/**
+ * Which AI you chose, whether it runs on a plan with limits (`planLimit`), and that plan when it
+ * could be read: what the side panel and Settings › AI show at the top.
+ */
+export const UsageAccount = z.object({ provider: ProviderKind.nullable(), planLimit: z.boolean(), plan: PlanUsage.nullable() });
 export type UsageAccount = z.infer<typeof UsageAccount>;
 
 /** How far back the Usage page looks: by day for 7 and 30 days, by month for 12 months. */
@@ -828,13 +834,15 @@ export const RunNote = z.object({
 export type RunNote = z.infer<typeof RunNote>;
 
 /**
- * A model your Claude Code offers, by the id it takes for `--model`, such as "claude-fable-5-2".
- * Claude Code says which ones (`AiModel`), so a new model needs no change here.
+ * A model your AI offers, by the id it takes, such as "claude-fable-5-2", or "opencode/big-pickle"
+ * where a program names the service first. The program says which ones (`AiModel`), so a new model
+ * needs no change here. No spaces, no `..`, and no `/` at either end or twice in a row.
  */
 export const RunModel = z
   .string()
-  .max(80)
-  .regex(/^[a-z0-9][\w.[\]-]*$/i, "That is not a model name.");
+  .max(120)
+  .regex(/^[a-z0-9][\w.[\]-]*(?:\/[\w.[\]-]+)*$/i, "That is not a model name.")
+  .refine((id) => !id.includes(".."), "That is not a model name.");
 export type RunModel = z.infer<typeof RunModel>;
 
 /** How hard the model thinks before it acts: more finds more, and costs more. */

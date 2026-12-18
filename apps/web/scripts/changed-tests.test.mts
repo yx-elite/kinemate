@@ -32,7 +32,8 @@ describe("gitLists on a real repo", () => {
 
     const files = gitLists("main").flatMap((args) => splitNames(git(...args)));
     expect(new Set(files)).toEqual(new Set(["settings/moved.tsx", "home/moved.tsx", "écran.tsx"]));
-  });
+    // Real git commands, which start slowly on Windows.
+  }, 30_000);
 });
 
 describe("pickTests", () => {

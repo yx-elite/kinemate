@@ -248,7 +248,8 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
       if (held && ending.end === "failed" && !ended) {
         held = undefined;
         await attempt?.stop();
-        ending = await once(settings.fresh ?? settings.message);
+        // A Stop while the old try ended starts nothing new.
+        if (!ended) ending = await once(settings.fresh ?? settings.message);
       }
     } catch (error) {
       // From here the caller has the run, so a start that fails ends it as a failed run.

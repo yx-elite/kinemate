@@ -4,6 +4,7 @@ import { SettingsProblem } from "@/components/settings/settings-card";
 import { SkillsCard } from "@/components/settings/skills-card";
 import { AccountLimits } from "@/components/settings/account-limits";
 import { KinoraChanges } from "@/components/settings/kinora-changes";
+import { hasPlanLimit } from "@/server/usage-account";
 
 /** Settings › AI: how Kinemate talks to the AI, who pays for it and how much is left, whether Kinora asks before it changes the motion, and the skills kept here. */
 export async function AiProviderSection() {
@@ -12,7 +13,15 @@ export async function AiProviderSection() {
   return (
     <div className="flex flex-col gap-stack">
       <AiSettings provider={settings.provider} />
-      {settings.provider && <AccountLimits provider={settings.provider} summary={await usageSummary()} spendingLimitUsd={settings.spendingLimitUsd} spendingLimitOn={settings.spendingLimitOn} />}
+      {settings.provider && (
+        <AccountLimits
+          provider={settings.provider}
+          onPlan={hasPlanLimit(settings.provider.kind)}
+          summary={await usageSummary(new Date(), settings.provider.kind)}
+          spendingLimitUsd={settings.spendingLimitUsd}
+          spendingLimitOn={settings.spendingLimitOn}
+        />
+      )}
       <KinoraChanges saved={settings.askBeforeChange} />
       <SkillsCard skills={settings.skills} />
     </div>

@@ -25,7 +25,7 @@ export const END_WORDS: Record<RunEnd, string> = {
   stopped: "You stopped it",
   "spending-limit": "Stopped at the spending limit",
   "time-limit": "Stopped at the time limit",
-  "plan-limit": "Your Claude plan's usage limit is reached",
+  "plan-limit": "Your plan's usage limit is reached",
   "lock-lost": "Stopped: this window doesn't build the module any more",
   failed: "Something went wrong",
   "app-closed": "Stopped when Kinemate closed",

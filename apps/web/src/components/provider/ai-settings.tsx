@@ -18,6 +18,9 @@ import { SignIn } from "./sign-in";
 const KIND_TEXT: Record<Provider["kind"], string> = {
   "claude-code": "Runs Claude Code on this computer, with your own sign-in and plan.",
   "api-key": "Your own Anthropic API key. You pay for what you use.",
+  antigravity: "Runs Antigravity on this computer, with your own Google sign-in.",
+  "gemini-cli": "Runs Gemini CLI on this computer, with your own Google sign-in.",
+  opencode: "Runs OpenCode on this computer, with the providers you set up in it.",
 };
 
 /** Settings → AI settings: what is chosen, whether it works, and the saved key. */

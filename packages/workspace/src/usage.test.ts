@@ -66,6 +66,10 @@ describe("usage", () => {
       { ...limit, seenAt: new Date("2026-12-16T11:30").toISOString() },
       { ...weekly, seenAt: new Date("2026-12-16T11:30").toISOString() },
     ]);
+
+    // Another AI's plan never shows these.
+    expect((await usageSummary(new Date("2026-12-16T12:00"), "antigravity")).limits).toEqual([]);
+    expect((await usageSummary(new Date("2026-12-16T12:00"), "claude-code")).limits).toHaveLength(2);
   });
 
   it("skips a line a crash cut short, and counts nothing before the first run", async () => {

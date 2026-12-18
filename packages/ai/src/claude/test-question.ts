@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { type Options, query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { ProviderKind } from "@kinemate/schema";
+import type { ClaudeKind } from "./kind.ts";
 import { claudeProcess } from "./process.ts";
 import { cleanEnvironment } from "./environment.ts";
 import { errorText } from "../problems.ts";
@@ -48,7 +48,7 @@ type Conversation = { messages: SDKMessage[]; stderr: string; seconds: number; t
  */
 export async function holdTestConversation(
   program: string,
-  mode: ProviderKind,
+  mode: ClaudeKind,
   apiKey?: string,
   timeLimitMs = TEST_QUESTION_TIME_LIMIT_MS,
 ): Promise<Conversation> {
@@ -83,7 +83,7 @@ export async function holdTestConversation(
 /** Asks the test question and says if Claude Code answered, how fast, and what it cost. */
 export async function askTestQuestion(
   program: string,
-  mode: ProviderKind,
+  mode: ClaudeKind,
   apiKey?: string,
   timeLimitMs = TEST_QUESTION_TIME_LIMIT_MS,
 ): Promise<TestOutcome & { seconds: number }> {

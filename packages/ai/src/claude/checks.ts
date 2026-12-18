@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import type { CheckResult, CheckStep, ProviderKind } from "@kinemate/schema";
+import type { CheckResult, CheckStep } from "@kinemate/schema";
+import type { ClaudeKind } from "./kind.ts";
 import { readApiKey, saveApiKey } from "../keychain.ts";
 import { NO_SAVED_KEY, passed, problem } from "../problems.ts";
 import { claudeCodeVersion, findClaudeCode } from "./find-claude-code.ts";
@@ -10,7 +11,7 @@ import { askTestQuestion } from "./test-question.ts";
  * What a tick needs. `apiKey` is the key typed on the screen, for API key mode only. Left out,
  * the ticks use the key saved in the keychain, so "Test again" works without typing it again.
  */
-type CheckInput = { mode: ProviderKind; apiKey?: string };
+type CheckInput = { mode: ClaudeKind; apiKey?: string };
 
 /** Claude Code's ticks, for both ways of running it. Each may throw: `runCheck` turns that into a failed tick. */
 export const CLAUDE_CHECKS: Record<CheckStep, (input: CheckInput) => Promise<CheckResult>> = {
@@ -63,7 +64,7 @@ function fingerprint(key: string): string {
   return createHash("sha256").update(key).digest("hex");
 }
 
-async function testQuestionTick(step: CheckStep, mode: ProviderKind, apiKey?: string): Promise<CheckResult> {
+async function testQuestionTick(step: CheckStep, mode: ClaudeKind, apiKey?: string): Promise<CheckResult> {
   const program = await findClaudeCode();
   if (!program) return problem(step, "missing");
   const outcome = await askTestQuestion(program, mode, apiKey);

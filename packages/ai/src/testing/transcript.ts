@@ -19,11 +19,14 @@ export type TranscriptHeader = {
 
 /**
  * One line after the header. `send`: a frame Kinemate must send, in this order. `receive`: a frame
- * the program answers, `afterMs` after the line before. `exit`: the program ends with `status`.
+ * the program answers, `afterMs` after the line before. `tool`: the program calls the tool box's tool
+ * `name` with `args`, as a program does over MCP, and goes on once it answers. `exit`: the program
+ * ends with `status`.
  */
 export type TranscriptEntry =
   | { type: "send"; label: string; frame: unknown }
   | { type: "receive"; label: string; frame: unknown; afterMs?: number }
+  | { type: "tool"; label: string; name: string; args: Record<string, unknown> }
   | { type: "exit"; status: number };
 
 export type Transcript = { header: TranscriptHeader; entries: TranscriptEntry[] };
@@ -47,7 +50,7 @@ export function readTranscript(text: string): Transcript {
     });
   if (header?.type !== "transcript") throw new Error('A transcript starts with a header: {"type":"transcript", ...}.');
   for (const [at, entry] of entries.entries()) {
-    if (!["send", "receive", "exit"].includes(String(entry.type))) throw new Error(`Line ${at + 2} of the transcript has no known type: ${JSON.stringify(entry)}`);
+    if (!["send", "receive", "tool", "exit"].includes(String(entry.type))) throw new Error(`Line ${at + 2} of the transcript has no known type: ${JSON.stringify(entry)}`);
   }
   return { header: header as TranscriptHeader, entries: entries as TranscriptEntry[] };
 }
@@ -107,8 +110,11 @@ export class TranscriptMismatch extends Error {
   }
 }
 
-/** What happens next in a transcript: frames to answer with (each after its wait), then a stop. */
-export type Step = { receive: { frame: unknown; afterMs: number }[]; then: "send" | "exit" | "end"; status?: number };
+/**
+ * What happens next in a transcript: frames to answer with (each after its wait), then a stop: wait
+ * for Kinemate, call a tool (`tool`), exit with `status`, or the end.
+ */
+export type Step = { receive: { frame: unknown; afterMs: number }[]; then: "send" | "tool" | "exit" | "end"; status?: number; tool?: { name: string; args: Record<string, unknown> } };
 
 /**
  * Plays the program's side of a transcript. Call `next` for what the program says until it waits,
@@ -125,7 +131,7 @@ export class Replayer {
     this.workspace = workspace;
   }
 
-  /** The frames the program says now, and whether it then waits for Kinemate, exits or has said all. */
+  /** The frames the program says now, and whether it then waits for Kinemate, calls a tool, exits or has said all. */
   next(): Step {
     const receive: Step["receive"] = [];
     for (;;) {
@@ -134,6 +140,7 @@ export class Replayer {
       if (entry.type === "send") return { receive, then: "send" };
       this.cursor += 1;
       if (entry.type === "exit") return { receive, then: "exit", status: entry.status };
+      if (entry.type === "tool") return { receive, then: "tool", tool: { name: entry.name, args: entry.args } };
       receive.push({ frame: fillFrame(entry.frame, this.workspace), afterMs: entry.afterMs ?? 0 });
     }
   }

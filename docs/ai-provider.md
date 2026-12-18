@@ -1,10 +1,13 @@
 # AI provider
 
 Kinemate uses AI to suggest how a machine moves. It doesn't have its own AI account. It talks to
-the AI in one of two ways, and you choose which:
+the AI in one of these ways, and you choose which:
 
 - **Use Claude Code** (recommended): your own Claude Code, with your own sign-in and plan.
 - **Use an API key**: your own Anthropic API key, kept in the computer's keychain.
+- **Use Antigravity, Gemini CLI or OpenCode**: your own copy of one of these programs, with its
+  own sign-in, over the Agent Client Protocol (see [ACP programs](#acp-programs)). Settings can't
+  choose them yet.
 
 Before any chat exists, Kinemate checks that the way you chose really works. This page explains
 the checks, exactly what Kinemate runs on your computer, and what it never keeps. It is written
@@ -30,8 +33,9 @@ plugs in without changing the helper or the screens. An adapter:
 - lists its models (`listModels`), starts one turn of a chat (`startRun`), deletes a chat's
   session (`forgetSession`) and, with `planLimit`, reads the plan (`readPlan`).
 
-`registry.ts` maps each kind to its adapter. Today both kinds, `claude-code` and `api-key`, are the
-Claude adapter (`packages/ai/src/claude/`), in its two ways.
+`registry.ts` maps each kind to its adapter. `claude-code` and `api-key` are the Claude adapter
+(`packages/ai/src/claude/`), in its two ways. `antigravity`, `gemini-cli` and `opencode` are the
+ACP adapter (`packages/ai/src/acp/`), one for each program.
 
 **What is shared and what is the adapter's own.** A run has two parts:
 
@@ -85,22 +89,26 @@ status below, so opening a page never asks the AI anything.
   it deletes the key from the keychain, and the AI goes back to "not set up".
 
 **Settings → AI settings → Account and limits.** A second card (`account-limits.tsx`). It reads
-`GET /api/usage/account`, which asks Claude Code who is signed in and how much of the plan is used.
-That question costs nothing: it opens a sealed session (`askQuietly` in
-`claude/quiet-session.ts`) that sends no prompt, and reads the plan with `readPlan`
-(`claude/plan-usage.ts`). The helper keeps the answer for 60 seconds. It asks only when the
-adapter can read a plan (`planLimit` in its capabilities, below).
+`GET /api/usage/account`, which asks the AI's program who is signed in and how much of the plan is
+used. That question costs nothing. Claude Code gets a sealed session (`askQuietly` in
+`claude/quiet-session.ts`) that sends no prompt, and `readPlan` (`claude/plan-usage.ts`) reads the
+plan from it. Antigravity gets `agy usage` (see "Antigravity's plan" below). The helper keeps the
+answer for 60 seconds. It asks only when the adapter can read a plan (`planLimit` in its
+capabilities, below). Until it has an answer, the screens show the limits the newest run of the
+same AI saw.
 
-- **Signed in as** (Claude plan): the plan name, such as "Claude Max", and the email, with
-  **Read** to ask again. With an API key it says "API key · Pay as you go".
-- **Plan limits** (Claude plan): every window the plan has, such as the 5-hour limit, the weekly
-  limit and a weekly limit for one model, each with when it resets and a round bar. The bar is green
+- **Signed in as** (on a plan): the plan name, such as "Claude Max", and the email, with **Read** to
+  ask again. A program that names neither shows "Antigravity plan". With an API key it says
+  "API key · Pay as you go".
+- **Plan limits** (on a plan): every window the plan has, such as the 5-hour limit, the weekly
+  limit and a weekly limit for one model, each with when it resets and a round bar. A window the
+  program names itself keeps its name, such as "Gemini Models · 5-hour" (`name` in `PlanLimit`). The bar is green
   while under half is used, yellow from half and red from 80%. "Extra usage" says if the plan may go
   past its limits.
 - **Spent** (API key): today, this week and this month.
 - **Spending limit per run**: a switch and $1, $2, $5 or $10. It only applies to an API key, where
   it is on unless you turn it off (`spendingLimitOn` and `spendingLimitUsd` in `settings.json`). On a
-  Claude plan it is off and locked, because the plan's own limits stop runs.
+  plan it is off and locked, because the plan's own limits stop runs.
 - **All runs**: opens the Usage page.
 
 **Settings → Usage.** Every run on this computer (`components/usage/`, from
@@ -111,7 +119,7 @@ the tokens and the cost. The provider list comes from the runs, so a new way to 
 its own.
 
 **The usage tracker** sits at the foot of the side panel on every page (`usage-tracker.tsx`). On a
-Claude plan it shows the plan name, the email and every window, small; with an API key, what today
+plan it shows the plan name, the email and every window, small; with an API key, what today
 and this month cost. Clicking it opens Settings → AI. It reads `GET /api/usage` and
 `GET /api/usage/account` when a page opens, when the window comes to the front, and once a minute.
 It stays away until the AI is set up.
@@ -372,7 +380,10 @@ JSON value per line (NDJSON):
 
 The first line is the header: which provider, protocol and version, the scenario, and a note.
 Then `send` is a frame Kinemate must send, in this order; `receive` is what the program answers,
-`afterMs` after the line before; and `exit` ends the program. Two placeholders: `"<any>"` fits any
+`afterMs` after the line before; `tool` calls one of the tool box's tools, as a program does
+(`{"type":"tool","label":"ask_engineer","name":"ask_engineer","args":{…}}`): the fake starts the
+tool box from the last `mcpServers` Kinemate sent and goes on once the tool answers; and `exit`
+ends the program. Two placeholders: `"<any>"` fits any
 value, or any text when it stands inside a string, and `"<workspace>"` is the folder the test
 works in. The fake doesn't know that folder by itself: give it as `workspace` on the fake's answer
 (`FakeAnswer`), such as `{ transcript, workspace: folder }`. Without it, `"<workspace>"` only fits
@@ -410,7 +421,156 @@ used, and any mismatch. Use it for version checks, argument checks, exit codes a
 Each adapter has a small driver: for each case it readies its fake and gives the connection. An
 adapter that can't support a case opts out of it with the reason, which shows in the test run.
 The Claude adapter's driver (`claude/contract.test.ts`) plays each case with the stand-in Claude
-Code above.
+Code above. The ACP adapter's (`acp/contract.test.ts`) plays a transcript for each program and case
+(see [ACP programs](#acp-programs)).
+
+## ACP programs
+
+Antigravity (`agy`), Gemini CLI (`gemini`) and OpenCode (`opencode`) speak the Agent Client
+Protocol (ACP): JSON-RPC messages, one per line, over the program's input and output. One adapter
+(`packages/ai/src/acp/`) talks to all three, through the ACP SDK (`@agentclientprotocol/sdk`,
+pinned exactly). What differs between them is data, one `AcpProgram` each in `acp/programs.ts`:
+how to start it, where Kinora's instructions go, its tool names and its capabilities. Kinora gets
+the same tool box, instructions, questions and approval cards as on Claude Code.
+
+**Starting it.** Kinemate starts the program itself, never through a shell, in the chat's own
+folder:
+
+| Program | Command | What it gets in its environment | Oldest version |
+|---|---|---|---|
+| Antigravity | `agy acp` | `AGY_CLI_DISABLE_AUTO_UPDATE=true`, so it can't update itself in the middle of a run | 1.5.5 |
+| Gemini CLI | `gemini --acp --approval-mode default` | `NO_BROWSER=true`, so a signed-out start doesn't open your browser, and `GEMINI_CLI_TRUST_WORKSPACE=true` for the chat's folder. A saved Gemini API key goes in as `GEMINI_API_KEY` | 0.68.0 |
+| OpenCode | `opencode acp` | `OPENCODE_CONFIG_CONTENT`, which turns its own file edits and shell off | none |
+
+Then it sends `initialize`, starts a session (`session/new`) and sends your message
+(`session/prompt`). When the program offers the model and the effort as choices, Kinemate picks
+the ones you chose with `session/set_config_option`; a model it doesn't offer leaves its default.
+
+**Finding it.** `findAcpProgram` (`acp/find-program.ts`) looks, in order, at
+`KINEMATE_<KIND>_PATH` (such as `KINEMATE_ANTIGRAVITY_PATH`, for tests), your search path, your
+terminal's search path, and the folders its installers use (such as `~/.gemini/bin` for agy, and
+npm's, pnpm's and Homebrew's). On Windows it tries each ending in `PATHEXT` it can start
+(`.com`, `.exe`, `.bat` and `.cmd`). An npm `.cmd` launcher can't start without a shell, so
+Kinemate starts the script behind it with Node instead, as for Claude Code.
+
+**Kinora's instructions.** They go where each program reads them:
+
+- **Antigravity**: in `_meta.antigravity.systemPrompt.append` of `session/new`, only when
+  `initialize` advertises that place (`agentCapabilities._meta.antigravity.systemPrompt.append`).
+  An agy that doesn't advertise it refuses the run, so Kinora never runs without its instructions.
+  `_meta` also asks agy to start the tool box with the session (`eagerMcpServers: ["kinemate"]`).
+  Going on from a session sends no instructions: agy kept them.
+- **Gemini CLI** and **OpenCode**: in a file in the chat's folder, written before every start:
+  `GEMINI.md` and `AGENTS.md`. Kinemate marks the file as its own on its first line, and takes away
+  the other program's file when a chat moves from one to the other.
+
+**Tools.** The tool box goes in `mcpServers` of `session/new`, `session/load` and `session/resume`:
+a stdio server named `kinemate` (agy allows 64 characters at most), the `.venv` Python running
+`-m kinemate_toolbox <run folder>`. Each program names its tools in its own way, and the reader
+(`acp/reader.ts`) maps them back to the tool box's names: agy says `mcp_kinemate_overview`, Gemini
+CLI `mcp_kinemate_overview` or `kinemate__overview`, OpenCode `kinemate_overview`. Each program's
+web tools (agy's `search_web` and `read_url_content`, Gemini CLI's `google_web_search` and
+`web_fetch`, OpenCode's `websearch` and `webfetch`) become `web_search` and `web_fetch`. Older
+programs leave out the call's `name`, so the reader then looks in its title and its id. A call that
+gives its `name` is known by it alone, because a title may hold the model's own words.
+
+**Permissions.** When the program asks before a tool (`session/request_permission`):
+
+- A tool box or web tool runs without asking you, unless you chose Ask first. Then you get the
+  same approval card as on Claude Code. Kinemate always picks "allow once", never "allow always":
+  a program may keep an "always", and Ask first, turned on later, would then never ask.
+- Any other tool of the program's own, such as its shell, file edits or file writes, is refused at
+  once, without asking you. So is any call whose kind says it touches this computer (`read`,
+  `edit`, `delete`, `move`, `execute`), whatever its name.
+
+OpenCode runs MCP tools without asking, so Ask first can't work there (`permissionPrompts` is
+false). Its own edits and shell are turned off in its settings instead.
+
+**What it says, as run events.**
+
+| ACP `session/update` | Run event |
+|---|---|
+| `agent_message_chunk` | Joined into one `text`, sent once something else happens or the turn ends |
+| `agent_message_chunk` starting with "⚠" (agy) | How the turn ended: `plan-limit` when its words say the quota ran out, else `failed`. "Model produced invalid output" is agy retrying, and is let pass |
+| `tool_call`, `tool_call_update` | `tool` once its input is known, then `tool-end` when it is `completed` or `failed` |
+| `usage_update` with a cost in USD | `cost` |
+| `agent_thought_chunk`, `plan` | Nothing shown; the text so far is sent |
+| Anything else | Nothing |
+
+The turn's end comes from `stopReason` in the answer to `session/prompt`: `end_turn` is `done`,
+`cancelled` is `stopped`, and `refusal`, `max_tokens` and `max_turn_requests` are `failed`. An
+error answer is `failed` with the program's words, or `plan-limit` when it is code 429 or its
+words say the quota ran out. A program that ends in the middle of the turn is `failed`, with the
+last line it wrote on its error output.
+
+**Stop.** Kinemate sends `session/cancel`, waits at most 300 ms, then ends the program and all it
+started (`stopProgram`), such as the tool box.
+
+**The next turn.** A chat's next turn goes on from the same session. Kinemate uses
+`session/resume` or `session/load`, whichever the program advertises (agy prefers resume, the
+others load). `session/load` first plays the whole chat back: Kinemate shows none of it. When
+neither works, the shared run starts a fresh session from the chat so far, as for Claude Code.
+
+**Usage and cost.** The tokens come from `usage` in the answer to `session/prompt`. Some programs
+count thinking inside the output tokens and some apart: when the parts add up to the total only
+with the thinking, Kinemate adds it to the output. Only OpenCode says a cost, in `usage_update`,
+for the whole session: Kinemate takes off what the session cost before. agy and Gemini CLI run on
+your plan and say no cost, so it shows as 0, not exact.
+
+**Capabilities.**
+
+| | Antigravity | Gemini CLI | OpenCode |
+|---|---|---|---|
+| Asks before a tool (`permissionPrompts`) | Yes | Yes | No |
+| Tells a plan's limit (`planLimit`) | Yes, read with `agy usage` | No | No |
+| Goes on from a session (`resume`) | Yes, `session/resume` | Yes, `session/load` | Yes, `session/load` |
+| Searches the web (`webSearch`) | Yes | Yes | Yes |
+| Says the real cost (`exactCost`) | No | No | Yes |
+| Pays per run (`paysPerRun`) | No | No | Yes |
+
+**Antigravity's plan.** `readAntigravityPlan` (`acp/plan-usage.ts`) runs
+`agy usage --output-format json`, with no shell and a 30-second limit. An agy older than 1.5.22 has
+no `usage` command, so it gets `agy -p /usage --output-format json --print-timeout 20s` instead,
+which asks the AI nothing either. agy answers with groups of models, such as "Gemini Models", each
+with a weekly and a 5-hour limit and the share still left. Each limit becomes one window: its id
+(such as `gemini-5h`), its name from its group and window ("Gemini Models · 5-hour"), the share used
+(1 minus what is left) and when it resets. A reset time in 1970 means nothing used the window yet,
+so it has none. agy names neither the plan nor the account. With `GEMINI_API_KEY` set there is no
+plan, and an answer Kinemate can't read (checked with Zod) gives no plan rather than an error.
+`test/acp/antigravity-1.5.25-usage.json` is a real answer, with sample numbers. Gemini CLI's quota
+needs a private Google service, so Kinemate doesn't read it.
+
+**Checks.** Each program has the same three ticks: **installed** (found, and its version at least
+the oldest above), **signed in** (a session starts in an empty folder, with no tools. Signed out,
+the program answers with ACP's "auth required" error, or Gemini CLI prints a Google sign-in address
+and waits) and **the test question** (one
+short turn, "Reply with the single word: ready.", at the lowest effort). Each check's session is
+deleted afterwards when the program can (`agy conversations clean`).
+
+**Recording real turns.** Antigravity turns are recorded on the test conveyor with your own agy:
+
+```sh
+pnpm --filter @kinemate/ai record:acp -- --program agy --scenario find
+pnpm --filter @kinemate/ai record:acp -- --program agy --scenario stop
+pnpm --filter @kinemate/ai record:acp -- --program agy --scenario resume
+```
+
+`find` finds what moves and prints the score, `stop` stops after Kinora's third tool, and `resume`
+asks a second question in the chat `find` made. Each uses your plan like one chat turn. The
+recorder keeps everything in `.cache/acp-recordings/<program>/` and writes a cleaned transcript to
+`packages/ai/test/acp/<program>-<version>-<scenario>.ndjson`: folders, ids, Kinora's instructions,
+your commands and skills and your plan's name are taken out, and long texts are cut (`CLEANING` in
+`acp/recording.ts`). `--clean <folder>` writes a recording's transcript again from the frames it
+kept. Look at the file by eye before you commit it. `acp/replay.test.ts` plays the three back to the
+adapter.
+
+**Tests.** `acp/contract.test.ts` runs the contract for each program, with a fake program playing
+`test/acp/contract/<program>-<version>-<case>.ndjson`. `pnpm --filter @kinemate/ai contract:acp`
+writes those transcripts: agy's start from its real recordings, OpenCode's follow frames recorded
+from OpenCode 2.0 (see `test/acp/LICENSE-NOTICE`), and Gemini CLI's follow the ACP schema. Gemini
+CLI and OpenCode have not run for real yet. Every program opts out of the contract's permission
+case, because its own tools are refused without asking; the same file tests that they are, and
+that Ask first asks for the tool box's.
 
 ## How it compares
 
@@ -427,3 +587,8 @@ see `NOTICE`): Orca and T3 Code.
 | Stray `ANTHROPIC_API_KEY` in Claude Code mode | Removed for checks | Kept | Removed |
 | Your Claude Code settings and tools | Loaded (coding apps) | Loaded (coding apps) | Turned off |
 | Where its own secrets go | Electron's safe storage | A file only you can read | The keychain |
+
+The ACP adapter follows ideas from both too, such as each program as data, finding a program on
+Windows, reading what a program can do in `initialize`, choosing the model through the program's
+own choices, and stopping a turn with `session/cancel`. No code was copied. Some of the OpenCode test
+frames were recorded by one of them: see `test/acp/LICENSE-NOTICE`.

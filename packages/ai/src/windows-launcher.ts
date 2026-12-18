@@ -13,13 +13,14 @@ const LAUNCHER_FOLDER = /^(%~dp0|%dp0%)[\\/]?/i;
 const PROGRAM = /\.(exe|[cm]?js)$/i;
 
 /**
- * A `claude.cmd` launcher can't be started without a shell, so this finds the program it starts:
- * first in npm's usual place next to it, then by reading the paths written inside it.
- * Gives null when it points nowhere.
+ * A `.cmd` launcher, such as npm's `claude.cmd`, can't be started without a shell, so this finds the
+ * program it starts: first in the usual places next to it (`nextTo`, Claude Code's unless given),
+ * then by reading the paths written inside it. A `.js` program runs with Node (`commandFor` in
+ * `@kinemate/programs`). Gives null when it points nowhere.
  */
-export async function resolveWindowsLauncher(launcher: string): Promise<string | null> {
+export async function resolveWindowsLauncher(launcher: string, nextTo: readonly (readonly string[])[] = NEXT_TO_LAUNCHER): Promise<string | null> {
   const folder = path.dirname(launcher);
-  for (const parts of NEXT_TO_LAUNCHER) {
+  for (const parts of nextTo) {
     const program = path.join(folder, ...parts);
     if (await isFile(program)) return program;
   }

@@ -10,14 +10,8 @@ DiceBear (MIT License, Copyright (c) 2024 Florian Körner)
 Notionists artwork (CC0 1.0, by Zoish)
   - The faces in the default profile pictures.
 
-Kinemate's own code follows ideas from the projects below. No code was copied from them.
+OpenCode test frames recorded by Orca (MIT License, Copyright (c) 2026 Lovecast Inc.)
+  - Used in the ACP test transcripts. See packages/ai/test/acp/LICENSE-NOTICE.
 
-Orca (MIT License, Copyright (c) 2026 Lovecast Inc.)
-  - Reading the text of an npm or pnpm `claude.cmd` launcher on Windows to find the real
-    Claude Code program (packages/ai/src/windows-launcher.ts).
-  - Removing leftover Claude Code session settings from the environment, with names matched
-    whatever their case on Windows (packages/ai/src/environment.ts).
-
-T3 Code (MIT License, Copyright (c) 2026 T3 Tools Inc.)
-  - Looking next to a `claude.cmd` launcher for `claude.exe`, then `cli.js`
-    (packages/ai/src/windows-launcher.ts).
+Some designs follow ideas from Orca (MIT License) and T3 Code (MIT License). No code was copied
+from them. See docs/ai-provider.md.

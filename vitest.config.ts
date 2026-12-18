@@ -9,6 +9,8 @@ import { defineConfig } from "vitest/config";
 const PROGRAMS = [
   "apps/web/src/server/ai-runs.test.ts",
   "apps/web/src/server/ai-routes.test.ts",
+  "packages/ai/src/acp/contract.test.ts",
+  "packages/ai/src/acp/replay.test.ts",
   "packages/ai/src/claude/run.test.ts",
   "packages/ai/src/claude/contract.test.ts",
   "packages/ai/src/claude/real-run.test.ts",

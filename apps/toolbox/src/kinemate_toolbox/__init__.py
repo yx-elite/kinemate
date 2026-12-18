@@ -44,11 +44,31 @@ LOOK = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=Fal
 SPEAK = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
 
 
+def _plain_lists(shape: Any) -> Any:
+    """`shape` with each fixed-length list of one kind, such as a point [x, y, z], written as a
+    plain list of that kind with its length. Some programs, such as Gemini's, refuse a list whose
+    items are only given one by one (`prefixItems` with `items: false`)."""
+    if isinstance(shape, list):
+        return [_plain_lists(item) for item in shape]
+    if not isinstance(shape, dict):
+        return shape
+    plain = {key: _plain_lists(value) for key, value in shape.items()}
+    items = plain.get("prefixItems")
+    if isinstance(items, list) and items and all(item == items[0] for item in items):
+        plain.pop("prefixItems")
+        plain["items"] = items[0]
+        plain.setdefault("minItems", len(items))
+        plain.setdefault("maxItems", len(items))
+    return plain
+
+
 @cache
 def _shared_shape(name: str) -> dict[str, Any]:
     """A shape from packages/schema, as Claude sees it."""
     shape = json.loads((SCHEMAS / f"{name}.schema.json").read_text(encoding="utf-8"))
-    return {key: value for key, value in shape.items() if key not in ("$schema", "title")}
+    return _plain_lists(
+        {key: value for key, value in shape.items() if key not in ("$schema", "title")}
+    )
 
 
 def _proposal_shape() -> dict[str, Any]:

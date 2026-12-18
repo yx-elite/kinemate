@@ -425,14 +425,42 @@ def test_gives_belts_speeds_and_groups_start_places_and_hands_back_the_check(
     assert len(taken) == 2
 
 
-def test_a_run_may_go_to_a_station_by_name(
-    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
-) -> None:
+def _tool_shapes(conveyor: tuple[Path, dict[str, Any]], tmp_path: Path) -> dict[str, Any]:
     async def tools() -> Any:
         async with Client(_server(conveyor, tmp_path)) as client:
             return {tool.name: tool.input_schema for tool in (await client.list_tools()).tools}
 
-    shapes = anyio.run(tools)
+    return anyio.run(tools)
+
+
+def test_every_list_in_a_tool_shape_says_its_items(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    # Gemini's models refuse a list given only item by item, such as a point [x, y, z].
+    def lists(shape: Any, at: str) -> list[str]:
+        if isinstance(shape, list):
+            return [found for item in shape for found in lists(item, at)]
+        if not isinstance(shape, dict):
+            return []
+        bad = (
+            [at]
+            if shape.get("type") == "array" and not isinstance(shape.get("items"), dict)
+            else []
+        )
+        return bad + [
+            found for key, value in shape.items() for found in lists(value, f"{at}.{key}")
+        ]
+
+    shapes = _tool_shapes(conveyor, tmp_path)
+    assert [found for name, shape in shapes.items() for found in lists(shape, name)] == []
+    point = shapes["suggest_tour"]["properties"]["shots"]["items"]["properties"]["from"]
+    assert {key: point[key] for key in ("minItems", "maxItems")} == {"minItems": 3, "maxItems": 3}
+
+
+def test_a_run_may_go_to_a_station_by_name(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    shapes = _tool_shapes(conveyor, tmp_path)
     change = shapes["change_steps"]["properties"]["changes"]["items"]
     Draft202012Validator(change).validate({"step": "s1", "to": "Station 1", "why": "Further."})
     approved = shapes["ask_to_change_approved"]["properties"]["change"]
