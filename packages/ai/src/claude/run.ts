@@ -1,0 +1,121 @@
+import { type CanUseTool, deleteSession, type Options, query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { stopProgram } from "@kinemate/programs";
+import type { ProviderKind } from "@kinemate/schema";
+import type { Capabilities, Ending, Run, RunSettings } from "../adapter.ts";
+import { errorText } from "../problems.ts";
+import { RUN_INSTRUCTIONS } from "../run-prompt.ts";
+import { type Attempt, type AttemptInput, startRunWith } from "../run.ts";
+import { TOOLBOX, TOOLBOX_TOOLS } from "../tools.ts";
+import { cleanEnvironment } from "./environment.ts";
+import { claudeProcess } from "./process.ts";
+import { CLAUDE_WEB_TOOLS, PREFIX, RunReader, toolOf } from "./reader.ts";
+
+/** What a run needs to reach your Claude Code: the program, the way it runs and, in API key mode, the key. */
+export type ClaudeConnection = {
+  kind: ProviderKind;
+  /** Your Claude Code. */
+  program: string;
+  /** API key mode only. */
+  apiKey?: string;
+  /** Each message Claude Code sends, as it is, for a recording. */
+  onMessage?: (message: SDKMessage) => void;
+};
+
+/** The tool box's tools by Claude Code's names. */
+export const CLAUDE_TOOLBOX_TOOLS = TOOLBOX_TOOLS.map((tool) => PREFIX + tool);
+/** Claude Code's own web tools: the only ones of its own Kinora gets. */
+export const CLAUDE_WEB = [...CLAUDE_WEB_TOOLS.keys()];
+
+/** What each way of running Claude can do. */
+export function claudeCapabilities(kind: ProviderKind): Capabilities {
+  return { permissionPrompts: true, planLimit: kind === "claude-code", resume: true, webSearch: true, exactCost: true, paysPerRun: kind === "api-key" };
+}
+
+/**
+ * Starts a run: your own Claude Code through the Agent SDK, sealed, with Kinemate's tool box and the
+ * web as its only tools. The shared run (`startRunWith`) does the run folder, the clock and the
+ * hand-ins; this part only talks to Claude Code. See docs/ai-runs.md.
+ */
+export function startClaudeRun(settings: RunSettings, connection: ClaudeConnection): Promise<Run> {
+  return startRunWith({ capabilities: claudeCapabilities(connection.kind), workFolder: "claude", start: (input) => claudeAttempt(input, connection) }, settings);
+}
+
+/** One start of Claude Code, until it says how the turn ended. */
+function claudeAttempt({ prompt, resume, before, settings, work, request, tools, emit, permit, signal }: AttemptInput, connection: ClaudeConnection): Attempt {
+  const reader = new RunReader({ resumed: resume, before }, tools);
+  let stderr = "";
+  const claude = claudeProcess((text) => (stderr += text));
+  const abort = new AbortController();
+  if (signal.aborted) abort.abort();
+  else signal.addEventListener("abort", () => abort.abort(), { once: true });
+
+  const canUseTool: CanUseTool = async (name, input, { toolUseID }) =>
+    (await permit(toolUseID, toolOf(name), input)) ? { behavior: "allow", updatedInput: input } : { behavior: "deny", message: "The engineer said no." };
+
+  const options: Options = {
+    pathToClaudeCodeExecutable: connection.program,
+    settingSources: [],
+    // Only the web: no shell, no file editing, no agents. Kinora acts only inside the module, through the tool box.
+    tools: CLAUDE_WEB,
+    skills: [],
+    mcpServers: {
+      [TOOLBOX]: {
+        type: "stdio",
+        command: settings.python,
+        args: ["-m", "kinemate_toolbox", settings.folder],
+        env: { PYTHONUTF8: "1" },
+        // A tool call may wait for the engineer's answer as long as a question waits, and more.
+        timeout: (request.answerWithin + 300) * 1000,
+        alwaysLoad: true,
+      },
+    },
+    strictMcpConfig: true,
+    // A tool listed here runs without `canUseTool`, so asking first lists none.
+    allowedTools: settings.ask ? [] : [...CLAUDE_TOOLBOX_TOOLS, ...CLAUDE_WEB],
+    // Claude Code keeps the chat's session in your Claude Code folder, so the next turn resumes it.
+    persistSession: true,
+    systemPrompt: RUN_INSTRUCTIONS,
+    model: settings.model,
+    // Claude thinks before it acts at every effort; the effort says how hard.
+    thinking: { type: "adaptive" },
+    effort: settings.effort,
+    maxBudgetUsd: settings.spendingLimitUsd,
+    cwd: work,
+    env: cleanEnvironment(connection.kind, connection.apiKey),
+    abortController: abort,
+    canUseTool,
+    spawnClaudeCodeProcess: claude.spawn,
+    ...(resume && { resume }),
+  };
+
+  const ending = (async (): Promise<Ending> => {
+    try {
+      for await (const message of query({ prompt, options })) {
+        connection.onMessage?.(message);
+        for (const event of reader.read(message)) emit(event);
+        if (reader.ending) return reader.ending;
+      }
+      return { end: "failed", message: stderr.trim().split("\n").at(-1) || "Claude Code ended without an answer." };
+    } catch (error) {
+      // After a spending limit the SDK throws, once Claude Code has said so (measured in Step 0).
+      return { end: reader.ending?.end ?? "failed", message: reader.ending?.message ?? errorText(error) };
+    }
+  })();
+
+  return {
+    ending,
+    pid: () => claude.child()?.pid,
+    stop: () => stopProgram(claude.child()),
+    cost: () => reader.cost(),
+    models: () => reader.byModel(),
+  };
+}
+
+/**
+ * Deletes a chat's Claude Code session from your Claude Code folder once the chat is deleted, so
+ * nothing of it stays behind. `folder` is the one the chat's runs worked in. A session that is
+ * already gone, or was kept on another computer, is fine.
+ */
+export async function forgetClaudeSession(id: string, folder: string): Promise<void> {
+  await deleteSession(id, { dir: folder }).catch(() => {});
+}

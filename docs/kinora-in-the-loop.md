@@ -42,7 +42,7 @@ to your motion. The diagram follows one turn that has a question, a proposal and
 | --- | --- | --- |
 | **Motion page** | the browser, `apps/web/src/components/motion/` | The chat, the cards on the dock and the timeline. It only talks to the helper |
 | **Local helper** | Next.js route handlers and `apps/web/src/server/ai-runs.ts` | Runs one run at a time on this computer. Checks the builder lock, keeps the events for the page, saves the chat, proposals and changes |
-| **Runner** | `packages/ai/src/run.ts` (`startRun`), inside the helper | Starts Claude Code through the Agent SDK, reads its messages as events, watches the run folder every 250 ms, writes the heartbeat every second |
+| **Runner** | `packages/ai/src/run.ts` (`startRunWith`, shared) and `packages/ai/src/claude/run.ts` (the Claude adapter), inside the helper | The adapter starts Claude Code through the Agent SDK and reads its messages as events; the shared part watches the run folder every 250 ms and writes the heartbeat every second |
 | **Claude Code** | your own install, found by `packages/ai` | The agent. It runs sealed: none of your settings, hooks, skills or other MCP servers, no shell and no file editing. Only the tool box and two web tools |
 | **Claude model** | Anthropic, over HTTPS | Thinks. Claude Code talks to it with your login or your API key |
 | **Tool box** | `apps/toolbox`, Python, an MCP server | The only way Kinora acts. Its nineteen tools read the part list and the cycle, ask you, hand in proposals, change steps, suggest views, and plan and suggest a tour |
@@ -345,8 +345,9 @@ resumes the same Claude Code session.
 | --- | --- |
 | Routes | `apps/web/src/app/api/workspaces/[id]/modules/[module]/ai/` |
 | The run on the helper: lock, chat, proposals, changes, Undo | `apps/web/src/server/ai-runs.ts` |
-| Starting Claude Code, `canUseTool`, the run folder, the heartbeat | `packages/ai/src/run.ts` |
-| Claude Code's messages as events | `packages/ai/src/run-reader.ts` |
+| The run folder, the heartbeat, the waiting clock, permissions | `packages/ai/src/run.ts` |
+| Starting Claude Code, `canUseTool` | `packages/ai/src/claude/run.ts` |
+| Claude Code's messages as events | `packages/ai/src/claude/reader.ts`, with the tool words in `packages/ai/src/tools.ts` |
 | Kinora's instructions and its first message | `packages/ai/src/run-prompt.ts`, `packages/ai/src/timeline-text.ts` |
 | The tools | `apps/toolbox/src/kinemate_toolbox/` |
 | The page: following a run, the cards | `apps/web/src/components/motion/use-run.ts`, `answers.tsx`, `ask-card.tsx` |

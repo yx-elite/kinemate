@@ -1,6 +1,6 @@
 import { realpath, stat } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { runCheck } from "./checks.ts";
+import { runCheck } from "../checks.ts";
 import { FAKE_CLAUDE, installBehindLauncher, LAUNCHERS, plantLeftovers, useFakeClaude } from "./test-helpers.ts";
 
 /** The sealed settings, as the Agent SDK passes them to Claude Code. */

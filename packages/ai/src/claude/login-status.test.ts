@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runCheck } from "./checks.ts";
+import { runCheck } from "../checks.ts";
 import { claudeLoginStatus } from "./login-status.ts";
 import { FAKE_CLAUDE, useFakeClaude } from "./test-helpers.ts";
 

@@ -6,10 +6,11 @@ import { mergeProposal, type Proposal, type RunEvent, type Up } from "@kinemate/
 import { expect, it } from "vitest";
 import { findClaudeCode } from "./find-claude-code.ts";
 import { RUN_RECORDING, recordingText } from "./recording.ts";
-import { type Run, startRun } from "./run.ts";
-import { runMessage } from "./run-prompt.ts";
+import type { Run } from "../adapter.ts";
+import { startClaudeRun as startRun } from "./run.ts";
+import { runMessage } from "../run-prompt.ts";
 import { PYTHON, REPO } from "./test-helpers.ts";
-import { checkText, type PartBoxes } from "./timeline-text.ts";
+import { checkText, type PartBoxes } from "../timeline-text.ts";
 
 // @local: one real run of your Claude Code (about US $0.30 of your plan). It prints what Claude
 // does, the cost and, on the test conveyor, the score. Questions get no answer, so Claude goes
@@ -98,16 +99,14 @@ it.skipIf(!WHAT)(
     let started: Run | undefined;
     const startedAt = performance.now();
     const say = (line: string) => console.log(`${((performance.now() - startedAt) / 1000).toFixed(0).padStart(4)} s  ${line}`);
+    const claude = { kind: "claude-code" as const, program: program!, onMessage: (message: SDKMessage) => messages.push(message) };
     started = await startRun({
-      program: program!,
-      mode: "claude-code",
       python: PYTHON,
       folder: run,
       message: runMessage(""),
       model: MODEL,
       spendingLimitUsd: SPENDING_LIMIT_USD,
       timeLimitMs: TIME_LIMIT_MS,
-      onMessage: (message) => messages.push(message),
       onProposal: (proposal) => keepProposal(proposal, request.proposals, request.check, parts),
       onEvent(event) {
         events.push(event);
@@ -119,7 +118,7 @@ it.skipIf(!WHAT)(
           void started?.answer(event.id, null);
         }
       },
-    });
+    }, claude);
     const end = await started.ended;
     await writeFile(path.join(run, "events.jsonl"), events.map((event) => `${JSON.stringify(event)}\n`).join(""));
 

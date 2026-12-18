@@ -1,7 +1,7 @@
 import { stat } from "node:fs/promises";
 import { CheckResult, type ProblemKind } from "@kinemate/schema";
 import { describe, expect, it, vi } from "vitest";
-import { runCheck } from "./checks.ts";
+import { runCheck } from "../checks.ts";
 import { askTestQuestion } from "./test-question.ts";
 import { FAKE_CLAUDE, type FakeCase, useFakeClaude } from "./test-helpers.ts";
 

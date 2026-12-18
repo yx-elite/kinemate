@@ -1729,14 +1729,18 @@ test("@local your real Claude Code finds what moves through the page, its propos
   await findForReal(page, async () => {
     followed ||= Number(await preview(page).getAttribute("data-marked")) > 0;
   });
-  for (const section of ["Belts", "Moving groups", "Stations", "First draft of the cycle"]) await expect(motion.getByRole("region", { name: section })).toBeVisible();
+  // Kinora may hand in more than once while it fixes its draft: the newest card counts.
+  for (const section of ["Belts", "Moving groups", "Stations", "First draft of the cycle"]) await expect(motion.getByRole("region", { name: section }).last()).toBeVisible();
   expect(followed, "the camera never followed what Kinora looked at").toBe(true);
 
   const { saved, folder, scored } = await scoreRealRun(baseURL!, line.workspace.id, "page");
-  expect(scored.right, "not every point is right").toBe(true);
-  expect(saved.run.usd).toBeLessThan(1);
+  // Soft, so a run that misses a point still checks its follow-up: the test fails at its end either way.
+  expect.soft(scored.right, "not every point is right").toBe(true);
+  expect.soft(saved.run.usd).toBeLessThan(1);
 
   // A follow-up goes on in the same chat: Kinora answers from what it found, and hands in nothing new.
+  const proposals = async () => (await (await fetch(`${baseURL}/api/workspaces/${line.workspace.id}/modules/infeed/proposals`)).json()).length;
+  const handedIn = await proposals();
   await hintBox(motion).fill("Which belt is faster, and why do you think so?");
   await sendButton(motion).click();
   await untilDone(page);
@@ -1746,5 +1750,5 @@ test("@local your real Claude Code finds what moves through the page, its propos
   console.log(`Follow-up: ${answer}\nBoth turns: US $${chats[0].ended.usd.toFixed(2)}`);
   expect(chats).toHaveLength(1);
   expect(answer).toMatch(/belt/i);
-  expect(await (await fetch(`${baseURL}/api/workspaces/${line.workspace.id}/modules/infeed/proposals`)).json()).toHaveLength(1);
+  expect(await proposals()).toBe(handedIn);
 });

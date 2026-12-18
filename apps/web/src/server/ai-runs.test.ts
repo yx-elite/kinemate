@@ -43,7 +43,7 @@ let runs: Runs;
 let forgotten: [string, string][];
 /** The helper as Kinemate starts it, with the stand-in Claude Code. */
 const helper = (more: Partial<Parameters<typeof createRuns>[0]> = {}) =>
-  createRuns({ setup: async () => ({ program: FAKE_CLAUDE, mode: "claude-code", python: PYTHON }), forget: async (session, folder) => void forgotten.push([session, folder]), lockCheckEvery: 50, ...more });
+  createRuns({ setup: async () => ({ connection: { kind: "claude-code", program: FAKE_CLAUDE }, python: PYTHON }), forget: async (session, folder) => void forgotten.push([session, folder]), lockCheckEvery: 50, ...more });
 const infeed = () => ({ root, moduleId: "infeed" });
 
 /** The part list of the two-part machine, where the worker would have put it. */
@@ -201,7 +201,7 @@ describe("AI runs", () => {
   /** The spending limit the stand-in was started with, on a run with an API key or on a Claude plan. */
   async function budgetOf(mode: "api-key" | "claude-code"): Promise<string | undefined> {
     await runs.stopAll();
-    runs = createRuns({ setup: async () => ({ program: FAKE_CLAUDE, mode, ...(mode === "api-key" && { apiKey: "sk-ant-test" }), python: PYTHON }), lockCheckEvery: 50 });
+    runs = createRuns({ setup: async () => ({ connection: { kind: mode, program: FAKE_CLAUDE, ...(mode === "api-key" && { apiKey: "sk-ant-test" }) }, python: PYTHON }), lockCheckEvery: 50 });
     const record = path.join(scratch, `starts-${Math.random()}.jsonl`);
     vi.stubEnv("FAKE_CLAUDE_RECORD", record);
     await start([{ say: "Quick look" }]);

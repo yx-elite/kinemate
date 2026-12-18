@@ -3,9 +3,9 @@ import type { CheckResult, SignInEnd, SignInState } from "@kinemate/schema";
 import { cleanEnvironment } from "./environment.ts";
 import { findClaudeCode } from "./find-claude-code.ts";
 import { signedInCheck } from "./login-status.ts";
-import { errorText, problem } from "./problems.ts";
+import { errorText, problem } from "../problems.ts";
 import { commandFor, runProgram, stopProgram } from "@kinemate/programs";
-import { forgetQuietStatus } from "./status.ts";
+import { forgetQuietStatus } from "../status.ts";
 
 /** After this long, Kinemate stops waiting and ends Claude Code. */
 const SIGN_IN_TIME_LIMIT_MS = 5 * 60_000;

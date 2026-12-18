@@ -82,7 +82,7 @@ export function recordingText(messages: SDKMessage[]): string {
   return `${messages.map((message) => JSON.stringify(keep(message))).join("\n")}\n`;
 }
 
-const recordings = (name: string) => fileURLToPath(new URL(`../test/recordings/${name}`, import.meta.url));
+const recordings = (name: string) => fileURLToPath(new URL(`../../test/recordings/${name}`, import.meta.url));
 /** Your Claude Code answering the test question. */
 export const RECORDING = recordings("test-question-ok.jsonl");
 /** Your Claude Code finding what moves in the test conveyor. */
