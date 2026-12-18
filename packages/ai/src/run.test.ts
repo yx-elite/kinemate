@@ -62,19 +62,26 @@ describe("the shared run", () => {
     await expect(startRunWith(talkOf([]), { ...settings, model: "gpt-6.2-sol" })).rejects.toThrow("No more starts.");
   });
 
+  // $3 per million in and $15 out: 100,000 in and 20,000 out is $0.60, past a $0.50 limit.
+  const PAST_LIMIT = { type: "cost" as const, tokens: { in: 100_000, out: 20_000, cacheRead: 0, cacheWrite: 0 }, usd: 0.6, usdExact: false };
+  /** A run on a priced model that says only a cost past the limit, then waits forever. */
+  async function pastTheLimit(more: Partial<RunSettings> = {}) {
+    const { settings, events } = settingsFor(await runFolder(), { spendingLimitUsd: 0.5, model: "gemini-4-neon", ...more });
+    const run = await startRunWith(talkOf([({ emit }) => (emit(PAST_LIMIT), { ending: new Promise<Ending>(() => {}) })]), settings);
+    return { end: await run.ended, events };
+  }
+
   it("ends a run at the spending limit by Kinemate's estimate", async () => {
-    const folder = await runFolder();
-    const { settings, events } = settingsFor(folder, { spendingLimitUsd: 0.5, model: "gemini-4-neon" });
-    const talk = talkOf([
-      ({ emit }) => {
-        // $3 per million in and $15 out: 100,000 in and 20,000 out is $0.60.
-        emit({ type: "cost", tokens: { in: 100_000, out: 20_000, cacheRead: 0, cacheWrite: 0 }, usd: 0.6, usdExact: false });
-        return { ending: new Promise<Ending>(() => {}) };
-      },
-    ]);
-    const run = await startRunWith(talk, settings);
-    expect(await run.ended).toMatchObject({ end: "spending-limit" });
-    expect(events.some((event) => event.type === "cost")).toBe(true);
+    const { end, events } = await pastTheLimit();
+    expect(end).toMatchObject({ end: "spending-limit" });
+    expect(events[0]).toEqual(PAST_LIMIT);
+  });
+
+  it("ends a resumed run at the spending limit by a cost it still holds back", async () => {
+    // Only a cost: the run holds it back until Kinora does something, which never comes.
+    const { end, events } = await pastTheLimit({ resume: "an-old-session", fresh: "The chat so far." });
+    expect(end).toMatchObject({ end: "spending-limit" });
+    expect(events[0]).toEqual(PAST_LIMIT);
   });
 
   it("ends as a failed run when the new session it starts again with can't start", async () => {

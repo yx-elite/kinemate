@@ -137,14 +137,20 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   let held: RunEvent[] | undefined = settings.resume ? [] : undefined;
   const emit = (event: RunEvent) => {
     if (ended || (event.type === "limit" && !talk.capabilities.planLimit)) return;
-    if (held && QUIET.has(event.type)) return void held.push(event);
+    const overLimit = event.type === "cost" && !event.usdExact && settings.spendingLimitUsd !== undefined && event.usd > settings.spendingLimitUsd;
+    if (held && QUIET.has(event.type)) {
+      held.push(event);
+      // A held cost past the limit ends the run too: the end sends what was held first.
+      if (overLimit) finish("spending-limit");
+      return;
+    }
     if (held) {
       const waited = held;
       held = undefined;
       for (const early of waited) emit(early);
     }
     settings.onEvent(event);
-    if (event.type === "cost" && !event.usdExact && settings.spendingLimitUsd !== undefined && event.usd > settings.spendingLimitUsd) finish("spending-limit");
+    if (overLimit) finish("spending-limit");
     if (event.type === "tool-end" && !event.failed && tools.handsIn(event.id)) handingIn = handingIn.then(handIn);
   };
 
