@@ -1,10 +1,11 @@
 import type { SDKAssistantMessageError, SDKMessage, SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { ProblemKind, ProviderKind } from "@kinemate/schema";
+import type { ProblemKind } from "@kinemate/schema";
+import type { ClaudeKind } from "./kind.ts";
 
 export type TestOutcome = { ok: true; answer: string; costUsd: number } | { ok: false; problem: ProblemKind; message?: string };
 
 /** The SDK's typed errors that mean something a person can fix. Every other error is `failed`. */
-const ERROR_PROBLEMS: Partial<Record<SDKAssistantMessageError, Record<ProviderKind, ProblemKind>>> = {
+const ERROR_PROBLEMS: Partial<Record<SDKAssistantMessageError, Record<ClaudeKind, ProblemKind>>> = {
   authentication_failed: { "claude-code": "signed-out", "api-key": "key-rejected" },
   billing_error: { "claude-code": "billing", "api-key": "billing" },
   rate_limit: { "claude-code": "usage-limit", "api-key": "usage-limit" },
@@ -17,7 +18,7 @@ const TOO_OLD = /does not support this model; version (\S+) or newer is required
  * Reads everything Claude Code sent for the test question, and says if it answered.
  * `stderr` is any text it printed outside the messages.
  */
-export function readTestQuestion(messages: readonly SDKMessage[], mode: ProviderKind, stderr = ""): TestOutcome {
+export function readTestQuestion(messages: readonly SDKMessage[], mode: ClaudeKind, stderr = ""): TestOutcome {
   const tooOld = [...messages.map(wordsOf), stderr].join("\n").match(TOO_OLD);
   if (tooOld) return { ok: false, problem: "too-old", message: `Update Claude Code to version ${tooOld[1]} or newer.` };
 

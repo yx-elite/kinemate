@@ -1,7 +1,7 @@
 import os from "node:os";
 import { type Query, query } from "@anthropic-ai/claude-agent-sdk";
 import { stopProgram } from "@kinemate/programs";
-import type { ProviderKind } from "@kinemate/schema";
+import type { ClaudeKind } from "./kind.ts";
 import { claudeProcess } from "./process.ts";
 import { cleanEnvironment } from "./environment.ts";
 
@@ -17,7 +17,7 @@ async function* nothing(): AsyncGenerator<never> {
  * something that needs no message, such as its models or your plan, and ends it. Nothing is sent to
  * the AI, so this costs nothing. It gives up after 15 s.
  */
-export async function askQuietly<T>(program: string, mode: ProviderKind, apiKey: string | undefined, use: (session: Query) => Promise<T>): Promise<T> {
+export async function askQuietly<T>(program: string, mode: ClaudeKind, apiKey: string | undefined, use: (session: Query) => Promise<T>): Promise<T> {
   const abort = new AbortController();
   const claude = claudeProcess(() => undefined);
   const timer = setTimeout(() => abort.abort(), TIME_LIMIT_MS);

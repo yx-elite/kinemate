@@ -1,0 +1,214 @@
+import type { RunCost, RunEvent, SessionTotal, Tokens } from "@kinemate/schema";
+import type { Ending } from "../adapter.ts";
+import { sumTokens } from "../tokens.ts";
+import { TOOLBOX_TOOLS, type Tool, ToolUses } from "../tools.ts";
+import { isObject } from "./connection.ts";
+import type { AcpProgram } from "./programs.ts";
+
+/**
+ * A tool by the program's name, as the shared run knows it: the tool box's without the program's
+ * prefix, the web tools by Kinemate's names. Any other keeps the program's name.
+ */
+export function toolOf(spec: AcpProgram, name: string): Tool {
+  for (const prefix of spec.toolboxPrefixes) {
+    const own = name.startsWith(prefix) ? name.slice(prefix.length) : undefined;
+    if (own && TOOLBOX_TOOLS.includes(own)) return { name: own, kind: "toolbox" };
+  }
+  const web = spec.webTools[name];
+  return web ? { name: web, kind: "web" } : { name, kind: "other" };
+}
+
+/**
+ * The name of the tool a tool call uses. ACP has `name` since 2026; before, programs said it in
+ * the title ("Run mcp_kinemate_overview", "kinemate_overview") or in front of the call's id
+ * ("overview-1765432100000"). The first that names a tool box or web tool wins; else the first given.
+ */
+export function toolNameOf(spec: AcpProgram, call: Record<string, unknown>): string {
+  const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
+  const id = text(call.toolCallId);
+  const title = text(call.title);
+  const candidates = [text(call.name), title, title?.replace(/^Run\s+/, ""), id?.replace(/-\d+$/, "")].filter((name): name is string => !!name);
+  return candidates.find((name) => toolOf(spec, name).kind !== "other") ?? candidates[0] ?? "tool";
+}
+
+/** Kinds of tool call that touch this computer. A call of one of these is never the tool box's or the web's, whatever its name. */
+const OWN_KINDS = new Set(["read", "edit", "delete", "move", "execute", "switch_mode"]);
+
+/** The tool a tool call uses, as the shared run knows it. */
+export function toolOfCall(spec: AcpProgram, call: Record<string, unknown>): Tool {
+  const tool = toolOf(spec, toolNameOf(spec, call));
+  return typeof call.kind === "string" && OWN_KINDS.has(call.kind) ? { name: toolNameOf(spec, call), kind: "other" } : tool;
+}
+
+/** The input a tool call says it got, without what the program adds of its own, such as agy's `toolSummary`. */
+function inputOf(call: Record<string, unknown>): Record<string, unknown> | undefined {
+  const input = isObject(call.rawInput) ? call.rawInput : undefined;
+  if (!input) return undefined;
+  const { toolSummary: _summary, ...rest } = input;
+  return rest;
+}
+
+/** The words a failed tool gave back, as one short text, or undefined when it gave none. */
+function failureText(call: Record<string, unknown>): string | undefined {
+  const parts: string[] = [];
+  if (Array.isArray(call.content)) {
+    for (const item of call.content) {
+      const inner = isObject(item) && isObject(item.content) ? item.content : undefined;
+      if (inner && typeof inner.text === "string") parts.push(inner.text);
+    }
+  }
+  if (isObject(call.rawOutput) && typeof call.rawOutput.error === "string") parts.push(call.rawOutput.error);
+  if (typeof call.rawOutput === "string") parts.push(call.rawOutput);
+  const text = [...new Set(parts)].join("\n").trim();
+  return text ? text.slice(0, 2000) : undefined;
+}
+
+/** One tool call the program told of. It reaches the chat once its input is known. */
+type Call = { tool: Tool; started: boolean };
+
+/** Tokens as ACP's `usage` gives them. */
+type AcpUsage = { inputTokens?: number; outputTokens?: number; cachedReadTokens?: number; cachedWriteTokens?: number; thoughtTokens?: number; totalTokens?: number };
+
+const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.round(value) : 0);
+
+/**
+ * ACP's usage as Kinemate's tokens. A program may count its thinking inside the output tokens, or
+ * apart from them: when the parts add up to the total only with the thinking, it is apart, and goes
+ * to the output.
+ */
+export function tokensOf(usage: AcpUsage): Tokens {
+  const tokens = { in: count(usage.inputTokens), out: count(usage.outputTokens), cacheRead: count(usage.cachedReadTokens), cacheWrite: count(usage.cachedWriteTokens) };
+  const parts = tokens.in + tokens.out + tokens.cacheRead + tokens.cacheWrite;
+  const thought = count(usage.thoughtTokens);
+  if (thought > 0 && count(usage.totalTokens) === parts + thought) tokens.out += thought;
+  return tokens;
+}
+
+/**
+ * Turns what an ACP program sends in `session/update` into Kinemate's run events, one update at a
+ * time. A message comes in small pieces: they are joined, and the text goes out whole when
+ * something else happens, as with Claude Code. It keeps the tokens and the cost so far.
+ */
+export class AcpReader {
+  private readonly spec: AcpProgram;
+  readonly tools: ToolUses;
+  /** What the session cost before this run, as the last run said. */
+  private readonly before?: SessionTotal;
+  private readonly calls = new Map<string, Call>();
+  private text = "";
+  /** The model the run uses, for the tokens by model. */
+  model: string;
+  /** This run's tokens, once the program said them at the end of the turn. */
+  private tokens?: Tokens;
+  /** The session's cost so far, in US dollars, when the program says it. */
+  private sessionUsd?: number;
+  /** Set when a notice of the program's said the turn failed. */
+  ending?: Ending;
+
+  constructor(spec: AcpProgram, model: string, tools = new ToolUses(), before?: SessionTotal) {
+    this.spec = spec;
+    this.model = model;
+    this.tools = tools;
+    this.before = before;
+  }
+
+  read(update: Record<string, unknown>): RunEvent[] {
+    switch (update.sessionUpdate) {
+      case "agent_message_chunk":
+        return this.chunk(update.content);
+      case "tool_call":
+      case "tool_call_update":
+        return [...this.flush(), ...this.toolCall(update)];
+      case "usage_update": {
+        const cost = isObject(update.cost) ? update.cost : undefined;
+        if (cost?.currency !== "USD" || typeof cost.amount !== "number") return [];
+        this.sessionUsd = cost.amount;
+        return [{ type: "cost", ...this.cost(false) }];
+      }
+      // Its thinking, its plan, its commands and modes, its title: nothing the chat shows.
+      default:
+        return update.sessionUpdate === "agent_thought_chunk" || update.sessionUpdate === "plan" ? this.flush() : [];
+    }
+  }
+
+  /** The text so far as one event, once something else happens or the turn ends. */
+  flush(): RunEvent[] {
+    const text = this.text;
+    this.text = "";
+    return text.trim() ? [{ type: "text", text: text.trim() }] : [];
+  }
+
+  /** The tokens the program said at the end of the turn. */
+  finish(usage: unknown): RunEvent[] {
+    if (isObject(usage)) this.tokens = tokensOf(usage as AcpUsage);
+    return [...this.flush(), { type: "cost", ...this.cost(false) }];
+  }
+
+  /**
+   * What the run cost. The program's own number counts the whole session, so this run's share is
+   * the total less what the session cost before. Without one, the dollars stay 0: Kinemate has no
+   * price list for these models, and a plan doesn't pay per run.
+   */
+  cost(exact = true): RunCost {
+    const tokens = this.tokens ?? sumTokens([]);
+    if (this.sessionUsd === undefined) return { tokens, usd: 0, usdExact: false };
+    return { tokens, usd: Math.max(0, this.sessionUsd - (this.before?.usd ?? 0)), usdExact: exact };
+  }
+
+  /** Tokens by model. */
+  byModel(): Map<string, Tokens> {
+    return this.tokens ? new Map([[this.model, this.tokens]]) : new Map();
+  }
+
+  /** What the session cost so far, this run included, for the next turn's `before`. */
+  total(): SessionTotal {
+    const models: Record<string, Tokens> = { ...this.before?.models };
+    if (this.tokens) models[this.model] = sumTokens([models[this.model] ?? sumTokens([]), this.tokens]);
+    return { usd: this.sessionUsd ?? this.before?.usd ?? 0, models };
+  }
+
+  private chunk(content: unknown): RunEvent[] {
+    if (!isObject(content) || content.type !== "text" || typeof content.text !== "string") return [];
+    const notice = this.spec.notice;
+    if (notice?.test(content.text)) {
+      const words = content.text.replace(notice, "").trim();
+      // agy retries an empty reply by itself, and says so each time.
+      if (/^Model produced invalid output\.?$/.test(words)) return [];
+      const quota = this.spec.quotaWords?.test(words);
+      this.ending = { end: quota ? "plan-limit" : "failed", message: words };
+      return this.flush();
+    }
+    this.text += content.text;
+    return [];
+  }
+
+  private toolCall(update: Record<string, unknown>): RunEvent[] {
+    const id = typeof update.toolCallId === "string" ? update.toolCallId : undefined;
+    if (!id) return [];
+    let call = this.calls.get(id);
+    if (!call) {
+      call = { tool: toolOfCall(this.spec, update), started: false };
+      this.calls.set(id, call);
+    }
+    const events: RunEvent[] = [];
+    const input = inputOf(update);
+    const status = update.status;
+    const done = status === "completed" || status === "failed";
+    // Some programs tell a call before its input, then again with it: the words need the input.
+    if (!call.started && ((input && Object.keys(input).length > 0) || status === "in_progress" || done)) {
+      call.started = true;
+      events.push(this.tools.start(id, call.tool, input ?? {}));
+    }
+    if (done) events.push(...this.tools.end(id, status === "failed", status === "failed" ? failureText(update) : undefined));
+    return events;
+  }
+
+  /** The tool a call uses, once the program told of it, for a permission it asks. */
+  toolFor(call: Record<string, unknown>): Tool {
+    const id = typeof call.toolCallId === "string" ? call.toolCallId : undefined;
+    const told = id ? this.calls.get(id)?.tool : undefined;
+    if (!told) return toolOfCall(this.spec, call);
+    // The same call: a program may give it other words when it asks, but never another kind.
+    return typeof call.kind === "string" && OWN_KINDS.has(call.kind) ? { name: told.name, kind: "other" } : told;
+  }
+}

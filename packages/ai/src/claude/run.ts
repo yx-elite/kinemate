@@ -1,6 +1,6 @@
 import { type CanUseTool, deleteSession, type Options, query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { stopProgram } from "@kinemate/programs";
-import type { ProviderKind } from "@kinemate/schema";
+import type { ClaudeKind } from "./kind.ts";
 import type { Capabilities, Ending, Run, RunSettings } from "../adapter.ts";
 import { errorText } from "../problems.ts";
 import { RUN_INSTRUCTIONS } from "../run-prompt.ts";
@@ -12,7 +12,7 @@ import { CLAUDE_WEB_TOOLS, PREFIX, RunReader, toolOf } from "./reader.ts";
 
 /** What a run needs to reach your Claude Code: the program, the way it runs and, in API key mode, the key. */
 export type ClaudeConnection = {
-  kind: ProviderKind;
+  kind: ClaudeKind;
   /** Your Claude Code. */
   program: string;
   /** API key mode only. */
@@ -27,7 +27,7 @@ export const CLAUDE_TOOLBOX_TOOLS = TOOLBOX_TOOLS.map((tool) => PREFIX + tool);
 export const CLAUDE_WEB = [...CLAUDE_WEB_TOOLS.keys()];
 
 /** What each way of running Claude can do. */
-export function claudeCapabilities(kind: ProviderKind): Capabilities {
+export function claudeCapabilities(kind: ClaudeKind): Capabilities {
   return { permissionPrompts: true, planLimit: kind === "claude-code", resume: true, webSearch: true, exactCost: true, paysPerRun: kind === "api-key" };
 }
 

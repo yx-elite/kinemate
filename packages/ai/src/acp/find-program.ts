@@ -1,0 +1,61 @@
+import { isFile, runProgram } from "@kinemate/programs";
+import { type Computer, searchFolders, thisComputer } from "../search.ts";
+import { resolveWindowsLauncher } from "../windows-launcher.ts";
+import type { AcpProgram } from "./programs.ts";
+
+export type { Computer } from "../search.ts";
+
+/** The variable that points Kinemate at a program by hand, such as `KINEMATE_ANTIGRAVITY_PATH`. Tests use it. */
+export const pathVariable = (spec: AcpProgram) => `KINEMATE_${spec.kind.replace(/-/g, "_").toUpperCase()}_PATH`;
+
+/**
+ * The file names a command may have. On Windows each ending in PATHEXT, as a terminal tries them,
+ * with `.com` and `.exe` first; elsewhere the bare name.
+ */
+export function fileNames(command: string, { platform, env }: Pick<Computer, "platform" | "env">): string[] {
+  if (platform !== "win32") return [command];
+  const endings = (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").map((ending) => ending.trim().toLowerCase()).filter(Boolean);
+  const ordered = [...new Set([".com", ".exe", ...endings])];
+  return ordered.map((ending) => `${command}${ending}`);
+}
+
+/**
+ * Finds the program `spec` names, or gives null when it isn't installed: its own variable (for
+ * tests), the helper's search path, your terminal's search path, then the folders its installers
+ * use. A Windows `.cmd` or `.bat` launcher, as npm installs one, gives the script behind it, which
+ * runs with Node: a launcher can't start without a shell, and Kinemate never starts a shell.
+ */
+export async function findAcpProgram(spec: AcpProgram, computer: Computer = thisComputer()): Promise<string | null> {
+  const set = computer.env[pathVariable(spec)];
+  if (set) return usableProgram(set);
+  return searchFolders(computer, fileNames(spec.command, computer), () => spec.installFolders(computer), usableProgram);
+}
+
+/** The program to start for this file, or null. A Windows launcher gives the program it points at. */
+async function usableProgram(file: string): Promise<string | null> {
+  if (!(await isFile(file))) return null;
+  return /\.(cmd|bat)$/i.test(file) ? resolveWindowsLauncher(file, []) : file;
+}
+
+/** The first version number in `text`, such as "1.5.25" in "agy 1.5.25". */
+export function versionIn(text: string): string | undefined {
+  return /\d+\.\d+\.\d+/.exec(text)?.[0];
+}
+
+/** True when version `a` is older than version `b`. Both are "1.2.3". */
+export function olderThan(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((version) => version.split(".").map(Number));
+  for (let at = 0; at < 3; at++) {
+    if ((x[at] ?? 0) !== (y[at] ?? 0)) return (x[at] ?? 0) < (y[at] ?? 0);
+  }
+  return false;
+}
+
+/** The program and its version, or null when it can't be found or won't say its version. */
+export async function acpProgramVersion(spec: AcpProgram, computer?: Computer): Promise<{ program: string; version: string } | null> {
+  const program = await findAcpProgram(spec, computer);
+  if (!program) return null;
+  const output = await runProgram(program, spec.versionArgs, { env: { ...process.env, ...spec.env }, timeoutMs: 10_000 }).catch(() => null);
+  const version = output?.code === 0 ? versionIn(`${output.stdout}\n${output.stderr}`) : undefined;
+  return version ? { program, version } : null;
+}

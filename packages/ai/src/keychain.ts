@@ -1,10 +1,10 @@
 import { AsyncEntry } from "@napi-rs/keyring";
 
 /**
- * The keys Kinemate keeps in the keychain, by entry name: the Anthropic key for the AI, and the
+ * The keys Kinemate keeps in the keychain, by entry name: the Anthropic and Gemini keys for the AI, and the
  * keys of the speech services in Settings › Voice.
  */
-export type Secret = "anthropic-api-key" | "openai-api-key" | "speech-service-api-key";
+export type Secret = "anthropic-api-key" | "openai-api-key" | "gemini-api-key" | "speech-service-api-key";
 
 /** A keychain entry. Tests set `KINEMATE_KEYCHAIN_SERVICE` so they never touch yours. */
 function entry(name: Secret): AsyncEntry {

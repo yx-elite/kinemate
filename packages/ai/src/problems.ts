@@ -42,9 +42,12 @@ export function passed(step: CheckStep, detail: string): CheckPassed {
   return { step, ok: true, detail };
 }
 
-/** A failed tick. Leave out `message` to use the problem's usual words. */
-export function problem(step: CheckStep, kind: ProblemKind, message?: string): CheckProblem {
-  return { step, ok: false, problem: kind, message: message ?? PROBLEMS[kind].message, fix: PROBLEMS[kind].fix };
+/**
+ * A failed tick. Leave out `message` to use the problem's usual words, and `fix` for its usual fix,
+ * which are Claude Code's: another program gives its own.
+ */
+export function problem(step: CheckStep, kind: ProblemKind, message?: string, fix?: Fix | null): CheckProblem {
+  return { step, ok: false, problem: kind, message: message ?? PROBLEMS[kind].message, fix: fix === undefined ? PROBLEMS[kind].fix : fix };
 }
 
 export function errorText(error: unknown): string {
