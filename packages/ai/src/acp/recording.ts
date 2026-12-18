@@ -39,27 +39,21 @@ export function transcriptOf(frames: readonly RecordedFrame[], root: string, hea
   };
   const home = os.homedir();
   const host = os.hostname();
-  const clean = (value: unknown, key?: string, tool = false): unknown => {
+  // Only what the program says can name this computer: what Kinemate sends never does, and keeps
+  // its own words, such as its name in `initialize`, on a computer called "kinemate".
+  const clean = (value: unknown, key?: string, tool = false, said = true): unknown => {
     if (typeof value === "string") {
       if (key === "sessionId") return number("session", value);
       if (key === "toolCallId") return number("call", value);
       const short = value.length > MAX_TEXT ? `${value.slice(0, MAX_TEXT)}…` : value;
-      return short
-        .split(folder)
-        .join(path.join(root, "run"))
-        .split(root)
-        .join("<workspace>")
-        .split(home)
-        .join("~")
-        .split(host)
-        .join("<host>")
-        .replace(UUID, (id) => number("id", id));
+      const plain = short.split(folder).join(path.join(root, "run")).split(root).join("<workspace>").split(home).join("~");
+      return (said ? plain.split(host).join("<host>") : plain).replace(UUID, (id) => number("id", id));
     }
-    if (Array.isArray(value)) return (tool ? value.slice(0, MAX_ITEMS) : value).map((item) => clean(item, undefined, tool));
+    if (Array.isArray(value)) return (tool ? value.slice(0, MAX_ITEMS) : value).map((item) => clean(item, undefined, tool, said));
     if (isObject(value)) {
       // agy's `tier` names the account's plan.
       const kept = Object.entries(value).filter(([inner, item]) => !(inner === "tier" && isObject(item)));
-      return Object.fromEntries(kept.map(([inner, item]) => [inner, clean(item, inner, tool || TOOL_DATA.has(inner))]));
+      return Object.fromEntries(kept.map(([inner, item]) => [inner, clean(item, inner, tool || TOOL_DATA.has(inner), said)]));
     }
     return value;
   };
@@ -81,7 +75,7 @@ export function transcriptOf(frames: readonly RecordedFrame[], root: string, hea
     const item = isObject(frame.params) && isObject(frame.params.item) ? frame.params.item : undefined;
     const detail = update ? String(update.sessionUpdate) : item ? String(item.type) : undefined;
     const label = method ? (detail ? `${method} ${detail}` : method) : `${answers ?? "?"} ${"error" in frame ? "error" : "result"}`;
-    const cleaned = direction === "send" ? (how.hide ?? hideOwn)(clean(frame) as Record<string, unknown>) : clean(frame);
+    const cleaned = direction === "send" ? (how.hide ?? hideOwn)(clean(frame, undefined, false, false) as Record<string, unknown>) : clean(frame);
     if (direction === "send") entries.push({ type: "send", label, frame: cleaned });
     else entries.push({ type: "receive", label, frame: cleaned, afterMs: Math.min(MAX_WAIT_MS, Math.max(0, Math.round(at - last))) });
     last = at;

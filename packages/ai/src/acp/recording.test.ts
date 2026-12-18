@@ -1,6 +1,6 @@
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readTranscript } from "../testing/transcript.ts";
 import { type RecordedFrame, transcriptOf } from "./recording.ts";
 
@@ -65,5 +65,22 @@ describe("a resumed turn's recording", () => {
     const text = transcriptOf(frames, root, { provider: "antigravity", version: "1.5.25", scenario: "resume", note: "Test." }, path.join(root, "resume"));
     expect(text).toContain('"<workspace><any>run"');
     expect(text).not.toContain("resume\"]");
+  });
+});
+
+describe("a recording on a computer named like Kinemate", () => {
+  it("hides the name in what the program says, and keeps Kinemate's own name in what it sends", () => {
+    const spy = vi.spyOn(os, "hostname").mockReturnValue("kinemate");
+    try {
+      const frames: RecordedFrame[] = [
+        { direction: "send", at: 0, frame: { jsonrpc: "2.0", id: 0, method: "initialize", params: { protocolVersion: 1, clientInfo: { name: "kinemate", title: "Kinemate", version: "0.1.0" } } } },
+        { direction: "receive", at: 1, frame: { jsonrpc: "2.0", id: 0, result: { machine: "kinemate.local" } } },
+      ];
+      const { entries } = readTranscript(transcriptOf(frames, path.join(os.tmpdir(), "rec-root"), { provider: "antigravity", version: "1.5.25", scenario: "host", note: "Test." }));
+      expect(entries[0]).toMatchObject({ frame: { params: { clientInfo: { name: "kinemate" } } } });
+      expect(entries[1]).toMatchObject({ frame: { result: { machine: "<host>.local" } } });
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
