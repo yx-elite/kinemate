@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { adapterFor, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenText, type Connection, type EndEvent, forgetSession, type PartBoxes, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
+import { adapterFor, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenText, type Connection, type EndEvent, forgetSession, KeychainError, type PartBoxes, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
 import {
   allowedIn,
@@ -834,7 +834,12 @@ function askedText(turn: { message: string; find: boolean }): string {
 export async function yourConnection(): Promise<Connection> {
   const { provider } = await loadSettings();
   if (!provider) throw new AiNotSetUpError();
-  const found = await adapterFor(provider.kind).connect();
+  // A keychain that can't be read stops the run: it never goes on with the program's own sign-in instead of your key.
+  const found = await adapterFor(provider.kind)
+    .connect()
+    .catch((error: unknown) => {
+      throw error instanceof KeychainError ? new KinemateError("KEYCHAIN", error.message) : error;
+    });
   if ("missing" in found) throw new ClaudeCodeMissingError(found.missing);
   return found;
 }

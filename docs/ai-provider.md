@@ -339,7 +339,10 @@ sign-in. No run with a real key has been made.
 
 The key is stored as UTF-8 bytes. Kinemate reads it back as bytes too, because that read fails
 loudly when the keychain is locked or broken. A broken keychain then shows as a keychain
-problem, and never as "no key saved". The first time, your Mac may ask you to let Kinemate use the
+problem, and never as "no key saved". That holds for every program that takes a key: its ticks,
+its status and its runs stop at the keychain problem (`typedOrSaved` in `key-check.ts`), so a run
+never quietly goes on with the program's own sign-in instead of your key. Only a keychain with no
+key saved goes back to the sign-in. The first time, your Mac may ask you to let Kinemate use the
 keychain.
 
 ## How Kinemate finds Claude Code
