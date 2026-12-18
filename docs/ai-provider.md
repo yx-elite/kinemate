@@ -593,7 +593,9 @@ neither works, the shared run starts a fresh session from the chat so far, as fo
 
 **Usage and cost.** The tokens come from `usage` in the answer to `session/prompt`. Some programs
 count thinking inside the output tokens and some apart: when the parts add up to the total only
-with the thinking, Kinemate adds it to the output. Only OpenCode says a cost, in `usage_update`,
+with the thinking, Kinemate adds it to the output. Gemini CLI passes on Gemini's own counts (`geminiCounts`): its input
+holds the cache reads and its output leaves the thinking out, so Kinemate takes the cache reads out of
+the input and adds the thinking to the output. Only OpenCode says a cost, in `usage_update`,
 for the whole session: Kinemate takes off what the session cost before. agy and Gemini CLI say no
 cost: Kinemate estimates it from the tokens and the price table (see [The spending
 limit](#the-spending-limit)), never exact, and 0 for a model with no price there. They tell their

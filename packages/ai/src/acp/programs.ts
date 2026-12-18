@@ -65,6 +65,11 @@ export type AcpProgram = {
   /** A line it prints instead of ACP when no one is signed in, such as a Google sign-in address. */
   signedOutLine?: RegExp;
   /**
+   * Its usage passes on Gemini's own counts: the input tokens hold the cache reads, and the thinking
+   * is in neither the output nor the total.
+   */
+  geminiCounts?: boolean;
+  /**
    * A saved API key it takes, by keychain name, and the environment name it reads it from. With
    * `ownFolder`, a run with the key also gets a settings folder of its own, inside the folder it works
    * in: the arguments that point the program at it, and a settings file written there. `settings` go
@@ -182,6 +187,7 @@ export const GEMINI_CLI: AcpProgram = {
   webTools: { google_web_search: "web_search", web_fetch: "web_fetch" },
   quotaWords: GOOGLE_QUOTA,
   signedOutLine: /accounts\.google\.com\/o\/oauth2/,
+  geminiCounts: true,
   // Your own settings may choose a Google sign-in, which Gemini CLI would use before the key.
   apiKey: { secret: "gemini-api-key", env: "GEMINI_API_KEY", settings: { security: { auth: { selectedType: "gemini-api-key" } } } },
   fixes: {

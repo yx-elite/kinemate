@@ -48,6 +48,9 @@ describe("tokens", () => {
     expect(tokensOf({ inputTokens: 7667, outputTokens: 31, thoughtTokens: 30, cachedReadTokens: 16128, totalTokens: 23856 })).toEqual({ in: 7667, out: 61, cacheRead: 16128, cacheWrite: 0 });
     // agy: its output has the thinking in it already.
     expect(tokensOf({ inputTokens: 3218, outputTokens: 253, cachedReadTokens: 104570, cachedWriteTokens: 0, thoughtTokens: 155, totalTokens: 108041 })).toEqual({ in: 3218, out: 253, cacheRead: 104570, cacheWrite: 0 });
+    // Gemini CLI 0.74.1: the input holds the cache reads, and neither the output nor the total the thinking.
+    expect(tokensOf({ inputTokens: 1200, outputTokens: 60, cachedReadTokens: 800, thoughtTokens: 30, totalTokens: 1260 }, GEMINI_CLI.geminiCounts)).toEqual({ in: 400, out: 90, cacheRead: 800, cacheWrite: 0 });
+    expect(tokensOf({ inputTokens: 1200, outputTokens: 60, thoughtTokens: 30, totalTokens: 1260 }, GEMINI_CLI.geminiCounts)).toEqual({ in: 1200, out: 90, cacheRead: 0, cacheWrite: 0 });
   });
 });
 

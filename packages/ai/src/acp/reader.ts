@@ -83,12 +83,15 @@ const count = (value: unknown) => (typeof value === "number" && Number.isFinite(
 /**
  * ACP's usage as Kinemate's tokens. A program may count its thinking inside the output tokens, or
  * apart from them: when the parts add up to the total only with the thinking, it is apart, and goes
- * to the output.
+ * to the output. A program that passes on Gemini's own counts (`geminiCounts`), such as Gemini CLI,
+ * has the cache reads inside the input and the thinking apart from the output and the total: the
+ * cache reads come out of the input, and the thinking goes to the output.
  */
-export function tokensOf(usage: AcpUsage): Tokens {
+export function tokensOf(usage: AcpUsage, geminiCounts = false): Tokens {
   const tokens = { in: count(usage.inputTokens), out: count(usage.outputTokens), cacheRead: count(usage.cachedReadTokens), cacheWrite: count(usage.cachedWriteTokens) };
-  const parts = tokens.in + tokens.out + tokens.cacheRead + tokens.cacheWrite;
   const thought = count(usage.thoughtTokens);
+  if (geminiCounts) return { ...tokens, in: Math.max(0, tokens.in - tokens.cacheRead), out: tokens.out + thought };
+  const parts = tokens.in + tokens.out + tokens.cacheRead + tokens.cacheWrite;
   if (thought > 0 && count(usage.totalTokens) === parts + thought) tokens.out += thought;
   return tokens;
 }
@@ -149,7 +152,7 @@ export class AcpReader {
 
   /** The tokens the program said at the end of the turn. */
   finish(usage: unknown): RunEvent[] {
-    if (isObject(usage)) this.tokens = tokensOf(usage as AcpUsage);
+    if (isObject(usage)) this.tokens = tokensOf(usage as AcpUsage, this.spec.geminiCounts);
     return [...this.flush(), { type: "cost", ...this.cost(false) }];
   }
 
