@@ -3,7 +3,7 @@ import type { ClaudeKind } from "./kind.ts";
 import type { Adapter } from "../adapter.ts";
 import { readApiKey } from "../keychain.ts";
 import { CLAUDE_CHECKS } from "./checks.ts";
-import { yourGateway } from "./environment.ts";
+import { cleanEnvironment, gatewayHost, yourClaudeProvider } from "./environment.ts";
 import { findClaudeCode } from "./find-claude-code.ts";
 import { listModels } from "./models.ts";
 import { readPlan } from "./plan-usage.ts";
@@ -30,8 +30,10 @@ export function claudeAdapter(kind: ClaudeKind): Adapter<ClaudeConnection> {
       if (!program) return { missing: "Kinemate can't find Claude Code on this computer. Install it, then try again." };
       const apiKey = kind === "api-key" ? await readApiKey() : undefined;
       if (kind === "api-key" && !apiKey) return { missing: "No API key is saved. Add yours in Settings." };
-      const runsOn = kind === "claude-code" ? yourGateway() : undefined;
-      return { kind, program, ...(apiKey && { apiKey }), ...(runsOn && { runsOn }) };
+      // One reading of your Claude Code settings, for where the run goes and for what the connection says of it.
+      const provider = kind === "claude-code" ? yourClaudeProvider() : undefined;
+      const runsOn = provider && gatewayHost(cleanEnvironment(kind, undefined, process.env, process.platform, provider));
+      return { kind, program, ...(apiKey && { apiKey }), ...(provider && { provider }), ...(runsOn && { runsOn }) };
     },
     listModels: ({ program, apiKey }) => listModels(program, kind, apiKey),
     startRun: startClaudeRun,

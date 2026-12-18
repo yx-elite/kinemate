@@ -20,6 +20,11 @@ export type ClaudeConnection = {
   apiKey?: string;
   /** The host it runs on when your Claude Code settings send it through another service, such as a gateway. */
   runsOn?: string;
+  /**
+   * The model service from your Claude Code settings as `connect` read it (`yourClaudeProvider`), so
+   * the run goes where `runsOn` says even if the file changes in between. Left out, it is read at the start.
+   */
+  provider?: Record<string, string>;
   /** Each message Claude Code sends, as it is, for a recording. */
   onMessage?: (message: SDKMessage) => void;
 };
@@ -91,7 +96,7 @@ function claudeAttempt({ prompt, resume, before, settings, work, request, tools,
     effort: settings.effort,
     maxBudgetUsd: settings.spendingLimitUsd,
     cwd: work,
-    env: cleanEnvironment(connection.kind, connection.apiKey),
+    env: cleanEnvironment(connection.kind, connection.apiKey, process.env, process.platform, connection.provider),
     abortController: abort,
     canUseTool,
     spawnClaudeCodeProcess: claude.spawn,
