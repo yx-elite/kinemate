@@ -18,8 +18,9 @@ async function run(
     motion,
     kind = "claude-code",
     apiKey,
+    runsOn,
     ...options
-  }: Partial<Omit<RunSettings, "onEvent">> & Partial<Pick<ClaudeConnection, "kind" | "apiKey">> & { end?: string; onEvent?: (event: RunEvent, run: Run) => void; sessions?: string; motion?: boolean } = {},
+  }: Partial<Omit<RunSettings, "onEvent">> & Partial<Pick<ClaudeConnection, "kind" | "apiKey" | "runsOn">> & { end?: string; onEvent?: (event: RunEvent, run: Run) => void; sessions?: string; motion?: boolean } = {},
 ) {
   const folder = await writeRunFolder(await scratchFolder(), motion);
   await playScript(folder, { steps, end }, sessions);
@@ -38,7 +39,7 @@ async function run(
       if (started) onEvent?.(event, started);
     },
   };
-  started = await startClaudeRun(settings, { kind, program: FAKE_CLAUDE, ...(apiKey && { apiKey }) });
+  started = await startClaudeRun(settings, { kind, program: FAKE_CLAUDE, ...(apiKey && { apiKey }), ...(runsOn && { runsOn }) });
   const records = async () => (await readFile(path.join(folder, "run.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
   return { run: started, events, folder, records };
 }
@@ -171,6 +172,15 @@ describe("a run", () => {
     const byClaude = await run([{ say: "One turn" }], { end: "budget" });
     expect(await byClaude.run.ended).toMatchObject({ end: "spending-limit", usdExact: true });
     const byEstimate = await run([{ say: "One turn" }, { hang: true }], { spendingLimitUsd: 0.0001 });
+    expect(await byEstimate.run.ended).toMatchObject({ end: "spending-limit", usdExact: false });
+  });
+
+  it("holds a run through a gateway to the spending limit by Claude Code's own estimate, with no price of Kinemate's for the model", async () => {
+    const byClaude = await run([{ say: "One turn" }], { end: "budget", runsOn: "gateway.example", model: "claude-opus-5-5" });
+    expect(await byClaude.run.ended).toMatchObject({ end: "spending-limit", usdExact: false });
+    const [start] = await fake.starts();
+    expect(start.args).toContain("--max-budget-usd=2");
+    const byEstimate = await run([{ say: "One turn" }, { hang: true }], { spendingLimitUsd: 0.0001, runsOn: "gateway.example", model: "claude-opus-5-5" });
     expect(await byEstimate.run.ended).toMatchObject({ end: "spending-limit", usdExact: false });
   });
 

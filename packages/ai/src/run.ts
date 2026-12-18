@@ -48,6 +48,11 @@ export type Attempt = {
 /** What an adapter brings to the shared run: what it can do, and how to start its program once. */
 export type Talk = {
   capabilities: Capabilities;
+  /**
+   * The program says its own estimate of the cost while it runs, and stops at the limit itself, as
+   * Claude Code does through a gateway. Kinemate then needs no price of its own for the model.
+   */
+  ownEstimate?: boolean;
   /** The name of the empty folder inside the run folder the program works in, when `work` is left out. */
   workFolder: string;
   start(input: AttemptInput): Attempt;
@@ -70,8 +75,8 @@ const BEAT_EVERY_MS = 1000;
 export async function startRunWith(talk: Talk, settings: RunSettings): Promise<Run> {
   // A program that says no price, such as Codex with an API key, is held to the limit by Kinemate's
   // own estimate from the tokens (`prices.ts`). A model with no price there can't be: a limit nothing
-  // holds would only look safe.
-  if (settings.spendingLimitUsd !== undefined && !talk.capabilities.exactCost && !priceOf(settings.model)) {
+  // holds would only look safe. A program with its own estimate holds it by that.
+  if (settings.spendingLimitUsd !== undefined && !talk.capabilities.exactCost && !talk.ownEstimate && !priceOf(settings.model)) {
     throw new Error(`Kinemate has no price for ${settings.model ? `the model ${settings.model}` : "this AI's default model"}, so it can't stop a run at your spending limit. Pick a model it knows, or turn the limit off in Settings › AI.`);
   }
   const request = ToolboxRequest.parse(JSON.parse(await readFile(path.join(settings.folder, "request.json"), "utf8")));

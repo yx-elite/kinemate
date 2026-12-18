@@ -86,8 +86,8 @@ describe("your Claude Code settings", () => {
     expect(gatewayHost({})).toBeUndefined();
   });
 
-  it("make the cost not exact and leave no Claude plan to read, when Claude Code runs on another service", () => {
-    expect(claudeCapabilities("claude-code")).toMatchObject({ exactCost: true, planLimit: true });
-    expect(claudeCapabilities("claude-code", "gateway.example")).toMatchObject({ exactCost: false, planLimit: false, paysPerRun: false });
+  it("make the cost not exact, pay per run and leave no Claude plan to read, when Claude Code runs on another service", () => {
+    expect(claudeCapabilities("claude-code")).toMatchObject({ exactCost: true, planLimit: true, paysPerRun: false });
+    expect(claudeCapabilities("claude-code", "gateway.example")).toMatchObject({ exactCost: false, planLimit: false, paysPerRun: true });
   });
 });

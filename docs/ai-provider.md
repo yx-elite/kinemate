@@ -109,7 +109,8 @@ same AI saw.
   while under half is used, yellow from half and red from 80%. "Extra usage" says if the plan may go
   past its limits.
 - **Spent** (API key): today, this week and this month.
-- **Spending limit per run**: a switch and $1, $2, $5 or $10. It only applies to an API key, where
+- **Spending limit per run**: a switch and $1, $2, $5 or $10. It only applies to an API key (or
+  Claude Code through a gateway from your Claude Code settings), where
   it is on unless you turn it off (`spendingLimitOn` and `spendingLimitUsd` in `settings.json`). On a
   plan it is off and locked, because the plan's own limits stop runs. An AI that says no price
   (`exactCost` off), such as Codex on an API key, is held to it by Kinemate's estimate; a run on a
@@ -261,6 +262,9 @@ Anthropic. When `ANTHROPIC_BASE_URL` points anywhere but `api.anthropic.com`:
   search runs on Anthropic's own servers.
 - The cost is not exact: Claude Code prices a run at Anthropic's prices, which may not be what the
   service charges. There is no Claude plan to read either (`claudeCapabilities`).
+- Each run counts as paid as it goes (`paysPerRun`), so the spending limit applies, as with an API
+  key. Claude Code holds it by its own estimate (`maxBudgetUsd`), and so does Kinemate, from the
+  cost Claude Code says while it runs (see [The spending limit](#the-spending-limit)).
 
 A probe with Claude Code 2.1.337 and a stand-in gateway on this computer, with an empty Claude Code
 folder whose `settings.json` named the gateway and a token: the status was ready with "Runs on
@@ -813,8 +817,13 @@ cache-read tokens for the common OpenAI and Gemini models, with the date they we
 front or a dated ending is found by the longest name in the table it starts with. An estimate is
 never exact (`usdExact: false`), and the screens show it with "about".
 
-The run doesn't start only when the program says no price, the model is not in the table, and the
-limit is on (`startRunWith`). It then says to pick a model Kinemate knows, or to turn the limit off
+Claude Code through a gateway from your Claude Code settings says its own estimate at Anthropic's
+prices, not the gateway's, and stops at the limit itself (`maxBudgetUsd`). That estimate counts, and
+is not exact either. The price table has no Claude models, and needs none for it (`ownEstimate` of
+the run).
+
+The run doesn't start only when the program says no price at all, the model is not in the table,
+and the limit is on (`startRunWith`). It then says to pick a model Kinemate knows, or to turn the limit off
 in Settings › AI. Check the price pages again when you add a model, and change the date.
 
 Models in the table: OpenAI `gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-sol`,

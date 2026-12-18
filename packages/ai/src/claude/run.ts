@@ -31,8 +31,9 @@ export const CLAUDE_WEB = [...CLAUDE_WEB_TOOLS.keys()];
 
 /** What each way of running Claude can do. */
 export function claudeCapabilities(kind: ClaudeKind, runsOn?: string): Capabilities {
-  // Through another service Claude Code's price is Anthropic's, not that service's, and there is no Claude plan to read.
-  if (runsOn) return { permissionPrompts: true, planLimit: false, resume: true, webSearch: true, exactCost: false, paysPerRun: false };
+  // Through another service, such as a gateway, each run is paid for as it goes, and there is no Claude
+  // plan to read. Claude Code's price is Anthropic's, not that service's, so the cost is an estimate.
+  if (runsOn) return { permissionPrompts: true, planLimit: false, resume: true, webSearch: true, exactCost: false, paysPerRun: true };
   return { permissionPrompts: true, planLimit: kind === "claude-code", resume: true, webSearch: true, exactCost: true, paysPerRun: kind === "api-key" };
 }
 
@@ -42,7 +43,8 @@ export function claudeCapabilities(kind: ClaudeKind, runsOn?: string): Capabilit
  * hand-ins; this part only talks to Claude Code. See docs/ai-runs.md.
  */
 export function startClaudeRun(settings: RunSettings, connection: ClaudeConnection): Promise<Run> {
-  return startRunWith({ capabilities: claudeCapabilities(connection.kind, connection.runsOn), workFolder: "claude", start: (input) => claudeAttempt(input, connection) }, settings);
+  // Claude Code says its own cost at Anthropic's prices and stops at `maxBudgetUsd`, so a run through a gateway is held to the limit by that.
+  return startRunWith({ capabilities: claudeCapabilities(connection.kind, connection.runsOn), ownEstimate: true, workFolder: "claude", start: (input) => claudeAttempt(input, connection) }, settings);
 }
 
 /** One start of Claude Code, until it says how the turn ended. */
