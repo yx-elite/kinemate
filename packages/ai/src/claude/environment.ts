@@ -25,10 +25,11 @@ const RULES: Record<ClaudeKind, { kept: string[]; removed: string[] }> = {
     removed: ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"],
   },
   // Only the key you gave. Every other sign-in goes, so the check proves this key.
-  // CLAUDE_CODE_OAUTH_TOKEN goes too, because this list doesn't keep it.
+  // CLAUDE_CODE_OAUTH_TOKEN goes too, because this list doesn't keep it. Another address goes
+  // as well: Kinemate's key goes only to Anthropic.
   "api-key": {
     kept: ["CLAUDE_CODE_GIT_BASH_PATH"],
-    removed: ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"],
+    removed: ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"],
   },
 };
 

@@ -36,6 +36,8 @@ describe("cleanEnvironment", () => {
     // A stray token in your shell still goes; the one your settings name comes in.
     expect(cleanEnvironment("claude-code", undefined, { PATH: "/usr/bin", ANTHROPIC_AUTH_TOKEN: "stray" }, "darwin", gateway)).toEqual({ PATH: "/usr/bin", ...gateway });
     expect(cleanEnvironment("api-key", "sk-ant-new", { PATH: "/usr/bin" }, "darwin", gateway)).toEqual({ PATH: "/usr/bin", ANTHROPIC_API_KEY: "sk-ant-new" });
+    // Another address in your shell never gets Kinemate's key either.
+    expect(cleanEnvironment("api-key", "sk-ant-new", { PATH: "/usr/bin", ANTHROPIC_BASE_URL: "https://elsewhere.example" }, "darwin")).toEqual({ PATH: "/usr/bin", ANTHROPIC_API_KEY: "sk-ant-new" });
   });
 });
 

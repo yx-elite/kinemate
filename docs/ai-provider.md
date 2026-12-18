@@ -254,8 +254,8 @@ only these names from the `env` block of `settings.json` in your Claude Code fol
 (`CLAUDE_CONFIG_DIR`, else `~/.claude`; a file saved with a byte-order mark is read too), and adds them to the environment: `ANTHROPIC_BASE_URL`,
 `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL` and every `ANTHROPIC_DEFAULT_*_MODEL`
 (`yourClaudeProvider` in `claude/environment.ts`). Nothing else of the file is read, and the token
-is never logged, saved or shown. API key mode never takes them: Kinemate's key goes only to
-Anthropic. When `ANTHROPIC_BASE_URL` points anywhere but `api.anthropic.com`:
+is never logged, saved or shown. API key mode never takes them, and takes an `ANTHROPIC_BASE_URL`
+out of your environment too: Kinemate's key goes only to Anthropic. When `ANTHROPIC_BASE_URL` points anywhere but `api.anthropic.com`:
 
 - The status says "Runs on <host> (from your Claude Code settings)" (`runsOn`).
 - The test question's tick says so too, and that web search may not work there: Claude's web
