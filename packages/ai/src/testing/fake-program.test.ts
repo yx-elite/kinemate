@@ -96,4 +96,45 @@ describe("a fake program", () => {
     expect(await fake.mismatch()).toMatchObject({ cursor: 0, label: "initialize", actual: { method: "initialise" } });
     expect(await fake.used()).toEqual({ used: 0, total: 6 });
   });
+
+  /** Writes a transcript of `entries` after its header into `place`, and a fake that plays it there. */
+  async function playing(place: string, entries: object[]) {
+    const transcript = path.join(place, "turn.ndjson");
+    const header = { type: "transcript", provider: "example", protocol: "json-rpc", version: "1.0.0", scenario: "a test", note: "Written by hand." };
+    await writeFile(transcript, [header, ...entries].map((entry) => JSON.stringify(entry)).join("\n"));
+    return writeFakeProgram(place, "agent", [{ transcript, workspace: place }]);
+  }
+
+  it("writes a long last line out whole before it ends", async () => {
+    const text = "x".repeat(256 * 1024);
+    const fake = await playing(await folder(), [
+      { type: "send", label: "prompt", frame: { id: 1, method: "prompt" } },
+      { type: "receive", label: "long", frame: { id: 1, result: { text } } },
+      { type: "exit", status: 0 },
+    ]);
+    const program = talk(fake.script);
+    program.say({ id: 1, method: "prompt" });
+    expect(await program.hear()).toEqual({ id: 1, result: { text } });
+    expect(await program.exited).toBe(0);
+  });
+
+  it("fails a frame sent after the transcript ends, and ends well when the input just closes", async () => {
+    const fake = await playing(await folder(), [
+      { type: "send", label: "prompt", frame: { id: 1, method: "prompt" } },
+      { type: "receive", label: "done", frame: { id: 1, result: {} } },
+    ]);
+    const extra = talk(fake.script);
+    extra.say({ id: 1, method: "prompt" });
+    expect(await extra.hear()).toEqual({ id: 1, result: {} });
+    extra.say({ id: 2, method: "prompt" });
+    expect(await extra.exited).toBe(1);
+    expect(await fake.mismatch()).toMatchObject({ cursor: 2, label: "(nothing more is sent)", actual: { id: 2 } });
+
+    const closed = talk(fake.script);
+    closed.say({ id: 1, method: "prompt" });
+    expect(await closed.hear()).toEqual({ id: 1, result: {} });
+    closed.close();
+    expect(await closed.exited).toBe(0);
+    expect(await fake.used()).toEqual({ used: 2, total: 2 });
+  });
 });
