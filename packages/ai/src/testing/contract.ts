@@ -192,7 +192,7 @@ export function adapterContract<C>(name: string, driver: ContractDriver<C>): voi
 
       async "hang at start"() {
         const { end, pid } = await turn("hang at start", await newPlace(), 1, { timeLimitMs: HANG_LIMIT_MS });
-        expect(["time-limit", "failed"]).toContain(end.end);
+        expect(end.end).toBe("time-limit");
         await goneAfter(pid);
       },
     };
