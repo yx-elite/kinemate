@@ -37,7 +37,7 @@ export function AccountLimits({ provider, onPlan, summary: initial, spendingLimi
             icon={provider.kind === "claude-code" ? ClaudeIcon : GaugeIcon}
             name={plan?.plan ?? `${program} plan`}
             tag="Plan"
-            detail={plan === undefined ? "Reading your plan…" : (plan?.email ?? `${program} didn't say which account.`)}
+            detail={plan === undefined ? "Reading your plan…" : plan?.email}
           />
         </SettingsRow>
       ) : (
@@ -89,7 +89,7 @@ export function AccountLimits({ provider, onPlan, summary: initial, spendingLimi
   );
 }
 
-function Account({ icon: Icon, name, tag, detail }: { icon: typeof ClaudeIcon | typeof GaugeIcon | typeof KeyIcon; name: string; tag: string; detail: string }) {
+function Account({ icon: Icon, name, tag, detail }: { icon: typeof ClaudeIcon | typeof GaugeIcon | typeof KeyIcon; name: string; tag: string; detail?: string }) {
   const { ref, hover } = useIconHover();
   return (
     <div className="flex h-9 items-center gap-3" {...hover}>
@@ -101,7 +101,7 @@ function Account({ icon: Icon, name, tag, detail }: { icon: typeof ClaudeIcon | 
           {name}
           <Tag>{tag}</Tag>
         </span>
-        <span className="truncate text-[13px] text-muted-foreground">{detail}</span>
+        {detail && <span className="truncate text-[13px] text-muted-foreground">{detail}</span>}
       </div>
     </div>
   );
