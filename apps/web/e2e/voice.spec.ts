@@ -7,7 +7,7 @@ test.afterEach(async () => {
   await changeSettings({ voice: undefined });
 });
 
-test("Settings › Voice lists the speech models, shows the cloud services, and saves the mode", async ({ page }) => {
+test("Settings › Voice lists the speech models, shows the cloud services, and saves the mode", { tag: ["@settings"] }, async ({ page }) => {
   await page.goto("/settings/voice");
   await expect(page.getByRole("heading", { name: "Voice", exact: true }).first()).toBeVisible();
 

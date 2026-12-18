@@ -17,7 +17,7 @@ const reopened = [
 ];
 
 for (const sample of reopened) {
-  test(`@local the ${sample.name}, once processed, opens on the Model page within ${sample.limit / 1000} s`, async ({ browser, page, baseURL }) => {
+  test(`@local the ${sample.name}, once processed, opens on the Model page within ${sample.limit / 1000} s`, { tag: ["@model"] }, async ({ browser, page, baseURL }) => {
     if (sample.file.startsWith(testMachines)) execFileSync("uv", ["run", "kinemate-make-test-machine", "conveyor", "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
     test.skip(!existsSync(sample.file), `${sample.file} is not on this computer`);
     test.setTimeout(600_000);

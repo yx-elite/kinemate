@@ -15,7 +15,7 @@ test.beforeEach(async ({ baseURL }) => {
 });
 test.afterEach(() => rm(folder, { recursive: true, force: true }));
 
-test("a module someone else builds shows as a face on its workspace card, opens from the list, and goes when they stop", async ({ page, baseURL }) => {
+test("a module someone else builds shows as a face on its workspace card, opens from the list, and goes when they stop", { tag: ["@home", "@teamwork"] }, async ({ page, baseURL }) => {
   const workspace = await makeLine(baseURL!, folder);
   await ask(secondHelper, "workspaces/open", { path: workspace.path });
   const lock = { route: `workspaces/${workspace.id}/modules/infeed/lock`, window: crypto.randomUUID() };
@@ -50,18 +50,18 @@ async function loadHomeWith20(page: Page, baseURL: string): Promise<number> {
   return page.evaluate(() => Math.max(...performance.getEntriesByType("resource").filter((entry) => entry.name.endsWith("/api/workspaces")).map((entry) => (entry as PerformanceResourceTiming).responseEnd)));
 }
 
-test("home with 20 workspaces shows every card and learns who builds what", async ({ page, baseURL }) => {
+test("home with 20 workspaces shows every card and learns who builds what", { tag: ["@home"] }, async ({ page, baseURL }) => {
   await loadHomeWith20(page, baseURL!);
 });
 
 // A time limit on a shared CI runner measures the runner, so the limit is checked on your computer only.
-test("home with 20 workspaces loads, with who builds what, in under 300 ms", { tag: "@local" }, async ({ page, baseURL }) => {
+test("home with 20 workspaces loads, with who builds what, in under 300 ms", { tag: ["@local", "@home"] }, async ({ page, baseURL }) => {
   const loaded = await loadHomeWith20(page, baseURL!);
   console.log(`Home with 20 workspaces and their builders loaded in ${Math.round(loaded)} ms`);
   expect(loaded).toBeLessThan(300);
 });
 
-test("a teammate sees the name and picture you chose in Settings on the module you build", async ({ page, baseURL }) => {
+test("a teammate sees the name and picture you chose in Settings on the module you build", { tag: ["@home", "@teamwork", "@settings"] }, async ({ page, baseURL }) => {
   const workspace = await makeLine(baseURL!, folder);
   await page.goto("/settings/profile");
   await page.getByLabel("Display name").fill("Ana Lim");

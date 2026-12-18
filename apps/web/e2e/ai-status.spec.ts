@@ -15,7 +15,7 @@ async function saveKey(baseURL: string) {
   }
 }
 
-test("Settings shows the AI status, and Test again runs the three ticks", async ({ page }) => {
+test("Settings shows the AI status, and Test again runs the three ticks", { tag: ["@settings"] }, async ({ page }) => {
   await changeSettings({ provider: { kind: "claude-code" } });
   await page.goto("/settings/ai");
   await expect(page.getByRole("main").getByText("Claude Code 2.1.337 · ready")).toBeVisible();
@@ -41,18 +41,18 @@ async function signInFromSettings(page: Page) {
   await expect(main.getByText("Claude Code 2.1.337 · ready")).toBeVisible();
 }
 
-test("Test again shows a new problem everywhere, with its fix", async ({ page }) => {
+test("Test again shows a new problem everywhere, with its fix", { tag: ["@settings"] }, async ({ page }) => {
   await signedOutInSettings(page);
   await expect(page.getByRole("main").locator('[data-state="failed"]')).toContainText("claude auth login");
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "AI: Claude Code · needs a fix" })).toBeVisible();
 });
 
-test("Settings signs you in with one click after Test again finds you signed out", async ({ page }) => {
+test("Settings signs you in with one click after Test again finds you signed out", { tag: ["@settings"] }, async ({ page }) => {
   await signedOutInSettings(page);
   await signInFromSettings(page);
 });
 
-test("Sign out asks first, signs Claude Code out, and Sign in brings it back", async ({ page }) => {
+test("Sign out asks first, signs Claude Code out, and Sign in brings it back", { tag: ["@settings"] }, async ({ page }) => {
   await changeSettings({ provider: { kind: "claude-code" } });
   await page.goto("/settings/ai");
   const main = page.getByRole("main");
@@ -76,7 +76,7 @@ test("Sign out asks first, signs Claude Code out, and Sign in brings it back", a
   await expect(main.getByRole("button", { name: "Sign out" })).toBeVisible();
 });
 
-test("the rail button opens the AI menu", async ({ page }) => {
+test("the rail button opens the AI menu", { tag: ["@settings"] }, async ({ page }) => {
   await changeSettings({ provider: { kind: "claude-code" } });
   await page.goto("/");
   await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^AI: Claude Code/ }).click();
@@ -96,7 +96,7 @@ test("the rail button opens the AI menu", async ({ page }) => {
   await expect(page).toHaveURL(/\/settings\/ai$/);
 });
 
-test("with no AI chosen, the menu and Settings offer to set it up", async ({ page }) => {
+test("with no AI chosen, the menu and Settings offer to set it up", { tag: ["@settings"] }, async ({ page }) => {
   await page.goto("/settings/ai");
   await expect(page.getByText("Not set up yet")).toBeVisible();
   await expect(page.getByRole("button", { name: "Test again" })).toHaveCount(0);
@@ -104,7 +104,7 @@ test("with no AI chosen, the menu and Settings offer to set it up", async ({ pag
   await expect(page.getByRole("dialog").getByRole("link", { name: "Set up AI" })).toBeVisible();
 });
 
-test("Change opens the same choice, and saves the new way once its ticks pass", async ({ page }) => {
+test("Change opens the same choice, and saves the new way once its ticks pass", { tag: ["@settings"] }, async ({ page }) => {
   await changeSettings({ provider: { kind: "claude-code" } });
   await page.goto("/settings/ai");
   await page.getByRole("button", { name: "Change…" }).click();
@@ -118,7 +118,7 @@ test("Change opens the same choice, and saves the new way once its ticks pass", 
   expect((await readSettings()).provider).toEqual({ kind: "api-key" });
 });
 
-test("Remove key asks first, then removes the key and the choice", async ({ page, baseURL }) => {
+test("Remove key asks first, then removes the key and the choice", { tag: ["@settings"] }, async ({ page, baseURL }) => {
   await saveKey(baseURL!);
   await page.goto("/settings/ai");
   await page.getByRole("button", { name: "Remove key" }).click();
@@ -135,7 +135,7 @@ test("Remove key asks first, then removes the key and the choice", async ({ page
   expect(await readSettings()).toMatchObject({ provider: null, welcomed: true });
 });
 
-test("Test again in API key mode uses the saved key, and never shows it", async ({ page, baseURL }) => {
+test("Test again in API key mode uses the saved key, and never shows it", { tag: ["@settings"] }, async ({ page, baseURL }) => {
   await saveKey(baseURL!);
   const bodies: string[] = [];
   page.on("response", (response) => void response.text().then((text) => bodies.push(text), () => undefined));

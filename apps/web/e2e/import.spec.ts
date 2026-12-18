@@ -24,7 +24,7 @@ async function sha256Of(file: string): Promise<string> {
   return hash.digest("hex");
 }
 
-test("imports a 600 MB STEP file as rev01, and the same file again saves nothing", async ({ page }) => {
+test("imports a 600 MB STEP file as rev01, and the same file again saves nothing", { tag: ["@model"] }, async ({ page }) => {
   test.setTimeout(120_000);
   const file = await makeStepFile("Big Conveyor_Rev02.stp", 600);
   await openAndBuild(page, line.workspace.id);
@@ -57,13 +57,13 @@ async function chooseNotes(page: Page) {
   await choose(page, file);
 }
 
-test("refuses a file that isn't STEP, and saves nothing", async ({ page }) => {
+test("refuses a file that isn't STEP, and saves nothing", { tag: ["@model"] }, async ({ page }) => {
   await chooseNotes(page);
   await expect(page.getByText('"notes.stp" is not a STEP file.')).toBeVisible();
   await expect(sourceCard(page)).toContainText("No STEP file yet");
 });
 
-test("Tab moves on out of a toast, never back to the control it came from", async ({ page }) => {
+test("Tab moves on out of a toast, never back to the control it came from", { tag: ["@model"] }, async ({ page }) => {
   await chooseNotes(page);
   const toast = page.locator("[data-sonner-toast]").filter({ hasText: "is not a STEP file" });
   await expect(toast).toBeVisible();

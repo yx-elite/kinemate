@@ -28,7 +28,7 @@ test.afterEach(async ({ browser }) => {
   await changeSettings({ provider: null });
 });
 
-test("@local your real Claude Code finds what moves on the test cell, a machine that is no conveyor", async ({ page, baseURL }) => {
+test("@local your real Claude Code finds what moves on the test cell, a machine that is no conveyor", { tag: ["@chat", "@motion"] }, async ({ page, baseURL }) => {
   test.skip(!realClaude, "Set KINEMATE_E2E_REAL_CLAUDE=1 to pay for a real run");
   await openMotion(page, line.workspace.id, cell.step);
   test.setTimeout(20 * 60_000);

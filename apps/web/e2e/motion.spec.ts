@@ -91,7 +91,7 @@ async function lookAtStopper(page: Page) {
   return { motion, whole };
 }
 
-test("Kinora looks at a stopper, the camera follows, it asks you, and the group it hands in marks its parts", async ({ page, baseURL }) => {
+test("Kinora looks at a stopper, the camera follows, it asks you, and the group it hands in marks its parts", { tag: ["@motion", "@chat"] }, async ({ page, baseURL }) => {
   const [rod] = await truthGroup("stop1");
   await script([
     { say: "First I look at a stopper." },
@@ -131,7 +131,7 @@ test("Kinora looks at a stopper, the camera follows, it asks you, and the group 
   expect(saved).toMatchObject([{ hint: "The stoppers rise.", questions: [{ question: "Does the stopper rise to stop a pallet?", answer: "Yes, it rises" }] }]);
 });
 
-test("the bar waits small on the dock, opens wide and clears the cards while you use it, flows into the chat when you send, and what you say is written into it", async ({ page }) => {
+test("the bar waits small on the dock, opens wide and clears the cards while you use it, flows into the chat when you send, and what you say is written into it", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   // A speech service is set up, so the microphone works. The speech stand-in writes down every recording, so nothing is sent to it.
   await changeSettings({ voice: { model: "compatible", service: { baseUrl: "https://speech.example/v1", model: "stand-in" } } });
   await script([{ say: "I heard you." }, { call: "part_info", args: { path: (await truthGroup("stop1"))[0] } }, { say: "The stopper rod slides up to stop a pallet." }, { call: "submit_proposal", args: { proposal: await proposal() } }]);
@@ -178,7 +178,7 @@ test("the bar waits small on the dock, opens wide and clears the cards while you
   await expect(hintBox(page)).toBeVisible();
 });
 
-test("you choose the model, effort and tool use of the next run from your Claude Code's own models, the run gets them, and this computer remembers them", async ({ page }) => {
+test("you choose the model, effort and tool use of the next run from your Claude Code's own models, the run gets them, and this computer remembers them", { tag: ["@motion", "@chat", "@settings"] }, async ({ page }) => {
   await script([{ say: "A quick look." }]);
   await onMotion(page);
   await hintBox(page).click();
@@ -226,7 +226,7 @@ test("you choose the model, effort and tool use of the next run from your Claude
   await expect(asking).toHaveAccessibleName("Tool use: Ask first");
 });
 
-test("a hint you ask three times this week is offered as a skill: Not now puts it off, Yes keeps it, and / writes it in", async ({ page, baseURL }) => {
+test("a hint you ask three times this week is offered as a skill: Not now puts it off, Yes keeps it, and / writes it in", { tag: ["@motion", "@chat"] }, async ({ page, baseURL }) => {
   // Six short runs, each a real start of the stand-in.
   test.setTimeout(90_000);
   await script([{ say: "A quick look." }]);
@@ -280,7 +280,7 @@ test("a hint you ask three times this week is offered as a skill: Not now puts i
   }
 });
 
-test("Find what moves starts a chat, a follow-up resumes its Claude Code session, an edit rewinds it to that message, and a reload keeps it", async ({ page }) => {
+test("Find what moves starts a chat, a follow-up resumes its Claude Code session, an edit rewinds it to that message, and a reload keeps it", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await script([{ say: "First I look at the stopper." }, { call: "submit_proposal", args: { proposal: await proposal() } }]);
   await onMotion(page);
   const motion = card(page);
@@ -376,7 +376,7 @@ async function acceptedOnTimeline(page: Page) {
   return { dock, cycleTime };
 }
 
-test("picking a face keeps the timeline, with the tools between it and the chat", async ({ page }) => {
+test("picking a face keeps the timeline, with the tools between it and the chat", { tag: ["@motion"] }, async ({ page }) => {
   const dock = await draftOnTimeline(page);
   const hint = page.getByRole("status", { name: "Section" });
   await page.getByRole("button", { name: "Section", exact: true }).click();
@@ -390,7 +390,7 @@ test("picking a face keeps the timeline, with the tools between it and the chat"
   await expect(dock).toBeVisible();
 });
 
-test("you make a move by hand from a part's menu: click parts to add them, pick a face for its way, and it is saved as a slide that Undo takes away", async ({ page }) => {
+test("you make a move by hand from a part's menu: click parts to add them, pick a face for its way, and it is saved as a slide that Undo takes away", { tag: ["@motion"] }, async ({ page }) => {
   await onMotion(page);
   const tree = page.getByRole("region", { name: "Parts tree" });
   const rows = tree.getByRole("list").getByRole("listitem");
@@ -458,7 +458,7 @@ test("you make a move by hand from a part's menu: click parts to add them, pick 
   await savedMotion((motion) => motion.groups.length === 0);
 });
 
-test("the draft cycle plays on the timeline: scrub the ruler, step with the keys and Next step, read it as a list, and Accept all saves it", async ({ page }) => {
+test("the draft cycle plays on the timeline: scrub the ruler, step with the keys and Next step, read it as a list, and Accept all saves it", { tag: ["@motion"] }, async ({ page }) => {
   const dock = await draftOnTimeline(page);
   await expect(dock.getByLabel("Cycle time")).toHaveText("Cycle 0.9 s", { timeout: 30_000 });
   await expect(dock.getByText("Kinora\u2019s draft")).toBeVisible();
@@ -540,7 +540,7 @@ async function savedMotion(check: (motion: SavedMotion) => boolean) {
   return found!;
 }
 
-test("you change the accepted cycle on the timeline and in the step card, each change is saved, and Undo and Redo take it back and forth", async ({ page }) => {
+test("you change the accepted cycle on the timeline and in the step card, each change is saved, and Undo and Redo take it back and forth", { tag: ["@motion"] }, async ({ page }) => {
   const { dock, cycleTime } = await acceptedOnTimeline(page);
 
   // Choose the stopper's step: its card shows Kinora's guessed time.
@@ -612,7 +612,7 @@ async function buildInThisWindow(page: Page) {
   await expect(page.getByRole("main").getByRole("button", { name: "Building: you" })).toBeVisible();
 }
 
-test("a window that builds again reads the motion another window changed meanwhile, and its next change is made on it", async ({ page, context }) => {
+test("a window that builds again reads the motion another window changed meanwhile, and its next change is made on it", { tag: ["@motion", "@teamwork"] }, async ({ page, context }) => {
   const { cycleTime } = await acceptedOnTimeline(page);
 
   // A second window of yours builds now, and makes the stopper's step take 1 s.
@@ -636,7 +636,7 @@ test("a window that builds again reads the motion another window changed meanwhi
   await savedMotion((motion) => motion.target === 2 && motion.steps[1].time === 1);
 });
 
-test("a teammate's open page shows the builder's changes as they happen, and a look they only try stays theirs until Reset", async ({ page, browser }) => {
+test("a teammate's open page shows the builder's changes as they happen, and a look they only try stays theirs until Reset", { tag: ["@motion", "@look", "@teamwork"] }, async ({ page, browser }) => {
   const { dock, cycleTime } = await acceptedOnTimeline(page);
   const teammate = await teammateOnMotion(browser);
   const theirCycle = teammate.getByRole("region", { name: "Timeline" }).getByLabel("Cycle time");
@@ -681,7 +681,7 @@ test("a teammate's open page shows the builder's changes as they happen, and a l
   await expect(theirView).toHaveAttribute("data-e2e-kept", "");
 });
 
-test("a bar you drag past another row's step moves its row, and is saved where you let go, even over the ruler", async ({ page }) => {
+test("a bar you drag past another row's step moves its row, and is saved where you let go, even over the ruler", { tag: ["@motion"] }, async ({ page }) => {
   const found = await proposal();
   const low = { id: "low", name: "Bottom belt", parts: await truthGroup("pulleyBottom"), evidence: "Its pulleys turn.", sure: "medium", direction: [1, 0, 0], surface: 900 };
   const cycle = [
@@ -708,7 +708,7 @@ test("a bar you drag past another row's step moves its row, and is saved where y
   await savedMotion((motion) => !("first" in motion.steps.find((step) => step.id === "top-run")!.start));
 });
 
-test("a drag that would move one group two ways at the same time is refused, and the motion stays as saved", async ({ page }) => {
+test("a drag that would move one group two ways at the same time is refused, and the motion stays as saved", { tag: ["@motion"] }, async ({ page }) => {
   const found = await proposal();
   const lower = { id: "lower", do: "move", group: "stop1", to: 0, start: { after: "lift" }, time: 0.5, why: "It lets the pallet go." };
   const dock = await proposedOnTimeline(page, { ...found, cycle: [...found.cycle, lower] });
@@ -721,7 +721,7 @@ test("a drag that would move one group two ways at the same time is refused, and
   await savedMotion((motion) => JSON.stringify(motion.steps[1].start) === JSON.stringify({ after: "lift" }));
 });
 
-test("you approve the cycle row by row, an edit of a step's time takes its approval away and a move of its start keeps it, and Kinora must ask before it changes an approved step", async ({ page }) => {
+test("you approve the cycle row by row, an edit of a step's time takes its approval away and a move of its start keeps it, and Kinora must ask before it changes an approved step", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   const dock = await draftOnTimeline(page);
   await expect(dock.getByLabel("Cycle time")).toHaveText("Cycle 0.9 s", { timeout: 30_000 });
   const stopper = dock.getByRole("checkbox", { name: "Approve Stopper 1" });
@@ -792,7 +792,7 @@ test("you approve the cycle row by row, an edit of a step's time takes its appro
   await savedMotion((motion) => motion.steps[1].time === 0.3 && motion.steps[1].approved === undefined);
 });
 
-test("@ adds a moving group and a part to the message with numbers, pins stand on them in 3D, and Kinora's numbers in its answer light the pin and show the part", async ({ page }) => {
+test("@ adds a moving group and a part to the message with numbers, pins stand on them in 3D, and Kinora's numbers in its answer light the pin and show the part", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await acceptedOnTimeline(page);
   await hintBox(page).click();
   // Type @ and the groups whose name fits show, the belts and groups before the parts. Enter takes the first.
@@ -851,7 +851,7 @@ const timeOf = (step: string, time: number, why: string): Step => ({ call: "chan
 /** Kinora's cursor on the timeline. */
 const kinoraCursor = (dock: Locator) => dock.locator("[data-kinora-cursor]");
 
-test("the steps you chat about reach Kinora as chips; with Ask before on its change waits as a card with a preview on the timeline, Reject leaves the motion, Accept makes it, and Undo takes it back", async ({ page }) => {
+test("the steps you chat about reach Kinora as chips; with Ask before on its change waits as a card with a preview on the timeline, Reject leaves the motion, Accept makes it, and Undo takes it back", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   const { dock } = await acceptedOnTimeline(page);
   // A button while you may change the cycle, plain words while Kinora's change waits.
   const cycleTime = dock.getByLabel("Cycle time");
@@ -900,7 +900,7 @@ test("the steps you chat about reach Kinora as chips; with Ask before on its cha
   await savedMotion((saved) => saved.steps[1].time === 0.5);
 });
 
-test("Kinora changes how a group carries with change_group: the card names it, Accept saves it in motion.json, and Undo takes it back", async ({ page }) => {
+test("Kinora changes how a group carries with change_group: the card names it, Accept saves it in motion.json, and Undo takes it back", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   const { dock } = await acceptedOnTimeline(page);
   await script([{ call: "change_group", args: { id: "stop1", change: { carries: { from: 10, way: "pushes" } }, why: "The stopper pushes the pallet off." } }]);
   const motion = card(page);
@@ -925,7 +925,7 @@ test("Kinora changes how a group carries with change_group: the card names it, A
   await expect(carries.getByRole("radio", { checked: true })).toHaveText("None");
 });
 
-test("Kinora gives a belt its speed, starts a stopper up and adds a pallet the drawing doesn't show: each card names it, the copy gets its own row and is drawn at its station, and Undo all takes it back", async ({ page }) => {
+test("Kinora gives a belt its speed, starts a stopper up and adds a pallet the drawing doesn't show: each card names it, the copy gets its own row and is drawn at its station, and Undo all takes it back", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   const truth = JSON.parse(await readFile(conveyorTruth, "utf8"));
   const found = await proposal();
   const pallet = { id: "pallet-1", name: "Pallet 1", parts: truth.groups.pallet.filter((part: string) => part.startsWith(`${truth.pallets[0].path}/`)).map((part: string) => `${truth.name}/${part}`), evidence: "It rides the belt.", sure: "high", kind: "carried", on: "top" };
@@ -961,7 +961,7 @@ test("Kinora gives a belt its speed, starts a stopper up and adds a pallet the d
   await expect.poll(async () => drift(await stillModel(page), before)).toBeLessThan(3);
 });
 
-test("with Ask before off Kinora's changes go in at once, its cursor acts them out until Escape skips it, and Undo all refuses while your own edit would be lost", async ({ page }) => {
+test("with Ask before off Kinora's changes go in at once, its cursor acts them out until Escape skips it, and Undo all refuses while your own edit would be lost", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await changeSettings({ askBeforeChange: false });
   const { dock, cycleTime } = await acceptedOnTimeline(page);
   await script([timeOf("lift", 0.3, "The pallet is light."), timeOf("run", 0.3, "The belt is quick.")]);
@@ -1003,7 +1003,7 @@ test("with Ask before off Kinora's changes go in at once, its cursor acts them o
   await expect(changes.first()).toContainText("Undone.");
 });
 
-test("each of Kinora's changes is its own Undo, also two that land together: Undo takes back the last, then the one before", async ({ page }) => {
+test("each of Kinora's changes is its own Undo, also two that land together: Undo takes back the last, then the one before", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await changeSettings({ askBeforeChange: false });
   const { cycleTime } = await acceptedOnTimeline(page);
   // Both in one turn, with nothing between them, so the page hears of them together.
@@ -1023,7 +1023,7 @@ test("each of Kinora's changes is its own Undo, also two that land together: Und
   await savedMotion((saved) => saved.steps[0].time === 0.4 && saved.steps[1].time === 0.5);
 });
 
-test("Kinora names parts to see through on a step: its card lists them with the reason, Accept turns them see-through while it plays; with less motion no cursor plays", async ({ page }) => {
+test("Kinora names parts to see through on a step: its card lists them with the reason, Accept turns them see-through while it plays; with less motion no cursor plays", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await changeSettings({ askBeforeChange: false });
   const { dock } = await acceptedOnTimeline(page);
@@ -1048,7 +1048,7 @@ test("Kinora names parts to see through on a step: its card lists them with the 
   await expect(preview(page)).toHaveAttribute("data-see-through", "1", { timeout: 10_000 });
 });
 
-test("/views asks Kinora for views: its card previews each one in 3D, a view that asks for a cut cuts the machine, Add saves it with its parts and a key, Undo takes it out, and Add all saves the rest", async ({ page }) => {
+test("/views asks Kinora for views: its card previews each one in 3D, a view that asks for a cut cuts the machine, Add saves it with its parts and a key, Undo takes it out, and Add all saves the rest", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const [stopper, pulleys] = await Promise.all([truthGroup("stop1"), truthGroup("pulleyTop")]);
   const views = [
@@ -1095,7 +1095,7 @@ test("/views asks Kinora for views: its card previews each one in 3D, a view tha
   expect(cuts).toEqual([undefined, undefined, [-1, 0, 0]]);
 });
 
-test("the Tour card lists a tour made from the motion: a new title, look and camera, which may follow a part, are kept in look.json, Play tour plays it until Escape, and reset makes it from the motion again", async ({ page }) => {
+test("the Tour card lists a tour made from the motion: a new title, look and camera, which may follow a part, are kept in look.json, Play tour plays it until Escape, and reset makes it from the motion again", { tag: ["@motion", "@look"] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await acceptedOnTimeline(page);
   // The stopper's roller, chosen on the stage, is one more thing a camera can follow.
@@ -1170,7 +1170,7 @@ test("the Tour card lists a tour made from the motion: a new title, look and cam
   await expect(rows).toHaveCount(made);
 });
 
-test("on Model the tour's button leads to Motion with the Tour card open, and the address forgets it asked", async ({ page }) => {
+test("on Model the tour's button leads to Motion with the Tour card open, and the address forgets it asked", { tag: ["@motion", "@model"] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await acceptedOnTimeline(page);
   await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Model" }).click();
@@ -1181,7 +1181,7 @@ test("on Model the tour's button leads to Motion with the Tour card open, and th
   await expect(page).not.toHaveURL(/tour=/);
 });
 
-test("/tour asks Kinora for a tour: its card plays the tour from a shot, Use tour keeps it in look.json, and Undo brings the tour before back", async ({ page }) => {
+test("/tour asks Kinora for a tour: its card plays the tour from a shot, Use tour keeps it in look.json, and Undo brings the tour before back", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const stopper = await truthGroup("stop1");
   const shots = [
@@ -1211,7 +1211,7 @@ test("/tour asks Kinora for a tour: its card plays the tour from a shot, Use tou
   await expect(offer.getByRole("button", { name: "Use tour" })).toBeVisible();
 });
 
-test("a belt's row menu sets its arrow to stops, never or always, for everyone, in look.json", async ({ page }) => {
+test("a belt's row menu sets its arrow to stops, never or always, for everyone, in look.json", { tag: ["@motion", "@look"] }, async ({ page }) => {
   const { dock } = await acceptedOnTimeline(page);
   const motion = JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "motion.json"), "utf8"));
   const belt = motion.belts[0].id as string;
@@ -1232,7 +1232,7 @@ test("a belt's row menu sets its arrow to stops, never or always, for everyone, 
   await expect.poll(arrows).toEqual({});
 });
 
-test("you add a step on a row with none, its card says which way it goes, Delete takes it away and Undo brings it back", async ({ page }) => {
+test("you add a step on a row with none, its card says which way it goes, Delete takes it away and Undo brings it back", { tag: ["@motion"] }, async ({ page }) => {
   const { dock, cycleTime } = await acceptedOnTimeline(page);
   const lanes = dock.getByRole("group", { name: "Steps on the timeline" });
   const bars = lanes.getByRole("button", { name: /^Stopper 1/ });
@@ -1268,7 +1268,7 @@ test("you add a step on a row with none, its card says which way it goes, Delete
   await savedMotion((motion) => motion.steps.length === 2 && motion.steps[1].by === "you");
 });
 
-test("a pallet has its own row that says who holds it: the pop-up, then the belt it is left on; the pop-up's card says from where it carries, and a pass you add sends the pallet away, fading where it stands", async ({ page }) => {
+test("a pallet has its own row that says who holds it: the pop-up, then the belt it is left on; the pop-up's card says from where it carries, and a pass you add sends the pallet away, fading where it stands", { tag: ["@motion"] }, async ({ page }) => {
   // The conveyor is drawn with its pop-up up and pallet 1 on it, 10 mm of free travel under the pallet.
   const truth = JSON.parse(await readFile(conveyorTruth, "utf8"));
   const paths = (parts: string[]) => parts.map((part) => `${truth.name}/${part}`);
@@ -1344,7 +1344,7 @@ test("a pallet has its own row that says who holds it: the pop-up, then the belt
   await expect(preview(page)).not.toHaveAttribute("data-fading");
 });
 
-test("Allow and Deny answer what Kinora asks to do", async ({ page }) => {
+test("Allow and Deny answer what Kinora asks to do", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await script([{ say: "I need a tool." }, { permission: "Bash" }, { say: "Thank you." }, { permission: "Edit" }, { say: "I go on without it." }]);
   await onMotion(page);
   const motion = card(page);
@@ -1365,7 +1365,7 @@ test("Allow and Deny answer what Kinora asks to do", async ({ page }) => {
   expect(heard.filter((record) => "permission" in record)).toEqual([{ permission: "allow" }, { permission: "deny" }]);
 });
 
-test("questions asked in one go are one card: you tick several, go back, and send them together", async ({ page }) => {
+test("questions asked in one go are one card: you tick several, go back, and send them together", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await script([
     {
       call: "ask_engineer",
@@ -1416,7 +1416,7 @@ test("questions asked in one go are one card: you tick several, go back, and sen
   await expect(steps(motion)).toContainText("Thank you, I go on.");
 });
 
-test("with the chat shut, what Kinora waits on rises from the dock as a stack: answer one, in your own words too, and the next comes forward", async ({ page }) => {
+test("with the chat shut, what Kinora waits on rises from the dock as a stack: answer one, in your own words too, and the next comes forward", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await script([
     { together: [{ call: "ask_engineer", args: { question: "Which way do the belts run?", options: ["Right to left", "Left to right"] } }, { permission: "Bash" }] },
     { say: "Thank you, I go on." },
@@ -1453,7 +1453,7 @@ test("with the chat shut, what Kinora waits on rises from the dock as a stack: a
   await expect(steps(motion)).toContainText("Thank you, I go on.");
 });
 
-test("Stop ends a run at once, and New chat starts an empty one", async ({ page }) => {
+test("Stop ends a run at once, and New chat starts an empty one", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await script([{ say: "I look around." }, { hang: true }]);
   await onMotion(page);
   const motion = card(page);
@@ -1472,7 +1472,7 @@ test("Stop ends a run at once, and New chat starts an empty one", async ({ page 
   await expect(page.getByRole("button", { name: /Kinora/ })).toHaveCount(0);
 });
 
-test("a run that reaches the spending limit says so", async ({ page }) => {
+test("a run that reaches the spending limit says so", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await script([{ say: "This costs a lot." }], "budget");
   await onMotion(page);
   const motion = card(page);
@@ -1482,7 +1482,7 @@ test("a run that reaches the spending limit says so", async ({ page }) => {
   await expect(motion.getByRole("region", { name: "Why it stopped" })).toContainText("Stopped at the spending limit");
 });
 
-test("a reload in the middle of a run keeps the chat, the run goes on, and the camera follows again at once", async ({ page }) => {
+test("a reload in the middle of a run keeps the chat, the run goes on, and the camera follows again at once", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   const { motion, whole } = await lookAtStopper(page);
   const look = steps(motion).getByRole("button", { name: /^Looking at Stopper Rod/ });
   await expect(look).toBeVisible();
@@ -1503,7 +1503,7 @@ test("a reload in the middle of a run keeps the chat, the run goes on, and the c
   await expect(footer(motion)).toContainText("You stopped it");
 });
 
-test("the parts in front of what Kinora looks at turn see-through, and solid again when you switch it off or the run ends", async ({ page }) => {
+test("the parts in front of what Kinora looks at turn see-through, and solid again when you switch it off or the run ends", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   const { motion } = await lookAtStopper(page);
   await expect(steps(motion).getByRole("button", { name: /^Looking at Stopper Rod/ })).toBeVisible();
   // The rod sits under the top belt: once the camera rests on it, what stands in front turns
@@ -1527,7 +1527,7 @@ test("the parts in front of what Kinora looks at turn see-through, and solid aga
   await expect(preview(page)).not.toHaveAttribute("data-see-through");
 });
 
-test("a past chat opens again read-only, and Replay shows what Kinora looked at", async ({ page }) => {
+test("a past chat opens again read-only, and Replay shows what Kinora looked at", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   const [rod] = await truthGroup("stop1");
   await script([{ say: "One look at the stopper." }, { call: "part_info", args: { path: rod } }]);
   await onMotion(page);
@@ -1559,7 +1559,7 @@ async function twoChats(page: Page) {
   return motion;
 }
 
-test("Continue makes a past chat the chat here again, and the next message goes on in it", async ({ page }) => {
+test("Continue makes a past chat the chat here again, and the next message goes on in it", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   const motion = await twoChats(page);
 
   await motion.getByRole("button", { name: "Past chats" }).click();
@@ -1581,7 +1581,7 @@ test("Continue makes a past chat the chat here again, and the next message goes 
   await expect(motion.getByRole("region", { name: "Past chats" }).getByRole("listitem")).toHaveCount(2);
 });
 
-test("deleting a chat asks first, and once deleted it leaves the list and the card", async ({ page }) => {
+test("deleting a chat asks first, and once deleted it leaves the list and the card", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await script([{ say: "A short look." }, { hang: true }]);
   await onMotion(page);
   const motion = card(page);
@@ -1612,7 +1612,7 @@ test("deleting a chat asks first, and once deleted it leaves the list and the ca
   await expect(hintBox(motion)).toBeVisible();
 });
 
-test("the history groups chats by day, a search finds one by its words, and Clear history deletes them all after asking", async ({ page }) => {
+test("the history groups chats by day, a search finds one by its words, and Clear history deletes them all after asking", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   const motion = await twoChats(page);
 
   await motion.getByRole("button", { name: "Past chats" }).click();
@@ -1631,7 +1631,7 @@ test("the history groups chats by day, a search finds one by its words, and Clea
   await expect(motion.getByText("No chats on this computer yet.")).toBeVisible();
 });
 
-test("a teammate's window sees the newest proposal, but no Find what moves and none of your chats", async ({ page, browser }) => {
+test("a teammate's window sees the newest proposal, but no Find what moves and none of your chats", { tag: ["@motion", "@chat", "@teamwork"] }, async ({ page, browser }) => {
   await script([{ call: "submit_proposal", args: { proposal: await proposal() } }]);
   await onMotion(page);
   await startRun(page, "For the team");
@@ -1649,7 +1649,7 @@ test("a teammate's window sees the newest proposal, but no Find what moves and n
   await expect(motion).toContainText("No chats on this computer yet.");
 });
 
-test("on a phone the chat opens as a drawer", async ({ page }) => {
+test("on a phone the chat opens as a drawer", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await script([{ say: "Hello on a small screen." }]);
   await onMotion(page);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1663,7 +1663,7 @@ test("on a phone the chat opens as a drawer", async ({ page }) => {
   await expect(drawer).toBeHidden();
 });
 
-test("the look settings step aside while the chat is open, and going to another page shuts the chat", async ({ page }) => {
+test("the look settings step aside while the chat is open, and going to another page shuts the chat", { tag: ["@motion", "@chat", "@look"] }, async ({ page }) => {
   await onMotion(page);
   const pages = page.getByRole("navigation", { name: "Module pages" });
   await expect(page.getByRole("button", { name: "Chat", exact: true })).toHaveCount(0);
@@ -1689,7 +1689,7 @@ test("the look settings step aside while the chat is open, and going to another 
   await expect(page.getByRole("region", { name: "Parts tree" })).toBeVisible();
 });
 
-test("the keyboard alone reaches the message box and sends, and Escape shuts the chat", async ({ page }) => {
+test("the keyboard alone reaches the message box and sends, and Escape shuts the chat", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await script([{ say: "Started from the keyboard." }]);
   await onMotion(page);
   const motion = card(page);
@@ -1719,7 +1719,7 @@ test("the keyboard alone reaches the message box and sends, and Escape shuts the
 // the page, then answers a follow-up in the same chat (about US $0.40 of your plan). CI never runs it. It answers every question with "use
 // your best guess", as real-run.test.ts does, and keeps the proposal and its score in
 // .cache/real-runs/. Run it with `KINEMATE_E2E_REAL_CLAUDE=1 pnpm e2e:local --grep "real Claude"`.
-test("@local your real Claude Code finds what moves through the page, its proposal gets every point under US $1, and it answers a follow-up", async ({ page, baseURL }) => {
+test("@local your real Claude Code finds what moves through the page, its proposal gets every point under US $1, and it answers a follow-up", { tag: ["@motion", "@chat"] }, async ({ page, baseURL }) => {
   test.skip(!realClaude, "Set KINEMATE_E2E_REAL_CLAUDE=1 to pay for a real run");
   await onMotion(page);
   test.setTimeout(20 * 60_000);

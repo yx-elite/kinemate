@@ -15,7 +15,7 @@ const samples = [
 const RUNS = 3;
 
 for (const sample of samples) {
-  test(`@local the parts tree of the ${sample.name} shows within seconds of its import`, async ({ page, baseURL }) => {
+  test(`@local the parts tree of the ${sample.name} shows within seconds of its import`, { tag: ["@model"] }, async ({ page, baseURL }) => {
     test.skip(!existsSync(sample.file), `${sample.file} is not on this computer`);
     test.setTimeout(RUNS * 180_000);
     const parent = path.join(testWorkspaces, "model-local");
@@ -38,7 +38,7 @@ for (const sample of samples) {
 }
 
 for (const sample of samples) {
-  test(`@local processing the ${sample.name} never looks stuck`, async ({ page, baseURL }) => {
+  test(`@local processing the ${sample.name} never looks stuck`, { tag: ["@model"] }, async ({ page, baseURL }) => {
     test.skip(!existsSync(sample.file), `${sample.file} is not on this computer`);
     test.setTimeout(RUNS * 600_000);
     const parent = path.join(testWorkspaces, "process-local");
@@ -93,7 +93,7 @@ for (const sample of samples) {
 const previewed = [...samples, { name: "full machine", file: path.resolve("..", "..", "private", "prototype", "full-machine.stp") }];
 
 for (const sample of previewed) {
-  test(`@local the ${sample.name} turns into a 3D preview`, async ({ page, baseURL }) => {
+  test(`@local the ${sample.name} turns into a 3D preview`, { tag: ["@model"] }, async ({ page, baseURL }) => {
     test.skip(!existsSync(sample.file), `${sample.file} is not on this computer`);
     test.setTimeout(RUNS * 600_000);
     const parent = path.join(testWorkspaces, "preview-local");

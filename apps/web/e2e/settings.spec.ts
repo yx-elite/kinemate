@@ -6,7 +6,7 @@ test.afterEach(async ({ request, baseURL }) => {
   await request.post("/api/settings", { data: { theme: "system", seeThrough: true }, headers: { origin: baseURL! } });
 });
 
-test("the chosen theme is still there after a reload", async ({ page }) => {
+test("the chosen theme is still there after a reload", { tag: ["@settings"] }, async ({ page }) => {
   await page.goto("/settings/appearance");
   const saved = page.waitForResponse((r) => r.url().endsWith("/api/settings") && r.request().method() === "POST");
   await page.getByText("Dark", { exact: true }).click();
@@ -17,7 +17,7 @@ test("the chosen theme is still there after a reload", async ({ page }) => {
   await expect(page.getByRole("radio", { name: "Dark" })).toBeChecked();
 });
 
-test("See-through can be turned off, and stays off after a reload and a theme change", async ({ page }) => {
+test("See-through can be turned off, and stays off after a reload and a theme change", { tag: ["@settings"] }, async ({ page }) => {
   await page.goto("/settings/appearance");
   const html = page.locator("html");
   const seeThrough = page.getByRole("switch", { name: "See-through" });
@@ -35,7 +35,7 @@ test("See-through can be turned off, and stays off after a reload and a theme ch
   await expect(seeThrough).not.toBeChecked();
 });
 
-test("the theme can be changed with the keyboard only", async ({ page }) => {
+test("the theme can be changed with the keyboard only", { tag: ["@settings"] }, async ({ page }) => {
   await page.goto("/settings/appearance");
   const system = page.getByRole("radio", { name: "Same as system" });
   for (let i = 0; i < 20 && !(await system.evaluate((el) => el === document.activeElement)); i++) {
@@ -47,7 +47,7 @@ test("the theme can be changed with the keyboard only", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
-test("your menu and the panel lead to Settings and back home", async ({ page }) => {
+test("your menu and the panel lead to Settings and back home", { tag: ["@settings"] }, async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Your profile and settings" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
@@ -61,7 +61,7 @@ test("your menu and the panel lead to Settings and back home", async ({ page }) 
   await expect(page.getByRole("heading", { name: "Workspaces", exact: true })).toBeVisible();
 });
 
-test("another website cannot change settings", async ({ request }) => {
+test("another website cannot change settings", { tag: ["@settings"] }, async ({ request }) => {
   const response = await request.post("/api/settings", { data: { theme: "dark" }, headers: { origin: "https://evil.example" } });
   expect(response.status()).toBe(403);
   expect((await response.json()).error.code).toBe("FORBIDDEN");
@@ -70,7 +70,7 @@ test("another website cannot change settings", async ({ request }) => {
   expect(sandboxed.status()).toBe(403);
 });
 
-test("a website that points its own name at this computer can't read or change settings", async ({ request, baseURL }) => {
+test("a website that points its own name at this computer can't read or change settings", { tag: ["@settings"] }, async ({ request, baseURL }) => {
   const rebound = `rebound.example:${new URL(baseURL!).port}`;
   const read = await request.get("/api/settings", { headers: { host: rebound } });
   expect(read.status()).toBe(403);
@@ -80,7 +80,7 @@ test("a website that points its own name at this computer can't read or change s
   expect((await request.get("/api/settings")).ok()).toBe(true);
 });
 
-test("a broken settings file is explained, not a crash", async ({ page }) => {
+test("a broken settings file is explained, not a crash", { tag: ["@settings"] }, async ({ page }) => {
   const before = await readFile(settingsFile, "utf8");
   await writeFile(settingsFile, "{ broken");
   try {
@@ -92,13 +92,13 @@ test("a broken settings file is explained, not a crash", async ({ page }) => {
   }
 });
 
-test("a wrong setting is refused with the field named", async ({ request, baseURL }) => {
+test("a wrong setting is refused with the field named", { tag: ["@settings"] }, async ({ request, baseURL }) => {
   const response = await request.post("/api/settings", { data: { theme: "purple" }, headers: { origin: baseURL! } });
   expect(response.status()).toBe(400);
   expect((await response.json()).error.message).toContain("theme");
 });
 
-test("Settings › AI lists your skills, and deleting one asks first", async ({ page }) => {
+test("Settings › AI lists your skills, and deleting one asks first", { tag: ["@settings", "@chat"] }, async ({ page }) => {
   const savedAt = new Date().toISOString();
   await changeSettings({ skills: [{ name: "belts-run-right", hint: "The belts run right to left.", savedAt }, { name: "stoppers", hint: "Only the stoppers move.", savedAt }] });
   try {

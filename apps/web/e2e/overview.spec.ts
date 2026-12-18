@@ -22,7 +22,7 @@ async function middleOfPreview(page: Page) {
   return () => page.screenshot({ clip: middle, animations: "disabled" });
 }
 
-test("the Overview shows the processed machine, its numbers, and opens it in 3D", async ({ page }) => {
+test("the Overview shows the processed machine, its numbers, and opens it in 3D", { tag: ["@model"] }, async ({ page }) => {
   // Like the CI computers, with no graphics chip: there the model stands still, so drawing never
   // keeps the processor busy. The test below checks it turns where there is a chip.
   await reportGraphics(page, "SwiftShader");
@@ -65,7 +65,7 @@ test("the Overview shows the processed machine, its numbers, and opens it in 3D"
   await expect(page).toHaveURL(/\/modules\/infeed\/model\?revision=rev01$/);
 });
 
-test("where the browser has a graphics chip, the Overview's model turns by itself", async ({ browser }) => {
+test("where the browser has a graphics chip, the Overview's model turns by itself", { tag: ["@model"] }, async ({ browser }) => {
   // CI's computers have no graphics chip, and this test makes them draw the full picture, with its
   // shadow and reflections, on the processor. That is real work: 19 s until the model showed, once.
   test.setTimeout(60_000);
