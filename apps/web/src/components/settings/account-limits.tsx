@@ -6,7 +6,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { useIconHover } from "@/components/animated-icon";
 import { ClaudeIcon } from "@/components/icons/claude";
+import { GaugeIcon } from "@/components/icons/gauge";
 import { KeyIcon } from "@/components/icons/key";
+import { KIND_NAMES } from "@/components/provider/ai-status";
 import { SettingsCard, SettingsRow } from "@/components/settings/settings-card";
 import { PlanLimits, timeText } from "@/components/settings/plan-limits";
 import { SpendingLimit } from "@/components/settings/spending-limit";
@@ -15,23 +17,28 @@ import { Tag } from "@/components/tag";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { tokensText, usdText } from "@/lib/run-text";
 
-type Props = { provider: Provider; summary: UsageSummary; spendingLimitUsd: number; spendingLimitOn: boolean };
+type Props = { provider: Provider; onPlan: boolean; summary: UsageSummary; spendingLimitUsd: number; spendingLimitOn: boolean };
 
 /**
  * Settings › AI › Account and limits: who pays for the AI you chose above, how much of it is left,
- * and where a run stops. On a Claude plan, the plan, its account and every window of its limit,
- * read from Claude Code; with an API key, what it paid and its spending limit. It sits beside the
+ * and where a run stops. On a plan, such as a Claude plan, the plan, its account and every window of
+ * its limit, read from the AI's program; with an API key, what it paid and its spending limit. It sits beside the
  * card that chooses the AI, so another one later gets a card like it.
  */
-export function AccountLimits({ provider, summary: initial, spendingLimitUsd, spendingLimitOn }: Props) {
+export function AccountLimits({ provider, onPlan, summary: initial, spendingLimitUsd, spendingLimitOn }: Props) {
   const { summary = initial, plan, refresh } = useUsage(initial);
-  const onPlan = provider.kind === "claude-code";
   const limits = plan?.limits.length ? plan.limits : summary.limits;
+  const program = KIND_NAMES[provider.kind];
   return (
-    <SettingsCard title="Account and limits" description={onPlan ? "Read from Claude Code. Reading it doesn't use your plan." : "What your API key paid for runs on this computer."}>
+    <SettingsCard title="Account and limits" description={onPlan ? `Read from ${program}. Reading it doesn't use your plan.` : "What your API key paid for runs on this computer."}>
       {onPlan ? (
         <SettingsRow label="Signed in as" action={<Reread at={limits[0]?.seenAt} onRead={refresh} />}>
-          <Account icon={ClaudeIcon} name={plan?.plan ?? "Claude plan"} tag="Plan" detail={plan === undefined ? "Reading your plan…" : (plan?.email ?? "Claude Code didn't say which account.")} />
+          <Account
+            icon={provider.kind === "claude-code" ? ClaudeIcon : GaugeIcon}
+            name={plan?.plan ?? `${program} plan`}
+            tag="Plan"
+            detail={plan === undefined ? "Reading your plan…" : (plan?.email ?? `${program} didn't say which account.`)}
+          />
         </SettingsRow>
       ) : (
         <SettingsRow label="Paid by">
@@ -41,7 +48,7 @@ export function AccountLimits({ provider, summary: initial, spendingLimitUsd, sp
       {onPlan ? (
         <SettingsRow
           label="Plan limits"
-          description={plan?.limits.length ? "Every limit your plan has. When one is full, runs wait until it resets." : limits.length ? `As your last run left them, ${timeText(limits[0].seenAt)}. Claude Code couldn't read your plan just now.` : "Shown once Claude Code can read your plan, or after your first run."}
+          description={plan?.limits.length ? "Every limit your plan has. When one is full, runs wait until it resets." : limits.length ? `As your last run left them, ${timeText(limits[0].seenAt)}. ${program} couldn't read your plan just now.` : `Shown once ${program} can read your plan, or after your first run.`}
         >
           {limits.length > 0 && (
             <div className="flex flex-col gap-3.5">
@@ -66,7 +73,7 @@ export function AccountLimits({ provider, summary: initial, spendingLimitUsd, sp
       )}
       <SettingsRow
         label="Spending limit per run"
-        description={onPlan ? "Only for API keys. On a Claude plan, the plan limits above stop runs instead." : "A run stops when it costs this much. A normal run costs about $0.30, a big machine up to $1."}
+        description={onPlan ? "Only for API keys. On a plan, the plan limits above stop runs instead." : "A run stops when it costs this much. A normal run costs about $0.30, a big machine up to $1."}
       >
         <SpendingLimit saved={{ spendingLimitUsd, spendingLimitOn }} onPlan={onPlan} />
       </SettingsRow>
@@ -82,7 +89,7 @@ export function AccountLimits({ provider, summary: initial, spendingLimitUsd, sp
   );
 }
 
-function Account({ icon: Icon, name, tag, detail }: { icon: typeof ClaudeIcon | typeof KeyIcon; name: string; tag: string; detail: string }) {
+function Account({ icon: Icon, name, tag, detail }: { icon: typeof ClaudeIcon | typeof GaugeIcon | typeof KeyIcon; name: string; tag: string; detail: string }) {
   const { ref, hover } = useIconHover();
   return (
     <div className="flex h-9 items-center gap-3" {...hover}>

@@ -1,9 +1,10 @@
 import path from "node:path";
-import type { Fix } from "@kinemate/schema";
+import type { Fix, PlanUsage } from "@kinemate/schema";
 import type { Capabilities } from "../adapter.ts";
 import { commonFolders } from "../search.ts";
 import type { Secret } from "../keychain.ts";
 import { TOOLBOX } from "../tools.ts";
+import { readAntigravityPlan } from "./plan-usage.ts";
 
 /** The ways of talking to the AI that start a program speaking the Agent Client Protocol (ACP). */
 export type AcpKind = "antigravity" | "gemini-cli" | "opencode";
@@ -66,6 +67,8 @@ export type AcpProgram = {
   forgetArgs?: (session: string) => string[];
   /** Folders its installers use, searched after your search path. */
   installFolders(computer: InstallFolders): string[];
+  /** Reads the plan's limits without asking the AI anything, when it can: with `capabilities.planLimit`. */
+  readPlan?: (program: string, env: Record<string, string | undefined>) => Promise<PlanUsage | null>;
   capabilities: Capabilities;
 };
 
@@ -110,7 +113,8 @@ export const ANTIGRAVITY: AcpProgram = {
     ...(computer.platform === "win32" ? [path.join(computer.env.LOCALAPPDATA ?? path.join(computer.home, "AppData", "Local"), "agy", "bin")] : [path.join(computer.home, ".gemini", "bin")]),
     ...commonFolders(computer),
   ],
-  capabilities: { permissionPrompts: true, planLimit: false, resume: true, webSearch: true, exactCost: false, paysPerRun: false },
+  readPlan: (program, env) => readAntigravityPlan(program, env),
+  capabilities: { permissionPrompts: true, planLimit: true, resume: true, webSearch: true, exactCost: false, paysPerRun: false },
 };
 
 /**

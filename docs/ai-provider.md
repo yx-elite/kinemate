@@ -89,22 +89,26 @@ status below, so opening a page never asks the AI anything.
   it deletes the key from the keychain, and the AI goes back to "not set up".
 
 **Settings → AI settings → Account and limits.** A second card (`account-limits.tsx`). It reads
-`GET /api/usage/account`, which asks Claude Code who is signed in and how much of the plan is used.
-That question costs nothing: it opens a sealed session (`askQuietly` in
-`claude/quiet-session.ts`) that sends no prompt, and reads the plan with `readPlan`
-(`claude/plan-usage.ts`). The helper keeps the answer for 60 seconds. It asks only when the
-adapter can read a plan (`planLimit` in its capabilities, below).
+`GET /api/usage/account`, which asks the AI's program who is signed in and how much of the plan is
+used. That question costs nothing. Claude Code gets a sealed session (`askQuietly` in
+`claude/quiet-session.ts`) that sends no prompt, and `readPlan` (`claude/plan-usage.ts`) reads the
+plan from it. Antigravity gets `agy usage` (see "Antigravity's plan" below). The helper keeps the
+answer for 60 seconds. It asks only when the adapter can read a plan (`planLimit` in its
+capabilities, below). Until it has an answer, the screens show the limits the newest run of the
+same AI saw.
 
-- **Signed in as** (Claude plan): the plan name, such as "Claude Max", and the email, with
-  **Read** to ask again. With an API key it says "API key · Pay as you go".
-- **Plan limits** (Claude plan): every window the plan has, such as the 5-hour limit, the weekly
-  limit and a weekly limit for one model, each with when it resets and a round bar. The bar is green
+- **Signed in as** (on a plan): the plan name, such as "Claude Max", and the email, with **Read** to
+  ask again. A program that names neither shows "Antigravity plan". With an API key it says
+  "API key · Pay as you go".
+- **Plan limits** (on a plan): every window the plan has, such as the 5-hour limit, the weekly
+  limit and a weekly limit for one model, each with when it resets and a round bar. A window the
+  program names itself keeps its name, such as "Gemini Models · 5-hour" (`name` in `PlanLimit`). The bar is green
   while under half is used, yellow from half and red from 80%. "Extra usage" says if the plan may go
   past its limits.
 - **Spent** (API key): today, this week and this month.
 - **Spending limit per run**: a switch and $1, $2, $5 or $10. It only applies to an API key, where
   it is on unless you turn it off (`spendingLimitOn` and `spendingLimitUsd` in `settings.json`). On a
-  Claude plan it is off and locked, because the plan's own limits stop runs.
+  plan it is off and locked, because the plan's own limits stop runs.
 - **All runs**: opens the Usage page.
 
 **Settings → Usage.** Every run on this computer (`components/usage/`, from
@@ -115,7 +119,7 @@ the tokens and the cost. The provider list comes from the runs, so a new way to 
 its own.
 
 **The usage tracker** sits at the foot of the side panel on every page (`usage-tracker.tsx`). On a
-Claude plan it shows the plan name, the email and every window, small; with an API key, what today
+plan it shows the plan name, the email and every window, small; with an API key, what today
 and this month cost. Clicking it opens Settings → AI. It reads `GET /api/usage` and
 `GET /api/usage/account` when a page opens, when the window comes to the front, and once a minute.
 It stays away until the AI is set up.
@@ -518,11 +522,23 @@ your plan and say no cost, so it shows as 0, not exact.
 | | Antigravity | Gemini CLI | OpenCode |
 |---|---|---|---|
 | Asks before a tool (`permissionPrompts`) | Yes | Yes | No |
-| Tells a plan's limit (`planLimit`) | No | No | No |
+| Tells a plan's limit (`planLimit`) | Yes, read with `agy usage` | No | No |
 | Goes on from a session (`resume`) | Yes, `session/resume` | Yes, `session/load` | Yes, `session/load` |
 | Searches the web (`webSearch`) | Yes | Yes | Yes |
 | Says the real cost (`exactCost`) | No | No | Yes |
 | Pays per run (`paysPerRun`) | No | No | Yes |
+
+**Antigravity's plan.** `readAntigravityPlan` (`acp/plan-usage.ts`) runs
+`agy usage --output-format json`, with no shell and a 30-second limit. An agy older than 1.5.22 has
+no `usage` command, so it gets `agy -p /usage --output-format json --print-timeout 20s` instead,
+which asks the AI nothing either. agy answers with groups of models, such as "Gemini Models", each
+with a weekly and a 5-hour limit and the share still left. Each limit becomes one window: its id
+(such as `gemini-5h`), its name from its group and window ("Gemini Models · 5-hour"), the share used
+(1 minus what is left) and when it resets. A reset time in 1970 means nothing used the window yet,
+so it has none. agy names neither the plan nor the account. With `GEMINI_API_KEY` set there is no
+plan, and an answer Kinemate can't read (checked with Zod) gives no plan rather than an error.
+`test/acp/antigravity-1.5.25-usage.json` is a real answer, with sample numbers. Gemini CLI's quota
+needs a private Google service, so Kinemate doesn't read it.
 
 **Checks.** Each program has the same three ticks: **installed** (found, and its version at least
 the oldest above), **signed in** (a session starts in an empty folder, with no tools. Signed out,
@@ -571,3 +587,8 @@ see `NOTICE`): Orca and T3 Code.
 | Stray `ANTHROPIC_API_KEY` in Claude Code mode | Removed for checks | Kept | Removed |
 | Your Claude Code settings and tools | Loaded (coding apps) | Loaded (coding apps) | Turned off |
 | Where its own secrets go | Electron's safe storage | A file only you can read | The keychain |
+
+The ACP adapter follows ideas from both too, such as each program as data, finding a program on
+Windows, reading what a program can do in `initialize`, choosing the model through the program's
+own choices, and stopping a turn with `session/cancel`. No code was copied. Some of the OpenCode test
+frames were recorded by one of them: see `test/acp/LICENSE-NOTICE`.

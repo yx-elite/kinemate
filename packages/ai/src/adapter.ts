@@ -111,6 +111,9 @@ export type Adapter<C> = {
   startRun(settings: RunSettings, connection: C): Promise<Run>;
   /** Deletes a chat's session once the chat is deleted. A session that is already gone is fine. */
   forgetSession(id: string, folder: string): Promise<void>;
-  /** The plan, its limits and the account, without asking the AI anything. Only with `capabilities.planLimit`. */
-  readPlan?(connection: C): Promise<PlanUsage>;
+  /**
+   * The plan, its limits and the account, without asking the AI anything. Only with
+   * `capabilities.planLimit`. Null when there is no plan to read, such as with an API key.
+   */
+  readPlan?(connection: C): Promise<PlanUsage | null>;
 };

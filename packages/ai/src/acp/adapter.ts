@@ -4,7 +4,7 @@ import { acpCheck, acpModels } from "./checks.ts";
 import { acpProgramVersion, findAcpProgram } from "./find-program.ts";
 import { forgetAcpSession } from "./probe.ts";
 import { type AcpKind, ACP_PROGRAMS } from "./programs.ts";
-import { type AcpConnection, savedKey, startAcpRun } from "./run.ts";
+import { type AcpConnection, acpEnvironment, savedKey, startAcpRun } from "./run.ts";
 
 /**
  * One program that speaks the Agent Client Protocol (ACP), such as Antigravity, Gemini CLI or
@@ -38,5 +38,6 @@ export function acpAdapter(kind: AcpKind): Adapter<AcpConnection> {
       const program = await findAcpProgram(spec);
       if (program) await forgetAcpSession(spec, program, id);
     },
+    ...(spec.capabilities.planLimit && spec.readPlan && { readPlan: ({ program, apiKey }: AcpConnection) => spec.readPlan!(program, acpEnvironment(spec, apiKey)) }),
   };
 }

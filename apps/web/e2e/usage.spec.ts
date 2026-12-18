@@ -74,7 +74,7 @@ test("Settings › AI shows your Claude plan, its account and every window of it
   // A Claude plan has its own limits: the run limit is off and can't be turned on.
   const limit = row(page, "Spending limit per run");
   await expect(limit.getByRole("switch", { name: "Stop a run at a spending limit" })).toBeDisabled();
-  await expect(limit).toContainText("Off on a Claude plan");
+  await expect(limit).toContainText("Off on a plan");
   await expect(limit.getByRole("radiogroup", { name: "Spending limit" }).getByRole("radio", { name: "$2" })).toBeDisabled();
 });
 

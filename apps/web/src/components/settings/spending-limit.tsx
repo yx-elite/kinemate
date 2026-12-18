@@ -14,7 +14,7 @@ type Limit = { spendingLimitUsd: number; spendingLimitOn: boolean };
 
 /**
  * Where a run with an API key stops, in US dollars, and whether it stops at all. A change is saved
- * at once; a failed save puts the old one back. On a Claude plan both stay greyed: the plan has its
+ * at once; a failed save puts the old one back. On a plan both stay greyed: the plan has its
  * own limits.
  */
 export function SpendingLimit({ saved, onPlan }: { saved: Limit; onPlan: boolean }) {
@@ -40,7 +40,7 @@ export function SpendingLimit({ saved, onPlan }: { saved: Limit; onPlan: boolean
       <div className="flex w-full flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 text-sm">
           <Switch label="Stop a run at a spending limit" checked={on} disabled={onPlan} onChange={(spendingLimitOn) => void save({ spendingLimitOn })} />
-          <span className={onPlan ? "text-muted-foreground" : undefined}>{onPlan ? "Off on a Claude plan" : on ? "Stop a run at" : "No limit"}</span>
+          <span className={onPlan ? "text-muted-foreground" : undefined}>{onPlan ? "Off on a plan" : on ? "Stop a run at" : "No limit"}</span>
         </div>
         <Segmented label="Spending limit" value={String(limit.spendingLimitUsd)} disabled={!on} onChange={(value) => void save({ spendingLimitUsd: Number(value) })} choices={choices} />
       </div>
