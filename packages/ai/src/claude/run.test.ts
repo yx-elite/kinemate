@@ -192,6 +192,11 @@ describe("a run", () => {
     expect(await started.ended).toMatchObject({ end: "failed", message: "The tool box didn't start (failed)." });
   });
 
+  it("fails the start itself in API key mode with no key, and starts no Claude Code", async () => {
+    await expect(run([], { kind: "api-key" })).rejects.toThrow("API key mode needs a key.");
+    expect(await fake.starts()).toEqual([]);
+  });
+
   it("shows the plan's usage limit with a Claude Code login only", async () => {
     const limit = { status: "allowed", rateLimitType: "five_hour", unifiedWindows: { five_hour: { utilization: 0.42, resetsAt: 1_800_000_000, status: "allowed" } } };
     const plan = await run([{ limit }]);

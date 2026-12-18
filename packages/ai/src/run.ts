@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Proposal, type RunCost, type RunEnd, type RunEvent, type SessionTotal, type Tokens, ToolboxChange, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
 import type { Capabilities, EndEvent, Ending, Run, RunSettings } from "./adapter.ts";
@@ -211,21 +211,41 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
     return allow;
   };
 
-  /** One start of the program, until it says how it ended. */
+  /** One start of the program, until it says how it ended. An ending that rejects is a failed turn. */
   const once = (prompt: string, resume?: string, before?: SessionTotal): Promise<Ending> => {
     tools = new ToolUses();
     attempt = talk.start({ prompt, resume, before, settings, work, request, tools, emit, permit, signal: abort.signal });
-    return attempt.ending;
+    return attempt.ending.catch((error: unknown): Ending => ({ end: "failed", message: errorText(error) }));
   };
 
+  // A program that can't even start, such as without its API key, fails the start itself, and
+  // leaves nothing running and no heartbeat behind.
+  let first: Promise<Ending>;
+  try {
+    first = once(settings.message, settings.resume, settings.before);
+  } catch (error) {
+    ended = true;
+    clearInterval(beat);
+    clearInterval(look);
+    abort.abort();
+    await rm(request.beat, { force: true }).catch(() => {});
+    throw error;
+  }
+
   void (async () => {
-    let ending = await once(settings.message, settings.resume, settings.before);
-    // The session couldn't go on before Kinora did anything, such as when its file is gone, it was
-    // kept on another computer, or the new model refused it: start a new one from the chat so far.
-    if (held && ending.end === "failed" && !ended) {
-      held = undefined;
-      await attempt?.stop();
-      ending = await once(settings.fresh ?? settings.message);
+    let ending: Ending;
+    try {
+      ending = await first;
+      // The session couldn't go on before Kinora did anything, such as when its file is gone, it was
+      // kept on another computer, or the new model refused it: start a new one from the chat so far.
+      if (held && ending.end === "failed" && !ended) {
+        held = undefined;
+        await attempt?.stop();
+        ending = await once(settings.fresh ?? settings.message);
+      }
+    } catch (error) {
+      // From here the caller has the run, so a start that fails ends it as a failed run.
+      ending = { end: "failed", message: errorText(error) };
     }
     finish(ending.end, ending.message);
   })();
