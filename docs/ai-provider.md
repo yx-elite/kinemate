@@ -659,7 +659,9 @@ kept. Look at the file by eye before you commit it. `acp/replay.test.ts` plays t
 adapter.
 
 **Tests.** `acp/contract.test.ts` runs the contract for each program, with a fake program playing
-`test/acp/contract/<program>-<version>-<case>.ndjson`. `pnpm --filter @kinemate/ai contract:acp`
+`test/acp/contract/<program>-<version>-<case>.ndjson`, of the newest version there is, so a
+recording made again on a newer program counts at once (delete the old files before you commit).
+`pnpm --filter @kinemate/ai contract:acp`
 writes agy's, from its real recordings. OpenCode's and Gemini CLI's are recorded from the real
 programs against the stand-in model, with no AI, cost or sign-in:
 `pnpm --filter @kinemate/ai contract:acp-stand-in -- --kind opencode|gemini-cli --program <path>`
