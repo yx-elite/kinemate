@@ -9,7 +9,7 @@ import { useChoice } from "@/components/look/use-choice";
 import type { History } from "@/components/model/use-history";
 import { round, wordsFor } from "@/components/motion/timeline/words";
 import { autoTour, compass } from "./auto-tour";
-import { followOf, type ShotFrame, shotFrames } from "./tour-path";
+import { followOf, type Measure, type ShotFrame, shotFrames } from "./tour-path";
 import { useTour } from "./use-tour";
 
 /** How long after the last change to the shots their pictures are taken again, in ms. */
@@ -63,6 +63,15 @@ function useCardOpen() {
   return [open, setOpen] as const;
 }
 
+/** Where the 3D view shows the parts at `paths` now, for a camera that follows a part. */
+const measureIn =
+  (view: RefObject<PreviewHandle | null>): Measure =>
+  (paths) => {
+    const stage = view.current;
+    const middle = stage?.middleOf(paths);
+    return stage && middle ? { middle, seconds: stage.playhead() } : null;
+  };
+
 /**
  * The showcase tour of the Motion page: the builder's shots, or those made from the motion until
  * they change one, the look it shows in, and the player. Its pictures are taken while the Tour
@@ -87,13 +96,9 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
     [motion],
   );
   const still = useReducedMotion() ?? false;
-  /** Where the 3D view shows the parts at `paths` now, for a camera that follows a part. */
-  const measure = (paths: readonly string[]) => {
-    const stage = view.current;
-    const middle = stage?.middleOf(paths);
-    return stage && middle ? { middle, seconds: stage.playhead() } : null;
-  };
-  const follow = motion && boxes ? followOf(motion, boxes, measure) : undefined;
+  // Worked out once for each cycle, never on each render: the page renders on every frame while
+  // the cycle plays or the camera turns, and a long line takes a while to work out.
+  const follow = useMemo(() => (motion && boxes ? followOf(motion, boxes, measureIn(view)) : undefined), [motion, boxes, view]);
   /** The frame of each of `of`, as the 3D view frames it now: null while no model shows. */
   const framesOf = (of: readonly TourShot[]) => {
     const stage = view.current;

@@ -88,9 +88,9 @@ export type Places = {
    */
   stationOf(id: string, t: number): string | undefined;
   /** Carried things the steps bring to stand in the same place, each pair once, with the moment it first shows: two things can't be in one place, so a step is missing or wrong. */
-  clashes: Clash[];
+  readonly clashes: Clash[];
   /** Pinned loops that come apart, or push a group past its travel, somewhere the cycle takes them. */
-  pins: PinTrouble[];
+  readonly pins: PinTrouble[];
 };
 
 /** Two carried things that stand in the same place from `from` seconds on. */
@@ -211,8 +211,6 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
     }
     return { things: held, bottom: on };
   };
-  /** Whether a carried thing is out of the machine at `t`: it is away, or what holds it is. */
-  const outAt = (id: string, t: number) => chainOf(id, t).bottom === AWAY;
   /** A belt's move at `t`: the move of the slide or turn it is mounted on, or none. */
   const beltMove = (id: string, t: number): Move => {
     const on = belts.get(id)?.on;
@@ -384,25 +382,47 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
     held.set(id, stretches);
   }
 
-  // Two things in one place, looked for as each step ends and as the cycle ends. A pair the drawing shows that way is left out.
-  const clashes: Clash[] = [];
-  /** Whether the two things' boxes go into each other at `t`, or as drawn when no time is given. A thing and what holds it, directly or through others, never clash. */
-  const into = (a: string, b: string, t?: number): boolean => {
-    const [one, other] = [a, b].map((id) => ({ place: t === undefined ? undefined : thing(id, t)!, box: boxes.get(id) }));
-    if (!one.box || !other.box) return false;
-    if (t !== undefined && (outAt(a, t) || outAt(b, t) || chainOf(a, t).things.includes(b) || chainOf(b, t).things.includes(a))) return false;
-    const [mine, theirs] = [movedBox(one.place?.move ?? STILL, one.box), movedBox(other.place?.move ?? STILL, other.box)];
-    return mine.at.every((value, axis) => mine.half[axis] + theirs.half[axis] - Math.abs(value - theirs.at[axis]) > CLASH);
-  };
-  const moments = [...new Set([0, ...[...times.values()].map((time) => time.end)])].sort((a, b) => a - b);
-  things.forEach((a, at) => {
-    for (const b of things.slice(at + 1)) {
-      // A copy is never drawn, so it may stand where something is drawn only by mistake.
-      if (a.copyOf === undefined && b.copyOf === undefined && into(a.id, b.id)) continue;
-      const from = moments.find((t) => into(a.id, b.id, t));
-      if (from !== undefined) clashes.push({ a: a.id, b: b.id, from });
+  /**
+   * Two things in one place, looked for as each step ends and as the cycle ends. A pair the drawing
+   * shows that way is left out. Each thing is placed once a moment, not once for each other thing,
+   * so a line of 50 pallets and 700 steps takes milliseconds, not seconds.
+   */
+  function findClashes(): Clash[] {
+    type Placed = { box: { at: Point; half: Point }; out: boolean; holders: readonly string[] };
+    /** Whether two boxes go into each other deeper than drawings touch. */
+    const overlap = (mine: Placed["box"], theirs: Placed["box"]) => mine.at.every((value, axis) => mine.half[axis] + theirs.half[axis] - Math.abs(value - theirs.at[axis]) > CLASH);
+    const boxed = things.flatMap((thing) => {
+      const box = boxes.get(thing.id);
+      return box ? [{ ...thing, box, drawn: movedBox(STILL, box) }] : [];
+    });
+    /** The first moment of each pair still looked for, by the pair's place in `boxed`; null once it clashes as drawn and so is left out. */
+    const open = new Map<number, number | undefined>();
+    boxed.forEach((a, i) => {
+      for (let j = i + 1; j < boxed.length; j++) {
+        const b = boxed[j]!;
+        // A copy is never drawn, so it may stand where something is drawn only by mistake.
+        if (a.copyOf === undefined && b.copyOf === undefined && overlap(a.drawn, b.drawn)) continue;
+        open.set(i * boxed.length + j, undefined);
+      }
+    });
+    const moments = [...new Set([0, ...[...times.values()].map((time) => time.end)])].sort((a, b) => a - b);
+    for (const t of moments) {
+      if (![...open.values()].includes(undefined)) break;
+      const placed: Placed[] = boxed.map(({ id, box }) => {
+        const chain = chainOf(id, t);
+        return { box: movedBox(thing(id, t)!.move, box), out: chain.bottom === AWAY, holders: chain.things };
+      });
+      for (const [pair, from] of open) {
+        if (from !== undefined) continue;
+        const [i, j] = [Math.floor(pair / boxed.length), pair % boxed.length];
+        const [one, other] = [placed[i]!, placed[j]!];
+        // A thing and what holds it, directly or through others, never clash, nor does a thing out of the machine: away, or held by what is.
+        if (one.out || other.out || one.holders.includes(boxed[j]!.id) || other.holders.includes(boxed[i]!.id)) continue;
+        if (overlap(one.box, other.box)) open.set(pair, t);
+      }
     }
-  });
+    return [...open].flatMap(([pair, from]) => (from === undefined ? [] : [{ a: boxed[Math.floor(pair / boxed.length)]!.id, b: boxed[pair % boxed.length]!.id, from }]));
+  }
 
   /** Where each pinned loop comes apart, or pushes a group past its travel, over the places its driver goes in the cycle. */
   function pinTroubles(): PinTrouble[] {
@@ -430,14 +450,22 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
     });
   }
 
+  // Only Kinora's words read the clashes and the pins' trouble: the 3D view and the timeline never
+  // ask, so they are worked out the first time they are read.
+  let clashes: Clash[] | undefined;
+  let pins: PinTrouble[] | undefined;
   return {
     times,
     cycle,
-    pins: pinTroubles(),
+    get pins() {
+      return (pins ??= pinTroubles());
+    },
     position,
     thing,
     held,
-    clashes,
+    get clashes() {
+      return (clashes ??= findClashes());
+    },
     at(t) {
       const found = new Map<string, { move: Move; shown: number }>();
       for (const id of movers.keys()) {
