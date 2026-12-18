@@ -123,11 +123,10 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${src}server/speech.ts`]: ["@settings", "@chat"],
   [`${src}server/usage-account.ts`]: ["@settings", "@home"],
 
-  // Browser test helpers that only some tests use. Other helpers and the config are shared.
+  // Browser test helpers: `pnpm e2e:changed` runs the test files that import a changed helper, by
+  // their names. A helper no test file imports, such as the global setup, and the config are shared.
   // This map only picks tests; it changes none.
   [`${web}e2e/areas.mts`]: NONE,
-  [`${web}e2e/motion-page.ts`]: ["@motion", "@chat"],
-  [`${web}e2e/provider.ts`]: ["@settings", "@welcome", "@chat"],
   [`${web}public/tiles/`]: ["@look"],
 
   // Packages.

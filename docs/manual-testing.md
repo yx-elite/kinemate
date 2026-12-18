@@ -56,13 +56,17 @@ pnpm e2e:changed
 - `pnpm e2e:changed` lists the files you changed against `origin/main`, committed or not, and
   turns them into areas with the map in `apps/web/e2e/areas.mts`. It prints the areas it picked
   and which files made it pick them, then runs the browser tests tagged with those areas, and
-  every test file you changed yourself. It never runs the `@local` tests. When no change
-  touches a browser test, such as a change to the docs only, it says so and runs nothing.
+  every test file you changed yourself. A changed browser test helper, such as
+  `e2e/provider.ts`, runs every test file that imports it. It never runs the `@local` tests.
+  When no change touches a browser test, such as a change to the docs only, it says so and runs
+  nothing.
 - A change in a place every page shares, such as the layout, `globals.css`,
-  `packages/design`, `packages/schema`, `packages/workspace`, the Playwright config or the
-  browser test helpers, picks every area.
+  `packages/design`, `packages/schema`, `packages/workspace`, the Playwright config or a
+  browser test helper no test file imports, picks every area.
+- A file you moved counts at its old place and its new one.
 - `pnpm e2e:changed --area chat,settings` runs the areas you name instead. Other arguments go
-  to Playwright, such as `--list` to see which tests it would run.
+  to Playwright, such as `--list` to see which tests it would run. Your own `--grep-invert`
+  joins the one that leaves out the `@local` tests.
 - Run `git fetch origin` now and then, so `origin/main` is new. An old one makes the list of
   changed files longer than it is.
 

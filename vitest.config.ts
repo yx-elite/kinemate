@@ -26,7 +26,7 @@ export default defineConfig({
   test: {
     passWithNoTests: true,
     projects: [
-      { extends: true, test: { name: "unit", include: ["{apps,packages}/*/src/**/*.test.{ts,tsx}"], exclude: PROGRAMS } },
+      { extends: true, test: { name: "unit", include: ["{apps,packages}/*/src/**/*.test.{ts,tsx}", "apps/web/scripts/*.test.mts"], exclude: PROGRAMS } },
       { extends: true, test: { name: "programs", include: PROGRAMS, fileParallelism: false, sequence: { groupOrder: 1 } } },
     ],
   },
