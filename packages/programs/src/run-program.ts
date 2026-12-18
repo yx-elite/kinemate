@@ -7,14 +7,18 @@ export function commandFor(program: string, args: readonly string[]): { file: st
   return /\.[cm]?js$/i.test(program) ? { file: process.execPath, args: [program, ...args] } : { file: program, args: [...args] };
 }
 
+/** How long a program may take to end once asked, before it is ended by force. */
+export const GRACE_MS = 2_000;
+
 /**
- * Starts a program without a shell, collects what it prints, and stops it after `timeoutMs`.
+ * Starts a program without a shell, collects what it prints, and stops it after `timeoutMs`, by
+ * force `graceMs` later if it doesn't end when asked.
  * Rejects only when the program can't start at all, such as when the file is missing.
  */
 export function runProgram(
   program: string,
   args: readonly string[],
-  options: { env: Record<string, string | undefined>; timeoutMs: number },
+  options: { env: Record<string, string | undefined>; timeoutMs: number; graceMs?: number },
 ): Promise<ProgramOutput> {
   const command = commandFor(program, args);
   return new Promise((resolve, reject) => {
@@ -25,16 +29,28 @@ export function runProgram(
     let timedOut = false;
     child.stdout.setEncoding("utf8").on("data", (text: string) => (stdout += text));
     child.stderr.setEncoding("utf8").on("data", (text: string) => (stderr += text));
+    let force: NodeJS.Timeout | undefined;
     const timer = setTimeout(() => {
       timedOut = true;
       child.kill();
+      // A program that doesn't end when asked is ended by force, and its output let go, so a program
+      // it started that still holds the output can't keep the caller waiting.
+      force = setTimeout(() => {
+        child.kill("SIGKILL");
+        child.stdout.destroy();
+        child.stderr.destroy();
+      }, options.graceMs ?? GRACE_MS);
     }, options.timeoutMs);
-    child.on("error", (error) => {
+    const done = () => {
       clearTimeout(timer);
+      clearTimeout(force);
+    };
+    child.on("error", (error) => {
+      done();
       reject(error);
     });
     child.on("close", (code) => {
-      clearTimeout(timer);
+      done();
       resolve({ code, stdout, stderr, timedOut });
     });
   });

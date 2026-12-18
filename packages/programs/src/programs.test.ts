@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { runProgram } from "./run-program.ts";
 import { startProgram } from "./start-program.ts";
 import { stopProgram } from "./stop-program.ts";
 
@@ -72,4 +73,21 @@ test("stopping a program that has ended does nothing", async () => {
   const program = await node(`process.exit(0)`);
   await program.ended;
   await expect(stopProgram(program.child)).resolves.toBeUndefined();
+});
+
+/** A program that ignores being asked to end (on Windows nothing is asked: it is always ended by force). */
+const STUBBORN = `process.on("SIGTERM", () => {}); console.log("ready"); setInterval(() => {}, 1000);`;
+
+test("stopping a program that ignores being asked ends it by force", async () => {
+  const program = await node(STUBBORN);
+  await program.lines[Symbol.asyncIterator]().next();
+  const started = performance.now();
+  await stopProgram(program.child, 300);
+  expect(running(program.child.pid!)).toBe(false);
+  expect(performance.now() - started).toBeLessThan(5_000);
+});
+
+test("a program run past its time that ignores being asked is ended by force", async () => {
+  const output = await runProgram(process.execPath, ["-e", STUBBORN], { env: process.env, timeoutMs: 1_000, graceMs: 300 });
+  expect(output).toMatchObject({ timedOut: true, stdout: "ready\n" });
 });
