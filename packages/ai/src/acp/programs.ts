@@ -148,8 +148,13 @@ const GEMINI_TOOLS = ["google_web_search", "web_fetch", ...TOOLBOX_TOOLS.map((to
  * tools it offers the model: its own file, search, shell, skill and agent tools are never there, not
  * even to read. It would let those it lists run without asking, so `tools.confirmationRequired`, which
  * comes before it, makes each ask Kinemate first. Your hooks run your own commands at its events: off too.
+ * Tools your own command finds (`tools.discoveryCommand`) and runs (`tools.callCommand`) are offered
+ * when your `tools.allowed` names them, so all three are emptied.
  */
-const GEMINI_SETTINGS = { tools: { core: GEMINI_TOOLS, confirmationRequired: GEMINI_TOOLS }, hooksConfig: { enabled: false } };
+const GEMINI_SETTINGS = {
+  tools: { core: GEMINI_TOOLS, confirmationRequired: GEMINI_TOOLS, allowed: [], discoveryCommand: "", callCommand: "" },
+  hooksConfig: { enabled: false },
+};
 
 /**
  * Gemini CLI, `gemini --acp`. It reads Kinora's instructions from a GEMINI.md in the folder it
@@ -164,8 +169,9 @@ export const GEMINI_CLI: AcpProgram = {
   // servers, and none of your extensions, which may bring servers and instructions of their own.
   args: ["--acp", "--approval-mode", "default", "--allowed-mcp-server-names", SERVER_NAME, "--extensions", "none"],
   versionArgs: ["--version"],
-  // Signed out, it must not open a browser on its own; the folder it works in is Kinemate's own.
-  env: { NO_BROWSER: "true", GEMINI_CLI_TRUST_WORKSPACE: "true" },
+  // Signed out, it must not open a browser on its own; the folder it works in is Kinemate's own. In
+  // restricted mode of yours it would skip the settings in that folder, and with them the lockdown.
+  env: { NO_BROWSER: "true", GEMINI_CLI_TRUST_WORKSPACE: "true", GEMINI_RESTRICTED_MODE: "" },
   // Its lockdown is proven on this one (scripts/acp-lockdown-probe.ts); older ones also play the
   // whole chat back again after `session/load`.
   minimumVersion: "0.74.1",
@@ -205,7 +211,7 @@ export const OPENCODE_RULES = { "*": "deny", "**": "deny", [`${SERVER_NAME}_*`]:
  * uses the model service you chose in OpenCode. The rules go on the whole program and on its default
  * agent too, because an agent's own rules come last.
  */
-const OPENCODE_CONFIG = { permission: OPENCODE_RULES, default_agent: "build", agent: { build: { disable: false, permission: OPENCODE_RULES } } };
+const OPENCODE_CONFIG = { permission: OPENCODE_RULES, default_agent: "build", agent: { build: { disable: false, mode: "primary", permission: OPENCODE_RULES } } };
 
 /**
  * OpenCode, `opencode acp`. It reads Kinora's instructions from an AGENTS.md in the folder it works

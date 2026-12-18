@@ -487,7 +487,7 @@ folder:
 | Program | Command | What it gets in its environment | Oldest version |
 |---|---|---|---|
 | Antigravity | `agy acp` | `AGY_CLI_DISABLE_AUTO_UPDATE=true`, so it can't update itself in the middle of a run | 1.5.5 |
-| Gemini CLI | `gemini --acp --approval-mode default --allowed-mcp-server-names kinemate --extensions none` | `NO_BROWSER=true`, so a signed-out start doesn't open your browser, and `GEMINI_CLI_TRUST_WORKSPACE=true` for the chat's folder. A saved Gemini API key goes in as `GEMINI_API_KEY` | 0.74.1 |
+| Gemini CLI | `gemini --acp --approval-mode default --allowed-mcp-server-names kinemate --extensions none` | `NO_BROWSER=true`, so a signed-out start doesn't open your browser, and `GEMINI_CLI_TRUST_WORKSPACE=true` and an empty `GEMINI_RESTRICTED_MODE` for the chat's folder. A saved Gemini API key goes in as `GEMINI_API_KEY` | 0.74.1 |
 | OpenCode | `opencode acp` | `OPENCODE_CONFIG_CONTENT` with Kinemate's permission rules, an empty `OPENCODE_PERMISSION`, and `OPENCODE_PURE`, `OPENCODE_DISABLE_CLAUDE_CODE`, `OPENCODE_DISABLE_EXTERNAL_SKILLS`, `OPENCODE_DISABLE_AUTOUPDATE` and `OPENCODE_DISABLE_LSP_DOWNLOAD` | 1.19.6 |
 
 Then it sends `initialize`, starts a session (`session/new`) and sends your message
@@ -540,11 +540,17 @@ locked down in its own settings, so the model never even sees those tools:
   the only tools Gemini CLI offers: `google_web_search`, `web_fetch` and each tool box tool by its
   whole name (`mcp_kinemate_overview` and so on; a pattern such as `mcp_kinemate_*` is offered but
   then refused when called). `tools.confirmationRequired` lists the same tools, so each asks
-  Kinemate first. `hooksConfig.enabled` is false, so your hooks don't run your own commands.
+  Kinemate first. `tools.allowed`, `tools.discoveryCommand` and `tools.callCommand` are emptied,
+  because tools your own command finds are offered when your `tools.allowed` names them.
+  `hooksConfig.enabled` is false, so your hooks don't run your own commands.
   `--allowed-mcp-server-names kinemate` leaves out your own MCP servers, even ones you trust, and
-  `--extensions none` your extensions.
+  `--extensions none` your extensions. `GEMINI_RESTRICTED_MODE` is emptied, because in restricted
+  mode Gemini CLI skips the settings in the chat's folder. Only system settings come after
+  Kinemate's, and Gemini CLI reads them only from a file the computer's administrator owns.
 - **OpenCode**: `OPENCODE_CONFIG_CONTENT` adds permission rules on top of your settings, on the whole
-  program and on its `build` agent (an agent's own rules come last): `"*"` and `"**"` deny, then
+  program and on its `build` agent (an agent's own rules come last), which stays the default and a
+  primary agent (a `build` of yours made a subagent would leave the run on another agent with your
+  rules): `"*"` and `"**"` deny, then
   `kinemate_*`, `websearch` and `webfetch` ask. OpenCode takes the last rule that matches, and hides
   a tool whose last rule denies it everywhere. Your own keys keep their place when OpenCode merges
   settings, so a `"*": "allow"` of yours would stay first; `"**"` is a key no one writes, so it comes
