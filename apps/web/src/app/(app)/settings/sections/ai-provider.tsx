@@ -16,7 +16,7 @@ export async function AiProviderSection() {
       {settings.provider && (
         <AccountLimits
           provider={settings.provider}
-          onPlan={hasPlanLimit(settings.provider.kind)}
+          usuallyOnPlan={hasPlanLimit(settings.provider.kind)}
           summary={await usageSummary(new Date(), settings.provider.kind)}
           spendingLimitUsd={settings.spendingLimitUsd}
           spendingLimitOn={settings.spendingLimitOn}
