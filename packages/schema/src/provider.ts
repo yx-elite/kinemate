@@ -1,7 +1,11 @@
 import { z } from "zod";
 
-/** How Kinemate talks to the AI. Matches `provider.kind` in settings.json. */
-export const ProviderKind = z.enum(["claude-code", "api-key"]);
+/**
+ * How Kinemate talks to the AI. Matches `provider.kind` in settings.json. Your own Claude Code, with
+ * your sign-in or an API key; or another program that speaks the Agent Client Protocol (ACP):
+ * Antigravity (`agy`), Gemini CLI or OpenCode.
+ */
+export const ProviderKind = z.enum(["claude-code", "api-key", "antigravity", "gemini-cli", "opencode"]);
 export type ProviderKind = z.infer<typeof ProviderKind>;
 
 /** One tick on the setup screen. */
@@ -12,6 +16,9 @@ export type CheckStep = z.infer<typeof CheckStep>;
 export const CHECK_STEPS = {
   "claude-code": ["installed", "signed-in", "test-question"],
   "api-key": ["installed", "key-works", "key-saved"],
+  antigravity: ["installed", "signed-in", "test-question"],
+  "gemini-cli": ["installed", "signed-in", "test-question"],
+  opencode: ["installed", "signed-in", "test-question"],
 } as const satisfies Record<ProviderKind, readonly CheckStep[]>;
 
 /** A screen asks for one tick. `apiKey` is the key typed on the screen, for API key mode only. */

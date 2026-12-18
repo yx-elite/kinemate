@@ -7,6 +7,9 @@ export type Theme = z.infer<typeof Theme>;
 export const Provider = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("claude-code") }),
   z.object({ kind: z.literal("api-key") }),
+  z.object({ kind: z.literal("antigravity") }),
+  z.object({ kind: z.literal("gemini-cli") }),
+  z.object({ kind: z.literal("opencode") }),
 ]);
 export type Provider = z.infer<typeof Provider>;
 

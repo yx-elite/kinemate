@@ -39,7 +39,7 @@ export function ProviderStatusProvider({ children }: { children: ReactNode }) {
 
 export const useProviderStatus = () => use(StatusContext);
 
-export const KIND_NAMES: Record<ProviderKind, string> = { "claude-code": "Claude Code", "api-key": "API key" };
+export const KIND_NAMES: Record<ProviderKind, string> = { "claude-code": "Claude Code", "api-key": "API key", antigravity: "Antigravity", "gemini-cli": "Gemini CLI", opencode: "OpenCode" };
 
 /** The dot: green when ready, red with a problem, none when not chosen or still asking. */
 export function statusDot(status: ProviderStatus | null): DotState | null {

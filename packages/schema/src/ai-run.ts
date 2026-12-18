@@ -521,8 +521,8 @@ export type TimelineShow = z.infer<typeof TimelineShow>;
 /** When a run event happened: seconds after its chat started. */
 const when = { at: z.number().nonnegative().optional() };
 
-/** A Claude Code session's id. It goes to Claude Code as an argument, so only safe letters. */
-export const SessionId = z.string().regex(/^[A-Za-z0-9-]{1,100}$/);
+/** A session's id, as the program that keeps it names it. It may go to a program as an argument, so only safe letters. */
+export const SessionId = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
 
 /**
  * What a Claude Code session cost so far, as Claude Code counts it at the end of a run. A resumed
