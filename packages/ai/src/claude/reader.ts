@@ -9,7 +9,10 @@ import { estimateUsd } from "./prices.ts";
 export const PREFIX = `mcp__${TOOLBOX}__`;
 
 /** Claude Code's own web tools, and the names Kinemate gives them (`WEB_TOOLS`). */
-export const CLAUDE_WEB_TOOLS: Record<string, string> = { WebSearch: "web_search", WebFetch: "web_fetch" };
+export const CLAUDE_WEB_TOOLS: ReadonlyMap<string, string> = new Map([
+  ["WebSearch", "web_search"],
+  ["WebFetch", "web_fetch"],
+]);
 
 /**
  * A tool by Claude Code's name, as the shared run knows it: the tool box's without its prefix, the
@@ -19,7 +22,7 @@ export const CLAUDE_WEB_TOOLS: Record<string, string> = { WebSearch: "web_search
 export function toolOf(name: string): Tool {
   const own = name.startsWith(PREFIX) ? name.slice(PREFIX.length) : undefined;
   if (own && TOOLBOX_TOOLS.includes(own)) return { name: own, kind: "toolbox" };
-  const web = CLAUDE_WEB_TOOLS[name];
+  const web = CLAUDE_WEB_TOOLS.get(name);
   return web ? { name: web, kind: "web" } : { name, kind: "other" };
 }
 

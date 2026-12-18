@@ -57,6 +57,10 @@ describe("Claude Code's tool names", () => {
     expect(toolOf("mcp__kinemate__format_disk")).toEqual({ name: "mcp__kinemate__format_disk", kind: "other" });
     expect(toolOf("play")).toEqual({ name: "play", kind: "other" });
   });
+
+  it("are web tools only by their own names, never by what every object has", () => {
+    for (const name of ["toString", "constructor", "__proto__", "hasOwnProperty"]) expect(toolOf(name)).toEqual({ name, kind: "other" });
+  });
 });
 
 describe("the run reader", () => {

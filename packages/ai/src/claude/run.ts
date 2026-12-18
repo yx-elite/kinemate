@@ -24,7 +24,7 @@ export type ClaudeConnection = {
 /** The tool box's tools by Claude Code's names. */
 export const CLAUDE_TOOLBOX_TOOLS = TOOLBOX_TOOLS.map((tool) => PREFIX + tool);
 /** Claude Code's own web tools: the only ones of its own Kinora gets. */
-export const CLAUDE_WEB = Object.keys(CLAUDE_WEB_TOOLS);
+export const CLAUDE_WEB = [...CLAUDE_WEB_TOOLS.keys()];
 
 /** What each way of running Claude can do. */
 export function claudeCapabilities(kind: ProviderKind): Capabilities {
