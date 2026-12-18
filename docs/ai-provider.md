@@ -445,8 +445,8 @@ folder:
 | Program | Command | What it gets in its environment | Oldest version |
 |---|---|---|---|
 | Antigravity | `agy acp` | `AGY_CLI_DISABLE_AUTO_UPDATE=true`, so it can't update itself in the middle of a run | 1.5.5 |
-| Gemini CLI | `gemini --acp --approval-mode default` | `NO_BROWSER=true`, so a signed-out start doesn't open your browser, and `GEMINI_CLI_TRUST_WORKSPACE=true` for the chat's folder. A saved Gemini API key goes in as `GEMINI_API_KEY` | 0.68.0 |
-| OpenCode | `opencode acp` | `OPENCODE_CONFIG_CONTENT`, which turns its own file edits and shell off | none |
+| Gemini CLI | `gemini --acp --approval-mode default --allowed-mcp-server-names kinemate --extensions none` | `NO_BROWSER=true`, so a signed-out start doesn't open your browser, and `GEMINI_CLI_TRUST_WORKSPACE=true` for the chat's folder. A saved Gemini API key goes in as `GEMINI_API_KEY` | 0.74.1 |
+| OpenCode | `opencode acp` | `OPENCODE_CONFIG_CONTENT` with Kinemate's permission rules, an empty `OPENCODE_PERMISSION`, and `OPENCODE_PURE`, `OPENCODE_DISABLE_CLAUDE_CODE`, `OPENCODE_DISABLE_EXTERNAL_SKILLS`, `OPENCODE_DISABLE_AUTOUPDATE` and `OPENCODE_DISABLE_LSP_DOWNLOAD` | 1.19.6 |
 
 Then it sends `initialize`, starts a session (`session/new`) and sends your message
 (`session/prompt`). When the program offers the model and the effort as choices, Kinemate picks
@@ -489,8 +489,34 @@ gives its `name` is known by it alone, because a title may hold the model's own 
   once, without asking you. So is any call whose kind says it touches this computer (`read`,
   `edit`, `delete`, `move`, `execute`), whatever its name.
 
-OpenCode runs MCP tools without asking, so Ask first can't work there (`permissionPrompts` is
-false). Its own edits and shell are turned off in its settings instead.
+**Locked down.** Gemini CLI and OpenCode would also offer the model their own tools: reading any
+file, searching folders, the shell, edits, and your own MCP servers, plugins and extensions. Each is
+locked down in its own settings, so the model never even sees those tools:
+
+- **Gemini CLI**: before every start Kinemate writes `.gemini/settings.json` into the chat's folder
+  (and into the empty folder a check runs in). It comes after your own settings. `tools.core` lists
+  the only tools Gemini CLI offers: `google_web_search`, `web_fetch` and each tool box tool by its
+  whole name (`mcp_kinemate_overview` and so on; a pattern such as `mcp_kinemate_*` is offered but
+  then refused when called). `tools.confirmationRequired` lists the same tools, so each asks
+  Kinemate first. `hooksConfig.enabled` is false, so your hooks don't run your own commands.
+  `--allowed-mcp-server-names kinemate` leaves out your own MCP servers, even ones you trust, and
+  `--extensions none` your extensions.
+- **OpenCode**: `OPENCODE_CONFIG_CONTENT` adds permission rules on top of your settings, on the whole
+  program and on its `build` agent (an agent's own rules come last): `"*"` and `"**"` deny, then
+  `kinemate_*`, `websearch` and `webfetch` ask. OpenCode takes the last rule that matches, and hides
+  a tool whose last rule denies it everywhere. Your own keys keep their place when OpenCode merges
+  settings, so a `"*": "allow"` of yours would stay first; `"**"` is a key no one writes, so it comes
+  after yours. `OPENCODE_PURE` turns your plugins off, which run as code inside OpenCode. Your
+  providers, models and sign-ins stay (see [Other services through OpenCode](#other-services-through-opencode)).
+
+`pnpm --filter @kinemate/ai probe:acp -- --kind opencode|gemini-cli --program <path> [--ask]`
+proves it on a real program, with no AI and no cost: the program runs against the stand-in model
+(`scripts/stand-in-model.ts`) with settings folders of its own that allow everything and add an MCP
+server of "your own". The stand-in asks for a read outside the folder, a glob, the shell, an edit,
+your server's tool and a tool box tool. It prints the tools offered and what each call gave back:
+only the tool box's runs. On OpenCode 1.19.6 and Gemini CLI 0.74.1 the others were never offered
+("unavailable tool" and "not found in registry"). The oldest versions above are the ones it was
+proven on.
 
 **What it says, as run events.**
 
@@ -527,7 +553,7 @@ your plan and say no cost, so it shows as 0, not exact.
 
 | | Antigravity | Gemini CLI | OpenCode |
 |---|---|---|---|
-| Asks before a tool (`permissionPrompts`) | Yes | Yes | No |
+| Asks before a tool (`permissionPrompts`) | Yes | Yes | Yes |
 | Tells a plan's limit (`planLimit`) | Yes, read with `agy usage` | No | No |
 | Goes on from a session (`resume`) | Yes, `session/resume` | Yes, `session/load` | Yes, `session/load` |
 | Searches the web (`webSearch`) | Yes | Yes | Yes |
@@ -572,10 +598,11 @@ adapter.
 
 **Tests.** `acp/contract.test.ts` runs the contract for each program, with a fake program playing
 `test/acp/contract/<program>-<version>-<case>.ndjson`. `pnpm --filter @kinemate/ai contract:acp`
-writes those transcripts: agy's start from its real recordings, OpenCode's follow frames recorded
-from OpenCode 2.0 (see `test/acp/LICENSE-NOTICE`), and Gemini CLI's follow the ACP schema. Gemini
-CLI and OpenCode have not run for real yet. Every program opts out of the contract's permission
-case, because its own tools are refused without asking; the same file tests that they are, and
+writes agy's, from its real recordings. OpenCode's and Gemini CLI's are recorded from the real
+programs against the stand-in model, with no AI, cost or sign-in:
+`pnpm --filter @kinemate/ai contract:acp-stand-in -- --kind opencode|gemini-cli --program <path>`
+(`pnpm dlx opencode-ai` or `pnpm dlx @google/gemini-cli` downloads one). Every program opts out
+of the contract's permission case, because its own tools are refused without asking; the same file tests that they are, and
 that Ask first asks for the tool box's.
 
 ## Codex
@@ -705,7 +732,7 @@ ChatGPT or API key sign-in, real limit windows, web search, a renewed sign-in, a
 program playing `test/codex/contract/codex-<version>-<case>.ndjson`. Those transcripts come from a
 real Codex talking to a stand-in model on this computer, so no AI is asked:
 `pnpm --filter @kinemate/ai contract:codex -- --program <path to codex>` writes them again
-(`scripts/codex-contract-transcripts.ts`, with the stand-in in `scripts/codex-stand-in-model.ts`).
+(`scripts/codex-contract-transcripts.ts`, with the stand-in in `scripts/stand-in-model.ts`).
 Codex opts out of the permission case, because its own tools are refused without asking;
 `codex/run.test.ts` tests that they are, and that Ask first asks for the tool box's. Unit tests
 cover the reader, the plan limits, the Codex folder (plain ChatGPT and a provider of your own) and
@@ -730,5 +757,4 @@ see `NOTICE`): Orca and T3 Code.
 
 The ACP adapter follows ideas from both too, such as each program as data, finding a program on
 Windows, reading what a program can do in `initialize`, choosing the model through the program's
-own choices, and stopping a turn with `session/cancel`. No code was copied. Some of the OpenCode test
-frames were recorded by one of them: see `test/acp/LICENSE-NOTICE`.
+own choices, and stopping a turn with `session/cancel`. No code was copied.

@@ -3,7 +3,7 @@ import type { Fix, PlanUsage } from "@kinemate/schema";
 import type { Capabilities } from "../adapter.ts";
 import { commonFolders } from "../search.ts";
 import type { Secret } from "../keychain.ts";
-import { TOOLBOX } from "../tools.ts";
+import { TOOLBOX, TOOLBOX_TOOLS } from "../tools.ts";
 import { readAntigravityPlan } from "./plan-usage.ts";
 
 /** The ways of talking to the AI that start a program speaking the Agent Client Protocol (ACP). */
@@ -39,6 +39,11 @@ export type AcpProgram = {
   /** The oldest version Kinemate works with. */
   minimumVersion?: string;
   instructions: Instructions;
+  /**
+   * Settings the program reads from the folder it works in, written there before every start, as a
+   * path inside that folder and the settings, such as Gemini CLI's `.gemini/settings.json`.
+   */
+  folderSettings?: { file: readonly string[]; settings: Readonly<Record<string, unknown>> };
   /**
    * How a chat's next turn goes on from its session, when the program offers both. `resume` goes on
    * quietly; `load` first plays the whole chat back, which Kinemate doesn't show.
@@ -118,21 +123,40 @@ export const ANTIGRAVITY: AcpProgram = {
 };
 
 /**
+ * Kinora's tools on Gemini CLI: its two web tools and the tool box's, each by its whole name. A
+ * pattern such as `mcp_kinemate_*` lets a tool be offered, but Gemini CLI 0.74 doesn't match it when
+ * the tool is called, and then refuses the call.
+ */
+const GEMINI_TOOLS = ["google_web_search", "web_fetch", ...TOOLBOX_TOOLS.map((tool) => `mcp_${SERVER_NAME}_${tool}`)];
+
+/**
+ * Gemini CLI's settings in the folder it works in, which come after yours. `tools.core` lists the only
+ * tools it offers the model: its own file, search, shell, skill and agent tools are never there, not
+ * even to read. It would let those it lists run without asking, so `tools.confirmationRequired`, which
+ * comes before it, makes each ask Kinemate first. Your hooks run your own commands at its events: off too.
+ */
+const GEMINI_SETTINGS = { tools: { core: GEMINI_TOOLS, confirmationRequired: GEMINI_TOOLS }, hooksConfig: { enabled: false } };
+
+/**
  * Gemini CLI, `gemini --acp`. It reads Kinora's instructions from a GEMINI.md in the folder it
  * works in, and only in a folder it trusts. Signed out, it prints a Google sign-in address and waits.
+ * Of its own tools only the two web tools are there; its other MCP servers and its extensions are off.
  */
 export const GEMINI_CLI: AcpProgram = {
   kind: "gemini-cli",
   name: "Gemini CLI",
   command: "gemini",
-  // Default approval: it asks before each tool, and Kinemate answers.
-  args: ["--acp", "--approval-mode", "default"],
+  // Default approval: it asks before each tool, and Kinemate answers. Only the tool box of all MCP
+  // servers, and none of your extensions, which may bring servers and instructions of their own.
+  args: ["--acp", "--approval-mode", "default", "--allowed-mcp-server-names", SERVER_NAME, "--extensions", "none"],
   versionArgs: ["--version"],
   // Signed out, it must not open a browser on its own; the folder it works in is Kinemate's own.
   env: { NO_BROWSER: "true", GEMINI_CLI_TRUST_WORKSPACE: "true" },
-  // Older ones play the whole chat back again after `session/load`.
-  minimumVersion: "0.68.0",
+  // Its lockdown is proven on this one (scripts/acp-lockdown-probe.ts); older ones also play the
+  // whole chat back again after `session/load`.
+  minimumVersion: "0.74.1",
   instructions: { via: "folder-file", file: "GEMINI.md" },
+  folderSettings: { file: [".gemini", "settings.json"], settings: GEMINI_SETTINGS },
   resumeWith: "load",
   toolboxPrefixes: [`mcp_${SERVER_NAME}_`, `${SERVER_NAME}__`, ""],
   webTools: { google_web_search: "web_search", web_fetch: "web_fetch" },
@@ -149,8 +173,28 @@ export const GEMINI_CLI: AcpProgram = {
 };
 
 /**
+ * OpenCode's permission rules for a run. OpenCode takes the last rule that matches a tool, and hides a
+ * tool from the model when that rule denies it everywhere. So every tool is denied, and only the tool
+ * box's tools and the two web tools are left: OpenCode asks Kinemate before each, and Kinemate lets it
+ * run at once unless you chose Ask first. Its own file, search, shell, task, skill and code tools and
+ * your own MCP servers are never offered.
+ *
+ * OpenCode merges these into your own settings, where a key you set yourself keeps its place: a "*" of
+ * your own would stay first, and your rules after it would win. "**" matches every tool too, but no
+ * one writes it, so it comes after yours.
+ */
+export const OPENCODE_RULES = { "*": "deny", "**": "deny", [`${SERVER_NAME}_*`]: "ask", websearch: "ask", webfetch: "ask" };
+
+/**
+ * OpenCode's settings for a run, on top of yours. Your providers, models and sign-ins stay, so a run
+ * uses the model service you chose in OpenCode. The rules go on the whole program and on its default
+ * agent too, because an agent's own rules come last.
+ */
+const OPENCODE_CONFIG = { permission: OPENCODE_RULES, default_agent: "build", agent: { build: { disable: false, permission: OPENCODE_RULES } } };
+
+/**
  * OpenCode, `opencode acp`. It reads Kinora's instructions from an AGENTS.md in the folder it works
- * in, and says what each run cost. It runs the tool box's tools without asking, so Ask first can't work.
+ * in, and says what each run cost. Its own permission rules lock it down (`OPENCODE_RULES`).
  */
 export const OPENCODE: AcpProgram = {
   kind: "opencode",
@@ -158,8 +202,21 @@ export const OPENCODE: AcpProgram = {
   command: "opencode",
   args: ["acp"],
   versionArgs: ["--version"],
-  // Its own file and shell tools are refused before they are asked for.
-  env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { edit: "deny", bash: "deny" } }) },
+  env: {
+    OPENCODE_CONFIG_CONTENT: JSON.stringify(OPENCODE_CONFIG),
+    // Rules of yours from the environment would come after Kinemate's.
+    OPENCODE_PERMISSION: "",
+    // No plugins of yours, which run as code inside OpenCode with all its rights; no Claude Code
+    // instructions or skills, and no skills from elsewhere.
+    OPENCODE_PURE: "1",
+    OPENCODE_DISABLE_CLAUDE_CODE: "1",
+    OPENCODE_DISABLE_EXTERNAL_SKILLS: "1",
+    // An update or a download in the middle of a run would slow it or end it.
+    OPENCODE_DISABLE_AUTOUPDATE: "1",
+    OPENCODE_DISABLE_LSP_DOWNLOAD: "1",
+  },
+  // Its lockdown is proven on this one (scripts/acp-lockdown-probe.ts).
+  minimumVersion: "1.19.6",
   instructions: { via: "folder-file", file: "AGENTS.md" },
   resumeWith: "load",
   toolboxPrefixes: [`${SERVER_NAME}_`],
@@ -171,7 +228,7 @@ export const OPENCODE: AcpProgram = {
     signIn: { label: "Open a terminal and run", command: "opencode auth login" },
   },
   installFolders: (computer) => [path.join(computer.home, ".opencode", "bin"), ...commonFolders(computer)],
-  capabilities: { permissionPrompts: false, planLimit: false, resume: true, webSearch: true, exactCost: true, paysPerRun: true },
+  capabilities: { permissionPrompts: true, planLimit: false, resume: true, webSearch: true, exactCost: true, paysPerRun: true },
 };
 
 export const ACP_PROGRAMS: Record<AcpKind, AcpProgram> = { antigravity: ANTIGRAVITY, "gemini-cli": GEMINI_CLI, opencode: OPENCODE };

@@ -6,7 +6,7 @@ import { runProgram, stopProgram } from "@kinemate/programs";
 import { type AcpPeer, initializeParams, isObject, openAcp } from "./connection.ts";
 import type { AcpProgram } from "./programs.ts";
 import { acpEnvironment } from "./run.ts";
-import { KINEMATE_VERSION } from "./session.ts";
+import { KINEMATE_VERSION, placeSettings } from "./session.ts";
 
 /** A session the probe opened, with what the program said, and a way to ask it one question. */
 export type Probe = {
@@ -50,6 +50,7 @@ export async function withProbe<T>(spec: AcpProgram, program: string, apiKey: st
   let sessionId: string | undefined;
   try {
     const run = async () => {
+      await placeSettings(spec, folder);
       peer = openAcp(program, spec.args, { cwd: folder, env: acpEnvironment(spec, apiKey) }, {
         update(params) {
           const update = isObject(params.update) ? params.update : {};

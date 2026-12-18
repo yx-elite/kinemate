@@ -102,10 +102,8 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
     // Kinora acts only through the tool box and looks things up on the web: any other tool of the
     // program's own, such as its shell or its file editing, is refused without asking.
     if (tool.kind === "other") return reject();
-    const raw = isObject(call.rawInput) ? call.rawInput : {};
-    const { toolSummary: _summary, ...input } = raw;
     const id = typeof call.toolCallId === "string" ? call.toolCallId : undefined;
-    if (!(await permit(id, tool, input))) return reject();
+    if (!(await permit(id, tool, reader.inputFor(call)))) return reject();
     // Only ever "once": a program may keep an "always" past this run, and then Ask first, turned on
     // later, would never be asked again. A program that offers no "once" is refused.
     const allow = pick("allow_once");

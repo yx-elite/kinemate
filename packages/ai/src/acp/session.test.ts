@@ -40,6 +40,36 @@ describe("Kinora's instructions", () => {
   });
 });
 
+describe("Gemini CLI's settings in the chat's folder", () => {
+  it("offer only the web and the tool box, each asking first, and go once the chat moves on", async () => {
+    const work = await mkdtemp(path.join(os.tmpdir(), "km-acp-settings-"));
+    scratch.push(work);
+    await placeInstructions(GEMINI_CLI, work);
+    const file = path.join(work, ".gemini", "settings.json");
+    const text = await readFile(file, "utf8");
+    // Gemini CLI reads past a comment line.
+    const settings = JSON.parse(text.split("\n").slice(1).join("\n")) as { tools: { core: string[]; confirmationRequired: string[] }; hooksConfig: { enabled: boolean } };
+    expect(settings.tools.core).toEqual(expect.arrayContaining(["google_web_search", "web_fetch", "mcp_kinemate_overview", "mcp_kinemate_ask_engineer"]));
+    expect(settings.tools.core.filter((tool) => !tool.startsWith("mcp_kinemate_"))).toEqual(["google_web_search", "web_fetch"]);
+    expect(settings.tools.confirmationRequired).toEqual(settings.tools.core);
+    expect(settings.hooksConfig.enabled).toBe(false);
+    expect(GEMINI_CLI.args).toEqual(expect.arrayContaining(["--allowed-mcp-server-names", "kinemate", "--extensions", "none"]));
+    await placeInstructions(OPENCODE, work);
+    await expect(stat(file)).rejects.toThrow();
+  });
+});
+
+describe("OpenCode's rules", () => {
+  it("deny every tool after yours, and ask before the tool box's and the web's", () => {
+    const config = JSON.parse(OPENCODE.env.OPENCODE_CONFIG_CONTENT ?? "{}") as { permission: Record<string, string>; agent: { build: { permission: Record<string, string> } } };
+    const keys = Object.keys(config.permission);
+    expect(keys.slice(0, 2)).toEqual(["*", "**"]);
+    expect(config.permission).toEqual({ "*": "deny", "**": "deny", "kinemate_*": "ask", websearch: "ask", webfetch: "ask" });
+    expect(config.agent.build.permission).toEqual(config.permission);
+    expect(OPENCODE.env).toMatchObject({ OPENCODE_PERMISSION: "", OPENCODE_PURE: "1", OPENCODE_DISABLE_CLAUDE_CODE: "1", OPENCODE_DISABLE_EXTERNAL_SKILLS: "1" });
+  });
+});
+
 describe("going on from a session", () => {
   it("uses the program's choice when it offers both, else the one it offers", () => {
     const both = initialized({ loadSession: true, sessionCapabilities: { resume: {} } });
