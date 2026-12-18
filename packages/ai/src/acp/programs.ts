@@ -45,8 +45,6 @@ export type AcpProgram = {
   resumeWith: "resume" | "load";
   /** What else goes in `_meta` of `session/new` and of going on from a session. */
   sessionMeta?: Readonly<Record<string, unknown>>;
-  /** The longest name an MCP server may have, when the program limits it. */
-  serverNameLimit?: number;
   /**
    * How it names the tool box's tools: each a text in front of the tool's own name, such as
    * "mcp_kinemate_". An empty text means the bare name.
@@ -81,7 +79,6 @@ const GOOGLE_QUOTA =
 /** The same, and the words of the other model services OpenCode passes errors on from. */
 const ANY_QUOTA = new RegExp(`${GOOGLE_QUOTA.source}|insufficient_quota|credit balance is too low`, "i");
 
-
 /**
  * Antigravity's command-line program, `agy acp`. It keeps Kinora's instructions with the session,
  * says which model it used only by the model you chose, and asks before every tool box tool.
@@ -99,7 +96,6 @@ export const ANTIGRAVITY: AcpProgram = {
   resumeWith: "resume",
   // agy 1.5.26 and newer start these servers with the session, so the tool box is there for the first step.
   sessionMeta: { antigravity: { eagerMcpServers: [SERVER_NAME] } },
-  serverNameLimit: 64,
   toolboxPrefixes: [`mcp_${SERVER_NAME}_`],
   webTools: { search_web: "web_search", read_url_content: "web_fetch" },
   notice: /^\s*⚠\s*/,
