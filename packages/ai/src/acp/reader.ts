@@ -22,7 +22,10 @@ export function toolOf(spec: AcpProgram, name: string): Tool {
  * The name of the tool a tool call uses. ACP has `name` since 2026, and a call that gives it is
  * known by it alone: a title may hold the model's own words, so it never names another tool. Before,
  * programs said it in the title ("Run mcp_kinemate_overview", "kinemate_overview") or in front of the
- * call's id ("overview-1765432100000"). The first that names a tool box or web tool wins; else the first given.
+ * call's id ("overview-1765432100000"). Gemini CLI 0.74 names an MCP tool in `_meta` when it asks,
+ * writes the tool before its input in the title ("ask_engineer(question: …)") and makes ids such as
+ * "mcp_kinemate_overview__mcp_kinemate_overview_1797594613072_0". The first that names a tool box or
+ * web tool wins; else the first given.
  */
 export function toolNameOf(spec: AcpProgram, call: Record<string, unknown>): string {
   const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
@@ -30,7 +33,9 @@ export function toolNameOf(spec: AcpProgram, call: Record<string, unknown>): str
   if (name) return name;
   const id = text(call.toolCallId);
   const title = text(call.title);
-  const candidates = [title, title?.replace(/^Run\s+/, ""), id?.replace(/-\d+$/, "")].filter((name): name is string => !!name);
+  const mcp = isObject(call._meta) && isObject(call._meta["gemini-cli"]) && isObject(call._meta["gemini-cli"].mcp) ? call._meta["gemini-cli"].mcp : undefined;
+  const named = mcp && text(mcp.server_name) && text(mcp.tool_name) ? `mcp_${text(mcp.server_name)}_${text(mcp.tool_name)}` : undefined;
+  const candidates = [named, title, title?.replace(/^Run\s+/, ""), id?.replace(/-\d+$/, ""), id?.split("__")[0], title?.replace(/\([\s\S]*$/, "").trim()].filter((name): name is string => !!name);
   return candidates.find((name) => toolOf(spec, name).kind !== "other") ?? candidates[0] ?? "tool";
 }
 
@@ -44,7 +49,7 @@ export function toolOfCall(spec: AcpProgram, call: Record<string, unknown>): Too
 }
 
 /** The input a tool call says it got, without what the program adds of its own, such as agy's `toolSummary`. */
-function inputOf(call: Record<string, unknown>): Record<string, unknown> | undefined {
+export function inputOf(call: Record<string, unknown>): Record<string, unknown> | undefined {
   const input = isObject(call.rawInput) ? call.rawInput : undefined;
   if (!input) return undefined;
   const { toolSummary: _summary, ...rest } = input;
@@ -66,8 +71,8 @@ function failureText(call: Record<string, unknown>): string | undefined {
   return text ? text.slice(0, 2000) : undefined;
 }
 
-/** One tool call the program told of. It reaches the chat once its input is known. */
-type Call = { tool: Tool; started: boolean };
+/** One tool call the program told of, and its input as last told. It reaches the chat once its input is known. */
+type Call = { tool: Tool; started: boolean; input?: Record<string, unknown> };
 
 /** Tokens as ACP's `usage` gives them. */
 type AcpUsage = { inputTokens?: number; outputTokens?: number; cachedReadTokens?: number; cachedWriteTokens?: number; thoughtTokens?: number; totalTokens?: number };
@@ -195,6 +200,7 @@ export class AcpReader {
     }
     const events: RunEvent[] = [];
     const input = inputOf(update);
+    if (input && Object.keys(input).length > 0) call.input = input;
     const status = update.status;
     const done = status === "completed" || status === "failed";
     // Some programs tell a call before its input, then again with it: the words need the input.
@@ -213,5 +219,16 @@ export class AcpReader {
     if (!told) return toolOfCall(this.spec, call);
     // The same call: a program may give it other words when it asks, but never another kind.
     return typeof call.kind === "string" && OWN_KINDS.has(call.kind) ? { name: told.name, kind: "other" } : told;
+  }
+
+  /**
+   * The input of a call a permission asks about. OpenCode asks about an MCP tool with no input, so
+   * then it is the input the program told of before.
+   */
+  inputFor(call: Record<string, unknown>): Record<string, unknown> {
+    const asked = inputOf(call);
+    if (asked && Object.keys(asked).length > 0) return asked;
+    const id = typeof call.toolCallId === "string" ? call.toolCallId : undefined;
+    return (id && this.calls.get(id)?.input) || {};
   }
 }

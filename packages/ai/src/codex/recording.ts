@@ -1,5 +1,5 @@
 import type { TranscriptHeader } from "../testing/transcript.ts";
-import { type RecordedFrame, sentFrame, transcriptOf } from "../acp/recording.ts";
+import { anyServer, type RecordedFrame, sentFrame, transcriptOf } from "../acp/recording.ts";
 import { isObject } from "../program-lines.ts";
 import { TOOLBOX } from "../tools.ts";
 
@@ -20,8 +20,6 @@ function hidePersonal(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, key in PERSONAL && item !== null ? PERSONAL[key] : hidePersonal(item)]));
 }
 
-/** The run folder, which a test names its own way. */
-const anyRunFolder = (arg: unknown) => (typeof arg === "string" && arg.startsWith("<workspace>") ? "<workspace><any>" : arg);
 
 /** Kinemate's own words, model and programs in a frame it sends to Codex, as `<any>`: a test sends its own. */
 function hideOwn(sent: Record<string, unknown>): Record<string, unknown> {
@@ -31,7 +29,7 @@ function hideOwn(sent: Record<string, unknown>): Record<string, unknown> {
   if (typeof params.model === "string") params.model = "<any>";
   if (Array.isArray(params.input)) params.input = "<any>";
   if (isObject(params.config)) {
-    params.config = Object.fromEntries(Object.entries(params.config).map(([key, server]) => [key, key.startsWith("mcp_servers.") && isObject(server) ? { ...server, command: "<any>", ...(Array.isArray(server.args) && { args: server.args.map(anyRunFolder) }) } : server]));
+    params.config = Object.fromEntries(Object.entries(params.config).map(([key, server]) => [key, key.startsWith("mcp_servers.") && isObject(server) ? anyServer(server) : server]));
   }
   return { ...frame, params };
 }

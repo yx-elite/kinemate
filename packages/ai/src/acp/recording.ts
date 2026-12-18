@@ -2,6 +2,8 @@ import os from "node:os";
 import path from "node:path";
 import type { TranscriptEntry, TranscriptHeader } from "../testing/transcript.ts";
 import { isObject } from "./connection.ts";
+import type { AcpProgram } from "./programs.ts";
+import { inputOf, toolOfCall } from "./reader.ts";
 
 /** One frame of a real run, as the recorder saw it: which way, when (ms since the start), and the frame. */
 export type RecordedFrame = { direction: "send" | "receive"; at: number; frame: unknown };
@@ -98,6 +100,32 @@ export type TranscriptHow = {
   hide?: (sent: Record<string, unknown>) => Record<string, unknown>;
 };
 
+/**
+ * For `TranscriptHow.toolCall`: the tool box's tool a frame from an ACP program says ran, once the
+ * program says the call completed, with the input it told of last. Each recording needs its own.
+ */
+export function acpToolCalls(spec: AcpProgram): (frame: Record<string, unknown>) => { name: string; args: Record<string, unknown> } | undefined {
+  const calls = new Map<string, { name: string; args: Record<string, unknown> }>();
+  return (frame) => {
+    const update = frame.method === "session/update" && isObject(frame.params) && isObject(frame.params.update) ? frame.params.update : undefined;
+    if (!update || typeof update.toolCallId !== "string" || !String(update.sessionUpdate).startsWith("tool_call")) return undefined;
+    const known = calls.get(update.toolCallId);
+    const tool = known ? undefined : toolOfCall(spec, update);
+    const call = known ?? (tool?.kind === "toolbox" ? { name: tool.name, args: {} } : undefined);
+    if (!call) return undefined;
+    const input = inputOf(update);
+    if (input && Object.keys(input).length > 0) call.args = input;
+    calls.set(update.toolCallId, call);
+    return update.status === "completed" ? call : undefined;
+  };
+}
+
+/** The tool box as an MCP server in a frame Kinemate sent: its Python and its run folder, which a test names its own way, as `<any>`. */
+export function anyServer(server: Record<string, unknown>): Record<string, unknown> {
+  const anyRunFolder = (arg: unknown) => (typeof arg === "string" && arg.startsWith("<workspace>") ? "<workspace><any>" : arg);
+  return { ...server, command: "<any>", ...(Array.isArray(server.args) && { args: server.args.map(anyRunFolder) }) };
+}
+
 /** Folders inside the run's folder, with any separator, so a test on Windows sends the same. */
 export function anySeparator(value: unknown): unknown {
   if (typeof value === "string") return value.startsWith("<workspace>") ? value.replace(/[\\/]/g, "<any>") : value;
@@ -123,7 +151,7 @@ function hideOwn(sent: Record<string, unknown>): Record<string, unknown> {
   const { frame, params } = sentFrame(sent);
   if (!params) return frame;
   if (Array.isArray(params.prompt)) params.prompt = "<any>";
-  if (Array.isArray(params.mcpServers)) params.mcpServers = params.mcpServers.map((server) => (isObject(server) ? { ...server, command: "<any>" } : server));
+  if (Array.isArray(params.mcpServers)) params.mcpServers = params.mcpServers.map((server) => (isObject(server) ? anyServer(server) : server));
   const meta = isObject(params._meta) ? params._meta : undefined;
   if (meta) params._meta = hideInstructions(meta);
   return { ...frame, params };
