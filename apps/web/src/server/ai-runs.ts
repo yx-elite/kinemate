@@ -598,10 +598,10 @@ export function createRuns({
     onEvent({ type: "turn", message: current.turn.message, find: current.turn.find, model: choice.model, ...(current.turn.steps && { steps: current.turn.steps }), ...(current.turn.refs && { refs: current.turn.refs }) });
     const turnNumber = current.events.filter((event) => event.type === "turn").length;
     try {
-      // With an API key, Settings › AI sets where a run stops: $2 unless you changed it or turned it off. A normal
+      // When runs are paid as they go, such as with an API key, Settings › AI sets where a run stops: $2 unless you changed it or turned it off. A normal
       // run costs about $0.30, and $0.85 on a big real file. A Claude plan has its own limits, so its runs have none.
       const { spendingLimitUsd, spendingLimitOn } = await loadSettings();
-      const limit = how.connection.kind === "api-key" && spendingLimitOn ? { spendingLimitUsd } : {};
+      const limit = adapterFor(how.connection.kind).capabilities.paysPerRun && spendingLimitOn ? { spendingLimitUsd } : {};
       current.run = await launch({ python: how.python, ...limit, timeLimitMs: limits.timeLimitMs, folder, ...told, ...choice, onEvent, onProposal, onChange }, how.connection);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

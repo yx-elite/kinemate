@@ -15,6 +15,8 @@ export type Capabilities = {
   webSearch: boolean;
   /** It says what a run really cost at the end. Without it the cost stays Kinemate's estimate. */
   exactCost: boolean;
+  /** Each run is paid for as it goes, such as with an API key, so the spending limit in Settings › AI applies. A plan has its own limits. */
+  paysPerRun: boolean;
 };
 
 /** What every run needs, whatever the provider. Each adapter adds its own part, such as Claude Code's program. */

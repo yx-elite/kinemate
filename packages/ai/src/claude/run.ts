@@ -28,7 +28,7 @@ export const CLAUDE_WEB = Object.keys(CLAUDE_WEB_TOOLS);
 
 /** What each way of running Claude can do. */
 export function claudeCapabilities(kind: ProviderKind): Capabilities {
-  return { permissionPrompts: true, planLimit: kind === "claude-code", resume: true, webSearch: true, exactCost: true };
+  return { permissionPrompts: true, planLimit: kind === "claude-code", resume: true, webSearch: true, exactCost: true, paysPerRun: kind === "api-key" };
 }
 
 /**
