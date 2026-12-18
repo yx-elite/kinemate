@@ -1,0 +1,98 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { parse } from "smol-toml";
+import { afterAll, describe, expect, it } from "vitest";
+import { keepRefreshedSignIn, ownProvider, prepareHome, readYourChoice, SEALED, yourCodexHome } from "./home.ts";
+
+let scratch: string | undefined;
+let made = 0;
+afterAll(async () => scratch && (await rm(scratch, { recursive: true, force: true })));
+/** Your Codex folder with `files` in it, and an empty folder for the run's own. */
+async function folders(files: Record<string, string>) {
+  scratch ??= await mkdtemp(path.join(os.tmpdir(), "km-codex-home-"));
+  const root = path.join(scratch, String(++made));
+  const yours = path.join(root, "yours");
+  await mkdir(yours, { recursive: true });
+  for (const [name, text] of Object.entries(files)) await writeFile(path.join(yours, name), text);
+  return { yours, home: path.join(root, "chat", "codex-home") };
+}
+
+/** Your settings with a provider a switcher tool set, and much the run must not take. */
+const SWITCHED = `
+model_provider = "relay"
+model = "gpt-6.2-sol"
+model_reasoning_effort = "high"
+approval_policy = "never"
+sandbox_mode = "danger-full-access"
+
+[model_providers.relay]
+name = "My relay"
+base_url = "https://api.relay.example/v1"
+env_key = "RELAY_API_KEY"
+wire_api = "responses"
+
+[model_providers.other]
+base_url = "https://other.example/v1"
+
+[mcp_servers.files]
+command = "npx"
+args = ["files-server"]
+
+[features]
+shell_tool = true
+`;
+
+describe("a run's own Codex folder", () => {
+  it("takes from yours only the provider you chose, its model and its table, then seals the rest", async () => {
+    const { yours, home } = await folders({ "config.toml": SWITCHED, "auth.json": '{"OPENAI_API_KEY":null}', "AGENTS.md": "Your own rules", "hooks.json": "{}" });
+    const prepared = await prepareHome(yours, home);
+    expect(prepared.provider).toEqual({ id: "relay", host: "api.relay.example" });
+    const config = parse(await readFile(path.join(home, "config.toml"), "utf8"));
+    expect(config).toEqual({
+      model_provider: "relay",
+      model: "gpt-6.2-sol",
+      ...SEALED,
+      model_providers: { relay: { name: "My relay", base_url: "https://api.relay.example/v1", env_key: "RELAY_API_KEY", wire_api: "responses" } },
+    });
+    expect(await readFile(path.join(home, "auth.json"), "utf8")).toBe('{"OPENAI_API_KEY":null}');
+    // Nothing else of yours comes along.
+    await expect(readFile(path.join(home, "AGENTS.md"))).rejects.toThrow();
+    await expect(readFile(path.join(home, "hooks.json"))).rejects.toThrow();
+  });
+
+  it("runs on OpenAI with your ChatGPT sign-in when you chose nothing else", async () => {
+    const { yours, home } = await folders({ "auth.json": '{"tokens":{}}' });
+    const prepared = await prepareHome(yours, home);
+    expect(prepared.provider).toBeUndefined();
+    expect(prepared.signIn).toBe('{"tokens":{}}');
+    expect(parse(await readFile(path.join(home, "config.toml"), "utf8"))).toEqual(SEALED);
+    expect(ownProvider({ provider: "openai", model: "gpt-6.3-astra" })).toBeUndefined();
+  });
+
+  it("reads settings it can't parse as none, and names a provider without an address by its own name", async () => {
+    const { yours } = await folders({ "config.toml": "model_provider = " });
+    expect(await readYourChoice(yours)).toEqual({});
+    expect(ownProvider({ provider: "ollama" })).toEqual({ id: "ollama", host: "ollama" });
+  });
+
+  it("gives a sign-in Codex renewed back to your folder, unless you changed yours meanwhile", async () => {
+    const { yours, home } = await folders({ "auth.json": "old" });
+    const prepared = await prepareHome(yours, home);
+    await writeFile(path.join(home, "auth.json"), "renewed");
+    await keepRefreshedSignIn(yours, prepared);
+    expect(await readFile(path.join(yours, "auth.json"), "utf8")).toBe("renewed");
+
+    const again = await prepareHome(yours, home);
+    await writeFile(path.join(home, "auth.json"), "renewed twice");
+    await writeFile(path.join(yours, "auth.json"), "you signed in again");
+    await keepRefreshedSignIn(yours, again);
+    expect(await readFile(path.join(yours, "auth.json"), "utf8")).toBe("you signed in again");
+  });
+
+  it("finds your Codex folder where CODEX_HOME says, with ~ as your home", () => {
+    expect(yourCodexHome({}, "/home/you")).toBe(path.join("/home/you", ".codex"));
+    expect(yourCodexHome({ CODEX_HOME: "~/codex-work" }, "/home/you")).toBe(path.join("/home/you", "codex-work"));
+    expect(yourCodexHome({ CODEX_HOME: "/elsewhere" }, "/home/you")).toBe("/elsewhere");
+  });
+});
