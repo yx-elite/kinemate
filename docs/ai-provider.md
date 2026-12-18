@@ -639,6 +639,10 @@ Codex asks gets (`answerCodex` in `codex/run.ts`):
 | `mcpServer/elicitation/request` for anything else | Refused |
 | `item/tool/requestUserInput` | No answers: Kinora asks you through the tool box's `ask_engineer` |
 
+On Codex, web search runs without asking, even with Ask first on. Codex searches on the model
+service's side and only tells Kinemate afterwards, so there is nothing to ask before. Each search
+still shows in the chat as a step, with the words it searched for.
+
 **What it says, as run events.**
 
 | Codex notification | Run event |
