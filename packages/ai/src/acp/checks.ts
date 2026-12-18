@@ -1,6 +1,7 @@
 import type { NewSessionResponse } from "@agentclientprotocol/sdk/unstable";
 import { type AiModel, AiModels, type CheckProblem, type CheckResult, type CheckStep, RunEffort, RunModel } from "@kinemate/schema";
 import { keepKeyThatWorked, typedOrSaved } from "../key-check.ts";
+import { KeychainError } from "../keychain.ts";
 import { errorText, passed, problem } from "../problems.ts";
 import { acpProgramVersion, olderThan } from "./find-program.ts";
 import { ProbeSignedOut, ProbeTimeout, withProbe } from "./probe.ts";
@@ -58,6 +59,8 @@ export async function acpCheck(spec: AcpProgram, step: CheckStep, typed?: string
     if (step === "signed-in") return await withProbe(spec, found.program, apiKey, SIGNED_IN_MS, async () => passed(step, apiKey ? "With your API key" : "Signed in"));
     return await keepKeyThatWorked(spec.apiKey?.secret, own || undefined, await testQuestion(spec, found.program, apiKey));
   } catch (error) {
+    // The key answered, but the keychain didn't keep it: a keychain problem (`runCheck`), never a failed probe.
+    if (error instanceof KeychainError) throw error;
     return probeProblem(spec, step, error);
   }
 }
