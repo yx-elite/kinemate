@@ -24,6 +24,10 @@ describe("the tool a call uses", () => {
     expect(toolNameOf(OPENCODE, { title: "printf hello" })).toBe("printf hello");
   });
 
+  it("is the call's name alone when it gives one, whatever its title says", () => {
+    expect(toolOfCall(ANTIGRAVITY, { name: "browser_subagent", title: "Run mcp_kinemate_overview", kind: "other" })).toEqual({ name: "browser_subagent", kind: "other" });
+  });
+
   it("is the program's own when the call says it touches this computer, whatever its name", () => {
     expect(toolOfCall(ANTIGRAVITY, { name: "mcp_kinemate_overview", kind: "edit" })).toMatchObject({ kind: "other" });
     expect(toolOfCall(ANTIGRAVITY, { name: "mcp_kinemate_overview", kind: "other" })).toMatchObject({ kind: "toolbox" });

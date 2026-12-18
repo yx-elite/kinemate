@@ -19,15 +19,18 @@ export function toolOf(spec: AcpProgram, name: string): Tool {
 }
 
 /**
- * The name of the tool a tool call uses. ACP has `name` since 2026; before, programs said it in
- * the title ("Run mcp_kinemate_overview", "kinemate_overview") or in front of the call's id
- * ("overview-1765432100000"). The first that names a tool box or web tool wins; else the first given.
+ * The name of the tool a tool call uses. ACP has `name` since 2026, and a call that gives it is
+ * known by it alone: a title may hold the model's own words, so it never names another tool. Before,
+ * programs said it in the title ("Run mcp_kinemate_overview", "kinemate_overview") or in front of the
+ * call's id ("overview-1765432100000"). The first that names a tool box or web tool wins; else the first given.
  */
 export function toolNameOf(spec: AcpProgram, call: Record<string, unknown>): string {
   const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
+  const name = text(call.name);
+  if (name) return name;
   const id = text(call.toolCallId);
   const title = text(call.title);
-  const candidates = [text(call.name), title, title?.replace(/^Run\s+/, ""), id?.replace(/-\d+$/, "")].filter((name): name is string => !!name);
+  const candidates = [title, title?.replace(/^Run\s+/, ""), id?.replace(/-\d+$/, "")].filter((name): name is string => !!name);
   return candidates.find((name) => toolOf(spec, name).kind !== "other") ?? candidates[0] ?? "tool";
 }
 

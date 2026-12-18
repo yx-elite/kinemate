@@ -467,7 +467,8 @@ a stdio server named `kinemate` (agy allows 64 characters at most), the `.venv` 
 CLI `mcp_kinemate_overview` or `kinemate__overview`, OpenCode `kinemate_overview`. Each program's
 web tools (agy's `search_web` and `read_url_content`, Gemini CLI's `google_web_search` and
 `web_fetch`, OpenCode's `websearch` and `webfetch`) become `web_search` and `web_fetch`. Older
-programs leave out the call's `name`, so the reader also looks in its title and its id.
+programs leave out the call's `name`, so the reader then looks in its title and its id. A call that
+gives its `name` is known by it alone, because a title may hold the model's own words.
 
 **Permissions.** When the program asks before a tool (`session/request_permission`):
 
