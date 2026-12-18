@@ -1,13 +1,15 @@
-import { readdir } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { RunEvent } from "@kinemate/schema";
 import { afterAll, describe, expect, it } from "vitest";
 import type { Run } from "../adapter.ts";
 import { adapterContract } from "../testing/contract.ts";
-import { type FakeProgram, PYTHON, writeFakeProgram } from "../testing/index.ts";
+import { type FakeProgram, PYTHON, writeFakeProgram, writeRunFolder } from "../testing/index.ts";
 import { acpAdapter } from "./adapter.ts";
 import type { AcpKind } from "./programs.ts";
+import { startAcpRun } from "./run.ts";
 import { cleanUpTurns, playTurn, programOf } from "./test-helpers.ts";
 
 const CONTRACT = fileURLToPath(new URL("../../test/acp/contract/", import.meta.url));
@@ -118,4 +120,22 @@ describe("an ACP program's own tools", () => {
     expect(events).toContainEqual(expect.objectContaining({ type: "permission", words: expect.any(String) }));
     expect(events).toContainEqual(expect.objectContaining({ type: "permitted", allow: true }));
   });
+});
+
+it("never starts the program when Stop comes before it started", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "km-acp-early-stop-"));
+  try {
+    const folder = path.join(root, "run");
+    await mkdir(folder, { recursive: true });
+    await writeRunFolder(folder);
+    const fake = await writeFakeProgram(root, "program", [{ hang: true }]);
+    const run = await startAcpRun({ python: PYTHON, folder, message: "What moves here?", model: "", timeLimitMs: 60_000, onEvent: () => {} }, { kind: "gemini-cli", program: programOf(fake) });
+    run.stop();
+    expect((await run.ended).end).toBe("stopped");
+    // Long enough for a program started anyway to write down its start.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(await fake.calls()).toEqual([]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

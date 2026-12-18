@@ -86,6 +86,8 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
   let signedOut = false;
   /** True while the turn runs, so Stop asks the program to cancel it. */
   let prompting = false;
+  /** Set by Stop. A Stop that comes before the program started keeps it from starting. */
+  let stopped = false;
 
   const answer = async (params: Record<string, unknown>) => {
     const call = isObject(params.toolCall) ? params.toolCall : {};
@@ -123,6 +125,7 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
   const ending = (async (): Promise<Ending> => {
     try {
       await placeInstructions(spec, work);
+      if (stopped) return { end: "stopped" };
       peer = openAcp(
         connection.program,
         spec.args,
@@ -181,6 +184,7 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
     ending,
     pid: () => peer?.child.pid,
     async stop() {
+      stopped = true;
       // Asks the program to stop the turn, then ends it and all it started, such as the tool box.
       if (peer && session && prompting && peer.child.exitCode === null) {
         const cancel = peer.agent.notify("session/cancel", { sessionId: session }).catch(() => {});
