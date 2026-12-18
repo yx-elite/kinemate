@@ -39,7 +39,7 @@ export function ProviderStatusProvider({ children }: { children: ReactNode }) {
 
 export const useProviderStatus = () => use(StatusContext);
 
-export const KIND_NAMES: Record<ProviderKind, string> = { "claude-code": "Claude Code", "api-key": "API key", antigravity: "Antigravity", "gemini-cli": "Gemini CLI", opencode: "OpenCode" };
+export const KIND_NAMES: Record<ProviderKind, string> = { "claude-code": "Claude Code", "api-key": "API key", antigravity: "Antigravity", "gemini-cli": "Gemini CLI", opencode: "OpenCode", codex: "Codex" };
 
 /** The dot: green when ready, red with a problem, none when not chosen or still asking. */
 export function statusDot(status: ProviderStatus | null): DotState | null {
@@ -77,7 +77,7 @@ function identity(status: ProviderStatus | null): { title: string; detail: strin
   if (!status) return { title: "AI", detail: "Checking the AI…" };
   if (status.state === "not-chosen") return { title: "AI not set up", detail: "Choose how Kinemate talks to the AI." };
   if (status.state === "problem") return { title: KIND_NAMES[status.kind], detail: "Needs a fix" };
-  return { title: status.account ?? KIND_NAMES[status.kind], detail: statusLine(status) };
+  return { title: status.account ?? KIND_NAMES[status.kind], detail: status.runsOn ?? statusLine(status) };
 }
 
 function MenuBody({ status, close }: { status: ProviderStatus | null; close: () => void }) {

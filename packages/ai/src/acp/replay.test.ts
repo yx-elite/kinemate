@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { Run, RunSettings } from "../adapter.ts";
 import { cleanUpTurns, playTurn } from "./test-helpers.ts";
 
-// Real turns of Antigravity 1.5.25 on the test conveyor (scripts/record-acp.ts), played back to the
+// Real turns of Antigravity 1.5.25 on the test conveyor (scripts/record-turn.ts), played back to the
 // adapter: every frame Kinemate sends must still be what agy heard then.
 
 const RECORDINGS = fileURLToPath(new URL("../../test/acp/", import.meta.url));

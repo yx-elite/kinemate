@@ -1,6 +1,6 @@
 {
   "name": "@kinemate/ai",
-  "description": "Finds your Claude Code, checks it can answer, and keeps an API key in the keychain",
+  "description": "Finds your AI program (Claude Code, an ACP program or Codex), checks it can answer, and keeps an API key in the keychain",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,8 +10,10 @@
   },
   "scripts": {
     "build": "tsc --noEmit",
-    "record:acp": "node scripts/record-acp.ts",
-    "contract:acp": "node scripts/acp-contract-transcripts.ts"
+    "record:acp": "node scripts/record-turn.ts",
+    "contract:acp": "node scripts/acp-contract-transcripts.ts",
+    "record:codex": "node scripts/record-turn.ts --program codex",
+    "contract:codex": "node scripts/codex-contract-transcripts.ts"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.15.0",
@@ -21,6 +23,7 @@
     "@kinemate/schema": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@napi-rs/keyring": "2.1.2",
+    "smol-toml": "1.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -4,7 +4,7 @@ fixtures: the shape of its tool calls, the choices it offers, its usage and its 
 used under the MIT License below.
 
 The other transcripts in this folder are Kinemate's own: the Antigravity ones were recorded with
-scripts/record-acp.ts, and the Gemini CLI ones follow the ACP schema.
+scripts/record-turn.ts, and the Gemini CLI ones follow the ACP schema.
 
 ---
 

@@ -100,9 +100,15 @@ class Toolbox {
 
   /** Keeps the MCP server in a frame Kinemate sent, if it holds one. */
   heard(frame: unknown): void {
-    const params = frame && typeof frame === "object" ? (frame as { params?: { mcpServers?: unknown } }).params : undefined;
+    const params = frame && typeof frame === "object" ? (frame as { params?: { mcpServers?: unknown; config?: Record<string, unknown> } }).params : undefined;
     const servers = Array.isArray(params?.mcpServers) ? (params.mcpServers as StdioServer[]) : [];
     if (servers[0]) this.server = servers[0];
+    // Codex takes it in the thread's settings, as `mcp_servers.<name>`, with its environment as an object.
+    const codex = Object.entries(params?.config ?? {}).find(([key]) => key.startsWith("mcp_servers."));
+    if (codex) {
+      const server = codex[1] as { command: string; args: string[]; env?: Record<string, string> };
+      this.server = { name: codex[0].slice("mcp_servers.".length), command: server.command, args: server.args, env: Object.entries(server.env ?? {}).map(([name, value]) => ({ name, value })) };
+    }
   }
 
   async call(name: string, args: Record<string, unknown>): Promise<void> {

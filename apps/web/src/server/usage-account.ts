@@ -1,4 +1,4 @@
-import { adapterFor } from "@kinemate/ai";
+import { adapterFor, capabilitiesOf, type Connection } from "@kinemate/ai";
 import type { PlanUsage, ProviderKind, UsageAccount } from "@kinemate/schema";
 import { loadSettings } from "@kinemate/workspace";
 import { yourConnection } from "./ai-runs";
@@ -15,19 +15,21 @@ const kept: { program?: string; at: number; plan?: Promise<PlanUsage | null> } =
  */
 export async function usageAccount(): Promise<UsageAccount> {
   const { provider } = await loadSettings();
-  const planLimit = provider ? hasPlanLimit(provider.kind) : false;
-  return { provider: provider?.kind ?? null, planLimit, plan: planLimit ? await planUsage() : null };
+  if (!provider) return { provider: null, planLimit: false, plan: null };
+  // How the AI is reached may decide it, such as Codex on a ChatGPT plan or on an API key.
+  const connection = await yourConnection().catch(() => undefined);
+  const planLimit = connection ? capabilitiesOf(connection).planLimit : hasPlanLimit(provider.kind);
+  return { provider: provider.kind, planLimit, plan: planLimit && connection ? await planUsage(connection) : null };
 }
 
-/** True when this way to the AI runs on a plan with limits Kinemate can show. */
+/** True when this way to the AI usually runs on a plan with limits Kinemate can show. */
 export function hasPlanLimit(kind: ProviderKind): boolean {
   return adapterFor(kind).capabilities.planLimit;
 }
 
-async function planUsage(): Promise<PlanUsage | null> {
-  const connection = await yourConnection().catch(() => undefined);
-  const adapter = connection && adapterFor(connection.kind);
-  if (!connection || !adapter?.readPlan) return null;
+async function planUsage(connection: Connection): Promise<PlanUsage | null> {
+  const adapter = adapterFor(connection.kind);
+  if (!adapter.readPlan) return null;
   let plan = kept.plan;
   if (!plan || kept.program !== connection.program || Date.now() - kept.at > KEEP_MS) {
     plan = adapter.readPlan(connection).catch((error: unknown) => {
