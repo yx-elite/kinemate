@@ -1,0 +1,10 @@
+name: Other
+description: A question, a note, or anything else
+labels: []
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What is it about
+    validations:
+      required: true

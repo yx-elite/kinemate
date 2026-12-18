@@ -1,0 +1,41 @@
+name: Bug
+description: Something is broken or slow
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, and what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it
+      placeholder: |
+        1. Open a module with motion
+        2. Go to the Motion page
+        3. Press Play
+  - type: dropdown
+    id: page
+    attributes:
+      label: Page
+      options: [Home, Overview, Model, Look, Motion, Settings, Other]
+  - type: input
+    id: computer
+    attributes:
+      label: Computer
+      placeholder: MacBook Air M4, macOS 26
+  - type: textarea
+    id: model
+    attributes:
+      label: Model size
+      description: Parts, triangles and motion steps, if it is about a model. Never attach a customer's STEP file.
