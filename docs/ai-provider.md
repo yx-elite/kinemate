@@ -374,7 +374,10 @@ The first line is the header: which provider, protocol and version, the scenario
 Then `send` is a frame Kinemate must send, in this order; `receive` is what the program answers,
 `afterMs` after the line before; and `exit` ends the program. Two placeholders: `"<any>"` fits any
 value, or any text when it stands inside a string, and `"<workspace>"` is the folder the test
-works in. Objects must have the same keys, so a field Kinemate adds by mistake fails too.
+works in. The fake doesn't know that folder by itself: give it as `workspace` on the fake's answer
+(`FakeAnswer`), such as `{ transcript, workspace: folder }`. Without it, `"<workspace>"` only fits
+the words `<workspace>` themselves. Objects must have the same keys, so a field Kinemate adds by
+mistake fails too.
 
 `Replayer` plays the program's side. When Kinemate sends a frame that doesn't fit, it throws
 `TranscriptMismatch`, which says the line, its label, and the frame it expected and got.
