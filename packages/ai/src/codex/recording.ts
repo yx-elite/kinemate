@@ -5,10 +5,20 @@ import { TOOLBOX } from "../tools.ts";
 
 /** The rules the recorder cleans a Codex run by, written into the transcript's note. */
 export const CODEX_CLEANING =
-  "Cleaned by the recorder: the run's folder is <workspace>; your home folder is ~ and this computer's name <host>; ids are numbered; Kinora's instructions, the message, the model, Python's path and Kinemate's version are <any>; texts are cut to 400 characters, and lists inside a tool's input or answer to 3 items; waits are cut to 20 ms.";
+  "Cleaned by the recorder: the run's folder is <workspace>; your home folder is ~ and this computer's name <host>; ids are numbered; Kinora's instructions, the message, the model, Python's path and Kinemate's version are <any>; the git folder Codex ran in, your email and your plan's name are left out; texts are cut to 400 characters, and lists inside a tool's input or answer to 3 items; waits are cut to 20 ms.";
 
 /** Notifications that say nothing a run reads, and may name this computer. */
 const SKIPPED = new Set(["remoteControl/status/changed", "thread/readState/changed", "thread/status/changed"]);
+
+/** Fields of Codex's that name you: the git folder it ran in (with its remote), your email and your plan. */
+const PERSONAL: Record<string, unknown> = { gitInfo: null, email: "<email>", planType: null };
+
+/** A frame from Codex with the fields that name you (`PERSONAL`) blanked, wherever they sit. */
+function hidePersonal(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(hidePersonal);
+  if (!isObject(value)) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, key in PERSONAL && item !== null ? PERSONAL[key] : hidePersonal(item)]));
+}
 
 /** The run folder, which a test names its own way. */
 const anyRunFolder = (arg: unknown) => (typeof arg === "string" && arg.startsWith("<workspace>") ? "<workspace><any>" : arg);
@@ -41,5 +51,6 @@ function toolCall(frame: Record<string, unknown>): { name: string; args: Record<
  * Codex did. `ids` numbers ids the same way across the turns of one chat.
  */
 export function codexTranscriptOf(frames: readonly RecordedFrame[], root: string, header: Omit<TranscriptHeader, "type" | "protocol">, folder: string, ids = new Map<string, string>()): string {
-  return transcriptOf(frames, root, header, folder, { protocol: "codex-app-server", ids, hide: hideOwn, toolCall, skip: (frame) => SKIPPED.has(String(frame.method)) });
+  const cleaned = frames.map((recorded) => (recorded.direction === "receive" ? { ...recorded, frame: hidePersonal(recorded.frame) } : recorded));
+  return transcriptOf(cleaned, root, header, folder, { protocol: "codex-app-server", ids, hide: hideOwn, toolCall, skip: (frame) => SKIPPED.has(String(frame.method)) });
 }
