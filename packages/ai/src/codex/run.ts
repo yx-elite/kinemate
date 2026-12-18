@@ -1,15 +1,15 @@
 import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { stopProgram } from "@kinemate/programs";
-import { SessionId, type ToolboxRequest } from "@kinemate/schema";
-import type { Capabilities, Ending, Run, RunSettings } from "../adapter.ts";
+import { type ProviderVia, SessionId, type ToolboxRequest } from "@kinemate/schema";
+import { type Capabilities, type Ending, type Run, type RunSettings, withKey } from "../adapter.ts";
 import { errorText } from "../problems.ts";
 import { isObject, stderrLine } from "../program-lines.ts";
 import { RUN_INSTRUCTIONS } from "../run-prompt.ts";
 import { type Attempt, type AttemptInput, startRunWith } from "../run.ts";
 import { type Tool, TOOLBOX } from "../tools.ts";
 import { CodexError, type CodexPeer, type Direction, initialize, openCodex } from "./connection.ts";
-import { HOME_FOLDER, keepRefreshedSignIn, type OwnProvider, type PreparedHome, prepareHome } from "./home.ts";
+import { HOME_FOLDER, KEY_VARIABLE, keepRefreshedSignIn, type OwnProvider, type PreparedHome, prepareHome } from "./home.ts";
 import { CodexReader, mcpTool } from "./reader.ts";
 
 /**
@@ -28,18 +28,23 @@ export type CodexConnection = {
   account: CodexAccount;
   /** The provider of your own it runs on, when you set one in your Codex settings. */
   provider?: OwnProvider;
+  /** How it reaches the AI: with your OpenAI API key saved in the keychain, or with Codex's own sign-in. Left out means sign-in. */
+  via?: ProviderVia;
+  /** Your saved OpenAI API key, which a run uses instead of Codex's own sign-in. */
+  apiKey?: string;
   /** Each frame both ways, as it is, for a recording. */
   onFrame?: (direction: Direction, frame: unknown) => void;
 };
 
 /** What Codex can do, by how it reaches the AI. Only a ChatGPT plan has limits Kinemate can show; anything else is paid as it goes. */
 export function codexCapabilities(account: CodexAccount): Capabilities {
-  return { permissionPrompts: true, planLimit: account === "chatgpt", resume: true, webSearch: true, exactCost: false, paysPerRun: account === "api-key" || account === "provider" };
+  const capabilities: Capabilities = { permissionPrompts: true, planLimit: account === "chatgpt", resume: true, webSearch: true, exactCost: false, paysPerRun: false };
+  return account === "api-key" || account === "provider" ? withKey(capabilities) : capabilities;
 }
 
-/** The environment Codex starts with: yours, with its own folder in place of your Codex folder. */
-export function codexEnvironment(home: string): Record<string, string | undefined> {
-  return { ...process.env, CODEX_HOME: home };
+/** The environment Codex starts with: yours, with its own folder in place of your Codex folder, and your saved key when it runs with one. */
+export function codexEnvironment(prepared: PreparedHome): Record<string, string | undefined> {
+  return { ...process.env, CODEX_HOME: prepared.home, ...(prepared.apiKey && { [KEY_VARIABLE]: prepared.apiKey }) };
 }
 
 /**
@@ -134,11 +139,11 @@ function codexAttempt(input: AttemptInput, connection: CodexConnection): Attempt
 
   const ending = (async (): Promise<Ending> => {
     try {
-      prepared = await prepareHome(connection.yourHome, path.join(work, HOME_FOLDER));
+      prepared = await prepareHome(connection.yourHome, path.join(work, HOME_FOLDER), connection.apiKey);
       if (stopped || signal.aborted) return { end: "stopped" };
       peer = openCodex(
         connection.program,
-        { cwd: work, env: codexEnvironment(prepared.home) },
+        { cwd: work, env: codexEnvironment(prepared) },
         {
           notification(method, params) {
             for (const event of reader.read(method, params)) emit(event);

@@ -93,25 +93,46 @@ export function privateConfig(choice: YourChoice): string {
   return `# Kinora's own Codex settings. Kinemate writes this file before every run: changes are lost.\n${stringify(table)}\n`;
 }
 
-/** A run's own Codex folder, ready: the provider it runs on, if one of yours, and the sign-in it got. */
-export type PreparedHome = { home: string; provider?: OwnProvider; signIn?: string };
+/**
+ * The environment name Codex reads your saved OpenAI API key from. Codex's app server takes no key
+ * from its environment for OpenAI itself, so a run with the key goes to OpenAI through a provider of
+ * Kinemate's own (`KEY_PROVIDER`) that names this variable. The key is never written to a file.
+ */
+export const KEY_VARIABLE = "KINEMATE_OPENAI_API_KEY";
+
+/** The provider a run with your saved OpenAI API key uses: OpenAI's own service, with the key from `KEY_VARIABLE`. */
+const KEY_PROVIDER: YourChoice = {
+  provider: "kinemate-openai-key",
+  table: { name: "OpenAI", base_url: "https://api.openai.com/v1", env_key: KEY_VARIABLE, wire_api: "responses" },
+};
+
+/** Your choice with a saved key: OpenAI through `KEY_PROVIDER`, and your model when you chose it for OpenAI. */
+function keyChoice(yours: YourChoice): YourChoice {
+  const onOpenAi = !yours.provider || yours.provider === OPENAI;
+  return { ...KEY_PROVIDER, ...(onOpenAi && yours.model && { model: yours.model }) };
+}
+
+/** A run's own Codex folder, ready: the provider it runs on, if one of yours, the sign-in it got, and the saved key it runs with. */
+export type PreparedHome = { home: string; provider?: OwnProvider; signIn?: string; apiKey?: string };
 
 /**
  * Makes the chat's own Codex folder `home` ready for a run: writes its settings from yours
  * (`privateConfig`) and copies your sign-in (`auth.json`), when you have one. Nothing else of
  * yours is copied. Gives the sign-in as copied, so `keepRefreshedSignIn` can tell a change. When
  * yours is gone or can't be read, such as after `codex logout`, the copy an earlier run left goes too.
+ * With `apiKey`, your saved OpenAI key, it runs on OpenAI with the key instead, and copies no sign-in.
  */
-export async function prepareHome(yourHome: string, home: string): Promise<PreparedHome> {
+export async function prepareHome(yourHome: string, home: string, apiKey?: string): Promise<PreparedHome> {
   await mkdir(home, { recursive: true, mode: 0o700 });
-  const choice = await readYourChoice(yourHome);
+  const yours = await readYourChoice(yourHome);
+  const choice = apiKey ? keyChoice(yours) : yours;
   await writeFile(path.join(home, "config.toml"), privateConfig(choice), { mode: 0o600 });
-  const signIn = await readFile(path.join(yourHome, "auth.json"), "utf8").catch(() => undefined);
+  const signIn = apiKey ? undefined : await readFile(path.join(yourHome, "auth.json"), "utf8").catch(() => undefined);
   const copy = path.join(home, "auth.json");
   if (signIn === undefined) await rm(copy, { force: true });
   else await writeFile(copy, signIn, { mode: 0o600 });
-  const provider = ownProvider(choice);
-  return { home, ...(provider && { provider }), ...(signIn !== undefined && { signIn }) };
+  const provider = apiKey ? undefined : ownProvider(choice);
+  return { home, ...(provider && { provider }), ...(signIn !== undefined && { signIn }), ...(apiKey && { apiKey }) };
 }
 
 /**

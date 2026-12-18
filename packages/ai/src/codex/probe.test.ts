@@ -42,7 +42,7 @@ describe("a short-lived Codex", () => {
   it("says why Codex ended in the middle of a turn, instead of waiting out the time", async () => {
     await plays([...OPENED, ANY, answer(1, { thread: { id: "t1" } }), ANY, answer(2, {}), { type: "exit", status: 1 }], "Out of memory.\n");
     const started = performance.now();
-    await expect(withCodex(programOf(fake), path.join(scratch, "yours"), 20_000, ({ ask }) => ask("Reply with the single word: ready."))).rejects.toThrow("Out of memory.");
+    await expect(withCodex(programOf(fake), { yourHome: path.join(scratch, "yours") }, 20_000, ({ ask }) => ask("Reply with the single word: ready."))).rejects.toThrow("Out of memory.");
     expect(performance.now() - started).toBeLessThan(10_000);
   }, 30_000);
 
@@ -51,7 +51,7 @@ describe("a short-lived Codex", () => {
     gate.held = new Promise((resolve) => (release = resolve));
     const before = (await fake.calls()).length;
     try {
-      await expect(withCodex(programOf(fake), path.join(scratch, "yours"), 50, async () => "done")).rejects.toThrow();
+      await expect(withCodex(programOf(fake), { yourHome: path.join(scratch, "yours") }, 50, async () => "done")).rejects.toThrow();
       release();
       await new Promise((resolve) => setTimeout(resolve, 500));
       expect((await fake.calls()).length).toBe(before);

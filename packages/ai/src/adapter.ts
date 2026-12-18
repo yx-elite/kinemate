@@ -1,3 +1,4 @@
+import type { Secret } from "./keychain.ts";
 import type { AiModel, CheckResult, CheckStep, PlanUsage, Proposal, ProviderKind, ProviderStatus, RunEffort, RunEnd, RunEvent, SessionTotal, Tokens, ToolboxChange } from "@kinemate/schema";
 
 /**
@@ -18,6 +19,11 @@ export type Capabilities = {
   /** Each run is paid for as it goes, such as with an API key, so the spending limit in Settings › AI applies. A plan has its own limits. */
   paysPerRun: boolean;
 };
+
+/** What a way to the AI can do with an API key instead of a sign-in: every run is paid for as it goes, and there is no plan. */
+export function withKey(capabilities: Capabilities): Capabilities {
+  return { ...capabilities, paysPerRun: true, planLimit: false };
+}
 
 /** What every run needs, whatever the provider. Each adapter adds its own part, such as Claude Code's program. */
 export type RunSettings = {
@@ -102,6 +108,11 @@ export type Adapter<C> = {
    * a ChatGPT plan or on an API key. Without it, `capabilities`.
    */
   capabilitiesFor?(connection: C): Capabilities;
+  /**
+   * The keychain entry of the API key it runs with, when it takes one. A key typed on the screen is
+   * saved there once it answered the test question, and Remove key deletes it.
+   */
+  keySecret?: Secret;
   /** Its setup ticks, in the order they run. */
   checks: readonly CheckStep[];
   /** Runs one tick. It may throw: `runCheck` turns that into a failed tick. */

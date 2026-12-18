@@ -71,12 +71,17 @@ export type CheckProblem = z.infer<typeof CheckProblem>;
 export const CheckResult = z.discriminatedUnion("ok", [CheckPassed, CheckProblem]);
 export type CheckResult = z.infer<typeof CheckResult>;
 
+/** How a way to the AI reaches it: with an API key Kinemate keeps in the keychain, or with the program's own sign-in. */
+export const ProviderVia = z.enum(["key", "sign-in"]);
+export type ProviderVia = z.infer<typeof ProviderVia>;
+
 /** The quiet status for the AI button. Finding it never asks the AI anything. */
 export const ProviderStatus = z.discriminatedUnion("state", [
   z.object({ state: z.literal("not-chosen") }),
   // `account` is the email you signed in with, such as to Claude Code. It is shown, never saved.
   // `runsOn` says where it runs when that isn't the program's own service, such as a provider of your own in your Codex settings.
-  z.object({ state: z.literal("ready"), kind: ProviderKind, version: z.string(), account: z.string().optional(), runsOn: z.string().optional() }),
+  // `via` says if it runs with a saved API key or a sign-in, for a way that takes either.
+  z.object({ state: z.literal("ready"), kind: ProviderKind, version: z.string(), account: z.string().optional(), runsOn: z.string().optional(), via: ProviderVia.optional() }),
   z.object({ state: z.literal("problem"), kind: ProviderKind, check: CheckProblem }),
 ]);
 export type ProviderStatus = z.infer<typeof ProviderStatus>;

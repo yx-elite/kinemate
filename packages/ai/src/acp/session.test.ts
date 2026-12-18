@@ -5,7 +5,9 @@ import type { InitializeResponse } from "@agentclientprotocol/sdk/unstable";
 import { afterAll, describe, expect, it } from "vitest";
 import { RUN_INSTRUCTIONS } from "../run-prompt.ts";
 import { ANTIGRAVITY, GEMINI_CLI, OPENCODE } from "./programs.ts";
-import { goOnWith, NoInstructions, placeInstructions, sessionMeta } from "./session.ts";
+import { capabilitiesOf } from "../registry.ts";
+import { acpEnvironment } from "./run.ts";
+import { goOnWith, launchArgs, NoInstructions, placeInstructions, placeSettings, sessionMeta } from "./session.ts";
 
 const scratch: string[] = [];
 afterAll(() => Promise.all(scratch.map((folder) => rm(folder, { recursive: true, force: true }))));
@@ -78,5 +80,39 @@ describe("going on from a session", () => {
     expect(goOnWith(ANTIGRAVITY, initialized({ loadSession: true }))).toBe("load");
     expect(goOnWith(GEMINI_CLI, initialized({ sessionCapabilities: { resume: {} } }))).toBe("resume");
     expect(goOnWith(GEMINI_CLI, initialized({}))).toBeUndefined();
+  });
+});
+
+describe("a saved API key", () => {
+  it("runs agy on a Gemini folder of its own that says to use the key, and leaves the others' arguments alone", async () => {
+    const work = await mkdtemp(path.join(os.tmpdir(), "km-acp-key-"));
+    scratch.push(work);
+    expect(await launchArgs(ANTIGRAVITY, work)).toEqual(["acp"]);
+    const own = path.join(work, "antigravity-key");
+    expect(await launchArgs(ANTIGRAVITY, work, "a-gemini-key")).toEqual(["acp", "--gemini-dir", own]);
+    const settings = await readFile(path.join(own, "antigravity-cli", "settings.json"), "utf8");
+    expect(JSON.parse(settings)).toEqual({ modelProvider: "gemini" });
+    expect(settings).not.toContain("a-gemini-key");
+    expect(await launchArgs(GEMINI_CLI, work, "a-gemini-key")).toEqual(GEMINI_CLI.args);
+    expect(acpEnvironment(ANTIGRAVITY, "a-gemini-key").GEMINI_API_KEY).toBe("a-gemini-key");
+  });
+
+  it("makes Gemini CLI use the key even when your own settings choose a Google sign-in", async () => {
+    const work = await mkdtemp(path.join(os.tmpdir(), "km-acp-key-"));
+    scratch.push(work);
+    const read = async () => JSON.parse((await readFile(path.join(work, ".gemini", "settings.json"), "utf8")).split("\n").slice(1).join("\n")) as Record<string, { auth?: unknown; core?: unknown }>;
+    await placeSettings(GEMINI_CLI, work, true);
+    const keyed = await read();
+    expect(keyed.security).toEqual({ auth: { selectedType: "gemini-api-key" } });
+    expect(keyed.tools?.core).toBeDefined();
+    await placeInstructions(GEMINI_CLI, work);
+    expect((await read()).security).toBeUndefined();
+  });
+
+  it("makes every run paid as it goes, with no plan", () => {
+    const connection = { kind: "antigravity" as const, program: "agy" };
+    expect(capabilitiesOf(connection)).toMatchObject({ paysPerRun: false, planLimit: true });
+    expect(capabilitiesOf({ ...connection, via: "key", apiKey: "a-gemini-key" })).toMatchObject({ paysPerRun: true, planLimit: false });
+    expect(capabilitiesOf({ kind: "gemini-cli", program: "gemini", via: "key", apiKey: "a-gemini-key" })).toMatchObject({ paysPerRun: true, planLimit: false });
   });
 });

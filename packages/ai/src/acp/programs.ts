@@ -64,8 +64,18 @@ export type AcpProgram = {
   quotaWords?: RegExp;
   /** A line it prints instead of ACP when no one is signed in, such as a Google sign-in address. */
   signedOutLine?: RegExp;
-  /** A saved API key it takes, by keychain name, and the environment name it reads it from. */
-  apiKey?: { secret: Secret; env: string };
+  /**
+   * A saved API key it takes, by keychain name, and the environment name it reads it from. With
+   * `ownFolder`, a run with the key also gets a settings folder of its own, inside the folder it works
+   * in: the arguments that point the program at it, and a settings file written there. `settings` go
+   * into its `folderSettings` with the key.
+   */
+  apiKey?: {
+    secret: Secret;
+    env: string;
+    ownFolder?: { args: (folder: string) => string[]; file: readonly string[]; settings: Readonly<Record<string, unknown>> };
+    settings?: Readonly<Record<string, unknown>>;
+  };
   /** What to do when it is missing, too old, or no one is signed in. */
   fixes: { install: Fix; update: Fix; signIn: Fix };
   /** What deletes one of its sessions once its chat is deleted, when it can. */
@@ -119,6 +129,10 @@ export const ANTIGRAVITY: AcpProgram = {
     ...commonFolders(computer),
   ],
   readPlan: (program, env) => readAntigravityPlan(program, env),
+  // agy uses a Gemini key only when its settings say `"modelProvider": "gemini"`. Your own settings
+  // are left alone: with a key it runs on a Gemini folder of its own (`--gemini-dir`), which also
+  // keeps your MCP servers, plugins and sign-in out of the run.
+  apiKey: { secret: "antigravity-api-key", env: "GEMINI_API_KEY", ownFolder: { args: (folder) => ["--gemini-dir", folder], file: ["antigravity-cli", "settings.json"], settings: { modelProvider: "gemini" } } },
   capabilities: { permissionPrompts: true, planLimit: true, resume: true, webSearch: true, exactCost: false, paysPerRun: false },
 };
 
@@ -162,7 +176,8 @@ export const GEMINI_CLI: AcpProgram = {
   webTools: { google_web_search: "web_search", web_fetch: "web_fetch" },
   quotaWords: GOOGLE_QUOTA,
   signedOutLine: /accounts\.google\.com\/o\/oauth2/,
-  apiKey: { secret: "gemini-api-key", env: "GEMINI_API_KEY" },
+  // Your own settings may choose a Google sign-in, which Gemini CLI would use before the key.
+  apiKey: { secret: "gemini-api-key", env: "GEMINI_API_KEY", settings: { security: { auth: { selectedType: "gemini-api-key" } } } },
   fixes: {
     install: { label: "Install Gemini CLI", href: "https://github.com/google-gemini/gemini-cli#installation" },
     update: { label: "Open a terminal and run", command: "npm install -g @google/gemini-cli@latest" },

@@ -1,19 +1,20 @@
 import { type InitializeResponse, type LoadSessionResponse, type NewSessionResponse, type PromptResponse, RequestError, type ResumeSessionResponse, type SessionConfigOption } from "@agentclientprotocol/sdk/unstable";
 import { stopProgram } from "@kinemate/programs";
-import { SessionId } from "@kinemate/schema";
-import type { Ending, Run, RunSettings } from "../adapter.ts";
-import { readSecret } from "../keychain.ts";
+import { type ProviderVia, SessionId } from "@kinemate/schema";
+import { type Ending, type Run, type RunSettings, withKey } from "../adapter.ts";
 import { errorText } from "../problems.ts";
 import { type Attempt, type AttemptInput, startRunWith } from "../run.ts";
 import { type AcpPeer, type Direction, initializeParams, isObject, openAcp, stderrLine } from "./connection.ts";
 import { type AcpKind, type AcpProgram, ACP_PROGRAMS } from "./programs.ts";
 import { AcpReader } from "./reader.ts";
-import { choices, configOption, goOnWith, KINEMATE_VERSION, NoInstructions, placeInstructions, sessionMeta, toolboxServer } from "./session.ts";
+import { choices, configOption, goOnWith, KINEMATE_VERSION, launchArgs, NoInstructions, placeInstructions, sessionMeta, toolboxServer } from "./session.ts";
 
 /** What a run needs to reach an ACP program: which one, where it is and, when it takes one, a saved API key. */
 export type AcpConnection = {
   kind: AcpKind;
   program: string;
+  /** How it reaches the AI: with the saved API key, or with the program's own sign-in. Left out means sign-in. */
+  via?: ProviderVia;
   apiKey?: string;
   /** Each frame both ways, as it is, for a recording. */
   onFrame?: (direction: Direction, frame: unknown) => void;
@@ -22,11 +23,6 @@ export type AcpConnection = {
 /** The environment the program starts with: yours, its own extras and, when one is saved, its API key. */
 export function acpEnvironment(spec: AcpProgram, apiKey?: string): Record<string, string | undefined> {
   return { ...process.env, ...spec.env, ...(apiKey && spec.apiKey && { [spec.apiKey.env]: apiKey }) };
-}
-
-/** The saved API key the program takes, or undefined. */
-export async function savedKey(spec: AcpProgram): Promise<string | undefined> {
-  return spec.apiKey ? ((await readSecret(spec.apiKey.secret).catch(() => null)) ?? undefined) : undefined;
 }
 
 /** True when an error from the program says no one is signed in: ACP's "auth required", or HTTP 401. */
@@ -54,7 +50,7 @@ export function quotaError(spec: AcpProgram, error: unknown): boolean {
  */
 export function startAcpRun(settings: RunSettings, connection: AcpConnection): Promise<Run> {
   const spec = ACP_PROGRAMS[connection.kind];
-  return startRunWith({ capabilities: spec.capabilities, workFolder: spec.kind, start: (input) => acpAttempt(spec, input, connection) }, settings);
+  return startRunWith({ capabilities: connection.apiKey ? withKey(spec.capabilities) : spec.capabilities, workFolder: spec.kind, start: (input) => acpAttempt(spec, input, connection) }, settings);
 }
 
 /** How a turn ended, by the reason the program gave. */
@@ -122,12 +118,12 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
 
   const ending = (async (): Promise<Ending> => {
     try {
-      await placeInstructions(spec, work);
+      await placeInstructions(spec, work, !!connection.apiKey);
       // The run's own Stop counts too: a new try made while the old one ended must not start.
       if (stopped || signal.aborted) return { end: "stopped" };
       peer = openAcp(
         connection.program,
-        spec.args,
+        await launchArgs(spec, work, connection.apiKey),
         { cwd: work, env: acpEnvironment(spec, connection.apiKey) },
         {
           update(params) {

@@ -60,8 +60,8 @@ export function sessionMeta(spec: AcpProgram, initialized: InitializeResponse, f
  * a program that reads them from files there, and takes away such files of the other programs that
  * Kinemate wrote: a chat may have run on another program before, and some read each other's files.
  */
-export async function placeInstructions(spec: AcpProgram, work: string): Promise<void> {
-  const own = ownFiles(spec);
+export async function placeInstructions(spec: AcpProgram, work: string, keyed = false): Promise<void> {
+  const own = ownFiles(spec, true, keyed);
   const others = new Set(Object.values(ACP_PROGRAMS).flatMap((program) => [...ownFiles(program).keys()]));
   for (const file of others) {
     if (own.has(file)) continue;
@@ -72,9 +72,21 @@ export async function placeInstructions(spec: AcpProgram, work: string): Promise
   await writeFiles(own, work);
 }
 
-/** Writes only the program's settings into a folder, such as the empty one a check runs in. */
-export async function placeSettings(spec: AcpProgram, folder: string): Promise<void> {
-  await writeFiles(ownFiles(spec, false), folder);
+/** Writes only the program's settings into a folder, such as the empty one a check runs in. `keyed`: it runs with a saved API key. */
+export async function placeSettings(spec: AcpProgram, folder: string, keyed = false): Promise<void> {
+  await writeFiles(ownFiles(spec, false, keyed), folder);
+}
+
+/**
+ * The arguments the program starts with in `work`. With a key, a program that needs a settings folder
+ * of its own for it (`apiKey.ownFolder`) gets one inside `work`, written first, and is pointed at it.
+ */
+export async function launchArgs(spec: AcpProgram, work: string, apiKey?: string): Promise<string[]> {
+  const own = apiKey ? spec.apiKey?.ownFolder : undefined;
+  if (!own) return [...spec.args];
+  const folder = path.join(work, `${spec.kind}-key`);
+  await writeFiles(new Map([[path.join(...own.file), `${JSON.stringify(own.settings, null, 2)}\n`]]), folder);
+  return [...spec.args, ...own.args(folder)];
 }
 
 async function writeFiles(files: Map<string, string>, folder: string): Promise<void> {
@@ -87,11 +99,12 @@ async function writeFiles(files: Map<string, string>, folder: string): Promise<v
 /** The first line of a settings file Kinemate writes, as a comment the program reads past. */
 const SETTINGS_MARK = "// Kinemate writes this file before every run: changes are lost.";
 
-/** The files a program reads from the folder it works in, by their path there, with what Kinemate writes into them. */
-function ownFiles(spec: AcpProgram, instructions = true): Map<string, string> {
+/** The files a program reads from the folder it works in, by their path there, with what Kinemate writes into them: with a key, its key settings too. */
+function ownFiles(spec: AcpProgram, instructions = true, keyed = false): Map<string, string> {
   const files = new Map<string, string>();
   if (instructions && spec.instructions.via === "folder-file") files.set(spec.instructions.file, `${MARK}\n\n${RUN_INSTRUCTIONS}\n`);
-  if (spec.folderSettings) files.set(path.join(...spec.folderSettings.file), `${SETTINGS_MARK}\n${JSON.stringify(spec.folderSettings.settings, null, 2)}\n`);
+  const settings = keyed && spec.apiKey?.settings ? merge({ ...spec.folderSettings?.settings }, spec.apiKey.settings) : spec.folderSettings?.settings;
+  if (spec.folderSettings && settings) files.set(path.join(...spec.folderSettings.file), `${SETTINGS_MARK}\n${JSON.stringify(settings, null, 2)}\n`);
   return files;
 }
 

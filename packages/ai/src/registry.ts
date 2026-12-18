@@ -5,6 +5,7 @@ import type { Adapter, Capabilities, Run, RunSettings } from "./adapter.ts";
 import { claudeAdapter } from "./claude/adapter.ts";
 import type { ClaudeConnection } from "./claude/run.ts";
 import { codexAdapter } from "./codex/adapter.ts";
+import { deleteSecret } from "./keychain.ts";
 import type { CodexConnection } from "./codex/run.ts";
 
 /** What a run needs to reach the AI, as the adapter of its `kind` found it with `connect`. */
@@ -35,6 +36,16 @@ export function adapterFor(kind: ProviderKind): Adapter<Connection> {
 export function capabilitiesOf(connection: Connection): Capabilities {
   const adapter = adapterFor(connection.kind);
   return adapter.capabilitiesFor?.(connection) ?? adapter.capabilities;
+}
+
+/**
+ * Deletes the saved API key of a way to the AI from the keychain, for Remove key. True when the way
+ * then can't reach the AI at all (Claude Code in API key mode); the others go back to their own sign-in.
+ */
+export async function deleteProviderKey(kind: ProviderKind): Promise<{ needsKey: boolean }> {
+  const secret = adapterFor(kind).keySecret;
+  if (secret) await deleteSecret(secret);
+  return { needsKey: kind === "api-key" };
 }
 
 /** Starts one turn of a chat with the adapter the connection came from. */

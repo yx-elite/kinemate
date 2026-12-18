@@ -18,6 +18,7 @@ export function claudeAdapter(kind: ClaudeKind): Adapter<ClaudeConnection> {
   return {
     kind,
     capabilities,
+    ...(kind === "api-key" && { keySecret: "anthropic-api-key" as const }),
     checks: CHECK_STEPS[kind],
     check: (step, { apiKey }) => CLAUDE_CHECKS[step]({ mode: kind, apiKey }),
     status: () => claudeStatus(kind),
