@@ -125,7 +125,8 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
   const ending = (async (): Promise<Ending> => {
     try {
       await placeInstructions(spec, work);
-      if (stopped) return { end: "stopped" };
+      // The run's own Stop counts too: a new try made while the old one ended must not start.
+      if (stopped || signal.aborted) return { end: "stopped" };
       peer = openAcp(
         connection.program,
         spec.args,

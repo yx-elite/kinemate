@@ -66,6 +66,29 @@ describe("the shared run", () => {
     expect(events.filter((event) => event.type === "end")).toHaveLength(1);
   });
 
+  it("starts no new session when Stop comes while the old one ends", async () => {
+    const { settings } = settingsFor(await runFolder(), { resume: "an-old-session", fresh: "The chat so far." });
+    let cleaned!: () => void;
+    const cleaning = new Promise<void>((resolve) => (cleaned = resolve));
+    let stopping!: () => void;
+    const stopAsked = new Promise<void>((resolve) => (stopping = resolve));
+    let starts = 0;
+    const run = await startRunWith(
+      talkOf([
+        () => (starts++, { ending: Promise.resolve({ end: "failed", message: "No such session." }), stop: () => (stopping(), cleaning) }),
+        () => (starts++, { ending: new Promise<Ending>(() => {}) }),
+      ]),
+      settings,
+    );
+    // The old try failed, and its program is being ended: Stop now.
+    await stopAsked;
+    run.stop();
+    cleaned();
+    expect(await run.ended).toMatchObject({ end: "stopped" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(starts).toBe(1);
+  });
+
   it("ends as a failed run when a start's ending rejects", async () => {
     const { settings } = settingsFor(await runFolder());
     const run = await startRunWith(talkOf([() => ({ ending: Promise.reject(new Error("The pipe broke.")) })]), settings);
