@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -66,6 +67,8 @@ describe("connecting to Codex", () => {
   it("sees a sign-in at once, never the signed-out answer from before it", async () => {
     vi.stubEnv(CODEX_PATH_VARIABLE, programOf(fake));
     vi.stubEnv("CODEX_HOME", path.join(scratch, "yours"));
+    // A keychain of the test's own, with no key: a Codex key saved in yours would connect with it at once.
+    vi.stubEnv("KINEMATE_KEYCHAIN_SERVICE", `Kinemate tests ${randomUUID()}`);
     const adapter = codexAdapter();
     await plays([...OPENED, ANY, answer(1, { account: null, requiresOpenaiAuth: true })]);
     expect(await adapter.connect()).toHaveProperty("missing");
