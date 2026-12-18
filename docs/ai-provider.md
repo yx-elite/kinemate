@@ -250,7 +250,7 @@ In Claude Code mode these `CLAUDE_CODE_*` names are kept, because you set them y
 **Your own model service.** Runs load none of your Claude Code settings (`--setting-sources=`), so
 a gateway or another model service you set there would be lost. In Claude Code mode Kinemate reads
 only these names from the `env` block of `settings.json` in your Claude Code folder
-(`CLAUDE_CONFIG_DIR`, else `~/.claude`), and adds them to the environment: `ANTHROPIC_BASE_URL`,
+(`CLAUDE_CONFIG_DIR`, else `~/.claude`; a file saved with a byte-order mark is read too), and adds them to the environment: `ANTHROPIC_BASE_URL`,
 `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL` and every `ANTHROPIC_DEFAULT_*_MODEL`
 (`yourClaudeProvider` in `claude/environment.ts`). Nothing else of the file is read, and the token
 is never logged, saved or shown. API key mode never takes them: Kinemate's key goes only to

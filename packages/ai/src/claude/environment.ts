@@ -46,7 +46,8 @@ export function yourClaudeProvider(source: NodeJS.ProcessEnv = process.env, home
   const folder = source.CLAUDE_CONFIG_DIR?.trim() || path.join(home, ".claude");
   let settings: unknown;
   try {
-    settings = JSON.parse(readFileSync(path.join(folder, "settings.json"), "utf8"));
+    // A file saved with a byte-order mark, as some Windows editors do, is still JSON.
+    settings = JSON.parse(readFileSync(path.join(folder, "settings.json"), "utf8").replace(/^\uFEFF/, ""));
   } catch {
     return {};
   }

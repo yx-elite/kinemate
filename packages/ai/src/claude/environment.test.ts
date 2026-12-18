@@ -67,6 +67,11 @@ describe("your Claude Code settings", () => {
     });
   });
 
+  it("read a file saved with a byte-order mark, as some Windows editors save it", async () => {
+    const folder = await settingsFolder(`\uFEFF${JSON.stringify({ env: { ANTHROPIC_BASE_URL: "https://gateway.example" } })}`);
+    expect(yourClaudeProvider({ CLAUDE_CONFIG_DIR: folder }, "/nowhere")).toEqual({ ANTHROPIC_BASE_URL: "https://gateway.example" });
+  });
+
   it("give nothing when the file is missing, broken or has no env block", async () => {
     expect(yourClaudeProvider({ CLAUDE_CONFIG_DIR: path.join(os.tmpdir(), "km-no-such-folder") })).toEqual({});
     expect(yourClaudeProvider({ CLAUDE_CONFIG_DIR: await settingsFolder("{ not json") })).toEqual({});
