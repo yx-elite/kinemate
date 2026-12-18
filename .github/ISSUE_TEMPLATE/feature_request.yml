@@ -1,6 +1,6 @@
-name: Feature
-description: An idea for something new
-title: "feat: "
+name: Feature request
+description: Suggest an improvement for Kinemate
+title: "[Feature]: "
 labels: ["enhancement"]
 body:
   - type: textarea
@@ -16,3 +16,8 @@ body:
       label: What you would like
     validations:
       required: true
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Picture or mockup
+      description: Optional. Drag a sketch, a mockup or a screenshot here.

@@ -1,6 +1,6 @@
-name: Bug
-description: Something is broken or slow
-title: "bug: "
+name: Bug report
+description: Report a problem with Kinemate
+title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: textarea
@@ -24,6 +24,11 @@ body:
         1. Open a module with motion
         2. Go to the Motion page
         3. Press Play
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Screenshots or recording
+      description: Optional. Drag images or a short screen recording here. Turn on the frame rate counter under Display if it is about speed.
   - type: dropdown
     id: page
     attributes:

@@ -1,5 +1,6 @@
 name: Other
-description: A question, a note, or anything else
+description: Ask a question or raise something else about Kinemate
+title: "[Other]: "
 labels: []
 body:
   - type: textarea
