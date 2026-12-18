@@ -168,8 +168,10 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
       reader.model = await choose(peer, session, options, settings) ?? reader.model;
 
       prompting = true;
-      const response = await agent.request<PromptResponse>("session/prompt", { sessionId: session, prompt: [{ type: "text", text: prompt }] });
-      prompting = false;
+      // A turn that ended in an error ended too: Stop then has nothing to cancel.
+      const response = await agent.request<PromptResponse>("session/prompt", { sessionId: session, prompt: [{ type: "text", text: prompt }] }).finally(() => {
+        prompting = false;
+      });
       // Updates sent before the answer are handled first.
       await new Promise((resolve) => setImmediate(resolve));
       for (const event of reader.finish(response.usage)) emit(event);
