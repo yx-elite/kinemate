@@ -66,7 +66,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${app}(app)/settings/`]: ["@settings"],
   [`${app}(app)/workspaces/[id]/page.tsx`]: ["@home"],
   [`${app}(app)/workspaces/[id]/modules/[module]/`]: ["@model", "@look", "@motion", "@chat", "@versions", "@teamwork"],
-  [`${app}(app)/workspaces/[id]/modules/[module]/page.tsx`]: ["@model", "@versions"],
+  [`${app}(app)/workspaces/[id]/modules/[module]/page.tsx`]: ["@model", "@versions", "@teamwork"],
   [`${app}(app)/workspaces/[id]/modules/[module]/versions/`]: ["@versions"],
   [`${app}welcome/`]: ["@welcome"],
 
