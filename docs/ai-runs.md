@@ -651,6 +651,23 @@ KINEMATE_REAL_RUN=conveyor pnpm exec vitest run packages/ai/src/claude/real-run.
 `KINEMATE_REAL_RUN` can also be a STEP file of your own (add `KINEMATE_REAL_RUN_UP=z` when Z is up).
 Its run can't be scored, and is never recorded.
 
+The same turn on another program is recorded with `scripts/record-turn.ts`, which also prints the
+score: `record:acp` for the ACP programs (see "ACP programs" in [ai-provider.md](ai-provider.md)),
+and `record:codex` for your own Codex, signed in as you or on the provider in your Codex settings:
+
+```sh
+pnpm --filter @kinemate/ai record:codex -- --scenario find
+pnpm --filter @kinemate/ai record:codex -- --scenario stop
+pnpm --filter @kinemate/ai record:codex -- --scenario resume
+```
+
+Each uses your plan or key like one chat turn. `--model <id>` and `--effort <level>` choose the
+model; without them Codex uses the one in your settings. Everything is kept in
+`.cache/codex-recordings/codex/`, and the cleaned transcript goes to
+`packages/ai/test/codex/codex-<version>-<scenario>.ndjson` (`CODEX_CLEANING` in
+`codex/recording.ts` says what is taken out). Look at it by eye before you commit it: it must hold
+no email, key or name of yours.
+
 The same run through the page is one browser test. It imports the test conveyor, presses Find what
 moves in the chat, answers every question with "use your best guess", and checks that the camera
 followed, the proposal is listed, every point is right and the run cost under US $1. Then it asks a

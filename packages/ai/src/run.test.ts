@@ -52,6 +52,13 @@ describe("the shared run", () => {
     expect(events).toEqual([]);
   });
 
+  it("refuses a spending limit when the AI says no price, and starts nothing", async () => {
+    const folder = await runFolder();
+    const { settings } = settingsFor(folder, { spendingLimitUsd: 2 });
+    await expect(startRunWith(talkOf([]), settings)).rejects.toThrow("can't stop a run at your spending limit");
+    await expect(startRunWith({ ...talkOf([]), capabilities: { ...CAPABILITIES, exactCost: true } }, settings)).rejects.toThrow("No more starts.");
+  });
+
   it("ends as a failed run when the new session it starts again with can't start", async () => {
     const folder = await runFolder();
     const { settings, events } = settingsFor(folder, { resume: "an-old-session", fresh: "The chat so far." });

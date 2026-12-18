@@ -1,7 +1,9 @@
-// Records one real Kinora turn through an ACP program, and writes it as a transcript for the tests.
-// It runs your own program, signed in as you, so each recording uses your plan like one chat turn.
+// Records one real Kinora turn through an ACP program or Codex, and writes it as a transcript for
+// the tests. It runs your own program, signed in as you, so each recording uses your plan like one
+// chat turn.
 //
 //   pnpm --filter @kinemate/ai record:acp -- --program agy --scenario find
+//   pnpm --filter @kinemate/ai record:codex -- --scenario find
 //
 // Scenarios, on the test conveyor (`uv run kinemate-make-test-machine conveyor`):
 //   find    finds what moves, as the first turn of a chat, and scores the proposal.
@@ -11,8 +13,9 @@
 // With --clean <folder>, it runs nothing and writes the transcript of a recording again from the
 // frames it kept, such as after a change to the cleaning rules.
 //
-// Everything is kept in .cache/acp-recordings/<program>/. The transcript goes to
-// packages/ai/test/acp/<program>-<version>-<scenario>.ndjson. Look at it by eye before you commit it.
+// Everything is kept in .cache/<acp|codex>-recordings/<program>/. The transcript goes to
+// packages/ai/test/<acp|codex>/<program>-<version>-<scenario>.ndjson. Look at it by eye before you
+// commit it.
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -21,30 +24,42 @@ import type { Run } from "../src/adapter.ts";
 import { acpProgramVersion } from "../src/acp/find-program.ts";
 import { type AcpKind, ACP_PROGRAMS } from "../src/acp/programs.ts";
 import { CLEANING, type RecordedFrame, transcriptOf } from "../src/acp/recording.ts";
-import { startAcpRun } from "../src/acp/run.ts";
+import { codexVersion } from "../src/codex/checks.ts";
+import { CODEX_CLEANING, codexTranscriptOf } from "../src/codex/recording.ts";
+import { adapterFor, type Connection } from "../src/registry.ts";
 import { runMessage, turnMessage } from "../src/run-prompt.ts";
 import { PYTHON, REPO } from "../src/testing/index.ts";
 import { keepProposal, narrator, partList, realRunFolder, score, testMachine } from "../src/testing/real-machine.ts";
 
-const PROGRAMS: Record<string, AcpKind> = { agy: "antigravity", antigravity: "antigravity", gemini: "gemini-cli", "gemini-cli": "gemini-cli", opencode: "opencode" };
+type Kind = AcpKind | "codex";
+const PROGRAMS: Record<string, Kind> = { agy: "antigravity", antigravity: "antigravity", gemini: "gemini-cli", "gemini-cli": "gemini-cli", opencode: "opencode", codex: "codex" };
+
+/** Where each protocol's transcripts go, and how they are cleaned: ACP programs, or Codex's app server. */
+const PROTOCOLS = {
+  acp: { folder: "acp", cleaning: CLEANING, transcript: transcriptOf },
+  codex: { folder: "codex", cleaning: CODEX_CLEANING, transcript: codexTranscriptOf },
+};
+const protocolOf = (kind: Kind) => PROTOCOLS[kind === "codex" ? "codex" : "acp"];
+const nameOf = (kind: Kind) => (kind === "codex" ? "Codex" : ACP_PROGRAMS[kind].name);
 const SCENARIOS = ["find", "stop", "resume"] as const;
 const TIME_LIMIT_MS = 15 * 60_000;
 /** The second turn's question: short, about what the first turn found. */
 const RESUME_QUESTION = "Which part is the first stopper, and how far does it rise? Answer from what you found, in two lines.";
 
 /** What a recording keeps beside its frames, to write its transcript again. */
-type Recording = { kind: AcpKind; version: string; scenario: string; root: string; note: string };
+type Recording = { kind: Kind; version: string; scenario: string; root: string; note: string };
 
 /** The run folder's name inside a recording's root: a resumed turn keeps the first turn's `run` as it was. */
 const runFolderOf = (scenario: string | undefined) => (scenario === "resume" ? "resume" : "run");
 
 /** Writes the transcript of a recording into the test folder, and gives its path. */
 async function writeTranscript(recording: Recording, frames: RecordedFrame[]): Promise<string> {
-  const fixture = path.join(REPO, "packages", "ai", "test", "acp", `${recording.kind}-${recording.version}-${recording.scenario}.ndjson`);
+  const protocol = protocolOf(recording.kind);
+  const fixture = path.join(REPO, "packages", "ai", "test", protocol.folder, `${recording.kind}-${recording.version}-${recording.scenario}.ndjson`);
   await mkdir(path.dirname(fixture), { recursive: true });
-  const note = `${recording.note} ${CLEANING}`;
+  const note = `${recording.note} ${protocol.cleaning}`;
   const folder = path.join(recording.root, runFolderOf(recording.scenario));
-  await writeFile(fixture, transcriptOf(frames, recording.root, { provider: recording.kind, version: recording.version, scenario: recording.scenario, note }, folder));
+  await writeFile(fixture, protocol.transcript(frames, recording.root, { provider: recording.kind, version: recording.version, scenario: recording.scenario, note }, folder));
   return fixture;
 }
 
@@ -70,17 +85,22 @@ if (values.clean) {
 const kind = PROGRAMS[values.program ?? ""];
 const scenario = SCENARIOS.find((name) => name === values.scenario);
 if (!kind || !scenario) {
-  console.error("Use: record:acp -- --program <agy|gemini|opencode> --scenario <find|stop|resume> [--model <id>] [--effort <level>], or --clean <folder>");
+  console.error("Use: record:acp -- --program <agy|gemini|opencode>, or record:codex --, then --scenario <find|stop|resume> [--model <id>] [--effort <level>], or --clean <folder>");
   process.exit(2);
 }
-const spec = ACP_PROGRAMS[kind];
-const found = await acpProgramVersion(spec);
+const found = kind === "codex" ? await codexVersion() : await acpProgramVersion(ACP_PROGRAMS[kind]);
 if (!found) {
-  console.error(`${spec.name} isn't installed.`);
+  console.error(`${nameOf(kind)} isn't installed.`);
+  process.exit(1);
+}
+// What a chat turn gets too, such as how Codex is signed in.
+const connection = await adapterFor(kind).connect();
+if ("missing" in connection) {
+  console.error(connection.missing);
   process.exit(1);
 }
 
-const home = path.join(REPO, ".cache", "acp-recordings", kind);
+const home = path.join(REPO, ".cache", `${protocolOf(kind).folder}-recordings`, kind);
 const machineFolder = path.join(home, "machine");
 const chatFile = path.join(home, "chat.json");
 await mkdir(machineFolder, { recursive: true });
@@ -107,7 +127,7 @@ const tell = narrator(() => started);
 let tools = 0;
 let session = before?.session;
 let total = before?.total;
-started = await startAcpRun(
+started = await adapterFor(kind).startRun(
   {
     python: PYTHON,
     folder: run,
@@ -125,7 +145,8 @@ started = await startAcpRun(
       if (event.type === "session") [session, total] = [event.id, event.total ?? total];
     },
   },
-  { kind, program: found.program, onFrame: (direction, frame) => frames.push({ direction, at: performance.now() - startedAt, frame }) },
+  // Only ACP programs and Codex are recorded here, and both take `onFrame`.
+  { ...connection, onFrame: (direction: string, frame: unknown) => frames.push({ direction: direction as RecordedFrame["direction"], at: performance.now() - startedAt, frame }) } as Connection,
 );
 const end = await started.ended;
 await writeFile(path.join(run, "events.jsonl"), events.map((event) => `${JSON.stringify(event)}\n`).join(""));
@@ -157,7 +178,7 @@ const recording: Recording = {
   scenario,
   root,
   note: [
-    `A real ${scenario} turn of Kinora on the test conveyor, recorded with ${spec.name} ${found.version} by scripts/record-acp.ts.`,
+    `A real ${scenario} turn of Kinora on the test conveyor, recorded with ${nameOf(kind)} ${found.version} by scripts/record-turn.ts.`,
     `It ended ${end.end} after ${end.seconds.toFixed(0)} s and ${tools} tool calls.`,
     scored && `Score: ${scored.split("\n").at(-1)}.`,
   ]

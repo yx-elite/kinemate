@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { adapterFor, chatSoFar, checkText, chosenRefsText, chosenText, type Connection, type EndEvent, forgetSession, type PartBoxes, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
+import { adapterFor, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenText, type Connection, type EndEvent, forgetSession, type PartBoxes, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
 import {
   allowedIn,
@@ -601,7 +601,7 @@ export function createRuns({
       // When runs are paid as they go, such as with an API key, Settings › AI sets where a run stops: $2 unless you changed it or turned it off. A normal
       // run costs about $0.30, and $0.85 on a big real file. A Claude plan has its own limits, so its runs have none.
       const { spendingLimitUsd, spendingLimitOn } = await loadSettings();
-      const limit = adapterFor(how.connection.kind).capabilities.paysPerRun && spendingLimitOn ? { spendingLimitUsd } : {};
+      const limit = capabilitiesOf(how.connection).paysPerRun && spendingLimitOn ? { spendingLimitUsd } : {};
       current.run = await launch({ python: how.python, ...limit, timeLimitMs: limits.timeLimitMs, folder, ...told, ...choice, onEvent, onProposal, onChange }, how.connection);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

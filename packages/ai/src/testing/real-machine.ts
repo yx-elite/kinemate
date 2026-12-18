@@ -9,7 +9,7 @@ import { PYTHON } from "./index.ts";
 // For real runs on your own computer, with any provider: a test machine or your own STEP file, its
 // part list built as the helper builds it, and a run folder as the app gives a module with nothing
 // saved yet. Used by the real Claude Code run (`claude/real-run.test.ts`) and the ACP recorder
-// (`scripts/record-acp.ts`).
+// (`scripts/record-turn.ts`).
 
 /** Runs the worker's Python with `args`. */
 export async function python(args: string[]) {

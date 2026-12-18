@@ -1,16 +1,18 @@
 import type { ProviderKind } from "@kinemate/schema";
 import { acpAdapter } from "./acp/adapter.ts";
 import type { AcpConnection } from "./acp/run.ts";
-import type { Adapter, Run, RunSettings } from "./adapter.ts";
+import type { Adapter, Capabilities, Run, RunSettings } from "./adapter.ts";
 import { claudeAdapter } from "./claude/adapter.ts";
 import type { ClaudeConnection } from "./claude/run.ts";
+import { codexAdapter } from "./codex/adapter.ts";
+import type { CodexConnection } from "./codex/run.ts";
 
 /** What a run needs to reach the AI, as the adapter of its `kind` found it with `connect`. */
-export type Connection = ClaudeConnection | AcpConnection;
+export type Connection = ClaudeConnection | AcpConnection | CodexConnection;
 
 /**
  * Each way to the AI in settings.json, and the adapter that serves it: your own Claude Code in its
- * two ways, and the programs that speak the Agent Client Protocol (ACP).
+ * two ways, the programs that speak the Agent Client Protocol (ACP), and Codex.
  */
 const ADAPTERS = {
   "claude-code": claudeAdapter("claude-code"),
@@ -18,7 +20,8 @@ const ADAPTERS = {
   antigravity: acpAdapter("antigravity"),
   "gemini-cli": acpAdapter("gemini-cli"),
   opencode: acpAdapter("opencode"),
-} satisfies Record<ProviderKind, Adapter<ClaudeConnection> | Adapter<AcpConnection>>;
+  codex: codexAdapter(),
+} satisfies Record<ProviderKind, Adapter<ClaudeConnection> | Adapter<AcpConnection> | Adapter<CodexConnection>>;
 
 /**
  * The adapter for a way to the AI, as settings.json names it. It takes only connections its own
@@ -26,6 +29,12 @@ const ADAPTERS = {
  */
 export function adapterFor(kind: ProviderKind): Adapter<Connection> {
   return ADAPTERS[kind] as unknown as Adapter<Connection>;
+}
+
+/** What the way to the AI can do with this connection, such as Codex on a ChatGPT plan or on an API key. */
+export function capabilitiesOf(connection: Connection): Capabilities {
+  const adapter = adapterFor(connection.kind);
+  return adapter.capabilitiesFor?.(connection) ?? adapter.capabilities;
 }
 
 /** Starts one turn of a chat with the adapter the connection came from. */

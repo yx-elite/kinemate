@@ -10,6 +10,7 @@ export const Provider = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("antigravity") }),
   z.object({ kind: z.literal("gemini-cli") }),
   z.object({ kind: z.literal("opencode") }),
+  z.object({ kind: z.literal("codex") }),
 ]);
 export type Provider = z.infer<typeof Provider>;
 

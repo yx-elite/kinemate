@@ -97,6 +97,11 @@ export type Adapter<C> = {
   /** The way it serves, as settings.json names it. */
   kind: ProviderKind;
   capabilities: Capabilities;
+  /**
+   * What it can do with one connection, when that depends on how it reaches the AI, such as Codex on
+   * a ChatGPT plan or on an API key. Without it, `capabilities`.
+   */
+  capabilitiesFor?(connection: C): Capabilities;
   /** Its setup ticks, in the order they run. */
   checks: readonly CheckStep[];
   /** Runs one tick. It may throw: `runCheck` turns that into a failed tick. */

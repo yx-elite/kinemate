@@ -3,9 +3,9 @@ import { z } from "zod";
 /**
  * How Kinemate talks to the AI. Matches `provider.kind` in settings.json. Your own Claude Code, with
  * your sign-in or an API key; or another program that speaks the Agent Client Protocol (ACP):
- * Antigravity (`agy`), Gemini CLI or OpenCode.
+ * Antigravity (`agy`), Gemini CLI or OpenCode; or Codex, through its app server.
  */
-export const ProviderKind = z.enum(["claude-code", "api-key", "antigravity", "gemini-cli", "opencode"]);
+export const ProviderKind = z.enum(["claude-code", "api-key", "antigravity", "gemini-cli", "opencode", "codex"]);
 export type ProviderKind = z.infer<typeof ProviderKind>;
 
 /** One tick on the setup screen. */
@@ -19,6 +19,7 @@ export const CHECK_STEPS = {
   antigravity: ["installed", "signed-in", "test-question"],
   "gemini-cli": ["installed", "signed-in", "test-question"],
   opencode: ["installed", "signed-in", "test-question"],
+  codex: ["installed", "signed-in", "test-question"],
 } as const satisfies Record<ProviderKind, readonly CheckStep[]>;
 
 /** A screen asks for one tick. `apiKey` is the key typed on the screen, for API key mode only. */
@@ -73,8 +74,9 @@ export type CheckResult = z.infer<typeof CheckResult>;
 /** The quiet status for the AI button. Finding it never asks the AI anything. */
 export const ProviderStatus = z.discriminatedUnion("state", [
   z.object({ state: z.literal("not-chosen") }),
-  // `account` is the email you signed in to Claude Code with. It is shown, never saved.
-  z.object({ state: z.literal("ready"), kind: ProviderKind, version: z.string(), account: z.string().optional() }),
+  // `account` is the email you signed in with, such as to Claude Code. It is shown, never saved.
+  // `runsOn` says where it runs when that isn't the program's own service, such as a provider of your own in your Codex settings.
+  z.object({ state: z.literal("ready"), kind: ProviderKind, version: z.string(), account: z.string().optional(), runsOn: z.string().optional() }),
   z.object({ state: z.literal("problem"), kind: ProviderKind, check: CheckProblem }),
 ]);
 export type ProviderStatus = z.infer<typeof ProviderStatus>;

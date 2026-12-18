@@ -67,6 +67,10 @@ const BEAT_EVERY_MS = 1000;
  * the chat's session, and starts a new one from `fresh` when that can't be done. See docs/ai-runs.md.
  */
 export async function startRunWith(talk: Talk, settings: RunSettings): Promise<Run> {
+  // A limit nothing can hold would only look safe, such as on Codex with an API key, which says no price.
+  if (settings.spendingLimitUsd !== undefined && !talk.capabilities.exactCost) {
+    throw new Error("This AI doesn't say what a run costs, so Kinemate can't stop a run at your spending limit. To run it anyway, turn the limit off in Settings › AI.");
+  }
   const request = ToolboxRequest.parse(JSON.parse(await readFile(path.join(settings.folder, "request.json"), "utf8")));
   const work = settings.work ?? path.join(settings.folder, talk.workFolder);
   await mkdir(work, { recursive: true });

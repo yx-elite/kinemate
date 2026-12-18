@@ -31,37 +31,29 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
  * `folder` is the run folder inside it: the transcript always calls it `run`, as the tests lay it out,
  * so a resumed turn recorded in another folder plays back the same.
  */
-export function transcriptOf(frames: readonly RecordedFrame[], root: string, header: Omit<TranscriptHeader, "type" | "protocol">, folder = path.join(root, "run")): string {
-  const ids = new Map<string, string>();
-  const counts = new Map<string, number>();
+export function transcriptOf(frames: readonly RecordedFrame[], root: string, header: Omit<TranscriptHeader, "type" | "protocol">, folder = path.join(root, "run"), how: TranscriptHow = {}): string {
+  const ids = how.ids ?? new Map<string, string>();
   const number = (kind: string, id: string) => {
-    if (!ids.has(id)) {
-      const next = (counts.get(kind) ?? 0) + 1;
-      counts.set(kind, next);
-      ids.set(id, `${kind}-${next}`);
-    }
+    if (!ids.has(id)) ids.set(id, `${kind}-${[...ids.values()].filter((made) => made.startsWith(`${kind}-`)).length + 1}`);
     return ids.get(id) as string;
   };
   const home = os.homedir();
-  const clean = (value: unknown, key?: string, tool = false): unknown => {
+  const host = os.hostname();
+  // Only what the program says can name this computer: what Kinemate sends never does, and keeps
+  // its own words, such as its name in `initialize`, on a computer called "kinemate".
+  const clean = (value: unknown, key?: string, tool = false, said = true): unknown => {
     if (typeof value === "string") {
       if (key === "sessionId") return number("session", value);
       if (key === "toolCallId") return number("call", value);
       const short = value.length > MAX_TEXT ? `${value.slice(0, MAX_TEXT)}…` : value;
-      return short
-        .split(folder)
-        .join(path.join(root, "run"))
-        .split(root)
-        .join("<workspace>")
-        .split(home)
-        .join("~")
-        .replace(UUID, (id) => number("id", id));
+      const plain = short.split(folder).join(path.join(root, "run")).split(root).join("<workspace>").split(home).join("~");
+      return (said ? plain.split(host).join("<host>") : plain).replace(UUID, (id) => number("id", id));
     }
-    if (Array.isArray(value)) return (tool ? value.slice(0, MAX_ITEMS) : value).map((item) => clean(item, undefined, tool));
+    if (Array.isArray(value)) return (tool ? value.slice(0, MAX_ITEMS) : value).map((item) => clean(item, undefined, tool, said));
     if (isObject(value)) {
       // agy's `tier` names the account's plan.
       const kept = Object.entries(value).filter(([inner, item]) => !(inner === "tier" && isObject(item)));
-      return Object.fromEntries(kept.map(([inner, item]) => [inner, clean(item, inner, tool || TOOL_DATA.has(inner))]));
+      return Object.fromEntries(kept.map(([inner, item]) => [inner, clean(item, inner, tool || TOOL_DATA.has(inner), said)]));
     }
     return value;
   };
@@ -74,34 +66,62 @@ export function transcriptOf(frames: readonly RecordedFrame[], root: string, hea
     if (!isObject(frame)) continue;
     const update = isObject(frame.params) && isObject(frame.params.update) ? frame.params.update : undefined;
     // The program's commands and skills name the person's own: never kept.
-    if (update?.sessionUpdate === "available_commands_update") continue;
+    if (update?.sessionUpdate === "available_commands_update" || how.skip?.(frame)) continue;
+    const tool = direction === "receive" ? how.toolCall?.(frame) : undefined;
+    if (tool) entries.push({ type: "tool", label: `tool ${tool.name}`, name: tool.name, args: clean(tool.args, undefined, true) as Record<string, unknown> });
     const method = typeof frame.method === "string" ? frame.method : undefined;
     if (method && "id" in frame) asked[direction].set(frame.id, method);
     const answers = !method && "id" in frame ? asked[direction === "send" ? "receive" : "send"].get(frame.id) : undefined;
-    const label = method ? (update ? `${method} ${String(update.sessionUpdate)}` : method) : `${answers ?? "?"} ${"error" in frame ? "error" : "result"}`;
-    const cleaned = direction === "send" ? hideOwn(clean(frame) as Record<string, unknown>) : clean(frame);
+    const item = isObject(frame.params) && isObject(frame.params.item) ? frame.params.item : undefined;
+    const detail = update ? String(update.sessionUpdate) : item ? String(item.type) : undefined;
+    const label = method ? (detail ? `${method} ${detail}` : method) : `${answers ?? "?"} ${"error" in frame ? "error" : "result"}`;
+    const cleaned = direction === "send" ? (how.hide ?? hideOwn)(clean(frame, undefined, false, false) as Record<string, unknown>) : clean(frame);
     if (direction === "send") entries.push({ type: "send", label, frame: cleaned });
     else entries.push({ type: "receive", label, frame: cleaned, afterMs: Math.min(MAX_WAIT_MS, Math.max(0, Math.round(at - last))) });
     last = at;
   }
-  const head: TranscriptHeader = { type: "transcript", protocol: "acp", ...header };
+  const head: TranscriptHeader = { type: "transcript", protocol: how.protocol ?? "acp", ...header };
   return [head, ...entries].map((line) => JSON.stringify(line)).join("\n") + "\n";
 }
 
+/**
+ * How a transcript is made for a protocol other than ACP. `ids`: the numbers given to ids so far,
+ * shared by the turns of one chat so a resumed turn names its session as the first did. `skip`:
+ * frames left out. `toolCall`: the tool box's tool a received frame says was called, which the fake
+ * program then calls itself, just before that frame. `hide`: Kinemate's own words in a frame it sends.
+ */
+export type TranscriptHow = {
+  protocol?: string;
+  ids?: Map<string, string>;
+  skip?: (frame: Record<string, unknown>) => boolean;
+  toolCall?: (frame: Record<string, unknown>) => { name: string; args: Record<string, unknown> } | undefined;
+  hide?: (sent: Record<string, unknown>) => Record<string, unknown>;
+};
+
 /** Folders inside the run's folder, with any separator, so a test on Windows sends the same. */
-function anySeparator(value: unknown): unknown {
+export function anySeparator(value: unknown): unknown {
   if (typeof value === "string") return value.startsWith("<workspace>") ? value.replace(/[\\/]/g, "<any>") : value;
   if (Array.isArray(value)) return value.map(anySeparator);
   if (isObject(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, anySeparator(item)]));
   return value;
 }
 
+/**
+ * A frame Kinemate sent, its folders with any separator, and a copy of its params with Kinemate's
+ * version as `<any>`, for a protocol to hide more of its own in. No params: nothing to hide.
+ */
+export function sentFrame(sent: Record<string, unknown>): { frame: Record<string, unknown>; params?: Record<string, unknown> } {
+  const frame = anySeparator(sent) as Record<string, unknown>;
+  if (!isObject(frame.params)) return { frame };
+  const params = { ...frame.params };
+  if (isObject(params.clientInfo)) params.clientInfo = { ...params.clientInfo, version: "<any>" };
+  return { frame, params };
+}
+
 /** Kinemate's own words and this computer's programs in a frame it sends, as `<any>`: a test sends its own. */
 function hideOwn(sent: Record<string, unknown>): Record<string, unknown> {
-  const frame = anySeparator(sent) as Record<string, unknown>;
-  const params = isObject(frame.params) ? { ...frame.params } : undefined;
+  const { frame, params } = sentFrame(sent);
   if (!params) return frame;
-  if (isObject(params.clientInfo)) params.clientInfo = { ...params.clientInfo, version: "<any>" };
   if (Array.isArray(params.prompt)) params.prompt = "<any>";
   if (Array.isArray(params.mcpServers)) params.mcpServers = params.mcpServers.map((server) => (isObject(server) ? { ...server, command: "<any>" } : server));
   const meta = isObject(params._meta) ? params._meta : undefined;

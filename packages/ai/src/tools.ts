@@ -197,6 +197,11 @@ export class ToolUses {
     return [{ type: "tool-end", id, failed: true, ...(why && { why }) }];
   }
 
+  /** True while tool use `id` is open: it started and hasn't ended. */
+  isOpen(id: string): boolean {
+    return this.open.has(id);
+  }
+
   /** True when tool use `id` hands in a proposal: a whole one, or a change to single steps. */
   handsIn(id: string): boolean {
     return this.handIns.has(id);

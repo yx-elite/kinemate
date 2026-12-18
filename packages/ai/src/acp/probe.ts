@@ -19,8 +19,8 @@ export type Probe = {
 
 /** The probe ran out of time: the program didn't answer. */
 export class ProbeTimeout extends Error {
-  constructor(spec: AcpProgram, seconds: number) {
-    super(`${spec.name} didn't answer within ${seconds} s.`);
+  constructor(name: string, seconds: number) {
+    super(`${name} didn't answer within ${seconds} s.`);
     this.name = "ProbeTimeout";
   }
 }
@@ -45,7 +45,7 @@ export async function withProbe<T>(spec: AcpProgram, program: string, apiKey: st
   let signedOut: (error: Error) => void = () => {};
   const signedOutLine = new Promise<never>((_, reject) => (signedOut = reject));
   let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new ProbeTimeout(spec, Math.round(timeoutMs / 1000))), timeoutMs)));
+  const timeout = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new ProbeTimeout(spec.name, Math.round(timeoutMs / 1000))), timeoutMs)));
   let said = "";
   let sessionId: string | undefined;
   try {

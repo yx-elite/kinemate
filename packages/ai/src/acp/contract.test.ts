@@ -1,33 +1,17 @@
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { RunEvent } from "@kinemate/schema";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import type { Run } from "../adapter.ts";
-import { adapterContract } from "../testing/contract.ts";
-import { type FakeProgram, PYTHON, writeFakeProgram, writeRunFolder } from "../testing/index.ts";
+import { adapterContract, checkedFakes, contractTranscripts, stopsBeforeStart } from "../testing/contract.ts";
+import { PYTHON, writeFakeProgram } from "../testing/index.ts";
 import { acpAdapter } from "./adapter.ts";
 import type { AcpKind } from "./programs.ts";
 import { startAcpRun } from "./run.ts";
 import { cleanUpTurns, playTurn, programOf } from "./test-helpers.ts";
 
-const CONTRACT = fileURLToPath(new URL("../../test/acp/contract/", import.meta.url));
-const transcripts = await readdir(CONTRACT);
-
-/** The contract's transcript of one program for one case, such as antigravity-1.5.25-stop.ndjson. */
-function transcriptFor(kind: AcpKind, scenario: string): string {
-  const found = transcripts.find((file) => file.startsWith(`${kind}-`) && file.endsWith(`-${scenario.replace(/ /g, "-")}.ndjson`));
-  if (!found) throw new Error(`No contract transcript for ${kind}: ${scenario}.`);
-  return path.join(CONTRACT, found);
-}
-
-const fakes: FakeProgram[] = [];
-// Every frame Kinemate sent fit the transcripts. Checked after each test, while the fake's folder is
-// still there: the contract deletes its folders when its cases end, and a missing note reads as no mismatch.
-afterEach(async () => {
-  for (const fake of fakes.splice(0)) expect(await fake.mismatch()).toBeNull();
-});
+const transcriptFor = await contractTranscripts(fileURLToPath(new URL("../../test/acp/contract/", import.meta.url)));
+const fakes = checkedFakes();
 
 const NAMES: Record<AcpKind, string> = { antigravity: "Antigravity", "gemini-cli": "Gemini CLI", opencode: "OpenCode" };
 for (const kind of Object.keys(NAMES) as AcpKind[]) {
@@ -123,20 +107,4 @@ describe("an ACP program's own tools", () => {
   });
 });
 
-it("never starts the program when Stop comes before it started", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "km-acp-early-stop-"));
-  try {
-    const folder = path.join(root, "run");
-    await mkdir(folder, { recursive: true });
-    await writeRunFolder(folder);
-    const fake = await writeFakeProgram(root, "program", [{ hang: true }]);
-    const run = await startAcpRun({ python: PYTHON, folder, message: "What moves here?", model: "", timeLimitMs: 60_000, onEvent: () => {} }, { kind: "gemini-cli", program: programOf(fake) });
-    run.stop();
-    expect((await run.ended).end).toBe("stopped");
-    // Long enough for a program started anyway to write down its start.
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    expect(await fake.calls()).toEqual([]);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
+stopsBeforeStart("the program", (folder, fake) => startAcpRun({ python: PYTHON, folder, message: "What moves here?", model: "", timeLimitMs: 60_000, onEvent: () => {} }, { kind: "gemini-cli", program: programOf(fake) }));

@@ -17,7 +17,8 @@ import { Tag } from "@/components/tag";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { tokensText, usdText } from "@/lib/run-text";
 
-type Props = { provider: Provider; onPlan: boolean; summary: UsageSummary; spendingLimitUsd: number; spendingLimitOn: boolean };
+/** `usuallyOnPlan`: how this AI usually pays, until the helper says how your own is reached, such as Codex on an API key. */
+type Props = { provider: Provider; usuallyOnPlan: boolean; summary: UsageSummary; spendingLimitUsd: number; spendingLimitOn: boolean };
 
 /**
  * Settings › AI › Account and limits: who pays for the AI you chose above, how much of it is left,
@@ -25,8 +26,9 @@ type Props = { provider: Provider; onPlan: boolean; summary: UsageSummary; spend
  * its limit, read from the AI's program; with an API key, what it paid and its spending limit. It sits beside the
  * card that chooses the AI, so another one later gets a card like it.
  */
-export function AccountLimits({ provider, onPlan, summary: initial, spendingLimitUsd, spendingLimitOn }: Props) {
-  const { summary = initial, plan, refresh } = useUsage(initial);
+export function AccountLimits({ provider, usuallyOnPlan, summary: initial, spendingLimitUsd, spendingLimitOn }: Props) {
+  const { summary = initial, plan, refresh, provider: read, planLimit } = useUsage(initial);
+  const onPlan = read === provider.kind && planLimit !== undefined ? planLimit : usuallyOnPlan;
   const limits = plan?.limits.length ? plan.limits : summary.limits;
   const program = KIND_NAMES[provider.kind];
   return (
