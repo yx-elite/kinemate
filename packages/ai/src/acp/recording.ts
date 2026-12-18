@@ -1,4 +1,5 @@
 import os from "node:os";
+import path from "node:path";
 import type { TranscriptEntry, TranscriptHeader } from "../testing/transcript.ts";
 import { isObject } from "./connection.ts";
 
@@ -27,8 +28,10 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
  * Turns the frames of a real run into a transcript a fake program can play: Kinemate's frames to
  * `send`, the program's to `receive`, cleaned (`CLEANING`), so no path, id or account detail of this
  * computer reaches the repository, and labelled by method. `root` is the folder the run worked in.
+ * `folder` is the run folder inside it: the transcript always calls it `run`, as the tests lay it out,
+ * so a resumed turn recorded in another folder plays back the same.
  */
-export function transcriptOf(frames: readonly RecordedFrame[], root: string, header: Omit<TranscriptHeader, "type" | "protocol">): string {
+export function transcriptOf(frames: readonly RecordedFrame[], root: string, header: Omit<TranscriptHeader, "type" | "protocol">, folder = path.join(root, "run")): string {
   const ids = new Map<string, string>();
   const counts = new Map<string, number>();
   const number = (kind: string, id: string) => {
@@ -46,6 +49,8 @@ export function transcriptOf(frames: readonly RecordedFrame[], root: string, hea
       if (key === "toolCallId") return number("call", value);
       const short = value.length > MAX_TEXT ? `${value.slice(0, MAX_TEXT)}…` : value;
       return short
+        .split(folder)
+        .join(path.join(root, "run"))
         .split(root)
         .join("<workspace>")
         .split(home)

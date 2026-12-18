@@ -55,3 +55,15 @@ describe("a recording, as a transcript", () => {
     expect(entries[2]).toMatchObject({ afterMs: 20 });
   });
 });
+
+describe("a resumed turn's recording", () => {
+  it("calls its run folder `run`, as the tests play it back", () => {
+    const root = path.join(os.tmpdir(), "rec-root");
+    const frames: RecordedFrame[] = [
+      { direction: "send", at: 0, frame: { jsonrpc: "2.0", id: 1, method: "session/resume", params: { sessionId: "s", cwd: path.join(root, "chat"), mcpServers: [{ name: "kinemate", command: "python", args: ["-m", "kinemate_toolbox", path.join(root, "resume")], env: [] }] } } },
+    ];
+    const text = transcriptOf(frames, root, { provider: "antigravity", version: "1.5.25", scenario: "resume", note: "Test." }, path.join(root, "resume"));
+    expect(text).toContain('"<workspace><any>run"');
+    expect(text).not.toContain("resume\"]");
+  });
+});

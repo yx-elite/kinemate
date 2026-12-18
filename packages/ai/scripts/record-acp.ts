@@ -35,12 +35,16 @@ const RESUME_QUESTION = "Which part is the first stopper, and how far does it ri
 /** What a recording keeps beside its frames, to write its transcript again. */
 type Recording = { kind: AcpKind; version: string; scenario: string; root: string; note: string };
 
+/** The run folder's name inside a recording's root: a resumed turn keeps the first turn's `run` as it was. */
+const runFolderOf = (scenario: string | undefined) => (scenario === "resume" ? "resume" : "run");
+
 /** Writes the transcript of a recording into the test folder, and gives its path. */
 async function writeTranscript(recording: Recording, frames: RecordedFrame[]): Promise<string> {
   const fixture = path.join(REPO, "packages", "ai", "test", "acp", `${recording.kind}-${recording.version}-${recording.scenario}.ndjson`);
   await mkdir(path.dirname(fixture), { recursive: true });
   const note = `${recording.note} ${CLEANING}`;
-  await writeFile(fixture, transcriptOf(frames, recording.root, { provider: recording.kind, version: recording.version, scenario: recording.scenario, note }));
+  const folder = path.join(recording.root, runFolderOf(recording.scenario));
+  await writeFile(fixture, transcriptOf(frames, recording.root, { provider: recording.kind, version: recording.version, scenario: recording.scenario, note }, folder));
   return fixture;
 }
 
@@ -56,7 +60,7 @@ const { values } = parseArgs({
 });
 
 if (values.clean) {
-  const run = path.join(path.resolve(values.clean), values.scenario === "resume" ? "resume" : "run");
+  const run = path.join(path.resolve(values.clean), runFolderOf(values.scenario));
   const recording = JSON.parse(await readFile(path.join(run, "recording.json"), "utf8")) as Recording;
   const fixture = await writeTranscript(recording, await lines<RecordedFrame>(path.join(run, "frames.jsonl")));
   console.log(`Transcript: ${path.relative(REPO, fixture)}`);
@@ -90,7 +94,7 @@ const before = scenario === "resume" ? (JSON.parse(await readFile(chatFile, "utf
 // the transcript's paths are the same for every test. A resumed turn works in the chat it goes on from.
 const root = before?.root ?? path.join(home, `${scenario}-${new Date().toISOString().replace(/[:.]/g, "-")}`);
 const chat = path.join(root, "chat");
-const run = path.join(root, scenario === "resume" ? "resume" : "run");
+const run = path.join(root, runFolderOf(scenario));
 await rm(run, { recursive: true, force: true });
 await mkdir(chat, { recursive: true });
 const { request, parts } = await realRunFolder(run, lists, "y");
