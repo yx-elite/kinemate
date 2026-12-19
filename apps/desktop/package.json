@@ -4,6 +4,7 @@
   "main": "main.cjs",
   "scripts": {
     "build:web": "node build.mjs",
+    "build:python": "node build-python.mjs",
     "start": "electron ."
   },
   "devDependencies": {
