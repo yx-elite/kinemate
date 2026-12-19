@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { runCheck } from "./checks.ts";
 import { typedOrSaved } from "./key-check.ts";
 import { KeychainError, readApiKey, saveApiKey } from "./keychain.ts";
-import { quietStatus } from "./status.ts";
+import { forgetQuietStatus, providerEntry, quietStatus } from "./status.ts";
 import { FAKE_CLAUDE } from "./claude/test-helpers.ts";
 
 // A keychain that refuses everything, as a locked or broken one does.
@@ -38,5 +38,12 @@ describe("a keychain that fails", () => {
     expect(await typedOrSaved("codex-api-key", "sk-typed")).toBe("sk-typed");
     expect(await runCheck("signed-in", { mode: "codex" })).toMatchObject({ ok: false, problem: "keychain" });
     expect(await quietStatus({ kind: "codex" })).toMatchObject({ state: "problem", check: { step: "signed-in", problem: "keychain" } });
+  });
+
+  it("shows a key that can't be read as a keychain problem in Settings, even beside a ready sign-in", async () => {
+    vi.stubEnv("KINEMATE_CLAUDE_PATH", FAKE_CLAUDE);
+    forgetQuietStatus();
+    expect(await quietStatus({ kind: "claude-code" })).toMatchObject({ state: "ready" });
+    expect(await providerEntry("claude-code")).toMatchObject({ status: { state: "problem", check: { problem: "keychain" } }, keySaved: false });
   });
 });

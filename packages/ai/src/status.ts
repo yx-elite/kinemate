@@ -23,13 +23,18 @@ export async function quietStatus(provider: Provider | null): Promise<ProviderSt
   return provider ? statusOf(provider.kind) : { state: "not-chosen" };
 }
 
+/** A keychain that can't be read, at the tick that reads it. */
+function keychainProblem(kind: ProviderKind): KnownStatus {
+  return { state: "problem", kind, check: problem(adapterFor(kind).checks[1] ?? "signed-in", "keychain") };
+}
+
 function statusOf(kind: ProviderKind): Promise<KnownStatus> {
   const kept = remembered.get(kind);
   if (kept && Date.now() - kept.at < REMEMBER_MS) return kept.status;
   const adapter = adapterFor(kind);
   // A keychain that can't be read is the problem, never "no key saved", which would quietly use the program's own sign-in.
   const status = adapter.status().catch((error: unknown): KnownStatus => {
-    if (error instanceof KeychainError) return { state: "problem", kind, check: problem(adapter.checks[1] ?? "signed-in", "keychain") };
+    if (error instanceof KeychainError) return keychainProblem(kind);
     throw error;
   });
   remembered.set(kind, { at: Date.now(), status });
@@ -44,6 +49,8 @@ function statusOf(kind: ProviderKind): Promise<KnownStatus> {
  */
 export async function providerEntry(kind: ProviderKind): Promise<ProviderEntry> {
   const secret = adapterFor(kind).keySecret;
-  const [status, keySaved] = await Promise.all([statusOf(kind), secret ? readSecret(secret).then(Boolean, () => false) : false]);
-  return { kind, status, takesKey: !!secret, keySaved };
+  const [status, saved] = await Promise.all([statusOf(kind), secret ? readSecret(secret).then(Boolean, () => null) : false]);
+  // A keychain that can't be read is a keychain problem, never "no key saved".
+  if (saved === null) return { kind, status: keychainProblem(kind), takesKey: true, keySaved: false };
+  return { kind, status, takesKey: !!secret, keySaved: saved };
 }
