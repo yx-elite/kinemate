@@ -1,10 +1,21 @@
 name: Desktop app
 
 # Builds the desktop app on GitHub's Mac and Windows computers, so a clean PC can install and test it
-# with nothing else set up. Runs on every push to the desktop branch, or by hand from the Actions tab.
+# with nothing else set up. Pull requests run it when they change the app or a lock file, and every
+# push to main runs it, so any other change that breaks the app shows after one merge.
 on:
   push:
-    branches: [feat/desktop]
+    branches: [main]
+  pull_request:
+    paths:
+      - apps/desktop/**
+      - .github/workflows/desktop.yml
+      - apps/web/next.config.ts
+      - packages/geometry/src/find-worker.ts
+      - packages/geometry/src/pack/**
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - uv.lock
   workflow_dispatch:
 
 jobs:
