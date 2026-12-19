@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ANTIGRAVITY, GEMINI_CLI, OPENCODE } from "./programs.ts";
-import { AcpReader, answeredBy, tokensOf, toolNameOf, toolOf, toolOfCall } from "./reader.ts";
+import { AcpReader, answeredBy, titleInput, tokensOf, toolNameOf, toolOf, toolOfCall } from "./reader.ts";
 
 describe("the tool a call uses", () => {
   it("is the tool box's by each program's own name for it", () => {
@@ -39,6 +39,22 @@ describe("the tool a call uses", () => {
     expect(toolOfCall(ANTIGRAVITY, { name: "mcp_kinemate_overview", kind: "edit" })).toMatchObject({ kind: "other" });
     expect(toolOfCall(ANTIGRAVITY, { name: "mcp_kinemate_overview", kind: "other" })).toMatchObject({ kind: "toolbox" });
     expect(toolOfCall(ANTIGRAVITY, { name: "search_web", kind: "search" })).toMatchObject({ kind: "web" });
+  });
+});
+
+describe("the input in a title, as Gemini CLI tells a call", () => {
+  it("reads each name and value, lists and numbers, and paths with brackets in them", () => {
+    expect(titleInput("search_parts(text: Stopper)")).toEqual({ text: "Stopper" });
+    expect(titleInput("list_children(path: Line/Stopper Unit (SUB):1)")).toEqual({ path: "Line/Stopper Unit (SUB):1" });
+    expect(titleInput("parts_in_region(low: [0, -10.5, 0], high: [100, 20, 30])")).toEqual({ low: [0, -10.5, 0], high: [100, 20, 30] });
+    expect(titleInput("ask_engineer(question: Which way does it move?, options: [Up, Down])")).toEqual({ question: "Which way does it move?", options: ["Up", "Down"] });
+  });
+
+  it("gives none for a title without input, or one it can't read", () => {
+    expect(titleInput("overview()")).toBeUndefined();
+    expect(titleInput("Run mcp_kinemate_overview")).toBeUndefined();
+    expect(titleInput("ask_engineer(question: Up, or down?)")).toBeUndefined();
+    expect(titleInput(undefined)).toBeUndefined();
   });
 });
 
