@@ -1,6 +1,7 @@
-import type { CheckResult } from "@kinemate/schema";
-import { readSecret, type Secret, saveSecret } from "./keychain.ts";
-import { problem } from "./problems.ts";
+import { createHash } from "node:crypto";
+import type { CheckResult, CheckStep } from "@kinemate/schema";
+import { KeychainError, readSecret, type Secret, saveSecret } from "./keychain.ts";
+import { passed, problem } from "./problems.ts";
 
 /**
  * The key a tick or a run uses: the one typed on the screen, else the saved one, else none. A keychain
@@ -11,14 +12,35 @@ export async function typedOrSaved(secret: Secret | undefined, typed: string | u
   return secret ? ((await readSecret(secret)) ?? undefined) : undefined;
 }
 
+/** Fingerprints of the typed keys that answered the test question, by keychain entry. The keys themselves aren't kept. */
+const worked = new Map<Secret, Set<string>>();
+
+const fingerprint = (key: string) => createHash("sha256").update(key).digest("hex");
+
 /**
- * The test question's tick for a key typed on the screen: once the key answered, it is saved in the
- * keychain and read back to be sure. A key that failed is never saved. The key itself is never in
- * the tick's words.
+ * The test question's tick for a key typed on the screen. The tick never saves the key: a test that
+ * answers late must never put an older key over a newer one. Once the key answered, it is noted, so
+ * the screen can save it with `saveKeyThatWorked`, only for the newest try it still shows.
  */
-export async function keepKeyThatWorked(secret: Secret | undefined, typed: string | undefined, result: CheckResult): Promise<CheckResult> {
-  if (!result.ok || !typed || !secret) return result;
-  await saveSecret(secret, typed);
-  if ((await readSecret(secret)) !== typed) return problem(result.step, "keychain");
-  return { ...result, detail: `${result.detail} · Key saved in your keychain` };
+export function noteKeyThatWorked(secret: Secret | undefined, typed: string | undefined, result: CheckResult): CheckResult {
+  if (result.ok && typed && secret) worked.set(secret, (worked.get(secret) ?? new Set()).add(fingerprint(typed)));
+  return result;
+}
+
+/**
+ * Saves a typed key in the keychain and reads it back to be sure, as the tick `step`. Only a key that
+ * answered the test question is saved, so a bad key is never kept. The key itself is never in the
+ * tick's words.
+ */
+export async function saveKeyThatWorked(secret: Secret, typed: string, step: CheckStep): Promise<CheckResult> {
+  const known = worked.get(secret);
+  if (!known?.delete(fingerprint(typed))) return problem(step, "failed", "Test the key before Kinemate saves it.");
+  try {
+    await saveSecret(secret, typed);
+    if ((await readSecret(secret)) !== typed) return problem(step, "keychain");
+  } catch (error) {
+    if (error instanceof KeychainError) return problem(step, "keychain");
+    throw error;
+  }
+  return passed(step, "Key saved in your keychain");
 }

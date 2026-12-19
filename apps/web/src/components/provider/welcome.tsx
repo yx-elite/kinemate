@@ -232,7 +232,7 @@ function AiStep({ onBack, onFinish }: { onBack: () => void; onFinish: () => void
         <Tray
           body={body}
           error={finish.error}
-          back={onBack}
+          back={{ disabled: finish.pending, onClick: onBack }}
           skip={{
             label: "Set up later",
             disabled: finish.pending,
@@ -265,7 +265,7 @@ type Step = { label: string; disabled: boolean; onClick: () => void };
  * A welcome step inside the lifted card: the sheet, then Back on the left when there is a step
  * before, the quiet way past it, and the main button on the right.
  */
-function Tray({ title, body, error, back, skip, next }: { title?: string; body: ReactNode; error?: string; back?: () => void; skip: Step; next: Step }) {
+function Tray({ title, body, error, back, skip, next }: { title?: string; body: ReactNode; error?: string; back?: Omit<Step, "label">; skip: Step; next: Step }) {
   return (
     <>
       <section aria-label={title} className="sheet p-card">
@@ -273,7 +273,7 @@ function Tray({ title, body, error, back, skip, next }: { title?: string; body: 
       </section>
       <div className="flex flex-col-reverse gap-2 px-2 pt-2.5 pb-1.5 sm:flex-row sm:items-center">
         {back && (
-          <Button variant="quiet" size="lg" className="sm:-ml-1.5" onClick={back}>
+          <Button variant="quiet" size="lg" className="sm:-ml-1.5" disabled={back.disabled} onClick={back.onClick}>
             Back
           </Button>
         )}

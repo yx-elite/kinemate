@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS, SettingsChange } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { InvalidFileError } from "./errors.ts";
 import { addRecent } from "./recent.ts";
-import { deleteSkill, loadSettings, saveProvider, saveSettings, saveSkill, settingsPath, skipWelcome, tryLoadSettings, updateSettings } from "./settings-store.ts";
+import { deleteSkill, dropProvider, loadSettings, saveProvider, saveSettings, saveSkill, settingsPath, skipWelcome, tryLoadSettings, updateSettings } from "./settings-store.ts";
 
 beforeEach(async () => {
   process.env.KINEMATE_HOME = await mkdtemp(path.join(os.tmpdir(), "km-home-"));
@@ -64,6 +64,19 @@ describe("settings store", () => {
     await writeFile(settingsPath(), JSON.stringify(DEFAULT_SETTINGS));
     await skipWelcome();
     expect(await loadSettings()).toMatchObject({ provider: null, welcomed: true });
+  });
+
+  it("drops the AI only when the one chosen at that moment matches, so a newer choice stays", async () => {
+    await saveProvider({ kind: "api-key" });
+    // Another window chooses Codex before the drop is judged.
+    const chosen = saveProvider({ kind: "codex" });
+    const dropped = dropProvider((kind) => kind === "api-key");
+    await Promise.all([chosen, dropped]);
+    expect((await loadSettings()).provider).toEqual({ kind: "codex" });
+
+    await saveProvider({ kind: "api-key" });
+    await dropProvider((kind) => kind === "api-key");
+    expect((await loadSettings()).provider).toBeNull();
   });
 
   it("keeps your profile, and an old file without one has none", async () => {

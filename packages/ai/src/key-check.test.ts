@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { useFakeClaude } from "./claude/test-helpers.ts";
-import { keepKeyThatWorked, typedOrSaved } from "./key-check.ts";
+import { noteKeyThatWorked, saveKeyThatWorked, typedOrSaved } from "./key-check.ts";
 import { deleteSecret, readSecret, saveApiKey, saveSecret } from "./keychain.ts";
 import { deleteProviderKey } from "./registry.ts";
 import { quietStatus } from "./status.ts";
@@ -11,14 +11,24 @@ describe("a key typed for a program", () => {
   useFakeClaude();
   afterEach(() => deleteSecret("codex-api-key"));
 
-  it("is saved only once it answered the test question, and never shows in the tick's words", async () => {
+  it("is never saved by the test question, and only once it answered it", async () => {
     const failed = problem("test-question", "key-rejected", "Not valid.", null);
-    expect(await keepKeyThatWorked("codex-api-key", "sk-typed", failed)).toBe(failed);
+    expect(noteKeyThatWorked("codex-api-key", "sk-typed", failed)).toBe(failed);
+    expect(await saveKeyThatWorked("codex-api-key", "sk-typed", "test-question")).toMatchObject({ ok: false, problem: "failed" });
     expect(await readSecret("codex-api-key")).toBeNull();
-    const kept = await keepKeyThatWorked("codex-api-key", "sk-typed", passed("test-question", "Answered in 1.0 s"));
-    expect(kept).toEqual(passed("test-question", "Answered in 1.0 s · Key saved in your keychain"));
+    noteKeyThatWorked("codex-api-key", "sk-typed", passed("test-question", "Answered in 1.0 s"));
+    expect(await readSecret("codex-api-key")).toBeNull();
+    const kept = await saveKeyThatWorked("codex-api-key", "sk-typed", "test-question");
+    expect(kept).toEqual(passed("test-question", "Key saved in your keychain"));
     expect(JSON.stringify(kept)).not.toContain("sk-typed");
     expect(await readSecret("codex-api-key")).toBe("sk-typed");
+  });
+
+  it("saves the key the screen chose, even when an older one answered after it", async () => {
+    noteKeyThatWorked("codex-api-key", "sk-newer", passed("test-question", "Answered in 1.0 s"));
+    noteKeyThatWorked("codex-api-key", "sk-older", passed("test-question", "Answered in 9.0 s"));
+    expect(await saveKeyThatWorked("codex-api-key", "sk-newer", "test-question")).toMatchObject({ ok: true });
+    expect(await readSecret("codex-api-key")).toBe("sk-newer");
   });
 
   it("is used before the saved one, which is used when none is typed", async () => {

@@ -1,6 +1,6 @@
 import type { CheckProblem, CheckResult, CheckStep, Fix } from "@kinemate/schema";
 import { findCommand, programVersion } from "../acp/find-program.ts";
-import { keepKeyThatWorked, typedOrSaved } from "../key-check.ts";
+import { noteKeyThatWorked, typedOrSaved } from "../key-check.ts";
 import { answeredWords } from "../prices.ts";
 import { errorText, passed, problem } from "../problems.ts";
 import { type Computer, commonFolders, thisComputer } from "../search.ts";
@@ -67,7 +67,8 @@ export async function codexReady(step: CheckStep, way?: CodexWay): Promise<{ pro
  * The ticks of Codex. "Installed" runs `codex --version`. "Signed in" reads the account from a
  * short-lived app server, which asks the AI nothing. "Test question" asks one short question there,
  * with low effort, in a thread Codex doesn't keep. `typed` is an OpenAI API key typed on the screen:
- * both ticks then use it instead of the saved one, and it is saved once it answered the test question.
+ * both ticks then use it instead of the saved one. The tick never saves it: the screen does, once it
+ * answered (`saveKeyThatWorked`).
  */
 export async function codexCheck(step: CheckStep, typed?: string): Promise<CheckResult> {
   const way = await codexWay(typed);
@@ -79,7 +80,7 @@ export async function codexCheck(step: CheckStep, typed?: string): Promise<Check
     case "signed-in":
       return passed(step, ready.words);
     case "test-question":
-      return keepKeyThatWorked(CODEX_KEY, typed, await testQuestion(ready.program, way));
+      return noteKeyThatWorked(CODEX_KEY, typed, await testQuestion(ready.program, way));
     default:
       return problem(step, "failed", `Codex has no "${step}" tick.`, null);
   }

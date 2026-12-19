@@ -1,5 +1,5 @@
 export type { Adapter, Capabilities, EndEvent, Run, RunSettings } from "./adapter.ts";
-export { adapterFor, capabilitiesOf, type Connection, deleteProviderKey, forgetSession, startRun } from "./registry.ts";
+export { adapterFor, capabilitiesOf, type Connection, deleteProviderKey, forgetSession, saveProviderKey, startRun } from "./registry.ts";
 export { runCheck } from "./checks.ts";
 export { providerEntry, quietStatus } from "./status.ts";
 export { deleteApiKey, deleteSecret, KeychainError, readApiKey, readSecret, saveSecret, type Secret } from "./keychain.ts";

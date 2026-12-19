@@ -775,6 +775,13 @@ export const UsageSummary = z.object({ today: UsageTotal, week: UsageTotal, mont
 export type UsageSummary = z.infer<typeof UsageSummary>;
 
 /**
+ * The runs of the AI you chose added up (`GET /api/usage`), and which AI that was, so a screen can
+ * tell them from the account of another AI read around a switch.
+ */
+export const ChosenUsage = UsageSummary.extend({ provider: ProviderKind.nullable() });
+export type ChosenUsage = z.infer<typeof ChosenUsage>;
+
+/**
  * Your plan as its program reads it, without asking the AI anything: its name, the account's email,
  * every window of its limit (5-hour, weekly, weekly for one model) and whether extra usage is on.
  * Null where the program doesn't say. In Claude Code, a window of one model only has the id

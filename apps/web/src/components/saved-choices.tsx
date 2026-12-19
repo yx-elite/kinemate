@@ -24,16 +24,17 @@ function showSolid(solid: boolean) {
 
 /**
  * Holds your choices for the whole app, from the settings the page was sent with. A choice shows at
- * once and is saved. Saves go one after another; a failed one puts that choice back and says why.
+ * once and is saved. Saves go one after another; a failed one puts that choice back to the one last
+ * saved and says why.
  */
 export function SavedChoices({ saved, provider, children }: { saved: Choices; provider: ProviderKind | null; children: ReactNode }) {
   const [choices, setChoices] = useState(saved);
-  const { change: choose, error } = useSavedSetting(choices, setChoices, (change) => api.post("settings", AppSettings, change));
+  const { change: choose, error } = useSavedSetting(choices, setChoices, (change) => api.post("settings", AppSettings, change), ["models"]);
   // Surfaces turn solid with the choice, and back when a failed save puts it back.
   useEffect(() => showSolid(!choices.seeThrough), [choices.seeThrough]);
 
   // Only the one AI's model is sent: the helper keeps the others as saved, also those another window changed.
-  const chooseModel = (kind: ProviderKind, model: RunModel) => choose({ models: { ...choices.models, [kind]: model } }, { models: { [kind]: model } });
+  const chooseModel = (kind: ProviderKind, model: RunModel) => choose({ models: { [kind]: model } });
 
   return <SavedContext value={{ choices, choose, chooseModel, error, provider }}>{children}</SavedContext>;
 }
