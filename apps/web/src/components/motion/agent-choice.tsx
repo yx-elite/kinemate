@@ -36,22 +36,24 @@ const EFFORTS: Record<RunEffort, { name: string }> = {
  * models, so each keeps its own. The effort and asking are kept on this browser.
  */
 export function useAgentChoice(): [AgentChoice, (change: Partial<AgentChoice>) => void] {
-  const { choices, choose, provider } = useSavedChoices();
+  const { choices, chooseModel, provider } = useSavedChoices();
   const models = useModels(provider);
   // A model picked before Kinemate kept it in settings.json was Claude's.
   const [before] = useKept("km-agent-model");
   const [effort, keepEffort] = useKept("km-agent-effort");
   const [ask, keepAsk] = useKept("km-agent-ask");
   const claude = !provider || ENGINES[provider] === "Claude";
+  const model = modelFor((provider && choices.models[provider]) ?? (claude ? RunModel.safeParse(before).data : undefined), models, provider ?? "claude-code");
   const choice = {
-    model: modelFor((provider && choices.models[provider]) ?? (claude ? RunModel.safeParse(before).data : undefined), models, provider ?? "claude-code"),
-    effort: RunEffort.catch(DEFAULT_RUN_CHOICE.effort).parse(effort),
+    model,
+    // The model may change elsewhere, such as in Settings or with another AI, so the effort always fits the model in use.
+    effort: effortFor(RunEffort.catch(DEFAULT_RUN_CHOICE.effort).parse(effort), models.find((listed) => listed.id === model)),
     ask: ask === null ? DEFAULT_RUN_CHOICE.ask : ask === "yes",
   };
   return [
     choice,
     (change) => {
-      if (change.model && provider) choose({ models: { ...choices.models, [provider]: change.model } });
+      if (change.model && provider) chooseModel(provider, change.model);
       if (change.effort) keepEffort(change.effort);
       if (change.ask !== undefined) keepAsk(change.ask ? "yes" : "no");
     },

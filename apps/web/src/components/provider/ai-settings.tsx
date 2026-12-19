@@ -210,7 +210,7 @@ function SavedKey({ info, entry, active, after, onUse, busy }: { info: ProviderI
  * changes the same one. An AI that can't list its models runs on its own default, and the row says so.
  */
 function ModelRow({ kind, name }: { kind: ProviderKind; name: string }) {
-  const { choices, choose, error } = useSavedChoices();
+  const { choices, chooseModel, error } = useSavedChoices();
   const { models, asked } = useModelList(kind);
   return (
     <SettingsRow
@@ -218,7 +218,7 @@ function ModelRow({ kind, name }: { kind: ProviderKind; name: string }) {
       description={error ?? (models.length > 0 || !asked ? `What ${AGENT} runs on. The chat's bar changes it too.` : `${name} can't list its models, so it picks one itself.`)}
       action={
         models.length > 0 ? (
-          <SelectMenu label="Model" value={modelFor(choices.models[kind], models, kind) ?? ""} options={models.map((model) => ({ value: model.id, label: model.name }))} onChange={(model) => choose({ models: { ...choices.models, [kind]: model } })} />
+          <SelectMenu label="Model" value={modelFor(choices.models[kind], models, kind) ?? ""} options={models.map((model) => ({ value: model.id, label: model.name }))} onChange={(model) => chooseModel(kind, model)} />
         ) : (
           <span className="text-[13px] text-muted-foreground">{asked ? "Its own default" : `Asking ${name}…`}</span>
         )

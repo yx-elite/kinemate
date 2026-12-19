@@ -47,8 +47,9 @@ export function updateSettings(change: (settings: AppSettings) => AppSettings): 
   return saved;
 }
 
+/** Changes the fields sent and keeps the rest. `models` is kept per AI, so a window that picks one AI's model never drops another's. */
 export function saveSettings(change: SettingsChange): Promise<AppSettings> {
-  return updateSettings((settings) => ({ ...settings, ...change }));
+  return updateSettings((settings) => ({ ...settings, ...change, ...(change.models && { models: { ...settings.models, ...change.models } }) }));
 }
 
 /** Changes some voice settings and keeps the rest, such as the model chosen once a download ends. */

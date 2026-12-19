@@ -1,6 +1,6 @@
 "use client";
 
-import { AppSettings, type ProviderKind } from "@kinemate/schema";
+import { AppSettings, type ProviderKind, type RunModel } from "@kinemate/schema";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { useSavedSetting } from "@/hooks/use-saved-setting";
 import { api } from "@/lib/api";
@@ -12,7 +12,7 @@ import { api } from "@/lib/api";
 export type Choices = Pick<AppSettings, "seeThrough" | "floorGrid" | "counters" | "motionArrows" | "arrowSize" | "motionLabels" | "models">;
 
 /** `provider` is the AI you use now, or null before one is set up. Settings changes it, not a choice here. */
-type Saved = { choices: Choices; choose: (change: Partial<Choices>) => void; error?: string; provider: ProviderKind | null };
+type Saved = { choices: Choices; choose: (change: Partial<Choices>) => void; chooseModel: (kind: ProviderKind, model: RunModel) => void; error?: string; provider: ProviderKind | null };
 
 const SavedContext = createContext<Saved | null>(null);
 
@@ -32,7 +32,10 @@ export function SavedChoices({ saved, provider, children }: { saved: Choices; pr
   // Surfaces turn solid with the choice, and back when a failed save puts it back.
   useEffect(() => showSolid(!choices.seeThrough), [choices.seeThrough]);
 
-  return <SavedContext value={{ choices, choose, error, provider }}>{children}</SavedContext>;
+  // Only the one AI's model is sent: the helper keeps the others as saved, also those another window changed.
+  const chooseModel = (kind: ProviderKind, model: RunModel) => choose({ models: { ...choices.models, [kind]: model } }, { models: { [kind]: model } });
+
+  return <SavedContext value={{ choices, choose, chooseModel, error, provider }}>{children}</SavedContext>;
 }
 
 export function useSavedChoices(): Saved {
