@@ -1,7 +1,7 @@
 // Builds the desktop app's private Python into .cache/bundle: a copy of the standalone Python that
 // uv installed for this repo, with only the worker and the tool box in it, at the versions in uv.lock.
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ALONE, EVERY_MODULE, processConveyor, pythonIn } from "./python-check.mjs";
 
@@ -37,7 +37,7 @@ const install = (...args) => execFileSync("uv", ["pip", "install", "--python", p
 install("-r", list, ...built);
 install(vtk);
 const site = run(python, ["-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"]).trim();
-if (process.platform === "darwin") trimVtk(site);
+trimVtk(site);
 
 // The file shapes the worker and the tool box check against, inside the installed worker, where
 // shapes.py looks first. Every AI starts the tool box with this Python, so it finds them too.
@@ -46,32 +46,41 @@ cpSync(path.join(repo, "packages", "schema", "json"), path.join(site, "kinemate_
 checkWorks();
 
 /**
- * Keeps only the VTK libraries OpenCascade links to, and the ones those link to in turn, as otool
- * lists them: about half of VTK. A new OpenCascade that needs another one keeps it on its own.
- * macOS only for now: Windows keeps all of VTK.
+ * Keeps only the VTK libraries OpenCascade loads, and the ones those load in turn: about a quarter of
+ * VTK. A new OpenCascade that needs another one keeps it on its own. VTK's Python code goes, since
+ * OpenCascade loads only its libraries. macOS keeps them in vtkmodules/.dylibs, Windows in vtk.libs.
  */
 function trimVtk(site) {
-  const libs = path.join(site, "vtkmodules", ".dylibs");
-  const vtkLibs = new Set(readdirSync(libs));
+  const mac = process.platform === "darwin";
+  const filesIn = (folder, keep = () => true) => readdirSync(folder).filter(keep).map((name) => path.join(folder, name));
+  const vtk = path.join(site, "vtkmodules");
+  const libs = mac ? path.join(vtk, ".dylibs") : path.join(site, "vtk.libs");
   const ocp = path.join(site, "OCP");
-  const todo = [
-    ...readdirSync(ocp).filter((f) => f.endsWith(".so")).map((f) => path.join(ocp, f)),
-    ...readdirSync(path.join(ocp, ".dylibs")).map((f) => path.join(ocp, ".dylibs", f)),
-  ];
+  const vtkLibs = new Map(readdirSync(libs).map((name) => [name.toLowerCase(), name]));
+  const todo = [...filesIn(ocp, (name) => /\.(?:so|pyd)$/.test(name)), ...filesIn(mac ? path.join(ocp, ".dylibs") : path.join(site, "cadquery_ocp.libs"))];
   const needed = new Set();
   for (let file = todo.pop(); file; file = todo.pop()) {
-    for (const line of run("otool", ["-L", file]).split("\n").slice(1)) {
-      const name = path.basename(line.trim().split(" ")[0]);
-      if (vtkLibs.has(name) && !needed.has(name)) {
+    for (const used of librariesUsedBy(file)) {
+      const name = vtkLibs.get(used.toLowerCase());
+      if (name && !needed.has(name)) {
         needed.add(name);
         todo.push(path.join(libs, name));
       }
     }
   }
-  for (const name of vtkLibs) if (!needed.has(name)) rmSync(path.join(libs, name));
-  // VTK's own Python code: OpenCascade loads only its libraries.
-  for (const entry of readdirSync(path.join(site, "vtkmodules"))) if (entry !== ".dylibs") rmSync(path.join(site, "vtkmodules", entry), { recursive: true });
+  for (const name of vtkLibs.values()) if (!needed.has(name)) rmSync(path.join(libs, name));
+  for (const entry of filesIn(vtk)) if (entry !== libs) rmSync(entry, { recursive: true });
   rmSync(path.join(site, "vtk.py"), { force: true });
+  console.log(`VTK keeps ${needed.size} of its ${vtkLibs.size} libraries.`);
+}
+
+/**
+ * The names of the libraries a file loads. macOS lists them with otool. On Windows they stand in the
+ * file's import list as plain names, so any DLL name in it counts: one too many only keeps a file.
+ */
+function librariesUsedBy(file) {
+  if (process.platform === "darwin") return run("otool", ["-L", file]).split("\n").slice(1).map((line) => path.basename(line.trim().split(" ")[0]));
+  return readFileSync(file, "latin1").match(/[\w.+-]+\.dll/gi) ?? [];
 }
 
 /**
