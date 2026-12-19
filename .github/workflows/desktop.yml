@@ -52,6 +52,14 @@ jobs:
       - name: Pack the app
         run: pnpm --filter @kinemate/desktop dist
 
+      # The same check on the packed app, in case packing left something out.
+      - name: Check the packed app
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then packed=apps/desktop/.cache/dist/win-unpacked/resources/bundle
+          else packed=apps/desktop/.cache/dist/mac-arm64/Kinemate.app/Contents/Resources/bundle; fi
+          pnpm --filter @kinemate/desktop check "$PWD/$packed"
+
       - uses: actions/upload-artifact@v7
         with:
           name: kinemate-${{ runner.os }}

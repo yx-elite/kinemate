@@ -1,12 +1,13 @@
 // Starts the bundled helper the way the desktop app does, with Electron as its Node, and opens the
 // main pages and helper routes. Fails with what the helper said when any of them breaks, so a broken
-// bundle stops the build instead of reaching someone's computer.
+// bundle stops the build instead of reaching someone's computer. Checks .cache/bundle, or the bundle
+// folder given, such as the one inside the packed app.
 import { spawn } from "node:child_process";
 import { readdirSync } from "node:fs";
 import path from "node:path";
 import electron from "electron";
 
-const bundle = path.join(import.meta.dirname, ".cache", "bundle");
+const bundle = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, ".cache", "bundle"));
 const port = 3219;
 const pages = ["/", "/settings/ai", "/api/provider", "/api/workspaces"];
 
