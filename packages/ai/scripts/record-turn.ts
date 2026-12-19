@@ -4,11 +4,15 @@
 //
 //   pnpm --filter @kinemate/ai record:acp -- --program agy --scenario find
 //   pnpm --filter @kinemate/ai record:codex -- --scenario find
+//   pnpm --filter @kinemate/ai score:real -- --program claude
 //
 // Scenarios, on the test conveyor (`uv run kinemate-make-test-machine conveyor`):
 //   find    finds what moves, as the first turn of a chat, and scores the proposal.
 //   stop    the same, stopped after Kinora's third tool.
 //   resume  a second turn of the chat `find` recorded: it goes on from its session.
+//   score   finds what moves and scores it, as `find`, on any AI, Claude Code too (`--program
+//           claude`), but records nothing: it adds a line with the model, the cost, the time and the
+//           score to .cache/real-runs/scores.jsonl, for the table in docs/ai-runs.md.
 // Options: --model <id> and --effort <low|medium|high|xhigh> (the program's own default without).
 // With --clean <folder>, it runs nothing and writes the transcript of a recording again from the
 // frames it kept, such as after a change to the cleaning rules.
@@ -24,6 +28,7 @@ import type { Run } from "../src/adapter.ts";
 import { acpProgramVersion } from "../src/acp/find-program.ts";
 import { type AcpKind, ACP_PROGRAMS } from "../src/acp/programs.ts";
 import { CLEANING, type RecordedFrame, transcriptOf } from "../src/acp/recording.ts";
+import { claudeCodeVersion } from "../src/claude/find-claude-code.ts";
 import { codexVersion } from "../src/codex/checks.ts";
 import { CODEX_CLEANING, codexTranscriptOf } from "../src/codex/recording.ts";
 import { adapterFor, type Connection } from "../src/registry.ts";
@@ -31,8 +36,8 @@ import { runMessage, turnMessage } from "../src/run-prompt.ts";
 import { PYTHON, REPO } from "../src/testing/index.ts";
 import { keepProposal, narrator, partList, realRunFolder, score, testMachine } from "../src/testing/real-machine.ts";
 
-type Kind = AcpKind | "codex";
-const PROGRAMS: Record<string, Kind> = { agy: "antigravity", antigravity: "antigravity", gemini: "gemini-cli", "gemini-cli": "gemini-cli", opencode: "opencode", codex: "codex" };
+type Kind = AcpKind | "codex" | "claude-code";
+const PROGRAMS: Record<string, Kind> = { agy: "antigravity", antigravity: "antigravity", gemini: "gemini-cli", "gemini-cli": "gemini-cli", opencode: "opencode", codex: "codex", claude: "claude-code", "claude-code": "claude-code" };
 
 /** Where each protocol's transcripts go, and how they are cleaned: ACP programs, or Codex's app server. */
 const PROTOCOLS = {
@@ -40,8 +45,9 @@ const PROTOCOLS = {
   codex: { folder: "codex", cleaning: CODEX_CLEANING, transcript: codexTranscriptOf },
 };
 const protocolOf = (kind: Kind) => PROTOCOLS[kind === "codex" ? "codex" : "acp"];
-const nameOf = (kind: Kind) => (kind === "codex" ? "Codex" : ACP_PROGRAMS[kind].name);
-const SCENARIOS = ["find", "stop", "resume"] as const;
+const nameOf = (kind: Kind) => (kind === "codex" ? "Codex" : kind === "claude-code" ? "Claude Code" : ACP_PROGRAMS[kind].name);
+const versionOf = (kind: Kind) => (kind === "codex" ? codexVersion() : kind === "claude-code" ? claudeCodeVersion() : acpProgramVersion(ACP_PROGRAMS[kind]));
+const SCENARIOS = ["find", "stop", "resume", "score"] as const;
 const TIME_LIMIT_MS = 15 * 60_000;
 /** The second turn's question: short, about what the first turn found. */
 const RESUME_QUESTION = "Which part is the first stopper, and how far does it rise? Answer from what you found, in two lines.";
@@ -84,11 +90,13 @@ if (values.clean) {
 
 const kind = PROGRAMS[values.program ?? ""];
 const scenario = SCENARIOS.find((name) => name === values.scenario);
-if (!kind || !scenario) {
-  console.error("Use: record:acp -- --program <agy|gemini|opencode>, or record:codex --, then --scenario <find|stop|resume> [--model <id>] [--effort <level>], or --clean <folder>");
+// Claude Code only scores here: its turns are recorded by claude/real-run.test.ts.
+if (!kind || !scenario || (kind === "claude-code" && scenario !== "score")) {
+  console.error("Use: record:acp -- --program <agy|gemini|opencode>, or record:codex --, then --scenario <find|stop|resume> [--model <id>] [--effort <level>], or --clean <folder>; or score:real -- --program <claude|codex|agy|gemini|opencode>");
   process.exit(2);
 }
-const found = kind === "codex" ? await codexVersion() : await acpProgramVersion(ACP_PROGRAMS[kind]);
+const recordsFrames = scenario !== "score";
+const found = await versionOf(kind);
 if (!found) {
   console.error(`${nameOf(kind)} isn't installed.`);
   process.exit(1);
@@ -100,7 +108,7 @@ if ("missing" in connection) {
   process.exit(1);
 }
 
-const home = path.join(REPO, ".cache", `${protocolOf(kind).folder}-recordings`, kind);
+const home = recordsFrames ? path.join(REPO, ".cache", `${protocolOf(kind).folder}-recordings`, kind) : path.join(REPO, ".cache", "real-runs", kind);
 const machineFolder = path.join(home, "machine");
 const chatFile = path.join(home, "chat.json");
 await mkdir(machineFolder, { recursive: true });
@@ -146,7 +154,7 @@ started = await adapterFor(kind).startRun(
     },
   },
   // Only ACP programs and Codex are recorded here, and both take `onFrame`.
-  { ...connection, onFrame: (direction: string, frame: unknown) => frames.push({ direction: direction as RecordedFrame["direction"], at: performance.now() - startedAt, frame }) } as Connection,
+  recordsFrames ? ({ ...connection, onFrame: (direction: string, frame: unknown) => frames.push({ direction: direction as RecordedFrame["direction"], at: performance.now() - startedAt, frame }) } as Connection) : connection,
 );
 const end = await started.ended;
 await writeFile(path.join(run, "events.jsonl"), events.map((event) => `${JSON.stringify(event)}\n`).join(""));
@@ -162,7 +170,7 @@ console.log(
 if (scenario === "find" && session) await writeFile(chatFile, JSON.stringify({ root, session, total } satisfies Chat));
 
 let scored = "";
-if (scenario === "find") {
+if (scenario === "find" || scenario === "score") {
   const proposal = await readFile(request.proposal, "utf8").catch(() => undefined);
   if (proposal) {
     const result = await score(request.proposal, machine.truth);
@@ -170,6 +178,15 @@ if (scenario === "find") {
     await writeFile(path.join(run, "score.txt"), result.stdout);
   } else scored = "No proposal was handed in.";
   console.log(scored);
+}
+
+if (!recordsFrames) {
+  // The model that did most of the turn, by its tokens, as the program named it.
+  const models = Object.entries(started.models()).sort(([, a], [, b]) => b.in + b.out - (a.in + a.out));
+  const line = { at: new Date().toISOString(), provider: kind, version: found.version, model: models[0]?.[0] ?? values.model ?? "its default", end: end.end, seconds: Math.round(end.seconds), tools, usd: end.usd, usdExact: end.usdExact, tokens: end.tokens, score: scored.split("\n").at(-1) };
+  await writeFile(path.join(REPO, ".cache", "real-runs", "scores.jsonl"), `${JSON.stringify(line)}\n`, { flag: "a" });
+  console.log(`${nameOf(kind)} ${found.version}, ${line.model}: ${line.seconds} s, US $${end.usd.toFixed(2)}${end.usdExact ? "" : " (estimate)"}, ${line.score}`);
+  process.exit(0);
 }
 
 const recording: Recording = {

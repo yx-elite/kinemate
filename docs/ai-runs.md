@@ -666,7 +666,17 @@ pnpm --filter @kinemate/ai record:codex -- --scenario resume
 ```
 
 Each uses your plan or key like one chat turn. `--model <id>` and `--effort <level>` choose the
-model; without them Codex uses the one in your settings. Everything is kept in
+model; without them Codex uses the one in your settings.
+
+**A score on every AI.** `score:real` runs the same first turn on any AI and scores it, but records
+nothing: `--program` is `claude`, `codex`, `agy`, `gemini` or `opencode`, with `--model` and
+`--effort` as above. It prints the model that did most of the turn, the time, the cost and the score,
+and adds them as a line to `.cache/real-runs/scores.jsonl`. As in the Claude Code run above, a
+question gets no answer, so Kinora goes with its evidence.
+
+```sh
+pnpm --filter @kinemate/ai score:real -- --program agy
+``` Everything is kept in
 `.cache/codex-recordings/codex/`, and the cleaned transcript goes to
 `packages/ai/test/codex/codex-<version>-<scenario>.ndjson` (`CODEX_CLEANING` in
 `codex/recording.ts` says what is taken out). Look at it by eye before you commit it: it must hold
@@ -730,6 +740,33 @@ What tuning changed:
 - The `submit_proposal` tool says that a cylinder's `modelledAt` is how far its rod is out of its
   body, not how high what it lifts stands, and that each group starts the cycle there. A lift drawn
   at full stroke, holding a pallet 70 mm over the belt, was handed in as drawn at 70.
+
+**Measured on every AI** (the test conveyor, one first turn each, no answers to questions, 19
+December 2026). Claude Code ran through `claude/real-run.test.ts`, the others through `score:real`.
+A dollar figure without "exact" is Kinemate's estimate from the tokens: on a plan the turn is paid
+by the plan.
+
+| AI | Model | Score | Tool calls | Time | US dollars |
+| --- | --- | --- | --- | --- | --- |
+| Claude Code 2.1.337 (plan) | claude-opus-5-5 | 12/12 | 15 | 151 s | 0.82, exact |
+| Antigravity 1.5.25 (plan) | gemini-4-neon, its default | 12/12 | 29 | 308 s | 1.06 |
+| Codex 0.179.0 (ChatGPT plan) | gpt-6-luna, its default | no proposal | 8 | 22 s | under 0.01 |
+| Codex 0.179.0 (ChatGPT plan) | gpt-6-luna, high effort | 1/12 | 11 | 70 s | 0.01 |
+| Gemini CLI | not run | | | | |
+| OpenCode | not run | | | | |
+
+What went wrong where:
+
+- **Codex.** The plan offers only gpt-6-luna and gpt-5.6-luna; gpt-6.2-sol was refused ("not
+  supported when using Codex with a ChatGPT account"). On its default effort, luna asked how pallets
+  change belts, got no answer, and stopped without handing anything in. On high effort it handed in
+  an empty proposal, then one with only the belts, the pallets and the pop-up: no stoppers, no
+  stations, no cycle, and both belts the wrong way. A small model is not enough for Kinora's first
+  turn; a larger Codex model needs an OpenAI key or another plan.
+- **Gemini CLI** is not installed on this Mac and has no Google sign-in, so it has no score yet.
+- **OpenCode** is not installed either. A downloaded copy (`pnpm dlx opencode-ai`) with no provider
+  or key set up sat silent until the 15-minute time limit, with no tokens used: with nothing to run
+  on, a run waits instead of failing. It should fail at once with a plain message; not fixed yet.
 
 ## Real tries on the Motion page
 
