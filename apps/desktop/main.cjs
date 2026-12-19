@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog } = require("electron");
+const { app, BrowserWindow, dialog, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const { createWriteStream, mkdirSync } = require("node:fs");
 const path = require("node:path");
@@ -23,7 +23,8 @@ const STARTING = `data:text/html;charset=utf-8,${encodeURIComponent(
 function startHelper() {
   const logs = app.getPath("logs");
   mkdirSync(logs, { recursive: true });
-  const log = createWriteStream(path.join(logs, "helper.log"), { flags: "w" });
+  const logFile = path.join(logs, "helper.log");
+  const log = createWriteStream(logFile, { flags: "w" });
   const child = spawn(process.execPath, [server], {
     // Electron runs the helper as plain Node, so the person needs no Node of their own.
     // The programs the helper starts with "its own Node", such as the packer, inherit this too.
@@ -39,7 +40,7 @@ function startHelper() {
   });
   child.stdout.pipe(log);
   child.stderr.pipe(log);
-  return { child, logFile: path.join(logs, "helper.log") };
+  return { child, logFile };
 }
 
 // Ask the helper every half second until it answers. Fails when it stops or takes too long.
@@ -59,6 +60,13 @@ async function waitFor(address, child) {
 app.whenReady().then(async () => {
   const window = new BrowserWindow({ width: 1400, height: 900, backgroundColor: "#101214" });
   window.loadURL(STARTING);
+  // A link that leaves Kinemate, such as "Report on GitHub", opens in the person's own browser,
+  // where they are signed in, never in a Kinemate window.
+  window.webContents.setWindowOpenHandler(({ url: link }) => {
+    if (link.startsWith(url)) return { action: "allow" };
+    if (/^https?:\/\//.test(link)) shell.openExternal(link);
+    return { action: "deny" };
+  });
   const { child, logFile } = startHelper();
   helper = child;
   try {
