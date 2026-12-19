@@ -25,6 +25,12 @@ body:
         2. Go to the Motion page
         3. Press Play
   - type: textarea
+    id: error
+    attributes:
+      label: Error message
+      description: Optional. Paste the error here, or press "Report on GitHub" in a problem's Details in Kinemate, which fills it in. Take out anything that names you or a customer.
+      render: text
+  - type: textarea
     id: pictures
     attributes:
       label: Screenshots or recording
@@ -34,6 +40,12 @@ body:
     attributes:
       label: Page
       options: [Home, Overview, Model, Look, Motion, Settings, Other]
+  - type: input
+    id: version
+    attributes:
+      label: Kinemate version
+      description: Under Settings › About.
+      placeholder: 0.1.0
   - type: input
     id: computer
     attributes:

@@ -37,9 +37,10 @@ test("Report a problem fills in the version and system, and nothing that names y
   const menu = await openMenu(page);
   const href = (await menu.getByRole("menuitem", { name: "Report a problem" }).getAttribute("href"))!;
   expect(href).toMatch(/^https:\/\/github\.com\/[^/]+\/kinemate\/issues\/new\?/);
-  const body = new URL(href).searchParams.get("body")!;
-  expect(body).toMatch(/Kinemate version: \d+\.\d+\.\d+/);
-  expect(body).toMatch(/Operating system: (macOS|Windows|Linux)/);
+  const filled = new URL(href).searchParams;
+  expect(filled.get("template")).toBe("bug_report.yml");
+  expect(filled.get("version")).toMatch(/^\d+\.\d+\.\d+/);
+  expect(filled.get("computer")).toMatch(/^(macOS|Windows|Linux)$/);
   const text = decodeURIComponent(href.replaceAll("+", " "));
   for (const personal of ["Engineer A", "Computer A", "e2e-home"]) expect(text).not.toContain(personal);
 });
