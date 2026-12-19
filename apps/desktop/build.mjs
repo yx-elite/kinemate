@@ -3,6 +3,7 @@
 // as one file (pack.mjs), since the app has no repo to run its TypeScript from.
 import { execFileSync } from "node:child_process";
 import { cpSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { build } from "esbuild";
 import { flatten } from "./flatten.mjs";
@@ -30,6 +31,9 @@ if (process.platform === "win32") {
   console.log(`The app carries its own Visual C++ runtime: ${carried.join(", ")}.`);
 }
 
+const from = (file) => createRequire(file);
+const functions = from(path.join(repo, "packages", "geometry", "package.json")).resolve("@gltf-transform/functions");
+const pictures = path.join(path.dirname(from(functions).resolve("ndarray-pixels")), "ndarray-pixels-browser.js");
 await build({
   entryPoints: [path.join(repo, "packages", "geometry", "src", "pack", "main.ts")],
   outfile: path.join(bundle, "pack.mjs"),
@@ -38,5 +42,8 @@ await build({
   format: "esm",
   // Some of its packages load Node's own modules with require, which a bundled ES module lacks.
   banner: { js: 'import { createRequire as bundleRequire } from "node:module"; const require = bundleRequire(import.meta.url);' },
+  // The packer never opens a picture. The Node build of this picture package loads sharp, a native
+  // package that the one file can't carry, so the packer takes the build that loads nothing.
+  alias: { "ndarray-pixels": pictures },
   logLevel: "warning",
 });

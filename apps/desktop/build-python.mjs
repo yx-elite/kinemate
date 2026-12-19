@@ -1,10 +1,9 @@
 // Builds the desktop app's private Python into .cache/bundle: a copy of the standalone Python that
 // uv installed for this repo, with only the worker and the tool box in it, at the versions in uv.lock.
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { EVERY_MODULE } from "./python-modules.mjs";
+import { ALONE, EVERY_MODULE, processConveyor } from "./python-modules.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const cache = path.join(import.meta.dirname, ".cache");
@@ -81,16 +80,8 @@ function trimVtk(site) {
  * away, or a package our code uses without listing it, fails the build here with its name.
  */
 function checkWorks() {
-  const alone = { cwd: tmpdir(), env: { PYTHONUTF8: "1", SYSTEMROOT: process.env.SYSTEMROOT ?? "" }, encoding: "utf8" };
-  execFileSync(python, ["-I", "-c", EVERY_MODULE], alone);
-
+  execFileSync(python, ["-I", "-c", EVERY_MODULE], ALONE);
   run("uv", ["run", "kinemate-make-test-machine", "conveyor"]);
-  const job = mkdtempSync(path.join(tmpdir(), "kinemate-check-"));
-  const step = path.join(repo, ".cache", "test-machines", "test-conveyor.step");
-  const request = { format: 1, job: "process", step, out: job, sha256: "0".repeat(64), recipe: 1, reopen: path.join(job, "reopen.xbf") };
-  writeFileSync(path.join(job, "request.json"), JSON.stringify(request));
-  execFileSync(python, ["-I", "-m", "kinemate_worker", job], alone);
-  if (!existsSync(path.join(job, "raw.glb"))) throw new Error("The private Python ran the test conveyor but made no 3D model.");
-  rmSync(job, { recursive: true });
+  rmSync(processConveyor(python), { recursive: true });
   console.log("The private Python works alone: every module imports and the test conveyor processes.");
 }
