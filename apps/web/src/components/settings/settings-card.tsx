@@ -1,12 +1,18 @@
 import type { ReactNode } from "react";
+import { Turn } from "@/components/reveal";
 import { SectionCard } from "@/components/section-card";
 import { cn } from "cn";
 
-/** A titled tray of stacked setting rows inside an elevated sheet, split by thin lines. */
-export function SettingsCard({ title, description, actions, children }: { title?: ReactNode; description?: string; actions?: ReactNode; children: ReactNode }) {
+/**
+ * A titled tray of stacked setting rows inside an elevated sheet, split by thin lines. With `turn`,
+ * the description and the rows belong to one thing, such as the AI you use: a new `turn` turns both
+ * to the new content together (`Turn`).
+ */
+export function SettingsCard({ title, description, actions, turn, children }: { title?: ReactNode; description?: string; actions?: ReactNode; turn?: string; children: ReactNode }) {
+  const rows = <dl className="divide-y divide-border/50">{children}</dl>;
   return (
-    <SectionCard title={title} description={description} actions={actions}>
-      <dl className="divide-y divide-border/50">{children}</dl>
+    <SectionCard title={title} description={turn !== undefined && description ? <Turn id={turn}>{description}</Turn> : description} actions={actions}>
+      {turn !== undefined ? <Turn id={turn}>{rows}</Turn> : rows}
     </SectionCard>
   );
 }

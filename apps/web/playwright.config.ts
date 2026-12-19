@@ -26,6 +26,9 @@ const fakeClaude = path.resolve("..", "..", "packages", "ai", "test", "fake-clau
 // one test that pays for a real run (in motion.spec.ts). Every other run uses the stand-in.
 export const realClaude = !!process.env.KINEMATE_E2E_REAL_CLAUDE;
 const fakeBrowser = path.resolve("..", "..", "packages", "ai", "test", "fake-browser.mjs");
+// The other AIs count as not installed, whatever this computer has: each of these points at no file.
+const noProgram = path.resolve(".cache", "e2e-no-such-program");
+const otherAis = Object.fromEntries(["CODEX", "ANTIGRAVITY", "GEMINI_CLI", "OPENCODE"].map((name) => [`KINEMATE_${name}_PATH`, noProgram]));
 // The second helper runs the stand-in worker, which can hang on purpose. It writes the ids of its
 // programs here, so a test can check that Cancel ended them all.
 export const standInPids = path.resolve(".cache", "e2e-stand-in-pids.json");
@@ -45,6 +48,7 @@ export const firstHelperEnv = {
   // The stand-in keeps its sessions under the test home, and deleting a chat looks for its
   // session there too, never in your own Claude Code folder.
   ...(!realClaude && { KINEMATE_CLAUDE_PATH: fakeClaude, FAKE_CLAUDE_SESSIONS: path.join(testHome, "claude-sessions"), CLAUDE_CONFIG_DIR: path.join(testHome, "claude") }),
+  ...otherAis,
   FAKE_CLAUDE_CASE_FILE: fakeClaudeCase,
   FAKE_CLAUDE_SIGNED_IN: fakeSignedIn,
   BROWSER: fakeBrowser,

@@ -1,65 +1,131 @@
 "use client";
 
-import type { ProviderKind } from "@kinemate/schema";
-import { Reveal } from "@/components/reveal";
-import { type ReactNode, useRef, useState } from "react";
-import { CheckList, useProviderChecks } from "./provider-checks";
-import { ApiKeyField, keyProblem, ProviderChoice } from "./provider-choice";
+import type { CheckProblem } from "@kinemate/schema";
+import { Button } from "@/components/ui/button";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { z } from "zod";
+import { api } from "@/lib/api";
+import { useWindows } from "@/lib/shortcuts";
+import { Spinner } from "./check-parts";
+import { FixActions, FoldingChecks, useProviderChecks } from "./provider-checks";
+import { ApiKeyField, firstReady, ProviderTabs, useKeyField } from "./provider-choice";
+import { fixOf, infoOf, PROVIDERS, type ProviderId, type ProviderInfo } from "./providers";
+import { useProviders } from "./use-providers";
 
 /**
- * Choose how Kinemate talks to the AI, then watch the ticks prove it works. Choosing Claude Code
- * starts the ticks at once. The API key way starts them when you check the key. The helper saves
- * the choice when the last tick passes. `children` places the choice and ticks (`body`) and its
- * own buttons, and learns whether every tick has passed.
+ * Pick the AI that runs Kinora from the tabs, then watch the ticks prove it works. Each AI shows as
+ * soon as it answered: the first on the list that works is picked and tested at once, without waiting
+ * for the slower ones further down. Picking a ready AI starts its ticks with its own sign-in. One that
+ * isn't ready shows its next step instead (Sign in, or how to install it) and Check again, which starts
+ * its ticks. An AI that takes an API key offers that way too, and starts the ticks when you check the
+ * key; a key that passes is kept in the keychain. Nothing is chosen until Continue: `children` places
+ * the tabs and ticks (`body`) and its own buttons, learns whether every tick has passed, and gets
+ * `keep`, which saves the AI whose ticks passed.
  */
-export function ProviderSetup({ children }: { children: (body: ReactNode, state: { passed: boolean }) => ReactNode }) {
-  const [mode, setMode] = useState<ProviderKind | null>(null);
-  const [apiKey, setApiKey] = useState("");
-  const [keyError, setKeyError] = useState<string>();
-  const keyInput = useRef<HTMLInputElement>(null);
+export function ProviderSetup({ children }: { children: (body: ReactNode, state: { passed: boolean; keep: () => Promise<void> }) => ReactNode }) {
+  const [picked, setPicked] = useState<ProviderId | null>(null);
   const checks = useProviderChecks();
+  const { entries, refresh } = useProviders(null);
+  // Until you pick one, the first AI that works, or the first on the list for its next step.
+  const first = firstReady(entries);
+  const id = picked ?? (first === undefined ? null : (first ?? PROVIDERS[0].id));
+  const info = id && infoOf(id);
+  const status = id && entries[id]?.status;
+  const ready = status?.state === "ready";
 
-  function choose(next: ProviderKind) {
-    setMode(next);
+  // The AI shown starts its ticks once it is known to work, by itself or after you picked it: once each time it is shown.
+  const started = useRef<ProviderId | null>(null);
+  useEffect(() => {
+    if (!id || !ready || started.current === id) return;
+    started.current = id;
+    void checks.run(id, undefined, { save: false });
+    // Only when another AI shows or turns ready. The ticks must not start again as they change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, ready]);
+
+  function choose(next: ProviderId) {
+    setPicked(next);
+    started.current = null;
     checks.reset();
-    if (next === "claude-code") void checks.run("claude-code");
-    else requestAnimationFrame(() => keyInput.current?.focus());
   }
 
-  function checkKey() {
-    const problem = keyProblem(apiKey);
-    setKeyError(problem);
-    if (!problem) void checks.run("api-key", apiKey.trim());
+  // After a sign-in or an install: the tabs learn it, and the ticks prove it.
+  function checkAgain() {
+    if (!id) return;
+    started.current = id;
+    void refresh();
+    void checks.run(id, undefined, { save: false });
   }
+
+  // Nothing is saved before Continue: the ticks tested the AI, and a key's ticks only kept the key.
+  const keep = async () => {
+    if (checks.unsaved) await api.post("provider", z.null(), { kind: checks.unsaved });
+  };
 
   const body = (
     <div className="flex flex-col">
-      <ProviderChoice value={mode} onChange={choose} />
-      {/* Each part below carries its own space above, so the space grows and shrinks with it. */}
-      <Reveal show={mode === "api-key"} className="-m-1 p-1">
-        <div className="mt-4 border-t border-border/50 pt-4">
-          <ApiKeyField
-            value={apiKey}
-            onChange={(next) => {
-              setApiKey(next);
-              setKeyError(undefined);
-              checks.reset();
-            }}
-            onSubmit={checkKey}
-            error={keyError}
-            busy={checks.running}
-            inputRef={keyInput}
-          />
-        </div>
-      </Reveal>
-      <Reveal show={!!checks.ticks}>
-        {checks.ticks && (
-          <div className="pane mt-4 px-4 py-1.5">
-            <CheckList ticks={checks.ticks} onTryAgain={(step) => void checks.retry(step)} />
-          </div>
-        )}
-      </Reveal>
+      <ProviderTabs value={id} onChange={choose} wide />
+      {!status && (
+        <p role="status" className="pane mt-3 flex items-center gap-2 px-4 py-3 text-[13px] text-muted-foreground">
+          <Spinner label="Looking" />
+          Looking for {info ? info.name : "AIs"} on this computer…
+        </p>
+      )}
+      {info && status?.state === "problem" && !checks.list && <NextStep key={`step-${info.id}`} info={info} problem={status.check} onCheck={checkAgain} />}
+      {/* Each part carries its own space above, so the space grows and shrinks with it. */}
+      <FoldingChecks list={checks.list} onTryAgain={(step) => void checks.retry(step)} className="pane mt-3 px-4 py-1.5" lineClassName="mt-3 px-4" />
+      {info && info.key && <KeyWay key={`key-${info.id}`} keyOf={info.key} checks={checks} />}
     </div>
   );
-  return children(body, { passed: checks.passed });
+  return children(body, { passed: checks.passed, keep });
+}
+
+/**
+ * What an AI that isn't ready needs: why, then Sign in, or how to install it behind "How to install",
+ * and Check again.
+ */
+function NextStep({ info, problem, onCheck }: { info: ProviderInfo; problem: CheckProblem; onCheck: () => void }) {
+  const windows = useWindows();
+  const [open, setOpen] = useState(false);
+  const folded = problem.problem === "missing" && !open;
+  return (
+    <div role="group" aria-label="Next step" className="pane mt-3 flex flex-col items-start gap-2 px-4 py-3">
+      <p className="text-[13px] leading-5 text-muted-foreground">{problem.message}</p>
+      {folded ? (
+        <Button variant="raised" size="sm" onClick={() => setOpen(true)}>
+          How to install
+        </Button>
+      ) : (
+        <FixActions fix={fixOf(problem, info, windows)} onTryAgain={onCheck} again="Check again" />
+      )}
+    </div>
+  );
+}
+
+/** The other way for an AI that takes one: a quiet line that opens the key field, which then starts the ticks. */
+function KeyWay({ keyOf, checks }: { keyOf: NonNullable<ProviderInfo["key"]>; checks: ReturnType<typeof useProviderChecks> }) {
+  const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const field = useKeyField(keyOf, checks, { save: false });
+  if (!open) {
+    return (
+      <Button
+        variant="link"
+        size="sm"
+        className="mt-2 -ml-2.5 self-start"
+        onClick={() => {
+          setOpen(true);
+          checks.reset();
+          requestAnimationFrame(() => input.current?.focus());
+        }}
+      >
+        Use an API key instead
+      </Button>
+    );
+  }
+  return (
+    <div className="mt-4 border-t border-border/50 pt-4">
+      <ApiKeyField {...field} inputRef={input} />
+    </div>
+  );
 }

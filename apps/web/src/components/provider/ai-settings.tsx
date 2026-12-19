@@ -1,159 +1,229 @@
 "use client";
 
-import { CheckResult, type Provider } from "@kinemate/schema";
+import { CheckResult, type Provider, type ProviderEntry, type ProviderKind } from "@kinemate/schema";
 import { useRouter } from "next/navigation";
-import { AppDialog, DialogHeading } from "@/components/app-dialog";
+import { useEffect, useRef, useState } from "react";
 import { DeleteButton } from "@/components/delete-button";
-import { SettingsCard, SettingsRow, SettingsStatus } from "@/components/settings/settings-card";
+import { Turn } from "@/components/reveal";
+import { useSavedChoices } from "@/components/saved-choices";
+import { SectionCard } from "@/components/section-card";
+import { SelectMenu } from "@/components/select-menu";
+import { type AccountProps, PlanLimitsRow } from "@/components/settings/account-limits";
+import { SettingsRow, SettingsStatus } from "@/components/settings/settings-card";
 import { StatusDot } from "@/components/status-dot";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
-import { DialogBody, DialogClose, DialogFooter, DialogSheet } from "@/components/ui/dialog";
+import { AGENT } from "@/lib/agent";
 import { api } from "@/lib/api";
-import { KIND_NAMES, statusDot, statusLine, useProviderStatus } from "./ai-status";
-import { CheckList, useProviderChecks } from "./provider-checks";
-import { ProviderSetup } from "./provider-setup";
-import { SignIn } from "./sign-in";
+import { useWindows } from "@/lib/shortcuts";
+import { statusLine, useProviderStatus } from "./ai-status";
+import { CopyCommand } from "./check-parts";
+import { FixActions, FoldingChecks, useProviderChecks } from "./provider-checks";
+import { ApiKeyField, firstReady, isReady, ProviderTabs, useKeyField } from "./provider-choice";
+import { detailOf, fixOf, idOf, infoOf, kindOf, modelFor, PROVIDERS, type ProviderId, type ProviderInfo, summaryOf } from "./providers";
+import { useModelList, useProviders } from "./use-providers";
 
-const KIND_TEXT: Record<Provider["kind"], string> = {
-  "claude-code": "Runs Claude Code on this computer, with your own sign-in and plan.",
-  "api-key": "Your own Anthropic API key. You pay for what you use.",
-  antigravity: "Runs Antigravity on this computer, with your own Google sign-in.",
-  "gemini-cli": "Runs Gemini CLI on this computer, with your own Google sign-in.",
-  opencode: "Runs OpenCode on this computer, with the providers you set up in it.",
-  codex: "Runs Codex on this computer, with your own sign-in or the provider you set up in it.",
+/**
+ * Settings › AI: one card. Every AI that can run Kinora is a tab with its mark. Under the tabs, the one
+ * you look at: its status, its plan limits, its key, its model and what is different about it, or for
+ * one that isn't ready its next step. A click on a ready AI switches to it, and one you set up here
+ * becomes the one you use once its ticks pass while its tab still shows; until then the AI you used
+ * stays. Before you pick a tab, the AI you use shows, or with none the first on the list that works.
+ * A tab you pick turns the card's rows to its AI at once (`Turn`). Picking a ready AI runs its test
+ * on its own tab, so the rows turn only once: the tab's status, then its Active tag and its plan
+ * limits, which open once the new AI's usage answers, with the Account and limits card.
+ */
+export function AiSettings({ provider, account }: { provider: Provider | null; account?: AccountProps | null }) {
+  const chosen = provider?.kind ?? null;
+  const active = chosen && idOf(chosen);
+  const [picked, setPicked] = useState<ProviderId | null>(null);
+  const { entries, refresh } = useProviders(chosen);
+  const shown = picked ?? active ?? firstReady(entries) ?? PROVIDERS[0].id;
+  const router = useRouter();
+  const status = useProviderStatus();
+  const checks = useProviderChecks();
+  // After anything that may change which AI is used or how: the tabs, the rail's button and the page's own settings.
+  const settle = async () => {
+    await Promise.all([refresh(), status.refresh()]);
+    router.refresh();
+  };
+  // The ticks of the AI shown, saved as the one you use once they pass. Another tab clears them, and they never save after.
+  const use = () => checks.run(kindOf(shown, chosen)).then(settle);
+  // A tab you pick tests its AI once it is known to work, also when the helper answers after your click: once each time you pick it.
+  // Ticks already on the tab, such as from Check again or a key, tested it, so it turning ready after them never asks again.
+  const started = useRef<ProviderId | null>(null);
+  const pickedReady = !!picked && isReady(entries[picked]);
+  useEffect(() => {
+    if (!picked || picked === active || !pickedReady || started.current === picked || checks.list) return;
+    started.current = picked;
+    void use();
+    // Only when you pick a tab or its AI turns ready. The ticks must not start again as they change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picked, pickedReady]);
+  function pick(id: ProviderId) {
+    setPicked(id);
+    started.current = null;
+    checks.reset();
+  }
+  return (
+    <SectionCard
+      title="AI provider"
+      description={<Turn id={active ?? "none"}>{active ? `${AGENT} runs on ${infoOf(active).name}, your own copy on this computer.` : `Not set up yet. Pick the AI that runs ${AGENT}.`}</Turn>}
+    >
+      <div className="px-4 pt-4">
+        <ProviderTabs value={shown} onChange={pick} />
+      </div>
+      <Turn id={shown}>
+        <ProviderCard info={infoOf(shown)} entry={entries[shown]} kind={kindOf(shown, chosen)} active={active === shown} checks={checks} onUse={use} settle={settle} account={account} />
+      </Turn>
+    </SectionCard>
+  );
+}
+
+type CardProps = {
+  info: ProviderInfo;
+  /** Its quiet status, once the helper answered. */
+  entry?: ProviderEntry;
+  /** The way it runs now: for Claude Code, with your sign-in or your API key. */
+  kind: ProviderKind;
+  /** True for the AI you use. */
+  active: boolean;
+  checks: ReturnType<typeof useProviderChecks>;
+  /** Runs its ticks, and makes it the one you use once they pass. */
+  onUse: () => Promise<unknown>;
+  /** Reads every AI's status again, and the page. */
+  settle: () => Promise<unknown>;
+  /** Who pays for the AI you use, for its plan limits. */
+  account?: AccountProps | null;
 };
 
-/** Settings → AI settings: what is chosen, whether it works, and the saved key. */
-export function AiSettings({ provider }: { provider: Provider | null }) {
-  if (!provider) {
-    return (
-      <SettingsCard
-        title="How Kinemate talks to the AI"
-        description="Choose Claude Code or your own Anthropic API key."
-        actions={<ChooseProvider label="Set up…" primary />}
-      >
-        <SettingsStatus
-          label="Status"
-          value="Not set up yet"
-          detail="Kinemate needs the AI to suggest how a machine moves. Choose how it talks to the AI."
-        />
-      </SettingsCard>
-    );
-  }
+/**
+ * The rows of the AI on the chosen tab: its status with Test again or Use, or its next step (Sign in,
+ * or the command that installs it, and Check again), and the ticks. Then its plan limits, its key,
+ * its model and its note.
+ */
+function ProviderCard({ info, entry, kind, active, checks, onUse, settle, account }: CardProps) {
+  const status = entry?.status;
+  const ready = status?.state === "ready";
+  const summary = summaryOf(entry, active);
+  const problem = status?.state === "problem" && !checks.list ? status.check : null;
+  const windows = useWindows();
+  const test = () => void onUse();
 
   return (
-    <SettingsCard
-      title={
-        <>
-          <span>{KIND_NAMES[provider.kind]}</span>
-          <Tag>Active</Tag>
-        </>
-      }
-      description={KIND_TEXT[provider.kind]}
-      actions={<ChooseProvider label="Change…" />}
-    >
-      <StatusBlock kind={provider.kind} />
-      {provider.kind === "api-key" && (
-        <SettingsRow label="API key" description="Kept in this computer's keychain, never in a file." action={<RemoveKey />}>
-          <p className="text-foreground">Saved in your keychain</p>
+    <dl className="divide-y divide-border/50">
+      <SettingsStatus
+        label="Status"
+        value={
+          status && summary.dot ? (
+            <span className="flex flex-wrap items-center gap-2">
+              <StatusDot state={summary.dot}>{ready ? statusLine({ ...status, kind: info.id }) : summary.text}</StatusDot>
+              {active && <Tag>Active</Tag>}
+            </span>
+          ) : (
+            <span className="text-muted-foreground">Checking…</span>
+          )
+        }
+        detail={detailOf(entry)}
+        action={
+          ready && (
+            <div className="flex items-center gap-1">
+              {kind === "claude-code" && <SignOut onSignedOut={checks.reset} after={settle} />}
+              <Button variant={active ? "raised" : "default"} size="sm" disabled={checks.running} onClick={test}>
+                {checks.running ? "Testing…" : active ? "Test again" : `Use ${info.name}`}
+              </Button>
+            </div>
+          )
+        }
+      >
+        {problem && (
+          <div className="flex flex-col items-start gap-2">
+            <FixActions fix={fixOf(problem, info, windows)} onTryAgain={test} again="Check again" />
+          </div>
+        )}
+        <FoldingChecks list={checks.list} onTryAgain={(step) => void checks.retry(step).then(settle)} className="border-t border-border/50" />
+      </SettingsStatus>
+      {account && <PlanLimitsRow {...account} show={active && ready} />}
+      {info.key &&
+        (entry?.keySaved ? (
+          <SavedKey info={info} entry={entry} active={active} after={settle} onUse={kind !== info.key.mode ? () => void checks.run(info.key!.mode).then(settle) : undefined} busy={checks.running} />
+        ) : (
+          <KeyRow keyOf={info.key} checks={checks} after={settle} />
+        ))}
+      {ready && <ModelRow kind={kind} name={info.name} />}
+      {info.note && (
+        <SettingsRow label={info.note.label} description={info.note.command ? undefined : info.note.text}>
+          {info.note.command && (
+            <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+              <span>{info.note.text}</span>
+              <CopyCommand command={info.note.command} />
+            </div>
+          )}
         </SettingsRow>
       )}
-    </SettingsCard>
+    </dl>
+  );
+}
+
+/** Paste a key: the ticks run with it, and it is saved once it answered the test question. */
+function KeyRow({ keyOf, checks, after }: { keyOf: NonNullable<ProviderInfo["key"]>; checks: ReturnType<typeof useProviderChecks>; after: () => void }) {
+  const field = useKeyField(keyOf, checks, { after });
+  return (
+    <SettingsRow label={keyOf.name} description="Saved in your keychain once it answers a test question.">
+      <ApiKeyField {...field} bare />
+    </SettingsRow>
   );
 }
 
 /**
- * The status from the quiet check, and Test again, which runs all three ticks. In Claude Code
- * mode it offers Sign out while signed in, and Sign in while signed out.
+ * A saved key, and Remove key, which asks first. Without its key, Claude Code's API key way can't reach
+ * the AI, and another AI goes back to its own sign-in. Claude Code with your sign-in never used it, so
+ * there `onUse` offers Use key: the ticks of its API key way, with the saved key.
  */
-function StatusBlock({ kind }: { kind: Provider["kind"] }) {
-  const { status, refresh } = useProviderStatus();
-  const checks = useProviderChecks();
-  const dot = statusDot(status);
-  const problem = status?.state === "problem" && !checks.ticks ? status.check : null;
-  const detail = problem ? problem.message : status?.state === "ready" ? "Everything looks good. Run a full test any time." : undefined;
-  const testAgain = async () => {
-    await checks.run(kind);
-    await refresh();
-  };
-
+function SavedKey({ info, entry, active, after, onUse, busy }: { info: ProviderInfo; entry: ProviderEntry; active: boolean; after: () => void; onUse?: () => void; busy: boolean }) {
+  const { kind } = entry;
+  const alone = kind === "api-key";
   return (
-    <SettingsStatus
-      label="Status"
-      value={dot ? <StatusDot state={dot}>{statusLine(status)}</StatusDot> : <span className="text-muted-foreground">Checking…</span>}
-      detail={detail}
+    <SettingsRow
+      label={info.key!.name}
+      description="Kept in this computer's keychain, never in a file."
       action={
         <div className="flex items-center gap-1">
-          {kind === "claude-code" && status?.state === "ready" && <SignOut onSignedOut={checks.reset} />}
-          <Button variant="raised" size="sm" disabled={checks.running} onClick={testAgain}>
-            {checks.running ? "Testing…" : "Test again"}
-          </Button>
-        </div>
-      }
-    >
-      {problem?.fix && "action" in problem.fix && <SignIn command={problem.fix.command} onSignedIn={() => void testAgain()} tryAgain={null} />}
-      {checks.ticks && (
-        <div className="border-t border-border/50">
-          <CheckList
-            ticks={checks.ticks}
-            onTryAgain={async (step) => {
-              await checks.retry(step);
-              await refresh();
-            }}
-          />
-        </div>
-      )}
-    </SettingsStatus>
-  );
-}
-
-/** The same choice and ticks as the welcome page, in a dialog. The helper saves the choice when every tick passes. */
-function ChooseProvider({ label, primary }: { label: string; primary?: boolean }) {
-  const router = useRouter();
-  const { refresh } = useProviderStatus();
-  return (
-    <AppDialog
-      wide
-      trigger={
-        <Button variant={primary ? "default" : "raised"} size="sm">
-          {label}
-        </Button>
-      }
-      onOpenChange={(open) => {
-        if (open) return;
-        void refresh();
-        router.refresh();
-      }}
-    >
-      {(close) => (
-        <ProviderSetup>
-          {(body, { passed }) => (
-            <>
-              <DialogSheet>
-                <DialogHeading title="Choose how Kinemate talks to the AI" description="Kinemate checks that it works before it saves your choice." />
-                <DialogBody>{body}</DialogBody>
-              </DialogSheet>
-              <DialogFooter>
-                <DialogClose render={<Button type="button" variant="raised" />}>Cancel</DialogClose>
-                <Button disabled={!passed} onClick={close}>
-                  Done
-                </Button>
-              </DialogFooter>
-            </>
+          {onUse && (
+            <Button variant="raised" size="sm" className="-my-1" disabled={busy} onClick={onUse}>
+              Use key
+            </Button>
           )}
-        </ProviderSetup>
-      )}
-    </AppDialog>
+          <AskFirst label="Remove key" title="Remove your API key?" description="Kinemate deletes it from this computer's keychain." done="API key removed" atEdge run={() => api.delete("provider/key", { kind })} after={after}>
+            {alone && active ? "The AI stops working until you set it up again." : kind === "claude-code" ? `${info.name} keeps its own sign-in.` : `${info.name} goes back to its own sign-in.`}
+          </AskFirst>
+        </div>
+      }
+    >
+      <p className="text-foreground">Saved in your keychain</p>
+    </SettingsRow>
   );
 }
 
-/** Removes the key from the keychain, after asking. The AI then goes back to not chosen. */
-function RemoveKey() {
+/**
+ * The model Kinora runs on with this AI, from the AI's own list. Saved in settings.json; the chat's bar
+ * changes the same one. An AI that can't list its models runs on its own default, and the row says so.
+ */
+function ModelRow({ kind, name }: { kind: ProviderKind; name: string }) {
+  const { choices, choose, error } = useSavedChoices();
+  const { models, asked } = useModelList(kind);
   return (
-    <AskFirst label="Remove key" title="Remove your API key?" description="Kinemate deletes it from this computer's keychain." done="API key removed" atEdge run={() => api.delete("provider/key")}>
-      The AI stops working until you set it up again.
-    </AskFirst>
+    <SettingsRow
+      label="Model"
+      description={error ?? (models.length > 0 || !asked ? `What ${AGENT} runs on. The chat's bar changes it too.` : `${name} can't list its models, so it picks one itself.`)}
+      action={
+        models.length > 0 ? (
+          <SelectMenu label="Model" value={modelFor(choices.models[kind], models, kind) ?? ""} options={models.map((model) => ({ value: model.id, label: model.name }))} onChange={(model) => choose({ models: { ...choices.models, [kind]: model } })} />
+        ) : (
+          <span className="text-[13px] text-muted-foreground">{asked ? "Its own default" : `Asking ${name}…`}</span>
+        )
+      }
+    />
   );
 }
 
@@ -161,7 +231,7 @@ function RemoveKey() {
  * Signs Claude Code out, after asking. Kinemate uses your own Claude Code login, so this signs it
  * out on the whole computer. Afterwards the status offers Sign in again.
  */
-function SignOut({ onSignedOut }: { onSignedOut: () => void }) {
+function SignOut({ onSignedOut, after }: { onSignedOut: () => void; after: () => void }) {
   return (
     <AskFirst
       label="Sign out"
@@ -173,30 +243,17 @@ function SignOut({ onSignedOut }: { onSignedOut: () => void }) {
         if (!check.ok && check.problem !== "signed-out") throw new Error(check.message);
         onSignedOut();
       }}
+      after={after}
     >
       This signs Claude Code out on this computer, including in your terminal and other apps. You can sign in again any time.
     </AskFirst>
   );
 }
 
-/** The red-when-pointed button that asks first, then runs `run` and reads the AI status again. */
-function AskFirst({ label, title, description, done, run, atEdge, children }: { label: string; title: string; description: string; done: string; run: () => Promise<unknown>; atEdge?: boolean; children: string }) {
-  const router = useRouter();
-  const { refresh } = useProviderStatus();
+/** The red-when-pointed button that asks first, then runs `run`, and `after` once it is done. */
+function AskFirst({ label, title, description, done, run, after, atEdge, children }: { label: string; title: string; description: string; done: string; run: () => Promise<unknown>; after: () => void; atEdge?: boolean; children: string }) {
   return (
-    <DeleteButton
-      words
-      label={label}
-      className={atEdge ? "-my-1 -mr-2.5" : undefined}
-      title={title}
-      description={description}
-      onDelete={async () => {
-        await run();
-        await refresh();
-      }}
-      done={done}
-      onDone={router.refresh}
-    >
+    <DeleteButton words label={label} className={atEdge ? "-my-1 -mr-2.5" : undefined} title={title} description={description} onDelete={run} done={done} onDone={after}>
       {children}
     </DeleteButton>
   );

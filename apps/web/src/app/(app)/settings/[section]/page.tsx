@@ -27,7 +27,7 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
     content: ProfileSection,
   },
   ai: {
-    description: "How Kinemate talks to the AI, and whether it works.",
+    description: `Which AI runs ${AGENT}, whether it works, and what it costs.`,
     content: AiProviderSection,
   },
   voice: {

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { browserOpened, changeSettings, fakeFinishesSignIn, fakeSays, freshAi, readSettings, savedTestKey } from "./provider";
+import { browserOpened, changeSettings, fakeFinishesSignIn, fakeSays, freshAi, readSettings, savedTestKey, ticksPassed } from "./provider";
 
 freshAi({ firstStart: true });
 
@@ -10,8 +10,9 @@ const KEY = "sk-ant-api03-browser-test-secret-part";
 
 const ticks = (page: Page) => page.getByRole("list", { name: "Checks" }).getByRole("listitem");
 const passedTicks = (page: Page) => page.getByRole("list", { name: "Checks" }).locator('[data-state="passed"]');
-const claudeCode = (page: Page) => page.getByRole("radio", { name: "Use Claude Code" });
-const apiKey = (page: Page) => page.getByRole("radio", { name: "Use an API key" });
+const claudeCode = (page: Page) => page.getByRole("radio", { name: "Claude Code", exact: true });
+const withKey = (page: Page) => page.getByRole("button", { name: "Use an API key instead" });
+const nextStep = (page: Page) => page.getByRole("group", { name: "Next step" });
 const face = (page: Page) => page.getByRole("img", { name: "Your picture" });
 const profileStep = (page: Page) => page.getByRole("region", { name: "How teammates see you" });
 
@@ -26,22 +27,23 @@ async function openAiStep(page: Page) {
   await expect(profileStep(page)).toBeHidden();
 }
 
-/** Chooses the API key way on the welcome page, and checks `key`. */
+/** Picks Claude Code and its API key way on the welcome page, and checks `key`. */
 async function checkKey(page: Page, key: string) {
   await openAiStep(page);
-  await apiKey(page).click();
+  await claudeCode(page).click();
+  await withKey(page).click();
   await page.getByLabel("Your API key").fill(key);
   await page.getByRole("button", { name: "Check key" }).click();
 }
 
-/** Chooses Claude Code while the fake is signed out, and gives the failed "You are signed in" tick. */
+/** Opens the AI step while the fake is signed out: no AI is ready, so Claude Code shows its next step. */
 async function signedOut(page: Page) {
   await fakeSays("signed-out");
   await openAiStep(page);
-  await claudeCode(page).click();
-  const signedIn = ticks(page).filter({ hasText: "You are signed in" });
-  await expect(signedIn).toHaveAttribute("data-state", "failed");
-  return signedIn;
+  await expect(claudeCode(page)).toBeChecked();
+  const step = nextStep(page);
+  await expect(step).toBeVisible();
+  return step;
 }
 
 test("first start goes to the welcome page, which asks how teammates see you first", { tag: ["@welcome", "@home"] }, async ({ page }) => {
@@ -52,7 +54,8 @@ test("first start goes to the welcome page, which asks how teammates see you fir
   await expect(page.getByLabel("Display name")).toHaveValue("Engineer A");
   await page.getByRole("button", { name: "Skip" }).click();
   await expect(profileStep(page)).toBeHidden();
-  await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
+  // The AI step picks the AI that works and tests it at once.
+  await expect(claudeCode(page)).toBeChecked();
   expect((await readSettings()).profile).toBeUndefined();
 });
 
@@ -78,13 +81,37 @@ test("Continue with nothing changed saves no name and no picture, so files keep 
   expect((await readSettings()).profile).toEqual({});
 });
 
+test("the AI step shows every AI as a tab, picks the one that works, and one that isn't installed says how to get it", { tag: ["@welcome"] }, async ({ page }) => {
+  await openAiStep(page);
+  await expect(page.getByRole("radiogroup", { name: "AI provider" }).getByRole("radio")).toHaveText(["Claude Code", "Codex", "Antigravity", "Gemini CLI", "OpenCode"]);
+  await expect(claudeCode(page)).toBeChecked();
+  await page.getByRole("radio", { name: "Codex", exact: true }).click();
+  const step = nextStep(page);
+  await expect(step).toContainText("Kinemate can't find Codex on this computer.");
+  // The command waits behind a button, so the step stays short.
+  await expect(step.getByText("npm install -g @openai/codex")).toBeHidden();
+  await step.getByRole("button", { name: "How to install" }).click();
+  await expect(step.getByText("npm install -g @openai/codex")).toBeVisible();
+  await expect(step.getByRole("button", { name: "Check again" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
+  expect((await readSettings()).provider).toBeNull();
+});
+
 test("Claude Code mode shows three ticks and lands home", { tag: ["@welcome"] }, async ({ page }) => {
   await openAiStep(page);
   await claudeCode(page).click();
+  // Once they all pass, the ticks fold into one line with how the test question went. It opens them again.
+  await expect(ticksPassed(page)).toContainText("Answered in");
+  await expect(ticksPassed(page)).toContainText("US $0.0001");
+  await expect(page.getByRole("list", { name: "Checks" })).toHaveCount(0);
+  await ticksPassed(page).click();
   await expect(passedTicks(page)).toHaveCount(3);
   await expect(ticks(page).filter({ hasText: "Claude Code is installed" })).toContainText("Claude Code 2.1.337");
   await expect(ticks(page).filter({ hasText: "You are signed in" })).toContainText("Claude subscription");
   await expect(ticks(page).filter({ hasText: "Test question answered" })).toContainText("US $0.0001");
+  // Picking only tests it: nothing is saved yet, so you can still use a key instead.
+  expect((await readSettings()).provider).toBeNull();
+  await expect(withKey(page)).toBeVisible();
 
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/$/);
@@ -92,17 +119,16 @@ test("Claude Code mode shows three ticks and lands home", { tag: ["@welcome"] },
   expect(await readSettings()).toMatchObject({ provider: { kind: "claude-code" }, welcomed: true });
 });
 
-test("a signed-out Claude Code shows the fix, and Try again works", { tag: ["@welcome"] }, async ({ page }) => {
+test("a signed-out Claude Code shows its next step, and Check again runs the ticks", { tag: ["@welcome"] }, async ({ page }) => {
   const signedIn = await signedOut(page);
   await expect(signedIn).toContainText("you are not signed in");
   await expect(signedIn.getByText("claude auth login")).toBeVisible();
-  await expect(ticks(page).filter({ hasText: "Test question answered" })).toHaveAttribute("data-state", "waiting");
   await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
   expect((await readSettings()).provider).toBeNull();
 
   await fakeSays("ok");
-  await signedIn.getByRole("button", { name: "Try again" }).click();
-  await expect(passedTicks(page)).toHaveCount(3);
+  await signedIn.getByRole("button", { name: "Check again" }).click();
+  await expect(ticksPassed(page)).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
 });
 
@@ -115,7 +141,7 @@ test("Sign in opens the browser, waits, and goes on by itself once you are signe
   await expect.poll(async () => (await browserOpened()).slice(before)).toEqual([expect.stringMatching(/oauth\/authorize\?/)]);
 
   await fakeFinishesSignIn();
-  await expect(passedTicks(page)).toHaveCount(3);
+  await expect(ticksPassed(page)).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
 });
 
@@ -125,17 +151,17 @@ test("Cancel stops the sign-in and offers Sign in again", { tag: ["@welcome"] },
   await signedIn.getByRole("button", { name: "Cancel" }).click();
   await expect(signedIn.getByRole("button", { name: "Sign in" })).toBeVisible();
   await expect(signedIn.getByRole("status")).toHaveCount(0);
-  await expect(signedIn).toHaveAttribute("data-state", "failed");
   await expect(signedIn.getByText("claude auth login")).toBeVisible();
 });
 
 test("an API key that isn't one is caught before anything is sent", { tag: ["@welcome"] }, async ({ page }) => {
+  // Picking Claude Code checks its sign-in. Nothing must go out for the key.
   const asked: string[] = [];
-  page.on("request", (request) => void (request.url().includes("/api/provider/check") && asked.push(request.url())));
+  page.on("request", (request) => void (request.url().includes("/api/provider/check") && asked.push(request.postData() ?? "")));
   await checkKey(page, "not-a-key");
   await expect(page.getByRole("alert").filter({ hasText: "It starts with sk-ant-." })).toBeVisible();
   await expect(page.getByLabel("Your API key")).toHaveAttribute("aria-invalid", "true");
-  expect(asked).toEqual([]);
+  expect(asked.filter((body) => body.includes("api-key") || body.includes("not-a-key"))).toEqual([]);
 });
 
 test("a rejected API key is never saved", { tag: ["@welcome"] }, async ({ page }) => {
@@ -158,7 +184,10 @@ test("a working API key goes only to the keychain, never to settings.json or the
   const bodies: string[] = [];
   page.on("response", (response) => void response.text().then((text) => bodies.push(text), () => undefined));
   await checkKey(page, KEY);
-  await expect(passedTicks(page)).toHaveCount(3);
+  await expect(ticksPassed(page)).toBeVisible();
+  // The key is kept, but the AI is chosen only with Continue.
+  expect(await savedTestKey()).toBe(KEY);
+  expect((await readSettings()).provider).toBeNull();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/$/);
 
@@ -192,12 +221,20 @@ test("the welcome page works with the keyboard only", { tag: ["@welcome"] }, asy
   await expect(claudeCode(page)).toBeFocused();
 
   // The arrow keys move the choice, as in any group of radio buttons.
-  await page.keyboard.press("ArrowRight");
-  await expect(apiKey(page)).toBeChecked();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("radio", { name: "Codex", exact: true })).toBeChecked();
+  await page.keyboard.press("ArrowUp");
+  await expect(claudeCode(page)).toBeChecked();
+  await expect(ticksPassed(page)).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(ticksPassed(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(withKey(page)).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(page.getByLabel("Your API key")).toBeFocused();
   await page.keyboard.type(KEY);
   await page.keyboard.press("Enter");
-  await expect(passedTicks(page)).toHaveCount(3);
+  await expect(ticksPassed(page)).toBeVisible();
 
   const next = page.getByRole("button", { name: "Continue" });
   for (let i = 0; i < 10 && !(await next.evaluate((el) => el === document.activeElement)); i++) {
@@ -206,6 +243,8 @@ test("the welcome page works with the keyboard only", { tag: ["@welcome"] }, asy
   await expect(next).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/$/);
+  // Claude Code passed first, but the key you switched to is what you use.
+  expect((await readSettings()).provider).toEqual({ kind: "api-key" });
 });
 
 test("Back returns to your profile with what you chose, and the step count follows", { tag: ["@welcome"] }, async ({ page }) => {

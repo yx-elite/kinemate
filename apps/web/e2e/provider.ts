@@ -1,7 +1,7 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { deleteApiKey, readApiKey } from "@kinemate/ai";
-import { test } from "@playwright/test";
+import { type Page, test } from "@playwright/test";
 import { fakeBrowserRecord, fakeClaudeCase, fakeSignedIn, testHome, testKeychain } from "../playwright.config";
 import { ask } from "./helpers";
 
@@ -9,6 +9,9 @@ import { ask } from "./helpers";
 process.env.KINEMATE_KEYCHAIN_SERVICE = testKeychain;
 
 export const settingsFile = path.join(testHome, "settings.json");
+
+/** The one line the ticks fold into once every one has passed, in Settings and on the welcome page. A click opens them again. */
+export const ticksPassed = (page: Page) => page.getByRole("button", { name: /^3 checks passed/ });
 
 /** What the fake Claude Code says from now on: ok, signed-out, key-rejected, and so on. Signs it out too. */
 export async function fakeSays(answer: string) {
@@ -51,6 +54,6 @@ export function freshAi({ firstStart = false } = {}) {
     await fetch(`${baseURL}/api/provider/sign-in`, { method: "DELETE", headers: { origin: baseURL! } });
     await fakeSays("ok");
     await forgetTestKey();
-    await changeSettings({ provider: null, welcomed: true });
+    await changeSettings({ provider: null, welcomed: true, models: undefined });
   });
 }

@@ -1,5 +1,7 @@
 import type { SeenLimit } from "@kinemate/schema";
 import { cn } from "cn";
+import { motion, useReducedMotion } from "motion/react";
+import { FLUID } from "@/components/reveal";
 
 /** The plan limits Claude Code names, in plain words. A limit of one model only is `seven_day:<model>`. */
 const WINDOWS: Record<string, string> = {
@@ -46,13 +48,18 @@ function fillOf(used: number): string {
   return used >= 50 ? "bg-busy-dot" : "bg-ok-dot";
 }
 
+/** The part of a full-width bar that shows `used` percent. */
+const cut = (used: number) => `inset(0 ${100 - used}% 0 0 round 9999px)`;
+
 /**
  * Each window of your plan's limit: its name, as the program gives it or from its window, when it resets, how much is used and a thin bar
  * whose colour says how much is left.
  * A window that reset since Kinemate saw it shows 0%, as nothing used it since. Small in the side
- * panel, larger in Settings.
+ * panel, larger in Settings. With `grow`, each bar fills from empty as it first shows, such as when
+ * the side panel turns to another AI. A bar whose value changes later eases to it.
  */
-export function PlanLimits({ limits, now = new Date(), small = false }: { limits: readonly SeenLimit[]; now?: Date; small?: boolean }) {
+export function PlanLimits({ limits, now = new Date(), small = false, grow = false }: { limits: readonly SeenLimit[]; now?: Date; small?: boolean; grow?: boolean }) {
+  const reduce = useReducedMotion();
   const scoped = limits.some((limit) => limit.window.startsWith("seven_day:"));
   return (
     <ul aria-label="Plan limits" className={cn("flex flex-col", small ? "gap-2.5" : "gap-3.5")}>
@@ -76,7 +83,13 @@ export function PlanLimits({ limits, now = new Date(), small = false }: { limits
               <span className="shrink-0 tabular-nums">{used}%</span>
             </div>
             <div role="meter" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={used} className={cn("meter w-full overflow-hidden bg-muted", small ? "h-1" : "h-1.5")}>
-              <div className={cn("meter h-full", fillOf(used))} style={{ width: `${used}%` }} />
+              {/* Cut, not sized, so the bar moves on the graphics chip and keeps its round end. */}
+              <motion.div
+                className={cn("meter h-full", fillOf(used))}
+                initial={grow && !reduce ? { clipPath: cut(0) } : false}
+                animate={{ clipPath: cut(used) }}
+                transition={reduce ? { duration: 0 } : { ...FLUID, duration: 0.45 }}
+              />
             </div>
           </li>
         );

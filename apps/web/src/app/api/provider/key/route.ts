@@ -1,14 +1,19 @@
 import { deleteProviderKey, KeychainError } from "@kinemate/ai";
+import { ProviderKind } from "@kinemate/schema";
 import { KinemateError, loadSettings, saveProvider } from "@kinemate/workspace";
+import { z } from "zod";
 import { defineRoute } from "@/server/define-route";
 
 /**
- * Removes the saved API key of the AI you chose. Claude Code in API key mode can't reach the AI
- * without it, so it goes back to not chosen; the others go back to their own sign-in.
+ * Removes the saved API key of one AI: `kind`, or the one you chose. Claude Code in API key mode
+ * can't reach the AI without it, so when it is the one you chose, the AI goes back to not chosen;
+ * the others go back to their own sign-in.
  */
 export const DELETE = defineRoute({
-  handler: async () => {
-    const kind = (await loadSettings()).provider?.kind ?? "api-key";
+  input: z.object({ kind: ProviderKind.optional() }).optional(),
+  handler: async (input) => {
+    const chosen = (await loadSettings()).provider?.kind;
+    const kind = input?.kind ?? chosen ?? "api-key";
     let needsKey: boolean;
     try {
       ({ needsKey } = await deleteProviderKey(kind));
@@ -16,6 +21,6 @@ export const DELETE = defineRoute({
       if (error instanceof KeychainError) throw new KinemateError("KEYCHAIN", error.message);
       throw error;
     }
-    if (needsKey) await saveProvider(null);
+    if (needsKey && (chosen ?? kind) === kind) await saveProvider(null);
   },
 });
