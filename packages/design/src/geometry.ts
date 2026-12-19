@@ -1,7 +1,24 @@
 import type { MarkColors } from "./tokens.ts";
 
 export type SvgNode = {
-  tag: "path" | "line" | "circle" | "rect" | "g" | "defs" | "mask" | "radialGradient" | "stop";
+  tag:
+    | "path"
+    | "line"
+    | "circle"
+    | "rect"
+    | "g"
+    | "defs"
+    | "mask"
+    | "radialGradient"
+    | "linearGradient"
+    | "stop"
+    | "filter"
+    | "feGaussianBlur"
+    | "feOffset"
+    | "feComponentTransfer"
+    | "feFuncA"
+    | "feMerge"
+    | "feMergeNode";
   attrs: Record<string, string | number>;
   children?: SvgNode[];
 };
@@ -58,7 +75,7 @@ export function gridLines(c: MarkColors, strokeWidth: number): Array<[vertical: 
   ]);
 }
 
-const CASE_SENSITIVE_ATTRS = new Set(["pathLength", "viewBox"]);
+const CASE_SENSITIVE_ATTRS = new Set(["pathLength", "viewBox", "stdDeviation", "gradientUnits"]);
 
 export function kebabCase(name: string): string {
   return name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);

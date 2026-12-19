@@ -10,7 +10,7 @@ approved designs are on [board 51 of the logo canvas](https://claude.ai/artifact
 | `@kinemate/design` | The React components below, plus everything from `tokens` |
 | `@kinemate/design/tokens` | `palette`, `markColors`, `uiColors`, `captionColor`, `displayFont`, the 3D stage's colours (`stageLights`, `stageMaterials`, `stageGrid`, `stageMark`, `viewCube`, `backdrops` and `stageFactory`), the pastels (`avatarPastels`, `coverFamilies` and `coverMist`), `over` (one colour laid over another), and the `MarkTheme`, `MarkColors`, `UiMode` and `UiColors` types |
 | `@kinemate/design/styles.css` | `theme.css` and `motion.css`. Import it once, after Tailwind. |
-| `@kinemate/design/assets/*` | `mark-dark.svg`, `mark-light.svg`, `mark-lime.svg` (transparent background), `icon.svg` (app icon), and `banner-dark.svg` and `banner-light.svg` (the animated banner in the root README) |
+| `@kinemate/design/assets/*` | `mark-dark.svg`, `mark-light.svg`, `mark-lime.svg` (transparent background), `icon.svg` (web app icon), `app-icon-mac.svg` and `app-icon-windows.svg` (the desktop app's icons, 1024 px: the mark in carbon on a white tile with a hairline ring; on Apple's grid with a soft shadow for macOS, and a fuller tile whose bigger mark stays readable at 16 px for Windows), and `banner-dark.svg` and `banner-light.svg` (the animated banner in the root README) |
 
 `theme.css` sets `--km-carbon`, `--km-lime`, `--km-stone`, `--km-paper` and `--km-grid` on
 `:root`. It also sets the app's surface and text colours from `uiColors` (`--km-bg`,

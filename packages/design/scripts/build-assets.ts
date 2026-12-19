@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { appIconSvg } from "../src/app-icon.ts";
 import { bannerSvg } from "../src/banner.ts";
 import { backgroundTiles } from "../src/tiles.ts";
 import { kebabCase, markNodes, toSvg, VIEWBOX } from "../src/geometry.ts";
@@ -68,6 +69,8 @@ const outputs: Record<string, string> = {
     ]),
   ),
   "assets/icon.svg": icon,
+  "assets/app-icon-mac.svg": appIconSvg("mac"),
+  "assets/app-icon-windows.svg": appIconSvg("windows"),
   "assets/banner-dark.svg": bannerSvg("dark"),
   "assets/banner-light.svg": bannerSvg("light"),
   "../../apps/web/src/app/icon.svg": icon,
