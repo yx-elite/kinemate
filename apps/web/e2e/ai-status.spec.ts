@@ -230,9 +230,12 @@ test("a ready tab you only looked at never becomes the AI you use, however late 
   await ai(page, "Claude Code").click();
   await saving;
   await expect(ai(page, "Codex")).toBeDisabled();
+  // The card's own actions wait too, so nothing signs the AI out under the save.
+  await expect(card(page).getByRole("button", { name: "Sign out" })).toBeDisabled();
   answerSave();
   await expect(page.getByRole("main")).toContainText("Kinora runs on Claude Code");
   await expect(ai(page, "Codex")).toBeEnabled();
+  await expect(card(page).getByRole("button", { name: "Sign out" })).toBeEnabled();
   expect((await readSettings()).provider).toEqual({ kind: "claude-code" });
 });
 

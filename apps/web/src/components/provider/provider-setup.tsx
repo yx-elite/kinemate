@@ -61,12 +61,20 @@ export function ProviderSetup({ children }: { children: (body: ReactNode, state:
   }
 
   // Nothing is saved before Continue: the ticks tested the AI, and a key's ticks only kept the key.
+  // While Continue saves, the tabs and the AI's actions wait, so the AI saved is the one on screen.
+  const [keeping, setKeeping] = useState(false);
   const keep = async () => {
-    if (checks.unsaved) await api.post("provider", z.null(), { kind: checks.unsaved });
+    if (!checks.unsaved) return;
+    setKeeping(true);
+    try {
+      await api.post("provider", z.null(), { kind: checks.unsaved });
+    } finally {
+      setKeeping(false);
+    }
   };
 
   const body = (
-    <div className="flex flex-col">
+    <fieldset disabled={keeping} className="flex min-w-0 flex-col">
       <ProviderTabs value={id} onChange={choose} wide />
       {!status && (
         <p role="status" className="pane mt-3 flex items-center gap-2 px-4 py-3 text-[13px] text-muted-foreground">
@@ -78,7 +86,7 @@ export function ProviderSetup({ children }: { children: (body: ReactNode, state:
       {/* Each part carries its own space above, so the space grows and shrinks with it. */}
       <FoldingChecks list={checks.list} onTryAgain={(step) => void checks.retry(step)} className="pane mt-3 px-4 py-1.5" lineClassName="mt-3 px-4" />
       {info && info.key && <KeyWay key={`key-${info.id}`} keyOf={info.key} checks={checks} open={keyFor === info.id} onOpen={() => setKeyFor(info.id)} />}
-    </div>
+    </fieldset>
   );
   return children(body, { passed: checks.passed, keep });
 }

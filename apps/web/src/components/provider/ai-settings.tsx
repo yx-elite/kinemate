@@ -115,57 +115,60 @@ function ProviderCard({ info, entry, kind, active, checks, onUse, settle, accoun
   const other = info.key && (kind !== info.key.mode ? info.key.mode : kind !== info.id ? info.id : null);
 
   return (
-    <dl className="divide-y divide-border/50">
-      <SettingsStatus
-        label="Status"
-        value={
-          status && summary.dot ? (
-            <span className="flex flex-wrap items-center gap-2">
-              <StatusDot state={summary.dot}>{ready ? statusLine({ ...status, kind: info.id }) : summary.text}</StatusDot>
-              {active && <Tag>Active</Tag>}
-            </span>
-          ) : (
-            <span className="text-muted-foreground">Checking…</span>
-          )
-        }
-        detail={detailOf(entry)}
-        action={
-          ready && (
-            <div className="flex items-center gap-1">
-              {kind === "claude-code" && <SignOut onSignedOut={checks.reset} after={settle} />}
-              <Button variant={active ? "raised" : "default"} size="sm" disabled={checks.running} onClick={test}>
-                {checks.running ? "Testing…" : active ? "Test again" : `Use ${info.name}`}
-              </Button>
-            </div>
-          )
-        }
-      >
-        {problem && (
-          <div className="flex flex-col items-start gap-2">
-            <FixActions fix={fixOf(problem, info, windows)} onTryAgain={test} again="Check again" />
-          </div>
-        )}
-        <FoldingChecks list={checks.list} onTryAgain={(step) => void checks.retry(step).then(settle)} className="border-t border-border/50" />
-      </SettingsStatus>
-      {account && <PlanLimitsRow {...account} show={active && ready} />}
-      {info.key &&
-        (entry?.keySaved ? (
-          <SavedKey info={info} entry={entry} active={active} after={settle} use={other ? { label: other === info.key.mode ? "Use key" : "Use sign-in", run: () => void checks.run(other).then(settle) } : undefined} busy={checks.running} />
-        ) : (
-          <KeyRow keyOf={info.key} checks={checks} after={settle} />
-        ))}
-      {ready && <ModelRow kind={kind} name={info.name} />}
-      {info.note && (
-        <SettingsRow label={info.note.label} description={info.note.command ? undefined : info.note.text}>
-          {info.note.command && (
-            <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
-              <span>{info.note.text}</span>
-              <CopyCommand command={info.note.command} />
+    // While its ticks run or a switch is saved, every action of the card waits, so nothing changes the AI under them.
+    <fieldset disabled={checks.running || checks.saving} className="min-w-0">
+      <dl className="divide-y divide-border/50">
+        <SettingsStatus
+          label="Status"
+          value={
+            status && summary.dot ? (
+              <span className="flex flex-wrap items-center gap-2">
+                <StatusDot state={summary.dot}>{ready ? statusLine({ ...status, kind: info.id }) : summary.text}</StatusDot>
+                {active && <Tag>Active</Tag>}
+              </span>
+            ) : (
+              <span className="text-muted-foreground">Checking…</span>
+            )
+          }
+          detail={detailOf(entry)}
+          action={
+            ready && (
+              <div className="flex items-center gap-1">
+                {kind === "claude-code" && <SignOut onSignedOut={checks.reset} after={settle} />}
+                <Button variant={active ? "raised" : "default"} size="sm" disabled={checks.running} onClick={test}>
+                  {checks.running ? "Testing…" : active ? "Test again" : `Use ${info.name}`}
+                </Button>
+              </div>
+            )
+          }
+        >
+          {problem && (
+            <div className="flex flex-col items-start gap-2">
+              <FixActions fix={fixOf(problem, info, windows)} onTryAgain={test} again="Check again" />
             </div>
           )}
-        </SettingsRow>
-      )}
-    </dl>
+          <FoldingChecks list={checks.list} onTryAgain={(step) => void checks.retry(step).then(settle)} className="border-t border-border/50" />
+        </SettingsStatus>
+        {account && <PlanLimitsRow {...account} show={active && ready} />}
+        {info.key &&
+          (entry?.keySaved ? (
+            <SavedKey info={info} entry={entry} active={active} after={settle} use={other ? { label: other === info.key.mode ? "Use key" : "Use sign-in", run: () => void checks.run(other).then(settle) } : undefined} busy={checks.running} />
+          ) : (
+            <KeyRow keyOf={info.key} checks={checks} after={settle} />
+          ))}
+        {ready && <ModelRow kind={kind} name={info.name} />}
+        {info.note && (
+          <SettingsRow label={info.note.label} description={info.note.command ? undefined : info.note.text}>
+            {info.note.command && (
+              <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+                <span>{info.note.text}</span>
+                <CopyCommand command={info.note.command} />
+              </div>
+            )}
+          </SettingsRow>
+        )}
+      </dl>
+    </fieldset>
   );
 }
 
