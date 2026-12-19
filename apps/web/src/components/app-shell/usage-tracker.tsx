@@ -24,12 +24,13 @@ import { totalUsdText } from "@/lib/run-text";
  * Clicking it opens Settings › AI. It shows once the AI is set up, and never asks the AI anything.
  */
 export function UsageTracker() {
-  const { summary, provider, planLimit: onPlan, plan } = useUsage();
+  const { summary, provider, planLimit: onPlan, plan, withKey } = useUsage();
   if (!summary || !provider) return null;
-  return <UsageBox summary={summary} provider={provider} onPlan={onPlan ?? false} plan={plan} />;
+  return <UsageBox summary={summary} provider={provider} onPlan={onPlan ?? false} withKey={withKey ?? true} plan={plan} />;
 }
 
-function UsageBox({ summary, provider, onPlan, plan }: { summary: UsageSummary; provider: ProviderKind; onPlan: boolean; plan?: PlanUsage | null }) {
+/** `withKey`: paid as you go with a key saved in Kinemate. Without one, such as OpenCode, the AI's own setup pays, and the box names it. */
+function UsageBox({ summary, provider, onPlan, withKey, plan }: { summary: UsageSummary; provider: ProviderKind; onPlan: boolean; withKey: boolean; plan?: PlanUsage | null }) {
   const { ref, hover } = useIconHover();
   const shown = `${provider}:${onPlan ? "plan" : "paid"}`;
   // The first AI shown doesn't play: only one you turn to.
@@ -40,11 +41,11 @@ function UsageBox({ summary, provider, onPlan, plan }: { summary: UsageSummary; 
     <section aria-label="AI usage" className="panel-card card-link relative mx-2 mb-2 flex shrink-0 flex-col overflow-hidden p-3" {...hover}>
       <Turn id={shown} className="flex flex-col gap-3">
         <div className="flex h-9 items-center gap-2.5">
-          <span className="tile-lg">{onPlan ? <ProviderIcon ref={ref} kind={provider} size={18} /> : <KeyIcon ref={ref} size={18} />}</span>
+          <span className="tile-lg">{onPlan || !withKey ? <ProviderIcon ref={ref} kind={provider} size={18} /> : <KeyIcon ref={ref} size={18} />}</span>
           <div className="flex min-w-0 flex-1 flex-col justify-center leading-[18px]">
             {/* The whole box opens Settings: the link's hit area covers it. */}
             <Link href="/settings/ai" className="truncate text-[13px] font-medium after:absolute after:inset-0">
-              {onPlan ? (plan?.plan ?? `${program} plan`) : "API key"}
+              {onPlan ? (plan?.plan ?? `${program} plan`) : withKey ? "API key" : program}
             </Link>
             <span className="truncate text-xs text-muted-foreground">{onPlan ? (plan?.email ?? program) : "Pay as you go"}</span>
           </div>

@@ -2,14 +2,16 @@ import type { ProviderKind, UsageSummary } from "@kinemate/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** The helper as the screens ask it: each read of the usage waits until the test answers it, for the AI chosen then. */
-const asked: { path: string; answer: () => void }[] = [];
+const asked: { path: string; answer: () => void; fail: () => void }[] = [];
 let chosen: ProviderKind = "claude-code";
 
 vi.mock("@/lib/api", () => ({
   api: {
     get: (path: string) => {
       const kind = chosen;
-      return new Promise((resolve) => asked.push({ path, answer: () => resolve(path === "usage" ? summary(kind) : { provider: kind, planLimit: true, plan: plan(kind), withKey: false, exactCost: true }) }));
+      return new Promise((resolve, reject) =>
+        asked.push({ path, answer: () => resolve(path === "usage" ? summary(kind) : { provider: kind, planLimit: true, plan: plan(kind), withKey: false, exactCost: true }), fail: () => reject(new Error("no answer")) }),
+      );
     },
   },
 }));
@@ -123,5 +125,27 @@ describe("the usage every screen shares", () => {
     expect(store.usageNow()).toMatchObject({ provider: "codex", withKey: true, plan: undefined });
     store.offerUsage({ ...start, provider: "claude-code", at: 0 });
     expect(store.usageNow().provider).toBe("codex");
+  });
+
+  it("keeps the last whole read when one half of a read after a switch fails, so no AI shows another's runs", async () => {
+    void store.readUsage();
+    await answerNewestFirst();
+    chosen = "codex";
+    const read = store.readUsage(true);
+    const [summaryRead, accountRead] = asked.splice(0);
+    summaryRead.fail();
+    accountRead.answer();
+    await read;
+    expect(store.usageNow()).toMatchObject({ provider: "claude-code", summary: summary("claude-code"), plan: plan("claude-code") });
+  });
+
+  it("takes only the plan from an older read of the same AI, and keeps the newer runs", async () => {
+    const read = store.readUsage();
+    const newer = { ...summary("claude-code"), month: { ...total, runs: 7 } };
+    const at = Date.now() + 1000;
+    store.offerUsage({ provider: "claude-code", planLimit: true, withKey: false, exactCost: true, summary: newer, at });
+    await answerNewestFirst();
+    await read;
+    expect(store.usageNow()).toMatchObject({ provider: "claude-code", summary: newer, plan: plan("claude-code"), at });
   });
 });

@@ -820,7 +820,7 @@ export const UsageQuery = z.object({
 export type UsageQuery = z.input<typeof UsageQuery>;
 
 /** One day, or one month in a 12-month range: when it starts, by this computer's clock, and its runs added up. `usdExact` is false when a run's cost in it is estimated or unknown. */
-export const UsageBucket = z.object({ start: z.iso.date(), runs: z.int().nonnegative(), usd: z.number().nonnegative(), usdExact: z.boolean().default(true), tokens: z.int().nonnegative() });
+export const UsageBucket = z.object({ start: z.iso.date(), runs: z.int().nonnegative(), usd: z.number().nonnegative(), usdExact: z.boolean().default(true), unpriced: z.int().nonnegative().default(0), tokens: z.int().nonnegative() });
 export type UsageBucket = z.infer<typeof UsageBucket>;
 
 /**

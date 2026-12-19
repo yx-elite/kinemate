@@ -118,7 +118,7 @@ function localDate(date: Date): string {
 
 function bucket(start: Date, lines: UsageLine[]): UsageBucket {
   const sum = total(lines);
-  return { start: localDate(start), runs: sum.runs, usd: sum.usd, usdExact: sum.estimated + sum.unpriced === 0, tokens: tokenCount(sum.tokens) };
+  return { start: localDate(start), runs: sum.runs, usd: sum.usd, usdExact: sum.estimated + sum.unpriced === 0, unpriced: sum.unpriced, tokens: tokenCount(sum.tokens) };
 }
 
 /** Every token of a run or total: what went in, what came out, and what was read from or written to the cache. */

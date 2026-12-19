@@ -105,8 +105,8 @@ describe("usage", () => {
 
       const report = await usageReport({ range: "30d" }, now);
       expect(report.buckets).toHaveLength(30);
-      expect(report.buckets[0]).toEqual({ start: "2026-11-17", runs: 1, usd: 1, usdExact: true, tokens: 2710 });
-      expect(report.buckets.at(-1)).toEqual({ start: "2026-12-16", runs: 2, usd: 0.75, usdExact: true, tokens: 5420 });
+      expect(report.buckets[0]).toEqual({ start: "2026-11-17", runs: 1, usd: 1, usdExact: true, unpriced: 0, tokens: 2710 });
+      expect(report.buckets.at(-1)).toEqual({ start: "2026-12-16", runs: 2, usd: 0.75, usdExact: true, unpriced: 0, tokens: 5420 });
       expect([report.total.runs, report.total.usd, report.seconds]).toEqual([3, 1.75, 180]);
     });
 
@@ -145,7 +145,9 @@ describe("usage", () => {
       const report = await usageReport({}, now);
       expect(report.total).toMatchObject({ runs: 3, usd: 1.5, estimated: 1, unpriced: 1 });
       expect(report.total.tokens.in).toBe(30);
-      expect(report.buckets.at(-1)).toMatchObject({ usd: 1.5, usdExact: false });
+      expect(report.buckets.at(-1)).toMatchObject({ usd: 1.5, usdExact: false, unpriced: 1 });
+      // A day of only unknown costs says so, so the chart never calls it "about $0.00".
+      expect((await usageReport({ provider: "opencode" }, now)).buckets.at(-1)).toMatchObject({ runs: 1, usd: 0, unpriced: 1 });
       expect(report.byProvider.map(({ provider, total }) => [provider, total.estimated, total.unpriced])).toEqual([["claude-code", 0, 0], ["codex", 1, 0], ["opencode", 0, 1]]);
       expect((await usageReport({ provider: "claude-code" }, now)).buckets.at(-1)).toMatchObject({ usdExact: true });
     });

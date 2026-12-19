@@ -12,7 +12,7 @@ import { KIND_NAMES } from "@/components/provider/providers";
 import { ProviderMark } from "@/components/provider-mark";
 import { SettingsCard, SettingsRow } from "@/components/settings/settings-card";
 import { PlanLimits, timeText } from "@/components/settings/plan-limits";
-import { SpendingLimit } from "@/components/settings/spending-limit";
+import { SpendingLimit, useSpendingLimit } from "@/components/settings/spending-limit";
 import { useUsage } from "@/components/settings/use-usage";
 import { Tag } from "@/components/tag";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -29,6 +29,8 @@ type Props = { provider: Provider; start: UsageStart; spendingLimitUsd: number; 
  */
 export function AccountLimits({ provider, start, spendingLimitUsd, spendingLimitOn }: Props) {
   const { kind, summary, plan, onPlan, withKey, exact, program } = useAccount(provider, start);
+  // Kept here, above the rows that turn with the AI, so a switch never shows an older limit.
+  const limit = useSpendingLimit({ spendingLimitUsd, spendingLimitOn });
   return (
     <SettingsCard title="Account and limits" turn={`${kind}:${onPlan ? "plan" : "paid"}`} description={onPlan ? `Read from ${program}. Reading it doesn't use your plan.` : withKey ? "What your API key paid for runs on this computer." : `What runs on ${program} cost on this computer.`}>
       {onPlan ? (
@@ -58,7 +60,7 @@ export function AccountLimits({ provider, start, spendingLimitUsd, spendingLimit
         label="Spending limit per run"
         description={onPlan ? "Only for runs you pay as you go. On a plan, its plan limits stop runs instead." : exact ? "A run stops when it costs this much. A normal run costs about $0.30, a big machine up to $1." : "A run stops when Kinemate's estimate of its cost reaches this much."}
       >
-        <SpendingLimit saved={{ spendingLimitUsd, spendingLimitOn }} onPlan={onPlan} />
+        <SpendingLimit state={limit} onPlan={onPlan} />
       </SettingsRow>
       <SettingsRow
         label="All runs"

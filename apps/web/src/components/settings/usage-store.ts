@@ -34,7 +34,7 @@ function publish(usage: Usage) {
 }
 
 /**
- * Reads both again, keeping the last good read of each when the helper can't answer. A screen that
+ * Reads both again, keeping the last good read of both when the helper can't answer either. A screen that
  * asks while a read is on its way shares it, unless `fresh`: then a new read starts, because the one
  * on its way may have been asked before something changed, such as the AI you use. Resolves once
  * its own answer is in.
@@ -45,7 +45,8 @@ export function readUsage(fresh = false): Promise<void> {
   const at = Date.now();
   const done = readBoth(number, at)
     .then((usage) => {
-      if (!outdated(usage, store.usage)) publish(usage);
+      const next = usage && taken(usage, store.usage);
+      if (next) publish(next);
     })
     .finally(() => {
       if (store.reading?.number === number) store.reading = null;
@@ -54,23 +55,28 @@ export function readUsage(fresh = false): Promise<void> {
   return done;
 }
 
-async function readBoth(order: number, at: number): Promise<Usage> {
-  const kept = store.usage;
-  const [summary, account] = await Promise.all([
-    api.get("usage", UsageSummary).catch(() => kept.summary),
-    api.get("usage/account", UsageAccount).catch(() => ({ provider: kept.provider ?? null, planLimit: kept.planLimit ?? false, plan: kept.plan ?? null, withKey: kept.withKey ?? true, exactCost: kept.exactCost ?? true })),
-  ]);
-  return { summary, ...account, at, order };
+/**
+ * Both reads, or null when either failed: the summary and the AI it belongs to only go together, so
+ * just after a switch the old AI's runs never show under the new AI's name.
+ */
+async function readBoth(order: number, at: number): Promise<Usage | null> {
+  try {
+    const [summary, account] = await Promise.all([api.get("usage", UsageSummary), api.get("usage/account", UsageAccount)]);
+    return { summary, ...account, at, order };
+  } catch {
+    return null;
+  }
 }
 
 /**
- * True when `read` answered after a newer one: dropped when that one named another AI, such as the one
- * you just switched to, or already has the plan. An older read of the same AI still brings its plan
- * when the newer one has none, as the page's own read never does.
+ * What to show once `read` answered over `kept`. A read that answered after a newer one is dropped,
+ * except that one of the same AI still brings its plan when the newer one has none, as the page's own
+ * read never does: then only the plan is taken, and the newer summary stays.
  */
-function outdated(read: Usage, kept: Usage): boolean {
+function taken(read: Usage, kept: Usage): Usage | null {
   const older = kept.order !== undefined ? read.order! < kept.order : kept.at !== undefined && read.at! < kept.at;
-  return older && (read.provider !== kept.provider || kept.plan !== undefined);
+  if (!older) return read;
+  return read.provider === kept.provider && kept.plan === undefined ? { ...kept, plan: read.plan } : null;
 }
 
 /** Reads again at once when the AI you use is not the one the usage was read for: once for each AI, so it never reads in a loop. */
