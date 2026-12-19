@@ -54,8 +54,8 @@ export type RunSettings = {
   ask?: boolean;
   /** Where a run stops, in US dollars. Without it a run never stops for its cost: a plan has its own limits. */
   spendingLimitUsd?: number;
-  /** Time Kinora works, not counting time it waits for you. */
-  timeLimitMs: number;
+  /** How long Kinora may go without doing anything before the run stops (`time-limit`). Time it waits for you doesn't count. */
+  quietLimitMs: number;
   onEvent: (event: RunEvent) => void;
   /**
    * Saves a proposal the moment the tool box took it, and gives its id, such as "p001", for the
@@ -67,7 +67,7 @@ export type RunSettings = {
    * waits for the engineer when they ask first, makes it, and gives the answer the tool box gets
    * ("Accept", "Reject", or words that say why it couldn't be made), or null for no answer in time.
    * A change that went in may come with `check`, what holds what after it, which the tool box hands
-   * on to Kinora. The run's time limit stands still while it waits. `ended` aborts the moment the
+   * on to Kinora. The run's quiet clock stands still while it waits. `ended` aborts the moment the
    * run is told to end, before its end event: from then on the change must not be made. Without it,
    * every change is refused.
    */

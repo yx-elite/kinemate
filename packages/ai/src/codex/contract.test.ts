@@ -24,5 +24,5 @@ adapterContract("Codex", {
 });
 
 stopsBeforeStart("Codex", (folder, fake) =>
-  startCodexRun({ python: PYTHON, folder, message: "What moves here?", model: "", timeLimitMs: 60_000, onEvent: () => {} }, { kind: "codex", program: programOf(fake), yourHome: path.dirname(folder), account: "chatgpt" }),
+  startCodexRun({ python: PYTHON, folder, message: "What moves here?", model: "", quietLimitMs: 60_000, onEvent: () => {} }, { kind: "codex", program: programOf(fake), yourHome: path.dirname(folder), account: "chatgpt" }),
 );

@@ -50,7 +50,7 @@ ACP adapter (`packages/ai/src/acp/`), one for each program. `codex` is the Codex
 
 The settings of a run are split the same way. `RunSettings` holds what every run needs: the run
 folder, Python, the message, the session to go on from (`resume`, `before`, `fresh`), the model and
-effort, Ask first, the spending and time limits, and the callbacks. The adapter's own part comes
+effort, Ask first, the spending and quiet limits, and the callbacks. The adapter's own part comes
 from `connect`: for Claude Code, its program and the API key.
 
 **Tool names.** The shared part knows the tool box's tools by their own names (`overview`,

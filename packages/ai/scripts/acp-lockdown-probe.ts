@@ -90,7 +90,7 @@ run = await startAcpRun(
     message: "What moves here?",
     model: kind === "opencode" ? OPENCODE_STAND_IN : "gemini-2.5-flash",
     ask: values.ask ?? false,
-    timeLimitMs: 120_000,
+    quietLimitMs: 120_000,
     onEvent(event) {
       events.push(event);
       // With Ask first, the engineer allows every tool they are asked about.

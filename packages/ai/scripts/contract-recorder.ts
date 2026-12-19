@@ -107,7 +107,7 @@ export async function recordContract<C>(recording: Recording<C>): Promise<void> 
           work: chat,
           message: at === 0 ? "What moves here?" : "And how far?",
           model: recording.model,
-          timeLimitMs: 60_000,
+          quietLimitMs: 60_000,
           ...(session && { resume: session.id, ...(session.total && { before: session.total }), fresh: "The chat so far: …" }),
           onEvent(event) {
             if (event.type === "question") void run?.answer(event.id, scenario === "shared chat" ? SHARED_CHAT.answer : "Up");

@@ -33,7 +33,7 @@ async function run(
     message: "Find what moves in this machine.",
     model: "opus",
     spendingLimitUsd: 2,
-    timeLimitMs: 60_000,
+    quietLimitMs: 60_000,
     ...options,
     onEvent: (event) => {
       events.push(event);
@@ -194,16 +194,16 @@ describe("a run", () => {
     expect(start.env).toMatchObject(provider);
   });
 
-  it("counts only the time Claude works, not the time a question waits for you", async () => {
+  it("stops a run that went quiet, not counting the time a question waits for you", async () => {
     const { run: started, events } = await run([{ call: "ask_engineer", args: { question: "Which way?" } }, { hang: true }], {
       // Starting Claude Code and the tool box counts as work, and takes a while on Windows.
-      timeLimitMs: 5000,
+      quietLimitMs: 5000,
       onEvent: (event, run) => event.type === "question" && setTimeout(() => void run.answer(event.id, "Left"), 2000),
     });
     const end = await started.ended;
     expect(end.end).toBe("time-limit");
     expect(kinds(events)).toContain("answer");
-    // 5 s of work and 2 s of waiting.
+    // 2 s of waiting, then 5 s of quiet.
     expect(end.seconds).toBeGreaterThanOrEqual(7);
   }, 20_000);
 

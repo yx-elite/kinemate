@@ -71,8 +71,11 @@ import { helperBuilders } from "./builders";
 import { type ModuleRef, moduleKey } from "./module-ref";
 import { AGENT } from "@/lib/agent";
 
-/** Time Claude works, not counting time it waits for you. Normal runs take 1 to 3 minutes. */
-const TIME_LIMIT_MS = 15 * 60_000;
+/**
+ * How long Kinora may go without doing anything (no words, no tool use) before the run stops, not
+ * counting time it waits for you. A busy run goes on as long as it needs: only a hung one stops.
+ */
+const QUIET_LIMIT_MS = 10 * 60_000;
 /** How long a question waits for your answer, in seconds. Then Claude goes with its best evidence. */
 const ANSWER_WITHIN_S = 30 * 60;
 /** How often a run checks that this computer still builds its module. */
@@ -203,7 +206,7 @@ export function createRuns({
   forget: forgetClaude = forgetSession,
   clock = Date.now,
   lockCheckEvery = LOCK_CHECK_EVERY_MS,
-  limits = { timeLimitMs: TIME_LIMIT_MS, answerWithin: ANSWER_WITHIN_S },
+  limits = { quietLimitMs: QUIET_LIMIT_MS, answerWithin: ANSWER_WITHIN_S },
   kept = { chats: new Map(), readBack: new Set(), waiting: new Set() },
   inTurn = (_, work) => work(),
 }: {
@@ -213,7 +216,7 @@ export function createRuns({
   forget?: (session: string, folder: string) => Promise<void>;
   clock?: () => number;
   lockCheckEvery?: number;
-  limits?: { timeLimitMs: number; answerWithin: number };
+  limits?: { quietLimitMs: number; answerWithin: number };
   kept?: RunsKept;
   /** Does work on the module's motion in its queue, so a change of Kinora's never runs at the same time as yours. */
   inTurn?: <T>(module: ModuleRef, work: () => Promise<T>) => Promise<T>;
@@ -609,7 +612,7 @@ export function createRuns({
       // run costs about $0.30, and $0.85 on a big real file. A Claude plan has its own limits, so its runs have none.
       const { spendingLimitUsd, spendingLimitOn } = await loadSettings();
       const limit = capabilitiesOf(how.connection).paysPerRun && spendingLimitOn ? { spendingLimitUsd } : {};
-      current.run = await launch({ python: how.python, ...limit, timeLimitMs: limits.timeLimitMs, folder, ...told, ...choice, model: choice.model ?? "", onEvent, onProposal, onChange }, how.connection);
+      current.run = await launch({ python: how.python, ...limit, quietLimitMs: limits.quietLimitMs, folder, ...told, ...choice, model: choice.model ?? "", onEvent, onProposal, onChange }, how.connection);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       onEvent({ type: "end", end: "failed", message, seconds: seconds(), ...cost });
