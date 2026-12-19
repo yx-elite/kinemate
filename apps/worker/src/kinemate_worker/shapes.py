@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import heapq
 import json
-import os
 from collections import defaultdict
 from functools import cache
 from pathlib import Path
@@ -15,10 +14,11 @@ from typing import Any
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import relevance
 
-# From the Kinemate folder the copies sit beside the worker's code. The desktop app keeps its own
-# copies and names their folder in KINEMATE_SCHEMAS.
-_BESIDE_CODE = Path(__file__).resolve().parents[4] / "packages" / "schema" / "json"
-SCHEMAS = Path(os.environ.get("KINEMATE_SCHEMAS") or _BESIDE_CODE)
+# The desktop app copies them into the installed worker. From the Kinemate folder they sit beside
+# the worker's code.
+_INSIDE = Path(__file__).resolve().parent / "schemas"
+_BESIDE = Path(__file__).resolve().parents[4] / "packages" / "schema" / "json"
+SCHEMAS = _INSIDE if _INSIDE.is_dir() else _BESIDE
 
 
 @cache

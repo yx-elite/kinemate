@@ -3,7 +3,12 @@ packages:
   - "packages/*"
 
 allowBuilds:
+  # Electron downloads its own program when it installs.
   electron: true
+  # esbuild ships ready-made programs for every platform, so its check script is not needed.
+  esbuild: false
+  # Only for the Squirrel installer on Windows. The desktop app uses NSIS instead.
+  electron-winstaller: false
   sharp: false
   unrs-resolver: false
   # koffi ships ready-made native files for every platform, so its build script is not needed.

@@ -2,11 +2,11 @@ const { app, BrowserWindow } = require("electron");
 const { spawn } = require("node:child_process");
 const path = require("node:path");
 
-// The standalone web app, built with KINEMATE_DESKTOP=1 (pnpm build:web, see build.mjs).
-const server = path.join(__dirname, "..", "web", ".next", "standalone", "apps", "web", "server.js");
-// The private Python and the file shapes, built by pnpm build:python (see build-python.mjs).
-const cache = path.join(__dirname, ".cache");
-const python = path.join(cache, "python", process.platform === "win32" ? "python.exe" : "bin/python3");
+// Everything the app runs, built by pnpm build:web and pnpm build:python into .cache/bundle. The
+// installed app carries the same folder in its resources.
+const bundle = app.isPackaged ? path.join(process.resourcesPath, "bundle") : path.join(__dirname, ".cache", "bundle");
+const server = path.join(bundle, "web", "apps", "web", "server.js");
+const python = path.join(bundle, "python", process.platform === "win32" ? "python.exe" : "bin/python3");
 const port = 3210;
 const url = `http://127.0.0.1:${port}`;
 let helper;
@@ -33,7 +33,7 @@ app.whenReady().then(async () => {
       PORT: String(port),
       HOSTNAME: "127.0.0.1",
       KINEMATE_PYTHON: python,
-      KINEMATE_SCHEMAS: path.join(cache, "schemas"),
+      KINEMATE_PACKER: path.join(bundle, "pack.mjs"),
     },
     stdio: "inherit",
   });

@@ -1,11 +1,14 @@
-// Builds the web app as a standalone folder for the desktop app: the helper with only the files it
-// needs, plus the page files and pictures, which Next.js leaves out of it.
+// Builds the web side of the desktop app into .cache/bundle: the standalone helper (web) with only
+// the files it needs, plus the page files and pictures Next.js leaves out of it, and the 3D packer
+// as one file (pack.mjs), since the app has no repo to run its TypeScript from.
 import { execFileSync } from "node:child_process";
 import { cpSync, rmSync } from "node:fs";
 import path from "node:path";
+import { build } from "esbuild";
 
-const web = path.join(import.meta.dirname, "..", "web");
-const standalone = path.join(web, ".next", "standalone", "apps", "web");
+const repo = path.join(import.meta.dirname, "..", "..");
+const web = path.join(repo, "apps", "web");
+const bundle = path.join(import.meta.dirname, ".cache", "bundle");
 
 rmSync(path.join(web, ".next", "standalone"), { recursive: true, force: true });
 execFileSync("pnpm", ["--filter", "web", "build"], {
@@ -13,5 +16,20 @@ execFileSync("pnpm", ["--filter", "web", "build"], {
   stdio: "inherit",
   shell: process.platform === "win32",
 });
-cpSync(path.join(web, ".next", "static"), path.join(standalone, ".next", "static"), { recursive: true });
-cpSync(path.join(web, "public"), path.join(standalone, "public"), { recursive: true });
+
+const out = path.join(bundle, "web");
+rmSync(out, { recursive: true, force: true });
+cpSync(path.join(web, ".next", "standalone"), out, { recursive: true, verbatimSymlinks: true });
+cpSync(path.join(web, ".next", "static"), path.join(out, "apps", "web", ".next", "static"), { recursive: true });
+cpSync(path.join(web, "public"), path.join(out, "apps", "web", "public"), { recursive: true });
+
+await build({
+  entryPoints: [path.join(repo, "packages", "geometry", "src", "pack", "main.ts")],
+  outfile: path.join(bundle, "pack.mjs"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  // Some of its packages load Node's own modules with require, which a bundled ES module lacks.
+  banner: { js: 'import { createRequire as bundleRequire } from "node:module"; const require = bundleRequire(import.meta.url);' },
+  logLevel: "warning",
+});

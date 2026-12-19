@@ -41,10 +41,12 @@ export async function findPython(): Promise<string> {
 
 /**
  * The pack program, which turns the worker's raw GLB into the files the browser opens. It is
- * TypeScript that Node runs as it is, with the Node that runs this helper. Fails with
- * `WorkerMissingError` when the Kinemate folder doesn't hold it.
+ * TypeScript that Node runs as it is, with the Node that runs this helper. The desktop app brings it
+ * as one bundled file and names it in KINEMATE_PACKER. Fails with `WorkerMissingError` when the
+ * Kinemate folder doesn't hold it.
  */
 export async function findPacker(): Promise<WorkerProgram> {
+  if (process.env.KINEMATE_PACKER) return { program: process.execPath, args: [process.env.KINEMATE_PACKER] };
   const folder = await kinemateFolder(process.cwd());
   const main = folder && path.join(folder, "packages", "geometry", "src", "pack", "main.ts");
   if (!main || !(await isFile(main))) throw new WorkerMissingError("Kinemate's pack program isn't in the Kinemate folder. Get Kinemate again.");

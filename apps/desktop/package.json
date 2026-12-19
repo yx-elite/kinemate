@@ -1,13 +1,47 @@
 {
   "name": "@kinemate/desktop",
+  "version": "0.1.0",
+  "description": "Turns a STEP file into an animated 3D machine model.",
+  "author": "Kinemate",
   "private": true,
   "main": "main.cjs",
   "scripts": {
     "build:web": "node build.mjs",
     "build:python": "node build-python.mjs",
-    "start": "electron ."
+    "start": "electron .",
+    "dist": "electron-builder"
   },
   "devDependencies": {
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
+  },
+  "build": {
+    "appId": "dev.kinemate.app",
+    "productName": "Kinemate",
+    "files": [
+      "main.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": ".cache/bundle",
+        "to": "bundle"
+      }
+    ],
+    "directories": {
+      "output": ".cache/dist"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "identity": null
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    }
   }
 }
