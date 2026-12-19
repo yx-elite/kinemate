@@ -11,7 +11,7 @@
     "build:python": "node build-python.mjs",
     "check": "node check-app.mjs",
     "start": "electron .",
-    "dist": "electron-builder"
+    "dist": "electron icons.cjs && electron-builder"
   },
   "devDependencies": {
     "electron": "^45.8.2",
@@ -40,7 +40,8 @@
       "target": [
         "dmg"
       ],
-      "identity": null
+      "identity": null,
+      "icon": ".cache/icons/mac.png"
     },
     "win": {
       "target": [
@@ -51,7 +52,8 @@
           "from": ".cache/windows-runtime",
           "to": "."
         }
-      ]
+      ],
+      "icon": ".cache/icons/windows.png"
     }
   }
 }

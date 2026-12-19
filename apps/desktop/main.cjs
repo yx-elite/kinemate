@@ -1,6 +1,7 @@
 const { app, BrowserWindow, dialog, shell } = require("electron");
-const { spawn } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const { createWriteStream, mkdirSync } = require("node:fs");
+const { createServer } = require("node:net");
 const path = require("node:path");
 
 // Everything the app runs, built by pnpm build:web and pnpm build:python into .cache/bundle. The
@@ -8,24 +9,42 @@ const path = require("node:path");
 const bundle = app.isPackaged ? path.join(process.resourcesPath, "bundle") : path.join(__dirname, ".cache", "bundle");
 const server = path.join(bundle, "web", "apps", "web", "server.js");
 const python = path.join(bundle, "python", process.platform === "win32" ? "python.exe" : "bin/python3");
-const port = 3210;
-const url = `http://127.0.0.1:${port}`;
+// The page remembers its layout per address, so the app keeps one port while it is free.
+const PORTS = { first: 3210, last: 3229 };
 // The first start on a new computer can be slow: a virus scanner checks every file once.
 const START_WITHIN = 3 * 60 * 1000;
+// The helper frees its locks within 3 s of being asked to quit. Past this it is ended by force,
+// with every program it started.
+const QUIT_WITHIN = 8_000;
 let helper;
+let window;
 
 // Shown at once, so a slow first start never looks like nothing happened.
 const STARTING = `data:text/html;charset=utf-8,${encodeURIComponent(
   `<title>Kinemate</title><body style="margin:0;height:100vh;display:grid;place-items:center;font:15px system-ui;background:#101214;color:#c9ced6">Starting Kinemate...</body>`,
 )}`;
 
+// The first free port from PORTS, else any free one.
+async function freePort() {
+  const tryPort = (port) =>
+    new Promise((resolve) => {
+      const probe = createServer().once("error", () => resolve(undefined));
+      probe.listen(port, "127.0.0.1", () => {
+        const { port: free } = probe.address();
+        probe.close(() => resolve(free));
+      });
+    });
+  for (let port = PORTS.first; port <= PORTS.last; port++) if (await tryPort(port)) return port;
+  return tryPort(0);
+}
+
 // The helper's words go to a log file, because an installed app has no terminal to show them.
-function startHelper() {
+function startHelper(port) {
   const logs = app.getPath("logs");
   mkdirSync(logs, { recursive: true });
   const logFile = path.join(logs, "helper.log");
   const log = createWriteStream(logFile, { flags: "w" });
-  const child = spawn(process.execPath, [server], {
+  const child = spawn(process.execPath, [path.join(bundle, "helper.cjs"), server], {
     // Electron runs the helper as plain Node, so the person needs no Node of their own.
     // The programs the helper starts with "its own Node", such as the packer, inherit this too.
     env: {
@@ -36,11 +55,41 @@ function startHelper() {
       KINEMATE_PYTHON: python,
       KINEMATE_PACKER: path.join(bundle, "pack.mjs"),
     },
-    stdio: ["ignore", "pipe", "pipe"],
+    // The IPC channel asks it to quit, on Windows too, and tells it when the app is gone.
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
+    windowsHide: true,
   });
   child.stdout.pipe(log);
   child.stderr.pipe(log);
   return { child, logFile };
+}
+
+// Asks the helper to quit, and ends it with everything it started when it doesn't in time.
+async function stopHelper(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise((resolve) => child.once("exit", resolve));
+  if (child.connected) child.send("quit");
+  const late = new Promise((resolve) => setTimeout(() => resolve("late"), QUIT_WITHIN));
+  if ((await Promise.race([exited, late])) !== "late") return;
+  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true });
+  else {
+    // The helper starts its workers in process groups of their own, so they are found one by one,
+    // while the tree still stands, and then ended together.
+    for (const pid of [child.pid, ...programsUnder(child.pid)]) {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // It ended on its own meanwhile.
+      }
+    }
+  }
+  await exited;
+}
+
+// Every program this one started, and the ones those started, on macOS and Linux.
+function programsUnder(pid) {
+  const children = spawnSync("pgrep", ["-P", String(pid)], { encoding: "utf8" }).stdout.split("\n").filter(Boolean).map(Number);
+  return children.flatMap((child) => [child, ...programsUnder(child)]);
 }
 
 // Ask the helper every half second until it answers. Fails when it stops or takes too long.
@@ -57,9 +106,20 @@ async function waitFor(address, child) {
   throw new Error("The helper did not answer within 3 minutes.");
 }
 
-app.whenReady().then(async () => {
-  const window = new BrowserWindow({ width: 1400, height: 900, backgroundColor: "#101214" });
+// One Kinemate at a time: a second start brings the open window to the front instead.
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on("second-instance", () => {
+    if (window?.isMinimized()) window.restore();
+    window?.focus();
+  });
+  app.whenReady().then(open);
+}
+
+async function open() {
+  window = new BrowserWindow({ width: 1400, height: 900, backgroundColor: "#101214" });
   window.loadURL(STARTING);
+  const url = `http://127.0.0.1:${await freePort()}`;
   // A link that leaves Kinemate, such as "Report on GitHub", opens in the person's own browser,
   // where they are signed in, never in a Kinemate window.
   window.webContents.setWindowOpenHandler(({ url: link }) => {
@@ -67,7 +127,7 @@ app.whenReady().then(async () => {
     if (/^https?:\/\//.test(link)) shell.openExternal(link);
     return { action: "deny" };
   });
-  const { child, logFile } = startHelper();
+  const { child, logFile } = startHelper(new URL(url).port);
   helper = child;
   try {
     await waitFor(url, child);
@@ -76,8 +136,17 @@ app.whenReady().then(async () => {
     dialog.showErrorBox("Kinemate could not start", `${error.message}\n\nWhat it said is in:\n${logFile}`);
     app.quit();
   }
-});
+}
 
-// Closing the window quits the app and stops the helper with it.
+// Closing the window quits the app. The app waits for the helper to quit first, so its locks are
+// free and nothing it started is left running.
 app.on("window-all-closed", () => app.quit());
-app.on("quit", () => helper?.kill());
+let stopped = false;
+app.on("before-quit", (event) => {
+  if (stopped) return;
+  event.preventDefault();
+  stopHelper(helper).finally(() => {
+    stopped = true;
+    app.quit();
+  });
+});

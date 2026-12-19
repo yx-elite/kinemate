@@ -1,15 +1,18 @@
 // Checks the desktop app's bundle the way the app runs it, so a broken one stops the build instead of
 // reaching someone's computer:
 //   1. every native file loads, with the system's own error when one doesn't;
-//   2. the helper starts, with Electron as its Node, and the main pages and helper routes answer;
+//   2. the helper starts as the app starts it, with Electron as its Node; the main pages and helper
+//      routes answer; it quits when asked, and on its own when the app is ended by force;
 //   3. the private Python imports every module of the worker and the tool box;
 //   4. a STEP file becomes a 3D model: the private Python processes the test conveyor and the packer
 //      packs it. Only when the test conveyor was built (the private Python's build does that).
 // With no arguments it checks .cache/bundle with the Electron of this folder. Give a bundle folder and
 // a program to check a packed or installed app: node check-app.mjs <bundle> <Kinemate program>.
 import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { ALONE, CONVEYOR, EVERY_MODULE, processConveyor, pythonIn } from "./python-check.mjs";
 
 const bundle = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, ".cache", "bundle"));
@@ -38,26 +41,54 @@ try {
   problems.push(`Native files that don't load:\n${error.stderr || error.message}`);
 }
 
-// 2. The helper.
+// 2. The helper, started the way the app starts it, answers and quits when asked.
+const helperArgs = [path.join(bundle, "helper.cjs"), path.join(web, "apps", "web", "server.js")];
+const helperEnv = { ...asNode, HOSTNAME: "127.0.0.1" };
 let said = "";
-const helper = spawn(program, [path.join(web, "apps", "web", "server.js")], {
-  env: { ...asNode, PORT: String(port), HOSTNAME: "127.0.0.1" },
-  stdio: ["ignore", "pipe", "pipe"],
-});
+const helper = spawn(program, helperArgs, { env: { ...helperEnv, PORT: String(port) }, stdio: ["ignore", "pipe", "pipe", "ipc"] });
 helper.stdout.on("data", (chunk) => (said += chunk));
 helper.stderr.on("data", (chunk) => (said += chunk));
 try {
-  await waitForHelper();
+  await waitForHelper(helper, port);
   for (const page of pages) {
     const answer = await fetch(`http://127.0.0.1:${port}${page}`);
     if (answer.status >= 500) problems.push(`${page} answered ${answer.status}.`);
   }
+  const quit = once(helper, "exit");
+  helper.send("quit");
+  if (!(await within(quit, 8000))) problems.push("The helper did not quit when the app asked it to.");
 } catch (error) {
   problems.push(error.message);
 } finally {
   helper.kill();
 }
 if (/Error:/.test(said)) problems.push(`The helper said:\n${said}`);
+
+// The app ends by force, as Task Manager or Force Quit end it: its helper quits on its own.
+const app = spawn(
+  program,
+  [
+    "-e",
+    `const helper = require("node:child_process").spawn(process.execPath, ${JSON.stringify(helperArgs)}, { stdio: ["ignore", "ignore", "ignore", "ipc"] });
+     console.log(helper.pid);
+     setInterval(() => {}, 1000);`,
+  ],
+  { env: { ...helperEnv, PORT: String(port + 1) }, stdio: ["ignore", "pipe", "inherit"] },
+);
+try {
+  const [line] = await once(app.stdout, "data");
+  const orphan = Number(String(line).trim());
+  await waitForHelper(app, port + 1);
+  app.kill("SIGKILL");
+  if (!(await within(gone(orphan), 15_000))) {
+    problems.push("The helper kept running after its app was ended by force.");
+    process.kill(orphan, "SIGKILL");
+  }
+} catch (error) {
+  problems.push(`Ending the app by force: ${error.message}`);
+} finally {
+  app.kill("SIGKILL");
+}
 
 // 3. The private Python, cut off from everything but itself.
 const python = pythonIn(bundle);
@@ -90,16 +121,34 @@ if (problems.length > 0) {
   console.error(`The desktop app's bundle is broken (${bundle}):\n\n${problems.join("\n\n")}`);
   process.exit(1);
 }
-console.log(`The bundle works: ${natives.length + speech.length} native files load, ${pages.join(", ")} answer${existsSync(python) ? ", the private Python imports every module" : ""}${packs ? ", the test conveyor becomes a 3D model" : ""}.`);
+console.log(`The bundle works: ${natives.length + speech.length} native files load, ${pages.join(", ")} answer, the helper quits when asked and when its app is gone${existsSync(python) ? ", the private Python imports every module" : ""}${packs ? ", the test conveyor becomes a 3D model" : ""}.`);
 
-async function waitForHelper() {
+// Asks the helper at this port every half second until it answers. Fails when `child` stops first.
+async function waitForHelper(child, at) {
   for (let tries = 0; tries < 120; tries++) {
-    if (helper.exitCode !== null) throw new Error(`The helper stopped (exit code ${helper.exitCode}).`);
+    if (child.exitCode !== null) throw new Error(`The helper stopped (exit code ${child.exitCode}).`);
     try {
-      await fetch(`http://127.0.0.1:${port}/`);
+      await fetch(`http://127.0.0.1:${at}/`);
       return;
     } catch {}
-    await new Promise((done) => setTimeout(done, 500));
+    await sleep(500);
   }
   throw new Error("The helper did not answer within a minute.");
+}
+
+/** Whether `promise` settles within `ms`. */
+async function within(promise, ms) {
+  return Promise.race([promise.then(() => true), sleep(ms).then(() => false)]);
+}
+
+/** Settles once no program has this process id. */
+async function gone(pid) {
+  for (;;) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return;
+    }
+    await sleep(250);
+  }
 }

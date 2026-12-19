@@ -1,6 +1,7 @@
 // Builds the web side of the desktop app into .cache/bundle: the standalone helper (web) with only
-// the files it needs, plus the page files and pictures Next.js leaves out of it, and the 3D packer
-// as one file (pack.mjs), since the app has no repo to run its TypeScript from.
+// the files it needs, plus the page files and pictures Next.js leaves out of it, the file that starts
+// it (helper.cjs), and the 3D packer as one file (pack.mjs), since the app has no repo to run its
+// TypeScript from.
 import { execFileSync } from "node:child_process";
 import { cpSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -26,6 +27,7 @@ cpSync(path.join(web, ".next", "standalone"), out, { recursive: true, verbatimSy
 cpSync(path.join(web, ".next", "static"), path.join(out, "apps", "web", ".next", "static"), { recursive: true });
 cpSync(path.join(web, "public"), path.join(out, "apps", "web", "public"), { recursive: true });
 flatten(out, path.join(repo, "node_modules", ".pnpm"));
+cpSync(path.join(import.meta.dirname, "helper.cjs"), path.join(bundle, "helper.cjs"));
 if (process.platform === "win32") {
   const carried = carryVisualCpp(out, path.join(import.meta.dirname, ".cache", "windows-runtime"));
   console.log(`The app carries its own Visual C++ runtime: ${carried.join(", ")}.`);
