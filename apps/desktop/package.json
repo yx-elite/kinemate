@@ -9,6 +9,7 @@
   "scripts": {
     "build:web": "node build.mjs",
     "build:python": "node build-python.mjs",
+    "check": "node check-app.mjs",
     "start": "electron .",
     "dist": "electron-builder"
   },

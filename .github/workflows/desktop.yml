@@ -42,6 +42,9 @@ jobs:
       - name: Build the web app
         run: pnpm --filter @kinemate/desktop build:web
 
+      - name: Check the bundled helper
+        run: pnpm --filter @kinemate/desktop check
+
       # Ends by running the test conveyor on the finished Python, cut off from the repo.
       - name: Build the private Python
         run: pnpm --filter @kinemate/desktop build:python
