@@ -7,16 +7,24 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
 ## How it works
 
 1. `main.cjs` opens the window at once, with "Starting Kinemate...", so a slow first start never
-   looks like nothing happened.
+   looks like nothing happened. Only one Kinemate runs at a time: a second start brings the open
+   window to the front.
 2. It starts the helper, the Next.js server of `apps/web`, with Electron's own Node
-   (`ELECTRON_RUN_AS_NODE`), on `127.0.0.1:3210`. What the helper says goes to `helper.log` in the
-   app's log folder (`~/Library/Logs/Kinemate` on macOS, `%APPDATA%\Kinemate\logs` on Windows).
+   (`ELECTRON_RUN_AS_NODE`), through `helper.cjs`, on `127.0.0.1`. The port is 3210, or the next
+   free one up to 3229 when another program has it, else any free one. The page remembers its layout
+   per address, so the app keeps one port while it can. What the helper says goes to `helper.log` in
+   the app's log folder (`~/Library/Logs/Kinemate` on macOS, `%APPDATA%\Kinemate\logs` on Windows).
 3. When the helper answers, the window opens Kinemate. When it stops or takes more than 3 minutes,
    a box says why and where the log is.
 4. Two settings point the helper at the app's own programs: `KINEMATE_PYTHON` at the private
    Python, which runs the worker and the tool box, and `KINEMATE_PACKER` at the packer.
 5. A link that leaves Kinemate, such as "Report on GitHub", opens in the person's own browser.
-6. Closing the window quits the app and stops the helper.
+6. Closing the window quits the app. The app first asks the helper to quit over an IPC channel, on
+   Windows too: the helper stops its workers and AI runs and frees its locks, so others can build at
+   once. A helper that hangs is ended after 8 seconds, with every program it started, also the
+   workers it starts in process groups of their own.
+7. When the app ends without asking, such as by Force Quit or Task Manager, the IPC channel closes,
+   and `helper.cjs` makes the helper quit the same way. No helper is left holding the port or locks.
 
 ## What the app carries
 
@@ -31,7 +39,9 @@ Everything sits in `resources/bundle` of the installed app, built into `apps/des
 - `pack.mjs`: the packer (`packages/geometry/src/pack/main.ts`) as one file, built with esbuild.
 - `python/`: a copy of the Python that uv installed for the repo, with the worker and the tool box
   as built packages, and the packages they use at the versions in `uv.lock`. VTK comes only because
-  OpenCascade lists it: on macOS it keeps only the libraries OpenCascade links to.
+  OpenCascade lists it, so it keeps only the libraries OpenCascade loads, and the ones those load:
+  about a quarter of them, with none of VTK's Python code.
+- `helper.cjs`: starts the helper and makes it quit when the app is gone.
 
 ## Build it
 
@@ -42,12 +52,16 @@ pnpm --filter @kinemate/desktop build:web      # the helper and the packer
 pnpm --filter @kinemate/desktop check          # check the bundle
 pnpm --filter @kinemate/desktop build:python   # the private Python, checked alone
 pnpm --filter @kinemate/desktop start          # open it, without an installer
-pnpm --filter @kinemate/desktop dist           # the installer, in apps/desktop/.cache/dist
+pnpm --filter @kinemate/desktop dist           # the icons, then the installer, in apps/desktop/.cache/dist
 ```
 
 macOS builds a `.dmg`, Windows a one-click installer (`.exe`) that installs for one person in
 `%LOCALAPPDATA%\Programs\Kinemate`. Each system builds its own. The app is not signed yet, so macOS
 asks before the first start.
+
+The icons come from the design package (`app-icon-mac.svg` and `app-icon-windows.svg`, made with
+`pnpm --filter @kinemate/design assets`). `dist` first draws them into 1024 px PNG files with
+Electron (`icons.cjs`), and the installer builder makes every other size from those.
 
 ## Checks
 
@@ -55,7 +69,8 @@ asks before the first start.
 reaching someone's computer:
 
 1. every native file loads;
-2. the helper starts and the main pages and helper routes answer;
+2. the helper starts as the app starts it, and the main pages and helper routes answer. It quits
+   when asked, and on its own when its app is ended by force;
 3. the private Python imports every module of the worker and the tool box, cut off from the repo;
 4. the test conveyor goes all the way to a 3D model, through the private Python and the packer.
 
@@ -70,5 +85,4 @@ that fails for a new user.
 
 ## Not yet
 
-Signing and notarizing, updates, its own icon, a free port instead of 3210, one window at a time,
-and a smaller VTK on Windows.
+Signing and notarizing, and updates.
