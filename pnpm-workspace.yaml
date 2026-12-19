@@ -3,6 +3,7 @@ packages:
   - "packages/*"
 
 allowBuilds:
+  electron: true
   sharp: false
   unrs-resolver: false
   # koffi ships ready-made native files for every platform, so its build script is not needed.
