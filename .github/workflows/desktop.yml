@@ -92,10 +92,10 @@ jobs:
             $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
 
             # First prove the hiding works: the keychain file alone, with no runtime beside it, must fail.
-            $env:ELECTRON_RUN_AS_NODE = "1"
-            & $electron -e "require(process.argv[1])" (Join-Path $bare "keyring.win32-x64-msvc.node") 2>$null
+            # Node starts Electron and waits for it: PowerShell doesn't wait for a program with a window.
+            $load = "try { require('node:child_process').execFileSync(process.argv[1], ['-e', 'require(process.argv[1])', process.argv[2]], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'pipe' }); console.log('The bare keychain file loads.') } catch (error) { console.log('The bare keychain file fails, as it must: ' + String(error.stderr).split('\n').find((line) => line.includes('Error'))); process.exit(1) }"
+            & $node -e $load $electron (Join-Path $bare "keyring.win32-x64-msvc.node")
             $bareLoads = $LASTEXITCODE -eq 0
-            Remove-Item Env:ELECTRON_RUN_AS_NODE
 
             & $node apps/desktop/check-app.mjs "$app\resources\bundle" "$app\Kinemate.exe"
             $works = $LASTEXITCODE -eq 0
