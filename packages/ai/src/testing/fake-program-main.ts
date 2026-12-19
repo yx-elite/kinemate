@@ -14,7 +14,7 @@ import { matchFrame, readTranscript, Replayer, TranscriptMismatch } from "./tran
 export type FakeAnswer = { args?: unknown[]; stdout?: string; stderr?: string; exit?: number; hang?: boolean; transcript?: string; workspace?: string };
 
 /** The side file next to the program: its answers, the environment it adds to its own, and where it writes things down. */
-export type FakeSettings = { answers: FakeAnswer[]; env?: Record<string, string>; calls: string; mismatch: string; used: string };
+export type FakeSettings = { answers: FakeAnswer[]; env?: Record<string, string>; calls: string; mismatch: string; used: string; tools: string };
 
 /** Runs the fake program by the side file `settingsFile`. */
 export async function runFake(settingsFile: URL): Promise<void> {
@@ -46,7 +46,7 @@ async function play(settings: FakeSettings, file: string, workspace: string | un
   };
   const lines = createInterface({ input: process.stdin });
   const input = lines[Symbol.asyncIterator]();
-  const toolbox = new Toolbox();
+  const toolbox = new Toolbox(settings.tools);
   try {
     used();
     for (;;) {
@@ -93,10 +93,16 @@ type McpClient = { callTool(params: { name: string; arguments: Record<string, un
 /**
  * The tool box, as a program starts it: from the last `mcpServers` Kinemate sent, on its first use,
  * over the MCP SDK's own client. A tool's answer is not checked: the transcript says what comes next.
+ * Each call is written down in the file `record`, with whether the tool box refused it.
  */
 class Toolbox {
   private server?: StdioServer;
   private client?: McpClient;
+  private readonly record: string;
+
+  constructor(record: string) {
+    this.record = record;
+  }
 
   /** Keeps the MCP server in a frame Kinemate sent, if it holds one. */
   heard(frame: unknown): void {
@@ -121,7 +127,8 @@ class Toolbox {
       await client.connect(new StdioClientTransport({ command: this.server.command, args: this.server.args, env, stderr: "inherit" }));
       this.client = client as unknown as McpClient;
     }
-    await this.client.callTool({ name, arguments: args }, undefined, { timeout: 3_600_000 });
+    const answer = (await this.client.callTool({ name, arguments: args }, undefined, { timeout: 3_600_000 })) as { isError?: boolean };
+    appendFileSync(this.record, `${JSON.stringify({ name, args, failed: answer.isError === true })}\n`);
   }
 
   async close(): Promise<void> {

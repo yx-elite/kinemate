@@ -11,6 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ContractCase } from "../src/testing/contract.ts";
 import { CONTRACT_WORDS } from "../src/testing/contract.ts";
+import { SHARED_CHAT, type ToolboxCall } from "../src/testing/shared-chat.ts";
 import type { TranscriptEntry, TranscriptHeader } from "../src/testing/transcript.ts";
 
 const HERE = fileURLToPath(new URL("../test/acp/", import.meta.url));
@@ -39,8 +40,12 @@ type Dialect = {
   made: unknown;
   /** How it goes on from a session, the chat it plays back first (for `session/load`), and its answer. */
   goOn: { method: "session/resume" | "session/load"; replay: unknown[]; answer: unknown };
-  /** The tool box's `ask_engineer`, as it calls it: before the tool runs (a permission maybe), and after. */
-  ask(session: string): { before: TranscriptEntry[]; after: TranscriptEntry[] };
+  /**
+   * A call of the tool box, as it makes it: before the tool runs (a permission maybe), and after,
+   * with the tool box's answer `answer`. `at` counts the calls of a turn from 0, and `summary` is
+   * what the model said the call is for.
+   */
+  call(session: string, call: ToolboxCall, at: number, summary: string, answer: string): { before: TranscriptEntry[]; after: TranscriptEntry[] };
   /** The updates before its answer to the prompt, and the answer. */
   usage: { updates: unknown[]; answer: Record<string, unknown> };
   /** How a turn fails, and how it ends at its usage limit. */
@@ -64,7 +69,6 @@ async function antigravity(): Promise<Dialect> {
   const initialized = (await recorded("antigravity-1.5.25-stop.ndjson", "initialize result")).result;
   const made = { ...((await recorded("antigravity-1.5.25-stop.ndjson", "session/new result")).result as object), sessionId: session };
   const resumed = { ...((await recorded("antigravity-1.5.25-resume.ndjson", "session/resume result")).result as object), sessionId: session };
-  const call = { toolCallId: "call_16047986449383540020", name: "mcp_kinemate_ask_engineer", args: { ...ASK, toolSummary: "Ask which way it moves" }, kind: "other", title: "Run mcp_kinemate_ask_engineer", rawInput: { ...ASK, toolSummary: "Ask which way it moves" } };
   const notice = (words: string) => [text(session, `\n⚠ ${words}`), result("session/prompt", 2, { stopReason: "end_turn" })];
   return {
     kind: "antigravity",
@@ -75,16 +79,21 @@ async function antigravity(): Promise<Dialect> {
     meta: { fresh: { antigravity: { eagerMcpServers: ["kinemate"], systemPrompt: { append: "<any>" } } }, again: { antigravity: { eagerMcpServers: ["kinemate"] } } },
     made,
     goOn: { method: "session/resume", replay: [], answer: resumed },
-    ask: (id) => ({
-      before: [
-        update(id, { sessionUpdate: "tool_call", ...call, status: "in_progress" }),
-        update(id, { sessionUpdate: "tool_call_update", ...call, status: "pending" }),
-        receive("session/request_permission", { method: "session/request_permission", params: { sessionId: id, toolCall: { sessionUpdate: "tool_call", ...call, status: "pending" }, options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" }] }, id: "1" }),
-        send("session/request_permission result", { id: "1", result: { outcome: { outcome: "selected", optionId: "allow" } } }),
-        update(id, { sessionUpdate: "tool_call_update", ...call, status: "in_progress" }),
-      ],
-      after: [update(id, { sessionUpdate: "tool_call_update", ...call, status: "completed", rawOutput: '{"answer": "Up"}', content: [{ type: "content", content: { type: "text", text: '{"answer": "Up"}' } }] })],
-    }),
+    call(id, { name, args }, at, summary, answer) {
+      // agy asks before every call of an MCP tool, each time with the next id of its own.
+      const call = { toolCallId: `call_160479864493835400${20 + at}`, name: `mcp_kinemate_${name}`, args: { ...args, toolSummary: summary }, kind: "other", title: `Run mcp_kinemate_${name}`, rawInput: { ...args, toolSummary: summary } };
+      const asking = String(at + 1);
+      return {
+        before: [
+          update(id, { sessionUpdate: "tool_call", ...call, status: "in_progress" }),
+          update(id, { sessionUpdate: "tool_call_update", ...call, status: "pending" }),
+          receive("session/request_permission", { method: "session/request_permission", params: { sessionId: id, toolCall: { sessionUpdate: "tool_call", ...call, status: "pending" }, options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" }] }, id: asking }),
+          send("session/request_permission result", { id: asking, result: { outcome: { outcome: "selected", optionId: "allow" } } }),
+          update(id, { sessionUpdate: "tool_call_update", ...call, status: "in_progress" }),
+        ],
+        after: [update(id, { sessionUpdate: "tool_call_update", ...call, status: "completed", rawOutput: answer, content: [{ type: "content", content: { type: "text", text: answer } }] })],
+      };
+    },
     usage: { updates: [{ sessionUpdate: "usage_update", used: 30999, size: 1048576 }], answer: { usage: { inputTokens: 2400, outputTokens: 180, cachedReadTokens: 28000, cachedWriteTokens: 0, thoughtTokens: 120, totalTokens: 30580 } } },
     failed: () => notice(CONTRACT_WORDS.failed),
     limit: () => notice("You have exhausted your quota on this model. Your quota will reset after 2h 14m."),
@@ -104,16 +113,29 @@ function transcripts(d: Dialect): Record<string, TranscriptEntry[]> {
   const said = [text(s, SAID_START), text(s, SAID_END)];
   const end = (stopReason = "end_turn") => [...d.usage.updates.map((value) => update(s, value as Record<string, unknown>)), result("session/prompt", 2, { stopReason, ...d.usage.answer })];
   const turn = (fresh: boolean) => [...opening(fresh), prompt, ...said, ...end()];
-  const asked = d.ask(s);
+  /** Each call of `calls`, run by the tool box in between, as `tool` lines. */
+  const calls = (list: readonly ToolboxCall[], summaries: readonly string[], answers: readonly string[]) =>
+    list.flatMap((call, at) => {
+      const { before, after } = d.call(s, call, at, summaries[at] ?? "", answers[at] ?? "");
+      return [...before, { type: "tool", label: call.name, name: call.name, args: call.args } as TranscriptEntry, ...after];
+    });
   const cases: Record<Exclude<ContractCase, "permission" | "hang at start">, TranscriptEntry[]> = {
     "one turn": turn(true),
     "two turns": turn(true),
     // It says something and thinks on, until Kinemate asks it to stop.
     stop: [...opening(true), prompt, text(s, "Looking at the stopper."), text(s, "The rod sits in a body.", "agent_thought_chunk"), send("session/cancel", { method: "session/cancel", params: { sessionId: s } }), ...end("cancelled")],
-    question: [...opening(true), prompt, ...asked.before, { type: "tool", label: "ask_engineer", name: "ask_engineer", args: ASK }, ...asked.after, text(s, "It moves up."), ...end()],
+    question: [...opening(true), prompt, ...calls([{ name: "ask_engineer", args: ASK }], ["Ask which way it moves"], ['{"answer": "Up"}']), text(s, "It moves up."), ...end()],
     failed: [...opening(true), prompt, ...d.failed(s)],
     "usage limit": [...opening(true), prompt, ...d.limit(s)],
     crash: [...opening(true), prompt, text(s, "Looking at the stopper."), text(s, "The rod sits in a body.", "agent_thought_chunk"), { type: "exit", status: 1 }],
+    "shared chat": [
+      ...opening(true),
+      prompt,
+      ...calls(SHARED_CHAT.calls, ["Machine overview", "Find the stoppers", "Ask which way the stoppers move", "Hand in what moves"], ["Test Conveyor TC-3000 …", "Stopper Unit (SUB) …", '{"answer": "Up"}', "Proposal accepted."]),
+      text(s, SHARED_CHAT.said.slice(0, 10)),
+      text(s, SHARED_CHAT.said.slice(10)),
+      ...end(),
+    ],
   };
   return { ...cases, "two turns-2": turn(false) };
 }

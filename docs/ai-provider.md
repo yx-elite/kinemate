@@ -532,12 +532,35 @@ used, and any mismatch. Use it for version checks, argument checks, exit codes a
 | A usage limit | Stops at the plan's limit | End `plan-limit` |
 | A crash | Exits in the middle of the turn | End `failed`, not hang |
 | A hang at start | Never answers | End on the time limit, not hang |
+| The shared chat | On the test conveyor: looks at the whole machine, searches for the stoppers, asks which way they move, hands in what moves, says so | Show the same four tool rows, the same question card, take "Up", save the same proposal, and end `done` with the same kind of usage line, every call having reached the real tool box and been taken |
 
-Each adapter has a small driver: for each case it readies its fake and gives the connection. An
-adapter that can't support a case opts out of it with the reason, which shows in the test run.
-The Claude adapter's driver (`claude/contract.test.ts`) plays each case with the stand-in Claude
-Code above. The ACP adapter's (`acp/contract.test.ts`) plays a transcript for each program and case
-(see [ACP programs](#acp-programs)).
+**The shared chat** (`testing/shared-chat.ts`) is one Kinora turn that every provider must turn
+into the same thing on screen, so the engineer sees no difference but the engine's name. It runs on
+the test conveyor, built once per test file with its part list as the helper builds it (a few
+seconds), and hands in the proposal a real Claude run handed in, which scored 12/12
+(`test/shared-chat/conveyor-proposal.json`). The fake programs write down each call they made of the
+real tool box, and whether the tool box took it, so the test checks the calls reached it, not only
+what the program said about them. Codex's, Gemini CLI's and OpenCode's are recorded from the real
+programs against the stand-in model, like their other cases. Antigravity can't run on the stand-in,
+so its is built from its real recordings, like its other cases. Claude Code's is played by the
+stand-in Claude Code, which speaks Claude Code 2.1.337's messages. Record one again with
+`--scenario "shared chat"` on the recorders below.
+
+**Commands, skills and instructions.** Kinora's commands (`/find`, `/real`, `/check`, `/fill`,
+`/views` and `/tour`) and your skills are written once, in `KINORA_COMMANDS` and `skillCommand` in
+`@kinemate/schema`, and reach every AI the same way: as the turn's message (`turnMessage`). None is
+turned into a program's own skill or command format, so none can drift. Kinora's instructions are
+one text, `RUN_INSTRUCTIONS`, which each adapter only delivers: Claude Code's system prompt, Codex's
+`developerInstructions`, Antigravity's `systemPrompt.append`, and a `GEMINI.md` or `AGENTS.md` in
+the chat's folder for Gemini CLI and OpenCode. The contract checks it for every adapter: each command
+and a skill must reach the program whole, with the instructions.
+
+Each adapter has a small driver: for each case it readies its fake and gives the connection, and
+it tells what the fake saw (`seen`): every text Kinemate gave it and each call it made of the tool
+box. An adapter that can't support a case opts out of it with the reason, which shows in the test
+run. The Claude adapter's driver (`claude/contract.test.ts`) plays each case with the stand-in
+Claude Code above. The ACP adapter's (`acp/contract.test.ts`) and Codex's play a transcript for
+each program and case (`playedFakes`; see [ACP programs](#acp-programs)).
 
 ## ACP programs
 
@@ -587,7 +610,10 @@ CLI `mcp_kinemate_overview` or `kinemate__overview`, OpenCode `kinemate_overview
 web tools (agy's `search_web` and `read_url_content`, Gemini CLI's `google_web_search` and
 `web_fetch`, OpenCode's `websearch` and `webfetch`) become `web_search` and `web_fetch`. Older
 programs leave out the call's `name`, so the reader then looks in its title and its id. A call that
-gives its `name` is known by it alone, because a title may hold the model's own words.
+gives its `name` is known by it alone, because a title may hold the model's own words. Gemini CLI
+tells no call's input either, only a title with it in words, such as "search_parts(text: Stopper)":
+the reader reads the input from that (`titleInput`), so its row says `Searching for "Stopper"` as on
+every other AI. The shared chat found this: before, the row said `Searching for "undefined"`.
 
 **Permissions.** When the program asks before a tool (`session/request_permission`):
 
