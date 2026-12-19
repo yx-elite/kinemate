@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateUsd, priceOf } from "./prices.ts";
+import { answeredWords, estimatedCost, estimateUsd, priceOf } from "./prices.ts";
 
 const tokens = (input: number, out: number, cacheRead = 0, cacheWrite = 0) => ({ in: input, out, cacheRead, cacheWrite });
 
@@ -31,5 +31,28 @@ describe("the price table", () => {
     expect(estimateUsd(new Map([["gpt-6.2-sol", tokens(10, 10)], ["mystery", tokens(1, 0)]]))).toBeUndefined();
     expect(estimateUsd(new Map([["mystery", tokens(0, 0)]]))).toBe(0);
     expect(estimateUsd(new Map())).toBe(0);
+  });
+
+  it("says a cost is unknown rather than 0 when a model has no price", () => {
+    expect(estimatedCost(new Map([["mystery", tokens(5, 5)]]), tokens(5, 5))).toEqual({ tokens: tokens(5, 5), usd: 0, usdExact: false, unpriced: true });
+    expect(estimatedCost(new Map([["gpt-6.2-sol", tokens(1_000_000, 0)]]), tokens(1_000_000, 0))).toEqual({ tokens: tokens(1_000_000, 0), usd: 2, usdExact: false });
+  });
+});
+
+describe("the test question's words", () => {
+  it("say the seconds and the cost the program said", () => {
+    expect(answeredWords(2.21, { usd: 0.00012 })).toBe("Answered in 2.2 s · US $0.0001");
+  });
+
+  it("say about what it cost when Kinemate estimated it from the tokens", () => {
+    // gpt-6.2-sol: 100 in at $2 and 20 out at $10 per million.
+    expect(answeredWords(1.04, { model: "gpt-6.2-sol", tokens: tokens(100, 20) })).toBe("Answered in 1.0 s · about US $0.0004");
+  });
+
+  it("say only the seconds when neither the cost nor the price is known", () => {
+    expect(answeredWords(3, { model: "mystery", tokens: tokens(100, 20) })).toBe("Answered in 3.0 s");
+    expect(answeredWords(3, { tokens: tokens(100, 20) })).toBe("Answered in 3.0 s");
+    expect(answeredWords(3, { model: "gpt-6.2-sol", tokens: tokens(0, 0) })).toBe("Answered in 3.0 s");
+    expect(answeredWords(3)).toBe("Answered in 3.0 s");
   });
 });

@@ -3,7 +3,7 @@
 import type { RunEnd, UsageLine } from "@kinemate/schema";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { KIND_NAMES } from "@/components/provider/ai-status";
+import { KIND_NAMES } from "@/components/provider/providers";
 import { timeText } from "@/components/settings/plan-limits";
 import { type DotState, StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,8 @@ type Props = { runs: readonly UsageLine[]; count: number; page: number; pages: n
 
 /**
  * One page of runs, newest first: when, where and what you asked, who ran it, the tokens, what it
- * cost and how it ended. A run on a Claude plan costs "≈" its value at API prices, as the plan pays.
+ * cost and how it ended. A plan run shows its value at API prices. "≈" marks a cost Kinemate
+ * estimated from the tokens, and "Unknown" one it has no price for.
  */
 export function UsageRuns({ runs, count, page, pages, size, onPage }: Props) {
   const first = (page - 1) * size + 1;
@@ -85,12 +86,12 @@ function Run({ line }: { line: UsageLine }) {
       </td>
       <td className={cell}>
         <span className="block">{KIND_NAMES[line.adapter]}</span>
-        <span className="block text-xs text-muted-foreground">{modelName(line.model)}</span>
+        <span className="block text-xs text-muted-foreground">{line.model ? modelName(line.model) : "Default model"}</span>
       </td>
       <td className={number}>{countText(line.tokens.in + line.tokens.cacheWrite)}</td>
       <td className={number}>{countText(line.tokens.out)}</td>
       <td className={`${number} text-muted-foreground`}>{countText(line.tokens.cacheRead)}</td>
-      <td className={number}>{`${line.usdExact ? "" : "≈ "}${usdText({ usd: line.usd, usdExact: true })}`}</td>
+      <td className={number}>{line.unpriced ? <span className="text-muted-foreground">Unknown</span> : `${line.usdExact ? "" : "≈ "}${usdText({ usd: line.usd, usdExact: true })}`}</td>
       <td className={`${number} text-muted-foreground`}>{secondsText(line.seconds)}</td>
       <td className={cell}>{dot ? <StatusDot state={dot}>{END_SHORT[line.ended]}</StatusDot> : <span className="text-muted-foreground">{END_SHORT[line.ended]}</span>}</td>
     </tr>

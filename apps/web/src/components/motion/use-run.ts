@@ -56,7 +56,7 @@ export function useRun(workspaceId: string, moduleId: string) {
      * moves, and the message is a hint. `steps` are the steps you chose on the timeline and `refs`
      * the parts and groups you pointed at: the message is about them.
      */
-    start: (turn: { message: string; find: boolean; chat?: string; from?: number; steps?: ChosenStep[]; refs?: ChosenRef[] }, choice: { model: string; effort: string; ask: boolean }) =>
+    start: (turn: { message: string; find: boolean; chat?: string; from?: number; steps?: ChosenStep[]; refs?: ChosenRef[] }, choice: { model?: string; effort: string; ask: boolean }) =>
       api.post(moduleApi(workspaceId, moduleId, "ai/runs"), z.object({ id: z.string() }), { window: windowId(), ...turn, ...choice }),
     /** Stops the run at once. */
     stop: () => api.delete(runRoute(), { window: windowId() }),

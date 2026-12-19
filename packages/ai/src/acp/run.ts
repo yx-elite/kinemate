@@ -174,7 +174,7 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
       });
       // Updates sent before the answer are handled first.
       await new Promise((resolve) => setImmediate(resolve));
-      for (const event of reader.finish(response.usage)) emit(event);
+      for (const event of reader.finish(response.usage, response._meta)) emit(event);
       if (SessionId.safeParse(session).success) emit({ type: "session", id: session, total: reader.total() });
       return endingOf(response.stopReason, reader.ending);
     } catch (error) {

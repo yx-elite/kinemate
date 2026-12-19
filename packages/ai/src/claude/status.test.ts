@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { runCheck } from "../checks.ts";
 import { saveApiKey } from "../keychain.ts";
-import { forgetQuietStatus, quietStatus } from "../status.ts";
+import { forgetQuietStatus, providerEntry, quietStatus } from "../status.ts";
 import { useFakeClaude } from "./test-helpers.ts";
 
 describe("the quiet status", () => {
@@ -39,5 +39,26 @@ describe("the quiet status", () => {
     await saveApiKey("sk-ant-saved");
     forgetQuietStatus();
     expect(await quietStatus({ kind: "api-key" })).toMatchObject({ state: "ready", kind: "api-key" });
+  });
+
+  it("lists a way you didn't choose too, with whether its key is saved, and never the key", async () => {
+    forgetQuietStatus();
+    expect(await providerEntry("claude-code")).toEqual({ kind: "claude-code", status: expect.objectContaining({ state: "ready", version: "2.1.337" }), takesKey: true, keySaved: false });
+    expect(await providerEntry("api-key")).toMatchObject({ kind: "api-key", status: { state: "problem" }, takesKey: true, keySaved: false });
+
+    await saveApiKey("sk-ant-saved");
+    forgetQuietStatus();
+    const entry = await providerEntry("api-key");
+    expect(entry).toMatchObject({ status: { state: "ready" }, takesKey: true, keySaved: true });
+    expect(JSON.stringify(entry)).not.toContain("sk-ant-saved");
+    // With your sign-in, Claude Code's own row knows the key is saved too, so Settings can show it.
+    expect(await providerEntry("claude-code")).toMatchObject({ kind: "claude-code", keySaved: true });
+  });
+
+  it("says a program that isn't on this computer is missing, each by itself", async () => {
+    vi.stubEnv("KINEMATE_CODEX_PATH", "/nowhere/codex");
+    forgetQuietStatus();
+    expect(await providerEntry("codex")).toMatchObject({ kind: "codex", status: { state: "problem", check: { step: "signed-in", problem: "missing" } }, takesKey: true, keySaved: false });
+    expect(await providerEntry("claude-code")).toMatchObject({ status: { state: "ready" } });
   });
 });

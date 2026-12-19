@@ -58,7 +58,7 @@ describe("chats", () => {
     await chat.add({ type: "end", end: "done", seconds: 102, tokens, usd: 0.31, usdExact: true });
 
     const listed = await listChats(WORKSPACE, "press");
-    expect(listed.map((found) => found.ended)).toEqual([{ end: "done", seconds: 102, usd: 0.31, usdExact: true }, undefined]);
+    expect(listed.map((found) => found.ended)).toEqual([{ end: "done", seconds: 102, runs: 1, usd: 0.31, estimated: 0, unpriced: 0 }, undefined]);
   });
 
   it("lists how a chat's newest turn ended, with the time and cost of all its turns", async () => {
@@ -71,7 +71,16 @@ describe("chats", () => {
 
     expect((await listChats(WORKSPACE, "stacker"))[0]?.ended).toBeUndefined();
     await chat.add({ type: "end", end: "stopped", seconds: 20, tokens, usd: 0.5, usdExact: false });
-    expect((await listChats(WORKSPACE, "stacker"))[0]?.ended).toEqual({ end: "stopped", seconds: 120, usd: 0.75, usdExact: false });
+    expect((await listChats(WORKSPACE, "stacker"))[0]?.ended).toEqual({ end: "stopped", seconds: 120, runs: 2, usd: 0.75, estimated: 1, unpriced: 0 });
+  });
+
+  it("counts a turn whose cost is unknown apart, never as $0", async () => {
+    const id = randomUUID();
+    const chat = await startChat(WORKSPACE, "sorter", id, head("2026-12-16T10:00:00.000Z"));
+    const tokens = { in: 1, out: 2, cacheRead: 3, cacheWrite: 4 };
+    await chat.add({ type: "end", end: "done", seconds: 10, tokens, usd: 0, usdExact: false, unpriced: true });
+
+    expect((await listChats(WORKSPACE, "sorter"))[0]?.ended).toEqual({ end: "done", seconds: 10, runs: 1, usd: 0, estimated: 0, unpriced: 1 });
   });
 
   it("reads a chat from before turns as asking to find what moves", async () => {

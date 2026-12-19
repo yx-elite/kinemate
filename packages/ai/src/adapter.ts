@@ -109,8 +109,9 @@ export type Adapter<C> = {
    */
   capabilitiesFor?(connection: C): Capabilities;
   /**
-   * The keychain entry of the API key it runs with, when it takes one. A key typed on the screen is
-   * saved there once it answered the test question, and Remove key deletes it.
+   * The keychain entry of the API key its AI takes, when it takes one, such as Claude Code's Anthropic
+   * key for both its ways. A key typed on the screen is saved there once it answered the test
+   * question, and Remove key deletes it.
    */
   keySecret?: Secret;
   /** Its setup ticks, in the order they run. */

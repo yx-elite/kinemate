@@ -47,6 +47,23 @@ describe("a short-lived Codex", () => {
     expect(performance.now() - started).toBeLessThan(10_000);
   }, 30_000);
 
+  it("tells the model that answered and the tokens it used, for the test question's cost", async () => {
+    const note = (method: string, params: object) => ({ type: "receive", label: method, frame: { method, params }, afterMs: 0 });
+    const total = { totalTokens: 1290, inputTokens: 1200, cachedInputTokens: 800, cacheWriteInputTokens: 0, outputTokens: 90, reasoningOutputTokens: 30 };
+    await plays([
+      ...OPENED,
+      ANY,
+      answer(1, { thread: { id: "t1" }, model: "gpt-6.2-sol" }),
+      ANY,
+      answer(2, {}),
+      note("item/agentMessage/delta", { threadId: "t1", turnId: "u1", itemId: "m1", delta: "ready" }),
+      note("thread/tokenUsage/updated", { threadId: "t1", turnId: "u1", tokenUsage: { total, last: total } }),
+      note("turn/completed", { threadId: "t1", turn: { id: "u1", status: "completed", error: null } }),
+    ]);
+    const asked = await withCodex(programOf(fake), { yourHome: path.join(scratch, "yours") }, 20_000, ({ ask }) => ask("Reply with the single word: ready."));
+    expect(asked).toEqual({ said: "ready", model: "gpt-6.2-sol", tokens: { in: 400, out: 90, cacheRead: 800, cacheWrite: 0 } });
+  }, 30_000);
+
   it("never starts Codex once its time ran out while its folder was still being made", async () => {
     let release = () => {};
     gate.held = new Promise((resolve) => (release = resolve));

@@ -45,6 +45,14 @@ export function twoPartMachine() {
   };
 }
 
+/** Writes the two-part machine's tree.json and parts.json where `cache` says, such as a revision's cache, as the worker would. */
+export async function writeTwoPartMachine(cache: { folder: string; tree: string; parts: string }): Promise<void> {
+  const { tree, parts } = twoPartMachine();
+  await mkdir(cache.folder, { recursive: true });
+  await writeFile(cache.tree, JSON.stringify(tree));
+  await writeFile(cache.parts, JSON.stringify(parts));
+}
+
 /** A right proposal for the two-part machine: the rod is a stopper that rises 25 mm. */
 export const TWO_PART_PROPOSAL = {
   belts: [],

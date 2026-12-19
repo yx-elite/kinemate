@@ -10,7 +10,7 @@ import { builderChangeRoute } from "@/server/module-ref";
  * turn of `chat`: a new chat goes on from the turns before it. With `find`, it asks to find what moves, and
  * the message is a hint. Also the model and effort they chose, and whether every tool use asks
  * first, and the steps they chose on the timeline and the parts and groups they pointed at, which
- * the message is about. One run at a time on this computer.
+ * the message is about. With no model, the AI's own default. One run at a time on this computer.
  */
 export const POST = builderChangeRoute(
   {
@@ -18,7 +18,7 @@ export const POST = builderChangeRoute(
     find: z.boolean().default(false),
     chat: z.uuid().optional(),
     from: z.number().int().min(0).optional(),
-    model: RunModel.default(DEFAULT_RUN_CHOICE.model),
+    model: RunModel.optional(),
     effort: RunEffort.default(DEFAULT_RUN_CHOICE.effort),
     ask: z.boolean().default(DEFAULT_RUN_CHOICE.ask),
     steps: z.array(ChosenStep).max(20).optional(),

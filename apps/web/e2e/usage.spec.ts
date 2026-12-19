@@ -55,13 +55,15 @@ async function writeRuns() {
 const tracker = (page: Page) => page.getByRole("complementary", { name: "Side panel" }).getByRole("region", { name: "AI usage" });
 const accountCard = (page: Page) => page.locator("section").filter({ has: page.getByRole("heading", { name: "Account and limits", exact: true }) });
 const row = (page: Page, label: string) => accountCard(page).locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
+/** The plan limits stand under the AI you use, in the AI provider card. */
+const planLimits = (page: Page) => page.getByRole("main").locator("dl > div").filter({ has: page.getByText("Plan limits", { exact: true }) });
 
 test("Settings › AI shows your Claude plan, its account and every window of its limit, and no spending limit", { tag: ["@settings"] }, async ({ page }) => {
   await page.goto("/settings/ai");
   await expect(row(page, "Signed in as")).toContainText("Claude Max");
   await expect(row(page, "Signed in as")).toContainText("engineer@example.com");
 
-  const limits = row(page, "Plan limits").getByRole("list", { name: "Plan limits" }).getByRole("listitem");
+  const limits = planLimits(page).getByRole("list", { name: "Plan limits" }).getByRole("listitem");
   await expect(limits).toHaveCount(3);
   await expect(limits.nth(0)).toContainText(/^5-hour · resets .*4%$/);
   await expect(limits.nth(0).getByRole("meter", { name: "5-hour" })).toHaveAttribute("aria-valuenow", "4");
@@ -69,7 +71,7 @@ test("Settings › AI shows your Claude plan, its account and every window of it
   await expect(limits.nth(2)).toContainText(/^Weekly, Fable · resets .*100%/);
   // The bar and its colour say it is full: no line of words under it.
   await expect(limits.nth(2)).toContainText(/^Weekly, Fable · resets .*100%$/);
-  await expect(row(page, "Plan limits")).toContainText("Extra usageOff");
+  await expect(planLimits(page)).toContainText("Extra usageOff");
 
   // A Claude plan has its own limits: the run limit is off and can't be turned on.
   const limit = row(page, "Spending limit per run");
@@ -83,10 +85,11 @@ test("with an API key, Settings › AI shows what it paid, and the spending limi
   await writeRuns();
   await page.goto("/settings/ai");
   await expect(row(page, "Paid by")).toContainText("API key");
-  await expect(row(page, "Plan limits")).toHaveCount(0);
+  await expect(planLimits(page)).toHaveCount(0);
+  // Only what this AI ran: the run on the Claude plan is not paid by the key.
   const today = row(page, "Spent").getByText("Today").locator("..");
-  await expect(today).toContainText("$0.81");
-  await expect(today).toContainText("2 runs · 21.6k tokens");
+  await expect(today).toContainText("$0.50");
+  await expect(today).toContainText("1 run · 10.8k tokens");
 
   const limit = row(page, "Spending limit per run");
   const switchOn = limit.getByRole("switch", { name: "Stop a run at a spending limit" });
@@ -109,20 +112,22 @@ test("Settings › Usage adds up the runs, splits them by provider, and keeps wh
   await writeRuns();
   await page.goto("/settings/usage");
   const totals = page.getByRole("region", { name: "Totals" });
-  await expect(totals).toContainText("Cost$0.81");
+  // The plan run's cost is an estimate, so the sum is too, and says so.
+  await expect(totals).toContainText("Costabout $0.81");
+  await expect(totals).toContainText("Partly estimated from the tokens");
   await expect(totals).toContainText("Runs2");
   const providers = totals.getByRole("listitem");
-  await expect(providers.filter({ hasText: "Claude Code" })).toContainText("1 run · 10.8k tokens · $0.31");
+  await expect(providers.filter({ hasText: "Claude Code" })).toContainText("1 run · 10.8k tokens · about $0.31");
   await expect(providers.filter({ hasText: "API key" })).toContainText("1 run · 10.8k tokens · $0.50");
 
   // 30 days as a calendar: today's square holds both runs.
   const days = page.getByRole("grid", { name: "Runs by day" }).getByRole("gridcell");
   await expect(days).toHaveCount(30);
-  await expect(days.last()).toHaveAttribute("aria-label", /2 runs · \$0\.81/);
+  await expect(days.last()).toHaveAttribute("aria-label", /2 runs · about \$0\.81/);
 
   const runs = page.getByRole("table").getByRole("row");
   await expect(runs).toHaveCount(3);
-  // Newest first. A plan run costs its value at API prices, after ≈; a key run what the key paid.
+  // Newest first. An estimated cost stands after ≈; a key run shows what the key paid.
   await expect(runs.nth(1)).toContainText("Line A › Infeed");
   await expect(runs.nth(1)).toContainText("Make the belt run forward");
   await expect(runs.nth(1)).toContainText("Claude CodeOpus 5.5");
@@ -134,14 +139,42 @@ test("Settings › Usage adds up the runs, splits them by provider, and keeps wh
   await page.getByRole("button", { name: "Provider: All providers" }).click();
   await page.getByRole("menuitemradio", { name: "API key" }).click();
   await expect(totals).toContainText("Cost$0.50");
+  await expect(totals).toContainText("As each AI said");
   await expect(runs).toHaveCount(2);
 
   await page.getByRole("radio", { name: "12 months" }).click();
   await expect(page.getByRole("list", { name: "Runs by month" }).getByRole("listitem")).toHaveCount(12);
   await page.getByRole("button", { name: "Provider: API key" }).click();
   await page.getByRole("menuitemradio", { name: "All providers" }).click();
-  await expect(totals).toContainText("Cost$9.81");
+  await expect(totals).toContainText("Costabout $9.81");
   await expect(totals).toContainText("Runs3");
+});
+
+test("Settings › Usage shows a cost Kinemate estimated as estimated, and one it has no price for as unknown, for any AI", { tag: ["@settings"] }, async ({ page }) => {
+  const tokens = { in: 400, out: 90, cacheRead: 800, cacheWrite: 0 };
+  await writeFile(
+    usageFile,
+    [
+      line(minutesAgo(3), 0.12, { adapter: "codex", model: "gpt-6.2-sol", tokens, models: { "gpt-6.2-sol": tokens } }),
+      line(minutesAgo(2), 0, { adapter: "opencode", model: "my-provider/my-model", tokens, models: { "my-provider/my-model": tokens }, unpriced: true }),
+    ]
+      .map((run) => JSON.stringify(run))
+      .join("\n") + "\n",
+  );
+  await page.goto("/settings/usage");
+  const totals = page.getByRole("region", { name: "Totals" });
+  await expect(totals).toContainText("Costabout $0.12");
+  await expect(totals).toContainText("1 run with no price, not counted");
+  const providers = totals.getByRole("listitem");
+  await expect(providers.filter({ hasText: "Codex" })).toContainText("1 run · 1.3k tokens · about $0.12");
+  await expect(providers.filter({ hasText: "OpenCode" })).toContainText("1 run · 1.3k tokens · Cost unknown");
+
+  const runs = page.getByRole("table").getByRole("row");
+  await expect(runs).toHaveCount(3);
+  await expect(runs.nth(1)).toContainText("OpenCodemy-provider/my-model");
+  await expect(runs.nth(1)).toContainText("Unknown");
+  await expect(runs.nth(2)).toContainText("Codexgpt-6.2-sol");
+  await expect(runs.nth(2)).toContainText("≈ $0.12");
 });
 
 test("the side panel's foot shows your plan, its account and each window, and opens Settings", { tag: ["@settings", "@home"] }, async ({ page }) => {

@@ -16,8 +16,8 @@ export const METRICS: readonly Choice<Metric>[] = [
 ];
 
 /** A bucket's value as the chart counts it, in words, such as "3 runs" or "$1.20". */
-function valueText(metric: Metric, value: number): string {
-  if (metric === "usd") return usdText({ usd: value, usdExact: true });
+function valueText(metric: Metric, value: number, usdExact = true): string {
+  if (metric === "usd") return usdText({ usd: value, usdExact });
   if (metric === "tokens") return `${countText(value)} tokens`;
   return `${value} ${value === 1 ? "run" : "runs"}`;
 }
@@ -38,7 +38,7 @@ const DAY_NUMBER = new Intl.DateTimeFormat(undefined, { day: "numeric" });
 function tip(bucket: UsageBucket, monthly: boolean): string {
   const when = (monthly ? MONTH : DAY).format(dateOf(bucket.start));
   if (bucket.runs === 0) return `${when} · no runs`;
-  return `${when} · ${valueText("runs", bucket.runs)} · ${valueText("usd", bucket.usd)} · ${valueText("tokens", bucket.tokens)}`;
+  return `${when} · ${valueText("runs", bucket.runs)} · ${valueText("usd", bucket.usd, bucket.usdExact)} · ${valueText("tokens", bucket.tokens)}`;
 }
 
 /**
@@ -96,7 +96,7 @@ function Calendar({ buckets, metric, max }: { buckets: readonly UsageBucket[]; m
       <dl className="flex min-w-44 flex-col gap-3 pt-6 text-sm">
         <div className="flex flex-col gap-0.5">
           <dt className="text-xs text-muted-foreground">Busiest day</dt>
-          <dd>{busiest[metric] > 0 ? `${DAY.format(dateOf(busiest.start))} · ${valueText(metric, busiest[metric])}` : "None yet"}</dd>
+          <dd>{busiest[metric] > 0 ? `${DAY.format(dateOf(busiest.start))} · ${valueText(metric, busiest[metric], busiest.usdExact)}` : "None yet"}</dd>
         </div>
         <div className="flex flex-col gap-0.5">
           <dt className="text-xs text-muted-foreground">Days with runs</dt>

@@ -2,9 +2,11 @@ import type { NewSessionResponse } from "@agentclientprotocol/sdk/unstable";
 import { type AiModel, AiModels, type CheckProblem, type CheckResult, type CheckStep, RunEffort, RunModel } from "@kinemate/schema";
 import { keepKeyThatWorked, typedOrSaved } from "../key-check.ts";
 import { KeychainError } from "../keychain.ts";
+import { answeredWords } from "../prices.ts";
 import { errorText, passed, problem } from "../problems.ts";
 import { acpProgramVersion, olderThan } from "./find-program.ts";
 import { ProbeSignedOut, ProbeTimeout, withProbe } from "./probe.ts";
+import { answeredBy, tokensOf } from "./reader.ts";
 import type { AcpProgram } from "./programs.ts";
 import { errorWords, quotaError, signedOutError } from "./run.ts";
 import { choices, configOption } from "./session.ts";
@@ -72,11 +74,13 @@ async function testQuestion(spec: AcpProgram, program: string, apiKey: string | 
     const effort = configOption(session.configOptions, "thought_level");
     const least = choices(effort)[0]?.value;
     if (effort && least && least !== effort.currentValue) await peer.agent.request<unknown>("session/set_config_option", { sessionId: session.sessionId, configId: effort.id, value: least }).catch(() => {});
-    const { stopReason, said } = await ask("Reply with the single word: ready.");
+    const { stopReason, said, usage, usd, meta } = await ask("Reply with the single word: ready.");
     const notice = spec.notice?.test(said) ? said.replace(spec.notice, "").trim() : undefined;
     if (notice) return probeProblem(spec, step, new Error(notice));
     if (stopReason !== "end_turn" || !/ready/i.test(said)) return problem(step, "failed", `${spec.name} answered, but not as asked: ${said.trim().slice(0, 200) || stopReason}`, null);
-    return passed(step, `Answered in ${((performance.now() - started) / 1000).toFixed(1)} s`);
+    // The program's own cost when it says one, else Kinemate's estimate from the tokens, as in a run.
+    const model = answeredBy(meta) ?? configOption(session.configOptions, "model")?.currentValue;
+    return passed(step, answeredWords((performance.now() - started) / 1000, usd !== undefined ? { usd } : usage && { model, tokens: tokensOf(usage, spec.geminiCounts) }));
   });
 }
 

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { type ProviderKind, type UsageBucket, UsageLine, UsageQuery, type UsageReport, type UsageSummary, type UsageTotal } from "@kinemate/schema";
+import { type ProviderKind, type Tokens, type UsageBucket, UsageLine, UsageQuery, type UsageReport, type UsageSummary, sumPrices, type UsageTotal } from "@kinemate/schema";
 import { appendJsonLine, readJsonLines } from "./fs/json-lines.ts";
 import { settingsFolder } from "./settings-store.ts";
 
@@ -8,6 +8,17 @@ const RECENT = 20;
 
 /** How many runs one page of the Usage page lists. */
 export const USAGE_PAGE = 15;
+
+/**
+ * The model a run used, for its usage line: the one chosen when the run used it, else the one it
+ * used most, by its tokens, such as a program's own default or the model it kept when it doesn't
+ * offer the one chosen. The one chosen when the run told no tokens.
+ */
+export function usedModel(chosen: string | undefined, models: Readonly<Record<string, Tokens>>): string | undefined {
+  const used = Object.entries(models).filter(([model, tokens]) => model && tokenCount(tokens) > 0);
+  if (chosen && used.some(([model]) => model === chosen)) return chosen;
+  return used.sort((a, b) => tokenCount(b[1]) - tokenCount(a[1]))[0]?.[0] ?? chosen;
+}
 
 /** usage.jsonl, next to settings.json: one line per ended AI run on this computer. */
 export const usagePath = () => path.join(settingsFolder(), "usage.jsonl");
@@ -20,8 +31,9 @@ export function addUsage(line: UsageLine): Promise<void> {
 /**
  * This computer's runs added up for today, this week from Monday and this month, by this
  * computer's clock at `now`, with the newest runs and each window of the plan's limit as the newest
- * run that saw it left it: a run of `adapter` when given, so one AI's plan never shows another's
- * limits. A line cut short by a crash is skipped.
+ * run that saw it left it. With `adapter`, the totals and the limits are that AI's runs only, so
+ * one AI's spending or plan never shows as another's: the same numbers as the Usage page kept to
+ * that provider. A line cut short by a crash is skipped.
  */
 export async function usageSummary(now = new Date(), adapter?: ProviderKind): Promise<UsageSummary> {
   const lines = await readJsonLines(usagePath(), UsageLine);
@@ -29,7 +41,7 @@ export async function usageSummary(now = new Date(), adapter?: ProviderKind): Pr
   // getDay() is 0 on Sunday, and a week starts on Monday.
   const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7));
   const month = new Date(now.getFullYear(), now.getMonth(), 1);
-  const since = (start: Date) => total(lines.filter((line) => new Date(line.at) >= start));
+  const since = (start: Date) => total(lines.filter((line) => new Date(line.at) >= start && (!adapter || line.adapter === adapter)));
   const newestFirst = lines.toReversed();
   const seen = newestFirst.find((line) => line.limit && (!adapter || line.adapter === adapter));
   return {
@@ -42,12 +54,9 @@ export async function usageSummary(now = new Date(), adapter?: ProviderKind): Pr
 }
 
 function total(lines: UsageLine[]): UsageTotal {
-  const sum: UsageTotal = { runs: lines.length, usd: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 } };
-  for (const line of lines) {
-    sum.usd += line.usd;
-    for (const key of ["in", "out", "cacheRead", "cacheWrite"] as const) sum.tokens[key] += line.tokens[key];
-  }
-  return sum;
+  const tokens = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 };
+  for (const line of lines) for (const key of ["in", "out", "cacheRead", "cacheWrite"] as const) tokens[key] += line.tokens[key];
+  return { ...sumPrices(lines), tokens };
 }
 
 /**
@@ -83,7 +92,7 @@ export async function usageReport(query: UsageQuery = {}, now = new Date()): Pro
     choices: {
       providers,
       workspaces: [...new Map(inRange.map((line) => [line.workspace.id, line.workspace])).values()].sort((a, b) => a.name.localeCompare(b.name)),
-      models: unique(inRange.map((line) => line.model)).sort(),
+      models: unique(inRange.flatMap((line) => (line.model ? [line.model] : []))).sort(),
     },
   };
 }
@@ -109,11 +118,11 @@ function localDate(date: Date): string {
 
 function bucket(start: Date, lines: UsageLine[]): UsageBucket {
   const sum = total(lines);
-  return { start: localDate(start), runs: sum.runs, usd: sum.usd, tokens: tokenCount(sum.tokens) };
+  return { start: localDate(start), runs: sum.runs, usd: sum.usd, usdExact: sum.estimated + sum.unpriced === 0, tokens: tokenCount(sum.tokens) };
 }
 
 /** Every token of a run or total: what went in, what came out, and what was read from or written to the cache. */
-function tokenCount(tokens: UsageTotal["tokens"]): number {
+function tokenCount(tokens: Tokens): number {
   return tokens.in + tokens.out + tokens.cacheRead + tokens.cacheWrite;
 }
 

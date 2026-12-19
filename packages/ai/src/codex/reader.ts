@@ -1,7 +1,7 @@
 import type { RunCost, RunEvent, SessionTotal, Tokens } from "@kinemate/schema";
 import type { Ending } from "../adapter.ts";
 import { isObject } from "../program-lines.ts";
-import { estimateUsd } from "../prices.ts";
+import { estimatedCost } from "../prices.ts";
 import { sumTokens } from "../tokens.ts";
 import { TOOLBOX, TOOLBOX_TOOLS, type Tool, ToolUses } from "../tools.ts";
 import { codexLimits, RateLimits } from "./plan-usage.ts";
@@ -202,10 +202,10 @@ export class CodexReader {
 
   /**
    * What the run cost. Codex says no price, so it is Kinemate's estimate from the tokens
-   * (`prices.ts`), never exact, and 0 for a model with no price there.
+   * (`prices.ts`), never exact, and unknown for a model with no price there.
    */
   cost(): RunCost {
-    return { tokens: this.tokens(), usd: estimateUsd(this.byModel()) ?? 0, usdExact: false };
+    return estimatedCost(this.byModel(), this.tokens());
   }
 
   byModel(): Map<string, Tokens> {

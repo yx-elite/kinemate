@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ANTIGRAVITY, GEMINI_CLI, OPENCODE } from "./programs.ts";
-import { AcpReader, tokensOf, toolNameOf, toolOf, toolOfCall } from "./reader.ts";
+import { AcpReader, answeredBy, tokensOf, toolNameOf, toolOf, toolOfCall } from "./reader.ts";
 
 describe("the tool a call uses", () => {
   it("is the tool box's by each program's own name for it", () => {
@@ -99,5 +99,24 @@ describe("the reader", () => {
     reader.read({ sessionUpdate: "usage_update", used: 1, size: 2, cost: { amount: 0.75, currency: "USD" } });
     expect(reader.cost()).toMatchObject({ usd: 0.25, usdExact: true });
     expect(reader.total().usd).toBe(0.75);
+  });
+
+  it("estimates the cost from the tokens when the program says none, and says it is unknown for a model with no price", () => {
+    const priced = new AcpReader(ANTIGRAVITY, "gemini-4-neon");
+    priced.finish({ inputTokens: 1_000_000, outputTokens: 100_000, cachedReadTokens: 0, totalTokens: 1_100_000 });
+    expect(priced.cost()).toEqual({ tokens: { in: 1_000_000, out: 100_000, cacheRead: 0, cacheWrite: 0 }, usd: expect.closeTo(3 + 1.5, 10), usdExact: false });
+    const unknown = new AcpReader(ANTIGRAVITY, "");
+    unknown.finish({ inputTokens: 100, outputTokens: 10, totalTokens: 110 });
+    expect(unknown.cost()).toEqual({ tokens: { in: 100, out: 10, cacheRead: 0, cacheWrite: 0 }, usd: 0, usdExact: false, unpriced: true });
+  });
+
+  it("takes the model that answered from Gemini CLI's answer, as on Auto it names none before", () => {
+    const reader = new AcpReader(GEMINI_CLI, "auto");
+    const meta = { quota: { model_usage: [{ model: "gemini-3.5-flash-lite", token_count: { input_tokens: 10, output_tokens: 1 } }, { model: "gemini-3.1-pro-preview-customtools", token_count: { input_tokens: 1200, output_tokens: 60 } }] } };
+    reader.finish({ inputTokens: 1200, outputTokens: 60, cachedReadTokens: 800, thoughtTokens: 30, totalTokens: 1260 }, meta);
+    expect([...reader.byModel().keys()]).toEqual(["gemini-3.1-pro-preview-customtools"]);
+    expect(reader.cost()).toMatchObject({ usdExact: false, usd: expect.closeTo((400 * 2 + 90 * 12 + 800 * 0.2) / 1e6, 10) });
+    expect(answeredBy(undefined)).toBeUndefined();
+    expect(answeredBy({ quota: { model_usage: [{ token_count: {} }] } })).toBeUndefined();
   });
 });

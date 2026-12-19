@@ -21,7 +21,8 @@ export function claudeAdapter(kind: ClaudeKind): Adapter<ClaudeConnection> {
     kind,
     capabilities,
     capabilitiesFor: ({ runsOn }) => claudeCapabilities(kind, runsOn),
-    ...(kind === "api-key" && { keySecret: "anthropic-api-key" as const }),
+    // Both ways keep the same key: with your sign-in, Settings still shows it and can remove it.
+    keySecret: "anthropic-api-key",
     checks: CHECK_STEPS[kind],
     check: (step, { apiKey }) => CLAUDE_CHECKS[step]({ mode: kind, apiKey }),
     status: () => claudeStatus(kind),
