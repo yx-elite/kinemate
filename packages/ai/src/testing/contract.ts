@@ -1,11 +1,14 @@
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { RunEvent } from "@kinemate/schema";
+import { KINORA_COMMANDS, messageOf, Proposal, type RunEvent, skillCommand } from "@kinemate/schema";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { olderThan } from "../acp/find-program.ts";
+import { programOf } from "../acp/test-helpers.ts";
 import type { Adapter, EndEvent, Run, RunSettings } from "../adapter.ts";
+import { RUN_INSTRUCTIONS, turnMessage } from "../run-prompt.ts";
 import { type FakeProgram, writeFakeProgram, writeRunFolder } from "./index.ts";
+import { SHARED_CHAT, type ToolboxCall, writeConveyorRunFolder } from "./shared-chat.ts";
 
 /**
  * The cases every adapter must pass. For each, the driver makes its fake program do one thing:
@@ -18,8 +21,10 @@ import { type FakeProgram, writeFakeProgram, writeRunFolder } from "./index.ts";
  * - "usage limit": end the turn at the plan's usage limit.
  * - "crash": say something, then exit with an error in the middle of the turn.
  * - "hang at start": start, and never answer anything.
+ * - "shared chat": on the test conveyor, call the tool box's tools in `SHARED_CHAT.calls`, one after
+ *   the other, then say `SHARED_CHAT.said` and end (`shared-chat.ts`).
  */
-export const CONTRACT_CASES = ["one turn", "two turns", "stop", "question", "permission", "failed", "usage limit", "crash", "hang at start"] as const;
+export const CONTRACT_CASES = ["one turn", "two turns", "stop", "question", "permission", "failed", "usage limit", "crash", "hang at start", "shared chat"] as const;
 export type ContractCase = (typeof CONTRACT_CASES)[number];
 
 /** The words the fake programs use, so the suite can find them in the events. */
@@ -41,12 +46,23 @@ export type ContractDriver<C> = {
   /** The Python that runs the tool box. */
   python: string;
   prepare(scenario: ContractCase, place: ContractPlace, turn: number): Promise<C>;
+  /**
+   * What the fake program of the turn in `place` saw: every frame and file text
+   * Kinemate gave it, as one text (`heard`), and each call it made of the real tool box, with whether
+   * the tool box refused it (`calls`).
+   */
+  seen(place: ContractPlace): Promise<Seen>;
   /** Cases this adapter can't support, each with the reason. They show as skipped. */
   optOut?: Partial<Record<ContractCase, string>>;
 };
 
+/** What a fake program saw in one turn (`ContractDriver.seen`). */
+export type Seen = { heard: string; calls: (ToolboxCall & { failed: boolean })[] };
+
 /** How long a case may take, start to end. A hang must end well before. */
 const CASE_MS = 30_000;
+/** The shared chat builds the test conveyor's part list first, once per test file. */
+const SHARED_CHAT_MS = 120_000;
 /** The time limit of the run that never hears from its program. */
 const HANG_LIMIT_MS = 2000;
 
@@ -79,7 +95,8 @@ export function adapterContract<C>(name: string, driver: ContractDriver<C>): voi
 
     /** Starts one turn. `onEvent` sees each event with the run, once it started. */
     async function turn(scenario: ContractCase, place: ContractPlace, number: number, more: Partial<RunSettings> = {}, onEvent?: (event: RunEvent, run: Run) => void) {
-      const folder = await writeRunFolder(await mkdtemp(path.join(place.folder, "run-")));
+      const empty = await mkdtemp(path.join(place.folder, "run-"));
+      const folder = scenario === "shared chat" ? await writeConveyorRunFolder(empty) : await writeRunFolder(empty);
       const connection = await driver.prepare(scenario, { ...place, folder }, number);
       const events: RunEvent[] = [];
       let started: Run | undefined;
@@ -108,7 +125,29 @@ export function adapterContract<C>(name: string, driver: ContractDriver<C>): voi
       const end = await run.ended;
       clearInterval(watch);
       pid ??= run.pid();
-      return { run, events, end, pid };
+      return { run, events, end, pid, folder };
+    }
+
+    /** What every turn must tell the engineer the same way, whatever the provider: the shared chat as the chat shows it, and the tool box saw it. */
+    async function sharedChat() {
+      const kept: unknown[] = [];
+      const onProposal = async (proposal: unknown) => (kept.push(proposal), `p00${kept.length}`);
+      const place = await newPlace();
+      const { events, end, folder } = await turn("shared chat", place, 1, { onProposal }, (event, run) => event.type === "question" && void run.answer(event.id, SHARED_CHAT.answer));
+      const asked = events.find((event) => event.type === "question");
+      return {
+        end: end.end,
+        rows: events.flatMap((event) => (event.type === "tool" ? [event.words] : [])),
+        failed: events.filter((event) => event.type === "tool-end" && event.failed),
+        question: asked?.type === "question" ? { question: asked.question, options: asked.options } : undefined,
+        answers: events.flatMap((event) => (event.type === "answer" ? [event.answer] : [])),
+        said: texts(events).at(-1),
+        proposals: events.flatMap((event) => (event.type === "proposal" ? [event.proposal] : [])),
+        kept,
+        saved: JSON.parse(await readFile(path.join(folder, "proposal.json"), "utf8")) as unknown,
+        toolbox: (await driver.seen({ folder, chat: place.chat })).calls,
+        usage: { keys: Object.keys(end.tokens).sort(), counted: end.tokens.in + end.tokens.out > 0, usd: typeof end.usd, usdExact: end.usdExact },
+      };
     }
 
     /** Expects the program and what it started to be gone soon after the end. */
@@ -196,13 +235,50 @@ export function adapterContract<C>(name: string, driver: ContractDriver<C>): voi
         expect(end.end).toBe("time-limit");
         await goneAfter(pid);
       },
+
+      async "shared chat"() {
+        const chat = await sharedChat();
+        expect({ ...chat, kept: chat.kept.map((proposal) => Proposal.parse(proposal)), saved: Proposal.parse(chat.saved) }).toEqual({
+          end: "done",
+          rows: SHARED_CHAT.rows,
+          failed: [],
+          question: SHARED_CHAT.question,
+          answers: [SHARED_CHAT.answer],
+          said: SHARED_CHAT.said,
+          proposals: ["p001"],
+          kept: [SHARED_CHAT.proposal],
+          saved: SHARED_CHAT.proposal,
+          toolbox: SHARED_CHAT.calls.map((call) => ({ ...call, failed: false })),
+          usage: { keys: ["cacheRead", "cacheWrite", "in", "out"], counted: true, usd: "number", usdExact: driver.adapter.capabilities.exactCost },
+        });
+      },
     };
 
     for (const scenario of CONTRACT_CASES) {
       const reason = driver.optOut?.[scenario];
       if (reason) it.skip(`${scenario} (opted out: ${reason})`, () => {});
-      else it(scenario, CASES[scenario], CASE_MS);
+      else it(scenario, CASES[scenario], scenario === "shared chat" ? SHARED_CHAT_MS : CASE_MS);
     }
+
+    // Kinora's commands and your skills are messages, written once (`KINORA_COMMANDS` in
+    // @kinemate/schema), and its instructions one text (`RUN_INSTRUCTIONS`): each must reach the
+    // program whole, by whatever way it takes them.
+    it(
+      "gets every command, a skill and Kinora's instructions whole",
+      async () => {
+        const skill = skillCommand({ name: "belts-on-top", hint: "The belts run on top of the frame." });
+        for (const command of [...KINORA_COMMANDS, skill]) {
+          const message = turnMessage(messageOf(command.text));
+          const place = await newPlace();
+          const { end, folder } = await turn("one turn", place, 1, { message });
+          expect(end.end, command.name).toBe("done");
+          const { heard } = await driver.seen({ folder, chat: place.chat });
+          expect(heard, command.name).toContain(message);
+          expect(heard, command.name).toContain(RUN_INSTRUCTIONS);
+        }
+      },
+      SHARED_CHAT_MS,
+    );
   });
 }
 
@@ -259,4 +335,42 @@ export function checkedFakes(): FakeProgram[] {
     for (const fake of fakes.splice(0)) expect(await fake.mismatch()).toBeNull();
   });
   return fakes;
+}
+
+/** Every text in what a program heard, raw, one per line: the strings inside `frames`, then the files Kinemate wrote into the folder it works in, `work`. */
+export async function heardText(frames: readonly unknown[], work: string): Promise<string> {
+  const strings = (value: unknown): string[] => (typeof value === "string" ? [value] : Array.isArray(value) ? value.flatMap(strings) : value && typeof value === "object" ? Object.values(value).flatMap(strings) : []);
+  const files = (await readdir(work, { withFileTypes: true }).catch(() => [])).filter((entry) => entry.isFile());
+  const written = await Promise.all(files.map((entry) => readFile(path.join(work, entry.name), "utf8")));
+  return [...frames.flatMap(strings), ...written].join("\n");
+}
+
+/**
+ * Fake programs that play the contract's transcripts in the folder `transcripts`, for a driver whose
+ * adapter takes `onFrame`: `fake` writes the one for a case and a turn, named `program`, and gives the
+ * program to start and the `onFrame` that hears what Kinemate sends it. `seen` reads back what it saw.
+ * After each test every frame Kinemate sent must have fit its transcript (`checkedFakes`).
+ */
+export async function playedFakes(transcripts: string) {
+  const transcriptFor = await contractTranscripts(transcripts);
+  const fakes = checkedFakes();
+  const played = new Map<string, { fake: FakeProgram; heard: unknown[] }>();
+  return {
+    async fake(program: string, scenario: ContractCase, { folder, chat }: ContractPlace, turn: number) {
+      const answer =
+        scenario === "hang at start"
+          ? { hang: true }
+          : { transcript: transcriptFor(program, turn === 2 ? `${scenario}-2` : scenario), workspace: path.dirname(chat), ...(scenario === "crash" && { stderr: "Out of memory.\n" }) };
+      const fake = await writeFakeProgram(folder, program, [answer]);
+      fakes.push(fake);
+      const heard: unknown[] = [];
+      played.set(folder, { fake, heard });
+      return { program: programOf(fake), onFrame: (direction: "send" | "receive", frame: unknown) => void (direction === "send" && heard.push(frame)) };
+    },
+    async seen({ folder, chat }: ContractPlace): Promise<Seen> {
+      const turn = played.get(folder);
+      if (!turn) throw new Error(`No fake program played in ${folder}.`);
+      return { heard: await heardText(turn.heard, chat), calls: await turn.fake.tools() };
+    },
+  };
 }

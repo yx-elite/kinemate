@@ -15,7 +15,8 @@
     "contract:acp-stand-in": "node scripts/acp-stand-in-transcripts.ts",
     "probe:acp": "node scripts/acp-lockdown-probe.ts",
     "record:codex": "node scripts/record-turn.ts --program codex",
-    "contract:codex": "node scripts/codex-contract-transcripts.ts"
+    "contract:codex": "node scripts/codex-contract-transcripts.ts",
+    "score:real": "node scripts/record-turn.ts --scenario score"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.15.0",

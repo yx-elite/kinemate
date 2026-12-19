@@ -1,6 +1,7 @@
 import { chmod, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { FakeAnswer, FakeSettings } from "./fake-program-main.ts";
+import type { ToolboxCall } from "./shared-chat.ts";
 
 export type { FakeAnswer } from "./fake-program-main.ts";
 
@@ -27,6 +28,8 @@ export type FakeProgram = {
   mismatch(): Promise<FakeMismatch | null>;
   /** How much of its transcript it used, of how much, or null before it played one. */
   used(): Promise<{ used: number; total: number } | null>;
+  /** Each call it made of the real tool box, with whether the tool box refused it. */
+  tools(): Promise<(ToolboxCall & { failed: boolean })[]>;
 };
 
 /** The body every stub starts. Plain Node runs it as it is. */
@@ -44,7 +47,7 @@ export async function writeFakeProgram(folder: string, name: string, answers: Fa
   const file = (ending: string) => path.join(folder, `${name}${ending}`);
   const script = file(".mjs");
   const side = file(".json");
-  const settings = (answers: FakeAnswer[], env?: Record<string, string>): FakeSettings => ({ answers, env, calls: file(".calls.jsonl"), mismatch: file(".mismatch.json"), used: file(".used.json") });
+  const settings = (answers: FakeAnswer[], env?: Record<string, string>): FakeSettings => ({ answers, env, calls: file(".calls.jsonl"), mismatch: file(".mismatch.json"), used: file(".used.json"), tools: file(".tools.jsonl") });
   await writeFile(side, JSON.stringify(settings(answers, env)));
   await writeFile(script, `import { runFake } from ${JSON.stringify(MAIN)};\nawait runFake(new URL(${JSON.stringify(`./${name}.json`)}, import.meta.url));\n`);
 
@@ -63,18 +66,20 @@ export async function writeFakeProgram(folder: string, name: string, answers: Fa
     const text = await readFile(file(ending), "utf8").catch(() => null);
     return text === null ? null : (JSON.parse(text) as T);
   };
+  const lines = async <T>(ending: string): Promise<T[]> => {
+    const text = await readFile(file(ending), "utf8").catch(() => "");
+    return text
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as T);
+  };
   return {
     program,
     script,
     answer: (answers, env) => writeFile(side, JSON.stringify(settings(answers, env))),
-    async calls() {
-      const text = await readFile(file(".calls.jsonl"), "utf8").catch(() => "");
-      return text
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => JSON.parse(line) as FakeCall);
-    },
+    calls: () => lines<FakeCall>(".calls.jsonl"),
     mismatch: () => json<FakeMismatch>(".mismatch.json"),
     used: () => json<{ used: number; total: number }>(".used.json"),
+    tools: () => lines<ToolboxCall & { failed: boolean }>(".tools.jsonl"),
   };
 }

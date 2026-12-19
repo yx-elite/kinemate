@@ -1,6 +1,6 @@
 "use client";
 
-import type { LiveText, Skill } from "@kinemate/schema";
+import { KINORA_COMMANDS, type KinoraCommand, type LiveText, type Skill, skillCommand } from "@kinemate/schema";
 import { cn } from "cn";
 import { ArrowUp, Check, ChevronUp, MessagesSquare, Mic, Sparkle, Square, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -170,25 +170,9 @@ const NO_NUMBERS: readonly number[] = [];
 /** A row of the list above the bar, whichever list shows: its key, what it shows, and what picking it does. */
 type Row = { key: string; title: ReactNode; about: string; pick: () => void; /** One line, with `about` at its end: for short words, such as a part's kind. */ slim?: boolean };
 
-/** A row of the / list: a built-in one, or one of your skills, and what picking it writes. */
-type Command = { name: string; about: string; text: string };
-/**
- * The built-in rows: `/find`, then the usual next asks, so you need not know how to word them.
- * Kinora asks you what it needs to know for each.
- */
-const BUILT_IN: Command[] = [
-  { name: "find", about: "Find what moves", text: "/find " },
-  { name: "real", about: "Make it move like the real machine", text: "Make it move like the real machine, with real speeds and times. Ask me what you need to know." },
-  { name: "check", about: "Check that the cycle repeats cleanly", text: "Check that the cycle repeats cleanly, and fix every Wrong line." },
-  { name: "fill", about: "Fill the machine with pallets or parts", text: "Ask me how many pallets or parts are in the machine at once, and add copies where the others wait." },
-  { name: "views", about: "Suggest views of the machine at work", text: "Suggest views that show this machine at work, such as each station and the whole machine." },
-  { name: "tour", about: "Suggest a showcase tour", text: "Suggest a showcase tour that shows this machine at work, from the whole machine to each station and back." },
-];
-
 /** The / list for what follows the /: the built-in rows that fit, then your skills, which each find what moves with their hint. */
-function commandsFor(typed: string, skills: readonly Skill[]): Command[] {
-  const skilled = skillsFor(typed, skills).map((skill) => ({ name: skill.name, about: skill.hint, text: `/find ${skill.hint}` }));
-  return [...BUILT_IN.filter((command) => command.name.startsWith(typed.toLowerCase())), ...skilled];
+function commandsFor(typed: string, skills: readonly Skill[]): KinoraCommand[] {
+  return [...KINORA_COMMANDS.filter((command) => command.name.startsWith(typed.toLowerCase())), ...skillsFor(typed, skills).map(skillCommand)];
 }
 
 /**

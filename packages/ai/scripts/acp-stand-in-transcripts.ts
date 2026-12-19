@@ -14,6 +14,7 @@ import { ACP_PROGRAMS, type AcpKind } from "../src/acp/programs.ts";
 import { acpToolCalls, transcriptOf } from "../src/acp/recording.ts";
 import { type AcpConnection, startAcpRun } from "../src/acp/run.ts";
 import { CONTRACT_WORDS, type ContractCase } from "../src/testing/contract.ts";
+import { SHARED_CHAT, type ToolboxCall } from "../src/testing/shared-chat.ts";
 import { programFromArgs, recordContract } from "./contract-recorder.ts";
 import { chatMessage, chatToolCalls, geminiMessage, geminiToolCalls, OPENCODE_STAND_IN, type StandInApi, type StandInScript, yourSettings } from "./stand-in-model.ts";
 
@@ -25,8 +26,8 @@ if (kind !== "opencode" && kind !== "gemini-cli") {
   process.exit(2);
 }
 
-/** How the model talks on each program's service, and what it says for each case. */
-type Speech = { api: StandInApi; model: string; said(words: string): Record<string, unknown>[]; thought: Record<string, unknown>; ask: Record<string, unknown>[]; failed: StandInScript[number]; limit: StandInScript[number] };
+/** How the model talks on each program's service, and what it says for each case. `call` calls one tool box tool. */
+type Speech = { api: StandInApi; model: string; said(words: string): Record<string, unknown>[]; thought: Record<string, unknown>; ask: Record<string, unknown>[]; call(call: ToolboxCall, at: number): Record<string, unknown>[]; failed: StandInScript[number]; limit: StandInScript[number] };
 
 const SPEECH: Record<"opencode" | "gemini-cli", Speech> = {
   opencode: {
@@ -35,6 +36,7 @@ const SPEECH: Record<"opencode" | "gemini-cli", Speech> = {
     said: chatMessage,
     thought: { choices: [{ index: 0, delta: { reasoning_content: "The rod sits in a body." }, finish_reason: null }] },
     ask: chatToolCalls([{ id: "call_1", name: "kinemate_ask_engineer", args: CONTRACT_WORDS.question }]),
+    call: ({ name, args }, at) => chatToolCalls([{ id: `call_${at + 1}`, name: `kinemate_${name}`, args }]),
     failed: { status: 400, body: { error: { type: "invalid_request_error", message: CONTRACT_WORDS.failed } } },
     limit: { status: 403, body: { error: { type: "insufficient_quota", code: "insufficient_quota", message: "You exceeded your current quota, please check your plan and billing details." } } },
   },
@@ -44,6 +46,7 @@ const SPEECH: Record<"opencode" | "gemini-cli", Speech> = {
     said: geminiMessage,
     thought: { candidates: [{ index: 0, content: { role: "model", parts: [{ text: "The rod sits in a body.", thought: true }] } }] },
     ask: geminiToolCalls([{ name: "mcp_kinemate_ask_engineer", args: CONTRACT_WORDS.question }]),
+    call: ({ name, args }) => geminiToolCalls([{ name: `mcp_kinemate_${name}`, args }]),
     failed: { status: 400, body: { error: { code: 400, status: "INVALID_ARGUMENT", message: CONTRACT_WORDS.failed } } },
     limit: { status: 429, body: { error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "You exceeded your current quota, please check your plan and billing details." } } },
   },
@@ -56,6 +59,7 @@ const scripts: Partial<Record<ContractCase, StandInScript[]>> = {
   // It says something and thinks on, until Kinemate asks it to stop: the thinking sends the words on.
   stop: [[{ events: [...speech.said("Looking at the parts."), speech.thought], hang: 3 }]],
   question: [[{ events: speech.ask }, { events: said }]],
+  "shared chat": [[...SHARED_CHAT.calls.map((call, at) => ({ events: speech.call(call, at) })), { events: speech.said(SHARED_CHAT.said) }]],
   failed: [[speech.failed]],
   "usage limit": [[speech.limit]],
 };
@@ -83,4 +87,5 @@ await recordContract<AcpConnection>({
     return transcriptOf(frames, root, header, folder, { ids, toolCall });
   },
   firstWords: "session/update agent_message_chunk",
+  only: args.scenario as string | undefined,
 });

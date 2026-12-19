@@ -166,7 +166,7 @@ function converse() {
       waiting.set(id, resolve);
       write({ type: "control_request", request_id: id, request });
     });
-  let servers;
+  let servers, system;
   const lines = createInterface({ input: process.stdin });
   lines.on("line", async (line) => {
     const message = JSON.parse(line);
@@ -174,7 +174,7 @@ function converse() {
       // Claude Code 2.1.326 and newer take MCP servers in `initialize`, and say they did.
       const applied = "mcpServers" in message.request ? { mcp_servers_applied: true } : {};
       const initialize = message.request.subtype === "initialize";
-      if (initialize) servers = message.request.mcpServers;
+      if (initialize) [servers, system] = [message.request.mcpServers, message.request.systemPrompt];
       const answers = { initialize: { ...applied, models: MODELS, account: ACCOUNT }, get_usage: usage() };
       write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: answers[message.request.subtype] ?? applied } });
     }
@@ -184,7 +184,7 @@ function converse() {
     const sessions = process.env.FAKE_CLAUDE_SESSIONS;
     const keep = sessions && { file: path.join(sessions, `${session}.json`), cwd: realpathSync(process.cwd()), before: kept || undefined };
     const run = { id: session, resumed, ...(keep && { keep }) };
-    if (process.env.FAKE_CLAUDE_SCRIPT && servers?.kinemate) (await import("./fake-claude-run.mjs")).playRun({ send, ask, servers, prompt: textOf(message.message?.content), session: run });
+    if (process.env.FAKE_CLAUDE_SCRIPT && servers?.kinemate) (await import("./fake-claude-run.mjs")).playRun({ send, ask, servers, system, prompt: textOf(message.message?.content), session: run });
     else reply(send);
   });
   lines.on("close", () => {

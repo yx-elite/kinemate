@@ -130,12 +130,6 @@ export function askedText(message: string, find: boolean): string {
   return said ? `Find what moves: ${said}` : "Find what moves";
 }
 
-/** Splits what you typed into a message: `/find` at the start asks to find what moves, and the rest is a hint. */
-export function messageOf(typed: string): { message: string; find: boolean } {
-  const command = /^\/find(?:\s+|$)/i.exec(typed.trimStart());
-  return command ? { message: typed.trimStart().slice(command[0].length).trim(), find: true } : { message: typed.trim(), find: false };
-}
-
 /** A question, a permission or a change: what the card above the shut chat can ask you. */
 export type Asked = Extract<ChatItem, { kind: "question" | "permission" | "change" }>;
 

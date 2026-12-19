@@ -12,10 +12,11 @@ import path from "node:path";
 import { codexTranscriptOf } from "../src/codex/recording.ts";
 import { type CodexConnection, startCodexRun } from "../src/codex/run.ts";
 import { CONTRACT_WORDS } from "../src/testing/contract.ts";
+import { SHARED_CHAT } from "../src/testing/shared-chat.ts";
 import { programFromArgs, recordContract } from "./contract-recorder.ts";
 import { message, toolboxCall } from "./stand-in-model.ts";
 
-const { program, version } = await programFromArgs("contract:codex -- --program <path to codex>");
+const { program, version, args } = await programFromArgs("contract:codex -- --program <path to codex>");
 const SAID = message("msg_1", CONTRACT_WORDS.said);
 
 await recordContract<CodexConnection>({
@@ -30,6 +31,7 @@ await recordContract<CodexConnection>({
     "two turns": [[{ events: SAID }], [{ events: SAID }]],
     stop: [[{ events: [...message("msg_1", "Looking at the parts."), ...message("msg_2", "The rod sits on")], hang: 7 }]],
     question: [[{ events: toolboxCall("ctc_1", "ask_engineer", CONTRACT_WORDS.question) }, { events: SAID }]],
+    "shared chat": [[...SHARED_CHAT.calls.map(({ name, args }, at) => ({ events: toolboxCall(`ctc_${at + 1}`, name, args) })), { events: message("msg_1", SHARED_CHAT.said) }]],
     failed: [[{ status: 400, body: { error: { type: "invalid_request_error", message: CONTRACT_WORDS.failed } } }]],
     "usage limit": [[{ status: 429, body: { error: { type: "usage_limit_reached", message: "You have hit your usage limit.", plan_type: "plus", resets_in_seconds: 3600 } } }]],
   },
@@ -42,4 +44,5 @@ await recordContract<CodexConnection>({
   start: startCodexRun,
   transcript: codexTranscriptOf,
   firstWords: "item/agentMessage/delta",
+  only: args.scenario as string | undefined,
 });

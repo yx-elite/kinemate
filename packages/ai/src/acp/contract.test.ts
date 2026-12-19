@@ -1,17 +1,15 @@
-import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { RunEvent } from "@kinemate/schema";
 import { afterAll, describe, expect, it } from "vitest";
 import type { Run } from "../adapter.ts";
-import { adapterContract, checkedFakes, contractTranscripts, stopsBeforeStart } from "../testing/contract.ts";
-import { PYTHON, writeFakeProgram } from "../testing/index.ts";
+import { adapterContract, playedFakes, stopsBeforeStart } from "../testing/contract.ts";
+import { PYTHON } from "../testing/index.ts";
 import { acpAdapter } from "./adapter.ts";
 import type { AcpKind } from "./programs.ts";
 import { startAcpRun } from "./run.ts";
 import { cleanUpTurns, playTurn, programOf } from "./test-helpers.ts";
 
-const transcriptFor = await contractTranscripts(fileURLToPath(new URL("../../test/acp/contract/", import.meta.url)));
-const fakes = checkedFakes();
+const played = await playedFakes(fileURLToPath(new URL("../../test/acp/contract/", import.meta.url)));
 
 const NAMES: Record<AcpKind, string> = { antigravity: "Antigravity", "gemini-cli": "Gemini CLI", opencode: "OpenCode" };
 for (const kind of Object.keys(NAMES) as AcpKind[]) {
@@ -19,19 +17,8 @@ for (const kind of Object.keys(NAMES) as AcpKind[]) {
     adapter: acpAdapter(kind),
     python: PYTHON,
     optOut: { permission: "Kinora may use only the tool box and the web. The program's own tools are refused without asking, so nothing is asked (see the test below)." },
-    async prepare(scenario, { folder, chat }, turn) {
-      const answer =
-        scenario === "hang at start"
-          ? { hang: true }
-          : {
-              transcript: transcriptFor(kind, turn === 2 ? `${scenario}-2` : scenario),
-              workspace: path.dirname(chat),
-              ...(scenario === "crash" && { stderr: "Out of memory.\n" }),
-            };
-      const fake = await writeFakeProgram(folder, kind, [answer]);
-      fakes.push(fake);
-      return { kind, program: programOf(fake) };
-    },
+    prepare: async (scenario, place, turn) => ({ kind, ...(await played.fake(kind, scenario, place, turn)) }),
+    seen: played.seen,
   });
 }
 

@@ -49,12 +49,47 @@ export function toolOfCall(spec: AcpProgram, call: Record<string, unknown>): Too
   return typeof call.kind === "string" && OWN_KINDS.has(call.kind) ? { name: toolNameOf(spec, call), kind: "other" } : tool;
 }
 
-/** The input a tool call says it got, without what the program adds of its own, such as agy's `toolSummary`. */
+/**
+ * The input a tool call says it got, without what the program adds of its own, such as agy's
+ * `toolSummary`. Gemini CLI tells no input, only a title with it in words (`titleInput`).
+ */
 export function inputOf(call: Record<string, unknown>): Record<string, unknown> | undefined {
   const input = isObject(call.rawInput) ? call.rawInput : undefined;
-  if (!input) return undefined;
+  if (!input) return titleInput(call.title);
   const { toolSummary: _summary, ...rest } = input;
   return rest;
+}
+
+/**
+ * The input in a title such as "search_parts(text: Stopper)" or "parts_in_region(low: [0, 0, 0],
+ * high: [10, 10, 10])", as Gemini CLI writes a tool box call: each `name: value` at the top level,
+ * a list in brackets, and numbers as numbers. Only for the words of the call's row. Undefined for a
+ * title with no input in it, or one it can't read this way, such as a question with ", " inside.
+ */
+export function titleInput(title: unknown): Record<string, unknown> | undefined {
+  const found = typeof title === "string" ? /^[\w-]+\(([\s\S]*)\)$/.exec(title.trim()) : null;
+  if (!found?.[1]) return undefined;
+  const value = (text: string): unknown => {
+    const trimmed = text.trim();
+    if (trimmed.startsWith("[") && trimmed.endsWith("]")) return trimmed.slice(1, -1).trim() ? topLevel(trimmed.slice(1, -1)).map(value) : [];
+    return trimmed !== "" && Number.isFinite(Number(trimmed)) ? Number(trimmed) : trimmed;
+  };
+  const pairs = topLevel(found[1]).map((part) => /^(\w+): ([\s\S]*)$/.exec(part.trim()));
+  if (pairs.length === 0 || pairs.some((pair) => !pair)) return undefined;
+  return Object.fromEntries(pairs.map((pair) => [pair?.[1], value(pair?.[2] ?? "")]));
+}
+
+/** The parts of `text` between ", " outside brackets and parentheses, such as a path's "(SUB)". */
+function topLevel(text: string): string[] {
+  const parts = [""];
+  let depth = 0;
+  for (const [at, char] of [...text].entries()) {
+    if ("[(".includes(char)) depth += 1;
+    if ("])".includes(char)) depth -= 1;
+    if (char === "," && depth === 0 && text[at + 1] === " ") parts.push("");
+    else parts[parts.length - 1] += char;
+  }
+  return parts.map((part) => part.trimStart());
 }
 
 /** The words a failed tool gave back, as one short text, or undefined when it gave none. */

@@ -11,8 +11,9 @@
 //                           `crash` prints its words as an error and exits with code 3 at once, as a crash does.
 //                           With `hangAtStart`, the stand-in never answers anything (fake-claude.mjs).
 //   FAKE_CLAUDE_RUN_RECORD  a file. It gets a line with the MCP servers sent, the tool box's process
-//                           number, the first message, the session it resumed and the folder it ran in,
-//                           then a line with the answer to each permission.
+//                           number, the system prompt, the first message, the session it resumed and the
+//                           folder it ran in, then a line with the answer to each permission and with each
+//                           call of the tool box (`tool`, `args`, and `failed` when the tool box refused it).
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -27,11 +28,11 @@ const TURN = { input_tokens: 10, output_tokens: 200, cache_read_input_tokens: 20
  * Plays the script. `send` writes one message, `ask` sends a control request and waits for its
  * answer. `session` is the run's session: its id, the one it resumed, and where to keep it.
  */
-export async function playRun({ send, ask, servers, prompt, session }) {
+export async function playRun({ send, ask, servers, system, prompt, session }) {
   const script = JSON.parse(readFileSync(process.env.FAKE_CLAUDE_SCRIPT, "utf8"));
   const usage = script.usage ?? TURN;
   const toolbox = await startToolbox(servers?.kinemate);
-  note({ mcpServers: servers, toolbox: toolbox.pid, prompt, resume: session?.resumed ?? null, cwd: process.cwd() });
+  note({ mcpServers: servers, toolbox: toolbox.pid, system, prompt, resume: session?.resumed ?? null, cwd: process.cwd() });
   send({
     type: "system",
     subtype: "init",
@@ -71,6 +72,7 @@ export async function playRun({ send, ask, servers, prompt, session }) {
       const id = `toolu_${turns + 1}`;
       turn([{ type: "tool_use", id, name: `mcp__kinemate__${step.call}`, input: step.args ?? {} }]);
       const result = await toolbox.client.callTool({ name: step.call, arguments: step.args ?? {} }, undefined, { timeout: 3_600_000 });
+      note({ tool: step.call, args: step.args ?? {}, failed: result.isError === true });
       const content = [{ type: "tool_result", tool_use_id: id, content: result.content, is_error: result.isError === true }];
       send({ type: "user", message: { role: "user", content }, parent_tool_use_id: null });
     }
