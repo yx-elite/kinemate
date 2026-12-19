@@ -1,6 +1,6 @@
 import os from "node:os";
 import path from "node:path";
-import { AppSettings, DEFAULT_SETTINGS, type Provider, type SettingsChange, type Skill, type VoiceChange } from "@kinemate/schema";
+import { AppSettings, DEFAULT_SETTINGS, type Provider, type ProviderKind, type SettingsChange, type Skill, type VoiceChange } from "@kinemate/schema";
 import { catchKinemateError, type KinemateError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
@@ -70,6 +70,14 @@ export function deleteSkill(name: string): Promise<AppSettings> {
 /** Saves how Kinemate talks to the AI. `null` means not chosen. Either way, the welcome page is done. */
 export function saveProvider(provider: Provider | null): Promise<AppSettings> {
   return updateSettings((settings) => ({ ...settings, provider, welcomed: true }));
+}
+
+/**
+ * Sets the AI back to not chosen when `drop` says so of the one chosen now. It reads the choice in the
+ * line of changes, so an AI chosen meanwhile, such as in another window, is judged, not an older one.
+ */
+export function dropProvider(drop: (kind: ProviderKind) => boolean): Promise<AppSettings> {
+  return updateSettings((settings) => (settings.provider && drop(settings.provider.kind) ? { ...settings, provider: null } : settings));
 }
 
 /** "Set up later": the welcome page is done, and the AI stays not chosen. */

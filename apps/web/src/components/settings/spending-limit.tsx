@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ErrorNote } from "@/components/error-note";
 import { Segmented } from "@/components/segmented";
 import { Switch } from "@/components/ui/switch";
+import { useSavedSetting } from "@/hooks/use-saved-setting";
 import { api } from "@/lib/api";
 
 /** The limits to choose from, in US dollars. A limit set another way shows among them. */
@@ -14,25 +15,12 @@ type Limit = { spendingLimitUsd: number; spendingLimitOn: boolean };
 
 /**
  * The spending limit as the page shows it, and `save`, which saves a change at once; a failed save puts
- * the old one back. Kept by the card, above the rows that turn with the AI you use, so a switch never
- * draws the limit again from what the page was sent with.
+ * back the limit last saved, unless a newer change came after it. Kept by the card, above the rows that
+ * turn with the AI you use, so a switch never draws the limit again from what the page was sent with.
  */
 export function useSpendingLimit(saved: Limit) {
   const [limit, setLimit] = useState(saved);
-  const [error, setError] = useState<string>();
-
-  async function save(change: Partial<Limit>) {
-    const before = limit;
-    setLimit({ ...limit, ...change });
-    setError(undefined);
-    try {
-      await api.post("settings", AppSettings, change);
-    } catch (failure) {
-      setLimit(before);
-      setError(`The limit was not saved. ${(failure as Error).message}`);
-    }
-  }
-
+  const { change: save, error } = useSavedSetting(limit, setLimit, (change) => api.post("settings", AppSettings, change));
   return { limit, error, save };
 }
 
@@ -48,10 +36,10 @@ export function SpendingLimit({ state: { limit, error, save }, onPlan }: { state
     <div className="flex flex-col items-start gap-2">
       <div className="flex w-full flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 text-sm">
-          <Switch label="Stop a run at a spending limit" checked={on} disabled={onPlan} onChange={(spendingLimitOn) => void save({ spendingLimitOn })} />
+          <Switch label="Stop a run at a spending limit" checked={on} disabled={onPlan} onChange={(spendingLimitOn) => save({ spendingLimitOn })} />
           <span className={onPlan ? "text-muted-foreground" : undefined}>{onPlan ? "Off on a plan" : on ? "Stop a run at" : "No limit"}</span>
         </div>
-        <Segmented label="Spending limit" value={String(limit.spendingLimitUsd)} disabled={!on} onChange={(value) => void save({ spendingLimitUsd: Number(value) })} choices={choices} />
+        <Segmented label="Spending limit" value={String(limit.spendingLimitUsd)} disabled={!on} onChange={(value) => save({ spendingLimitUsd: Number(value) })} choices={choices} />
       </div>
       <ErrorNote>{error}</ErrorNote>
     </div>

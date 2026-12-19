@@ -27,8 +27,9 @@ const labels = (name: string): Record<CheckStep, { done: string; running: string
 
 /**
  * Runs the ticks for one way of talking to the AI, one at a time, and stops at the first problem.
- * Leave out `apiKey` to test the key saved in the keychain. Once the last tick passes, the way is
- * saved as the one you use, unless `save` is false. Only the newest run saves: a run that was replaced
+ * Leave out `apiKey` to test the key saved in the keychain. Once the last tick passes, a typed key is
+ * saved in the keychain (Claude's own "key-saved" tick does that for Claude), and the way is saved as
+ * the one you use, unless `save` is false. Only the newest run saves: a run that was replaced
  * or cleared, such as the ticks of a tab you only looked at, never does, however late it answers.
  */
 export function useProviderChecks() {
@@ -64,11 +65,20 @@ export function useProviderChecks() {
       update(index, { step, state: "running" });
       const answer = await askHelper({ mode, step, apiKey });
       if (current.current !== id || !shown.current) return false;
-      // The last tick passes only once the way it proved is saved. A save that answers after the run was replaced is dropped too.
-      const saves = answer.ok && save && index === steps.length - 1;
-      if (saves) setSaving(true);
-      const result = saves ? await saveWay(mode, answer).finally(() => setSaving(false)) : answer;
-      if (current.current !== id) return false;
+      // The last tick passes only once the key typed (when its ticks don't save it themselves) and the way it proved are saved.
+      // Only the newest run gets here, so an older key that answers late is never saved. A save that answers after the run was replaced is dropped too.
+      const last = index === steps.length - 1;
+      const keeps = answer.ok && last && !!apiKey && !(steps as readonly CheckStep[]).includes("key-saved");
+      const saves = answer.ok && save && last;
+      if (keeps || saves) setSaving(true);
+      let result: CheckResult = answer;
+      try {
+        if (keeps && apiKey) result = await saveKey(mode, apiKey, answer);
+        if (result.ok && saves && current.current === id && shown.current) result = await saveWay(mode, result);
+      } finally {
+        if (keeps || saves) setSaving(false);
+      }
+      if (current.current !== id || !shown.current) return false;
       update(index, { step, state: "done", result });
       if (!result.ok) return false;
     }
@@ -111,6 +121,16 @@ async function saveWay(mode: ProviderKind, passed: CheckPassed): Promise<CheckRe
   try {
     await api.post("provider", z.null(), { kind: mode });
     return passed;
+  } catch (error) {
+    return failed(passed.step, error);
+  }
+}
+
+/** Saves the key typed for `mode` in the keychain, once its last tick (`passed`) passed with it. */
+async function saveKey(mode: ProviderKind, apiKey: string, passed: CheckPassed): Promise<CheckResult> {
+  try {
+    const saved = await api.post("provider/key", CheckResult, { kind: mode, apiKey });
+    return saved.ok ? { ...passed, detail: `${passed.detail} · ${saved.detail}` } : saved;
   } catch (error) {
     return failed(passed.step, error);
   }

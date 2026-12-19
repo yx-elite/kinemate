@@ -1,4 +1,4 @@
-import { type PlanUsage, type ProviderKind, UsageAccount, type UsageStart, UsageSummary } from "@kinemate/schema";
+import { ChosenUsage, type PlanUsage, type ProviderKind, UsageAccount, type UsageStart, type UsageSummary } from "@kinemate/schema";
 import { api } from "@/lib/api";
 
 /** How often the usage is read again while the window is in front. The helper keeps a read of the plan for a minute. */
@@ -57,11 +57,13 @@ export function readUsage(fresh = false): Promise<void> {
 
 /**
  * Both reads, or null when either failed: the summary and the AI it belongs to only go together, so
- * just after a switch the old AI's runs never show under the new AI's name.
+ * just after a switch the old AI's runs never show under the new AI's name. Each read names its AI:
+ * when a switch landed between the two, both are read once more, and a pair that still differs is dropped.
  */
-async function readBoth(order: number, at: number): Promise<Usage | null> {
+async function readBoth(order: number, at: number, again = true): Promise<Usage | null> {
   try {
-    const [summary, account] = await Promise.all([api.get("usage", UsageSummary), api.get("usage/account", UsageAccount)]);
+    const [{ provider, ...summary }, account] = await Promise.all([api.get("usage", ChosenUsage), api.get("usage/account", UsageAccount)]);
+    if (provider !== account.provider) return again ? readBoth(order, at, false) : null;
     return { summary, ...account, at, order };
   } catch {
     return null;

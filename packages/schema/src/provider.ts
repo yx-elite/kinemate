@@ -27,7 +27,8 @@ export const CHECK_STEPS = {
 
 /**
  * A screen asks for one tick. `apiKey` is the key typed on the screen, for API key mode only. A tick
- * never saves the way it tests: the screen saves it once the last tick passed.
+ * never saves the way it tests, nor a typed key but in Claude's "key-saved" tick: the screen saves
+ * them once the last tick passed.
  */
 export const CheckRequest = z
   .object({ mode: ProviderKind, step: CheckStep, apiKey: z.string().min(1).max(500).optional() })

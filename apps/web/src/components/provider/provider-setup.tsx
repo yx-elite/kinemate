@@ -52,12 +52,12 @@ export function ProviderSetup({ children }: { children: (body: ReactNode, state:
     checks.reset();
   }
 
-  // After a sign-in or an install: the tabs learn it, and the ticks prove it.
+  // After a sign-in or an install: the ticks prove it, and then the tabs learn it. Asked only after the
+  // ticks, which forget the status kept for a minute, so the tabs never take the old "not signed in" again.
   function checkAgain() {
     if (!id) return;
     started.current = id;
-    void refresh();
-    void checks.run(id, undefined, { save: false });
+    void checks.run(id, undefined, { save: false }).finally(() => void refresh());
   }
 
   // Nothing is saved before Continue: the ticks tested the AI, and a key's ticks only kept the key.

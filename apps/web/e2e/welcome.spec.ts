@@ -263,6 +263,26 @@ test("Back returns to your profile with what you chose, and the step count follo
   await expect(page.getByRole("button", { name: "Back" })).toHaveCount(0);
 });
 
+test("Back waits while Continue saves the AI, and comes back when the save fails", { tag: ["@welcome"] }, async ({ page }) => {
+  // Made before the route, so letting the save fail works whether or not it has reached the route yet.
+  let fail!: () => void;
+  const failing = new Promise<void>((resolve) => (fail = resolve));
+  await page.route("**/api/provider", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await failing;
+    await route.fulfill({ status: 500, json: { error: { code: "TEST", message: "The disk is full." } } });
+  });
+  await openAiStep(page);
+  await claudeCode(page).click();
+  await expect(ticksPassed(page)).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("button", { name: "Back" })).toBeDisabled();
+  fail();
+  await expect(page.getByText("The disk is full.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back" })).toBeEnabled();
+  expect((await readSettings()).provider).toBeNull();
+});
+
 test.describe("with motion", () => {
   test.use({ reducedMotion: "no-preference" });
 

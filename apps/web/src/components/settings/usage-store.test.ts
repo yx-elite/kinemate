@@ -1,8 +1,8 @@
-import type { ProviderKind, UsageSummary } from "@kinemate/schema";
+import type { ChosenUsage, ProviderKind } from "@kinemate/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** The helper as the screens ask it: each read of the usage waits until the test answers it, for the AI chosen then. */
-const asked: { path: string; answer: () => void; fail: () => void }[] = [];
+const asked: { path: string; answer: (as?: ProviderKind) => void; fail: () => void }[] = [];
 let chosen: ProviderKind = "claude-code";
 
 vi.mock("@/lib/api", () => ({
@@ -10,7 +10,7 @@ vi.mock("@/lib/api", () => ({
     get: (path: string) => {
       const kind = chosen;
       return new Promise((resolve, reject) =>
-        asked.push({ path, answer: () => resolve(path === "usage" ? summary(kind) : { provider: kind, planLimit: true, plan: plan(kind), withKey: false, exactCost: true }), fail: () => reject(new Error("no answer")) }),
+        asked.push({ path, answer: (as = kind) => resolve(path === "usage" ? { ...summary(as), provider: as } : { provider: as, planLimit: true, plan: plan(as), withKey: false, exactCost: true }), fail: () => reject(new Error("no answer")) }),
       );
     },
   },
@@ -18,7 +18,7 @@ vi.mock("@/lib/api", () => ({
 
 const total = { runs: 0, usd: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, estimated: 0, unpriced: 0 };
 /** A summary that says whose it is by its number of runs today. */
-const summary = (kind: ProviderKind): UsageSummary => ({ today: { ...total, runs: kind.length }, week: total, month: total, recent: [], limits: [] });
+const summary = (kind: ProviderKind): Omit<ChosenUsage, "provider"> => ({ today: { ...total, runs: kind.length }, week: total, month: total, recent: [], limits: [] });
 
 /** A plan that says whose it is. */
 const plan = (kind: ProviderKind) => ({ plan: `${kind} plan`, email: `${kind}@example.org`, limits: [], extraUsage: null });
@@ -125,6 +125,20 @@ describe("the usage every screen shares", () => {
     expect(store.usageNow()).toMatchObject({ provider: "codex", withKey: true, plan: undefined });
     store.offerUsage({ ...start, provider: "claude-code", at: 0 });
     expect(store.usageNow().provider).toBe("codex");
+  });
+
+  it("reads both again when a switch landed between them, so the runs and the account are of one AI", async () => {
+    const read = store.readUsage();
+    const [summaryRead, accountRead] = asked.splice(0);
+    // The summary was read for Claude, then the switch to Codex saved, then the account read.
+    summaryRead.answer("claude-code");
+    accountRead.answer("codex");
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(asked.map(({ path }) => path)).toEqual(["usage", "usage/account"]);
+    for (const { answer } of asked.splice(0)) answer("codex");
+    await read;
+    expect(store.usageNow()).toMatchObject({ provider: "codex", summary: summary("codex"), plan: plan("codex") });
+    expect(store.usageNow().summary).not.toHaveProperty("provider");
   });
 
   it("keeps the last whole read when one half of a read after a switch fails, so no AI shows another's runs", async () => {

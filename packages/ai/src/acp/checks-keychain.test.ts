@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { runCheck } from "../checks.ts";
-import { KeychainError } from "../keychain.ts";
 import { passed } from "../problems.ts";
-import { acpCheck } from "./checks.ts";
-import { GEMINI_CLI } from "./programs.ts";
+import { saveProviderKey } from "../registry.ts";
 
 // A keychain that refuses to save, as a locked one does, and a Gemini CLI that answers the test question.
 vi.mock("@napi-rs/keyring", () => ({
@@ -20,8 +18,8 @@ vi.mock("./find-program.ts", async (actual) => ({ ...(await actual<object>()), a
 vi.mock("./probe.ts", async (actual) => ({ ...(await actual<object>()), withProbe: async () => passed("test-question", "Answered in 1.0 s") }));
 
 describe("a key that answered but couldn't be saved", () => {
-  it("is a keychain problem, never a failed test question", async () => {
-    await expect(acpCheck(GEMINI_CLI, "test-question", "a-typed-key")).rejects.toBeInstanceOf(KeychainError);
-    expect(await runCheck("test-question", { mode: "gemini-cli", apiKey: "a-typed-key" })).toMatchObject({ ok: false, problem: "keychain" });
+  it("passes the test question, and is a keychain problem once the screen saves it", async () => {
+    expect(await runCheck("test-question", { mode: "gemini-cli", apiKey: "a-typed-key" })).toMatchObject({ ok: true });
+    expect(await saveProviderKey("gemini-cli", "a-typed-key")).toMatchObject({ ok: false, problem: "keychain" });
   });
 });

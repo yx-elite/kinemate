@@ -1,7 +1,6 @@
 import type { NewSessionResponse } from "@agentclientprotocol/sdk/unstable";
 import { type AiModel, AiModels, type CheckProblem, type CheckResult, type CheckStep, RunEffort, RunModel } from "@kinemate/schema";
-import { keepKeyThatWorked, typedOrSaved } from "../key-check.ts";
-import { KeychainError } from "../keychain.ts";
+import { noteKeyThatWorked, typedOrSaved } from "../key-check.ts";
 import { answeredWords } from "../prices.ts";
 import { errorText, passed, problem } from "../problems.ts";
 import { acpProgramVersion, olderThan } from "./find-program.ts";
@@ -45,7 +44,8 @@ function probeProblem(spec: AcpProgram, step: CheckStep, error: unknown): CheckP
  * with no tools in an empty folder, which asks the AI nothing: a program that needs a sign-in
  * refuses it. "Test question" asks one short question there, with the least effort it offers.
  * `typed` is an API key typed on the screen, for a program that takes one: both ticks then use it
- * instead of the saved one, and it is saved in the keychain once it answered the test question.
+ * instead of the saved one. The tick never saves it: the screen does, once it answered
+ * (`saveKeyThatWorked`).
  */
 export async function acpCheck(spec: AcpProgram, step: CheckStep, typed?: string): Promise<CheckResult> {
   if (step === "installed") {
@@ -59,10 +59,8 @@ export async function acpCheck(spec: AcpProgram, step: CheckStep, typed?: string
   const apiKey = await typedOrSaved(spec.apiKey?.secret, own || undefined);
   try {
     if (step === "signed-in") return await withProbe(spec, found.program, apiKey, SIGNED_IN_MS, async () => passed(step, apiKey ? "With your API key" : "Signed in"));
-    return await keepKeyThatWorked(spec.apiKey?.secret, own || undefined, await testQuestion(spec, found.program, apiKey));
+    return noteKeyThatWorked(spec.apiKey?.secret, own || undefined, await testQuestion(spec, found.program, apiKey));
   } catch (error) {
-    // The key answered, but the keychain didn't keep it: a keychain problem (`runCheck`), never a failed probe.
-    if (error instanceof KeychainError) throw error;
     return probeProblem(spec, step, error);
   }
 }

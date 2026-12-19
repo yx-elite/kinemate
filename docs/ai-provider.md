@@ -194,7 +194,8 @@ this). They call these helper routes:
 | `POST /api/provider/check` | Runs one tick: `{ mode, step, apiKey? }`. It never saves the choice: the screen does, with `POST /api/provider` |
 | `POST /api/provider` | Saves `{ kind }` as the AI you use, after its ticks passed: in Settings once they pass while its tab shows, on the welcome page with **Continue** |
 | `POST /api/provider/later` | "Set up later" |
-| `DELETE /api/provider/key` | Removes the saved key of `{ kind? }`, or of the AI you use. Claude Code in API key mode, when it is the one you use, goes back to not chosen |
+| `POST /api/provider/key` | Saves `{ kind, apiKey }` in the keychain, a key typed for an AI other than Claude once its test question passed with it. The screen sends it only for its newest try |
+| `DELETE /api/provider/key` | Removes the saved key of `{ kind? }`, or of the AI you use. Claude Code in API key mode, when it is the one you use at that moment, goes back to not chosen |
 | `GET /api/ai/models?kind=` | The models an AI offers: `kind`'s, or those of the one you use |
 | `POST /api/provider/sign-in` | Starts signing in (below), and answers at once |
 | `GET /api/provider/sign-in?wait` | The sign-in as it is now. While it waits, the answer holds on up to 25 s for news |
@@ -380,11 +381,16 @@ Each way to the AI that takes a key has its own entry (`keySecret` of its adapte
 `anthropic-api-key` (Claude Code), `gemini-api-key` (Gemini CLI), `antigravity-api-key` (a Gemini
 key for Antigravity) and `codex-api-key` (an OpenAI key for Codex). `openai-api-key` belongs to the
 speech service. A key typed on the screen goes in `apiKey` of `POST /api/provider/check`: the
-signed-in tick and the test question then use it instead of the saved one, and it is saved only
-once it answered the test question (`keepKeyThatWorked` in `key-check.ts`). A saved key wins over
+signed-in tick and the test question then use it instead of the saved one. No tick saves it:
+the test question only notes that it answered (`noteKeyThatWorked` in `key-check.ts`). Once the last
+tick passed, the screen saves it with `POST /api/provider/key` (`saveKeyThatWorked`), only for the
+newest try it still shows, so a test that answers late never puts an older key over a newer one. A
+key that never answered is refused. Claude Code works the same way with its own "key-saved" tick,
+which the screen also asks for only in its newest try. A saved key wins over
 the program's own sign-in, and the status and the connection say which one a run uses (`via`:
 `key` or `sign-in`). `DELETE /api/provider/key` removes the key of the AI you chose; only Claude Code
-in API key mode then goes back to not chosen, the others to their own sign-in.
+in API key mode then goes back to not chosen, the others to their own sign-in. Whether it is still
+the one you chose is read once the key is gone, so an AI chosen meanwhile in another window stays.
 
 | Program | How the key reaches it |
 |---|---|
