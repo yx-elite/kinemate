@@ -42,6 +42,15 @@
     "win": {
       "target": [
         "nsis"
+      ],
+      "extraFiles": [
+        {
+          "from": ".cache/bundle/python",
+          "to": ".",
+          "filter": [
+            "vcruntime140*.dll"
+          ]
+        }
       ]
     }
   }

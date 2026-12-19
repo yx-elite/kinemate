@@ -56,7 +56,11 @@ jobs:
       - name: Check the packed app
         shell: bash
         run: |
-          if [ "$RUNNER_OS" = "Windows" ]; then packed=apps/desktop/.cache/dist/win-unpacked/resources/bundle
+          # A clean Windows PC has no Visual C++ runtime, which the native packages need: the app
+          # carries it beside Kinemate.exe, from the private Python.
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            ls apps/desktop/.cache/dist/win-unpacked/vcruntime140.dll
+            packed=apps/desktop/.cache/dist/win-unpacked/resources/bundle
           else packed=apps/desktop/.cache/dist/mac-arm64/Kinemate.app/Contents/Resources/bundle; fi
           pnpm --filter @kinemate/desktop check "$PWD/$packed"
 
