@@ -12,8 +12,8 @@ export function reportProblemUrl(version: string, system: string) {
   return `${REPO_URL}/issues/new?${new URLSearchParams({ template: "bug_report.yml", version, computer: system })}`;
 }
 
-/** As long as an error may be inside a link. GitHub refuses a link of about 8,000 characters. */
-const LINK_ROOM = 5000;
+/** The longest bug report link. GitHub refuses one of about 8,000 characters. */
+const LINK_MAX = 7000;
 
 /**
  * The same bug report for one problem: its message is the title, and its error lines are filled in.
@@ -21,20 +21,27 @@ const LINK_ROOM = 5000;
  * and its end.
  */
 export function reportErrorUrl(issueUrl: string, message: string, lines: string[]) {
-  const kept = [...lines];
-  const text = () => kept.join("\n");
-  while (kept.length > 2 && encodeURIComponent(text()).length > LINK_ROOM) kept.splice(Math.floor(kept.length / 2), 1);
   const url = new URL(issueUrl);
   url.searchParams.set("title", `[Bug]: ${message}`);
-  url.searchParams.set("error", kept.length < lines.length ? `${text()}\n(${lines.length - kept.length} lines left out)` : text());
+  const kept = [...lines];
+  const fill = () => {
+    const left = lines.length - kept.length;
+    url.searchParams.set("error", kept.join("\n") + (left > 0 ? `\n(${left} lines left out)` : ""));
+  };
+  fill();
+  while (kept.length > 2 && url.href.length > LINK_MAX) {
+    kept.splice(Math.floor(kept.length / 2), 1);
+    fill();
+  }
   return url.href;
 }
 
 /**
  * The same text with every user name in a folder path left out, such as "/Users/…/Kinemate" and
  * "C:\\Users\\…\\AppData", so an error you copy or report doesn't name you. A name may hold
- * spaces, so before another folder it runs to the next slash.
+ * spaces, so before another folder it runs to the next slash. Python doubles the backslashes of a
+ * path it quotes, so a slash may come twice.
  */
 export function withoutUserNames(text: string) {
-  return text.replace(/([\\/](?:Users|home)[\\/])(?:[^\\/\n:"']+(?=[\\/])|[^\\/\s:"']+)/gi, "$1…");
+  return text.replace(/([\\/](?:Users|home)[\\/]+)(?:[^\\/\n:"']+(?=[\\/])|[^\\/\s:"']+)/gi, "$1…");
 }

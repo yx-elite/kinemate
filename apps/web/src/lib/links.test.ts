@@ -20,12 +20,13 @@ describe("reportErrorUrl", () => {
   });
 
   it("leaves lines out of the middle until the link is short enough for GitHub", () => {
-    const lines = Array.from({ length: 400 }, (_, at) => `line ${at} ${"x".repeat(60)}`);
+    // "!" takes three characters in a link, so this measures the link, not the words.
+    const lines = Array.from({ length: 400 }, (_, at) => `line ${at} ${"x!".repeat(30)}`);
     const href = reportErrorUrl(issueUrl, "Too long", lines);
     const error = new URL(href).searchParams.get("error") ?? "";
     expect(href.length).toBeLessThan(8000);
     expect(error).toMatch(/^line 0 /);
-    expect(error).toMatch(/line 399 x+\n\(\d+ lines left out\)$/);
+    expect(error).toMatch(/line 399 (x!)+\n\(\d+ lines left out\)$/);
   });
 });
 
@@ -34,5 +35,6 @@ describe("withoutUserNames", () => {
     expect(withoutUserNames("at file:///Users/mei/Kinemate/pack.mjs:3")).toBe("at file:///Users/…/Kinemate/pack.mjs:3");
     expect(withoutUserNames("C:\\Users\\Mei Lin\\AppData\\Local")).toBe("C:\\Users\\…\\AppData\\Local");
     expect(withoutUserNames("/home/mei/.cache and /opt/kinemate")).toBe("/home/…/.cache and /opt/kinemate");
+    expect(withoutUserNames("OSError: 'C:\\\\Users\\\\mei\\\\Desktop\\\\a.step'")).toBe("OSError: 'C:\\\\Users\\\\…\\\\Desktop\\\\a.step'");
   });
 });
