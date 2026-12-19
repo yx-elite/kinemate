@@ -1,0 +1,127 @@
+name: Desktop app
+
+# Builds the desktop app on GitHub's Mac and Windows computers, so a clean PC can install and test it
+# with nothing else set up. Pull requests run it when they change the app or a lock file, and every
+# push to main runs it, so any other change that breaks the app shows after one merge.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - apps/desktop/**
+      - .github/workflows/desktop.yml
+      - apps/web/next.config.ts
+      - packages/geometry/src/find-worker.ts
+      - packages/geometry/src/pack/**
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - uv.lock
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      # The app carries a copy of the Python under .venv, so it must be uv's standalone build, which
+      # still runs from another folder. The runner's own Python may not.
+      UV_PYTHON_PREFERENCE: only-managed
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install JavaScript packages
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Python packages
+        run: uv sync --locked
+
+      - name: Build the web app
+        run: pnpm --filter @kinemate/desktop build:web
+
+      - name: Check the bundle
+        run: pnpm --filter @kinemate/desktop check
+
+      # Ends by running the test conveyor on the finished Python, cut off from the repo.
+      - name: Build the private Python
+        run: pnpm --filter @kinemate/desktop build:python
+
+      - name: Pack the app
+        run: pnpm --filter @kinemate/desktop dist
+
+      # The same check on the packed app, in case packing left something out.
+      - name: Check the packed app
+        if: runner.os == 'macOS'
+        run: pnpm --filter @kinemate/desktop check "$PWD/apps/desktop/.cache/dist/mac-arm64/Kinemate.app/Contents/Resources/bundle" "$PWD/apps/desktop/.cache/dist/mac-arm64/Kinemate.app/Contents/MacOS/Kinemate"
+
+      # Installs the app the way a person does, then runs it as a brand-new PC would: with no Visual
+      # C++ runtime in Windows and nothing on the PATH but Windows itself. GitHub's computers have
+      # that runtime, so without hiding it this check passes on an app that fails for a new user.
+      - name: Install and check as a new PC would
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem apps/desktop/.cache/dist/*.exe | Select-Object -First 1
+          Start-Process -Wait $setup.FullName -ArgumentList '/S'
+          $app = "$env:LOCALAPPDATA\Programs\Kinemate"
+          if (-not (Test-Path "$app\Kinemate.exe")) {
+            Get-ChildItem "$env:LOCALAPPDATA\Programs" | Select-Object Name
+            throw "Kinemate is not installed in $app."
+          }
+
+          $node = (Get-Command node).Source
+          $electron = (Resolve-Path apps/desktop/node_modules/electron/dist/electron.exe).Path
+          $keyring = "$app\resources\bundle\web\node_modules\@napi-rs\keyring-win32-x64-msvc\keyring.win32-x64-msvc.node"
+          $bare = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP "bare")
+          Copy-Item $keyring $bare
+
+          # The files belong to Windows, so this throwaway computer's administrator takes them over first.
+          $runtime = Get-ChildItem "$env:SystemRoot\System32\*" -Include vcruntime140*.dll, msvcp140*.dll, vcomp140.dll, concrt140.dll
+          $hidden = @()
+          $path = $env:PATH
+          try {
+            foreach ($dll in $runtime) {
+              takeown /F $dll.FullName /A | Out-Null
+              icacls $dll.FullName /grant "*S-1-5-32-544:F" | Out-Null
+              Rename-Item $dll.FullName "$($dll.Name).hidden"
+              $hidden += $dll
+            }
+            $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+
+            # First prove the hiding works: the keychain file alone, with no runtime beside it, must fail.
+            # Node starts Electron and waits for it: PowerShell doesn't wait for a program with a window.
+            $load = "try { require('node:child_process').execFileSync(process.argv[1], ['-e', 'require(process.argv[1])', process.argv[2]], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'pipe' }); console.log('The bare keychain file loads.') } catch (error) { console.log('The bare keychain file fails, as it must: ' + String(error.stderr).split('\n').find((line) => line.includes('Error'))); process.exit(1) }"
+            & $node -e $load $electron (Join-Path $bare "keyring.win32-x64-msvc.node")
+            $bareLoads = $LASTEXITCODE -eq 0
+
+            & $node apps/desktop/check-app.mjs "$app\resources\bundle" "$app\Kinemate.exe"
+            $works = $LASTEXITCODE -eq 0
+          } finally {
+            $env:PATH = $path
+            foreach ($dll in $hidden) { Rename-Item "$($dll.FullName).hidden" $dll.Name }
+          }
+          if ($bareLoads) { throw "The Visual C++ runtime was not hidden, so this check proves nothing." }
+          if (-not $works) { throw "The installed app does not work on a new PC." }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kinemate-${{ runner.os }}
+          path: |
+            apps/desktop/.cache/dist/*.dmg
+            apps/desktop/.cache/dist/*.exe
+          if-no-files-found: error
+          retention-days: 7

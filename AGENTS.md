@@ -10,6 +10,8 @@ libraries that apps import.
 
 - `apps/web/`: Next.js app (screens and local helper)
 - `apps/worker/`: Python geometry worker (`kinemate-worker`), started by the web app
+- `apps/desktop/`: the desktop app for macOS and Windows (`@kinemate/desktop`), with Electron: a
+  window around the web app, with its own Python. See `docs/desktop.md`
 - `apps/toolbox/`: Python MCP tool box (`kinemate-toolbox`), started by Claude Code for one AI
   run. Its tools let Claude look at a machine through its part list. See `docs/ai-runs.md`
 - `packages/design/`: design system (`@kinemate/design`) with brand tokens, the logo and

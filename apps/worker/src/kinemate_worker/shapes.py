@@ -14,8 +14,11 @@ from typing import Any
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import relevance
 
-# The worker always runs from the Kinemate folder, so the copies sit beside its code.
-SCHEMAS = Path(__file__).resolve().parents[4] / "packages" / "schema" / "json"
+# The desktop app copies them into the installed worker. From the Kinemate folder they sit beside
+# the worker's code.
+_INSIDE = Path(__file__).resolve().parent / "schemas"
+_BESIDE = Path(__file__).resolve().parents[4] / "packages" / "schema" / "json"
+SCHEMAS = _INSIDE if _INSIDE.is_dir() else _BESIDE
 
 
 @cache
