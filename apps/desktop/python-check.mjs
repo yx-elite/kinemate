@@ -3,6 +3,12 @@ import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+// Shared by the build of the private Python and the app check: how to find it in a bundle, and how
+// to prove it works alone.
+
+/** The private Python in a bundle folder. */
+export const pythonIn = (bundle) => path.join(bundle, "python", process.platform === "win32" ? "python.exe" : "bin/python3");
+
 // Python that imports every module of the worker and the tool box, so a package one of them uses but
 // the desktop app's private Python lacks fails with its name.
 export const EVERY_MODULE = [

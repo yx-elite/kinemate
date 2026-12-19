@@ -10,7 +10,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ALONE, CONVEYOR, EVERY_MODULE, processConveyor } from "./python-modules.mjs";
+import { ALONE, CONVEYOR, EVERY_MODULE, processConveyor, pythonIn } from "./python-check.mjs";
 
 const bundle = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, ".cache", "bundle"));
 const program = process.argv[3] ? path.resolve(process.argv[3]) : (await import("electron")).default;
@@ -60,7 +60,7 @@ try {
 if (/Error:/.test(said)) problems.push(`The helper said:\n${said}`);
 
 // 3. The private Python, cut off from everything but itself.
-const python = path.join(bundle, "python", process.platform === "win32" ? "python.exe" : "bin/python3");
+const python = pythonIn(bundle);
 if (existsSync(python)) {
   try {
     execFileSync(python, ["-I", "-c", EVERY_MODULE], ALONE);

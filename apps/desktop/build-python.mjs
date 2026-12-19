@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ALONE, EVERY_MODULE, processConveyor } from "./python-modules.mjs";
+import { ALONE, EVERY_MODULE, processConveyor, pythonIn } from "./python-check.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const cache = path.join(import.meta.dirname, ".cache");
@@ -31,7 +31,7 @@ const exported = (prune) => run("uv", ["export", "--package", "kinemate-toolbox"
 const list = path.join(cache, "python-packages.txt");
 writeFileSync(list, exported(["--prune", "vtk"]));
 const vtk = exported([]).split("\n").find((line) => line.startsWith("vtk=="));
-const python = path.join(target, windows ? "python.exe" : "bin/python3");
+const python = pythonIn(path.join(cache, "bundle"));
 const built = readdirSync(wheels).filter((f) => f.endsWith(".whl")).map((f) => path.join(wheels, f));
 const install = (...args) => execFileSync("uv", ["pip", "install", "--python", python, "--break-system-packages", "--no-deps", ...args], { cwd: repo, stdio: "inherit" });
 install("-r", list, ...built);
