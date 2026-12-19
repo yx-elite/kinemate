@@ -2,9 +2,8 @@
 
 import type { JobKind, ModuleJob, RevisionRow } from "@kinemate/schema";
 import { Button } from "@/components/ui/button";
-import { AppDialog, DialogHeading } from "@/components/app-dialog";
+import { ErrorDetails } from "@/components/error-details";
 import { StatusDot } from "@/components/status-dot";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { isLive } from "./use-module-jobs";
 import { jobTitle, piecesLine, STEP_WORDS, stepDetail } from "./processing-card";
 
@@ -52,25 +51,7 @@ export function RevisionStatus({
     const { message, log } = job.error;
     return (
       <Line dot={<StatusDot state="bad">{message}</StatusDot>}>
-        {log.length > 0 && (
-          <AppDialog
-            wide
-            trigger={
-              <Button variant="quiet" size="sm" className="-my-1">
-                Details
-              </Button>
-            }
-          >
-            {() => (
-              <>
-                <DialogHeading title={`Details for ${revision.id}`} description="The last lines the geometry worker wrote. Send them to the Kinemate team if this happens again." />
-                <ScrollArea className="field max-h-80">
-                  <pre className="p-3 font-mono text-xs whitespace-pre-wrap">{log.join("\n")}</pre>
-                </ScrollArea>
-              </>
-            )}
-          </AppDialog>
-        )}
+        {log.length > 0 && <ErrorDetails title={`Details for ${revision.id}`} message={message} lines={log} />}
         {button("Try again", () => onStart(job.kind))}
       </Line>
     );

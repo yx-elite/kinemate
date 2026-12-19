@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useAnimate, useReducedMotion } from "motion/re
 import { usePathname } from "next/navigation";
 import { type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
+import { IssueUrl } from "@/components/error-details";
 import { consumeWelcomeHandoff } from "@/components/reveal";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
@@ -101,6 +102,7 @@ export function FrameShell({ panel, title, current, you, stage, children }: { pa
   }, [arrives, reduceMotion]);
 
   return (
+    <IssueUrl value={you.issueUrl}>
     <FoldContext value={stage ? stageFold : fold}>
       <div ref={frameScope} className={`grid h-dvh grid-cols-[52px_minmax(0,1fr)] py-2.5 pr-2.5 max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] max-md:p-0 ${dragging ? "select-none" : ""}`}>
         <Rail current={current} you={you} />
@@ -171,6 +173,7 @@ export function FrameShell({ panel, title, current, you, stage, children }: { pa
         )}
       </AnimatePresence>
     </FoldContext>
+    </IssueUrl>
   );
 }
 

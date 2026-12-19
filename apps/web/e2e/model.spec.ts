@@ -1670,12 +1670,23 @@ test("Cancel stops the worker and every program it started", { tag: ["@model"] }
   await expect(page.getByRole("button", { name: "Read the parts tree" })).toBeVisible();
 });
 
-test("a crash shows on the revision row, and Details shows the worker's log", { tag: ["@model"] }, async ({ browser }) => {
+test("a crash shows on the revision row, and Details shows the worker's log to copy or report", { tag: ["@model"] }, async ({ browser }) => {
   const page = await importOnSecond(browser, "crash");
   const row = sourceCard(page).getByRole("status").filter({ hasText: "stopped unexpectedly" });
   await expect(row).toBeVisible({ timeout: 10_000 });
   await row.getByRole("button", { name: "Details" }).click();
-  await expect(page.getByRole("dialog")).toContainText("stand-in: crashing on purpose");
+  const details = page.getByRole("dialog");
+  await expect(details).toContainText("stand-in: crashing on purpose");
+  // The same lines go into a new bug report, with this copy's version and under the problem's name.
+  const report = new URL((await details.getByRole("button", { name: "Report on GitHub" }).getAttribute("href"))!);
+  expect(report.searchParams.get("template")).toBe("bug_report.yml");
+  expect(report.searchParams.get("title")).toContain("stopped unexpectedly");
+  expect(report.searchParams.get("error")).toContain("stand-in: crashing on purpose");
+  expect(report.searchParams.get("version")).toMatch(/^\d+\.\d+\.\d+/);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await details.getByRole("button", { name: "Copy" }).click();
+  await expect(details.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("stand-in: crashing on purpose");
   await page.keyboard.press("Escape");
   await expect(row.getByRole("button", { name: "Try again" })).toBeVisible();
 });
