@@ -59,7 +59,7 @@ sends one `end` event with the time and the cost:
 | `done` | Claude Code finished |
 | `stopped` / `lock-lost` | `stop()`, by the engineer or because the builder lock went |
 | `spending-limit` | Claude Code's own limit, or Kinemate's estimate passed it first |
-| `time-limit` | Claude worked longer than the limit. Time a question or a permission waits for you doesn't count |
+| `time-limit` | Claude did nothing (no event) for longer than the quiet limit: it hung. A busy run never stops for time. Time a question or a permission waits for you doesn't count |
 | `plan-limit` | Your plan's usage limit was reached |
 | `failed` | Anything else, also a tool box that didn't connect: Claude Code only marks it `failed` and goes on without it (measured), so the runner stops the run itself |
 
@@ -76,7 +76,7 @@ share your plan's limit by surprise. Only the window that builds the module can 
 stop one (`Builders.asBuilder`), and only once the STEP file the module is on has its part list. A run uses
 the model and effort you chose in the bar (on Claude, Opus 5.5 at high effort unless you change it;
 another AI runs on the model you picked for it, or else on its program's own default),
-the spending limit set in Settings (US $2 unless you change it), a 15-minute time limit and 30
+the spending limit set in Settings (US $2 unless you change it), a 10-minute quiet limit (a run that does nothing for 10 minutes stops; a busy one never does) and 30
 minutes for each answer. The chat file keeps the model you chose. The usage line keeps the model the
 run used (`usedModel`): the one you chose, or the program's own when it kept it, such as Codex's
 default or the model Gemini CLI on Auto answered with.

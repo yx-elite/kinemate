@@ -144,7 +144,7 @@ started = await adapterFor(kind).startRun(
     ...(before && { resume: before.session, ...(before.total && { before: before.total }), fresh: turnMessage({ message: RESUME_QUESTION, find: false }) }),
     model: values.model ?? "",
     ...(values.effort && { effort: values.effort as "low" }),
-    timeLimitMs: TIME_LIMIT_MS,
+    quietLimitMs: TIME_LIMIT_MS,
     onProposal: (proposal) => keepProposal(proposal, request.proposals, request.check, parts),
     onEvent(event) {
       events.push(event);

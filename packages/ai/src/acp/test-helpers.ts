@@ -44,7 +44,7 @@ export async function playTurn(kind: AcpKind, transcript: TurnTranscript, more: 
   const sent: unknown[] = [];
   let started: Run | undefined;
   started = await startAcpRun(
-    { python: PYTHON, folder, work: chat, message: "What moves here?", model: "", timeLimitMs: 60_000, ...more, onEvent: (event) => (events.push(event), started && onEvent(event, started)) },
+    { python: PYTHON, folder, work: chat, message: "What moves here?", model: "", quietLimitMs: 60_000, ...more, onEvent: (event) => (events.push(event), started && onEvent(event, started)) },
     { kind, program: programOf(fake), onFrame: (direction, frame) => direction === "send" && sent.push(frame) },
   );
   const end = await started.ended;

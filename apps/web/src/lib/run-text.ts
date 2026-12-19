@@ -1,4 +1,5 @@
 import type { RunCost, RunEnd, UsageTotal } from "@kinemate/schema";
+import { AGENT } from "./agent";
 
 /** Seconds as Kinemate shows them: "0.4 s", "12 s", "1:42". */
 export function secondsText(seconds: number): string {
@@ -41,7 +42,7 @@ export const END_WORDS: Record<RunEnd, string> = {
   done: "Done",
   stopped: "You stopped it",
   "spending-limit": "Stopped at the spending limit",
-  "time-limit": "Stopped at the time limit",
+  "time-limit": `Stopped: ${AGENT} did nothing for 10 minutes`,
   "plan-limit": "Your plan's usage limit is reached",
   "lock-lost": "Stopped: this window doesn't build the module any more",
   failed: "Something went wrong",
@@ -59,7 +60,7 @@ export const END_SHORT: Record<RunEnd, string> = {
   done: "Done",
   stopped: "Stopped by you",
   "spending-limit": "Spending limit",
-  "time-limit": "Time limit",
+  "time-limit": "Went quiet",
   "plan-limit": "Plan limit",
   "lock-lost": "Lock lost",
   failed: "Failed",

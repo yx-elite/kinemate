@@ -34,7 +34,7 @@ function talkOf(starts: ((input: AttemptInput) => Partial<Attempt> & { ending: P
 
 function settingsFor(folder: string, more: Partial<RunSettings> = {}) {
   const events: RunEvent[] = [];
-  const settings: RunSettings = { python: "python", folder, message: "What moves?", model: "a-model", timeLimitMs: 60_000, onEvent: (event) => events.push(event), ...more };
+  const settings: RunSettings = { python: "python", folder, message: "What moves?", model: "a-model", quietLimitMs: 60_000, onEvent: (event) => events.push(event), ...more };
   return { settings, events };
 }
 

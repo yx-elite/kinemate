@@ -51,7 +51,7 @@ it.skipIf(!WHAT)(
       message: runMessage(""),
       model: MODEL,
       spendingLimitUsd: SPENDING_LIMIT_USD,
-      timeLimitMs: TIME_LIMIT_MS,
+      quietLimitMs: TIME_LIMIT_MS,
       onProposal: (proposal) => keepProposal(proposal, request.proposals, request.check, parts),
       onEvent(event) {
         events.push(event);

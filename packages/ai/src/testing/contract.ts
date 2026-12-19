@@ -108,7 +108,7 @@ export function adapterContract<C>(name: string, driver: ContractDriver<C>): voi
           work: place.chat,
           message: "What moves here?",
           model: "opus",
-          timeLimitMs: 60_000,
+          quietLimitMs: 60_000,
           ...more,
           onEvent: (event) => {
             events.push(event);
@@ -231,7 +231,7 @@ export function adapterContract<C>(name: string, driver: ContractDriver<C>): voi
       },
 
       async "hang at start"() {
-        const { end, pid } = await turn("hang at start", await newPlace(), 1, { timeLimitMs: HANG_LIMIT_MS });
+        const { end, pid } = await turn("hang at start", await newPlace(), 1, { quietLimitMs: HANG_LIMIT_MS });
         expect(end.end).toBe("time-limit");
         await goneAfter(pid);
       },

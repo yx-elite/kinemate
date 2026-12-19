@@ -96,26 +96,17 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   let tools = new ToolUses();
   let attempt: Attempt | undefined;
 
-  /** Questions and permissions the engineer hasn't answered. The time limit stands still while there are any. */
+  /** Questions and permissions the engineer hasn't answered. The quiet clock stands still while there are any. */
   const waiting = new Set<string>();
-  let waited = 0;
-  let waitingSince: number | undefined;
-  const wait = (id: string) => {
-    if (waiting.size === 0) waitingSince = performance.now();
-    waiting.add(id);
-  };
+  /** When Kinora last did something, or the engineer last answered. A busy run never stops for time, only one that went quiet. */
+  let heard = performance.now();
+  const wait = (id: string) => waiting.add(id);
   const answered = (id: string) => {
     if (!waiting.delete(id)) return false;
-    if (waiting.size === 0 && waitingSince !== undefined) {
-      waited += performance.now() - waitingSince;
-      waitingSince = undefined;
-    }
+    if (waiting.size === 0) heard = performance.now();
     return true;
   };
-  const worked = () => {
-    const now = performance.now();
-    return now - started - waited - (waitingSince === undefined ? 0 : now - waitingSince);
-  };
+  const quiet = () => (waiting.size > 0 ? 0 : performance.now() - heard);
 
   /** The proposal being saved, if one was handed in. The end waits for it. */
   let handingIn = Promise.resolve();
@@ -140,7 +131,9 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
    */
   let held: RunEvent[] | undefined = settings.resume ? [] : undefined;
   const emit = (event: RunEvent) => {
-    if (ended || (event.type === "limit" && !talk.capabilities.planLimit)) return;
+    if (ended) return;
+    heard = performance.now();
+    if (event.type === "limit" && !talk.capabilities.planLimit) return;
     const overLimit = event.type === "cost" && !event.usdExact && settings.spendingLimitUsd !== undefined && event.usd > settings.spendingLimitUsd;
     if (held && QUIET.has(event.type)) {
       held.push(event);
@@ -191,7 +184,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   await touch();
   const beat = setInterval(touch, BEAT_EVERY_MS);
   const look = setInterval(async () => {
-    if (worked() > settings.timeLimitMs) return finish("time-limit");
+    if (quiet() > settings.quietLimitMs) return finish("time-limit");
     for (const file of await readdir(request.questions).catch(() => [])) {
       const [, id, kind] = /^(.+)\.(question|change)\.json$/.exec(file) ?? [];
       if (!id || asked.has(id)) continue;

@@ -112,4 +112,4 @@ describe("a model the program keeps", () => {
   });
 });
 
-stopsBeforeStart("the program", (folder, fake) => startAcpRun({ python: PYTHON, folder, message: "What moves here?", model: "", timeLimitMs: 60_000, onEvent: () => {} }, { kind: "gemini-cli", program: programOf(fake) }));
+stopsBeforeStart("the program", (folder, fake) => startAcpRun({ python: PYTHON, folder, message: "What moves here?", model: "", quietLimitMs: 60_000, onEvent: () => {} }, { kind: "gemini-cli", program: programOf(fake) }));
