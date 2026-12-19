@@ -1,6 +1,6 @@
-import type { RunEvent } from "@kinemate/schema";
+import { messageOf, type RunEvent } from "@kinemate/schema";
 import { describe, expect, test } from "vitest";
-import { allAsked, askedText, changesMade, changeWaiting, chatOf, messageOf, newestLook } from "./chat-items";
+import { allAsked, askedText, changesMade, changeWaiting, chatOf, newestLook } from "./chat-items";
 
 const cost = { tokens: { in: 10, out: 200, cacheRead: 2000, cacheWrite: 500 }, usd: 0.31, usdExact: true };
 

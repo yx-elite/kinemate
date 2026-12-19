@@ -1,7 +1,7 @@
 "use client";
 
 import { tourPlaying } from "@/components/tour/showcase";
-import { addSums, type ChatListed, type ChosenRef, type MotionFile, type ProposalListed, type RunEvent, sumPrices } from "@kinemate/schema";
+import { addSums, type ChatListed, type ChosenRef, messageOf, type MotionFile, type ProposalListed, type RunEvent, sumPrices } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { ArrowDown, ChevronLeft, CircleAlert, Crosshair, History, Play, ScanEye, Sparkle, Square, SquarePen, X } from "lucide-react";
@@ -28,7 +28,7 @@ import { moduleApi } from "@/lib/hrefs";
 import { END_SHORT, END_WORDS, secondsText, tokensText, totalUsdText, usdText } from "@/lib/run-text";
 import Link from "next/link";
 import { AskStack } from "./ask-card";
-import { allAsked, askedText, type ChatItem, type ChatState, changeWaiting, chatOf, messageOf, newestLook } from "./chat-items";
+import { allAsked, askedText, type ChatItem, type ChatState, changeWaiting, chatOf, newestLook } from "./chat-items";
 import { ChatSteps, ChosenChips, Thinking, Ticking, WorkingMark, YouSaid } from "./chat-steps";
 import { actsOf, type KinoraAct, type PendingChange } from "./kinora-act";
 import { kinoraActing } from "./timeline/kinora-cursor";
