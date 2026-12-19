@@ -6,6 +6,7 @@ import { cpSync, rmSync } from "node:fs";
 import path from "node:path";
 import { build } from "esbuild";
 import { flatten } from "./flatten.mjs";
+import { carryVisualCpp } from "./visual-cpp.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const web = path.join(repo, "apps", "web");
@@ -23,7 +24,11 @@ rmSync(out, { recursive: true, force: true });
 cpSync(path.join(web, ".next", "standalone"), out, { recursive: true, verbatimSymlinks: true });
 cpSync(path.join(web, ".next", "static"), path.join(out, "apps", "web", ".next", "static"), { recursive: true });
 cpSync(path.join(web, "public"), path.join(out, "apps", "web", "public"), { recursive: true });
-flatten(out);
+flatten(out, path.join(repo, "node_modules", ".pnpm"));
+if (process.platform === "win32") {
+  const carried = carryVisualCpp(out, path.join(import.meta.dirname, ".cache", "windows-runtime"));
+  console.log(`The app carries its own Visual C++ runtime: ${carried.join(", ")}.`);
+}
 
 await build({
   entryPoints: [path.join(repo, "packages", "geometry", "src", "pack", "main.ts")],

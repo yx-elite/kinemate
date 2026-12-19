@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { EVERY_MODULE } from "./python-modules.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const cache = path.join(import.meta.dirname, ".cache");
@@ -81,13 +82,7 @@ function trimVtk(site) {
  */
 function checkWorks() {
   const alone = { cwd: tmpdir(), env: { PYTHONUTF8: "1", SYSTEMROOT: process.env.SYSTEMROOT ?? "" }, encoding: "utf8" };
-  const everyModule = [
-    "import importlib, pkgutil, kinemate_worker, kinemate_toolbox",
-    "for p in (kinemate_worker, kinemate_toolbox):",
-    "    for m in pkgutil.walk_packages(p.__path__, p.__name__ + '.'):",
-    "        if not m.name.endswith('__main__'): importlib.import_module(m.name)",
-  ].join("\n");
-  execFileSync(python, ["-I", "-c", everyModule], alone);
+  execFileSync(python, ["-I", "-c", EVERY_MODULE], alone);
 
   run("uv", ["run", "kinemate-make-test-machine", "conveyor"]);
   const job = mkdtempSync(path.join(tmpdir(), "kinemate-check-"));

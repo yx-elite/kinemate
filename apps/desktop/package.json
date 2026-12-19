@@ -20,6 +20,9 @@
   },
   "build": {
     "appId": "com.kinemate.app",
+    "extraMetadata": {
+      "name": "Kinemate"
+    },
     "files": [
       "main.cjs",
       "package.json"
@@ -45,11 +48,8 @@
       ],
       "extraFiles": [
         {
-          "from": ".cache/bundle/python",
-          "to": ".",
-          "filter": [
-            "vcruntime140*.dll"
-          ]
+          "from": ".cache/windows-runtime",
+          "to": "."
         }
       ]
     }
