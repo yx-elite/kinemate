@@ -164,8 +164,11 @@ truth files say what moves and where each pin is; the score can't score them yet
 - Next.js is version 16. Read `apps/web/AGENTS.md` before writing Next.js code.
 - Code must run on macOS and Windows. Use `path.join`, and avoid shell-specific scripts.
 - The chat agent is **Kinora** on screen: use `AGENT` from `apps/web/src/lib/agent.ts`, never the
-  name written out. Write "Claude" (`ENGINE`) only where the engine matters: the AI settings,
-  sign-in, and "Runs on Claude". Other AI providers may come later.
+  name written out. Name the engine only where it matters: the AI settings, sign-in, and "Runs on
+  Claude". Kinora runs on the AI the person picks in Settings › AI (Claude Code, Codex, Antigravity,
+  Gemini CLI or OpenCode), so never write an engine's name out either: take it from `ENGINES` in the
+  same file, and a program's name and words from `PROVIDERS` in
+  `apps/web/src/components/provider/providers.ts`.
 - Screens never import `@kinemate/ai`, `@kinemate/geometry`, `@kinemate/programs` or `@kinemate/speech`. Only the
   helper (route handlers and `src/server`) uses them, because they start programs, read the keychain and load
   native code.
@@ -219,13 +222,19 @@ truth files say what moves and where each pin is; the score can't score them yet
 - Look and feel:
   - Cool greys only (a touch more blue than red). Never mix in warm greys.
   - One accent. Lime is the only bright colour. No blue or purple. Status uses `ok`,
-    `busy` and `bad`, only on small dots, short text and the plan limit meters. The one exception is the
+    `busy` and `bad`, only on small dots, short text and the plan limit meters. `ok` is a plain
+    green in both themes, never lime: lime means "live", not "fine". The one exception is the
     `destructive` button. The view cube's X, Y and Z axes are red, green and blue, as in every
     CAD program (`viewCube` in `@kinemate/design`). The other place blue is used is the motion
     arrows on the Motion page: see-through blue chevrons that flow along each belt and an arrow along
     each long slide or turn while it moves, with a soft glow, as in the product prototype (`stageArrow`).
     They are drawn from the motion, never by hand, and never pass for the selection's lime. The
     Custom background tile shows a colour wheel with every hue, because it picks any colour.
+  - The AI providers' logos keep their own brand colours, in light and dark, ready or not
+    (`ProviderMark` in `components/provider-mark.tsx`, colours in `providerColours`). It is the one
+    place other brands' colours show. Lime stays the only bright colour of Kinemate's own screens. A
+    logo with no colours (Codex, OpenCode) is in the full text colour, never grey. Only the rail keeps
+    its icons colourless: its AI button shows the mark in one colour (`mono`).
   - Workspace covers are the one place for soft pastels: `WorkspaceCover` in
     `components/home/workspace-cover.tsx` draws a grainy mesh gradient from one of the
     `coverFamilies` in `@kinemate/design`. The family and where its colours sit come from the

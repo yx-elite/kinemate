@@ -6,10 +6,11 @@ the AI in one of these ways, and you choose which:
 - **Use Claude Code** (recommended): your own Claude Code, with your own sign-in and plan.
 - **Use an API key**: your own Anthropic API key, kept in the computer's keychain.
 - **Use Antigravity, Gemini CLI or OpenCode**: your own copy of one of these programs, with its
-  own sign-in, over the Agent Client Protocol (see [ACP programs](#acp-programs)). Settings can't
-  choose them yet.
+  own sign-in, over the Agent Client Protocol (see [ACP programs](#acp-programs)).
 - **Use Codex**: your own Codex, with your ChatGPT sign-in, an API key, or the provider set up in
-  your Codex settings (see [Codex](#codex)). Settings can't choose it yet.
+  your Codex settings (see [Codex](#codex)).
+
+You pick one on the welcome page or in Settings › AI (see [The screens](#the-screens)).
 
 Before any chat exists, Kinemate checks that the way you chose really works. This page explains
 the checks, exactly what Kinemate runs on your computer, and what it never keeps. It is written
@@ -63,35 +64,83 @@ for one of the tool box's.
 **The welcome page** (`/welcome`). On first start, Home sends you here. The brand moment, the mark
 and the word "kinemate", plays large in the middle. The word then fades and the mark moves up
 above the heading; with less motion turned on, the page opens without it.
-Step 1 of 2 asks how teammates see you. Step 2, the AI step, has **Back** and shows two choices: **Use
-Claude Code** (recommended) and **Use an API key**. Choosing Claude Code starts the three ticks at
-once. Choosing an API key shows a field for the key. The screen checks that the key starts with
-`sk-ant-` before it sends anything. Then **Check key** starts the ticks.
+Step 1 of 2 asks how teammates see you. Step 2, the AI step, has **Back** and shows the five AIs
+as tabs (`ProviderTabs`): Claude Code, Codex, Antigravity, Gemini CLI and OpenCode, each with its
+mark in its own colours. Each AI shows as soon as it answered: the first on the list that works is
+picked and its three ticks start at once, with its own sign-in, without waiting for slower AIs
+further down. Nothing is saved yet, so you can still pick another or use a key. An AI that isn't ready shows its next step instead: why, then
+**Sign in** or the command for a terminal, or for one that isn't installed **How to install**,
+which shows the command. **Check again** then starts its ticks. An AI
+that takes a key also shows **Use an API key instead**, which opens a field for the key. The screen
+checks that an Anthropic key starts with `sk-ant-` before it sends anything. Then **Check key**
+starts the ticks. A key that passes them is kept in the keychain, but its AI is chosen only with
+**Continue**, like any other.
 
 The ticks run one by one. A tick that fails says what went wrong and the one thing to do: a link,
-or a command you can copy. **Try again** runs the ticks again from that one. **Continue** turns on
-only when all three passed. **Set up later** goes home without the AI. Either way, the welcome page
+or a command you can copy. **Try again** runs the ticks again from that one. Once all three passed,
+they fold a moment later into one line, such as "3 checks passed · Answered in 2.2 s · US $0.0003";
+a click on it opens them again (`FoldingChecks`). Ticks with a failed one never fold. Settings folds
+its ticks the same way. **Continue** turns on only when all three passed, and saves the AI you picked.
+**Set up later** goes home without the AI. Either way, the welcome page
 doesn't come back.
 
 **The AI button.** A button in the rail, above your picture, shows the AI's status with a small dot.
 The dot is green when the AI is ready, red when there is a problem, and missing when no AI is
-chosen. When the AI is ready, the button shows the Claude mark; otherwise it shows sparkles.
-Clicking it opens the AI menu. At the top is who the AI is: the email you signed in to Claude Code
-with, and the status. Below are **Test again** (runs the three ticks) and **AI settings**. When
+chosen. The button shows the mark of the AI you chose, and sparkles while none is set up.
+Clicking it opens the AI menu. At the top is who the AI is: the account you signed in to the AI
+with, such as your email, and the status. Below are **Test again** (runs the three ticks) and **AI settings**. When
 there is a problem, the menu shows its fix at once, such as **Sign in**. The status is the quiet
-status below, so opening a page never asks the AI anything.
+status below, so opening a page never asks the AI anything. Every AI's mark
+comes from one table (`provider-mark.tsx`), in the AI's own brand colours, in light and dark mode
+alike: Claude Code's orange spark, and the colour marks of Gemini CLI and Antigravity. Codex (the
+OpenAI mark) and OpenCode have no colour logo, so theirs take the full text colour. The colours live
+in `providerColours` in `@kinemate/design`. The tabs in Settings, the first
+start, the **Signed in as** row, the usage tracker and the chat's model menu show the same marks,
+the same whether the AI is ready or not. Only the rail's AI button shows the mark in one colour
+(`mono`), like the rail's other icons. Gemini CLI's and Antigravity's colour marks come from Lobe
+Icons (MIT, named in `NOTICE`); the others come from Simple Icons (CC0).
 
-**Settings → AI settings.** One card with three rows:
+**Settings → AI settings.** One card, **AI provider** (`ai-settings.tsx`). At its top the five AIs
+are tabs, the same `<Segmented>` as other choices in Settings (`ProviderTabs`), each with its mark in
+its own colours. On a phone only the chosen tab shows its name. The screen
+asks the helper for each AI by itself (`GET /api/provider/status`), so a slow program holds up only
+its own tab. What each AI is called and says lives in one list, `PROVIDERS` in
+`components/provider/providers.ts`.
 
-- **Provider**: the way you chose, and **Change…**, which opens the same choice and ticks as the
-  welcome page. The new way is saved only when all its ticks pass.
-- **Status**: the quiet status, and **Test again**. In API key mode, Test again uses the saved key,
-  so you never type it again. In Claude Code mode the row also has **Sign out** while you are
-  signed in, and the **Sign in** button while you are not.
-- **API key** (API key mode only): "Saved in your keychain", and **Remove key**. It asks first. Then
-  it deletes the key from the keychain, and the AI goes back to "not set up".
+A click on a ready AI's tab runs its three ticks, and the AI becomes the one you use once they
+pass while its tab still shows. Another tab stops them: a test that answers after you looked away
+never changes the AI you use. The screen saves the AI (`POST /api/provider`); a tick never does.
+A click on one that isn't ready only shows its next step, and the AI you use stays; once you
+finish its setup there (signed in, or **Check again** after installing it, or a key that passes),
+its ticks run and it becomes the one you use. Under the tabs, the AI on the chosen tab:
 
-**Settings → AI settings → Account and limits.** A second card (`account-limits.tsx`). It reads
+- **Use <name>** (a ready AI you don't use, such as before any is set up) or **Test again** (the
+  one you use): both run its three ticks.
+- **Status**: the quiet status, with the line under it: "Runs on <host> (from your … settings)"
+  when it follows a service of your own (`runsOn`), else who is signed in, or that it runs with your
+  key, with **Active** on the one you use. With a problem it shows its next step and **Check
+again**: for a missing program a command to copy, such as
+  `npm install -g @openai/codex`. Antigravity's is its own installer, a `curl … | bash` line on
+  macOS and Linux and a PowerShell line on Windows: the page shows the one for your system. Signed out, **Sign in** for Claude Code and "Open a terminal and run …" with the program's
+  own command for the others. Claude Code also has **Sign out** while you are signed in.
+- **Plan limits** (the AI you use, on a plan): see "Account and limits" below.
+- **API key** (every AI but OpenCode): a field and **Check key**. The ticks run with the key, and it
+  is saved only once it answered the test question; Claude Code then runs in API key mode. A saved
+  key shows "Saved in your keychain" and **Remove key**, which asks first, also on Claude Code's tab
+  while it runs with your sign-in. There it also has **Use key**, which runs the ticks of API key mode
+  with the saved key and switches to it once they pass. Removing the key of Claude Code in API key mode sets the AI back
+  to "not set up"; any other AI, and Claude Code with your sign-in, goes on with its own sign-in.
+- **Model** (once the AI is ready): one of the models the AI lists itself (`listModels`). It is
+  saved for that AI in `models` of `settings.json`, and the chat's bar shows and changes the same
+  one. An AI you never picked a model for runs on Opus 5.5 when it is Claude, else on the first
+  model it lists. An AI that can't list its models gets no model, so its program uses its own
+  default: Claude's model is never sent to another AI. The chat's model menu says it is asking the
+  AI until its list comes, and "Uses its own default model." only once the AI answered with none.
+- A note where an AI differs: on Codex "Ask first doesn't cover web search on Codex.", and on
+  OpenCode "Add services with `opencode auth login`".
+
+**Settings → AI settings → Account and limits.** A second card (`account-limits.tsx`). Its plan
+limits stand in the AI provider card, under the AI you use (`PlanLimitsRow`). It reads
 `GET /api/usage/account`, which asks the AI's program who is signed in and how much of the plan is
 used. That question costs nothing. Claude Code gets a sealed session (`askQuietly` in
 `claude/quiet-session.ts`) that sends no prompt, and `readPlan` (`claude/plan-usage.ts`) reads the
@@ -100,15 +149,16 @@ answer for 60 seconds. It asks only when the adapter can read a plan (`planLimit
 capabilities, below). Until it has an answer, the screens show the limits the newest run of the
 same AI saw.
 
-- **Signed in as** (on a plan): the plan name, such as "Claude Max", and the email, with **Read** to
-  ask again. A program that names neither shows "Antigravity plan". With an API key it says
-  "API key · Pay as you go".
-- **Plan limits** (on a plan): every window the plan has, such as the 5-hour limit, the weekly
+- **Signed in as** (on a plan): the plan name, such as "Claude Max", and the email. A program that names neither shows "Antigravity plan". With an API key it says
+  "API key · Pay as you go"; an AI that pays as it goes with no key of Kinemate's, such as OpenCode,
+  says its own name (`withKey` of `GET /api/usage/account`).
+- **Plan limits** (on a plan, in the AI provider card, with **Read** to ask again): every window the plan has, such as the 5-hour limit, the weekly
   limit and a weekly limit for one model, each with when it resets and a round bar. A window the
   program names itself keeps its name, such as "Gemini Models · 5-hour" (`name` in `PlanLimit`). The bar is green
   while under half is used, yellow from half and red from 80%. "Extra usage" says if the plan may go
   past its limits.
-- **Spent** (API key): today, this week and this month.
+- **Spent** (off a plan): today, this week and this month. When the AI says no price
+  (`exactCost` off), the row is marked **Estimated** and each sum says "about".
 - **Spending limit per run**: a switch and $1, $2, $5 or $10. It only applies to an API key (or
   Claude Code through a gateway from your Claude Code settings), where
   it is on unless you turn it off (`spendingLimitOn` and `spendingLimitUsd` in `settings.json`). On a
@@ -127,28 +177,34 @@ the tokens and the cost. The provider list comes from the runs, so a new way to 
 its own.
 
 **The usage tracker** sits at the foot of the side panel on every page (`usage-tracker.tsx`). On a
-plan it shows the plan name, the email and every window, small; with an API key, what today
-and this month cost. Clicking it opens Settings → AI. It reads `GET /api/usage` and
-`GET /api/usage/account` when a page opens, when the window comes to the front, and once a minute.
-It stays away until the AI is set up.
+plan it shows the AI's mark, the plan name, the email and every window, small; with an API key,
+what today and this month cost. Clicking it opens Settings → AI. It reads `GET /api/usage` and
+`GET /api/usage/account` when a page opens, when the window comes to the front, once a minute, and
+as soon as you choose another AI. It keeps the old AI's usage until the new one answers, then the
+old words fade up and away, the new ones rise in, the box eases to its new height and the new bars
+fill from empty. It stays away until the AI is set up.
 
 **How the screens talk to the helper.** Screens never use `@kinemate/ai` (a lint rule checks
 this). They call these helper routes:
 
 | Route | What it does |
 |---|---|
-| `GET /api/provider` | The quiet status |
-| `POST /api/provider/check` | Runs one tick: `{ mode, step, apiKey? }`. When the last tick passes, saves the choice |
+| `GET /api/provider` | The quiet status of the AI you use |
+| `GET /api/provider/status?kind=` | One AI as Settings lists it, chosen or not: its quiet status, whether it takes a key, and whether one is saved (`ProviderEntry`). Never the key |
+| `POST /api/provider/check` | Runs one tick: `{ mode, step, apiKey? }`. It never saves the choice: the screen does, with `POST /api/provider` |
+| `POST /api/provider` | Saves `{ kind }` as the AI you use, after its ticks passed: in Settings once they pass while its tab shows, on the welcome page with **Continue** |
 | `POST /api/provider/later` | "Set up later" |
-| `DELETE /api/provider/key` | Removes the saved key, and sets the AI back to not chosen |
+| `DELETE /api/provider/key` | Removes the saved key of `{ kind? }`, or of the AI you use. Claude Code in API key mode, when it is the one you use, goes back to not chosen |
+| `GET /api/ai/models?kind=` | The models an AI offers: `kind`'s, or those of the one you use |
 | `POST /api/provider/sign-in` | Starts signing in (below), and answers at once |
 | `GET /api/provider/sign-in?wait` | The sign-in as it is now. While it waits, the answer holds on up to 25 s for news |
 | `DELETE /api/provider/sign-in` | Cancels the sign-in |
 | `POST /api/provider/sign-out` | Signs Claude Code out (below), and answers with a fresh "You are signed in" tick |
 
-`settings.json` keeps `provider` (`{ "kind": "claude-code" }`, `{ "kind": "api-key" }` or `null`)
-and `welcomed`, which is `true` once you chose a way or chose "Set up later". Older files without
-`welcomed` read as `false`.
+`settings.json` keeps `provider` (`{ "kind": "claude-code" }`, `"api-key"`, `"codex"`,
+`"antigravity"`, `"gemini-cli"`, `"opencode"`, or `null`), `models` (the model you picked for each
+way, such as `{ "codex": "gpt-6.2-sol" }`) and `welcomed`, which is `true` once you chose a way or
+chose "Set up later". Older files without `welcomed` read as `false`.
 
 **See the welcome page again**, for testing: quit Kinemate, open `settings.json` (Settings → About
 shows where it is), set `"provider": null` and `"welcomed": false`, and start Kinemate again. Or
@@ -183,8 +239,9 @@ The key is saved only right after it answered the test question. A key that fail
 saved, even if something asks to save it straight away.
 
 There is also a **quiet status** for the AI button. It only checks "installed" and "signed in"
-(or "a key is saved"), never asks the AI anything, and remembers its answer for 60 seconds. Any
-tick clears that memory, so the button never shows an old answer after you test again.
+(or "a key is saved"), never asks the AI anything, and remembers its answer for 60 seconds, for
+each AI by itself (`status.ts`), because Settings shows them all. Any tick clears that memory, so
+the button never shows an old answer after you test again.
 
 ## What Kinemate runs on your computer
 
@@ -400,7 +457,10 @@ wording doesn't break it.
   keychain name (`KINEMATE_KEYCHAIN_SERVICE`). The helper keeps running between tests, so a test
   picks what the fake says by writing it to a file: the fake reads `FAKE_CLAUDE_CASE_FILE` each
   time it starts. The tests cover the welcome page (by mouse and by keyboard only), the AI menu and
-  Settings, and check that a key never reaches `settings.json` or anything the page receives.
+  Settings, and check that a key never reaches `settings.json` or anything the page receives. The
+  other four AIs count as not installed there, whatever the computer has: `KINEMATE_CODEX_PATH` and
+  the like point at no file. A test that needs one of them ready stands in the helper's answers for
+  it (`page.route`).
 - **One recorded real run** (`packages/ai/test/recordings/test-question-ok.jsonl`). A unit test
   plays it back through the same reading code and expects a tick. The recorder keeps only the
   fields Kinemate reads (`recorder` in `claude/recording.ts`), so ids, folders, account details, skill
@@ -629,7 +689,11 @@ which asks the AI nothing either. agy answers with groups of models, such as "Ge
 with a weekly and a 5-hour limit and the share still left. Each limit becomes one window: its id
 (such as `gemini-5h`), its name from its group and window ("Gemini Models · 5-hour"), the share used
 (1 minus what is left) and when it resets. A reset time in 1970 means nothing used the window yet,
-so it has none. agy names neither the plan nor the account. With `GEMINI_API_KEY` set there is no
+so it has none. agy never names the plan. No agy command names the account either, so the email
+comes from agy's own sign-in file, `~/.gemini/antigravity-cli/antigravity-oauth-token`, read on this
+computer with no network call. Kinemate takes only its `id_token_email` field, checked with Zod as
+an email; the tokens beside it are never kept or shown. A missing file, or one with no email, gives
+the plan with no email. With `GEMINI_API_KEY` set there is no
 plan, and an answer Kinemate can't read (checked with Zod) gives no plan rather than an error.
 `test/acp/antigravity-1.5.25-usage.json` is a real answer, with sample numbers. Gemini CLI's quota
 needs a private Google service, so Kinemate doesn't read it.
@@ -672,7 +736,7 @@ that Ask first asks for the tool box's.
 ## Codex
 
 Kinora can run on your own Codex (`packages/ai/src/codex/`), with your ChatGPT sign-in, an OpenAI
-API key, or a model provider you set up in your Codex settings. Settings can't choose it yet.
+API key, or a model provider you set up in your Codex settings.
 
 **Starting it.** Kinemate starts `codex app-server` itself, never through a shell, in the chat's
 own folder. Codex speaks JSON-RPC, one message per line, but with no `jsonrpc` field
