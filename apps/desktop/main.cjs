@@ -16,7 +16,7 @@ let helper;
 
 // Shown at once, so a slow first start never looks like nothing happened.
 const STARTING = `data:text/html;charset=utf-8,${encodeURIComponent(
-  `<body style="margin:0;height:100vh;display:grid;place-items:center;font:15px system-ui;background:#101214;color:#c9ced6">Starting Kinemate...</body>`,
+  `<title>Kinemate</title><body style="margin:0;height:100vh;display:grid;place-items:center;font:15px system-ui;background:#101214;color:#c9ced6">Starting Kinemate...</body>`,
 )}`;
 
 // The helper's words go to a log file, because an installed app has no terminal to show them.

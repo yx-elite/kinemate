@@ -1,5 +1,6 @@
 {
   "name": "@kinemate/desktop",
+  "productName": "Kinemate",
   "version": "0.1.0",
   "description": "Turns a STEP file into an animated 3D machine model.",
   "author": "Kinemate",
@@ -18,7 +19,6 @@
   },
   "build": {
     "appId": "com.kinemate.app",
-    "productName": "Kinemate",
     "files": [
       "main.cjs",
       "package.json"
