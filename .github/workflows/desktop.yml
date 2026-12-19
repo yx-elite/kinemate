@@ -1,0 +1,59 @@
+name: Desktop app
+
+# Builds the desktop app on GitHub's Mac and Windows computers, so a clean PC can install and test it
+# with nothing else set up. Runs on every push to the desktop branch, or by hand from the Actions tab.
+on:
+  push:
+    branches: [feat/desktop]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      # The app carries a copy of the Python under .venv, so it must be uv's standalone build, which
+      # still runs from another folder. The runner's own Python may not.
+      UV_PYTHON_PREFERENCE: only-managed
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install JavaScript packages
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Python packages
+        run: uv sync --locked
+
+      - name: Build the web app
+        run: pnpm --filter @kinemate/desktop build:web
+
+      # Ends by running the test conveyor on the finished Python, cut off from the repo.
+      - name: Build the private Python
+        run: pnpm --filter @kinemate/desktop build:python
+
+      - name: Pack the app
+        run: pnpm --filter @kinemate/desktop dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kinemate-${{ runner.os }}
+          path: |
+            apps/desktop/.cache/dist/*.dmg
+            apps/desktop/.cache/dist/*.exe
+          if-no-files-found: error
+          retention-days: 7
