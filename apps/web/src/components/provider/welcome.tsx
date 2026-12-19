@@ -223,30 +223,33 @@ function ProfileStep({ draft, onDone }: { draft: ProfileDraft; onDone: () => voi
 
 /** The AIs as tabs, and the ticks or the next step of the one you pick. Continue turns on once every tick has passed, and saves that AI. */
 function AiStep({ onBack, onFinish }: { onBack: () => void; onFinish: () => void }) {
-  const later = useAction();
-  const use = useAction();
+  // One action for both ways out, so only one runs at a time, and the error is always the last one's.
+  const finish = useAction();
+  const router = useRouter();
   return (
     <ProviderSetup>
       {(body, { passed, keep }) => (
         <Tray
           body={body}
-          error={later.error ?? use.error}
+          error={finish.error}
           back={onBack}
           skip={{
             label: "Set up later",
-            disabled: later.pending,
+            disabled: finish.pending,
             onClick: () =>
-              later.run(async () => {
+              finish.run(async () => {
                 await api.post("provider/later", z.null(), {});
                 return onFinish;
               }),
           }}
           next={{
             label: "Continue",
-            disabled: !passed || use.pending,
+            disabled: !passed || finish.pending,
             onClick: () =>
-              use.run(async () => {
+              finish.run(async () => {
                 await keep();
+                // The app's frame was drawn before an AI was chosen: draw it again, so the chat's bar knows the AI.
+                router.refresh();
                 return onFinish;
               }),
           }}

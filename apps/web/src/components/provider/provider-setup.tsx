@@ -33,10 +33,12 @@ export function ProviderSetup({ children }: { children: (body: ReactNode, state:
   const status = id && entries[id]?.status;
   const ready = status?.state === "ready";
 
+  // The AI whose key field you opened: its ticks are the key's, so its sign-in never starts its own over them.
+  const [keyFor, setKeyFor] = useState<ProviderId | null>(null);
   // The AI shown starts its ticks once it is known to work, by itself or after you picked it: once each time it is shown.
   const started = useRef<ProviderId | null>(null);
   useEffect(() => {
-    if (!id || !ready || started.current === id) return;
+    if (!id || !ready || started.current === id || keyFor === id) return;
     started.current = id;
     void checks.run(id, undefined, { save: false });
     // Only when another AI shows or turns ready. The ticks must not start again as they change.
@@ -45,6 +47,7 @@ export function ProviderSetup({ children }: { children: (body: ReactNode, state:
 
   function choose(next: ProviderId) {
     setPicked(next);
+    setKeyFor(null);
     started.current = null;
     checks.reset();
   }
@@ -74,7 +77,7 @@ export function ProviderSetup({ children }: { children: (body: ReactNode, state:
       {info && status?.state === "problem" && !checks.list && <NextStep key={`step-${info.id}`} info={info} problem={status.check} onCheck={checkAgain} />}
       {/* Each part carries its own space above, so the space grows and shrinks with it. */}
       <FoldingChecks list={checks.list} onTryAgain={(step) => void checks.retry(step)} className="pane mt-3 px-4 py-1.5" lineClassName="mt-3 px-4" />
-      {info && info.key && <KeyWay key={`key-${info.id}`} keyOf={info.key} checks={checks} />}
+      {info && info.key && <KeyWay key={`key-${info.id}`} keyOf={info.key} checks={checks} open={keyFor === info.id} onOpen={() => setKeyFor(info.id)} />}
     </div>
   );
   return children(body, { passed: checks.passed, keep });
@@ -103,8 +106,7 @@ function NextStep({ info, problem, onCheck }: { info: ProviderInfo; problem: Che
 }
 
 /** The other way for an AI that takes one: a quiet line that opens the key field, which then starts the ticks. */
-function KeyWay({ keyOf, checks }: { keyOf: NonNullable<ProviderInfo["key"]>; checks: ReturnType<typeof useProviderChecks> }) {
-  const [open, setOpen] = useState(false);
+function KeyWay({ keyOf, checks, open, onOpen }: { keyOf: NonNullable<ProviderInfo["key"]>; checks: ReturnType<typeof useProviderChecks>; open: boolean; onOpen: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const field = useKeyField(keyOf, checks, { save: false });
   if (!open) {
@@ -114,7 +116,7 @@ function KeyWay({ keyOf, checks }: { keyOf: NonNullable<ProviderInfo["key"]>; ch
         size="sm"
         className="mt-2 -ml-2.5 self-start"
         onClick={() => {
-          setOpen(true);
+          onOpen();
           checks.reset();
           requestAnimationFrame(() => input.current?.focus());
         }}

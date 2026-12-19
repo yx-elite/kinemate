@@ -40,6 +40,16 @@ export function useProviderChecks() {
   const last = useRef<{ mode: ProviderKind; apiKey?: string; save: boolean }>(null);
   // The way the ticks on screen test without saving it, if they do.
   const [unsaved, setUnsaved] = useState<ProviderKind | null>(null);
+  // True while the way the ticks proved is being saved. The screen holds its tabs still meanwhile, so the save never lands on a tab you left.
+  const [saving, setSaving] = useState(false);
+  // False once the screen is gone: a late answer then never starts a save.
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
 
   async function run(mode: ProviderKind, apiKey?: string, { from = 0, save = true } = {}): Promise<boolean> {
     const id = ++current.current;
@@ -53,9 +63,11 @@ export function useProviderChecks() {
       if (index < from) continue;
       update(index, { step, state: "running" });
       const answer = await askHelper({ mode, step, apiKey });
-      if (current.current !== id) return false;
+      if (current.current !== id || !shown.current) return false;
       // The last tick passes only once the way it proved is saved. A save that answers after the run was replaced is dropped too.
-      const result = answer.ok && save && index === steps.length - 1 ? await saveWay(mode, answer) : answer;
+      const saves = answer.ok && save && index === steps.length - 1;
+      if (saves) setSaving(true);
+      const result = saves ? await saveWay(mode, answer).finally(() => setSaving(false)) : answer;
       if (current.current !== id) return false;
       update(index, { step, state: "done", result });
       if (!result.ok) return false;
@@ -67,7 +79,7 @@ export function useProviderChecks() {
     /** The ticks and the AI they belong to, for `<CheckList>`. Null before the first run. */
     list: ticks && info ? { ticks, info } : null,
     run,
-    /** Runs again from `step`, with the same key as last time. */
+    /** Runs again from `step`, with the same key as the run on screen. Nothing once the ticks were cleared. */
     retry(step: CheckStep) {
       if (!last.current) return Promise.resolve(false);
       const { mode, apiKey, save } = last.current;
@@ -75,11 +87,13 @@ export function useProviderChecks() {
     },
     reset: () => {
       current.current++;
+      last.current = null;
       setTicks(null);
     },
     /** The way the ticks on screen tested without saving it, which `POST provider` saves. Null when they saved it themselves. */
     unsaved,
     passed: !!ticks && allPassed(ticks),
+    saving,
     running: !!ticks && ticks.some((tick) => tick.state === "running"),
   };
 }

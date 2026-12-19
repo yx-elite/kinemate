@@ -185,7 +185,7 @@ test("a click on a ready AI's tab switches to it only once its ticks pass, and o
   expect((await readSettings()).provider).toEqual({ kind: "claude-code" });
 });
 
-test("a ready tab you only looked at never becomes the AI you use, however late its test answers", { tag: ["@settings"] }, async ({ page }) => {
+test("a ready tab you only looked at never becomes the AI you use, however late its test answers, and the tabs hold still while a save is on its way", { tag: ["@settings"] }, async ({ page }) => {
   // You use Codex, which isn't on this computer. Claude Code is ready, so a click on its tab tests it.
   await changeSettings({ provider: { kind: "codex" } });
   let answer!: () => void;
@@ -196,7 +196,7 @@ test("a ready tab you only looked at never becomes the AI you use, however late 
     await route.continue();
   });
   const saves = recordSaves(page);
-  // Later, a save that waits until you have gone back to Codex, and then answers without saving.
+  // Later, a save that waits until the test lets it go on to the helper.
   let saveHeld!: () => void;
   const saving = new Promise<void>((resolve) => (saveHeld = resolve));
   let answerSave!: () => void;
@@ -205,7 +205,7 @@ test("a ready tab you only looked at never becomes the AI you use, however late 
     if (route.request().method() !== "POST") return route.continue();
     saveHeld();
     await saveAnswer;
-    await route.fulfill({ json: null });
+    await route.continue();
   });
   // A tab tests its AI only once the helper said it is ready.
   const claudeKnown = page.waitForResponse((response) => response.url().endsWith("/api/provider/status?kind=claude-code"));
@@ -226,25 +226,14 @@ test("a ready tab you only looked at never becomes the AI you use, however late 
   expect(saves).toEqual([]);
   expect((await readSettings()).provider).toEqual({ kind: "codex" });
 
-  // Its test passes at once now, and its save answers only after you went back to Codex and checked it.
+  // Its test passes at once now. While its save is on its way the tabs hold still, so the save never lands on a tab you left.
   await ai(page, "Claude Code").click();
   await saving;
-  await ai(page, "Codex").click();
-  // After any ticks every AI is read again. Codex's own ticks are read again first.
-  const readAgain = () => page.waitForResponse((response) => response.url().endsWith("/api/provider/status?kind=claude-code"));
-  const codexSettled = readAgain();
-  await card(page).getByRole("button", { name: "Check again" }).click();
-  const codexTicks = card(page).getByRole("list", { name: "Checks" }).getByRole("listitem");
-  await expect(codexTicks.filter({ hasText: "Codex is installed" })).toHaveAttribute("data-state", "failed");
-  await codexSettled;
-  // Then the late save answers. Its run's tick, if it lands at all, is in before every AI is read again.
-  const lateSettled = readAgain();
+  await expect(ai(page, "Codex")).toBeDisabled();
   answerSave();
-  await lateSettled;
-  await expect(codexTicks).toHaveCount(3);
-  await expect(codexTicks.and(page.locator('[data-state="passed"]'))).toHaveCount(0);
-  await expect(codexTicks.and(page.locator('[data-step="test-question"]'))).toHaveAttribute("data-state", "waiting");
-  await expect(page.getByRole("main")).toContainText("Kinora runs on Codex");
+  await expect(page.getByRole("main")).toContainText("Kinora runs on Claude Code");
+  await expect(ai(page, "Codex")).toBeEnabled();
+  expect((await readSettings()).provider).toEqual({ kind: "claude-code" });
 });
 
 test("Check again on a tab that wasn't ready asks the test question once, though the tab turns ready after it", { tag: ["@settings"] }, async ({ page }) => {
@@ -332,9 +321,21 @@ test("Use key on Claude Code's tab runs it with the key saved there, after its t
   await expect(ticksPassed(page)).toBeVisible();
   await expect(claude).toContainText("Runs with your API key");
   expect((await readSettings()).provider).toEqual({ kind: "api-key" });
-  // Now it runs with the key, so there is nothing more to switch to.
+  // Now it runs with the key, so Use sign-in takes it back to your sign-in, after its ticks pass, and the key stays.
   await expect(claude.getByRole("button", { name: "Use key" })).toHaveCount(0);
   await expect(claude.getByRole("button", { name: "Remove key" })).toBeVisible();
+  await claude.getByRole("button", { name: "Use sign-in" }).click();
+  await expect(claude.getByRole("button", { name: "Use key" })).toBeVisible();
+  expect((await readSettings()).provider).toEqual({ kind: "claude-code" });
+  expect(await savedTestKey()).toBe(KEY);
+});
+
+test("removing the key through Claude Code's sign-in way still ends the API key way", { tag: ["@settings"] }, async ({ baseURL }) => {
+  await saveKey(baseURL!);
+  const removed = await fetch(`${baseURL}/api/provider/key`, { method: "DELETE", headers: { origin: baseURL!, "content-type": "application/json" }, body: JSON.stringify({ kind: "claude-code" }) });
+  expect(removed.ok).toBe(true);
+  expect(await savedTestKey()).toBeNull();
+  expect((await readSettings()).provider).toBeNull();
 });
 
 test("Use makes an AI the one you use once its ticks pass", { tag: ["@settings"] }, async ({ page }) => {

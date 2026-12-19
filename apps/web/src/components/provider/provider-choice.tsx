@@ -42,9 +42,9 @@ export function firstReady(entries: Entries): ProviderId | null | undefined {
 /**
  * Every AI as a tab, each with its mark. One choice of five, so the arrow keys move it. On a phone only the chosen tab shows its name.
  */
-export function ProviderTabs({ value, onChange, wide }: { value: ProviderId | null; onChange: (id: ProviderId) => void; wide?: boolean }) {
+export function ProviderTabs({ value, onChange, wide, disabled }: { value: ProviderId | null; onChange: (id: ProviderId) => void; wide?: boolean; disabled?: boolean }) {
   const choices = PROVIDERS.map(({ id, name }) => ({ value: id, label: name, icon: TAB_ICONS[id] }));
-  return <Segmented label="AI provider" value={value ?? ("" as ProviderId)} onChange={onChange} choices={choices} wide={wide} narrow />;
+  return <Segmented label="AI provider" value={value ?? ("" as ProviderId)} onChange={onChange} choices={choices} wide={wide} narrow disabled={disabled} />;
 }
 
 type KeyFieldProps = {

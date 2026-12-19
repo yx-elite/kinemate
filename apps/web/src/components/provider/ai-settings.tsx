@@ -43,8 +43,10 @@ export function AiSettings({ provider, account }: { provider: Provider | null; a
   const status = useProviderStatus();
   const checks = useProviderChecks();
   // After anything that may change which AI is used or how: the tabs, the rail's button and the page's own settings.
+  // The tabs read on by themselves: a slow AI on another tab never holds up the page of the one you use.
   const settle = async () => {
-    await Promise.all([refresh(), status.refresh()]);
+    void refresh();
+    await status.refresh();
     router.refresh();
   };
   // The ticks of the AI shown, saved as the one you use once they pass. Another tab clears them, and they never save after.
@@ -71,7 +73,7 @@ export function AiSettings({ provider, account }: { provider: Provider | null; a
       description={<Turn id={active ?? "none"}>{active ? `${AGENT} runs on ${infoOf(active).name}, your own copy on this computer.` : `Not set up yet. Pick the AI that runs ${AGENT}.`}</Turn>}
     >
       <div className="px-4 pt-4">
-        <ProviderTabs value={shown} onChange={pick} />
+        <ProviderTabs value={shown} onChange={pick} disabled={checks.saving} />
       </div>
       <Turn id={shown}>
         <ProviderCard info={infoOf(shown)} entry={entries[shown]} kind={kindOf(shown, chosen)} active={active === shown} checks={checks} onUse={use} settle={settle} account={account} />
@@ -109,6 +111,8 @@ function ProviderCard({ info, entry, kind, active, checks, onUse, settle, accoun
   const problem = status?.state === "problem" && !checks.list ? status.check : null;
   const windows = useWindows();
   const test = () => void onUse();
+  // The other way of an AI with two, such as Claude Code with your sign-in or with your API key: its ticks, then it is the one you use.
+  const other = info.key && (kind !== info.key.mode ? info.key.mode : kind !== info.id ? info.id : null);
 
   return (
     <dl className="divide-y divide-border/50">
@@ -146,7 +150,7 @@ function ProviderCard({ info, entry, kind, active, checks, onUse, settle, accoun
       {account && <PlanLimitsRow {...account} show={active && ready} />}
       {info.key &&
         (entry?.keySaved ? (
-          <SavedKey info={info} entry={entry} active={active} after={settle} onUse={kind !== info.key.mode ? () => void checks.run(info.key!.mode).then(settle) : undefined} busy={checks.running} />
+          <SavedKey info={info} entry={entry} active={active} after={settle} use={other ? { label: other === info.key.mode ? "Use key" : "Use sign-in", run: () => void checks.run(other).then(settle) } : undefined} busy={checks.running} />
         ) : (
           <KeyRow keyOf={info.key} checks={checks} after={settle} />
         ))}
@@ -178,9 +182,10 @@ function KeyRow({ keyOf, checks, after }: { keyOf: NonNullable<ProviderInfo["key
 /**
  * A saved key, and Remove key, which asks first. Without its key, Claude Code's API key way can't reach
  * the AI, and another AI goes back to its own sign-in. Claude Code with your sign-in never used it, so
- * there `onUse` offers Use key: the ticks of its API key way, with the saved key.
+ * there `use` offers Use key: the ticks of its API key way, with the saved key. With the key, `use`
+ * offers Use sign-in instead, and the key stays saved.
  */
-function SavedKey({ info, entry, active, after, onUse, busy }: { info: ProviderInfo; entry: ProviderEntry; active: boolean; after: () => void; onUse?: () => void; busy: boolean }) {
+function SavedKey({ info, entry, active, after, use, busy }: { info: ProviderInfo; entry: ProviderEntry; active: boolean; after: () => void; use?: { label: string; run: () => void }; busy: boolean }) {
   const { kind } = entry;
   const alone = kind === "api-key";
   return (
@@ -189,9 +194,9 @@ function SavedKey({ info, entry, active, after, onUse, busy }: { info: ProviderI
       description="Kept in this computer's keychain, never in a file."
       action={
         <div className="flex items-center gap-1">
-          {onUse && (
-            <Button variant="raised" size="sm" className="-my-1" disabled={busy} onClick={onUse}>
-              Use key
+          {use && (
+            <Button variant="raised" size="sm" className="-my-1" disabled={busy} onClick={use.run}>
+              {use.label}
             </Button>
           )}
           <AskFirst label="Remove key" title="Remove your API key?" description="Kinemate deletes it from this computer's keychain." done="API key removed" atEdge run={() => api.delete("provider/key", { kind })} after={after}>

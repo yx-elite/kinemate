@@ -1,7 +1,7 @@
 "use client";
 
 import { type AiModel, AiModels, isClaude, KNOWN_MODELS, ProviderEntry, type ProviderKind } from "@kinemate/schema";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { kindOf, PROVIDERS, type ProviderId } from "./providers";
 
@@ -21,13 +21,15 @@ const readEntry = (kind: ProviderKind) => api.get(`provider/status?kind=${kind}`
  */
 export function useProviders(chosen: ProviderKind | null) {
   const [entries, setEntries] = useState<Entries>({});
-  const refresh = useCallback(
-    () => Promise.all(PROVIDERS.map(async ({ id }) => {
+  // Each refresh gets a number. An answer of one that a newer refresh, or another `chosen`, replaced is dropped.
+  const newest = useRef(0);
+  const refresh = useCallback(() => {
+    const number = ++newest.current;
+    return Promise.all(PROVIDERS.map(async ({ id }) => {
       const entry = await readEntry(kindOf(id, chosen));
-      setEntries((before) => ({ ...before, [id]: entry }));
-    })),
-    [chosen],
-  );
+      if (newest.current === number) setEntries((before) => ({ ...before, [id]: entry }));
+    }));
+  }, [chosen]);
   useEffect(() => void refresh(), [refresh]);
   return { entries, refresh };
 }
