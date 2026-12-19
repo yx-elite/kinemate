@@ -10,14 +10,18 @@ import {
   type Chat,
   type ChosenRef,
   type ChosenStep,
+  costOf,
   DEFAULT_RUN_CHOICE,
+  defaultModelOf,
   draftOf,
   EMPTY_MOTION,
   kinoraChange,
   type MotionFile,
   ownerOf,
   type PlanLimit,
+  priceOf,
   type Proposal,
+  type ProviderKind,
   type ProposalFile,
   type RunCost,
   type RunEffort,
@@ -60,6 +64,7 @@ import {
   runInputs,
   saveProposal,
   startChat,
+  usedModel,
   writeRunCheck,
 } from "@kinemate/workspace";
 import { helperBuilders } from "./builders";
@@ -135,8 +140,8 @@ export class UndoClashError extends KinemateError {
 /** How this computer talks to Claude, and the Python that runs the tool box. */
 export type Setup = { connection: Connection; python: string };
 
-/** The model and effort you chose, and whether every tool use asks you first. */
-type Choice = { model: RunModel; effort: RunEffort; ask: boolean };
+/** The model and effort you chose, and whether every tool use asks you first. No model: the AI's own default. */
+type Choice = { model?: RunModel; effort: RunEffort; ask: boolean };
 
 type Turn = { message: string; find: boolean; choice: Choice; steps?: ChosenStep[]; refs?: ChosenRef[] };
 
@@ -309,6 +314,8 @@ export function createRuns({
       const parts = (await readCache(held.root, held.moduleId, inputs.revision, "parts").catch(() => null))?.parts;
       const known = await whatIsKnown(held, current, parts);
       const how = await setup();
+      // No model picked: Kinemate's usual one on Claude, and the program's own default on another AI.
+      turn.choice = { ...choice, model: choice.model ?? defaultModelOf(how.connection.kind) };
       await Promise.all(others.map((other) => other.finished));
       folder = (await makeRunFolder({ ...inputs, answerWithin: limits.answerWithin })).folder;
       // A rewound chat starts a new session: the old one remembers the turns after the cut.
@@ -380,7 +387,7 @@ export function createRuns({
       hint: current.hint,
       find: current.find,
       adapter: how.connection.kind,
-      model: current.turn.choice.model,
+      ...(current.turn.choice.model && { model: current.turn.choice.model }),
     });
     for (const event of current.events) await writer.add(event);
     if (current.rewound !== undefined) await dropChat(inputs.workspace.id, inputs.module.id, current.rewound.id, current.rewound.sessions).catch(() => {});
@@ -415,16 +422,16 @@ export function createRuns({
     const questions = new Map<string, ProposalFile["questions"][number]>();
     const seconds = () => (clock() - startedAt) / 1000;
     const asked = askedText(current.turn);
+    /** The model the run used, as far as known: the program may have kept its own. */
+    const model = () => usedModel(choice.model, current.run?.models() ?? {});
     const usage = (ended: RunEnd, end: RunCost & { seconds: number } = { ...cost, seconds: seconds() }): UsageLine => ({
       format: 1,
       at: new Date(clock()).toISOString(),
       workspace: inputs.workspace,
       module: inputs.module,
       adapter: how.connection.kind,
-      model: choice.model,
-      tokens: end.tokens,
-      usd: end.usd,
-      usdExact: end.usdExact,
+      ...withModel(model()),
+      ...costOf(end),
       models: current.run?.models() ?? {},
       seconds: end.seconds,
       ended,
@@ -466,7 +473,7 @@ export function createRuns({
       const event = { ...happened, at: Math.round((clock() - chatStartedAt) / 100) / 10 };
       current.events.push(event);
       chatSaved = chat.add(event).catch((error: unknown) => console.error("Kinemate couldn't add to the chat file:", error));
-      if (event.type === "cost") cost = { tokens: event.tokens, usd: event.usd, usdExact: event.usdExact };
+      if (event.type === "cost") cost = costOf(event);
       if (event.type === "limit") {
         limit = { window: event.window, used: event.used, resetsAt: event.resetsAt, status: event.status };
         windows = event.windows;
@@ -489,7 +496,7 @@ export function createRuns({
         recipe: inputs.recipe,
         madeAt: new Date(clock()).toISOString(),
         madeBy: held.lock.builder,
-        run: { adapter: how.connection.kind, model: choice.model, usd: cost.usd, usdExact: cost.usdExact, seconds: seconds() },
+        run: { adapter: how.connection.kind, ...withModel(model()), ...priceOf(cost), seconds: seconds() },
         hint: current.turn.message,
         proposal,
         questions: [...questions.values()],
@@ -595,14 +602,14 @@ export function createRuns({
       }
     };
 
-    onEvent({ type: "turn", message: current.turn.message, find: current.turn.find, model: choice.model, ...(current.turn.steps && { steps: current.turn.steps }), ...(current.turn.refs && { refs: current.turn.refs }) });
+    onEvent({ type: "turn", message: current.turn.message, find: current.turn.find, ...(choice.model && { model: choice.model }), ...(current.turn.steps && { steps: current.turn.steps }), ...(current.turn.refs && { refs: current.turn.refs }) });
     const turnNumber = current.events.filter((event) => event.type === "turn").length;
     try {
       // When runs are paid as they go, such as with an API key, Settings › AI sets where a run stops: $2 unless you changed it or turned it off. A normal
       // run costs about $0.30, and $0.85 on a big real file. A Claude plan has its own limits, so its runs have none.
       const { spendingLimitUsd, spendingLimitOn } = await loadSettings();
       const limit = capabilitiesOf(how.connection).paysPerRun && spendingLimitOn ? { spendingLimitUsd } : {};
-      current.run = await launch({ python: how.python, ...limit, timeLimitMs: limits.timeLimitMs, folder, ...told, ...choice, onEvent, onProposal, onChange }, how.connection);
+      current.run = await launch({ python: how.python, ...limit, timeLimitMs: limits.timeLimitMs, folder, ...told, ...choice, model: choice.model ?? "", onEvent, onProposal, onChange }, how.connection);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       onEvent({ type: "end", end: "failed", message, seconds: seconds(), ...cost });
@@ -777,6 +784,9 @@ async function motionOf(held: HeldLock): Promise<MotionFile> {
   return motion;
 }
 
+/** A model for a usage line or a proposal, left out when none is known. */
+const withModel = (model: string | undefined) => (model ? { model } : {});
+
 /** Words for what went wrong, without the code name of Kinemate's errors. */
 const errorText = (error: unknown) => (error instanceof MotionChangeError ? error.message : error instanceof Error ? error.message : String(error));
 
@@ -834,8 +844,13 @@ function askedText(turn: { message: string; find: boolean }): string {
 export async function yourConnection(): Promise<Connection> {
   const { provider } = await loadSettings();
   if (!provider) throw new AiNotSetUpError();
+  return connectionOf(provider.kind);
+}
+
+/** One way to the AI, chosen or not, as its adapter found it. */
+export async function connectionOf(kind: ProviderKind): Promise<Connection> {
   // A keychain that can't be read stops the run: it never goes on with the program's own sign-in instead of your key.
-  const found = await adapterFor(provider.kind)
+  const found = await adapterFor(kind)
     .connect()
     .catch((error: unknown) => {
       throw error instanceof KeychainError ? new KinemateError("KEYCHAIN", error.message) : error;

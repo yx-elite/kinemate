@@ -1,4 +1,4 @@
-import type { ChangedGroup, ChangedStep, ChosenRef, ChosenStep, PlanLimit, QuestionSet, RunCost, RunEvent } from "@kinemate/schema";
+import { type ChangedGroup, type ChangedStep, type ChosenRef, type ChosenStep, costOf, type PlanLimit, type QuestionSet, type RunCost, type RunEvent } from "@kinemate/schema";
 
 type Event<T extends RunEvent["type"]> = Extract<RunEvent, { type: T }>;
 
@@ -105,14 +105,14 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
         }
         break;
       case "cost":
-        state.cost = { tokens: event.tokens, usd: event.usd, usdExact: event.usdExact };
+        state.cost = costOf(event);
         break;
       case "limit":
         state.limit = { window: event.window, used: event.used, resetsAt: event.resetsAt, status: event.status };
         break;
       case "end":
         state.end = event;
-        state.cost = { tokens: event.tokens, usd: event.usd, usdExact: event.usdExact };
+        state.cost = costOf(event);
         // Once a run ends, nothing in it runs any more.
         for (const item of items) {
           if (item.kind === "tool" && item.state === "running") item.state = "failed";

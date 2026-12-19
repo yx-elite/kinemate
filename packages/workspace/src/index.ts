@@ -31,7 +31,7 @@ export { fastenerList, fastenerName, readFasteners, withMark } from "./fasteners
 export { cleanLeftovers } from "./leftovers.ts";
 export { currentRevision, importStep, type IncomingFile, listRevisions, showRevision } from "./revisions.ts";
 export { deleteSkill, loadSettings, saveProvider, saveSettings, saveSkill, saveVoice, settingsPath, skipWelcome, tryLoadSettings } from "./settings-store.ts";
-export { addUsage, USAGE_PAGE, usagePath, usageReport, usageSummary } from "./usage.ts";
+export { addUsage, USAGE_PAGE, usagePath, usageReport, usageSummary, usedModel } from "./usage.ts";
 export { deleteVersion, listVersions, readVersion, restoreVersion, saveVersion, setVersionNote, versionList } from "./versions.ts";
 export { HISTORY_PAGE, listHistory, recordEvent } from "./history.ts";
 export { listRecentBuilders, listRecentCards, listSearchWorkspaces, summarizeWorkspace } from "./workspace-summary.ts";

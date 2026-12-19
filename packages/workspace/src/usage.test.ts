@@ -2,7 +2,7 @@ import { appendFile, readFile } from "node:fs/promises";
 import type { UsageLine } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
 import { useTempHome } from "./test-helpers.ts";
-import { addUsage, USAGE_PAGE, usagePath, usageReport, usageSummary } from "./usage.ts";
+import { addUsage, USAGE_PAGE, usagePath, usageReport, usageSummary, usedModel } from "./usage.ts";
 
 useTempHome();
 
@@ -72,8 +72,19 @@ describe("usage", () => {
     expect((await usageSummary(new Date("2026-12-16T12:00"), "claude-code")).limits).toHaveLength(2);
   });
 
+  it("adds up only the chosen AI's runs, so one AI's spending never shows as another's", async () => {
+    await addUsage(run("2026-12-16T09:00", 1));
+    await addUsage(run("2026-12-16T10:00", 0.25, { adapter: "codex", usdExact: false }));
+    const now = new Date("2026-12-16T12:00");
+    expect((await usageSummary(now, "codex")).today).toMatchObject({ runs: 1, usd: 0.25, estimated: 1 });
+    expect((await usageSummary(now, "claude-code")).today).toMatchObject({ runs: 1, usd: 1, estimated: 0 });
+    expect((await usageSummary(now)).today).toMatchObject({ runs: 2, usd: 1.25 });
+    // The same numbers as the Usage page kept to that provider.
+    expect((await usageReport({ provider: "codex" }, now)).total).toEqual((await usageSummary(now, "codex")).month);
+  });
+
   it("skips a line a crash cut short, and counts nothing before the first run", async () => {
-    expect((await usageSummary()).month).toEqual({ runs: 0, usd: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 } });
+    expect((await usageSummary()).month).toEqual({ runs: 0, usd: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, estimated: 0, unpriced: 0 });
     await addUsage(run("2026-12-16T09:00", 0.3));
     await appendFile(usagePath(), '{"format":1,"at":"2026-12-16T10:');
 
@@ -94,8 +105,8 @@ describe("usage", () => {
 
       const report = await usageReport({ range: "30d" }, now);
       expect(report.buckets).toHaveLength(30);
-      expect(report.buckets[0]).toEqual({ start: "2026-11-17", runs: 1, usd: 1, tokens: 2710 });
-      expect(report.buckets.at(-1)).toEqual({ start: "2026-12-16", runs: 2, usd: 0.75, tokens: 5420 });
+      expect(report.buckets[0]).toEqual({ start: "2026-11-17", runs: 1, usd: 1, usdExact: true, unpriced: 0, tokens: 2710 });
+      expect(report.buckets.at(-1)).toEqual({ start: "2026-12-16", runs: 2, usd: 0.75, usdExact: true, unpriced: 0, tokens: 5420 });
       expect([report.total.runs, report.total.usd, report.seconds]).toEqual([3, 1.75, 180]);
     });
 
@@ -126,6 +137,21 @@ describe("usage", () => {
       expect(plan.choices).toEqual({ providers: ["api-key", "claude-code"], workspaces: [{ id: "w2", name: "Cell B" }, { id: "w1", name: "Line A" }], models: ["claude-opus-5-5", "claude-sonnet-5-5"] });
     });
 
+    it("counts the runs whose cost is estimated or unknown, and leaves an unknown cost out of the sum", async () => {
+      await addUsage(run("2026-12-16T09:00", 1));
+      await addUsage(run("2026-12-16T10:00", 0.5, { adapter: "codex", model: "gpt-6.2-sol", usdExact: false }));
+      await addUsage(run("2026-12-16T11:00", 0, { adapter: "opencode", model: "my/model", usdExact: false, unpriced: true }));
+
+      const report = await usageReport({}, now);
+      expect(report.total).toMatchObject({ runs: 3, usd: 1.5, estimated: 1, unpriced: 1 });
+      expect(report.total.tokens.in).toBe(30);
+      expect(report.buckets.at(-1)).toMatchObject({ usd: 1.5, usdExact: false, unpriced: 1 });
+      // A day of only unknown costs says so, so the chart never calls it "about $0.00".
+      expect((await usageReport({ provider: "opencode" }, now)).buckets.at(-1)).toMatchObject({ runs: 1, usd: 0, unpriced: 1 });
+      expect(report.byProvider.map(({ provider, total }) => [provider, total.estimated, total.unpriced])).toEqual([["claude-code", 0, 0], ["codex", 1, 0], ["opencode", 0, 1]]);
+      expect((await usageReport({ provider: "claude-code" }, now)).buckets.at(-1)).toMatchObject({ usdExact: true });
+    });
+
     it("lists the runs a page at a time, newest first, and keeps a page past the end on the last", async () => {
       for (let minute = 0; minute <= USAGE_PAGE; minute++) await addUsage(run(`2026-12-16T10:${String(minute).padStart(2, "0")}`, minute));
 
@@ -133,6 +159,24 @@ describe("usage", () => {
       expect([first.count, first.pages, first.runs.length, first.runs[0].usd]).toEqual([USAGE_PAGE + 1, 2, USAGE_PAGE, USAGE_PAGE]);
       const past = await usageReport({ page: 9 }, now);
       expect([past.page, past.runs.map((line) => line.usd)]).toEqual([2, [0]]);
+    });
+  });
+
+  describe("the model a run used", () => {
+    const used = (input: number) => ({ in: input, out: 0, cacheRead: 0, cacheWrite: 0 });
+
+    it("is the one chosen when the run used it, even beside a small helper model", () => {
+      expect(usedModel("claude-opus-5-5", { "claude-opus-5-5": used(10), "claude-haiku-5-5": used(100) })).toBe("claude-opus-5-5");
+    });
+
+    it("is the one the run used most when it kept its own, or none was chosen", () => {
+      expect(usedModel(undefined, { "": used(5), "gpt-6.2-sol": used(10) })).toBe("gpt-6.2-sol");
+      expect(usedModel("gemini-4-neon", { "gemini-3.8-flash": used(10), "gemini-3.5-flash-lite": used(1) })).toBe("gemini-3.8-flash");
+    });
+
+    it("is the one chosen, or none, when the run told no tokens", () => {
+      expect(usedModel("claude-opus-5-5", {})).toBe("claude-opus-5-5");
+      expect(usedModel(undefined, { "gpt-6.2-sol": used(0) })).toBeUndefined();
     });
   });
 });

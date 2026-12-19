@@ -8,6 +8,9 @@ import { z } from "zod";
 export const ProviderKind = z.enum(["claude-code", "api-key", "antigravity", "gemini-cli", "opencode", "codex"]);
 export type ProviderKind = z.infer<typeof ProviderKind>;
 
+/** True for the two ways to Claude: your own Claude Code with its sign-in, or with an Anthropic API key. */
+export const isClaude = (kind: ProviderKind | null | undefined): kind is "claude-code" | "api-key" => kind === "claude-code" || kind === "api-key";
+
 /** One tick on the setup screen. */
 export const CheckStep = z.enum(["installed", "signed-in", "test-question", "key-works", "key-saved"]);
 export type CheckStep = z.infer<typeof CheckStep>;
@@ -22,7 +25,10 @@ export const CHECK_STEPS = {
   codex: ["installed", "signed-in", "test-question"],
 } as const satisfies Record<ProviderKind, readonly CheckStep[]>;
 
-/** A screen asks for one tick. `apiKey` is the key typed on the screen, for API key mode only. */
+/**
+ * A screen asks for one tick. `apiKey` is the key typed on the screen, for API key mode only. A tick
+ * never saves the way it tests: the screen saves it once the last tick passed.
+ */
 export const CheckRequest = z
   .object({ mode: ProviderKind, step: CheckStep, apiKey: z.string().min(1).max(500).optional() })
   .refine(({ mode, step }) => (CHECK_STEPS[mode] as readonly CheckStep[]).includes(step), {
@@ -75,16 +81,32 @@ export type CheckResult = z.infer<typeof CheckResult>;
 export const ProviderVia = z.enum(["key", "sign-in"]);
 export type ProviderVia = z.infer<typeof ProviderVia>;
 
+/**
+ * An AI that works. `account` is the email you signed in with, such as to Claude Code: shown, never
+ * saved. `runsOn` says where it runs when that isn't the program's own service, such as a provider of
+ * your own in your Codex settings. `via` says if it runs with a saved API key or a sign-in, for a way
+ * that takes either.
+ */
+const ProviderReady = z.object({ state: z.literal("ready"), kind: ProviderKind, version: z.string(), account: z.string().optional(), runsOn: z.string().optional(), via: ProviderVia.optional() });
+
+/** An AI that doesn't work yet, with the tick that says why. */
+const ProviderProblem = z.object({ state: z.literal("problem"), kind: ProviderKind, check: CheckProblem });
+
 /** The quiet status for the AI button. Finding it never asks the AI anything. */
-export const ProviderStatus = z.discriminatedUnion("state", [
-  z.object({ state: z.literal("not-chosen") }),
-  // `account` is the email you signed in with, such as to Claude Code. It is shown, never saved.
-  // `runsOn` says where it runs when that isn't the program's own service, such as a provider of your own in your Codex settings.
-  // `via` says if it runs with a saved API key or a sign-in, for a way that takes either.
-  z.object({ state: z.literal("ready"), kind: ProviderKind, version: z.string(), account: z.string().optional(), runsOn: z.string().optional(), via: ProviderVia.optional() }),
-  z.object({ state: z.literal("problem"), kind: ProviderKind, check: CheckProblem }),
-]);
+export const ProviderStatus = z.discriminatedUnion("state", [z.object({ state: z.literal("not-chosen") }), ProviderReady, ProviderProblem]);
 export type ProviderStatus = z.infer<typeof ProviderStatus>;
+
+/**
+ * One AI on the list in Settings › AI, chosen or not: its quiet status, whether it takes an API key
+ * that Kinemate keeps in the keychain, and whether one is saved there now. The key itself never leaves the helper.
+ */
+export const ProviderEntry = z.object({
+  kind: ProviderKind,
+  status: z.discriminatedUnion("state", [ProviderReady, ProviderProblem]),
+  takesKey: z.boolean(),
+  keySaved: z.boolean(),
+});
+export type ProviderEntry = z.infer<typeof ProviderEntry>;
 
 /** How a sign-in ended. */
 export const SignInEnd = z.enum(["signed-in", "cancelled", "timed-out", "failed"]);

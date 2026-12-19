@@ -74,9 +74,12 @@ The run tests need the tool box installed: run `uv sync` first.
 `apps/web/src/server/ai-runs.ts` runs one AI run at a time on this computer, so two runs never
 share your plan's limit by surprise. Only the window that builds the module can start, answer or
 stop one (`Builders.asBuilder`), and only once the STEP file the module is on has its part list. A run uses
-the model and effort you chose in the bar (Claude Opus 5.5 at high effort unless you change it),
+the model and effort you chose in the bar (on Claude, Opus 5.5 at high effort unless you change it;
+another AI runs on the model you picked for it, or else on its program's own default),
 the spending limit set in Settings (US $2 unless you change it), a 15-minute time limit and 30
-minutes for each answer. The chat file and the usage line keep the model it ran on.
+minutes for each answer. The chat file keeps the model you chose. The usage line keeps the model the
+run used (`usedModel`): the one you chose, or the program's own when it kept it, such as Codex's
+default or the model Gemini CLI on Auto answered with.
 
 1. **Start.** The helper makes a run folder on this computer (`runs/run-<id>/` in the local cache)
    with the tool box's `request.json`, starts the run's chat file, and starts your Claude Code with
@@ -204,7 +207,7 @@ sessions it used (`forgetSession`, the SDK's `deleteSession`).
 ## The chat
 
 The chat agent is called **Kinora** on screen (`apps/web/src/lib/agent.ts`). "Claude" is named only
-where the engine matters: the AI settings, sign-in, and "Runs on Claude".
+where the engine matters: the AI settings, sign-in, and "Runs on Claude", or the engine of the AI you picked (`ENGINES`).
 
 The chat is on every page with the 3D view: Model, Look and Motion. They are the same 3D stage, so
 going between them never loads the model again (`apps/web/src/components/motion/`).
@@ -243,7 +246,7 @@ going between them never loads the model again (`apps/web/src/components/motion/
   once there is a proposal.
 - **Model and effort.** The wide bar, and the bar in the card, show the provider's mark and the
   model and effort of the next run, such as "Opus 5.5 · High". It opens a card with a search box,
-  the models your own Claude Code offers (five show, the rest scroll or come up by name), and an
+  the models the AI you use offers (five show, the rest scroll or come up by name), and an
   Effort slider. The slider's bed is two rows of small slats that light up to the handle and ripple
   faster at a higher effort, with a lime shimmer at Max (`effort-slats.tsx`); with less motion it
   holds still. A new model such as Fable shows without a change to Kinemate.
@@ -252,7 +255,8 @@ going between them never loads the model again (`apps/web/src/components/motion/
   helper keeps the list for 10 minutes, and shows Opus, Sonnet and Haiku 5.5 when Claude Code
   can't be asked. Effort is Low, Medium, High, Extra or Max, as far as the model takes it: picking
   a model that doesn't take the chosen effort steps down to the highest it takes. The run passes
-  both to Claude Code as `--model` and `--effort`.
+  both to Claude Code as `--model` and `--effort`. An AI that lists no models says "Uses its own
+  default model" there, and its runs send none.
 - **Tool use.** Beside the model, **Auto** (the default) lets the tool box's tools run without
   asking, since they only read and ask. **Ask first** shows an Allow / Deny card before every tool
   use. This browser remembers the model, the effort and the tool use (`agent-choice.tsx`).

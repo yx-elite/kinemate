@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 type SectionCardProps = {
   title?: ReactNode;
-  description?: string;
+  description?: ReactNode;
   actions?: ReactNode;
   titleId?: string;
   ariaLabel?: string;
@@ -26,7 +26,7 @@ export function SectionCard({ title, description, actions, titleId, ariaLabel, c
                 {title}
               </h2>
             )}
-            {description && <p className="text-[13px] leading-5 text-muted-foreground">{description}</p>}
+            {description && <div className="text-[13px] leading-5 text-muted-foreground">{description}</div>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </div>

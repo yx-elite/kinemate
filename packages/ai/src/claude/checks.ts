@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { CheckResult, CheckStep } from "@kinemate/schema";
 import type { ClaudeKind } from "./kind.ts";
 import { readApiKey, saveApiKey } from "../keychain.ts";
+import { answeredWords } from "../prices.ts";
 import { NO_SAVED_KEY, passed, problem } from "../problems.ts";
 import { claudeRunsOnWords, yourGateway } from "./environment.ts";
 import { claudeCodeVersion, findClaudeCode } from "./find-claude-code.ts";
@@ -73,5 +74,5 @@ async function testQuestionTick(step: CheckStep, mode: ClaudeKind, apiKey?: stri
   // Through another service the price is Anthropic's, and Claude's web search runs on Anthropic's servers only.
   const host = mode === "claude-code" ? yourGateway() : undefined;
   if (host) return passed(step, `Answered in ${outcome.seconds.toFixed(1)} s · ${claudeRunsOnWords(host)}. Web search may not work there.`);
-  return passed(step, `Answered in ${outcome.seconds.toFixed(1)} s · US $${outcome.costUsd.toFixed(4)}`);
+  return passed(step, answeredWords(outcome.seconds, { usd: outcome.costUsd }));
 }

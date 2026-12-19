@@ -1,14 +1,17 @@
-import type { Provider, ProviderKind, ProviderStatus } from "@kinemate/schema";
-import { KeychainError } from "./keychain.ts";
+import type { Provider, ProviderEntry, ProviderKind, ProviderStatus } from "@kinemate/schema";
+import { KeychainError, readSecret } from "./keychain.ts";
 import { problem } from "./problems.ts";
 import { adapterFor } from "./registry.ts";
 
+type KnownStatus = Exclude<ProviderStatus, { state: "not-chosen" }>;
+
 const REMEMBER_MS = 60_000;
-let remembered: { kind: ProviderKind; at: number; status: ProviderStatus } | undefined;
+/** The last answer of each way to the AI. Settings shows them all, so each is remembered by itself. */
+const remembered = new Map<ProviderKind, { at: number; status: Promise<KnownStatus> }>();
 
 /** Called after every tick, so the next quiet status shows what the tick found. */
 export function forgetQuietStatus(): void {
-  remembered = undefined;
+  remembered.clear();
 }
 
 /**
@@ -17,14 +20,37 @@ export function forgetQuietStatus(): void {
  * remembers its answer for 60 s.
  */
 export async function quietStatus(provider: Provider | null): Promise<ProviderStatus> {
-  if (!provider) return { state: "not-chosen" };
-  if (remembered?.kind === provider.kind && Date.now() - remembered.at < REMEMBER_MS) return remembered.status;
-  const adapter = adapterFor(provider.kind);
+  return provider ? statusOf(provider.kind) : { state: "not-chosen" };
+}
+
+/** A keychain that can't be read, at the tick that reads it. */
+function keychainProblem(kind: ProviderKind): KnownStatus {
+  return { state: "problem", kind, check: problem(adapterFor(kind).checks[1] ?? "signed-in", "keychain") };
+}
+
+function statusOf(kind: ProviderKind): Promise<KnownStatus> {
+  const kept = remembered.get(kind);
+  if (kept && Date.now() - kept.at < REMEMBER_MS) return kept.status;
+  const adapter = adapterFor(kind);
   // A keychain that can't be read is the problem, never "no key saved", which would quietly use the program's own sign-in.
-  const status = await adapter.status().catch((error: unknown): ProviderStatus => {
-    if (error instanceof KeychainError) return { state: "problem", kind: provider.kind, check: problem(adapter.checks[1] ?? "signed-in", "keychain") };
+  const status = adapter.status().catch((error: unknown): KnownStatus => {
+    if (error instanceof KeychainError) return keychainProblem(kind);
     throw error;
   });
-  remembered = { kind: provider.kind, at: Date.now(), status };
+  remembered.set(kind, { at: Date.now(), status });
+  // Asked again next time: only an answer is worth remembering.
+  status.catch(() => remembered.get(kind)?.status === status && remembered.delete(kind));
   return status;
+}
+
+/**
+ * One way to the AI as Settings lists it, chosen or not: the same quiet status, and whether a key
+ * of its own is saved in the keychain. It asks the AI nothing.
+ */
+export async function providerEntry(kind: ProviderKind): Promise<ProviderEntry> {
+  const secret = adapterFor(kind).keySecret;
+  const [status, saved] = await Promise.all([statusOf(kind), secret ? readSecret(secret).then(Boolean, () => null) : false]);
+  // A keychain that can't be read is a keychain problem, never "no key saved".
+  if (saved === null) return { kind, status: keychainProblem(kind), takesKey: true, keySaved: false };
+  return { kind, status, takesKey: !!secret, keySaved: saved };
 }

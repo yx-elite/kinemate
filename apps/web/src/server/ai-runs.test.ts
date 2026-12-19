@@ -3,19 +3,16 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { FAKE_CLAUDE, PYTHON, TWO_PART_PROPOSAL as PROPOSAL, twoPartMachine } from "@kinemate/ai/testing";
+import { FAKE_CLAUDE, PYTHON, TWO_PART_PROPOSAL as PROPOSAL } from "@kinemate/ai/testing";
 import type { RunEvent, UsageLine } from "@kinemate/schema";
 import {
   acceptProposal,
-  addModule,
   changeMotion,
   ChatNotFoundError,
-  createWorkspace,
   type HeldLock,
   importStep,
   listChats,
   listProposals,
-  modulePaths,
   PartListMissingError,
   readChat,
   readMotion,
@@ -27,6 +24,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AiRunBusyError, AiRunNotFoundError, createRuns, EmptyMessageError, type Runs, UndoClashError } from "./ai-runs";
 import { createBuilders, NotBuildingError } from "./builders";
+import { makeLine } from "./run-test-line";
 
 // Every test starts the stand-in Claude Code and the real tool box. On a slow computer, such as the
 // CI machines, that takes seconds, more than the usual 5 s limit.
@@ -46,25 +44,10 @@ const helper = (more: Partial<Parameters<typeof createRuns>[0]> = {}) =>
   createRuns({ setup: async () => ({ connection: { kind: "claude-code", program: FAKE_CLAUDE }, python: PYTHON }), forget: async (session, folder) => void forgotten.push([session, folder]), lockCheckEvery: 50, ...more });
 const infeed = () => ({ root, moduleId: "infeed" });
 
-/** The part list of the two-part machine, where the worker would have put it. */
-async function listParts(revision: string) {
-  const cache = modulePaths(root, "infeed").revisionCache(revision);
-  const { tree, parts } = twoPartMachine();
-  await mkdir(cache.folder, { recursive: true });
-  await writeFile(cache.tree, JSON.stringify(tree));
-  await writeFile(cache.parts, JSON.stringify(parts));
-}
 
 beforeEach(async () => {
   scratch = await mkdtemp(path.join(os.tmpdir(), "km-ai-runs-"));
-  vi.stubEnv("KINEMATE_HOME", path.join(scratch, "home"));
-  const made = await createWorkspace(scratch, "Line A");
-  root = made.path;
-  workspace = made.id;
-  await addModule(root, "Infeed");
-  held = await takeLock(root, "infeed");
-  const { revision } = await importStep(held, { name: "unit.stp", body: Readable.from([Buffer.from("ISO-10303-21;\r\nEND-ISO-10303-21;\r\n")]) });
-  await listParts(revision.id);
+  ({ root, workspace, held } = await makeLine(scratch));
   // The stand-in keeps its sessions here, never in your own Claude Code folder.
   await mkdir(path.join(scratch, "sessions"));
   vi.stubEnv("FAKE_CLAUDE_SESSIONS", path.join(scratch, "sessions"));
@@ -196,6 +179,30 @@ describe("AI runs", () => {
     expect(args).toEqual(expect.arrayContaining(["--model=claude-sonnet-5-5", "--effort=low"]));
     expect((await readChat(workspace, "infeed", id)).head).toMatchObject({ model: "claude-sonnet-5-5" });
     expect((await usageLines())[0]).toMatchObject({ model: "claude-sonnet-5-5" });
+  });
+
+  it("runs with no model picked on the AI's own default: Kinemate's usual one on Claude, none on another AI", async () => {
+    const asked = async (kind: "claude-code" | "codex") => {
+      await runs.stopAll();
+      let model: string | undefined;
+      runs = createRuns({
+        setup: async () => ({ connection: kind === "codex" ? { kind, program: FAKE_CLAUDE, yourHome: scratch, account: "chatgpt" } : { kind, program: FAKE_CLAUDE }, python: PYTHON }),
+        launch: async (settings) => {
+          model = settings.model;
+          throw new Error("Not started in this test.");
+        },
+        lockCheckEvery: 50,
+      });
+      await expect(runs.start(held, "", { effort: "low", ask: false })).rejects.toThrow("Not started in this test.");
+      return model;
+    };
+    expect(await asked("claude-code")).toBe("claude-opus-5-5");
+    expect((await usageLines()).at(-1)).toMatchObject({ adapter: "claude-code", model: "claude-opus-5-5" });
+    // Codex couldn't list its models and nothing is saved: an empty model, so Codex uses its own.
+    expect(await asked("codex")).toBe("");
+    const line = (await usageLines()).at(-1);
+    expect(line).toMatchObject({ adapter: "codex", ended: "failed" });
+    expect(line?.model).toBeUndefined();
   });
 
   /** The spending limit the stand-in was started with, on a run with an API key or on a Claude plan. */

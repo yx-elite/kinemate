@@ -19,6 +19,10 @@ type Props<V extends string> = {
   disabled?: boolean;
   /** "sm" on the 3D stage: 28 px in all, the height of the buttons beside it. */
   size?: "default" | "sm";
+  /** Fills the width it is given, each part as wide as its words and a share of the room left. */
+  wide?: boolean;
+  /** On a phone, the parts that aren't chosen show only their icon, and the chosen one takes the room left. */
+  narrow?: boolean;
 };
 
 /** A segment of the compact choice: 22 px, so with the track's 3 px around it the choice is 28 px, like a small button. Menus use it too. */
@@ -37,28 +41,31 @@ export const segment =
  * the parts are measured: until then, as in the page the helper sends, the chosen part is raised
  * itself, so nothing flashes. It is put in place at once the first time, and glides after that.
  */
-export function Segmented<V extends string>({ label, value, onChange, choices, className, disabled, size = "default" }: Props<V>) {
+export function Segmented<V extends string>({ label, value, onChange, choices, className, disabled, size = "default", wide, narrow }: Props<V>) {
   const { track, thumb, placed } = useThumb<HTMLDivElement>("[data-checked]", [value, choices.length]);
   return (
-    <RadioGroup ref={track} aria-label={label} value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)} className={cn("track relative isolate inline-flex max-w-full gap-0.5", className)}>
+    <RadioGroup ref={track} aria-label={label} value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)} className={cn("track relative isolate inline-flex max-w-full gap-0.5", wide && "flex w-full", narrow && "max-sm:flex max-sm:w-full", className)}>
       {thumb}
       {choices.map((choice) => (
-        <Segment key={choice.value} {...choice} height={size === "sm" ? SEGMENT_SM : ""} flat={placed} />
+        <Segment key={choice.value} {...choice} sizing={cn(size === "sm" && SEGMENT_SM, wide && "flex-auto", narrow && NARROW)} flat={placed} narrow={narrow} />
       ))}
     </RadioGroup>
   );
 }
 
-function Segment({ value, label, icon: Icon, count, height, flat }: Choice<string> & { height: string; flat: boolean }) {
+/** A part on a phone in a `narrow` choice: as small as its icon, unless it is the chosen one. */
+const NARROW = "max-sm:flex-none max-sm:px-2.5 max-sm:data-checked:flex-1";
+
+function Segment({ value, label, icon: Icon, count, sizing, flat, narrow }: Choice<string> & { sizing: string; flat: boolean; narrow?: boolean }) {
   const { ref, hover } = useIconHover();
   return (
     <Radio.Root
       value={value}
-      className={cn(segment, height, flat && "segment-flat")}
+      className={cn(segment, sizing, flat && "segment-flat")}
       {...hover}
     >
       {Icon && <Icon ref={ref} size={15} />}
-      <span className="truncate">{label}</span>
+      <span className={cn("truncate", narrow && "max-sm:[:not([data-checked])>&]:sr-only")}>{label}</span>
       {count !== undefined && <span className="font-mono text-[11px] text-muted-foreground">{count}</span>}
     </Radio.Root>
   );

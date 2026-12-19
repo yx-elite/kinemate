@@ -13,8 +13,12 @@ export type Probe = {
   peer: AcpPeer;
   initialized: InitializeResponse;
   session: NewSessionResponse;
-  /** Sends one message and gives the reason the turn ended and what was said. */
-  ask(text: string): Promise<{ stopReason: string; said: string }>;
+  /**
+   * Sends one message and gives the reason the turn ended and what was said, with the tokens the
+   * turn used (ACP's `usage`), the session's cost in US dollars and the answer's `_meta`, when the
+   * program said them.
+   */
+  ask(text: string): Promise<{ stopReason: string; said: string; usage?: Record<string, unknown>; usd?: number; meta?: unknown }>;
 };
 
 /** The probe ran out of time: the program didn't answer. */
@@ -47,6 +51,7 @@ export async function withProbe<T>(spec: AcpProgram, program: string, apiKey: st
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new ProbeTimeout(spec.name, Math.round(timeoutMs / 1000))), timeoutMs)));
   let said = "";
+  let usd: number | undefined;
   let sessionId: string | undefined;
   try {
     const run = async () => {
@@ -56,6 +61,8 @@ export async function withProbe<T>(spec: AcpProgram, program: string, apiKey: st
           const update = isObject(params.update) ? params.update : {};
           const content = isObject(update.content) ? update.content : {};
           if (params.sessionId === sessionId && update.sessionUpdate === "agent_message_chunk" && typeof content.text === "string") said += content.text;
+          const cost = isObject(update.cost) ? update.cost : {};
+          if (params.sessionId === sessionId && update.sessionUpdate === "usage_update" && cost.currency === "USD" && typeof cost.amount === "number") usd = cost.amount;
         },
         // No tools in a probe: anything asked is refused.
         permission: async () => ({ outcome: { outcome: "cancelled" } }),
@@ -71,7 +78,7 @@ export async function withProbe<T>(spec: AcpProgram, program: string, apiKey: st
         said = "";
         const response = await agent.request<PromptResponse>("session/prompt", { sessionId: session.sessionId, prompt: [{ type: "text", text }] });
         await new Promise((resolve) => setImmediate(resolve));
-        return { stopReason: response.stopReason, said };
+        return { stopReason: response.stopReason, said, ...(isObject(response.usage) && { usage: response.usage }), ...(usd !== undefined && { usd }), ...(response._meta && { meta: response._meta }) };
       };
       try {
         return await work({ peer, initialized, session, ask });

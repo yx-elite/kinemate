@@ -113,4 +113,9 @@ describe("settings store", () => {
     expect(second.status).toBe("fulfilled");
     expect((await loadSettings()).theme).toBe("dark");
   });
+
+  it("keeps each AI's model when two windows each save another AI's", async () => {
+    await Promise.all([saveSettings({ models: { "claude-code": "claude-haiku-4-5" } }), saveSettings({ models: { codex: "gpt-5.5" } })]);
+    expect((await loadSettings()).models).toEqual({ "claude-code": "claude-haiku-4-5", codex: "gpt-5.5" });
+  });
 });

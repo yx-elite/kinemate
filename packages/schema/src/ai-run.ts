@@ -4,7 +4,7 @@ import { pinLoops, turnsRound } from "./linkage.ts";
 import { SuggestedTour, SuggestedViews } from "./look.ts";
 import { Person } from "./person.ts";
 import { Side, Up } from "./placement.ts";
-import { ProviderKind } from "./provider.ts";
+import { isClaude, ProviderKind } from "./provider.ts";
 import { RevisionId } from "./revision.ts";
 
 export { turnsRound } from "./linkage.ts";
@@ -459,11 +459,50 @@ export const Tokens = z.object({
 export type Tokens = z.infer<typeof Tokens>;
 
 /**
- * What a run cost. `usdExact` is false while the run goes on, or when it ended before Claude Code
- * said its cost, such as after Stop: then the US dollars are Kinemate's estimate from the tokens.
+ * What a run cost. `usdExact` is false while the run goes on, or when it ended before the program
+ * said its cost, such as after Stop, or when the program never says one (Codex, Gemini CLI): then the
+ * US dollars are Kinemate's estimate from the tokens. `unpriced` is set when Kinemate has no price
+ * for a model the run used, so the cost is unknown: `usd` is then 0 and means nothing.
  */
-export const RunCost = z.object({ tokens: Tokens, usd: z.number().nonnegative(), usdExact: z.boolean() });
+export const RunCost = z.object({ tokens: Tokens, usd: z.number().nonnegative(), usdExact: z.boolean(), unpriced: z.literal(true).optional() });
 export type RunCost = z.infer<typeof RunCost>;
+
+/** What a run cost in US dollars, without its tokens: how sure it is, and `unpriced` when it is unknown. */
+export type RunPrice = Pick<RunCost, "usd" | "usdExact" | "unpriced">;
+
+/** A cost's US dollars as Kinemate keeps them: `unpriced` only when it is set, so a known cost leaves it out. */
+export const priceOf = ({ usd, usdExact, unpriced }: RunPrice): RunPrice => ({ usd, usdExact, ...(unpriced && { unpriced }) });
+
+/** A run's cost as Kinemate keeps it, from anything that holds one, such as a cost or end event. */
+export const costOf = (cost: RunCost): RunCost => ({ tokens: cost.tokens, ...priceOf(cost) });
+
+/**
+ * Costs added up, such as the turns of a chat. `estimated` counts the costs that are Kinemate's
+ * estimate from the tokens, and `unpriced` those that are unknown, which `usd` leaves out.
+ */
+export const CostSum = z.object({ runs: z.int().nonnegative(), usd: z.number().nonnegative(), estimated: z.int().nonnegative().default(0), unpriced: z.int().nonnegative().default(0) });
+export type CostSum = z.infer<typeof CostSum>;
+
+/** Adds up `prices`, each counted once in `runs`. */
+export function sumPrices(prices: readonly RunPrice[]): CostSum {
+  const sum: CostSum = { runs: prices.length, usd: 0, estimated: 0, unpriced: 0 };
+  for (const price of prices) {
+    if (price.unpriced) sum.unpriced += 1;
+    else {
+      sum.usd += price.usd;
+      if (!price.usdExact) sum.estimated += 1;
+    }
+  }
+  return sum;
+}
+
+/** Adds up sums, such as the chats of one day. */
+export const addSums = (sums: readonly CostSum[]): CostSum => ({
+  runs: sums.reduce((all, sum) => all + sum.runs, 0),
+  usd: sums.reduce((all, sum) => all + sum.usd, 0),
+  estimated: sums.reduce((all, sum) => all + sum.estimated, 0),
+  unpriced: sums.reduce((all, sum) => all + sum.unpriced, 0),
+});
 
 /** How a run ended. */
 export const RunEnd = z.enum(["done", "stopped", "spending-limit", "time-limit", "plan-limit", "lock-lost", "failed", "app-closed"]);
@@ -490,7 +529,7 @@ export const ProposalFile = z.object({
   ...madeFrom,
   madeAt: z.iso.datetime(),
   madeBy: Person,
-  run: z.object({ adapter: ProviderKind, model: z.string().min(1), usd: z.number().nonnegative(), usdExact: z.boolean(), seconds: z.number().nonnegative() }),
+  run: z.object({ adapter: ProviderKind, model: z.string().min(1).optional(), ...RunCost.pick({ usd: true, usdExact: true, unpriced: true }).shape, seconds: z.number().nonnegative() }),
   /** What the engineer told Claude before the run. */
   hint: z.string(),
   proposal: Proposal,
@@ -552,7 +591,7 @@ export type QuestionSet = z.infer<typeof QuestionSet>;
  */
 export const RunEvent = z.discriminatedUnion("type", [
   /** What you sent: your words, and whether you asked to find what moves (then the words are a hint), with the steps it is about and the things you pointed at. */
-  z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), model: z.string().min(1), steps: z.array(ChosenStep).optional(), refs: z.array(ChosenRef).optional() }),
+  z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), model: z.string().min(1).optional(), steps: z.array(ChosenStep).optional(), refs: z.array(ChosenRef).optional() }),
   z.object({ ...when, type: z.literal("text"), text: z.string() }),
   /**
    * `show` is what `play` or `select_steps` shows on the timeline once the tool ends well. `views`
@@ -615,7 +654,8 @@ export const ChatHead = z.object({
   hint: z.string(),
   find: z.boolean().default(true),
   adapter: ProviderKind,
-  model: z.string().min(1),
+  /** The model the chat started on. None when the program used its own default. */
+  model: z.string().min(1).optional(),
 });
 export type ChatHead = z.infer<typeof ChatHead>;
 
@@ -629,8 +669,8 @@ export const UsageLine = z.object({
   workspace: Named,
   module: Named,
   adapter: ProviderKind,
-  /** The main model. `models` splits the tokens by every model the run used. */
-  model: z.string().min(1),
+  /** The main model, or none when the program used its own default. `models` splits the tokens by every model the run used. */
+  model: z.string().min(1).optional(),
   ...RunCost.shape,
   models: z.record(z.string(), Tokens),
   seconds: z.number().nonnegative(),
@@ -718,8 +758,8 @@ export const CHANGE_ACCEPTED = "Accept";
 /** The answer to a change the engineer rejected. */
 export const CHANGE_REJECTED = "Reject";
 
-/** Runs added up over a stretch of time. */
-export const UsageTotal = z.object({ runs: z.int().nonnegative(), usd: z.number().nonnegative(), tokens: Tokens });
+/** Runs added up over a stretch of time, with their tokens (see `CostSum`). */
+export const UsageTotal = CostSum.extend({ tokens: Tokens });
 export type UsageTotal = z.infer<typeof UsageTotal>;
 
 /** One window of the plan's limit, and when Kinemate saw it: the end of a run, or a read of the plan. */
@@ -750,10 +790,19 @@ export type PlanUsage = z.infer<typeof PlanUsage>;
 
 /**
  * Which AI you chose, whether it runs on a plan with limits (`planLimit`), and that plan when it
- * could be read: what the side panel and Settings › AI show at the top.
+ * could be read: what the side panel and Settings › AI show at the top. Off a plan, `withKey` says
+ * if an API key in Kinemate's keychain pays, and `exactCost` if the costs shown are what the AI said
+ * or Kinemate's own estimate.
  */
-export const UsageAccount = z.object({ provider: ProviderKind.nullable(), planLimit: z.boolean(), plan: PlanUsage.nullable() });
+export const UsageAccount = z.object({ provider: ProviderKind.nullable(), planLimit: z.boolean(), plan: PlanUsage.nullable(), withKey: z.boolean().default(true), exactCost: z.boolean().default(true) });
 export type UsageAccount = z.infer<typeof UsageAccount>;
+
+/**
+ * What Settings › AI draws first for the AI you chose, read by the helper with the page: how it is
+ * paid for and its runs added up, without its plan, which only its program can read. `at` is when it
+ * was read, by this computer's clock, so a newer read can take its place.
+ */
+export type UsageStart = Omit<UsageAccount, "provider" | "plan"> & { provider: ProviderKind; summary: UsageSummary; at: number };
 
 /** How far back the Usage page looks: by day for 7 and 30 days, by month for 12 months. */
 export const UsageRange = z.enum(["7d", "30d", "12m"]);
@@ -770,8 +819,8 @@ export const UsageQuery = z.object({
 });
 export type UsageQuery = z.input<typeof UsageQuery>;
 
-/** One day, or one month in a 12-month range: when it starts, by this computer's clock, and its runs added up. */
-export const UsageBucket = z.object({ start: z.iso.date(), runs: z.int().nonnegative(), usd: z.number().nonnegative(), tokens: z.int().nonnegative() });
+/** One day, or one month in a 12-month range: when it starts, by this computer's clock, and its runs added up. `usdExact` is false when a run's cost in it is estimated or unknown. */
+export const UsageBucket = z.object({ start: z.iso.date(), runs: z.int().nonnegative(), usd: z.number().nonnegative(), usdExact: z.boolean().default(true), unpriced: z.int().nonnegative().default(0), tokens: z.int().nonnegative() });
 export type UsageBucket = z.infer<typeof UsageBucket>;
 
 /**
@@ -809,7 +858,7 @@ export type RunNews = z.infer<typeof RunNews>;
 /** A past chat as the list shows it: its first line, its id, and how its newest turn ended, with the time and cost of all its turns, once it has. */
 export const ChatListed = ChatHead.omit({ format: true }).extend({
   id: z.string().min(1),
-  ended: z.object({ end: RunEnd, seconds: z.number().nonnegative(), usd: z.number().nonnegative(), usdExact: z.boolean() }).optional(),
+  ended: CostSum.extend({ end: RunEnd, seconds: z.number().nonnegative() }).optional(),
 });
 export type ChatListed = z.infer<typeof ChatListed>;
 
@@ -864,3 +913,9 @@ export const KNOWN_MODELS: AiModel[] = [
 ];
 
 export const DEFAULT_RUN_CHOICE: { model: RunModel; effort: RunEffort; ask: boolean } = { model: "claude-opus-5-5", effort: "high", ask: false };
+
+/**
+ * The model a run on `kind` uses when you picked none: Kinemate's usual one on Claude. Another AI
+ * gets none, so its program uses its own default: Claude's model is never sent to another AI.
+ */
+export const defaultModelOf = (kind: ProviderKind): RunModel | undefined => (isClaude(kind) ? DEFAULT_RUN_CHOICE.model : undefined);

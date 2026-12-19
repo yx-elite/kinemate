@@ -4,7 +4,7 @@ import { type ProviderKind, ProviderStatus } from "@kinemate/schema";
 import { RefreshCw, Settings } from "lucide-react";
 import Link from "next/link";
 import { createContext, type ReactElement, type ReactNode, use, useState } from "react";
-import { ClaudeIcon } from "@/components/icons/claude";
+import { ProviderIcon } from "@/components/icons/provider";
 import { SparklesIcon } from "@/components/icons/sparkles";
 import { DOTS, type DotState } from "@/components/status-dot";
 import { separatorClass } from "@/components/ui/dropdown-menu";
@@ -15,6 +15,7 @@ import { Reveal, Swap } from "@/components/reveal";
 import { cn } from "cn";
 import { Spinner } from "./check-parts";
 import { CheckList, FixActions, useProviderChecks } from "./provider-checks";
+import { KIND_NAMES } from "./providers";
 
 type StatusState = { status: ProviderStatus | null; refresh: () => Promise<void> };
 
@@ -39,8 +40,6 @@ export function ProviderStatusProvider({ children }: { children: ReactNode }) {
 
 export const useProviderStatus = () => use(StatusContext);
 
-export const KIND_NAMES: Record<ProviderKind, string> = { "claude-code": "Claude Code", "api-key": "API key", antigravity: "Antigravity", "gemini-cli": "Gemini CLI", opencode: "OpenCode", codex: "Codex" };
-
 /** The dot: green when ready, red with a problem, none when not chosen or still asking. */
 export function statusDot(status: ProviderStatus | null): DotState | null {
   if (status?.state === "ready") return "ok";
@@ -48,11 +47,14 @@ export function statusDot(status: ProviderStatus | null): DotState | null {
   return null;
 }
 
+/** The AI whose mark shows: the one you chose, ready or not. With none yet, the sparkles show. */
+export const chosenKind = (status: ProviderStatus | null): ProviderKind | null => (status && status.state !== "not-chosen" ? status.kind : null);
+
 /** The full line, such as "Claude Code 2.1.337 · ready". */
 export function statusLine(status: ProviderStatus | null): string {
   if (!status) return "Checking the AI…";
   if (status.state === "not-chosen") return "Set up AI";
-  if (status.state === "ready" && status.kind === "claude-code") return `Claude Code ${status.version} · ready`;
+  if (status.state === "ready" && status.kind !== "api-key" && status.version) return `${KIND_NAMES[status.kind]} ${status.version} · ready`;
   return `${KIND_NAMES[status.kind]} · ${status.state === "ready" ? "ready" : "needs a fix"}`;
 }
 
@@ -84,7 +86,7 @@ function MenuBody({ status, close }: { status: ProviderStatus | null; close: () 
   const { refresh } = useProviderStatus();
   const checks = useProviderChecks();
   const dot = statusDot(status);
-  const chosen = status && status.state !== "not-chosen" ? status.kind : null;
+  const chosen = chosenKind(status);
   const { title, detail } = identity(status);
   async function testAgain() {
     if (!chosen) return;
@@ -95,7 +97,7 @@ function MenuBody({ status, close }: { status: ProviderStatus | null; close: () 
     <>
       <div className="flex items-center gap-2.5 px-2 pt-2 pb-2">
         <span className="tile relative size-8!">
-          <Swap id={dot === "ok" ? "claude" : "sparkles"}>{dot === "ok" ? <ClaudeIcon size={16} /> : <SparklesIcon size={16} />}</Swap>
+          <Swap id={chosen ?? "sparkles"}>{chosen ? <ProviderIcon kind={chosen} size={16} /> : <SparklesIcon size={16} />}</Swap>
           {dot && <span aria-hidden className={cn("absolute -right-0.5 -bottom-0.5 box-content size-2 rounded-full border-2 border-popover transition-colors duration-300", DOTS[dot])} />}
         </span>
         <div className="flex min-w-0 flex-col">
@@ -107,13 +109,13 @@ function MenuBody({ status, close }: { status: ProviderStatus | null; close: () 
           </Swap>
         </div>
       </div>
-      <Reveal show={!!checks.ticks}>
+      <Reveal show={!!checks.list}>
         {DIVIDER}
         <div className="px-2 py-1">
-          {checks.ticks && (
+          {checks.list && (
             <CheckList
               narrow
-              ticks={checks.ticks}
+              {...checks.list}
               onTryAgain={async (step) => {
                 await checks.retry(step);
                 await refresh();
@@ -122,7 +124,7 @@ function MenuBody({ status, close }: { status: ProviderStatus | null; close: () 
           )}
         </div>
       </Reveal>
-      <Reveal show={!checks.ticks && status?.state === "problem"}>
+      <Reveal show={!checks.list && status?.state === "problem"}>
         {status?.state === "problem" && (
           <div role="alert" className="flex flex-col items-start gap-2 px-2 pb-2.5">
             <p className="text-xs leading-4.5 text-muted-foreground">{status.check.message}</p>

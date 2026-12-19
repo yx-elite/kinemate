@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { acpAdapter } from "./adapter.ts";
-import { antigravityLimits, readAntigravityPlan, type RunUsage, usageArgs } from "./plan-usage.ts";
+import { antigravityEmail, antigravityLimits, type ReadSignIn, readAntigravityPlan, type RunUsage, usageArgs } from "./plan-usage.ts";
 
 /** agy 1.5.25's answer to `agy usage --output-format json`, with sample numbers. */
 const SAMPLE = readFileSync(new URL("../../test/acp/antigravity-1.5.25-usage.json", import.meta.url), "utf8");
@@ -20,14 +20,21 @@ function fakeAgy(version: string, usage: { code: number | null; stdout: string; 
   return { asked, run };
 }
 
+/** A stand-in for agy's sign-in file, as agy writes it after a Google sign-in, with made-up tokens. */
+const signedIn = (email: unknown = "you@example.com") =>
+  JSON.stringify({ token: { access_token: "made-up", token_type: "Bearer", refresh_token: "made-up", expiry: "2026-12-18T08:00:00Z" }, auth_method: "consumer", id_token_email: email });
+
+/** Reads the stand-in sign-in file `text`, or none. */
+const signInFile = (text: string | null): ReadSignIn => async () => text;
+
 describe("your Antigravity plan", () => {
-  it("is every limit of every group of models, named by its group and window", () => {
+  it("is every limit of every group of models, named by its group and window, 5-hour before weekly", () => {
     expect(antigravityLimits(SAMPLE, now)).toEqual([
-      { window: "gemini-weekly", name: "Gemini Models · Weekly", used: 0.617, resetsAt: "2026-12-20T00:52:44.000Z", status: "allowed", seenAt },
       { window: "gemini-5h", name: "Gemini Models · 5-hour", used: 0.25, resetsAt: "2026-12-18T08:22:03.000Z", status: "allowed", seenAt },
+      { window: "gemini-weekly", name: "Gemini Models · Weekly", used: 0.617, resetsAt: "2026-12-20T00:52:44.000Z", status: "allowed", seenAt },
       // A reset time of 1970 means nothing used the window yet: it has no reset time.
-      { window: "3p-weekly", name: "Claude and GPT models · Weekly", used: 0, resetsAt: null, status: "allowed", seenAt },
       { window: "3p-5h", name: "Claude and GPT models · 5-hour", used: 0, resetsAt: null, status: "allowed", seenAt },
+      { window: "3p-weekly", name: "Claude and GPT models · Weekly", used: 0, resetsAt: null, status: "allowed", seenAt },
     ]);
   });
 
@@ -58,16 +65,30 @@ describe("your Antigravity plan", () => {
     expect(usageArgs("1.5.21")).toEqual(["-p", "/usage", "--output-format", "json", "--print-timeout", "20s"]);
   });
 
-  it("reads the plan from agy, with no plan name and no account, as agy says neither", async () => {
+  it("reads the plan from agy and the account from its sign-in file, with no plan name, as agy says none", async () => {
     const agy = fakeAgy("1.5.25", { code: 0, stdout: SAMPLE });
-    const plan = await readAntigravityPlan("agy", {}, now, agy.run);
-    expect(plan).toEqual({ plan: null, limits: antigravityLimits(SAMPLE, now), extraUsage: null });
+    const plan = await readAntigravityPlan("agy", {}, now, agy.run, signInFile(signedIn()));
+    expect(plan).toEqual({ plan: null, email: "you@example.com", limits: antigravityLimits(SAMPLE, now), extraUsage: null });
     expect(agy.asked).toEqual([["--version"], ["usage", "--output-format", "json"]]);
+  });
+
+  it("reads the plan with no account when the sign-in file is missing, can't be read or names no email", async () => {
+    const agy = fakeAgy("1.5.25", { code: 0, stdout: SAMPLE });
+    const unreadable: ReadSignIn = async () => Promise.reject(new Error("EACCES"));
+    for (const read of [signInFile(null), signInFile(signedIn("")), unreadable]) {
+      expect(await readAntigravityPlan("agy", {}, now, agy.run, read)).toEqual({ plan: null, limits: antigravityLimits(SAMPLE, now), extraUsage: null });
+    }
+  });
+
+  it("takes only an email from the sign-in file, and nothing from a file that isn't agy's", () => {
+    expect(antigravityEmail(signedIn())).toBe("you@example.com");
+    const odd = [null, "", "not json", "[]", "null", JSON.stringify({ token: {} }), signedIn(""), signedIn("not an email"), signedIn(42), signedIn(null)];
+    for (const text of odd) expect(antigravityEmail(text)).toBeUndefined();
   });
 
   it("reads an older agy's plan through /usage", async () => {
     const agy = fakeAgy("1.5.20", { code: 0, stdout: SAMPLE });
-    expect((await readAntigravityPlan("agy", {}, now, agy.run))?.limits).toHaveLength(4);
+    expect((await readAntigravityPlan("agy", {}, now, agy.run, signInFile(null)))?.limits).toHaveLength(4);
     expect(agy.asked[1]).toEqual(["-p", "/usage", "--output-format", "json", "--print-timeout", "20s"]);
   });
 

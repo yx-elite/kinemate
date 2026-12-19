@@ -1,4 +1,4 @@
-import type { RunCost, RunEnd } from "@kinemate/schema";
+import type { RunCost, RunEnd, UsageTotal } from "@kinemate/schema";
 
 /** Seconds as Kinemate shows them: "0.4 s", "12 s", "1:42". */
 export function secondsText(seconds: number): string {
@@ -8,10 +8,27 @@ export function secondsText(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
-/** US dollars as Kinemate shows them, such as "$0.31", or "about $0.31" while only estimated. */
-export function usdText({ usd, usdExact }: Pick<RunCost, "usd" | "usdExact">): string {
+/** US dollars as Kinemate shows them, such as "$0.31", "about $0.31" while only estimated, or "Cost unknown" when Kinemate has no price for the model. */
+export function usdText({ usd, usdExact, unpriced }: Pick<RunCost, "usd" | "usdExact" | "unpriced">): string {
+  if (unpriced) return "Cost unknown";
   const text = `$${usd < 0.01 && usd > 0 ? "0.01" : usd.toFixed(2)}`;
   return usdExact ? text : `about ${text}`;
+}
+
+/**
+ * What runs added up cost: "$1.20" when every AI said its own cost, "about $1.20" when some are
+ * Kinemate's estimate or have no price, and "Cost unknown" when none has a price.
+ */
+export function totalUsdText(total: Pick<UsageTotal, "runs" | "usd" | "estimated" | "unpriced">): string {
+  if (total.runs > 0 && total.unpriced === total.runs) return "Cost unknown";
+  return usdText({ usd: total.usd, usdExact: total.estimated + total.unpriced === 0 });
+}
+
+/** In a few words, how sure the cost of runs added up is, such as "Estimated from the tokens" or "2 runs with no price". */
+export function costNote(total: Pick<UsageTotal, "runs" | "estimated" | "unpriced">): string {
+  if (total.unpriced > 0) return `${countOf(total.unpriced, "run")} with no price, not counted`;
+  if (total.estimated === 0) return total.runs > 0 ? "As each AI said, at API prices" : "No runs yet";
+  return total.estimated === total.runs ? "Estimated from the tokens" : "Partly estimated from the tokens";
 }
 
 /** Tokens as Kinemate shows them, such as "12.4k tokens". Cache reads count, as they take room too. */

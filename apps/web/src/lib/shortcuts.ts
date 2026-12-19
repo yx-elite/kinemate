@@ -21,6 +21,9 @@ export const isAppleAgent = (agent: string) => /Mac|iPhone|iPad|iPod/i.test(agen
 /** Whether this is a Mac, so shortcuts show ⌘ instead of Ctrl. The first HTML guesses a Mac. */
 export const useMac = () => useSyncExternalStore(subscribeNever, () => isAppleAgent(navigator.userAgent), () => true);
 
+/** Whether this is Windows, so a terminal command is its own. The first HTML guesses not. */
+export const useWindows = () => useSyncExternalStore(subscribeNever, () => navigator.userAgent.includes("Windows"), () => false);
+
 /** "⌘K" on a Mac, "Ctrl+K" on Windows. */
 export const keysOf = (shortcut: Shortcut, mac: boolean) => (mac ? `⌘${shortcut.key}` : `Ctrl+${shortcut.key}`);
 

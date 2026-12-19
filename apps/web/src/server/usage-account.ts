@@ -1,12 +1,13 @@
 import { adapterFor, capabilitiesOf, type Connection } from "@kinemate/ai";
-import type { PlanUsage, ProviderKind, UsageAccount } from "@kinemate/schema";
-import { loadSettings } from "@kinemate/workspace";
-import { yourConnection } from "./ai-runs";
+import type { PlanUsage, ProviderKind, UsageAccount, UsageStart } from "@kinemate/schema";
+import { loadSettings, usageSummary } from "@kinemate/workspace";
+import { connectionOf } from "./ai-runs";
 
 /** How long a read of the plan is kept. The side panel asks once a minute, and when the window comes back. */
 const KEEP_MS = 60_000;
 
-const kept: { program?: string; at: number; plan?: Promise<PlanUsage | null> } = { at: 0 };
+/** The newest read of each AI's plan, by its way and program, so a read of one AI never takes the place of another's still on its way. */
+const kept = new Map<string, { at: number; plan: Promise<PlanUsage | null> }>();
 
 /**
  * Your plan, its limits and the account it belongs to, read from the AI's program, such as your
@@ -15,30 +16,41 @@ const kept: { program?: string; at: number; plan?: Promise<PlanUsage | null> } =
  */
 export async function usageAccount(): Promise<UsageAccount> {
   const { provider } = await loadSettings();
-  if (!provider) return { provider: null, planLimit: false, plan: null };
-  // How the AI is reached may decide it, such as Codex on a ChatGPT plan or on an API key.
-  const connection = await yourConnection().catch(() => undefined);
-  const planLimit = connection ? capabilitiesOf(connection).planLimit : hasPlanLimit(provider.kind);
-  return { provider: provider.kind, planLimit, plan: planLimit && connection ? await planUsage(connection) : null };
+  if (!provider) return { provider: null, planLimit: false, plan: null, withKey: false, exactCost: true };
+  const { connection, ...way } = await wayOf(provider.kind);
+  return { provider: provider.kind, ...way, plan: way.planLimit && connection ? await planUsage(connection) : null };
 }
 
-/** True when this way to the AI usually runs on a plan with limits Kinemate can show. */
-export function hasPlanLimit(kind: ProviderKind): boolean {
-  return adapterFor(kind).capabilities.planLimit;
+/**
+ * What Settings › AI draws first for the AI you chose: how it is paid for and its runs added up,
+ * without its plan, which only its program can read. So the page is drawn as it is, never as the AI
+ * usually is and then turned.
+ */
+export async function usageStart(kind: ProviderKind): Promise<UsageStart> {
+  const at = Date.now();
+  const [{ planLimit, withKey, exactCost }, summary] = await Promise.all([wayOf(kind), usageSummary(new Date(at), kind)]);
+  return { provider: kind, planLimit, withKey, exactCost, summary, at };
+}
+
+/** How `kind` is paid for. How the AI is reached may decide it, such as Codex on a ChatGPT plan or on an API key. */
+async function wayOf(kind: ProviderKind) {
+  const connection = await connectionOf(kind).catch(() => undefined);
+  const can = connection ? capabilitiesOf(connection) : adapterFor(kind).capabilities;
+  return { connection, planLimit: can.planLimit, withKey: connection ? !!connection.apiKey : kind === "api-key", exactCost: can.exactCost };
 }
 
 async function planUsage(connection: Connection): Promise<PlanUsage | null> {
   const adapter = adapterFor(connection.kind);
   if (!adapter.readPlan) return null;
-  let plan = kept.plan;
-  if (!plan || kept.program !== connection.program || Date.now() - kept.at > KEEP_MS) {
-    plan = adapter.readPlan(connection).catch((error: unknown) => {
-      console.error("Kinemate couldn't read your plan:", error);
-      // Asked again next time: the program may only have been busy updating.
-      kept.at = 0;
-      return null;
-    });
-    Object.assign(kept, { program: connection.program, at: Date.now(), plan });
-  }
+  const key = `${connection.kind}\n${connection.program}`;
+  const last = kept.get(key);
+  if (last && Date.now() - last.at <= KEEP_MS) return last.plan;
+  const plan = adapter.readPlan(connection).catch((error: unknown) => {
+    console.error("Kinemate couldn't read your plan:", error);
+    // Asked again next time: the program may only have been busy updating.
+    if (kept.get(key)?.plan === plan) kept.delete(key);
+    return null;
+  });
+  kept.set(key, { at: Date.now(), plan });
   return plan;
 }

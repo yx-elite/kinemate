@@ -1,14 +1,18 @@
 "use client";
 
-import { AppSettings } from "@kinemate/schema";
+import { AppSettings, type ProviderKind, type RunModel } from "@kinemate/schema";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { useSavedSetting } from "@/hooks/use-saved-setting";
 import { api } from "@/lib/api";
 
-/** How you see the 3D view: the Display card's switches, saved in settings.json on this computer. */
-export type Choices = Pick<AppSettings, "seeThrough" | "floorGrid" | "counters" | "motionArrows" | "arrowSize" | "motionLabels">;
+/**
+ * What you chose that more than one page shows, saved in settings.json on this computer: the Display
+ * card's switches for the 3D view, and the model Kinora runs on with each AI.
+ */
+export type Choices = Pick<AppSettings, "seeThrough" | "floorGrid" | "counters" | "motionArrows" | "arrowSize" | "motionLabels" | "models">;
 
-type Saved = { choices: Choices; choose: (change: Partial<Choices>) => void; error?: string };
+/** `provider` is the AI you use now, or null before one is set up. Settings changes it, not a choice here. */
+type Saved = { choices: Choices; choose: (change: Partial<Choices>) => void; chooseModel: (kind: ProviderKind, model: RunModel) => void; error?: string; provider: ProviderKind | null };
 
 const SavedContext = createContext<Saved | null>(null);
 
@@ -22,13 +26,16 @@ function showSolid(solid: boolean) {
  * Holds your choices for the whole app, from the settings the page was sent with. A choice shows at
  * once and is saved. Saves go one after another; a failed one puts that choice back and says why.
  */
-export function SavedChoices({ saved, children }: { saved: Choices; children: ReactNode }) {
+export function SavedChoices({ saved, provider, children }: { saved: Choices; provider: ProviderKind | null; children: ReactNode }) {
   const [choices, setChoices] = useState(saved);
   const { change: choose, error } = useSavedSetting(choices, setChoices, (change) => api.post("settings", AppSettings, change));
   // Surfaces turn solid with the choice, and back when a failed save puts it back.
   useEffect(() => showSolid(!choices.seeThrough), [choices.seeThrough]);
 
-  return <SavedContext value={{ choices, choose, error }}>{children}</SavedContext>;
+  // Only the one AI's model is sent: the helper keeps the others as saved, also those another window changed.
+  const chooseModel = (kind: ProviderKind, model: RunModel) => choose({ models: { ...choices.models, [kind]: model } }, { models: { [kind]: model } });
+
+  return <SavedContext value={{ choices, choose, chooseModel, error, provider }}>{children}</SavedContext>;
 }
 
 export function useSavedChoices(): Saved {

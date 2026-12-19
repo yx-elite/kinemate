@@ -2,13 +2,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { stopProgram } from "@kinemate/programs";
-import { type AiModel, AiModels, RunEffort, RunModel } from "@kinemate/schema";
+import { type AiModel, AiModels, RunEffort, RunModel, type Tokens } from "@kinemate/schema";
 import { ProbeTimeout } from "../acp/probe.ts";
 import { isObject, stderrLine } from "../program-lines.ts";
 import { type CodexPeer, initialize, openCodex } from "./connection.ts";
 import { keepRefreshedSignIn, type PreparedHome, prepareHome } from "./home.ts";
 import { codexPlan } from "./plan-usage.ts";
-import { failedEnding } from "./reader.ts";
+import { failedEnding, tokensOf } from "./reader.ts";
 import { answerCodex, type CodexAccount, codexEnvironment } from "./run.ts";
 
 /** A short-lived app server, with what it said, and a way to ask it one question. */
@@ -17,8 +17,11 @@ export type Probe = {
   /** Codex's version, from its answer to `initialize`. */
   version?: string;
   prepared: PreparedHome;
-  /** Asks one question in a thread that isn't kept, and gives what was said, or how the turn failed. */
-  ask(text: string): Promise<{ said: string; failed?: { end: string; message?: string } }>;
+  /**
+   * Asks one question in a thread that isn't kept, and gives what was said, or how the turn failed,
+   * with the model that answered and the tokens it used, when Codex said them.
+   */
+  ask(text: string): Promise<{ said: string; failed?: { end: string; message?: string }; model?: string; tokens?: Tokens }>;
 };
 
 /** Where a Codex gets its sign-in and provider: your own Codex folder, and your saved OpenAI API key when there is one. */
@@ -55,13 +58,16 @@ export async function withCodex<T>(program: string, { yourHome, apiKey }: CodexW
       const version = await initialize(peer);
       const live = peer;
       const ask: Probe["ask"] = async (text) => {
-        const thread = await live.request<{ thread: { id: string } }>("thread/start", { cwd: folder, approvalPolicy: "on-request", sandbox: "read-only", ephemeral: true });
+        const thread = await live.request<{ thread: { id: string }; model?: string }>("thread/start", { cwd: folder, approvalPolicy: "on-request", sandbox: "read-only", ephemeral: true });
         let said = "";
         let failed: { end: string; message?: string } | undefined;
+        // A new thread counts only this question's tokens.
+        let tokens: Tokens | undefined;
         const done = new Promise<void>((resolve) => {
           listen = (method, params) => {
             if (params.threadId !== thread.thread.id) return;
             if (method === "item/agentMessage/delta" && typeof params.delta === "string") said += params.delta;
+            if (method === "thread/tokenUsage/updated" && isObject(params.tokenUsage) && isObject(params.tokenUsage.total)) tokens = tokensOf(params.tokenUsage.total);
             if (method === "turn/completed" && isObject(params.turn)) {
               if (params.turn.status !== "completed") failed = isObject(params.turn.error) ? failedEnding(params.turn.error) : { end: "failed", message: String(params.turn.status) };
               resolve();
@@ -72,7 +78,7 @@ export async function withCodex<T>(program: string, { yourHome, apiKey }: CodexW
         // A Codex that ends mid-turn never says the turn ended: say why it ended instead of waiting out the time.
         const ended = live.exited.then(() => Promise.reject(new Error(stderrLine(live.stderr()) || "Codex ended.")));
         await Promise.race([done, ended]);
-        return { said, ...(failed && { failed }) };
+        return { said, ...(failed && { failed }), ...(thread.model && { model: thread.model }), ...(tokens && { tokens }) };
       };
       return work({ peer: live, ...(version && { version }), prepared, ask });
     };

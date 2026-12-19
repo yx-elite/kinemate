@@ -61,6 +61,14 @@ describe("reading Codex", () => {
     expect(reader.total().models["gpt-6.2-sol"]).toEqual({ in: 210, out: 41, cacheRead: 210, cacheWrite: 0 });
   });
 
+  it("keeps the tokens of a model with no price, and says its cost is unknown rather than 0", () => {
+    const reader = new CodexReader("my-own-model");
+    reader.thread = THREAD;
+    reader.turn = TURN;
+    reader.read("thread/tokenUsage/updated", on({ tokenUsage: usage(400, 400) }));
+    expect(reader.cost()).toEqual({ tokens: { in: 200, out: 40, cacheRead: 200, cacheWrite: 0 }, usd: 0, usdExact: false, unpriced: true });
+  });
+
   it("ends as Codex says: done, stopped, or failed by its error", () => {
     const end = (turn: Record<string, unknown>) => {
       const reader = reading();

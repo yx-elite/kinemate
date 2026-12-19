@@ -1,7 +1,7 @@
 "use client";
 
 import { tourPlaying } from "@/components/tour/showcase";
-import type { ChatListed, ChosenRef, MotionFile, ProposalListed, RunEvent } from "@kinemate/schema";
+import { addSums, type ChatListed, type ChosenRef, type MotionFile, type ProposalListed, type RunEvent, sumPrices } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { ArrowDown, ChevronLeft, CircleAlert, Crosshair, History, Play, ScanEye, Sparkle, Square, SquarePen, X } from "lucide-react";
@@ -25,7 +25,7 @@ import { byDay, timeText } from "@/lib/when";
 import { api } from "@/lib/api";
 import { windowId } from "@/lib/window-id";
 import { moduleApi } from "@/lib/hrefs";
-import { END_SHORT, END_WORDS, secondsText, tokensText, usdText } from "@/lib/run-text";
+import { END_SHORT, END_WORDS, secondsText, tokensText, totalUsdText, usdText } from "@/lib/run-text";
 import Link from "next/link";
 import { AskStack } from "./ask-card";
 import { allAsked, askedText, type ChatItem, type ChatState, changeWaiting, chatOf, messageOf, newestLook } from "./chat-items";
@@ -42,7 +42,8 @@ import { SkillNote, type SkillNoteState, useSkills } from "./skills";
 import { ProposalView, type Shown } from "./proposal-view";
 import { FOLLOW_EVERY_MS, showLook, useFollow } from "./use-follow";
 import { useChats, usePastChat, useProposals, useRun } from "./use-run";
-import { AGENT, ENGINE } from "@/lib/agent";
+import { useProviderStatus } from "@/components/provider/ai-status";
+import { AGENT, ENGINES } from "@/lib/agent";
 
 /** The chat card on a desk: how wide it may be. */
 export const MOTION_WIDTH = { least: 296, start: 360, most: 560 };
@@ -580,10 +581,17 @@ function Welcome({ onFind }: { onFind: () => void }) {
         <Button size="sm" onClick={onFind} title="What you wrote below goes with it, as a hint">
           Find what moves
         </Button>
-        <p className="text-xs text-muted-foreground">Runs on {ENGINE}</p>
+        <RunsOn />
       </div>
     </section>
   );
+}
+
+/** What Kinora runs on: the engine of the AI you use, or the service your own settings send it to. Nothing until one is set up. */
+function RunsOn() {
+  const { status } = useProviderStatus();
+  if (!status || status.state === "not-chosen") return null;
+  return <p className="min-w-0 truncate text-xs text-muted-foreground">{(status.state === "ready" && status.runsOn) || `Runs on ${ENGINES[status.kind]}`}</p>;
 }
 
 /** The newest proposal, read-only, before a chat starts. */
@@ -727,7 +735,7 @@ function PastChats({
           <div key={day} className="pt-1.5 pb-1">
             <div className="flex h-7 items-center justify-between px-3 text-xs text-muted-foreground">
               <span className="font-medium">{day}</span>
-              <span className="tabular-nums">{usdText(costOf(those))}</span>
+              <span className="tabular-nums">{totalUsdText(costOfChats(those))}</span>
             </div>
             <ul aria-label={day} className="flex flex-col gap-0.5 px-1.5">
               {those.map((chat) => (
@@ -742,7 +750,7 @@ function PastChats({
                   </Button>
                   {/* The cost and the trash sit on the row, so pointing anywhere on it lights the whole row. */}
                   <div className="pointer-events-none absolute inset-y-0 right-1 flex items-center gap-1">
-                    {chat.ended && <span className="text-xs text-muted-foreground tabular-nums">{usdText(chat.ended)}</span>}
+                    {chat.ended && <span className="text-xs text-muted-foreground tabular-nums">{totalUsdText(chat.ended)}</span>}
                     <DeleteChat workspaceId={workspaceId} moduleId={moduleId} chat={chat} disabled={chat.id === going} className="pointer-events-auto" onDeleted={onDeleted} />
                   </div>
                 </li>
@@ -777,7 +785,7 @@ function PastChats({
                 Kinemate deletes every chat about this module from this computer, with every step {AGENT} took{going ? ", except the one still working" : ""}. What it handed in stays with the module, for everyone.
               </DeleteButton>
               <span className="ml-auto pr-0.5 text-xs text-muted-foreground tabular-nums">
-                {all.length} {all.length === 1 ? "chat" : "chats"} · {usdText(costOf(all))}
+                {all.length} {all.length === 1 ? "chat" : "chats"} · {totalUsdText(costOfChats(all))}
               </span>
             </div>
           )}
@@ -794,10 +802,8 @@ function ChatDot({ chat, going }: { chat: ChatListed; going: boolean }) {
   return <StatusDot state={chat.ended.end === "done" ? "ok" : chat.ended.end === "stopped" ? "empty" : "bad"}>{END_WORDS[chat.ended.end]}</StatusDot>;
 }
 
-/** What chats cost together. Exact only when each one's cost is. */
-function costOf(chats: readonly ChatListed[]) {
-  return { usd: chats.reduce((sum, chat) => sum + (chat.ended?.usd ?? 0), 0), usdExact: chats.every((chat) => chat.ended?.usdExact ?? true) };
-}
+/** What chats cost together: each chat's turns, added up. */
+const costOfChats = (chats: readonly ChatListed[]) => addSums(chats.flatMap((chat) => (chat.ended ? [chat.ended] : [])));
 
 /**
  * One past chat, read-only. Its tool uses still show their parts. **Replay** walks the camera
@@ -904,7 +910,7 @@ function PastChat({
       </ChatScroll>
       {chat?.end && spent && (
         <div className="flex h-11 shrink-0 items-center border-t px-3 text-[13px] text-muted-foreground">
-          {END_WORDS[chat.end.end]} · {secondsText(spent.seconds)} · {usdText(spent)}
+          {END_WORDS[chat.end.end]} · {secondsText(spent.seconds)} · {totalUsdText(spent)}
         </div>
       )}
     </RefsProvider>
@@ -969,7 +975,7 @@ function useShowing(view: RefObject<PreviewHandle | null>, onMark: (paths: reado
 /** The time and cost of every turn of a chat, added up. */
 function spentOn(events: readonly RunEvent[]) {
   const ends = events.flatMap((event) => (event.type === "end" ? [event] : []));
-  return { seconds: ends.reduce((sum, end) => sum + end.seconds, 0), usd: ends.reduce((sum, end) => sum + end.usd, 0), usdExact: ends.every((end) => end.usdExact) };
+  return { seconds: ends.reduce((sum, end) => sum + end.seconds, 0), ...sumPrices(ends) };
 }
 
 /** A date and time as this computer writes them, such as "12 Dec, 14:05". */

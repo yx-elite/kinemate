@@ -1,79 +1,70 @@
 "use client";
 
-import { Radio } from "@base-ui/react/radio";
-import { RadioGroup } from "@base-ui/react/radio-group";
-import type { ProviderKind } from "@kinemate/schema";
-import { useId, type Ref } from "react";
+import { cn } from "cn";
+import type { ProviderEntry, ProviderKind } from "@kinemate/schema";
+import { type ComponentProps, useId, useState, type Ref } from "react";
 import { ErrorNote } from "@/components/error-note";
-import { Tag } from "@/components/tag";
+import { ProviderMark } from "@/components/provider-mark";
+import { Segmented } from "@/components/segmented";
+import type { AnimatedIcon } from "@/components/still-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { keyProblem, PROVIDERS, type ProviderId, type ProviderInfo } from "./providers";
+import type { Entries } from "./use-providers";
 
-const CHOICES: { value: ProviderKind; title: string; text: string; recommended?: boolean }[] = [
-  {
-    value: "claude-code",
-    title: "Use Claude Code",
-    text: "Runs Claude Code on this computer, with your own sign-in and plan.",
-    recommended: true,
-  },
-  {
-    value: "api-key",
-    title: "Use an API key",
-    text: "Pay for what you use, with your own Anthropic API key. It is kept in this computer's keychain.",
-  },
-];
+/** An AI's mark as the icon of its tab, in its own colours. A brand's logo stays still when you point at it. */
+const TAB_ICONS = Object.fromEntries(
+  PROVIDERS.map(({ id }) => {
+    function TabIcon({ size, className }: ComponentProps<AnimatedIcon>) {
+      return <ProviderMark kind={id} size={size} className={className} />;
+    }
+    return [id, TabIcon];
+  }),
+) as Record<ProviderId, AnimatedIcon>;
 
-/** The two ways to talk to the AI, as one choice of two. The arrow keys move the choice. */
-export function ProviderChoice({ value, onChange }: { value: ProviderKind | null; onChange: (kind: ProviderKind) => void }) {
-  return (
-    <RadioGroup aria-label="How Kinemate talks to the AI" value={value} onValueChange={(next) => onChange(next as ProviderKind)} className="grid gap-3 sm:grid-cols-2">
-      {CHOICES.map((choice) => (
-        <Radio.Root
-          key={choice.value}
-          value={choice.value}
-          className="pane focus-ring flex cursor-pointer items-start gap-3 p-4 text-left transition-colors select-none hover:bg-muted/40 data-checked:border-foreground/30 data-checked:bg-muted/35 dark:data-checked:border-lime/45"
-          aria-labelledby={`${choice.value}-title`}
-          aria-describedby={`${choice.value}-text`}
-        >
-          <span className="mt-0.5 grid size-[18px] shrink-0 place-items-center rounded-full border-[1.5px] border-muted-foreground/50 transition-colors in-data-checked:border-primary in-data-checked:bg-primary">
-            <Radio.Indicator className="size-1.5 rounded-full bg-primary-foreground" />
-          </span>
-          <span className="flex min-w-0 flex-col gap-1">
-            <span className="flex flex-wrap items-center gap-2">
-              <span id={`${choice.value}-title`} className="text-sm leading-5 font-semibold text-foreground">
-                {choice.title}
-              </span>
-              {choice.recommended && <Tag>Recommended</Tag>}
-            </span>
-            <span id={`${choice.value}-text`} className="text-[13px] leading-5 text-muted-foreground">
-              {choice.text}
-            </span>
-          </span>
-        </Radio.Root>
-      ))}
-    </RadioGroup>
-  );
+/** Whether an AI works now: installed, signed in or with a key. */
+export const isReady = (entry?: ProviderEntry) => entry?.status.state === "ready";
+
+/**
+ * The AI to show before you pick one: the first on the list that works. An AI is passed over only once
+ * it answered that it doesn't, so the choice never jumps as slower AIs answer, and never waits for one
+ * further down. Undefined while one before it has yet to answer, and null when none works.
+ */
+export function firstReady(entries: Entries): ProviderId | null | undefined {
+  for (const { id } of PROVIDERS) {
+    const entry = entries[id];
+    if (!entry) return undefined;
+    if (isReady(entry)) return id;
+  }
+  return null;
 }
 
 /**
- * The API key field. The key must start with sk-ant-, which is checked here before anything is
- * sent. The key is only sent to run the ticks.
+ * Every AI as a tab, each with its mark. One choice of five, so the arrow keys move it. On a phone only the chosen tab shows its name.
  */
-export function ApiKeyField({
-  value,
-  onChange,
-  onSubmit,
-  error,
-  busy,
-  inputRef,
-}: {
+export function ProviderTabs({ value, onChange, wide, disabled }: { value: ProviderId | null; onChange: (id: ProviderId) => void; wide?: boolean; disabled?: boolean }) {
+  const choices = PROVIDERS.map(({ id, name }) => ({ value: id, label: name, icon: TAB_ICONS[id] }));
+  return <Segmented label="AI provider" value={value ?? ("" as ProviderId)} onChange={onChange} choices={choices} wide={wide} narrow disabled={disabled} />;
+}
+
+type KeyFieldProps = {
+  /** Whose key it is, and how one starts. */
+  keyOf: NonNullable<ProviderInfo["key"]>;
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
   error?: string;
   busy: boolean;
   inputRef?: Ref<HTMLInputElement>;
-}) {
+  /** Leaves out the field's own title and hint, for a settings row that says them already. */
+  bare?: boolean;
+};
+
+/**
+ * The API key field. A key that can't be its maker's is caught on the screen before anything is
+ * sent. The key is only sent to run the ticks, and saved once it answered the test question.
+ */
+export function ApiKeyField({ keyOf, value, onChange, onSubmit, error, busy, inputRef, bare }: KeyFieldProps) {
   const id = useId();
   return (
     <form
@@ -83,14 +74,16 @@ export function ApiKeyField({
         onSubmit();
       }}
     >
-      <div className="flex flex-col gap-0.5">
-        <label htmlFor={id} className="text-sm font-medium text-foreground">
-          Your API key
-        </label>
-        <p id={`${id}-hint`} className="text-[13px] leading-5 text-muted-foreground">
-          Kinemate keeps it in this computer&apos;s keychain, never in a file.
-        </p>
-      </div>
+      {!bare && (
+        <div className="flex flex-col gap-0.5">
+          <label htmlFor={id} className="text-sm font-medium text-foreground">
+            Your API key
+          </label>
+          <p id={`${id}-hint`} className="text-[13px] leading-5 text-muted-foreground">
+            Kinemate keeps it in this computer&apos;s keychain, never in a file.
+          </p>
+        </div>
+      )}
       <div className="flex gap-2">
         <Input
           id={id}
@@ -98,14 +91,15 @@ export function ApiKeyField({
           type="password"
           autoComplete="off"
           spellCheck={false}
-          placeholder="sk-ant-…"
+          placeholder={keyOf.starts ? `${keyOf.starts}…` : `Paste your ${keyOf.name}`}
           value={value}
           onChange={(event) => onChange(event.target.value)}
+          aria-label={bare ? "Your API key" : undefined}
           aria-invalid={error ? true : undefined}
-          aria-describedby={`${id}-hint`}
-          className="h-9 font-mono"
+          aria-describedby={bare ? undefined : `${id}-hint`}
+          className={cn("font-mono", !bare && "h-9")}
         />
-        <Button type="submit" variant="raised" size="lg" disabled={busy || !value.trim()}>
+        <Button type="submit" variant="raised" size={bare ? "default" : "lg"} disabled={busy || !value.trim()}>
           Check key
         </Button>
       </div>
@@ -114,7 +108,32 @@ export function ApiKeyField({
   );
 }
 
-/** The first check, done on the screen: an Anthropic API key starts with sk-ant-. */
-export function keyProblem(key: string): string | undefined {
-  return key.trim().startsWith("sk-ant-") ? undefined : "This isn't an Anthropic API key. It starts with sk-ant-.";
+/** The ticks a key field starts and clears: `run` and `reset` of `useProviderChecks`. */
+type KeyChecks = { run: (mode: ProviderKind, apiKey?: string, options?: { save?: boolean }) => Promise<boolean>; reset: () => void; running: boolean };
+
+/**
+ * What `<ApiKeyField>` needs for one AI's key: the key as typed, its problem, and Check key, which
+ * runs the ticks of the way that uses the key. Typing again clears the ticks. `after` runs once they
+ * end. A key that passes is kept in the keychain; the way that uses it is saved as the one you use
+ * too, unless `save` is false, as on the welcome page, where Continue saves it.
+ */
+export function useKeyField(keyOf: NonNullable<ProviderInfo["key"]>, checks: KeyChecks, { after, save = true }: { after?: () => void; save?: boolean } = {}) {
+  const [value, setValue] = useState("");
+  const [error, setError] = useState<string>();
+  return {
+    keyOf,
+    value,
+    error,
+    busy: checks.running,
+    onChange(next: string) {
+      setValue(next);
+      setError(undefined);
+      checks.reset();
+    },
+    onSubmit() {
+      const problem = keyProblem(value, keyOf);
+      setError(problem);
+      if (!problem) void checks.run(keyOf.mode, value.trim(), { save }).then(after);
+    },
+  };
 }

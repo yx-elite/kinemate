@@ -19,7 +19,8 @@ import { randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-const MODEL = "claude-opus-5-5";
+// The model it was started on by its full id, as Claude Code answers on the model chosen, else Kinemate's usual one.
+const MODEL = process.argv.find((arg) => arg.startsWith("--model=claude-"))?.slice("--model=".length) ?? "claude-opus-5-5";
 const TURN = { input_tokens: 10, output_tokens: 200, cache_read_input_tokens: 2000, cache_creation_input_tokens: 500 };
 
 /**

@@ -1,48 +1,36 @@
 "use client";
 
-import { type PlanUsage, type ProviderKind, UsageAccount, UsageSummary } from "@kinemate/schema";
-import { useCallback, useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import type { UsageStart } from "@kinemate/schema";
+import { useEffect, useSyncExternalStore } from "react";
+import { chosenKind, useProviderStatus } from "@/components/provider/ai-status";
+import { followChosen, newer, offerUsage, readUsage, subscribeUsage, type Usage, usageNow } from "./usage-store";
 
-/** How often the usage is read again while the window is in front. The helper keeps a read of the plan for a minute. */
-const EVERY_MS = 60_000;
+const EMPTY: Usage = {};
 
-type Usage = { summary?: UsageSummary; provider?: ProviderKind | null; planLimit?: boolean; plan?: PlanUsage | null };
-
-/** The newest read, so a page the side panel moves to shows it at once and reads it again behind. */
-const kept: Usage = {};
-
-/** Reads both again, keeping the last good read of each when the helper can't answer. */
-async function readUsage(): Promise<Usage> {
-  const [summary, account] = await Promise.all([
-    api.get("usage", UsageSummary).catch(() => kept.summary),
-    api.get("usage/account", UsageAccount).catch(() => ({ provider: kept.provider ?? null, planLimit: kept.planLimit ?? false, plan: kept.plan ?? null })),
-  ]);
-  return Object.assign(kept, { summary, ...account });
-}
+/** Reads again now, even while a read is on its way, and resolves once its own answer is in. */
+const refresh = () => readUsage(true);
 
 /**
- * This computer's runs added up, the AI you chose, whether it runs on a plan (`planLimit`), and that
- * plan as its program reads it, read again every minute while the window is in front and when it
- * comes back. `plan` is null with an API key or when the program can't answer, and undefined until
- * the first read. `refresh` reads all now.
+ * This computer's runs added up, the AI you chose, whether it runs on a plan (`planLimit`), with a saved
+ * API key (`withKey`) and with costs the AI said itself (`exactCost`), and that plan as its program
+ * reads it, read again every minute while the window is in front and when it comes back, once for
+ * every screen that shows it. `plan` is null with an API key or when the program can't answer, and
+ * undefined until the first read. `refresh` reads all now. `start` is what the page drew from the
+ * helper: it shows until a newer read, and the page drawn again, such as after you change the AI,
+ * gives a newer one.
+ * When you choose another AI, such as in Settings › AI, it reads again at once, not at the next
+ * minute, and keeps the old AI's usage until the new one answers, so nothing goes blank.
  */
-export function useUsage(initial?: UsageSummary) {
-  const [usage, setUsage] = useState<Usage>({ ...kept, summary: kept.summary ?? initial });
-  const refresh = useCallback(async () => setUsage({ ...(await readUsage()) }), []);
+export function useUsage(start?: UsageStart) {
+  const kept = useSyncExternalStore(subscribeUsage, usageNow, () => EMPTY);
+  const { status } = useProviderStatus();
+  const chosen = chosenKind(status);
+
+  useEffect(() => offerUsage(start), [start]);
 
   useEffect(() => {
-    let live = true;
-    const read = () => readUsage().then((next) => live && setUsage({ ...next }));
-    void read();
-    const timer = setInterval(() => document.visibilityState === "visible" && void read(), EVERY_MS);
-    window.addEventListener("focus", read);
-    return () => {
-      live = false;
-      clearInterval(timer);
-      window.removeEventListener("focus", read);
-    };
-  }, []);
+    if (status) followChosen(chosen);
+  }, [status, chosen, kept.provider]);
 
-  return { ...usage, refresh };
+  return { ...newer(kept, start), refresh };
 }

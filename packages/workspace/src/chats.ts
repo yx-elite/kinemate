@@ -1,6 +1,6 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { type Chat, ChatHead, type ChatListed, nameProblem, RunEvent, WorkspaceFile } from "@kinemate/schema";
+import { type Chat, ChatHead, type ChatListed, nameProblem, RunEvent, sumPrices, WorkspaceFile } from "@kinemate/schema";
 import { z } from "zod";
 import { ChatNotFoundError } from "./errors.ts";
 import { readFolder } from "./fs/read-folder.ts";
@@ -141,12 +141,7 @@ function endedOf(events: readonly RunEvent[]): ChatListed["ended"] {
   const ends = events.flatMap((event) => (event.type === "end" ? [event] : []));
   const last = events.findLast((event) => event.type === "end" || event.type === "turn");
   if (last?.type !== "end") return undefined;
-  return {
-    end: last.end,
-    seconds: ends.reduce((sum, end) => sum + end.seconds, 0),
-    usd: ends.reduce((sum, end) => sum + end.usd, 0),
-    usdExact: ends.every((end) => end.usdExact),
-  };
+  return { end: last.end, seconds: ends.reduce((sum, end) => sum + end.seconds, 0), ...sumPrices(ends) };
 }
 
 function listedHead(id: string, { format: _, ...head }: ChatHead): ChatListed {

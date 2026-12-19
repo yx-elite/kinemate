@@ -1,6 +1,6 @@
 import type { RunCost, RunEvent, SessionTotal, Tokens } from "@kinemate/schema";
 import type { Ending } from "../adapter.ts";
-import { estimateUsd } from "../prices.ts";
+import { estimatedCost } from "../prices.ts";
 import { sumTokens } from "../tokens.ts";
 import { TOOLBOX_TOOLS, type Tool, ToolUses } from "../tools.ts";
 import { isObject } from "./connection.ts";
@@ -97,6 +97,17 @@ export function tokensOf(usage: AcpUsage, geminiCounts = false): Tokens {
 }
 
 /**
+ * The model that did most of a turn, as Gemini CLI names it in its answer's `_meta`
+ * (`quota.model_usage`, each model with its tokens), or undefined when it names none.
+ */
+export function answeredBy(meta: unknown): string | undefined {
+  const used = isObject(meta) && isObject(meta.quota) && Array.isArray(meta.quota.model_usage) ? meta.quota.model_usage : [];
+  const tokens = (entry: Record<string, unknown>) => (isObject(entry.token_count) ? count(entry.token_count.input_tokens) + count(entry.token_count.output_tokens) : 0);
+  const named = used.filter((entry): entry is Record<string, unknown> => isObject(entry) && typeof entry.model === "string" && !!entry.model.trim());
+  return named.sort((a, b) => tokens(b) - tokens(a))[0]?.model as string | undefined;
+}
+
+/**
  * Turns what an ACP program sends in `session/update` into Kinemate's run events, one update at a
  * time. A message comes in small pieces: they are joined, and the text goes out whole when
  * something else happens, as with Claude Code. It keeps the tokens and the cost so far.
@@ -150,20 +161,24 @@ export class AcpReader {
     return text.trim() ? [{ type: "text", text: text.trim() }] : [];
   }
 
-  /** The tokens the program said at the end of the turn. */
-  finish(usage: unknown): RunEvent[] {
+  /**
+   * The tokens the program said at the end of the turn, and the model that answered when its
+   * `_meta` names it: Gemini CLI on "Auto" names no model before, only after.
+   */
+  finish(usage: unknown, meta?: unknown): RunEvent[] {
     if (isObject(usage)) this.tokens = tokensOf(usage as AcpUsage, this.spec.geminiCounts);
+    this.model = answeredBy(meta) ?? this.model;
     return [...this.flush(), { type: "cost", ...this.cost(false) }];
   }
 
   /**
    * What the run cost. The program's own number counts the whole session, so this run's share is
    * the total less what the session cost before. Without one, it is Kinemate's estimate from the
-   * tokens (`prices.ts`), never exact, and 0 for a model with no price there.
+   * tokens (`prices.ts`), never exact, and unknown for a model with no price there.
    */
   cost(exact = true): RunCost {
     const tokens = this.tokens ?? sumTokens([]);
-    if (this.sessionUsd === undefined) return { tokens, usd: estimateUsd(this.byModel()) ?? 0, usdExact: false };
+    if (this.sessionUsd === undefined) return estimatedCost(this.byModel(), tokens);
     return { tokens, usd: Math.max(0, this.sessionUsd - (this.before?.usd ?? 0)), usdExact: exact };
   }
 

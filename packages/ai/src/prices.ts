@@ -1,4 +1,4 @@
-import type { Tokens } from "@kinemate/schema";
+import type { RunCost, Tokens } from "@kinemate/schema";
 
 /**
  * List prices of the common OpenAI and Gemini models, in US dollars per million tokens: input, output
@@ -79,4 +79,29 @@ export function estimateUsd(byModel: ReadonlyMap<string, Tokens>): number | unde
     usd += (tokens.in + tokens.cacheWrite) * price.in + tokens.out * price.out + tokens.cacheRead * price.cacheRead;
   }
   return usd / 1_000_000;
+}
+
+/**
+ * The cost of tokens by model as Kinemate estimates it: never exact, and unknown (`unpriced`) when a
+ * model with tokens is not in the table, rather than a cost of 0.
+ */
+export function estimatedCost(byModel: ReadonlyMap<string, Tokens>, tokens: Tokens): RunCost {
+  const usd = estimateUsd(byModel);
+  return usd === undefined ? { tokens, usd: 0, usdExact: false, unpriced: true } : { tokens, usd, usdExact: false };
+}
+
+/**
+ * What the test question tick says once it was answered, the same for every AI: the seconds, and the
+ * cost. "US $0.0001" when the program said it, "about US $0.0003" when Kinemate estimated it from
+ * the tokens and the model, and only the seconds when neither the cost nor the price is known.
+ * `cost` is what the program said in US dollars, or the tokens of the model that answered.
+ */
+export function answeredWords(seconds: number, cost?: { usd: number } | { model?: string; tokens: Tokens }): string {
+  const took = `Answered in ${seconds.toFixed(1)} s`;
+  if (!cost) return took;
+  if ("usd" in cost) return `${took} · US $${cost.usd.toFixed(4)}`;
+  const estimate = estimatedCost(new Map([[cost.model ?? "", cost.tokens]]), cost.tokens);
+  const counted = cost.tokens.in + cost.tokens.out + cost.tokens.cacheRead + cost.tokens.cacheWrite;
+  if (estimate.unpriced || counted === 0) return took;
+  return `${took} · about US $${estimate.usd.toFixed(4)}`;
 }

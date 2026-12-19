@@ -12,6 +12,7 @@ import { type ProfileDraft, ProfileFields, useProfileDraft } from "@/components/
 import { FLUID, markWelcomeHandoff, Slide, Swap } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/hooks/use-action";
+import { AGENT } from "@/lib/agent";
 import { api } from "@/lib/api";
 import { ProviderSetup } from "./provider-setup";
 
@@ -22,7 +23,7 @@ type StepName = (typeof STEPS)[number];
 
 const DESCRIPTIONS: Record<StepName, string> = {
   profile: "First, choose how teammates see you. You can change it later in Settings.",
-  ai: "Kinemate uses AI to suggest how your machine moves. Choose how it talks to the AI.",
+  ai: `Kinemate uses AI to suggest how your machine moves. Pick the AI that runs ${AGENT}.`,
 };
 
 /**
@@ -220,26 +221,38 @@ function ProfileStep({ draft, onDone }: { draft: ProfileDraft; onDone: () => voi
   );
 }
 
-/** The AI choice and its ticks. Continue turns on once every tick has passed. */
+/** The AIs as tabs, and the ticks or the next step of the one you pick. Continue turns on once every tick has passed, and saves that AI. */
 function AiStep({ onBack, onFinish }: { onBack: () => void; onFinish: () => void }) {
-  const later = useAction();
+  // One action for both ways out, so only one runs at a time, and the error is always the last one's.
+  const finish = useAction();
+  const router = useRouter();
   return (
     <ProviderSetup>
-      {(body, { passed }) => (
+      {(body, { passed, keep }) => (
         <Tray
           body={body}
-          error={later.error}
+          error={finish.error}
           back={onBack}
           skip={{
             label: "Set up later",
-            disabled: later.pending,
+            disabled: finish.pending,
             onClick: () =>
-              later.run(async () => {
+              finish.run(async () => {
                 await api.post("provider/later", z.null(), {});
                 return onFinish;
               }),
           }}
-          next={{ label: "Continue", disabled: !passed, onClick: onFinish }}
+          next={{
+            label: "Continue",
+            disabled: !passed || finish.pending,
+            onClick: () =>
+              finish.run(async () => {
+                await keep();
+                // The app's frame was drawn before an AI was chosen: draw it again, so the chat's bar knows the AI.
+                router.refresh();
+                return onFinish;
+              }),
+          }}
         />
       )}
     </ProviderSetup>

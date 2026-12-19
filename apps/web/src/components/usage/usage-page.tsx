@@ -3,12 +3,12 @@
 import { type ProviderKind, type RunEnd, RunEnd as RunEnds, type UsageQuery, type UsageRange, UsageReport, type UsageTotal } from "@kinemate/schema";
 import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
-import { KIND_NAMES } from "@/components/provider/ai-status";
+import { KIND_NAMES } from "@/components/provider/providers";
 import { SectionCard } from "@/components/section-card";
 import { Segmented } from "@/components/segmented";
 import { type SelectOption, SelectMenu } from "@/components/select-menu";
 import { api } from "@/lib/api";
-import { countText, END_SHORT, modelName, secondsText, usdText } from "@/lib/run-text";
+import { costNote, countText, END_SHORT, modelName, secondsText, totalUsdText, usdText } from "@/lib/run-text";
 import { type Metric, METRICS, UsageChart } from "./usage-chart";
 import { UsageRuns } from "./usage-runs";
 
@@ -72,12 +72,12 @@ export function UsagePage({ initial, pageSize }: { initial: UsageReport; pageSiz
 
       <SectionCard ariaLabel="Totals">
         <dl className="grid grid-cols-2 divide-border/50 md:grid-cols-4 md:divide-x">
-          <Stat label="Cost" value={usdText({ usd: report.total.usd, usdExact: true })} detail={report.byProvider.some(({ provider }) => provider === "claude-code") ? "Plan runs at API prices" : "Paid by your API key"} />
+          <Stat label="Cost" value={totalUsdText(report.total)} detail={costNote(report.total)} />
           <Stat label="Runs" value={String(report.total.runs)} detail={`In ${choices.workspaces.length} ${choices.workspaces.length === 1 ? "workspace" : "workspaces"}`} />
           <Stat label="Tokens" value={countText(tokens(report.total))} detail={`${countText(report.total.tokens.cacheRead)} read from the cache`} />
           <Stat
             label="Average run"
-            value={report.total.runs ? usdText({ usd: report.total.usd / report.total.runs, usdExact: true }) : "–"}
+            value={averageText(report.total)}
             detail={report.total.runs ? `${secondsText(report.seconds / report.total.runs)} per run` : "No runs yet"}
           />
         </dl>
@@ -90,11 +90,18 @@ export function UsagePage({ initial, pageSize }: { initial: UsageReport; pageSiz
         </div>
       </SectionCard>
 
-      <SectionCard title="Runs" description="Newest first. A run on a Claude plan shows its value at API prices, after ≈.">
+      <SectionCard title="Runs" description="Newest first. A plan run shows its value at API prices. ≈ marks a cost estimated from the tokens.">
         <UsageRuns runs={report.runs} count={report.count} page={report.page} pages={report.pages} size={pageSize} onPage={setPage} />
       </SectionCard>
     </div>
   );
+}
+
+/** What a run cost on average, counting only the runs with a price. */
+function averageText(total: UsageTotal): string {
+  const priced = total.runs - total.unpriced;
+  if (total.runs === 0) return "–";
+  return priced === 0 ? "Cost unknown" : usdText({ usd: total.usd / priced, usdExact: total.estimated + total.unpriced === 0 });
 }
 
 function tokens(total: UsageTotal): number {
@@ -127,7 +134,7 @@ function ByProvider({ rows, chosen }: { rows: UsageReport["byProvider"]; chosen?
                 <div className="meter h-full bg-foreground" style={{ width: `${share}%` }} />
               </div>
               <span className="text-right tabular-nums">
-                {total.runs} {total.runs === 1 ? "run" : "runs"} · {countText(tokens(total))} tokens · {usdText({ usd: total.usd, usdExact: true })}
+                {total.runs} {total.runs === 1 ? "run" : "runs"} · {countText(tokens(total))} tokens · {totalUsdText(total)}
               </span>
             </li>
           );

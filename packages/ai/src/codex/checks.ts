@@ -1,6 +1,7 @@
 import type { CheckProblem, CheckResult, CheckStep, Fix } from "@kinemate/schema";
 import { findCommand, programVersion } from "../acp/find-program.ts";
 import { keepKeyThatWorked, typedOrSaved } from "../key-check.ts";
+import { answeredWords } from "../prices.ts";
 import { errorText, passed, problem } from "../problems.ts";
 import { type Computer, commonFolders, thisComputer } from "../search.ts";
 import { runsOnWords, yourCodexHome } from "./home.ts";
@@ -88,12 +89,13 @@ async function testQuestion(program: string, way: CodexWay): Promise<CheckResult
   const step = "test-question";
   const started = performance.now();
   try {
-    const { said, failed } = await withCodex(program, way, TEST_QUESTION_MS, ({ ask }) => ask("Reply with the single word: ready."));
+    const { said, failed, model, tokens } = await withCodex(program, way, TEST_QUESTION_MS, ({ ask }) => ask("Reply with the single word: ready."));
     if (failed?.end === "plan-limit") return problem(step, "usage-limit", `You reached your Codex usage limit. ${failed.message ?? ""}`.trim(), null);
     if (failed && way.apiKey && /\b401\b|incorrect api key|invalid api key/i.test(failed.message ?? "")) return problem(step, "key-rejected", "OpenAI says this API key isn't valid.", null);
     if (failed) return problem(step, "failed", failed.message ?? "Codex couldn't answer.", null);
     if (!/ready/i.test(said)) return problem(step, "failed", `Codex answered, but not as asked: ${said.trim().slice(0, 200)}`, null);
-    return passed(step, `Answered in ${((performance.now() - started) / 1000).toFixed(1)} s`);
+    // Codex says no price: the cost is Kinemate's estimate from the tokens, as in a run.
+    return passed(step, answeredWords((performance.now() - started) / 1000, tokens && { model, tokens }));
   } catch (error) {
     return problem(step, "failed", errorText(error), null);
   }

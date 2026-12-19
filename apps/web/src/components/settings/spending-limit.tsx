@@ -13,15 +13,13 @@ const LIMITS = [1, 2, 5, 10];
 type Limit = { spendingLimitUsd: number; spendingLimitOn: boolean };
 
 /**
- * Where a run with an API key stops, in US dollars, and whether it stops at all. A change is saved
- * at once; a failed save puts the old one back. On a plan both stay greyed: the plan has its
- * own limits.
+ * The spending limit as the page shows it, and `save`, which saves a change at once; a failed save puts
+ * the old one back. Kept by the card, above the rows that turn with the AI you use, so a switch never
+ * draws the limit again from what the page was sent with.
  */
-export function SpendingLimit({ saved, onPlan }: { saved: Limit; onPlan: boolean }) {
+export function useSpendingLimit(saved: Limit) {
   const [limit, setLimit] = useState(saved);
   const [error, setError] = useState<string>();
-  const choices = [...new Set([...LIMITS, limit.spendingLimitUsd])].sort((a, b) => a - b).map((usd) => ({ value: String(usd), label: `$${usd}` }));
-  const on = limit.spendingLimitOn && !onPlan;
 
   async function save(change: Partial<Limit>) {
     const before = limit;
@@ -34,6 +32,17 @@ export function SpendingLimit({ saved, onPlan }: { saved: Limit; onPlan: boolean
       setError(`The limit was not saved. ${(failure as Error).message}`);
     }
   }
+
+  return { limit, error, save };
+}
+
+/**
+ * Where a run with an API key stops, in US dollars, and whether it stops at all, from
+ * `useSpendingLimit`. On a plan both stay greyed: the plan has its own limits.
+ */
+export function SpendingLimit({ state: { limit, error, save }, onPlan }: { state: ReturnType<typeof useSpendingLimit>; onPlan: boolean }) {
+  const choices = [...new Set([...LIMITS, limit.spendingLimitUsd])].sort((a, b) => a - b).map((usd) => ({ value: String(usd), label: `$${usd}` }));
+  const on = limit.spendingLimitOn && !onPlan;
 
   return (
     <div className="flex flex-col items-start gap-2">

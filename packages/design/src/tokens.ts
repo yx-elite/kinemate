@@ -45,6 +45,8 @@ export type UiColors = {
   hover: string;
   line: string;
   lineStrong: string;
+  /** The lines between rows inside a card: as faint on the card's sheet in dark mode as `line` is on white. */
+  divider: string;
   ink: string;
   muted: string;
   primary: string;
@@ -68,6 +70,7 @@ export const uiColors = {
     hover: "#E3E6EB",
     line: "#DFE2E7",
     lineStrong: "#B5BCC7",
+    divider: "#DFE2E7",
     ink: carbon,
     muted: "#5C626D",
     primary: carbon,
@@ -87,14 +90,15 @@ export const uiColors = {
     hover: "#292D35",
     line: "#262930",
     lineStrong: "#464D59",
+    divider: "#363A42",
     ink: paper,
     muted: "#A9B0BC",
     primary: lime,
     onPrimary: carbon,
-    ok: lime,
+    ok: "#3DD68C",
     busy: "#F59E0B",
     bad: "#F87171",
-    okDot: lime,
+    okDot: "#30A46C",
     busyDot: "#F5A524",
     badDot: "#E5484D",
   },
@@ -323,5 +327,20 @@ export const coverFamilies = {
 export const coverMist = "#F6F4FF";
 
 coverFamilies satisfies LimeFree<typeof coverFamilies>;
+
+/**
+ * The AI providers' own brand colours, for their logos only (`provider-mark.tsx` in the web app): the
+ * one place other makers' colours show in Kinemate. Lime stays the only bright colour of Kinemate's
+ * own screens. Codex (OpenAI) and OpenCode have no colour logo, so theirs take the text colour. The
+ * values come from Lobe Icons (`@lobehub/icons-static-svg` 1.107.0, MIT).
+ */
+export const providerColours = {
+  /** Claude Code's spark. */
+  claude: "#D97757",
+  /** Gemini CLI's star: blue, with green, red and yellow fading in from three sides. */
+  gemini: { blue: "#3186FF", green: "#08B962", red: "#F94543", yellow: "#FABC12" },
+  /** Antigravity's arch: soft blurred patches of Google's colours inside its outline. */
+  antigravity: { yellow: "#FFE432", red: "#FC413D", green: "#00B95C", blue: "#3186FF", amber: "#FBBC04", sky: "#749BFF", lemon: "#FFEE48" },
+} as const;
 
 export const displayFont = { cssVar: "--font-display", family: "Unbounded", weight: 600, tracking: "-0.02em" } as const;

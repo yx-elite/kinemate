@@ -35,7 +35,7 @@
   --accent: var(--km-hover);
   --accent-foreground: var(--km-ink);
   --destructive: var(--km-bad);
-  --border: var(--km-line);
+  --border: var(--km-divider);
   --input: var(--km-line-strong);
   --ring: var(--km-primary);
 }

@@ -4,7 +4,7 @@ import { type Browser, expect, type Locator, type Page, test } from "@playwright
 import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testWorkspaces } from "../playwright.config";
 import { ask, closeWindows, drift, makeLine, preview, stillBox, stillModel } from "./helpers";
 import { bar, card, conveyorTruth, dragToStart, findButton, findForReal, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, playTourOnce, scoreRealRun, sendButton, stepBars, steps, untilDone, welcome } from "./motion-page";
-import { changeSettings, fakeSays } from "./provider";
+import { changeSettings, fakeSays, readSettings } from "./provider";
 
 // The Motion page, with the stand-in Claude Code: it plays a script against the real tool box, so
 // no test spends money. Each test writes its script before it sends.
@@ -34,7 +34,7 @@ test.afterEach(async ({ page, browser, baseURL }) => {
   await stopLeftRun(page, baseURL!).catch(() => undefined);
   await closeWindows(browser);
   await rm(line.parent, { recursive: true, force: true });
-  await changeSettings({ provider: null, voice: undefined, askBeforeChange: undefined });
+  await changeSettings({ provider: null, voice: undefined, askBeforeChange: undefined, models: undefined });
 });
 
 /** Stops the module's run if it still goes on, as the page's Stop does. */
@@ -178,7 +178,7 @@ test("the bar waits small on the dock, opens wide and clears the cards while you
   await expect(hintBox(page)).toBeVisible();
 });
 
-test("you choose the model, effort and tool use of the next run from your Claude Code's own models, the run gets them, and this computer remembers them", { tag: ["@motion", "@chat", "@settings"] }, async ({ page }) => {
+test("you choose the model, effort and tool use of the next run from your Claude Code's own models, the run gets them, and settings.json remembers the model", { tag: ["@motion", "@chat", "@settings"] }, async ({ page }) => {
   await script([{ say: "A quick look." }]);
   await onMotion(page);
   await hintBox(page).click();
@@ -219,11 +219,44 @@ test("you choose the model, effort and tool use of the next run from your Claude
   expect((await sent).postDataJSON()).toMatchObject({ model: "claude-sonnet-5-5", effort: "low", ask: true });
   await expect(footer(card(page))).toContainText("Done");
 
+  // The model is saved for the AI you use, where Settings › AI shows it too.
+  expect((await readSettings()).models).toEqual({ "claude-code": "claude-sonnet-5-5" });
+
   // After a reload the chat is shut, and the bar waits on the dock with the same choices.
   await page.reload();
   await hintBox(page).click();
   await expect(choice).toHaveAccessibleName("Model and effort: Sonnet 5.5, Low");
   await expect(asking).toHaveAccessibleName("Tool use: Ask first");
+});
+
+test("the model menu of an AI Kinemate knows no models of says it is asking until its list comes, and with none says it picks its own", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  // No Codex or Gemini CLI is installed here, so their model lists are stood in: Codex's comes slowly, Gemini CLI has none.
+  let answer!: () => void;
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/ai/models?kind=codex", async (route) => {
+    await held;
+    await route.fulfill({ json: [{ id: "gpt-6.2-sol", name: "GPT-6.2 Sol", about: "", efforts: ["low", "high"] }] });
+  });
+  await page.route("**/api/ai/models?kind=gemini-cli", (route) => route.fulfill({ json: [] }));
+  await changeSettings({ provider: { kind: "codex" } });
+  await onMotion(page);
+  await hintBox(page).click();
+  await bar(page).getByRole("button", { name: /^Model and effort/ }).click();
+  const menu = page.getByRole("dialog", { name: "Model and effort" });
+  await expect(menu).toContainText("Asking Codex for its models…");
+  await expect(menu).not.toContainText("Uses its own default model.");
+  await expect(menu.getByRole("searchbox", { name: "Search models" })).toHaveCount(0);
+  answer();
+  await expect(menu.getByRole("radiogroup", { name: "Model" }).getByRole("radio")).toHaveText([/^GPT-6\.2 Sol/]);
+  await expect(menu.getByRole("searchbox", { name: "Search models" })).toBeVisible();
+  await expect(menu).not.toContainText("Asking Codex");
+
+  await changeSettings({ provider: { kind: "gemini-cli" } });
+  await page.reload();
+  await hintBox(page).click();
+  await bar(page).getByRole("button", { name: /^Model and effort/ }).click();
+  await expect(menu).toContainText("Uses its own default model.");
+  await expect(menu.getByRole("searchbox", { name: "Search models" })).toHaveCount(0);
 });
 
 test("a hint you ask three times this week is offered as a skill: Not now puts it off, Yes keeps it, and / writes it in", { tag: ["@motion", "@chat"] }, async ({ page, baseURL }) => {

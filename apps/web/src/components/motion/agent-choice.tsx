@@ -1,10 +1,13 @@
 "use client";
 
-import { type AiModel, AiModels, DEFAULT_RUN_CHOICE, KNOWN_MODELS, RunEffort, RunModel } from "@kinemate/schema";
+import { type AiModel, DEFAULT_RUN_CHOICE, RunEffort, RunModel } from "@kinemate/schema";
 import { cn } from "cn";
 import { Check, ChevronDown, Shield, ShieldCheck } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { infoOf, modelFor } from "@/components/provider/providers";
+import { useModelList, useModels } from "@/components/provider/use-providers";
 import { ProviderMark } from "@/components/provider-mark";
+import { useSavedChoices } from "@/components/saved-choices";
 import { SearchField } from "@/components/search-field";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckItem, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuTrigger, itemClass } from "@/components/ui/dropdown-menu";
@@ -12,12 +15,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Slider } from "@/components/ui/slider";
 import { useKept } from "@/hooks/use-kept";
-import { AGENT } from "@/lib/agent";
-import { api } from "@/lib/api";
+import { AGENT, ENGINES } from "@/lib/agent";
 import { modelName } from "@/lib/run-text";
 import { EffortSlats } from "./effort-slats";
 
-export type AgentChoice = { model: RunModel; effort: RunEffort; ask: boolean };
+/** No model: the AI's own default, when it can't list its models. */
+export type AgentChoice = { model?: RunModel; effort: RunEffort; ask: boolean };
 
 const EFFORTS: Record<RunEffort, { name: string }> = {
   low: { name: "Low" },
@@ -27,47 +30,37 @@ const EFFORTS: Record<RunEffort, { name: string }> = {
   max: { name: "Max" },
 };
 
-/** The model list, asked once a page load and shared by every bar. */
-const listed: { models?: Promise<AiModel[]> } = {};
-
-/** The models your Claude Code offers. The models Kinemate knows until it answers, or if it can't. */
-function useModels(): AiModel[] {
-  const [models, setModels] = useState(KNOWN_MODELS);
-  useEffect(() => {
-    listed.models ??= api.get("ai/models", AiModels).catch(() => {
-      listed.models = undefined;
-      return KNOWN_MODELS;
-    });
-    let shown = true;
-    void listed.models.then((answer) => shown && setModels(answer));
-    return () => {
-      shown = false;
-    };
-  }, []);
-  return models;
-}
-
-/** The model and effort the next run uses, and whether it asks before each tool, kept on this browser. */
+/**
+ * The model and effort the next run uses, and whether it asks before each tool. The model is the one
+ * saved in settings.json for the AI you use, which Settings › AI shows too: each AI has its own
+ * models, so each keeps its own. The effort and asking are kept on this browser.
+ */
 export function useAgentChoice(): [AgentChoice, (change: Partial<AgentChoice>) => void] {
-  const [model, keepModel] = useKept("km-agent-model");
+  const { choices, chooseModel, provider } = useSavedChoices();
+  const models = useModels(provider);
+  // A model picked before Kinemate kept it in settings.json was Claude's.
+  const [before] = useKept("km-agent-model");
   const [effort, keepEffort] = useKept("km-agent-effort");
   const [ask, keepAsk] = useKept("km-agent-ask");
+  const claude = !provider || ENGINES[provider] === "Claude";
+  const model = modelFor((provider && choices.models[provider]) ?? (claude ? RunModel.safeParse(before).data : undefined), models, provider ?? "claude-code");
   const choice = {
-    model: RunModel.catch(DEFAULT_RUN_CHOICE.model).parse(model),
-    effort: RunEffort.catch(DEFAULT_RUN_CHOICE.effort).parse(effort),
+    model,
+    // The model may change elsewhere, such as in Settings or with another AI, so the effort always fits the model in use.
+    effort: effortFor(RunEffort.catch(DEFAULT_RUN_CHOICE.effort).parse(effort), models.find((listed) => listed.id === model)),
     ask: ask === null ? DEFAULT_RUN_CHOICE.ask : ask === "yes",
   };
   return [
     choice,
     (change) => {
-      if (change.model) keepModel(change.model);
+      if (change.model && provider) chooseModel(provider, change.model);
       if (change.effort) keepEffort(change.effort);
       if (change.ask !== undefined) keepAsk(change.ask ? "yes" : "no");
     },
   ];
 }
 
-/** The efforts a model takes: all of them when Claude Code doesn't say. */
+/** The efforts a model takes: all of them when the AI doesn't say. */
 const effortsOf = (model: AiModel | undefined) => (model?.efforts.length ? model.efforts : RunEffort.options);
 
 /** The effort, or the nearest below it that the model takes: a smaller model may not take the highest. */
@@ -81,15 +74,20 @@ type MenuProps = { choice: AgentChoice; onChoice: (change: Partial<AgentChoice>)
 
 /**
  * The model and effort of the next run, in the bar: the button shows the model's provider and
- * says both, and its card picks them from the models your Claude Code offers, by name only. A
+ * says both, and its card picks them from the models your AI offers, by name only. A
  * search finds a model by its name, and pointing at one says what it is for. The effort is a slider over the efforts the model takes, its slats brighter and livelier the
  * more effort. More effort and a bigger model find more, and cost more.
  */
 export function ChoiceMenu({ choice, onChoice, onOpenChange }: MenuProps) {
-  const models = useModels();
+  const { provider } = useSavedChoices();
+  const { models, asked } = useModelList(provider);
+  // Until an AI is chosen, the models are Claude's.
+  const mark = provider ?? "claude-code";
+  // An AI Kinemate knows no models of shows none until it answered: then it lists them, or has none.
+  const asking = models.length === 0 && !asked;
   const [query, setQuery] = useState("");
   const current = models.find((model) => model.id === choice.model);
-  const name = current?.name ?? modelName(choice.model);
+  const name = current?.name ?? (choice.model ? modelName(choice.model) : "Default model");
   const pick = (id: string) => onChoice({ model: id, effort: effortFor(choice.effort, models.find((model) => model.id === id)) });
   const words = query.trim().toLowerCase();
   const found = words ? models.filter((model) => model.name.toLowerCase().includes(words)) : models;
@@ -105,7 +103,7 @@ export function ChoiceMenu({ choice, onChoice, onOpenChange }: MenuProps) {
       <PopoverTrigger
         render={<Button type="button" variant="quiet" size="sm" className="min-w-0 gap-1.5 px-2 font-normal text-muted-foreground" aria-label={`Model and effort: ${name}, ${EFFORTS[choice.effort].name}`} />}
       >
-        <ProviderMark provider="claude" />
+        <ProviderMark kind={mark} />
         <span className="truncate">
           {name} · {EFFORTS[choice.effort].name}
         </span>
@@ -116,7 +114,7 @@ export function ChoiceMenu({ choice, onChoice, onOpenChange }: MenuProps) {
             and every word 16 px, so they line up. */}
         <div className="flex flex-col gap-2 px-2 pt-2.5 pb-2.5">
           <p className="px-2 text-xs text-muted-foreground">Model</p>
-          <SearchField label="Search models" value={query} onChange={setQuery} />
+          {models.length > 0 && <SearchField label="Search models" value={query} onChange={setQuery} />}
         </div>
         {/* Five models show at once; the rest scroll, or the search finds them. */}
         <ScrollArea className="max-h-40 border-t" fade>
@@ -132,12 +130,16 @@ export function ChoiceMenu({ choice, onChoice, onOpenChange }: MenuProps) {
                 className={cn(itemClass, "w-full text-left")}
                 onClick={() => pick(model.id)}
               >
-                <ProviderMark provider="claude" className="text-muted-foreground" />
+                <ProviderMark kind={mark} />
                 <span className="min-w-0 flex-1 truncate">{model.name}</span>
                 {model.id === choice.model && <Check size={14} />}
               </button>
             ))}
-            {found.length === 0 && <p className="px-2 py-1.5 text-[13px] text-muted-foreground">No model is called &ldquo;{query.trim()}&rdquo;.</p>}
+            {found.length === 0 && (
+              <p className="px-2 py-1.5 text-[13px] text-muted-foreground">
+                {asking ? `Asking ${infoOf(mark).name} for its models…` : models.length === 0 ? "Uses its own default model." : <>No model is called &ldquo;{query.trim()}&rdquo;.</>}
+              </p>
+            )}
           </div>
         </ScrollArea>
         <div className="flex flex-col gap-2 border-t px-2 pt-2.5 pb-3">

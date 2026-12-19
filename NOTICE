@@ -10,5 +10,9 @@ DiceBear (MIT License, Copyright (c) 2024 Florian Körner)
 Notionists artwork (CC0 1.0, by Zoish)
   - The faces in the default profile pictures.
 
+Lobe Icons (MIT License, Copyright (c) 2023 LobeHub)
+  - The colour marks of Antigravity and Gemini CLI, and the AI brand colours
+    (apps/web/src/components/provider-mark.tsx, packages/design/src/tokens.ts).
+
 Some designs follow ideas from Orca (MIT License) and T3 Code (MIT License). No code was copied
 from them. See docs/ai-provider.md.

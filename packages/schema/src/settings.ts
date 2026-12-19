@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { RunModel } from "./ai-run.ts";
 import { Profile } from "./person.ts";
+import { ProviderKind } from "./provider.ts";
 
 export const Theme = z.enum(["light", "dark", "system"]);
 export type Theme = z.infer<typeof Theme>;
@@ -119,6 +121,8 @@ export const AppSettings = z.object({
   spendingLimitUsd: z.number().positive().max(100).default(2),
   /** Whether runs with an API key stop at `spendingLimitUsd`. A Claude plan has its own limits instead. */
   spendingLimitOn: z.boolean().default(true),
+  /** The model Kinora runs on, for each way to the AI you picked one for. Another way keeps its own. Older files leave it out. */
+  models: z.partialRecord(ProviderKind, RunModel).default({}),
   /** Kinora's changes to the saved motion wait for your Accept or Reject. Off, they go in at once, each with Undo. Older files leave it out. */
   askBeforeChange: z.boolean().default(true),
   // The Display card's switches. Older files leave them out.
@@ -147,6 +151,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   skills: [],
   spendingLimitUsd: 2,
   spendingLimitOn: true,
+  models: {},
   askBeforeChange: true,
   seeThrough: true,
   floorGrid: true,
@@ -168,6 +173,7 @@ export const SettingsChange = z
     profile: AppSettings.shape.profile,
     spendingLimitUsd: AppSettings.shape.spendingLimitUsd.unwrap(),
     spendingLimitOn: AppSettings.shape.spendingLimitOn.unwrap(),
+    models: AppSettings.shape.models.unwrap(),
     askBeforeChange: AppSettings.shape.askBeforeChange.unwrap(),
     seeThrough: AppSettings.shape.seeThrough.unwrap(),
     floorGrid: AppSettings.shape.floorGrid.unwrap(),
