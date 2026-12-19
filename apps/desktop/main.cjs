@@ -2,11 +2,11 @@ const { app, BrowserWindow } = require("electron");
 const { spawn } = require("node:child_process");
 const path = require("node:path");
 
-// The web app sits next to this folder: apps/web.
-const web = path.join(__dirname, "..", "web");
-const next = path.join(web, "node_modules", "next", "dist", "bin", "next");
-const url = "http://127.0.0.1:3210";
-let server;
+// The standalone web app, built with KINEMATE_DESKTOP=1 (pnpm build:web, see build.mjs).
+const server = path.join(__dirname, "..", "web", ".next", "standalone", "apps", "web", "server.js");
+const port = 3210;
+const url = `http://127.0.0.1:${port}`;
+let helper;
 
 // Ask the app every half second until it answers, for up to one minute.
 async function waitFor(address) {
@@ -21,15 +21,16 @@ async function waitFor(address) {
 }
 
 app.whenReady().then(async () => {
-  // Start the built web app, the same as "pnpm start" in apps/web.
-  server = spawn("node", [next, "start", "-H", "127.0.0.1", "-p", "3210"], {
-    cwd: web,
+  // Electron runs the helper as plain Node, so the person needs no Node of their own.
+  // The programs the helper starts with "its own Node", such as the packer, inherit this too.
+  helper = spawn(process.execPath, [server], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", PORT: String(port), HOSTNAME: "127.0.0.1" },
     stdio: "inherit",
   });
   await waitFor(url);
   new BrowserWindow({ width: 1400, height: 900 }).loadURL(url);
 });
 
-// Closing the window quits the app and stops the web app with it.
+// Closing the window quits the app and stops the helper with it.
 app.on("window-all-closed", () => app.quit());
-app.on("quit", () => server?.kill());
+app.on("quit", () => helper?.kill());

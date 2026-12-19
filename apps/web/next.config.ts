@@ -1,6 +1,11 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
+// The desktop app builds a standalone folder: the helper and only the files it needs, no pnpm.
+const desktop = process.env.KINEMATE_DESKTOP === "1";
+
 const nextConfig: NextConfig = {
+  ...(desktop && { output: "standalone", outputFileTracingRoot: path.join(import.meta.dirname, "..", "..") }),
   experimental: {
     agentFeedback: true,
   },
