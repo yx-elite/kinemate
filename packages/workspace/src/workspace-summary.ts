@@ -6,6 +6,7 @@ import { listModules } from "./list-modules.ts";
 import { displayPath, isNetworkPath } from "./location.ts";
 import { WORKSPACE_SUFFIX, workspacePaths } from "./paths.ts";
 import { currentProfile } from "./person.ts";
+import { loadSettings } from "./settings-store.ts";
 import { listRecent } from "./recent.ts";
 
 async function readWorkspaceOverview({ id, path: root }: RecentWorkspace) {
@@ -69,6 +70,8 @@ export async function listRecentBuilders(lockOf: LockOf): Promise<CardBuilders> 
 
 /** Every known workspace and its modules, for the quick-search palette. */
 export async function listSearchWorkspaces(): Promise<SearchWorkspace[]> {
-  const items = await Promise.all((await listRecent()).map(readWorkspaceOverview));
-  return items.map(({ id, name, folder, network, modules }) => ({ id, name, folder, network, modules }));
+  // Every workspace on the list, also one whose share is away: it comes with its problem, so the
+  // desktop app's tabs keep it instead of closing them.
+  const items = await Promise.all((await loadSettings()).recentWorkspaces.toSorted((a, b) => b.lastOpenedAt.localeCompare(a.lastOpenedAt)).map(readWorkspaceOverview));
+  return items.map(({ id, name, folder, network, modules, problem }) => ({ id, name, folder, network, modules, problem }));
 }

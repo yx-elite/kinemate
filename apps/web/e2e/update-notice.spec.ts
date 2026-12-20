@@ -1,32 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
+import { fakeApp, inDesktopApp } from "./desktop-app";
 
 // The "update ready" notice of the desktop app: a dot on your face in the rail, the first row of
 // your menu and a card at the foot of the side panel. The tests stand in for the app's bridge.
-
-/** What the stand-in bridge lets a test do and see. */
-type FakeApp = { announce: (version: string) => void; restarts: number };
-const fakeApp = (page: Page) => page.evaluateHandle(() => (window as unknown as { fakeApp: FakeApp }).fakeApp);
-
-/** Makes the page believe it runs in the desktop app, with `ready` downloaded and waiting. Its restart never ends, as the real app quits. */
-const inDesktopApp = (page: Page, ready: string | null) =>
-  page.addInitScript((ready) => {
-    const listeners = new Set<(version: string) => void>();
-    const app: FakeApp = { announce: (version) => listeners.forEach((listener) => listener(version)), restarts: 0 };
-    Object.assign(window, {
-      fakeApp: app,
-      kinemateDesktop: {
-        updateReady: async () => ready,
-        onUpdateReady: (listener: (version: string) => void) => {
-          listeners.add(listener);
-          return () => listeners.delete(listener);
-        },
-        restartToUpdate: () => {
-          app.restarts += 1;
-          return new Promise(() => {});
-        },
-      },
-    });
-  }, ready);
 
 const face = (page: Page) => page.getByRole("button", { name: "Your profile and settings" });
 const dot = (page: Page) => face(page).locator("[data-update-dot]");
@@ -63,7 +39,7 @@ test("in a browser, with no desktop app around it, no update notice shows", { ta
 });
 
 test("a downloaded update shows on your face, in your menu and in the side panel, and Restart asks the app once", { tag: ["@home"] }, async ({ page }) => {
-  await inDesktopApp(page, "0.2.0");
+  await inDesktopApp(page, { ready: "0.2.0" });
   await page.goto("/");
   await showsVersion(page, "0.2.0");
 
@@ -81,7 +57,7 @@ test("a downloaded update shows on your face, in your menu and in the side panel
 });
 
 test("an update that finishes downloading while you work shows without a reload", { tag: ["@home"] }, async ({ page }) => {
-  await inDesktopApp(page, null);
+  await inDesktopApp(page);
   await page.goto("/");
   await showsNothing(page);
 

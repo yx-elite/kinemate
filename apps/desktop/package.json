@@ -27,6 +27,7 @@
       "main.cjs",
       "preload.cjs",
       "updates.cjs",
+      "window.cjs",
       "package.json"
     ],
     "extraResources": [

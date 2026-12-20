@@ -34,6 +34,9 @@ async function savedLook() {
   return settings instanceof KinemateError ? DEFAULT_SETTINGS : settings;
 }
 
+// The desktop app says so on <html> before the first picture, so the room for its top row is there from the start.
+const MARK_DESKTOP = "if(window.kinemateDesktop)document.documentElement.dataset.desktop=window.kinemateDesktop.platform";
+
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const { theme, seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, models, provider } = await savedLook();
   return (
@@ -41,9 +44,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       data-theme={theme}
       data-solid={seeThrough ? undefined : ""}
+      // The script below adds `data-desktop` before React looks.
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${unbounded.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
+        <script dangerouslySetInnerHTML={{ __html: MARK_DESKTOP }} />
         <SavedChoices saved={{ seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, models }} provider={provider?.kind ?? null}>{children}</SavedChoices>
       </body>
     </html>

@@ -28,6 +28,33 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
 8. The app looks for a new version when it starts and every 4 hours (`updates.cjs`). See
    [Updates](#updates).
 
+## The top row and its tabs
+
+The app hides the system's title bar, and the page draws the window's top row itself, 40 px high
+(`apps/web/src/components/desktop/`). In a browser there is no row: the page only draws it when the
+app's bridge (`window.kinemateDesktop`) is there.
+
+- **Tabs.** The first tab is Home: only an icon, it never closes and never moves. Home, Settings and
+  every page that is not a module show in it. Every other tab is one module, with its workspace's
+  cover; the workspace's name shows when you point at it. A link to a module shows its tab, or opens
+  one: right after the tab you came from, or at the end when you came from Home. A tab remembers the
+  page of the module it showed. "+" goes to Home, to pick a module.
+- **The tab that shows follows from the page's address**, so every link, the search and the
+  shortcuts work as before. Which tabs are open, their order and where each was is layout: the
+  browser keeps it under `km-tabs` (`apps/web/src/lib/tabs.ts`), and it is there again after a restart.
+- **Keys.** Ctrl+W or ⌘W closes the module's tab (never Home, never the window), Ctrl+Tab and
+  Ctrl+Shift+Tab go round the tabs, and Ctrl or ⌘ with 1 to 9 picks one (9 is the last). The
+  middle button closes a tab too, and a drag moves it.
+- **A module renamed or deleted** here or by a teammate: its tab takes the new name, or closes. The
+  row asks the helper every 30 seconds, and at once after a rename or a delete in this window.
+- **The window.** The row's empty part moves the window. On a Mac the system's three buttons stand
+  at the row's left (the row leaves them 80 px, except in full screen). On Windows the page draws
+  minimise, maximise and close, and asks the app through the bridge (`apps/desktop/window.cjs`).
+- A page keeps nothing alive when you switch tabs: the tab comes back to the same address, and the
+  page loads again.
+
+The browser tests stand in for the bridge (`apps/web/e2e/desktop.spec.ts`, area `@desktop`).
+
 ## What the app carries
 
 Everything sits in `resources/bundle` of the installed app, built into `apps/desktop/.cache/bundle`:

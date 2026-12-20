@@ -10,6 +10,7 @@ import { AppDialog } from "@/components/app-dialog";
 import { DeleteForm } from "@/components/delete-form";
 import { api } from "@/lib/api";
 import { workspaceHref } from "@/lib/hrefs";
+import { namesChanged } from "@/lib/module-signals";
 
 type Props = {
   workspace: Pick<WorkspaceCard, "id" | "name" | "path">;
@@ -26,7 +27,11 @@ type Props = {
 export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, children }: Props) {
   const router = useRouter();
   const [deleting, setDeleting] = useState(false);
-  const leave = () => (leaveOnRemove ? router.push("/") : router.refresh());
+  const leave = () => {
+    namesChanged();
+    if (leaveOnRemove) router.push("/");
+    else router.refresh();
+  };
 
   async function remove() {
     try {

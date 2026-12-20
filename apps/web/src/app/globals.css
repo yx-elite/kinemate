@@ -16,6 +16,9 @@
   }
 }
 
+/* Only in the desktop app, where the page draws the window's top row itself (`data-desktop` on <html>). */
+@custom-variant desktop (html[data-desktop] &);
+
 /* Every colour comes from @kinemate/design. This file only gives shadcn's names to our tokens.
    A dark island sets them again from its own dark tokens. */
 :root,
@@ -750,6 +753,47 @@
   background-color: var(--km-ink);
   color: var(--km-shell);
   box-shadow: var(--shadow-float);
+}
+
+/* The desktop app hides the system's title bar, and the page draws the window's top row: the tabs, and on Windows the
+   window's buttons. `data-desktop` is on <html> before the first picture, so the 40 px of the row are kept free from the
+   start and the page under it never jumps. In a browser none of this applies. */
+html[data-desktop] {
+  --desktop-row: 40px;
+  & body {
+    padding-top: var(--desktop-row);
+  }
+  /* The window takes every click on the row's empty part, also under something that floats over it: those say they are not the row. */
+  & :is(.float, .float-tray, .menu, .tip) {
+    -webkit-app-region: no-drag;
+  }
+}
+/* The row's empty part moves the window when you drag it (`window-drag`); its tabs and buttons take clicks (`window-hold`). */
+@utility window-drag {
+  -webkit-app-region: drag;
+}
+@utility window-hold {
+  -webkit-app-region: no-drag;
+}
+/* A workspace's cover as a small chip on its module's tab, with the slim 3 px corner: a tile's corner would make it a blob. */
+@utility tab-cover {
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 1px var(--edge);
+}
+/* The small "x" that closes a tab. */
+@utility tab-x {
+  @apply focus-ring;
+  border-radius: var(--radius-sm);
+  &:hover {
+    background-color: var(--km-line);
+  }
+}
+/* The window's close button on Windows: an `item` that turns red while you point at it, as on every Windows window. */
+@utility window-close {
+  &:hover {
+    background-color: var(--km-bad);
+    color: var(--km-on-primary);
+  }
 }
 
 /* The rounded frame around the panel and the page. On a phone it fills the screen edge to edge. */

@@ -10,6 +10,7 @@ import { cn } from "cn";
 import { ErrorNote } from "@/components/error-note";
 import { type ProfileDraft, ProfileFields, useProfileDraft } from "@/components/profile-fields";
 import { FLUID, markWelcomeHandoff, Slide, Swap } from "@/components/reveal";
+import { DesktopRow } from "@/components/desktop/desktop-row";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/hooks/use-action";
 import { AGENT } from "@/lib/agent";
@@ -59,7 +60,9 @@ export function Welcome({ user, profile }: { user: string; profile?: Profile }) 
   return (
     <MotionConfig reducedMotion="user" transition={{ duration: 0.25, ease }}>
       {/* The page takes the app's own inside colour, so the lifted card stands out from it. */}
-      <div className="flex flex-1 flex-col bg-shell">
+      {/* In the desktop app the window's top row lies over the page's colour, bare: no tabs before the app is set up. */}
+      <DesktopRow />
+      <div className="flex flex-1 flex-col bg-shell desktop:-mt-(--desktop-row) desktop:pt-(--desktop-row)">
         {/* More space below than above, so the page sits a little above the middle, where it looks centred. */}
         <motion.main
           initial={false}

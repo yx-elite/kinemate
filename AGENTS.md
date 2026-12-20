@@ -348,6 +348,13 @@ truth files say what moves and where each pin is; the score can't score them yet
       still works beside it. The motion timeline's sideways bar, at its foot while you zoom in, wears
       the same recipe on a thumb of its own, because its ruler and bars scroll together without a
       `<ScrollArea>`.
+    - `window-drag`, `window-hold`, `tab-cover`, `tab-x` and `window-close`: the desktop app's top row
+      (`DesktopRow` in `components/desktop/`), 40 px, only where the app's bridge is (`desktop:` variant,
+      `data-desktop` on `<html>`). Its tabs are `item`s whose raised look slides (`useThumb`); Home is
+      first, an icon, and stays. A module's tab wears its workspace's cover as a 14 px chip with the slim
+      3 px corner. The row's empty part moves the window (`window-drag`), so everything you click in it
+      is `window-hold`. On Windows its minimise, maximise and close are `item`s, and close turns red
+      while you point at it. See "The top row and its tabs" in `docs/desktop.md`.
     - `glass`: the sticky top bar only. Over a still or dimmed page, glass just looks grey.
     - `shell`: the frame around the panel and the page.
     - `still`: a small picture of a shot of the showcase tour, in the Tour card and the storyboard.

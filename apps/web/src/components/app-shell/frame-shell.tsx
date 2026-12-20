@@ -105,7 +105,8 @@ export function FrameShell({ panel, title, current, you, stage, children }: { pa
   return (
     <IssueUrl value={you.issueUrl}>
     <FoldContext value={stage ? stageFold : fold}>
-      <div ref={frameScope} className={`grid h-dvh grid-cols-[52px_minmax(0,1fr)] py-2.5 pr-2.5 max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] max-md:p-0 ${dragging ? "select-none" : ""}`}>
+      {/* In the desktop app the window's top row stands above the frame, and the frame starts right under it. */}
+      <div ref={frameScope} className={`grid h-[calc(100dvh-var(--desktop-row,0px))] grid-cols-[52px_minmax(0,1fr)] py-2.5 pr-2.5 desktop:pt-0 max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] max-md:p-0 ${dragging ? "select-none" : ""}`}>
         <Rail current={current} you={you} />
         <div className="shell-frame flex min-h-0 min-w-0">
         <div className="shell relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
@@ -157,7 +158,7 @@ export function FrameShell({ panel, title, current, you, stage, children }: { pa
 
       <AnimatePresence>
         {drawerOpen && (
-          <motion.div className="fixed inset-0 z-30 md:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <motion.div className="fixed inset-0 z-30 desktop:top-(--desktop-row) md:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <button type="button" aria-label="Close panel" className="absolute inset-0 bg-carbon/40" onClick={() => setDrawerPage(null)} />
             <motion.aside
               aria-label="Side panel"

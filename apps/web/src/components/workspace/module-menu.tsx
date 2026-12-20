@@ -14,6 +14,7 @@ import { useAction } from "@/hooks/use-action";
 import { DeleteForm } from "@/components/delete-form";
 import { ApiError, api } from "@/lib/api";
 import { moduleHref, workspaceHref } from "@/lib/hrefs";
+import { namesChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
 import { copyPath, revealLabel } from "@/components/workspace-menu";
 
@@ -69,6 +70,7 @@ export function ModuleMenu({ workspace, module, className, children }: Props) {
               await api.delete(here.slice(1), { window: windowId() });
               return () => {
                 toast.success(`Deleted ${module.name}`);
+                namesChanged();
                 close();
                 // Deleting the module you look at leads to its workspace; anywhere else the lists just update.
                 if (pathname.startsWith(here)) router.push(workspaceHref(workspace.id));
@@ -103,6 +105,7 @@ function RenameForm({ workspaceId, module, close }: { workspaceId: string; modul
             const renamed = await api.post(moduleHref(workspaceId, module.id).slice(1), z.object({ name: z.string() }), { seen: module.name, name, window: windowId() });
             return () => {
               toast.success(`Renamed to ${renamed.name}`);
+              namesChanged();
               close();
               router.refresh();
             };

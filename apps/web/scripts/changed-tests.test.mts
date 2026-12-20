@@ -101,7 +101,7 @@ describe("playwrightArgs", () => {
   });
 
   it("has no --grep when every area runs", () => {
-    const all = new Set(["@home", "@welcome", "@settings", "@model", "@look", "@motion", "@chat", "@versions", "@teamwork"] as const);
+    const all = new Set(["@home", "@welcome", "@settings", "@model", "@look", "@motion", "@chat", "@versions", "@teamwork", "@desktop"] as const);
     expect(playwrightArgs(all, [], [])).toEqual(["test", "--grep-invert", "@local", "--pass-with-no-tests"]);
   });
 });

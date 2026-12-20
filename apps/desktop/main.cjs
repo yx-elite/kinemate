@@ -4,6 +4,7 @@ const { createWriteStream, mkdirSync } = require("node:fs");
 const { createServer } = require("node:net");
 const path = require("node:path");
 const { startUpdates } = require("./updates.cjs");
+const { chromeOptions, connectWindow, handleWindowButtons } = require("./window.cjs");
 
 // Everything the app runs, built by pnpm build:web and pnpm build:python into .cache/bundle. The
 // installed app carries the same folder in its resources.
@@ -21,8 +22,19 @@ let helper;
 let window;
 
 // Shown at once, so a slow first start never looks like nothing happened.
+// On Windows the window has no frame of its own, so this page brings a minimise and a close button
+// until the app's own top row takes over.
+const STARTING_BUTTONS =
+  process.platform === "darwin"
+    ? ""
+    : `<div style="position:fixed;top:0;right:0;display:flex;-webkit-app-region:no-drag">${[
+        ["minimise", "&#x2013;"],
+        ["close", "&#x2715;"],
+      ]
+        .map(([act, sign]) => `<button onclick="kinemateDesktop.window.${act}()" style="width:46px;height:40px;border:0;background:none;color:inherit;font:14px system-ui">${sign}</button>`)
+        .join("")}</div>`;
 const STARTING = `data:text/html;charset=utf-8,${encodeURIComponent(
-  `<title>Kinemate</title><body style="margin:0;height:100vh;display:grid;place-items:center;font:15px system-ui;background:#101214;color:#c9ced6">Starting Kinemate...</body>`,
+  `<title>Kinemate</title><body style="margin:0;height:100vh;display:grid;place-items:center;font:15px system-ui;background:#101214;color:#c9ced6;-webkit-app-region:drag">${STARTING_BUTTONS}Starting Kinemate...</body>`,
 )}`;
 
 // The first free port from PORTS, else any free one.
@@ -114,6 +126,7 @@ else {
     if (window?.isMinimized()) window.restore();
     window?.focus();
   });
+  handleWindowButtons((event) => BrowserWindow.fromWebContents(event.sender));
   app.whenReady().then(open);
 }
 
@@ -122,8 +135,10 @@ async function open() {
     width: 1400,
     height: 900,
     backgroundColor: "#101214",
+    ...chromeOptions(),
     webPreferences: { preload: path.join(__dirname, "preload.cjs") },
   });
+  connectWindow(window);
   window.loadURL(STARTING);
   const url = `http://127.0.0.1:${await freePort()}`;
   // A link that leaves Kinemate, such as "Report on GitHub", opens in the person's own browser,

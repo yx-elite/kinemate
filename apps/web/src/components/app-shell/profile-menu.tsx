@@ -23,9 +23,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { usePhone } from "@/hooks/use-phone";
-import { restartToUpdate, useUpdateReady } from "@/lib/desktop";
+import { restartToUpdate, useDesktop, useUpdateReady } from "@/lib/desktop";
 import { DOCS_URL } from "@/lib/links";
-import { keysOf, SHORTCUTS, useMac } from "@/lib/shortcuts";
+import { keysOf, SHORTCUTS, TAB_SHORTCUTS, useMac } from "@/lib/shortcuts";
 import { RailTip, railButton } from "./rail";
 
 /** You as the rail shows you, with this copy's version and its new-issue link. The helper fills it in. */
@@ -119,8 +119,10 @@ function ThemeRow() {
   );
 }
 
-/** Every app-wide shortcut, read from `SHORTCUTS`, so a new one shows here by itself. */
+/** Every app-wide shortcut, read from `SHORTCUTS`, so a new one shows here by itself. In the desktop app, those of its tabs too. */
 function ShortcutsDialog({ open, onOpenChange, mac }: { open: boolean; onOpenChange: (open: boolean) => void; mac: boolean }) {
+  const desktop = useDesktop();
+  const rows = [...Object.values(SHORTCUTS).map((shortcut) => ({ label: shortcut.label, keys: keysOf(shortcut, mac) })), ...(desktop ? TAB_SHORTCUTS.map(({ label, keys }) => ({ label, keys: keys[mac ? 0 : 1] })) : [])];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[400px]">
@@ -128,11 +130,11 @@ function ShortcutsDialog({ open, onOpenChange, mac }: { open: boolean; onOpenCha
           <DialogHeading title="Keyboard shortcuts" description="These work on every page." />
           <DialogBody className="gap-0 pt-3">
             <dl className="grid">
-              {Object.values(SHORTCUTS).map((shortcut) => (
-                <div key={shortcut.label} className="flex h-10 items-center justify-between border-b border-border/50 text-[13px] last:border-b-0">
-                  <dt>{shortcut.label}</dt>
+              {rows.map(({ label, keys }) => (
+                <div key={label} className="flex h-10 items-center justify-between border-b border-border/50 text-[13px] last:border-b-0">
+                  <dt>{label}</dt>
                   <dd>
-                    <Tag>{keysOf(shortcut, mac)}</Tag>
+                    <Tag>{keys}</Tag>
                   </dd>
                 </div>
               ))}
