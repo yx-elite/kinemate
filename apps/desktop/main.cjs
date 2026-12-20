@@ -3,6 +3,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const { createWriteStream, mkdirSync } = require("node:fs");
 const { createServer } = require("node:net");
 const path = require("node:path");
+const { startUpdates } = require("./updates.cjs");
 
 // Everything the app runs, built by pnpm build:web and pnpm build:python into .cache/bundle. The
 // installed app carries the same folder in its resources.
@@ -117,7 +118,12 @@ else {
 }
 
 async function open() {
-  window = new BrowserWindow({ width: 1400, height: 900, backgroundColor: "#101214" });
+  window = new BrowserWindow({
+    width: 1400,
+    height: 900,
+    backgroundColor: "#101214",
+    webPreferences: { preload: path.join(__dirname, "preload.cjs") },
+  });
   window.loadURL(STARTING);
   const url = `http://127.0.0.1:${await freePort()}`;
   // A link that leaves Kinemate, such as "Report on GitHub", opens in the person's own browser,
@@ -129,6 +135,8 @@ async function open() {
   });
   const { child, logFile } = startHelper(new URL(url).port);
   helper = child;
+  // The helper stops first, so the installer finds none of the app's programs running.
+  startUpdates({ window, ours: (page) => page.startsWith(url), beforeInstall: () => stopHelper(child) });
   try {
     await waitFor(url, child);
     window.loadURL(url);

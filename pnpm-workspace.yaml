@@ -30,3 +30,6 @@ ignoredOptionalDependencies:
 # 0.18.2). Every package uses the web app's own katex instead, so the maths matches its styles.
 overrides:
   katex: "^0.19.1"
+  # electron-updater, which the desktop app ships, asks for a semver 7 with a known security bug
+  # (fixed in 7.8.6).
+  "semver@>=7.0.0 <7.8.6": "^7.8.6"

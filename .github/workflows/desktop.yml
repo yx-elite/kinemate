@@ -2,10 +2,12 @@ name: Desktop app
 
 # Builds the desktop app on GitHub's Mac and Windows computers, so a clean PC can install and test it
 # with nothing else set up. Pull requests run it when they change the app or a lock file, and every
-# push to main runs it, so any other change that breaks the app shows after one merge.
+# push to main runs it, so any other change that breaks the app shows after one merge. A version tag
+# (v0.2.0) also puts the installers in a draft release, which a person publishes by hand.
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
     paths:
       - apps/desktop/**
@@ -26,7 +28,13 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    # Lets a version tag's run make the draft release.
+    permissions:
+      contents: write
     env:
+      # The Mac app is signed and notarized once the Apple secrets are set, except on pull requests,
+      # which stay quick. Without them it is packed unsigned, as before.
+      SIGN_MAC: ${{ matrix.os == 'macos-latest' && github.event_name != 'pull_request' && secrets.MAC_CERTIFICATE != '' }}
       # The app carries a copy of the Python under .venv, so it must be uv's standalone build, which
       # still runs from another folder. The runner's own Python may not.
       UV_PYTHON_PREFERENCE: only-managed
@@ -60,13 +68,41 @@ jobs:
       - name: Build the private Python
         run: pnpm --filter @kinemate/desktop build:python
 
+      - name: Check the tag matches the app's version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          version=$(node -p "require('./apps/desktop/package.json').version")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "The tag is $GITHUB_REF_NAME, but apps/desktop/package.json says $version."
+            exit 1
+          fi
+
       - name: Pack the app
-        run: pnpm --filter @kinemate/desktop dist
+        shell: bash
+        run: pnpm --filter @kinemate/desktop dist --publish ${{ startsWith(github.ref, 'refs/tags/v') && 'always' || 'never' }}
+        env:
+          CSC_LINK: ${{ env.SIGN_MAC == 'true' && secrets.MAC_CERTIFICATE || '' }}
+          CSC_KEY_PASSWORD: ${{ env.SIGN_MAC == 'true' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
+          APPLE_ID: ${{ env.SIGN_MAC == 'true' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ env.SIGN_MAC == 'true' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ env.SIGN_MAC == 'true' && secrets.APPLE_TEAM_ID || '' }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # The same check on the packed app, in case packing left something out.
       - name: Check the packed app
         if: runner.os == 'macOS'
         run: pnpm --filter @kinemate/desktop check "$PWD/apps/desktop/.cache/dist/mac-arm64/Kinemate.app/Contents/Resources/bundle" "$PWD/apps/desktop/.cache/dist/mac-arm64/Kinemate.app/Contents/MacOS/Kinemate"
+
+      # Running the app must leave it as it was signed: a file written inside breaks its seal, and
+      # macOS then refuses to open it. Then the signed app must update itself, as only a signed one can.
+      - name: Check the signed app
+        if: env.SIGN_MAC == 'true'
+        run: |
+          app=apps/desktop/.cache/dist/mac-arm64/Kinemate.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          spctl --assess --type execute --verbose "$app"
+          node apps/desktop/check-update.mjs apps/desktop/.cache/dist "$app/Contents/MacOS/Kinemate"
 
       # Installs the app the way a person does, then runs it as a brand-new PC would: with no Visual
       # C++ runtime in Windows and nothing on the PATH but Windows itself. GitHub's computers have
@@ -116,6 +152,10 @@ jobs:
           }
           if ($bareLoads) { throw "The Visual C++ runtime was not hidden, so this check proves nothing." }
           if (-not $works) { throw "The installed app does not work on a new PC." }
+
+      - name: Check the installed app updates itself
+        if: runner.os == 'Windows'
+        run: node apps/desktop/check-update.mjs apps/desktop/.cache/dist "$env:LOCALAPPDATA\Programs\Kinemate\Kinemate.exe"
 
       - uses: actions/upload-artifact@v7
         with:

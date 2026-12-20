@@ -25,6 +25,8 @@
     },
     "files": [
       "main.cjs",
+      "preload.cjs",
+      "updates.cjs",
       "package.json"
     ],
     "extraResources": [
@@ -36,12 +38,16 @@
     "directories": {
       "output": ".cache/dist"
     },
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
     "mac": {
       "target": [
-        "dmg"
+        "dmg",
+        "zip"
       ],
-      "identity": null,
-      "icon": ".cache/icons/mac.png"
+      "icon": ".cache/icons/mac.png",
+      "hardenedRuntime": true,
+      "entitlements": "entitlements.mac.plist",
+      "entitlementsInherit": "entitlements.mac.plist"
     },
     "win": {
       "target": [
@@ -54,6 +60,17 @@
         }
       ],
       "icon": ".cache/icons/windows.png"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "yx-elite",
+        "repo": "kinemate",
+        "releaseType": "draft"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }
