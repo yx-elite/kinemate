@@ -25,6 +25,8 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
    workers it starts in process groups of their own.
 7. When the app ends without asking, such as by Force Quit or Task Manager, the IPC channel closes,
    and `helper.cjs` makes the helper quit the same way. No helper is left holding the port or locks.
+8. The app looks for a new version when it starts and every 4 hours (`updates.cjs`). See
+   [Updates](#updates).
 
 ## What the app carries
 
@@ -43,6 +45,11 @@ Everything sits in `resources/bundle` of the installed app, built into `apps/des
   about a quarter of them, with none of VTK's Python code.
 - `helper.cjs`: starts the helper and makes it quit when the app is gone.
 
+The private Python sits inside the signed app, and a file written there breaks the app's seal: macOS
+then refuses to open it. So the build compiles all of its Python code ahead, in a form Python trusts
+without reading the source again, and a `sitecustomize.py` tells it never to write what it compiles,
+whichever program starts it.
+
 ## Build it
 
 From the repo root, after `pnpm install` and `uv sync`:
@@ -55,9 +62,12 @@ pnpm --filter @kinemate/desktop start          # open it, without an installer
 pnpm --filter @kinemate/desktop dist           # the icons, then the installer, in apps/desktop/.cache/dist
 ```
 
-macOS builds a `.dmg`, Windows a one-click installer (`.exe`) that installs for one person in
-`%LOCALAPPDATA%\Programs\Kinemate`. Each system builds its own. The app is not signed yet, so macOS
-asks before the first start.
+macOS builds a `.dmg` and a `.zip` (the zip is what updates download), Windows a one-click
+installer (`.exe`) that installs for one person in `%LOCALAPPDATA%\Programs\Kinemate`. Each system
+builds its own. A local build is signed only when your keychain holds a Developer ID certificate.
+Every file is named the same way: name, version, system and chip, such as
+`Kinemate-0.1.0-win-x64.exe` and `Kinemate-0.1.0-mac-arm64.dmg`. For now the app is built for
+Windows on x64 and for Macs with Apple chips.
 
 The icons come from the design package (`app-icon-mac.svg` and `app-icon-windows.svg`, made with
 `pnpm --filter @kinemate/design assets`). `dist` first draws them into 1024 px PNG files with
@@ -74,6 +84,11 @@ reaching someone's computer:
 3. the private Python imports every module of the worker and the tool box, cut off from the repo;
 4. the test conveyor goes all the way to a 3D model, through the private Python and the packer.
 
+`check-update.mjs` proves an installed app updates itself. It offers the same installer under a
+higher version number from a web server on the same computer, and waits for the app to download it,
+quit, and install it: `node apps/desktop/check-update.mjs <dist folder> <installed Kinemate program>`.
+GitHub's Windows computer runs it after the new-PC check, and a signed Mac build runs it too.
+
 `node apps/desktop/check-app.mjs <bundle> <Kinemate program>` checks a packed or installed app.
 
 `.github/workflows/desktop.yml` builds both installers on GitHub's Mac and Windows computers, and
@@ -83,6 +98,51 @@ person does, then hides Windows' own Visual C++ runtime and checks the installed
 would. GitHub's computers have that runtime, so without hiding it the check would pass on an app
 that fails for a new user.
 
-## Not yet
+## Signing
 
-Signing and notarizing, and updates.
+macOS opens an app from the internet only when it is signed with a Developer ID certificate and
+notarized: Apple checks it for harm and stamps it. Updates on macOS also need a signed app. The app
+runs with the hardened runtime, which notarizing needs, and `entitlements.mac.plist` lists the three
+things it may still do: build code while it runs (Electron's JavaScript engine), write code into
+memory (some Python packages, such as cffi), and load libraries signed by others (Python packages).
+
+`.github/workflows/desktop.yml` signs and notarizes on pushes to `main`, version tags and runs by hand,
+once these repository secrets are set. Pull requests stay unsigned, so they stay quick.
+
+| Secret | What it is |
+|---|---|
+| `MAC_CERTIFICATE` | the Developer ID Application certificate with its key, a `.p12` file, in base64 |
+| `MAC_CERTIFICATE_PASSWORD` | the password set when the `.p12` was exported |
+| `APPLE_ID` | the Apple account's email |
+| `APPLE_APP_SPECIFIC_PASSWORD` | an app-specific password of that account, for notarizing |
+| `APPLE_TEAM_ID` | the 10-character Team ID, under Membership details |
+
+Without them the Mac app is packed unsigned, as before. A signed run checks that running the app
+leaves its seal unbroken, that macOS accepts it (`spctl`), and that it updates itself.
+
+The Windows app is not signed yet: Windows shows "Windows protected your PC" on the first start, and
+"More info" then "Run anyway" opens it. Signing for Windows comes from SignPath Foundation after the
+first public release.
+
+## Updates
+
+`updates.cjs` uses electron-updater. It reads the newest release of this repository on GitHub,
+downloads it quietly, and installs it when the app quits. Once it is ready the page shows a notice,
+and Restart installs it at once: the app first stops the helper, so the installer finds none of the
+app's programs running. What the updater does goes to `updates.log`, beside `helper.log`.
+
+The page asks through `preload.cjs`, which gives it `window.kinemateDesktop`: `updateReady()`,
+`onUpdateReady(listener)` and `restartToUpdate()`. In a plain browser it is not there.
+
+`KINEMATE_UPDATE_FEED` points the app at another folder of releases, such as a local web server. The
+update check uses it.
+
+## Releases
+
+1. Raise `version` in `apps/desktop/package.json`, and merge it.
+2. Tag that commit `v<version>`, such as `v0.2.0`, and push the tag.
+3. The workflow checks that the tag matches the version, builds both installers, and puts them with
+   their update files (`latest.yml`, `latest-mac.yml`) in a draft release.
+4. Write what changed, and publish the draft. Apps already installed find it within 4 hours.
+
+An app updates only from a published release, never from a draft.

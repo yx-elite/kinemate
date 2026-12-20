@@ -43,6 +43,7 @@ trimVtk(site);
 // shapes.py looks first. Every AI starts the tool box with this Python, so it finds them too.
 cpSync(path.join(repo, "packages", "schema", "json"), path.join(site, "kinemate_worker", "schemas"), { recursive: true });
 
+sealPython();
 checkWorks();
 
 /**
@@ -81,6 +82,16 @@ function trimVtk(site) {
 function librariesUsedBy(file) {
   if (process.platform === "darwin") return run("otool", ["-L", file]).split("\n").slice(1).map((line) => path.basename(line.trim().split(" ")[0]));
   return readFileSync(file, "latin1").match(/[\w.+-]+\.dll/gi) ?? [];
+}
+
+/**
+ * The private Python sits inside the signed app, and a file written there breaks the app's seal, so
+ * macOS refuses to open it again. Every module is compiled now, in a form Python trusts without
+ * looking at the source, and Python is told never to write what it compiles, whoever starts it.
+ */
+function sealPython() {
+  writeFileSync(path.join(site, "sitecustomize.py"), "import sys\n\nsys.dont_write_bytecode = True\n");
+  run(python, ["-I", "-m", "compileall", "-q", "-f", "-j", "0", "--invalidation-mode", "unchecked-hash", path.dirname(site)]);
 }
 
 /**

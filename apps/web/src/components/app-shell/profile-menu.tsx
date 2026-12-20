@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_SETTINGS, type Person, shownName, Theme } from "@kinemate/schema";
-import { BookOpen, Bug, CircleUser, Info, Keyboard, Settings, Sun } from "lucide-react";
+import { BookOpen, Bug, CircleUser, Info, Keyboard, RefreshCw, Settings, Sun } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { cn } from "cn";
@@ -23,6 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { usePhone } from "@/hooks/use-phone";
+import { restartToUpdate, useUpdateReady } from "@/lib/desktop";
 import { DOCS_URL } from "@/lib/links";
 import { keysOf, SHORTCUTS, useMac } from "@/lib/shortcuts";
 import { RailTip, railButton } from "./rail";
@@ -32,20 +33,26 @@ export type You = { person: Person; version: string; issueUrl: string };
 
 const LABEL = "Your profile and settings";
 
-/** Your face at the bottom of the rail. It opens your menu: your profile, Settings, the theme, help and About. */
+/**
+ * Your face at the bottom of the rail. It opens your menu: your profile, Settings, the theme, help and About.
+ * While the desktop app has a new version waiting, a dot stands on your face and the menu starts with Restart to update.
+ */
 export function ProfileMenu({ you: { person, version, issueUrl } }: { you: You }) {
   const pathname = usePathname();
   const phone = usePhone();
   const mac = useMac();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const { version: update } = useUpdateReady();
+  const label = update ? `${LABEL}: update ready` : LABEL;
   return (
     <>
       <DropdownMenu>
-        <RailTip label={LABEL}>
+        <RailTip label={label}>
           <DropdownMenuTrigger
             render={
-              <button type="button" aria-label={LABEL} aria-current={pathname.startsWith("/settings") ? "page" : undefined} className={railButton}>
+              <button type="button" aria-label={label} aria-current={pathname.startsWith("/settings") ? "page" : undefined} className={cn(railButton, "relative")}>
                 <PersonAvatar person={person} className="size-7" />
+                {update && <span aria-hidden data-update-dot className="absolute top-0.5 right-0.5 box-content size-[7px] rounded-full border-2 border-app bg-primary" />}
               </button>
             }
           />
@@ -61,6 +68,12 @@ export function ProfileMenu({ you: { person, version, issueUrl } }: { you: You }
             </div>
           </div>
           <DropdownMenuSeparator />
+          {update && (
+            <>
+              <ActionItem action={{ label: "Restart to update", icon: RefreshCw, onSelect: () => void restartToUpdate(), tag: update }} />
+              <DropdownMenuSeparator />
+            </>
+          )}
           <ActionItem action={{ label: "Edit profile", icon: CircleUser, href: "/settings/profile" }} />
           <ActionItem action={{ label: "Settings", icon: Settings, href: "/settings", hint: keysOf(SHORTCUTS.settings, mac) }} />
           <ThemeRow />
