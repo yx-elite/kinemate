@@ -5,6 +5,7 @@
 const CHANGED = "kinemate:versions-changed";
 const SAVE = "kinemate:save-version";
 const MODULE = "kinemate:module-changed";
+const NAMES = "kinemate:names-changed";
 
 const on = (name: string) => (hear: () => void) => {
   window.addEventListener(name, hear);
@@ -33,3 +34,8 @@ export function moduleChanged() {
 }
 /** Calls `hear` whenever someone else changed the module. Returns how to stop. */
 export const onModuleChanged = on(MODULE);
+
+/** Says that a module or a workspace was renamed, deleted or taken off your list in this window, so the desktop app's tabs follow at once. */
+export const namesChanged = tell(NAMES);
+/** Calls `hear` whenever a module or a workspace was renamed or went away in this window. Returns how to stop. */
+export const onNamesChanged = on(NAMES);

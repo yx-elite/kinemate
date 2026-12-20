@@ -103,6 +103,8 @@ export const SearchWorkspace = z.object({
   folder: z.string(),
   network: z.boolean(),
   modules: z.array(ModuleSummary),
+  /** Why the workspace can't be read now, such as a share that is away. Its modules are then not known, not gone. */
+  problem: z.string().nullable(),
 });
 export type SearchWorkspace = z.infer<typeof SearchWorkspace>;
 

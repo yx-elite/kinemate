@@ -4,7 +4,8 @@ const watchers = new Set<() => void>();
 /** What was kept while storage is off or full, by key, so a choice still works until the page goes. */
 const unsaved = new Map<string, string>();
 
-function read(key: string) {
+/** The text kept under `key` right now, for code that changes it outside a draw: see `useKept`. */
+export function readKept(key: string) {
   try {
     return unsaved.get(key) ?? localStorage.getItem(key);
   } catch {
@@ -12,7 +13,8 @@ function read(key: string) {
   }
 }
 
-function write(key: string, text: string) {
+/** Keeps `text` under `key`, and tells everything that uses the key. */
+export function keep(key: string, text: string) {
   try {
     localStorage.setItem(key, text);
     unsaved.delete(key);
@@ -40,8 +42,8 @@ function watch(onChange: () => void) {
 export function useKept(key: string): [string | null, (text: string) => void] {
   const kept = useSyncExternalStore(
     watch,
-    () => read(key),
+    () => readKept(key),
     () => null,
   );
-  return [kept, (text) => write(key, text)];
+  return [kept, (text) => keep(key, text)];
 }

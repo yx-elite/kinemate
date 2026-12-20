@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Frame } from "@/components/app-shell/frame";
 import type { ModulePage } from "@/components/app-shell/nav";
 import { BuilderProvider } from "@/components/builder-state";
+import { OpenTab } from "@/components/desktop/use-tabs";
 import { Missing } from "@/components/page/missing";
 import { ModulePanel } from "@/components/panels/module-panel";
 import type { Viewing } from "@/lib/hrefs";
@@ -41,6 +42,7 @@ export async function ModuleFrame({
 
   return (
     <Frame panel={<ModulePanel workspace={workspace} module={found} current={current} viewing={shown} />} title={title(loaded)} stage={stage} current={{ id: workspace.id, name: workspace.name }}>
+      <OpenTab workspace={workspace.id} module={found.id} name={found.name} workspaceName={workspace.name} />
       <BuilderProvider key={`${workspace.id}/${found.id}`} workspaceId={workspace.id} moduleId={found.id}>
         {children(loaded)}
       </BuilderProvider>

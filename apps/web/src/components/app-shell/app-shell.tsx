@@ -4,6 +4,7 @@ import { MotionConfig } from "motion/react";
 import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, use, useState } from "react";
 import { CommandSearch } from "@/components/command-search";
+import { DesktopRow } from "@/components/desktop/desktop-row";
 import { ProviderStatusProvider } from "@/components/provider/ai-status";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -59,6 +60,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <MotionConfig reducedMotion="user" transition={{ duration: 0.25, ease }}>
         <TooltipProvider delay={400}>
           <ProviderStatusProvider>
+            {/* The desktop app's top row with its tabs. It lives here, above the pages, so its raised tab slides while the page under it swaps. */}
+            <DesktopRow tabs />
             {children}
             <CommandSearch open={searchOpen} onOpenChange={setSearchOpen} />
             <Toaster position="bottom-right" />

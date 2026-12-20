@@ -47,7 +47,9 @@ const SETTING_ITEMS: PaletteItem[] = SETTINGS_SECTIONS.map(({ slug, label }) => 
   keywords: `${label} ${SETTING_META[slug]?.keywords ?? ""}`,
 }));
 
-function buildItems(workspaces: SearchWorkspace[]): PaletteItem[] {
+function buildItems(all: SearchWorkspace[]): PaletteItem[] {
+  // A workspace that can't be read now, such as one on a share that is away, has nothing to open.
+  const workspaces = all.filter((ws) => ws.problem === null);
   const workspaceItems: PaletteItem[] = workspaces.map((ws) => ({
     id: `ws:${ws.id}`,
     group: "Workspaces",

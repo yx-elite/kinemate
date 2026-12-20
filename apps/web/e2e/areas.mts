@@ -17,6 +17,7 @@ export const AREAS = {
   "@chat": "Kinora: the chat, its questions, runs, history and skills",
   "@versions": "Saving versions, the Versions page and its history",
   "@teamwork": "Building: the lock, teammates and what they see",
+  "@desktop": "The desktop app's top row: its tabs and the window's buttons",
 } as const;
 
 export type Area = keyof typeof AREAS;
@@ -94,6 +95,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${moduleApi}versions/`]: ["@versions"],
 
   // Components.
+  [`${parts}desktop/`]: ["@desktop"],
   [`${parts}home/`]: ["@home"],
   [`${parts}look/`]: ["@look"],
   [`${parts}model/`]: ["@model", "@look", "@motion"],

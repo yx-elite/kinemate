@@ -13,4 +13,21 @@ contextBridge.exposeInMainWorld("kinemateDesktop", {
   },
   // Quits, installs the waiting version and opens it.
   restartToUpdate: () => ipcRenderer.invoke("update:restart"),
+  // "darwin" or "win32": the page draws its top row for this system.
+  platform: process.platform,
+  // The window's buttons, for the top row the page draws.
+  window: {
+    // { maximised, fullScreen }
+    state: () => ipcRenderer.invoke("window:state"),
+    // Calls `listener(state)` when the window is maximised, restored or goes full screen. Returns a
+    // function that stops listening.
+    onState: (listener) => {
+      const relay = (_event, state) => listener(state);
+      ipcRenderer.on("window:state", relay);
+      return () => ipcRenderer.off("window:state", relay);
+    },
+    minimise: () => ipcRenderer.invoke("window:minimise"),
+    toggleMaximise: () => ipcRenderer.invoke("window:toggle-maximise"),
+    close: () => ipcRenderer.invoke("window:close"),
+  },
 });

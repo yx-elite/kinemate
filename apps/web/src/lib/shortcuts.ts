@@ -10,6 +10,14 @@ export const SHORTCUTS = {
   settings: { key: ",", label: "Settings" },
 } as const satisfies Record<string, Shortcut>;
 
+/** The shortcuts of the desktop app's tabs, with their keys on a Mac and on Windows. The Keyboard shortcuts dialog lists them only there. */
+export const TAB_SHORTCUTS: { label: string; keys: [mac: string, windows: string] }[] = [
+  { label: "Close tab", keys: ["⌘W", "Ctrl+W"] },
+  { label: "Next tab", keys: ["⌃Tab", "Ctrl+Tab"] },
+  { label: "Previous tab", keys: ["⌃⇧Tab", "Ctrl+Shift+Tab"] },
+  { label: "Pick a tab", keys: ["⌘1 to ⌘9", "Ctrl+1 to Ctrl+9"] },
+];
+
 /** Talks to the agent: only while the chat's bar is on screen, so it is not in the list above. */
 export const VOICE_SHORTCUT: Shortcut = { key: "E", label: `Talk to ${AGENT}` };
 
