@@ -33,3 +33,7 @@ overrides:
   # electron-updater, which the desktop app ships, asks for a semver 7 with a known security bug
   # (fixed in 7.8.6).
   "semver@>=7.0.0 <7.8.6": "^7.8.6"
+  # The installer builder and its helpers ask for tar 7 and minimatch 9 and 10, which have known
+  # security bugs (fixed in tar 8.0.2 and minimatch 11.0.8). They only run while building the app.
+  "tar@<8.0.2": "^8.0.2"
+  "minimatch@>=7.0.0 <11.0.8": "^11.0.10"
