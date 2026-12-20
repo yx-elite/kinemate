@@ -83,7 +83,9 @@ function gone(pid: number): boolean {
 export function adapterContract<C>(name: string, driver: ContractDriver<C>): void {
   describe(`the ${name} adapter's contract`, () => {
     const scratch: string[] = [];
-    afterAll(() => Promise.all(scratch.map((folder) => rm(folder, { recursive: true, force: true }))));
+    // Windows lets go of a folder a moment after the last program in it ends, so the first try can
+    // fail with EBUSY. A program that stays fails all the tries, about 5 s, and still shows.
+    afterAll(() => Promise.all(scratch.map((folder) => rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))));
 
     const newPlace = async (): Promise<ContractPlace> => {
       const root = await mkdtemp(path.join(os.tmpdir(), "km-contract-"));
