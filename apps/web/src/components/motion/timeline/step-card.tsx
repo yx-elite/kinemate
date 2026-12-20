@@ -171,7 +171,7 @@ export function StepCard({
         </h2>
         <Info label="this step">Drag its bar to move it. Pull its right edge to set its time. Shift and the arrow keys nudge it.</Info>
         {onDelete && (
-          <Tool label="Delete the step" keys={["Delete", "Delete"]} render={<Button variant="quiet" size="icon-sm" onClick={onDelete} className="ml-auto hover:text-bad" />}>
+          <Tool label="Delete the step" shortcut="deleteStep" render={<Button variant="quiet" size="icon-sm" onClick={onDelete} className="ml-auto hover:text-bad" />}>
             <Trash2 />
           </Tool>
         )}

@@ -201,6 +201,20 @@ truth files say what moves and where each pin is; the score can't score them yet
   `pnpm dlx shadcn@latest add <name>`, run inside `apps/web`. Never add them all.
 - The main font goes in the `--font-sans` slot (Geist, set in `layout.tsx`). Components
   use the slot, not a font name.
+- The code font (Geist Mono, `font-mono`) is for real code only: `<code>` and `<pre>`, such as a
+  terminal command to copy, a file path, a code block in the chat or error details. A field that
+  holds a path or a key takes it from `CODE_FIELD` or `CODE_FONT` in `components/code-field.ts`.
+  Everything else is in the main font: numbers, counts, version names, axis letters, tags and keys.
+  Numbers that change get `tabular-nums`, so they don't jump. A lint rule fails on `font-mono`
+  anywhere but on `<code>` and `<pre>`.
+- Every shortcut is in `apps/web/src/lib/shortcuts.ts` (`SHORTCUTS`): its words, its keys written
+  once for both systems ("mod+shift+z"; `windows` only where they differ), and its area. Never write
+  a key into a screen. `useShortcut(id, run)` hears one. `<Keys id>` in `components/keys.tsx` shows
+  its keys, and so do a tooltip (`Tool`'s and `RailTip`'s `shortcut`) and a menu row (`shortcut` on
+  an `ActionItem` or a part menu's entry). The shortcuts panel (`ShortcutsPanel`, "?" on any page,
+  your menu and Search) lists them all by itself, the groups of the page you are on first. A new
+  shortcut must be a standard one that other common programs use, and must not take a key a browser
+  keeps (⌘W, ⌘T, ⌘N).
 - The display font is Unbounded, in the `--font-display` slot (set in `layout.tsx`).
   Headings use it through `--font-heading`.
 - Brand colours come from the `@kinemate/design` tokens, such as `bg-lime` or
@@ -331,6 +345,11 @@ truth files say what moves and where each pin is; the score can't score them yet
       tag with the slim 3 px corner. `link-flow` is a line between two steps while the cycle plays:
       dashes in the main colour that flow to the step that comes next.
     - `tip`: tooltips.
+    - `keys`: the keys of a shortcut, through `<Keys>`: plain muted signs in the main font, with no box,
+      ring or fill, the same in a menu row, a tooltip, a sentence and the shortcuts panel. On a tooltip
+      they take the tooltip's own muted words. A Mac's signs (⌘ ⌃ ⌥ ⇧) are drawn as icons, never
+      taken from a font, so they are as tall as the letters beside them, in Apple's order ("⇧⌘Z").
+      Windows shows words joined by "+" ("Ctrl+Shift+Z"). A range is "⌘1–9".
     - `tick`: the box beside an answer you tick with others, with the slim 3 px corner. A round you
       choose one of is a ring with a dot (`Radio` in `components/motion/answers.tsx`).
     - `meter`: a meter's track and fill, round at both ends. A plan limit's fill says how much is
@@ -360,7 +379,7 @@ truth files say what moves and where each pin is; the score can't score them yet
     - `still`: a small picture of a shot of the showcase tour, in the Tour card and the storyboard.
     - `tile`: the small square behind a panel row's icon. Every row gets the same tile; the
       current page is shown by its raised row, not by colour.
-    - `tag`: small chips such as "Soon", through `<Tag>`.
+    - `tag`: small chips such as "Soon", through `<Tag>`, in the main font, 11 px. Never for keys.
     - `stage`: the grid behind a 3D preview. `stage-floor` is the same fill with no lines, for
       a 3D view that draws its own floor grid.
     - `skel`: a grey shape that stands for something still loading, such as the rows of the parts

@@ -246,7 +246,7 @@ function HexRow({ label, value, onChange }: Colour) {
             if (isHex(hex)) onChange(hex);
           }}
           onBlur={() => setDraft(undefined)}
-          className="h-7 pl-8 font-mono text-xs uppercase"
+          className="h-7 pl-8 text-xs uppercase tabular-nums"
         />
       </div>
       {Dropper && (

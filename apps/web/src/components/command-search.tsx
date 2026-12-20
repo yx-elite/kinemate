@@ -1,16 +1,16 @@
 "use client";
 
 import { SearchIndex, type SearchWorkspace } from "@kinemate/schema";
-import { ArrowDown, ArrowUp, Box, CornerDownLeft, Layers, Search, Settings } from "lucide-react";
+import { Box, Layers, Search, Settings } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SETTINGS_SECTIONS } from "@/components/app-shell/nav";
-import { Tag } from "@/components/tag";
+import { Keys } from "@/components/keys";
 import { Dialog, DialogContent, DialogDescription, DialogSheet, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { api } from "@/lib/api";
 import { moduleHref, workspaceHref } from "@/lib/hrefs";
-import { SHORTCUTS, useShortcut } from "@/lib/shortcuts";
+import { showShortcuts, useShortcut } from "@/lib/shortcuts";
 
 type SearchGroup = "Workspaces" | "Modules" | "Settings";
 
@@ -84,7 +84,7 @@ export function CommandSearch({ open, onOpenChange }: { open: boolean; onOpenCha
     onOpenChange(next);
   };
 
-  useShortcut(SHORTCUTS.search, () => handleOpenChange(!open));
+  useShortcut("search", () => handleOpenChange(!open));
 
   useEffect(() => {
     if (!open) return;
@@ -121,6 +121,10 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const onShortcuts = () => {
+    onClose();
+    showShortcuts(true);
+  };
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => inputRef.current?.focus());
@@ -186,7 +190,7 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
             autoComplete="off"
             className="h-7 w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
           />
-          <Tag>ESC</Tag>
+          <Keys keys="esc" />
         </div>
         <ScrollArea className="min-h-[240px] max-h-[420px]">
           <div role="listbox" aria-label="Search results" className="p-1.5">
@@ -230,26 +234,22 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
         </ScrollArea>
       </DialogSheet>
       <div className="flex items-center justify-between px-3 pt-2 pb-1 text-[11.5px] text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-flex items-center gap-1">
-            <Keycap icon={ArrowUp} />
-            <Keycap icon={ArrowDown} />
+        <span className="inline-flex items-center gap-4">
+          <span className="inline-flex items-center gap-1.5">
+            <Keys keys="up down" />
+            Navigate
           </span>
-          Navigate
+          <span className="inline-flex items-center gap-1.5">
+            <Keys keys="enter" />
+            Open
+          </span>
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <Keycap icon={CornerDownLeft} />
-          Open
-        </span>
+        {/* Every shortcut is one click from Search. */}
+        <button type="button" onClick={onShortcuts} className="link inline-flex items-center gap-1.5">
+          Keyboard shortcuts
+          <Keys id="shortcuts" />
+        </button>
       </div>
     </>
-  );
-}
-
-function Keycap({ icon: Icon }: { icon: typeof ArrowUp }) {
-  return (
-    <Tag className="px-1">
-      <Icon aria-hidden className="size-2.5" />
-    </Tag>
   );
 }

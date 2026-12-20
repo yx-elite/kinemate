@@ -20,6 +20,18 @@ const recipeRules = [
   { selector: `TemplateElement[value.raw=${oneOffClass}]`, message: oneOffMessage },
 ];
 
+// The code font is for real code only: <code> and <pre>. A path or key field takes it from CODE_FONT
+// or CODE_FIELD in components/code-field.ts. Numbers, names, counts and keys are in the main font.
+const monoClass = "/(^|[\\s:])font-mono(\\s|$)/";
+const monoMessage = "The code font is for real code: use <code> or <pre>, or CODE_FIELD from components/code-field for a path or key field. Numbers get tabular-nums.";
+// Any string that names it, also one kept in a variable or passed to cva(), except in the class list of
+// a <code> or <pre>.
+const onCode = 'JSXOpeningElement[name.name=/^(code|pre)$/] > JSXAttribute[name.name="className"] *';
+const monoRules = [
+  { selector: `Literal[value=${monoClass}]:not(${onCode})`, message: monoMessage },
+  { selector: `TemplateElement[value.raw=${monoClass}]:not(${onCode})`, message: monoMessage },
+];
+
 // Every box that scrolls is a <ScrollArea>, so every scroll bar is the same thin floating bar.
 const browserScroll = "/(^|[\\s:])overflow-([xy]-)?(auto|scroll)(\\s|$)/";
 const scrollMessage = "Wrap what scrolls in <ScrollArea> from components/ui/scroll-area, so its bar matches every other one.";
@@ -62,13 +74,13 @@ const eslintConfig = defineConfig([
           paths: [...diskImports, ...helperImports],
         },
       ],
-      "no-restricted-syntax": ["error", ...hexRules, ...recipeRules, ...scrollRules],
+      "no-restricted-syntax": ["error", ...hexRules, ...recipeRules, ...scrollRules, ...monoRules],
     },
   },
   {
     files: ["src/components/model/**/*.tsx", "src/components/look/**/*.tsx"],
     ignores: ["src/**/*.test.tsx"],
-    rules: { "no-restricted-syntax": ["error", ...hexRules, ...recipeRules, ...scrollRules, ...stageRules] },
+    rules: { "no-restricted-syntax": ["error", ...hexRules, ...recipeRules, ...scrollRules, ...monoRules, ...stageRules] },
   },
   {
     // Only the helper, its routes and src/server, starts programs and reads the keychain.

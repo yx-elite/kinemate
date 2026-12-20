@@ -4,6 +4,8 @@ import { Check, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { at } from "@/components/action-menu";
+import { Keys } from "@/components/keys";
+import type { ShortcutId } from "@/lib/shortcuts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
 
 /**
@@ -13,7 +15,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkIt
  * on (`on`). `"line"` splits two groups.
  */
 export type MenuEntry =
-  | { label: string; keys?: string; onClick?: () => void; href?: string; sub?: MenuEntry[]; onSub?: (id: string) => void; id?: string; on?: boolean; disabled?: boolean }
+  | { label: string; shortcut?: ShortcutId; keys?: string; onClick?: () => void; href?: string; sub?: MenuEntry[]; onSub?: (id: string) => void; id?: string; on?: boolean; disabled?: boolean }
   | "line";
 
 /** Where a menu opens: at the pointer for a right-click, or under its "..." button. */
@@ -58,8 +60,8 @@ function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id: string
     const words = (
       <>
         <span className="truncate">{entry.label}</span>
-        {entry.keys && <kbd className="ml-auto pl-4 font-sans text-xs text-muted-foreground pointer-coarse:hidden">{entry.keys}</kbd>}
-        {entry.on && <Check className={entry.keys ? "pointer-coarse:ml-auto" : "ml-auto"} />}
+        {(entry.shortcut || entry.keys) && <Keys id={entry.shortcut} keys={entry.keys} className="ml-auto pl-4 pointer-coarse:hidden" />}
+        {entry.on && <Check className={entry.shortcut || entry.keys ? "pointer-coarse:ml-auto" : "ml-auto"} />}
       </>
     );
     if (entry.sub)

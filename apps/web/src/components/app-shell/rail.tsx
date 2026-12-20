@@ -15,7 +15,8 @@ import { SearchIcon } from "@/components/icons/search";
 import { AiRailButton } from "@/components/provider/ai-rail-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { workspaceHref } from "@/lib/hrefs";
-import { keysOf, SHORTCUTS, useMac } from "@/lib/shortcuts";
+import { Keys } from "@/components/keys";
+import { type ShortcutId, useShortcut } from "@/lib/shortcuts";
 import { useFold } from "./app-shell";
 import type { RailWorkspace } from "./frame-shell";
 import { ProfileMenu, type You } from "./profile-menu";
@@ -23,11 +24,15 @@ import { ProfileMenu, type You } from "./profile-menu";
 export const railButton =
   "item grid size-9 shrink-0 place-items-center text-muted-foreground transition-[color,background-color,box-shadow] hover:text-foreground aria-[current=page]:text-foreground disabled:pointer-events-none disabled:opacity-35 [&_svg]:size-[17px]";
 
-export function RailTip({ label, children }: { label: string; children: ReactElement }) {
+/** A rail button's tooltip: its name, and the keys of its shortcut if it has one. */
+export function RailTip({ label, shortcut, children }: { label: string; shortcut?: ShortcutId; children: ReactElement }) {
   return (
     <Tooltip>
       <TooltipTrigger render={children} />
-      <TooltipContent side="right">{label}</TooltipContent>
+      <TooltipContent side="right">
+        {label}
+        {shortcut && <Keys id={shortcut} />}
+      </TooltipContent>
     </Tooltip>
   );
 }
@@ -48,7 +53,7 @@ function RailLink({ href, label, icon: Icon }: { href: string; label: string; ic
 /** `current` is the workspace opened last, so you can always get back to it in one click. `you` opens your menu at the bottom. */
 export function Rail({ current, you }: { current: RailWorkspace | null; you: You }) {
   const { folded, toggle, openSearch } = useFold();
-  const mac = useMac();
+  useShortcut("sidePanel", toggle);
   const foldLabel = folded ? "Show side panel" : "Hide side panel";
   const FoldIcon = folded ? PanelLeftOpenIcon : PanelLeftCloseIcon;
   const { ref: foldRef, hover: foldHover } = useIconHover();
@@ -71,7 +76,7 @@ export function Rail({ current, you }: { current: RailWorkspace | null; you: You
           </button>
         </RailTip>
       )}
-      <RailTip label={`Search (${keysOf(SHORTCUTS.search, mac)})`}>
+      <RailTip label="Search" shortcut="search">
         <button type="button" aria-label="Search" onClick={openSearch} className={railButton} {...searchHover}>
           <SearchIcon ref={searchRef} size={17} />
         </button>
@@ -79,7 +84,7 @@ export function Rail({ current, you }: { current: RailWorkspace | null; you: You
       <div className="flex-1" />
       <AiRailButton />
       <ProfileMenu you={you} />
-      <RailTip label={foldLabel}>
+      <RailTip label={foldLabel} shortcut="sidePanel">
         <button type="button" aria-label={foldLabel} aria-expanded={!folded} onClick={toggle} className={cn(railButton, "max-md:hidden")} {...foldHover}>
           <FoldIcon ref={foldRef} size={17} />
         </button>

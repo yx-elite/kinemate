@@ -8,7 +8,8 @@ import { type KeyboardEvent as KeyEvent, type ReactElement, type ReactNode, type
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { GLIDE } from "@/lib/glide";
-import { useMac } from "@/lib/shortcuts";
+import { Keys } from "@/components/keys";
+import { ariaKeys, keysOf, menuOpen, type ShortcutId, typing, useMac } from "@/lib/shortcuts";
 import { ABOVE_DOCK } from "./stage-card";
 import type { History } from "./use-history";
 
@@ -18,15 +19,7 @@ export const VIEW_KEYS: Record<string, ViewSide> = { 1: VIEWS.front, 2: VIEWS.ba
 /** Which saved view the key under each number goes to, whatever Shift makes of it on this keyboard: Digit1 is the first. */
 const viewAt = (code: string) => (/^Digit[1-9]$/.test(code) ? Number(code.slice(5)) - 1 : -1);
 
-/** Inputs that hold no text, such as the hidden input of a radio: keys pressed there are the page's. */
-const NOT_TEXT = ["radio", "checkbox", "range", "button", "submit", "reset", "color", "file"];
-
-/** Whether a key pressed in `target` is typing, which keeps its own undo and its own digits. */
-export const typing = (target: EventTarget | null) =>
-  target instanceof HTMLElement && (target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && !NOT_TEXT.includes(target.type)));
-
-/** Whether a menu or dialog is open: it takes the keys for itself, Escape too, which closes it first. */
-export const menuOpen = () => document.querySelector('[role="dialog"], [role="menu"]') !== null;
+export { menuOpen, typing };
 
 /**
  * Enter is Done and Escape is Cancel for a tool's card on the stage, such as the Section card. A key
@@ -117,10 +110,10 @@ export function StageTools({
             <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
           </>
         )}
-        <Tool label="Reset view" keys={["0", "0"]} render={<Button variant="quiet" size="icon-sm" onClick={() => view.current?.resetView()} />}>
+        <Tool label="Reset view" shortcut="resetView" render={<Button variant="quiet" size="icon-sm" onClick={() => view.current?.resetView()} />}>
           <Scan size={16} />
         </Tool>
-        <Tool label={selected === null ? "Fit to screen" : "Fit selected part"} keys={["F", "F"]} render={<Button variant="quiet" size="icon-sm" onClick={fit} />}>
+        <Tool label={selected === null ? "Fit to screen" : "Fit selected part"} shortcut="fit" render={<Button variant="quiet" size="icon-sm" onClick={fit} />}>
           <Fullscreen size={16} />
         </Tool>
         <Tool label="Turn below the floor" render={<Button variant="quiet" size="icon-sm" aria-pressed={belowFloor} onClick={() => onBelowFloor(!belowFloor)} />}>
@@ -159,35 +152,34 @@ export function useUndoKeys(history: History) {
  * from `useUndoKeys`, anywhere on the page.
  */
 export function UndoRedo({ history }: { history: History }) {
-  // On a Mac the tooltips show ⌘, elsewhere Ctrl. Either key works everywhere.
-  const keys: Record<"undo" | "redo", Keys> = useMac()
-    ? { undo: ["⌘Z", "Meta+Z"], redo: ["⇧⌘Z", "Meta+Shift+Z"] }
-    : { undo: ["Ctrl+Z", "Control+Z"], redo: ["Ctrl+Y", "Control+Y"] };
   return (
     <>
-      <Tool label="Undo" keys={keys.undo} side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={!history.canUndo} onClick={history.undo} />}>
+      <Tool label="Undo" shortcut="undo" side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={!history.canUndo} onClick={history.undo} />}>
         <Undo2 size={16} />
       </Tool>
-      <Tool label="Redo" keys={keys.redo} side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={!history.canRedo} onClick={history.redo} />}>
+      <Tool label="Redo" shortcut="redo" side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={!history.canRedo} onClick={history.redo} />}>
         <Redo2 size={16} />
       </Tool>
     </>
   );
 }
 
-/** A shortcut as the tooltip shows it, and as screen readers name it. */
-type Keys = [shown: string, named: string];
-
-/** A button named by its tooltip, which also shows its key, such as a quiet icon button in the bar. */
-export function Tool({ label, keys, side = "top", render, children }: { label: string; keys?: Keys; side?: "top" | "bottom"; render: ReactElement; children: ReactNode }) {
+/**
+ * A button named by its tooltip, which also shows its keys, such as a quiet icon button in the bar.
+ * `shortcut` is one from `lib/shortcuts.ts`; `keys` are written keys for a card's own key, such as
+ * "enter" for Done.
+ */
+export function Tool({ label, shortcut, keys, side = "top", render, children }: { label: string; shortcut?: ShortcutId; keys?: string; side?: "top" | "bottom"; render: ReactElement; children: ReactNode }) {
+  const mac = useMac();
+  const written = keys ?? (shortcut && keysOf(shortcut, mac));
   return (
     <Tooltip>
-      <TooltipTrigger aria-label={label} aria-keyshortcuts={keys?.[1]} render={render}>
+      <TooltipTrigger aria-label={label} aria-keyshortcuts={written && ariaKeys(written, mac)} render={render}>
         {children}
       </TooltipTrigger>
       <TooltipContent side={side}>
         {label}
-        {keys && <kbd className="font-sans opacity-60">{keys[0]}</kbd>}
+        {written && <Keys keys={written} />}
       </TooltipContent>
     </Tooltip>
   );

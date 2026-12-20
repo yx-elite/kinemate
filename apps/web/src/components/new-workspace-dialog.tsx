@@ -1,5 +1,6 @@
 "use client";
 
+import { CODE_FIELD } from "@/components/code-field";
 import { FolderListing, nameProblem, OpenedWorkspace } from "@kinemate/schema";
 import { type ReactElement, useEffect, useId, useState } from "react";
 import { AppDialog, DialogHeading, FormFooter, type GoTo } from "@/components/app-dialog";
@@ -82,14 +83,14 @@ function NewWorkspaceForm({ goTo, browsing, setBrowsing }: { goTo: GoTo; browsin
               Folder
             </span>
             <div className="flex gap-2">
-              <Input readOnly value={parent ?? ""} placeholder="Finding your default folder…" aria-labelledby={folderLabel} className="font-mono text-[13px] md:text-[13px]" />
+              <Input readOnly value={parent ?? ""} placeholder="Finding your default folder…" aria-labelledby={folderLabel} className={CODE_FIELD} />
               <Button type="button" variant="raised" disabled={parent === undefined} onClick={() => setBrowsing(true)}>
                 Change
               </Button>
             </div>
             {parent && name.trim() && !problem && (
               <p className="text-[12.5px] break-all text-muted-foreground">
-                Kinemate will make <span className="font-mono">{shownFolder(parent, name)}</span>
+                Kinemate will make <code className="font-mono">{shownFolder(parent, name)}</code>
               </p>
             )}
           </div>

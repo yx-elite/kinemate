@@ -60,9 +60,9 @@ export function HistoryCard({ workspaceId, moduleId, versions, readVersions }: {
   const twoComputers = peopleOnTwoComputers(list?.events ?? []);
   const version = (id: string | undefined) => {
     if (!id) return "a version";
-    if (!kept.has(id)) return <span className="font-mono text-[13px]">{id}</span>;
+    if (!kept.has(id)) return <span className="text-[13px] tabular-nums">{id}</span>;
     return (
-      <Link href={viewingHref(modelHref(workspaceId, moduleId), { version: id })} title={`View ${id}`} className="font-mono text-[13px] font-medium underline decoration-border underline-offset-3 hover:decoration-current">
+      <Link href={viewingHref(modelHref(workspaceId, moduleId), { version: id })} title={`View ${id}`} className="text-[13px] font-medium underline decoration-border underline-offset-3 hover:decoration-current tabular-nums">
         {id}
       </Link>
     );

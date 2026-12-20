@@ -45,7 +45,7 @@ function AddModuleForm({ workspaceId, goTo }: { workspaceId: string; goTo: GoTo 
             hint={
               folder && (
                 <>
-                  Its folder: <span className="font-mono">modules/{folder}</span>
+                  Its folder: <code className="font-mono">modules/{folder}</code>
                 </>
               )
             }

@@ -11,6 +11,7 @@ import { movedIn, ReorderGrip } from "@/components/model/reorder-grip";
 import { newId } from "@/components/model/views-card";
 import { PickMenu } from "@/components/motion/timeline/step-card";
 import { Segmented } from "@/components/segmented";
+import { Keys } from "@/components/keys";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -172,7 +173,7 @@ export function TourCard({ shots, made, look, length, canEdit, onShots, onLook, 
         <Button size="sm" onClick={() => play(0)} className="ml-auto pl-2">
           <Play size={14} />
           Play tour
-          <kbd className="font-sans text-xs opacity-60">S</kbd>
+          <Keys id="tour" className="text-current opacity-60" />
         </Button>
       </div>
     </BarCard>
@@ -212,13 +213,13 @@ function ShotRow({ shot, at, picture, step, canEdit, open, onOpen, onPlay, onMov
       <div className="flex h-12 items-center gap-1">
         {canEdit && <ReorderGrip name={shot.title} drag={drag} onMove={onMove} />}
         <button type="button" aria-expanded={open} onClick={onOpen} className={cn("focus-ring item flex h-11 min-w-0 flex-1 items-center gap-2.5 px-1.5 text-left", !canEdit && "pl-1.5")}>
-          <span className="w-3.5 shrink-0 text-right font-mono text-[11px] text-muted-foreground tabular-nums">{at + 1}</span>
+          <span className="w-3.5 shrink-0 text-right text-[11px] text-muted-foreground tabular-nums">{at + 1}</span>
           <Still picture={picture} className="aspect-video w-14" />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-[13px] font-medium">{shot.title}</span>
             <span className="truncate text-xs text-muted-foreground">{shows}</span>
           </span>
-          <Tag className="shrink-0 font-mono text-[10.5px] text-muted-foreground tabular-nums">{shotMove(shot)}</Tag>
+          <Tag className="shrink-0 text-[10.5px] text-muted-foreground tabular-nums">{shotMove(shot)}</Tag>
         </button>
         <Tooltip>
           <TooltipTrigger aria-label={`Play from ${shot.title}`} render={<Button variant="quiet" size="icon-sm" onClick={onPlay} />}>

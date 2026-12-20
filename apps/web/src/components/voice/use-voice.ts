@@ -6,7 +6,10 @@ import { type PointerEvent, type RefObject, useEffect, useEffectEvent, useRef, u
 import { z } from "zod";
 import { api } from "@/lib/api";
 import { type Capture, levelOf, microphoneProblem, QUIET, startCapture } from "@/lib/microphone";
-import { VOICE_SHORTCUT } from "@/lib/shortcuts";
+import { pressed as keysPressed, SHORTCUTS } from "@/lib/shortcuts";
+
+/** The letter of the shortcut that talks: letting go of it ends a hold. */
+const TALK_KEY = SHORTCUTS.talk.keys.slice(-1);
 import { type Dictation, startDictation } from "./dictation";
 
 /** A press longer than this is a hold, and letting go ends the recording. A shorter one is a tap, which leaves it going. */
@@ -179,10 +182,10 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
     if (bars.at(-1) !== me.current || !voice?.on) return;
     const key = event.key.toLowerCase();
     if (event.type === "keyup") {
-      if (key === VOICE_SHORTCUT.key.toLowerCase() || key === "meta" || key === "control") release();
+      if (key === TALK_KEY || key === "meta" || key === "control") release();
       return;
     }
-    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || key !== VOICE_SHORTCUT.key.toLowerCase()) return;
+    if (!keysPressed(event, SHORTCUTS.talk.keys)) return;
     event.preventDefault();
     if (!event.repeat) press();
   });

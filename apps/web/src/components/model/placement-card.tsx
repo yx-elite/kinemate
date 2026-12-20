@@ -2,7 +2,6 @@
 
 import { placedAfter, placedBy, type PlacementChange, type PlacementChoice, type Side, SIDES, type Up } from "@kinemate/schema";
 import type { FaceKind, PreviewHandle } from "@kinemate/viewer";
-import { cn } from "cn";
 import { Eye, MousePointerClick, Rotate3d, RotateCcw } from "lucide-react";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -104,7 +103,7 @@ export function PlacementCard({ chosen, placed, onChange, onPick, view }: Props)
         </Question>
         <Line />
         <Question label="Which side is the front" info="The side of the machine people work at.">
-          <Segmented size="sm" label="Front side" value={placed.front} onChange={(front) => onChange({ front })} choices={sides} className={cn(EVEN, "font-mono")} />
+          <Segmented size="sm" label="Front side" value={placed.front} onChange={(front) => onChange({ front })} choices={sides} className={EVEN} />
           <div className={TWO}>
             <Button variant="raised" size="sm" onClick={takeView}>
               <Eye />

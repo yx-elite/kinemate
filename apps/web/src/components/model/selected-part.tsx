@@ -114,16 +114,16 @@ export function SelectedPart({
       </dl>
       {found && (
         <div className="flex gap-1.5 border-t p-2">
-          <Tool label={hidden ? "Show" : "Hide"} keys={["H", "H"]} render={<Button variant="raised" size="sm" className="flex-1" onClick={onHide} {...hideHover} />}>
+          <Tool label={hidden ? "Show" : "Hide"} shortcut="hide" render={<Button variant="raised" size="sm" className="flex-1" onClick={onHide} {...hideHover} />}>
             <HideIcon ref={eyeRef} size={16} />
             {hidden ? "Show" : "Hide"}
           </Tool>
           {/* While it shows alone, the button takes the main button's colours, so you see the mode is on. */}
-          <Tool label={only ? "Show the rest" : "Show only"} keys={["I", "I"]} render={<Button variant={only ? "default" : "raised"} size="sm" className="flex-1" aria-pressed={only} onClick={onOnly} />}>
+          <Tool label={only ? "Show the rest" : "Show only"} shortcut="showOnly" render={<Button variant={only ? "default" : "raised"} size="sm" className="flex-1" aria-pressed={only} onClick={onOnly} />}>
             <Focus size={16} />
             {only ? "Show the rest" : "Show only"}
           </Tool>
-          <Tool label="Fit to screen" keys={["F", "F"]} render={<Button variant="raised" size="sm" className="flex-1" disabled={hidden} onClick={onFit} />}>
+          <Tool label="Fit to screen" shortcut="fit" render={<Button variant="raised" size="sm" className="flex-1" disabled={hidden} onClick={onFit} />}>
             <Fullscreen size={16} />
             Fit
           </Tool>

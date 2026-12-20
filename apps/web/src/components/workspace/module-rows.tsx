@@ -44,7 +44,7 @@ export function ModuleRows({ workspace, modules, broken }: Props) {
     <section aria-labelledby="modules-title" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-4">
         <h2 id="modules-title" className="flex items-center gap-2 text-sm font-semibold">
-          Modules <span className="font-mono text-xs font-normal text-muted-foreground">{modules.length + broken.length}</span>
+          Modules <span className="text-xs font-normal text-muted-foreground tabular-nums">{modules.length + broken.length}</span>
         </h2>
         <Segmented label="Show modules as" value={view} onChange={keep} choices={VIEWS} />
       </div>
@@ -177,7 +177,7 @@ function ModuleList({ workspace, modules, broken }: Props) {
                 <Link href={moduleHref(workspace.id, module.id)} aria-label={linkName(module)} className="absolute inset-0 z-[1] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring" />
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate text-sm font-medium">{module.name}</span>
-                  <span className="truncate font-mono text-xs text-muted-foreground">modules/{module.id}</span>
+                  <code className="truncate font-mono text-xs text-muted-foreground">modules/{module.id}</code>
                 </span>
                 <StatusDot state={module.revision ? "ok" : "empty"} className="text-[13px] text-muted-foreground max-sm:hidden">
                   {stepText(module)}

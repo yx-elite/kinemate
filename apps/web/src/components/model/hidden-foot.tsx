@@ -41,7 +41,7 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
         key="only"
         icon={icon(Focus)}
         buttons={
-          <Tool label="Show the rest" keys={selected === null || selected === hiding.only ? ["I", "I"] : undefined} render={<Button variant="raised" size="sm" className="shrink-0" onClick={() => hiding.showOnly(null)} />}>
+          <Tool label="Show the rest" shortcut={selected === null || selected === hiding.only ? "showOnly" : undefined} render={<Button variant="raised" size="sm" className="shrink-0" onClick={() => hiding.showOnly(null)} />}>
             Show the rest
           </Tool>
         }
@@ -63,7 +63,7 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
           key="yours"
           icon={icon(EyeOff)}
           buttons={
-            <Tool label="Show all" keys={["⇧H", "Shift+H"]} render={<Button variant="raised" size="sm" className="shrink-0" onClick={hiding.showAll} />}>
+            <Tool label="Show all" shortcut="showAll" render={<Button variant="raised" size="sm" className="shrink-0" onClick={hiding.showAll} />}>
               Show all
             </Tool>
           }

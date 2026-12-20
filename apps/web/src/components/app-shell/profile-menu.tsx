@@ -3,17 +3,13 @@
 import { DEFAULT_SETTINGS, type Person, shownName, Theme } from "@kinemate/schema";
 import { BookOpen, Bug, CircleUser, Info, Keyboard, RefreshCw, Settings, Sun } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
 import { cn } from "cn";
 import { ActionItem } from "@/components/action-menu";
-import { DialogHeading } from "@/components/app-dialog";
 import { ErrorNote } from "@/components/error-note";
 import { PersonAvatar } from "@/components/person-avatar";
 import { SEGMENT_SM, segment } from "@/components/segmented";
 import { useThumb } from "@/hooks/use-thumb";
 import { useThemeChoice } from "@/components/settings/theme-picker";
-import { Tag } from "@/components/tag";
-import { Dialog, DialogBody, DialogContent, DialogSheet } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,9 +19,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { usePhone } from "@/hooks/use-phone";
-import { restartToUpdate, useDesktop, useUpdateReady } from "@/lib/desktop";
+import { restartToUpdate, useUpdateReady } from "@/lib/desktop";
 import { DOCS_URL } from "@/lib/links";
-import { keysOf, SHORTCUTS, TAB_SHORTCUTS, useMac } from "@/lib/shortcuts";
+import { showShortcuts } from "@/lib/shortcuts";
 import { RailTip, railButton } from "./rail";
 
 /** You as the rail shows you, with this copy's version and its new-issue link. The helper fills it in. */
@@ -40,8 +36,6 @@ const LABEL = "Your profile and settings";
 export function ProfileMenu({ you: { person, version, issueUrl } }: { you: You }) {
   const pathname = usePathname();
   const phone = usePhone();
-  const mac = useMac();
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const { version: update } = useUpdateReady();
   const label = update ? `${LABEL}: update ready` : LABEL;
   return (
@@ -75,17 +69,16 @@ export function ProfileMenu({ you: { person, version, issueUrl } }: { you: You }
             </>
           )}
           <ActionItem action={{ label: "Edit profile", icon: CircleUser, href: "/settings/profile" }} />
-          <ActionItem action={{ label: "Settings", icon: Settings, href: "/settings", hint: keysOf(SHORTCUTS.settings, mac) }} />
+          <ActionItem action={{ label: "Settings", icon: Settings, href: "/settings", shortcut: "settings" }} />
           <ThemeRow />
           <DropdownMenuSeparator />
-          <ActionItem action={{ label: "Keyboard shortcuts", icon: Keyboard, onSelect: () => setShortcutsOpen(true) }} />
+          <ActionItem action={{ label: "Keyboard shortcuts", icon: Keyboard, onSelect: () => showShortcuts(true), shortcut: "shortcuts" }} />
           <ActionItem action={{ label: "Help and docs", icon: BookOpen, href: DOCS_URL }} />
           <ActionItem action={{ label: "Report a problem", icon: Bug, href: issueUrl }} />
           <DropdownMenuSeparator />
           <ActionItem action={{ label: "About Kinemate", icon: Info, href: "/settings/about", hint: `v${version}` }} />
         </DropdownMenuContent>
       </DropdownMenu>
-      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} mac={mac} />
     </>
   );
 }
@@ -116,32 +109,5 @@ function ThemeRow() {
       </div>
       <ErrorNote className="px-2 pb-1">{error}</ErrorNote>
     </>
-  );
-}
-
-/** Every app-wide shortcut, read from `SHORTCUTS`, so a new one shows here by itself. In the desktop app, those of its tabs too. */
-function ShortcutsDialog({ open, onOpenChange, mac }: { open: boolean; onOpenChange: (open: boolean) => void; mac: boolean }) {
-  const desktop = useDesktop();
-  const rows = [...Object.values(SHORTCUTS).map((shortcut) => ({ label: shortcut.label, keys: keysOf(shortcut, mac) })), ...(desktop ? TAB_SHORTCUTS.map(({ label, keys }) => ({ label, keys: keys[mac ? 0 : 1] })) : [])];
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[400px]">
-        <DialogSheet>
-          <DialogHeading title="Keyboard shortcuts" description="These work on every page." />
-          <DialogBody className="gap-0 pt-3">
-            <dl className="grid">
-              {rows.map(({ label, keys }) => (
-                <div key={label} className="flex h-10 items-center justify-between border-b border-border/50 text-[13px] last:border-b-0">
-                  <dt>{label}</dt>
-                  <dd>
-                    <Tag>{keys}</Tag>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </DialogBody>
-        </DialogSheet>
-      </DialogContent>
-    </Dialog>
   );
 }

@@ -244,10 +244,10 @@ export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick
         </div>
       </ScrollArea>
       <div className="flex shrink-0 items-center justify-end gap-1.5 border-t p-1.5">
-        <Tool label="Cancel" keys={["Esc", "Escape"]} render={<Button variant="raised" size="sm" onClick={onCancel} />}>
+        <Tool label="Cancel" keys="esc" render={<Button variant="raised" size="sm" onClick={onCancel} />}>
           Cancel
         </Tool>
-        <Tool label="Make the move" keys={["↵", "Enter"]} render={<Button size="sm" disabled={!ready} onClick={onMake} />}>
+        <Tool label="Make the move" keys="enter" render={<Button size="sm" disabled={!ready} onClick={onMake} />}>
           Make move
         </Tool>
       </div>

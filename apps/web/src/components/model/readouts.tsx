@@ -4,8 +4,8 @@ import type { Counters } from "@kinemate/schema";
 import { type Cost, lengthText } from "@kinemate/viewer";
 import { Fragment, type ReactElement } from "react";
 
-/** A chip of the readouts: small, see-through, one line in the mono font. */
-const CHIP = "veil flex h-6 items-center gap-1.5 px-2 font-mono text-[11px] whitespace-nowrap text-muted-foreground tabular-nums";
+/** A chip of the readouts: small, see-through, one line, its digits all one width. */
+const CHIP = "veil flex h-6 items-center gap-1.5 px-2 text-[11px] whitespace-nowrap text-muted-foreground tabular-nums";
 
 /** A number in the text colour, so it stands out from its grey word. */
 const Num = ({ children }: { children: string }) => <span className="text-foreground">{children}</span>;

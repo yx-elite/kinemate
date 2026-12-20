@@ -169,13 +169,13 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
       </motion.div>
     </>
   );
-  const machine = <span className="min-w-0 flex-1 truncate font-mono text-xs text-paper/60">{name}</span>;
+  const machine = <span className="min-w-0 flex-1 truncate text-xs text-paper/60 tabular-nums">{name}</span>;
   const count = (
-    <span className="font-mono text-xs text-paper/60 tabular-nums">
+    <span className="text-xs text-paper/60 tabular-nums">
       <b className="font-medium text-paper">{index + 1}</b> / {shots.length}
     </span>
   );
-  const time = <span ref={timeText} className="shrink-0 font-mono text-xs text-paper/60 tabular-nums" />;
+  const time = <span ref={timeText} className="shrink-0 text-xs text-paper/60 tabular-nums" />;
 
   return (
     <div ref={box} role="region" tabIndex={-1} aria-label="Showcase tour" aria-roledescription="tour" onPointerMove={wake} onPointerDown={wake} className="@container/tour absolute inset-0 z-30 overflow-clip outline-none" style={{ cursor: shown ? undefined : "none" }}>
@@ -314,7 +314,7 @@ function Progress({ shots, index, numbered = false }: { shots: readonly TourShot
     <ol aria-label="Shots" className="flex min-w-0 flex-1 items-center gap-1.5">
       {shots.map((shot, at) => (
         <li key={shot.id} aria-current={at === index ? "step" : undefined} className="flex min-w-0 flex-1 items-center gap-1.5" title={shot.title}>
-          {numbered && <span className={cn("font-mono text-[10.5px] tabular-nums", at === index ? "text-paper" : "text-paper/50")}>{at + 1}</span>}
+          {numbered && <span className={cn("text-[10.5px] tabular-nums", at === index ? "text-paper" : "text-paper/50")}>{at + 1}</span>}
           <Line done={at < index} on={at === index} at={at} className="flex-1" />
         </li>
       ))}

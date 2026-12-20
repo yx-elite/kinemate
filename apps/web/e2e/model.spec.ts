@@ -503,8 +503,8 @@ test("the search pops open below the parts title, finds rows with the levels abo
   await search.press("Escape");
   await expect(search).toBeHidden();
   await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(atStart);
-  // ⌘F or Ctrl+F in the card opens it again.
-  await tree.getByRole("button").first().focus();
+  // ⌘F or Ctrl+F opens it again, from anywhere on the stage.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press("ControlOrMeta+f");
   await expect(search).toBeFocused();
   // With words in it, it stays when the pointer leaves the card. Empty, it shuts.

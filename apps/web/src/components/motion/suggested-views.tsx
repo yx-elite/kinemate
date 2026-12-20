@@ -7,7 +7,7 @@ import { createContext, type ReactNode, type RefObject, use } from "react";
 import { toast } from "sonner";
 import { newId } from "@/components/model/views-card";
 import { Button } from "@/components/ui/button";
-import { useMac } from "@/lib/shortcuts";
+import { Keys } from "@/components/keys";
 import { AGENT } from "@/lib/agent";
 
 /**
@@ -44,7 +44,6 @@ const isFrom = (saved: SavedView, suggested: SuggestedView) =>
  */
 export function SuggestedViewsCard({ suggested }: { suggested: readonly SuggestedView[] }) {
   const here = use(ViewsContext);
-  const shift = useMac() ? "⇧" : "Shift+";
   if (!here) return null;
   const { views, view, onChange } = here;
   /** The saved view each suggestion became, if it is saved. */
@@ -98,7 +97,7 @@ export function SuggestedViewsCard({ suggested }: { suggested: readonly Suggeste
                 {index !== -1 && (
                   <span className="ml-auto flex shrink-0 items-center gap-1 pl-2 text-xs text-muted-foreground">
                     <Check size={13} aria-hidden />
-                    {index < VIEW_KEYS ? <kbd className="font-sans">{`${shift}${index + 1}`}</kbd> : "Added"}
+                    {index < VIEW_KEYS ? <Keys keys={`shift+${index + 1}`} /> : "Added"}
                   </span>
                 )}
               </Button>
