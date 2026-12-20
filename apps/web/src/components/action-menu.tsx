@@ -15,6 +15,8 @@ export type Action = {
   href?: string;
   /** Quiet text on the right, such as a shortcut or a version. */
   hint?: string;
+  /** An accent tag on the right for something that waits for you, such as a new version. */
+  tag?: string;
   /** Greys the action out and shows this tag, such as "Soon" or a countdown. */
   soon?: string;
   /** A delete that asks first: grey like the rest, red only while pointed at. */
@@ -65,12 +67,17 @@ function ActionGroups({ groups, lineFirst = false }: { groups: Action[][]; lineF
 }
 
 /** One row of a menu: a static icon, a label, and maybe a tag or a quiet hint on the right. */
-export function ActionItem({ action: { label, icon: Icon, onSelect, href, hint, soon, danger } }: { action: Action }) {
+export function ActionItem({ action: { label, icon: Icon, onSelect, href, hint, tag, soon, danger } }: { action: Action }) {
   const content = (
     <>
       <Icon size={15} className="pointer-events-none" />
       {label}
       {soon && <Tag className="ml-auto">{soon}</Tag>}
+      {tag && (
+        <Tag tone="accent" className="ml-auto">
+          {tag}
+        </Tag>
+      )}
       {hint && <span className="ml-auto pl-6 text-xs text-muted-foreground">{hint}</span>}
     </>
   );

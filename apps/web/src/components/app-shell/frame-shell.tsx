@@ -14,6 +14,7 @@ import { FoldContext, PANEL_DEFAULT, PANEL_MAX, PANEL_MIN, useFold } from "./app
 import type { You } from "./profile-menu";
 import { Rail } from "./rail";
 import { TopBar } from "./top-bar";
+import { UpdateCard } from "./update-card";
 import { UsageTracker } from "./usage-tracker";
 
 export type RailWorkspace = { id: string; name: string };
@@ -177,11 +178,12 @@ export function FrameShell({ panel, title, current, you, stage, children }: { pa
   );
 }
 
-/** The page's own panel, with the usage tracker at its foot. */
+/** The page's own panel, with the update notice and the usage tracker at its foot. */
 function PanelWithUsage({ panel }: { panel: ReactNode }) {
   return (
     <>
       <div className="min-h-0 flex-1">{panel}</div>
+      <UpdateCard />
       <UsageTracker />
     </>
   );
