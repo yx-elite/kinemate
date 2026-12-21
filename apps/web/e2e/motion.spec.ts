@@ -393,6 +393,15 @@ async function acceptAll(dock: Locator) {
   await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
 }
 
+/** Takes the keys out of the chat's box, goes to the draft's second step with the arrow key, and gives the time readout. */
+async function atSecondStep(page: Page, dock: Locator) {
+  const time = dock.getByLabel("Time in the cycle");
+  await dock.getByLabel("Cycle time").click();
+  await page.keyboard.press("ArrowRight");
+  await expect(time).toHaveText("0.40 / 0.9 s");
+  return time;
+}
+
 /** Kinora's draft on the Motion page, with its timeline: the belt runs first, then the stopper rises, 0.4 s and 0.5 s, a cycle of 0.9 s. */
 async function draftOnTimeline(page: Page) {
   const found = await proposal();
@@ -491,6 +500,22 @@ test("you make a move by hand from a part's menu: click parts to add them, pick 
   await savedMotion((motion) => motion.groups.length === 0);
 });
 
+test("Home goes to the start of the cycle, and ? lists the Motion page's shortcuts first", { tag: ["@motion"] }, async ({ page }) => {
+  const dock = await draftOnTimeline(page);
+  await expect(dock.getByLabel("Cycle time")).toHaveText("Cycle 0.9 s", { timeout: 30_000 });
+  const time = await atSecondStep(page, dock);
+  await page.keyboard.press("Home");
+  await expect(time).toHaveText("0.00 / 0.9 s");
+
+  await page.keyboard.press("?");
+  const panel = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(panel).toContainText("For the Motion page, and for every page.");
+  // This page's groups stand first, then the ones for every page.
+  expect(await panel.getByRole("region").evaluateAll((groups) => groups.map((group) => group.getAttribute("aria-label")))).toEqual(["Timeline", "Chat with Kinora", "3D view", "Parts", "Module", "Versions", "Showcase tour", "Everywhere"]);
+  await expect(panel.getByRole("region", { name: "Timeline" })).toContainText("Go to the startHome");
+  await expect(panel.getByRole("region", { name: "Parts" })).toContainText("Find a partCtrl+F");
+});
+
 test("the draft cycle plays on the timeline: scrub the ruler, step with the keys and Next step, read it as a list, and Accept all saves it", { tag: ["@motion"] }, async ({ page }) => {
   const dock = await draftOnTimeline(page);
   await expect(dock.getByLabel("Cycle time")).toHaveText("Cycle 0.9 s", { timeout: 30_000 });
@@ -513,10 +538,7 @@ test("the draft cycle plays on the timeline: scrub the ruler, step with the keys
   await expect(preview(page)).not.toHaveAttribute("data-moved");
 
   // The arrows go from step to step; Next step plays the next one and stops at its end.
-  const time = dock.getByLabel("Time in the cycle");
-  await dock.getByLabel("Cycle time").click();
-  await page.keyboard.press("ArrowRight");
-  await expect(time).toHaveText("0.40 / 0.9 s");
+  const time = await atSecondStep(page, dock);
   await page.keyboard.press("ArrowLeft");
   await expect(time).toHaveText("0.00 / 0.9 s");
   await dock.getByRole("button", { name: "Next step" }).click();

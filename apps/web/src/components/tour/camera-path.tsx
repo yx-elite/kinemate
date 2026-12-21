@@ -177,7 +177,7 @@ export function CameraPath({ showcase, view, placement, dark, onHeight, onDone, 
             <path data-move={at} fill="none" className={ink} strokeWidth={2} strokeLinecap="round" markerEnd="url(#path-arrow)" opacity={at === current ? 1 : 0.75} />
             <g data-pin={at}>
               <circle r={10} className={cn(at === current ? "fill-lime stroke-carbon/30" : dark ? "fill-paper stroke-carbon/40" : "fill-carbon stroke-paper/60")} strokeWidth={1.5} />
-              <text textAnchor="middle" dy="0.35em" className={cn("font-mono text-[10.5px] font-medium", at === current || dark ? "fill-carbon" : "fill-paper")}>
+              <text textAnchor="middle" dy="0.35em" className={cn("text-[10.5px] font-medium tabular-nums", at === current || dark ? "fill-carbon" : "fill-paper")}>
                 {at + 1}
               </text>
             </g>
@@ -219,10 +219,10 @@ export function CameraPath({ showcase, view, placement, dark, onHeight, onDone, 
               <li key={shot.id} className="w-36 shrink-0">
                 <button type="button" aria-current={at === current ? "step" : undefined} onClick={() => goTo(at)} className="focus-ring item flex w-full flex-col gap-1.5 p-1 text-left">
                   <Still picture={pictures[at]} className={cn("relative aspect-video w-full outline-2 outline-offset-2 outline-transparent", at === current && "outline-primary")}>
-                    <span className="absolute top-1 left-1 font-mono text-[10.5px] text-paper drop-shadow-sm tabular-nums">{at + 1}</span>
+                    <span className="absolute top-1 left-1 text-[10.5px] text-paper drop-shadow-sm tabular-nums">{at + 1}</span>
                   </Still>
                   <span className="truncate text-xs font-medium">{shot.title}</span>
-                  <span className="-mt-1 truncate font-mono text-[10.5px] text-muted-foreground">{shotMove(shot)}</span>
+                  <span className="-mt-1 truncate text-[10.5px] text-muted-foreground tabular-nums">{shotMove(shot)}</span>
                 </button>
               </li>
             ))}
@@ -265,7 +265,7 @@ function Ruler({ showcase, pass, current, head }: { showcase: Showcase; pass: Pa
                 return (
                   <div key={shot.id} style={{ left: share(time.start), width: share(time.end - time.start) }} data-running={pass.order[n] === current ? "" : undefined} className="bar absolute inset-y-0 flex overflow-clip">
                     <span aria-hidden style={{ width: share(time.arrive - time.start), backgroundImage: "repeating-linear-gradient(135deg, var(--border) 0 1px, transparent 1px 5px)" }} className="h-full shrink-0" />
-                    <span className="truncate px-1.5 font-mono text-[10.5px] leading-5">{n + 1}</span>
+                    <span className="truncate px-1.5 text-[10.5px] leading-5 tabular-nums">{n + 1}</span>
                   </div>
                 );
               }

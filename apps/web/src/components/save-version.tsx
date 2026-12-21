@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, ApiError } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
-import { useMac, versionKeys } from "@/lib/shortcuts";
+import { shortcutText, useMac } from "@/lib/shortcuts";
 import { onAskToSaveVersion, versionsChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
 
@@ -142,7 +142,7 @@ export function useVersionKeys(ask: () => void, on = true) {
     if (event.code !== "KeyS" || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.getModifierState("AltGraph")) return;
     event.preventDefault();
     if (event.repeat) return;
-    if (!event.altKey) toast(`Kinemate saves every change by itself. To keep a point you can go back to, save a version (${versionKeys(mac)}).`, { id: SAVES_ITSELF });
+    if (!event.altKey) toast(`Kinemate saves every change by itself. To keep a point you can go back to, save a version (${shortcutText("saveVersion", mac)}).`, { id: SAVES_ITSELF });
     else if (canEdit) ask();
     else toast("Start building to save a version.", { id: SAVES_ITSELF });
   });

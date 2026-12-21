@@ -272,7 +272,7 @@ of the parts tree selects that part or sub-assembly. Both show the same selectio
   before a row opens and closes it, and with Alt every row inside it too; the row itself selects.
   Nothing closes by itself. **Collapse all** in the tree's title closes every row below the top
   level.
-- **Search parts** in the tree's title, or ⌘F or Ctrl+F while you work in the card, pops a search
+- **Search parts** in the tree's title, or ⌘F or Ctrl+F anywhere on the stage, pops a search
   box open below the title. It keeps the rows whose name has the words, with the levels above them
   opened, marks the words and says how many it found. A row of copies stays as you left it, and
   opens to only the copies found. The filter in the box keeps all parts, the ones that show or the

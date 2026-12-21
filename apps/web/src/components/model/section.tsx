@@ -75,7 +75,7 @@ type Props = {
  */
 export function SectionCard({ cut, onChange, onPick, onRemove, onCancel, onDone }: Props) {
   const keys = useDoneKeys<HTMLDivElement>(onDone, onCancel);
-  const quiet = (label: string, onClick: () => void, icon: ReactNode, keys?: [string, string]) => (
+  const quiet = (label: string, onClick: () => void, icon: ReactNode, keys?: string) => (
     <Tool label={label} keys={keys} side="bottom" render={<Button variant="quiet" size="icon-sm" onClick={onClick} />}>
       {icon}
     </Tool>
@@ -93,8 +93,8 @@ export function SectionCard({ cut, onChange, onPick, onRemove, onCancel, onDone 
       {quiet(cut ? "Pick another face" : "Pick a face", onPick, <MousePointerClick size={16} />)}
       {cut && quiet("Remove the section", onRemove, <Eraser size={16} />)}
       <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-border" />
-      {quiet("Cancel", onCancel, <X size={16} />, ["Esc", "Escape"])}
-      <Tool label="Done" keys={["↵", "Enter"]} side="bottom" render={<Button size="sm" onClick={onDone} className="max-sm:w-7 max-sm:px-0" />}>
+      {quiet("Cancel", onCancel, <X size={16} />, "esc")}
+      <Tool label="Done" keys="enter" side="bottom" render={<Button size="sm" onClick={onDone} className="max-sm:w-7 max-sm:px-0" />}>
         <Check />
         <span className="max-sm:hidden">Done</span>
       </Tool>
@@ -107,7 +107,7 @@ function Place({ cut, onChange }: { cut: SectionCut; onChange: (cut: SectionCut)
   const { axis, mm, toAt } = placeOf(cut);
   return (
     <>
-      <span aria-hidden className="w-9 shrink-0 text-center font-mono text-xs text-muted-foreground max-sm:w-6">
+      <span aria-hidden className="w-9 shrink-0 text-center text-xs font-medium text-muted-foreground max-sm:w-6">
         {axis}
       </span>
       <NumberField label={`Section at ${axis}`} value={mm} unit="mm" least={-Infinity} onCommit={(next) => onChange({ ...cut, at: toAt(next) })} className="w-32 flex-none max-md:w-24 max-sm:w-20" />

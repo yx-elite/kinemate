@@ -43,8 +43,10 @@ app's bridge (`window.kinemateDesktop`) is there.
   shortcuts work as before. Which tabs are open, their order and where each was is layout: the
   browser keeps it under `km-tabs` (`apps/web/src/lib/tabs.ts`), and it is there again after a restart.
 - **Keys.** Ctrl+W or ⌘W closes the module's tab (never Home, never the window), Ctrl+Tab and
-  Ctrl+Shift+Tab go round the tabs, and Ctrl or ⌘ with 1 to 9 picks one (9 is the last). The
-  middle button closes a tab too, and a drag moves it.
+  Ctrl+Shift+Tab go round the tabs, and Ctrl or ⌘ with 1 to 9 picks one (9 is the last).
+  Ctrl+Shift+T or ⇧⌘T opens the tab you closed last again, then the one before it, for as long as
+  the window is open. The middle button closes a tab too, and a drag moves it. The shortcuts panel
+  ("?") lists these keys only in the desktop app.
 - **A module renamed or deleted** here or by a teammate: its tab takes the new name, or closes. The
   row asks the helper every 30 seconds, and at once after a rename or a delete in this window.
 - **The window.** The row's empty part moves the window. On a Mac the system's three buttons stand

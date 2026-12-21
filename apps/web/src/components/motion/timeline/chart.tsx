@@ -419,7 +419,7 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
   return (
     <div ref={root} className="flex min-h-0 flex-1 flex-col text-[13px]">
       <div className="tl-band grid shrink-0" style={{ ...COLUMNS, height: ROW }}>
-        <div className="flex min-w-0 items-center justify-between gap-2 border-r border-b pr-[10px] pl-3 font-mono text-[10px] text-muted-foreground">
+        <div className="flex min-w-0 items-center justify-between gap-2 border-r border-b pr-[10px] pl-3 text-[11px] text-muted-foreground tabular-nums">
           <span className="truncate">{countOf(groupCount, "moving group")}</span>
           {onApprove && <span title="Approved">OK</span>}
         </div>
@@ -448,7 +448,7 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
             {labelled.map(
               (mark) =>
                 !crowds(mark.at) && (
-                  <span key={`label:${mark.at}`} className={cn("absolute top-1 font-mono text-[10px] leading-none text-muted-foreground tabular-nums", mark.at > 0 && "-translate-x-1/2")} style={{ left: px(mark.at) + (mark.at > 0 ? 0 : 2) }}>
+                  <span key={`label:${mark.at}`} className={cn("absolute top-1 text-[11px] leading-none text-muted-foreground tabular-nums", mark.at > 0 && "-translate-x-1/2")} style={{ left: px(mark.at) + (mark.at > 0 ? 0 : 2) }}>
                     {round(mark.at)} s
                   </span>
                 ),
@@ -457,14 +457,14 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
               <>
                 <span aria-hidden className="absolute bottom-0 h-[9px] w-px bg-foreground/60" style={{ left: px(end) }} />
                 {end * perSecond > 60 && (
-                  <span className="absolute top-1 -translate-x-full pr-0.5 font-mono text-[10px] leading-none whitespace-nowrap tabular-nums" style={{ left: px(end) + 6 }}>
+                  <span className="absolute top-1 -translate-x-full pr-0.5 text-[11px] leading-none whitespace-nowrap tabular-nums" style={{ left: px(end) + 6 }}>
                     {round(end)} s
                   </span>
                 )}
               </>
             )}
             {motion.target !== undefined && (
-              <span className="absolute inset-y-0 border-l border-foreground/40 pt-1 pl-1 font-mono text-[10px] leading-none whitespace-nowrap text-muted-foreground" style={{ left: px(motion.target) }}>
+              <span className="absolute inset-y-0 border-l border-foreground/40 pt-1 pl-1 text-[11px] leading-none whitespace-nowrap text-muted-foreground tabular-nums" style={{ left: px(motion.target) }}>
                 Target {round(motion.target)} s
               </span>
             )}
@@ -486,7 +486,7 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
                       <ChevronRight aria-hidden size={12} strokeWidth={1.8} className={cn("shrink-0 transition-transform", GLIDE, !line.folded && "rotate-90")} />
                       <span className="truncate">{line.section.name}</span>
                       <Busy on={busy(line.section.rows)} className="ml-auto" />
-                      <span className="w-3 shrink-0 text-center font-mono text-[10px] font-normal text-muted-foreground tabular-nums">{line.section.rows.length}</span>
+                      <span className="w-3 shrink-0 text-center text-[11px] font-normal text-muted-foreground tabular-nums">{line.section.rows.length}</span>
                     </button>
                   </li>
                 ) : (
@@ -569,7 +569,7 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
             {" · "}
             {labels.get(chosen.id)}
             {" · "}
-            <span className="font-mono text-[10px] tabular-nums">
+            <span className="text-[11px] tabular-nums">
               {chosenAt.start.toFixed(2)} s → {chosenAt.end.toFixed(2)} s ({(chosenAt.end - chosenAt.start).toFixed(2)} s)
             </span>
           </span>
@@ -578,7 +578,7 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
         )}
         <span className="ml-auto flex shrink-0 items-center">
           {chainOn && timing.chain.length > 0 && (
-            <span className="mr-2 flex items-center gap-1.5 font-mono text-[10px] tabular-nums">
+            <span className="mr-2 flex items-center gap-1.5 text-[11px] tabular-nums">
               <span aria-hidden className="h-0.5 w-4 bg-foreground" />
               Critical path · {countOf(timing.chain.length, "step")} · {round(timing.cycle)} s
             </span>

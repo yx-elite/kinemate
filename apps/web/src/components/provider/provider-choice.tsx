@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "cn";
+import { CODE_FONT } from "@/components/code-field";
 import type { ProviderEntry, ProviderKind } from "@kinemate/schema";
 import { type ComponentProps, useId, useState, type Ref } from "react";
 import { ErrorNote } from "@/components/error-note";
@@ -97,7 +98,7 @@ export function ApiKeyField({ keyOf, value, onChange, onSubmit, error, busy, inp
           aria-label={bare ? "Your API key" : undefined}
           aria-invalid={error ? true : undefined}
           aria-describedby={bare ? undefined : `${id}-hint`}
-          className={cn("font-mono", !bare && "h-9")}
+          className={cn(CODE_FONT, !bare && "h-9")}
         />
         <Button type="submit" variant="raised" size={bare ? "default" : "lg"} disabled={busy || !value.trim()}>
           Check key

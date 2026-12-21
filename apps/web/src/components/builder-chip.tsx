@@ -12,7 +12,7 @@ import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { itemClass, separatorClass } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useMac, versionKeys } from "@/lib/shortcuts";
+import { Keys } from "@/components/keys";
 
 /**
  * Who builds this module, in the page header. When nobody builds, it offers one direct primary
@@ -43,7 +43,6 @@ function Chip({ size, saveVersion, stopAsks }: { size: "sm" | "default"; saveVer
   // What the card shows: the note for a version, or who builds. It stays as it was while the card closes.
   const [noting, setNoting] = useState(false);
   const chip = useRef<HTMLButtonElement>(null);
-  const mac = useMac();
   const note = useVersionNote({ onSend: () => setOpen(false) });
   useVersionKeys(() => {
     // Not while the chip is away, as it is during a tour.
@@ -118,7 +117,7 @@ function Chip({ size, saveVersion, stopAsks }: { size: "sm" | "default"; saveVer
                 <button type="button" className={cn(itemClass, "w-full text-left")} disabled={note.saving} onClick={() => setNoting(true)}>
                   <Save />
                   Save version…
-                  <kbd className="ml-auto pl-4 font-sans text-xs text-muted-foreground pointer-coarse:hidden">{versionKeys(mac)}</kbd>
+                  <Keys id="saveVersion" className="ml-auto pl-4 pointer-coarse:hidden" />
                 </button>
                 <button type="button" className={cn(itemClass, "w-full text-left")} disabled={busy} onClick={stop}>
                   <StepIcon size={14} />

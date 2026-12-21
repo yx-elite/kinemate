@@ -3,8 +3,10 @@
 import { Ellipsis } from "lucide-react";
 import Link from "next/link";
 import { type ComponentType, Fragment, type ReactElement, type ReactNode, useState } from "react";
+import { Keys } from "@/components/keys";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
+import type { ShortcutId } from "@/lib/shortcuts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 export type Action = {
@@ -13,8 +15,10 @@ export type Action = {
   onSelect?: () => void;
   /** Where the action goes. A full web address opens in a new tab. */
   href?: string;
-  /** Quiet text on the right, such as a shortcut or a version. */
+  /** Quiet text on the right, such as a version. */
   hint?: string;
+  /** The action's shortcut, from `lib/shortcuts.ts`: its keys stand on the right as plain grey signs. */
+  shortcut?: ShortcutId;
   /** An accent tag on the right for something that waits for you, such as a new version. */
   tag?: string;
   /** Greys the action out and shows this tag, such as "Soon" or a countdown. */
@@ -67,7 +71,7 @@ function ActionGroups({ groups, lineFirst = false }: { groups: Action[][]; lineF
 }
 
 /** One row of a menu: a static icon, a label, and maybe a tag or a quiet hint on the right. */
-export function ActionItem({ action: { label, icon: Icon, onSelect, href, hint, tag, soon, danger } }: { action: Action }) {
+export function ActionItem({ action: { label, icon: Icon, onSelect, href, hint, shortcut, tag, soon, danger } }: { action: Action }) {
   const content = (
     <>
       <Icon size={15} className="pointer-events-none" />
@@ -79,6 +83,7 @@ export function ActionItem({ action: { label, icon: Icon, onSelect, href, hint, 
         </Tag>
       )}
       {hint && <span className="ml-auto pl-6 text-xs text-muted-foreground">{hint}</span>}
+      {shortcut && <Keys id={shortcut} className="ml-auto pl-6 pointer-coarse:hidden" />}
     </>
   );
   if (href === undefined) {

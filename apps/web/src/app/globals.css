@@ -900,8 +900,27 @@ html[data-desktop] {
   background-color: var(--km-hover);
   box-shadow: 0 0 0 1px var(--edge);
   color: var(--km-muted);
-  font-family: var(--font-geist-mono);
-  font-size: 10.5px;
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The keys of a shortcut, such as "⌘K" or "Ctrl+Shift+T": plain muted signs in the main font, with no box, wherever they
+   show (`Keys` in components/keys.tsx). On a tooltip they take the tooltip's own muted words. */
+@utility keys {
+  display: inline-flex;
+  align-items: baseline;
+  flex-shrink: 0;
+  gap: 6px;
+  color: var(--km-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  .tip & {
+    color: color-mix(in oklab, currentColor 60%, transparent);
+  }
 }
 
 /* An accent chip for live counts, such as a workspace's module count. */

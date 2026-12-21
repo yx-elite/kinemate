@@ -13,7 +13,8 @@ import { Popover, PopoverContent } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useVoice } from "@/components/voice/use-voice";
 import { AGENT } from "@/lib/agent";
-import { keysOf, useMac, VOICE_SHORTCUT } from "@/lib/shortcuts";
+import { Keys } from "@/components/keys";
+import { shortcutText, useMac } from "@/lib/shortcuts";
 import { type AgentChoice, AskMenu, ChoiceMenu } from "./agent-choice";
 import { RefBadge } from "./ref-mark";
 import type { Thing } from "./refs";
@@ -358,7 +359,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
   );
   const mic = voice.on && (
     <>
-      <Button ref={micButton} type="button" variant="quiet" size="icon-sm" aria-label="Speak" title={`Speak (${keysOf(VOICE_SHORTCUT, mac)})`} disabled={busy || voice.writing} onPointerDown={voice.onPointerDown} onClick={voice.onClick}>
+      <Button ref={micButton} type="button" variant="quiet" size="icon-sm" aria-label="Speak" title={`Speak (${shortcutText("talk", mac)})`} disabled={busy || voice.writing} onPointerDown={voice.onPointerDown} onClick={voice.onClick}>
         <Mic size={16} />
       </Button>
       <Popover open={voice.note} onOpenChange={(open) => !open && voice.closeNote()}>
@@ -482,8 +483,8 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
             <div className={cn("absolute flex items-center gap-0.5", wide ? "right-2 bottom-2" : "right-1.5 bottom-1.5")}>
               {/* Small, it shows its key; wide, a way into the chat in the same place. */}
               <span className="relative grid size-7 place-items-center">
-                <Faded shown={!wide} className="tag font-mono text-[11px] text-muted-foreground">
-                  /
+                <Faded shown={!wide}>
+                  <Keys id="ask" />
                 </Faded>
                 {wide && onOpen && (
                   <motion.span {...AFTER_WIDE} className="absolute inset-0">
@@ -505,7 +506,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
 }
 
 /** Something that fades in after the dock opened wide, and out at once when it closes. */
-function Faded({ shown, className, children }: { shown: boolean; className: string; children: ReactNode }) {
+function Faded({ shown, className, children }: { shown: boolean; className?: string; children: ReactNode }) {
   return (
     <motion.span aria-hidden={!shown} initial={false} animate={{ opacity: shown ? 1 : 0 }} transition={shown ? AFTER_WIDE.transition : { duration: 0.1 }} className={className}>
       {children}

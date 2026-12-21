@@ -66,7 +66,7 @@ function Segment({ value, label, icon: Icon, count, sizing, flat, narrow }: Choi
     >
       {Icon && <Icon ref={ref} size={15} />}
       <span className={cn("truncate", narrow && "max-sm:[:not([data-checked])>&]:sr-only")}>{label}</span>
-      {count !== undefined && <span className="font-mono text-[11px] text-muted-foreground">{count}</span>}
+      {count !== undefined && <span className="text-[11px] text-muted-foreground tabular-nums">{count}</span>}
     </Radio.Root>
   );
 }

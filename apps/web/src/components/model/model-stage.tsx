@@ -9,7 +9,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { Box, ChevronDown, ChevronsDownUp, FileBox, ListTree, LoaderCircle, type LucideIcon, MonitorX, ScissorsLineDashed, Search, TriangleAlert } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { type CSSProperties, type KeyboardEvent as KeyEvent, type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { backdropOf } from "@/components/look/backdrop";
 import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
@@ -31,6 +31,7 @@ import { useBuilder } from "@/components/builder-state";
 import { RefreshCWIcon } from "@/components/icons/refresh-cw";
 import { XIcon } from "@/components/icons/x";
 import { Tag } from "@/components/tag";
+import { useShortcut } from "@/lib/shortcuts";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogOverlay, DialogPortal, DialogTrigger } from "@/components/ui/dialog";
 import { useDark } from "@/hooks/use-dark";
@@ -306,13 +307,13 @@ export function ModelStage({
       ...(!mover && canMake && !makeMove.draft ? [{ label: "Make this move", onClick: () => startMove(path) }] : []),
     ];
     return [
-      { label: "Fit to screen", keys: "F", disabled: hidden, onClick: () => view.current?.fitPart(path) },
-      { label: only ? "Show the rest" : "Show only", keys: "I", onClick: () => hiding.showOnly(only ? null : path) },
-      { label: hidden ? "Show" : "Hide", keys: "H", onClick: () => hiding.toggle([path]) },
+      { label: "Fit to screen", shortcut: "fit" as const, disabled: hidden, onClick: () => view.current?.fitPart(path) },
+      { label: only ? "Show the rest" : "Show only", shortcut: "showOnly" as const, onClick: () => hiding.showOnly(only ? null : path) },
+      { label: hidden ? "Show" : "Hide", shortcut: "hide" as const, onClick: () => hiding.toggle([path]) },
       ...more,
       ...(onPage.length > 0 ? ["line" as const, ...onPage] : []),
       "line",
-      ...(chatting ? [{ label: "Add to chat", keys: "A", onClick: () => addToChat(path) }] : []),
+      ...(chatting ? [{ label: "Add to chat", shortcut: "addToChat" as const, onClick: () => addToChat(path) }] : []),
       ...(chatting && mover ? [{ label: `Add ${mover.name} to chat`, onClick: () => addMoverToChat(mover) }] : []),
       copyNumber(nameOf(path)),
     ];
@@ -411,8 +412,8 @@ export function ModelStage({
   /** The menu of the empty stage: the camera only, nothing that touches a part. */
   const cameraMenu = useMemo(
     (): MenuEntry[] => [
-      { label: "Fit to screen", keys: "F", onClick: () => view.current?.fitView() },
-      { label: "Reset view", keys: "0", onClick: () => view.current?.resetView() },
+      { label: "Fit to screen", shortcut: "fit" as const, onClick: () => view.current?.fitView() },
+      { label: "Reset view", shortcut: "resetView" as const, onClick: () => view.current?.resetView() },
       { label: "Look from", sub: LOOK_FROM, onSub: (key) => view.current?.viewFrom(VIEW_KEYS[key]) },
       "line",
       { label: "Turn below the floor", on: belowFloor, onClick: () => keepBelow(belowFloor ? "off" : "on") },
@@ -529,7 +530,7 @@ export function ModelStage({
       </Away>
       {treeHere && tree && revision && (
         <Away away={quiet || aside}>
-          <TreePlace nodes={tree.nodes} revision={revision} phone={phone} look={look} change={changeLook} selected={selected} onSelect={makeMove.draft ? makeMove.toggle : select} hiding={hiding} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} nameOf={nameOf} />
+          <TreePlace nodes={tree.nodes} revision={revision} phone={phone} away={quiet || aside} look={look} change={changeLook} selected={selected} onSelect={makeMove.draft ? makeMove.toggle : select} hiding={hiding} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} nameOf={nameOf} />
         </Away>
       )}
       {treeHere && !phone && revision && !tree && (tree === undefined || (job && isLive(job))) && <TreeSkeleton width={look.width} />}
@@ -1016,6 +1017,7 @@ function TreePlace({
   nodes,
   revision,
   phone,
+  away,
   look,
   change,
   selected,
@@ -1029,6 +1031,8 @@ function TreePlace({
   nodes: TreeFile["nodes"];
   revision: string;
   phone: boolean;
+  /** True while the card steps aside, such as while the chat is open: then ⌘F is the browser's own search again. */
+  away: boolean;
   look: TreeLook;
   change: (next: Partial<TreeLook>) => void;
   selected: string | null;
@@ -1059,7 +1063,7 @@ function TreePlace({
       <Tool label="Collapse all" side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={!state.canCollapse} onClick={state.collapse} />}>
         <ChevronsDownUp />
       </Tool>
-      <Tool label="Search parts" keys={["⌘F", "Ctrl+F"]} side="bottom" render={<Button variant="quiet" size="icon-sm" aria-pressed={find.shown} onClick={() => openFind(!find.shown)} />}>
+      <Tool label="Search parts" shortcut="findPart" side="bottom" render={<Button variant="quiet" size="icon-sm" aria-pressed={find.shown} onClick={() => openFind(!find.shown)} />}>
         <Search />
       </Tool>
     </>
@@ -1076,15 +1080,12 @@ function TreePlace({
     }, LEAVE_MS);
   };
   useEffect(() => stay, []);
-  // ⌘F or Ctrl+F searches the parts while you work in the card, in place of the browser's own search.
-  const findKey = (event: KeyEvent) => {
-    if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "f") return;
-    event.preventDefault();
-    openFind(true);
-  };
+  // ⌘F or Ctrl+F searches the parts from anywhere on the stage, in place of the browser's own search,
+  // and takes the cursor back to an open search. Not while the card is away.
+  useShortcut("findPart", () => openFind(true), !away);
   const [menu, setMenu] = useState<{ row: TreeRow; at: MenuAnchor } | null>(null);
   const rowMenu = (row: TreeRow): MenuEntry[] => {
-    const openAll: MenuEntry[] = row.canOpen ? [{ label: "Open all inside", keys: "⌥ Click", onClick: () => state.toggle({ ...row, open: false }, true) }] : [];
+    const openAll: MenuEntry[] = row.canOpen ? [{ label: "Open all inside", keys: "alt+click", onClick: () => state.toggle({ ...row, open: false }, true) }] : [];
     if (row.path !== null) return menuOf(row.path, row.kind === "assembly" ? openAll : []);
     // A row of copies stands for no one part: it only opens, and hides every copy at once.
     const hidden = row.paths.every(hiding.isHidden);
@@ -1099,7 +1100,6 @@ function TreePlace({
       // The open side panel lies over the stage, so the tree steps out from under it, and gets no wider than the stage that is left.
       <section
         aria-label="Parts tree"
-        onKeyDown={findKey}
         onPointerEnter={stay}
         onPointerLeave={leave}
         style={{ width: look.width, maxWidth: `calc(100% - ${2 * EDGE + (folded ? 0 : panelWidth)}px)`, transform: folded ? undefined : `translateX(${panelWidth}px)` }}

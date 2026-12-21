@@ -189,7 +189,7 @@ export function MaterialsSettings({ materials, onChange, found, selected, copies
                         <span aria-hidden style={finishPicture(shown)} className="tile shrink-0 border" />
                         <span className="min-w-0 flex-1 truncate">
                           {colourName(choice?.colour ?? entry.colour)} {NAMES[shown.finish].toLowerCase()}
-                          <span className="ml-1.5 hidden font-mono text-[11px] text-muted-foreground uppercase group-hover:inline group-focus-visible:inline">{entry.colour}</span>
+                          <span className="ml-1.5 hidden text-[11px] text-muted-foreground uppercase group-hover:inline group-focus-visible:inline tabular-nums">{entry.colour}</span>
                         </span>
                         {choice && (
                           <span title="Changed" className="size-1.5 shrink-0 rounded-full bg-foreground">

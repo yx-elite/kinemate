@@ -55,6 +55,7 @@ export function usePartsTree(nodes: TreeNode[], selected: string | null, isHidde
     if (selected !== null) setOpen((current) => new Set([...current, ...rowsAbove(index, selected)]));
   }
   const [finding, setFinding] = useState(false);
+  const [asked, setAsked] = useState(0);
   const [words, setWords] = useState("");
   const [filter, setFilter] = useState<FindFilter>("all");
   // Typing stays quick on a tree of 16,680 parts: the list catches up a moment later.
@@ -90,6 +91,8 @@ export function usePartsTree(nodes: TreeNode[], selected: string | null, isHidde
     collapse: () => setOpen(first),
     find: {
       shown: finding,
+      /** Goes up each time the search is asked to open, so its box takes the cursor again even while it is open. */
+      asked,
       words,
       typed,
       filter,
@@ -98,7 +101,8 @@ export function usePartsTree(nodes: TreeNode[], selected: string | null, isHidde
       /** Opens the search, or closes it and forgets the words and the filter. */
       show(shown: boolean) {
         setFinding(shown);
-        if (!shown) {
+        if (shown) setAsked((count) => count + 1);
+        else {
           setWords("");
           setFilter("all");
         }
@@ -239,7 +243,7 @@ function FindRow({ find, onEnter }: { find: PartsTreeState["find"]; onEnter: () 
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (find.shown) input.current?.focus();
-  }, [find.shown]);
+  }, [find.shown, find.asked]);
   return (
     <div inert={!find.shown} className={cn("grid shrink-0 transition-[grid-template-rows]", GLIDE_CLASS, find.shown ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
       {/* Shut, it is gone once the fold ends. Open, it shows at once, so it can take focus. */}

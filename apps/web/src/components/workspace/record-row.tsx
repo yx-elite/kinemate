@@ -14,7 +14,7 @@ export const madeBy = (person: Person, at: string) => `${shownName(person)} · $
 
 /** The number chip that starts a row. `waiting` is the faint one of a record that doesn't exist yet. */
 function NumberChip({ id, tone }: { id: string; tone: "latest" | "older" | "waiting" }) {
-  return <span className={cn("tag h-6 w-14 justify-center font-mono text-[11.5px] font-medium", tone === "latest" ? "text-foreground" : "text-muted-foreground", tone === "waiting" && "opacity-60")}>{id}</span>;
+  return <span className={cn("tag h-6 w-14 justify-center text-[11.5px] font-medium", tone === "latest" ? "text-foreground" : "text-muted-foreground", tone === "waiting" && "opacity-60")}>{id}</span>;
 }
 
 /**

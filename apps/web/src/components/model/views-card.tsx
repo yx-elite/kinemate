@@ -11,7 +11,7 @@ import { DeleteButton } from "@/components/delete-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { useMac } from "@/lib/shortcuts";
+import { Keys } from "@/components/keys";
 import { BarCard, CardTop } from "./bar-card";
 import { movedIn, ReorderGrip } from "./reorder-grip";
 
@@ -37,7 +37,6 @@ type Props = {
  * it. Undo brings any change back. From ten views on, a search finds one by its name.
  */
 export function ViewsCard({ views, canEdit, onChange, view }: Props) {
-  const shift = useMac() ? "⇧" : "Shift+";
   const [name, setName] = useState("");
   const [query, setQuery] = useState("");
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -81,7 +80,7 @@ export function ViewsCard({ views, canEdit, onChange, view }: Props) {
                 <ViewRow
                   key={saved.id}
                   saved={saved}
-                  keys={at < VIEW_KEYS ? `${shift}${at + 1}` : undefined}
+                  keys={at < VIEW_KEYS ? `shift+${at + 1}` : undefined}
                   canEdit={canEdit}
                   ordering={ordering}
                   renaming={renaming === saved.id}
@@ -172,7 +171,7 @@ function ViewRow({ saved, keys, canEdit, ordering, renaming, onGo, onRename, onR
         <Button variant="quiet" size="sm" title={saved.name} className={cn("min-w-0 flex-1 justify-start", !ordering && "pl-1.5", !canEdit && "pr-1.5")} onClick={onGo}>
           <span className="truncate text-foreground">{saved.name}</span>
           {saved.cut && <ScissorsLineDashed role="img" aria-label="with a section" className="shrink-0 text-muted-foreground" />}
-          {keys && <kbd className="ml-auto shrink-0 font-sans text-xs text-muted-foreground">{keys}</kbd>}
+          {keys && <Keys keys={keys} className="ml-auto" />}
         </Button>
       )}
       {canEdit && !renaming && (

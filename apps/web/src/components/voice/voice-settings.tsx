@@ -6,10 +6,9 @@ import { ErrorNote } from "@/components/error-note";
 import { type Choice, Segmented } from "@/components/segmented";
 import { SelectMenu, type SelectOption } from "@/components/select-menu";
 import { SettingsCard, SettingsRow } from "@/components/settings/settings-card";
-import { Tag } from "@/components/tag";
 import { Switch } from "@/components/ui/switch";
 import { AGENT } from "@/lib/agent";
-import { keysOf, useMac, VOICE_SHORTCUT } from "@/lib/shortcuts";
+import { Keys } from "@/components/keys";
 import { MicrophoneCard } from "./microphone-card";
 import { CloudList, LocalList } from "./model-list";
 import { useSpeech } from "./use-speech";
@@ -68,7 +67,6 @@ export function VoiceSettings({ initial }: { initial: SpeechState }) {
   const speech = useSpeech(initial);
   const { state, change } = speech;
   const { voice } = state;
-  const mac = useMac();
   const [where, setWhere] = useState<Where>(voice.model === "openai" || voice.model === "compatible" ? "cloud" : "local");
   const chosen = state.models.find((model) => model.id === voice.model);
 
@@ -77,7 +75,7 @@ export function VoiceSettings({ initial }: { initial: SpeechState }) {
       <ErrorNote>{speech.error}</ErrorNote>
       <SettingsCard title="Voice" description={`Say what you want ${AGENT} to do.`}>
         <SettingsRow label="Voice input" description={`Talk to ${AGENT} instead of typing.`} action={<Switch label="Voice input" checked={voice.on} onChange={(on) => change({ on })} />} />
-        <SettingsRow label="Shortcut" description="Works while the chat's bar is on screen." action={<Tag className="font-mono">{keysOf(VOICE_SHORTCUT, mac)}</Tag>} />
+        <SettingsRow label="Shortcut" description="Works while the chat's bar is on screen." action={<Keys id="talk" />} />
         <SettingsRow label="Mode" description={MODE_HELP[voice.mode]} action={<Segmented label="Mode" size="sm" value={voice.mode} onChange={(mode) => change({ mode })} choices={MODES} />} />
       </SettingsCard>
 

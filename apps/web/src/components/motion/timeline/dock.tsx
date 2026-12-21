@@ -13,6 +13,7 @@ import { menuOpen, Tool, typing } from "@/components/model/stage-tools";
 import { SearchField } from "@/components/search-field";
 import { Segmented } from "@/components/segmented";
 import { Tag } from "@/components/tag";
+import { useShortcut } from "@/lib/shortcuts";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useKept } from "@/hooks/use-kept";
@@ -388,6 +389,8 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
     [],
   );
 
+  // Home goes to the start of the cycle, as in a video editor.
+  useShortcut("cycleStart", () => player.seek(0));
   const press = useEffectEvent((event: KeyboardEvent) => {
     // A focused button takes Space for itself, and a scrolling list the arrows.
     if (typing(event.target) || menuOpen() || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -432,11 +435,11 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
       {!phone && !shut && <div {...edge} className="focus-ring absolute inset-x-3 top-0 z-10 h-2 cursor-row-resize touch-none" />}
       <div className="flex h-11 shrink-0 items-center gap-1 px-1.5">
         {!phone && (
-          <Tool label="To the start" render={<Button variant="quiet" size="icon-sm" onClick={() => player.seek(0)} />}>
+          <Tool label="To the start" shortcut="cycleStart" render={<Button variant="quiet" size="icon-sm" onClick={() => player.seek(0)} />}>
             <SkipBack />
           </Tool>
         )}
-        <Tool label={playing ? "Pause" : "Play"} keys={["Space", "Space"]} render={<Button variant="quiet" size="icon-sm" disabled={timing.cycle === 0} onClick={player.toggle} />}>
+        <Tool label={playing ? "Pause" : "Play"} shortcut="play" render={<Button variant="quiet" size="icon-sm" disabled={timing.cycle === 0} onClick={player.toggle} />}>
           {playing ? <Pause /> : <Play />}
         </Tool>
         {!phone && (

@@ -15,6 +15,7 @@ import { useThumb } from "@/hooks/use-thumb";
 import { api } from "@/lib/api";
 import { coverFallback, coverOf } from "@/lib/cover";
 import { onNamesChanged } from "@/lib/module-signals";
+import { useShortcut } from "@/lib/shortcuts";
 import { afterClose, closeTab, followDisk, type ModuleTab, orderTabs, tabKey, tabOf } from "@/lib/tabs";
 import { changeTabs, useTabs, visitPage } from "./use-tabs";
 
@@ -144,10 +145,21 @@ export function TabStrip() {
     if (key === active) return;
     go(key, state.tabs.find((tab) => tabKey(tab) === key)?.href ?? state.home);
   };
+  // The tabs you closed, the last one last, for as long as the window is open.
+  const closed = useRef<ModuleTab[]>([]);
   const close = (key: string) => {
+    const tab = state.tabs.find((other) => tabKey(other) === key);
+    if (tab) closed.current.push(tab);
     if (key === active) go(tabOf(afterClose(state, key)), afterClose(state, key));
     changeTabs((kept) => closeTab(kept, key));
   };
+  // Opening the module's page opens its tab again (`OpenTab`). A tab that is open again by now is skipped.
+  const reopen = () => {
+    let tab = closed.current.pop();
+    while (tab && keys.includes(tabKey(tab))) tab = closed.current.pop();
+    if (tab) go(tabKey(tab), tab.href);
+  };
+  useShortcut("reopenTab", reopen);
 
   // Ctrl+W or ⌘W closes the module's tab, Ctrl+Tab goes to the next tab, and Ctrl or ⌘ with 1 to 9 picks one: 9 is the last.
   const onKey = useEffectEvent((event: KeyboardEvent) => {

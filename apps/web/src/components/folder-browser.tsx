@@ -5,6 +5,7 @@ import { type FolderEntry, FolderListing, type Place } from "@kinemate/schema";
 import { ArrowUp, Folder, HardDrive, House } from "lucide-react";
 import { type Dispatch, type RefObject, useEffect, useReducer, useRef } from "react";
 import { cn } from "cn";
+import { CODE_FIELD } from "@/components/code-field";
 import { DialogHeading } from "@/components/app-dialog";
 import { ErrorNote } from "@/components/error-note";
 import { Tag } from "@/components/tag";
@@ -136,7 +137,7 @@ export function FolderBrowser({ title, description, mode, start, cancelLabel = "
                   value={typed}
                   onChange={(event) => dispatch({ type: "typed", text: event.target.value })}
                   spellCheck={false}
-                  className="h-7 font-mono text-[13px] md:text-[13px]"
+                  className={cn("h-7", CODE_FIELD)}
                 />
                 <Button type="submit" variant="raised" size="sm">
                   Go

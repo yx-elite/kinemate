@@ -1,5 +1,6 @@
 "use client";
 
+import { Keys } from "@/components/keys";
 import { Skill } from "@kinemate/schema";
 import { cn } from "cn";
 import { BookmarkPlus, Check, LoaderCircle } from "lucide-react";
@@ -57,7 +58,7 @@ export function SkillNote({ state, onYes, onNotNow }: { state: SkillNoteState; o
                 "Saving skill"
               ) : (
                 <>
-                  Saved. Type <kbd className="tag mx-0.5 font-mono text-[11px]">/</kbd> to use it.
+                  Saved. Type <Keys id="ask" className="mx-0.5" /> to use it.
                 </>
               )}
             </span>

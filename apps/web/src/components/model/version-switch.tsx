@@ -12,7 +12,7 @@ import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { modulePageHref, type Viewing, versionsHref, viewingOf } from "@/lib/hrefs";
-import { useMac, versionKeys } from "@/lib/shortcuts";
+import { Keys } from "@/components/keys";
 import { askToSaveVersion } from "@/lib/module-signals";
 
 /** A STEP file of the module, as the switch lists it. */
@@ -65,7 +65,6 @@ const LEAD = "flex w-11 shrink-0 items-center justify-center";
  */
 export function VersionSwitch({ name, workspaceId, moduleId, page, version, revision, on, revisions, versions, onRead, lone }: SwitchProps & { name: string; lone?: boolean }) {
   const { canEdit } = useBuilder();
-  const mac = useMac();
   const to = (viewing?: Viewing) => modulePageHref(page, workspaceId, moduleId, viewing);
   /** Another STEP file than the module's, with no version: the address named it. */
   const file = viewingOf(version?.id, revision, on).revision;
@@ -86,7 +85,7 @@ export function VersionSwitch({ name, workspaceId, moduleId, page, version, revi
       <DropdownMenuTrigger render={<Button variant={lone ? "raised" : "quiet"} size={lone ? "default" : "sm"} aria-label={`${name}. Showing: ${said}`} title={`${name}\n${said}`} className={cn("min-w-0 shrink gap-2.5 text-foreground", lone && "on-stage")} />}>
         <span className="max-w-44 min-w-12 truncate font-heading text-[15px] font-semibold tracking-tight">{name}</span>
         {now && changed && <PulseDot state="ok" />}
-        {other && <span className="shrink-0 font-mono text-xs font-normal text-muted-foreground">{other}</span>}
+        {other && <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">{other}</span>}
         <ChevronDown className="-mr-1 ml-0.5 size-3.5! text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" sideOffset={lone ? 4 : 8} aria-label="What the stage shows" className="w-76 max-w-[calc(100vw-1.5rem)]">
@@ -123,7 +122,7 @@ export function VersionSwitch({ name, workspaceId, moduleId, page, version, revi
                 <DropdownMenuSubTrigger>
                   STEP files
                   <span className="ml-auto min-w-0 truncate pl-6 text-xs text-muted-foreground">
-                    <span className="font-mono">{revision}</span> {revisions.find((each) => each.id === revision)?.fileName}
+                    <span className="tabular-nums">{revision}</span> {revisions.find((each) => each.id === revision)?.fileName}
                   </span>
                   <ChevronRight className="-mr-1 text-muted-foreground" />
                 </DropdownMenuSubTrigger>
@@ -141,7 +140,7 @@ export function VersionSwitch({ name, workspaceId, moduleId, page, version, revi
         {now && canEdit && (
           <DropdownMenuItem onClick={askToSaveVersion}>
             Save version…
-            <kbd className="ml-auto pl-6 font-sans text-xs text-muted-foreground pointer-coarse:hidden">{versionKeys(mac)}</kbd>
+            <Keys id="saveVersion" className="ml-auto pl-6 pointer-coarse:hidden" />
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>

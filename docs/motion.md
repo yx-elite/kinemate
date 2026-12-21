@@ -275,7 +275,8 @@ the free part above it, and the view cube, the tools bar and the chat move up ou
 - **Steps:** the same cycle as a numbered list, in the order the steps start: the steps that run now
   lit, those done ticked. On a phone the dock holds only this list.
 - **Keys**, anywhere on the page but in a text field: Space plays and pauses, the arrow keys go to
-  the start of the step before or after.
+  the start of the step before or after, and Home goes to the start of the cycle. "?" lists every
+  key of the page.
 
 ## Changing the cycle
 

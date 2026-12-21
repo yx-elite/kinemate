@@ -31,6 +31,14 @@ async function openModule(page: Page, name: string) {
   await shows(page, `${name}, Line`);
 }
 
+/** The desktop app on Windows with the tabs of Infeed and Outfeed open, Outfeed showing. */
+async function openTwoTabs(page: Page, baseURL: string) {
+  await addModules(baseURL, "Outfeed");
+  await inDesktopApp(page, "win32");
+  await openModule(page, "Infeed");
+  await openModule(page, "Outfeed");
+}
+
 test("in a browser there is no top row, and the frame fills the window as before", { tag: ["@desktop", "@home"] }, async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
@@ -135,6 +143,7 @@ test("Settings shows in the Home tab from anywhere, Home comes back to it, and N
   await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).click();
   await expect(page.getByRole("dialog")).toContainText("Close tabCtrl+W");
   await expect(page.getByRole("dialog")).toContainText("Next tabCtrl+Tab");
+  await expect(page.getByRole("dialog")).toContainText("Reopen the closed tabCtrl+Shift+T");
 });
 
 test("a tab closes by its x, the middle button or Ctrl+W, never Home, and the last one leaves Home", { tag: ["@desktop"] }, async ({ page, baseURL }) => {
@@ -170,11 +179,28 @@ test("a tab closes by its x, the middle button or Ctrl+W, never Home, and the la
   expect(await asked(page)).toEqual([]);
 });
 
+test("Ctrl+Shift+T opens the tabs you closed again, the last one first", { tag: ["@desktop"] }, async ({ page, baseURL }) => {
+  await openTwoTabs(page, baseURL!);
+  await page.keyboard.press("Control+w");
+  await shows(page, "Infeed, Line");
+  await page.keyboard.press("Control+w");
+  await shows(page, "Home");
+  await expect.poll(() => tabNames(page)).toEqual(["Home"]);
+
+  await page.keyboard.press("Control+Shift+t");
+  await shows(page, "Infeed, Line");
+  await expect(page).toHaveURL(/\/modules\/infeed$/);
+  await page.keyboard.press("Control+Shift+t");
+  await shows(page, "Outfeed, Line");
+  await expect.poll(() => tabNames(page)).toEqual(["Home", "Infeed, Line", "Outfeed, Line"]);
+  // No closed tab is left, so the keys do nothing.
+  await page.keyboard.press("Control+Shift+t");
+  await shows(page, "Outfeed, Line");
+  expect(await tabNames(page)).toEqual(["Home", "Infeed, Line", "Outfeed, Line"]);
+});
+
 test("Ctrl+Tab goes round the tabs, and Ctrl with a number picks one", { tag: ["@desktop"] }, async ({ page, baseURL }) => {
-  await addModules(baseURL!, "Outfeed");
-  await inDesktopApp(page, "win32");
-  await openModule(page, "Infeed");
-  await openModule(page, "Outfeed");
+  await openTwoTabs(page, baseURL!);
   await page.keyboard.press("Control+Tab");
   await shows(page, "Home");
   await page.keyboard.press("Control+Tab");
