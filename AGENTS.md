@@ -115,15 +115,19 @@ Run commands from the repo root:
 ## Automatic checks
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request, on
-macOS and Windows. Every job starts with `.github/actions/setup`: `pnpm install --frozen-lockfile`
+macOS and Windows, with one job on Linux. Every job starts with `.github/actions/setup`: `pnpm install --frozen-lockfile`
 and `uv sync --locked` (the AI run tests start the Python tool box). Then, at the same time:
 
-- **Check**, one job per system: `pnpm lint`, `pnpm build`, `pnpm test`, `pnpm test:race`,
+- **Check**, one job per system, also on Linux: `pnpm lint`, `pnpm build`, `pnpm test`, `pnpm test:race`,
   `ruff check`, `ruff format --check`, `pytest`, then both Python apps. On Windows it also runs the
   lock race on a network share.
 - **Browser tests**, two parts on macOS and four on Windows: `pnpm e2e --fully-parallel --shard=1/4`
   and so on, each part on its own computer. Part 3 on Windows also runs the `@share` tests on a
   network share. GitHub often has too few free Macs, so macOS gets fewer parts.
+
+GitHub cancels a job that waits 15 minutes for a free computer, most often a Mac. It is not a failed
+test: the job has no steps. `.github/workflows/rerun.yml` re-runs those jobs by itself, up to 20
+times, when no other job failed.
 
 A test must never need another test to have run before it: that one may run in another part.
 Run the same commands locally before pushing.

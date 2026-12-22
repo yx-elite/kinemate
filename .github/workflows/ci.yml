@@ -10,12 +10,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Linux has no desktop app yet. It runs here so that new code keeps working there.
   check:
-    name: Check (${{ matrix.os }})
+    name: Check (${{ matrix.system }})
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        include:
+          - { system: macOS, os: macos-latest }
+          - { system: Windows, os: windows-latest }
+          - { system: Linux, os: ubuntu-latest }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -64,17 +68,17 @@ jobs:
   # The 3D and motion tests are the slow ones, so the weights give the parts that hold them fewer
   # tests. Change them when the parts drift apart: they are shares of the list, in its order.
   browser:
-    name: Browser tests ${{ matrix.part }} of ${{ matrix.parts }} (${{ matrix.os }})
+    name: Browser tests (${{ matrix.system }}, part ${{ matrix.part }} of ${{ matrix.parts }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, part: 1, parts: 2, weights: "90:120" }
-          - { os: macos-latest, part: 2, parts: 2, weights: "90:120" }
-          - { os: windows-latest, part: 1, parts: 4, weights: "65:29:32:84" }
-          - { os: windows-latest, part: 2, parts: 4, weights: "65:29:32:84" }
-          - { os: windows-latest, part: 3, parts: 4, weights: "65:29:32:84" }
-          - { os: windows-latest, part: 4, parts: 4, weights: "65:29:32:84" }
+          - { system: macOS, os: macos-latest, part: 1, parts: 2, weights: "90:120" }
+          - { system: macOS, os: macos-latest, part: 2, parts: 2, weights: "90:120" }
+          - { system: Windows, os: windows-latest, part: 1, parts: 4, weights: "65:29:32:84" }
+          - { system: Windows, os: windows-latest, part: 2, parts: 4, weights: "65:29:32:84" }
+          - { system: Windows, os: windows-latest, part: 3, parts: 4, weights: "65:29:32:84" }
+          - { system: Windows, os: windows-latest, part: 4, parts: 4, weights: "65:29:32:84" }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
