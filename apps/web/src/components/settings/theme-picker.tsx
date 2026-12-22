@@ -17,7 +17,15 @@ const THEMES: Choice<Theme>[] = [
   { value: "system", label: "Same as system", icon: still(Monitor) },
 ];
 
-/** Applies the theme, using a short GPU snapshot crossfade when supported and motion is allowed. */
+/** The crossfade that runs now, so one that a newer one cut short doesn't clean up after it. */
+let latest: ViewTransition | undefined;
+
+/**
+ * Applies the theme, using a short GPU snapshot crossfade when supported and motion is allowed.
+ *
+ * In the choice you clicked, the thumb and each part fade by themselves. The thumb slides, so one
+ * picture of the whole old page would show a second thumb where it came from.
+ */
 function applyTheme(next: Theme) {
   const root = document.documentElement;
   const current = (root.dataset.theme as Theme | undefined) ?? "system";
@@ -31,12 +39,18 @@ function applyTheme(next: Theme) {
     return;
   }
 
+  const pieces = [...(document.activeElement?.closest("[aria-label=Theme]")?.querySelectorAll<HTMLElement>(":scope > :not(input)") ?? [])];
+  const name = (of: (index: number) => string) => pieces.forEach((piece, index) => piece.style.setProperty("view-transition-name", of(index)));
   root.dataset.themeTransition = "";
+  name((index) => `theme-choice-${index}`);
   const transition = document.startViewTransition(() => {
     root.dataset.theme = next;
   });
+  latest = transition;
   transition.finished.finally(() => {
+    if (latest !== transition) return;
     delete root.dataset.themeTransition;
+    name(() => "");
   });
 }
 

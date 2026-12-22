@@ -1286,10 +1286,14 @@ html[data-desktop] {
 }
 
 /* Theme switch uses a single 180 ms GPU snapshot crossfade instead of out-of-sync CSS colour fades. */
-html[data-theme-transition]::view-transition-old(root),
-html[data-theme-transition]::view-transition-new(root) {
+html[data-theme-transition]::view-transition-old(*),
+html[data-theme-transition]::view-transition-new(*) {
   animation-duration: 180ms;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* The pieces of the theme choice you clicked fade by themselves, and each stays where it is on the page now, so the thumb slides as one. */
+html[data-theme-transition]::view-transition-group(*) {
+  animation: none;
 }
 
 /* Where the light of `glow-ring` is, and how far `scroll-fade` fades: registered, so they can move smoothly. */
