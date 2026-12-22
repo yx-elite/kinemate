@@ -16,7 +16,8 @@ import { above, childrenIn, groupHidden, type Groups, type Hiding, hiddenParts, 
  * ends it, and so does Show all.
  *
  * Every change goes into `history` as a personal step, so undo takes it back, also in a window that
- * doesn't build.
+ * doesn't build. Each click or key is a step of its own, however quick; only a drag of the size
+ * slider joins into one.
  */
 export function useHiddenParts(key: string, nodes: TreeNode[], groups: Groups, history: History) {
   const [kept, keep] = useKept(key);
@@ -53,16 +54,15 @@ export function useHiddenParts(key: string, nodes: TreeNode[], groups: Groups, h
     if (next.hiding !== now.hiding) keep(next.hiding);
     isolate(next.isolated);
   };
-  /** Changes what you hid, Show only, or both, as one step to undo. */
-  const change = ({ hiding: next = hiding, isolated: alone = now.isolated }: { hiding?: Hiding; isolated?: typeof isolated }) => {
-    const after: Shown = { key, hiding: JSON.stringify(next), isolated: alone };
+  /** Changes what you hid, Show only, or both, as one step to undo. A `drag` joins the changes just before it. */
+  const change = ({ hiding: next = hiding, isolated: single = now.isolated }: { hiding?: Hiding; isolated?: typeof isolated }, { drag = false } = {}) => {
+    const after: Shown = { key, hiding: JSON.stringify(next), isolated: single };
     if (after.hiding === now.hiding && after.isolated?.path === now.isolated?.path) return;
-    history.record("hiding", now, after, { personal: true });
+    history.record("hiding", now, after, { personal: true, alone: !drag });
     put(after);
   };
   // Undo and redo put it back the same way, without counting as a change.
   useEffect(() => history.follow("hiding", (value) => put(value as Shown)));
-  const save = (next: Hiding) => change({ hiding: next });
   return {
     /** The paths the 3D view leaves out. */
     hidden,
@@ -94,9 +94,9 @@ export function useHiddenParts(key: string, nodes: TreeNode[], groups: Groups, h
       change({ hiding: asLeft(path) ? showIn(hiding, [path], groups, childrenOf) : hiding, isolated: { key, path } });
     },
     /** Shows the fasteners as a group, or hides them again, every one. */
-    showFasteners: (shown: boolean) => save({ ...hiding, shown: [], fasteners: shown ? "shown" : "hidden" }),
+    showFasteners: (shown: boolean) => change({ hiding: { ...hiding, shown: [], fasteners: shown ? "shown" : "hidden" } }),
     /** Hides every part smaller than `mm`, or none for 0. The parts brought back one by one hide again. */
-    hideSmaller: (mm: number) => save({ ...hiding, shown: [], smaller: mm }),
+    hideSmaller: (mm: number) => change({ hiding: { ...hiding, shown: [], smaller: mm } }, { drag: true }),
     showAll: () => change({ hiding: NOTHING_HIDDEN, isolated: null }),
   };
 }
