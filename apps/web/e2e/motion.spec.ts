@@ -88,6 +88,8 @@ async function lookAtStopper(page: Page) {
   const motion = card(page);
   const whole = await stillModel(page);
   await startRun(page, "");
+  // Two real programs start first, the stand-in AI and its tool box: over 5 s on a slow computer.
+  await expect(steps(motion)).toContainText("First the stopper.", { timeout: 20_000 });
   return { motion, whole };
 }
 
