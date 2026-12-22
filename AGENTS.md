@@ -115,17 +115,25 @@ Run commands from the repo root:
 ## Automatic checks
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request, on
-macOS and Windows: `pnpm install --frozen-lockfile`, `uv sync --locked` (the AI run tests
-start the Python tool box), `pnpm lint`, `pnpm build`, `pnpm test`, `pnpm test:race`,
-`ruff check`, `ruff format --check`, `pytest`, `pnpm e2e`, then both Python apps. On Windows it also runs the lock race and the
-`@share` browser tests on a network share.
+macOS and Windows. Every job starts with `.github/actions/setup`: `pnpm install --frozen-lockfile`
+and `uv sync --locked` (the AI run tests start the Python tool box). Then, at the same time:
+
+- **Check**, one job per system: `pnpm lint`, `pnpm build`, `pnpm test`, `pnpm test:race`,
+  `ruff check`, `ruff format --check`, `pytest`, then both Python apps. On Windows it also runs the
+  lock race on a network share.
+- **Browser tests**, two parts on macOS and four on Windows: `pnpm e2e --fully-parallel --shard=1/4`
+  and so on, each part on its own computer. Part 3 on Windows also runs the `@share` tests on a
+  network share. GitHub often has too few free Macs, so macOS gets fewer parts.
+
+A test must never need another test to have run before it: that one may run in another part.
 Run the same commands locally before pushing.
 
 When a browser test fails only on CI, look before changing code. The run keeps a recording
 of every failed test, and of tests that passed on the second try, for 7 days:
 `gh run download <run id> --dir <folder>`, then
-`pnpm --filter web exec playwright show-trace <folder>/<test>/trace.zip`. It shows what the
-page drew at each step. Never push a fix for a cause you have not seen.
+`pnpm --filter web exec playwright show-trace <folder>/<recordings>/<test>/trace.zip`, where
+`<recordings>` names the system and the part. It shows what the page drew at each step. Never push
+a fix for a cause you have not seen.
 
 Every browser test run also watches the time (`apps/web/e2e/time-budget.ts`). A test that passes
 but takes more than half of its own time limit gets a warning on the run's page, and so does a test
