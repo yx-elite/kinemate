@@ -8,12 +8,14 @@ import {
   Group,
   HemisphereLight,
   LatheGeometry,
+  Light,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   NeutralToneMapping,
   NoToneMapping,
+  type Object3D,
   PerspectiveCamera,
   Raycaster,
   RingGeometry,
@@ -236,7 +238,7 @@ export type CubeWidget = {
 export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => void, dark: boolean): CubeWidget {
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
-  Object.assign(canvas.style, { width: "100%", height: "100%", display: "block" });
+  Object.assign(canvas.style, { width: "100%", height: "100%", display: "block", opacity: "0" });
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   box.append(canvas);
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -343,6 +345,21 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
     ask();
   }
 
+  /**
+   * The pieces not drawn yet. The first picture of a piece builds its shaders, about 0.1 s each
+   * without a graphics chip, and all of them in one frame held the page still. So each is drawn
+   * once by itself, a frame each, before the cube shows.
+   */
+  const unseen: Object3D[] = [ring, ringMarks, outline, body, cube, axes];
+  /** Draws only `piece`, and waits until it is drawn, so the next frame starts with nothing left to do. */
+  function drawFirst(piece: Object3D) {
+    const others = scene.children.filter((child) => child.visible && child !== piece && !(child instanceof Light));
+    for (const other of others) other.visible = false;
+    renderer.render(scene, camera);
+    renderer.getContext().finish();
+    for (const other of others) other.visible = true;
+  }
+
   let frame = 0;
   /** Draws on the next frame, once. */
   function ask() {
@@ -354,7 +371,14 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
       if (canvas.width !== Math.round(width * renderer.getPixelRatio())) renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      const piece = unseen.shift();
+      if (piece) {
+        drawFirst(piece);
+        ask();
+        return;
+      }
       renderer.render(scene, camera);
+      canvas.style.opacity = "";
     });
   }
 
