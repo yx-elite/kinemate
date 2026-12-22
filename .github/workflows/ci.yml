@@ -20,23 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-
-      - uses: astral-sh/setup-uv@v10.4.2
-        with:
-          enable-cache: true
-
-      - name: Install JavaScript packages
-        run: pnpm install --frozen-lockfile
-
-      # The AI run tests start the Python tool box, and the browser tests the geometry worker.
-      - name: Install Python packages
-        run: uv sync --locked
+      - uses: ./.github/actions/setup
 
       - name: Lint
         run: pnpm lint
@@ -59,8 +43,6 @@ jobs:
           New-SmbShare -Name kmrace -Path "$env:RUNNER_TEMP\kmrace" -FullAccess Everyone | Out-Null
           pnpm test:race
 
-      # Python is checked before the browser tests, which start the geometry worker. A worker
-      # that fails then shows its own error here, not a timeout in a browser test.
       - name: Lint Python
         run: |
           uv run ruff check
@@ -69,20 +51,59 @@ jobs:
       - name: Test Python
         run: uv run pytest
 
+      - name: Run Python apps
+        run: |
+          uv run kinemate-worker --help
+          uv run kinemate-toolbox --help
+
+  # The browser tests take turns on one helper, so they are split over several computers.
+  # macOS gets two parts, not four: GitHub often has too few free Macs, and it cancels a job that
+  # waits 15 minutes for one.
+  # `--fully-parallel` lets Playwright split a big file too, such as model.spec.ts: without it one
+  # part got 93 tests and another 21. Each part still runs one test at a time.
+  # The 3D and motion tests are the slow ones, so the weights give the parts that hold them fewer
+  # tests. Change them when the parts drift apart: they are shares of the list, in its order.
+  browser:
+    name: Browser tests ${{ matrix.part }} of ${{ matrix.parts }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, part: 1, parts: 2, weights: "90:120" }
+          - { os: macos-latest, part: 2, parts: 2, weights: "90:120" }
+          - { os: windows-latest, part: 1, parts: 4, weights: "65:29:32:84" }
+          - { os: windows-latest, part: 2, parts: 4, weights: "65:29:32:84" }
+          - { os: windows-latest, part: 3, parts: 4, weights: "65:29:32:84" }
+          - { os: windows-latest, part: 4, parts: 4, weights: "65:29:32:84" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup
+
+      - name: Build
+        run: pnpm build
+
       - name: Install browser for tests
         run: pnpm --filter web exec playwright install chromium
 
       - name: Browser tests
-        run: pnpm e2e
-
-      # Processing writes into the workspace, so it is tested once more on the share from the lock
-      # race test: a second helper must open what the first one made there. Each run empties its
-      # recordings folder first, so this one gets its own, inside the folder that is kept below.
-      - name: Browser tests on a network share
-        if: runner.os == 'Windows'
         env:
-          KINEMATE_E2E_WORKSPACES: '\\localhost\kmrace\e2e-workspaces'
-        run: pnpm e2e --grep "@share" --output test-results/share
+          PWTEST_SHARD_WEIGHTS: ${{ matrix.weights }}
+        run: pnpm e2e --fully-parallel --shard=${{ matrix.part }}/${{ matrix.parts }}
+
+      # Processing writes into the workspace, so it is tested once more on a network share: a second
+      # helper must open what the first one made there. One part is enough, and part 3 has the fewest
+      # tests. Each run empties its recordings folder first, so this one gets its own, inside the
+      # folder that is kept below.
+      - name: Browser tests on a network share
+        if: runner.os == 'Windows' && matrix.part == 3
+        env:
+          KINEMATE_E2E_WORKSPACES: '\\localhost\kme2e\e2e-workspaces'
+        run: |
+          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\kme2e" | Out-Null
+          New-SmbShare -Name kme2e -Path "$env:RUNNER_TEMP\kme2e" -FullAccess Everyone | Out-Null
+          pnpm e2e --grep "@share" --output test-results/share
 
       # A failed browser test leaves a recording of what the page drew and did. Tests that pass on
       # the second try leave one too. Open it with `pnpm --filter web exec playwright show-trace`.
@@ -90,12 +111,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: browser-test-recordings-${{ matrix.os }}
+          name: browser-test-recordings-${{ matrix.os }}-${{ matrix.part }}
           path: apps/web/test-results/
           if-no-files-found: ignore
           retention-days: 7
-
-      - name: Run Python apps
-        run: |
-          uv run kinemate-worker --help
-          uv run kinemate-toolbox --help
