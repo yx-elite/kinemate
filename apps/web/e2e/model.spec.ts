@@ -1743,6 +1743,13 @@ test("you hide a part from the tree, its card or with H, a reload keeps it hidde
   await expect(card.getByRole("button", { name: "Hide", exact: true })).toBeVisible();
   await page.keyboard.press("h");
   await expect(preview(page)).toHaveAttribute("data-hidden", "1");
+  // However quick, each is a step of its own: Undo takes back only the last one.
+  await page.keyboard.press("h");
+  await page.keyboard.press("h");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(preview(page)).not.toHaveAttribute("data-hidden");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(preview(page)).toHaveAttribute("data-hidden", "1");
 
   // Shift+H shows every part. Then the tree's eye, which every row shows, hides it.
   await page.keyboard.press("Shift+H");
