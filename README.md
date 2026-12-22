@@ -30,26 +30,20 @@
 3. **Approve.** Check it step by step, and change a time, a stroke or a speed where the draft is wrong.
 4. **Play.** The whole cycle runs in 3D. Slow it down, or go through it one step at a time.
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/kinora-draft-dark.png">
-        <img alt="The chat lists the 73 moving groups Kinora found in a palletizing cell, each with how far it moves. Robot J2 lower arm, 120°, is chosen, and that arm and all it carries are lit in the 3D view" src="docs/images/kinora-draft-light.png" width="100%">
-      </picture>
-      <p align="center"><b>The draft.</b> Click a group and its parts light up.</p>
-    </td>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/palletizing-still-dark.webp">
-        <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/palletizing-still-light.webp">
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/palletizing-loop-dark.webp">
-        <img alt="A robot takes a carton from a conveyor, turns, and places it on a pallet, while the timeline below moves on" src="docs/images/palletizing-loop-light.webp" width="100%">
-      </picture>
-      <p align="center"><b>The motion.</b> A palletizing cell, running in Kinemate.</p>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/kinora-draft-dark.png">
+    <img alt="The chat lists the 73 moving groups Kinora found in a palletizing cell, each with how far it moves. Robot J2 lower arm, 120°, is chosen, and that arm and all it carries are lit in the 3D view" src="docs/images/kinora-draft-light.png" width="404">
+  </picture>
+  &nbsp;&nbsp;
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/palletizing-still-dark.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/palletizing-still-light.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/palletizing-loop-dark.webp">
+    <img alt="A robot takes a carton from a conveyor, turns, and places it on a pallet, while the timeline below moves on" src="docs/images/palletizing-loop-light.webp" width="404">
+  </picture>
+  <br><sub>Kinora's draft: click a group and its parts light up. Then the cycle, running in 3D.</sub>
+</p>
 
 ## What you get
 
@@ -112,14 +106,14 @@ It writes `test-conveyor.step` to `.cache/test-machines/`.
 
 Kinora runs on the AI you already have. Kinemate needs no account and adds no cost of its own.
 
-| Provider | Connect with | Status |
-| --- | --- | --- |
-| <img alt="" src="docs/images/ai/claude-code.svg" width="18" height="18">&nbsp; **Claude Code** | Claude plan or Anthropic API key | Recommended |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/ai/codex-dark.svg"><img alt="" src="docs/images/ai/codex-light.svg" width="18" height="18"></picture>&nbsp; **Codex** | ChatGPT plan or OpenAI API key | Supported |
-| <img alt="" src="docs/images/ai/antigravity.svg" width="18" height="18">&nbsp; **Antigravity** | Google sign-in or Gemini API key | Supported |
-| <img alt="" src="docs/images/ai/gemini-cli.svg" width="18" height="18">&nbsp; **Gemini CLI** | Google sign-in or Gemini API key | Supported |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/ai/opencode-dark.svg"><img alt="" src="docs/images/ai/opencode-light.svg" width="18" height="18"></picture>&nbsp; **OpenCode** | Any model service you set up in it | Supported |
-| **Custom provider** | Any OpenAI-compatible service, with your own key | Coming soon |
+| Provider | Connect with |
+| --- | --- |
+| <img alt="" src="docs/images/ai/claude-code.svg" width="18" height="18">&nbsp;&nbsp;<b>Claude&nbsp;Code</b> | Claude plan or Anthropic API key **(recommended)** |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/ai/codex-dark.svg"><img alt="" src="docs/images/ai/codex-light.svg" width="18" height="18"></picture>&nbsp;&nbsp;<b>Codex</b> | ChatGPT plan or OpenAI API key |
+| <img alt="" src="docs/images/ai/antigravity.svg" width="18" height="18">&nbsp;&nbsp;<b>Antigravity</b> | Google sign-in or Gemini API key |
+| <img alt="" src="docs/images/ai/gemini-cli.svg" width="18" height="18">&nbsp;&nbsp;<b>Gemini&nbsp;CLI</b> | Google sign-in or Gemini API key |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/ai/opencode-dark.svg"><img alt="" src="docs/images/ai/opencode-light.svg" width="18" height="18"></picture>&nbsp;&nbsp;<b>OpenCode</b> | Any model service you set up in it |
+| <b>Custom&nbsp;provider</b> | **Coming soon:** any OpenAI-compatible service, with your own key |
 
 Kinemate runs your own copy of the AI's program. API keys stay in the computer's keychain. See [AI providers](docs/ai-provider.md).
 
