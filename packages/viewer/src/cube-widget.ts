@@ -348,16 +348,30 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
   /**
    * The pieces not drawn yet. The first picture of a piece builds its shaders, about 0.1 s each
    * without a graphics chip, and all of them in one frame held the page still. So each is drawn
-   * once by itself, a frame each, before the cube shows.
+   * once by itself before the cube shows.
    */
   const unseen: Object3D[] = [ring, ringMarks, outline, body, cube, axes];
-  /** Draws only `piece`, and waits until it is drawn, so the next frame starts with nothing left to do. */
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  /** Tells when the last of them is drawn. */
+  let drawn: WebGLSync | null = null;
+  /**
+   * Whether the last piece is still being drawn. It only asks, once a frame. Waiting for it would
+   * hold the page still, and for longer beside a big 3D view that draws at the same time.
+   */
+  function stillDrawing(): boolean {
+    if (drawn && gl.getSyncParameter(drawn, gl.SYNC_STATUS) === gl.UNSIGNALED) return true;
+    gl.deleteSync(drawn);
+    drawn = null;
+    return false;
+  }
+  /** Draws only `piece`. */
   function drawFirst(piece: Object3D) {
     const others = scene.children.filter((child) => child.visible && child !== piece && !(child instanceof Light));
     for (const other of others) other.visible = false;
     renderer.render(scene, camera);
-    renderer.getContext().finish();
     for (const other of others) other.visible = true;
+    drawn = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
   }
 
   let frame = 0;
@@ -371,6 +385,7 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
       if (canvas.width !== Math.round(width * renderer.getPixelRatio())) renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      if (stillDrawing()) return ask();
       const piece = unseen.shift();
       if (piece) {
         drawFirst(piece);
