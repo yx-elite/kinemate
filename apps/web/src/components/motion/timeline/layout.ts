@@ -127,7 +127,7 @@ export function scrollAfterZoom(scroll: number, at: number, was: number, now: nu
 }
 
 /** The step that starts after `seconds`, or before it, in `order`: where the arrow keys and Next step go. */
-export function stepBeside(order: readonly MotionStep[], times: ReadonlyMap<string, StepTime>, seconds: number, way: 1 | -1): MotionStep | undefined {
+export function stepBeside<S extends { id: string }>(order: readonly S[], times: ReadonlyMap<string, StepTime>, seconds: number, way: 1 | -1): S | undefined {
   const starts = order.map((step) => ({ step, start: times.get(step.id)?.start ?? 0 }));
   if (way === 1) return starts.find(({ start }) => start > seconds + EPSILON)?.step;
   return starts.findLast(({ start }) => start < seconds - EPSILON)?.step;

@@ -7,9 +7,10 @@ import { api } from "@/lib/api";
 
 /**
  * What you chose that more than one page shows, saved in settings.json on this computer: the Display
- * card's switches for the 3D view, and the model Kinora runs on with each AI.
+ * card's switches for the 3D view, what you last chose in the Share window, and the model Kinora runs on
+ * with each AI.
  */
-export type Choices = Pick<AppSettings, "seeThrough" | "floorGrid" | "counters" | "motionArrows" | "arrowSize" | "motionLabels" | "models">;
+export type Choices = Pick<AppSettings, "seeThrough" | "floorGrid" | "counters" | "motionArrows" | "arrowSize" | "motionLabels" | "share" | "models">;
 
 /** `provider` is the AI you use now, or null before one is set up. Settings changes it, not a choice here. */
 type Saved = { choices: Choices; choose: (change: Partial<Choices>) => void; chooseModel: (kind: ProviderKind, model: RunModel) => void; error?: string; provider: ProviderKind | null };

@@ -1,4 +1,4 @@
-import type { Group } from "./ai-run.ts";
+import type { PlayedGroup } from "./playback.ts";
 import { cross, dot, jointMove, minus, movedPoint, type Point, STILL, after, unit } from "./moves.ts";
 
 // A pin joins two moving groups at one point, such as a cylinder's rod end on the lever it pushes.
@@ -8,10 +8,10 @@ import { cross, dot, jointMove, minus, movedPoint, type Point, STILL, after, uni
 // and the lever turns about its shaft. So are a crank and its rod on a piston, and a four-bar. See
 // docs/motion.md.
 
-type Mover = Exclude<Group, { kind: "carried" }>;
+type Mover = Exclude<PlayedGroup, { kind: "carried" }>;
 
 /** True for a turn with no end stop: one that spins round and round, or turns with its belt. */
-export const turnsRound = (group: Group): boolean => group.kind === "turn" && (group.spins === true || group.drivenBy !== undefined);
+export const turnsRound = (group: PlayedGroup): boolean => group.kind === "turn" && (group.spins === true || group.drivenBy !== undefined);
 
 /** A pinned loop that the cycle can move: who drives it and the two the pin moves. */
 export type PinLoop = {

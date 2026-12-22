@@ -1,6 +1,6 @@
 "use client";
 
-import { FastenerList, type FastenerPart } from "@kinemate/schema";
+import { FastenerList, type FastenerPart, isFastener } from "@kinemate/schema";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -16,9 +16,6 @@ import { useLandsBeforeVersion } from "@/hooks/use-lands-before-version";
 
 /** No fasteners. One list, so the default never looks like a change. */
 const NONE: readonly string[] = [];
-
-/** Whether a part counts as a fastener: the builder's answer, or else what Kinemate was sure of. */
-const isFastener = (part: FastenerPart) => part.marked ?? part.found === "sure";
 
 /** What a part of the tree is, for its card: a fastener or not, and whether the builder said so. */
 export type FastenerFacts = { fastener: boolean; marked: boolean | null; found: FastenerPart["found"] };

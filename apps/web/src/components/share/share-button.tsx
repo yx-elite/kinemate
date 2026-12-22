@@ -1,0 +1,33 @@
+"use client";
+
+import type { VersionList } from "@kinemate/schema";
+import { cn } from "cn";
+import { Share2 } from "lucide-react";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { usePhone } from "@/hooks/use-phone";
+import { ShareDialog } from "./share-dialog";
+
+type Props = { workspaceId: string; moduleId: string; name: string; versions: VersionList | undefined; /** Reads the versions again. */ onRead: () => void; /** The saved version on the stage, if any: the window starts on it. */ shown: string | null };
+
+/** The Share button of the stage's top row, for everyone, also someone who only views. On a phone it is its icon alone. */
+export function ShareButton({ onRead, ...machine }: Props) {
+  const [open, setOpen] = useState(false);
+  const phone = usePhone();
+  const show = (next: boolean) => {
+    if (next) onRead();
+    setOpen(next);
+  };
+  return (
+    <>
+      <Button variant="raised" aria-label="Share" className={cn("on-stage", phone && "size-8 px-0")} onClick={() => show(true)}>
+        <Share2 />
+        {!phone && "Share"}
+      </Button>
+      <Dialog open={open} onOpenChange={show}>
+        <ShareDialog {...machine} />
+      </Dialog>
+    </>
+  );
+}

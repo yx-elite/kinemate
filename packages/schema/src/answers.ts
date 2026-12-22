@@ -187,6 +187,9 @@ export const FastenerPart = z.object({
 });
 export type FastenerPart = z.infer<typeof FastenerPart>;
 
+/** Whether a part counts as a fastener: the builder's answer, or else what Kinemate was sure of. */
+export const isFastener = (part: FastenerPart) => part.marked ?? part.found === "sure";
+
 /** The fasteners of one revision, for the 3D view. */
 export const FastenerList = z.object({ parts: z.array(FastenerPart) });
 export type FastenerList = z.infer<typeof FastenerList>;

@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, stat, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { CACHE_RECIPE, type ModelFile, type PartsFile, type Shape, type TreeFile } from "@kinemate/schema";
+import { CACHE_RECIPE, type TreeFile } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { openModelFile, publishCache, publishModel, readCache, readPartCounts } from "./cache.ts";
 import { LockLostError, NewerFormatError } from "./errors.ts";
@@ -10,7 +10,7 @@ import { type HeldLock } from "./lock/lock.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
 import { localCacheFolder, modulePaths } from "./paths.ts";
 import { importStep } from "./revisions.ts";
-import { stepText, tempFolder, tree, useTempHome } from "./test-helpers.ts";
+import { finishedModel, partsFile, stepText, tempFolder, tree, useTempHome } from "./test-helpers.ts";
 
 useTempHome();
 
@@ -93,50 +93,24 @@ describe("publishCache", () => {
   });
 });
 
-const partsFile = (placed: number): PartsFile => {
-  const box: Shape["box"] = [
-    [0, 0, 0],
-    [10, 10, 10],
-  ];
-  return {
-    format: 1,
-    sha256,
-    recipe: CACHE_RECIPE,
-    units: "mm",
-    shapes: { s1: { name: "Box", volume: 1000, area: 600, moments: [1, 1, 1], box, triangles: 0, colour: null, fastener: null } },
-    // Each copy sits 100 mm further along X, so two copies are 110 mm long together.
-    parts: Array.from({ length: placed }, (_, index) => ({
-      path: `Top/Box:${index + 1}`,
-      shape: "s1",
-      transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 100 * index, 0, 0, 1],
-      box: [
-        [100 * index, 0, 0],
-        [100 * index + 10, 10, 10],
-      ],
-      center: [100 * index + 5, 5, 5],
-    })),
-    skipped: [{ path: "Top/Sketch:1", why: "no-volume" }],
-  };
-};
-
 describe("readPartCounts", () => {
   it("counts the parts the part list places and leaves out, and measures the machine, once it is made", async () => {
     expect(await readPartCounts(root, "infeed", "rev01")).toBeNull();
-    await publishCache(held, "rev01", "parts", partsFile(2));
+    await publishCache(held, "rev01", "parts", partsFile(sha256, 2));
     expect(await readPartCounts(root, "infeed", "rev01")).toEqual({ placed: 2, skipped: 1, size: [110, 10, 10] });
-    await publishCache(held, "rev01", "parts", partsFile(3));
+    await publishCache(held, "rev01", "parts", partsFile(sha256, 3));
     expect(await readPartCounts(root, "infeed", "rev01")).toEqual({ placed: 3, skipped: 1, size: [210, 10, 10] });
   });
 
   it("gives no size when the part list places nothing", async () => {
-    await publishCache(held, "rev01", "parts", partsFile(0));
+    await publishCache(held, "rev01", "parts", partsFile(sha256, 0));
     expect(await readPartCounts(root, "infeed", "rev01")).toEqual({ placed: 0, skipped: 1, size: null });
   });
 
   it("reads the part list again only once its file changed", async () => {
     const file = modulePaths(root, "infeed").revisionCache("rev01").parts;
     const then = new Date("2026-12-01T09:00:00Z");
-    await publishCache(held, "rev01", "parts", partsFile(2));
+    await publishCache(held, "rev01", "parts", partsFile(sha256, 2));
     await utimes(file, then, then);
     expect(await readPartCounts(root, "infeed", "rev01")).toEqual({ placed: 2, skipped: 1, size: [110, 10, 10] });
 
@@ -148,26 +122,6 @@ describe("readPartCounts", () => {
 });
 
 describe("publishModel", () => {
-  /** A finished model folder on this computer, as the pack step leaves it, made from the STEP file `from`. */
-  async function finishedModel(from: string): Promise<string> {
-    const folder = await makeLocalJobFolder();
-    const file: ModelFile = {
-      format: 1,
-      sha256: from,
-      recipe: CACHE_RECIPE,
-      madeAt: new Date().toISOString(),
-      madeBy: { user: "Engineer A", computer: "Computer A" },
-      mode: "whole",
-      files: { model: 1, far: 1 },
-      counts: { parts: 1, shapes: 1, triangles: 12, farTriangles: 12 },
-      seconds: {},
-      peakMemory: 0,
-      warnings: [],
-    };
-    await Promise.all([writeFile(path.join(folder, "model.glb"), "g"), writeFile(path.join(folder, "model-far.glb"), "g"), writeFile(path.join(folder, "model.json"), JSON.stringify(file))]);
-    return folder;
-  }
-
   /** A model folder Kinemate can't use counts as missing, and the next finished model takes its place. */
   async function isReplaced(): Promise<void> {
     expect(await readCache(root, "infeed", "rev01", "model")).toBeNull();

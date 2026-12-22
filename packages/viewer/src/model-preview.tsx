@@ -1,12 +1,13 @@
 "use client";
 
-import { type ArrowChoices, type ArrowSize, type FactoryLayout, type Light, litBy, type Materials, type MotionFile, type Placement, type PlacementChange, type Quality, type SectionCut, type Side, type DrawnBox } from "@kinemate/schema";
+import { type ArrowChoices, type ArrowSize, type FactoryLayout, type Light, litBy, type Materials, type Placement, type PlacementChange, type Quality, type SectionCut, type Side, type DrawnBox } from "@kinemate/schema";
 import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { Floor } from "./floor-disc.ts";
 import type { MoveArrow } from "./move-arrow.ts";
 import type { Pin } from "./pins.ts";
 import type { FoundMaterials } from "./part-materials.ts";
 import type { FaceHit } from "./picking.ts";
+import type { ShownMotion } from "./poses.ts";
 import { type FaceKind, MM, pickedBy, sideToward } from "./placement.ts";
 import { type Cost, createStage, type Drawn, type DrawnFace, MOST_WITHOUT_CHIP, type Stage } from "./stage.ts";
 
@@ -30,7 +31,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "snapshot" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "viewOf" | "shotOf" | "steer" | "onScreen" | "middleOf" | "snapshots" | "inTheWayOf" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & {
+export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshot" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "viewOf" | "shotOf" | "steer" | "onScreen" | "middleOf" | "snapshots" | "inTheWayOf" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & {
   frontInView(): Side | null;
   /** Where the cycle stands now, in seconds. */
   playhead(): number;
@@ -190,7 +191,7 @@ export function ModelPreview({
   marked?: readonly string[];
   hidden?: readonly string[];
   /** The machine's cycle, which the handle plays: `play`, `pause`, `setPlayhead` and `watchPlayhead`. */
-  motion?: MotionFile | null;
+  motion?: ShownMotion | null;
   /** Whose cycle `motion` is, such as a module and its revision: a cycle of another one starts again from the beginning. */
   motionOf?: string;
   /** The chosen step's move, shown as an arrow on its group: which way and how far. */
@@ -238,6 +239,7 @@ export function ModelPreview({
 
   useImperativeHandle(ref, () => ({
     resetView: () => stage.current?.resetView(),
+    showWhole: () => stage.current?.showWhole(),
     snapshot: () => stage.current?.snapshot() ?? "",
     fitView: () => stage.current?.fitView(),
     viewFrom: (side) => stage.current?.viewFrom(side),

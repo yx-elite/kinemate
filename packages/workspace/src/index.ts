@@ -1,7 +1,7 @@
 export { addModule } from "./add-module.ts";
 export { nameTaken, RenamedMeanwhileError, renameModule } from "./rename-module.ts";
 export { chatFolder, type ChatWriter, continueChat, deleteChat, listChats, makeChatFolder, readChat, readModuleChat, removeChatFolder, startChat } from "./chats.ts";
-export { type CacheKind, makeJobFolder, MODEL_FILES, openModelFile, publishCache, publishModel, readCache, readPartCounts, readRevision } from "./cache.ts";
+export { type CacheKind, makeJobFolder, MODEL_FILES, type ModelFileName, openModelFile, publishCache, publishModel, readCache, readPartCounts, readRevision } from "./cache.ts";
 export { createWorkspace } from "./create-workspace.ts";
 export { deleteModule, deleteWorkspace } from "./delete.ts";
 export * from "./errors.ts";
@@ -32,6 +32,8 @@ export { cleanLeftovers } from "./leftovers.ts";
 export { currentRevision, importStep, type IncomingFile, listRevisions, showRevision } from "./revisions.ts";
 export { deleteSkill, dropProvider, loadSettings, saveProvider, saveSettings, saveSkill, saveVoice, settingsPath, skipWelcome, tryLoadSettings } from "./settings-store.ts";
 export { addUsage, USAGE_PAGE, usagePath, usageReport, usageSummary, usedModel } from "./usage.ts";
+export { exportPath, saveExport } from "./exports.ts";
+export { openMachine, type OpenedMachine } from "./open-machine.ts";
 export { deleteVersion, listVersions, readVersion, restoreVersion, saveVersion, setVersionNote, versionList } from "./versions.ts";
 export { HISTORY_PAGE, listHistory, recordEvent } from "./history.ts";
 export { listRecentBuilders, listRecentCards, listSearchWorkspaces, summarizeWorkspace } from "./workspace-summary.ts";

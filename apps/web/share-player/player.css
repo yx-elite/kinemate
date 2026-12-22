@@ -1,0 +1,28 @@
+/* The same look as Kinemate itself: its tokens and recipes, with only the classes the page uses. See build.mjs. */
+@import "../src/app/globals.css";
+
+@font-face {
+  font-family: "Geist";
+  font-weight: 100 900;
+  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Unbounded";
+  font-weight: 200 900;
+  src: url("@fontsource-variable/unbounded/files/unbounded-latin-wght-normal.woff2") format("woff2");
+}
+
+:root {
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Unbounded", var(--font-sans);
+}
+
+/* Base UI adds this in a style tag of its own, which the page's security policy refuses. */
+.base-ui-disable-scrollbar {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

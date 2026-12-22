@@ -10,6 +10,7 @@ import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { menuOpen, typing } from "@/components/model/stage-tools";
+import { useFullScreen } from "@/hooks/use-full-screen";
 import type { TourFrame, TourPlayer } from "./use-tour";
 
 /** Whether a tour plays: it takes Escape, Space and the arrows for itself. */
@@ -72,16 +73,9 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
     sleep.current = setTimeout(() => setAwake(false), CONTROLS_STAY);
     return () => clearTimeout(sleep.current);
   }, []);
-  const [full, setFull] = useState(false);
-  useEffect(() => {
-    const changed = () => setFull(document.fullscreenElement !== null);
-    document.addEventListener("fullscreenchange", changed);
-    return () => {
-      document.removeEventListener("fullscreenchange", changed);
-      if (document.fullscreenElement) void document.exitFullscreen();
-    };
-  }, []);
-  const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : stage.current?.requestFullscreen())?.catch(() => {});
+  const { full, toggle: toggleFull } = useFullScreen(stage);
+  // Leaving the tour leaves the full screen too.
+  useEffect(() => () => void (document.fullscreenElement && document.exitFullscreen()), []);
 
   const index = state?.shot ?? 0;
   const shot = shots[index];

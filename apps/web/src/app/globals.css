@@ -550,6 +550,22 @@
   background-color: var(--km-surface);
 }
 
+/* A pane that cuts what it holds at its corners, such as the live preview in the Share window: everything in it is cut
+   in one go, and the hairline is drawn over it, so no other colour shows in a corner. */
+@utility pane-cut {
+  border-radius: var(--radius-lg);
+  clip-path: inset(0 round var(--radius-lg));
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--edge);
+    pointer-events: none;
+  }
+}
+
 /* A field or a pane 8 px inside a card, such as the chat's bar and Kinora's questions in the chat card: its corner is
    the card's 20 px less those 8 px, so the two corners stay parallel. */
 @utility field-inset {

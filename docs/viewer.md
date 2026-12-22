@@ -135,7 +135,7 @@ The lighting rooms are round tiles: each is a shiny ball that reflects a picture
 the rooms; they are not the room photos that light the 3D view.
 
 - The 3D canvas is see-through, so the page's stage, a studio's wall and a custom colour are plain
-  CSS behind it (`backdropOf` in `components/look/backdrop.ts`). The colours are the `backdrops`
+  CSS behind it (`backdropOf` in `packages/viewer/src/backdrop.ts`). The colours are the `backdrops`
   tokens in `@kinemate/design`. The 3D view draws Room, the factory and a studio's floor.
 - A studio and a custom colour look the same in both themes, because the builder
   picks them for everyone. The floor grid and the view cube follow the background, not the

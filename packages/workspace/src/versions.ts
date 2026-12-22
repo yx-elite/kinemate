@@ -64,7 +64,7 @@ export async function saveVersion(held: HeldLock, note?: string): Promise<SaveRe
  * The newest of `versions` that keeps the module just as `machine` on `revision`. Only a full version
  * can. A version whose files can't be read is no match: it must not stop a save or the list.
  */
-async function versionLike(paths: ModulePaths, versions: Version[], revision: string, machine: Machine): Promise<Version | undefined> {
+export async function versionLike(paths: ModulePaths, versions: Version[], revision: string, machine: Machine): Promise<Version | undefined> {
   for (const version of versions) {
     if (!version.full || version.revision !== revision) continue;
     const kept = await readMachine(paths.version(version.id)).catch(() => undefined);

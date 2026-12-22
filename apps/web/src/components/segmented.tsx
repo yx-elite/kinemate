@@ -5,9 +5,10 @@ import { RadioGroup } from "@base-ui/react/radio-group";
 import { cn } from "cn";
 import { useIconHover } from "@/components/animated-icon";
 import type { AnimatedIcon } from "@/components/still-icon";
+import { Tag } from "@/components/tag";
 import { useThumb } from "@/hooks/use-thumb";
 
-export type Choice<V extends string> = { value: V; label: string; icon?: AnimatedIcon; count?: number };
+export type Choice<V extends string> = { value: V; label: string; icon?: AnimatedIcon; count?: number; /** Planned: it can't be chosen yet, says "Soon", and this is what it will be, for when you point at it. */ soon?: string };
 
 type Props<V extends string> = {
   label: string;
@@ -17,8 +18,8 @@ type Props<V extends string> = {
   className?: string;
   /** Greys the choice out, for a setting that does nothing now, so it stays in its place. */
   disabled?: boolean;
-  /** "sm" on the 3D stage: 28 px in all, the height of the buttons beside it. */
-  size?: "default" | "sm";
+  /** "sm" on the 3D stage: 28 px in all, the height of the buttons beside it. "field" in a form: 32 px, as tall as the menus and inputs around it. */
+  size?: "default" | "sm" | "field";
   /** Fills the width it is given, each part as wide as its words and a share of the room left. */
   wide?: boolean;
   /** On a phone, the parts that aren't chosen show only their icon, and the chosen one takes the room left. */
@@ -35,7 +36,7 @@ export const segment =
 /**
  * One choice out of a few, side by side in a sunken track, with the chosen one raised.
  * It is a radio group, so the arrow keys move the choice. 36 px tall, like a large button, or 28 px
- * with `size="sm"`, like the small buttons on the 3D stage.
+ * with `size="sm"`, like the small buttons on the 3D stage, or 32 px with `size="field"`, in a form.
  *
  * The raised look is one layer under the words that slides to the chosen part. It is placed once
  * the parts are measured: until then, as in the page the helper sends, the chosen part is raised
@@ -47,7 +48,7 @@ export function Segmented<V extends string>({ label, value, onChange, choices, c
     <RadioGroup ref={track} aria-label={label} value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)} className={cn("track relative isolate inline-flex max-w-full gap-0.5", wide && "flex w-full", narrow && "max-sm:flex max-sm:w-full", className)}>
       {thumb}
       {choices.map((choice) => (
-        <Segment key={choice.value} {...choice} sizing={cn(size === "sm" && SEGMENT_SM, wide && "flex-auto", narrow && NARROW)} flat={placed} narrow={narrow} />
+        <Segment key={choice.value} {...choice} sizing={cn(size === "sm" && SEGMENT_SM, size === "field" && "h-[26px]", wide && "flex-auto", narrow && NARROW)} flat={placed} narrow={narrow} />
       ))}
     </RadioGroup>
   );
@@ -56,16 +57,19 @@ export function Segmented<V extends string>({ label, value, onChange, choices, c
 /** A part on a phone in a `narrow` choice: as small as its icon, unless it is the chosen one. */
 const NARROW = "max-sm:flex-none max-sm:px-2.5 max-sm:data-checked:flex-1";
 
-function Segment({ value, label, icon: Icon, count, sizing, flat, narrow }: Choice<string> & { sizing: string; flat: boolean; narrow?: boolean }) {
+function Segment({ value, label, icon: Icon, count, soon, sizing, flat, narrow }: Choice<string> & { sizing: string; flat: boolean; narrow?: boolean }) {
   const { ref, hover } = useIconHover();
   return (
     <Radio.Root
       value={value}
-      className={cn(segment, sizing, flat && "segment-flat")}
+      disabled={soon !== undefined}
+      title={soon}
+      className={cn(segment, sizing, flat && "segment-flat", soon && "gap-1.5")}
       {...hover}
     >
       {Icon && <Icon ref={ref} size={15} />}
       <span className={cn("truncate", narrow && "max-sm:[:not([data-checked])>&]:sr-only")}>{label}</span>
+      {soon && <Tag>Soon</Tag>}
       {count !== undefined && <span className="text-[11px] text-muted-foreground tabular-nums">{count}</span>}
     </Radio.Root>
   );

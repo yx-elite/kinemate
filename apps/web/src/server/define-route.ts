@@ -42,6 +42,8 @@ export function defineRoute<I = undefined, P = object>({ input, fileBody = false
       return answer instanceof Response ? answer : Response.json(answer ?? null);
     } catch (error) {
       if (error instanceof KinemateError) return fail(409, error.code, error.message);
+      // The page went on without the answer, such as after another choice: nobody reads this, and nothing broke.
+      if (request.signal.aborted) return fail(499, "STOPPED", "Stopped.");
       console.error(error);
       return fail(500, "INTERNAL", "Something went wrong in Kinemate. Check the terminal for details.");
     }

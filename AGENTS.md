@@ -8,7 +8,8 @@ An AI agent proposes what moves, and an engineer checks it.
 `apps/` holds programs that run on their own, in any language. `packages/` holds
 libraries that apps import.
 
-- `apps/web/`: Next.js app (screens and local helper)
+- `apps/web/`: Next.js app (screens and local helper). `share-player/` in it is the page inside a shared
+  file, built with esbuild into one script and one style sheet. See `docs/share.md`
 - `apps/worker/`: Python geometry worker (`kinemate-worker`), started by the web app
 - `apps/desktop/`: the desktop app for macOS and Windows (`@kinemate/desktop`), with Electron: a
   window around the web app, with its own Python. See `docs/desktop.md`
@@ -37,6 +38,8 @@ libraries that apps import.
   showcase tour. It never touches the disk. Its scene is
   the workspace's frame: Z up, metres. See `docs/viewer.md`, also for how fast it is and how to
   measure that again (`pnpm e2e:local`)
+- `packages/share/`: writes a machine as one offline HTML file (`@kinemate/share`): what goes out,
+  what stays, and short codes in place of part names. See `docs/share.md`
 - `packages/speech/`: voice input (`@kinemate/speech`): the speech models you can download, their
   folder, downloads, writing down what you said with the model on this computer
   (`transcribe-cpp`) or a cloud service, and the speech stand-in for tests
@@ -316,7 +319,8 @@ truth files say what moves and where each pin is; the score can't score them yet
       workspace card on Home. The tray is the outer frame, 5 px around the sheet
       (`--tray-inset`). The sheet is the raised surface inside it, its corner 5 px tighter so
       the two corners stay parallel.
-    - `pane`: a flat framed box inside a sheet, such as the folder browser or a file path.
+    - `pane`: a flat framed box inside a sheet, such as the folder browser or a file path. `pane-cut` also
+      cuts what it holds at its corners, such as the live preview in the Share window.
     - `slot`: an empty place waiting for something, drawn with a dashed edge. `slot-sm` is the
       same at a control's size, with its 8 px corner, such as an empty side on the factory's plan.
     - `float`: toasts, the phone drawers and the job card on a 3D stage. Solid, with a long
@@ -421,7 +425,8 @@ truth files say what moves and where each pin is; the score can't score them yet
     - `section`: 24 px under a page header (`mb-section`).
     - `band`: 56 px, the height of the top bar, panel title and card header (`h-band`).
   - Control heights: 28 px (`size="sm"` and `size="icon-sm"`), 32 px (default) and 36 px
-    (`size="lg"`, and a `<Segmented>` choice).
+    (`size="lg"`, and a `<Segmented>` choice). In a form, beside 32 px menus and inputs, a choice is
+    `<Segmented size="field">`, 32 px too.
     Everything on the 3D stage (its cards, notes, bars and the Look panel) and in menus uses
     28 px: buttons `size="sm"` or `size="icon-sm"`, inputs the class `h-7`, and a
     `<Segmented size="sm">` (`SEGMENT_SM` inside a menu). A lint rule fails on a button, choice

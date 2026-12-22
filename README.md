@@ -145,6 +145,7 @@ Start with [Contributing](.github/CONTRIBUTING.md). It has the setup, the checks
 | [`packages/ai`](packages/ai) | The AI providers, their setup checks, and keys in the keychain |
 | [`packages/geometry`](packages/geometry) | Runs geometry jobs in the worker and keeps their results |
 | [`packages/viewer`](packages/viewer) | The 3D view in the browser, with three.js |
+| [`packages/share`](packages/share) | Writes a machine as one offline HTML file |
 | [`packages/speech`](packages/speech) | Voice input: speech models on this computer, or a cloud service |
 | [`packages/programs`](packages/programs) | Starts and stops other programs |
 | [`packages/design`](packages/design) | Design system: brand tokens, the logo and its motion |
@@ -163,6 +164,7 @@ Start with [Contributing](.github/CONTRIBUTING.md). It has the setup, the checks
 | [Desktop app](docs/desktop.md) | [AI runs](docs/ai-runs.md) |
 | [Builder lock](docs/builder-lock.md) | [Manual testing](docs/manual-testing.md) |
 | [Workspace files](docs/workspace-files.md) | [Slow tests](docs/slow-tests.md) |
+| [Sharing a machine](docs/share.md) | |
 
 ## Licence
 

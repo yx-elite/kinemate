@@ -2,7 +2,7 @@
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, type Light, type Materials, ModelFile, moverOf, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Tour, TreeFile, type Version } from "@kinemate/schema";
-import { type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
+import { backdropOf, type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
 import { toast } from "sonner";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -11,7 +11,6 @@ import { Box, ChevronDown, ChevronsDownUp, FileBox, ListTree, LoaderCircle, type
 import { useSearchParams } from "next/navigation";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
-import { backdropOf } from "@/components/look/backdrop";
 import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
 import { Skel } from "@/components/skel";
 import { ChatButton } from "@/components/motion/chat-button";
@@ -22,6 +21,7 @@ import { pathsOf } from "@/components/motion/refs";
 import { TimelineDock } from "@/components/motion/timeline/dock";
 import { MakeMoveCard, useMakeMove } from "@/components/motion/make-move-card";
 import { useMotion } from "@/components/motion/use-motion";
+import { useStageMarks } from "@/hooks/use-stage-marks";
 import type { WidthRange } from "@/hooks/use-kept-width";
 import { partCopies } from "@/components/look/part-copies";
 import { useChoice } from "@/components/look/use-choice";
@@ -42,6 +42,7 @@ import { api } from "@/lib/api";
 import { GLIDE } from "@/lib/glide";
 import { lookHref, modelHref, moduleApi, moduleHref, modulePageHref, viewingOf } from "@/lib/hrefs";
 import { ProcessingCard, STEP_WORDS } from "@/components/workspace/processing-card";
+import { ShareButton } from "@/components/share/share-button";
 import { useVersions } from "@/components/workspace/saved-versions";
 import { isLive, revisionJob, useModuleJobs } from "@/components/workspace/use-module-jobs";
 import { type Fasteners, useFasteners } from "./fasteners";
@@ -195,26 +196,7 @@ export function ModelStage({
   const backdrop = backdropOf(background.chosen, dark);
   /** How the 3D view draws the picture now. */
   const [drawn, setDrawn] = useState<Drawn>();
-  // Menus and stage cards are frosted while a quick 3D view is behind them: never over the plain picture, and no longer
-  // once the view lowered its quality because turning was slow, as the blur is drawn again with every picture.
-  const frost = drawn !== undefined && !drawn.plain && !drawn.lowered;
-  // Off a stage every menu is frosted a little. On one it waits for `frost`, so a slow 3D view never blurs.
-  useEffect(() => {
-    document.documentElement.dataset.stage = "";
-    return () => {
-      delete document.documentElement.dataset.stage;
-    };
-  }, []);
-  useEffect(() => {
-    if (!frost) return;
-    document.documentElement.dataset.frost = "";
-    // Over a dark background on a light page, the frosted cards and menus turn dark too, so their words and lines show.
-    if (backdrop.dark && !dark) document.documentElement.dataset.tone = "dark";
-    return () => {
-      delete document.documentElement.dataset.frost;
-      delete document.documentElement.dataset.tone;
-    };
-  }, [frost, backdrop.dark, dark]);
+  useStageMarks({ drawn, dark, backdropDark: backdrop.dark });
   const { selected, select } = useSelection(part);
   /** The revision the address asks for, if any: the Material button and the Look card's X stay on it. */
   const asked = useSearchParams().get("revision") ?? undefined;
@@ -524,6 +506,7 @@ export function ModelStage({
       <StageNav workspace={workspace} module={module} shown={{ version, revision, on: module.revision, revisions, versions, onRead: readVersions }} current={page} edit={!phone && !viewingWhy && <UndoRedo history={history} />}>
         <div className="on-stage flex items-center gap-2">
           {phone && !viewingWhy && <ChatButton open={phoneChat} onToggle={() => setPhoneChat(!phoneChat)} />}
+          {revision && !otherFile && <ShareButton workspaceId={workspaceId} moduleId={moduleId} name={module.name} versions={versions} onRead={readVersions} shown={version?.id ?? null} />}
           <BuilderChip size="default" saveVersion={!viewingWhy} />
         </div>
       </StageNav>

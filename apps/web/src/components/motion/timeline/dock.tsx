@@ -1,7 +1,7 @@
 "use client";
 
 import { applyChanges, type ArrowChoices, type ArrowShow, type Belt, type ChangedStep, type ChosenStep, type DrawnBox, type Group, type MotionFile, type MotionStep, moveFrom, ownerOf, placesOf, type StepSeeThrough, timing as timingOf } from "@kinemate/schema";
-import type { MoveArrow, PreviewHandle } from "@kinemate/viewer";
+import { type MoveArrow, type PreviewHandle, useGlass } from "@kinemate/viewer";
 import { cn } from "cn";
 import { ChevronDown, CirclePause, Pause, Play, Repeat, SkipBack, StepForward, TrendingUp } from "lucide-react";
 import { animate, AnimatePresence, useReducedMotion } from "motion/react";
@@ -286,13 +286,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
 
   // Accepted parts turn see-through while their step plays, so its move shows; solid again after it,
   // or when the dock goes. Meanwhile they stand in for what the chat looks through, which shows again after.
-  const glass = [...new Set(saved.steps.filter((step) => player.phase.running.has(step.id) && step.seeThrough?.accepted).flatMap((step) => step.seeThrough!.parts))].sort().join("\n");
-  useEffect(() => {
-    if (!glass) return;
-    const handle = view.current;
-    handle?.setGlass(glass.split("\n"));
-    return () => handle?.setGlass(null);
-  }, [glass, view]);
+  useGlass(view, saved.steps.filter((step) => player.phase.running.has(step.id) && step.seeThrough?.accepted).flatMap((step) => step.seeThrough!.parts));
 
   // Kinora's cursor acts out each change on the timeline, one after another; steps it chose or a part it plays show at once.
   const still = useReducedMotion();
@@ -391,15 +385,13 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
 
   // Home goes to the start of the cycle, as in a video editor.
   useShortcut("cycleStart", () => player.seek(0));
+  useShortcut("play", player.toggle);
   const press = useEffectEvent((event: KeyboardEvent) => {
-    // A focused button takes Space for itself, and a scrolling list the arrows.
     if (typing(event.target) || menuOpen() || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (event.target instanceof HTMLButtonElement && event.key === " ") return;
     const way = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
     if (event.shiftKey && way && chosen && canChange) changeStep({ ...chosen, start: nudged(chosen.start, way * NUDGE), by: "you" });
     else if (event.shiftKey) return;
     else if ((event.key === "Delete" || event.key === "Backspace") && chosen && canChange) remove(chosen);
-    else if (event.key === " ") player.toggle();
     else if (event.key === "ArrowRight") player.goBeside(1);
     else if (event.key === "ArrowLeft") player.goBeside(-1);
     else return;

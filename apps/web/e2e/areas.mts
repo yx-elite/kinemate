@@ -15,6 +15,7 @@ export const AREAS = {
   "@look": "The Look page: light, background, materials, quality",
   "@motion": "The Motion page: the timeline, the cycle, moves and the tour",
   "@chat": "Kinora: the chat, its questions, runs, history and skills",
+  "@sharing": "The Share window, the file it saves, and the page inside that file",
   "@versions": "Saving versions, the Versions page and its history",
   "@teamwork": "Building: the lock, teammates and what they see",
   "@desktop": "The desktop app's top row: its tabs and the window's buttons",
@@ -62,6 +63,9 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${web}components.json`]: NONE,
   [`${src}app/brand/`]: NONE,
 
+  // The page inside a shared file. It also draws the preview in the Share window.
+  [`${web}share-player/`]: ["@sharing"],
+
   // Pages.
   [`${app}(app)/page.tsx`]: ["@home"],
   [`${app}(app)/settings/`]: ["@settings"],
@@ -81,6 +85,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${api}speech/`]: ["@settings", "@chat"],
   [`${api}usage/`]: ["@settings", "@home"],
   [`${api}workspaces/`]: ["@home"],
+  [`${api}workspaces/[id]/exports/`]: ["@sharing"],
   [`${moduleApi}ai/`]: ["@chat", "@motion"],
   [`${moduleApi}changed/`]: ["@teamwork", "@model", "@look", "@motion"],
   [`${moduleApi}history/`]: ["@versions"],
@@ -92,6 +97,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${moduleApi}proposals/`]: ["@chat", "@motion"],
   [`${moduleApi}revisions/`]: ["@model"],
   [`${moduleApi}route.ts`]: ["@home", "@model"],
+  [`${moduleApi}share/`]: ["@sharing"],
   [`${moduleApi}versions/`]: ["@versions"],
 
   // Components.
@@ -108,6 +114,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${parts}panels/module-panel.tsx`]: ["@home", "@model", "@versions"],
   [`${parts}provider/`]: ["@settings", "@welcome", "@chat"],
   [`${parts}settings/`]: ["@settings"],
+  [`${parts}share/`]: ["@sharing"],
   [`${parts}tour/`]: ["@motion", "@look", "@model"],
   [`${parts}usage/`]: ["@settings"],
   [`${parts}voice/`]: ["@settings", "@chat"],
@@ -121,6 +128,9 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${src}server/ai-runs.ts`]: ["@chat", "@motion"],
   [`${src}server/builders.ts`]: ["@teamwork", "@home"],
   [`${src}server/jobs.ts`]: ["@model"],
+  [`${src}server/share.ts`]: ["@sharing"],
+  [`${src}server/share-question.ts`]: ["@sharing"],
+  [`${src}server/show-in-folder.ts`]: ["@sharing"],
   [`${src}server/speech-live.ts`]: ["@settings", "@chat"],
   [`${src}server/speech.ts`]: ["@settings", "@chat"],
   [`${src}server/usage-account.ts`]: ["@settings", "@home"],
@@ -135,7 +145,9 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   "packages/ai/": ["@chat", "@settings", "@welcome"],
   "packages/geometry/": ["@model"],
   "packages/speech/": ["@settings", "@chat"],
-  "packages/viewer/": ["@model", "@look", "@motion"],
+  "packages/viewer/": ["@model", "@look", "@motion", "@sharing"],
+
+  "packages/share/": ["@sharing"],
 
   // Python programs the helper starts.
   "apps/worker/": ["@model"],

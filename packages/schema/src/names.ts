@@ -20,6 +20,9 @@ export function nameProblem(typed: string): string | null {
   return null;
 }
 
+/** `name` with `ending` after it, such as "Conveyor v003". A long name is cut, so the whole still fits a file's name, but never through an emoji, which counts as two. */
+export const nameEnding = (name: string, ending: string) => `${name.trim().slice(0, MAX_LENGTH - ending.length - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd()} ${ending}`;
+
 /**
  * A module's folder name: the typed name in lower case, with a dash between words.
  * "Pick & Place" becomes "pick-place". Upper and lower case give the same folder, so "Infeed" and

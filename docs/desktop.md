@@ -62,7 +62,8 @@ The browser tests stand in for the bridge (`apps/web/e2e/desktop.spec.ts`, area 
 Everything sits in `resources/bundle` of the installed app, built into `apps/desktop/.cache/bundle`:
 
 - `web/`: the helper as Next.js builds it alone (`output: "standalone"`, only with
-  `KINEMATE_DESKTOP=1`), with the page files and pictures. pnpm finds packages through links, which
+  `KINEMATE_DESKTOP=1`), with the page files and pictures, and the page that goes into every shared file
+  (`.share-player/`, see [share.md](share.md)). pnpm finds packages through links, which
   installers drop, so `flatten.mjs` turns it into one plain `node_modules` of real copies. A package
   with native files comes whole from the repo's own packages, because the system loads some of its
   files unseen. On Windows, `visual-cpp.mjs` puts the Visual C++ runtime beside each native file

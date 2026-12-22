@@ -194,6 +194,8 @@ export function useShortcut(id: ShortcutId, run: () => void, on = true) {
     const ways = [...shortcut.keys.split(" "), ...(shortcut.windows?.split(" ") ?? [])];
     if (event.defaultPrevented || !ways.some((way) => pressed(event, way))) return;
     if (!(event.metaKey || event.ctrlKey) && (typing(event.target) || menuOpen())) return;
+    // A focused button takes Space for itself.
+    if (event.key === " " && event.target instanceof HTMLButtonElement) return;
     event.preventDefault();
     run();
   });

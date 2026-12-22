@@ -489,6 +489,11 @@ describe("camera poses and fitting a part", () => {
     play(1);
     expect(material().clippingPlanes).toHaveLength(1);
     expect(told).toEqual([null, cut]);
+    // The other way back to a whole machine.
+    stage.showWhole();
+    play(1);
+    expect(material().clippingPlanes).toBeNull();
+    expect(told).toEqual([null, cut, null]);
   });
 
   it("builds a cut's shaders beside the page before the cut, without cutting the machine", async () => {
