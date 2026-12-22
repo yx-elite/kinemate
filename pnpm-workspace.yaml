@@ -37,3 +37,5 @@ overrides:
   # security bugs (fixed in tar 8.0.2 and minimatch 11.0.8). They only run while building the app.
   "tar@<8.0.2": "^8.0.2"
   "minimatch@>=7.0.0 <11.0.8": "^11.0.10"
+  # The same builder asks for plist 3, which has a known security bug (fixed in 5.0.1).
+  "plist@<5.0.1": "^5.0.1"
