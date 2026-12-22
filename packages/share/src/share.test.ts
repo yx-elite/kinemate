@@ -11,7 +11,7 @@ import { modelForSharing } from "./model.ts";
 import { type Player, sizeOf, writePage } from "./page.ts";
 import { type Asked, leftOut, type MachineToShare, playbackOf } from "./playback.ts";
 import { createRenamer } from "./renamer.ts";
-import { previewPlayback, shareMachine } from "./share.ts";
+import { filmPlayback, previewPlayback, shareMachine } from "./share.ts";
 
 const proposal = Proposal.parse(JSON.parse(readFileSync(new URL("../../schema/test/proposal-problems.json", import.meta.url), "utf-8")).proposal);
 /** Words that must never reach a customer: each stands in one field of the machine below. */
@@ -293,4 +293,11 @@ test("the photo of the room goes along only when there is one", async () => {
 test("a machine with no motion and nothing chosen is shared too", async () => {
   const page = await pageOf({ name: "Frame", machine: { motion: null, look: { format: 1 } }, placement: { up: "y", front: "+z" }, fasteners: [] });
   expect(Playback.parse(JSON.parse(tag(page, "playback")!))).toEqual({ format: 1, name: "Frame", placement: { up: "y", front: "+z" }, motion: null, plays: true, grid: true, views: [], hidden: [], watermark: true });
+});
+
+test("a video keeps every id, so the builder's tour finds its steps, and its views stay the same from version to version", () => {
+  const film = filmPlayback(machine(), chosen({ motion: false, views: false }));
+  expect(film.motion).toEqual(playedOf(motion));
+  expect(film.views).toEqual(look.views);
+  expect(Playback.parse(film)).toEqual(film);
 });

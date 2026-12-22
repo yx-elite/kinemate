@@ -1,0 +1,221 @@
+"use client";
+
+import { Mark } from "@kinemate/design";
+import { uiColors } from "@kinemate/design/tokens";
+import type { DrawnBox, FilmSet, Timing, TourShot, VideoChoices } from "@kinemate/schema";
+import { backdropOf, type Drawn, type PreviewHandle, type PreviewState } from "@kinemate/viewer";
+import { cn } from "cn";
+import { useReducedMotion } from "motion/react";
+import { type CSSProperties, type Ref, useCallback, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
+import { tourSet } from "@/components/tour/tour-set";
+import { Button } from "@/components/ui/button";
+import { useDark } from "@/hooks/use-dark";
+import { moduleApi } from "@/lib/hrefs";
+import { type FilmFormat, ratioOf } from "./film-format";
+import { createGlazier, type FilmPlan, stillFilm, tourFilm } from "./film-plan";
+import { PlaybackView } from "./playback-view";
+
+/** Records the film on show: what you see is what you get. */
+export type Recorder = { /** Whether the machine shows, or never will. */ ready: boolean; record: (job: { format: FilmFormat; onMade: (made: number, all: number) => void; signal: AbortSignal }) => Promise<Blob> };
+
+/** The camera that goes through the showcase tour, and the one that shows the whole machine. Any other is the id of a saved view. */
+export const TOUR = "tour";
+export const START = "start";
+
+/** Waits until the camera stands still, after a glide or a drag that runs out. */
+async function stands(stage: PreviewHandle) {
+  let before: string;
+  let now = "";
+  do {
+    before = now;
+    await new Promise((done) => setTimeout(done, 50));
+    now = JSON.stringify(stage.pose());
+  } while (now !== before);
+}
+
+type Props = {
+  workspaceId: string;
+  moduleId: string;
+  set: FilmSet;
+  video: VideoChoices;
+  camera: string;
+  shots: readonly TourShot[];
+  timing: Timing;
+  /** Nothing can be changed now: it records, or the video is saved. */
+  closed: boolean;
+  ref: Ref<Recorder>;
+};
+
+/**
+ * The film itself, small, in the video's shape: the same picture the video gets, only live. A camera
+ * that stands still is yours to frame: drag to turn, scroll to zoom. While it records, it shows each
+ * picture as it is made.
+ */
+export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, timing, closed, ref }: Props) {
+  const { playback, revision } = set;
+  const { motion, watermark, views } = playback;
+  const view = useRef<PreviewHandle>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const mark = useRef<HTMLParagraphElement>(null);
+  const dim = useRef<HTMLDivElement>(null);
+  const plan = useRef<FilmPlan>(null);
+  const recording = useRef(false);
+  /** The last recording, until it has really ended: one you cancelled still closes its file. */
+  const last = useRef<Promise<unknown>>(Promise.resolve());
+  const plain = useRef(false);
+  /** Where the film stands, in seconds: a choice that changes how it looks goes on from there. */
+  const at = useRef(0);
+  const [state, setState] = useState<PreviewState>("loading");
+  const [boxes, setBoxes] = useState<ReadonlyMap<string, DrawnBox>>();
+  /** The shape the 3D view has now: a camera frames the machine for it. */
+  const [ratio, setRatio] = useState("");
+  /** The camera and the shape you framed the shot for: another one starts afresh. */
+  const [framedFor, setFramedFor] = useState<string>();
+  const shot = `${camera} ${ratio}`;
+  const framed = framedFor === shot;
+  const onMiddles = useCallback((_: unknown, found: ReadonlyMap<string, DrawnBox>) => setBoxes(found), []);
+  const onDrawn = useCallback((drawn: Drawn) => {
+    plain.current = drawn.plain;
+  }, []);
+  const calm = useReducedMotion() ?? false;
+  const pageDark = useDark();
+  const dark = video.colours === "own" ? pageDark : video.colours === "dark";
+  const backdrop = backdropOf(playback.background, dark);
+  const ready = state === "ready";
+  const tour = camera === TOUR;
+  const saved = views.find(({ id }) => id === camera);
+  const { up } = playback.placement;
+
+  useEffect(() => {
+    // Heard after the 3D view, which watches its own box, took its new size.
+    const watch = new ResizeObserver(([{ contentRect }]) => setRatio((contentRect.width / contentRect.height).toFixed(1)));
+    watch.observe(frame.current!);
+    return () => watch.disconnect();
+  }, []);
+
+  const goToCamera = () => (saved ? view.current?.goTo(saved) : view.current?.showWhole());
+  const frameAnew = useEffectEvent(goToCamera);
+  useEffect(() => {
+    if (ready) frameAnew();
+  }, [ready, shot]);
+  useEffect(() => {
+    at.current = 0;
+  }, [camera]);
+
+  // Plays the film round and round.
+  useEffect(() => {
+    const stage = view.current;
+    if (!ready || !stage) return;
+    const from = tourSet({ view, motion, up, timing, boxes });
+    const made = tour ? tourFilm(from, motion, shots, timing, calm) : stillFilm(motion, timing, Number(video.cycles));
+    // The video never leaves a camera move out: only this preview does, for you.
+    plan.current = tour && calm ? tourFilm(from, motion, shots, timing) : made;
+    if (!made || made.seconds === 0) return;
+    let glaze = createGlazier(stage);
+    let before = performance.now();
+    const play = (now: number) => {
+      next = requestAnimationFrame(play);
+      if (recording.current) {
+        // The video turned other parts to glass: tell all of it again after.
+        glaze = createGlazier(stage);
+        return;
+      }
+      const moment = made.at(at.current % made.seconds);
+      stage.setPlayhead(moment.playhead);
+      if (moment.pose) stage.steer(moment.pose);
+      glaze(moment);
+      dim.current?.style.setProperty("opacity", String(moment.dark));
+      at.current = (at.current % made.seconds) + Math.min((now - before) / 1000, 0.1);
+      before = now;
+    };
+    let next = requestAnimationFrame(play);
+    return () => {
+      cancelAnimationFrame(next);
+      glaze({ glass: { step: null, tour: null } });
+      stage.steer(null);
+    };
+  }, [ready, tour, boxes, up, motion, shots, timing, calm, video.cycles, ratio]);
+
+  const film: Recorder["record"] = async (job) => {
+    const [stage, box, film] = [view.current, frame.current, plan.current];
+    if (!stage || !box || !film) throw new Error("This browser can't show 3D.");
+    const { recordFilm } = await import("./record-film");
+    recording.current = true;
+    try {
+      dim.current?.style.setProperty("opacity", "0");
+      if (!tour) await stands(stage);
+      return await recordFilm({ stage, plan: film, frame: box, mark: mark.current, fine: !plain.current, ...job });
+    } finally {
+      recording.current = false;
+    }
+  };
+  useImperativeHandle(ref, () => ({
+    ready: state !== "loading",
+    record(job) {
+      const mine = last.current.then(() => film(job));
+      last.current = mine.catch(() => undefined);
+      return mine;
+    },
+  }));
+
+  const still = ready && !tour && !closed;
+  const ground = dark ? `color-mix(in oklab, ${uiColors.dark.surface} 45%, var(--km-carbon))` : uiColors.light.hover;
+  const shades = backdrop.dark ? uiColors.dark : uiColors.light;
+  const style = { width: `round(${ratioOf(video.shape)} * 100cqh, 2px)`, "--fill-stage": ground, ...backdrop.style } as CSSProperties;
+  return (
+    <div className="pane-cut group/film relative grid aspect-video place-items-center [container-type:size]">
+      <div ref={frame} style={style} className={cn("stage-floor relative h-full max-w-full overflow-clip [container-type:size]", video.shape !== "16:9" && "border-x border-(--edge)")} onPointerDown={() => still && setFramedFor(shot)} onWheel={() => still && setFramedFor(shot)}>
+        {!ready && (
+          <p role="status" className="on-stage absolute inset-0 grid place-items-center text-xs text-muted-foreground">
+            {state === "failed" ? "This browser can't show 3D." : "Opening the machine"}
+          </p>
+        )}
+        <div className={cn("absolute inset-0 transition-opacity duration-300", !ready && "opacity-0")}>
+          <PlaybackView
+            ref={view}
+            src={`/api/${moduleApi(workspaceId, moduleId, `revisions/${revision}/model/model.glb`)}`}
+            label={still ? "The video: drag to turn, right-drag to move, scroll to zoom" : "The video"}
+            playback={playback}
+            backdrop={backdrop}
+            onMiddles={onMiddles}
+            onState={setState}
+            onDrawn={onDrawn}
+            className={cn("size-full touch-none", still ? "cursor-grab active:cursor-grabbing" : "pointer-events-none")}
+          />
+        </div>
+        <div ref={dim} aria-hidden className="pointer-events-none absolute inset-0 bg-carbon opacity-0" />
+        {watermark && (
+          // Its plate is in the video's own colours, so it can be read whatever moves behind it.
+          <p
+            ref={mark}
+            style={{ color: shades.ink, backgroundColor: `color-mix(in srgb, ${shades.surface} 65%, transparent)`, borderRadius: "1.2cqmin" }}
+            className="pointer-events-none absolute right-[2.4cqmin] bottom-[2.4cqmin] flex h-[4.8cqmin] items-center gap-[0.9cqmin] px-[1.5cqmin] text-[2.4cqmin] leading-none whitespace-nowrap [&>svg]:size-[2.8cqmin]"
+          >
+            <Mark theme={backdrop.dark ? "dark" : "light"} size={12} decorative />
+            <span>Made with Kinemate</span>
+          </p>
+        )}
+      </div>
+      {still && (
+        <div className={cn("veil absolute top-2 left-2 flex h-7 items-center px-2.5 text-xs transition-opacity", !framed && "pointer-events-none opacity-0 group-hover/film:opacity-100")}>
+          {framed ? (
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className="px-0 text-xs"
+              onClick={() => {
+                setFramedFor(undefined);
+                goToCamera();
+              }}
+            >
+              Reset framing
+            </Button>
+          ) : (
+            "Drag to frame, scroll to zoom"
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

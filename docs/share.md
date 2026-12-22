@@ -1,14 +1,16 @@
 # Sharing a machine
 
-**Share**, at the top right of a module's stage, saves the machine as one HTML file. Whoever gets it
-opens it in a browser: no Kinemate, no account and no internet. They can turn the machine, zoom, play
-its cycle and pick a saved view. They can't change anything.
+**Share**, at the top right of a module's stage, saves the machine as one file: an HTML file or a video.
+
+Whoever gets the HTML file opens it in a browser: no Kinemate, no account and no internet. They can turn
+the machine, zoom, play its cycle and pick a saved view. They can't change anything. The video is an MP4
+that plays anywhere. See "The video" below.
 
 Anyone who can open the workspace can share, also someone who only views. It changes nothing in the
 module. The file goes into the workspace's `exports/` folder, and never over an older one: a name that
 is taken gets a number, such as "Conveyor v003 2.html".
 
-## What you choose
+## What you choose for the HTML file
 
 | Choice | What it does | At first |
 |---|---|---|
@@ -29,7 +31,62 @@ file's name belong to one machine. The rest is kept for the next file, in `share
 The picture in the window is the customer's own page, small. It holds the simpler model with every
 part, so each choice shows at once. It takes no clicks there.
 
-## What is in the file
+## The video
+
+| Choice | What it does | At first |
+|---|---|---|
+| Version | As for the HTML file | What the stage shows |
+| Shape | 16:9, 9:16 or 1:1 | 16:9 |
+| Camera | The showcase tour, the start view or a saved view | Showcase tour |
+| Tour speed | How long each shot is: 1.5 times as long, usual, or 1.5 times as short. The machine keeps its own speed | Normal |
+| Length | In place of the speed, for a camera that stands still: 1, 2 or 3 cycles | 1 cycle |
+| Fasteners, Watermark | The same choice as for the HTML file | Off, on |
+| Quality | 1080p or 4K: the pixels along the short side | 1080p |
+| Frame rate | 24, 30, 60 or 120 pictures a second | 60 |
+| Background | The same choice as for the HTML file | As in Look |
+| Colours | Light or dark | The theme you look at |
+
+The last four stand under **Advanced**. The camera belongs to one machine. The rest is kept in `video` of
+`settings.json`, and what both formats have in `share`.
+
+The picture in the window plays the video itself, small. With a camera that stands still you frame the
+shot there: drag to turn, right-drag to move, scroll to zoom. **Reset framing** goes back.
+
+**The tour** is the builder's own, in full. It names steps, groups and views by their ids, so what a video
+is filmed from (`filmPlayback` in `packages/share`) keeps them, unlike the HTML file: it never leaves this computer. Without one it is the tour made from the motion, with its
+moving things kept to about 40 s at the normal speed, so the video is short enough to post.
+
+**How it is made.** A `FilmPlan` (`film-plan.ts` in `apps/web/src/components/share/`) says what the video
+shows at each second: where the cycle stands, where the camera is, which parts are see-through and how
+dark a fade is. The preview plays it, and `recordFilm` (`record-film.ts`) draws it picture by picture, so
+both are the same film. Each picture is drawn for its own moment, however long that takes: a slow computer
+makes the same smooth video, only later. The 3D view does this in `film(width, height)`, see
+`docs/viewer.md`. At 1080p with a graphics chip each picture is drawn twice as big first, so thin lines
+stay clean.
+
+The browser packs the pictures as H.264 with its own encoder, and `mediabunny` writes the MP4. When this
+browser or computer can't make the size and rate you chose, the window says so and **Save video** is grey.
+Then the whole video goes to the helper once (`share/video`), which writes it into `exports/` like any
+other shared file.
+
+While it records, a click beside the window and Escape do nothing. **Cancel** stops it and leaves no file.
+
+Measured on a Mac with an Apple M4 in Chromium, 1080p unless it says 4K:
+
+| Machine | Video | Time to make | Size |
+|---|---|---|---|
+| Test conveyor | Tour, 42.8 s at 60 | 24 s | 97 MB |
+| Test conveyor, 4K | Fast tour, 31.5 s at 60 | 32 s | 279 MB |
+| Test conveyor, 4K | Fast tour, 31.5 s at 120 | 64 s | 489 MB |
+| Palletizing cell in a factory | Tour, 58 s at 60 | 103 s | 140 MB |
+
+The window's "up to … MB" comes from the bits a second it asks for (`formatOf`). With a camera that stands
+still, most of the picture stays the same, and the file gets far smaller: 4.3 s of the test conveyor took
+0.5 MB.
+
+A video holds pictures only: no STEP file, no 3D shapes and no names.
+
+## What is in the HTML file
 
 | Part | What it is | Where it is made |
 |---|---|---|
@@ -108,7 +165,9 @@ An iPhone has no full screen for web pages, so that button is not there.
 - The player has styles only for what it uses. A part of the page that makes a style or a program of
   its own is refused by the security policy, so check a saved file's console after adding one. See
   `main.tsx` and `no-eval.ts`.
+- The video and its preview get the parts' own names (`filmPlayback` in `packages/share`), because they
+  never leave this computer. Never use that playback for a file that goes out.
 - To send one more thing out, add it to `Playback` and to `playbackOf`, then to `CustomerPage`.
 - When an older player would show a newer file wrong, raise `format` in `Playback`.
 - The browser test (`apps/web/e2e/sharing.spec.ts`, area `@sharing`) saves a file, opens it with no
-  internet, and looks for private words in it.
+  internet, and looks for private words in it. Another one records a short video and counts its pictures.

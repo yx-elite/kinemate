@@ -62,7 +62,7 @@ Line A.kinemate/
 | File or folder | What it holds | When it is written |
 |---|---|---|
 | `workspace.json` | A random id, the name, the units (always mm), and who made it and when. The id stays the same when the folder is copied or moved. | Once, when the workspace is made |
-| `exports/` | Files made for use outside Kinemate, such as a machine as one HTML file. A new one never takes the place of an old one. See [share.md](share.md). | When anyone saves a file in the Share window |
+| `exports/` | Files made for use outside Kinemate, such as a machine as one HTML file or a video of it (MP4). A new one never takes the place of an old one. See [share.md](share.md). | When anyone saves a file in the Share window |
 | `modules/<id>/` | One machine part that one person builds at a time, such as an infeed. The folder name is the module's id. | When the module is added |
 | `module.json` | The id, the name as it was typed, and who made it and when. The name is unique in the workspace, upper and lower case alike. | When the module is added, and when it is renamed |
 | `lock.json` | Who is building this module right now, and since when. Missing when nobody is. | Each time someone starts building |
@@ -259,6 +259,7 @@ It holds:
 - `seeThrough`, `floorGrid`, `counters`, `motionArrows`, `arrowSize` and `motionLabels`: your
   choices under **Display** on the 3D stage. See [viewer.md](viewer.md).
 - `share`: your choices in the Share window, kept for the next file. See [share.md](share.md).
+- `video`: your choices for a video there, kept for the next one. See "The video" in [share.md](share.md).
 - `voice`: your choices for voice input. See [voice.md](voice.md).
 
 Next to it, two more things stay on this computer only, never in a workspace:

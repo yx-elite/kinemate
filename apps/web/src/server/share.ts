@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { SHARE_ENDING, type SharedFile, type SharePreview, type ShareRequest } from "@kinemate/schema";
-import { previewPlayback, shareMachine, sizeOf } from "@kinemate/share";
+import { SHARE_ENDING, type SharedFile, type SharePreview, type ShareRequest, VIDEO_ENDING } from "@kinemate/schema";
+import { filmPlayback, previewPlayback, shareMachine, sizeOf } from "@kinemate/share";
 import { type ModelFileName, openMachine, saveExport } from "@kinemate/workspace";
 import type { ModuleRef } from "./module-ref";
 
@@ -23,6 +23,7 @@ export async function previewShare(module: ModuleRef, asked: ShareRequest): Prom
     moves: motion !== null && motion.steps.length > 0,
     views: (look.views ?? []).map(({ id, name }) => ({ id, name })),
     playback: previewPlayback(machine, asked),
+    film: { revision, playback: filmPlayback(machine, asked), shots: look.tour?.shots },
   };
 }
 
@@ -43,3 +44,6 @@ export const shareSize = async (module: ModuleRef, asked: ShareRequest, signal: 
 /** Saves the file in the workspace's exports folder. Nothing stays there when `signal` stops it. */
 export const saveShare = async (module: ModuleRef, asked: ShareRequest, name: string, signal: AbortSignal): Promise<SharedFile> =>
   saveExport(module.root, { name, ending: SHARE_ENDING }, await pageOf(module, asked, signal), signal);
+
+/** Saves a video the Share window recorded, beside the shared files. Nothing stays there when `signal` stops it. */
+export const saveVideo = ({ root }: ModuleRef, name: string, video: AsyncIterable<Uint8Array>, signal: AbortSignal): Promise<SharedFile> => saveExport(root, { name, ending: VIDEO_ENDING }, video, signal);

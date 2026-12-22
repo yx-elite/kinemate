@@ -22,6 +22,16 @@ test("writes every piece into a new file in the exports folder, and says where i
   expect(await tree(root)).toEqual(["exports/", "exports/Conveyor v003.html"]);
 });
 
+test("writes bytes as they are, such as a video's", async () => {
+  async function* bytes() {
+    yield new Uint8Array([0, 255, 128]);
+    yield new Uint8Array([1]);
+  }
+  const saved = await saveExport(root, { name: "Conveyor", ending: ".mp4" }, bytes());
+  expect(saved.bytes).toBe(4);
+  expect([...(await readFile(await exportPath(root, "Conveyor.mp4")))]).toEqual([0, 255, 128, 1]);
+});
+
 test("never writes over another export, also when two people save the same name at once", async () => {
   const saved = await Promise.all(["one", "two", "three"].map((text) => saveExport(root, page, pieces(text))));
   expect(saved.map(({ file }) => file).sort()).toEqual(["Conveyor v003 2.html", "Conveyor v003 3.html", "Conveyor v003.html"]);

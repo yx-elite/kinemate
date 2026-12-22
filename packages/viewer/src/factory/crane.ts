@@ -270,29 +270,23 @@ function onTruck(pieces: Pieces, place: Matrix4) {
   );
 }
 
-/** The runway beams along the walls, each an I-beam with its rail on top, on brackets with knee braces on the columns, and a stop at each end. */
+/** The runway beam along the right wall: an I-beam with its rail on top, on brackets with knee braces on the wall's columns, and a stop at each end. */
 function runwayShape(wall: Reach, columns: Column[], x: number, top: number) {
   const { deep, flange, plate: thick, rail } = RUNWAY;
   const length = 2 * wall.y - 0.2;
   const low = top - deep;
-  const parts: BufferGeometry[] = [];
-  for (const side of [-1, 1]) {
-    const at = side * x;
-    parts.push(
-      block(at, 0, low + thick / 2, flange, length, thick, TILE.mill),
-      block(at, 0, low + deep / 2, 0.014, length, deep - 2 * thick, TILE.mill),
-      block(at, 0, top - thick / 2, flange, length, thick, TILE.mill),
-      block(at, 0, top + rail / 2, rail, length, rail, TILE.mill),
-      ...[-1, 1].map((end) => block(at, end * (length / 2 - 0.1), top + 0.12, 0.2, 0.12, 0.24, TILE.mill)),
-    );
-  }
+  const parts: BufferGeometry[] = [
+    block(x, 0, low + thick / 2, flange, length, thick, TILE.mill),
+    block(x, 0, low + deep / 2, 0.014, length, deep - 2 * thick, TILE.mill),
+    block(x, 0, top - thick / 2, flange, length, thick, TILE.mill),
+    block(x, 0, top + rail / 2, rail, length, rail, TILE.mill),
+    ...[-1, 1].map((end) => block(x, end * (length / 2 - 0.1), top + 0.12, 0.2, 0.12, 0.24, TILE.mill)),
+  ];
   const braces: Matrix4[] = [];
-  for (const column of columns) {
-    const side = Math.sign(column.x);
-    if (column.side !== "left" && column.side !== "right") continue;
-    const [face, far] = [wall.x - 0.18, x - flange / 2 - 0.03];
-    parts.push(block((side * (face + far)) / 2, column.y, low - 0.11, face - far, 0.3, 0.22, TILE.mill));
-    bar(braces, v(side * face, column.y, low - 0.9), v(side * (far + 0.12), column.y, low - 0.2), 0.08);
+  const [face, far] = [wall.x - 0.18, x - flange / 2 - 0.03];
+  for (const { y } of columns.filter((column) => column.side === "right")) {
+    parts.push(block((face + far) / 2, y, low - 0.11, face - far, 0.3, 0.22, TILE.mill));
+    bar(braces, v(face, y, low - 0.9), v(far + 0.12, y, low - 0.2), 0.08);
   }
   return merge([...parts, ...braces.map((brace) => unit.clone().applyMatrix4(brace))]);
 }
@@ -304,8 +298,9 @@ const loop = (from: Vector3, to: Vector3, sag: number) =>
 /**
  * Builds the crane in `drawings`, its girder over racks `racks` metres tall, in a hall whose walls
  * stand `wall` from the middle, its runway held by `columns`. It stands over the aisle line in
- * front of the back racks, and steps aside with the back. Its hoist is parked toward the right
- * wall, still in front of the racks there, and its hook hangs above head height.
+ * front of the back racks, and steps aside with the back, and each runway beam with its own wall.
+ * Its hoist is parked toward the right wall, still in front of the racks there, and its hook hangs
+ * above head height.
  */
 export function crane(drawings: Drawings, looks: CraneLooks, wall: Reach, racks: number, columns: Column[]) {
   const { deep, wide } = GIRDER;
@@ -317,7 +312,10 @@ export function crane(drawings: Drawings, looks: CraneLooks, wall: Reach, racks:
   const paint = (shape: BufferGeometry, tone = MOTOR) => pieces.paint.push(painted(shape, tone));
   const steel = (shape: BufferGeometry, tone = MACHINED) => pieces.steel.push(painted(shape, tone));
 
-  drawings.put(looks.runway, runwayShape(wall, columns, trucks, low - TRUCK.axle - TRUCK.wheel - RUNWAY.rail), new Matrix4());
+  // The left wall's columns stand across from the right wall's, so its beam is the same one, turned half round.
+  const runway = runwayShape(wall, columns, trucks, low - TRUCK.axle - TRUCK.wheel - RUNWAY.rail);
+  drawings.put(looks.runway, runway, new Matrix4(), "right");
+  drawings.put(looks.runway, runway, new Matrix4().makeRotationZ(Math.PI), "left");
   drawings.put(looks.yellow, girderShape(length, y, low, trucks), new Matrix4(), "back");
   const truck = truckShape();
   for (const turn of [0, Math.PI]) {

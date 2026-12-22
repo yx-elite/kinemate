@@ -1,4 +1,4 @@
-import { boxMiddle, carriedThings, type DrawnBox, type MotionFile, movedPoint, moverOf, placesOf, STILL, undo, type ShotCamera, shotAt, type Timing, type TourShot, type TourTimes, type TourTransition, tourStart, tourTimes } from "@kinemate/schema";
+import { boxMiddle, carriedThings, type DrawnBox, movedPoint, moverOf, placesOf, type PlayedMotion, STILL, undo, type ShotCamera, shotAt, type Timing, type TourShot, type TourTimes, type TourTransition, tourStart, tourTimes } from "@kinemate/schema";
 import { type CameraPose, dollyPose, glidePose, type PreviewHandle, shotPose } from "@kinemate/viewer";
 
 /**
@@ -30,7 +30,7 @@ export type Measure = (paths: readonly string[]) => { middle: readonly number[];
  * group goes with that group, from where `measure` finds it; the group's middle stands in for it
  * while none of it shows.
  */
-export function followOf(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, boxes: ReadonlyMap<string, DrawnBox>, measure?: Measure): Follow {
+export function followOf(motion: PlayedMotion, boxes: ReadonlyMap<string, DrawnBox>, measure?: Measure): Follow {
   const places = placesOf(motion, boxes);
   const moveOf = (group: string, seconds: number) => places.at(seconds).get(group)?.move ?? STILL;
   const copies = new Map(carriedThings(motion.groups).flatMap((thing) => (thing.copyOf === undefined ? [] : [[thing.id, thing.copyOf] as const])));

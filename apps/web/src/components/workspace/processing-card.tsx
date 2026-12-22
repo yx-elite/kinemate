@@ -6,6 +6,7 @@ import { ActionButton } from "@/components/action-button";
 import { XIcon } from "@/components/icons/x";
 import { ProgressBar } from "@/components/progress-bar";
 import { StatusDot } from "@/components/status-dot";
+import { timeLeft } from "@/lib/time-left";
 import { cn } from "cn";
 
 /** The steps of each job, in order, as the card lists them. Piece by piece starts with "cut". */
@@ -22,13 +23,6 @@ export const STEP_WORDS: Record<Step, string> = {
   model: "Making the 3D model",
   far: "Making the far view",
 };
-
-/** "about 1 min left", "about 20 s left" or "almost done": an estimate always says "about". */
-function timeLeft(seconds: number): string {
-  if (seconds < 5) return "almost done";
-  if (seconds < 60) return `about ${Math.ceil(seconds / 10) * 10} s left`;
-  return `about ${Math.round(seconds / 60)} min left`;
-}
 
 /** "2 min 10 s": how long a job has run. */
 function duration(seconds: number): string {

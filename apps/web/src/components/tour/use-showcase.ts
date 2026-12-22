@@ -1,7 +1,7 @@
 "use client";
 
-import { carriedThings, type DrawnBox, type MotionFile, moverOf, ownerOf, type ShotCamera, type Side, timing, type Tour, type TourLook, type TourShot, tourStart, tourTimes, type Up } from "@kinemate/schema";
-import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
+import { carriedThings, type DrawnBox, type MotionFile, moverOf, type ShotCamera, type Side, timing, type Tour, type TourLook, type TourShot, tourStart, tourTimes, type Up } from "@kinemate/schema";
+import type { PreviewHandle } from "@kinemate/viewer";
 import { useReducedMotion } from "motion/react";
 import { useSearchParams } from "next/navigation";
 import { type RefObject, useCallback, useEffect, useMemo, useState } from "react";
@@ -9,7 +9,8 @@ import { useChoice } from "@/components/look/use-choice";
 import type { History } from "@/components/model/use-history";
 import { round, wordsFor } from "@/components/motion/timeline/words";
 import { autoTour, compass } from "./auto-tour";
-import { followOf, type Measure, type ShotFrame, shotFrames } from "./tour-path";
+import type { ShotFrame } from "./tour-path";
+import { tourSet } from "./tour-set";
 import { useTour } from "./use-tour";
 
 /** How long after the last change to the shots their pictures are taken again, in ms. */
@@ -63,15 +64,6 @@ function useCardOpen() {
   return [open, setOpen] as const;
 }
 
-/** Where the 3D view shows the parts at `paths` now, for a camera that follows a part. */
-const measureIn =
-  (view: RefObject<PreviewHandle | null>): Measure =>
-  (paths) => {
-    const stage = view.current;
-    const middle = stage?.middleOf(paths);
-    return stage && middle ? { middle, seconds: stage.playhead() } : null;
-  };
-
 /**
  * The showcase tour of the Motion page: the builder's shots, or those made from the motion until
  * they change one, the look it shows in, and the player. Its pictures are taken while the Tour
@@ -85,41 +77,10 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
   const auto = useMemo(() => (motion ? autoTour(motion, { up, front }, times, name) : NO_SHOTS), [motion, up, front, times, name]);
   const shots = choice.chosen.shots ?? auto;
   const look: TourLook = choice.chosen.look ?? "cinema";
-  /** The parts of the thing a step moves. */
-  const partsOf = useCallback(
-    (id: string): readonly string[] => {
-      const step = motion?.steps.find((candidate) => candidate.id === id);
-      if (!step || !motion) return [];
-      const owner = ownerOf(step);
-      return [...motion.belts, ...motion.groups].find((mover) => mover.id === owner)?.parts ?? [];
-    },
-    [motion],
-  );
   const still = useReducedMotion() ?? false;
   // Worked out once for each cycle, never on each render: the page renders on every frame while
   // the cycle plays or the camera turns, and a long line takes a while to work out.
-  const follow = useMemo(() => (motion && boxes ? followOf(motion, boxes, measureIn(view)) : undefined), [motion, boxes, view]);
-  /** The frame of each of `of`, as the 3D view frames it now: null while no model shows. */
-  const framesOf = (of: readonly TourShot[]) => {
-    const stage = view.current;
-    return stage && shotFrames(stage, of, times, partsOf, up === "z" ? [0, 0, 1] : [0, 1, 0], follow);
-  };
-  /** The parts a shot frames: its own, or its step's, or none for the whole machine. */
-  const shotParts = (shot: TourShot) => shot.parts ?? (shot.step ? partsOf(shot.step) : []);
-  /** The parts a shot looks at: what its camera follows, a group or a part inside one, or else what it frames. */
-  const lookedAt = (shot: TourShot): readonly string[] => {
-    const id = shot.camera?.follow;
-    if (id === undefined) return shotParts(shot);
-    const group = motion?.groups.find((found) => found.id === id);
-    return group ? group.parts : motion && moverOf(motion.groups, id) ? [id] : [];
-  };
-  /** The parts a shot draws see-through: those it chose, or with `auto` those in the way of what it looks at, from where its camera stands at `views`. */
-  const glassOf = (shot: TourShot, views: () => { pose: CameraPose; at: number }[]) => {
-    const wanted = shot.seeThrough;
-    if (wanted !== "auto") return wanted ?? null;
-    const paths = lookedAt(shot);
-    return view.current?.inTheWayOf(views().map((one) => ({ ...one, paths }))) ?? null;
-  };
+  const { shotParts, framesOf, glassOf, follow } = useMemo(() => tourSet({ view, motion, up, timing: times, boxes }), [view, motion, up, times, boxes]);
   const player = useTour({ view, timing: times, still, framesOf, glassOf });
   const length = useMemo(() => tourTimes(shots, times, tourStart(shots, times)).length, [shots, times]);
   const words = useMemo(() => (motion ? wordsFor(motion, motion.steps) : null), [motion]);

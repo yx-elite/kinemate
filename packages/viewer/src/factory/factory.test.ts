@@ -3,6 +3,7 @@ import { FACTORY_DEFAULTS, type FactoryLayout, type FactorySide } from "@kinemat
 import { Box3, Color, InstancedMesh, type Material, Matrix4, Mesh, type MeshStandardMaterial, type Object3D, Raycaster, Vector3 } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { createFactory } from "./factory.ts";
+import { LAMPS } from "./hall.ts";
 
 // The tests run without a browser, so plain pictures stand in for the ones drawn on a canvas. Each
 // still tells its material apart: the shutter picture is on the roller doors only.
@@ -132,6 +133,35 @@ describe("createFactory", () => {
     const shown = doors(factory.group);
     expect(shown.length).toBeGreaterThan(0);
     for (const { at } of shown) expect(at.x).toBeGreaterThan(0);
+  });
+
+  it("leaves nothing of the building between the machine and the camera, wherever it is", () => {
+    const factory = built({ crane: true });
+    const { out } = wallOn(factory.group, "right");
+    const machine = [-1, 0, 1].flatMap((x) => [-1, 0, 1].flatMap((y) => [0.1, 1, 2].map((z) => new Vector3(x, y, z))));
+    for (const height of [1.5, 6, LAMPS, 14, 25]) {
+      for (const far of [0.6 * out, 1.6 * out, 3 * out]) {
+        for (let turn = 0; turn < 360; turn += 15) {
+          const camera = new Vector3(far, 0, height).applyAxisAngle(new Vector3(0, 0, 1), (turn * Math.PI) / 180);
+          factory.facing(camera);
+          const building = [stageFactory.steel, stageFactory.lampHousing, stageFactory.runway, stageFactory.crane].flatMap((colour) => drawn(factory.group, { colour }));
+          for (const point of machine) {
+            const way = point.clone().sub(camera);
+            expect(new Raycaster(camera, way.clone().normalize(), 0, way.length()).intersectObjects(building, false), `${turn}°, ${height} m up, ${far} m away`).toEqual([]);
+          }
+        }
+      }
+    }
+  });
+
+  it("shows the columns, the roof's steel and the lamps again when the camera is back inside", () => {
+    const factory = built();
+    const steel = () => drawn(factory.group, { colour: stageFactory.steel }).flatMap(copies).filter(({ place }) => place.determinant() !== 0).length;
+    const all = steel();
+    factory.facing(new Vector3(0, -100, LAMPS));
+    expect(steel()).toBeLessThan(all);
+    factory.facing(new Vector3(0, 0, 2));
+    expect(steel()).toBe(all);
   });
 
   it("leaves every wall closed unless its side is a gate", () => {
