@@ -98,4 +98,3 @@ These are decided for later milestones and not built yet.
   the right way up in any glTF program too.
 - OpenUSD modules, such as SimReady assets. A USD file says its own up axis and unit size, so
   Kinemate reads both and places the module in the same frame as the STEP modules.
-- The 3D view loads `model-far.glb` first, then swaps in `model.glb`.

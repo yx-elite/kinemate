@@ -161,7 +161,8 @@ and Restart installs it at once: the app first stops the helper, so the installe
 app's programs running. What the updater does goes to `updates.log`, beside `helper.log`.
 
 The page asks through `preload.cjs`, which gives it `window.kinemateDesktop`: `updateReady()`,
-`onUpdateReady(listener)` and `restartToUpdate()`. In a plain browser it is not there.
+`onUpdateReady(listener)` and `restartToUpdate()`, and the system and the window's buttons for the
+top row. In a plain browser it is not there.
 
 `KINEMATE_UPDATE_FEED` points the app at another folder of releases, such as a local web server. The
 update check uses it.

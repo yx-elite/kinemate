@@ -68,7 +68,7 @@ full with OpenCascade and writes the part list, `cache/rev01/r4/parts.json`: eve
 that has a solid shape, with its path from the tree, where it sits and its box, and each different
 shape measured once (volume, area, moments and colour). All lengths are in mm, even for a STEP
 file written in inches. Parts with no volume, such as surfaces or sketches, are left out and listed
-under `skipped`. The AI reads the part list in a later milestone. Then it makes the 3D model,
+under `skipped`. Kinora reads the part list through its tool box (see [ai-runs.md](ai-runs.md)). Then the job makes the 3D model,
 which the Model page shows.
 
 It runs in six steps. The Python worker runs the first four and starts `model` by writing a raw
@@ -144,13 +144,12 @@ The pack program then makes two files:
 - `model.glb`: the model to look at. Identical meshes are stored once and compressed with
   meshoptimizer. Copies of one design, such as six pallets, are drawn together in one draw call
   (`EXT_mesh_gpu_instancing`), and the node lists the path of each copy in `extras.paths`, in
-  order. So every drawn copy still knows which part it is, for picking parts later.
+  order. So every drawn copy still knows which part it is, for picking parts.
 - `model-far.glb`: the same model, simplified to stay within 3 mm. It has the same nodes and paths
   in the same order. The Model page shows it first.
 
-The Model page shows `model-far.glb` on the stage at once, then `model.glb` in its place: turn it
-by dragging, zoom with the wheel or a pinch, nothing else yet. It fits the model into the free
-space beside the tree card. Both themes use the same light, with a soft shadow on the floor. The
+The Model page shows `model-far.glb` on the stage at once, then `model.glb` in its place. What you
+can do there is in [viewer.md](viewer.md). The
 preview loads the two model files and nothing they point at, so a model file someone changed can't
 make the browser fetch anything else.
 
@@ -355,7 +354,7 @@ again**.
 | A running job's request, log and result | The local cache's `jobs` folder on the builder's computer, removed when the job ends |
 | This computer's copy of each STEP file, and its fast reopen copy | The local cache, by the file's SHA-256 (see [Local copies](workspace-files.md#local-copies)) |
 
-`r3` is the recipe number. A newer Kinemate that makes the files differently writes into `r4`
+`r4` is the recipe number. A newer Kinemate that makes the files differently writes into `r5`
 beside it, so two Kinemate versions on one team never mix their files. Every cache file also names
 the STEP file's SHA-256, and a file that doesn't match its revision is ignored and made again.
 

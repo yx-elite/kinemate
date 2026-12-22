@@ -1,8 +1,10 @@
 # AI runs
 
-For contributors. How Kinemate starts your own Claude Code for an AI run, and how Claude looks at a
+For contributors. How Kinemate starts the AI you picked for an AI run, and how Kinora looks at a
 machine, asks the engineer and hands in a proposal of what moves, how the helper runs it for the
-page, and how the chat shows it.
+page, and how the chat shows it. This page describes Claude Code in detail. Codex, Antigravity,
+Gemini CLI and OpenCode run the same tool box and give the same events: what differs is in
+[ai-provider.md](ai-provider.md).
 
 For the whole loop in diagrams, where Kinora stops and waits for you, see
 [kinora-in-the-loop.md](kinora-in-the-loop.md).
@@ -37,8 +39,8 @@ holds the tool box's `request.json`:
   longer than a question waits.
 - Claude Code starts in its own process group, so Stop ends the tool box with it.
 
-`runCapabilities` says what each way can do: permission prompts, a plan limit bar (Claude Code
-login only), and resume: each turn of a chat goes on from the chat's Claude Code session. The page
+Each adapter's `capabilities` say what its way can do (`claudeCapabilities` in `claude/run.ts` for
+Claude Code), such as permission prompts, a plan limit bar (Claude Code login only), and resume: each turn of a chat goes on from the chat's Claude Code session. The page
 reads these, never the way's name.
 
 **Events.** `RunReader` turns Claude Code's messages into `RunEvent`s: text, each tool use in plain
@@ -75,15 +77,15 @@ The run tests need the tool box installed: run `uv sync` first.
 share your plan's limit by surprise. Only the window that builds the module can start, answer or
 stop one (`Builders.asBuilder`), and only once the STEP file the module is on has its part list. A run uses
 the model and effort you chose in the bar (on Claude, Opus 5.5 at high effort unless you change it;
-another AI runs on the model you picked for it, or else on its program's own default),
+another AI runs on the first model it lists, or on its program's own default when it lists none),
 the spending limit set in Settings (US $2 unless you change it), a 10-minute quiet limit (a run that does nothing for 10 minutes stops; a busy one never does) and 30
 minutes for each answer. The chat file keeps the model you chose. The usage line keeps the model the
 run used (`usedModel`): the one you chose, or the program's own when it kept it, such as Codex's
 default or the model Gemini CLI on Auto answered with.
 
 1. **Start.** The helper makes a run folder on this computer (`runs/run-<id>/` in the local cache)
-   with the tool box's `request.json`, starts the run's chat file, and starts your Claude Code with
-   `startRun`, the way Settings says: your login or your API key.
+   with the tool box's `request.json`, starts the run's chat file, and starts the AI you picked in
+   Settings with `startRun`, with your sign-in or your API key.
 2. **As it goes.** Each event is kept for the page and added to the chat file the moment it
    happens, so a crash keeps the chat up to that point. After each cost or limit event, the helper
    rewrites `note.json` in the run folder: the usage line so far, and which chat is the run's.
@@ -214,7 +216,8 @@ going between them never loads the model again (`apps/web/src/components/motion/
 
 - **The dock.** While the chat is shut, a small bar waits at the bottom middle of the stage: "Ask
   Kinora about this machine", with the **/** key at its end. Click it or press **/** and it opens wide, with room for three lines.
-  Open, its hint adds ", or type / for commands", because a / typed there lists the commands below.
+  Open, its hint adds ", or type / for commands and @ for parts", because a / typed there lists the
+  commands below and an @ the parts.
   The cards on the stage (Parts, the selected part, Look, the tools bar) fade away, so the bar
   and the machine have the stage. Escape or a click elsewhere makes it small again and brings the
   cards back as they were. While you write, a thin light runs round the bar (`glow-ring`): lime in
@@ -250,19 +253,20 @@ going between them never loads the model again (`apps/web/src/components/motion/
   Effort slider. The slider's bed is two rows of small slats that light up to the handle and ripple
   faster at a higher effort, with a lime shimmer at Max (`effort-slats.tsx`); with less motion it
   holds still. A new model such as Fable shows without a change to Kinemate.
-  `GET /api/ai/models` asks Claude Code for its list (`listModels` in `packages/ai`): it starts
-  sealed and sends the list when it starts, before any message, so asking costs nothing. The
-  helper keeps the list for 10 minutes, and shows Opus, Sonnet and Haiku 5.5 when Claude Code
+  `GET /api/ai/models` asks the AI you use for its list (`listModels` of its adapter). Claude Code
+  starts sealed and sends the list when it starts, before any message, so asking costs nothing. The
+  helper keeps the list for 10 minutes, and on Claude shows Opus, Sonnet and Haiku 5.5 when Claude Code
   can't be asked. Effort is Low, Medium, High, Extra or Max, as far as the model takes it: picking
   a model that doesn't take the chosen effort steps down to the highest it takes. The run passes
   both to Claude Code as `--model` and `--effort`. An AI that lists no models says "Uses its own
   default model" there, and its runs send none.
 - **Tool use.** Beside the model, **Auto** (the default) lets the tool box's tools run without
   asking, since they only read and ask. **Ask first** shows an Allow / Deny card before every tool
-  use. This browser remembers the model, the effort and the tool use (`agent-choice.tsx`).
-- **Voice.** The microphone is a stand-in for now: it records nothing. While it "listens" the bar
-  shows a red dot, the time and a wave, with **Throw away** and **Use what I said**, which writes
-  one fixed sentence into the box.
+  use. This browser remembers the effort and the tool use (`agent-choice.tsx`). The model is saved
+  for each AI in `models` of `settings.json`.
+- **Voice.** The microphone writes down what you say. While it listens the bar shows a red dot, the
+  time and a wave, with **Throw away** and **Use what I said**, which leaves your words in the box.
+  See [voice.md](voice.md).
 - **Skills.** A skill is a hint you keep, to ask again. Ask the same thing three times in a week
   (the chats on this computer, the same words whatever the case and marks) and a note slides out
   from behind the top of the bar: "Turn this into a skill?", with **Not now** and **Yes**. Yes
@@ -270,7 +274,7 @@ going between them never loads the model again (`apps/web/src/components/motion/
   use it." Only chats that start by finding what moves count, by their hint. Not now never offers
   that hint again, on this browser. Type **/** in the bar and the commands show above it: `/find`,
   `/real`, `/check`, `/fill`, `/views` and `/tour` first, then your skills. Pick one with the arrows and Enter, or a
-  click: `/find` is written into the box, the other four as their whole request, and a skill as
+  click: `/find` is written into the box, the other five as their whole request, and a skill as
   `/find` with its hint. **Settings › AI** lists your skills, each with a trash button that asks first.
   Skills live in `settings.json` (see [workspace-files.md](workspace-files.md)) and
   go through `/api/skills` (`skill-words.ts`, `skills.tsx`).
@@ -300,7 +304,8 @@ going between them never loads the model again (`apps/web/src/components/motion/
   browser.
 - **What it handed in** shows as a list: belts, moving groups, stations, then the first draft of
   the cycle. Click a belt or a group, or a tool use that looked at parts, and its parts are marked
-  and framed, with what is in front of them see-through. Reviewing them comes in Milestone 5.
+  and framed, with what is in front of them see-through. You review the draft on
+  the timeline (see [motion.md](motion.md)).
 - **Past chats** (the clock in the card's title) is the chat's history: a search box, then this
   computer's chats of the module grouped by day (Today, Yesterday, then dates), each day with what
   its chats cost. A chat is named by its first message ("Find what moves: …" for one that found
@@ -666,7 +671,11 @@ pnpm --filter @kinemate/ai record:codex -- --scenario resume
 ```
 
 Each uses your plan or key like one chat turn. `--model <id>` and `--effort <level>` choose the
-model; without them Codex uses the one in your settings.
+model; without them Codex uses the one in your settings. Everything is kept in
+`.cache/codex-recordings/codex/`, and the cleaned transcript goes to
+`packages/ai/test/codex/codex-<version>-<scenario>.ndjson` (`CODEX_CLEANING` in
+`codex/recording.ts` says what is taken out). Look at it by eye before you commit it: it must hold
+no email, key or name of yours.
 
 **A score on every AI.** `score:real` runs the same first turn on any AI and scores it, but records
 nothing: `--program` is `claude`, `codex`, `agy`, `gemini` or `opencode`, with `--model` and
@@ -676,11 +685,7 @@ question gets no answer, so Kinora goes with its evidence.
 
 ```sh
 pnpm --filter @kinemate/ai score:real -- --program agy
-``` Everything is kept in
-`.cache/codex-recordings/codex/`, and the cleaned transcript goes to
-`packages/ai/test/codex/codex-<version>-<scenario>.ndjson` (`CODEX_CLEANING` in
-`codex/recording.ts` says what is taken out). Look at it by eye before you commit it: it must hold
-no email, key or name of yours.
+```
 
 The same run through the page is one browser test. It imports the test conveyor, presses Find what
 moves in the chat, answers every question with "use your best guess", and checks that the camera

@@ -103,6 +103,7 @@ computer you sign in to. Tests and trials set `KINEMATE_HOME`, which puts them i
 ### Windows
 
 The engine needs the Microsoft Visual C++ 2015–2022 Redistributable (x64), version 14.40 or newer.
+The desktop app brings its own copy, so this is only for Kinemate run from its source.
 An older one makes the model fail to load; the bar then says to install the newest one.
 
 ## Cloud

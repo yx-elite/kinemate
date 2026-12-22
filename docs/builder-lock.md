@@ -196,7 +196,7 @@ instant of the rename itself is left open.
 
 ## Closing the app, or a crash
 
-**Closing the app** (Ctrl+C, or the app is asked to quit) frees every lock it holds before it
+**Closing the app** (Ctrl+C, quitting the desktop app, or the app is asked to quit) frees every lock it holds before it
 ends. Others see "Nobody is building" within a few seconds, with no countdown. The app waits up to
 3 seconds for this, such as on a slow network drive.
 

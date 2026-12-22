@@ -1,9 +1,9 @@
 # kinemate-toolbox
 
-The tool box Claude uses in an AI run: an MCP server, over standard input and output, that lets
-Claude look at one machine module through its part list, ask the engineer, and hand in a proposal
-of what moves. Claude Code starts it for one run, sealed,
-as the only MCP server. See [docs/ai-runs.md](../../docs/ai-runs.md).
+The tool box Kinora uses in an AI run: an MCP server, over standard input and output, that lets
+Kinora look at one machine module through its part list, ask the engineer, hand in a proposal of
+what moves and change it. The AI program you picked, such as Claude Code, starts it for one run, as
+the only MCP server. See [docs/ai-runs.md](../../docs/ai-runs.md).
 
 ```bash
 uv run python -m kinemate_toolbox <run folder>

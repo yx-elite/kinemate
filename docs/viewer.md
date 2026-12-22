@@ -552,7 +552,7 @@ machine, or takes the cut away for a pose without one. `fitPart(path)` frames th
 sub-assembly, from the side the camera looks from now, with the same framing as Fit to screen
 (`framing.ts`) and in the free part beside the cards. `fitParts(paths)` frames several together,
 such as one moving group, and `fitBox(low, high)` frames a space of the machine, given in metres
-in the machine's own frame, as `pose` uses it. The Motion page uses both to follow what Claude
+in the machine's own frame, as `pose` uses it. The Motion page uses both to follow what Kinora
 looks at. `marked` gives parts the selection's mark as well, such as the parts of one moving group. Hidden pieces don't count, and when nothing
 of it shows it does what `fitView` does. After `goTo` and `fitPart` the camera is yours: it stays
 put when a card opens or folds, until Reset view, Fit to screen, a view or a new machine frames it
@@ -971,8 +971,8 @@ never tried. While it turns, each picture still holds the page for up to 0.07 s.
 
 Not solved yet: a simpler copy can itself be too big. The 546 MB sample's has 2.4 million
 triangles, which without a chip would be about 2 pictures a second (a guess from the numbers
-above, not measured). That needs drawing fewer parts while the model moves, which comes with
-hiding small parts later in Milestone 3.
+above, not measured). **Display → Hide small parts** helps there. Drawing fewer parts by
+itself while the model moves isn't built.
 
 The CI test "opening the model never holds the page still for long" guards this: it opens the test
 conveyor and fails when the page stands still for more than 1.5 s at a time. CI's computers are
