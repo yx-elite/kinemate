@@ -17,6 +17,12 @@ test.beforeEach(async ({ baseURL }) => {
 });
 
 const shareWindow = (page: Page) => page.getByRole("dialog", { name: /^(Share|File saved|Video saved)$/ });
+/** Opens the Share window. A click right after the page loads can come before its buttons work, so it clicks until the window shows. */
+const openShare = (page: Page) =>
+  expect(async () => {
+    if (!(await shareWindow(page).isVisible())) await page.getByRole("button", { name: "Share" }).click({ timeout: 5_000 });
+    await expect(shareWindow(page)).toBeVisible({ timeout: 2_000 });
+  }).toPass();
 /** The customer's page in the Share window. */
 const customerPage = (page: Page) => shareWindow(page).frameLocator('iframe[title="What your customer sees"]');
 const exportsFolder = () => path.join(line.workspace.path, "exports");
@@ -62,7 +68,7 @@ test("a machine is saved as one file that a customer opens with no internet, pla
   await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
 
   await test.step("the window shows the customer's own page, and a choice shows in it at once", async () => {
-    await page.getByRole("button", { name: "Share" }).click();
+    await openShare(page);
     await expect(customerPage(page).getByRole("group", { name: "Player" })).toBeVisible({ timeout: 30_000 });
     const mark = customerPage(page).getByText("Made with Kinemate");
     await expect(mark).toBeVisible();
@@ -71,7 +77,7 @@ test("a machine is saved as one file that a customer opens with no internet, pla
     // Closing it keeps the choice for next time, and saves no file.
     await page.keyboard.press("Escape");
     await expect(shareWindow(page)).toHaveCount(0);
-    await page.getByRole("button", { name: "Share" }).click();
+    await openShare(page);
     await expect(shareWindow(page).getByRole("switch", { name: "Watermark" })).not.toBeChecked();
     expect(await readdir(exportsFolder())).toEqual([]);
   });
@@ -82,7 +88,7 @@ test("a machine is saved as one file that a customer opens with no internet, pla
     await expect(shareWindow(page).getByRole("button", { name: "Done" })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(shareWindow(page)).toHaveCount(0);
-    await page.getByRole("button", { name: "Share" }).click();
+    await openShare(page);
     await shareWindow(page).getByRole("button", { name: "Save file" }).click();
     await expect(shareWindow(page).getByText("Infeed 2.html")).toBeVisible();
     expect((await readdir(exportsFolder())).sort()).toEqual(["Infeed 2.html", "Infeed.html"]);
@@ -131,7 +137,7 @@ test("a video of the cycle is recorded picture by picture, and a stray click doe
   await expect(ready(page)).toBeVisible({ timeout: 60_000 });
   await giveMotion();
   await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
-  await page.getByRole("button", { name: "Share" }).click();
+  await openShare(page);
   const share = shareWindow(page);
   const pick = (name: string) => share.getByRole("radio", { name, exact: true }).click();
   await pick("Video");
@@ -173,7 +179,7 @@ test("the Share window says why a machine can't be shared yet, in place of the p
   await choose(page, broken);
   await expect(page.getByText("Imported as rev01")).toBeVisible();
   await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
-  await page.getByRole("button", { name: "Share" }).click();
+  await openShare(page);
   await expect(shareWindow(page).getByText("No picture yet")).toBeVisible();
   await expect(shareWindow(page).getByRole("status").filter({ hasText: "No picture yet" })).toContainText(/\w+\./);
   await expect(shareWindow(page).getByRole("button", { name: "Try again" })).toBeEnabled();
