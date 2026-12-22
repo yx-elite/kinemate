@@ -2,6 +2,7 @@ import { z } from "zod";
 import { RunModel } from "./ai-run.ts";
 import { Profile } from "./person.ts";
 import { ProviderKind } from "./provider.ts";
+import { ShareChoices, USUAL_SHARE } from "./share.ts";
 
 export const Theme = z.enum(["light", "dark", "system"]);
 export type Theme = z.infer<typeof Theme>;
@@ -58,6 +59,10 @@ export const SpeechService = z.object({
 });
 export type SpeechService = z.infer<typeof SpeechService>;
 
+/** The shape of a group of settings in the file. Each field a file leaves out takes its default, so a file saved before a field was added still reads. */
+const withDefaults = <F extends Record<string, z.ZodType>>(fields: F, defaults: z.infer<z.ZodObject<F>>) =>
+  z.object(Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.default((defaults as Record<string, unknown>)[key])])) as { [K in keyof F]: z.ZodDefault<F[K]> });
+
 /** Talking to Kinora instead of typing: Settings › Voice. */
 const voiceFields = {
   on: z.boolean(),
@@ -93,10 +98,7 @@ export const DEFAULT_VOICE: VoiceSettings = {
   namesAsHint: true,
   service: null,
 };
-/** Each field a file leaves out takes its default, so a file saved before a field was added still reads. */
-export const VoiceSettings = z.object(
-  Object.fromEntries(Object.entries(voiceFields).map(([key, field]) => [key, (field as z.ZodType).default(DEFAULT_VOICE[key as keyof VoiceSettings])])) as { [K in keyof VoiceFields]: z.ZodDefault<VoiceFields[K]> },
-);
+export const VoiceSettings = withDefaults(voiceFields, DEFAULT_VOICE);
 /** Some voice settings to change. The fields left out stay as they are: none take a default. */
 export const VoiceChange = z.object(voiceFields).partial();
 export type VoiceChange = z.infer<typeof VoiceChange>;
@@ -136,6 +138,8 @@ export const AppSettings = z.object({
   arrowSize: ArrowSize.default("medium"),
   /** The names of the cycle's belts, slides, turns and stations, as tags on the Motion page. */
   motionLabels: z.boolean().default(false),
+  /** What you last chose in the Share window. Older files leave it out. */
+  share: withDefaults(ShareChoices.shape, USUAL_SHARE).default(USUAL_SHARE),
   /** Voice input. Older files leave it out. */
   voice: VoiceSettings.default(DEFAULT_VOICE),
 });
@@ -159,6 +163,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   motionArrows: true,
   arrowSize: "medium",
   motionLabels: false,
+  share: USUAL_SHARE,
   voice: DEFAULT_VOICE,
 };
 
@@ -181,6 +186,7 @@ export const SettingsChange = z
     motionArrows: AppSettings.shape.motionArrows.unwrap(),
     arrowSize: AppSettings.shape.arrowSize.unwrap(),
     motionLabels: AppSettings.shape.motionLabels.unwrap(),
+    share: ShareChoices,
     voice: AppSettings.shape.voice.unwrap(),
   })
   .partial();

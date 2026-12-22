@@ -4,6 +4,7 @@ import { pinLoops, turnsRound } from "./linkage.ts";
 import { SuggestedTour, SuggestedViews } from "./look.ts";
 import { Person } from "./person.ts";
 import { Side, Up } from "./placement.ts";
+import type { PlayedGroup } from "./playback.ts";
 import { isClaude, ProviderKind } from "./provider.ts";
 import { RevisionId } from "./revision.ts";
 
@@ -372,7 +373,7 @@ const holdLoop = (groups: readonly Group[]) => loopIn(new Map(carriedThings(grou
  * name of the thing it copies (`copyOf`), the station it starts at, and what holds it as the cycle
  * starts: its own `on`, or the one of the thing it copies.
  */
-export function carriedThings(groups: readonly Group[]): { id: string; name: string; parts: readonly string[]; on?: string; copyOf?: string; at?: string }[] {
+export function carriedThings(groups: readonly PlayedGroup[]): { id: string; name: string; parts: readonly string[]; on?: string; copyOf?: string; at?: string }[] {
   return groups.flatMap((group) => {
     if (group.kind !== "carried") return [];
     const own = { id: group.id, name: group.name, parts: group.parts, ...(group.on !== undefined && { on: group.on }) };

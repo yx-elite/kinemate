@@ -1,4 +1,5 @@
 export { type FacePicked, ModelPreview, type PickKind, type PreviewHandle, type PreviewState } from "./model-preview.tsx";
+export { backdropOf } from "./backdrop.ts";
 export { flipped } from "./cut.ts";
 export type { Cost, Drawn, DrawnFace, SeeTarget } from "./stage.ts";
 export type { CameraPose, CutPose, ViewPose } from "./camera-pose.ts";
@@ -8,6 +9,7 @@ export type { Floor } from "./floor-disc.ts";
 export type { FoundMaterials, UsedMaterial } from "./part-materials.ts";
 export { FINISHES } from "./materials.ts";
 export { VIEWS, type ViewSide } from "./views.ts";
+export { useGlass } from "./use-glass.ts";
 export { ViewCube } from "./view-cube.tsx";
 export type { MoveArrow } from "./move-arrow.ts";
 export type { Pin } from "./pins.ts";

@@ -1,0 +1,23 @@
+{
+  "name": "@kinemate/share",
+  "description": "Writes a machine as one offline HTML file that anyone can open and play",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@kinemate/schema": "workspace:*",
+    "meshoptimizer": "1.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^5.9.3"
+  }
+}

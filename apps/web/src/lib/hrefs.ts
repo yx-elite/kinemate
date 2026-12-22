@@ -5,7 +5,7 @@ export const workspaceHref = (id: string) => `/workspaces/${id}`;
 export const moduleHref = (workspaceId: string, moduleId: string) => `${workspaceHref(workspaceId)}/modules/${encodeURIComponent(moduleId)}`;
 
 /** The helper route for one module, for `api`, such as "workspaces/<id>/modules/infeed/lock". */
-export const moduleApi = (workspaceId: string, moduleId: string, route: "lock" | "changed" | "look" | "placement" | "motion" | "revisions" | "versions" | "jobs" | "proposals" | "ai/runs" | "ai/runs/current" | `ai/runs/${string}` | "ai/chats" | `ai/chats/${string}` | `versions/${string}` | "history" | `revisions/${string}/${"tree" | "model" | "fasteners" | "model/model.glb" | "model/model-far.glb"}`) => `${moduleHref(workspaceId, moduleId).slice(1)}/${route}`;
+export const moduleApi = (workspaceId: string, moduleId: string, route: "lock" | "changed" | "look" | "placement" | "motion" | "revisions" | "versions" | "jobs" | "proposals" | "share" | "share/size" | "share/page" | "ai/runs" | "ai/runs/current" | `ai/runs/${string}` | "ai/chats" | `ai/chats/${string}` | `versions/${string}` | "history" | `revisions/${string}/${"tree" | "model" | "fasteners" | "model/model.glb" | "model/model-far.glb"}`) => `${moduleHref(workspaceId, moduleId).slice(1)}/${route}`;
 /** The Model page, which shows the revision the module is on, or `revision` when you name one. */
 export const modelHref = (workspaceId: string, moduleId: string, revision?: string) => `${moduleHref(workspaceId, moduleId)}/model${revision ? `?revision=${revision}` : ""}`;
 /** The Look page: the same stage as the Model page, with the look settings beside it, of `revision` when you name one. */

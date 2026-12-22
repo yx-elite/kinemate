@@ -93,7 +93,7 @@ const eslintConfig = defineConfig([
     files: ["src/app/brand/**/*.{ts,tsx}"],
     rules: { "no-restricted-syntax": ["error", ...hexRules] },
   },
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "playwright-report/**", "test-results/**"]),
+  globalIgnores([".next/**", ".share-player/**", "out/**", "build/**", "next-env.d.ts", "playwright-report/**", "test-results/**"]),
 ]);
 
 export default eslintConfig;

@@ -1,6 +1,7 @@
-import { AWAY, carriedThings, GROUND, type Group, type MotionStep, type MoveProfile, type StepTime, timing, turnsRound } from "./ai-run.ts";
-import { along, type MotionFile, startOfCycle } from "./motion.ts";
+import { AWAY, carriedThings, GROUND, type MoveProfile, type StepTime, timing, turnsRound } from "./ai-run.ts";
+import { along, startOfCycle } from "./motion.ts";
 import { linkage, pinLoops } from "./linkage.ts";
+import type { PlayedGroup, PlayedMotion, PlayedStep } from "./playback.ts";
 import { dot, isStill, jointMove, type Move, minus, movedPoint, type Point, shift, STILL, after, turned, undo, unit } from "./moves.ts";
 
 export { isStill, type Move, movedPoint, STILL, undo } from "./moves.ts";
@@ -31,8 +32,8 @@ function movedBox(move: Move, [low, high]: DrawnBox): { at: Point; half: Point }
   return { at: [(least[0] + most[0]) / 2, (least[1] + most[1]) / 2, (least[2] + most[2]) / 2], half: [(most[0] - least[0]) / 2, (most[1] - least[1]) / 2, (most[2] - least[2]) / 2] };
 }
 
-type Mover = Exclude<Group, { kind: "carried" }>;
-type MoveStep = Extract<MotionStep, { do: "move" }>;
+type Mover = Exclude<PlayedGroup, { kind: "carried" }>;
+type MoveStep = Extract<PlayedStep, { do: "move" }>;
 
 /** How near a slide's top must be to a thing to carry it, in mm: the drawing and the number Kinora read off it never agree to the last millimetre. */
 const REACH = 50;
@@ -125,15 +126,15 @@ function timeShare(share: number, profile: MoveProfile): number {
  * and a copy of a carried thing, which stands at its station. A copy has the box of the thing it
  * copies, moved there.
  */
-export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, drawnBoxes: ReadonlyMap<string, DrawnBox> = new Map()): Places {
+export function placesOf(motion: PlayedMotion, drawnBoxes: ReadonlyMap<string, DrawnBox> = new Map()): Places {
   const { times, cycle } = timing([...motion.steps]);
-  const startOf = (step: MotionStep) => times.get(step.id)!.start;
+  const startOf = (step: PlayedStep) => times.get(step.id)!.start;
   const movers = new Map(motion.groups.flatMap((group) => (group.kind === "carried" ? [] : [[group.id, group] as const])));
   const belts = new Map(motion.belts.map((belt) => [belt.id, belt]));
   const movesOf = new Map<string, MoveStep[]>();
   for (const step of motion.steps) if (step.do === "move" && movers.has(step.group)) movesOf.set(step.group, [...(movesOf.get(step.group) ?? []), step]);
   for (const moves of movesOf.values()) moves.sort((a, b) => startOf(a) - startOf(b));
-  const runs = motion.steps.filter((step): step is Extract<MotionStep, { do: "run" }> => step.do === "run" && belts.has(step.belt));
+  const runs = motion.steps.filter((step): step is Extract<PlayedStep, { do: "run" }> => step.do === "run" && belts.has(step.belt));
 
   /** How far a belt has run by `t`, in mm: its speed for as long as its runs went. */
   const beltRan = (id: string, t: number): number => {
@@ -264,7 +265,7 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
     return ahead > 0 && beside.every(Boolean) && ahead - reach(mine.half) - reach(theirs.half) <= REACH;
   };
 
-  type Change = { at: number; order: number } & ({ kind: "pass"; step: Extract<MotionStep, { do: "pass" }> } | { kind: "meet"; group: Mover; up: boolean } | { kind: "run"; step: Extract<MotionStep, { do: "run" }> });
+  type Change = { at: number; order: number } & ({ kind: "pass"; step: Extract<PlayedStep, { do: "pass" }> } | { kind: "meet"; group: Mover; up: boolean } | { kind: "run"; step: Extract<PlayedStep, { do: "run" }> });
   const changes: Change[] = [];
   motion.steps.forEach((step, order) => {
     if (step.do === "pass" && spans.has(step.thing)) changes.push({ at: startOf(step), order, kind: "pass", step });
@@ -298,7 +299,7 @@ export function placesOf(motion: Pick<MotionFile, "belts" | "groups" | "stations
 
   const stations = motion.stations;
   /** The belt's run `step` carries the thing from `t` until the run ends: to the run's station, or to the next one ahead. */
-  const ride = (id: string, step: Extract<MotionStep, { do: "run" }>, t: number) => {
+  const ride = (id: string, step: Extract<PlayedStep, { do: "run" }>, t: number) => {
     const was = spans.get(id)!.at(-1)!;
     const box = boxes.get(id);
     if (was.on !== step.belt || !box) return;
@@ -522,7 +523,7 @@ export function boxAround(paths: readonly string[], parts: readonly { path: stri
  * box is left out. The helper works the cycle out with these; the 3D view measures its own from the
  * model.
  */
-export function boxesOf(groups: readonly Group[], parts: readonly { path: string; box: DrawnBox }[]): Map<string, DrawnBox> {
+export function boxesOf(groups: readonly PlayedGroup[], parts: readonly { path: string; box: DrawnBox }[]): Map<string, DrawnBox> {
   const boxes = new Map<string, DrawnBox>();
   for (const group of groups) {
     if (group.kind !== "carried" && !group.carries) continue;

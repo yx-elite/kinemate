@@ -1,14 +1,13 @@
 "use client";
 
 import type { LookFile, RevisionRow } from "@kinemate/schema";
-import { ModelPreview, type PreviewState } from "@kinemate/viewer";
+import { backdropOf, ModelPreview, type PreviewState } from "@kinemate/viewer";
 import { useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { Boxes } from "lucide-react";
 import { type RefObject, useState } from "react";
 import { cn } from "cn";
 import { useBuilder } from "@/components/builder-state";
-import { backdropOf } from "@/components/look/backdrop";
 import { PersonAvatar } from "@/components/person-avatar";
 import { Tag } from "@/components/tag";
 import { buttonVariants } from "@/components/ui/button";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moduleIdFor, moduleNameProblem, nameProblem } from "./names.ts";
+import { moduleIdFor, moduleNameProblem, nameEnding, nameProblem } from "./names.ts";
 
 describe("nameProblem", () => {
   it("accepts an ordinary name, and ignores spaces around it", () => {
@@ -32,4 +32,13 @@ describe("module names", () => {
     expect(moduleNameProblem("con-")).toMatch(/Windows keeps/);
     expect(moduleNameProblem("Gripper")).toBeNull();
   });
+});
+
+it("puts the version after a name, and cuts only the name so the whole stays allowed", () => {
+  expect(nameEnding("Conveyor", "v003")).toBe("Conveyor v003");
+  const long = nameEnding("a".repeat(100), "v003");
+  expect(long.endsWith("a v003")).toBe(true);
+  expect(nameProblem(long)).toBeNull();
+  // The cut would fall inside the emoji: it goes as a whole.
+  expect(nameEnding(`${"a".repeat(94)}😀abc`, "v003")).toBe(`${"a".repeat(94)} v003`);
 });

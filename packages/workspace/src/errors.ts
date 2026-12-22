@@ -199,6 +199,27 @@ export class PartListMissingError extends KinemateError {
   }
 }
 
+/** The revision's 3D model isn't made yet, or is being made again, so there is nothing to share. */
+export class ModelNotReadyError extends KinemateError {
+  constructor() {
+    super("MODEL_NOT_READY", "Kinemate hasn't finished this STEP file's 3D model. Try again once the 3D view shows it.");
+  }
+}
+
+/** The shared file isn't in the workspace's exports folder any more, so there is nothing to show. */
+export class ExportNotFoundError extends KinemateError {
+  constructor() {
+    super("EXPORT_NOT_FOUND", "This file isn't in the exports folder any more.");
+  }
+}
+
+/** The module kept changing while Kinemate read it, so what it read may not belong together. */
+export class StillChangingError extends KinemateError {
+  constructor() {
+    super("STILL_CHANGING", "This module is being changed right now. Try again in a moment.");
+  }
+}
+
 /** A version is made from a STEP file, and the module has none yet. Nothing was saved. */
 export class NoSourceRevisionError extends KinemateError {
   constructor() {

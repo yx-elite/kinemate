@@ -48,8 +48,8 @@ function upload<T>(path: string, schema: z.ZodType<T>, file: Blob, { onProgress,
 /** The one way screens call the helper. Every answer is checked against its shape. */
 export const api = {
   get: <T>(path: string, schema: z.ZodType<T>, signal?: AbortSignal) => call(path, schema, signal && { signal }),
-  post: <T>(path: string, schema: z.ZodType<T>, body: unknown) =>
-    call(path, schema, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+  post: <T>(path: string, schema: z.ZodType<T>, body: unknown, signal?: AbortSignal) =>
+    call(path, schema, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), ...(signal && { signal }) }),
   /** Sends raw bytes as the body, such as a recording, when no progress is needed. */
   postBytes: <T>(path: string, schema: z.ZodType<T>, body: BodyInit) => call(path, schema, { method: "POST", headers: { "content-type": "application/octet-stream" }, body }),
   put: <T>(path: string, schema: z.ZodType<T>, body: unknown) =>

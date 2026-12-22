@@ -1,15 +1,14 @@
 import { backdrops } from "@kinemate/design/tokens";
 import { type Background, backedBy, type FactoryLayout, laidOutBy } from "@kinemate/schema";
-import type { Floor } from "@kinemate/viewer";
 import type { CSSProperties } from "react";
-import { rgb } from "@/lib/colour-name";
+import type { Floor } from "./floor-disc.ts";
 
 /** How bright a colour looks, from 0 to 1, below which the stage counts as dark: the grid and the mark turn light on it. */
 const DARK_BELOW = 0.45;
 
 /** Whether #RRGGBB looks dark. Green counts most and blue least, as the eye sees them. */
 function looksDark(colour: string) {
-  const [red, green, blue] = rgb(colour);
+  const [red, green, blue] = [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16) / 255);
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue < DARK_BELOW;
 }
 

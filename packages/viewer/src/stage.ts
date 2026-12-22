@@ -1,5 +1,5 @@
 import { stageLights } from "@kinemate/design/tokens";
-import { type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, type Graded, gradedBy, type Group as MovingGroup, type Level, type Lit, type Materials, type MotionFile, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up } from "@kinemate/schema";
+import { type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, type Graded, gradedBy, type PlayedGroup as MovingGroup, type Level, type Lit, type Materials, type PlayedMotion, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up } from "@kinemate/schema";
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
@@ -49,7 +49,7 @@ import { boxOf, createMoving, middleOfBox } from "./moving.ts";
 import { createSeeThrough, inTheWay, MOST_SEE_THROUGH } from "./see-through.ts";
 import { directionOf, easeInOut, leaning, turnToward, type ViewSide } from "./views.ts";
 import { createPace } from "./pace.ts";
-import { type Cycle, cycleOf, movingParts, type Pose, posesAt } from "./poses.ts";
+import { type Cycle, cycleOf, movingParts, type Pose, posesAt, type ShownMotion } from "./poses.ts";
 import { indexParts, type PartIndex, type Piece } from "./part-index.ts";
 import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
 import { type FaceHit, faceAt, pick, prepareSome } from "./picking.ts";
@@ -409,6 +409,8 @@ export type Stage = {
   cameraFrom(): Direction;
   /** Frames the whole model again from the starting side, after you turned, moved or zoomed it. The camera glides there. */
   resetView(): void;
+  /** Like `resetView`, and takes a section cut away too: the machine as it opened. */
+  showWhole(): void;
   /** Draws the scene now and gives it as a WebP picture (a data URL), such as for a module's card. */
   snapshot(): string;
   /** Frames the whole model from the side the camera looks from now. */
@@ -527,7 +529,7 @@ export type Stage = {
    * same proposal, such as after an edit, keeps the playhead where it is and goes on playing;
    * another one starts from the beginning, stopped.
    */
-  setMotion(motion: MotionFile | null, of?: string): void;
+  setMotion(motion: ShownMotion | null, of?: string): void;
   /** Puts the cycle at `seconds` from its start, and the machine where it is then. It keeps playing if it played. */
   setPlayhead(seconds: number): void;
   /**
@@ -567,7 +569,7 @@ export type StageBackdrop = { scene: boolean; floor: Floor | null; factory: Fact
  * The name tags of a cycle: each belt and each slide or turn on its parts, and each station on its
  * point. A pulley that turns with its belt has none, nor has a carried thing: there are many of them.
  */
-function labelsOf(motion: MotionFile): Label[] {
+function labelsOf(motion: PlayedMotion): Label[] {
   const movers = motion.groups.flatMap((group) => (group.kind === "carried" || (group.kind === "turn" && group.drivenBy) ? [] : [{ text: group.name, paths: group.parts }]));
   return [...motion.belts.map((belt) => ({ text: belt.name, paths: belt.parts })), ...movers, ...motion.stations.map((station) => ({ text: station.name, paths: [], at: station.at }))];
 }
@@ -902,7 +904,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     dirty = true;
   };
   /** Works out the cycle of `motion` for the model on the stage: its groups' parts, and their boxes and middles as drawn. */
-  const cycleFor = (motion: MotionFile) => {
+  const cycleFor = (motion: ShownMotion) => {
     const paths = movingParts(motion);
     // The groups are measured again only for another model or other moving parts: an edit of the steps keeps them.
     const movingNow = JSON.stringify([[...paths], motion.groups.map((group) => (group.kind === "carried" ? group.copies : undefined))]);
@@ -1869,6 +1871,10 @@ async function show(src: string, sameMachine: boolean) {
       counted = { since: performance.now(), offered: 0, drawn: 0 };
     },
     resetView: () => aim(CAMERA_FROM, true),
+    showWhole() {
+      cutTo(null, true);
+      aim(CAMERA_FROM, true);
+    },
     snapshot() {
       // Read in the same task as the draw: the browser clears the picture once it is on screen.
       renderer.render(scene, camera);

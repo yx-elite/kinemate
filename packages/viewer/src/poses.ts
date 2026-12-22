@@ -1,5 +1,8 @@
-import { type DrawnBox, type MotionFile, type Places, placesOf } from "@kinemate/schema";
+import { type DrawnBox, type PlayedMotion, type Places, placesOf } from "@kinemate/schema";
 import { Matrix4 } from "three";
+
+/** A cycle the 3D view plays: a module's whole motion.json, or a shared file's, which names no proposal. */
+export type ShownMotion = PlayedMotion & { fromProposal?: string };
 
 /**
  * Where each moving group stands at a time of the cycle, as a move from where the drawing shows
@@ -9,16 +12,16 @@ import { Matrix4 } from "three";
  * such as a pallet, moves with whatever holds it then. A belt mounted on a slide or turn, such as a
  * conveyor section on a lift, moves with it. Here it only turns into matrices.
  */
-export type Cycle = { motion: MotionFile; places: Places; boxes: ReadonlyMap<string, DrawnBox> };
+export type Cycle = { motion: ShownMotion; places: Places; boxes: ReadonlyMap<string, DrawnBox> };
 
 /** The cycle of a motion file, worked out once. `boxes` are its groups' boxes as drawn, in mm, by group id. */
-export const cycleOf = (motion: MotionFile, boxes: ReadonlyMap<string, DrawnBox> = new Map()): Cycle => ({ motion, places: placesOf(motion, boxes), boxes });
+export const cycleOf = (motion: ShownMotion, boxes: ReadonlyMap<string, DrawnBox> = new Map()): Cycle => ({ motion, places: placesOf(motion, boxes), boxes });
 
 /** A group's move, as a matrix in the drawing's frame, and how much of it shows: 1 in full, 0 not at all. */
 export type Pose = { matrix: Matrix4; shown: number };
 
 /** The parts each pose moves, by id: each group's, and each belt's, which only moves when it is mounted. */
-export const movingParts = (motion: Pick<MotionFile, "belts" | "groups">): Map<string, readonly string[]> => new Map([...motion.belts, ...motion.groups].map((found) => [found.id, found.parts]));
+export const movingParts = (motion: Pick<PlayedMotion, "belts" | "groups">): Map<string, readonly string[]> => new Map([...motion.belts, ...motion.groups].map((found) => [found.id, found.parts]));
 
 /**
  * Each group's pose at `t` seconds into the cycle, by group id, and each mounted belt's by belt id.

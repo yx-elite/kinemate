@@ -1,4 +1,4 @@
-import type { Group as MovingGroup } from "@kinemate/schema";
+import type { PlayedGroup as MovingGroup } from "@kinemate/schema";
 import { stageMark } from "@kinemate/design/tokens";
 import { CatmullRomCurve3, Color, ConeGeometry, Group, type Material, type Matrix4, Mesh, MeshBasicMaterial, Quaternion, TubeGeometry, Vector3 } from "three";
 

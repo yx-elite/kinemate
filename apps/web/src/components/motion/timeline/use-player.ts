@@ -1,6 +1,6 @@
 "use client";
 
-import type { MotionStep, Timing } from "@kinemate/schema";
+import type { Timing } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { nextEnd, phaseAt, stepBeside } from "./layout";
@@ -19,7 +19,7 @@ const samePhase = (a: Phase, b: Phase) => sameSet(a.running, b.running) && sameS
  * `onFrame` hears it each frame, for what moves with it, such as the playhead line, and `phase`
  * changes only when a step starts or ends, for what React draws. `order` is the steps as they start.
  */
-export function usePlayer(view: RefObject<PreviewHandle | null>, timing: Timing, order: readonly MotionStep[]) {
+export function usePlayer(view: RefObject<PreviewHandle | null>, timing: Timing, order: readonly { id: string }[]) {
   const [playing, setPlaying] = useState(false);
   const [phase, setPhase] = useState<Phase>(START);
   const [loop, setLoop] = useState(true);

@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { type Area, AREAS } from "../e2e/areas.mts";
 import { E2E, gitLists, pickTests, playwrightArgs, splitNames } from "./changed-tests.mts";
 
 describe("splitNames", () => {
@@ -101,7 +102,7 @@ describe("playwrightArgs", () => {
   });
 
   it("has no --grep when every area runs", () => {
-    const all = new Set(["@home", "@welcome", "@settings", "@model", "@look", "@motion", "@chat", "@versions", "@teamwork", "@desktop"] as const);
+    const all = new Set(Object.keys(AREAS) as Area[]);
     expect(playwrightArgs(all, [], [])).toEqual(["test", "--grep-invert", "@local", "--pass-with-no-tests"]);
   });
 });

@@ -26,6 +26,8 @@ rmSync(out, { recursive: true, force: true });
 cpSync(path.join(web, ".next", "standalone"), out, { recursive: true, verbatimSymlinks: true });
 cpSync(path.join(web, ".next", "static"), path.join(out, "apps", "web", ".next", "static"), { recursive: true });
 cpSync(path.join(web, "public"), path.join(out, "apps", "web", "public"), { recursive: true });
+// The page that goes into every shared file, which the web app's own build made first.
+cpSync(path.join(web, ".share-player"), path.join(out, "apps", "web", ".share-player"), { recursive: true });
 flatten(out, path.join(repo, "node_modules", ".pnpm"));
 cpSync(path.join(import.meta.dirname, "helper.cjs"), path.join(bundle, "helper.cjs"));
 if (process.platform === "win32") {

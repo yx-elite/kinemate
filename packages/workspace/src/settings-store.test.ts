@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { DEFAULT_SETTINGS, SettingsChange } from "@kinemate/schema";
+import { DEFAULT_SETTINGS, DEFAULT_VOICE, SettingsChange, USUAL_SHARE } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { InvalidFileError } from "./errors.ts";
 import { addRecent } from "./recent.ts";
@@ -108,6 +108,13 @@ describe("settings store", () => {
     // What a screen sends goes through SettingsChange, which must not fill in the defaults.
     await saveSettings(SettingsChange.parse({ theme: "dark" }));
     expect(await loadSettings()).toMatchObject({ seeThrough: false, floorGrid: false, counters, theme: "dark" });
+  });
+
+  it("reads a file saved before one of a group's fields was there, and keeps the rest of the group", async () => {
+    const { watermark: _, ...share } = { ...USUAL_SHARE, motion: false };
+    const { on: __, ...voice } = { ...DEFAULT_VOICE, language: "de" };
+    await writeFile(settingsPath(), JSON.stringify({ ...DEFAULT_SETTINGS, share, voice }));
+    expect(await loadSettings()).toMatchObject({ share: { watermark: true, motion: false }, voice: { on: true, language: "de" } });
   });
 
   it("keeps every change when several are made at once", async () => {
