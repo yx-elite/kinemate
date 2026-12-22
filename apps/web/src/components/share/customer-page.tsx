@@ -2,7 +2,7 @@
 
 import { Mark } from "@kinemate/design";
 import { type PlayedStep, type Playback, type Timing, timing } from "@kinemate/schema";
-import { backdropOf, type Drawn, ModelPreview, type PreviewHandle, type PreviewState, useGlass, ViewCube } from "@kinemate/viewer";
+import { backdropOf, type Drawn, type PreviewHandle, type PreviewState, useGlass, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
 import { Bookmark, Fullscreen, Maximize2, Minimize2, Pause, Play } from "lucide-react";
 import { type CSSProperties, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -18,6 +18,7 @@ import { usePhone } from "@/hooks/use-phone";
 import { useStageMarks } from "@/hooks/use-stage-marks";
 import { REPO_URL } from "@/lib/links";
 import { useShortcut } from "@/lib/shortcuts";
+import { PlaybackView } from "./playback-view";
 
 type View = RefObject<PreviewHandle | null>;
 
@@ -28,7 +29,7 @@ type View = RefObject<PreviewHandle | null>;
  * `playback` and in the 3D model at `src`, which is there once it is unpacked.
  */
 export function CustomerPage({ playback, src, state, onState }: { playback: Playback; src: string | undefined; state: PreviewState; onState: (state: PreviewState) => void }) {
-  const { name, version, motion, placement, light, quality, materials, hidden, grid, plays, opens, views, watermark, theme } = playback;
+  const { name, version, motion, grid, plays, opens, views, watermark, theme } = playback;
   const view = useRef<PreviewHandle>(null);
   const [drawn, setDrawn] = useState<Drawn>();
   const dark = useDark();
@@ -58,21 +59,12 @@ export function CustomerPage({ playback, src, state, onState }: { playback: Play
         {grid && <div aria-hidden style={lines} className={cn("stage-grid absolute inset-0 transition-opacity duration-500", ready && "opacity-0")} />}
         {src && (
           <div className={cn("absolute inset-0 transition-opacity duration-500", !ready && "opacity-0")}>
-            <ModelPreview
+            <PlaybackView
               ref={view}
               src={src}
               label={`${name} in 3D: drag to turn, right-drag to move, scroll or pinch to zoom`}
-              dark={backdrop.dark}
-              backdrop={backdrop.scene}
-              floor={backdrop.floor}
-              factory={backdrop.factory}
-              placement={placement}
-              light={light}
-              quality={quality}
-              materials={materials}
-              grid={grid}
-              hidden={hidden}
-              motion={motion}
+              playback={playback}
+              backdrop={backdrop}
               coveredBottom={player ? (phone ? 68 : 60) : 0}
               onState={onState}
               onDrawn={setDrawn}

@@ -30,6 +30,8 @@ const ROOF = 11;
 const BAY = 8;
 /** The trusses that carry the roof: the heights of their lower and upper bars, and how far apart their uprights stand. */
 const TRUSS = { low: 9.4, high: 10.6, every: 2 };
+/** How high the lamps hang: nothing else that steps aside with the roof hangs lower. */
+export const LAMPS = TRUSS.low - 1.2;
 /** A roller door: how wide and how high its opening is. */
 const DOOR = { width: 3, height: 3.5 };
 /** A gate: how wide and how high its opening is at most, how wide its posts are, and how tall the bollards in front of them. */
@@ -167,7 +169,7 @@ export function shell(kit: HallKit, wall: Reach, openings: Partial<Record<Factor
   return props.meshes();
 }
 
-/** The hall's steel: columns along the walls, a truss over each row of columns, the purlins between, and the skylights in the roof. */
+/** The hall's steel: columns along the walls, each on its wall's side, and under the roof a truss over each row of columns and the purlins between. Skylights in the roof. */
 export function steelwork(drawings: Drawings, kit: HallKit, wall: Reach): Column[] {
   const columns: Column[] = [];
   const bars: Copies = [];
@@ -186,11 +188,11 @@ export function steelwork(drawings: Drawings, kit: HallKit, wall: Reach): Column
   const across = Math.ceil((2 * wall.x) / BAY);
   for (const side of ["front", "back"] as const) for (let at = 1; at < across; at++) columns.push({ x: -wall.x + (at * 2 * wall.x) / across, y: TOWARD[side].y * wall.y, side });
   for (let x = -wall.x; x <= wall.x + 0.01; x += 4) bar(bars, new Vector3(x, -wall.y, TRUSS.high + 0.12), new Vector3(x, wall.y, TRUSS.high + 0.12), 0.12);
-  for (const place of bars) drawings.put(kit.steel, unit, place);
+  for (const place of bars) drawings.put(kit.steel, unit, place, "roof");
   for (const { x, y, side } of columns) {
-    drawings.put(kit.steel, kit.shapes.column, boxAt(x, y, 0, 1, 1, 1, INWARD[side]));
-    drawings.put(kit.guard, kit.shapes.columnGuard, boxAt(x, y, 0, 1, 1, 1));
-    drawings.put(kit.shade, kit.shapes.shade, boxAt(x, y, SHADE_HEIGHT, 1, 1, 1));
+    drawings.put(kit.steel, kit.shapes.column, boxAt(x, y, 0, 1, 1, 1, INWARD[side]), side);
+    drawings.put(kit.guard, kit.shapes.columnGuard, boxAt(x, y, 0, 1, 1, 1), side);
+    drawings.put(kit.shade, kit.shapes.shade, boxAt(x, y, SHADE_HEIGHT, 1, 1, 1), side);
   }
   for (const x of [-wall.x / 2, 0, wall.x / 2]) drawings.put(kit.skylight, facingDown, boxAt(x, 0, ROOF - 0.3, 1.4, 2 * wall.y - 4, 1));
   return columns;
@@ -200,14 +202,13 @@ export function steelwork(drawings: Drawings, kit: HallKit, wall: Reach): Column
 export function lamps(drawings: Drawings, kit: HallKit, wall: Reach) {
   const rows = Math.ceil((2 * wall.y) / BAY);
   const across = Math.max(2, Math.round((2 * wall.x) / 7));
-  const z = TRUSS.low - 1.2;
   for (let row = 0; row < rows; row++) {
     const y = -wall.y + ((row + 0.5) * 2 * wall.y) / rows;
     for (let at = 0; at < across; at++) {
       const x = -wall.x + ((at + 0.5) * 2 * wall.x) / across;
-      drawings.put(kit.lampHousing, kit.shapes.lampHousing, boxAt(x, y, z, 1, 1, 1));
-      drawings.put(kit.lampLight, kit.shapes.lampLight, boxAt(x, y, z - 0.002, 1, 1, 1));
-      drawings.box(kit.dark, x, y, (z + TRUSS.low) / 2, 0.015, 0.015, TRUSS.low - z);
+      drawings.put(kit.lampHousing, kit.shapes.lampHousing, boxAt(x, y, LAMPS, 1, 1, 1), "roof");
+      drawings.put(kit.lampLight, kit.shapes.lampLight, boxAt(x, y, LAMPS - 0.002, 1, 1, 1), "roof");
+      drawings.box(kit.dark, x, y, (LAMPS + TRUSS.low) / 2, 0.015, 0.015, TRUSS.low - LAMPS, "roof");
     }
   }
 }

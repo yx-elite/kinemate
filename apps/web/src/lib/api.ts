@@ -51,7 +51,7 @@ export const api = {
   post: <T>(path: string, schema: z.ZodType<T>, body: unknown, signal?: AbortSignal) =>
     call(path, schema, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), ...(signal && { signal }) }),
   /** Sends raw bytes as the body, such as a recording, when no progress is needed. */
-  postBytes: <T>(path: string, schema: z.ZodType<T>, body: BodyInit) => call(path, schema, { method: "POST", headers: { "content-type": "application/octet-stream" }, body }),
+  postBytes: <T>(path: string, schema: z.ZodType<T>, body: BodyInit, signal?: AbortSignal) => call(path, schema, { method: "POST", headers: { "content-type": "application/octet-stream" }, body, ...(signal && { signal }) }),
   put: <T>(path: string, schema: z.ZodType<T>, body: unknown) =>
     call(path, schema, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   /** Changes a part of something, such as a version's note. */

@@ -862,4 +862,48 @@ describe("playing a cycle", () => {
     play(30);
     expect(seen).toHaveBeenLastCalledWith(["Machine/Wall"]);
   });
+
+  it("films only the pictures asked for, each at its own moment, and is the same stage again after", async () => {
+    lifted();
+    const stage = await staged();
+    stage.setMotion(lifting);
+    play(10);
+    const before = { pose: stage.pose()!, sharpness: pretend.renderer.ratio };
+    const film = stage.film(1920, 1080)!;
+    expect(stage.film(1920, 1080)).toBeNull();
+    const pictures = pretend.renderer.pictures;
+    const made = pictures.length;
+    play(30);
+    expect(pictures).toHaveLength(made);
+    const lift = () => new Box3().setFromObject(drawn((mesh) => mesh.userData.part === "Machine/Lift")).max.z;
+    const pose = { position: [3, -3, 2], target: [0, 0, 0.5] } as CameraPose;
+    film.draw({ after: 1, playhead: 0, pose });
+    const low = lift();
+    film.draw({ after: 1 / 60, playhead: 1, pose });
+    expect(pictures).toHaveLength(made + 2);
+    expect(lift() - low).toBeCloseTo(0.1);
+    expect(stage.pose()!.position[0]).toBeCloseTo(3);
+    film.end();
+    // The camera is yours again, and the page draws by itself.
+    stage.goTo(before.pose);
+    play(120);
+    expect(pictures.length).toBeGreaterThan(made + 2);
+    expect(stage.pose()!.position[0]).toBeCloseTo(before.pose.position[0]);
+    expect(pretend.renderer.ratio).toBe(before.sharpness);
+  });
+
+  it("shows what is see-through in a film's first picture as it stays, with no fade", async () => {
+    pretend.extras.push({ path: "Machine/Crate", side: 0.2, at: [-0.3, 0, 1.1] });
+    const stage = await staged();
+    const film = stage.film(1920, 1080)!;
+    stage.setGlass(["Machine/Crate"]);
+    const picture = { playhead: 0, pose: stage.pose()! };
+    const clearness = () => (drawn((mesh) => mesh.material instanceof MeshMatcapMaterial).material as MeshMatcapMaterial).opacity;
+    film.draw({ after: 1, ...picture });
+    const first = clearness();
+    expect(first).toBeGreaterThan(0);
+    film.draw({ after: 1, ...picture });
+    expect(clearness()).toBe(first);
+    film.end();
+  });
 });

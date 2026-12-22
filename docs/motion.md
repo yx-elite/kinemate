@@ -494,7 +494,7 @@ most shots. `auto` finds the parts in the way once, as the tour starts: rays fro
 stands as it arrives, halfway and at its end to what the shot looks at (what it follows, else its
 parts or its step's parts), with the cycle where it will be then, and turns the parts they meet to
 glass while the shot shows (`inTheWayOf` on the 3D view, `glassOf` in
-`apps/web/src/components/tour/use-showcase.ts`). A list of paths turns those parts to glass instead.
+`apps/web/src/components/tour/tour-set.ts`). A list of paths turns those parts to glass instead.
 **See through** in a shot's row of the Tour card picks Off, Auto or the part selected on the stage;
 while some are chosen, **+** adds the selected part to them. The glass fades in as the shot starts
 and out as it ends, and is gone when the tour stops. It stays where the parts were found: a moving
@@ -510,9 +510,9 @@ it is.
 
 **The tour made from the motion.** Until the builder changes it, the tour is made from the cycle
 (`autoTour` in `apps/web/src/components/tour/auto-tour.ts`): the whole machine orbited, then each
-belt and moving group once, in the order the cycle first moves it, then one full cycle pulled back
-from. Each mover is shown in its first move out from where it stands, such as a lift going up, never
-in the one that brings it home. A belt is followed with a slide, a lift craned, a slide pushed in on
+belt and moving group once, then one full cycle pulled back from. After each shot comes the mover whose
+step the camera can reach first, so the tour hardly ever waits for the cycle to come round. Each mover
+is shown in a move out from where it stands, such as a lift going up, never in one that brings it home. A belt is followed with a slide, a lift craned, a slide pushed in on
 and a turn orbited. Each shot lasts as long as its step and a little, at most 8 s. A belt is seen
 square to its way, so the slide follows it; the other shots take turns between the front corners.
 A shot of parts films them close and low, as a camera beside the machine (see "The tour's camera"

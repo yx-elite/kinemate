@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { SuggestedTour, Tour } from "./look.ts";
-import { shotAt, TOUR_FADE, TOUR_GLIDE, TOUR_SETTLE, tourStart, tourTimes } from "./tour.ts";
+import { arriveFor, shotAt, TOUR_FADE, TOUR_GLIDE, TOUR_SETTLE, tourStart, tourTimes } from "./tour.ts";
 
 /** A cycle of 10 s: the lift starts at 2 s, the stopper at 6 s. */
 const timing = {
@@ -28,6 +28,15 @@ describe("tour times", () => {
     expect(tourTimes([{ seconds: 5 }, { seconds: 4, step: "run" }], long).shots[1]!.arrive).toBe(6.5);
     // Ready at 7.5 s, too late for this run: it gets there before the next one starts.
     expect(tourTimes([{ seconds: 6 }, { seconds: 4, step: "run" }], long).shots[1]!.arrive).toBe(11.5);
+  });
+
+  test("the camera gets to a step in the first loop it can, counted on from loop to loop", () => {
+    const lift = { start: 2, end: 4 };
+    expect(arriveFor(lift, 0, 10)).toBe(2 - TOUR_SETTLE);
+    // The lift is still under way for a second or more: it joins at once.
+    expect(arriveFor(lift, 2.5, 10)).toBe(2.5);
+    expect(arriveFor(lift, 3.5, 10)).toBe(12 - TOUR_SETTLE);
+    expect(arriveFor(lift, 25, 10)).toBe(32 - TOUR_SETTLE);
   });
 
   test("starting the cycle where tourStart says leaves no wait before the first shot of a step", () => {

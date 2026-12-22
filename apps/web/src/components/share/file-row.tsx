@@ -1,17 +1,23 @@
 import type { SharedFile } from "@kinemate/schema";
 import { cn } from "cn";
 import { File } from "lucide-react";
+import type { ReactNode } from "react";
 import { ErrorNote } from "@/components/error-note";
 import { ProgressBar } from "@/components/progress-bar";
 import { StatusDot } from "@/components/status-dot";
 import { fileSize } from "@/lib/file-size";
+import type { Made } from "./use-video";
 
 /** Many mail programs refuse a bigger file: with the letter's own packing it gets a third bigger on its way. */
 const MAIL_LIMIT = 18_000_000;
 
-/** The file's name, which you can change, with its ending. Beside it its size, or what is wrong. */
-export function FileName({ name, ending, onName, size, wrong }: { name: string; ending: string; onName: (name: string) => void; size: { bytes: number; measuring: boolean } | undefined; wrong: string | undefined }) {
-  const big = size !== undefined && size.bytes > MAIL_LIMIT;
+/** How big the file gets, and whether that is too big to send. */
+export const FileSize = ({ bytes, measuring }: { bytes: number; measuring: boolean }) => (
+  <span className={cn("transition-opacity", measuring && "opacity-50")}>{bytes > MAIL_LIMIT ? <StatusDot state="busy">{fileSize(bytes)} · too big for most email</StatusDot> : fileSize(bytes)}</span>
+);
+
+/** The file's name, which you can change, with its ending. Beside it `about` says what file it gets, or what is `wrong`. */
+export function FileName({ name, ending, onName, about, wrong }: { name: string; ending: string; onName: (name: string) => void; about: ReactNode; wrong: string | undefined }) {
   return (
     <div className="flex min-h-10 items-center justify-between gap-x-4 max-sm:flex-col max-sm:items-start max-sm:pt-1">
       <div className="field flex h-8 w-full shrink-0 items-center has-[input:focus-visible]:[box-shadow:var(--shadow-field-focus)] sm:w-64">
@@ -21,15 +27,7 @@ export function FileName({ name, ending, onName, size, wrong }: { name: string; 
         </span>
       </div>
       <div role="status" className="flex min-h-6 min-w-0 items-center text-xs text-muted-foreground tabular-nums">
-        {wrong ? (
-          <ErrorNote className="text-xs">{wrong}</ErrorNote>
-        ) : (
-          size && (
-            <span className={cn("transition-opacity", size.measuring && "opacity-50")}>
-              {big ? <StatusDot state="busy">{fileSize(size.bytes)} · too big for most email</StatusDot> : fileSize(size.bytes)}
-            </span>
-          )
-        )}
+        {wrong ? <ErrorNote className="text-xs">{wrong}</ErrorNote> : about}
       </div>
     </div>
   );
@@ -42,6 +40,17 @@ export const FileSaving = ({ name }: { name: string }) => (
     <span className="meter min-w-0 flex-1 overflow-hidden">
       <ProgressBar label="Writing the file" />
     </span>
+  </div>
+);
+
+/** The row while a video is made, picture by picture. */
+export const FilmMaking = ({ made: { made, all, left } }: { made: Made }) => (
+  <div className="flex h-10 items-center gap-3 text-[13px] tabular-nums">
+    <span className="shrink-0 font-medium">{all ? `Frame ${made.toLocaleString("en")} of ${all.toLocaleString("en")}` : "Getting ready"}</span>
+    <span className="meter min-w-0 flex-1 overflow-hidden">
+      <ProgressBar label="Recording the video" value={all && made / all} />
+    </span>
+    <span className="shrink-0 text-xs text-muted-foreground">{left}</span>
   </div>
 );
 

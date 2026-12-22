@@ -38,7 +38,7 @@ async function savedLook() {
 const MARK_DESKTOP = "if(window.kinemateDesktop)document.documentElement.dataset.desktop=window.kinemateDesktop.platform";
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const { theme, seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, share, models, provider } = await savedLook();
+  const { theme, seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, share, video, models, provider } = await savedLook();
   return (
     <html
       lang="en"
@@ -50,7 +50,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col">
         <script dangerouslySetInnerHTML={{ __html: MARK_DESKTOP }} />
-        <SavedChoices saved={{ seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, share, models }} provider={provider?.kind ?? null}>{children}</SavedChoices>
+        <SavedChoices saved={{ seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, share, video, models }} provider={provider?.kind ?? null}>{children}</SavedChoices>
       </body>
     </html>
   );

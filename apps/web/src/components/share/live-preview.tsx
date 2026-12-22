@@ -25,17 +25,11 @@ export function LivePreview({ share }: { share: Share }) {
   }, []);
   const wanted = share.preview && `${share.preview.machine}/${share.tries}`;
   const [shown, setShown] = useState<string>();
-  const pages = share.why ? [] : [...new Set([shown, wanted])].filter((page) => page !== undefined);
+  const pages = [...new Set([shown, wanted])].filter((page) => page !== undefined);
   // On the customer's own colours it follows yours, as it will follow theirs.
   const playback = share.preview?.playback && { ...share.preview.playback, theme: share.preview.playback.theme ?? (dark ? "dark" : "light") } satisfies Playback;
   return (
-    <div ref={box} role={share.why ? undefined : "img"} aria-label={share.why ? undefined : "What your customer sees"} style={{ aspectRatio: `${PAGE.width} / ${PAGE.height}` }} className={cn("relative", share.why ? "slot-sm grid place-items-center" : "pane-cut stage-floor")}>
-      {share.why && (
-        <div role="status" className="grid gap-1 px-6 text-center text-[13px] text-balance">
-          <p className="font-medium">No picture yet</p>
-          <p className="text-muted-foreground">{share.why}</p>
-        </div>
-      )}
+    <div ref={box} role="img" aria-label="What your customer sees" className="pane-cut stage-floor relative aspect-video">
       {scale > 0 && pages.map((page) => <Page key={page} src={previewSrc(share)} playback={page === wanted ? playback : undefined} scale={scale} visible={page === shown} onReady={() => setShown(page)} />)}
     </div>
   );

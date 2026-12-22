@@ -14,6 +14,17 @@ export const TOUR_SETTLE = 0.5;
 /** How much of a long step's move a shot that comes late must still show, in seconds. */
 export const TOUR_SEEN = 1;
 
+/**
+ * When the camera gets to a shot of a step that runs from `start` to `end` in the cycle, if it can be
+ * there at `ready` at the earliest: `TOUR_SETTLE` before the step starts, in the first loop that leaves
+ * it the time, or at once while `TOUR_SEEN` of a long step is still to come. In the cycle's own seconds,
+ * counted on from loop to loop.
+ */
+export function arriveFor({ start, end }: { start: number; end: number }, ready: number, cycle: number): number {
+  const [early, late] = [start - TOUR_SETTLE, start + Math.max(0, end - start - TOUR_SEEN)];
+  return Math.max(ready, early + Math.ceil((ready - late) / cycle - 1e-9) * cycle);
+}
+
 /** What the schedule needs of a shot: how long it lasts once the camera got there, the step it shows, if any, and how the tour goes into it. */
 type Timed = { seconds: number; step?: string; transition?: TourTransition };
 
@@ -45,10 +56,7 @@ export function tourTimes(shots: readonly Timed[], { times, cycle }: Pick<Timing
     const step = times.get(shot.step ?? "");
     let arrive = now + coming;
     if (step && cycle > 0) {
-      // The window the camera may get there in, in the cycle's own seconds, and the first loop whose window it can still reach.
-      const [early, late] = [step.start - TOUR_SETTLE, step.start + Math.max(0, step.end - step.start - TOUR_SEEN)];
-      const loops = Math.ceil((arrive - (late - from)) / cycle - 1e-9);
-      arrive = Math.max(arrive, early - from + loops * cycle);
+      arrive = arriveFor(step, arrive + from, cycle) - from;
       const before = placed.at(-1);
       if (before) before.end = arrive - coming;
     }

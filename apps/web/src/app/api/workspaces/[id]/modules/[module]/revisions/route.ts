@@ -1,10 +1,9 @@
-import { Readable } from "node:stream";
-import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { guessUp, placedBy, type RevisionRow } from "@kinemate/schema";
 import { listRevisions, readCache, readPartCounts, readPlacement } from "@kinemate/workspace";
 import { z } from "zod";
 import { helperBuilders } from "@/server/builders";
 import { defineRoute } from "@/server/define-route";
+import { fileIn } from "@/server/file-in";
 import { type ModuleParams as Params, moduleListRoute, moduleOf, WindowId } from "@/server/module-ref";
 
 /** The module's imported STEP files, newest first, each with its part list's counts, the machine's size and the 3D files' facts once they are made. */
@@ -40,8 +39,3 @@ export const POST = defineRoute({
   handler: async ({ window, name }, params: Params, request) =>
     helperBuilders().importStep(await moduleOf(params), window, { name, body: fileIn(request) }, request.signal),
 });
-
-/** The request body as a Node stream. The browser's and Node's stream types differ only in their type names. */
-function fileIn(request: Request): Readable {
-  return request.body ? Readable.fromWeb(request.body as NodeReadableStream<Uint8Array>) : Readable.from([]);
-}

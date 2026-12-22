@@ -3,7 +3,7 @@
 import type { VersionList } from "@kinemate/schema";
 import { cn } from "cn";
 import { Share2 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { usePhone } from "@/hooks/use-phone";
@@ -15,6 +15,10 @@ type Props = { workspaceId: string; moduleId: string; name: string; versions: Ve
 export function ShareButton({ onRead, ...machine }: Props) {
   const [open, setOpen] = useState(false);
   const phone = usePhone();
+  const recording = useRef(false);
+  const onRecording = useCallback((now: boolean) => {
+    recording.current = now;
+  }, []);
   const show = (next: boolean) => {
     if (next) onRead();
     setOpen(next);
@@ -25,8 +29,15 @@ export function ShareButton({ onRead, ...machine }: Props) {
         <Share2 />
         {!phone && "Share"}
       </Button>
-      <Dialog open={open} onOpenChange={show}>
-        <ShareDialog {...machine} />
+      <Dialog
+        open={open}
+        onOpenChange={(next, details) => {
+          // A video takes a while to make: a stray click beside the window or Escape must not throw it away.
+          if (recording.current && (details.reason === "outside-press" || details.reason === "escape-key")) details.cancel();
+          else show(next);
+        }}
+      >
+        <ShareDialog {...machine} onRecording={onRecording} />
       </Dialog>
     </>
   );

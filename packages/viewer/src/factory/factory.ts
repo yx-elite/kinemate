@@ -3,9 +3,9 @@ import { BufferGeometry, CircleGeometry, Color, Group, InstancedMesh, Material, 
 import { stageFactory } from "@kinemate/design/tokens";
 import { benchRow } from "./bench.ts";
 import { type CraneLooks, crane, craneLooks } from "./crane.ts";
-import { dockRow, gateRow, type HallKit, hallKit, lamps, type Opening, type Reach, safety, shell, steelwork } from "./hall.ts";
+import { dockRow, gateRow, type HallKit, hallKit, LAMPS, lamps, type Opening, type Reach, safety, shell, steelwork } from "./hall.ts";
 import { RACK, type RackKit, rackKit, rackRow, type Row, rowOn, SIDES, TOWARD } from "./racks.ts";
-import { Drawings, facingDown, unit } from "./shapes.ts";
+import { Drawings, facingDown, type HallPart, unit } from "./shapes.ts";
 import { createPatterns, type Patterns } from "./textures.ts";
 
 // A factory hall around the machine, built from code in real metres, so the machine stands at its
@@ -15,8 +15,8 @@ import { createPatterns, type Patterns } from "./textures.ts";
 // is never picked: only the machine is. Each kind of piece is one drawing, many copies.
 //
 // It is a doll's house: seen from outside, its walls and roof don't show, and what stands on a side
-// between the camera and the machine steps aside. So the camera goes anywhere and the machine always
-// shows.
+// between the camera and the machine steps aside, and so does what hangs under the roof when the
+// camera is up there. So the camera goes anywhere and the machine always shows.
 
 /** The yellow lanes: how wide each line is, how far the walkway keeps from the machine, and the aisle line from the racks. */
 const LANE = { width: 0.12, around: 1.5, racks: 0.6 };
@@ -48,7 +48,7 @@ const ZONES: Record<Zone, (side: Side) => Opening | void> = {
 };
 
 /** What a built hall shows, and what it holds on the graphics chip. */
-type Built = { owned: Set<{ dispose(): void }>; drawings: Drawings; front: Reach; hidden: Set<FactorySide> };
+type Built = { owned: Set<{ dispose(): void }>; drawings: Drawings; front: Reach; hidden: Set<HallPart> };
 
 /** The materials and shapes a build takes, for its floor and its number of levels. */
 type Kits = { hall: HallKit; rack: RackKit; crane: CraneLooks };
@@ -188,18 +188,20 @@ export function createFactory() {
       fresh();
     },
     /**
-     * Hides what stands on each side the camera is beyond, such as a row of racks or the doors, so
-     * it never stands between the camera and the machine. Says whether anything changed.
+     * Hides what stands on each side the camera is beyond, such as a row of racks, the doors or the
+     * columns, and what hangs under the roof once the camera is as high as the lamps, so nothing
+     * stands between the camera and the machine. Says whether anything changed.
      */
     facing(camera: Vector3) {
       if (!built) return false;
       const { front } = built;
-      const hidden = new Set(
+      const hidden = new Set<HallPart>(
         SIDES.filter((side) => {
           const { x, y } = TOWARD[side];
           return x * (camera.x - group.position.x) + y * (camera.y - group.position.y) >= spanOn(front, side).out;
         }),
       );
+      if (camera.z - group.position.z >= LAMPS) hidden.add("roof");
       if (hidden.size === built.hidden.size && [...hidden].every((side) => built?.hidden.has(side))) return false;
       built.hidden = hidden;
       built.drawings.hide(hidden);
