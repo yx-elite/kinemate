@@ -49,6 +49,7 @@ Run these from the repo root. The automatic checks run the same commands on macO
 pnpm lint
 pnpm build
 pnpm test
+pnpm test:race
 uv run ruff check
 uv run ruff format --check
 uv run pytest
@@ -57,7 +58,19 @@ pnpm e2e
 
 Before the first `pnpm e2e`, run `pnpm --filter web exec playwright install chromium` once.
 
+While you build, `pnpm test:changed` and `pnpm e2e:changed` run only the tests your changes can touch. See [manual-testing.md](../docs/manual-testing.md#run-only-the-tests-your-change-can-touch).
+
 Commit lock file changes together with the `package.json` or `pyproject.toml` change.
+
+## Test machines
+
+Tests and demos use machines built from code. This command writes a STEP file and its truth file, which says what moves, to `.cache/test-machines/`:
+
+```
+uv run kinemate-make-test-machine conveyor
+```
+
+The other machines are `cell`, `line` and `linkage`. Never commit the files it makes. See [the test machines' README](../packages/test-machines/README.md).
 
 ## Commit messages
 

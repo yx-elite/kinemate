@@ -50,7 +50,7 @@ Line A.kinemate/
         │       └── proposal.json
         └── cache/
             └── rev01/
-                └── r3/
+                └── r4/
                     ├── tree.json
                     ├── parts.json
                     └── model/
@@ -78,7 +78,7 @@ Line A.kinemate/
 | `versions/vNNN/note.json` | The version's note, one line of at most 120 characters, such as "Before the gripper change". The one part of a version that can change: the builder can write or clear it later. | When you save with a note, or change it |
 | `versions/vNNN/deleted.json` | A deleted version. The folder stays, so its number is never used again. | When you delete a version |
 | `history/<time>-<random>.json` | One thing that happened to the module: who started building, took over (and from whom), stopped, saved, restored (and which version keeps the work from before) or deleted a version, and when. One file per event, written once by the app that did it, so two computers never write the same file. A crash writes no "stop": the take-over after it says whose lock it took. Writing it never stops the work. | Each time it happens |
-| `proposals/pNNN/proposal.json` | What one AI run handed in: what moves (belts, moving groups, stations) and a first draft of the cycle, with the part list it was made from (revision, SHA-256, recipe), who ran it and when, the model, the cost and time so far, the engineer's message that turn, and every question Claude asked with the answer. Everyone can read it; the chat that led to it stays on the computer that ran it. See [ai-runs.md](ai-runs.md). | Once, by the builder's computer, the moment Claude hands it in |
+| `proposals/pNNN/proposal.json` | What one AI run handed in: what moves (belts, moving groups, stations) and a first draft of the cycle, with the part list it was made from (revision, SHA-256, recipe), who ran it and when, the model, the cost and time so far, the engineer's message that turn, and every question Kinora asked with the answer. Everyone can read it; the chat that led to it stays on the computer that ran it. See [ai-runs.md](ai-runs.md). | Once, by the builder's computer, the moment Kinora hands it in |
 | `cache/` | Results the computer can make again from the source files. Safe to delete. The parts tree and the part list are written on one line, without spaces, because a part list can be tens of MB. | When a STEP file is processed |
 | `cache/revNN/rN/tree.json` | The parts tree of one revision: every part's path, name and design. It also holds the STEP file's SHA-256 and the recipe number `rN`, so a stale result is never used. See [geometry.md](geometry.md). | Right after the import, by the builder's computer |
 | `cache/revNN/rN/parts.json` | The part list: every placed part that has a solid shape, with its path, where it sits and its box, and each different shape measured once (volume, area, moments, colour, and whether it is a fastener: `sure` by its name, `maybe` by its shape). All in mm, whatever unit the STEP file uses. Parts with no volume, such as surfaces, are listed under `skipped`. It names the STEP's SHA-256 and the recipe, like `tree.json`. | When the builder's computer has read the STEP file in full |
@@ -189,7 +189,7 @@ Kinemate/                      the folder above
 ├── runs/
 │   └── run-<id>/              an AI run that goes on on this computer
 ├── chats/
-│   └── <chat id>/             the folder Claude Code works in for one chat
+│   └── <chat id>/             the folder the AI program works in for one chat
 └── .copying-<id>              a STEP file that is still being copied in
 ```
 
@@ -202,8 +202,8 @@ Kinemate/                      the folder above
 | `steps/<SHA-256>/pieces/<key>-reopen-r2.xbf` | The fast reopen copy of one piece. | When that piece is first read |
 | `steps/<SHA-256>/pieces/.index-<id>/`, `.cutting-<id>.step` and `.saving-<id>.xbf` | What the cut job and the piece reads are still writing: the cut job's record index, a cut-out on its way to `<key>.step` and a fast reopen copy on its way to `<key>-reopen-r2.xbf`. **Cancel** stops the worker before it can delete them, so the next processing of the same file deletes any it finds. | While a cut job runs, or a piece is read |
 | `jobs/job-<id>/` | One job that runs on this computer: its request, the worker's log and what the worker made, such as each piece's part list and raw GLB. Teammates can change files in the workspace, so a job's files never go there. The job deletes its folder when it ends, and the helper deletes any that a crash left when it starts again. | While a job runs |
-| `runs/run-<id>/` | One AI run that goes on on this computer: the tool box's `request.json`, Claude's questions and the engineer's answers, the heartbeat `beat`, the proposal as handed in, and `note.json`, the run's usage so far. The run deletes its folder when it ends. When the helper starts, it turns any folder a crash left into an `app-closed` usage line, then deletes it. See [ai-runs.md](ai-runs.md). | While an AI run goes on |
-| `chats/<chat id>/` | The empty folder Claude Code works in for one chat, the same for every turn: Claude Code keeps its sessions by folder, so the next turn finds the session the last one left. The session itself is in your Claude Code folder (`~/.claude/projects/`). Deleting the chat deletes both. If it goes, the next turn starts a new session from the chat so far. See [ai-runs.md](ai-runs.md#turns). | When a chat's first turn starts |
+| `runs/run-<id>/` | One AI run that goes on on this computer: the tool box's `request.json`, Kinora's questions and the engineer's answers, the heartbeat `beat`, the proposal as handed in, and `note.json`, the run's usage so far. The run deletes its folder when it ends. When the helper starts, it turns any folder a crash left into an `app-closed` usage line, then deletes it. See [ai-runs.md](ai-runs.md). | While an AI run goes on |
+| `chats/<chat id>/` | The folder the AI program works in for one chat, the same for every turn, so the next turn finds the session the last one left. For Claude Code it is empty: the session itself is in your Claude Code folder (`~/.claude/projects/`). Other programs may find their instructions and settings for the chat in it. Deleting the chat deletes the folder, and with Claude Code, Codex and Antigravity the session too. Gemini CLI and OpenCode keep theirs in their own storage. If it goes, the next turn starts a new session from the chat so far. See [ai-runs.md](ai-runs.md#turns). | When a chat's first turn starts |
 | `.copying-<id>` | A copy on its way, from an import or from the workspace. It becomes `steps/<SHA-256>/model.step` when it is complete and checked. A crash can leave one behind. | During an import, or before a job on a file this computer didn't import |
 
 Everything here can be made again, so it is safe to delete:
@@ -241,7 +241,7 @@ Your settings live in one file on your own computer:
 It holds:
 
 - `theme`: light, dark or the same as your computer.
-- `provider`: how Kinemate talks to the AI, your own Claude Code or an API key. See
+- `provider`: the way to the AI you picked, such as your own Claude Code, an API key or Codex. See
   [ai-provider.md](ai-provider.md).
 - `defaultFolder`: where new workspaces go.
 - `recentWorkspaces`: the workspaces on your home page, up to 20, with where each folder is and
@@ -251,8 +251,14 @@ It holds:
 - `skills`: the hints you kept to ask Kinora again, each with its name (such as `belts-run-right`),
   its hint and when you saved it. See [ai-runs.md](ai-runs.md).
 - `spendingLimitUsd`: where an AI run stops, in US dollars. 2 unless you change it in Settings.
-- `spendingLimitOn`: whether that limit applies. Only an API key run uses it. True unless you turn
-  it off in Settings.
+- `spendingLimitOn`: whether that limit applies. Only a run you pay for as it goes, such as with an API key,
+  uses it. True unless you turn it off in Settings.
+- `models`: the model Kinora runs on, for each AI you picked one for.
+- `askBeforeChange`: whether Kinora's changes to the saved motion wait for your answer. True unless
+  you turn it off.
+- `seeThrough`, `floorGrid`, `counters`, `motionArrows`, `arrowSize` and `motionLabels`: your
+  choices under **Display** on the 3D stage. See [viewer.md](viewer.md).
+- `voice`: your choices for voice input. See [voice.md](voice.md).
 
 Next to it, two more things stay on this computer only, never in a workspace:
 
@@ -266,7 +272,7 @@ Next to it, two more things stay on this computer only, never in a workspace:
   names the workspace, the module, the revision, the first message (`hint`) and whether it asked to
   find what moves, the way, the model and when it started, so the list of past chats reads only
   that. Each other line is one event, added the moment it happens: each turn starts with what you
-  sent, and a `session` event names the Claude Code session the next turn resumes.
+  sent, and a `session` event names the AI program's session the next turn resumes.
   Teammates see the saved proposal, never your chat.
 
 **Your API key is never in this file.** It stays in your computer's keychain: Keychain on macOS,

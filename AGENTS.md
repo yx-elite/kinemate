@@ -12,8 +12,9 @@ libraries that apps import.
 - `apps/worker/`: Python geometry worker (`kinemate-worker`), started by the web app
 - `apps/desktop/`: the desktop app for macOS and Windows (`@kinemate/desktop`), with Electron: a
   window around the web app, with its own Python. See `docs/desktop.md`
-- `apps/toolbox/`: Python MCP tool box (`kinemate-toolbox`), started by Claude Code for one AI
-  run. Its tools let Claude look at a machine through its part list. See `docs/ai-runs.md`
+- `apps/toolbox/`: Python MCP tool box (`kinemate-toolbox`), started by the AI program for one
+  AI run. Its tools let Kinora look at a machine through its part list, ask you and change the
+  motion. See `docs/ai-runs.md`
 - `packages/design/`: design system (`@kinemate/design`) with brand tokens, the logo and
   its motion
 - `packages/test-machines/`: Python generator for test machines
@@ -24,14 +25,16 @@ libraries that apps import.
 - `packages/workspace/`: everything that reads or writes Kinemate files on disk
   (`@kinemate/workspace`): safe writes, checked reads, the settings store, and
   `KinemateError`. See `docs/workspace-files.md`
-- `packages/ai/`: the AI provider (`@kinemate/ai`): finds your Claude Code, runs the setup
-  checks and keeps an API key in the keychain. See `docs/ai-provider.md`
+- `packages/ai/`: the ways to the AI (`@kinemate/ai`): finds the AI program you picked (Claude
+  Code, Codex, Antigravity, Gemini CLI or OpenCode), runs the setup checks and Kinora's runs, and
+  keeps API keys in the keychain. See `docs/ai-provider.md` and `docs/ai-runs.md`
 - `packages/programs/`: starting other programs (`@kinemate/programs`): `runProgram`,
   `startProgram` (output line by line) and `stopProgram` (ends a program and all its children)
 - `packages/geometry/`: geometry jobs (`@kinemate/geometry`): finds the worker, runs one job
   in a job folder and saves its result in the workspace cache. See `docs/geometry.md`
-- `packages/viewer/`: the 3D view in the browser (`@kinemate/viewer`), with three.js. For now
-  `<ModelPreview>`, a plain preview you can turn and zoom. It never touches the disk. Its scene is
+- `packages/viewer/`: the 3D view in the browser (`@kinemate/viewer`), with three.js.
+  `<ModelPreview>` shows the machine, picks, hides and cuts parts, and plays its motion and the
+  showcase tour. It never touches the disk. Its scene is
   the workspace's frame: Z up, metres. See `docs/viewer.md`, also for how fast it is and how to
   measure that again (`pnpm e2e:local`)
 - `packages/speech/`: voice input (`@kinemate/speech`): the speech models you can download, their
@@ -94,8 +97,8 @@ Run commands from the repo root:
 - `uv sync`: install everything
 - `uv run kinemate-worker` / `uv run kinemate-toolbox`: run a program
 - `uv add --package kinemate-worker <package>`: add a dependency to one member
-- `uv run python -m kinemate_toolbox <run folder>`: start the tool box by hand, as Claude Code
-  starts it for a run. The run folder holds `request.json`. See `docs/ai-runs.md`.
+- `uv run python -m kinemate_toolbox <run folder>`: start the tool box by hand, as the AI
+  program starts it for a run. The run folder holds `request.json`. See `docs/ai-runs.md`.
 - `uv run ruff check`, `uv run ruff format` and `uv run pytest`: lint, format and test.
   Settings live once in the root `pyproject.toml`.
 - `uv run python -m kinemate_worker <job folder>`: run one worker job by hand. The job folder

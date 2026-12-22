@@ -25,6 +25,7 @@ for minutes, and OpenCascade can crash. So the worker never runs inside the web 
    `packages/workspace`).
 2. It runs the Python of the uv environment, `.venv/bin/python` on macOS or
    `.venv\Scripts\python.exe` on Windows, as `python -m kinemate_worker <job folder>`.
+   The desktop app names its own Python in `KINEMATE_PYTHON`.
 3. It sets `PYTHONUTF8=1`, so part names such as "Förderband" or "输送带" travel the same on
    both systems.
 4. It reads the worker's standard output line by line. Standard error goes straight into
@@ -153,6 +154,7 @@ into `step`, such as:
 | `process.py` | The `process` job: reads the STEP with OpenCascade, makes triangles, and writes the part list and the raw GLB. |
 | `mesh.py` | Triangles for each different shape, made once, within 0.6 mm of the real surface. |
 | `part_list.py` | The part list: each different shape measured once, from its triangles, and every placed copy. |
+| `fasteners.py` | Which parts are screws, bolts, nuts and washers, by name first and then by shape. |
 | `export_glb.py` | The raw GLB, from OpenCascade's glTF writer, with each part's path in `extras.part`. Triangles only: loose lines and points are left out. |
 | `step_index.py` | An index of every record of a STEP file and the records it points to, kept in files on disk, not in memory. |
 | `cut.py` | Which records a set of sub-assemblies needs, and writes them as a smaller STEP file: a cut-out. |

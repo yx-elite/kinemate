@@ -8,13 +8,13 @@ approved designs are on [board 51 of the logo canvas](https://claude.ai/artifact
 | Import | What it is |
 | --- | --- |
 | `@kinemate/design` | The React components below, plus everything from `tokens` |
-| `@kinemate/design/tokens` | `palette`, `markColors`, `uiColors`, `captionColor`, `displayFont`, the 3D stage's colours (`stageLights`, `stageMaterials`, `stageGrid`, `stageMark`, `viewCube`, `backdrops` and `stageFactory`), the pastels (`avatarPastels`, `coverFamilies` and `coverMist`), `over` (one colour laid over another), and the `MarkTheme`, `MarkColors`, `UiMode` and `UiColors` types |
+| `@kinemate/design/tokens` | `palette`, `markColors`, `uiColors`, `captionColor`, `displayFont`, the 3D stage's colours (`stageLights`, `stageMaterials`, `stageGrid`, `stageMark`, `viewCube`, `backdrops`, `stageFactory`, `stageArrow`, `stageCut` and `stagePin`), the AI providers' logo colours (`providerColours`), the pastels (`avatarPastels`, `coverFamilies` and `coverMist`), `over` (one colour laid over another), and the `MarkTheme`, `MarkColors`, `UiMode` and `UiColors` types |
 | `@kinemate/design/styles.css` | `theme.css` and `motion.css`. Import it once, after Tailwind. |
-| `@kinemate/design/assets/*` | `mark-dark.svg`, `mark-light.svg`, `mark-lime.svg` (transparent background), `icon.svg` (web app icon), `app-icon-mac.svg` and `app-icon-windows.svg` (the desktop app's icons, 1024 px: the mark in carbon on a white tile with a hairline ring; on Apple's grid with a soft shadow for macOS, and a fuller tile whose bigger mark stays readable at 16 px for Windows), and `banner-dark.svg` and `banner-light.svg` (the animated banner in the root README) |
+| `@kinemate/design/assets/*` | `mark-dark.svg`, `mark-light.svg`, `mark-lime.svg` (transparent background), `icon.svg` (web app icon), `app-icon-mac.svg` and `app-icon-windows.svg` (the desktop app's icons, 1024 px: the mark in carbon on a white tile with a hairline ring; on Apple's grid with a soft shadow for macOS, and a fuller tile whose bigger mark stays readable at 16 px for Windows), and `banner-dark.svg` and `banner-light.svg` (an animated banner of the logo) |
 
 `theme.css` sets `--km-carbon`, `--km-lime`, `--km-stone`, `--km-paper` and `--km-grid` on
 `:root`. It also sets the app's surface and text colours from `uiColors` (`--km-bg`,
-`--km-panel`, `--km-shell`, `--km-surface`, `--km-hover`, `--km-line`, `--km-line-strong`, `--km-ink`,
+`--km-panel`, `--km-shell`, `--km-surface`, `--km-hover`, `--km-line`, `--km-line-strong`, `--km-divider`, `--km-ink`,
 `--km-muted`, `--km-primary`, `--km-on-primary`, `--km-ok`, `--km-busy`, `--km-bad`, `--km-ok-dot`,
 `--km-busy-dot`, `--km-bad-dot`). They
 switch to dark values when `<html data-theme="dark">`, or when the system is dark and
@@ -62,8 +62,9 @@ Lime never sits on white. The `light` theme has no lime, and a type check in
 | `src/tokens.ts` | Every colour and the display font |
 | `src/geometry.ts` | Every path and coordinate of the mark, as SVG data in a `0 0 100 100` viewBox |
 | `motion.css` | Every animation timing and keyframe, except the banners' |
-| `src/banner.ts` | The README banners, including their own animation |
+| `src/banner.ts` | The animated logo banners, including their own animation |
 | `src/wordmark.ts` | The word "kinemate" as outlines, generated (see below) |
+| `src/app-icon.ts` | The desktop app's icons |
 | `src/tiles.ts` | The drawn pictures on the background choices |
 
 Everything else is derived from these files.
@@ -84,7 +85,7 @@ script would write.
 
 ## The wordmark outline
 
-Images in a GitHub README can't load web fonts, so the banners draw "kinemate" as paths.
+An SVG used as an image can't load web fonts, so the banners draw "kinemate" as paths.
 `scripts/outline-wordmark.py` downloads a pinned copy of Unbounded, sets the word at weight
 600 with -0.02em tracking, and writes `src/wordmark.ts`. Run it from the repo root after
 changing the word, weight or tracking, then regenerate the assets:
@@ -100,6 +101,9 @@ The banners play once when the page loads: on a still paper grid, the curve draw
 key pops, and the word rises in. Then they hold the finished lockup. Under
 `prefers-reduced-motion: reduce`, they show the finished lockup straight away. The light
 banner has no lime.
+
+The root README has its own banner, a picture of the app: `docs/images/hero-light.png` and
+`docs/images/hero-dark.png`. `pnpm --filter @kinemate/design assets` doesn't make it.
 
 ## Reduced motion
 

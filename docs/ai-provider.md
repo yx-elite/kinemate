@@ -28,8 +28,9 @@ plugs in without changing the helper or the screens. An adapter:
 
 - says its `kind` (the way, as `settings.json` names it) and its **capabilities**: can it ask
   before a tool (`permissionPrompts`), does it tell a plan's limit (`planLimit`), can a chat go on
-  from the same session (`resume`), can it search the web (`webSearch`), and does it say the real
-  cost at the end (`exactCost`). The helper and the screens read these, never the provider's name.
+  from the same session (`resume`), can it search the web (`webSearch`), does it say the real
+  cost at the end (`exactCost`), and is each run paid for as it goes, so the spending limit applies
+  (`paysPerRun`). The helper and the screens read these, never the provider's name.
 - runs the setup ticks (`checks` and `check`) and the quiet status (`status`).
 - finds what a run needs (`connect`): for Claude Code, the program and, in API key mode, the key.
   When something is missing, it says what in words.
@@ -128,7 +129,8 @@ again**: for a missing program a command to copy, such as
   is saved only once it answered the test question; Claude Code then runs in API key mode. A saved
   key shows "Saved in your keychain" and **Remove key**, which asks first, also on Claude Code's tab
   while it runs with your sign-in. There it also has **Use key**, which runs the ticks of API key mode
-  with the saved key and switches to it once they pass. Removing the key of Claude Code in API key mode sets the AI back
+  with the saved key and switches to it once they pass. While the key is in use, the row has
+  **Use sign-in** instead, and the key stays saved. Removing the key of Claude Code in API key mode sets the AI back
   to "not set up"; any other AI, and Claude Code with your sign-in, goes on with its own sign-in.
 - **Model** (once the AI is ready): one of the models the AI lists itself (`listModels`). It is
   saved for that AI in `models` of `settings.json`, and the chat's bar shows and changes the same
@@ -379,8 +381,8 @@ In the computer's own keychain, through `@napi-rs/keyring`:
 
 Each way to the AI that takes a key has its own entry (`keySecret` of its adapter):
 `anthropic-api-key` (Claude Code), `gemini-api-key` (Gemini CLI), `antigravity-api-key` (a Gemini
-key for Antigravity) and `codex-api-key` (an OpenAI key for Codex). `openai-api-key` belongs to the
-speech service. A key typed on the screen goes in `apiKey` of `POST /api/provider/check`: the
+key for Antigravity) and `codex-api-key` (an OpenAI key for Codex). `openai-api-key` and
+`speech-service-api-key` belong to voice input (see [voice.md](voice.md)). A key typed on the screen goes in `apiKey` of `POST /api/provider/check`: the
 signed-in tick and the test question then use it instead of the saved one. No tick saves it:
 the test question only notes that it answered (`noteKeyThatWorked` in `key-check.ts`). Once the last
 tick passed, the screen saves it with `POST /api/provider/key` (`saveKeyThatWorked`), only for the
@@ -955,23 +957,3 @@ OpenCode reaches many model services: its own, and any provider you set up in Op
 The recorded transcripts prove it: a real OpenCode 1.19.6, with a provider of "your own" pointing at
 the stand-in model, offered `stand-in/model` among its choices, had it chosen, and ran the turn on
 it under Kinemate's settings (`acp/checks.test.ts`).
-
-## How it compares
-
-Kinemate follows two open-source apps that also start your own Claude Code (both MIT licensed,
-see `NOTICE`): Orca and T3 Code.
-
-| | Orca | T3 Code | Kinemate |
-|---|---|---|---|
-| Agent SDK version | Pinned exactly | A range | Pinned exactly |
-| The SDK's own copy of Claude Code | Removed | Removed | Removed |
-| Windows `claude.cmd` | Reads the launcher's text | Looks next to the launcher | Both |
-| Signed-in check | Exit code only | `--json`, reads `loggedIn` | `--json`, reads `loggedIn` and `authMethod` |
-| Your email | Saved | Saved | Shown, never saved |
-| Stray `ANTHROPIC_API_KEY` in Claude Code mode | Removed for checks | Kept | Removed |
-| Your Claude Code settings and tools | Loaded (coding apps) | Loaded (coding apps) | Turned off |
-| Where its own secrets go | Electron's safe storage | A file only you can read | The keychain |
-
-The ACP adapter follows ideas from both too, such as each program as data, finding a program on
-Windows, reading what a program can do in `initialize`, choosing the model through the program's
-own choices, and stopping a turn with `session/cancel`. No code was copied.

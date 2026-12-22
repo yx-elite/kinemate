@@ -1,11 +1,12 @@
 # Kinora with the engineer in the loop
 
 For contributors. How Kinora, the chat agent, works with you while it runs: what talks to what,
-where Kinora stops and waits for you, and what happens to your answer. Kinora runs on your own
-Claude Code. It never changes your machine's motion behind your back.
+where Kinora stops and waits for you, and what happens to your answer. Kinora runs on the AI
+you picked in **Settings › AI**. This page and its diagrams use Claude Code as the example; the other
+AIs go through the same steps. Kinora never changes your machine's motion behind your back.
 
 This page is the map. The details of each part are in [ai-runs.md](ai-runs.md) (runs, tools,
-turns), [ai-provider.md](ai-provider.md) (finding Claude Code, sign-in) and
+turns), [ai-provider.md](ai-provider.md) (the AIs, how each is found, sign-in) and
 [motion.md](motion.md) (the motion and its checks).
 
 ## The whole turn at a glance
@@ -126,7 +127,7 @@ Type **/** and a list shows above the bar: the built-in commands first, then you
   <img src="diagrams/kinora-skills.light.svg" alt="Commands and skills: typing / lists the built-in commands and your saved skills; picking one writes it into the box and sending it starts a normal turn; when the same find-what-moves hint is asked three times in a week, Kinora offers to save it as a skill; Yes names and saves it in settings.json, Not now stops the offer on this browser">
 </picture>
 
-**The built-in commands** (`BUILT_IN` in `prompt-bar.tsx`) are the same for everyone:
+**The built-in commands** (`KINORA_COMMANDS` in `packages/schema/src/commands.ts`) are the same for everyone:
 
 | Command | What it writes into the box |
 | --- | --- |
@@ -194,8 +195,8 @@ Kinora's Claude Code runs sealed, with none of your Claude Code skills, settings
 6. The helper writes `q1.answer.json`. The tool box reads it and gives Kinora your words.
 
 With no answer in 30 minutes, Kinora gets "No answer. Go with your best evidence and say how sure
-you are." While a question waits, the run's 15-minute clock stands still: only Kinora's own work
-counts.
+you are." While a question waits, the run's 10-minute quiet clock stands still: it only
+counts time in which Kinora itself does nothing.
 
 ## When Kinora asks to use a tool (Ask first)
 
@@ -351,7 +352,7 @@ resumes the same Claude Code session.
 | Kinora's instructions and its first message | `packages/ai/src/run-prompt.ts`, `packages/ai/src/timeline-text.ts` |
 | The tools | `apps/toolbox/src/kinemate_toolbox/` |
 | The page: following a run, the cards | `apps/web/src/components/motion/use-run.ts`, `answers.tsx`, `ask-card.tsx` |
-| Commands and skills | `apps/web/src/components/motion/prompt-bar.tsx`, `skill-words.ts`, `skills.tsx`, `apps/web/src/app/api/skills/route.ts` |
+| Commands and skills | `packages/schema/src/commands.ts`, `apps/web/src/components/motion/prompt-bar.tsx`, `skill-words.ts`, `skills.tsx`, `apps/web/src/app/api/skills/route.ts` |
 | Numbered refs: numbers, marks, chips, pins | `apps/web/src/components/motion/refs.ts`, `ref-mark.tsx`, `land-chip.ts`, `packages/viewer/src/pins.ts` |
 | The shapes of the files and events | `packages/schema/src/ai-run.ts` (`ToolboxQuestion`, `ToolboxAnswer`, `ToolboxChange`, `RunEvent`) |
 
