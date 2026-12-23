@@ -7,6 +7,7 @@ import { motion, Reorder, useDragControls, useReducedMotion } from "motion/react
 import { type ReactNode, useState } from "react";
 import { DeleteButton } from "@/components/delete-button";
 import { BarCard, CardTop } from "@/components/model/bar-card";
+import { CARD_FOOT } from "@/components/model/stage-card";
 import { movedIn, ReorderGrip } from "@/components/model/reorder-grip";
 import { newId } from "@/components/model/views-card";
 import { PickMenu } from "@/components/motion/timeline/step-card";
@@ -150,10 +151,10 @@ export function TourCard({ shots, made, look, length, canEdit, onShots, onLook, 
           ))}
         </Reorder.Group>
       </ScrollArea>
-      <div className="flex items-center gap-1.5 border-t p-2">
+      <div className={CARD_FOOT}>
         {canEdit && (
-          <Button variant="raised" size="sm" onClick={add} disabled={shots.length >= TOUR_SHOTS_MAX} className="pl-2">
-            <Plus size={14} />
+          <Button variant="raised" size="sm" onClick={add} disabled={shots.length >= TOUR_SHOTS_MAX}>
+            <Plus />
             {selected ? "Add shot of part" : "Add shot"}
           </Button>
         )}
@@ -170,8 +171,8 @@ export function TourCard({ shots, made, look, length, canEdit, onShots, onLook, 
           <Route size={14} />
           Camera path
         </Button>
-        <Button size="sm" onClick={() => play(0)} className="ml-auto pl-2">
-          <Play size={14} />
+        <Button size="sm" onClick={() => play(0)} className="ml-auto">
+          <Play />
           Play tour
           <Keys id="tour" className="text-current opacity-60" />
         </Button>

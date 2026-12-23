@@ -201,12 +201,12 @@ export function CameraPath({ showcase, view, placement, dark, onHeight, onDone, 
           <h2 className={CARD_TITLE}>Camera path</h2>
           <span className="text-xs text-muted-foreground tabular-nums">{`${shots.length} shots · ${clock(showcase.length)}`}</span>
           <Segmented size="sm" label="Look at the path from" value={side} onChange={setSide} choices={SIDES} className="ml-auto" />
-          <Button variant="raised" size="sm" onClick={() => setPlaying(!playing)} className="pl-2">
-            {playing ? <Pause size={14} /> : <Play size={14} />}
+          <Button variant="raised" size="sm" onClick={() => setPlaying(!playing)}>
+            {playing ? <Pause /> : <Play />}
             {playing ? "Pause" : "Run the camera"}
           </Button>
-          <Button size="sm" onClick={() => onPlay(current)} className="pl-2">
-            <Play size={14} />
+          <Button size="sm" onClick={() => onPlay(current)}>
+            <Play />
             Play tour
           </Button>
           <Button variant="quiet" size="icon-sm" aria-label="Close the camera path" onClick={onDone} className="-mr-1.5">

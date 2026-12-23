@@ -14,8 +14,10 @@ import {
   MeshStandardMaterial,
   NeutralToneMapping,
   NoToneMapping,
+  NotEqualStencilFunc,
   PerspectiveCamera,
   Raycaster,
+  ReplaceStencilOp,
   RingGeometry,
   Scene,
   ShaderMaterial,
@@ -73,6 +75,8 @@ const FACES = [
 ] as const satisfies { label: string; side: ViewSide; right: ViewSide; up: ViewSide }[];
 
 type Colours = (typeof viewCube)["light" | "dark"];
+/** How much of its colour a see-through face keeps, near and far. The names on it stay solid. */
+const GLASS = { light: { near: 0.5, far: 0.32 }, dark: { near: 0.52, far: 0.4 } };
 
 /** The side a point on the cube's surface looks from: its face, or the edge or corner it is near. */
 function sideAt(point: Vector3): ViewSide {
@@ -95,11 +99,14 @@ function picture(size: number) {
   return { context: canvas.getContext("2d")!, texture };
 }
 
-/** Draws one face: its colour, the see-through lime mark while it is under the pointer, and its name. */
-function drawFace(context: CanvasRenderingContext2D, face: (typeof FACES)[number], colours: Colours, picked: boolean) {
+/** Draws one face: its colour, as strong as `fill` says, the see-through lime mark while it is under the pointer, and its name. */
+function drawFace(context: CanvasRenderingContext2D, face: (typeof FACES)[number], colours: Colours, fill: number, picked: boolean) {
   const size = context.canvas.width;
+  context.clearRect(0, 0, size, size);
+  context.globalAlpha = fill;
   context.fillStyle = colours.face;
   context.fillRect(0, 0, size, size);
+  context.globalAlpha = 1;
   if (picked) {
     const inset = size * 0.045;
     context.beginPath();
@@ -206,7 +213,8 @@ function edgeTint(): ShaderMaterial {
  */
 function fadeToBack(farAlpha: number): ShaderMaterial {
   return new ShaderMaterial({
-    transparent: farAlpha < 1,
+    transparent: true,
+    depthWrite: false,
     uniforms: { colour: { value: new Color() }, behind: { value: new Color() }, middle: { value: DISTANCE }, farAlpha: { value: farAlpha } },
     vertexShader: "varying float vDepth; void main() { vec4 seen = modelViewMatrix * vec4(position, 1.0); vDepth = -seen.z; gl_Position = projectionMatrix * seen; }",
     fragmentShader: `
@@ -222,22 +230,23 @@ function fadeToBack(farAlpha: number): ShaderMaterial {
 export type CubeWidget = {
   /** Turns the cube as the main camera faces: its right, up and back directions in the scene. */
   turn(axes: number[]): void;
-  /** Draws the cube for a dark or a light stage. */
-  setDark(dark: boolean): void;
+  /** Draws the cube for a dark or a light stage, and see-through or solid. */
+  setLook(dark: boolean, glass: boolean): void;
   dispose(): void;
 };
 
 /**
  * A view cube in `box`, as in a CAD program: a bevelled cube on a compass ring, with the X, Y and
- * Z axes beside it. The face, edge or corner under the pointer is tinted, and a click on it tells
+ * Z axes beside it. As `glass` you see its far edges, the ring and the axes through it, and the
+ * machine behind it. The face, edge or corner under the pointer is tinted, and a click on it tells
  * `onPick` the side to look from. It draws on a canvas of its own, made fresh each time: a canvas
  * whose drawing was shut down once can't draw again.
  */
-export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => void, dark: boolean): CubeWidget {
+export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => void, dark: boolean, glass: boolean): CubeWidget {
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
   Object.assign(canvas.style, { width: "100%", height: "100%", display: "block" });
-  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
+  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, stencil: true });
   box.append(canvas);
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputColorSpace = SRGBColorSpace;
@@ -253,23 +262,34 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
   camera.up.set(0, 0, 1);
 
   let colours: Colours = dark ? viewCube.dark : viewCube.light;
+  let clear = glass;
   let picked: ViewSide | null = null;
 
-  // The cube: tiles with a face picture each on a body that shows as seams between them, a thin
-  // outline behind it, and the tint of an edge or corner.
-  const { tiles: shape, body: bodyShape } = bevelledCube(FACES, CUT);
-  const faces = FACES.map((face) => ({ face, ...picture(256) }));
-  // Mostly lit by itself, so a face stays near its own colour, with soft shading from the light.
-  const faceLook = faces.map(({ texture }) => new MeshStandardMaterial({ map: texture, emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: 0.6, roughness: 0.55 }));
-  const bevelLook = new MeshStandardMaterial({ emissiveIntensity: 0.6, roughness: 0.55 });
-  const cube = new Mesh(shape, [...faceLook, bevelLook]);
-  const seamLook = fadeToBack(1);
-  const body = new Mesh(bodyShape, seamLook);
-  body.scale.setScalar(0.998);
+  // The cube: tiles with a face picture each, fine seams between them, a thin outline round it, and
+  // the tint of an edge or corner. A see-through cube also shows the inside of its far tiles and
+  // seams. All of these stand on one spot, so they are drawn in the order they are made: the far
+  // ones first.
+  const { tiles: shape, seams: seamShape, body: bodyShape } = bevelledCube(FACES, CUT);
+  // The body itself is never seen: it marks its own place, so the outline shows only round it.
+  const bodyLook = new MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, stencilWrite: true, stencilRef: 1, stencilZPass: ReplaceStencilOp });
+  const body = new Mesh(bodyShape, bodyLook);
   const outlineLook = fadeToBack(0.45);
   outlineLook.side = BackSide;
+  Object.assign(outlineLook, { stencilWrite: true, stencilRef: 1, stencilFunc: NotEqualStencilFunc });
   const outline = new Mesh(bodyShape, outlineLook);
   outline.scale.setScalar(1.035);
+  const farLook = new MeshBasicMaterial({ transparent: true, depthWrite: false, side: BackSide, toneMapped: false });
+  const farTiles = new Mesh(shape, farLook);
+  const farSeamLook = fadeToBack(0.9);
+  farSeamLook.side = BackSide;
+  const farSeams = new Mesh(seamShape, farSeamLook);
+  const faces = FACES.map((face) => ({ face, ...picture(256) }));
+  // Mostly lit by itself, so a face stays near its own colour, with soft shading from the light.
+  const faceLook = faces.map(({ texture }) => new MeshStandardMaterial({ map: texture, emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: 0.6, roughness: 0.55, transparent: true, depthWrite: false }));
+  const bevelLook = new MeshStandardMaterial({ emissiveIntensity: 0.6, roughness: 0.55, transparent: true, depthWrite: false });
+  const cube = new Mesh(shape, [...faceLook, bevelLook]);
+  const seamLook = fadeToBack(1);
+  const seams = new Mesh(seamShape, seamLook);
   const tint = edgeTint();
   const edge = new Mesh(bodyShape, tint);
   edge.scale.setScalar(1.004);
@@ -317,7 +337,7 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
     owned.push(look, stick, ball, label.material.map!, label.material);
   }
 
-  scene.add(ring, ringMarks, outline, body, cube, edge, axes);
+  scene.add(ring, ringMarks, body, outline, farTiles, farSeams, cube, seams, edge, axes);
 
   /** Puts the colours of the light or dark stage on everything. */
   function paint() {
@@ -325,10 +345,17 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
     // amount off very dark colours: the dark cube came out darker than the stage, and blue. Dark
     // colours never run over, so the dark cube shows its colours as they are.
     renderer.toneMapping = colours === viewCube.dark ? NoToneMapping : NeutralToneMapping;
+    const strength = GLASS[colours === viewCube.dark ? "dark" : "light"];
     for (const { context, face, texture } of faces) {
-      drawFace(context, face, colours, same(picked, face.side));
+      drawFace(context, face, colours, clear ? strength.near : 1, same(picked, face.side));
       texture.needsUpdate = true;
     }
+    farTiles.visible = farSeams.visible = clear;
+    farLook.color.set(colours.bevel);
+    farLook.opacity = strength.far;
+    bevelLook.opacity = clear ? strength.near : 1;
+    farSeamLook.uniforms.colour.value.set(colours.outline);
+    farSeamLook.uniforms.behind.value.set(colours.outline);
     outlineLook.uniforms.colour.value.set(colours.outline);
     outlineLook.uniforms.behind.value.set(colours.outline);
     ringLook.color.set(colours.ring);
@@ -365,7 +392,7 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
     picked = side;
     for (const { context, face, texture } of faces) {
       if (!same(before, face.side) && !same(side, face.side)) continue;
-      drawFace(context, face, colours, same(side, face.side));
+      drawFace(context, face, colours, clear ? GLASS[colours === viewCube.dark ? "dark" : "light"].near : 1, same(side, face.side));
       texture.needsUpdate = true;
     }
     const onEdge = side !== null && side.filter((value) => value !== 0).length > 1;
@@ -407,8 +434,11 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
       camera.lookAt(0, 0, 0);
       ask();
     },
-    setDark(next) {
-      colours = next ? viewCube.dark : viewCube.light;
+    setLook(dark, glass) {
+      const next = dark ? viewCube.dark : viewCube.light;
+      if (next === colours && glass === clear) return;
+      colours = next;
+      clear = glass;
       paint();
     },
     dispose() {
@@ -416,7 +446,7 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
       cancelAnimationFrame(frame);
       canvas.remove();
       const textures: Texture[] = [...faces.map(({ texture }) => texture), marks.texture];
-      for (const made of [shape, bodyShape, band, markShape, ...faceLook, bevelLook, seamLook, outlineLook, tint, ringLook, markLook, ...textures, ...owned]) made.dispose();
+      for (const made of [shape, seamShape, bodyShape, band, markShape, ...faceLook, bevelLook, seamLook, bodyLook, farLook, farSeamLook, outlineLook, tint, ringLook, markLook, ...textures, ...owned]) made.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
     },

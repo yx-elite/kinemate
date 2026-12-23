@@ -1,14 +1,15 @@
 /**
  * The title row of a card that floats on the 3D stage, such as Parts, Look and the selected part:
- * 48 px tall, with its button (28 px) 10 px from the top and 10 px from the side.
+ * 48 px tall. Its last button stands 6 px from the side, so its icon ends on the line where the card's
+ * fields and values end, 12 px in.
  */
-export const CARD_TITLE_ROW = "flex h-12 shrink-0 items-center gap-2 pr-2.5 pl-3";
+export const CARD_TITLE_ROW = "flex h-12 shrink-0 items-center gap-2 pr-1.5 pl-3";
 
-/**
- * The name in that row, in the display font. The display font's letters sit high in their line, 1 px
- * above the row's middle (measured), so the name moves down 1 px to look centred beside the button.
- */
-export const CARD_TITLE = "translate-y-px font-heading text-[15px] font-semibold tracking-tight";
+/** The foot of such a card, with buttons on the card's own left and right lines. */
+export const CARD_FOOT = "flex shrink-0 items-center gap-1.5 border-t px-3 py-2";
+
+/** The name in that row, the same on every card of the stage. */
+export const CARD_TITLE = "text-sm font-semibold";
 
 /**
  * The column at the top middle of the stage, under the bar: notes and the Section card stand here

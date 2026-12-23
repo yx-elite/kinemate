@@ -258,6 +258,8 @@ It holds:
   you turn it off.
 - `seeThrough`, `floorGrid`, `counters`, `motionArrows`, `arrowSize` and `motionLabels`: your
   choices under **Display** on the 3D stage. See [viewer.md](viewer.md).
+- `panels` and `textSize`: where the panels beside the 3D view stand, and how big their words are. See
+  "The panels" in [viewer.md](viewer.md).
 - `share`: your choices in the Share window, kept for the next file. See [share.md](share.md).
 - `voice`: your choices for voice input. See [voice.md](voice.md).
 

@@ -96,9 +96,9 @@ function ThemeRow() {
   return (
     <>
       <div className="flex h-8 items-center gap-2 px-2 text-[13px]">
-        <Sun size={15} />
+        <Sun size={14} className="shrink-0" />
         Theme
-        <DropdownMenuRadioGroup ref={track} aria-label="Theme" value={theme} onValueChange={(next) => void choose(next as Theme)} className="track relative isolate ml-auto flex gap-0.5">
+        <DropdownMenuRadioGroup ref={track} aria-label="Theme" value={theme} onValueChange={(next) => void choose(next as Theme)} className="choices relative isolate ml-auto flex gap-0.5">
           {thumb}
           {THEME_CHOICES.map(({ value, label }) => (
             <DropdownMenuRadioItem key={value} value={value} className={cn(segment, SEGMENT_SM, "px-2 text-xs", placed && "segment-flat")}>

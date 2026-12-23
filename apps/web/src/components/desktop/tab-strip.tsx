@@ -56,7 +56,7 @@ function ModuleTabItem({ tab, on, flat, held, onShow, onClose, onHold }: TabProp
   const unlessDragged = (run: () => void) => () => {
     if (!dragged.current) run();
   };
-  const lifted = held ? { backgroundColor: "var(--fill-raised)", boxShadow: "var(--shadow-raised)", color: "var(--km-ink)", zIndex: 1 } : null;
+  const lifted = held ? { backgroundColor: "var(--fill-raised)", backgroundImage: "var(--sheen-raised)", boxShadow: "var(--shadow-raised)", color: "var(--km-ink)", zIndex: 1 } : null;
   return (
     <Reorder.Item
       as="div"

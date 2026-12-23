@@ -74,7 +74,7 @@ function ActionGroups({ groups, lineFirst = false }: { groups: Action[][]; lineF
 export function ActionItem({ action: { label, icon: Icon, onSelect, href, hint, shortcut, tag, soon, danger } }: { action: Action }) {
   const content = (
     <>
-      <Icon size={15} className="pointer-events-none" />
+      <Icon size={14} className="pointer-events-none" />
       {label}
       {soon && <Tag className="ml-auto">{soon}</Tag>}
       {tag && (

@@ -48,7 +48,7 @@ import { createFading } from "./fading.ts";
 import { boxOf, createMoving, middleOfBox } from "./moving.ts";
 import { createSeeThrough, inTheWay, MOST_SEE_THROUGH } from "./see-through.ts";
 import { directionOf, easeInOut, leaning, turnToward, type ViewSide } from "./views.ts";
-import { createPace } from "./pace.ts";
+import { createEase, createPace } from "./pace.ts";
 import { type Cycle, cycleOf, movingParts, type Pose, posesAt, type ShownMotion } from "./poses.ts";
 import { indexParts, type PartIndex, type Piece } from "./part-index.ts";
 import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
@@ -86,10 +86,11 @@ const LOOKED_AT = 0.05;
 /** How long the camera rests before the view looks for what is in the way again, in milliseconds. */
 const REST_MS = 200;
 /**
- * The most pixels drawn for each pixel of the screen while you turn, move or zoom: a sharper
- * picture comes back once the camera rests, so turning stays smooth at Ultra too.
+ * The most pixels drawn for each pixel of the screen while the picture moves: you turn, move or zoom, the
+ * camera glides, the machine steps aside for a panel, or its cycle plays. A sharper picture comes back once
+ * all of that rests, so it stays smooth at Ultra too. `createEase` takes off more on a computer that needs it.
  */
-const SHARP_WHILE_TURNING = 1;
+const SHARP_WHILE_MOVING = 1;
 /** One piece of the model as a key: its mesh, and its copy for a mesh drawn many times. */
 const pieceKey = ({ mesh, copy }: Piece) => `${mesh.id}:${copy ?? -1}`;
 /**
@@ -1264,9 +1265,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** Whether you hold the camera now, and whether it has moved since without resting. */
   let grabbed = false;
   let turning = false;
-  /** Pixels drawn for each pixel of the screen: the chosen sharpness, or less while the camera turns. */
-  const sharpness = (graded: Graded) => (turning ? Math.min(graded.sharpness, SHARP_WHILE_TURNING) : graded.sharpness);
-  /** Draws as sharp as the camera allows now, when that changed. */
+  /** Whether the picture moves by itself: a glide, a panel it steps aside for, a tour or the cycle that plays. And when it last did. */
+  let going = false;
+  let wentAt = -Infinity;
+  /** How much less sharp a moving picture is drawn here, so it stays smooth. */
+  const ease = createEase();
+  /** Pixels drawn for each pixel of the screen: the chosen sharpness, or less while the picture moves. */
+  const sharpness = (graded: Graded) => (turning || going ? Math.min(graded.sharpness, SHARP_WHILE_MOVING) * ease.share : graded.sharpness);
+  /** Draws as sharp as the movement allows now, when that changed. */
   const sharpen = () => {
     const ratio = screenPixels * sharpness(gradedBy(quality, lowered));
     if (renderer.getPixelRatio() === ratio) return;
@@ -1275,6 +1281,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   };
   /** Draws at the chosen quality. */
   const grade = () => {
+    ease.again();
     const graded = gradedBy(quality, lowered);
     renderer.setPixelRatio(screenPixels * sharpness(graded));
     if (key.shadow.mapSize.x !== graded.shadowDetail) {
@@ -1310,7 +1317,13 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     // takes the real time, so it ends on time on a slow computer too.
     const seconds = (now - before) / 1000;
     before = now;
-    follow(seconds);
+    // It counts as moving a moment longer than it moves, so a drag of an edge never flickers.
+    if (follow(seconds) || glide || steering || playing) wentAt = now;
+    if (going !== now - wentAt < REST_MS) {
+      going = !going;
+      if (!going) ease.rest();
+      sharpen();
+    }
     // The belts' chevrons flow on all the time, the way each carries, as most belts run on while the
     // cycle goes; a belt that stops between runs only while the playhead is in one. At the cycle's
     // pace while it plays, and while it stands a picture at most every 33 ms, as the blink.
@@ -1347,6 +1360,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (seeAgain && !glide && now - movedAt >= REST_MS) lookThrough();
     if (turning && !grabbed && now - movedAt >= REST_MS) {
       turning = false;
+      if (!going) ease.rest();
       sharpen();
     }
     const faded = glass.step(now);
@@ -1382,6 +1396,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     // A row of factory racks between the camera and the machine steps aside.
     if (laidOut && factory.facing(camera.position)) dirty = true;
     counted.offered++;
+    // Without a graphics chip the time goes into triangles, never into pixels.
+    if (!plain && !loading && (going || turning) && (dirty || viewed) && ease.took(seconds)) sharpen();
     if (dirty || glowed || viewed) {
       zoomGrid();
       if (cut.cut) cut.size(camera.position);
@@ -1422,6 +1438,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const resize = () => {
     const { clientWidth: width, clientHeight: height } = container;
     if (!width || !height) return;
+    ease.again();
+    sharpen();
     renderer.setSize(width, height, false);
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
@@ -1450,7 +1468,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     open = (width - left - right) / (height + bottom);
     openHigh = (height - bottom) / (height + bottom);
     camera.updateProjectionMatrix();
-    dirty = true;
+    viewed = true;
   }
 
   /**
@@ -1461,13 +1479,13 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   function refit() {
     if (!shape || yours) return;
     const at = glide?.to ?? { position: camera.position, target: controls.target };
-    frameModel(roomToTurn ? at.position.clone().sub(at.target).normalize() : facing, "keep");
+    standBack(roomToTurn ? at.position.clone().sub(at.target).normalize() : facing, "keep");
   }
 
-  /** Moves the view a step toward the free part, unless the camera is yours. */
-  function follow(seconds: number) {
+  /** Moves the view a step toward the free part, unless the camera is yours. Says whether it moved. */
+  function follow(seconds: number): boolean {
     const wanted = besideCards();
-    if (yours || (shown.left === wanted.left && shown.right === wanted.right && shown.bottom === wanted.bottom)) return;
+    if (yours || (shown.left === wanted.left && shown.right === wanted.right && shown.bottom === wanted.bottom)) return false;
     const jump = still || !shape;
     const toward = (now: number, goal: number) => {
       const next = now + (goal - now) * (1 - Math.exp(-seconds * FOLLOW));
@@ -1476,6 +1494,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     shown = { left: toward(shown.left, wanted.left), right: toward(shown.right, wanted.right), bottom: toward(shown.bottom, wanted.bottom) };
     look();
     refit();
+    return !jump;
   }
 
   const watch = new ResizeObserver(resize);
@@ -1527,15 +1546,23 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /**
    * Puts the lights, the floor and the camera around the model, sized to it. The camera looks from
    * `from`: `facing`, until the model has turned by itself. With `smooth` it glides there, unless
-   * you asked for less motion; with "keep", a glide under way goes there instead.
+   * you asked for less motion.
    */
-  function frameModel(from: Vector3, smooth: boolean | "keep" = false) {
-    const { box, centre, radius } = shape!;
+  function frameModel(from: Vector3, smooth = false) {
+    const { radius } = shape!;
     placeLights();
     placeFloor();
     haze.near = Math.max(radius * 6, FACTORY.clear);
     haze.far = haze.near + FACTORY.fade;
+    standBack(from, smooth);
+  }
 
+  /**
+   * Stands the camera back until the whole model is in the free part of the box, looking from `from`. Only
+   * the camera moves, so the shadow stays. With "keep", a glide under way goes there instead.
+   */
+  function standBack(from: Vector3, smooth: boolean | "keep") {
+    const { box, centre, radius } = shape!;
     const { distance, shift } = fit(roomToTurn ? seenFrom(sweptCorners(box, centre), centre, from) : seenFacing(), VIEW_TAN * open, VIEW_TAN * openHigh);
     controls.minDistance = radius * 0.05;
     farthest = distance * 4;
@@ -1567,7 +1594,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       camera.position.copy(position);
       controls.update();
     }
-    dirty = true;
+    viewed = true;
   }
 
   /**
@@ -1862,6 +1889,7 @@ async function show(src: string, sameMachine: boolean) {
   return {
     plain,
     load(src, sameMachine = false) {
+      if (!sameMachine) ease.again();
       loading++;
       // A moment after the model shows, the page is quiet again.
       return show(src, sameMachine).finally(() => setTimeout(() => loading--, 1000));
@@ -2046,7 +2074,6 @@ async function show(src: string, sameMachine: boolean) {
     },
     setCovered(left, right = 0, bottom = 0) {
       covered = { left: Math.max(0, left), right: Math.max(0, right), bottom: Math.max(0, bottom) };
-      dirty = true;
     },
     setPlacement(up, front) {
       const turn = turnOf({ up, front });

@@ -35,7 +35,7 @@ const CORNER_STEPS = 12;
 export const OPEN = { duration: 0.42, ease: EASE };
 
 /** The dock's width while it waits, and while you use it. */
-const DOCK_SMALL = 420;
+const DOCK_SMALL = 340;
 const DOCK_WIDE = 560;
 /** The dock's corner: a menu's while small, a card's once wide. */
 const CORNER_SMALL = 12;
@@ -46,6 +46,8 @@ const WIDE_DROP = 6;
 const AFTER_WIDE = { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.2, delay: 0.16 } };
 /** One line of words in the bar. */
 const LINE = 20;
+/** How tall the dock is while it waits. */
+const SMALL_HIGH = 36;
 
 /**
  * The bar on screen now, and where it was just before it moved, so the next one flows from there.
@@ -333,27 +335,27 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
           aria-controls={listing ? listId : undefined}
           aria-activedescendant={listing && found[at] ? `${listId}-${at}` : undefined}
           placeholder={voice.writing || live ? "" : hint}
-          className={cn("block w-full resize-none overflow-hidden bg-transparent leading-5 outline-none placeholder:text-muted-foreground", live && "text-transparent caret-transparent", dock ? "text-sm" : "text-[13px]")}
+          className={cn("block w-full resize-none overflow-hidden bg-transparent leading-5 outline-none placeholder:text-muted-foreground", live && "text-transparent caret-transparent", "text-[13px]")}
         />
         {live && (
-          <div aria-hidden className={cn("pointer-events-none absolute inset-0 leading-5 break-words whitespace-pre-wrap", dock ? "text-sm" : "text-[13px]")}>
+          <div aria-hidden className={cn("pointer-events-none absolute inset-0 leading-5 break-words whitespace-pre-wrap", "text-[13px]")}>
             {live.before}
             {live.committed}
             <span className="text-muted-foreground">{live.tentative}</span>
           </div>
         )}
         {/* In place of the hint while the box is empty; under your words when you wrote some, where what you said will go. */}
-        {voice.writing && <span className={cn("shimmer-text pointer-events-none leading-5", (live?.shown ?? text) ? "block" : "absolute top-0 left-0", dock ? "text-sm" : "text-[13px]")}>Writing down what you said…</span>}
+        {voice.writing && <span className={cn("shimmer-text pointer-events-none leading-5", (live?.shown ?? text) ? "block" : "absolute top-0 left-0", "text-[13px]")}>Writing down what you said…</span>}
       </div>
     </ScrollArea>
   );
   const send = (
     <Button type="submit" size="icon-sm" aria-label={busy ? "Stop" : "Send"} title={busy ? `Stop ${AGENT}` : "Send"} disabled={busy ? stopping : empty} className="relative">
       <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={busy ? { opacity: 0, scale: 0.5, rotate: 45 } : { opacity: 1, scale: 1, rotate: 0 }} transition={{ duration: 0.22, ease: EASE }}>
-        <ArrowUp size={16} />
+        <ArrowUp />
       </motion.span>
       <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={busy ? { opacity: 1, scale: 1, rotate: 0 } : { opacity: 0, scale: 0.5, rotate: -45 }} transition={{ duration: 0.22, ease: EASE }}>
-        <Square size={11} fill="currentColor" strokeWidth={0} />
+        <Square fill="currentColor" strokeWidth={0} />
       </motion.span>
     </Button>
   );
@@ -428,8 +430,8 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
       <div className="flex flex-col gap-1.5">
         <div className="relative" {...focusMoves}>
           {above}
-          <form ref={ref} aria-label={`Ask ${AGENT}`} onSubmit={submit} data-glow={focused ? "" : undefined} className="field-inset glow-ring glow-short relative z-10 flex cursor-text flex-col gap-1 px-2.5 pt-2.5 pb-1.5" onClick={toBox}>
-            <div className="flex flex-col gap-2 px-1">
+          <form ref={ref} aria-label={`Ask ${AGENT}`} onSubmit={submit} data-glow={focused ? "" : undefined} className="field-inset glow-ring glow-short relative z-10 flex cursor-text flex-col gap-1 px-2 pt-2.5 pb-1.5" onClick={toBox}>
+            <div className="flex flex-col gap-2 px-1.5">
               {chips}
               {words}
             </div>
@@ -438,8 +440,8 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
                 strip("inset-0")
               ) : (
                 <>
-                  <div className="-ml-1 min-w-0">{choiceMenu}</div>
-                  <div className="ml-auto flex items-center gap-0.5">
+                  <div className="-ml-0.5 min-w-0">{choiceMenu}</div>
+                  <div className="ml-auto flex shrink-0 items-center gap-1 pl-1">
                     {mic}
                     {send}
                   </div>
@@ -453,7 +455,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
     );
   }
   return (
-    <div className="flex w-full flex-col items-center gap-2">
+    <div className="on-stage flex w-full flex-col items-center gap-2">
       {shownError && <ErrorNote className="veil pointer-events-auto px-3 py-1.5 text-bad">{shownError}</ErrorNote>}
       <div className="pointer-events-auto relative max-w-full" {...focusMoves}>
         {above}
@@ -463,24 +465,24 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
           onSubmit={submit}
           onClick={toBox}
           initial={false}
-          animate={{ width: wide ? DOCK_WIDE : DOCK_SMALL, height: wide ? "auto" : 2 * LINE, borderRadius: wide ? CORNER_WIDE : CORNER_SMALL }}
+          animate={{ width: wide ? DOCK_WIDE : DOCK_SMALL, height: wide ? "auto" : SMALL_HIGH, borderRadius: wide ? CORNER_WIDE : CORNER_SMALL }}
           transition={still ? { duration: 0 } : OPEN}
           data-glow={wide ? "" : undefined}
           className="menu glow-ring relative z-10 max-w-full cursor-text overflow-clip"
         >
-          <motion.div initial={false} animate={{ y: wide ? WIDE_DROP : 0 }} transition={still ? { duration: 0 } : OPEN} onClick={toBox} className={cn("relative pt-2.5 pl-9", wide ? "pr-4 pb-12" : "pr-[100px] pb-2.5")}>
-            <Sparkle aria-hidden size={14} className="pointer-events-none absolute top-[13px] left-3.5 text-muted-foreground" />
+          <motion.div initial={false} animate={{ y: wide ? WIDE_DROP : 0 }} transition={still ? { duration: 0 } : OPEN} onClick={toBox} className={cn("relative pt-2 pl-8.5", wide ? "pr-4 pb-12" : "pr-[92px] pb-2")}>
+            <Sparkle aria-hidden size={14} className="pointer-events-none absolute top-[11px] left-3 text-muted-foreground" />
             {wide && chips && <div className="mb-2">{chips}</div>}
             {words}
           </motion.div>
           {wide && !recording && (
-            <motion.div {...AFTER_WIDE} className="absolute bottom-2 left-2">
+            <motion.div {...AFTER_WIDE} className="absolute right-26 bottom-2 left-1.5 flex">
               {choiceMenu}
             </motion.div>
           )}
           {!recording && (
-            // Small, the buttons stand 6 px in on every side, so they sit in the middle of the 40 px bar. Wide, they keep 8 px.
-            <div className={cn("absolute flex items-center gap-0.5", wide ? "right-2 bottom-2" : "right-1.5 bottom-1.5")}>
+            // Small, the buttons are 26 px and stand 5 px in on every side, so they sit in the middle of the 36 px bar. Wide, they keep 8 px.
+            <div className={cn("absolute flex items-center gap-0.5", wide ? "right-2 bottom-2" : "ask-small right-1.25 bottom-1.25")}>
               {/* Small, it shows its key; wide, a way into the chat in the same place. */}
               <span className="relative grid size-7 place-items-center">
                 <Faded shown={!wide}>
@@ -530,7 +532,7 @@ export function DockNews({ mark, words, meta, onOpen }: { mark: ReactNode; words
       animate={{ opacity: 1, y: 0 }}
       transition={OPEN}
       style={{ width: DOCK_SMALL }}
-      className="menu group pointer-events-auto flex h-10 max-w-full items-center gap-2.5 pr-2.5 pl-3.5 text-left text-[13px]"
+      className="menu group pointer-events-auto flex h-9 max-w-full items-center gap-2.5 pr-2.5 pl-3.5 text-left text-[13px]"
     >
       <span aria-hidden className="grid shrink-0 place-items-center">
         {mark}
@@ -597,7 +599,7 @@ function VoiceStrip({ started, level, onCancel, onDone, className }: { started: 
         ))}
       </span>
       <Button ref={done} type="button" size="icon-sm" aria-label="Use what I said" title="Use what I said" onClick={onDone}>
-        <Check size={16} />
+        <Check />
       </Button>
     </motion.div>
   );

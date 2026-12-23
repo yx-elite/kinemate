@@ -1,0 +1,634 @@
+/*
+ * The motion timeline (`components/motion/timeline`): its ground, its rows and their colours, the steps' bars, the lines
+ * between them, the strip that shows the whole cycle, and the playhead. Every colour is a token of @kinemate/design.
+ */
+
+/* The colour of a row (`data-hue`, see `huesOf`): six hues taken in turn, and a grey. Everything on the row is worked out from
+   it: its words, a share of the hue in the text colour, and its spark, the bright edge of a step that runs. */
+[data-hue] {
+  --hue: var(--km-row-grey);
+  --hue-words: color-mix(in srgb, var(--hue) var(--tl-words, 64%), var(--km-ink));
+  --hue-spark: color-mix(in srgb, var(--hue) var(--tl-spark, 100%), var(--km-paper));
+}
+[data-hue="violet"] {
+  --hue: var(--km-row-violet);
+}
+[data-hue="teal"] {
+  --hue: var(--km-row-teal);
+}
+[data-hue="coral"] {
+  --hue: var(--km-row-coral);
+}
+[data-hue="blue"] {
+  --hue: var(--km-row-blue);
+}
+[data-hue="pink"] {
+  --hue: var(--km-row-pink);
+}
+[data-hue="cyan"] {
+  --hue: var(--km-row-cyan);
+}
+
+/*
+ * The timeline itself. As a card it wears `menu` as well, and from edge to edge (`data-flush`) the panels' own `panel-ground`.
+ * The shares say how much of a row's hue each state of a step takes over the lanes' ground (`--tl-lane`). While the machine
+ * glows through the timeline (`data-frost`, See-through on), its grounds are tints, so nothing in it hides the glow. Folded (`data-shut`), a card gets as low as its bar, and
+ * the edge-to-edge one glides down under the window's edge, by transform only, with the panels and bars (`flow`).
+ */
+@utility tl-dock {
+  --radius-bar: 6px;
+  --tl-lane: var(--km-surface);
+  --tl-lanes: transparent;
+  --tl-band: color-mix(in srgb, var(--km-hover) 45%, transparent);
+  --tl-words: 66%;
+  --tl-spark: 100%;
+  --tl-next: 7%;
+  --tl-past: 15%;
+  --tl-played: 27%;
+  --tl-chosen: 17%;
+  --tl-edge-next: 26%;
+  --tl-edge-past: 38%;
+  --tl-line: 74%;
+  --tl-halo: 22%;
+  --tl-shine: color-mix(in srgb, var(--km-paper) 60%, transparent);
+  @variant dark {
+    --tl-lane: color-mix(in srgb, var(--km-carbon) 45%, var(--km-surface));
+    --tl-lanes: color-mix(in srgb, var(--km-carbon) 45%, transparent);
+    --tl-band: color-mix(in srgb, var(--km-hover) 34%, transparent);
+    --tl-words: 60%;
+    --tl-spark: 40%;
+    --tl-next: 13%;
+    --tl-past: 28%;
+    --tl-played: 46%;
+    --tl-chosen: 28%;
+    --tl-edge-next: 32%;
+    --tl-edge-past: 50%;
+    --tl-line: 74%;
+    --tl-halo: 38%;
+    --tl-shine: color-mix(in srgb, var(--km-paper) 16%, transparent);
+  }
+  [data-frost]:not([data-solid]) & {
+    --tl-lane: color-mix(in srgb, var(--km-surface) 60%, transparent);
+    @media (prefers-reduced-transparency: reduce) {
+      --tl-lane: var(--km-surface);
+    }
+  }
+  transition:
+    height 420ms var(--ease-fluid),
+    transform 420ms var(--ease-fluid);
+  &[data-flush] {
+    transition-property: transform;
+    &[data-shut] {
+      transform: translateY(calc(100% - 40px));
+    }
+  }
+  [data-resizing] & {
+    transition-duration: 0s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* The lanes the steps stand on, a touch darker than the names beside them in dark mode, and the band of a section's heading. Tints,
+   so the timeline's own ground shows under them. */
+@utility tl-lanes {
+  background-color: var(--tl-lanes);
+}
+@utility tl-band {
+  background-color: var(--tl-band);
+}
+/* The row under the pointer. */
+@utility tl-over {
+  &[data-over] {
+    background-color: color-mix(in srgb, var(--km-hover) 55%, transparent);
+  }
+}
+
+/* One line of the chart: a row or a heading, on the names' side and on the lanes' side alike. It stands where it is by transform,
+   so when a section folds or rows trade places, everything under it glides there. A row that comes fades in, and one that
+   goes (`data-out`) fades away under the heading that glides over it. Nothing plays when the timeline first shows. */
+@utility tl-line {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  transition:
+    transform 320ms var(--ease-fluid),
+    opacity 200ms ease-out;
+  &[data-out] {
+    opacity: 0;
+    pointer-events: none;
+  }
+  [data-shown] & {
+    @starting-style {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* The marks of the ruler, a longer one at each number, and the faint dotted line down the lanes under it. */
+@utility tl-tick {
+  background-color: var(--km-line);
+  &[data-major] {
+    background-color: var(--km-line-strong);
+  }
+}
+@utility tl-grid {
+  background-image: repeating-linear-gradient(var(--km-divider) 0 1.5px, transparent 1.5px 4px);
+}
+
+/* The strip over the ruler: the whole cycle, small, with a window round the part in sight. Drag the window or its two ends. */
+@utility tl-whole {
+  background-color: color-mix(in srgb, var(--km-hover) 30%, transparent);
+  box-shadow: inset 0 -1px 0 var(--edge);
+  @variant dark {
+    background-color: color-mix(in srgb, var(--km-carbon) 60%, transparent);
+  }
+  & path {
+    fill: none;
+    stroke: var(--hue);
+    opacity: 0.85;
+  }
+}
+@utility tl-shade {
+  background-color: color-mix(in srgb, var(--km-surface) 62%, transparent);
+}
+@utility tl-window {
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--km-ink);
+  cursor: grab;
+  touch-action: none;
+  &:active {
+    cursor: grabbing;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+}
+@utility tl-end {
+  background-color: var(--km-ink);
+  cursor: ew-resize;
+  &[data-end="left"] {
+    border-radius: 4px 0 0 4px;
+  }
+  &[data-end="right"] {
+    border-radius: 0 4px 4px 0;
+  }
+  /* A little wider for the pointer than it looks, and a fine line to grip. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 -3px;
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 4px 2.5px;
+    background-color: var(--km-surface);
+  }
+}
+
+/* The time over the playhead: a chip in the live colour with a slim 4 px corner, because a tag's own corner makes so small a
+   chip look like a pill. */
+@utility tag-slim {
+  @apply tag-accent;
+  background-color: var(--km-live);
+  color: var(--km-on-live);
+  border-radius: 4px;
+}
+
+/* What works now: nine dots in a wave, as Kinora's own mark, in the live colour. 8 px, and 11 px in a row's mark. */
+@utility tl-wave {
+  --dot: 2px;
+  display: grid;
+  grid-template-columns: repeat(3, var(--dot));
+  gap: 1px;
+  width: calc(3 * var(--dot) + 2px);
+  height: calc(3 * var(--dot) + 2px);
+  color: var(--km-live);
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+  & i {
+    width: var(--dot);
+    height: var(--dot);
+    border-radius: calc(var(--dot) / 4);
+    background-color: currentColor;
+  }
+  [data-playing] [data-on] > & {
+    opacity: 1;
+  }
+  [data-playing] [data-on] > & i {
+    animation: tl-wave 0.8s cubic-bezier(0.37, 0, 0.63, 1) calc(var(--n) * -0.147s - 0.8s) infinite alternate;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & i {
+      animation: none !important;
+    }
+  }
+}
+@keyframes tl-wave {
+  from {
+    opacity: 0.16;
+  }
+}
+/* A row's one mark, before its name: the icon of its kind while it rests, which turns into the dots while the cycle plays and the
+   row moves. The two share one place, so it is never empty and no name moves. */
+@utility tl-mark {
+  display: grid;
+  width: 12px;
+  height: 12px;
+  align-items: center;
+  & > * {
+    grid-area: 1 / 1;
+  }
+  & > svg {
+    transition: opacity 180ms ease-out;
+  }
+  & > .tl-wave {
+    --dot: 3px;
+  }
+  [data-playing] &[data-on] > svg {
+    opacity: 0;
+  }
+}
+
+/* Where a slide or turn stands now, at the end of its name. The number is the element's `data-value`, written without React. */
+@utility tl-value {
+  contain: strict;
+  height: 16px;
+  line-height: 16px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--km-muted);
+  &::after {
+    content: attr(data-value);
+  }
+}
+
+/*
+ * One step: a bar in a tint of its row's colour, with a hairline edge and a 6 px corner. A step already played is stronger, and
+ * the one that runs fills up to the playhead (`bar-fill`). The chosen one has an edge in the live colour. A step too short for
+ * its corner (`data-slim`) is a plain mark. With Critical path on (`data-chain-on` round the bars), the steps off it step
+ * back to quiet solid greys, so no line shows through them.
+ */
+@utility bar {
+  --bar-ground: color-mix(in srgb, var(--hue) var(--tl-next), var(--tl-lane));
+  --bar-edge: inset 0 0 0 1px color-mix(in srgb, var(--hue) var(--tl-edge-next), var(--tl-lane));
+  border-radius: var(--radius-bar);
+  background-color: var(--bar-ground);
+  color: var(--hue-words);
+  /* Only its look eases: where it sits follows the pointer at once while you drag it. */
+  transition: background-color 300ms ease-out;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow: var(--bar-edge);
+    transition: box-shadow 150ms ease-out;
+  }
+  &[data-done] {
+    --bar-ground: color-mix(in srgb, var(--hue) var(--tl-past), var(--tl-lane));
+    --bar-edge: inset 0 0 0 1px color-mix(in srgb, var(--hue) var(--tl-edge-past), var(--tl-lane));
+  }
+  &:hover {
+    --bar-ground: color-mix(in srgb, var(--hue) calc(var(--tl-past) + 5%), var(--tl-lane));
+  }
+  &:is(:hover, [data-running]) {
+    --bar-edge: inset 0 0 0 1px color-mix(in srgb, var(--hue) 66%, var(--tl-lane));
+  }
+  &[data-running] {
+    color: color-mix(in srgb, var(--hue-words) 30%, var(--km-ink));
+  }
+  &[data-slim] {
+    border-radius: 2px;
+    --bar-ground: color-mix(in srgb, var(--hue) 34%, var(--tl-lane));
+    --bar-edge: 0 0 transparent;
+    &[data-done] {
+      --bar-ground: color-mix(in srgb, var(--hue) 66%, var(--tl-lane));
+    }
+    &:is(:hover, [data-running]) {
+      --bar-ground: var(--hue);
+    }
+  }
+  [data-chain-on] &:not([data-chain]) {
+    --bar-ground: color-mix(in srgb, var(--hue) 5%, var(--tl-lane));
+    --bar-edge: inset 0 0 0 1px color-mix(in srgb, var(--hue) 16%, var(--tl-lane));
+    color: color-mix(in srgb, var(--km-muted) 72%, var(--tl-lane));
+    &[data-slim] {
+      --bar-ground: color-mix(in srgb, var(--hue) 18%, var(--tl-lane));
+    }
+  }
+  &[aria-pressed="true"] {
+    --bar-ground: color-mix(in srgb, var(--hue) var(--tl-chosen), var(--tl-lane));
+    --bar-edge: inset 0 0 0 1.5px var(--km-live);
+    &[data-slim] {
+      --bar-ground: var(--km-live);
+    }
+  }
+  &:focus-visible {
+    z-index: 3;
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &::after {
+      transition: none;
+    }
+  }
+}
+
+/* The right edge of a bar you may pull: a fine line to grip while you point at the bar. */
+@utility bar-grip {
+  cursor: ew-resize;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 5px 2.5px 5px auto;
+    width: 2px;
+    border-radius: 1px;
+    background-color: color-mix(in srgb, var(--hue-words) 70%, transparent);
+    opacity: 0;
+    transition: opacity 150ms ease-out;
+  }
+  :is(:hover, :focus-visible) > &::after {
+    opacity: 1;
+  }
+}
+
+/* The part of a running step already played. It slides in behind the step's words, moved by transform only, with a bright edge
+   that leads and a soft shine that passes over it while the cycle plays. */
+@utility bar-fill {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  will-change: transform;
+  background-color: color-mix(in srgb, var(--hue) var(--tl-played), var(--tl-lane));
+  background-image: linear-gradient(90deg, transparent calc(100% - 26px), color-mix(in srgb, var(--hue) var(--tl-halo), transparent));
+  box-shadow: inset -2px 0 0 var(--hue-spark);
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 56px;
+    background-image: linear-gradient(90deg, transparent, var(--tl-shine), transparent);
+    opacity: 0;
+    transform: translateX(-60px);
+  }
+  [data-playing] &::before {
+    opacity: 1;
+    animation: bar-shine 1.8s linear infinite;
+    @media (prefers-reduced-motion: reduce) {
+      opacity: 0;
+      animation: none;
+    }
+  }
+}
+@keyframes bar-shine {
+  to {
+    transform: translateX(260px);
+  }
+}
+
+/* Between two steps of a row: a dashed line while it waits. The wait that is on now lets a light run along it to the next step. */
+@utility bar-wait {
+  position: absolute;
+  overflow: hidden;
+  height: 1.5px;
+  pointer-events: none;
+  background-color: color-mix(in srgb, var(--hue) 32%, var(--tl-lane));
+  mask-image: repeating-linear-gradient(90deg, black 0 3px, transparent 3px 7px);
+  &[data-now]::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 -52px;
+    width: 52px;
+    opacity: 0;
+    background-image: linear-gradient(90deg, transparent, var(--hue-spark));
+  }
+  [data-playing] &[data-now]::after {
+    opacity: 1;
+    animation: bar-wait var(--takes, 1.6s) linear infinite;
+    @media (prefers-reduced-motion: reduce) {
+      opacity: 0;
+      animation: none;
+    }
+  }
+  [data-chain-on] & {
+    opacity: 0.4;
+  }
+}
+@keyframes bar-wait {
+  to {
+    transform: translateX(calc(var(--long) + 52px));
+  }
+}
+
+/* The words of a step too short for them, beside its bar. */
+@utility bar-beside {
+  color: var(--hue-words);
+  [data-chain-on] &:not([data-chain]) {
+    color: color-mix(in srgb, var(--km-muted) 72%, var(--tl-lane));
+  }
+}
+
+/* A stretch on the row of a pulley that turns with its belt and has no steps of its own: faint upright lines in its belt's
+   colour, as long as the belt runs. Nothing to click. */
+@utility bar-follows {
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue) 34%, var(--tl-lane));
+  background-image: repeating-linear-gradient(90deg, color-mix(in srgb, var(--hue) 11%, transparent) 0 3px, transparent 3px 6px);
+  color: var(--hue-words);
+  transition: opacity 150ms ease-out;
+  &[data-running] {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue) 70%, var(--tl-lane));
+  }
+  [data-chain-on] & {
+    opacity: 0.4;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/*
+ * A step as Kinora's change would make it, while its card waits for Accept: see-through in the live
+ * colour, carbon or lime, over the timeline, so the bars under it still show. Lime only on dark.
+ */
+@utility bar-ghost {
+  border-radius: var(--radius-bar);
+  background-color: color-mix(in oklab, var(--km-live) 16%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--km-live);
+  color: var(--km-ink);
+}
+
+/* Where a step stood before Kinora's change: only a dashed outline, so the new place reads first. */
+@utility bar-was {
+  border-radius: var(--radius-bar);
+  border: 1px dashed color-mix(in srgb, var(--km-ink) 45%, transparent);
+}
+
+/* The name tag on Kinora's cursor: lime words on carbon, in both themes, as the logo is. */
+@utility cursor-tag {
+  border-radius: var(--radius-md);
+  background-color: var(--km-carbon);
+  color: var(--km-lime);
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* A round on its section's heading: a fine line where it starts, in the live colour for the round that is on now, whose count of
+   steps done gives a small jump each time one more is. */
+@utility tl-round {
+  color: var(--km-muted);
+  box-shadow: inset 1.5px 0 0 color-mix(in srgb, var(--km-muted) 40%, transparent);
+  &[data-now] {
+    color: var(--km-ink);
+    box-shadow: inset 1.5px 0 0 var(--km-live);
+  }
+}
+@utility tl-count {
+  border-radius: 5px;
+  background-color: var(--km-surface);
+  box-shadow: inset 0 0 0 1px var(--km-divider);
+  color: var(--km-ink);
+  @media (prefers-reduced-motion: no-preference) {
+    [data-playing] & {
+      animation: tl-count 250ms var(--ease-out-soft);
+    }
+  }
+}
+@keyframes tl-count {
+  from {
+    transform: scale(0.82);
+  }
+  60% {
+    transform: scale(1.08);
+  }
+}
+
+/*
+ * A line from a step to the one that waits for it, in the colour of the step it starts: thin, with round corners, dashed where the
+ * second step waits a while. While the cycle plays, and twice after you choose a step, a small light runs along it to the
+ * step it starts (`tl-light`), as thin as the line, with a short tail that fades. No glow round it.
+ */
+@utility tl-link {
+  & path,
+  & circle {
+    fill: none;
+    stroke: color-mix(in srgb, var(--hue) var(--tl-line), var(--tl-lane));
+    stroke-width: 1.25;
+    stroke-linejoin: round;
+  }
+  & [data-waits] {
+    stroke-dasharray: 3 3.5;
+  }
+  & [data-head] {
+    fill: color-mix(in srgb, var(--hue) var(--tl-line), var(--tl-lane));
+    stroke: none;
+  }
+  & circle {
+    fill: var(--tl-lane);
+  }
+  &[data-kind="all"] {
+    opacity: 0.42;
+  }
+  &[data-kind="chain"] {
+    opacity: 0.85;
+  }
+  /* The line that starts a step draws itself from the step before it, and its arrow comes as it gets there. A dashed one fades in. */
+  &:is([data-kind="live"], [data-kind="chosen"]) {
+    & :is([data-line], [data-head], circle) {
+      animation: tl-appear 260ms ease-out both;
+    }
+    & [data-line]:not([data-waits]) {
+      stroke-dasharray: var(--long) 9999;
+      animation: tl-draw 420ms var(--ease-fluid) both;
+    }
+    & [data-head] {
+      animation-delay: 240ms;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      & :is([data-line], [data-head], circle) {
+        animation: none !important;
+      }
+    }
+  }
+}
+@keyframes tl-draw {
+  from {
+    stroke-dashoffset: var(--long);
+  }
+}
+@utility tl-light {
+  stroke: var(--hue-spark) !important;
+  stroke-width: 1.5 !important;
+  stroke-linecap: round;
+  stroke-dasharray: var(--tail) 9999;
+  stroke-dashoffset: var(--tail);
+  opacity: 0;
+  [data-fresh] & {
+    animation: tl-light var(--takes) linear 2;
+  }
+  [data-playing] & {
+    animation: tl-light var(--takes) linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    animation: none !important;
+  }
+}
+@keyframes tl-light {
+  0% {
+    stroke-dashoffset: var(--tail);
+    opacity: var(--shows);
+  }
+  62% {
+    opacity: var(--shows);
+  }
+  70%,
+  100% {
+    stroke-dashoffset: calc(var(--tail) - var(--long) - 26px);
+    opacity: 0;
+  }
+}
+@keyframes tl-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The chosen step in the list of steps: an edge in the live colour, as its bar has. The steps that run now are raised too. */
+@utility tl-chosen {
+  &[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 1.5px var(--km-live);
+  }
+}
+
+/* What a bar is, beside it while you point at it: its row, what it does and when. Only to read; a click on the bar opens the step. */
+@utility bar-card {
+  border-radius: 10px;
+  background-color: var(--km-surface);
+  color: var(--km-ink);
+  box-shadow: var(--shadow-float);
+  animation: tl-appear 120ms ease-out;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 11px auto 11px 10px;
+    width: 3px;
+    border-radius: 2px;
+    background-color: var(--hue);
+  }
+}

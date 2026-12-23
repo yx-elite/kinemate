@@ -1,15 +1,17 @@
 "use client";
 
-import { AWAY, type Belt, carriedThings, type ChosenStep, GROUND, type Group, type MotionFile, type MotionStep, moveFrom, moveSpeeds, moveTime, ownerOf, type PROFILES, type Start, startOfCycle, type StepSeeThrough, type Timing, waitingOn } from "@kinemate/schema";
+import { AWAY, type Belt, carriedThings, type ChosenStep, GROUND, type Group, type MotionFile, type MotionStep, moveFrom, moveSpeeds, moveTime, ownerOf, type PROFILES, type Start, startOfCycle, type StepSeeThrough, type Timing, waitingOn, waitsFor } from "@kinemate/schema";
 import { cn } from "cn";
-import { ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, Check, ChevronDown, Lock, LogIn, LogOut, type LucideIcon, Minus, RotateCcw, RotateCw, ScanEye, Sparkles, Trash2 } from "lucide-react";
-import { motion as animated, useReducedMotion } from "motion/react";
+import { Check, ChevronDown, Lock, type LucideIcon, ScanEye, Sparkles, Trash2 } from "lucide-react";
+import { type ReactNode, useId } from "react";
 import { ActionButton } from "@/components/action-button";
 import { SparklesIcon } from "@/components/icons/sparkles";
-import { XIcon } from "@/components/icons/x";
-import { EVEN, Info, Row, Setting } from "@/components/look/parts";
-import { CARD_TITLE_ROW } from "@/components/model/stage-card";
+import { EVEN, Info } from "@/components/look/parts";
+import { DetailsCard } from "@/components/model/details-card";
+import { PanelHead } from "@/components/model/panel";
+import { CARD_FOOT } from "@/components/model/stage-card";
 import { Tool } from "@/components/model/stage-tools";
+import { NumberField } from "@/components/number-field";
 import { Segmented } from "@/components/segmented";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
@@ -20,10 +22,11 @@ import { GLIDE } from "@/lib/glide";
 import { without } from "@/lib/without";
 import { KIND_ICONS } from "../proposal-view";
 import { ApprovedMark } from "./approve-check";
+import { Field, Stack } from "./field";
 import { NUDGE, waiting } from "./layout";
-import { NumberField } from "@/components/number-field";
 import { ProfileGraph } from "./profile-graph";
-import { round, type Way, type wordsFor } from "./words";
+import { factOf, kindOf, shortWhy, startedBy } from "./step-facts";
+import { round, type wordsFor } from "./words";
 
 type Words = ReturnType<typeof wordsFor>;
 type Profile = keyof typeof PROFILES | "own";
@@ -49,29 +52,24 @@ const RULES = [
   { value: "with", label: "With" },
 ] as const;
 const ruleOf = (start: Start): Rule => ("first" in start ? "first" : "after" in start ? "after" : "with");
-/** The small arrow beside what a step does: which way it goes. */
-const WAYS: Record<Way, LucideIcon> = { out: ArrowUp, back: ArrowDown, turn: RotateCw, "turn-back": RotateCcw, run: ArrowRight, stay: Minus, pass: ArrowLeftRight, leave: LogOut, arrive: LogIn };
-const followedBy = (start: Start) => ("first" in start ? undefined : "after" in start ? start.after : start.with);
 /** The start rule for `rule`, following `other` and waiting `wait` seconds. */
 function startFor(rule: Rule, other: string | undefined, wait: number): Start {
   return waiting(rule === "first" || !other ? { first: true } : rule === "after" ? { after: other } : { with: other }, wait);
 }
 
-/** How the card comes and goes: it slides a little and fades, as the panels glide. */
-const CARD_GLIDE = { duration: 0.3, ease: [0.23, 1, 0.32, 1] as const };
-
-/** Every control in the card is this wide and ends at the same edge. */
-const CONTROL = "flex w-44 shrink-0 items-center gap-1";
+/** A number of the card, over the whole width of its place. */
+const WHOLE = "w-full";
 
 /**
- * The chosen step's card, on the stage's right. First what it does and when in the cycle, then when
+ * The chosen step's card, in the details panel. First what moves, why, what it does and when in the cycle, then when
  * it runs: its start rule, the step it follows, its wait and its time. Then, for a move, how far it goes, its top speed (type it and
- * the time follows) and how it speeds up and slows down, as a graph with two corners to drag. Last,
- * Kinora's reason. No lines split the card: its parts stand apart by space, as on the Look card,
+ * the time follows) and how it speeds up and slows down, as a graph with two corners to drag. Then
+ * the steps it sets going: a click on one chooses it (`onChoose`). Last, what holds for its group in
+ * all its steps. No lines split the card: its parts stand apart by space, as on the Look card,
  * and only the foot has one. A time Kinora guessed is marked until you confirm or change it. Each edit is one
  * change, saved at once and undone with Undo. Read-only for a draft or in a window that doesn't
- * build: `onChange` is then undefined. The card slides in when a step is chosen and out when none
- * is (inside `AnimatePresence`); from one step to the next it stays and only its numbers change.
+ * build: `onChange` is then undefined. The card comes when a step is chosen and goes when none
+ * is (inside `AnimatePresence`); from one step to the next it stays and what is in it changes softly.
  *
  * **Approve step**, at its foot, approves the step or takes the approval away; on a draft it takes
  * the step into the saved motion first. An edit to its time, travel or profile takes the approval
@@ -85,8 +83,8 @@ const CONTROL = "flex w-44 shrink-0 items-center gap-1";
  * Accept turns them see-through, Remove takes them off (`onGlass`).
  *
  * A pass shows who takes the carried thing, and the station it shows up at when it comes back into
- * the machine. A move also shows two things of its group, which hold for all its steps
- * (`onFound`): what it is mounted on, and from where on its travel it carries what stands on it. A
+ * the machine. A move also shows what its group is mounted on, and from where on its travel it
+ * carries what stands on it, which holds for all its steps (`onFound`). A
  * run shows what its belt is mounted on the same way.
  */
 export function StepCard({
@@ -96,11 +94,13 @@ export function StepCard({
   words,
   onChange,
   onFound,
+  onChoose,
   onApprove,
   onDelete,
   onAsk,
   onGlass,
   onClose,
+  onFrame,
   readOnlyWhy,
 }: {
   motion: MotionFile;
@@ -110,12 +110,16 @@ export function StepCard({
   onChange?: (step: MotionStep) => void;
   /** Changes the step's group or belt itself: what it is mounted on, and from where a group carries. */
   onFound?: (found: Group | Belt) => void;
+  /** Chooses another step, from the ones this step sets going. */
+  onChoose?: (step: MotionStep) => void;
   onApprove?: (on: boolean) => void;
   onDelete?: () => void;
   onAsk?: (steps: ChosenStep[]) => void;
   /** Accepts the parts Kinora named to see through, or removes them (null). */
   onGlass?: (glass: StepSeeThrough | null) => void;
   onClose: () => void;
+  /** Tells the time in the cycle on each frame, for the live line on the speed graph. */
+  onFrame?: (frame: (seconds: number) => void) => () => void;
   readOnlyWhy?: string;
 }) {
   const off = !onChange;
@@ -142,197 +146,194 @@ export function StepCard({
   /** The steps this one may follow: none that waits for it. */
   const others = motion.steps.filter((other) => other.id !== step.id && !blocked.has(other.id));
   const rule = ruleOf(step.start);
-  const followed = followedBy(step.start);
+  const followed = waitsFor(step.start);
   const wait = step.start.wait ?? 0;
   const name = words.nameOf(ownerOf(step));
   /** What a group can be mounted on, and what can hold a carried thing: every slide, turn and belt. */
   const holders = [...motion.groups.filter((found) => found.kind !== "carried"), ...motion.belts].map((found) => ({ value: found.id, label: found.name, icon: KIND_ICONS["kind" in found ? found.kind : "belt"] }));
   /** The other carried things, which can hold this one too, such as its pallet. */
   const otherThings = step.do === "pass" ? carriedThings(motion.groups).filter((found) => found.id !== step.thing).map((found) => ({ value: found.id, label: found.name, icon: KIND_ICONS.carried })) : [];
-  /** What the step does, in a few words, and which way: from where its group stood to where it goes. */
-  const does = words.does(step, from);
-  const Way = WAYS[does.way];
-  const still = useReducedMotion();
-  const away = { opacity: 0, x: still ? 0 : 16 };
+  const fact = factOf(motion, step, from, words.holderOf);
+  /** A short reason stands under the name, and a long one last, with the room it needs. */
+  const why = shortWhy(step);
+  const started = startedBy(motion.steps, timing, step.id);
+  const help = <Info label="this step">Drag its bar to move it. Pull its right edge to set its time. Shift and the arrow keys nudge it.</Info>;
 
   return (
-    <animated.section
-      aria-label={`Step: ${words.what(step)}`}
-      initial={away}
-      animate={{ opacity: 1, x: 0 }}
-      exit={away}
-      transition={still ? { duration: 0 } : CARD_GLIDE}
-      className="menu pointer-events-auto flex max-h-full w-80 flex-col overflow-hidden p-0 text-[13px]"
-    >
-      <div className={CARD_TITLE_ROW}>
-        <Icon aria-hidden size={15} className="shrink-0 text-muted-foreground" />
-        <h2 title={name} className="min-w-0 truncate text-sm font-semibold">
-          {name}
-        </h2>
-        <Info label="this step">Drag its bar to move it. Pull its right edge to set its time. Shift and the arrow keys nudge it.</Info>
+    <DetailsCard aria-label={`Step: ${words.what(step)}`}>
+      {/* The name stands on the line of every panel's title, and the reason hangs under it. */}
+      <PanelHead close="Close the step" onClose={onClose} className="h-auto min-h-10 items-start py-1.5">
+        <Icon aria-hidden size={14} className="mt-[7px] shrink-0" />
+        <div className="min-w-0 flex-1 pt-[5px]">
+          <div className="flex items-center gap-0.5">
+            <h2 title={name} className="min-w-0 truncate text-(length:--fs-name) leading-4.5 font-semibold">
+              {name}
+            </h2>
+            {!why && <span className="-my-1">{help}</span>}
+          </div>
+          {why && (
+            <div className="flex items-start gap-0.5 text-muted-foreground">
+              <p title={why} className="line-clamp-2 min-w-0 leading-4.5">
+                {why}
+              </p>
+              <span className="-my-px">{help}</span>
+            </div>
+          )}
+        </div>
         {onDelete && (
-          <Tool label="Delete the step" shortcut="deleteStep" render={<Button variant="quiet" size="icon-sm" onClick={onDelete} className="ml-auto hover:text-bad" />}>
-            <Trash2 />
+          <Tool label="Delete the step" shortcut="deleteStep" render={<Button variant="quiet" size="icon-sm" onClick={onDelete} className="hover:text-bad" />}>
+            <Trash2 className="size-3.5" />
           </Tool>
         )}
-        <Button variant="quiet" size="icon-sm" aria-label="Close the step" onClick={onClose} className={cn(!onDelete && "ml-auto")}>
-          <XIcon size={16} />
-        </Button>
-      </div>
+      </PanelHead>
       {/* A new step starts with fresh fields: what you were typing belonged to the step before. No line under the title, as on every card on the stage. */}
-      <ScrollArea key={step.id} className="min-h-0 flex-1">
-        {readOnlyWhy && (
-          <p className="flex items-center gap-2 px-3 pb-2 text-xs text-muted-foreground">
-            <Lock aria-hidden size={13} className="shrink-0" />
-            {readOnlyWhy}
-          </p>
-        )}
-        <div className="flex flex-col px-3 pb-1.5">
-          {/* What the step does and when, on the rows' own grid: the words left, the time where the values stand. */}
-          <p className="flex h-8 items-center justify-between gap-3 text-[13px]">
-            <span className="flex min-w-0 items-center gap-1.5 font-medium">
-              <Way aria-hidden size={14} className="shrink-0 text-muted-foreground" />
-              <span className="truncate">{does.words}</span>
-            </span>
-            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-              {round(start)} to {round(end)} s
-            </span>
-          </p>
-          <Row label="Starts">
-            <Segmented
-              size="sm"
-              label="Starts"
-              value={rule}
-              disabled={off || others.length === 0}
-              onChange={(next) => edit({ start: startFor(next, followed ?? others[0]?.id, wait) })}
-              className="flex w-44 shrink-0 *:flex-1 *:px-1"
-              choices={RULES}
-            />
-          </Row>
-          {followed !== undefined && (
-            <Row label={rule === "after" ? "After" : "With"}>
-              <StepMenu motion={motion} timing={timing} words={words} steps={others} value={followed} disabled={off} onChange={(other) => edit({ start: startFor(rule, other, wait) })} />
-            </Row>
+      <ScrollArea key={step.id} fade className="min-h-0 flex-auto" viewportClassName="card-fresh">
+        <div className="card-fields flex flex-col gap-3 px-3 pt-1 pb-3.5">
+          {readOnlyWhy && (
+            <p className="-mb-1 flex gap-1.5 leading-4 text-muted-foreground">
+              <Lock aria-hidden size={12} className="mt-0.5 shrink-0" />
+              {readOnlyWhy}
+            </p>
           )}
-          <Row label="Wait">
-            <span className={CONTROL}>
-              <NumberField label="Wait" value={wait} unit="s" disabled={off} onCommit={(value) => edit({ start: waiting(step.start, value) })} />
-            </span>
-          </Row>
-          <Row
-            label={
-              <>
-                Time
-                {step.guess && <Tag className="ml-1">guess</Tag>}
-              </>
-            }
-          >
-            <span className={CONTROL}>
-              <NumberField label="Time" value={step.time} unit="s" least={NUDGE} disabled={off} onCommit={(time) => edit({ time })} />
-              {step.guess && !off && (
-                <Tool label={`Confirm ${AGENT}’s guess`} render={<Button variant="quiet" size="icon-sm" onClick={() => edit({ time: step.time })} />}>
-                  <Check />
-                </Tool>
-              )}
-            </span>
-          </Row>
-        </div>
-        {step.do === "move" && (
-          <div className="flex flex-col px-3 pt-2 pb-3">
-            {travel && (
-              <Row label={travel.kind === "turn" ? "Angle" : "Stroke"}>
-                <span className={CONTROL}>
-                  <NumberField label={travel.kind === "turn" ? "Angle" : "Stroke"} value={step.to} unit={unit} most={travel.kind === "turn" && travel.spins ? undefined : travel.travel} disabled={off} onCommit={(to) => edit({ to })} />
-                </span>
-              </Row>
+          <dl className="grid grid-cols-2 gap-x-2">
+            <Fact name={fact.name}>{fact.value}</Fact>
+            <Fact name="When">
+              {round(start)} → {round(end)} s
+            </Fact>
+          </dl>
+          <div className="flex flex-col gap-1.5">
+            <Field label="Starts" short>
+              <Segmented size="sm" label="Starts" value={rule} disabled={off || others.length === 0} onChange={(next) => edit({ start: startFor(next, followed ?? others[0]?.id, wait) })} className={EVEN} choices={RULES} />
+            </Field>
+            {followed !== undefined && (
+              <div className="pl-14">
+                <StepMenu motion={motion} timing={timing} words={words} steps={others} value={followed} disabled={off} onChange={(other) => edit({ start: startFor(rule, other, wait) })} />
+              </div>
             )}
-            <Row label="Top speed" info="Type a speed and the time follows.">
-              <span className={CONTROL}>
-                <NumberField
-                  label="Top speed"
-                  value={speeds.top}
-                  unit={`${unit}/s`}
-                  least={0.01}
-                  disabled={off || distance === 0}
-                  onCommit={(top) => edit({ time: Number(Math.max(NUDGE, moveTime(distance, top, profile)).toFixed(2)) })}
-                />
-              </span>
-            </Row>
-            <div className="pt-1.5">
-              <Setting label="Profile" value={speeds.speedUp ? `speeds up at ${round(speeds.speedUp)} ${unit}/s²` : "one speed"} info="How the move speeds up and slows down. Drag a corner for your own.">
-                <Segmented size="sm" label="Profile" value={named} onChange={(next) => next !== "own" && edit({ profile: next })} className={EVEN} choices={PROFILE_CHOICES} disabled={off} />
-                <ProfileGraph profile={profile} time={step.time} distance={distance} unit={unit} disabled={off} onChange={(own) => edit({ profile: own })} />
-              </Setting>
+            <div className="grid grid-cols-2 gap-x-2 gap-y-1.5">
+              <Stack label="Wait">
+                <NumberField label="Wait" value={wait} unit="s" disabled={off} onCommit={(value) => edit({ start: waiting(step.start, value) })} className={WHOLE} />
+              </Stack>
+              <Stack label="Time" mark={step.guess && <Tag>guess</Tag>}>
+                {/* Kinora's guess has its check inside the field, after the unit. */}
+                <span data-guess={(step.guess && !off) || undefined} className="relative flex">
+                  <NumberField label="Time" value={step.time} unit="s" least={NUDGE} disabled={off} onCommit={(time) => edit({ time })} className={WHOLE} />
+                  {step.guess && !off && (
+                    <Tool label={`Confirm ${AGENT}’s guess`} render={<Button variant="quiet" size="icon-sm" onClick={() => edit({ time: step.time })} className="absolute top-0.5 right-0.5 size-6" />}>
+                      <Check className="size-3.5" />
+                    </Tool>
+                  )}
+                </span>
+              </Stack>
+              {travel && step.do === "move" && (
+                <Stack label={travel.kind === "turn" ? "Angle" : "Stroke"}>
+                  <NumberField label={travel.kind === "turn" ? "Angle" : "Stroke"} value={step.to} unit={unit} most={travel.kind === "turn" && travel.spins ? undefined : travel.travel} disabled={off} onCommit={(to) => edit({ to })} className={WHOLE} />
+                </Stack>
+              )}
+              {step.do === "move" && (
+                <Stack label="Top speed" info="Type a speed and the time follows.">
+                  <NumberField
+                    label="Top speed"
+                    value={speeds.top}
+                    unit={`${unit}/s`}
+                    least={0.01}
+                    disabled={off || distance === 0}
+                    onCommit={(top) => edit({ time: Number(Math.max(NUDGE, moveTime(distance, top, profile)).toFixed(2)) })}
+                    className={WHOLE}
+                  />
+                </Stack>
+              )}
             </div>
           </div>
-        )}
-        {step.do === "pass" && (
-          <div className="flex flex-col px-3 pt-2 pb-3">
-            <Row label="Passes to" info="Who holds it from the moment this step starts. It keeps its place as it changes hands. On another carried thing, such as its pallet, it goes wherever that goes. On the ground it stays where it is; away, it leaves the machine and fades out.">
-              <PickMenu
-                label="Passes to"
-                value={step.to}
-                disabled={off}
-                onChange={(to) => edit({ to })}
-                options={[...holders, ...otherThings, { value: GROUND, label: "The ground" }, { value: AWAY, label: "Away" }]}
-              />
-            </Row>
-            {step.to !== AWAY && (
-              <Row label="Shows up at" info="For a thing that comes back into the machine: the station it shows up at, fading in. Leave it where it is for a thing that only changes hands.">
+          {step.do === "move" && (
+            <div className="flex flex-col">
+              <div className="flex h-6 items-center gap-0.5 text-muted-foreground">
+                Profile
+                <Info label="Profile">How the move speeds up and slows down. Drag a corner for your own.</Info>
+                <span className="ml-auto truncate text-(length:--fs-note) tabular-nums">{speeds.speedUp ? `speeds up at ${round(speeds.speedUp)} ${unit}/s²` : "one speed"}</span>
+              </div>
+              <Segmented size="sm" label="Profile" value={named} onChange={(next) => next !== "own" && edit({ profile: next })} className={EVEN} choices={PROFILE_CHOICES} disabled={off} />
+              <div className="pt-2.5">
+                <ProfileGraph profile={profile} time={step.time} distance={distance} unit={unit} disabled={off} start={start} onFrame={onFrame} onChange={(own) => edit({ profile: own })} />
+              </div>
+            </div>
+          )}
+          {step.do === "pass" && (
+            <div className="flex flex-col">
+              <Field label="Passes to" info="Who holds it from the moment this step starts. It keeps its place as it changes hands. On another carried thing, such as its pallet, it goes wherever that goes. On the ground it stays where it is; away, it leaves the machine and fades out.">
                 <PickMenu
-                  label="Shows up at"
-                  value={step.at ?? ""}
+                  label="Passes to"
+                  value={step.to}
                   disabled={off}
-                  onChange={(at) => onChange?.({ ...without(step, "at"), ...(at && { at }), by: "you" })}
-                  options={[{ value: "", label: "Where it is" }, ...motion.stations.map((station) => ({ value: station.name, label: station.name }))]}
+                  onChange={(to) => edit({ to })}
+                  className={WHOLE}
+                  options={[...holders, ...otherThings, { value: GROUND, label: "The ground" }, { value: AWAY, label: "Away" }]}
                 />
-              </Row>
-            )}
-          </div>
-        )}
-        {mountable && (
-          <div className="flex flex-col px-3 pb-3">
-            <Row
-              label="Mounted on"
-              info={
-                travel
-                  ? "A group mounted on another moves with it, such as a gripper on its lift. This holds for the group, in all its steps."
-                  : "A belt mounted on a slide or turn moves with it, and so does what rides on it, such as a conveyor section on a lift. This holds for the belt, in all its steps."
-              }
-            >
-              <PickMenu
-                label="Mounted on"
-                value={mountable.on ?? ""}
-                disabled={!onFound}
-                onChange={(on) => onFound?.({ ...without(mountable, "on"), ...(on && { on }) })}
-                options={[{ value: "", label: "Nothing" }, ...holders.filter((found) => found.value !== mountable.id && motion.groups.some((other) => other.id === found.value))]}
-              />
-            </Row>
-            {travel && (
-              <>
-                <Row
-                  label="Carries"
-                  info="What it takes along, from the point where it meets it. Lifts: a lifter takes the thing up, and on its way back sets it down at that point, on what held it before. Pushes: a pusher takes the thing along, and leaves it where it pushed it the moment it goes back. This holds for the group, in all its steps."
-                >
-                  <Segmented
-                    size="sm"
-                    label="Carries what stands on it"
-                    value={travel.carries?.way ?? (travel.carries ? "lifts" : "no")}
-                    disabled={!onFound}
-                    onChange={(next) => onFound?.({ ...without(travel, "carries"), ...(next !== "no" && { carries: { from: travel.carries?.from ?? 0, ...(next === "pushes" && { way: next }) } }) })}
-                    className="flex w-44 shrink-0 *:flex-1 *:px-1"
-                    choices={CARRY_CHOICES}
+              </Field>
+              {step.to !== AWAY && (
+                <Field label="Shows up at" info="For a thing that comes back into the machine: the station it shows up at, fading in. Leave it where it is for a thing that only changes hands.">
+                  <PickMenu
+                    label="Shows up at"
+                    value={step.at ?? ""}
+                    disabled={off}
+                    onChange={(at) => onChange?.({ ...without(step, "at"), ...(at && { at }), by: "you" })}
+                    className={WHOLE}
+                    options={[{ value: "", label: "Where it is" }, ...motion.stations.map((station) => ({ value: station.name, label: station.name }))]}
                   />
-                </Row>
-                {travel.carries && (
-                  <Row label="Meets it at" info="How far along its travel it is when it touches what it carries. A pop-up that rises 10 mm before it reaches the pallet meets it at 10.">
-                    <span className={CONTROL}>
-                      <NumberField label="Meets it at" value={travel.carries.from} unit={unit} most={travel.travel} disabled={!onFound} onCommit={(from) => onFound?.({ ...travel, carries: { ...travel.carries!, from } })} />
-                    </span>
-                  </Row>
-                )}
-                <Row label="Starts at" info="Where it stands as the cycle starts. The drawing may show it somewhere else, such as a stopper drawn down that is up when the cycle starts. This holds for the group, in all its steps.">
-                  <span className={CONTROL}>
+                </Field>
+              )}
+            </div>
+          )}
+          {started.length > 0 && (
+            <Part title="What it starts">
+              <ul className="-mx-1.5 flex flex-col">
+                {started.map((next) => (
+                  <StartedStep key={next.id} motion={motion} timing={timing} words={words} step={next} onChoose={onChoose} />
+                ))}
+              </ul>
+            </Part>
+          )}
+          {mountable && (
+            <Part title={`${travel ? "This group" : "This belt"}, in all its steps`}>
+              <Field
+                label="Mounted on"
+                info={
+                  travel
+                    ? "A group mounted on another moves with it, such as a gripper on its lift. This holds for the group, in all its steps."
+                    : "A belt mounted on a slide or turn moves with it, and so does what rides on it, such as a conveyor section on a lift. This holds for the belt, in all its steps."
+                }
+              >
+                <PickMenu
+                  label="Mounted on"
+                  value={mountable.on ?? ""}
+                  disabled={!onFound}
+                  onChange={(on) => onFound?.({ ...without(mountable, "on"), ...(on && { on }) })}
+                  className={WHOLE}
+                  options={[{ value: "", label: "Nothing" }, ...holders.filter((found) => found.value !== mountable.id && motion.groups.some((other) => other.id === found.value))]}
+                />
+              </Field>
+              {travel && (
+                <>
+                  <Field
+                    label="Carries"
+                    info="What it takes along, from the point where it meets it. Lifts: a lifter takes the thing up, and on its way back sets it down at that point, on what held it before. Pushes: a pusher takes the thing along, and leaves it where it pushed it the moment it goes back. This holds for the group, in all its steps."
+                  >
+                    <Segmented
+                      size="sm"
+                      label="Carries what stands on it"
+                      value={travel.carries?.way ?? (travel.carries ? "lifts" : "no")}
+                      disabled={!onFound}
+                      onChange={(next) => onFound?.({ ...without(travel, "carries"), ...(next !== "no" && { carries: { from: travel.carries?.from ?? 0, ...(next === "pushes" && { way: next }) } }) })}
+                      className={EVEN}
+                      choices={CARRY_CHOICES}
+                    />
+                  </Field>
+                  {travel.carries && (
+                    <Field label="Meets it at" info="How far along its travel it is when it touches what it carries. A pop-up that rises 10 mm before it reaches the pallet meets it at 10.">
+                      <NumberField label="Meets it at" value={travel.carries.from} unit={unit} most={travel.travel} disabled={!onFound} onCommit={(from) => onFound?.({ ...travel, carries: { ...travel.carries!, from } })} className={WHOLE} />
+                    </Field>
+                  )}
+                  <Field label="Starts at" info="Where it stands as the cycle starts. The drawing may show it somewhere else, such as a stopper drawn down that is up when the cycle starts. This holds for the group, in all its steps.">
                     <NumberField
                       label="Starts at"
                       value={startOfCycle(travel)}
@@ -340,32 +341,24 @@ export function StepCard({
                       most={travel.kind === "turn" && travel.spins ? undefined : travel.travel}
                       disabled={!onFound}
                       onCommit={(at) => onFound?.({ ...without(travel, "startsAt"), ...(at !== travel.modelledAt && { startsAt: at }) })}
+                      className={WHOLE}
                     />
-                  </span>
-                </Row>
-              </>
-            )}
-            {!("kind" in mountable) && (
-              <Row label="Speed" info="How fast the belt carries. Each thing rides at this speed and waits at its station once it gets there. At 0, each thing takes the whole run to reach its station. This holds for the belt, in all its runs.">
-                <span className={CONTROL}>
-                  <NumberField label="Speed" value={mountable.speed ?? 0} unit="mm/s" disabled={!onFound} onCommit={(speed) => onFound?.({ ...without(mountable, "speed"), ...(speed > 0 && { speed }) })} />
-                </span>
-              </Row>
-            )}
-          </div>
-        )}
-        {step.seeThrough && <SeeThroughList glass={step.seeThrough} onGlass={onGlass} />}
-        {step.why && (
-          <p className="flex gap-2 px-3 pt-1 pb-3 text-xs leading-5 text-muted-foreground">
-            <Sparkles aria-hidden size={13} className="mt-[3.5px] shrink-0" />
-            <span>
-              <span className="font-medium text-foreground">{AGENT}:</span> {step.why}
-            </span>
-          </p>
-        )}
+                  </Field>
+                </>
+              )}
+              {!("kind" in mountable) && (
+                <Field label="Speed" info="How fast the belt carries. Each thing rides at this speed and waits at its station once it gets there. At 0, each thing takes the whole run to reach its station. This holds for the belt, in all its runs.">
+                  <NumberField label="Speed" value={mountable.speed ?? 0} unit="mm/s" disabled={!onFound} onCommit={(speed) => onFound?.({ ...without(mountable, "speed"), ...(speed > 0 && { speed }) })} className={WHOLE} />
+                </Field>
+              )}
+            </Part>
+          )}
+          {step.seeThrough && <SeeThroughList glass={step.seeThrough} onGlass={onGlass} />}
+          {step.why && !why && <Reason>{step.why}</Reason>}
+        </div>
       </ScrollArea>
       {(onAsk || onApprove) && (
-        <div className="flex shrink-0 gap-1.5 border-t p-1.5">
+        <div className={CARD_FOOT}>
           {onApprove && (
             <Button
               variant="raised"
@@ -373,21 +366,73 @@ export function StepCard({
               aria-pressed={step.approved !== undefined}
               aria-label="Approve step"
               title={step.approved ? `Approved by ${step.approved.by}. Click to take it back.` : "Approve this step"}
-              className="flex-1 gap-1.5 pl-1.5"
+              className="flex-1"
               onClick={() => onApprove(!step.approved)}
             >
-              <ApprovedMark state={step.approved ? "all" : "none"} />
+              <ApprovedMark state={step.approved ? "all" : "none"} small />
               {step.approved ? "Approved" : "Approve step"}
             </Button>
           )}
           {onAsk && (
-            <ActionButton icon={SparklesIcon} variant="raised" size="sm" className="flex-1" onClick={() => onAsk([{ id: step.id, words: `${name}: ${does.words}` }])}>
+            <ActionButton icon={SparklesIcon} variant="raised" size="sm" className="flex-1" onClick={() => onAsk([{ id: step.id, words: `${name}: ${words.does(step, from).words}` }])}>
               Chat with {AGENT}
             </ActionButton>
           )}
         </div>
       )}
-    </animated.section>
+    </DetailsCard>
+  );
+}
+
+/** One fact under the title: its small name, and what it is. A long one wraps, never cut. */
+function Fact({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col">
+      <dt className="text-(length:--fs-note) leading-4 text-muted-foreground">{name}</dt>
+      <dd className="text-(length:--fs-name) leading-4.5 font-semibold break-words tabular-nums">{children}</dd>
+    </div>
+  );
+}
+
+/** Rows that belong together, under a quiet title. */
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="flex flex-col">
+      <p id={id} className="flex h-6 items-center text-muted-foreground">
+        {title}
+      </p>
+      {children}
+    </section>
+  );
+}
+
+/** A step this one sets going: what moves, why or what it does, and when. A click chooses it. */
+function StartedStep({ motion, timing, words, step, onChoose }: { motion: MotionFile; timing: Timing; words: Words; step: MotionStep; onChoose?: (step: MotionStep) => void }) {
+  const Icon = KIND_ICONS[kindOf(motion, step)];
+  const name = words.nameOf(ownerOf(step));
+  const does = words.does(step, moveFrom(motion, timing.times, step.id)).words;
+  return (
+    <li>
+      <button type="button" title={`${name}: ${does}`} disabled={!onChoose} onClick={() => onChoose?.(step)} className="card-row flex h-6.5 w-full items-center gap-2 px-1.5 text-left">
+        <Icon aria-hidden size={12} className="shrink-0" />
+        <span className="max-w-[60%] shrink-0 truncate font-medium">{name}</span>
+        <span className="min-w-0 flex-1 truncate text-muted-foreground">{shortWhy(step) ?? does}</span>
+        <span className="shrink-0 text-(length:--fs-note) text-muted-foreground tabular-nums">{round(timing.times.get(step.id)!.start)} s</span>
+      </button>
+    </li>
+  );
+}
+
+/** Why, in Kinora's own words. */
+function Reason({ children }: { children: string }) {
+  return (
+    <p className="flex gap-1.5 leading-4.5 text-muted-foreground">
+      <Sparkles aria-hidden size={12} className="mt-[3px] shrink-0" />
+      <span>
+        <span className="font-medium text-foreground">{AGENT}:</span> {children}
+      </span>
+    </p>
   );
 }
 
@@ -400,25 +445,20 @@ const partName = (path: string) => path.split("/").filter(Boolean).at(-1) ?? pat
  */
 function SeeThroughList({ glass, onGlass }: { glass: StepSeeThrough; onGlass?: (glass: StepSeeThrough | null) => void }) {
   return (
-    <section aria-label="See-through while it plays" className="flex flex-col gap-1.5 px-3 pt-1 pb-3">
-      <p className="flex h-7 items-center gap-1.5 text-[13px] font-medium">
-        <ScanEye aria-hidden size={14} className="shrink-0 text-muted-foreground" />
+    <section aria-label="See-through while it plays" className="flex flex-col gap-1.5">
+      <p className="flex h-6 items-center gap-1.5 text-muted-foreground">
+        <ScanEye aria-hidden size={14} className="shrink-0" />
         See-through while it plays
         <Tag className="ml-auto">{glass.accepted ? "accepted" : "proposed"}</Tag>
       </p>
-      <ul className="pane flex flex-col px-2.5 py-1.5 text-xs leading-5">
+      <ul className="pane flex flex-col px-2.5 py-1.5 leading-5">
         {glass.parts.map((path) => (
           <li key={path} title={path} className="truncate">
             {partName(path)}
           </li>
         ))}
       </ul>
-      <p className="flex gap-2 text-xs leading-5 text-muted-foreground">
-        <Sparkles aria-hidden size={13} className="mt-[3.5px] shrink-0" />
-        <span>
-          <span className="font-medium text-foreground">{AGENT}:</span> {glass.why}
-        </span>
-      </p>
+      <Reason>{glass.why}</Reason>
       {onGlass && (
         <div className="flex gap-1.5">
           {!glass.accepted && (
@@ -435,9 +475,6 @@ function SeeThroughList({ glass, onGlass }: { glass: StepSeeThrough; onGlass?: (
   );
 }
 
-/** What a step moves, for its icon: a belt, a slide, a turn or a carried thing. */
-const kindOf = (motion: MotionFile, step: MotionStep) => (step.do === "run" ? "belt" : step.do === "pass" ? "carried" : (motion.groups.find((group) => group.id === step.group)?.kind ?? "slide"));
-
 export type Option = { value: string; label: string; icon?: LucideIcon; detail?: string };
 
 /** One of a few things picked from a menu, as wide as every control in the card: each with its name, and an icon and a detail when it has them. */
@@ -447,7 +484,7 @@ export function PickMenu({ label, value, options, disabled, onChange, className 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger disabled={disabled} aria-label={label} className={cn("field group flex h-7 w-44 shrink-0 items-center gap-1.5 px-2 text-left transition-shadow disabled:opacity-50", className)}>
-        {Icon && <Icon aria-hidden size={14} className="shrink-0 text-muted-foreground" />}
+        {Icon && <Icon aria-hidden size={13} className="shrink-0" />}
         <span className="min-w-0 flex-1 truncate">{chosen?.label ?? value}</span>
         <ChevronDown aria-hidden size={14} className={cn("shrink-0 text-muted-foreground transition-transform group-aria-expanded:rotate-180", GLIDE)} />
       </DropdownMenuTrigger>
@@ -455,7 +492,7 @@ export function PickMenu({ label, value, options, disabled, onChange, className 
         <DropdownMenuRadioGroup aria-label={label} value={value} onValueChange={(next) => onChange(next as string)} className="flex flex-col gap-0.5">
           {options.map((option) => (
             <DropdownMenuRadioItem key={option.value} value={option.value} closeOnClick className={itemClass}>
-              {option.icon && <option.icon aria-hidden className="text-muted-foreground" />}
+              {option.icon && <option.icon aria-hidden />}
               <span className="min-w-0 flex-1 truncate">{option.label}</span>
               {option.detail && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{option.detail}</span>}
             </DropdownMenuRadioItem>
@@ -474,5 +511,5 @@ function StepMenu({ motion, timing, words, steps, value, disabled, onChange }: {
   };
   const chosen = motion.steps.find((step) => step.id === value);
   // The step it follows shows even when it may no longer be picked.
-  return <PickMenu label="The step it follows" value={value} disabled={disabled} onChange={onChange} options={chosen && !steps.includes(chosen) ? [option(chosen), ...steps.map(option)] : steps.map(option)} />;
+  return <PickMenu label="The step it follows" className={WHOLE} value={value} disabled={disabled} onChange={onChange} options={chosen && !steps.includes(chosen) ? [option(chosen), ...steps.map(option)] : steps.map(option)} />;
 }

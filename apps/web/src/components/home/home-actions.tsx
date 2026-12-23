@@ -10,8 +10,8 @@ import { OpenFolderDialog } from "@/components/open-folder-dialog";
 export function HomeActions() {
   return (
     <>
-      <OpenFolderDialog trigger={<ActionButton variant="raised" size="lg" icon={FolderOpenIcon}>Open folder…</ActionButton>} />
-      <NewWorkspaceDialog trigger={<ActionButton size="lg" icon={PlusIcon}>New workspace</ActionButton>} />
+      <OpenFolderDialog trigger={<ActionButton variant="raised" icon={FolderOpenIcon}>Open folder…</ActionButton>} />
+      <NewWorkspaceDialog trigger={<ActionButton icon={PlusIcon}>New workspace</ActionButton>} />
     </>
   );
 }

@@ -19,7 +19,6 @@ function reach(group: Group, holder: (id: string) => string): string {
   return group.kind === "slide" ? `${round(group.travel)} mm` : `${round(group.travel)}°`;
 }
 
-
 /**
  * A proposal as a list: its belts, its moving groups, the stations where pallets stop, then the
  * draft of the cycle. Click a belt or a group and its parts are marked and framed in 3D. Review
@@ -29,12 +28,12 @@ export function ProposalView({ proposal: listed, shown, onShow }: { proposal: Pr
   const { belts, groups, stations, cycle } = listed.proposal;
   const words = wordsFor(listed.proposal, cycle);
   const row = (key: string, icon: ReactNode, name: string, detail: string, paths: string[], sure: string) => (
-    <li key={key} className="flex h-9 items-center">
-      <Button variant="quiet" size="sm" aria-pressed={shown === key} title={name} className="min-w-0 flex-1 justify-start gap-2 pl-1.5" onClick={() => onShow({ key, paths })}>
-        <span className="text-muted-foreground">{icon}</span>
+    <li key={key} className="flex h-7 items-center">
+      <Button variant="quiet" size="sm" aria-pressed={shown === key} title={name} className="min-w-0 flex-1 justify-start gap-2 pl-1.5 text-(length:--fs-row)" onClick={() => onShow({ key, paths })}>
+        <span className="shrink-0 text-foreground">{icon}</span>
         <span className="truncate text-foreground">{name}</span>
         {sure !== "high" && <Tag className="shrink-0">{sure === "low" ? "unsure" : "fairly sure"}</Tag>}
-        <span className="ml-auto shrink-0 pl-2 text-muted-foreground tabular-nums">{detail}</span>
+        <span className="ml-auto min-w-0 shrink-2 truncate pl-2 text-muted-foreground tabular-nums">{detail}</span>
       </Button>
     </li>
   );
@@ -56,8 +55,8 @@ export function ProposalView({ proposal: listed, shown, onShow }: { proposal: Pr
       {stations.length > 0 && (
         <Section title="Stations" count={stations.length}>
           {stations.map((station) => (
-            <li key={station.name} className="flex h-9 items-center gap-2 px-1.5 text-[13px]">
-              <MapPin size={14} className="text-muted-foreground" />
+            <li key={station.name} className="flex h-7 items-center gap-2 px-1.5 text-(length:--fs-row)">
+              <MapPin size={14} className="shrink-0" />
               <span className="truncate">{station.name}</span>
             </li>
           ))}
@@ -67,8 +66,10 @@ export function ProposalView({ proposal: listed, shown, onShow }: { proposal: Pr
         <Section title="First draft of the cycle" count={cycle.length} ordered>
           {cycle.map((step, at) => {
             return (
-              <li key={step.id} title={step.why} className="flex min-h-9 items-baseline gap-2 px-1.5 py-2 text-[13px] leading-snug">
-                <span className="w-4 shrink-0 text-right text-muted-foreground tabular-nums">{at + 1}</span>
+              <li key={step.id} title={step.why} className="flex min-h-7 items-baseline gap-2 px-1.5 py-1.5 text-(length:--fs-row) leading-4.5">
+                <span className="shrink-0 text-right text-muted-foreground tabular-nums" style={{ minWidth: `${Math.max(2, String(cycle.length).length)}ch` }}>
+                  {at + 1}
+                </span>
                 <span className="min-w-0 flex-1">
                   {words.what(step)}
                   <span className="text-muted-foreground"> · {words.start(step)}</span>
@@ -87,7 +88,7 @@ function Section({ title, count, ordered = false, children }: { title: string; c
   const List = ordered ? "ol" : "ul";
   return (
     <section aria-label={title} className="border-t first:border-t-0">
-      <h3 className="flex h-9 items-center gap-1.5 px-3 text-[13px] font-medium">
+      <h3 className="flex h-9 items-center gap-1.5 px-3 text-(length:--fs-name) font-medium">
         {title}
         <Tag>{count}</Tag>
       </h3>

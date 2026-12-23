@@ -241,13 +241,17 @@ The **Quality** tab says how fine the picture is drawn. It is saved in `look.jso
   the tab says so. A file that is loading doesn't count. It never steps back up by itself: choose
   a level again, or open the page again. The 27 (clear of a 30 Hz screen) and the second and a half are a first guess, not
   measured on slow computers yet (`packages/viewer/src/pace.ts`).
-- **Sharp when still.** While you turn, move or zoom, the picture is drawn at 1× at most, and at
-  its own sharpness again 0.2 s after the camera rests (`SHARP_WHILE_TURNING` in `stage.ts`). So
-  Ultra or a sharpness above 1× looks the same in a still picture, and turns smoothly. Standard and
-  High draw at 1× or less already, so nothing changes there. On the 220 MB full line at Ultra and
+- **Sharp when still.** While the picture moves, it is drawn at 1× at most, and at its own sharpness again
+  0.2 s after it rests (`SHARP_WHILE_MOVING` in `stage.ts`): while you turn, move or zoom, while the camera
+  glides or the machine steps aside for a panel, in the tour, and while the cycle plays. So
+  Ultra or a sharpness above 1× looks the same in a still picture, and moves smoothly. On the 220 MB full line at Ultra and
   2× sharpness, on an Apple M4 at Retina size, turning went from 17 to 48 pictures a second.
+- **Less sharp only where it must be.** A moving picture that stays under 50 pictures a second is drawn with fewer
+  pixels, down to 0.6 of its sharpness along each side (`createEase` in `pace.ts`). It judges ten pictures at a time. When
+  fewer pixels don't make it faster, the time goes elsewhere, such as into a slow screen, so it gives them back. It
+  starts over for another machine, quality or size of the view. Not without a graphics chip, where the time goes into triangles.
 - **The shadow stays while the camera moves.** The sun stands still with the machine, so turning
-  the camera draws the picture again but not the shadow. Only a change to the machine draws the
+  the camera, or a panel that opens beside the machine, draws the picture again but not the shadow. Only a change to the machine draws the
   shadow again: a part that moves, hides, fades or is cut. At Automatic on the same full line this
   took turning from 37 to 48 pictures a second.
 - **Shadow on the floor** shows or hides the machine's shadow on the floor.
@@ -268,6 +272,10 @@ of the parts tree selects that part or sub-assembly. Both show the same selectio
   look olive. For someone who asked for less motion, and without a
   graphics chip, where each picture costs a lot, it holds still. A sub-assembly marks every part
   inside it.
+- The tree is slim, 22 px a row (32 px for a finger). A row ends with how many parts are inside it, or
+  "×4" for four copies of one design. The fasteners of one sub-assembly share one row at its end,
+  **Fasteners**, which opens to show them. While you scroll, the levels above the first row stay on top.
+  On Motion, a part that a belt or moving group names has a small sign of what moves it.
 - The tree opens the rows above the selected part, scrolls to its row and raises it. The arrow
   before a row opens and closes it, and with Alt every row inside it too; the row itself selects.
   Nothing closes by itself. **Collapse all** in the tree's title closes every row below the top
@@ -275,13 +283,13 @@ of the parts tree selects that part or sub-assembly. Both show the same selectio
 - **Search parts** in the tree's title, or ⌘F or Ctrl+F anywhere on the stage, pops a search
   box open below the title. It keeps the rows whose name has the words, with the levels above them
   opened, marks the words and says how many it found. A row of copies stays as you left it, and
-  opens to only the copies found. The filter in the box keeps all parts, the ones that show or the
+  opens to only the copies found. The choice under the box keeps all parts, the ones that show or the
   hidden ones. Enter selects the first row found. Escape clears the words, then shuts the box. An
-  empty box also shuts a moment after the pointer leaves the card, unless its filter menu is open.
+  empty box also shuts a moment after the pointer leaves the card.
   Shut, the box forgets its words and filter.
-- A card on the right says what is selected: its name, whether it is a part or a sub-assembly of
+- The details panel, called Part here, says what is selected: its name, whether it is a part or a sub-assembly of
   how many parts, how many copies of its design the machine has, and what it sits inside.
-- **Escape**, the card's close button, or a click beside the machine selects nothing. A drag turns
+- **Escape**, the close button of a floating card, or a click beside the machine selects nothing. A drag turns
   the model and never selects.
 - The address carries the selection as `?part=<path>`, so a copied link or a reload opens with the
   same part selected, also after going between Model and Look, which keeps the selection. The
@@ -309,8 +317,8 @@ is saved in the workspace. Builders and viewers can both do it, and nobody else 
 
 | Where | How |
 | --- | --- |
-| Parts tree | The eye at the end of every row: bright while the part shows |
-| Selected part's card | The eye after **Material**. Its tooltip says **Show** while the part is hidden |
+| Parts tree | The eye at the end of the row you point at, in the place of its amount. On a touch screen every row has it |
+| Selected part's panel | **Hide**, under the facts. It says **Show** while the part is hidden |
 | Keys | H hides the selected part, or shows it again. Shift+H shows every hidden part. I shows only the selected part |
 
 - Hiding a sub-assembly hides every part inside it. A row that stands for several copies hides
@@ -491,7 +499,10 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
   undo. While a menu or dialog is open, the number keys and F are its own.
 - The cube is cut into tiles like a keycap (`cube-shape.ts`): 6 faces with their corners cut off,
   a flat bevel on each of the 12 edges and a hexagon on each of the 8 corners, 26 pieces in all.
-  A light seam shows between the tiles and fades toward the back, as the outline does. The piece
+  A light seam shows between the tiles and fades toward the back, as the outline does. While
+  **See-through** is on the cube is glass (`glass`): you see its far edges, the ring, the axes and the
+  machine through it, and only the names on it stay solid. The far tiles and seams are drawn first,
+  then the near ones, and a stencil keeps the outline from showing through. The piece
   under the pointer turns see-through lime, the live colour, and a click looks from it. It
   stands on a compass ring, north at the back, with the X, Y and Z axes from its front left bottom
   corner in red, green and blue, as in every CAD program: the one place blue is used (`viewCube` in
@@ -822,12 +833,35 @@ on. All three are for you only, saved on this computer (`motionArrows`, `arrowSi
 `coveredBottom` is how many pixels along the box's bottom lie under a card, such as the timeline:
 the model is framed in the free part above it, as beside the side cards.
 
+## The panels
+
+Three panels stand beside the 3D view: **Parts**, the details of what you chose (**Part** on Model,
+**Step** on Motion, **Look** on Look) and **Chat**. Each stands on the left, on the right, or floats:
+
+- Drag a panel by its title, or by its upright name on the strip. A box shows where it lands: a whole side,
+  the top or bottom half of a side, or beside another panel, where they share a place and you switch between
+  them. Anywhere else it floats. Escape puts it back, and so does letting go over the strip its name is on. A
+  right-click on the title or the name lists the same places.
+- Drag a side's edge for its width, and the line between two halves to share the room. A double-click
+  sets either back. The button at the end of a title folds the side to a strip of upright names.
+- **Settings › Appearance › Panels** and the Display card have three ready-made layouts: **Both
+  sides** (the first one: Parts on the left, the rest on the right), **Floating** and **All right**.
+
+Where the panels stand is saved on this computer (`panels` in settings.json); widths, the halves and what
+is folded stay in this browser. **Text size** (`textSize`) makes the words in them one pixel bigger. In a
+window under 1080 px wide they all float, and on a phone they are drawers.
+
+The rules, such as what a drop does, are in `components/model/panels.ts` (no screen in them, with tests).
+`use-panels.ts` keeps the state, and `panel-frame.tsx` draws it. The 3D view lies under everything: the stage
+tells it how much is covered (`covered`, `coveredRight`, `coveredBottom`), so Fit and the first
+picture keep the machine in the free part, and the camera glides along as a side opens.
+
 ## See-through
 
 **See-through**, under **Display** on the stage and in Settings › Appearance, is one setting saved
 on this computer (`seeThrough` in settings.json). The Display card's switches live in one store,
 `SavedChoices` in `components/saved-choices.tsx`, filled from settings.json when the page is sent. Off, the frosted menus and cards and the
-see-through notes over the 3D view turn solid at once (`data-solid` on `<html>`, set before the page
+see-through notes over the 3D view, the panels at its sides and the view cube turn solid at once (`data-solid` on `<html>`, set before the page
 is sent). Their blur is drawn again with every picture, so turning it off helps when the view feels
 slow.
 

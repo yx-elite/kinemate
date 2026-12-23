@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createPace, SLOW_BELOW, SLOW_REPORTS } from "./pace.ts";
+import { createEase, createPace, EASE_FRAMES, EASE_SETTLES, LEAST_SHARE, SLOW_BELOW, SLOW_REPORTS } from "./pace.ts";
 
 const slow = SLOW_BELOW - 1;
 
@@ -26,5 +26,66 @@ describe("createPace", () => {
     expect(pace.saw(slow)).toBe(true);
     almostSlow(pace).again();
     expect(pace.saw(slow)).toBe(false);
+  });
+});
+
+describe("createEase", () => {
+  /** Draws moving pictures at `fps`, enough to be judged also right after a change, and says whether the share changed. */
+  const run = (ease: ReturnType<typeof createEase>, fps: number) => {
+    const share = ease.share;
+    for (let picture = 0; picture < EASE_FRAMES + EASE_SETTLES && ease.share === share; picture++) ease.took(1 / fps);
+    return ease.share !== share;
+  };
+
+  it("leaves a smooth picture as sharp as it is", () => {
+    const ease = createEase();
+    expect(run(ease, 60)).toBe(false);
+    expect(ease.share).toBe(1);
+  });
+
+  it("takes pixels off a rough one, more when that is not enough yet, and never below the least", () => {
+    const ease = createEase();
+    expect(run(ease, 40)).toBe(true);
+    const first = ease.share;
+    expect(first).toBeLessThan(1);
+    // Faster, but not smooth.
+    expect(run(ease, 47)).toBe(true);
+    expect(ease.share).toBeLessThan(first);
+    ease.rest();
+    run(ease, 10);
+    expect(ease.share).toBe(LEAST_SHARE);
+  });
+
+  it("gives them back when fewer pixels make it no faster, and leaves it then", () => {
+    const ease = createEase();
+    run(ease, 30);
+    expect(run(ease, 30)).toBe(true);
+    expect(ease.share).toBe(1);
+    expect(run(ease, 20)).toBe(false);
+    expect(ease.share).toBe(1);
+    // Another machine starts over.
+    ease.again();
+    expect(run(ease, 30)).toBe(true);
+  });
+
+  it("does not count the hitch of its own change", () => {
+    const ease = createEase();
+    run(ease, 40);
+    const share = ease.share;
+    ease.took(0.15);
+    for (let picture = 1; picture < EASE_FRAMES + EASE_SETTLES; picture++) ease.took(1 / 60);
+    expect(ease.share).toBe(share);
+  });
+
+  it("counts each movement on its own, and skips a long wait", () => {
+    const ease = createEase();
+    run(ease, 40);
+    const share = ease.share;
+    // A glide that was cheaper, then the cycle that costs more: no proof that fewer pixels don't help.
+    ease.rest();
+    expect(run(ease, 55)).toBe(false);
+    expect(ease.share).toBe(share);
+    ease.took(3);
+    expect(ease.share).toBe(share);
   });
 });

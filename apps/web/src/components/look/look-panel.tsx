@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { type Choice, Segmented } from "@/components/segmented";
 import { XIcon } from "@/components/icons/x";
-import { CARD_TITLE, CARD_TITLE_ROW } from "@/components/model/stage-card";
+import { PanelHead, usePanel } from "@/components/model/panel";
+import { CARD_TITLE } from "@/components/model/stage-card";
 import { buttonVariants } from "@/components/ui/button";
 import { useKeptWidth } from "@/hooks/use-kept-width";
 import { MachineColours } from "./colour-picker";
@@ -62,6 +63,7 @@ export function LookTitle() {
 export function LookPanel({ light, onLight, background, onBackground, materials, onMaterials, found, selected, copies, quality, onQuality, drawn, onFactoryHandles, onPointMaterial, state, viewingWhy, titled = true, closeHref, className }: Props) {
   // A part selected before the panel opens, such as from the part's card, opens on its material.
   const [tab, setTab] = useState<Tab>(selected === null ? "scene" : "materials");
+  const { side } = usePanel();
   const [factoryOpen, setFactoryOpen] = useState(false);
   // The handles on the factory floor show while its page does.
   const handles = tab === "scene" && factoryOpen && background.backdrop === "factory";
@@ -78,17 +80,18 @@ export function LookPanel({ light, onLight, background, onBackground, materials,
   const machineColours = useMemo(() => (found?.used ?? []).map(({ colour }) => colour), [found]);
   return (
     <MachineColours value={machineColours}>
-      <div className={cn("flex min-h-0 flex-col", className)}>
+      {/* On a side the panel is there before its settings are, so they fade in. */}
+      <div className={cn("flex min-h-0 flex-col", side !== null && "card-fresh", className)}>
         {/* The panel's own title row, as on every card on the stage. */}
         {titled && (
-          <div className={CARD_TITLE_ROW}>
+          <PanelHead>
             <LookTitle />
-            {closeHref && (
+            {side === null && closeHref && (
               <Link href={closeHref} aria-label="Close the look settings" className={buttonVariants({ variant: "quiet", size: "icon-sm" })}>
                 <XIcon size={16} />
               </Link>
             )}
-          </div>
+          </PanelHead>
         )}
         {/* The tabs fill the panel's width, each as wide as the others. */}
         <div className="shrink-0 px-3 pt-1 pb-2">

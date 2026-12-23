@@ -140,7 +140,7 @@ function Preview({ revision, src, href, look }: { revision: Processed; src: stri
           <span className="truncate text-xs font-medium">{revision.fileName}</span>
         </span>
         <span aria-hidden className={buttonVariants({ variant: "raised", size: "sm" })}>
-          Open in 3D
+          <span>Open in 3D</span>
         </span>
       </span>
       {/* Who processed it, and when: the one thing about this model the page says nowhere else. */}

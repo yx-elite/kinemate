@@ -27,7 +27,7 @@ function ViewingNote({ label, lead, more, now, children }: { label: string; lead
       <div className="flex shrink-0 items-center gap-[3px]">
         {children}
         <Link href={now} className={buttonVariants({ variant: "raised", size: "sm" })}>
-          Back to current
+          <span>Back to current</span>
         </Link>
       </div>
     </div>

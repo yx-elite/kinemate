@@ -3,12 +3,12 @@
 import type { DrawnBox, MotionChange, MotionFile, Up } from "@kinemate/schema";
 import type { DrawnFace, PreviewHandle } from "@kinemate/viewer";
 import { FlipVertical2, MousePointerClick, RotateCcw, X } from "lucide-react";
-import { motion as animated, useReducedMotion } from "motion/react";
 import { type RefObject, useRef, useState } from "react";
 import { toast } from "sonner";
-import { XIcon } from "@/components/icons/x";
 import { Group, Info } from "@/components/look/parts";
-import { CARD_TITLE_ROW } from "@/components/model/stage-card";
+import { DetailsCard } from "@/components/model/details-card";
+import { PanelHead } from "@/components/model/panel";
+import { CARD_FOOT } from "@/components/model/stage-card";
 import { Tool, useDoneKeys } from "@/components/model/stage-tools";
 import { NumberField } from "@/components/number-field";
 import { Segmented } from "@/components/segmented";
@@ -101,9 +101,6 @@ const SIGNS = [
   { value: "+", label: "+" },
 ] as const;
 
-/** How the card comes and goes, as the step's card does. */
-const CARD_GLIDE = { duration: 0.3, ease: [0.23, 1, 0.32, 1] as const };
-
 type Props = {
   draft: MoveDraft;
   /** Whether its parts draw, so it can be made. */
@@ -120,7 +117,7 @@ type Props = {
 };
 
 /**
- * The card on the stage's right while you make a move: its name, a slide, a turn or a belt, the way
+ * The card in the details panel while you make a move: its name, a slide, a turn or a belt, the way
  * it goes, along an axis or square to a face you pick, then how far a slide or turn goes and where
  * the drawing shows it, or a belt's speed, and its parts. A turn goes about the middle of its parts,
  * or about the middle of the face you picked, such as the end of its pin. Enter makes it and Escape
@@ -128,8 +125,6 @@ type Props = {
  */
 export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick, onRemove, onMake, onCancel }: Props) {
   const keys = useDoneKeys<HTMLElement>(onMake, onCancel);
-  const still = useReducedMotion();
-  const away = { opacity: 0, x: still ? 0 : 16 };
   const named = axisName(draft.axis);
   const unit = draft.kind === "turn" ? "°" : "mm";
   const set = (next: Partial<MoveDraft>) => onChange({ ...draft, ...next });
@@ -138,26 +133,17 @@ export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick
   const Icon = KIND_ICONS[draft.kind];
   const ready = measured && draft.parts.length > 0;
   return (
-    <animated.section
-      {...keys}
-      aria-label="New move"
-      initial={away}
-      animate={{ opacity: 1, x: 0 }}
-      exit={away}
-      transition={still ? { duration: 0 } : CARD_GLIDE}
-      className="menu pointer-events-auto flex max-h-full w-80 max-w-full flex-col overflow-hidden p-0 text-[13px]"
-    >
-      <div className={CARD_TITLE_ROW}>
-        <Icon aria-hidden size={15} className="shrink-0 text-muted-foreground" />
-        <h2 className="text-sm font-semibold">New move</h2>
-        <Info label="a new move">Click parts in 3D or in the list to add them or take them away. Then give it steps on the timeline.</Info>
-        <Button variant="quiet" size="icon-sm" aria-label="Cancel the new move" onClick={onCancel} className="ml-auto">
-          <XIcon size={16} />
-        </Button>
-      </div>
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-4 px-3 pb-3">
-          <Input aria-label="Name of the move" value={draft.name} maxLength={80} onChange={(event) => set({ name: event.target.value })} className="h-7 w-full" />
+    <DetailsCard {...keys} aria-label="New move">
+      <PanelHead close="Cancel the new move" onClose={onCancel}>
+        <Icon aria-hidden size={14} className="shrink-0" />
+        <h2 className="text-(length:--fs-name) font-semibold">New move</h2>
+        <span className="-ml-1 flex-1">
+          <Info label="a new move">Click parts in 3D or in the list to add them or take them away. Then give it steps on the timeline.</Info>
+        </span>
+      </PanelHead>
+      <ScrollArea fade className="min-h-0 flex-auto">
+        <div className="card-fields flex flex-col gap-3.5 px-3 pt-0.5 pb-3.5">
+          <Input aria-label="Name of the move" value={draft.name} maxLength={80} onChange={(event) => set({ name: event.target.value })} className="h-7 w-full px-2" />
           <Segmented size="sm" label="Kind" value={draft.kind} onChange={onKind} className="flex w-full *:flex-1 *:px-1" choices={KINDS} />
           <Group label={turn ? "Turns about" : "Way"} info={turn ? "The axis it turns about, along X, Y or Z, or square to a face you pick." : "The way it goes, along X, Y or Z, or straight out of a face you pick."}>
             {() => (
@@ -167,8 +153,8 @@ export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick
                   {named ? (
                     <Segmented size="sm" label="Sign of the way" value={named.slice(0, 1) as "+" | "−"} onChange={(sign) => sign !== named.slice(0, 1) && flip()} className="flex shrink-0 *:w-7 *:px-0" choices={SIGNS} />
                   ) : (
-                    <Button variant="raised" size="sm" onClick={flip} className="shrink-0 pl-1.5">
-                      <FlipVertical2 size={14} />
+                    <Button variant="raised" size="sm" onClick={flip}>
+                      <FlipVertical2 />
                       Flip
                     </Button>
                   )}
@@ -180,13 +166,13 @@ export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick
                     className="flex min-w-0 flex-1 *:flex-1 *:px-1"
                     choices={named ? AXES : SLANTED}
                   />
-                  <Button variant="raised" size="sm" onClick={onPick} className="shrink-0 pl-1.5">
-                    <MousePointerClick size={14} />
+                  <Button variant="raised" size="sm" onClick={onPick}>
+                    <MousePointerClick />
                     Pick face
                   </Button>
                 </div>
                 {turn && (
-                  <p className="flex h-7 items-center gap-1 text-xs text-muted-foreground">
+                  <p className="flex h-7 items-center gap-1 text-(length:--fs-note) text-muted-foreground">
                     Pivot:
                     <span className="truncate font-medium text-foreground tabular-nums">{draft.pivot ? `${draft.pivot.map((part) => Math.round(part)).join(", ")} mm` : "Middle of its parts"}</span>
                     <Info label="the pivot">The point it turns about. Pick the face at the end of its pin or shaft: the pivot goes to that face&apos;s middle.</Info>
@@ -216,7 +202,7 @@ export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick
               </div>
               {/* Where it stands on its stroke, as you drag: a tenth of its unit at a time. */}
               <Slider label="Drawn at" value={draft.drawnAt} min={0} max={draft.travel} step={0.1} onChange={(drawnAt) => set({ drawnAt })} valueText={(at) => `${at} ${unit}`} />
-              <p className="-mt-1 flex justify-between text-xs text-muted-foreground tabular-nums">
+              <p className="-mt-1 flex justify-between text-(length:--fs-note) text-muted-foreground tabular-nums">
                 <span>0</span>
                 <span>
                   {draft.travel} {unit}
@@ -226,7 +212,7 @@ export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick
           )}
           <Group label="Parts" action={<Tag>{draft.parts.length}</Tag>}>
             {() => (
-              <div className="-mt-1 flex flex-col text-xs">
+              <div className="-mt-1 flex flex-col text-(length:--fs-note)">
                 <ul aria-label="Parts of the move" className="flex flex-col">
                   {draft.parts.map((path) => (
                     <li key={path} title={path} className="flex h-7 items-center gap-2">
@@ -243,7 +229,7 @@ export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick
           </Group>
         </div>
       </ScrollArea>
-      <div className="flex shrink-0 items-center justify-end gap-1.5 border-t p-1.5">
+      <div className={`${CARD_FOOT} justify-end`}>
         <Tool label="Cancel" keys="esc" render={<Button variant="raised" size="sm" onClick={onCancel} />}>
           Cancel
         </Tool>
@@ -251,6 +237,6 @@ export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick
           Make move
         </Tool>
       </div>
-    </animated.section>
+    </DetailsCard>
   );
 }

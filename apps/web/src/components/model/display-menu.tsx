@@ -10,8 +10,11 @@ import { Segmented } from "@/components/segmented";
 import { separatorClass } from "@/components/ui/dropdown-menu";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { usePanelLayout } from "@/components/settings/panel-places";
+import { usePhone } from "@/hooks/use-phone";
+import { useRoomy } from "@/hooks/use-roomy";
 import { BarCard } from "./bar-card";
-
+import { LAYOUT_CHOICES } from "./panels";
 
 /** The counters, in the order they show over the stage. */
 const COUNTERS: { key: keyof Counters; label: string }[] = [
@@ -55,9 +58,20 @@ export function DisplayMenu({ counters, onCounters, grid, onGrid, smaller, small
   /** The stop at or just under the chosen size, so a size kept from before still lands on one. */
   const step = SMALL_STEPS.findLastIndex((size) => size <= smaller);
   const { choices, choose, error } = useSavedChoices();
+  const panels = usePanelLayout();
+  const phone = usePhone();
+  const roomy = useRoomy();
   return (
     <BarCard label="Display" icon={<SlidersHorizontal size={16} />} className="w-68">
         <div className="px-2">
+          {roomy && !phone && (
+            <div className="pb-1.5">
+              <Row label="Panels" info="Where they stand. Drag a panel by its title to move just that one.">
+                {panels.layout === null && <span className="text-xs font-normal text-muted-foreground">Your own</span>}
+              </Row>
+              <Segmented label="Panels" size="sm" className={EVEN} value={panels.layout ?? ""} onChange={(layout) => layout && panels.choose(layout)} choices={LAYOUT_CHOICES} />
+            </div>
+          )}
           <Row label="Floor grid">
             <Switch label="Floor grid" checked={grid} onChange={onGrid} />
           </Row>

@@ -107,6 +107,28 @@ export type VoiceChange = z.infer<typeof VoiceChange>;
 export const ArrowSize = z.enum(["small", "medium", "large"]);
 export type ArrowSize = z.infer<typeof ArrowSize>;
 
+/** A panel beside the 3D view: the parts tree, the details of what you chose (a step, a part or the look), and the chat. */
+export const PanelId = z.enum(["parts", "details", "chat"]);
+export type PanelId = z.infer<typeof PanelId>;
+/** One side of the stage, top to bottom: one stack, or two that split it. The panels of one stack share its place as tabs. */
+const PanelSide = z.array(z.array(PanelId).min(1)).max(2);
+/** Where each panel stands: in a stack on the left or right side, or floating over the 3D view. Every panel stands in one place. */
+export const PanelPlaces = z
+  .object({ left: PanelSide, right: PanelSide, float: z.array(PanelId) })
+  .refine(({ left, right, float }) => [...left.flat(), ...right.flat(), ...float].toSorted().join() === [...PanelId.options].toSorted().join(), "Every panel stands in exactly one place.");
+export type PanelPlaces = z.infer<typeof PanelPlaces>;
+/** The ready-made places Settings offers: the parts on the left and the rest on the right, all floating, or all on the right. */
+export const PANEL_LAYOUTS = {
+  sides: { left: [["parts"]], right: [["details", "chat"]], float: [] },
+  float: { left: [], right: [], float: ["parts", "details", "chat"] },
+  right: { left: [], right: [["parts", "details", "chat"]], float: [] },
+} as const satisfies Record<string, Readonly<{ left: readonly (readonly PanelId[])[]; right: readonly (readonly PanelId[])[]; float: readonly PanelId[] }>>;
+const USUAL_PANELS: PanelPlaces = { left: [["parts"]], right: [["details", "chat"]], float: [] };
+
+/** How big the words of the panels beside the 3D view are. */
+export const TextSize = z.enum(["small", "larger"]);
+export type TextSize = z.infer<typeof TextSize>;
+
 export const AppSettings = z.object({
   format: z.literal(1),
   provider: Provider.nullable(),
@@ -138,6 +160,10 @@ export const AppSettings = z.object({
   arrowSize: ArrowSize.default("medium"),
   /** The names of the cycle's belts, slides, turns and stations, as tags on the Motion page. */
   motionLabels: z.boolean().default(false),
+  /** Where the panels beside the 3D view stand. Older files leave it out. */
+  panels: PanelPlaces.default(USUAL_PANELS),
+  /** How big the words of those panels are. Older files leave it out. */
+  textSize: TextSize.default("small"),
   /** What you last chose in the Share window. Older files leave it out. */
   share: withDefaults(ShareChoices.shape, USUAL_SHARE).default(USUAL_SHARE),
   /** Voice input. Older files leave it out. */
@@ -163,6 +189,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   motionArrows: true,
   arrowSize: "medium",
   motionLabels: false,
+  panels: USUAL_PANELS,
+  textSize: "small",
   share: USUAL_SHARE,
   voice: DEFAULT_VOICE,
 };
@@ -186,6 +214,8 @@ export const SettingsChange = z
     motionArrows: AppSettings.shape.motionArrows.unwrap(),
     arrowSize: AppSettings.shape.arrowSize.unwrap(),
     motionLabels: AppSettings.shape.motionLabels.unwrap(),
+    panels: PanelPlaces,
+    textSize: TextSize,
     share: ShareChoices,
     voice: AppSettings.shape.voice.unwrap(),
   })

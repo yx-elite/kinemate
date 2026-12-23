@@ -1,23 +1,31 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { cn } from "cn";
 import { useIconHover } from "@/components/animated-icon";
 import { ArrowLeftIcon } from "@/components/icons/arrow-left";
+import { BrandName } from "@/components/brand-name";
 import { Tag } from "@/components/tag";
 import type { AnimatedIcon, IconHandle } from "@/components/still-icon";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useThumb } from "@/hooks/use-thumb";
 
 /** A panel row. Rows, the title and the back link all start 16 px in, so their left edges line up. */
 export const panelRow =
   "item flex h-9 w-full shrink-0 items-center gap-2.5 px-2 text-left text-sm transition-[background-color,box-shadow] aria-[current=page]:font-medium";
 
-/** The panel's column. Every panel starts with this. */
-export function PanelBody({ children }: { children: ReactNode }) {
+/** The panel's column. Every panel starts with this. The raised look of the page you are on slides from row to row, also when a page draws the panel anew: `name` says which panel it is. */
+export function PanelBody({ name, children }: { name: string; children: ReactNode }) {
+  const pathname = usePathname();
+  const { track, thumb, placed } = useThumb<HTMLDivElement>('[aria-current="page"]', [pathname], `panel-${name}`);
   return (
-    <ScrollArea className="h-full w-full min-w-[200px]" viewportClassName="flex flex-col gap-0.5 px-2 pb-3">
-      {children}
+    <ScrollArea className="h-full w-full min-w-[200px]">
+      <div ref={track} data-slides={placed ? "" : undefined} className="relative isolate flex flex-col gap-0.5 px-2 pb-3">
+        {thumb}
+        {children}
+      </div>
     </ScrollArea>
   );
 }
@@ -39,11 +47,11 @@ export function PanelSplit({ top, children }: { top: ReactNode; children: ReactN
 }
 
 /** The panel's name. Without a back link above it, it sits in the 56 px top band. */
-export function PanelTitle({ children, action }: { children: string; action?: ReactNode }) {
+export function PanelTitle({ children, action, brand }: { children: string; action?: ReactNode; /** The title is the app's own name, in the logo's font. */ brand?: boolean }) {
   return (
     <div className="flex h-band shrink-0 items-center justify-between gap-2 px-2 [[data-panel-back]~&]:-mt-3 [[data-panel-back]~&]:mb-3 [[data-panel-back]~&]:h-9">
       <h2 title={children} className="truncate font-heading text-[17px] leading-6 font-semibold tracking-tight">
-        {children}
+        {brand ? <BrandName /> : children}
       </h2>
       {action}
     </div>

@@ -9,7 +9,7 @@ export function Missing({ title, message }: { title: string; message: string }) 
   return (
     <Frame
       panel={
-        <PanelBody>
+        <PanelBody name="missing">
           <PanelBack href="/">All workspaces</PanelBack>
         </PanelBody>
       }

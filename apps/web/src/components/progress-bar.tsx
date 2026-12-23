@@ -15,13 +15,13 @@ export function ProgressBar({ label, value }: { label: string; value?: number })
       {value === undefined ? (
         // The piece is a third of the bar, so 300% of its own width takes it past the right end.
         <motion.div
-          className="absolute inset-y-0 left-0 w-1/3 bg-primary"
+          className="absolute inset-y-0 left-0 w-1/3 bg-live"
           initial={{ x: still ? "100%" : "-100%" }}
           animate={{ x: still ? "100%" : "300%" }}
           transition={still ? { duration: 0 } : { duration: 1.2, ease: "easeInOut", repeat: Infinity }}
         />
       ) : (
-        <motion.div className="h-full origin-left bg-primary" initial={{ scaleX: 0 }} animate={{ scaleX: value }} transition={{ duration: 0.2, ease: "linear" }} />
+        <motion.div className="h-full origin-left bg-live" initial={{ scaleX: 0 }} animate={{ scaleX: value }} transition={{ duration: 0.2, ease: "linear" }} />
       )}
     </div>
   );

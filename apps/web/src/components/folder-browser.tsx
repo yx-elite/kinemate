@@ -128,7 +128,7 @@ export function FolderBrowser({ title, description, mode, start, cancelLabel = "
                   aria-label="Up one folder"
                   title="Up one folder"
                 >
-                  <ArrowUp className="size-3.5" />
+                  <ArrowUp />
                 </Button>
                 <Input
                   ref={pathBox}

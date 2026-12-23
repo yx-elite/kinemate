@@ -148,7 +148,7 @@ export function FrameShell({ panel, title, current, you, stage, children }: { pa
               </div>
             </div>
           )}
-          <ScrollArea viewportRef={main} viewport={<main />} className="min-w-0 flex-1" viewportClassName="relative">
+          <ScrollArea viewportRef={main} viewport={<main data-arrives={before !== null ? "" : undefined} />} className="min-w-0 flex-1" viewportClassName="relative">
             <TopBar title={title} onMenu={() => setDrawerPage(pathname)} />
             {children}
           </ScrollArea>

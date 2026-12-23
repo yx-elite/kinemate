@@ -15,7 +15,7 @@ approved designs are on [board 51 of the logo canvas](https://claude.ai/artifact
 `theme.css` sets `--km-carbon`, `--km-lime`, `--km-stone`, `--km-paper` and `--km-grid` on
 `:root`. It also sets the app's surface and text colours from `uiColors` (`--km-bg`,
 `--km-panel`, `--km-shell`, `--km-surface`, `--km-hover`, `--km-line`, `--km-line-strong`, `--km-divider`, `--km-ink`,
-`--km-muted`, `--km-primary`, `--km-on-primary`, `--km-ok`, `--km-busy`, `--km-bad`, `--km-ok-dot`,
+`--km-muted`, `--km-primary`, `--km-on-primary`, `--km-live`, `--km-on-live`, `--km-ok`, `--km-busy`, `--km-bad`, `--km-ok-dot`,
 `--km-busy-dot`, `--km-bad-dot`). They
 switch to dark values when `<html data-theme="dark">`, or when the system is dark and
 `data-theme` isn't `light`. It also gives Tailwind the `carbon`, `lime`, `stone` and `paper` colours and the

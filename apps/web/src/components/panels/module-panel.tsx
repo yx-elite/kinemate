@@ -12,7 +12,7 @@ import { modulePageHref, type Viewing, workspaceHref } from "@/lib/hrefs";
 export function ModulePanel({ workspace, module, current, viewing }: { workspace: Pick<OpenedWorkspace, "id" | "name">; module: ModuleSummary; current: ModulePage; viewing?: Viewing }) {
   const { toggle } = useFold();
   return (
-    <PanelBody>
+    <PanelBody name="module">
       <PanelBack href={workspaceHref(workspace.id)}>{workspace.name}</PanelBack>
       <PanelTitle
         action={

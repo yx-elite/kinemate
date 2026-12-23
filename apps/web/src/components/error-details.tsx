@@ -42,7 +42,7 @@ export function ErrorDetails({ title, message, lines }: { title: string; message
           </DialogSheet>
           <DialogFooter>
             <Button variant="raised" onClick={copy}>
-              {copied ? <Check className="text-ok" /> : <Copy />}
+              {copied ? <Check /> : <Copy />}
               {copied ? "Copied" : "Copy"}
             </Button>
             <Button nativeButton={false} render={<a href={report} target="_blank" rel="noreferrer" />}>

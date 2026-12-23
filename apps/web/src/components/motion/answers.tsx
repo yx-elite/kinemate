@@ -126,7 +126,7 @@ export function Answers({ question, disabled, onSend }: { question: Question; di
             {options.map((option) => {
               const pick = recommended.includes(option);
               return (
-                <Button key={option} variant={pick ? "default" : "raised"} size="sm" disabled={disabled} className="h-auto min-h-7 max-w-full py-1 text-left whitespace-normal" onClick={() => onSend(option)}>
+                <Button key={option} variant={pick ? "default" : "raised"} size="sm" disabled={disabled} className="h-auto min-h-7 max-w-full py-1 text-left leading-5 whitespace-normal" onClick={() => onSend(option)}>
                   <span>
                     {option}
                     {pick && <span className="font-normal opacity-70"> · Recommended</span>}
@@ -170,7 +170,7 @@ function OwnAnswer({ offered, disabled, onSend }: { offered: boolean; disabled: 
     <form onSubmit={submit} className="flex gap-1.5">
       <Input aria-label="Your own answer" placeholder={offered ? "Or say it in your words" : "Your answer"} maxLength={2000} value={own} onChange={(event) => setOwn(event.target.value)} disabled={disabled} className="h-7" />
       <Button type="submit" size="icon-sm" aria-label="Send your answer" disabled={disabled || !own.trim()}>
-        <Send size={14} />
+        <Send />
       </Button>
     </form>
   );

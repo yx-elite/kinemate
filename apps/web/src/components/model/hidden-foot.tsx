@@ -9,10 +9,13 @@ import { CheckList, type Fasteners } from "./fasteners";
 import { Tool } from "./stage-tools";
 import type { HiddenParts } from "./use-hidden-parts";
 
-/** One line of the foot: an icon, the words, and the buttons that undo it. `sub` lines up under the line above it. */
+/** The small button at the end of a line. */
+const SLIM = "btn-slim h-5.5 shrink-0 px-1.5 text-(length:--fs-row) pointer-coarse:h-7";
+
+/** One line of the foot, 27 px: an icon, the words, and the button that undoes it. `sub` lines up under the line above it. */
 function Line({ icon, sub = false, children, buttons }: { icon?: ReactNode; sub?: boolean; children: ReactNode; buttons: ReactNode }) {
   return (
-    <div className={cn("flex min-h-9 items-center gap-2", sub && "pl-5.5")}>
+    <div className={cn("flex min-h-6.75 items-center gap-2 pointer-coarse:min-h-9", sub && "pl-5")}>
       {icon}
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {buttons}
@@ -32,8 +35,8 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
   const foot = useRef<HTMLDivElement>(null);
   const check = canEdit ? fasteners.check : [];
   const hasFasteners = fasteners.paths.length > 0;
-  const icon = (Icon: typeof Eye) => <Icon aria-hidden className="size-3.5 shrink-0" />;
-  const checkButton = check.length > 0 && <CheckList parts={check} note={foot} onMark={fasteners.mark} onSelect={onSelect} />;
+  const icon = (Icon: typeof Eye) => <Icon aria-hidden className="size-3 shrink-0" />;
+  const checkButton = check.length > 0 && <CheckList parts={check} note={foot} className={SLIM} onMark={fasteners.mark} onSelect={onSelect} />;
   const lines: ReactNode[] = [];
   if (hiding.only !== null) {
     lines.push(
@@ -41,12 +44,12 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
         key="only"
         icon={icon(Focus)}
         buttons={
-          <Tool label="Show the rest" shortcut={selected === null || selected === hiding.only ? "showOnly" : undefined} render={<Button variant="raised" size="sm" className="shrink-0" onClick={() => hiding.showOnly(null)} />}>
+          <Tool label="Show the rest" shortcut={selected === null || selected === hiding.only ? "showOnly" : undefined} render={<Button variant="raised" size="sm" className={SLIM} onClick={() => hiding.showOnly(null)} />}>
             Show the rest
           </Tool>
         }
       >
-        <span className="flex flex-col py-1.5 leading-tight">
+        <span className="flex flex-col py-1 leading-tight">
           Showing only
           <span title={nameOf(hiding.only)} className="truncate font-medium text-foreground">
             {nameOf(hiding.only)}
@@ -63,7 +66,7 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
           key="yours"
           icon={icon(EyeOff)}
           buttons={
-            <Tool label="Show all" shortcut="showAll" render={<Button variant="raised" size="sm" className="shrink-0" onClick={hiding.showAll} />}>
+            <Tool label="Show all" shortcut="showAll" render={<Button variant="raised" size="sm" className={SLIM} onClick={hiding.showAll} />}>
               Show all
             </Tool>
           }
@@ -79,7 +82,7 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
           sub={yours && hidden}
           icon={yours && hidden ? undefined : icon(hidden ? EyeOff : Eye)}
           buttons={
-            <Button variant="raised" size="sm" className="shrink-0" onClick={() => hiding.showFasteners(hidden)}>
+            <Button variant="raised" size="sm" className={SLIM} onClick={() => hiding.showFasteners(hidden)}>
               {hidden ? "Show" : "Hide"}
             </Button>
           }
@@ -104,7 +107,7 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
   }
   if (lines.length === 0) return null;
   return (
-    <div ref={foot} role="status" aria-label="Hidden parts" className="flex shrink-0 flex-col border-t py-0.5 pr-2.5 pl-3 text-[13px] text-muted-foreground">
+    <div ref={foot} role="status" aria-label="Hidden parts" className="flex shrink-0 flex-col border-t py-1 pr-2 pl-3 text-(length:--fs-row) text-muted-foreground">
       {lines}
     </div>
   );

@@ -1,0 +1,116 @@
+/* How things arrive and leave, the same all over the app: one curve that starts quick and settles softly (`--ease-fluid`),
+   moved and faded only, by the graphics chip. With less motion asked for, things only fade. The stage's panels glide with
+   `flow` (panels.css), and a height that grows with `Reveal` and `Turn` (reveal.tsx). */
+
+/* What pops up beside a control: menus, popovers, tooltips. It grows out of the control that opened it. */
+@utility pops {
+  --pop-x: 0px;
+  --pop-y: 0px;
+  transform-origin: var(--transform-origin);
+  &[data-side="bottom"] {
+    --pop-y: -8px;
+  }
+  &[data-side="top"] {
+    --pop-y: 8px;
+  }
+  &:is([data-side="right"], [data-side="inline-end"]) {
+    --pop-x: -8px;
+  }
+  &:is([data-side="left"], [data-side="inline-start"]) {
+    --pop-x: 8px;
+  }
+  &[data-open] {
+    animation: pop-in 260ms var(--ease-fluid) both;
+  }
+  &[data-closed] {
+    animation: pop-out 140ms ease-in both;
+  }
+  /* A tooltip that follows the pointer from one button to the next stands there at once. */
+  &[data-instant="delay"] {
+    animation-duration: 0s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    --pop-x: 0px !important;
+    --pop-y: 0px !important;
+    --pop-scale: 1;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--pop-x), var(--pop-y)) scale(var(--pop-scale, 0.96));
+  }
+}
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    transform: translate(calc(var(--pop-x) / 2), calc(var(--pop-y) / 2)) scale(var(--pop-scale, 0.98));
+  }
+}
+
+/* A dialog rises a little into place and sinks away again, and the page dims behind it. */
+@utility rises {
+  transition:
+    opacity 320ms var(--ease-fluid),
+    transform 420ms var(--ease-fluid);
+  &[data-starting-style] {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  &[data-ending-style] {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+    transition-duration: 160ms;
+    transition-timing-function: ease-in;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &:is([data-starting-style], [data-ending-style]) {
+      transform: none;
+    }
+  }
+}
+@utility dims {
+  transition: opacity 320ms var(--ease-fluid);
+  &:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+  }
+  &[data-ending-style] {
+    transition-duration: 160ms;
+  }
+}
+
+/* New content in a place that stays, such as the settings of another tab: it comes up a little. Give it a new `key`. */
+@utility arrive {
+  animation: arrive 320ms var(--ease-fluid) both;
+}
+/* A page you come to from another one: its title, then each block under it, one after the other. Never on a reload
+   (`data-arrives`, set by the frame). `backwards`, so a finished block has no transform and its menus and fixed parts stand right. */
+[data-arrives] .page-body > * {
+  animation: arrive 460ms var(--ease-fluid) backwards;
+  &:nth-child(2) {
+    animation-delay: 45ms;
+  }
+  &:nth-child(3) {
+    animation-delay: 90ms;
+  }
+  &:nth-child(n + 4) {
+    animation-delay: 130ms;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(var(--arrive-y, 10px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --arrive-y: 0px;
+  }
+}
+
+/* A panel's rows while the raised look slides between them (`useThumb`): the row of the page you are on is flat itself. */
+[data-slides] :is(.item, a)[aria-current="page"][aria-current="page"] {
+  background-color: transparent;
+  box-shadow: none;
+}

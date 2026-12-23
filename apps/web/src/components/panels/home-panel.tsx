@@ -19,8 +19,8 @@ type RecentRow = Pick<WorkspaceCard, "id" | "name" | "path" | "network">;
 /** The panel on the home screen: where to go, what to make, and the 5 workspaces opened last, each with its menu. */
 export function HomePanel({ recent, atHome = false }: { recent: RecentRow[]; atHome?: boolean }) {
   return (
-    <PanelBody>
-      <PanelTitle>Kinemate</PanelTitle>
+    <PanelBody name="home">
+      <PanelTitle brand>Kinemate</PanelTitle>
       <PanelLink href="/" icon={HomeIcon} label="Home" current={atHome} />
       <NewWorkspaceDialog trigger={<PanelButton icon={PlusIcon} label="New workspace" />} />
       <OpenFolderDialog trigger={<PanelButton icon={FolderOpenIcon} label="Open folder" />} />

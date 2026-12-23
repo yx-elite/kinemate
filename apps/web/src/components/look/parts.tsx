@@ -168,8 +168,8 @@ function SaveState({ state }: { state: LookState }) {
 export function Settings({ children, state, reset, chosen, onReset }: { children: ReactNode; state: LookState; reset: string; chosen: object; onReset: () => void }) {
   return (
     <>
-      <ScrollArea viewportClassName="flex flex-col gap-4 px-3 pt-2 pb-3">{children}</ScrollArea>
-      <div className="flex shrink-0 items-center justify-between gap-2 border-t py-1.5 pr-1.5 pl-3 text-xs text-muted-foreground">
+      <ScrollArea className="arrive" viewportClassName="flex flex-col gap-4 px-3 pt-2 pb-3">{children}</ScrollArea>
+      <div className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
         <SaveState state={state} />
         <Button variant="raised" size="sm" className="shrink-0" disabled={Object.keys(chosen).length === 0} onClick={onReset}>
           {reset}

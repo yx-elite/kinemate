@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { z } from "zod";
 import { cn } from "cn";
+import { BrandName } from "@/components/brand-name";
 import { ErrorNote } from "@/components/error-note";
 import { type ProfileDraft, ProfileFields, useProfileDraft } from "@/components/profile-fields";
 import { FLUID, markWelcomeHandoff, Slide, Swap } from "@/components/reveal";
@@ -75,7 +76,9 @@ export function Welcome({ user, profile }: { user: string; profile?: Profile }) 
               {shown && <BrandMark size={MARK_SIZE} />}
             </div>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: shown ? 1 : 0 }} transition={FLUID} className="flex flex-col items-center gap-3">
-              <h1 className="font-heading text-[clamp(24px,3.6vw,32px)] leading-tight font-semibold tracking-tight">Welcome to Kinemate</h1>
+              <h1 className="font-heading text-[clamp(24px,3.6vw,32px)] leading-tight font-semibold tracking-tight">
+                Welcome to <BrandName />
+              </h1>
               <Swap id={step} scale={0.98}>
                 <p className="max-w-[44ch] text-sm leading-6 text-balance text-muted-foreground">{DESCRIPTIONS[step]}</p>
               </Swap>

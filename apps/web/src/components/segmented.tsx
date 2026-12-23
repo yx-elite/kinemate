@@ -18,8 +18,8 @@ type Props<V extends string> = {
   className?: string;
   /** Greys the choice out, for a setting that does nothing now, so it stays in its place. */
   disabled?: boolean;
-  /** "sm" on the 3D stage: 28 px in all, the height of the buttons beside it. "field" in a form: 32 px, as tall as the menus and inputs around it. */
-  size?: "default" | "sm" | "field";
+  /** "sm" on the 3D stage: 28 px in all, the height of the buttons beside it. */
+  size?: "default" | "sm";
   /** Fills the width it is given, each part as wide as its words and a share of the room left. */
   wide?: boolean;
   /** On a phone, the parts that aren't chosen show only their icon, and the chosen one takes the room left. */
@@ -31,12 +31,12 @@ export const SEGMENT_SM = "h-[22px] px-2.5";
 
 /** One raised-when-chosen part of a segmented choice. Smaller copies, such as in a menu, change its height and padding. */
 export const segment =
-  "item flex h-[30px] min-w-0 cursor-pointer items-center justify-center gap-2 px-3 text-[13px] font-medium text-muted-foreground transition-[color,background-color,box-shadow] select-none hover:text-foreground data-checked:text-foreground data-disabled:cursor-default data-disabled:text-muted-foreground/60";
+  "item flex h-[calc(var(--control)-6px)] min-w-0 cursor-pointer items-center justify-center gap-2 px-3 text-[13px] font-medium text-muted-foreground transition-[color,background-color,box-shadow] select-none hover:text-foreground data-checked:text-foreground data-disabled:cursor-default data-disabled:text-muted-foreground/60";
 
 /**
  * One choice out of a few, side by side in a sunken track, with the chosen one raised.
- * It is a radio group, so the arrow keys move the choice. 36 px tall, like a large button, or 28 px
- * with `size="sm"`, like the small buttons on the 3D stage, or 32 px with `size="field"`, in a form.
+ * It is a radio group, so the arrow keys move the choice. As tall as a button or a field, or 28 px
+ * with `size="sm"`, like the small buttons on the 3D stage.
  *
  * The raised look is one layer under the words that slides to the chosen part. It is placed once
  * the parts are measured: until then, as in the page the helper sends, the chosen part is raised
@@ -45,10 +45,10 @@ export const segment =
 export function Segmented<V extends string>({ label, value, onChange, choices, className, disabled, size = "default", wide, narrow }: Props<V>) {
   const { track, thumb, placed } = useThumb<HTMLDivElement>("[data-checked]", [value, choices.length]);
   return (
-    <RadioGroup ref={track} aria-label={label} value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)} className={cn("track relative isolate inline-flex max-w-full gap-0.5", wide && "flex w-full", narrow && "max-sm:flex max-sm:w-full", className)}>
+    <RadioGroup ref={track} aria-label={label} value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)} className={cn("choices relative isolate inline-flex max-w-full gap-0.5", wide && "flex w-full", narrow && "max-sm:flex max-sm:w-full", className)}>
       {thumb}
       {choices.map((choice) => (
-        <Segment key={choice.value} {...choice} sizing={cn(size === "sm" && SEGMENT_SM, size === "field" && "h-[26px]", wide && "flex-auto", narrow && NARROW)} flat={placed} narrow={narrow} />
+        <Segment key={choice.value} {...choice} sizing={cn(size === "sm" && SEGMENT_SM, wide && "flex-auto", narrow && NARROW)} flat={placed} narrow={narrow} />
       ))}
     </RadioGroup>
   );

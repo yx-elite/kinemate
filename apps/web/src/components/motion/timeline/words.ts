@@ -68,10 +68,10 @@ export function wordsFor(found: { belts: readonly Belt[]; groups: readonly Group
     /** When a step starts, such as "first", "after Pop-up, wait 0.5 s" or "with Top belt". */
     start: (step: Said) => {
       const { start } = step;
-      if ("first" in start) return `first${start.wait ? `, wait ${round(start.wait)} s` : ""}`;
+      if ("first" in start) return `first${start.wait ? `, wait ${round(start.wait)}\u00a0s` : ""}`;
       const other = byId.get("after" in start ? start.after : start.with);
       const name = other ? nameOf(ownerOf(other)) : "after" in start ? start.after : start.with;
-      return `${"after" in start ? "after" : "with"} ${name}${start.wait ? `, wait ${round(start.wait)} s` : ""}`;
+      return `${"after" in start ? "after" : "with"} ${name}${start.wait ? `, wait ${round(start.wait)}\u00a0s` : ""}`;
     },
     nameOf,
     holderOf,

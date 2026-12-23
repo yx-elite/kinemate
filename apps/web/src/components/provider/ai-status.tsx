@@ -146,7 +146,7 @@ const ROW = "item flex h-7 w-full items-center gap-2 px-2 text-left text-[13px]"
 function TestAgainRow({ running, onClick }: { running: boolean; onClick: () => void }) {
   return (
     <button type="button" className={ROW} disabled={running} onClick={onClick}>
-      <Swap id={running ? "spinner" : "icon"}>{running ? <Spinner label="Testing" /> : <RefreshCw size={15} />}</Swap>
+      <Swap id={running ? "spinner" : "icon"}>{running ? <Spinner label="Testing" /> : <RefreshCw size={14} />}</Swap>
       {running ? "Testing…" : "Test again"}
     </button>
   );
@@ -155,7 +155,7 @@ function TestAgainRow({ running, onClick }: { running: boolean; onClick: () => v
 function SettingsLink({ label, close }: { label: string; close: () => void }) {
   return (
     <Link href="/settings/ai" onClick={close} className={ROW}>
-      <Settings size={15} />
+      <Settings size={14} />
       {label}
     </Link>
   );

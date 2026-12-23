@@ -1,0 +1,218 @@
+/*
+ * The 3D buttons: `btn btn-primary` for the main action and `btn btn-secondary` for every other solid
+ * button. Screens never write these classes: `<Button>` in components/ui/button.tsx does.
+ * The main button's two colours, --btn-accent and --btn-on-accent, are set in globals.css from the
+ * main colour of @kinemate/design. Hover, pressed, edge and shadow colours are worked out from them here.
+ */
+
+:root {
+  --btn-radius: var(--radius-lg);  /* the corner fields have too */
+  --btn-height: 30px;
+  --btn-height-touch: 36px;   /* below 1024px wide */
+  --btn-padding-x: 12px;
+  --btn-gap: 4px;
+  --btn-icon: 14px;
+  /* The height every control of a page shares: buttons, inputs and tab groups. */
+  --control: var(--btn-height);
+}
+
+/* Light mode */
+:root, .light, [data-theme="light"] {
+  --btn2-top: #ffffff;
+  --btn2-bottom: #f7f7f7;
+  --btn2-label: #42464e;  /* dark enough that the button never looks switched off */
+  --btn2-ring: #dfe2e7;
+  --btn2-edge: rgba(255, 255, 255, 0);
+  --btn2-shadow: rgba(40, 44, 52, 0.12);
+  --btn2-hover: rgba(9, 9, 11, 0.035);
+  --btn2-press: rgba(9, 9, 11, 0.06);
+  --btn-focus-mix: #000000;
+  --btn-lift: 18%;  /* black can't get darker, so it gets this much lighter under the pointer */
+  /* The chosen one of a set, such as a tab, the page you are on or a switch that is on: the secondary button, a touch firmer. */
+  --chosen-top: #ffffff;
+  --chosen-bottom: #f5f6f8;
+  --chosen-ring: #d8dce3;
+  --chosen-edge: rgba(255, 255, 255, 0);
+  --chosen-shadow: rgba(40, 44, 52, 0.14);
+}
+
+/* Dark mode. The primary button keeps your accent; only these values change. */
+:root, :root[data-tone="dark"] :is(.menu, .on-stage) {
+  @variant dark {
+    --btn2-top: #34343c;
+    --btn2-bottom: #28282f;
+    --btn2-label: #d4d4da;
+    --btn2-ring: #43434d;
+    --btn2-edge: rgba(255, 255, 255, 0.08);
+    --btn2-shadow: rgba(0, 0, 0, 0.4);
+    --btn2-hover: rgba(255, 255, 255, 0.05);
+    --btn2-press: rgba(0, 0, 0, 0.25);
+    --btn-focus-mix: #ffffff;
+    /* One step brighter than the secondary button, so it stands up from the bar or panel it is on, also where a light machine shines through. */
+    --chosen-top: #464953;
+    --chosen-bottom: #363942;
+    --chosen-ring: #555964;
+    --chosen-edge: rgba(255, 255, 255, 0.12);
+    --chosen-shadow: rgba(0, 0, 0, 0.45);
+  }
+}
+
+/* The light of a machine shines through the glass of the 3D stage, so what is chosen there is brighter once more. */
+[data-frost] :is(.menu, .on-stage) {
+  @variant dark {
+    --chosen-top: #575a66;
+    --chosen-bottom: #444752;
+    --chosen-ring: #6a6e7b;
+  }
+}
+
+/* What is raised or chosen (`raised`, `item` and `segment-thumb` in globals.css) has the secondary button's 3D look: light
+   from the top, a crisp ring and a short shadow. Worked out again on the stage, from its own colours. */
+:root, .menu, .on-stage {
+  --sheen-raised: linear-gradient(to bottom, var(--chosen-top), var(--chosen-bottom));
+  --shadow-raised:
+    0 0 0 1px var(--chosen-ring),
+    0 1px 2px 0 var(--chosen-shadow),
+    0 3px 6px -2px var(--chosen-shadow),
+    inset 0 1px 0 0 var(--chosen-edge);
+}
+
+/* ---------- Shared shape ---------- */
+.btn {
+  /* Calculated from the accent on every button, so one button can be recolored on its own. */
+  --btn-accent-hover: color-mix(in srgb, #fff var(--btn-lift), hsl(from var(--btn-accent) h calc(s * 0.876) calc(l * 0.913)));
+  --btn-accent-press: color-mix(in srgb, #fff calc(var(--btn-lift) / 2), hsl(from var(--btn-accent) h calc(s * 0.883) calc(l * 0.8655)));
+  --btn-focus: color-mix(in srgb, var(--btn-accent) 70%, var(--btn-focus-mix));
+  --btn-ease: cubic-bezier(0.23, 1, 0.32, 1);
+
+  position: relative;
+  isolation: isolate;
+  overflow: clip;  /* keeps the glow inside the button */
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--btn-gap);
+  flex-shrink: 0;
+  height: var(--btn-height);
+  padding: 8px var(--btn-padding-x);
+  border: 0;
+  border-radius: var(--btn-radius);
+  font: 500 14px/1 "Geist", ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.28px;
+  font-feature-settings: "salt" 1;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn > svg { display: block; width: var(--btn-icon); height: var(--btn-icon); flex-shrink: 0; }
+.btn > span { padding: 0 2px; }   /* the label always sits in a <span> */
+.btn:disabled { cursor: default; opacity: 0.6; }
+.btn:focus-visible {
+  outline: 2px solid var(--btn-focus);
+  outline-offset: 3px;
+}
+
+/* ---------- Primary: raised, accent colored ---------- */
+.btn-primary {
+  background: var(--btn-accent);
+  color: var(--btn-on-accent);
+  box-shadow:
+    0 0 0 1px var(--btn-accent),  /* crisp outer edge */
+    0 4px 4px -3px rgb(from var(--btn-accent) r g b / 0.40),  /* tight colored shadow */
+    0 2px 4px 0 rgb(from var(--btn-accent) r g b / 0.12),  /* soft colored shadow */
+    inset 0 -2px 3px 0 rgba(0, 0, 0, 0.08);  /* darker bottom lip */
+  transition: background-color 120ms var(--btn-ease), opacity 120ms var(--btn-ease);
+}
+
+/* 1px inner stroke: white at the top, fading out towards the bottom */
+.btn-primary::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.1) 50%, rgba(255, 255, 255, 0.04));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+/* Soft white light falling on the top edge, behind the label.
+   This is the original glow: an 80x14 white ellipse at 48%, blurred by 12. */
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -35px;
+  left: calc(50% - 64px);
+  width: 128px;
+  height: 62px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='62' viewBox='0 0 128 62' fill='none'%3E%3Cg filter='url(%23f)'%3E%3Cellipse cx='64' cy='31' rx='40' ry='7' fill='white' fill-opacity='.48'/%3E%3C/g%3E%3Cdefs%3E%3Cfilter id='f' x='0' y='0' width='128' height='62' filterUnits='userSpaceOnUse' color-interpolation-filters='sRGB'%3E%3CfeGaussianBlur stdDeviation='12'/%3E%3C/filter%3E%3C/defs%3E%3C/svg%3E") no-repeat 0 0 / 128px 62px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:not(:disabled):hover { background: var(--btn-accent-hover); }
+}
+.btn-primary:not(:disabled):active { background: var(--btn-accent-press); }
+
+/* Red, for the button that confirms a delete. Its words are white in light mode and dark in dark mode, where the red is pale. */
+.btn-danger {
+  --btn-accent: var(--km-bad);
+  --btn-on-accent: var(--km-on-primary);
+  --btn-lift: 0%;
+}
+
+/* The main button of dark mode is white, and the white light above can't be seen on white. So shade
+   makes it look 3D: white at its top, cool grey at its foot, a grey edge and a dark shadow under it. */
+.btn-primary:not(.btn-danger) {
+  @variant dark {
+    --btn-shade: linear-gradient(to bottom, rgba(38, 46, 64, 0) 25%, rgba(38, 46, 64, 0.17));
+    background: var(--btn-shade) #ffffff;
+    box-shadow:
+      0 0 0 1px #b4bac5,
+      0 1px 2px 0 rgba(0, 0, 0, 0.5),
+      0 5px 8px -3px rgba(0, 0, 0, 0.7),
+      inset 0 1px 0 0 #ffffff,
+      inset 0 -2px 2px 0 rgba(38, 46, 64, 0.2);
+    &::before, &::after { content: none; }
+    @media (hover: hover) and (pointer: fine) {
+      &:not(:disabled):hover { background: var(--btn-shade) #e8ebef; }
+    }
+    /* Pressed in: the shade comes from the top, and the button lies flat. */
+    &:not(:disabled):active {
+      background: linear-gradient(to top, rgba(38, 46, 64, 0) 25%, rgba(38, 46, 64, 0.14)) #dfe3e8;
+      box-shadow: 0 0 0 1px #a3aab6, inset 0 2px 3px 0 rgba(38, 46, 64, 0.25);
+    }
+  }
+}
+
+/* ---------- Secondary: raised, neutral; white in light mode, charcoal in dark mode ---------- */
+.btn-secondary {
+  background: linear-gradient(to bottom, var(--btn2-top), var(--btn2-bottom));
+  color: var(--btn2-label);
+  box-shadow: 0 1px 2px 0 var(--btn2-shadow), 0 0 0 1px var(--btn2-ring), inset 0 1px 0 0 var(--btn2-edge);
+}
+.btn-secondary::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--btn2-hover);
+  opacity: 0;
+  transition: opacity 120ms var(--btn-ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn-secondary:hover::before { opacity: 1; }
+}
+.btn-secondary:active::before { opacity: 1; background: var(--btn2-press); }
+.btn-secondary:disabled { opacity: 0.5; }
+
+/* ---------- Touch size ---------- */
+@media (max-width: 1023px) {
+  :root { --control: var(--btn-height-touch); }
+  .btn { height: var(--btn-height-touch); }
+}

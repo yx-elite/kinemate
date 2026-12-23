@@ -37,7 +37,7 @@ export function SettingsRow({
   const short = !description && !children;
   return (
     <div className="flex flex-col gap-2.5 px-4 py-4">
-      <div className={cn("flex justify-between gap-4", short ? "items-center" : "items-start")}>
+      <div className={"flex items-center justify-between gap-4"}>
         <div className="flex min-w-0 flex-col gap-0.5">
           <dt className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
             <span>{label}</span>
@@ -68,7 +68,7 @@ export function SettingsStatus({
 }) {
   return (
     <div className="flex flex-col gap-4 px-4 py-4">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 flex-col gap-1">
           <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
           <dd className="text-[17px] leading-6 font-semibold tracking-tight text-foreground">{value}</dd>

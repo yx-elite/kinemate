@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type PointerEvent, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 
 /**
  * An edge you drag to change a width, for a `role="separator"` element: spread `edge` on it. The
@@ -6,12 +6,20 @@ import { type KeyboardEvent, type PointerEvent, useRef, useState } from "react";
  * the width inside `least` and `most`. `side` is the side of its card the edge is on: the right
  * one unless said. Moving the edge away from the card makes the card wider. On the `top` side the
  * edge changes a height the same way, such as the timeline's under the 3D view.
+ *
+ * While you drag any edge, `data-resizing` is on <html>: what glides when a panel opens (`flow`)
+ * then follows the pointer at once.
  */
 export function useResizeEdge({ label, width, least, most, onWidth, onReset, side = "right" }: { label: string; width: number; least: number; most: number; onWidth: (width: number) => void; onReset: () => void; side?: "left" | "right" | "top" }) {
   const outward = side === "right" ? 1 : -1;
   const across = side === "top";
   const [dragging, setDragging] = useState(false);
   const start = useRef<{ at: number; width: number } | null>(null);
+  useEffect(() => {
+    if (!dragging) return;
+    document.documentElement.dataset.resizing = "";
+    return () => void delete document.documentElement.dataset.resizing;
+  }, [dragging]);
   const at = (event: PointerEvent<HTMLElement>) => (across ? event.clientY : event.clientX);
   const end = (event: PointerEvent<HTMLElement>) => {
     if (!start.current) return;

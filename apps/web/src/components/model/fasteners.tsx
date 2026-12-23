@@ -145,23 +145,26 @@ export function CheckList({
   note,
   onMark,
   onSelect,
+  className,
 }: {
   parts: FastenerPart[];
   note: RefObject<HTMLDivElement | null>;
   onMark: (path: string, fastener: boolean) => Promise<unknown>;
   onSelect: (path: string) => void;
+  /** Sizes the button that opens the card. */
+  className?: string;
 }) {
   return (
     <Popover>
-      <PopoverTrigger render={<Button variant="raised" size="sm" />}>
+      <PopoverTrigger render={<Button variant="raised" size="sm" className={className} />}>
         Check
       </PopoverTrigger>
       <PopoverContent aria-label="Check fasteners" anchor={note} side="right" align="end" sideOffset={8} collisionPadding={12} className="flex w-86 max-w-[calc(100vw-1.5rem)] flex-col p-0">
         <div className="flex h-11 shrink-0 items-center gap-1.5 px-3">
-          <h2 className="text-sm font-semibold">Check fasteners</h2>
+          <h2 className="text-(length:--fs-name) font-semibold">Check fasteners</h2>
           <Tag>{parts.length}</Tag>
         </div>
-        <p className="-mt-1 px-3 pb-2 text-[13px] leading-5 text-muted-foreground">Kinemate thinks these may be fasteners. One answer covers all copies of a part.</p>
+        <p className="-mt-1 px-3 pb-2 text-(length:--fs-row) leading-4.5 text-muted-foreground">Kinemate thinks these may be fasteners. One answer covers all copies of a part.</p>
         <ScrollArea className="max-h-72">
           <ul aria-label="Parts to check" className="flex flex-col px-1.5 pb-1.5">
             {parts.map((part) => {

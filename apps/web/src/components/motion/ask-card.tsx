@@ -111,7 +111,7 @@ function AskCard({ item, together, place, since, motion, onAnswer, onPermit, onD
   const set = together.length > 0;
   const tag = item.kind === "change" ? "Change" : set ? "Questions" : question ? "Question" : allows ? "Approved step" : "Tool request";
   return (
-    <section aria-label={item.kind === "change" ? `${AGENT} asks to change the motion` : `${AGENT} needs your answer`} aria-live="polite" inert={!present} aria-hidden={!present || undefined} className={cn("flex flex-col px-card pt-4 text-[13px]", !question && "pb-1")}>
+    <section aria-label={item.kind === "change" ? `${AGENT} asks to change the motion` : `${AGENT} needs your answer`} aria-live="polite" inert={!present} aria-hidden={!present || undefined} className={cn("flex flex-col px-card pt-4 text-(length:--fs-name)", !question && "pb-1")}>
       <div className="flex h-7 items-center gap-2 text-muted-foreground">
         <WorkingMark />
         <span>{AGENT} asks</span>

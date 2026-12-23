@@ -76,7 +76,7 @@ export function SuggestedViewsCard({ suggested }: { suggested: readonly Suggeste
 
   return (
     <section aria-label={`Views ${AGENT} suggests`} className="pane my-1 overflow-hidden">
-      <p className="flex h-9 items-center gap-2 border-b px-3 text-[13px] font-medium">
+      <p className="flex h-9 items-center gap-2 border-b px-3 text-(length:--fs-name) font-medium">
         <Bookmark size={14} className="text-muted-foreground" />
         Suggested views
         {onChange && left.length > 1 && (

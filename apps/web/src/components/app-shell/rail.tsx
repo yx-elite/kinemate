@@ -14,6 +14,7 @@ import { PanelLeftOpenIcon } from "@/components/icons/panel-left-open";
 import { SearchIcon } from "@/components/icons/search";
 import { AiRailButton } from "@/components/provider/ai-rail-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useThumb } from "@/hooks/use-thumb";
 import { workspaceHref } from "@/lib/hrefs";
 import { Keys } from "@/components/keys";
 import { type ShortcutId, useShortcut } from "@/lib/shortcuts";
@@ -58,10 +59,12 @@ export function Rail({ current, you }: { current: RailWorkspace | null; you: You
   const FoldIcon = folded ? PanelLeftOpenIcon : PanelLeftCloseIcon;
   const { ref: foldRef, hover: foldHover } = useIconHover();
   const { ref: searchRef, hover: searchHover } = useIconHover();
+  const { track, thumb, placed } = useThumb<HTMLElement>('[aria-current="page"]', [usePathname()], "rail");
   return (
     // The logo sits in the same 56 px band as the top bar and the panel title, and the first
     // button lines up with the panel's first row. On a phone the rail is a row along the top.
-    <nav aria-label="Main" className="flex flex-col items-center gap-0.5 pb-2.5 max-md:h-12 max-md:flex-row max-md:gap-1 max-md:border-b max-md:pr-1.5 max-md:pl-gutter">
+    <nav ref={track} data-slides={placed ? "" : undefined} aria-label="Main" className="relative isolate flex flex-col items-center gap-0.5 pb-2.5 max-md:h-12 max-md:flex-row max-md:gap-1 max-md:border-b max-md:pr-1.5 max-md:pl-gutter">
+      {thumb}
       <Link href="/" aria-label="Kinemate home" className="grid h-band shrink-0 place-items-center max-md:mr-2 max-md:h-auto">
         <Mark theme="light" size={26} decorative className="dark:hidden" />
         <Mark theme="dark" size={26} decorative className="hidden dark:block" />

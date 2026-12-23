@@ -47,6 +47,9 @@ export async function makeLine(helper: string, parent: string): Promise<{ id: st
   return workspace;
 }
 
+/** Where the panels beside the 3D view stand on a new computer. */
+export const BOTH_SIDES = { left: [["parts"]], right: [["details", "chat"]], float: [] };
+
 export const sourceCard = (page: Page) => page.getByRole("region", { name: "Source files" });
 /** The Overview's preview of a processed revision: it shows once processing has made the 3D model. */
 export const ready = (page: Page) => page.getByRole("link", { name: /^Open rev\d+ in 3D$/ });
@@ -59,10 +62,10 @@ export const choose = (page: Page, file: string) => sourceCard(page).locator('in
  * start as a new computer has them, but the floor grid is off unless `floorGrid`: the tests that
  * measure where the model is drawn look at every pixel the 3D view changes, and the grid would count.
  * The switches are saved on the computer the page is on: say which `helper` that is when it is not
- * the first one.
+ * the first one. The panels stand where a new computer has them too: Parts on the left, the rest on the right.
  */
 export async function openAndBuild(page: Page, workspaceId: string, { floorGrid = false, helper = test.info().project.use.baseURL! }: { floorGrid?: boolean; helper?: string } = {}) {
-  await ask(helper, "settings", { floorGrid, seeThrough: true, counters: { fps: false, draws: false, triangles: false } });
+  await ask(helper, "settings", { floorGrid, seeThrough: true, counters: { fps: false, draws: false, triangles: false }, panels: BOTH_SIDES, textSize: "small" });
   await page.goto(`/workspaces/${workspaceId}/modules/infeed`);
   await page.getByRole("main").getByRole("button", { name: "Start building" }).click();
   await expect(sourceCard(page).getByRole("button", { name: "Import STEP" })).toBeEnabled();

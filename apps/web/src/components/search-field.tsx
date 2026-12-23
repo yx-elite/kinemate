@@ -1,14 +1,15 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { cn } from "cn";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 /**
- * A search box at a control's 28 px height, with a magnifier inside its left edge. `end` holds
- * small things inside its right edge, such as a count or a filter button, in place of the
- * browser's own clear button.
+ * A search box at a control's 28 px height, with a magnifier inside its left edge, and a cross inside its
+ * right edge that clears it once it holds words. `end` holds other small things there, such as a count,
+ * and then brings its own cross.
  */
 export function SearchField({
   label,
@@ -29,7 +30,7 @@ export function SearchField({
 }) {
   return (
     <div className={className}>
-      <div className="relative">
+      <div data-search className="relative">
         <Search aria-hidden size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" />
         <Input
           ref={inputRef}
@@ -39,9 +40,24 @@ export function SearchField({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={onKeyDown}
-          className={cn("h-7 pl-8", end !== undefined && "pr-28 [&::-webkit-search-cancel-button]:appearance-none")}
+          className={cn("h-7 pl-8 [&::-webkit-search-cancel-button]:appearance-none", end === undefined ? "pr-7" : "pr-28")}
         />
-        {end !== undefined && <div className="absolute inset-y-0 right-0 flex items-center">{end}</div>}
+        <div className="absolute inset-y-0 right-0 flex items-center">
+          {end ??
+            (value && (
+              <Button
+                variant="quiet"
+                size="icon-sm"
+                aria-label="Clear the search"
+                onClick={(event) => {
+                  onChange("");
+                  event.currentTarget.closest("[data-search]")?.querySelector("input")?.focus();
+                }}
+              >
+                <X />
+              </Button>
+            ))}
+        </div>
       </div>
     </div>
   );

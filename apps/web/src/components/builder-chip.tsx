@@ -61,7 +61,8 @@ function Chip({ size, saveVersion, stopAsks }: { size: "sm" | "default"; saveVer
   const { kind, dot, title, detail, step } = view;
   if (kind === "free" && step) {
     return (
-      <ActionButton size={size} icon={step.icon} disabled={busy} onClick={() => act(step.action)}>
+      // On a phone's stage the row has room for its words only.
+      <ActionButton size={size} icon={step.icon} disabled={busy} onClick={() => act(step.action)} className={cn(saveVersion && "max-md:[&>:not(span)]:hidden")}>
         {step.label}
       </ActionButton>
     );
@@ -84,18 +85,17 @@ function Chip({ size, saveVersion, stopAsks }: { size: "sm" | "default"; saveVer
     >
       <PopoverTrigger
         render={
-          <Button ref={chip} variant="raised" size={size} aria-label={[viewing ? `Viewing · ${title}` : view.chip, step?.wait].filter(Boolean).join(" ")}>
+          <Button ref={chip} variant="raised" size={size} className="min-w-0 shrink max-md:max-w-33" aria-label={[viewing ? `Viewing · ${title}` : view.chip, step?.wait].filter(Boolean).join(" ")}>
             {viewing ? (
               <>
-                <Eye aria-hidden className="text-muted-foreground" />
-                Viewing
-                <span className="text-muted-foreground">· {title}</span>
+                <Eye aria-hidden />
+                <span>Viewing · {title}</span>
               </>
             ) : (
               <StatusDot state={dot}>{view.chip}</StatusDot>
             )}
             {step?.wait && <Tag>{step.wait}</Tag>}
-            <ChevronDown className="-mr-0.5 text-muted-foreground" />
+            <ChevronDown aria-hidden className="-mr-0.5" />
           </Button>
         }
       />
@@ -127,8 +127,8 @@ function Chip({ size, saveVersion, stopAsks }: { size: "sm" | "default"; saveVer
             </div>
           )}
           {!canSave && step && StepIcon && (
-            <Button variant="raised" size="sm" className="self-start pl-2" disabled={busy || Boolean(step.wait)} onClick={stop}>
-              <StepIcon size={16} />
+            <Button variant="raised" size="sm" className="self-start" disabled={busy || Boolean(step.wait)} onClick={stop}>
+              <StepIcon />
               {step.label}
               {step.wait && <Tag>{step.wait}</Tag>}
             </Button>

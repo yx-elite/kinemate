@@ -29,7 +29,7 @@ export function ProfileSettings({ user, profile }: { user: string; profile?: Pro
           });
         }}
       >
-        <div className="p-card">
+        <div className="p-4">
           <ProfileFields draft={draft} />
         </div>
         <div className="flex items-center justify-end gap-3 border-t border-border/50 px-4 py-3">

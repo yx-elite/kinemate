@@ -7,20 +7,22 @@ import { useMemo } from "react";
 import { useIconHover } from "@/components/animated-icon";
 import { EyeIcon } from "@/components/icons/eye";
 import { EyeOffIcon } from "@/components/icons/eye-off";
-import { XIcon } from "@/components/icons/x";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { DetailsCard } from "./details-card";
 import { type FastenerFacts, YesNo } from "./fasteners";
-import { CARD_TITLE_ROW } from "./stage-card";
+import { PanelHead } from "./panel";
+import { CARD_FOOT } from "./stage-card";
 import { Tool } from "./stage-tools";
 
 /**
- * The card of the selected part or sub-assembly, floating on the right of the stage: its name,
+ * The card of the selected part or sub-assembly, in the details panel: its name,
  * its type, how many copies of its design the machine has, and its parent assemblies in the tree.
  * A path the tree doesn't have, such as one from a link made for another revision, says so.
  * **Hide** hides it in the 3D view and keeps it selected, so **Show**, in the same place, brings it
  * back. `hidden` says whether it is hidden, also by a sub-assembly it sits in. **Show only** leaves
  * out everything else, and **Show the rest** (`only`) brings it back. **Fit** frames it on the
- * screen, from the side you look from. The three ways to look stand at the foot, each with its word.
+ * screen, from the side you look from. The three ways to look stand right under the facts, each with its word.
  * Its material is a row of the facts, as **Open in Look** leaves this page. A part says whether
  * it is a fastener, once the fasteners are known, and in the builder's window `onMark` answers it.
  */
@@ -67,69 +69,69 @@ export function SelectedPart({
   }, [nodes, path]);
   const Icon = found?.node.kind === "assembly" ? Boxes : Box;
   return (
-    <section aria-label="Selected part" className="menu absolute top-15 right-3 flex w-72 max-w-[calc(100%-1.5rem)] flex-col p-0 text-[13px] max-md:top-14">
-      <div className={CARD_TITLE_ROW}>
-        <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-        <h2 title={found?.node.name} className="truncate text-sm font-semibold">
+    <DetailsCard aria-label="Selected part">
+      <PanelHead close="Clear the selection" onClose={onClear}>
+        <Icon aria-hidden className="size-3.5 shrink-0" />
+        <h2 title={found?.node.name} className="min-w-0 flex-1 truncate text-(length:--fs-name) font-semibold">
           {found ? found.node.name : "Not in this revision"}
         </h2>
-        <Button variant="quiet" size="icon-sm" aria-label="Clear the selection" className="ml-auto" onClick={onClear}>
-          <XIcon size={16} />
-        </Button>
-      </div>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 px-3 pt-0.5 pb-2.5 text-muted-foreground">
-        {found ? (
-          <>
-            <dt>Type</dt>
-            <dd className="text-foreground">{found.node.kind === "assembly" ? `Sub-assembly of ${found.inside.toLocaleString("en")} ${found.inside === 1 ? "part" : "parts"}` : "Part"}</dd>
-            <dt>Copies</dt>
-            <dd className="text-foreground">{found.copies === 1 ? "The only one" : `One of ${found.copies.toLocaleString("en")}`}</dd>
-            {fastener && found.node.kind === "part" && (
-              <>
-                <dt>Fastener</dt>
-                <dd className="text-foreground">{onMark ? <FastenerAnswer key={path} facts={fastener} onMark={onMark} /> : fastenerWords(fastener)}</dd>
-              </>
-            )}
-            {found.above && (
-              <>
-                <dt>Parent</dt>
-                <dd className="break-words text-foreground">{found.above.replaceAll("/", " › ")}</dd>
-              </>
-            )}
-            <dt>Material</dt>
-            <dd className="-my-1">
-              <Link href={materialHref} className={buttonVariants({ variant: "link", size: "sm", className: "-ml-2.5 gap-0.5 text-foreground" })}>
-                Open in Look
-                <ChevronRight className="text-muted-foreground" />
-              </Link>
-            </dd>
-          </>
-        ) : (
-          <>
-            <dt>Path</dt>
-            <dd className="break-words text-foreground">{path}</dd>
-            <dd className="col-span-2">{revision} has no part with this path. It may be from another revision.</dd>
-          </>
-        )}
-      </dl>
+      </PanelHead>
+      <ScrollArea fade className="min-h-0 flex-initial">
+        {/* The next part's facts fade in, so they never just jump. */}
+        <dl key={path} className="card-fresh grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-1.5 px-3 pt-0.5 pb-3 leading-4.5 text-muted-foreground">
+          {found ? (
+            <>
+              <dt>Type</dt>
+              <dd className="text-foreground">{found.node.kind === "assembly" ? `Sub-assembly of ${found.inside.toLocaleString("en")} ${found.inside === 1 ? "part" : "parts"}` : "Part"}</dd>
+              <dt>Copies</dt>
+              <dd className="text-foreground">{found.copies === 1 ? "The only one" : `One of ${found.copies.toLocaleString("en")}`}</dd>
+              {fastener && found.node.kind === "part" && (
+                <>
+                  <dt>Fastener</dt>
+                  <dd className="text-foreground">{onMark ? <FastenerAnswer key={path} facts={fastener} onMark={onMark} /> : fastenerWords(fastener)}</dd>
+                </>
+              )}
+              {found.above && (
+                <>
+                  <dt>Parent</dt>
+                  <dd className="break-words text-foreground">{found.above.replaceAll("/", " › ")}</dd>
+                </>
+              )}
+              <dt>Material</dt>
+              <dd className="-my-1">
+                <Link href={materialHref} className={buttonVariants({ variant: "link", size: "sm", className: "-ml-2 gap-0.5 text-(length:--fs-row) text-foreground" })}>
+                  Open in Look
+                  <ChevronRight className="text-muted-foreground" />
+                </Link>
+              </dd>
+            </>
+          ) : (
+            <>
+              <dt>Path</dt>
+              <dd className="break-words text-foreground">{path}</dd>
+              <dd className="col-span-2">{revision} has no part with this path. It may be from another revision.</dd>
+            </>
+          )}
+        </dl>
+      </ScrollArea>
       {found && (
-        <div className="flex gap-1.5 border-t p-2">
+        <div className={CARD_FOOT}>
           <Tool label={hidden ? "Show" : "Hide"} shortcut="hide" render={<Button variant="raised" size="sm" className="flex-1" onClick={onHide} {...hideHover} />}>
             <HideIcon ref={eyeRef} size={16} />
             {hidden ? "Show" : "Hide"}
           </Tool>
           {/* While it shows alone, the button takes the main button's colours, so you see the mode is on. */}
           <Tool label={only ? "Show the rest" : "Show only"} shortcut="showOnly" render={<Button variant={only ? "default" : "raised"} size="sm" className="flex-1" aria-pressed={only} onClick={onOnly} />}>
-            <Focus size={16} />
+            <Focus />
             {only ? "Show the rest" : "Show only"}
           </Tool>
           <Tool label="Fit to screen" shortcut="fit" render={<Button variant="raised" size="sm" className="flex-1" disabled={hidden} onClick={onFit} />}>
-            <Fullscreen size={16} />
+            <Fullscreen />
             Fit
           </Tool>
         </div>
       )}
-    </section>
+    </DetailsCard>
   );
 }
 

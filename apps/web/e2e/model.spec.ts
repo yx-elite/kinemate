@@ -14,6 +14,8 @@ const line = freshLine("model");
 const conveyor = path.join(testMachines, "test-conveyor.step");
 const longLine = path.join(testMachines, "test-line.step");
 const parts = (page: Page) => page.getByRole("region", { name: "Parts tree" });
+/** The strip of upright names on the edge of a side whose panels are folded or share a place. */
+const sideOf = (page: Page, side: "Left" | "Right") => page.getByRole("navigation", { name: `${side} panels` });
 
 test.beforeAll(() => {
   // Built from code with its answer key, so no customer file is needed.
@@ -426,8 +428,8 @@ test("a tree row marks its part in 3D, a click on the part finds its row, and a 
   await expect(parts(page).getByRole("list").getByRole("button", { pressed: true })).toBeVisible();
   // A click beside the machine selects nothing.
   await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
-  const corner = (await preview(page).boundingBox())!;
-  await page.mouse.click(corner.x + corner.width - 40, corner.y + corner.height - 120);
+  const beside = (await page.getByRole("separator", { name: "Resize the right side" }).boundingBox())!;
+  await page.mouse.click(beside.x - 40, beside.y + 120);
   await expect(preview(page)).not.toHaveAttribute("data-selected");
 
   // A part the machine has only once is marked too: the 3D file names it another way than copies.
@@ -538,8 +540,8 @@ test("the Look page keeps the model on the stage, and the builder's light and qu
   await page.waitForURL(/view=look/);
   await expect(lookPanel(page)).toBeVisible();
   await expect(preview(page).locator("canvas")).toHaveAttribute("data-kept", "yes");
-  // The parts card is on Look too, folded at first, so it keeps out of the way.
-  await expect(page.getByRole("region", { name: "Parts tree" }).getByRole("button", { name: "Show the parts" })).toHaveAttribute("aria-expanded", "false");
+  // The parts are on Look too, folded to their name at first, so they keep out of the way.
+  await expect(sideOf(page, "Left").getByRole("button", { name: "Parts" })).toHaveAttribute("aria-pressed", "false");
   // The model is framed in the space the panel leaves free.
   await expect(async () => {
     const [drawn, panel] = [(await drawnModel(page))!, (await lookPanel(page).boundingBox())!];
@@ -548,17 +550,17 @@ test("the Look page keeps the model on the stage, and the builder's light and qu
 
   // The panel has one width for every tab. Its left edge changes it, and the browser remembers.
   const width = async () => (await lookPanel(page).boundingBox())!.width;
-  const edge = page.getByRole("separator", { name: "Resize the look settings" });
-  expect(await width()).toBe(320);
+  const edge = page.getByRole("separator", { name: "Resize the right side" });
+  expect(await width()).toBe(312);
   await edge.focus();
   await page.keyboard.press("ArrowLeft");
-  await expect.poll(width).toBe(336);
+  await expect.poll(width).toBe(328);
   await lookPanel(page).getByRole("radio", { name: "Quality" }).click();
-  expect(await width()).toBe(336);
+  expect(await width()).toBe(328);
   await lookPanel(page).getByRole("radio", { name: "Scene", exact: true }).click();
   // A choice fills the panel's width, and every part of it is as wide as the others, like the tabs.
   const sun = lookPanel(page).getByRole("radiogroup", { name: "Main light" });
-  expect((await sun.boundingBox())!.width).toBe(336 - 24);
+  expect((await sun.boundingBox())!.width).toBe(328 - 24);
   const part = async (name: string) => (await sun.getByRole("radio", { name }).boundingBox())!.width;
   expect(Math.abs((await part("Top")) - (await part("Side")))).toBeLessThan(1);
 
@@ -574,9 +576,9 @@ test("the Look page keeps the model on the stage, and the builder's light and qu
   // A reload opens the Look page again with the saved choices.
   await page.reload();
   await expect(lookPanel(page).getByRole("radio", { name: "Back", exact: true })).toBeChecked({ timeout: 30_000 });
-  expect(await width()).toBe(336);
+  expect(await width()).toBe(328);
   await edge.dblclick();
-  await expect.poll(width).toBe(320);
+  await expect.poll(width).toBe(312);
   await expect(lookPanel(page).getByText("40%")).toBeVisible();
   // A direction set by hand is no ready-made main light any more.
   await lookPanel(page).getByRole("button", { name: "Advanced" }).click();
@@ -744,14 +746,15 @@ test("the background the builder picks shows behind the machine, on the Overview
   await expect.poll(() => stageColour(page)).toEqual(own);
 });
 
-test("undo and redo step through look changes, by button and by key, and the look settings end above them", { tag: ["@look"] }, async ({ page }) => {
+test("undo and redo step through look changes, by button and by key, and the look settings never cover the view tools", { tag: ["@look"] }, async ({ page }) => {
   const { savedBackground, pick } = await onLookPage(page);
   const [undo, redo] = ["Undo", "Redo"].map((name) => page.getByRole("button", { name }));
 
-  // The settings card ends above the bar at the bottom right, so it never covers it.
+  // The settings stand on the right side, and the bar at the bottom right stands beside them.
   await pick("Scene");
   const card = (await lookPanel(page).boundingBox())!;
-  expect(card.y + card.height).toBeLessThanOrEqual((await page.getByRole("toolbar", { name: "View" }).boundingBox())!.y);
+  const tools = (await page.getByRole("toolbar", { name: "View" }).boundingBox())!;
+  expect(tools.x + tools.width).toBeLessThanOrEqual(card.x);
 
   const before = await savedBackground();
   await expect(undo).toBeDisabled();
@@ -1122,7 +1125,7 @@ test("a view that says its parts frames them afresh from its own side", { tag: [
   await page.keyboard.press("4");
   const card = page.getByRole("region", { name: "Selected part" });
   await card.getByRole("button", { name: "Fit to screen" }).click();
-  await card.getByRole("button", { name: "Clear the selection" }).click();
+  await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
   const fitted = await stillModel(page);
 
@@ -1148,8 +1151,10 @@ test("Fit frames the selected part, and F frames the whole model again once noth
   // Close to one foot, the machine around it reaches past the picture.
   await expect.poll(async () => drift((await drawnModel(page))!, framed)).toBeGreaterThan(40);
 
-  await card.getByRole("button", { name: "Clear the selection" }).click();
+  await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
+  // The part's side folds again, so the machine has the same room as before.
+  await page.getByRole("button", { name: "Fold the panel" }).click();
   await page.keyboard.press("f");
   await expect.poll(async () => drift((await drawnModel(page))!, framed)).toBeLessThanOrEqual(2);
 });
@@ -1297,22 +1302,99 @@ test("the Model page is a stage: the side panel is shut, opens over the model, a
   await expect(panel).toBeHidden();
 });
 
-test("the parts card folds to its title: a reload keeps it folded, and the model is framed in the space left", { tag: ["@model"] }, async ({ browser }) => {
+test("the parts fold to their name on the edge: a reload keeps them folded, and the model is framed in the space left", { tag: ["@model"] }, async ({ browser }) => {
   const page = await onModelPage(browser);
 
-  // Folded, the model is framed in the whole stage, and beside the card again once it opens.
+  // Folded, the model is framed in the whole stage, and beside the parts again once they open.
+  const name = sideOf(page, "Left").getByRole("button", { name: "Parts" });
   await page.getByRole("button", { name: "Fold the parts" }).click();
   await expect(parts(page).getByRole("list")).toBeHidden();
   await expectFramed(page, []);
   await page.reload();
-  await expect(page.getByRole("button", { name: "Show the parts" })).toBeVisible();
+  await expect(name).toHaveAttribute("aria-pressed", "false");
   await expect(parts(page).getByRole("list")).toBeHidden();
-  await page.getByRole("button", { name: "Show the parts" }).click();
+  await name.click();
   await expect(parts(page).getByRole("list")).toBeVisible();
   await expectFramed(page, [parts(page)]);
 });
 
-test("a camera you moved stays put when the parts card folds", { tag: ["@model"] }, async ({ browser }) => {
+test("you drag a panel by its title to half of the other side, let it float, and bring it back from its menu", { tag: ["@model"] }, async ({ browser }) => {
+  const page = await onModelPage(browser);
+  const stage = (await preview(page).boundingBox())!;
+  const chat = page.getByRole("region", { name: "Chat", exact: true });
+  const title = () => parts(page).getByRole("heading", { name: /^Parts/ });
+  /** Takes the panel by its title and lets it go at a point of the stage. */
+  const drop = async (x: number, y: number) => {
+    const from = (await title().boundingBox())!;
+    await page.mouse.move(from.x + 8, from.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(stage.x + x * 0.6, stage.y + y, { steps: 3 });
+    await page.mouse.move(stage.x + x, stage.y + y, { steps: 3 });
+    await page.mouse.up();
+  };
+  await sideOf(page, "Right").getByRole("button", { name: "Chat" }).click();
+  await expect(chat).toBeVisible();
+
+  // Dropped on the top of the open right side, it shares that side with the chat, half and half.
+  await drop(stage.width - 120, 60);
+  const [half, below] = [parts(page), chat];
+  await expect.poll(async () => Math.round((await half.boundingBox())!.x) === Math.round((await below.boundingBox())!.x)).toBe(true);
+  expect((await half.boundingBox())!.y).toBeLessThan((await below.boundingBox())!.y);
+  await expect(half.getByRole("list")).toBeVisible();
+  // It is a setting, so a reload finds it there.
+  await page.reload();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expect(half).toHaveAttribute("data-panel", "right");
+  await expect.poll(async () => (await half.boundingBox())!.height).toBeLessThan(stage.height * 0.6);
+
+  // In the middle of the stage it floats, and stays where you let it go.
+  await drop(stage.width * 0.4, stage.height * 0.3);
+  await expect(half).toHaveAttribute("data-panel", "float");
+  await expect.poll(async () => (await half.boundingBox())!.x).toBeGreaterThan(stage.x + stage.width * 0.2);
+
+  // The title's right-click menu has the same places.
+  await title().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Left side" }).click();
+  await expect(half).toHaveAttribute("data-panel", "left");
+  await expect.poll(async () => Math.round((await half.boundingBox())!.x)).toBe(Math.round(stage.x));
+});
+
+test("you drag a panel by its upright name too, a slip on the name moves nothing, and a click still opens it", { tag: ["@model"] }, async ({ browser }) => {
+  const page = await onModelPage(browser);
+  const stage = (await preview(page).boundingBox())!;
+  const chat = page.getByRole("region", { name: "Chat", exact: true });
+  const name = () => sideOf(page, "Right").getByRole("button", { name: "Chat" });
+  /** Takes the chat by its name and lets it go somewhere else. */
+  const pull = async (to: (from: { x: number; y: number }) => { x: number; y: number }) => {
+    const box = (await name().boundingBox())!;
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const end = to(from);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move((from.x + end.x) / 2, (from.y + end.y) / 2, { steps: 3 });
+    await page.mouse.move(end.x, end.y, { steps: 3 });
+    await page.mouse.up();
+  };
+
+  // A slip of a few pixels, let go over the name itself: nothing opens and nothing moves.
+  await pull((from) => ({ x: from.x, y: from.y + 9 }));
+  await expect(name()).toHaveAttribute("aria-pressed", "false");
+  await expect(chat).toBeHidden();
+  // The next click is a click again.
+  await name().click();
+  await expect(name()).toHaveAttribute("aria-pressed", "true");
+  await name().click();
+  await expect(name()).toHaveAttribute("aria-pressed", "false");
+
+  // Pulled off the folded side onto the lower part of the left one, it opens there under the parts.
+  await pull(() => ({ x: stage.x + 130, y: stage.y + stage.height * 0.85 }));
+  await expect(chat).toHaveAttribute("data-panel", "left");
+  await expect(chat).toBeVisible();
+  await expect.poll(async () => (await chat.boundingBox())!.y).toBeGreaterThan(stage.y + stage.height * 0.4);
+  await expect(parts(page).getByRole("list")).toBeVisible();
+});
+
+test("a camera you moved stays put when the parts fold", { tag: ["@model"] }, async ({ browser }) => {
   const page = await onModelPage(browser);
   const turned = await turnModel(page);
   await page.getByRole("button", { name: "Fold the parts" }).click();
@@ -1541,27 +1623,36 @@ async function lookFrom(page: Page, key: string) {
   await stillModel(page);
 }
 
-/** The middle of the stage beside the parts card, where the model is framed. */
+/** The middle of the stage between the parts and the folded right side, where the model is framed. */
 async function middleBesideParts(page: Page): Promise<[number, number]> {
   const stage = (await preview(page).boundingBox())!;
   const card = (await parts(page).boundingBox())!;
-  return [(card.x + card.width + stage.x + stage.width) / 2, stage.y + stage.height / 2];
+  const right = (await sideOf(page, "Right").boundingBox())!;
+  return [(card.x + card.width + right.x) / 2, stage.y + stage.height / 2];
 }
 
-test("a parts card dragged wide leaves the model framed beside it, and stays on the stage when the side panel opens", { tag: ["@model"] }, async ({ browser }) => {
+test("parts dragged wide leave the model framed beside them, and the floating card stays on the stage when the side panel opens", { tag: ["@model"] }, async ({ browser }) => {
   const page = await onModelPage(browser);
-  const edge = parts(page).getByRole("separator");
-  const at = (await edge.boundingBox())!;
-  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(at.x + 400, at.y + at.height / 2, { steps: 2 });
-  await page.mouse.up();
-  await expect(edge).toHaveAttribute("aria-valuenow", "640");
+  /** Pulls an edge 400 px to the right. */
+  const pull = async (edge: Locator) => {
+    const at = (await edge.boundingBox())!;
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 400, at.y + at.height / 2, { steps: 2 });
+    await page.mouse.up();
+  };
+  const side = page.getByRole("separator", { name: "Resize the left side" });
+  await pull(side);
+  await expect(side).toHaveAttribute("aria-valuenow", "480");
   await expectFramed(page, [parts(page)]);
 
-  // Beside the card a tall, thin strip is left, where the camera stands far back to fit the model
-  // in. Zoomed all the way out from there, the model still shows.
+  // A narrow window has no room for sides, so the parts float. Beside the wide card a tall, thin strip
+  // is left, where the camera stands far back to fit the model in. Zoomed all the way out from there,
+  // the model still shows.
   await page.setViewportSize({ width: 920, height: 1000 });
+  const edge = parts(page).getByRole("separator");
+  await pull(edge);
+  await expect(edge).toHaveAttribute("aria-valuenow", "640");
   const thin = await stillModel(page);
   await page.mouse.move((thin.left + thin.right) / 2, (thin.top + thin.bottom) / 2);
   await page.mouse.wheel(0, 6000);
@@ -1945,7 +2036,10 @@ async function expectFramed(page: Page, controls: Locator[]) {
   await expect(async () => {
     const stage = (await preview(page).boundingBox())!;
     const tree = (await parts(page).getByRole("list").isVisible()) ? (await parts(page).boundingBox())! : null;
-    const free = { left: tree ? tree.x + tree.width : stage.x, right: stage.x + stage.width, top: stage.y, bottom: stage.y + stage.height };
+    // The names of a folded side stand on the stage's edge and take a little room there.
+    const names = async (side: "Left" | "Right") => ((await sideOf(page, side).isVisible()) ? (await sideOf(page, side).boundingBox())! : null);
+    const [left, right] = [await names("Left"), await names("Right")];
+    const free = { left: tree ? tree.x + tree.width : left ? left.x + left.width : stage.x, right: right ? right.x : stage.x + stage.width, top: stage.y, bottom: stage.y + stage.height };
     const drawn = (await drawnModel(page))!;
     const filled = Math.max((drawn.right - drawn.left) / (free.right - free.left), (drawn.bottom - drawn.top) / (free.bottom - free.top));
     expect(filled).toBeGreaterThan(0.8);

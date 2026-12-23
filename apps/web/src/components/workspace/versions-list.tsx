@@ -102,7 +102,7 @@ function VersionActions({ workspaceId, moduleId, version, latest, now, canEdit, 
             {/* The same test as the menu's, so View and Restore are always in one of the two. */}
             {!phone && (
               <Link href={view} aria-label={`View ${version.id}`} className={buttonVariants({ variant: "raised", size: "sm" })}>
-                View
+                <span>View</span>
               </Link>
             )}
             {!phone && canRestore && (

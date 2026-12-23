@@ -233,8 +233,10 @@ truth files say what moves and where each pin is; the score can't score them yet
   your menu and Search) lists them all by itself, the groups of the page you are on first. A new
   shortcut must be a standard one that other common programs use, and must not take a key a browser
   keeps (⌘W, ⌘T, ⌘N).
-- The display font is Unbounded, in the `--font-display` slot (set in `layout.tsx`).
-  Headings use it through `--font-heading`.
+- The display font is Unbounded, in the `--font-display` slot (set in `layout.tsx`). It is the logo's
+  font. Only the logo, `/brand` and the name Kinemate where it stands as a title (`<BrandName>`, such as
+  over Home's side panel and in "Welcome to Kinemate") use it. Every other title is in the main font,
+  weight 600, through `--font-heading`.
 - Brand colours come from the `@kinemate/design` tokens, such as `bg-lime` or
   `var(--km-carbon)`. Never write a brand colour as a hex literal: a lint rule fails on
   hex colours in `apps/web/src`. `/brand` shows the logo, colours and motion kit.
@@ -262,7 +264,9 @@ truth files say what moves and where each pin is; the score can't score them yet
     CAD program (`viewCube` in `@kinemate/design`). The other place blue is used is the motion
     arrows on the Motion page: see-through blue chevrons that flow along each belt and an arrow along
     each long slide or turn while it moves, with a soft glow, as in the product prototype (`stageArrow`).
-    They are drawn from the motion, never by hand, and never pass for the selection's lime. The
+    They are drawn from the motion, never by hand, and never pass for the selection's lime. The rows of the
+    motion timeline have a colour each, soft tints of six hues (`--km-row-*`), so you can tell one row's steps from
+    its neighbour's. They say which row, never good or bad, and stay on the timeline: its icons are in the text colour. The
     Custom background tile shows a colour wheel with every hue, because it picks any colour.
   - The AI providers' logos keep their own brand colours, in light and dark, ready or not
     (`ProviderMark` in `components/provider-mark.tsx`, colours in `providerColours`). It is the one
@@ -287,10 +291,17 @@ truth files say what moves and where each pin is; the score can't score them yet
     dark. Both live in the `--edge` and `--shadow-*` variables, set once per theme. Thin
     `border` lines still split rows inside a card.
   - Recipes and where they go:
-    - `primary`: the main action, `<Button>`.
-    - `raised`: every other button, `<Button variant="raised">`.
-    - `destructive`: the button that confirms a delete, in the dialog that asks first
-      (`<FormFooter destructive>`). Solid red, with the main button's shape and light. The
+    - `btn`: every solid button, in the 3D look of `apps/web/src/app/buttons.css`. Only `<Button>` writes
+      its classes. `btn-primary` is the main action, `<Button>`, one per area: the main colour (`--km-primary`).
+      Carbon in light mode, with a light at its top. White in dark mode, where light can't be seen, so its
+      depth is drawn with shade: a grey foot, a grey edge and a dark shadow. `btn-secondary` is every other
+      solid button, `<Button variant="raised">`: white in light mode, charcoal in dark. Hover, pressed and
+      shadow colours are worked out from the accent, so never write one: white and red get darker under
+      the pointer, and carbon lighter. A size changes only the height,
+      padding and font size. `<Button>` puts bare words in a `<span>`; a link that wears `buttonVariants`
+      does it itself. Give an icon in it no size or colour: it is 14 px in the label's colour.
+    - `<Button variant="destructive">`: the button that confirms a delete, in the dialog that asks first
+      (`<FormFooter destructive>`). `btn-primary` with the accent set to `bad`. The
       step before it, such as a trash icon on a row, is a quiet grey icon button whose icon
       turns red only while you point at it or its dialog is open. Every delete and clear asks
       first this way, never at once: `<DeleteButton>` in `components/delete-button.tsx` (a
@@ -299,16 +310,19 @@ truth files say what moves and where each pin is; the score can't score them yet
     - `item`: things with no fill until you point at them: panel and folder rows, rail
       buttons, menu items, segments and quiet icon buttons (`<Button variant="quiet">`).
       The current or chosen one (`aria-current`, `aria-pressed`, `data-checked`) rises to
-      the raised look.
+      the raised look: the 3D look of `btn-secondary`, with light from the top, a crisp ring and a short
+      shadow, from the `--chosen-*` colours in `buttons.css`. In dark mode it is a step brighter than that
+      button, and one more on the stage's glass, so it always stands up from what it is on.
     - `link`: a text button with no fill, such as "Factory settings ›" and "‹ Scene"
       (`<Button variant="link">`). Only its words darken while you point at it.
     - `pick`: a picture you choose, such as a background tile (`<Tiles>`). It fills while
       you point at it like `item`, but the chosen one is not raised: a 2 px ring in the main
-      colour stands round its picture, 2 px away, with a check in the main button's colours.
+      colour stands round its picture, 2 px away, with a check in the main colour.
       Square pictures are places (backgrounds); round ones are light (`<Tiles round>`).
     - `field`: inputs.
-    - `track`: the sunken holder around a `Segmented` choice, and the thin read-only
-      banner.
+    - `track`: a sunken holder, such as the thin read-only banner. `choices` is the same for a
+      `<Segmented>` choice: its hairline stands outside, so a tab group, a field and a button side by
+      side have one height and one edge. Its corner is 10 px and its parts' 7 px, so they stay parallel.
     - `veil`: a short note that floats on a 3D stage, such as "Trying a look" or the "Click a
       face" hint. A see-through tint with no blur, so the machine stays in sight, and the words
       in the full text colour, never muted. Only one line of words and a button: menus and
@@ -340,29 +354,45 @@ truth files say what moves and where each pin is; the score can't score them yet
       on a light page, the stage also puts `data-tone="dark"` on `<html>`: every `menu` is then a
       dark island with the dark theme's colours, so its words, icons and lines show on the dark that
       glows through. `dark:` classes work inside it. A lone control on the stage with no card around
-      it, such as the builder's chip, joins with `on-stage`. The version switch beside the module's
+      it, such as the builder's chip, joins with `on-stage`. In a menu with icons every row has one, 14 px,
+      so the words of all rows start on one line. The version switch beside the module's
       name (`VersionSwitch` in `components/model/version-switch.tsx`) says what the stage shows (Current,
       a saved version or another STEP file), and its menu leads to the others. A card's title
-      row is `CARD_TITLE_ROW` in `components/model/stage-card.ts`: 48 px, its button 10 px
-      from the top and the side, and the name in the display font (`CARD_TITLE`). No line
-      stands under a card's title, and none splits its parts: they stand apart by space. Only a
-      foot that stays while the card scrolls, such as Reset or Chat with Kinora, has a line.
+      row is `CARD_TITLE_ROW` in `components/model/stage-card.ts`: 48 px, with the name as its title
+      (`CARD_TITLE`). Everything in the card ends 12 px in, also the icon of the title's button, whose own
+      box is 6 px from the side. No line stands under a card's title, and none splits its parts: they
+      stand apart by space. Only a foot that stays while the card scrolls (`CARD_FOOT`), such as Reset or
+      Chat with Kinora, has a line.
       A small card that opens from the stage's bar, such as Views or Check fasteners, is
       `BarCard` in `components/model/bar-card.tsx`. When it has a title it starts with
       `CardTop`: a 44 px row, the title in the main font, and what the card is for behind an
       "i", never as lines of text. Its list rows line up their words with the title.
-    - `bed` and `thumb`: a slider with a bed, such as the effort slider. `bed` is its 20 px track,
-      with the same 4 px corner as its handle; `thumb` its handle, a slim blank `raised` button, white in dark mode.
-    - `bar` and `bar-done`: a step on the motion timeline, a flat grey bar 24 px high in a 28 px
-      row, with a 5 px corner (`--radius-bar`); steps side by side stand 2 px apart. The chosen one
-      rises, and it and the step that runs now have an edge and a 4 px stripe on the left in the main
-      colour. A step already played has an edge in the text colour, and `bar-done` hatches the part
-      played. With Critical path on, the steps off it step back (`--tl-dim`). `bar-follows` is a
-      pulley's dotted stretch while its belt runs, with a slimmer 3 px stripe. `bar-beside` is the
-      words of a step too short for them. `tl-band`, `tl-tick`, `tl-grid`, `tl-link` and
-      `tl-link-done` are the timeline's greys. `tag-slim` is the time over the playhead: the accent
-      tag with the slim 3 px corner. `link-flow` is a line between two steps while the cycle plays:
-      dashes in the main colour that flow to the step that comes next.
+    - `panel-ground`: the ground of a docked side, its strip of names and a timeline that crosses the whole foot,
+      with a hairline to the 3D view (`data-side`). Frosted like a `menu` over a quick 3D view, a little stronger
+      because small words stand on it (`--fill-ground`), and solid in the same cases. It also needs `on-stage`.
+      A fill mixed from a `--km-*` colour in a variable of its own must be set on the dark island too
+      (`:root[data-tone="dark"] .on-stage`), or it keeps the light page's colour under the island's white words.
+      The other recipes of the panels are beside it in `apps/web/src/app/panels.css`.
+    - `knob`, `bed` and `thumb`: `knob` is the round handle of a slider, a blank `raised` button, white
+      in dark mode. A slider with a bed, such as the effort slider, has a 20 px track, `bed`, with the
+      same 4 px corner as its handle, `thumb`: a slim `knob`. `switch-knob` is the knob of a switch.
+    - `tree-view`, `tree-edge`, `tree-row`, `tree-hit` and `tree-gone` (`apps/web/src/app/details.css`): the parts tree.
+      A row is 22 px high with a 6 px corner, 32 px for a finger, and ends with its amount (`tree-amount`), in whose place its
+      20 px buttons (`tree-act`) show while you point at it. The buttons under the tree are 22 px (`btn-slim`).
+    - `card-fresh`, `card-fields` and `card-row`, in the same file: what is in the details panel. New content fades in
+      softly, a field takes the size of the words beside it, and a row you click fills like `item`. The panel's cards
+      are `DetailsCard` with a `PanelHead` as title, and the icons in them are in the text colour.
+    - `bar` and its parts, in `apps/web/src/app/timeline.css`: a step on the motion timeline, a tint of its row's colour
+      with a hairline edge and a 6 px corner (`--radius-bar`), in rows of 24 px under headings of 19 px (`tl-band`). A row's colour is
+      its `data-hue`, one of the `--km-row-*` tokens, and everything on the row is worked out from it: never write a second
+      one. `bar-fill` fills a running step up to the playhead, `bar-wait` is the dashed line while a row waits,
+      `bar-beside` the words of a step too short for them, `bar-follows` a pulley's stretch while its belt runs, and
+      `bar-ghost` and `bar-was` a change of Kinora's that waits for you. The chosen step has an edge in the live colour. `tl-link` is
+      the line between two steps, 1.25 px, and `tl-light` the small light that runs along it while the cycle plays, as thin as
+      the line, with no glow. `tl-whole`, `tl-window` and `tl-end` are the strip over the ruler, and `tag-slim` the time over
+      the playhead: a chip in the live colour with a slim 4 px corner. Play and Pause is a quiet button like the ones beside it.
+      `tl-mark` is the one mark before a row's name: the icon of its kind while it rests, which turns into the moving dots
+      (`tl-wave`) while the cycle plays and the row moves. The place is never empty and no name moves.
     - `tip`: tooltips.
     - `keys`: the keys of a shortcut, through `<Keys>`: plain muted signs in the main font, with no box,
       ring or fill, the same in a menu row, a tooltip, a sentence and the shortcuts panel. On a tooltip
@@ -410,11 +440,15 @@ truth files say what moves and where each pin is; the score can't score them yet
       outer corners round (the grid, the machine's strip and the spectrum), and `handle` the round
       handle you drag on a colour field. A chosen square wears a frame, dark outside and light inside.
       Their colours are the colours you pick, so they are the one place a screen draws any hue.
-  - One corner scale: slim things on the timeline 3 px (`--radius-sm`: the time chip, because a
-    bigger corner turns something that small into a pill), a step's 24 px bar on the timeline 5 px
-    (`--radius-bar`), tags and tiles 6 px
-    (`--radius-md`), controls 8 px (`--radius-lg`),
-    the track 11 px (8 px plus its 3 px padding), menus 12 px (8 px plus their 4 px
+  - The words in the stage's panels come in three sizes: `text-(length:--fs-note)` 11 px, `--fs-row` 12 px and
+    `--fs-name` 13 px, one more each with Text size › Larger (`data-text` on `<html>`). Never smaller than 11 px.
+  - The view cube is glass while See-through is on (`glass` of `<ViewCube>`): you see its far edges, the axes and
+    the machine through it, and the names on it stay solid.
+  - One corner scale: slim things 3 px (`--radius-sm`, such as a tick's box: a bigger corner turns
+    something that small into a pill), the time chip on the timeline 4 px, a step's bar on the
+    timeline (`--radius-bar`), tags and tiles 6 px
+    (`--radius-md`), controls 8 px (`--radius-lg`: buttons and fields), tab groups 10 px with
+    7 px parts (`choices`), the track 11 px (8 px plus its 3 px padding), menus 12 px (8 px plus their 4 px
     padding), cards and floats 20 px (`--radius-xl`), the shell 16 px (`--radius-2xl`).
     No pills.
   - One spacing scale, set in `@theme` in `globals.css`:
@@ -424,15 +458,18 @@ truth files say what moves and where each pin is; the score can't score them yet
     - `stack`: 16 px between cards (`gap-stack`).
     - `section`: 24 px under a page header (`mb-section`).
     - `band`: 56 px, the height of the top bar, panel title and card header (`h-band`).
-  - Control heights: 28 px (`size="sm"` and `size="icon-sm"`), 32 px (default) and 36 px
-    (`size="lg"`, and a `<Segmented>` choice). In a form, beside 32 px menus and inputs, a choice is
-    `<Segmented size="field">`, 32 px too.
+  - Control heights: a solid button, a field and a `<Segmented>` choice share one height, `--control`:
+    30 px plus a 1 px ring, and 36 px in a window under 1024 px wide, for a finger. Small ones are 28 px
+    (`size="sm"` and `size="icon-sm"`). A quiet button is 32 px. `size="lg"`, 36 px, is for a page with
+    one thing to do, such as the welcome card.
     Everything on the 3D stage (its cards, notes, bars and the Look panel) and in menus uses
     28 px: buttons `size="sm"` or `size="icon-sm"`, inputs the class `h-7`, and a
     `<Segmented size="sm">` (`SEGMENT_SM` inside a menu). A lint rule fails on a button, choice
-    or input that misses it in `components/model` and `components/look`.
+    or input that misses it in `components/model` and `components/look`. Only the parts tree is slimmer (`tree-row`).
   - The same control is the same component: a one-of-few choice is `<Segmented>`, a card's
     title bar is `<CardHeader>`, a chip is `<Tag>`.
+  - A control beside words, such as a switch in a settings row or the button of a page header, stands
+    in the middle of them.
   - Optical alignment: line up the icon or the text, not the hit box. A quiet button at an
     edge pulls out by exactly its padding, so its icon or text sits on the edge: `-mr-1.5`
     (6 px) for a 28 px icon button (`size="icon-sm"`), `-mr-2.5` (10 px) on the right of a
@@ -443,20 +480,25 @@ truth files say what moves and where each pin is; the score can't score them yet
     edge over two half-lit pixels. So:
     - A box that cuts its contents at a round corner never paints a different colour under them.
       Cut apart, the box's own colour shows as a thin line or a dim corner round the contents.
-      Cut the contents and their ground in one go with `clip-path`, as `shell` and `clip-card` do.
-      A cut also hides a ring outside the box, so draw that ring on a box around it (`shell-frame`).
+      Cut the contents and their ground in one go with `clip-path`, as `clip-card` does.
+      A cut also hides a ring outside the box, so draw that ring on a box around it.
       Never move a ring inside onto a dark fill: there it comes out the grey of the page round it
       and the edge vanishes.
+    - A `clip-path` goes through each see-through (`backdrop-filter`) layer by itself, so what is under the glass
+      shines out at the corner. Where glass stands over a bright picture, lay the corners over it instead, in the
+      colour of the page round it, as `shell` does.
     - A hairline is a ring (`--edge`), never a light fill peeking out from under something.
     - Check every new or changed frame, card and picture in a screenshot with
       `deviceScaleFactor: 1`, in light and dark mode, zoomed into a corner.
-  - Focus: a 2 px outline, carbon in light mode and lime in dark mode (`--ring`). It is an
-    outline, so it never fights the recipe shadows.
-  - Disabled buttons turn grey. Never fade lime, because faded lime looks olive.
+  - Focus: a 2 px outline, carbon in light mode and white in dark mode (`--ring`). It is an outline, so it
+    never fights the recipe shadows.
+  - Disabled solid buttons fade, as the 3D look does it. Never fade lime, because faded lime looks olive.
 - Lime rules:
   - Lime covers less than 5% of a screen. Never a large background, except brand moments.
-  - Lime means "live": motion, the current item, "working", the main action. Never
-    decoration.
+  - Lime means "live": motion, the part or step you chose, the playhead, "working". Never decoration, and
+    never a button, a switch or a tick. Two colours, two jobs: `--km-primary` (`bg-primary`) is the main
+    colour of buttons, switches, checks and focus, carbon in light mode and white in dark. `--km-live`
+    (`bg-live`) is the live colour, lime in dark mode and carbon in light, where lime can't be seen.
   - Lime sits on carbon or dark surfaces only. Never on white.
   - No glow, gradient or neon effect around lime.
   - One exception to both: the selected part in a 3D view is see-through lime on every stage, glows
@@ -465,17 +507,18 @@ truth files say what moves and where each pin is; the score can't score them yet
     you pick a face (`face-marker.ts`), cool grey on a face that can't be picked.
   - In dark mode the light that runs round the chat's bar while you write (`glow-ring` in
     `globals.css`) is lime. In light mode it is the text colour. It is a 2 px line on the bar's
-    own edge, shorter (`glow-short`) on the small bar at the foot of the chat. The same goes for
-    the dashes that flow along the timeline's lines while the cycle plays (`link-flow`), with a
-    soft 2 px edge: the cycle is running, which is what lime means.
-  - The shadcn `--primary` is carbon in light mode and lime in dark mode. In dark mode the
-    main button stays flat: no shine and no shadow.
+    own edge, shorter (`glow-short`) on the small bar at the foot of the chat.
 - Logo motion is CSS in `@kinemate/design`, because it must run before hydration. Use
   Motion for all other UI animation.
 - Motion rules (frequency dictates motion; always respect `prefers-reduced-motion`):
-  - Everyday page-to-page navigation (Home, workspaces, Settings) is instant. Never add
-    full-page slide or fade transitions between regular routes.
-  - Tabs and `<Segmented>` choices swap content instantly; only the active indicator or
+  - Everything moves on one curve, `--ease-fluid`: quick at first, then a long soft stop. The recipes are in
+    `apps/web/src/app/motion.css`, so never write a timing into a screen: `pops` for what opens beside a control
+    (menus, popovers, tooltips), `rises` and `dims` for a dialog and the page behind it, `arrive` for new
+    content in a place that stays, such as another tab, and `flow` (`panels.css`) for the 3D stage.
+  - Going to another page swaps it at once, with no wait: the new page's title and blocks come up 10 px, one just
+    after the other (`page-body`), and the raised row of the rail and the side panel slides from the old page's
+    row to the new one's (`useThumb` with a name). A reload plays none of it.
+  - In tabs and `<Segmented>` choices the active indicator or
     button state transitions: the raised thumb slides to the new choice (`segment-thumb`), and
     rows and buttons ease their fill over 150 ms (`item`). Every set of choices with a raised
     chosen one slides this way, such as the theme in the profile menu and the pages on a 3D
@@ -511,6 +554,19 @@ truth files say what moves and where each pin is; the score can't score them yet
     Never put CSS `transition: background-color` on surfaces for theme changes.
   - Prefer compositor-only properties (`transform`, `opacity`, `clip-path`). Never
     animate layout properties like `margin` or `padding` on hover.
+  - The panels beside the 3D view (Parts; Details, called Part, Step or Look; Chat) each stand on the left, on the
+    right or float, and one element stands for each wherever it is (`PanelFrame` in
+    `components/model/panel-frame.tsx`). You drag one by its title (`PanelHead`) or by its upright name on a
+    side's strip, and the box shows where it lands: a side, half of a side, or beside another panel as a tab. A
+    right-click on either lists the same places. The rules are pure functions in `components/model/panels.ts`;
+    `usePanels` keeps the state. Where they
+    stand is a setting (`panels` in settings.json, with three ready-made layouts in Settings › Appearance and on
+    the Display card); widths, the split and folds stay in the browser. A folded side leaves a 32 px strip of
+    upright names. In a window under 1080 px they all float, and on a phone they are drawers.
+  - What floats on the stage keeps to its free part: `--left`, `--right` and `--dock` on the stage say how much the
+    panels and the timeline take, and `keep-left`, `keep-right` and `keep-middle-top` with `flow` move it along.
+    The 3D view lies under everything, and Fit keeps the machine in the free part (`covered`).
+  - While the chat is shut, its bar always stands at the foot of the free part, for a viewer too.
   - Panels and cards glide with `GLIDE` in `src/lib/glide.ts`, next to a `transition-*`
     class. On a page that starts a 3D view, move them with `transform` and opacity only: a
     busy page makes anything else stutter. A page that changes what the one before showed,

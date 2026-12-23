@@ -273,8 +273,8 @@ function OtherFix({ fix, tryAgain }: { fix: Exclude<Fix, { action: "sign-in" }> 
       <div className="flex flex-wrap items-center gap-2 pt-0.5">
         {fix && "href" in fix && (
           <a href={fix.href} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "raised", size: "sm" })}>
-            {fix.label}
-            <ArrowUpRight className="-mr-0.5 text-muted-foreground" />
+            <span>{fix.label}</span>
+            <ArrowUpRight aria-hidden className="-mr-0.5" />
           </a>
         )}
         {tryAgain}

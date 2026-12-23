@@ -1,30 +1,47 @@
 "use client";
 
 import type { TreeNode } from "@kinemate/schema";
-import { Box, Boxes, ChevronRight, Ellipsis, Eye, EyeOff, X } from "lucide-react";
+import { ChevronRight, Ellipsis, Eye, EyeOff, X } from "lucide-react";
 import { cn } from "cn";
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useReducedMotion } from "motion/react";
+import { type CSSProperties, type RefObject, useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { KIND_ICONS } from "@/components/motion/proposal-view";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/search-field";
 import { Segmented } from "@/components/segmented";
 import { useLongPress } from "@/hooks/use-long-press";
 import { GLIDE as GLIDE_CLASS } from "@/lib/glide";
 import type { MenuAnchor } from "./part-menu";
-import { findRows, indexTree, rowsAbove, rowsBelow, startOpen, type TreeRow, visibleRows } from "./tree-rows";
+import { findRows, indexTree, type MoverKind, rowEnds, rowsAbove, rowsBelow, startOpen, stuckRows, type TreeRow, visibleRows } from "./tree-rows";
 
-/** Every row has the same height, so the list can draw only the rows in view. */
-const ROW = 28;
+/** Every row has the same height, so the list can draw only the rows in view: slim for a pointer, taller for a finger. */
+const ROW = { fine: 22, coarse: 32 };
 /** Rows drawn above and below the view, so a quick scroll never shows a gap. */
 const EXTRA = 12;
 
 /** Each level sits this far right of the one above. */
-const STEP = 14;
-/** Where the first level's line runs: the middle of a top row's arrow. */
-const FIRST_LINE = 4 + STEP / 2;
-/** How long rows take to glide when a row above them opens or closes, in ms. */
-const GLIDE = 300;
+const STEP = 11;
+/** Where a top row's arrow stands, how wide its place is, and where the row's name starts after it. */
+const ARROW = 2;
+const ARROW_WIDE = 18;
+const NAME = ARROW + ARROW_WIDE;
+/** How rows glide when a row above them opens or closes, in ms, and how fast the rows that go fade out. */
+const GLIDE = { duration: 320, easing: "cubic-bezier(0.23, 1, 0.32, 1)" };
+const GONE = 140;
+
+/** No fasteners known: one list, so the default never looks like a change. */
+const NO_PATHS: readonly string[] = [];
+
+/** Whether row number `at` is inside a row of fasteners that are all hidden. */
+function hiddenWithFasteners(rows: readonly TreeRow[], at: number, isHidden: (path: string) => boolean) {
+  for (let up = rows[at].parent; up !== null; at -= 1) {
+    if (rows[at].key !== up) continue;
+    if (rows[at].fasteners) return rows[at].paths.every(isHidden);
+    up = rows[at].parent;
+  }
+  return false;
+}
 
 /** Whether the sub-assembly the part at `path` sits in is hidden. A top row sits in none. */
 function hiddenAbove(path: string, isHidden: (path: string) => boolean) {
@@ -43,10 +60,11 @@ type FindFilter = "all" | "visible" | "hidden";
  * tree share it, as the title holds the buttons that search and close every row.
  *
  * The rows above the selected part open as it is selected, so a part chosen in the 3D view is found
- * here. Closing one of them later stays closed. Nothing else ever closes by itself.
+ * here. Closing one of them later stays closed. Nothing else ever closes by itself. The `fasteners`,
+ * by their paths, share one row in each parent.
  */
-export function usePartsTree(nodes: TreeNode[], selected: string | null, isHidden: (path: string) => boolean) {
-  const index = useMemo(() => indexTree(nodes), [nodes]);
+export function usePartsTree(nodes: TreeNode[], selected: string | null, isHidden: (path: string) => boolean, fasteners: readonly string[] = NO_PATHS) {
+  const index = useMemo(() => indexTree(nodes, new Set(fasteners)), [nodes, fasteners]);
   const first = useMemo(() => startOpen(index), [index]);
   const [open, setOpen] = useState(first);
   const [shownFor, setShownFor] = useState<string | null>(null);
@@ -65,18 +83,25 @@ export function usePartsTree(nodes: TreeNode[], selected: string | null, isHidde
     return findRows(index, (node) => (!typed || node.name.toLowerCase().includes(typed)) && (filter === "all" || isHidden(node.path) === (filter === "hidden")));
   }, [index, typed, filter, isHidden]);
   const rows = useMemo(() => visibleRows(index, open, found?.keep), [index, open, found]);
-  const [fresh, setFresh] = useState<string | null>(null);
-  const forget = useCallback(() => setFresh(null), []);
+  const ends = useMemo(() => rowEnds(rows), [rows]);
+  /** Counts the times you opened or closed rows: only then the rows glide to their new places. */
+  const [glides, setGlides] = useState(0);
+  /** The rows that were just closed, each with the place it had: they fade out while the rows below glide up. */
+  const [gone, setGone] = useState<readonly { row: TreeRow; at: number }[]>([]);
+  const forget = useCallback(() => setGone([]), []);
   return {
     index,
     rows,
+    ends,
     open,
-    /** The row opened last: its rows fade in while the rows below glide down. */
-    fresh,
+    glides,
+    gone,
     forget,
     /** Opens or closes a row, or with `all` the row and every row inside it. */
     toggle(row: TreeRow, all = false) {
-      setFresh(row.open ? null : row.key);
+      const at = rows.findIndex((shown) => shown.key === row.key);
+      setGlides((count) => count + 1);
+      setGone(row.open && found === null && at >= 0 ? rows.slice(at + 1, ends[at]).map((closed, below) => ({ row: closed, at: at + 1 + below })) : []);
       setOpen((current) => {
         const next = new Set(current);
         for (const key of all ? rowsBelow(index, row.key) : [row.key]) {
@@ -88,7 +113,12 @@ export function usePartsTree(nodes: TreeNode[], selected: string | null, isHidde
     },
     /** Whether a row below the top level is open, so Collapse all has something to do. */
     canCollapse: found === null && [...open].some((key) => !first.has(key)),
-    collapse: () => setOpen(first),
+    collapse() {
+      setGlides((count) => count + 1);
+      const stay = new Set(visibleRows(index, first).map((row) => row.key));
+      setGone(rows.flatMap((row, at) => (stay.has(row.key) ? [] : [{ row, at }])));
+      setOpen(first);
+    },
     find: {
       shown: finding,
       /** Goes up each time the search is asked to open, so its box takes the cursor again even while it is open. */
@@ -119,8 +149,13 @@ type PartsTreeState = ReturnType<typeof usePartsTree>;
  * The parts tree, folded below the top assembly at first. The 2 GB file has 16,680 parts, so the
  * list draws only the rows you can see. It fills its parent's height and scrolls inside it.
  *
+ * A row is slim and says only what helps: its name, and at its end how many parts are inside it, or
+ * "×4" for copies. The part or sub-assembly a belt or moving group names has that motion's small icon
+ * (`kindOf`). The rows above the first one in sight stay on top while you scroll inside them, and a
+ * click on one goes back to it. The fasteners of one sub-assembly share a row at its end.
+ *
  * A click on a row selects its part or sub-assembly, and the arrow before it opens and closes it,
- * with Alt every row inside it too. A click on a row of copies opens or closes it. `selected` is the
+ * with Alt every row inside it too. A click on a row of copies or fasteners opens or closes it. `selected` is the
  * path of the selected one: its row is raised and the list scrolls to it.
  *
  * The search opens below the title with a small pop. It keeps the rows whose name has the words,
@@ -128,9 +163,9 @@ type PartsTreeState = ReturnType<typeof usePartsTree>;
  * parts that show or the hidden ones. Enter selects the first row found, and Escape clears the words, then closes it.
  *
  * An eye at the end of a row hides its part, sub-assembly or copies in the 3D view, and shows them
- * again with `onHide`. It shows only on the row you point at or that has focus, or on a phone, so
+ * again with `onHide`. It takes the count's place on the row you point at or that has focus, and always shows on a phone, so
  * the column stays calm. A hidden row stays, greyed. Only the row you hid keeps its crossed eye in
- * sight: the rows inside it are just grey, and so is every row Show only left out (`showingOnly`). `isHidden` says whether
+ * sight: the rows inside it are just grey, and so are the fasteners, which hide as a group, and every row Show only left out (`showingOnly`). `isHidden` says whether
  * a part is hidden, also by a sub-assembly it sits in.
  *
  * A right-click on a row, a long press on a touch screen, or its "..." while you point at it, opens
@@ -151,6 +186,7 @@ export function PartsTree({
   onMenu,
   menuFor,
   showingOnly,
+  kindOf,
 }: {
   tree: PartsTreeState;
   label: string;
@@ -161,76 +197,120 @@ export function PartsTree({
   onMenu: (row: TreeRow, anchor: MenuAnchor) => void;
   menuFor: string | null;
   showingOnly: boolean;
+  /** What moves the part or sub-assembly at a path, when a belt or moving group names it: see `moverKinds`. */
+  kindOf?: (path: string) => MoverKind | undefined;
 }) {
-  const { rows, fresh, forget, find } = tree;
-  const { ref, list, setList, first, last } = useRowsInView(rows.length);
-  // The selected row comes into view, with a row to spare on each side.
-  const selectedAt = useMemo(() => (selected === null ? -1 : rows.findIndex((row) => row.path === selected)), [rows, selected]);
-  useEffect(() => {
-    const list = ref.current;
-    if (!list || selectedAt < 0) return;
-    const [top, bottom] = [(selectedAt - 1) * ROW, (selectedAt + 2) * ROW];
-    if (top < list.scrollTop) list.scrollTop = Math.max(0, top);
-    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
-    // Only when another part is selected: opening and closing rows never moves the list.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list, selected]);
-  // New words start the list from its top.
-  useEffect(() => {
-    if (ref.current) ref.current.scrollTop = 0;
-  }, [ref, list, find.typed, find.filter]);
+  const { rows, ends, gone, forget, find } = tree;
+  const high = useCoarse() ? ROW.coarse : ROW.fine;
+  const still = useReducedMotion() === true;
+  const { ref, list, setList, top, first, last } = useRowsInView(rows.length, high);
+  const lines = useRef<HTMLDivElement>(null);
+  useRowGlide(lines, rows, tree.glides, high, still);
+  const stuck = stuckRows(rows, ends, top, high);
+  const stuckHigh = stuck.length === 0 ? 0 : stuck.at(-1)!.y + high;
 
-  // Rows that only scroll into view never fade, so the fresh row is forgotten once the glide ends.
+  /** Scrolls so row number `at` shows right under the rows that stay on top of it. */
+  const goTo = (at: number) => ref.current?.scrollTo({ top: Math.max(0, (at - rows[at].depth) * high), behavior: still ? "auto" : "smooth" });
+  // The selected row comes into view, under the rows that stay on top, with a row to spare on each side.
+  const selectedAt = useMemo(() => (selected === null ? -1 : rows.findIndex((row) => row.path === selected)), [rows, selected]);
+  const showSelected = useEffectEvent(() => {
+    const box = ref.current;
+    if (!box || selectedAt < 0) return;
+    const highest = Math.max(0, (selectedAt - rows[selectedAt].depth - 1) * high);
+    const lowest = (selectedAt + 2) * high - box.clientHeight;
+    const to = highest < box.scrollTop ? highest : lowest > box.scrollTop ? lowest : undefined;
+    if (to === undefined) return;
+    // A row close by is scrolled to; one far away shows at once.
+    box.scrollTo({ top: to, behavior: still || Math.abs(to - box.scrollTop) > 2 * box.clientHeight ? "auto" : "smooth" });
+  });
+  // Only when another part is selected: opening and closing rows never moves the list.
+  useEffect(() => showSelected(), [list, selected]);
+  // New words start the list from its top. With the words gone, the list goes back to the selected row.
+  const startAgain = useEffectEvent(() => {
+    if (ref.current) ref.current.scrollTop = 0;
+    if (find.typed === "") showSelected();
+  });
+  useEffect(() => startAgain(), [list, find.typed, find.filter]);
+
+  // The closed rows are forgotten once they faded out.
   useEffect(() => {
-    if (fresh === null) return;
-    const done = setTimeout(forget, GLIDE + 100);
+    if (gone.length === 0) return;
+    const done = setTimeout(forget, GONE);
     return () => clearTimeout(done);
-  }, [fresh, forget]);
+  }, [gone, forget]);
 
   const pickFirst = () => {
     const words = find.typed;
     const hit = rows.find((row) => row.path !== null && row.label.toLowerCase().includes(words));
     if (hit?.path) onSelect(hit.path);
   };
+  const faceOf = (row: TreeRow) => ({ row, words: find.typed, kind: kindOf?.(row.paths[0]), hidden: row.paths.every(isHidden) });
+  const menu = (row: TreeRow, anchor: MenuAnchor) => {
+    if (row.path !== null) onSelect(row.path);
+    onMenu(row, anchor);
+  };
 
   return (
     <>
       <FindRow find={find} onEnter={pickFirst} />
       {find.found === 0 ? (
-        <p className="px-4 pb-3 text-[13px] text-muted-foreground">{find.typed ? `No part named “${find.words.trim()}”.` : "No part here."}</p>
+        <p className="px-3 pb-3 text-(length:--fs-row) text-muted-foreground">{find.typed ? `No part named “${find.words.trim()}”.` : "No part here."}</p>
       ) : (
-        <ScrollArea viewportRef={setList} className="flex-auto" viewportClassName="px-2 pb-2">
-          <div role="list" aria-label={label} className="relative" style={{ height: rows.length * ROW }}>
-            {rows.slice(first, last).map((row, at) => (
-              <Row
-                key={row.key}
-                row={row}
-                at={first + at}
-                count={rows.length}
-                words={find.typed}
-                fresh={fresh !== null && row.parent === fresh}
-                onToggle={(all) => tree.toggle(row, all)}
-                selected={row.path !== null && row.path === selected}
-                onSelect={onSelect}
-                hidden={row.paths.every(isHidden)}
-                hiddenHere={!showingOnly && row.paths.every(isHidden) && !hiddenAbove(row.paths[0], isHidden)}
-                onHide={() => onHide(row.paths)}
-                onMenu={(anchor) => {
-                  if (row.path !== null) onSelect(row.path);
-                  onMenu(row, anchor);
-                }}
-                menuOpen={menuFor === row.key}
-              />
-            ))}
-          </div>
-        </ScrollArea>
+        <div className="relative flex min-h-0 flex-auto flex-col text-(length:--fs-row) pointer-coarse:text-(length:--fs-name)" style={{ "--stuck": `${stuckHigh}px` } as CSSProperties}>
+          <ScrollArea viewportRef={setList} className="flex-auto" viewportClassName="tree-view px-1 pb-2.5">
+            <div ref={lines} role="list" aria-label={label} className="relative" style={{ height: rows.length * high }}>
+              {gone.map(({ row, at }) => at >= first && at < last && <GoneRow key={`gone:${row.key}`} {...faceOf(row)} at={at} high={high} />)}
+              {rows.slice(first, last).map((row, at) => (
+                <Row
+                  key={row.key}
+                  {...faceOf(row)}
+                  at={first + at}
+                  high={high}
+                  count={rows.length}
+                  onToggle={(all) => tree.toggle(row, all)}
+                  selected={row.path !== null && row.path === selected}
+                  onSelect={onSelect}
+                  hiddenHere={!showingOnly && !row.fasteners && row.paths.every(isHidden) && !hiddenAbove(row.paths[0], isHidden) && !hiddenWithFasteners(rows, first + at, isHidden)}
+                  onHide={() => onHide(row.paths)}
+                  onMenu={(anchor) => menu(row, anchor)}
+                  menuOpen={menuFor === row.key}
+                />
+              ))}
+            </div>
+          </ScrollArea>
+          {/* Only for the eye: the rows themselves are in the list, a little further up. */}
+          {stuck.length > 0 && (
+            <div aria-hidden className="pointer-events-none absolute inset-x-1 top-0">
+              {stuck.map(({ at, y }, depth) => (
+                <StuckRow
+                  key={rows[at].key}
+                  {...faceOf(rows[at])}
+                  high={high}
+                  top={depth * high}
+                  slid={y - depth * high}
+                  selected={rows[at].path !== null && rows[at].path === selected}
+                  onGo={() => {
+                    if (rows[at].path !== null) onSelect(rows[at].path);
+                    goTo(at);
+                  }}
+                  onShut={(all) => {
+                    if (ref.current) ref.current.scrollTop = Math.max(0, (at - rows[at].depth) * high);
+                    tree.toggle(rows[at], all);
+                  }}
+                  onMenu={(anchor) => menu(rows[at], anchor)}
+                />
+              ))}
+              <span className="tree-edge absolute -inset-x-1 h-px" style={{ top: stuckHigh }} />
+            </div>
+          )}
+        </div>
       )}
     </>
   );
 }
 
 const FILTERS: { value: FindFilter; label: string }[] = [
-  { value: "all", label: "All parts" },
+  { value: "all", label: "All" },
   { value: "visible", label: "Showing" },
   { value: "hidden", label: "Hidden" },
 ];
@@ -294,70 +374,85 @@ function Marked({ text, words }: { text: string; words: string }) {
   );
 }
 
-/** The guide lines left of a row: one straight, faint line for each level above it. */
-function Guides({ depth }: { depth: number }) {
+/** The guide lines left of a row: one straight, faint line for each level above it, under that level's arrow. */
+function Guides({ depth, high }: { depth: number; high: number }) {
   if (depth === 0) return null;
-  const lines = Array.from({ length: depth }, (_, level) => `M${FIRST_LINE + level * STEP} 0V${ROW}`);
+  const middle = ARROW + ARROW_WIDE / 2 + 0.5;
+  const lines = Array.from({ length: depth }, (_, level) => `M${middle + level * STEP} 0V${high}`);
   return (
-    <svg aria-hidden width={FIRST_LINE + depth * STEP} height={ROW} className="pointer-events-none absolute top-0 left-0 fill-none stroke-(--edge)">
+    <svg aria-hidden width={middle + depth * STEP} height={high} className="pointer-events-none absolute top-0 left-0 fill-none stroke-(--edge)">
       <path d={lines.join("")} />
     </svg>
   );
 }
 
+/** What a row shows: its row, the words you search for, what moves it, and whether it is hidden. */
+type Face = { row: TreeRow; words: string; kind: MoverKind | undefined; hidden: boolean };
+
+/** How many parts a row stands for: "×4" for copies, 1,814 for what is inside a sub-assembly. Nothing for one part. */
+const amount = (row: TreeRow) => (row.fasteners ? row.copies.toLocaleString("en") : row.copies > 1 ? `×${row.copies.toLocaleString("en")}` : row.inside > 0 ? row.inside.toLocaleString("en") : "");
+
+/** A row's name, its motion's icon and its amount. The amount steps aside for the row's buttons. */
+function RowFace({ row, words, kind, hidden }: Face) {
+  const Icon = kind && KIND_ICONS[kind];
+  return (
+    <>
+      <span className={cn("min-w-0 flex-1 truncate", hidden || row.fasteners ? "text-muted-foreground" : row.kind === "part" && "text-foreground/80")}>
+        <Marked text={row.label} words={words} />
+      </span>
+      {Icon && <Icon aria-hidden size={11} data-moves={kind} className={cn("shrink-0", hidden && "opacity-50")} />}
+      {/* Screen readers hear the copies with the name. A sub-assembly's name stays its own. */}
+      <span aria-hidden={row.copies === 1 || undefined} className="tree-amount shrink-0 text-right text-(length:--fs-note) text-muted-foreground tabular-nums">
+        {amount(row)}
+      </span>
+    </>
+  );
+}
+
+const arrowOf = (row: TreeRow) => <ChevronRight aria-hidden className={cn("size-3 shrink-0 text-muted-foreground transition-transform", GLIDE_CLASS, row.open && "rotate-90")} />;
+/** The place of a row's arrow, over the start of the row. */
+const arrowAt = (row: TreeRow) => ({ left: ARROW + row.depth * STEP, width: ARROW_WIDE });
+const nameAt = (row: TreeRow) => ({ paddingLeft: NAME + row.depth * STEP });
+
 /**
  * Row number `at` of `count`. Only the rows in view are drawn, so each says its place. A row glides
- * to its new place when a row above opens or closes, and a `fresh` row fades in.
+ * to its new place when a row above opens or closes, and a row that is new fades in (`useRowGlide`).
  */
 function Row({
   row,
   at,
+  high,
   count,
-  words,
-  fresh,
   onToggle,
   selected,
   onSelect,
-  hidden,
   hiddenHere,
   onHide,
   onMenu,
   menuOpen,
-}: {
-  row: TreeRow;
+  ...face
+}: Face & {
   at: number;
+  high: number;
   count: number;
-  words: string;
-  fresh: boolean;
   onToggle: (all: boolean) => void;
   selected: boolean;
   onSelect: (path: string) => void;
-  hidden: boolean;
   /** Hidden itself, not only by a row above it: its crossed eye stays in sight. */
   hiddenHere: boolean;
   onHide: () => void;
   onMenu: (anchor: MenuAnchor) => void;
   menuOpen: boolean;
 }) {
-  const Icon = row.kind === "assembly" ? Boxes : Box;
-  const arrow = <ChevronRight aria-hidden className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${row.canOpen ? "" : "invisible"} ${row.open ? "rotate-90" : ""}`} />;
-  const content = (
-    <>
-      <Icon aria-hidden className={cn("size-3.5 shrink-0 text-muted-foreground", hidden && "opacity-50")} />
-      <span className={cn("truncate", hidden && "text-muted-foreground")}>
-        <Marked text={row.label} words={words} />
-      </span>
-      {row.copies > 1 && <Tag className="ml-auto">×{row.copies}</Tag>}
-    </>
-  );
-  const indent = { paddingLeft: 4 + row.depth * STEP };
-  // Each row leaves room for its "..." and its eye at its end. A phone has no pointer to show the "...".
-  const shared = "flex size-full items-center gap-1.5 text-left text-[13px] pr-16 pointer-coarse:pr-9";
+  const { hidden } = face;
+  // Each row leaves room for its "..." and its eye while they show, and for the eye that stays on a row you hid or on a phone.
+  const shared = cn("tree-hit flex size-full items-center gap-1.5 text-left pointer-coarse:pr-9", hiddenHere ? "pr-7" : "pr-2");
   // The row's buttons show while you point at the row, it has focus, or its menu is open.
-  const inSight = cn("group-hover:opacity-100 group-has-focus-visible:opacity-100", menuOpen ? "opacity-100" : "opacity-0");
-  const name = `${row.label}${row.copies > 1 ? ` ×${row.copies}` : ""}`;
+  const inSight = "tree-act";
+  const name = row.fasteners ? `${row.copies} fasteners` : `${row.label}${row.copies > 1 ? ` ×${row.copies}` : ""}`;
   const { path } = row;
   const { touching, ...press } = useLongPress(onMenu);
+  const small = "absolute top-1/2 size-5 -translate-y-1/2 active:not-aria-[haspopup]:-translate-y-1/2 pointer-coarse:size-8 [&_svg:not([class*='size-'])]:size-3 pointer-coarse:[&_svg:not([class*='size-'])]:size-4";
   return (
     <div
       role="listitem"
@@ -365,58 +460,132 @@ function Row({
       aria-posinset={at + 1}
       aria-setsize={count}
       title={row.label}
+      data-row={row.key}
+      data-menu={menuOpen || undefined}
       {...press}
       onContextMenu={(event) => {
         event.preventDefault();
         // A long press on a touch screen opens the menu by its own timer.
         if (!touching()) onMenu({ x: event.clientX, y: event.clientY });
       }}
-      className={`group absolute [-webkit-touch-callout:none] inset-x-0 top-0 transition-transform ease-(--ease-out-soft) motion-reduce:transition-none ${fresh ? "animate-branch-in motion-reduce:animate-none" : ""}`}
-      style={{ transform: `translateY(${at * ROW}px)`, height: ROW, transitionDuration: `${GLIDE}ms` }}
+      className="tree-row absolute inset-x-0 top-0 [-webkit-touch-callout:none]"
+      style={{ transform: `translateY(${at * high}px)`, height: high }}
     >
-      <Guides depth={row.depth} />
+      <Guides depth={row.depth} high={high} />
       {path !== null ? (
         // The row selects its part. Its arrow is a button of its own, lying over the row's start.
         <>
-          <button type="button" aria-pressed={selected} onClick={() => onSelect(path)} className={`item ${shared}`} style={{ paddingLeft: indent.paddingLeft + 14 + 6 }}>
-            {content}
+          <button type="button" aria-pressed={selected} onClick={() => onSelect(path)} className={shared} style={nameAt(row)}>
+            <RowFace row={row} {...face} />
           </button>
           {row.canOpen && (
-            <button type="button" aria-expanded={row.open} aria-label={`${row.open ? "Close" : "Open"} ${row.label}`} onClick={(event) => onToggle(event.altKey)} className="focus-ring absolute top-0 grid h-full w-5 place-items-center" style={{ left: indent.paddingLeft - 3 }}>
-              {arrow}
+            <button type="button" aria-expanded={row.open} aria-label={`${row.open ? "Close" : "Open"} ${row.label}`} onClick={(event) => onToggle(event.altKey)} className="tree-hit absolute top-0 grid h-full place-items-center" style={arrowAt(row)}>
+              {arrowOf(row)}
             </button>
           )}
         </>
       ) : (
-        // A row of copies stands for no one part, so a click only opens or closes it.
-        <button type="button" aria-expanded={row.open} onClick={(event) => onToggle(event.altKey)} className={`item ${shared}`} style={indent}>
-          {arrow}
-          {content}
+        // A row of copies or fasteners stands for no one part, so a click only opens or closes it.
+        <button type="button" aria-expanded={row.open} onClick={(event) => onToggle(event.altKey)} className={shared} style={nameAt(row)}>
+          <span className="absolute grid h-full place-items-center" style={arrowAt(row)}>
+            {arrowOf(row)}
+          </span>
+          <RowFace row={row} {...face} />
         </button>
       )}
-      <Button variant="quiet" size="icon-sm" aria-label={`More for ${name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={(event) => onMenu(event.currentTarget)} className={cn("absolute top-0 right-8 text-muted-foreground pointer-coarse:hidden", inSight)}>
+      <Button variant="quiet" size="icon-sm" aria-label={`More for ${name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={(event) => onMenu(event.currentTarget)} className={cn(small, inSight, "right-6 pointer-coarse:hidden")}>
         <Ellipsis />
       </Button>
-      {/* 2 px in from the row's end, so its icon lines up with the fold button's above. */}
-      <Button
-        variant="quiet"
-        size="icon-sm"
-        aria-label={`${hidden ? "Show" : "Hide"} ${name}`}
-        onClick={onHide}
-        className={cn("absolute top-0 right-0.5 text-muted-foreground", !hiddenHere && cn(inSight, "pointer-coarse:opacity-100"))}
-      >
+      <Button variant="quiet" size="icon-sm" aria-label={`${hidden ? "Show" : "Hide"} ${name}`} onClick={onHide} className={cn(small, "right-0.5", !hiddenHere && inSight)}>
         {hidden ? <EyeOff /> : <Eye />}
       </Button>
     </div>
   );
 }
 
+/** A row that was just closed, where it stood: only its look, fading out. */
+function GoneRow({ row, at, high, ...face }: Face & { at: number; high: number }) {
+  return (
+    <div aria-hidden className="tree-gone pointer-events-none absolute inset-x-0 top-0" style={{ transform: `translateY(${at * high}px)`, height: high }}>
+      <Guides depth={row.depth} high={high} />
+      <div className="flex size-full items-center gap-1.5 pr-2" style={nameAt(row)}>
+        <RowFace row={row} {...face} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A row that stays on top while you scroll inside it, `slid` up as its last row leaves. A click goes
+ * to the row itself, and its arrow closes it.
+ */
+function StuckRow({ row, high, top, slid, selected, onGo, onShut, onMenu, ...face }: Face & { high: number; top: number; slid: number; selected: boolean; onGo: () => void; onShut: (all: boolean) => void; onMenu: (anchor: MenuAnchor) => void }) {
+  return (
+    <div className="pointer-events-auto absolute inset-x-0 overflow-y-clip" style={{ top, height: high }}>
+      <div
+        title={row.label}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          onMenu({ x: event.clientX, y: event.clientY });
+        }}
+        className="tree-row relative size-full"
+        style={{ transform: `translateY(${slid}px)` }}
+      >
+        <Guides depth={row.depth} high={high} />
+        <button type="button" tabIndex={-1} data-chosen={selected || undefined} onClick={onGo} className="tree-hit flex size-full items-center gap-1.5 pr-2 text-left" style={nameAt(row)}>
+          <RowFace row={row} {...face} />
+        </button>
+        <button type="button" tabIndex={-1} onClick={(event) => onShut(event.altKey)} className="tree-hit absolute top-0 grid h-full place-items-center" style={arrowAt(row)}>
+          {arrowOf(row)}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Glides the rows in view to their new places when you open or close a row (`glides` counts that):
+ * each comes from where it was, and a new one fades in. Moved by the browser's own animations, by
+ * transform and opacity only, so it stays smooth beside a 3D view. A search changes the rows at once.
+ */
+function useRowGlide(box: RefObject<HTMLElement | null>, rows: readonly TreeRow[], glides: number, high: number, still: boolean) {
+  const was = useRef<{ glides: number; places: Map<string, number> }>(undefined);
+  useLayoutEffect(() => {
+    const before = was.current;
+    was.current = { glides, places: new Map(rows.map((row, at) => [row.key, at])) };
+    if (!before || before.glides === glides || still || !box.current) return;
+    const { places } = was.current;
+    // A row from far out of sight comes from just past the edge, not from thousands of rows away.
+    const furthest = window.innerHeight / 2;
+    for (const element of box.current.querySelectorAll<HTMLElement>("[data-row]")) {
+      const now = places.get(element.dataset.row!);
+      const then = before.places.get(element.dataset.row!);
+      if (now === undefined || now === then) continue;
+      if (then === undefined) {
+        element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 60, easing: "ease-out", fill: "backwards" });
+        continue;
+      }
+      const moved = Math.max(-furthest, Math.min(furthest, (then - now) * high));
+      element.animate([{ transform: `translateY(${now * high + moved}px)` }, { transform: `translateY(${now * high}px)` }], GLIDE);
+    }
+  }, [box, rows, glides, high, still]);
+}
+
+const COARSE = "(pointer: coarse)";
+function watchCoarse(onChange: () => void) {
+  const query = window.matchMedia(COARSE);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+/** Whether the main pointer is a finger, which needs taller rows. The first HTML guesses not. */
+const useCoarse = () => useSyncExternalStore(watchCoarse, () => window.matchMedia(COARSE).matches, () => false);
+
 /**
  * Which rows are in view of the scrolling list, with a few extra on each side. The scroll box hands
  * the list over one render late, and again when it is drawn anew, so it is also kept as state: the
  * effects that watch it run again when it comes.
  */
-function useRowsInView(count: number) {
+function useRowsInView(count: number, high: number) {
   const ref = useRef<HTMLElement>(null);
   const [list, setBox] = useState<HTMLElement | null>(null);
   const setList = useCallback((element: HTMLElement | null) => {
@@ -437,7 +606,7 @@ function useRowsInView(count: number) {
       element.removeEventListener("scroll", measure);
     };
   }, [list]);
-  const first = Math.max(0, Math.floor(view.top / ROW) - EXTRA);
-  const last = Math.min(count, Math.ceil((view.top + view.height) / ROW) + EXTRA);
-  return { ref, list, setList, first, last };
+  const first = Math.max(0, Math.floor(view.top / high) - EXTRA);
+  const last = Math.min(count, Math.ceil((view.top + view.height) / high) + EXTRA);
+  return { ref, list, setList, top: view.top, first, last };
 }

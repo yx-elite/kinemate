@@ -164,7 +164,9 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
     <>
       <DialogSheet>
         <div className="flex items-center gap-2.5 border-b border-border/60 px-4 py-3">
-          <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          <span className="flex w-6 shrink-0 justify-center">
+            <Search aria-hidden className="size-4 text-muted-foreground" />
+          </span>
           <input
             ref={inputRef}
             value={query}
@@ -203,7 +205,7 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
                 const Icon = GROUP_ICONS[group];
                 return (
                   <div key={group} className="mb-1 last:mb-0">
-                    <div className="px-2 pt-2 pb-1 text-[11px] font-medium text-muted-foreground">{group}</div>
+                    <div className="px-2.5 pt-2 pb-1 text-[11px] font-medium text-muted-foreground">{group}</div>
                     {items.map((item) => {
                       const idx = indexMap.get(item.id) ?? 0;
                       const selected = idx === safeIndex;
@@ -233,7 +235,7 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
           </div>
         </ScrollArea>
       </DialogSheet>
-      <div className="flex items-center justify-between px-3 pt-2 pb-1 text-[11.5px] text-muted-foreground">
+      <div className="flex items-center justify-between px-4 pt-2 pb-1 text-[11.5px] text-muted-foreground">
         <span className="inline-flex items-center gap-4">
           <span className="inline-flex items-center gap-1.5">
             <Keys keys="up down" />

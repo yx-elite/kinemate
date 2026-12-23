@@ -1,21 +1,22 @@
 "use client";
 
-import { Check, ChevronRight } from "lucide-react";
+import { Check, ChevronRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { at } from "@/components/action-menu";
 import { Keys } from "@/components/keys";
+import { steadyRows } from "./menu-rows";
 import type { ShortcutId } from "@/lib/shortcuts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
 
 /**
- * One row of a menu on the stage: its words, the key that does the same, and what it does, the page
+ * One row of a menu on the stage: its icon and words, the key that does the same, and what it does, the page
  * it opens, or the smaller menu it opens beside it (`sub`, one level only). The rows of a smaller
  * menu can share one `onSub`, which hears the chosen row's `id`. A switch shows a tick while it is
  * on (`on`). `"line"` splits two groups.
  */
 export type MenuEntry =
-  | { label: string; shortcut?: ShortcutId; keys?: string; onClick?: () => void; href?: string; sub?: MenuEntry[]; onSub?: (id: string) => void; id?: string; on?: boolean; disabled?: boolean }
+  | { label: string; icon?: LucideIcon; shortcut?: ShortcutId; keys?: string; onClick?: () => void; href?: string; sub?: MenuEntry[]; onSub?: (id: string) => void; id?: string; on?: boolean; disabled?: boolean }
   | "line";
 
 /** Where a menu opens: at the pointer for a right-click, or under its "..." button. */
@@ -28,13 +29,14 @@ export type MenuAnchor = Element | { x: number; y: number };
  * only way.
  *
  * The menu fades out after it closes, so it keeps the place and rows it was opened with until then:
- * an emptied menu would flash as a small box.
+ * an emptied menu would flash as a small box. While it is open its rows stay in place (`steadyRows`).
  */
 export function PartMenu({ anchor, title, entries, onClose }: { anchor: MenuAnchor | null; title?: string; entries: MenuEntry[]; onClose: () => void }) {
   const [kept, setKept] = useState<{ anchor: MenuAnchor; title?: string; entries: MenuEntry[] }>();
   if (anchor !== null && kept?.anchor !== anchor) setKept({ anchor, title, entries });
   const open = anchor !== null;
-  const shown = open ? { anchor, title, entries } : kept;
+  // As it opens, `kept` is still the last menu's here, but React draws again with the new one before anything shows.
+  const shown = open ? { anchor, title, entries: kept ? steadyRows(kept.entries, entries) : entries } : kept;
   const place = shown?.anchor;
   const point = place !== undefined && !(place instanceof Element);
   return (
@@ -57,9 +59,16 @@ export function PartMenu({ anchor, title, entries, onClose }: { anchor: MenuAnch
 function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id: string) => void }) {
   return entries.map((entry, index) => {
     if (entry === "line") return <DropdownMenuSeparator key={`line-${index}`} />;
+    const Icon = entry.icon;
+    const name = (
+      <>
+        {Icon && <Icon aria-hidden />}
+        <span className="truncate">{entry.label}</span>
+      </>
+    );
     const words = (
       <>
-        <span className="truncate">{entry.label}</span>
+        {name}
         {(entry.shortcut || entry.keys) && <Keys id={entry.shortcut} keys={entry.keys} className="ml-auto pl-4 pointer-coarse:hidden" />}
         {entry.on && <Check className={entry.shortcut || entry.keys ? "pointer-coarse:ml-auto" : "ml-auto"} />}
       </>
@@ -68,7 +77,7 @@ function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id: string
       return (
         <DropdownMenuSub key={entry.label}>
           <DropdownMenuSubTrigger>
-            <span className="truncate">{entry.label}</span>
+            {name}
             <ChevronRight className="ml-auto text-muted-foreground" />
           </DropdownMenuSubTrigger>
           <DropdownMenuContent side="right" align="start" sideOffset={0} alignOffset={-4} className="w-auto min-w-36">

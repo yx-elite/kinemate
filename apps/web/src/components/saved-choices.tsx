@@ -7,10 +7,10 @@ import { api } from "@/lib/api";
 
 /**
  * What you chose that more than one page shows, saved in settings.json on this computer: the Display
- * card's switches for the 3D view, what you last chose in the Share window, and the model Kinora runs on
+ * card's switches for the 3D view, where its panels stand, what you last chose in the Share window, and the model Kinora runs on
  * with each AI.
  */
-export type Choices = Pick<AppSettings, "seeThrough" | "floorGrid" | "counters" | "motionArrows" | "arrowSize" | "motionLabels" | "share" | "models">;
+export type Choices = Pick<AppSettings, "seeThrough" | "floorGrid" | "counters" | "motionArrows" | "arrowSize" | "motionLabels" | "panels" | "textSize" | "share" | "models">;
 
 /** `provider` is the AI you use now, or null before one is set up. Settings changes it, not a choice here. */
 type Saved = { choices: Choices; choose: (change: Partial<Choices>) => void; chooseModel: (kind: ProviderKind, model: RunModel) => void; error?: string; provider: ProviderKind | null };
@@ -33,6 +33,8 @@ export function SavedChoices({ saved, provider, children }: { saved: Choices; pr
   const { change: choose, error } = useSavedSetting(choices, setChoices, (change) => api.post("settings", AppSettings, change), ["models"]);
   // Surfaces turn solid with the choice, and back when a failed save puts it back.
   useEffect(() => showSolid(!choices.seeThrough), [choices.seeThrough]);
+
+  useEffect(() => void (document.documentElement.dataset.text = choices.textSize), [choices.textSize]);
 
   // Only the one AI's model is sent: the helper keeps the others as saved, also those another window changed.
   const chooseModel = (kind: ProviderKind, model: RunModel) => choose({ models: { [kind]: model } });

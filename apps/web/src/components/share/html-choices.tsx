@@ -53,7 +53,6 @@ export function MoreHtmlChoices({ share: { asked, moves, choose } }: { share: Sh
       </Field>
       <Field label="Detail">
         <Segmented
-          size="field"
           className={EVEN}
           label="Detail"
           value={detail}
@@ -66,7 +65,6 @@ export function MoreHtmlChoices({ share: { asked, moves, choose } }: { share: Sh
       </Field>
       <Field label="Background">
         <Segmented
-          size="field"
           className={EVEN}
           label="Background"
           value={background}

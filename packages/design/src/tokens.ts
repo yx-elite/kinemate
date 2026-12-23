@@ -49,8 +49,23 @@ export type UiColors = {
   divider: string;
   ink: string;
   muted: string;
+  /** The main button and what is switched on or chosen: black on light, white on dark. */
   primary: string;
   onPrimary: string;
+  /** What is live: the playhead, the step that runs now, work in progress. Lime, but carbon on light, where lime can't be seen. */
+  live: string;
+  onLive: string;
+  /**
+   * The rows of the motion timeline, so a glance tells one row's steps from its neighbour's: six hues, taken in turn by
+   * the rows that move, and a cool grey for what is only carried along. They say "which row", never good or bad.
+   */
+  rowViolet: string;
+  rowTeal: string;
+  rowCoral: string;
+  rowBlue: string;
+  rowPink: string;
+  rowCyan: string;
+  rowGrey: string;
   /** Status text and icons: dark enough to read as small text. */
   ok: string;
   busy: string;
@@ -75,6 +90,15 @@ export const uiColors = {
     muted: "#5C626D",
     primary: carbon,
     onPrimary: paper,
+    live: carbon,
+    onLive: paper,
+    rowViolet: "#7C54E6",
+    rowTeal: "#0D9C88",
+    rowCoral: "#DE5F36",
+    rowBlue: "#1F7FDB",
+    rowPink: "#D6438B",
+    rowCyan: "#0F94B5",
+    rowGrey: "#6C7583",
     ok: "#218358",
     busy: "#AB6400",
     bad: "#CE2C31",
@@ -93,8 +117,17 @@ export const uiColors = {
     divider: "#363A42",
     ink: paper,
     muted: "#A9B0BC",
-    primary: lime,
+    primary: paper,
     onPrimary: carbon,
+    live: lime,
+    onLive: carbon,
+    rowViolet: "#9B7BF7",
+    rowTeal: "#17B6A0",
+    rowCoral: "#F2805B",
+    rowBlue: "#3D9DF5",
+    rowPink: "#EC6CA9",
+    rowCyan: "#2FBBDD",
+    rowGrey: "#98A1AF",
     ok: "#3DD68C",
     busy: "#F59E0B",
     bad: "#F87171",

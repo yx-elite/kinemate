@@ -292,11 +292,11 @@ function Control({ label, keys, onClick, children }: { label: string; keys?: str
   );
 }
 
-/** A dot and a short line above a title. The dot is lime while what it names moves now, or the main colour on a card in the page's colours (`onPage`). */
+/** A dot and a short line above a title. The dot is lime while what it names moves now, or the live colour on a card in the page's colours (`onPage`). */
 function Kicker({ live, onPage = false, children }: { live: boolean; onPage?: boolean; children: ReactNode }) {
   return (
     <span className="flex items-center gap-2 text-[13px] leading-5">
-      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", !live ? "bg-current opacity-50" : onPage ? "bg-primary" : "bg-lime")} />
+      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", !live ? "bg-current opacity-50" : onPage ? "bg-live" : "bg-lime")} />
       <span className="truncate">{children}</span>
     </span>
   );

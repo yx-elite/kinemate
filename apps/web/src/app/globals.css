@@ -2,6 +2,11 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@kinemate/design/styles.css";
+@import "./buttons.css" layer(components);
+@import "./panels.css";
+@import "./timeline.css";
+@import "./details.css";
+@import "./motion.css";
 
 /* Dark when chosen, or when the system is dark and light was not chosen. Matches theme.css. */
 @custom-variant dark {
@@ -41,6 +46,9 @@
   --border: var(--km-divider);
   --input: var(--km-line-strong);
   --ring: var(--km-primary);
+  /* The main button (buttons.css): black in light mode, white in dark. */
+  --btn-accent: var(--km-primary);
+  --btn-on-accent: var(--km-on-primary);
 }
 
 /*
@@ -54,19 +62,6 @@
   --edge-strong: color-mix(in oklab, var(--km-carbon) 15%, transparent);
   --fill-raised: var(--km-surface);
   --fill-raised-hover: color-mix(in oklab, var(--km-surface) 55%, var(--km-hover));
-  --sheen-raised: linear-gradient(to bottom, var(--km-surface), color-mix(in oklab, var(--km-hover) 62%, var(--km-surface)));
-  --shadow-raised:
-    0 0 0 1px color-mix(in oklab, var(--km-carbon) 8%, transparent),
-    inset 0 1px 0 var(--km-surface),
-    0 1px 2px color-mix(in oklab, var(--km-carbon) 10%, transparent),
-    0 2px 6px -1px color-mix(in oklab, var(--km-carbon) 8%, transparent);
-  --fill-primary-hover: color-mix(in oklab, var(--km-carbon) 86%, var(--km-paper));
-  --sheen-primary: linear-gradient(color-mix(in oklab, var(--km-paper) 10%, transparent), transparent);
-  --shadow-primary:
-    inset 0 1px 0 color-mix(in oklab, var(--km-paper) 16%, transparent),
-    0 1px 2px color-mix(in oklab, var(--km-carbon) 28%, transparent),
-    0 4px 10px -2px color-mix(in oklab, var(--km-carbon) 22%, transparent),
-    0 8px 16px -6px color-mix(in oklab, var(--km-carbon) 14%, transparent);
   --fill-field: var(--km-surface);
   --shadow-field: 0 0 0 1px var(--edge-strong), 0 1px 2px -1px color-mix(in oklab, var(--km-carbon) 10%, transparent);
   --shadow-field-focus:
@@ -112,21 +107,6 @@
   /* The light that sweeps across a skeleton: paper on grey in light mode, a faint lift in dark. */
   --skel-fill: color-mix(in oklab, var(--km-carbon) 7%, transparent);
   --skel-shine: color-mix(in oklab, var(--km-surface) 90%, transparent);
-  /*
-   * What the motion timeline's recipes share. A step's bar is solid on a solid dock and lets a little
-   * through on a frosted one (`--tl-glass`). Its edge and a pulley's stretch use `--tl-bar-edge`. With
-   * Critical path on, the steps off it step back to `--tl-dim`. The edge of a chosen, running or
-   * played step is `--tl-edge`: 1.5 px where a pixel is small enough to draw half of one, else 1 px,
-   * so it stays sharp.
-   */
-  --tl-glass: 100%;
-  --tl-bar-edge: color-mix(in oklab, var(--km-line-strong) 60%, var(--km-hover));
-  --tl-dim: 0.4;
-  --tl-edge: 1px;
-  @media (min-resolution: 2dppx) {
-    --tl-edge: 1.5px;
-  }
-
   @variant dark {
     --skel-fill: var(--km-hover);
     --skel-shine: color-mix(in oklab, var(--km-paper) 7%, transparent);
@@ -139,18 +119,6 @@
     --edge-strong: color-mix(in oklab, var(--km-paper) 16%, transparent);
     --fill-raised: color-mix(in oklab, var(--km-paper) 13%, var(--km-surface));
     --fill-raised-hover: color-mix(in oklab, var(--km-paper) 19%, var(--km-surface));
-    --sheen-raised: linear-gradient(to bottom, color-mix(in oklab, var(--km-paper) 5%, transparent), transparent);
-    --shadow-raised:
-      inset 0 1px 0 color-mix(in oklab, var(--km-paper) 14%, transparent),
-      0 1px 2px color-mix(in oklab, var(--km-carbon) 65%, transparent),
-      0 4px 10px -2px color-mix(in oklab, var(--km-carbon) 55%, transparent);
-    --fill-primary-hover: color-mix(in oklab, var(--km-lime) 85%, var(--km-paper));
-    --sheen-primary: linear-gradient(color-mix(in oklab, var(--km-paper) 18%, transparent), transparent);
-    --shadow-primary:
-      inset 0 1px 0 color-mix(in oklab, var(--km-paper) 45%, transparent),
-      inset 0 -1px 0 color-mix(in oklab, var(--km-carbon) 18%, transparent),
-      0 1px 2px color-mix(in oklab, var(--km-carbon) 65%, transparent),
-      0 4px 12px -2px color-mix(in oklab, var(--km-carbon) 60%, transparent);
     --fill-field: color-mix(in oklab, var(--km-carbon) 35%, transparent);
     --shadow-field: 0 0 0 1px var(--edge-strong);
     --shadow-field-focus:
@@ -193,6 +161,8 @@
 @theme inline {
   /* A quick start and a long soft stop, for things that open, glide or draw. */
   --ease-out-soft: cubic-bezier(0.23, 1, 0.32, 1);
+  /* The slower curve for whole panels and what glides along with them. */
+  --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
   /* A small spring past the end and back, for a box that pops into place, such as the parts search. */
   --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
   /* Rows of a branch that just opened fade in, a moment after the rows below start to move. */
@@ -230,6 +200,8 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-live: var(--km-live);
+  --color-on-live: var(--km-on-live);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -252,12 +224,11 @@
   --color-bad-dot: var(--km-bad-dot);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-display);
-  /* One corner scale: slim chips 3 px, a timeline step's bar 5 px, tags and tiles 6 px, controls 8 px, menus 12 px, cards and floats 20 px, the shell 16 px. */
+  /* Titles are in the main font, set apart by weight and size. The logo alone keeps the display font. */
+  --font-heading: var(--font-sans);
+  /* One corner scale: slim chips 3 px, a timeline step's bar, tags and tiles 6 px, controls 8 px, menus 12 px, cards and floats 20 px, the shell 16 px. */
   /* Slim chips on the motion timeline, such as the time over the playhead: a bigger corner makes so small a chip a pill. */
   --radius-sm: 3px;
-  /* A step's bar on the motion timeline, and the outlines drawn where a bar is or was: 24 px high, a little rounder than the slim chips. */
-  --radius-bar: 5px;
   --radius-md: 6px;
   --radius-lg: 8px;
   --radius-xl: 20px;
@@ -270,7 +241,7 @@
   --spacing-band: 56px;
 }
 
-/* Keyboard focus on any recipe: a ring just outside the edge, carbon in light and lime in dark. */
+/* Keyboard focus on any recipe: a ring just outside the edge, carbon in light and white in dark. */
 @utility focus-ring {
   &:focus-visible {
     outline: 2px solid var(--ring);
@@ -304,36 +275,6 @@
   }
 }
 
-/*
- * The button that confirms a delete, in the dialog that asks first: the main button's shape and
- * light, in solid red. The text takes the main button's text colour: white in light mode, carbon in
- * dark mode. Pointing at it darkens the red a little.
- */
-@utility destructive {
-  @apply focus-ring control-disabled;
-  border-radius: var(--radius-lg);
-  background-color: var(--km-bad);
-  background-image: var(--sheen-primary);
-  box-shadow: var(--shadow-primary);
-  color: var(--km-on-primary);
-  &:hover {
-    background-color: color-mix(in oklab, var(--km-bad) 88%, var(--km-carbon));
-  }
-}
-
-/* The main action: carbon with a light top edge in light mode, tactile lime in dark mode. */
-@utility primary {
-  @apply focus-ring control-disabled;
-  border-radius: var(--radius-lg);
-  background-color: var(--km-primary);
-  background-image: var(--sheen-primary);
-  box-shadow: var(--shadow-primary);
-  color: var(--km-on-primary);
-  &:hover {
-    background-color: var(--fill-primary-hover);
-  }
-}
-
 /* A text button with no fill, such as "Factory settings" or the way back: only its words darken while you point at it. */
 @utility link {
   @apply focus-ring;
@@ -347,7 +288,7 @@
 /* A quiet item with no fill until you point at it: rows, rail buttons, menu items, icon buttons.
    The current or chosen item rises to the raised look. */
 @utility item {
-  border-radius: var(--radius-lg);
+  border-radius: var(--item-corner, var(--radius-lg));
   /* Its edge and words ease in and out, so choosing it feels soft. Never its fill: a theme switch would fade it. */
   transition:
     box-shadow 150ms ease-out,
@@ -370,6 +311,7 @@
   &[aria-pressed="true"],
   &[data-checked] {
     background-color: var(--fill-raised);
+    background-image: var(--sheen-raised);
     box-shadow: var(--shadow-raised);
     color: var(--km-ink);
   }
@@ -410,8 +352,9 @@
 /* The raised look of the chosen part of a `Segmented` choice, as a layer of its own under the words,
    so it slides from one part to the next. While it shows, the parts themselves stay flat (`segment-flat`). */
 @utility segment-thumb {
-  border-radius: var(--radius-lg);
+  border-radius: var(--item-corner, var(--radius-lg));
   background-color: var(--fill-raised);
+  background-image: var(--sheen-raised);
   box-shadow: var(--shadow-raised);
   transition:
     transform 300ms var(--ease-out-soft),
@@ -424,6 +367,7 @@
   &[data-checked][data-checked],
   &[aria-current="page"][aria-current="page"] {
     background-color: transparent;
+    background-image: none;
     box-shadow: none;
   }
 }
@@ -436,6 +380,17 @@
   box-shadow: var(--shadow-track);
 }
 
+/* The holder of a set of choices: the `track`, with its hairline outside, as a field and a button have theirs, so the
+   edges of all three stand in one line. Its corner is a little rounder than a control's, and its parts are 3 px
+   tighter, so the two corners stay parallel. */
+@utility choices {
+  @apply track;
+  --choices-corner: calc(var(--radius-lg) + 2px);
+  --item-corner: calc(var(--choices-corner) - 3px);
+  border-radius: var(--choices-corner);
+  box-shadow: 0 0 0 1px var(--edge), inset 0 1px 2px color-mix(in oklab, var(--km-carbon) 5%, transparent);
+}
+
 /* The track of a slider with a bed, such as the effort's slats: the `track` holder with its
    handle's tight corner, and no padding, so the bed fills it. */
 @utility bed {
@@ -444,18 +399,38 @@
   padding: 0;
 }
 
-/* The handle you drag on a slider with a bed, such as the effort's slats: a small blank button with
-   the raised button's light. In dark mode it is the text colour, white, so it stands out from the slats. */
-@utility thumb {
+/* The handle you drag on a slider: a small blank button with the raised button's light. In dark mode
+   it is the text colour, white, so it stands out from the dark line under it. */
+@utility knob {
   @apply raised;
-  /* Slim, so a tag's corner would make it a pill: 2 px tighter keeps its corners square-ish. */
-  border-radius: calc(var(--radius-md) - 2px);
   @variant dark {
     background-color: var(--km-ink);
+    background-image: none;
     &:hover {
       background-color: var(--km-ink);
     }
   }
+}
+
+/* The knob of a switch. In dark mode it is carbon on the white holder of a switch that is on, the light mode the other way round,
+   and light grey on the dark holder of one that is off, so both can be read at a glance. */
+@utility switch-knob {
+  @apply raised;
+  @variant dark {
+    background-color: var(--km-muted);
+    background-image: none;
+    box-shadow: none;
+    &[data-checked] {
+      background-color: var(--km-carbon);
+    }
+  }
+}
+
+/* The handle of a slider with a bed, such as the effort's slats: slim, so a tag's corner would make
+   it a pill. 2 px tighter keeps its corners square-ish. */
+@utility thumb {
+  @apply knob;
+  border-radius: calc(var(--radius-md) - 2px);
 }
 
 /* A short note that floats on the 3D stage, such as "Trying a look" or "Click a face": a see-through
@@ -700,15 +675,6 @@
   box-shadow: var(--shadow-float);
 }
 
-/* On a frosted dock over a quick 3D view (`data-frost`, See-through on), a step's bar lets the machine glow through a little.
-   Solid again when See-through is off (`data-solid`) or the computer asks for less see-through. */
-:root[data-frost]:not([data-solid]) {
-  --tl-glass: 78%;
-  @media (prefers-reduced-transparency: reduce) {
-    --tl-glass: 100%;
-  }
-}
-
 /* Menus and popovers, such as "..." and the AI menu: float with a tighter corner. Its 8 px rows sit 4 px in, so the corners stay parallel.
    Every menu is frosted, so they all look alike. Over a page a little (`--fill-frost-page`). While a quick 3D view shows
    (`data-frost` on <html>, set by the stage), more, so the machine glows through softly; on a stage that is slow or drawn
@@ -814,18 +780,29 @@ html[data-desktop] {
 
 /* The rounded frame around the panel and the page. On a phone it fills the screen edge to edge. */
 @utility shell {
-  border-radius: var(--radius-2xl);
+  isolation: isolate;
   background-color: var(--km-shell);
-  /* Cut once, with the panel and the page inside it: cut apart, the shell's own colour shows as a dim sliver round the
-     panel's corners on a monitor that is not Retina. A cut also hides an outer ring, so `shell-frame` around it draws that. */
-  clip-path: inset(0 round var(--radius-2xl));
+  /* Its round corners are laid over what it holds, in the colour of the page round it, and not cut out of it: a cut goes through
+     each layer by itself, so on a monitor that is not Retina a bright 3D view shone out as a thin line under a dark see-through panel. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 60;
+    border-radius: var(--radius-2xl);
+    box-shadow:
+      0 0 0 1px var(--edge),
+      0 0 0 8px var(--km-bg);
+    pointer-events: none;
+  }
   @media (width < 48rem) {
-    border-radius: 0;
-    clip-path: none;
+    &::after {
+      display: none;
+    }
   }
 }
 
-/* The edge round the shell: a hairline ring outside it, over the grey round the shell, so it stays a light rim on every screen. */
+/* The edge along the shell's sides: a hairline ring outside it, over the grey round the shell, so it stays a light rim on every screen. The shell draws the same ring at its corners. */
 @utility shell-frame {
   border-radius: var(--radius-2xl);
   box-shadow: 0 0 0 1px var(--edge);
@@ -947,13 +924,6 @@ html[data-desktop] {
   color: var(--km-on-primary);
 }
 
-/* The time over the playhead on the timeline's ruler: the accent tag with the slim 3 px corner,
-   because a tag's own corner makes so small a chip look like a pill. */
-@utility tag-slim {
-  @apply tag-accent;
-  border-radius: var(--radius-sm);
-}
-
 /* A quiet accent chip for the newest record in a list, such as "Latest": a tint of the accent, with no solid fill. */
 @utility tag-soft {
   @apply tag;
@@ -993,204 +963,6 @@ html[data-desktop] {
 /* A bar of a bar chart: round where its value ends, at the top, and almost square on the baseline it stands on. */
 @utility mark-bar {
   border-radius: 4px 4px 1px 1px;
-}
-
-/*
- * One step on the motion timeline: a flat grey bar, 24 px high in its 28 px row, with a 5 px corner
- * (`--radius-bar`), so steps that follow each other on a row read as one line. The chosen one rises
- * like `item`. The chosen step and the one that runs now have an edge and a stripe in the main colour,
- * carbon or lime, because lime means "live"; a step already played has an edge in the text colour.
- * With Critical path on (`data-chain-on` round the bars), the chain's steps darken and the others
- * step back. `bar-done` hatches the part already played.
- */
-@utility bar {
-  --tl-bar: color-mix(in oklab, color-mix(in oklab, var(--km-line-strong) 20%, var(--km-hover)) var(--tl-glass), transparent);
-  @variant dark {
-    --tl-bar: color-mix(in oklab, var(--km-hover) var(--tl-glass), transparent);
-  }
-  /* Its edges, each a shadow of its own, so a state changes one and keeps the rest: the ring round it, the stripe on its left, drawn over what is in the bar (its played part), and the lift of a chosen step under it. */
-  --bar-ring: inset 0 0 0 1px var(--tl-bar-edge);
-  --bar-stripe: inset 0 0 transparent;
-  --bar-lift: 0 0 transparent;
-  border-radius: var(--radius-bar);
-  background-color: var(--tl-bar);
-  box-shadow: var(--bar-lift);
-  color: var(--km-ink);
-  /* Only its look eases: where it sits follows the pointer at once while you drag it. */
-  transition:
-    background-color 150ms ease-out,
-    box-shadow 150ms ease-out,
-    opacity 150ms ease-out;
-  &::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    pointer-events: none;
-    box-shadow: var(--bar-ring), var(--bar-stripe);
-    transition: box-shadow 150ms ease-out;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    &,
-    &::after {
-      transition: none;
-    }
-  }
-  [data-chain-on] &:not([data-chain]) {
-    opacity: var(--tl-dim);
-  }
-  /* No weight from `data-chain-on`, and before the states below, so pointing at a step, the chosen one and the one that runs keep their own edge. */
-  :where([data-chain-on]) &[data-chain] {
-    --bar-ring: inset 0 0 0 var(--tl-edge) var(--km-ink);
-    background-color: color-mix(in oklab, var(--km-ink) 14%, var(--tl-bar));
-  }
-  &:hover {
-    --bar-ring: inset 0 0 0 1px var(--km-muted);
-  }
-  &:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-  }
-  /* A step already played this cycle: a full edge in the text colour, black in light mode and white in dark, so the cycle so far reads as drawn in. */
-  &[data-done] {
-    --bar-ring: inset 0 0 0 var(--tl-edge) var(--km-ink);
-  }
-  /* The chosen step rises, with a darker edge and a thick stripe on its left in the main colour. */
-  &[aria-pressed="true"] {
-    --bar-ring: inset 0 0 0 var(--tl-edge) var(--km-primary);
-    --bar-stripe: inset 4px 0 0 var(--km-primary);
-    --bar-lift: var(--shadow-raised);
-  }
-  /* The step that runs now: the same edge and stripe, so it reads at a glance. */
-  &[data-running] {
-    --bar-ring: inset 0 0 0 var(--tl-edge) var(--km-primary);
-    --bar-stripe: inset 4px 0 0 var(--km-primary);
-  }
-}
-
-/*
- * A step as Kinora's change would make it, while its card waits for Accept: see-through in the main
- * colour, carbon or lime, over the timeline, so the bars under it still show. Lime only on dark.
- */
-@utility bar-ghost {
-  border-radius: var(--radius-bar);
-  background-color: color-mix(in oklab, var(--km-primary) 16%, transparent);
-  box-shadow: inset 0 0 0 var(--tl-edge) var(--km-primary);
-  color: var(--km-ink);
-}
-
-/* The name tag on Kinora's cursor: lime words on carbon, in both themes, as the logo is. */
-@utility cursor-tag {
-  border-radius: var(--radius-md);
-  background-color: var(--km-carbon);
-  color: var(--km-lime);
-  padding: 1px 6px;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 16px;
-  white-space: nowrap;
-}
-
-/* Where a step stood before Kinora's change: only a dashed outline, so the new place reads first. */
-@utility bar-was {
-  border-radius: var(--radius-bar);
-  border: 1px dashed var(--km-line-strong);
-}
-
-/*
- * A line between two steps on the motion timeline while the cycle plays: short dashes in the main
- * colour, carbon or lime, flow along it to the step that waits, over a faint wide line of the same
- * colour. Lime means "live", and this is the cycle running.
- */
-@utility link-flow {
-  stroke: var(--km-primary);
-  stroke-dasharray: 6 12;
-  animation: link-flow 0.6s linear infinite;
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
-}
-@keyframes link-flow {
-  to {
-    stroke-dashoffset: -18;
-  }
-}
-
-/* The part of a step already played: thick slanted lines inside its bar only, in the text colour. Never in lime, which
-   faded looks olive: the step that runs now shows by its edge and stripe. */
-@utility bar-done {
-  --tl-hatch: color-mix(in oklab, var(--km-ink) 14%, transparent);
-  @variant dark {
-    --tl-hatch: color-mix(in oklab, var(--km-ink) 16%, transparent);
-  }
-  background-image: repeating-linear-gradient(-45deg, var(--tl-hatch) 0 3px, transparent 3px 6px);
-}
-
-/*
- * A stretch on the row of a pulley that turns with its belt and has no steps of its own: a faint
- * dotted outline as long as the belt's run, so the row says what it follows. Nothing to click. While
- * the belt runs it gets a stripe on its left in the main colour, a slimmer 3 px one, as the stretch
- * is slimmer than a step's bar.
- */
-@utility bar-follows {
-  border-radius: var(--radius-bar);
-  border: 1px dotted var(--tl-bar-edge);
-  background-color: color-mix(in oklab, var(--km-hover) 70%, transparent);
-  @variant dark {
-    background-color: color-mix(in oklab, var(--km-hover) 25%, transparent);
-  }
-  color: var(--km-muted);
-  transition: opacity 150ms ease-out;
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
-  [data-chain-on] & {
-    opacity: var(--tl-dim);
-  }
-  &[data-running] {
-    border-color: var(--km-primary);
-    box-shadow: inset 3px 0 0 var(--km-primary);
-  }
-}
-
-/* The motion timeline's own greys, each from a token, as see-through tints, so they work on the solid dock and on the
-   frosted one where the machine glows through. A station's heading, the ruler and the foot: a cool grey band. */
-@utility tl-band {
-  background-color: color-mix(in oklab, var(--km-hover) 50%, transparent);
-}
-
-/* A labelled mark on the ruler. */
-@utility tl-tick {
-  background-color: color-mix(in oklab, var(--km-muted) 45%, transparent);
-}
-
-/* The faint line down the rows at each of the ruler's labels. */
-@utility tl-grid {
-  background-color: color-mix(in oklab, var(--km-line) 50%, transparent);
-}
-
-/* A line between two steps: faint before the first step is done, darker after. */
-@utility tl-link {
-  stroke: var(--km-line-strong);
-}
-@utility tl-link-done {
-  stroke: color-mix(in oklab, var(--km-muted) 70%, var(--km-line-strong));
-}
-
-/* The words of a step too short for them, beside its bar. With Critical path on, those of the steps off it step back,
-   a touch less than a bar, so small words stay readable. */
-@utility bar-beside {
-  color: color-mix(in oklab, var(--km-muted) 75%, var(--km-ink));
-  transition: opacity 150ms ease-out;
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
-  @variant dark {
-    color: var(--km-muted);
-  }
-  [data-chain-on] &:not([data-chain]) {
-    opacity: 0.45;
-  }
 }
 
 /*

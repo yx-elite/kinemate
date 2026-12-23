@@ -13,8 +13,8 @@ import { z } from "zod";
 import { useBuilder } from "@/components/builder-state";
 import { DeleteButton } from "@/components/delete-button";
 import { SearchField } from "@/components/search-field";
-import { XIcon } from "@/components/icons/x";
-import { CARD_TITLE, CARD_TITLE_ROW } from "@/components/model/stage-card";
+import { PanelHead, usePanel } from "@/components/model/panel";
+import { CARD_TITLE } from "@/components/model/stage-card";
 import { menuOpen, typing } from "@/components/model/stage-tools";
 import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
@@ -229,6 +229,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     if (continued > 0) document.querySelector<HTMLTextAreaElement>("[data-ask]")?.focus();
   }, [continued]);
 
+  /** A docked chat stays while you press Escape: only a floating one shuts with it. */
+  const { side } = usePanel();
   const openChat = () => {
     barMoves();
     onOpen();
@@ -267,11 +269,11 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     closeChat();
   });
   useEffect(() => {
-    if (!open) return;
+    if (!open || side !== null) return;
     const press = (event: KeyboardEvent) => shut(event);
     window.addEventListener("keydown", press, { capture: true });
     return () => window.removeEventListener("keydown", press, { capture: true });
-  }, [open]);
+  }, [open, side]);
   // Press / to ask: the bar on the dock opens wide, or the one in the card takes the words.
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
@@ -292,7 +294,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
    */
   const send = ({ message: words, find }: { message: string; find: boolean }, from?: number) => {
     const editing = current !== null && from !== undefined;
-    if (sent || (going && !editing) || (!find && !words)) return;
+    // Until the chat here is read, a message would start a new one beside it: the words wait in the bar.
+    if (followed === undefined || sent || (going && !editing) || (!find && !words)) return;
     const typed = draft;
     const aside = putAside;
     const onward = current && (ended || editing) ? current.run.id : undefined;
@@ -406,10 +409,10 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     <RefsProvider value={refsShown}>
     <div className="flex min-h-0 flex-auto flex-col">
       {titled && (
-        <div className={CARD_TITLE_ROW}>
+        <PanelHead fold="Close the chat" close="Close the chat" onClose={closeChat}>
           <h2 className={CARD_TITLE}>Chat</h2>
           {(going || sent) && <WorkingMark />}
-          <div className="ml-auto flex items-center gap-0.5">
+          <div className="ml-auto flex items-center gap-1.5">
             <Button variant="quiet" size="icon-sm" aria-label={`Follow what ${AGENT} looks at`} title={`Follow what ${AGENT} looks at`} aria-pressed={follow} onClick={() => keepFollow(follow ? "off" : "on")}>
               <Crosshair size={16} />
             </Button>
@@ -424,11 +427,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
                 <SquarePen size={16} />
               </Button>
             )}
-            <Button variant="quiet" size="icon-sm" aria-label="Close the chat" onClick={closeChat}>
-              <XIcon size={16} />
-            </Button>
           </div>
-        </div>
+        </PanelHead>
       )}
       {page.kind === "chats" && (
         <PastChats workspaceId={workspaceId} moduleId={moduleId} chats={chats} going={going ? current.run.id : undefined} onOpen={(id) => setPage({ kind: "chat", id })} onBack={() => setPage({ kind: "now" })} onNew={canEdit && !going && !sent ? newChat : undefined} onDeleted={onDeleted} />
@@ -457,7 +457,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       {page.kind === "now" && (
         <>
           <ChatScroll stick>
-            {followed === undefined && <p className="px-1.5 py-1.5 text-[13px] text-muted-foreground">Reading…</p>}
+            {followed === undefined && <p className="px-1.5 py-1.5 text-(length:--fs-name) text-muted-foreground">Reading…</p>}
             {current && chat && (
               <ChatSteps
                 items={sent?.cut === undefined ? chat.items : before(chat.items, sent.cut)}
@@ -493,7 +493,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
           {current && chat && <RunStatus chat={chat} going={going} startedAt={turnStart} />}
         </>
       )}
-      {dock && !open && followed !== undefined && createPortal(docked(), dock)}
+      {dock && !open && createPortal(docked(), dock)}
     </div>
     </RefsProvider>
   );
@@ -515,9 +515,10 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       const words = bad ? END_WORDS[chat.end.end] : handedInNow ? `${AGENT} found what moves` : `${AGENT} is done`;
       return <DockNews mark={<RunMark state={bad ? "bad" : "done"} />} words={words} meta={secondsText(chat.end.seconds)} onOpen={openChat} />;
     }
-    if (asking) return bar("dock");
+    if (canEdit) return bar("dock");
     if (proposals?.[0]) return <DockNews mark={<Sparkle aria-hidden size={14} className="shrink-0 text-muted-foreground" />} words={`See what ${AGENT} found`} onOpen={openChat} />;
-    return null;
+    // Only the builder asks, but the way into the chat always stands there.
+    return <DockNews mark={<Sparkle aria-hidden size={14} className="shrink-0 text-muted-foreground" />} words={`Chat with ${AGENT}`} onOpen={openChat} />;
   }
 }
 
@@ -554,7 +555,7 @@ function ChatScroll({ stick, children }: { stick?: boolean; children: ReactNode 
             className="absolute bottom-2 left-1/2 z-10 -translate-x-1/2"
           >
             <Button variant="raised" size="icon-sm" aria-label="Scroll to the newest" title="Scroll to the newest" onClick={() => box.current?.scrollTo({ top: box.current.scrollHeight, behavior: still ? "auto" : "smooth" })}>
-              <ArrowDown size={16} />
+              <ArrowDown />
             </Button>
           </motion.div>
         )}
@@ -566,7 +567,7 @@ function ChatScroll({ stick, children }: { stick?: boolean; children: ReactNode 
 const isRunning = (item: ChatItem | undefined) => item?.kind === "tool" && item.state === "running";
 
 function OnlyBuilder() {
-  return <p className="px-1.5 py-1.5 text-[13px] leading-relaxed text-muted-foreground">Only the builder can chat with {AGENT}. You see what it found.</p>;
+  return <p className="px-1.5 py-1.5 text-(length:--fs-name) leading-relaxed text-muted-foreground">Only the builder can chat with {AGENT}. You see what it found.</p>;
 }
 
 /** What the card says before a chat starts: what Kinora does, a way to start finding what moves, and what it runs on. */
@@ -574,7 +575,7 @@ function Welcome({ onFind }: { onFind: () => void }) {
   return (
     <section aria-label={`Meet ${AGENT}`} className="flex flex-col gap-1.5 px-1.5 pt-3 pb-2">
       <h3 className="font-heading text-[15px] font-medium tracking-tight">What moves on this machine?</h3>
-      <p className="text-[13px] leading-relaxed text-muted-foreground">
+      <p className="text-(length:--fs-name) leading-relaxed text-muted-foreground">
         {AGENT} looks through the parts for belts, slides and turns, and where pallets stop. It asks you when it isn&apos;t sure, and the camera follows what it looks at. Ask it about the machine, too.
       </p>
       <div className="flex items-center gap-3 pt-1.5">
@@ -617,7 +618,7 @@ function EndNote({ chat }: { chat: ChatState }) {
   const plan = end.end === "plan-limit";
   return (
     <div className="shrink-0 px-2 pb-2">
-      <section aria-label="Why it stopped" className="pane-inset flex flex-col gap-1 px-3.5 py-3 text-[13px]">
+      <section aria-label="Why it stopped" className="pane-inset flex flex-col gap-1 px-3.5 py-3 text-(length:--fs-name)">
         <p className="flex items-center gap-2 font-semibold leading-snug">
           <CircleAlert aria-hidden size={14} className="shrink-0 text-bad" />
           {END_WORDS[end.end]}
@@ -720,7 +721,7 @@ function PastChats({
           <ChevronLeft size={14} />
           Chat
         </Button>
-        <h3 className="text-[13px] font-medium">
+        <h3 className="text-(length:--fs-name) font-medium">
           History{chats && <span className="font-normal text-muted-foreground"> · {all.length}</span>}
         </h3>
       </div>
@@ -728,8 +729,8 @@ function PastChats({
         <SearchField label="Search chats" value={query} onChange={setQuery} className="shrink-0 px-2.5 pb-2.5" />
       )}
       <ScrollArea className="min-h-0 flex-auto border-t" fade>
-        {chats?.length === 0 && <p className="px-3 py-3 text-[13px] text-muted-foreground">No chats on this computer yet.</p>}
-        {words && found.length === 0 && <p className="px-3 py-3 text-[13px] text-muted-foreground">No chat asked &ldquo;{query.trim()}&rdquo;.</p>}
+        {chats?.length === 0 && <p className="px-3 py-3 text-(length:--fs-name) text-muted-foreground">No chats on this computer yet.</p>}
+        {words && found.length === 0 && <p className="px-3 py-3 text-(length:--fs-name) text-muted-foreground">No chat asked &ldquo;{query.trim()}&rdquo;.</p>}
         <section aria-label="Past chats">
         {days.map(({ day, items: those }) => (
           <div key={day} className="pt-1.5 pb-1">
@@ -764,7 +765,7 @@ function PastChats({
         <div className="flex shrink-0 flex-col gap-1 border-t px-2.5 pt-2.5 pb-1">
           {onNew && (
             <Button className="w-full" onClick={onNew}>
-              <SquarePen size={14} />
+              <SquarePen />
               New chat
             </Button>
           )}
@@ -874,7 +875,7 @@ function PastChat({
         </Button>
         {looks.length > 0 && (
           <Button variant="raised" size="sm" className="ml-auto" onClick={() => setReplaying(replaying === null ? 0 : null)}>
-            {replaying === null ? <Play size={12} /> : <Square size={12} />}
+            {replaying === null ? <Play /> : <Square />}
             {replaying === null ? "Replay" : "Stop"}
           </Button>
         )}
@@ -886,8 +887,8 @@ function PastChat({
         {found && <DeleteChat workspaceId={workspaceId} moduleId={moduleId} chat={found.head} disabled={going} className={cn("-mr-1.5", looks.length === 0 && !onContinue && "ml-auto")} onDeleted={onDeleted} />}
       </div>
       <ChatScroll>
-        {found === undefined && <p className="px-1.5 py-1.5 text-[13px] text-muted-foreground">Reading…</p>}
-        {found === null && <p className="px-1.5 py-1.5 text-[13px] text-muted-foreground">Kinemate couldn&apos;t read this chat.</p>}
+        {found === undefined && <p className="px-1.5 py-1.5 text-(length:--fs-name) text-muted-foreground">Reading…</p>}
+        {found === null && <p className="px-1.5 py-1.5 text-(length:--fs-name) text-muted-foreground">Kinemate couldn&apos;t read this chat.</p>}
         {found && chat && (
           <>
             <p className="px-1.5 pt-1 text-xs text-muted-foreground">
@@ -909,7 +910,7 @@ function PastChat({
         )}
       </ChatScroll>
       {chat?.end && spent && (
-        <div className="flex h-11 shrink-0 items-center border-t px-3 text-[13px] text-muted-foreground">
+        <div className="flex h-11 shrink-0 items-center border-t px-3 text-(length:--fs-name) text-muted-foreground">
           {END_WORDS[chat.end.end]} · {secondsText(spent.seconds)} · {totalUsdText(spent)}
         </div>
       )}

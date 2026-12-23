@@ -1,0 +1,260 @@
+/* The panels beside the 3D view: the sides they dock on, the strip of upright names, and what shows while you drag one. */
+
+/* The words of the stage's panels come in three sizes, one step bigger with Text size › Larger (`data-text` on <html>). */
+:root {
+  --fs-note: 11px;
+  --fs-row: 12px;
+  --fs-name: 13px;
+  &[data-text="larger"] {
+    --fs-note: 12px;
+    --fs-row: 13px;
+    --fs-name: 14px;
+  }
+  /* On a phone you hold it further away and tap, so nothing is smaller than one step up. */
+  @media (width < 48rem) {
+    --fs-note: 12px;
+    --fs-row: 13px;
+    --fs-name: 14px;
+  }
+}
+
+/* A panel's title row, which you take to drag the panel. */
+@utility panel-grip {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  & :is(button, a, input) {
+    cursor: pointer;
+  }
+}
+
+/* How everything on the stage moves when a panel opens, folds or goes elsewhere: one curve and one time, so the panel, the
+   bars and the cube glide as one. Only moved and faded, by the graphics chip, so a 3D view beside it never stutters. While
+   you drag an edge (`data-resizing` on the stage) it all follows at once. */
+@utility flow {
+  transition-property: transform, opacity, visibility;
+  transition-duration: 420ms;
+  transition-timing-function: var(--ease-fluid);
+  [data-resizing] & {
+    transition-duration: 0s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* What floats on the stage keeps to its free part: beside the panels (`--left`, `--right`, as wide as each side) and above the
+   timeline (`--dock`), all set on the stage. Used with `flow`. */
+@utility keep-left {
+  transform: translate(var(--left, 0px), calc(var(--dock, 0px) * -1));
+}
+@utility keep-right {
+  transform: translate(calc(var(--right, 0px) * -1), calc(var(--dock, 0px) * -1));
+}
+/* The same for a note along the top, in the middle of the free part. */
+@utility keep-middle-top {
+  transform: translateX(calc((var(--left, 0px) - var(--right, 0px)) / 2));
+}
+
+/* The ground the docked panels stand on, the strip of their names and the timeline along the foot: with a hairline to the
+   3D view (`data-side` says on which side of the stage it stands). Frosted like the menus over a quick 3D view, a little
+   stronger because small words stand on it, so the machine glows through while Fit still keeps it in the free part. Solid
+   when See-through is off, when the view is slow, or when the computer asks for less see-through. Over a dark stage on a light
+   page it is worked out again from the island's dark colours, as the menus' fill is, so its white words never stand on light grey. */
+:root,
+:root[data-tone="dark"] .on-stage {
+  --fill-ground: color-mix(in oklab, var(--km-surface) 68%, transparent);
+  @variant dark {
+    --fill-ground: color-mix(in oklab, var(--km-surface) 82%, transparent);
+  }
+}
+@utility panel-ground {
+  background-color: var(--km-surface);
+  &:is([data-side="left"], [data-side="right"])::after {
+    content: "";
+    position: absolute;
+    inset: 0 -1px 0 auto;
+    width: 1px;
+    background-color: var(--edge);
+  }
+  &[data-side="right"]::after {
+    inset: 0 auto 0 -1px;
+  }
+  /* The strip of an open left side: its line starts under the module's name. */
+  &[data-under-name]::after {
+    top: var(--name-room);
+  }
+  &[data-side="bottom"] {
+    box-shadow: 0 -1px 0 var(--edge);
+  }
+  [data-frost]:not([data-solid]) & {
+    background-color: var(--fill-ground);
+    backdrop-filter: blur(20px) saturate(1.5);
+    @media (prefers-reduced-transparency: reduce) {
+      background-color: var(--km-surface);
+      backdrop-filter: none;
+    }
+  }
+}
+@utility panel-dock {
+  color: var(--km-ink);
+  /* On its way to another place: a card above the rest, until it has landed. */
+  &[data-gliding] {
+    z-index: 30;
+    border-radius: calc(var(--radius-lg) + 4px);
+    background-color: var(--km-surface);
+    box-shadow: var(--shadow-float);
+  }
+}
+/* Coming from another page the panels fade in with it. A reload shows them at once. */
+[data-arrives] :is(.panel-ground, .panel-dock) {
+  @starting-style {
+    opacity: 0;
+  }
+}
+/* A panel behind the one in front of it: it gives way at once, and the other fades in over it. */
+@utility panel-behind {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 120ms ease-out, visibility 0s 120ms, transform 420ms var(--ease-fluid);
+}
+
+/* A small live dot on a name while its panel works, such as the chat while Kinora does. */
+@utility panel-busy {
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background-color: var(--km-live);
+  animation: panel-busy 1.4s ease-in-out infinite alternate;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes panel-busy {
+  to {
+    opacity: 0.35;
+  }
+}
+
+/* The line between a side's two halves. It darkens while you point at it or drag it. */
+@utility panel-split {
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 3.5px 0 auto;
+    height: 1px;
+    background-color: var(--km-line-strong);
+    transition: background-color 150ms ease-out;
+  }
+  &:is(:hover, [data-active])::before {
+    background-color: var(--km-muted);
+  }
+}
+
+/* A floating card that unfolds from its foot, such as the chat, and folds back down. Its clip reaches past its edges, so
+   its shadow shows whole. */
+@utility panel-unfold {
+  clip-path: inset(-10% -48px -48px -48px round 12px);
+  transition:
+    clip-path 700ms var(--ease-fluid) 40ms,
+    opacity 200ms ease-out,
+    visibility 0s;
+  &[data-shut] {
+    clip-path: inset(90% 0 0 0 round 12px);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      clip-path 560ms var(--ease-fluid),
+      opacity 240ms ease-out 260ms,
+      visibility 0s 560ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &[data-shut] {
+      transition: none;
+    }
+  }
+}
+
+/* While you drag a panel: where it would land, and the small card under the pointer. */
+@utility drop-box {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    border-radius: calc(var(--radius-lg) + 4px);
+    /* What it covers shows only faintly, so the box and its words stand out over a panel too. */
+    background-color: color-mix(in oklab, color-mix(in oklab, var(--km-surface) 92%, var(--km-ink)) 76%, transparent);
+    box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--km-ink) 55%, transparent);
+  }
+  & > * {
+    position: relative;
+  }
+  transition:
+    transform 260ms var(--ease-fluid),
+    width 260ms var(--ease-fluid),
+    height 260ms var(--ease-fluid),
+    opacity 140ms ease-out;
+  &[data-on] {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+@utility drag-card {
+  animation: drag-card 220ms var(--ease-pop) both;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes drag-card {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+[data-dragging] * {
+  cursor: grabbing !important;
+}
+
+/* The module's name bar as the first row of the panel under it: no card of its own. It fades from one to the other. */
+@utility name-docked {
+  :root:root:root & {
+    background-color: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  & .stage-name {
+    font-size: var(--fs-name);
+  }
+}
+
+/* A small picture of the stage and its panels, for the choice in Settings. */
+@utility tiny-stage {
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background-color: color-mix(in oklab, var(--km-hover) 70%, var(--km-surface));
+  box-shadow: 0 0 0 1px var(--edge);
+}
+@utility tiny-panel {
+  background-color: var(--km-surface);
+  box-shadow: 0 0 0 1px var(--km-line-strong);
+}
+@utility tiny-float {
+  border-radius: 3px;
+}
+
+/* The buttons of the chat's bar while it waits: 26 px in the 36 px bar, so 5 px stay all round them. */
+@utility ask-small {
+  & :is(button, span:has(> kbd)) {
+    width: 26px;
+    height: 26px;
+  }
+}

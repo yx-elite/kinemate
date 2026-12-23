@@ -146,5 +146,5 @@ function ByProvider({ rows, chosen }: { rows: UsageReport["byProvider"]; chosen?
 
 /** One filter: a button that shows what it keeps, and a menu to choose another. "All" keeps everything. */
 function Filter({ label, all, value, options, onChange }: { label: string; all: string; value?: string; options: SelectOption<string>[]; onChange: (value: string | undefined) => void }) {
-  return <SelectMenu label={label} value={value ?? ""} options={[{ value: "", label: all }, ...options]} onChange={(next) => onChange(next || undefined)} />;
+  return <SelectMenu size="default" label={label} value={value ?? ""} options={[{ value: "", label: all }, ...options]} onChange={(next) => onChange(next || undefined)} />;
 }
