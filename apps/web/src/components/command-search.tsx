@@ -8,6 +8,7 @@ import { SETTINGS_SECTIONS } from "@/components/app-shell/nav";
 import { Keys } from "@/components/keys";
 import { Dialog, DialogContent, DialogDescription, DialogSheet, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { placeTab, type TabPlace } from "@/components/desktop/use-tabs";
 import { api } from "@/lib/api";
 import { moduleHref, workspaceHref } from "@/lib/hrefs";
 import { countOf } from "@/lib/module-facts";
@@ -78,8 +79,11 @@ function buildItems(all: SearchWorkspace[]): PaletteItem[] {
   return [...workspaceItems, ...moduleItems, ...SETTING_ITEMS];
 }
 
-/** Global quick-search palette (`⌘K` / `Ctrl+K`) for workspaces, modules and settings. */
-export function CommandSearch({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+/**
+ * Global quick-search palette (`⌘K` / `Ctrl+K`) for workspaces, modules and settings. With `newTab`, from
+ * the desktop app's tabs, it lists only the modules, and the one you pick gets its tab there.
+ */
+export function CommandSearch({ open, newTab, onOpenChange }: { open: boolean; newTab?: TabPlace; onOpenChange: (open: boolean) => void }) {
   const [workspaces, setWorkspaces] = useState<SearchWorkspace[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [session, setSession] = useState(0);
@@ -113,15 +117,15 @@ export function CommandSearch({ open, onOpenChange }: { open: boolean; onOpenCha
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent showCloseButton={false} className="top-[14vh] translate-y-0 sm:max-w-[640px]">
-        <DialogTitle className="sr-only">Quick search</DialogTitle>
-        <DialogDescription className="sr-only">Search workspaces, modules and settings.</DialogDescription>
-        <CommandSearchBody key={session} workspaces={workspaces} loading={!loaded} onClose={() => handleOpenChange(false)} />
+        <DialogTitle className="sr-only">{newTab ? "New tab" : "Quick search"}</DialogTitle>
+        <DialogDescription className="sr-only">{newTab ? "Pick a module to open in a new tab." : "Search workspaces, modules and settings."}</DialogDescription>
+        <CommandSearchBody key={session} newTab={newTab} workspaces={workspaces} loading={!loaded} onClose={() => handleOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: SearchWorkspace[]; loading: boolean; onClose: () => void }) {
+function CommandSearchBody({ workspaces, newTab, loading, onClose }: { workspaces: SearchWorkspace[]; newTab?: TabPlace; loading: boolean; onClose: () => void }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -136,7 +140,7 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const allItems = useMemo(() => buildItems(workspaces), [workspaces]);
+  const allItems = useMemo(() => buildItems(workspaces).filter((item) => !newTab || item.group === "Modules"), [workspaces, newTab]);
 
   const filtered = useMemo(() => {
     const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -151,6 +155,7 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
 
   const selectItem = (item: PaletteItem) => {
     onClose();
+    if (newTab) placeTab(item.href, newTab);
     router.push(item.href);
   };
 
@@ -191,8 +196,8 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
                 selectItem(filtered[safeIndex]);
               }
             }}
-            placeholder="Search workspaces, modules, settings…"
-            aria-label="Search workspaces, modules and settings"
+            placeholder={newTab ? "Open a module in a new tab…" : "Search workspaces, modules, settings…"}
+            aria-label={newTab ? "Search modules" : "Search workspaces, modules and settings"}
             spellCheck={false}
             autoComplete="off"
             className="h-7 w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
@@ -203,7 +208,7 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
           <div role="listbox" aria-label="Search results" className="p-1.5">
             {grouped.length === 0 ? (
               <p className="px-3 py-8 text-center text-[13px] text-muted-foreground">
-                {loading ? "Loading…" : "No matching workspaces, modules or settings."}
+                {loading ? "Loading…" : newTab ? "No matching modules." : "No matching workspaces, modules or settings."}
               </p>
             ) : (
               grouped.map(({ group, items }) => {

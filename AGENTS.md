@@ -266,16 +266,14 @@ truth files say what moves and where each pin is; the score can't score them yet
     each long slide or turn while it moves, with a soft glow, as in the product prototype (`stageArrow`).
     They are drawn from the motion, never by hand, and never pass for the selection's lime. The rows of the
     motion timeline have a colour each, soft tints of six hues (`--km-row-*`), so you can tell one row's steps from
-    its neighbour's. They say which row, never good or bad, and stay on the timeline: its icons are in the text colour. The
+    its neighbour's. They say which row, never good or bad: its icons are in the text colour. The one other place
+    they show is the small dot of a tab group in the desktop app. The
     Custom background tile shows a colour wheel with every hue, because it picks any colour.
   - The AI providers' logos keep their own brand colours, in light and dark, ready or not
     (`ProviderMark` in `components/provider-mark.tsx`, colours in `providerColours`). It is the one
     place other brands' colours show. Lime stays the only bright colour of Kinemate's own screens. A
     logo with no colours (Codex, OpenCode) is in the full text colour, never grey. Only the
     sidebar keeps its icons colourless: its AI row shows the mark in one colour (`mono`).
-  - A workspace's own soft pastels show only as a small chip, on its modules' tabs in the desktop app (`CoverChip`
-    in `components/home/cover-chip.tsx`), from one of the `coverFamilies` in `@kinemate/design`. The family and
-    where its colours sit come from the workspace id. Never behind a machine, and never for buttons, text or status.
   - The pages outside the 3D workspace are calm, and the machines are the only thing in colour on them:
     - Home shows the workspaces as folders, and nothing else: no modules, no details. A workspace shows its modules as
       tiles, as one big machine at a time (the Showroom) or as a list, with one switch that is remembered. The order is
@@ -455,11 +453,13 @@ truth files say what moves and where each pin is; the score can't score them yet
       still works beside it. The motion timeline's sideways bar, at its foot while you zoom in, wears
       the same recipe on a thumb of its own, because its ruler and bars scroll together without a
       `<ScrollArea>`.
-    - `window-drag`, `window-hold`, `tab-cover`, `tab-x` and `window-close`: the desktop app's top row
-      (`DesktopRow` in `components/desktop/`), 40 px, only where the app's bridge is (`desktop:` variant,
-      `data-desktop` on `<html>`). Its tabs are `item`s whose raised look slides (`useThumb`); Home is
-      first, an icon, and stays. A module's tab wears its workspace's cover as a 14 px chip with the slim
-      3 px corner. The row's empty part moves the window (`window-drag`), so everything you click in it
+    - `window-drag`, `window-hold`, `tab`, `tab-group`, `tab-ground` and `window-close`
+      (`apps/web/src/app/desktop.css`): the desktop app's top row (`DesktopRow` in `components/desktop/`), 40 px,
+      only where the app's bridge is (`desktop:` variant, `data-desktop` on `<html>`). It holds one tab for each
+      open module, with the icon of the page it shows and its name, and no tab for Home: the sidebar leads there.
+      The raised look slides from tab to tab (`useThumb`), and the "x" (`tab-x`) shows while you point at a tab. A
+      group is its name (`tab-group`) and its tabs on one sunken ground (`tab-ground`), which is measured, not drawn
+      round them. The row's empty part moves the window (`window-drag`), so everything you click in it
       is `window-hold`. On Windows its minimise, maximise and close are `item`s, and close turns red
       while you point at it. See "The top row and its tabs" in `docs/desktop.md`.
     - `glass`: the sticky top bar only. Over a still or dimmed page, glass just looks grey.

@@ -1,0 +1,145 @@
+/* ---------- The desktop app's top row ----------
+   The app hides the system's title bar, and the page draws the window's top row: the tabs, and on Windows the window's
+   buttons. `data-desktop` is on <html> before the first picture, so the 40 px of the row are kept free from the start and
+   the page under it never jumps. In a browser none of this applies. */
+html[data-desktop] {
+  --desktop-row: 40px;
+  & body {
+    padding-top: var(--desktop-row);
+  }
+  /* The window takes every click on the row's empty part, also under something that floats over it: those say they are not the row. */
+  & :is(.float, .float-tray, .menu, .tip) {
+    -webkit-app-region: no-drag;
+  }
+}
+/* The row's empty part moves the window when you drag it (`window-drag`); its tabs and buttons take clicks (`window-hold`). */
+@utility window-drag {
+  /* The row stands on the page's own grey, as the sidebar does, which is as dark as the usual fill under the pointer. */
+  --km-hover: color-mix(in oklab, var(--km-ink) 7%, var(--km-bg));
+  -webkit-app-region: drag;
+}
+@utility window-hold {
+  -webkit-app-region: no-drag;
+}
+
+/* A tab: as wide as its name while there is room, then slimmer. The raised look of the one that shows is the thumb's, which slides. */
+@utility tab {
+  @apply item;
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 7px;
+  min-width: 120px;
+  max-width: 260px;
+  height: 28px;
+  padding: 0 10px 0 9px;
+  color: var(--km-muted);
+  font-size: 13px;
+  white-space: nowrap;
+  &:hover {
+    color: var(--km-ink);
+  }
+  &[aria-selected="true"] {
+    font-weight: 500;
+  }
+}
+/* Its words. While you point at the tab they fade out under its "x", so the tab never changes its width. */
+@utility tab-words {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 6px;
+  min-width: 0;
+  .tab:is(:hover, :focus-visible) &:has(+ button) {
+    mask-image: linear-gradient(to right, black calc(100% - 26px), transparent calc(100% - 12px));
+  }
+}
+/* Its name keeps room for the bolder letters it has while it shows, so the tabs beside it stay where they are. */
+@utility tab-name {
+  display: grid;
+  min-width: 0;
+  &::after {
+    content: attr(data-name);
+    height: 0;
+    overflow: hidden;
+    font-weight: 500;
+    visibility: hidden;
+  }
+}
+/* The small "x" that closes it. */
+@utility tab-x {
+  @apply focus-ring;
+  position: absolute;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-sm);
+  color: var(--km-muted);
+  opacity: 0;
+  &:hover {
+    background-color: var(--km-line);
+    color: var(--km-ink);
+  }
+  .tab:is(:hover, :focus-visible) & {
+    opacity: 1;
+  }
+}
+
+/* A group of tabs: its name, a click on which folds it, and the sunken ground the name and its tabs stand on. The ground
+   stands a little apart from the tabs beside it, before the name and after the last tab (`data-last`). */
+@utility tab-group {
+  @apply item;
+  margin-left: 4px;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  color: var(--km-ink);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+:is(.tab, .tab-group)[data-last] {
+  margin-right: 4px;
+}
+@utility tab-ground {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  z-index: -20;
+  height: 32px;
+  border-radius: calc(var(--radius-lg) + 2px);
+  background-color: color-mix(in oklab, var(--km-ink) 5%, var(--km-bg));
+  box-shadow: 0 0 0 1px var(--edge);
+  pointer-events: none;
+  /* As the tabs themselves glide. */
+  transition:
+    transform 300ms var(--ease-out-soft),
+    width 300ms var(--ease-out-soft);
+  @starting-style {
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+/* The group's name while you write it: as wide as what you type. */
+@utility tab-group-field {
+  field-sizing: content;
+  min-width: 24px;
+  max-width: 160px;
+  background: transparent;
+  outline: none;
+}
+
+/* The window's close button on Windows: an `item` that turns red while you point at it, as on every Windows window. */
+@utility window-close {
+  &:hover {
+    background-color: var(--km-bad);
+    color: var(--km-on-primary);
+  }
+}

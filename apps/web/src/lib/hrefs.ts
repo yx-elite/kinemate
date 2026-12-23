@@ -32,3 +32,11 @@ export const STAGE_PAGES: readonly ModulePage[] = ["model", "look", "motion"];
  * pages are always the module as it is now.
  */
 export const modulePageHref = (page: ModulePage, workspaceId: string, moduleId: string, viewing?: Viewing) => viewingHref(PAGE_HREFS[page](workspaceId, moduleId), STAGE_PAGES.includes(page) ? viewing : undefined);
+
+/** The page a module's address shows, such as its Motion page. */
+export function modulePageOf(href: string): ModulePage {
+  const { pathname, searchParams } = new URL(href, "http://localhost");
+  const page = pathname.split("/")[5];
+  const view = searchParams.get("view");
+  return page === "versions" ? "versions" : page !== "model" ? "overview" : view === "look" || view === "motion" ? view : "model";
+}

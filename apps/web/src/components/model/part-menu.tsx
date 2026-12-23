@@ -75,7 +75,7 @@ function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id: string
     );
     if (entry.sub)
       return (
-        <DropdownMenuSub key={entry.label}>
+        <DropdownMenuSub key={entry.id ?? entry.label}>
           <DropdownMenuSubTrigger>
             {name}
             <ChevronRight className="ml-auto text-muted-foreground" />
@@ -86,11 +86,11 @@ function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id: string
         </DropdownMenuSub>
       );
     return entry.href ? (
-      <DropdownMenuLinkItem key={entry.label} render={<Link href={entry.href} />}>
+      <DropdownMenuLinkItem key={entry.id ?? entry.label} render={<Link href={entry.href} />}>
         {words}
       </DropdownMenuLinkItem>
     ) : (
-      <DropdownMenuItem key={entry.label} disabled={entry.disabled} onClick={entry.onClick ?? (() => entry.id !== undefined && onSub?.(entry.id))}>
+      <DropdownMenuItem key={entry.id ?? entry.label} disabled={entry.disabled} onClick={entry.onClick ?? (() => entry.id !== undefined && onSub?.(entry.id))}>
         {words}
       </DropdownMenuItem>
     );

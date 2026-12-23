@@ -36,19 +36,29 @@ The app hides the system's title bar, and the page draws the window's top row it
 (`apps/web/src/components/desktop/`). In a browser there is no row: the page only draws it when the
 app's bridge (`window.kinemateDesktop`) is there.
 
-- **Tabs.** The first tab is Home: only an icon, it never closes and never moves. Home, Settings and
-  every page that is not a module show in it. Every other tab is one module, with its workspace's
-  cover; the workspace's name shows when you point at it. A link to a module shows its tab, or opens
-  one: right after the tab you came from, or at the end when you came from Home. A tab remembers the
-  page of the module it showed. "+" goes to Home, to pick a module.
+- **Tabs.** Each tab is one module you have open, with the icon of the page it shows and its name. Two
+  tabs with one name say their workspace too, and any tab says it when you point at it. Home, Settings
+  and every other page have no tab: the sidebar leads there, and no tab is raised. A link to a module
+  shows its tab, or opens one: right after the tab you came from, or at the end when you came from
+  another page. A tab remembers the page of the module it showed. "+" opens Search, to pick a module.
 - **The tab that shows follows from the page's address**, so every link, the search and the
-  shortcuts work as before. Which tabs are open, their order and where each was is layout: the
-  browser keeps it under `km-tabs` (`apps/web/src/lib/tabs.ts`), and it is there again after a restart.
-- **Keys.** Ctrl+W or ⌘W closes the module's tab (never Home, never the window), Ctrl+Tab and
-  Ctrl+Shift+Tab go round the tabs, and Ctrl or ⌘ with 1 to 9 picks one (9 is the last).
-  Ctrl+Shift+T or ⇧⌘T opens the tab you closed last again, then the one before it, for as long as
-  the window is open. The middle button closes a tab too, and a drag moves it. The shortcuts panel
-  ("?") lists these keys only in the desktop app.
+  shortcuts work as before. Which tabs are open, their order, pins and groups are layout: the
+  browser keeps them under `km-tabs` (`apps/web/src/lib/tabs.ts`), and they are there again after a
+  restart.
+- **Pins and groups.** A pinned tab stands first, in no group, with no "x". A group has a name and a
+  small dot in a colour of its own. A click on the name folds it: then only the tab you look at still
+  shows. You put a tab in a group from its menu or with a drag, and drag the name to move the whole
+  group. A group with no tab left is gone. `settle` in `tabs.ts` keeps these rules after every change.
+- **The menu.** A right-click on a tab opens a new tab right after it, loads its page again, pins it,
+  puts it in a group, and closes it, the others or those to its right. Arrange tabs gives each workspace
+  with two or more loose tabs a group (Group by workspace), sorts by name, or undoes all groups. A pinned tab
+  closes only when you ask for that tab. A right-click on a group's name renames, folds, undoes or
+  closes the group.
+- **Keys.** Ctrl+T or ⌘T opens a new tab, Ctrl+W or ⌘W closes the tab (never the window), Ctrl+R or ⌘R loads
+  its page again, Ctrl+Tab and Ctrl+Shift+Tab go round the tabs, and Ctrl or ⌘ with 1 to 9 picks one
+  (9 is the last). Ctrl+Shift+T or ⇧⌘T opens the tab you closed last again, then the one before it, for as
+  long as the window is open. The middle button closes a tab too, and a drag moves it. The shortcuts
+  panel ("?") lists these keys only in the desktop app.
 - **A module renamed or deleted** here or by a teammate: its tab takes the new name, or closes. The
   row asks the helper every 30 seconds, and at once after a rename or a delete in this window.
 - **The window.** The row's empty part moves the window. On a Mac the system's three buttons stand

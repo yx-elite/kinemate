@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, use, useLayoutEffect, useState } from "react";
 import { CommandSearch } from "@/components/command-search";
 import { DesktopRow } from "@/components/desktop/desktop-row";
+import type { TabPlace } from "@/components/desktop/use-tabs";
 import { ShotMaker } from "@/components/machine/machine-shots";
 import { ProviderStatusProvider } from "@/components/provider/ai-status";
 import { Toaster } from "@/components/ui/sonner";
@@ -29,7 +30,8 @@ type PanelState = {
   covers: number;
   setWidth: (width: number) => void;
   resetWidth: () => void;
-  openSearch: () => void;
+  /** Opens Search, or with `newTab` its list of modules, to open one in a new tab there. */
+  openSearch: (newTab?: TabPlace) => void;
   /** Tells the frame whether the page is a 3D stage now: see `useFrameStage`. */
   setStage: (on: boolean) => void;
 };
@@ -63,7 +65,7 @@ export function useFrameStage(on: boolean) {
 export function AppShell({ panelOpen, children }: { panelOpen: boolean; children: ReactNode }) {
   const [folded, setFolded] = useState(!panelOpen);
   const [width, setRawWidth] = useState(PANEL_DEFAULT);
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState<{ open: boolean; newTab?: TabPlace }>({ open: false });
   const router = useRouter();
   useShortcut("settings", () => router.push("/settings"));
   return (
@@ -78,7 +80,7 @@ export function AppShell({ panelOpen, children }: { panelOpen: boolean; children
         covers: 0,
         setWidth: (next) => setRawWidth(clampWidth(next)),
         resetWidth: () => setRawWidth(PANEL_DEFAULT),
-        openSearch: () => setSearchOpen(true),
+        openSearch: (newTab) => setSearch({ open: true, newTab }),
         setStage: () => {},
       }}
     >
@@ -88,7 +90,8 @@ export function AppShell({ panelOpen, children }: { panelOpen: boolean; children
             {/* The desktop app's top row with its tabs. It lives here, above the pages, so its raised tab slides while the page under it swaps. */}
             <DesktopRow tabs />
             {children}
-            <CommandSearch open={searchOpen} onOpenChange={setSearchOpen} />
+            {/* It keeps what it is for until it has faded out. */}
+            <CommandSearch open={search.open} newTab={search.newTab} onOpenChange={(open) => setSearch((was) => (open ? { open } : { ...was, open }))} />
             <ShortcutsPanel />
             <ShotMaker />
             <Toaster position="bottom-right" />

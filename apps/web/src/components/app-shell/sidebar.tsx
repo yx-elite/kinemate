@@ -108,7 +108,7 @@ export function Sidebar({ ref, current, you, panel, over, within }: { ref: Ref<H
           </SideTip>
         </div>
         <SideTip label="Search" shortcut="search">
-          <button type="button" aria-label="Search" onClick={openSearch} className="side-search" {...searchHover}>
+          <button type="button" aria-label="Search" onClick={() => openSearch()} className="side-search" {...searchHover}>
             <SearchIcon ref={searchRef} size={17} />
             <span className="side-words text-muted-foreground!">
               <span className="flex-1">Search…</span>
