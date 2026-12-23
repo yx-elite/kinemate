@@ -564,19 +564,34 @@ not cut short and a small screw can be framed close up.
 ### The tour's camera
 
 The showcase tour (see "The showcase tour" in `docs/motion.md`) moves the camera itself, each frame.
-Five more calls on the preview's handle serve it. `shotOf(paths, from, seconds)` works out where a
+These calls on the preview's handle serve it. `shotOf(paths, from, seconds)` works out where a
 shot's camera stands, as `viewOf` does, but framed in the whole box, because no card covers the
 machine while a tour plays. It frames the parts where they stand at each of the cycle's `seconds`,
 so a part that travels stays in the picture, with room for the camera's move (`SHOT_ROOM`). It shows
 at least a share of the machine's size, so a small part is not filled edge to edge, and at most 40%
 of it across the floor (`SHOT_MOST`): a long part, such as a belt, is framed round its middle, and the
 shot's move travels along the rest. A shot of parts looks from 18° above them (`SHOT_HEIGHT`), low, as
-a camera beside the machine; one from the top stays above. No `paths` frame the whole machine. `steer(pose)` holds the camera at a pose until the next call: no glide, no
+a camera beside the machine; one from the top stays above. No `paths` frame the whole machine. `shotsOf(paths,
+sides, seconds)` does the same from several sides, and measures the machine only once. `steer(pose)` holds the camera at a pose until the next call: no glide, no
 turning by hand, and the picture fills the whole box. `steer(null)` gives the camera back.
 `onScreen(points)` says where points of the machine fall on the box, for the Callout look's line and
 ring and the camera path, and `middleOf(paths)` where the middle of some parts stands now.
 `snapshots(shots, width)` draws a small picture of each shot's pose, with the cycle at its time, as
 PNG data addresses, for the Tour card and the storyboard; the view on screen stays as it was.
+`fliesPast(poses, seconds)` says whether a camera that goes through `poses` flies past a part so close
+that it sweeps across the picture, or through one (`fly-past.ts`): a part that reaches into a box right
+in front of the camera, as deep as 30% of the way to what it looks at and 8% to each side. It takes
+about 7 ms for a glide on a cell of 10,264 parts.
+
+`clearWay(ways, seconds, looked, moving)` picks the side a shot looks from (`cover.ts`). Each way is the
+camera's places through a shot from one side. 45 rays go from the camera to the part of the picture
+that the parts looked at fill. A way is clear when, from each of those places, other parts meet at most
+20% of the rays before 80% of the way, and none sweeps past the camera. When no way is clear, the one
+where parts meet the fewest is taken. From the chosen side, 480 rays find each thin post that is still
+in the way: those parts become glass. A part that touches what is looked at, such as the housing round
+a rod, becomes glass only when such parts cover more than 70% of it, and a belt's own frame never
+does. See-through parts count as solid here, and the picture is the whole box, as the tour shows it,
+also while a card lies over it.
 
 `film(width, height)` is for making a video (`record-film.ts`, see "The video" in `docs/share.md`). Until
 its `end()`, the 3D view draws only the pictures asked for, `width` by `height` pixels: `draw({ after,

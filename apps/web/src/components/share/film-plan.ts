@@ -2,7 +2,7 @@ import { type FilmSet, type PlayedMotion, type Timing, type TourShot, tourStart,
 import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
 import { phaseAt } from "@/components/motion/timeline/layout";
 import { autoTour } from "@/components/tour/auto-tour";
-import { momentOf, passOf, type ShotFrame, shotViews } from "@/components/tour/tour-path";
+import { glassAt, momentOf, passOf, type ShotFrame, shotViews } from "@/components/tour/tour-path";
 import type { TourSet } from "@/components/tour/tour-set";
 
 /** What a film shows at one moment. */
@@ -47,12 +47,12 @@ function stepGlass(motion: PlayedMotion | null, { times }: Timing) {
 
 /** The film of a camera that stands still while the cycle plays `cycles` times. */
 export function stillFilm(motion: PlayedMotion | null, timing: Timing, cycles: number): FilmPlan {
-  const glassAt = stepGlass(motion, timing);
+  const stepGlassAt = stepGlass(motion, timing);
   return {
     seconds: timing.cycle * cycles,
     at(seconds) {
       const playhead = timing.cycle > 0 ? seconds % timing.cycle : 0;
-      return { playhead, pose: null, glass: { step: glassAt(playhead), tour: null }, dark: 0 };
+      return { playhead, pose: null, glass: { step: stepGlassAt(playhead), tour: null }, dark: 0 };
     },
   };
 }
@@ -68,7 +68,7 @@ export function tourFilm({ framesOf, glassOf }: Pick<TourSet, "framesOf" | "glas
   const pass = passOf(shots, 0, timing, frames[0]!(0, 0));
   // A pass starts with the way to its first shot: the film starts once the camera is there.
   const { arrive } = pass.times.shots[1]!;
-  const glassAt = stepGlass(motion, timing);
+  const stepGlassAt = stepGlass(motion, timing);
   const seeThrough = new Map<number, readonly string[] | null>();
   const shotGlass = (at: number) => {
     if (!seeThrough.has(at)) seeThrough.set(at, glassOf(shots[at]!, () => shotViews(pass, at, frames, timing, calm)));
@@ -77,8 +77,9 @@ export function tourFilm({ framesOf, glassOf }: Pick<TourSet, "framesOf" | "glas
   return {
     seconds: pass.times.length - arrive,
     at(seconds) {
-      const { playhead, pose, shot, dark } = momentOf(pass, arrive + seconds, frames, timing, calm);
-      return { playhead, pose, dark, glass: { step: glassAt(playhead), tour: shotGlass(shot) } };
+      const moment = momentOf(pass, arrive + seconds, frames, timing, calm);
+      const { playhead, pose, dark } = moment;
+      return { playhead, pose, dark, glass: { step: stepGlassAt(playhead), tour: glassAt(moment, shotGlass) } };
     },
   };
 }

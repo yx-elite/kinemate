@@ -1,7 +1,8 @@
-import { type DrawnBox, moverOf, ownerOf, type PlayedMotion, type Timing, type TourShot, type Up } from "@kinemate/schema";
+import { carriedThings, type DrawnBox, moverOf, ownerOf, type Places, type PlayedMotion, placesOf, type Side, type StepTime, type Timing, type TourShot, type Up, VIEW_PARTS_MAX } from "@kinemate/schema";
 import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
 import type { RefObject } from "react";
-import { type Follow, followOf, type ShotFrame, shotFrames } from "./tour-path";
+import { sidesFromFront } from "./auto-tour";
+import { clearShot, type Follow, followOf, type ShotFrame, shotFrames, withCuts } from "./tour-path";
 
 type View = RefObject<PreviewHandle | null>;
 
@@ -10,14 +11,28 @@ export type TourSet = {
   shotParts: (shot: TourShot) => readonly string[];
   /** The frame of each of `shots`, as the 3D view frames it now: null while no model shows. */
   framesOf: (shots: readonly TourShot[]) => ShotFrame[] | null;
+  /**
+   * Has the 3D view look along the tour `shots` Kinemate made, one shot a step, so the page can draw in
+   * between: gives them each from a side with a clear view, and with a cut in place of each glide
+   * that would fly past a part. Null while no model shows.
+   */
+  settle: (shots: readonly TourShot[]) => Generator<undefined, TourShot[] | null>;
   /** The parts a shot draws see-through: those it chose, or with `auto` those in the way of what it looks at, from where its camera stands at `views`. */
   glassOf: (shot: TourShot, views: () => { pose: CameraPose; at: number }[]) => readonly string[] | null;
   /** Where what a camera follows stands, once the 3D view measured the groups' `boxes`. */
   follow: Follow | undefined;
 };
 
+/** The parts of all that stands on `holder` at `t` seconds, such as a pallet on a belt and the cartons on it. A copy has no parts of its own. */
+function ridersOf(motion: PlayedMotion, places: Places, holder: string, t: number): string[] {
+  return carriedThings(motion.groups).flatMap(({ id, parts, copyOf }) => {
+    const place = places.thing(id, t);
+    return place?.on === holder && place.shown > 0 ? [...(copyOf === undefined ? parts : []), ...ridersOf(motion, places, id, t)] : [];
+  });
+}
+
 /** What a tour of the machine in `view` is filmed from: which parts each shot shows, where its camera stands, and what it looks through. */
-export function tourSet({ view, motion, up, timing, boxes }: { view: View; motion: PlayedMotion | null; up: Up; timing: Timing; boxes?: ReadonlyMap<string, DrawnBox> }): TourSet {
+export function tourSet({ view, motion, placement: { up, front }, timing, boxes }: { view: View; motion: PlayedMotion | null; placement: { up: Up; front: Side }; timing: Timing; boxes?: ReadonlyMap<string, DrawnBox> }): TourSet {
   const follow =
     motion && boxes
       ? followOf(motion, boxes, (paths) => {
@@ -41,11 +56,32 @@ export function tourSet({ view, motion, up, timing, boxes }: { view: View; motio
     const group = motion?.groups.find((found) => found.id === id);
     return group ? group.parts : motion && moverOf(motion.groups, id) ? [id] : [];
   };
+  const sky = up === "z" ? [0, 0, 1] : [0, 1, 0];
+  const framesOf: TourSet["framesOf"] = (shots) => view.current && shotFrames(view.current, shots, timing, partsOf, sky, follow);
   return {
     shotParts,
-    framesOf(shots) {
-      const stage = view.current;
-      return stage && shotFrames(stage, shots, timing, partsOf, up === "z" ? [0, 0, 1] : [0, 1, 0], follow);
+    framesOf,
+    *settle(shots) {
+      const moving = motion ? [...motion.belts, ...motion.groups].flatMap(({ parts }) => parts) : [];
+      const places = motion && placesOf(motion, boxes);
+      /** `shot` with what its belt carries in the picture too: a pallet is often far bigger than the belt under it. */
+      const loaded = (shot: TourShot, { start, end }: StepTime): TourShot => {
+        const step = motion?.steps.find(({ id }) => id === shot.step);
+        const riders = motion && places && step?.do === "run" ? ridersOf(motion, places, step.belt, (start + end) / 2) : [];
+        const parts = [...shotParts(shot), ...riders];
+        return riders.length > 0 && parts.length <= VIEW_PARTS_MAX ? { ...shot, parts } : shot;
+      };
+      const clear: TourShot[] = [];
+      for (const shot of shots) {
+        yield;
+        const [stage, time] = [view.current, timing.times.get(shot.step ?? "")];
+        const sides = [shot.from, ...sidesFromFront(up, front).filter((side) => side.join() !== shot.from.join())];
+        const full = time ? loaded(shot, time) : shot;
+        clear.push(stage && time ? clearShot(stage, full, sides, { paths: shotParts(full), time, moving, sky }) : shot);
+      }
+      yield;
+      const [stage, frames] = [view.current, framesOf(clear)];
+      return stage && frames && withCuts(clear, frames, timing, stage.fliesPast);
     },
     glassOf(shot, views) {
       const wanted = shot.seeThrough;

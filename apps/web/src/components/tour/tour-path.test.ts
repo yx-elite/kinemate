@@ -1,7 +1,7 @@
 import { type DrawnBox, mergeProposal, type ShotCamera, timing, TOUR_FADE, TOUR_GLIDE, type TourShot } from "@kinemate/schema";
 import { type CameraPose, dollyPose, shotPose } from "@kinemate/viewer";
 import { describe, expect, it } from "vitest";
-import { cameraFrame, followOf, momentOf, passOf, type ShotFrame, shotViews } from "./tour-path";
+import { cameraFrame, clearShot, followOf, glassAt, momentOf, passOf, type ShotFrame, shotViews, withCuts } from "./tour-path";
 
 const steps = [
   { id: "up", start: { first: true as const }, time: 2 },
@@ -20,6 +20,72 @@ const hold: CameraPose = { position: [10, 0, 0], target: [0, 0, 0] };
 const sky = [0, 0, 1];
 const frames: ShotFrame[] = shots.map((shot, n) => (u) => shotPose(bases[n]!, shot.move, u, sky));
 const at = (pass: ReturnType<typeof passOf>, t: number, still = false) => momentOf(pass, t, frames, cycle, still);
+
+describe("the cuts of a tour", () => {
+  it("cuts where the glide flies past a part, and looks along the whole way there with the cycle halfway", () => {
+    const looked: [readonly CameraPose[], number][] = [];
+    const cut = withCuts(shots, frames, cycle, (way, seconds) => looked.push([way, seconds]) > 0);
+    expect(cut.map(({ transition }) => transition)).toEqual([undefined, "cut"]);
+    const [[way, seconds]] = looked as [(typeof looked)[0]];
+    expect(looked).toHaveLength(1);
+    expect(way[0]!.position[0]).toBeCloseTo(shotPose(bases[0]!, "orbit", 1, sky).position[0]);
+    expect(way.at(-1)!.position[0]).toBeCloseTo(shotPose(bases[1]!, "push", 0, sky).position[0]);
+    // The camera gets there half a second before the step "down" starts at 2 s.
+    expect(seconds).toBeCloseTo(1.5 - TOUR_GLIDE / 2);
+  });
+
+  it("looks at a glide with the cycle where it stands once the glides before it are cuts", () => {
+    const looked: number[] = [];
+    const [whole, lift] = shots as [TourShot, TourShot];
+    const three = [whole, { ...lift, step: undefined }, { ...whole, id: "c" }];
+    withCuts(three, [...frames, frames[0]!], cycle, (_, seconds) => looked.push(seconds) > 0);
+    // The second shot comes at 4 s and lasts 3 s, with no glide before it: the third glide is halfway 0.75 s later, in the second time round of 4 s.
+    expect(looked).toEqual([4 + TOUR_GLIDE / 2 - 4, 7 + TOUR_GLIDE / 2 - 4]);
+  });
+
+  it("leaves a free glide and a fade as they are", () => {
+    expect(withCuts(shots, frames, cycle, () => false)).toEqual(shots);
+    const fading = shots.map((shot) => ({ ...shot, transition: "fade" as const }));
+    expect(withCuts(fading, frames, cycle, () => true)).toEqual(fading);
+  });
+});
+
+describe("a shot from a side with a clear view", () => {
+  const lift = shots[1]!;
+  const sides: TourShot["from"][] = [lift.from, [1, -1, 1], [0, -1, 1]];
+  const shown = { paths: ["Lift"], time: { start: 2, end: 4 }, moving: ["Lift", "Pallet"], sky };
+  /** A 3D view that frames each side but those in `unseen`, and says the way `way` is clearest, through `glass`. */
+  function stage({ way = 0, glass = [] as string[], unseen = [] as number[] }) {
+    const asked: unknown[][] = [];
+    return {
+      asked,
+      shotsOf: (_: readonly string[], from: readonly unknown[]) => from.map((__, at) => (unseen.includes(at) ? null : { position: [at, -5, 1], target: [0, 0, 1] }) as CameraPose | null),
+      clearWay: (...what: unknown[]) => (asked.push(what), { way, glass }),
+    };
+  }
+
+  it("looks along the whole of the shot's move from each side, with its step halfway", () => {
+    const view = stage({});
+    expect(clearShot(view, lift, sides, shown)).toEqual(lift);
+    const [ways, at, looked, moving] = view.asked[0] as [CameraPose[][], number, unknown, unknown];
+    expect(ways.map((poses) => poses.length)).toEqual([3, 3, 3]);
+    expect(ways[0]![2]).toEqual(shotPose({ position: [0, -5, 1], target: [0, 0, 1] }, "push", 1, sky));
+    expect([at, looked, moving]).toEqual([3, { paths: ["Lift"], open: false }, ["Lift", "Pallet"]]);
+  });
+
+  it("goes to the clearest side, and looks through what still stands in front there", () => {
+    expect(clearShot(stage({ way: 1, glass: ["Fence"] }), lift, sides, shown)).toEqual({ ...lift, from: [1, -1, 1], seeThrough: ["Fence"] });
+    // The first side frames nothing, so the second way is the third side.
+    expect(clearShot(stage({ way: 1, unseen: [0] }), lift, sides, shown).from).toEqual([0, -1, 1]);
+  });
+
+  it("keeps a belt's own frame solid, and the shot as it is while nothing shows", () => {
+    const view = stage({});
+    clearShot(view, { ...lift, move: "slide" }, sides, shown);
+    expect(view.asked[0]![2]).toEqual({ paths: ["Lift"], open: true });
+    expect(clearShot(stage({ unseen: [0, 1, 2] }), lift, sides, shown)).toEqual(lift);
+  });
+});
 
 describe("a pass of the tour", () => {
   it("plays the shots from the one it starts at, after a still one that holds the camera where it stood", () => {
@@ -84,6 +150,32 @@ describe("the way into a shot", () => {
 
   it("still fades with less motion, as a fade does not move the camera", () => {
     expect(at(into("fade"), into("fade").times.shots[2]!.start + TOUR_FADE / 2, true).dark).toBeCloseTo(1);
+  });
+});
+
+describe("the glass of a shot", () => {
+  const glass = (shot: number) => [["Panel", "Post"], ["Post", "Guard"]][shot] ?? null;
+  const during = (transition: TourShot["transition"], t: (lift: { start: number; arrive: number }) => number, still = false) => {
+    const pass = passOf([shots[0]!, { ...shots[1]!, transition }], 0, cycle, hold, 0);
+    return glassAt(at(pass, t(pass.times.shots[2]!), still), glass);
+  };
+
+  it("stays until the camera has glided away from it, as it sets off from behind it", () => {
+    expect(during(undefined, ({ start }) => start - 0.1)).toEqual(["Panel", "Post"]);
+    expect(during(undefined, ({ start }) => start + 0.1)).toEqual(["Panel", "Post", "Guard"]);
+    expect(during(undefined, ({ arrive }) => arrive + 0.01)).toEqual(["Post", "Guard"]);
+  });
+
+  it("changes with the picture for a cut, halfway through a fade, and at once with less motion", () => {
+    expect(during("cut", ({ start }) => start)).toEqual(["Post", "Guard"]);
+    expect(during("fade", ({ start }) => start + TOUR_FADE / 4)).toEqual(["Panel", "Post"]);
+    expect(during("fade", ({ start }) => start + (3 * TOUR_FADE) / 4)).toEqual(["Post", "Guard"]);
+    expect(during(undefined, ({ start }) => start + 0.1, true)).toEqual(["Post", "Guard"]);
+  });
+
+  it("is only the shot's own on the way into the first one, and nothing where neither has any", () => {
+    expect(glassAt(at(passOf(shots, 0, cycle, hold, 0), 0.5), glass)).toEqual(["Panel", "Post"]);
+    expect(glassAt({ shot: 1, leaves: 0 }, () => null)).toBeNull();
   });
 });
 
