@@ -385,6 +385,26 @@ const ShotPose = z
 export const ShotCamera = z.object({ start: ShotPose, end: ShotPose, follow: z.string().min(1).optional() });
 export type ShotCamera = z.infer<typeof ShotCamera>;
 
+/** How many points a walk goes through, and how high over the floor its camera is, in mm: a grown person's eyes, unless you say. */
+export const WALK_POINTS = { least: 2, most: 12 } as const;
+export const EYE_HEIGHT = { least: 300, most: 5000, usual: 1600 } as const;
+
+/** A point a walk goes through: a place on the floor, in mm in the drawing's own axes, and what the camera looks at there. */
+const WalkPoint = z.object({ at: Point, looks: z.string().min(1).optional() });
+export type WalkPoint = z.infer<typeof WalkPoint>;
+
+/**
+ * A camera that walks, as a person would carry it: through `points` on the floor in one smooth way, at an
+ * even pace, `eye` mm above them. At each point it looks at `looks`, the id of a carried thing or a moving
+ * group, or the path of a part or sub-assembly, or straight ahead without it. Between two points it
+ * turns from the one to the other.
+ */
+export const ShotWalk = z.object({
+  points: z.array(WalkPoint).min(WALK_POINTS.least).max(WALK_POINTS.most),
+  eye: z.number().min(EYE_HEIGHT.least).max(EYE_HEIGHT.most),
+});
+export type ShotWalk = z.infer<typeof ShotWalk>;
+
 /** What a shot of the tour is, without the id the tour keeps it by: the shape Kinora suggests. */
 const ShotFields = z.object({
   title: z.string().trim().min(1).max(TOUR_TITLE_MAX),
@@ -403,7 +423,7 @@ const ShotFields = z.object({
  * One shot of the showcase tour: a title and a few words that say what it shows, the parts it frames
  * (the whole machine without them), the side it looks from, how the camera moves, and how long it
  * lasts once the camera got there. With `camera`, the shot's own camera goes from its start to its
- * end instead. With `step`, the shot is that step's, and shows its parts. `transition` is how the tour
+ * end instead, or walks. With `step`, the shot is that step's, and shows its parts. `transition` is how the tour
  * goes into it from the shot before, or from where the camera stands as the tour starts: it glides there
  * when left out. With `seeThrough`, parts in the way turn see-through while it shows.
  *
@@ -414,11 +434,17 @@ const ShotFields = z.object({
  */
 export const TourShot = ShotFields.extend({
   id: z.string().min(1).max(40),
+  camera: z.union([ShotCamera, ShotWalk]).optional(),
   seconds: z.number().min(SHOT_SECONDS.least).max(SHOT_SECONDS.most),
   at: z.number().optional(),
   cycle: z.number().int().min(1).optional(),
 });
 export type TourShot = z.infer<typeof TourShot>;
+
+/** The walk of a shot whose camera walks, or undefined. */
+export const walkOf = ({ camera }: Pick<TourShot, "camera">): ShotWalk | undefined => (camera && "points" in camera ? camera : undefined);
+/** The camera a shot sets itself, from one view to another, or undefined for one that walks or has none. */
+export const dollyOf = ({ camera }: Pick<TourShot, "camera">): ShotCamera | undefined => (camera && "start" in camera ? camera : undefined);
 
 /**
  * The module's showcase tour, as the builder keeps it: how it shows its words, and its shots in

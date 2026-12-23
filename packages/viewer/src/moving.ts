@@ -86,6 +86,8 @@ export function createMoving() {
       for (const mesh of touched) resetCopies(mesh);
       model.updateWorldMatrix(true, true);
     },
+    /** Where `piece` was drawn, in its parent's frame, or in its mesh's for a copy. Undefined for one that never moved. */
+    drawnAt: ({ mesh, copy }: Piece) => (copy === undefined ? meshes.get(mesh) : copies.get(mesh as InstancedMesh)?.get(copy)),
     /** Whether any part stands away from where it was drawn. */
     get moved() {
       return meshes.size > 0 || copies.size > 0;
@@ -98,20 +100,27 @@ export function createMoving() {
   };
 }
 
-/** The box around the parts at `paths` as drawn, in mm in the drawing's frame, or undefined when none draw. */
-export function boxOf(model: Object3D, parts: PartIndex, paths: readonly string[]): DrawnBox | undefined {
+/**
+ * The box around the parts at `paths`, in mm in the drawing's frame, or undefined when none draw. `drawnAt`
+ * gives the place of a piece that stands elsewhere now, in its parent's frame, or in its mesh's for a copy.
+ */
+export function boxOf(model: Object3D, parts: PartIndex, paths: readonly string[], drawnAt: (piece: Piece) => Matrix4 | undefined = () => undefined): DrawnBox | undefined {
+  const pieces = paths.flatMap((path) => parts.piecesOf(path));
+  // A big machine has thousands of places to bring up to date: not for nothing.
+  if (pieces.length === 0) return undefined;
   model.updateWorldMatrix(true, true);
   const toModel = new Matrix4().copy(model.matrixWorld).invert();
   const box = new Box3();
   const own = new Box3();
   const placed = new Matrix4();
-  for (const path of paths) {
-    for (const { mesh, copy } of parts.piecesOf(path)) {
-      mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
-      placed.copy(toModel).multiply(mesh.matrixWorld);
-      if (copy !== undefined) placed.multiply((mesh as InstancedMesh).getMatrixAt(copy, new Matrix4()));
-      box.union(own.copy(mesh.geometry.boundingBox!).applyMatrix4(placed));
-    }
+  for (const piece of pieces) {
+    const { mesh, copy } = piece;
+    const drawn = drawnAt(piece);
+    mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
+    if (copy === undefined && drawn) placed.copy(toModel).multiply(mesh.parent!.matrixWorld).multiply(drawn);
+    else placed.copy(toModel).multiply(mesh.matrixWorld);
+    if (copy !== undefined) placed.multiply(drawn ?? (mesh as InstancedMesh).getMatrixAt(copy, new Matrix4()));
+    box.union(own.copy(mesh.geometry.boundingBox!).applyMatrix4(placed));
   }
   if (box.isEmpty()) return undefined;
   const mm = (corner: Vector3): [number, number, number] => [corner.x * 1000, corner.y * 1000, corner.z * 1000];

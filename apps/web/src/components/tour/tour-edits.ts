@@ -1,4 +1,4 @@
-import { blocksOf, goInto, onLine, putAt, SAME_PLACE, type ShotBlock, SHOT_SECONDS, type ShotCamera, shownBlocks, type Timing, toMs, TOUR_SETTLE, type TourShot, transitionTime } from "@kinemate/schema";
+import { blocksOf, goInto, onLine, putAt, SAME_PLACE, type ShotBlock, SHOT_SECONDS, shownBlocks, type Timing, toMs, TOUR_SETTLE, type TourShot, transitionTime, walkOf } from "@kinemate/schema";
 
 type Shots = readonly TourShot[];
 type Cycle = Pick<Timing, "times" | "cycle">;
@@ -20,6 +20,9 @@ export function sameShots(a: Shots, b: Shots): boolean {
   const fieldsOf = (shot: TourShot) => JSON.stringify(Object.entries(tidy(shot)).filter(([, value]) => value !== undefined).sort(([one], [other]) => (one < other ? -1 : 1)));
   return a.length === b.length && a.every((shot, at) => shot === b[at] || fieldsOf(shot) === fieldsOf(b[at]!));
 }
+
+/** How many shots a tour has, with the points of those that walk: a change that adds or removes one is one undo step of its own, however quick the next. */
+export const piecesIn = (shots: Shots): number => shots.reduce((sum, shot) => sum + 1 + (walkOf(shot)?.points.length ?? 0), 0);
 
 const blockOf = (shots: Shots, id: string, timing: Cycle) => blocksOf(shots, timing).find(({ shot }) => shot.id === id);
 /** The block the film is on at `line`, not on its way to one. */
@@ -84,10 +87,10 @@ export function splitAt(shots: Shots, line: number, timing: Cycle): ShotBlock<To
 
 /**
  * `shots` with the one at `line` split there in two, the second of the id `newId`: a cut that nobody sees
- * until you change one of them. `cameras` are where the camera of each half goes, so both together
+ * until you change one of them. `cameras` are the camera of each half, so both together
  * are the move that was; without them each half does what the whole did.
  */
-export function splitShot(shots: Shots, line: number, newId: string, timing: Cycle, cameras?: readonly [ShotCamera, ShotCamera]): TourShot[] {
+export function splitShot(shots: Shots, line: number, newId: string, timing: Cycle, cameras?: readonly [TourShot["camera"], TourShot["camera"]]): TourShot[] {
   const block = splitAt(shots, line, timing);
   if (!block) return [...shots];
   const { shot, from, to } = block;

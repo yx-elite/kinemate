@@ -1,12 +1,13 @@
 "use client";
 
 import { carriedThings, type DrawnBox, type MotionFile, moverOf, onLine, type ShotCamera, type Side, timing, type Tour, type TourLook, type TourShot, type Up } from "@kinemate/schema";
-import type { PreviewHandle } from "@kinemate/viewer";
+import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
 import { useReducedMotion } from "motion/react";
 import { useSearchParams } from "next/navigation";
 import { type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useChoice } from "@/components/look/use-choice";
 import type { History } from "@/components/model/use-history";
+import { KIND_ICONS, kindOfStep } from "@/components/motion/proposal-view";
 import { round, wordsFor } from "@/components/motion/timeline/words";
 import { autoTour, compass } from "./auto-tour";
 import { whenQuiet } from "./quiet";
@@ -66,7 +67,7 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
   const [ownLook, setOwnLook] = useState<TourLook>();
   const look: TourLook = (canEdit ? undefined : ownLook) ?? choice.chosen.look ?? "cinema";
   const still = useReducedMotion() ?? false;
-  const { shotParts, framesOf, settle, glassOf, follow } = useTourSet(view, motion, placement, times, boxes);
+  const { shotParts, framesOf, settle, glassOf, walkIn, walksInto, holdOn, partsAt, sky, follow } = useTourSet(view, motion, placement, times, boxes);
   const own = choice.chosen.shots;
   // The tour is known only once the 3D view measured the moving things, as it looks at them and follows them.
   const on = ready && motion !== null && boxes !== undefined;
@@ -77,6 +78,8 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
   const settled = () => placed ?? made.now();
   /** When a step starts, or the cycle for no step. */
   const startOf = (step: string | undefined) => times.times.get(step ?? "")?.start ?? 0;
+  /** The pose `at` of a camera, set for `seconds` into the cycle, as a shot of `step` keeps it: one that follows a thing is set back to where that stood as the step starts. */
+  const poseFor = (at: ShotCamera["start"], follows: string | undefined, seconds: number, step: string | undefined) => (follows === undefined ? at : alongWith(at, follow, follows, seconds, startOf(step)));
   const player = useTour({ view, timing: times, still, framesOf, glassOf });
   const words = useMemo(() => (motion ? wordsFor(motion, motion.steps) : null), [motion]);
   const stepList = useMemo(
@@ -86,9 +89,9 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
         .sort((a, b) => times.times.get(a.id)!.start - times.times.get(b.id)!.start)
         .map((step) => {
           const { start, end } = times.times.get(step.id)!;
-          return { id: step.id, label: words?.what(step) ?? step.id, detail: `${round(start)} to ${round(end)} s` };
+          return { id: step.id, label: words?.what(step) ?? step.id, icon: motion ? KIND_ICONS[kindOfStep(motion, step)] : undefined, detail: `${round(start)} to ${round(end)} s` };
         }),
-    [steps, times, words],
+    [motion, steps, times, words],
   );
   const stepWords = useCallback((id: string) => stepList.find((step) => step.id === id)?.label, [stepList]);
   const sides = useMemo(() => compass(up, front), [up, front]);
@@ -152,29 +155,34 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
         }),
       ];
     },
+    /** What a point of a walk can look at, besides straight ahead: the part `selected` on the stage, what the walk looks at already, and then all that a camera can follow. */
+    lookChoices(used: readonly string[], selected: { path: string; name: string } | null) {
+      const listed = new Set(followable.map(({ value }) => value));
+      const parts = [...(selected ? [{ value: selected.path, label: selected.name }] : []), ...used.map((path) => ({ value: path, label: path.split("/").at(-1) ?? path }))];
+      return [...parts.filter(({ value }) => !listed.has(value) && listed.add(value)), ...followable];
+    },
     framesOf,
     glassOf,
-    /**
-     * Where the camera stands now, in mm in the drawing's axes, as a pose for a shot's own camera. For one
-     * that follows `follow`, it is set back to where that stood as the shot's step starts. Null while no
-     * model shows.
-     */
-    viewFor(step: string | undefined, follows?: string): ShotCamera["start"] | null {
+    walkIn,
+    walksInto,
+    holdOn,
+    partsAt,
+    sky,
+    poseFor,
+    /** Where a camera stands, now or at `pose`, as a shot of `step` whose own camera may follow a thing keeps it. Null while no model shows. */
+    viewFor(step: string | undefined, follows?: string, pose: CameraPose | null = view.current?.pose() ?? null): ShotCamera["start"] | null {
       const stage = view.current;
-      const pose = stage?.pose();
-      if (!stage || !pose) return null;
-      return follows ? alongWith(inMm(pose), follow, follows, stage.playhead(), startOf(step)) : inMm(pose);
+      return stage && pose && poseFor(inMm(pose), follows, stage.playhead(), step);
     },
     /** The camera of a shot of the step `was`, for the step `now` in its place: one that follows something goes along to where that stands as the other step starts. */
     cameraAt({ start, end, follow: follows }: ShotCamera, was: string | undefined, now: string | undefined): ShotCamera {
-      if (follows === undefined) return { start, end };
-      const at = (pose: ShotCamera["start"]) => alongWith(pose, follow, follows, startOf(was), startOf(now));
-      return { start: at(start), end: at(end), follow: follows };
+      const at = (pose: ShotCamera["start"]) => poseFor(pose, follows, startOf(was), now);
+      return { start: at(start), end: at(end), ...(follows !== undefined && { follow: follows }) };
     },
     shotParts,
     play,
-    /** Keeps `next` as the tour's shots, or the ones made from the motion again for null. */
-    changeShots: (next: readonly TourShot[] | null) => choice.change(next ? { ...choice.chosen, shots: [...next] } : choice.chosen.look ? { look: choice.chosen.look } : {}),
+    /** Keeps `next` as the tour's shots, or the ones made from the motion again for null. An `alone` change is one undo step of its own. */
+    changeShots: (next: readonly TourShot[] | null, alone = false) => choice.change(next ? { ...choice.chosen, shots: [...next] } : choice.chosen.look ? { look: choice.chosen.look } : {}, alone),
     changeLook: (next: TourLook) => (canEdit ? choice.change({ ...choice.chosen, look: next }) : setOwnLook(next)),
   };
 }

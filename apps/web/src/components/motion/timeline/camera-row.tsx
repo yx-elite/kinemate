@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { itemClass, separatorClass } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { Keys } from "@/components/keys";
+import { useDrag } from "@/hooks/use-drag";
 import { useKept } from "@/hooks/use-kept";
 import { useLongPress } from "@/hooks/use-long-press";
 import { AGENT } from "@/lib/agent";
@@ -29,7 +30,6 @@ import { countOf } from "@/lib/run-text";
 import { laneOf, roomFor, type ShotBar, type WayIn } from "./camera-layout";
 import { NUDGE } from "./layout";
 import { AT_PLAYHEAD, COLUMNS, PAD, PLAYHEAD_X, type Scale, SEAM, SLIDES, SNAP } from "./scale";
-import { useBarDrag } from "./use-bar-drag";
 
 /** How tall the row is, with its shots' pictures, and folded. */
 const TALL = 48;
@@ -85,8 +85,8 @@ export function useCameraRow({ camera, showcase, canEdit, selected, onOpen, onPl
 
   const add = () => {
     onPause();
-    const room = camera.room();
-    if (!room) return void toast("No room for a shot here", { description: "Move the playhead away from the next shot." });
+    const room = camera.askRoom();
+    if (!room) return;
     keepFold("open");
     const loop = Math.floor((room.from + 1e-6) / timing.cycle) * timing.cycle;
     setAdding({ from: room.from - loop, to: room.to - loop, splits: camera.splits() !== null, picture: camera.drawView() });
@@ -188,6 +188,7 @@ export function useCameraRow({ camera, showcase, canEdit, selected, onOpen, onPl
       <span className="font-medium text-foreground">{chosenShot.title}</span>
       {" · "}
       {MOVES[moveOf(chosenShot)].label}
+      {camera.walk && <span className="tabular-nums"> {camera.walk.way.length.toFixed(1)} m</span>}
       {" · "}
       <span className="tabular-nums">
         {chosen.from.toFixed(2)} s → {chosen.to.toFixed(2)} s ({(chosen.to - chosen.from).toFixed(2)} s)
@@ -226,7 +227,7 @@ function CameraRow({ scale, camera, showcase, canEdit, folded, onFold, adding, o
   /** Where the shot you drag stood, as a dashed outline. */
   const [was, setWas] = useState<{ from: number; to: number } | null>(null);
 
-  const grab = useBarDrag<Held>(
+  const grab = useDrag<Held>(
     (held, dx) => {
       if (!held.perSecond) return;
       const [near, by] = [SNAP / held.perSecond, dx / held.perSecond];
@@ -249,6 +250,13 @@ function CameraRow({ scale, camera, showcase, canEdit, folded, onFold, adding, o
     (held) => {
       setWas(null);
       if (held.last) camera.place(held.id, kept(held, snapsOf(showcase.settled(), held.id, timing, [camera.clock.line()])), true);
+    },
+    {
+      sideways: true,
+      cutShort() {
+        setWas(null);
+        camera.letGo();
+      },
     },
   );
 
@@ -419,7 +427,7 @@ function ShotBlock({ bar: { shot, n, from, to, starts, ends, covered }, left, wi
         </span>
       )}
       {(room === "title" || room === "icon") && (
-        <span className="shot-shade absolute inset-0 flex items-end gap-1 pb-1 pl-1.5 text-[11px] leading-none font-medium text-paper">
+        <span className="shot-shade absolute inset-0 flex items-end gap-1 pb-1 pl-1.5 text-[11px] leading-none font-medium text-paper peer-data-loading:bg-none peer-data-loading:text-muted-foreground">
           <Icon size={12} strokeWidth={2.4} className="shrink-0" />
           {room === "title" && <span className="truncate pb-px">{shot.title}</span>}
         </span>
@@ -434,7 +442,7 @@ function ShotBlock({ bar: { shot, n, from, to, starts, ends, covered }, left, wi
 function Picture({ camera, shot, end, className, style }: { camera: CameraLine; shot: TourShot; end: "start" | "end"; className?: string; style?: { width: number } }) {
   const picture = usePicture(camera, shot, end);
   return (
-    <span aria-hidden className={cn("pointer-events-none absolute inset-y-0 bg-cover bg-center", className)} style={{ ...style, ...(picture && { backgroundImage: `url("${picture}")` }) }}>
+    <span aria-hidden data-loading={!picture || undefined} className={cn("peer pointer-events-none absolute inset-y-0 bg-cover bg-center", className)} style={{ ...style, ...(picture && { backgroundImage: `url("${picture}")` }) }}>
       {!picture && <span className="skel block size-full [--skel-corner:0px]" />}
     </span>
   );

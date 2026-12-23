@@ -10,6 +10,7 @@ import { Tool } from "@/components/model/stage-tools";
 import { Button } from "@/components/ui/button";
 import type { CameraNow, ChosenCamera } from "./camera-stage";
 import { BADGE, LABEL_HEIGHT, type LabelSide, labelSpots } from "./label-spots";
+import { FADES, LABEL, lineThrough, put, type ScreenPoint, written } from "./on-machine";
 
 /** The cameras drawn on the machine, the least important first: the one drawn last lies on top. */
 const CAMERAS = [
@@ -19,47 +20,21 @@ const CAMERAS = [
 ] as const;
 type CameraId = (typeof CAMERAS)[number]["id"];
 
-/** Comes and goes with a short fade. */
-const FADES = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.2 } };
-
 /** Two cameras closer than this on screen, in pixels, are drawn as one: the more important. */
 const TOO_CLOSE = 44;
-/** A line goes no farther past the box than this, in pixels: a point right beside your eye falls miles away. */
-const FAR = 8000;
 
-type Point = { x: number; y: number };
-const written = ({ x, y }: Point) => `${x.toFixed(1)} ${y.toFixed(1)}`;
-const middleX = (points: readonly Point[]) => points.reduce((sum, { x }) => sum + x, 0) / points.length;
-const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
-
-/** Sets what differs, so a view that stands still costs the page nothing. */
-function put(element: Element, name: string, value: string) {
-  if (element.getAttribute(name) !== value) element.setAttribute(name, value);
-}
-
-/** The line through `points`, broken where one can't be drawn. */
-function lineThrough(points: readonly (Point | null)[]): string {
-  let on = false;
-  return points
-    .flatMap((point) => {
-      if (!point || Math.abs(point.x) > FAR || Math.abs(point.y) > FAR) {
-        on = false;
-        return [];
-      }
-      const pen = on ? "L" : "M";
-      on = true;
-      return [`${pen}${written(point)}`];
-    })
-    .join("");
-}
+const middleX = (points: readonly ScreenPoint[]) => points.reduce((sum, { x }) => sum + x, 0) / points.length;
+const apart = (a: ScreenPoint, b: ScreenPoint) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /**
  * The tour's camera in Free view, drawn on the machine as the view turns: the way the chosen shot's camera
  * goes, a small camera with the frame of what it sees where it starts, where it ends and where it is now,
  * and a dotted line to what it looks at. In `picturePlace` stands a small picture of what it sees: a click on
- * it goes back to Camera view. Everything is drawn in step with the 3D view, and only what moved.
+ * it goes back to Camera view. The labels stay in the `open` part of the stage, between the cards. A walk has
+ * no `chosen` way here: it is drawn on the floor, and the post under its camera says enough without a label.
+ * Everything is drawn in step with the 3D view, and only what moved.
  */
-export function CameraOnMachine({ view, now, chosen, gap, picturePlace, onBack }: { view: RefObject<PreviewHandle | null>; now: () => CameraNow | null; chosen: ChosenCamera | null; gap: boolean; picturePlace: HTMLElement | null; onBack: () => void }) {
+export function CameraOnMachine({ view, now, chosen, walks, open, gap, picturePlace, onBack }: { view: RefObject<PreviewHandle | null>; now: () => CameraNow | null; chosen: ChosenCamera | null; walks: boolean; open: { left: number; right: number }; gap: boolean; picturePlace: HTMLElement | null; onBack: () => void }) {
   const svg = useRef<SVGSVGElement>(null);
   const labels = useRef<Partial<Record<CameraId, HTMLSpanElement | null>>>({});
   const sides = useRef<Partial<Record<CameraId, LabelSide>>>({});
@@ -88,13 +63,13 @@ export function CameraOnMachine({ view, now, chosen, gap, picturePlace, onBack }
       put(line, "d", live ? lineThrough([live.at, live.target]) : "");
       put(line, "opacity", String(live?.clear ?? 0));
     }
-    const spots = labelSpots([...shown].map(([id, camera]) => ({ at: camera.at, looks: middleX(camera.corners) < camera.at.x ? "left" : "right", width: labels.current[id]?.offsetWidth ?? 0, was: sides.current[id] })));
+    const spots = labelSpots([...shown].map(([id, camera]) => ({ at: camera.at, looks: middleX(camera.corners) < camera.at.x ? "left" : "right", width: labels.current[id]?.offsetWidth ?? 0, was: sides.current[id] })), open);
     const ids = [...shown.keys()];
     for (const { id } of CAMERAS) {
       const [group, label, camera, spot] = [root.querySelector(`[data-camera="${id}"]`), labels.current[id], shown.get(id), spots[ids.indexOf(id)]];
       if (!group || !label) continue;
       put(group, "opacity", String(camera?.clear ?? 0));
-      put(label, "style", spot && camera ? `transform: translate(${spot.left}px, ${spot.top}px); opacity: ${camera.clear}` : "opacity: 0");
+      put(label, "style", spot && camera && !walks ? `transform: translate(${spot.left}px, ${spot.top}px); opacity: ${camera.clear}` : "opacity: 0");
       sides.current[id] = spot?.side;
       if (!camera) continue;
       const rays = camera.corners.map((corner) => `M${written(camera.at)}L${written(corner)}`).join("");
@@ -143,7 +118,7 @@ export function CameraOnMachine({ view, now, chosen, gap, picturePlace, onBack }
           style={{ opacity: 0 }}
           className="absolute top-0 left-0 flex"
         >
-          <span style={{ height: LABEL_HEIGHT }} className="tag bg-paper/85 px-2 text-xs text-carbon">
+          <span style={{ height: LABEL_HEIGHT }} className={LABEL}>
             {label}
           </span>
         </span>

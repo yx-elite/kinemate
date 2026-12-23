@@ -1,6 +1,6 @@
-import { blocksOf, onLine, type TourShot } from "@kinemate/schema";
+import { blocksOf, dollyOf, onLine, type TourShot } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { addShot, changeShot, placeShot, roomAt, roomForCopy, sameShots, snapsOf, snapTo, splitAt, splitShot } from "./tour-edits";
+import { addShot, changeShot, piecesIn, placeShot, roomAt, roomForCopy, sameShots, snapsOf, snapTo, splitAt, splitShot } from "./tour-edits";
 
 /** A cycle of 20 s: the lift goes up at 8 s and the pusher at 14 s. */
 const timing = { cycle: 20, times: new Map([["up", { start: 8, end: 9 }], ["push", { start: 14, end: 15 }]]) };
@@ -56,6 +56,17 @@ describe("a shot dragged on the line", () => {
   });
 });
 
+describe("a change that is an undo step of its own", () => {
+  it("adds or removes a shot, or a point of a walk, and does not only move one", () => {
+    const at = (x: number) => ({ at: [x, 0, 0] as [number, number, number] });
+    const walks = (...points: number[]) => [...shots, shot("walk", 4, { camera: { points: points.map(at), eye: 1600 } })];
+    expect(piecesIn(shots)).toBe(4);
+    expect(piecesIn(walks(0, 1))).toBe(piecesIn(walks(0, 5)));
+    expect(piecesIn(walks(0, 1, 2))).not.toBe(piecesIn(walks(0, 1)));
+    expect(piecesIn(shots.slice(1))).not.toBe(piecesIn(shots));
+  });
+});
+
 describe("a new shot", () => {
   it("runs from the playhead to where the camera sets off for the next one, and the shot it lands in ends there", () => {
     expect(roomAt(shots, 9, timing)).toEqual({ from: 9, to: 12 });
@@ -91,7 +102,7 @@ describe("a shot split in two", () => {
   it("each half takes its part of the camera's way, when it is known", () => {
     const pose = (x: number) => ({ position: [x, 0, 0] as [number, number, number], target: [0, 0, 0] as [number, number, number] });
     const [first, second] = splitShot(shots, 9.5, "second", timing, [{ start: pose(1), end: pose(2) }, { start: pose(2), end: pose(3) }]).slice(1, 3);
-    expect([first!.camera!.end, second!.camera!.start]).toEqual([pose(2), pose(2)]);
+    expect([dollyOf(first!)!.end, dollyOf(second!)!.start]).toEqual([pose(2), pose(2)]);
   });
 
   it("not within a second of either end, nor between shots", () => {

@@ -8,6 +8,7 @@ import { Fragment, type MouseEvent as ReactMouseEvent, type PointerEvent, type R
 import { Tool } from "@/components/model/stage-tools";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useDrag } from "@/hooks/use-drag";
 import { AGENT } from "@/lib/agent";
 import { GLIDE } from "@/lib/glide";
 import { countOf } from "@/lib/run-text";
@@ -16,7 +17,6 @@ import { ApproveButton, approvedOf } from "./approve-check";
 import { KinoraCursor } from "./kinora-cursor";
 import { NUDGE, type Row, rulerMarks, scrollAfterZoom, type Section, startAt, zoomMost } from "./layout";
 import { AT_PLAYHEAD, COLUMNS, NAMES, PAD, PLAYHEAD_X, type Scale, SEAM, SLIDES, SNAP } from "./scale";
-import { useBarDrag } from "./use-bar-drag";
 import type { Phase, Player } from "./use-player";
 import { round, type wordsFor } from "./words";
 
@@ -273,7 +273,7 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
   const crowds = (seconds: number) => (end !== undefined && xOf(end) - xOf(seconds) < 56) || (motion.target !== undefined && Math.abs(xOf(motion.target) - xOf(seconds)) < 44 && seconds !== motion.target);
 
   /** Drags a bar, or pulls its edge. A drag ends with the motion it began on: a new draft or Kinora's change under it stops it. */
-  const grab = useBarDrag<{ step: MotionStep; base: Timing; perSecond: number; edge: boolean; last?: MotionStep }>(
+  const grab = useDrag<{ step: MotionStep; base: Timing; perSecond: number; edge: boolean; last?: MotionStep }>(
     (held, dx) => {
       if (!onDrag || !held.perSecond || held.base !== base) return;
       const was = base.times.get(held.step.id)!;
@@ -285,6 +285,7 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
       onDrag(next, false);
     },
     (held) => held.last && held.base === base && onDrag?.(held.last, true),
+    { sideways: true },
   );
 
   /** A step's bar. `room` is the free width right of it on its row, in pixels: a step too short for its words has them there. */

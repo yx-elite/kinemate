@@ -3,7 +3,7 @@
 import { type Film, filmOf, type Timing, type TourShot } from "@kinemate/schema";
 import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { glassAt, momentOf, type Pass, passAgain, passFrom, type ShotFrame, shotViews } from "./tour-path";
+import { glassAt, momentOf, type Pass, passAgain, passFrom, type ShotFrame, type ShotView, shotViews } from "./tour-path";
 
 /** What the screen needs each frame of a tour: which shot shows, how far through it and the whole tour it is, and where the cycle stands. */
 export type TourFrame = {
@@ -28,7 +28,7 @@ type Input = {
   still: boolean;
   framesOf: (shots: readonly TourShot[]) => ShotFrame[] | null;
   /** The parts `shot` draws see-through while it shows, or null for none: `views` are where its camera stands at a few moments, for what is in the way. */
-  glassOf: (shot: TourShot, views: () => { pose: CameraPose; at: number }[]) => readonly string[] | null;
+  glassOf: (shot: TourShot, views: () => ShotView[]) => readonly string[] | null;
 };
 
 /**

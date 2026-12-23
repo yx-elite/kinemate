@@ -1,17 +1,21 @@
 "use client";
 
-import { blocksOf, carriedThings, filmOf, moverOf, ownerOf, playheadAt, SHOTS_MAX, shotAt, type ShotCamera, TOUR_TITLE_MAX, type TourShot } from "@kinemate/schema";
-import { type CameraPose, FILM_SHAPE, type PreviewHandle } from "@kinemate/viewer";
+import { blocksOf, carriedThings, dollyOf, filmOf, moverOf, ownerOf, playheadAt, SHOTS_MAX, shotAt, type ShotCamera, type ShotWalk, TOUR_TITLE_MAX, type TourShot, VIEW_PARTS_MAX, walkOf } from "@kinemate/schema";
+import { type CameraPose, FILM_SHAPE, type PreviewHandle, type WalkWay } from "@kinemate/viewer";
 import { useReducedMotion } from "motion/react";
-import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { newId } from "@/components/model/views-card";
 import { cyclesOf } from "@/components/motion/timeline/camera-layout";
-import type { CameraMove } from "./camera-moves";
-import { addShot, changeShot, placeShot, roomAt, roomForCopy, sameShots, splitAt, splitShot, type Stretch } from "./tour-edits";
-import { glassAt, inMm, type Moment, momentOf, oneView, type ShotFrame, shotViews } from "./tour-path";
+import { useStored, valueStore } from "@/lib/value-store";
+import { type CameraMove, moveOf } from "./camera-moves";
+import { whenQuiet } from "./quiet";
+import { addShot, changeShot, piecesIn, placeShot, roomAt, roomForCopy, sameShots, splitAt, splitShot, type Stretch } from "./tour-edits";
+import { glassAt, inMm, type Moment, momentOf, oneView, type ShotFrame, shotViews, wayOf } from "./tour-path";
 import { type FilmSpeed, useFilmClock } from "./use-film-clock";
 import { type PictureEnd, useShotPictures } from "./use-shot-pictures";
 import type { Showcase } from "./use-showcase";
+import { type Bump, firstWalk, splitWalk, type Spot, spotsOf } from "./walk-edits";
 
 /** What the stage shows: what the tour's camera sees at the playhead, or whatever you look at. */
 export type CameraMode = "camera" | "free";
@@ -21,6 +25,8 @@ const PICTURE_WIDTH = 160;
 /** How many places along its way the chosen shot's path is drawn through. */
 const PLACES = 24;
 const NO_PARTS: readonly string[] = [];
+/** A part's name without the number of its copy, as a film and a warning say it: "Fence Door:1" is "Fence Door". */
+const plain = (name: string) => name.replace(/:\d+$/, "");
 
 type Shots = readonly TourShot[];
 
@@ -29,22 +35,11 @@ type Seen = { id: string | null; gap: boolean };
 const NONE_SEEN: Seen = { id: null, gap: false };
 
 /** What the film shows, for those who watch it: it changes while the film plays, and drawing the whole timeline again then would hold the film up. */
-function seenStore() {
-  let seen = NONE_SEEN;
-  const watchers = new Set<() => void>();
-  return {
-    now: () => seen,
-    watch(watcher: () => void) {
-      watchers.add(watcher);
-      return () => void watchers.delete(watcher);
-    },
-    put(next: Seen) {
-      if (seen.id === next.id && seen.gap === next.gap) return;
-      seen = next;
-      for (const watcher of watchers) watcher();
-    },
-  };
-}
+const seenStore = () => valueStore(NONE_SEEN, (a, b) => a.id === b.id && a.gap === b.gap);
+/** The point of the chosen walk under the pointer or the keys, by its number, on the card and on the machine alike. */
+const pointedStore = () => valueStore<number | null>(null);
+/** A walk whose whole way is still to show in Free view, by its shot's id: one you just made, or gave a point. */
+const unseenStore = () => valueStore<string | null>(null);
 
 type Input = {
   view: RefObject<PreviewHandle | null>;
@@ -57,7 +52,12 @@ type Input = {
   clears: number;
   /** What the machine looks like now, such as its light and materials, as text: the pictures are drawn again when it changes. */
   look: string;
+  /** A part's name, by its path. */
+  nameOf: (path: string) => string;
 };
+
+/** The chosen shot's walk: its camera, the way that goes on the floor, and where it goes through things that the shot doesn't look through. */
+export type ChosenWalk = { camera: ShotWalk; way: WalkWay; spots: readonly Spot[] };
 
 /** What a shot's framing hangs on, and nothing of when it plays. */
 const framingOf = ({ parts, step, from, move, camera }: TourShot) => JSON.stringify({ parts, step, from, move, camera });
@@ -67,8 +67,8 @@ const framingOf = ({ parts, step, from, move, camera }: TourShot) => JSON.string
  * shows, and Camera view, in which the stage shows what the tour's camera sees at the playhead and Play
  * plays the film. Every change goes through `showcase.changeShots`, so Undo takes it back.
  */
-export function useCameraLine({ view, showcase, on, selected, clears, look }: Input) {
-  const { timing, framesOf, glassOf, motion, hurry } = showcase;
+export function useCameraLine({ view, showcase, on, selected, clears, look, nameOf }: Input) {
+  const { timing, framesOf, glassOf, walkIn, walksInto, motion, hurry } = showcase;
   const still = useReducedMotion() ?? false;
   /** The shots as you drag one, before they are kept. A change from elsewhere ends the drag. */
   const [trying, setTrying] = useState<{ shots: Shots; of: Shots } | null>(null);
@@ -116,9 +116,9 @@ export function useCameraLine({ view, showcase, on, selected, clears, look }: In
   const framing = chosenShot && framingOf(chosenShot);
 
   /** Each shot's frame, as the 3D view frames it for the film's picture, and what it looks through: found once, when it first shows, and again once the machine looks different, such as with parts hidden. */
-  const known = useRef({ version, frames: new Map<string, ShotFrame>(), glass: new Map<string, readonly string[] | null>() });
+  const known = useRef({ version, frames: new Map<string, ShotFrame>(), glass: new Map<string, readonly string[] | null>(), last: new Map<string, readonly string[] | null>() });
   const memory = () => {
-    if (known.current.version !== version) known.current = { version, frames: new Map(), glass: new Map() };
+    if (known.current.version !== version) known.current = { version, frames: new Map(), glass: new Map(), last: new Map() };
     return known.current;
   };
   const frameOf = (shot: TourShot): ShotFrame | null => {
@@ -128,19 +128,26 @@ export function useCameraLine({ view, showcase, on, selected, clears, look }: In
     if (found) frames.set(key, found);
     return found ?? null;
   };
-  /** The parts the film's shot at `at` looks through. */
+  /** Where the camera of the film's shot at `at` stands as it gets there, halfway through, and as it ends. */
+  const viewsOf = (at: number, frame: ShotFrame) => {
+    const frames: ShotFrame[] = [];
+    frames[at] = frame;
+    return shotViews(film, at, frames, timing, still);
+  };
+  /** What the way of the film's shot at `at` hangs on: how it is framed, and when it plays. */
+  const wayKey = ({ shot, line, arrive, end }: (typeof film.shots)[number]) => [framingOf(shot), playheadAt(line, timing.cycle).toFixed(1), (end - arrive).toFixed(1)].join();
+  /** The parts the film's shot at `at` looks through. While you drag something they stay as they were: to find them takes a moment. */
   const glassFor = (at: number): readonly string[] | null => {
-    const { shot, line, arrive, end } = film.shots[at]!;
+    const { shot } = film.shots[at]!;
     if (shot.seeThrough !== "auto") return shot.seeThrough ?? null;
-    const { glass } = memory();
-    const key = [framingOf(shot), playheadAt(line, timing.cycle).toFixed(1), (end - arrive).toFixed(1)].join();
+    const { glass, last } = memory();
+    const key = wayKey(film.shots[at]!);
+    if (dragging && !glass.has(key) && last.has(shot.id)) return last.get(shot.id)!;
     const frame = frameOf(shot);
-    if (!glass.has(key) && frame) {
-      const frames: ShotFrame[] = [];
-      frames[at] = frame;
-      glass.set(key, glassOf(shot, () => shotViews(film, at, frames, timing, still)));
-    }
-    return glass.get(key) ?? null;
+    if (!glass.has(key) && frame) glass.set(key, glassOf(shot, () => viewsOf(at, frame)));
+    const found = glass.get(key) ?? null;
+    last.set(shot.id, found);
+    return found;
   };
 
   /** What the film shows now. Null while it has no shots or no model shows. */
@@ -201,66 +208,128 @@ export function useCameraLine({ view, showcase, on, selected, clears, look }: In
   /** Keeps `next` as the tour's shots. One that changes nothing leaves a tour made from the motion as it is. */
   const keep = (next: Shots) => {
     setTrying(null);
-    if (!sameShots(next, showcase.settled())) showcase.changeShots(next);
+    const was = showcase.settled();
+    if (!sameShots(next, was)) showcase.changeShots(next, piecesIn(next) !== piecesIn(was));
   };
   const change = (id: string, next: Partial<TourShot>) => {
     const shots = showcase.settled();
-    const { camera, step } = shots.find((shot) => shot.id === id) ?? {};
-    keep(changeShot(shots, id, { ...(camera && "step" in next && { camera: showcase.cameraAt(camera, step, next.step) }), ...next }, timing));
+    const shot = shots.find((one) => one.id === id);
+    const camera = shot && dollyOf(shot);
+    keep(changeShot(shots, id, { ...(camera && "step" in next && { camera: showcase.cameraAt(camera, shot.step, next.step) }), ...next }, timing));
   };
 
+  /** The second of the cycle at which `shot` starts. */
+  const startOf = (shot: TourShot) => playheadAt(blockOf(shot.id)?.from ?? 0, timing.cycle);
   /** The two ends of the camera's way through `shot`, in mm in the drawing's axes, as a camera of its own holds them. */
   const endsOf = (shot: TourShot): Pick<ShotCamera, "start" | "end"> | null => {
-    if (shot.camera && (shot.move === "hold" || !oneView(shot.camera))) return shot.camera;
-    const frame = frameOf(shot);
-    return frame && { start: inMm(frame(0, 0)), end: inMm(frame(1, 0)) };
+    const own = dollyOf(shot);
+    if (own && (shot.move === "hold" || !oneView(own))) return own;
+    // A walk looks at things that move: both ends are as the shot starts.
+    const [frame, at] = [frameOf(shot), startOf(shot)];
+    return frame && { start: inMm(frame(0, at)), end: inMm(frame(1, at)) };
   };
   /** Makes the view now the start or the end of a shot: the camera then goes from one to the other. The other end stays where it was. */
   const setEnd = (id: string, end: PictureEnd) => {
     const shot = showcase.settled().find((one) => one.id === id);
-    const here = shot && showcase.viewFor(shot.step, shot.camera?.follow);
+    const follow = shot && dollyOf(shot)?.follow;
+    const here = shot && showcase.viewFor(shot.step, follow);
     const ends = shot && endsOf(shot);
     if (!shot || !here || !ends) return;
-    const camera: ShotCamera = { start: ends.start, end: ends.end, ...(shot.camera?.follow && { follow: shot.camera.follow }), [end]: here };
+    const camera: ShotCamera = { start: ends.start, end: ends.end, ...(follow && { follow }), [end]: here };
     // With both ends in one place it stands there.
     change(id, { camera, ...(oneView(camera) && { move: "hold" }) });
   };
 
-  /** What the camera of `shot` follows when you haven't said: what its step moves, or else the chosen part, or else the first thing that moves. */
-  const followFor = (shot: Pick<TourShot, "step">): string | undefined => {
+  /** The group that the step of `shot` moves, if it moves one. */
+  const movedIn = (shot: Pick<TourShot, "step">): string | undefined => {
     const step = motion?.steps.find(({ id }) => id === shot.step);
     const owner = step && ownerOf(step);
-    if (motion?.groups.some(({ id }) => id === owner)) return owner;
+    return motion?.groups.find(({ id }) => id === owner)?.id;
+  };
+  /** What the camera of `shot` follows when you haven't said: what its step moves, or else the chosen part, or else the first thing that moves. */
+  const followFor = (shot: Pick<TourShot, "step">): string | undefined => {
+    const owner = movedIn(shot);
+    if (owner) return owner;
     if (motion && selected && moverOf(motion.groups, selected.path)) return selected.path;
     return carriedThings(motion?.groups ?? [])[0]?.id ?? motion?.groups[0]?.id;
+  };
+  /** The walk `shot` starts with: from under where its camera starts, or with `here` from under the view now, to what that looks at. It looks at what the shot is about. */
+  const walkFor = (shot: TourShot, here: boolean): ShotWalk | null => {
+    const stage = view.current;
+    const pose = here ? stage?.pose() : frameOf(shot)?.(0, startOf(shot));
+    const [feet, toward] = [pose && stage?.floorUnder(pose.position), pose && stage?.floorUnder(pose.target)];
+    if (!stage || !feet || !toward) return null;
+    const looks = dollyOf(shot)?.follow ?? movedIn(shot) ?? showcase.shotParts(shot)[0] ?? selected?.path;
+    return firstWalk(feet, toward, shot.seconds, looks, (places, tall) => stage.walksInto(places, tall, stage.playhead())[0]?.near);
   };
   /**
    * The fields that make the camera of `shot` do `move`: through its own view when it has one, else as
    * Kinemate frames it. One that follows needs a view of its own: how Kinemate framed it, or with `here` the view now.
    */
   const movedBy = (shot: TourShot, move: CameraMove, here = false): Partial<TourShot> | null => {
+    if (move === "walk") {
+      const camera = walkFor(shot, here);
+      return camera && { camera };
+    }
     if (move !== "follow") {
-      const at = here ? showcase.viewFor(shot.step) : shot.camera?.start;
+      const at = here ? showcase.viewFor(shot.step) : dollyOf(shot)?.start;
       return here && !at ? null : { move, camera: at ? { start: at, end: at } : undefined };
     }
-    const follow = followFor(shot);
-    const ends = here ? null : endsOf(shot);
-    const start = ends?.start ?? showcase.viewFor(shot.step, follow);
+    const [follow, own] = [followFor(shot), here ? null : endsOf(shot)?.start];
+    // The shot starts as it did, and the camera goes with the thing from there.
+    const start = own ? showcase.poseFor(own, follow, startOf(shot), shot.step) : showcase.viewFor(shot.step, follow);
     return follow && start ? { camera: { start, end: start, follow } } : null;
   };
 
   /** Where a new shot would go, at the playhead. Null with no room, or with as many shots as a tour holds. */
   const room = (): Stretch | null => (shots.length < SHOTS_MAX ? roomAt(shots, clock.line(), timing) : null);
-  const add = (move: CameraMove): boolean => {
-    const [stretch, id] = [room(), newId()];
-    if (!stretch) return false;
-    const shot: TourShot = { id, title: selected?.name.slice(0, TOUR_TITLE_MAX) ?? "New shot", from: showcase.sides[8]!, move: "hold", seconds: 1 };
-    const fields = movedBy(shot, move, true);
-    if (!fields) return false;
-    keep(addShot(showcase.settled(), { ...shot, ...fields }, stretch, timing));
+  const [unseen] = useState(unseenStore);
+  /** Goes to Free view, with the whole way of the walk of the shot `id` on the stage. */
+  const showWalk = (id: string) => {
+    unseen.put(id);
+    show("free");
+  };
+  /** The same, and says why when there is none. */
+  const askRoom = (): Stretch | null => {
+    const stretch = room();
+    if (stretch) return stretch;
+    if (shots.length < SHOTS_MAX) toast("No room for a shot here", { description: "Move the playhead away from the next shot." });
+    else toast("The tour is full", { description: `It holds ${SHOTS_MAX} shots at most. Delete one first.` });
+    return null;
+  };
+  /** A shot of `title` that you are about to add in the room `stretch`. */
+  const newShot = (title: string, { from, to }: Stretch): TourShot => ({ id: newId(), title: plain(title).slice(0, TOUR_TITLE_MAX), from: showcase.sides[8]!, move: "hold", seconds: to - from });
+  /** Adds `shot` there, chosen, with the playhead at its start. One that walks opens in Free view, where its way is. */
+  const insert = (shot: TourShot, stretch: Stretch) => {
+    keep(addShot(showcase.settled(), shot, stretch, timing));
     clock.seek(stretch.from);
-    choose(id);
-    show("camera");
+    choose(shot.id);
+    if (walkOf(shot)) showWalk(shot.id);
+    else show("camera");
+  };
+  const add = (move: CameraMove): boolean => {
+    const stretch = room();
+    const shot = stretch && newShot(selected?.name ?? "New shot", stretch);
+    const fields = shot && movedBy(shot, move, true);
+    if (!stretch || !fields) return false;
+    insert({ ...shot, ...fields }, stretch);
+    return true;
+  };
+  /**
+   * Adds a shot of a thing, a part or a group, from the side you look from now: the camera follows it,
+   * or holds still. What stands in its way turns see-through. Gives whether there was room for it.
+   */
+  const filmThing = ({ id, name }: { id: string; name: string }, follows: boolean): boolean => {
+    const [stretch, pose] = [askRoom(), view.current?.pose()];
+    if (!stretch || !pose) return false;
+    const from = pose.position.map((at, axis) => at - pose.target[axis]!) as [number, number, number];
+    const follow = follows ? id : undefined;
+    const start = showcase.viewFor(undefined, follow, showcase.holdOn(id, from) ?? pose);
+    if (!start) return false;
+    // The shot is about these parts: they stay solid while it looks through what is in their way.
+    const parts = showcase.partsAt(id);
+    const about = parts.length > 0 && parts.length <= VIEW_PARTS_MAX && { parts: [...parts] };
+    insert({ ...newShot(name, stretch), ...about, camera: { start, end: start, ...(follow && { follow }) }, seeThrough: "auto" }, stretch);
     return true;
   };
 
@@ -273,6 +342,29 @@ export function useCameraLine({ view, showcase, on, selected, clears, look }: In
     const at = (u: number) => chosenFrame(u, playheadAt(line + u * (end - arrive), timing.cycle));
     return { start: at(0), end: at(1), path: Array.from({ length: PLACES + 1 }, (_, n) => at(n / PLACES)) };
   }, [chosenFrame, chosenIn, timing.cycle]);
+
+  const chosenWalk = useMemo(() => (chosenShot ? walkIn(chosenShot) : undefined), [chosenShot, walkIn]);
+  /** What the chosen shot's walk goes through, found once nothing moves on the page. Until then, what it went through before. */
+  const [met, setMet] = useState<{ id: string; bumps: readonly Bump[] } | null>(null);
+  /** What that hangs on, or null with nothing to find: with Auto the shot looks through all of it. */
+  const meetsKey = on && !away && showcase.ready && chosenWalk && chosenIn && chosenShot?.seeThrough !== "auto" ? `${version}|${chosenShot?.id}|${wayKey(chosenIn)}` : null;
+  const lookForBumps = useEffectEvent(() => {
+    const at = film.shots.findIndex((one) => one === chosenIn);
+    const frame = chosenShot && frameOf(chosenShot);
+    if (chosenShot && frame && at >= 0) setMet({ id: chosenShot.id, bumps: walksInto(chosenShot, viewsOf(at, frame)) });
+  });
+  useEffect(() => {
+    if (meetsKey !== null) return whenQuiet(() => lookForBumps());
+  }, [meetsKey]);
+  /** The chosen shot's walk, with the way it goes and where it goes through things that the shot doesn't look through. */
+  const walk = useMemo((): ChosenWalk | null => {
+    if (!chosenWalk || !chosenShot) return null;
+    const way = wayOf(chosenWalk);
+    const { seeThrough } = chosenShot;
+    const spots = met?.id === chosenShot.id && seeThrough !== "auto" ? spotsOf(met.bumps, way.length, seeThrough ?? NO_PARTS) : [];
+    return { camera: chosenWalk, way, spots };
+  }, [chosenWalk, chosenShot, met]);
+  const [pointed] = useState(pointedStore);
 
   const pictures = useShotPictures();
   /** The loops the row shows, with one you added that has no shot yet. */
@@ -332,6 +424,31 @@ export function useCameraLine({ view, showcase, on, selected, clears, look }: In
       show("camera");
       clock.play(speed, at);
     },
+    /** The chosen shot's walk, or null when its camera doesn't walk. */
+    walk,
+    pointed,
+    unseen,
+    /** Shows the chosen shot's walk on the machine, in Free view. */
+    showWalk: () => chosenShot && showWalk(chosenShot.id),
+    /** What a walk goes through at `spot`, in words. */
+    spotWords: ({ paths: [first, ...more] }: Spot) => `Goes through ${plain(nameOf(first!))}${more.length > 0 ? ` and ${more.length} more` : ""}`,
+    /** Changes the walk of the chosen shot, from how it is kept: shown while you drag, and kept once `done`. */
+    setWalk(change: (walk: ShotWalk) => ShotWalk, done = true) {
+      const shots = showcase.settled();
+      const shot = shots.find(({ id }) => id === chosenId);
+      const walk = shot && walkIn(shot);
+      if (!walk) return;
+      const changed = changeShot(shots, shot.id, { camera: change(walk) }, timing);
+      if (done) keep(changed);
+      else setTrying({ shots: changed, of: showcase.shots });
+    },
+    /** Puts back what you drag, for a drag that was cut short. */
+    letGo: () => setTrying(null),
+    /** Has the chosen shot look through `paths` too. */
+    lookThrough(paths: readonly string[]) {
+      if (!chosenShot || chosenShot.seeThrough === "auto") return;
+      change(chosenShot.id, { seeThrough: [...new Set([...(chosenShot.seeThrough ?? NO_PARTS), ...paths])].slice(0, VIEW_PARTS_MAX) });
+    },
     setStart: () => chosenShot && setEnd(chosenShot.id, "start"),
     setEnd: () => chosenShot && setEnd(chosenShot.id, "end"),
 
@@ -344,14 +461,18 @@ export function useCameraLine({ view, showcase, on, selected, clears, look }: In
       setAdded(cycles + 1);
       clock.pickCycle(cycles + 1);
     },
-    room,
+    askRoom,
     add,
+    filmThing,
     change,
     /** Has the camera of a shot do another move. */
     setMove(id: string, move: CameraMove) {
       const shot = showcase.settled().find((one) => one.id === id);
-      const fields = shot && movedBy(shot, move);
-      if (fields) change(id, fields);
+      // The one it has stays as it is, such as the points of a walk.
+      const fields = shot && moveOf(shot) !== move && movedBy(shot, move);
+      if (!fields) return;
+      change(id, fields);
+      if (move === "walk") showWalk(id);
     },
     /** Shows a shot at `at` while you drag it, and keeps it there once `done`. */
     place(id: string, at: { from: number; to?: number }, done: boolean) {
@@ -378,11 +499,12 @@ export function useCameraLine({ view, showcase, on, selected, clears, look }: In
       const block = shots.length < SHOTS_MAX ? splitAt(from, line, timing) : null;
       if (!block) return;
       const { shot } = block;
-      // Its camera's way is split where it is now, so nobody sees the cut until you change a half. One that stands still just stays.
-      const frame = shot.camera?.follow === undefined && shot.move !== "hold" ? frameOf(shot) : null;
       const u = (line - block.from) / (block.to - block.from);
+      const walks = walkIn(shot);
+      // Its camera's way is split where it is now. A walk stops there and sets off again. One that stands still just stays.
+      const frame = !walks && dollyOf(shot)?.follow === undefined && shot.move !== "hold" ? frameOf(shot) : null;
       const [start, middle, end] = frame ? [0, u, 1].map((at) => inMm(frame(at, 0))) : [];
-      keep(splitShot(from, line, id, timing, start && middle && end ? [{ start, end: middle }, { start: middle, end }] : undefined));
+      keep(splitShot(from, line, id, timing, walks ? splitWalk(walks, u) : start && middle && end ? [{ start, end: middle }, { start: middle, end }] : undefined));
       choose(id);
     },
     canCopy: (id: string) => shots.length < SHOTS_MAX && roomForCopy(shots, id, timing) !== null,
@@ -427,9 +549,4 @@ export function useCameraLine({ view, showcase, on, selected, clears, look }: In
 export type CameraLine = ReturnType<typeof useCameraLine>;
 
 /** What `pick` takes of what the film shows now: only the one who asks is drawn again, once that changes. */
-export const useSeen = <T extends string | boolean | null>({ seen }: CameraLine, pick: (seen: Seen) => T): T =>
-  useSyncExternalStore(
-    seen.watch,
-    () => pick(seen.now()),
-    () => pick(NONE_SEEN),
-  );
+export const useSeen = <T extends string | boolean | null>({ seen }: CameraLine, pick: (seen: Seen) => T): T => useStored(seen, pick);

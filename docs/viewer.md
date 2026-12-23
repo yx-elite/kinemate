@@ -580,7 +580,8 @@ on round it (`picture-frame.ts`), and your hand can take the camera, which `watc
 the camera stand where it draws them, so what is laid over the view moves with it.
 `onScreen(points)` says where points of the machine fall on the box, for the Callout look's line and
 ring, `cameraOnScreen(pose)` how to draw a camera that stands on the machine, and `middleOf(paths)` where the
-middle of some parts stands now.
+middle of some parts stands now. `measure(paths)` gives the box round some parts as they are drawn, the same
+wherever the cycle has them now, and hidden or not: a camera that follows a part goes by its middle.
 `shotPicture(shot, width)` draws a small picture of a shot's pose, in the film's shape, with the cycle at its
 time, its own see-through parts and no section cut, as a PNG data address, for the camera's row and the shot's card; the
 view on screen stays as it was. `monitor(canvas, pose)` keeps in a canvas what a camera sees now, drawn at most four times
@@ -610,10 +611,20 @@ at once.
 How the camera moves within a shot is `shotPose(base, move, u, up)` in `tour-camera.ts`: a slow,
 even pace with soft ends, as a camera on a dolly, that keeps what the shot shows in the picture and
 stays near its framing. `dollyPose(start, end, u)` moves a shot that sets its own camera straight
-from its start to its end, with the same pace. `glidePose(from, to, t)` goes from one shot to the
+from its start to its end, with the same pace. `walkCamera(way, eye, up)` in `walk.ts` gives where a camera
+that walks stands and looks, along a `walkWay` through points on the floor (see "Walking" in `docs/motion.md`). `glidePose(from, to, t)` goes from one shot to the
 next: what it looks at moves straight across while the camera swings round it. `playhead()` on the
 handle says where the cycle stands, so **Set start** can set a following camera back to its step's
 start.
+
+A walk stands on the floor, so three calls find it. `floorAt(at)` gives the place on the floor under a place on
+the page, to drag a point along it, and null over the horizon or far off the machine. `floorUnder(point)` gives the place on
+the floor right under a point. `showPoints(points, beside)` glides back, from the side you look from, until some
+points show in what the cards leave free. `walksInto(places, tall, seconds, apart)` says what a person walks into on
+the way through some places, each with the first place where they do (`walked-into.ts`): a box 45 cm wide, from the
+knee to the top of the head, goes from each place to the next. A thing is a whole sub-assembly of up to 3 m, such
+as a gate, and else the part. A sub-assembly that holds one of `apart`, such as what the walk looks at, never counts
+as one thing.
 
 **Section** in the stage's bar cuts the machine open, to see inside a guard or a housing. It works
 as a tool with OK and Cancel, as in a CAD program:

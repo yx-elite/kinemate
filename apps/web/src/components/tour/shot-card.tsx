@@ -1,8 +1,8 @@
 "use client";
 
-import { SHOT_SECONDS, TOUR_TITLE_MAX, TOUR_WORDS_MAX, type TourShot, VIEW_PARTS_MAX } from "@kinemate/schema";
+import { dollyOf, SHOT_SECONDS, TOUR_TITLE_MAX, TOUR_WORDS_MAX, type TourShot, VIEW_PARTS_MAX } from "@kinemate/schema";
 import { cn } from "cn";
-import { ChevronDown, Play, Plus, RotateCcw, Trash2, Video } from "lucide-react";
+import { ChevronDown, Minus, Play, Plus, RotateCcw, Trash2, Video } from "lucide-react";
 import { type ChangeEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { XIcon } from "@/components/icons/x";
 import { EVEN, Row } from "@/components/look/parts";
@@ -22,6 +22,7 @@ import { Still } from "./still";
 import type { CameraLine } from "./use-camera-line";
 import type { PictureEnd } from "./use-shot-pictures";
 import type { Showcase } from "./use-showcase";
+import { WalkFields } from "./walk-fields";
 
 /** The compass's nine places, as `compass` lays them out, and as arrows from the middle for its buttons. */
 const SIDES = [
@@ -71,8 +72,8 @@ type Props = {
 /**
  * The chosen shot's card, in the `SideCard`: its title, which you type over, where it stands in the
  * tour and in the cycle, what its camera does, and its first and last pictures, each with **Set**, which
- * takes the view now. Then the step it starts with and how the film goes into it. The rest is folded
- * under More: its words, the side it looks from, how long it lasts, what it looks through, and the way back to
+ * takes the view now, or for a walk its points and how high it is carried. Then the step it starts with and
+ * how the film goes into it, which a walk has under More. The rest is folded there too: its words, the side it looks from, how long it lasts, what it looks through, and the way back to
  * Kinemate's own framing. In a window that doesn't build it only shows the shot and plays it.
  */
 export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onPlay, onClose }: Props) {
@@ -81,7 +82,9 @@ export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onPlay
   const title = useTyped(shot.title, (text) => text && change({ title: text }));
   const bar = camera.spanOf(shot);
   const move = moveOf(shot);
-  const follows = shot.camera?.follow;
+  const { walk } = camera;
+  const own = dollyOf(shot);
+  const follows = own?.follow;
   const choices = showcase.followChoices(follows, selected);
   const { label, Icon } = MOVES[move];
   const [more, setMore] = useState(false);
@@ -123,10 +126,11 @@ export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onPlay
           )}
           {!off && follows !== undefined && (
             <Row label="Follows">
-              <PickMenu label="What the camera follows" value={follows} options={choices} disabled={false} onChange={(next) => change({ camera: { ...shot.camera!, follow: next } })} />
+              <PickMenu label="What the camera follows" value={follows} options={choices} disabled={false} onChange={(next) => change({ camera: { ...own!, follow: next } })} />
             </Row>
           )}
-          <div className="grid grid-cols-2 gap-2">
+          {walk && !off && <WalkFields camera={camera} walk={walk} showcase={showcase} selected={selected} />}
+          {!walk && <div className="grid grid-cols-2 gap-2">
             {(["start", "end"] as const).map((end) => (
               <div key={end} className="flex min-w-0 flex-col">
                 <CardPicture camera={camera} shot={shot} end={end} />
@@ -140,28 +144,18 @@ export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onPlay
                 </span>
               </div>
             ))}
-          </div>
+          </div>}
           {!off && (
             <div className="flex flex-col">
-              <Row label="Starts with">
-                <PickMenu
-                  label="The step the shot starts with"
-                  value={shot.step ?? ""}
-                  options={[{ value: "", label: "No step" }, ...showcase.steps.map(({ id, label, detail }) => ({ value: id, label, detail }))]}
-                  disabled={false}
-                  onChange={(step) => change({ step: step || undefined })}
-                />
-              </Row>
-              <Row label="Way in">
-                <Segmented size="sm" label="How the film goes into the shot" value={shot.transition ?? "glide"} onChange={(transition) => change({ transition })} choices={WAYS_IN} className="flex w-44 shrink-0 *:flex-1 *:px-1" />
-              </Row>
+              {!walk && <StartFields showcase={showcase} shot={shot} onChange={change} />}
               <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="focus-ring flex h-8 items-center justify-between gap-3 text-[13px] font-medium">
                 More
                 <span className="flex items-center gap-1.5 font-normal text-muted-foreground">
-                  {more ? null : "Words, see-through"}
+                  {more ? null : walk ? "Starts, way in, words" : "Words, see-through"}
                   <ChevronDown aria-hidden size={14} className={cn("transition-transform", GLIDE, more && "rotate-180")} />
                 </span>
               </button>
+              {more && walk && <StartFields showcase={showcase} shot={shot} onChange={change} />}
               {more && <MoreFields camera={camera} showcase={showcase} shot={shot} selected={selected} onChange={change} />}
             </div>
           )}
@@ -184,6 +178,26 @@ function CardPicture({ camera, shot, end }: Pick<Props, "camera" | "shot"> & { e
 
 type FieldsProps = Pick<Props, "camera" | "showcase" | "shot" | "selected"> & { onChange: (next: Partial<TourShot>) => void };
 
+/** What the shot starts with, and how the film goes into it. */
+function StartFields({ showcase, shot, onChange }: Pick<FieldsProps, "showcase" | "shot" | "onChange">) {
+  return (
+    <>
+      <Row label="Starts with">
+        <PickMenu
+          label="The step the shot starts with"
+          value={shot.step ?? ""}
+          options={[{ value: "", label: "No step", icon: Minus }, ...showcase.steps.map(({ id, ...step }) => ({ value: id, ...step }))]}
+          disabled={false}
+          onChange={(step) => onChange({ step: step || undefined })}
+        />
+      </Row>
+      <Row label="Way in">
+        <Segmented size="sm" label="How the film goes into the shot" value={shot.transition ?? "glide"} onChange={(transition) => onChange({ transition })} choices={WAYS_IN} className="flex w-44 shrink-0 *:flex-1 *:px-1" />
+      </Row>
+    </>
+  );
+}
+
 /** What a shot rarely needs: its words, the side it looks from while Kinemate frames it, its length, and what it looks through. */
 function MoreFields({ camera, showcase, shot, selected, onChange }: FieldsProps) {
   const box = useRef<HTMLDivElement>(null);
@@ -202,7 +216,7 @@ function MoreFields({ camera, showcase, shot, selected, onChange }: FieldsProps)
         </span>
       </Row>
       <SeeThroughField shot={shot} selected={selected} onChange={onChange} />
-      {shot.camera ? (
+      {camera.walk ? null : shot.camera ? (
         <Row label="View">
           <Button variant="raised" size="sm" onClick={() => onChange({ camera: undefined })}>
             <RotateCcw />

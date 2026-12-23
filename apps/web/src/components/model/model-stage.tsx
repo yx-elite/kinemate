@@ -288,12 +288,16 @@ export function ModelStage({
     const mover = page === "motion" ? beltOrGroupOf(path) : undefined;
     // The chat is there once the 3D view shows.
     const chatting = canEdit && shown;
+    // Without a step there is no cycle yet, and no line for a shot to stand on.
+    const films = page === "motion" && canEdit && shown && !viewingWhy && !phone && motionFile.motion?.steps.length ? motionFile.motion : null;
     const onPage: MenuEntry[] = [
       ...(page === "model" ? [{ label: "Open material in Look", href: lookHref(workspaceId, moduleId, asked) }] : []),
       ...(page === "look" ? [{ label: "Change its material", onClick: () => select(path) }] : []),
       ...(facts && page === "model" ? [{ label: facts.fastener ? "Not a fastener" : "Mark as fastener", onClick: () => void fasteners.mark(path, !facts.fastener) }] : []),
       ...(mover ? [{ label: `Show ${mover.name}`, onClick: () => setStepMarked(mover.parts) }] : []),
       ...(!mover && canMake && !makeMove.draft ? [{ label: "Make this move", onClick: () => startMove(path) }] : []),
+      ...(films && films.groups.some(({ id }) => id === mover?.id) ? [{ label: "Follow in a new shot", onClick: () => filmPart(path, true) }] : []),
+      ...(films ? [{ label: "Show in a new shot", onClick: () => filmPart(path, false) }] : []),
     ];
     return [
       { label: "Fit to screen", shortcut: "fit" as const, disabled: hidden, onClick: () => view.current?.fitPart(path) },
@@ -441,8 +445,14 @@ export function ModelStage({
     on: page === "motion" && Boolean(shown) && motionFile.motion !== null && !phone,
     selected: chosenPart,
     clears,
+    nameOf,
     look: useMemo(() => JSON.stringify([light.chosen, background.chosen, materials.chosen, quality.chosen, placement.placed, hiding.smaller, hiding.hidden]), [light.chosen, background.chosen, materials.chosen, quality.chosen, placement.placed, hiding.smaller, hiding.hidden]),
   });
+
+  /** Adds a shot of a part, and lets go of the part: the film shows it as it is, not marked. */
+  const filmPart = (path: string, follows: boolean) => {
+    if (cameraLine.filmThing({ id: path, name: nameOf(path) }, follows)) select(null);
+  };
 
   /** Camera view: the film's picture has the stage, and what would stand over it steps aside. */
   const filming = cameraLine.mode === "camera" && !touring;
@@ -452,9 +462,9 @@ export function ModelStage({
   /** The place under the parts card for the small picture of what the tour's camera sees. */
   const [picturePlace, setPicturePlace] = useState<HTMLElement | null>(null);
   const panelRoom = useFold();
-  /** How much of each side of a stage this wide lies under cards in Camera view, with the gap to the film's picture. */
+  /** How much of each side of a stage this wide lies under cards, with the gap to the film's picture in Camera view. */
   const filmArea = (width: number) => ({
-    left: (panelRoom.folded ? 0 : panelRoom.width) + (chatOpen ? EDGE : partsOut ? EDGE + look.width + EDGE : CHIP_ROOM),
+    left: (panelRoom.folded ? 0 : panelRoom.width) + (chatOpen ? EDGE : (filming ? partsOut : besideLeft > 0) ? EDGE + look.width + EDGE : CHIP_ROOM),
     right: (chatOpen ? EDGE + motionWidth : 0) + (cameraLine.chosenShot ? EDGE + CARD_WIDTH + EDGE : chatOpen ? EDGE : CHIP_ROOM),
     top: CHIP_ROOM + (version || otherFile ? BANNER_ROOM : 0),
     // The chat's bar stands over the tools bar where the stage is narrow.
@@ -528,7 +538,7 @@ export function ModelStage({
         </motion.div>
       )}
       {page === "motion" && shown && !phone && !touring && cameraLine.shots.length > 0 && (
-        <CameraStage view={view} camera={cameraLine} look={showcase.look} area={filmArea} canEdit={canEdit && !viewingWhy} picturePlace={quiet ? null : picturePlace} />
+        <CameraStage view={view} camera={cameraLine} look={showcase.look} sky={showcase.sky} area={filmArea} canEdit={canEdit && !viewingWhy} picturePlace={quiet ? null : picturePlace} />
       )}
       {!shown && <Waiting tone={backdrop.style ? (backdrop.dark ? "dark" : "light") : undefined}>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId), ofVersion: Boolean(version) })}</Waiting>}
       <Away away={touring}>
@@ -1112,7 +1122,7 @@ function TreePlace({
         onPointerEnter={stay}
         onPointerLeave={leave}
         style={{ width: look.width }}
-        className={cn("menu relative flex min-h-0 max-w-full flex-col overflow-hidden transition-[opacity,visibility]", GLIDE, dragging && "select-none", chip?.on && "invisible opacity-0")}
+        className={cn("menu relative flex min-h-12 max-w-full flex-col overflow-hidden transition-[opacity,visibility]", GLIDE, dragging && "select-none", chip?.on && "invisible opacity-0")}
       >
         <div className={CARD_TITLE_ROW}>
           {title}
@@ -1133,8 +1143,8 @@ function TreePlace({
         {rowMenuShown}
         <div {...edge} className="focus-ring absolute inset-y-3 right-0 w-2 cursor-col-resize touch-none" />
       </section>
-      {/* On a low window an open tree needs the room itself. */}
-      <div ref={under} className={cn("w-72 max-w-full shrink-0 empty:hidden", !shut && "[@media(max-height:1000px)]:hidden")} />
+      {/* On a low window an open tree needs the room itself, and beside a folded one the picture is smaller. */}
+      <div ref={under} className={cn("w-72 max-w-full shrink-0 empty:hidden [@media(max-height:800px)]:w-52", !shut && "[@media(max-height:1000px)]:hidden")} />
       </div>
     );
   }
