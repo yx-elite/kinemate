@@ -95,6 +95,8 @@ function Machine({ workspaceId, moduleId, revision, look, motion, shots, dark, a
     let base = shown.pose()!;
     let framed = "";
     let fresh = 0;
+    // Looking at every part of a big machine takes a while, so it is done once: a new size only fits it again.
+    const views = shown.viewsOfAll([0, -SWAY, SWAY].map((degrees) => wayOf(around({ position: side, target: [0, 0, 0] }, up, degrees))!));
     // The machine fills the free part of the box from every side it sways to, framed again when the box or what lies over
     // it changes. The view hears of a new size a moment later than this, so it is framed a few times.
     const frameAgain = () => {
@@ -102,10 +104,10 @@ function Machine({ workspaceId, moduleId, revision, look, motion, shots, dark, a
       const now = `${clientWidth} ${clientHeight} ${left} ${right} ${bottom}`;
       if (now !== framed) [framed, fresh] = [now, 3];
       if (fresh-- <= 0) return;
-      const views = [0, -SWAY, SWAY].map((degrees) => shown.viewOf([], wayOf(around({ position: side, target: [0, 0, 0] }, up, degrees))!));
-      const middle = views[0];
+      const fits = views?.() ?? [];
+      const middle = fits[0];
       if (!middle) return;
-      const far = Math.max(...views.map((view) => (view ? distanceOf(view) : 0)));
+      const far = Math.max(...fits.map(distanceOf));
       base = { target: middle.target, position: middle.target.map((value, axis) => value + side[axis] * far) as Direction };
     };
     let frame = 0;

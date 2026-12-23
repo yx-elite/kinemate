@@ -425,7 +425,9 @@ truth files say what moves and where each pin is; the score can't score them yet
       in the text colour.
     - `side` and its parts (`apps/web/src/app/sidebar.css`): the sidebar, 52 px shut and 240 px open. Everything in it is
       laid out for its open width and only shown or hidden (`side-words`, `side-shows`), so nothing moves inside it while
-      it opens. `side-row` is a row, `side-search` the search field that grows out of its icon, and `side-ground` the
+      it opens. Its rows, the raised row and the search field all take their width from `--side-row`, which glides with the
+      sidebar, so they always end 8 px inside its edge. Never set or measure such a width by code.
+      `side-row` is a row, `side-search` the search field that grows out of its icon, and `side-ground` the
       ground it stands on over a 3D stage, which slides out over the stage, so the 3D view never changes size.
     - `panel-card` and `tile-lg`: the note about a new version at the foot of the open sidebar, and the 36 px tile of its
       icon, as tall as the two lines beside it. The AI under it is one quiet row (`AiRow`): a click opens the AI menu, and

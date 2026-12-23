@@ -3,24 +3,31 @@
    with the page's own list under them. Everything in it is laid out for its open width (`--side`) from the start and only
    shown or hidden, so nothing moves inside it while it opens. On a page, the page beside it glides along (`width`). On a 3D
    stage it lies over the stage on a ground of its own (`side-ground`), so the 3D view never changes size. `data-open` says
-   it is open, `data-over` that the page is a stage, `data-within` that its list shows where you are. */
+   it is open, `data-over` that the page is a stage, `data-within` that its list shows where you are.
+   How wide its rows are is one number, `--side-row`, which itself glides from one width to the other: a row, the raised fill
+   behind the one you are on and the search field all read it, so none of them can lag behind the sidebar's edge. */
+@property --side-row {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 36px;
+}
 @utility side {
-  --row: 36px;
+  --side-row: 36px;
   /* It stands on the page's own grey, which is as dark as the usual fill of a row under the pointer. */
   --km-hover: color-mix(in oklab, var(--km-ink) 7%, var(--km-bg));
   position: relative;
   flex-shrink: 0;
   &[data-open] {
-    --row: calc(var(--side) - 16px);
+    --side-row: calc(var(--side) - 16px);
   }
   /* On a stage it takes no more room than its icons. */
-  &:not([data-over]) {
-    transition: width 420ms var(--ease-fluid);
-  }
+  transition:
+    width 420ms var(--ease-fluid),
+    --side-row 420ms var(--ease-fluid);
   &[data-over] {
     z-index: 30;
+    transition: --side-row 420ms var(--ease-fluid);
   }
-  [data-resizing] &,
   &[data-still],
   &[data-still] *,
   &[data-still] *::before,
@@ -46,7 +53,7 @@
     width: var(--side);
     padding: 0 8px;
     & > * {
-      width: var(--row);
+      width: var(--side-row);
       flex-shrink: 0;
     }
     /* On a stage nothing of it shows past the ground's edge while that slides. */
@@ -104,7 +111,7 @@
   display: grid;
   grid-template-columns: 36px;
   place-items: center;
-  width: var(--row);
+  width: var(--side-row);
   height: 34px;
   flex-shrink: 0;
   color: var(--km-muted);
@@ -131,6 +138,8 @@
   gap: 8px;
   white-space: nowrap;
   color: var(--km-ink);
+  /* Only what the row has room for so far, so nothing stands past its end while it grows. */
+  clip-path: inset(0 calc(var(--side) - 16px - var(--side-row)) 0 0);
   @apply side-shows;
 }
 @utility side-shows {
@@ -163,14 +172,12 @@
     position: absolute;
     inset: 0 auto 0 0;
     z-index: -1;
-    width: var(--row);
+    width: var(--side-row);
     border-radius: var(--radius-lg);
     background-color: var(--fill-field);
     box-shadow: var(--shadow-field);
     opacity: 0;
-    transition:
-      width 420ms var(--ease-fluid),
-      opacity 200ms ease-out;
+    transition: opacity 200ms ease-out;
   }
   isolation: isolate;
   .side[data-open] & {
@@ -234,13 +241,36 @@
   }
 }
 
-/* Where the list says where you are, the row above it that leads there is not raised as well. */
+/* The rows that lead to a page. They stand in a box as wide as the open sidebar, which takes no clicks itself. */
+@utility side-links {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  @media (width >= 48rem) {
+    width: calc(var(--side) - 16px) !important;
+    pointer-events: none !important;
+    & > * {
+      width: var(--side-row);
+      pointer-events: auto;
+    }
+    & > [data-thumb] {
+      width: var(--side-row) !important;
+      pointer-events: none;
+    }
+  }
+  @media (width < 48rem) {
+    flex-direction: row;
+    margin-right: auto;
+  }
+}
 .side [data-thumb] {
   transition:
     transform 300ms var(--ease-out-soft),
-    width 420ms var(--ease-fluid),
     opacity 160ms ease-out;
 }
+/* Where the list says where you are, the row above it that leads there is not raised as well. */
 .side[data-open][data-within] :is(.side-links, .side-foot) {
   & [data-thumb] {
     opacity: 0;

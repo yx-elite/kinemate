@@ -114,7 +114,7 @@ export function Sidebar({ ref, current, you, panel, over, within }: { ref: Ref<H
             </span>
           </button>
         </SideTip>
-        <div ref={track} data-slides={placed ? "" : undefined} className="side-links relative isolate flex flex-col gap-0.5 max-md:mr-auto max-md:flex-row">
+        <div ref={track} data-slides={placed ? "" : undefined} className="side-links">
           {thumb}
           <SideLink href="/" name="Home" icon={HomeIcon} current={pathname === "/"} />
           {current && here && (
