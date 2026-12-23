@@ -1365,7 +1365,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     before = now;
     if (filming) return;
     // It counts as moving a moment longer than it moves, so a drag of an edge never flickers.
-    if (follow(seconds) || glide || steering || playing) wentAt = now;
+    // A camera that is held still, such as in a tour that waits, rests like any other.
+    if (follow(seconds) || glide || (steering && (dirty || viewed)) || playing) wentAt = now;
     if (going !== now - wentAt < REST_MS) {
       going = !going;
       if (!going) ease.rest();
@@ -2266,8 +2267,12 @@ async function show(src: string, sameMachine: boolean) {
       tellPlayhead?.(playhead, playing !== null, movedGroups, fadingGroups);
     },
     setPlayhead(seconds) {
-      playhead = Math.min(Math.max(seconds, 0), cycle?.places.cycle ?? 0);
-      pose();
+      const next = Math.min(Math.max(seconds, 0), cycle?.places.cycle ?? 0);
+      // A tour that waits asks for the same moment each frame: the machine stands there already.
+      if (next !== playhead) {
+        playhead = next;
+        pose();
+      }
       tellPlayhead?.(playhead, playing !== null, movedGroups, fadingGroups);
     },
     play(speed, loop, until) {

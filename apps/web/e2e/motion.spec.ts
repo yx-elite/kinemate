@@ -1013,7 +1013,8 @@ test("Kinora gives a belt its speed, starts a stopper up and adds a pallet the d
   await sendButton(page).click();
   const asks = motion.getByRole("region", { name: "Kinora asks to change the motion" });
   for (const words of ["Top belt: runs at 200 mm/s", "Stopper 1: starts at 0 \u2192 25 mm", "Pallet 1: adds Pallet 9 at Beside"]) {
-    await expect(asks).toContainText(words);
+    // The first card waits for the two programs a run starts: the stand-in AI and its Python tool box.
+    await expect(asks).toContainText(words, { timeout: 20_000 });
     await asks.getByRole("button", { name: "Accept" }).click();
   }
   await expect(footer(motion)).toContainText("Done");

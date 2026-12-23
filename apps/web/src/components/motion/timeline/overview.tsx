@@ -1,7 +1,6 @@
 "use client";
 
 import type { StepTime } from "@kinemate/schema";
-import { cn } from "cn";
 import { type KeyboardEvent, memo, type PointerEvent, type Ref, useRef } from "react";
 import type { Section } from "./layout";
 import type { Hue } from "./rows";
@@ -73,7 +72,7 @@ export function Overview({ ref, sections, hues, times, span, width, sight, onSig
         <span data-end="left" className="tl-end absolute inset-y-0 left-0 w-[6px]" />
         <span data-end="right" className="tl-end absolute inset-y-0 right-0 w-[6px]" />
       </div>
-      <span aria-hidden data-whole-head="" className={cn("pointer-events-none absolute inset-y-0 left-0 w-[1.5px] bg-live will-change-transform")} />
+      <span aria-hidden data-whole-head="" className="pointer-events-none absolute inset-y-0 left-0 w-[1.5px] bg-live will-change-transform" />
     </div>
   );
 }

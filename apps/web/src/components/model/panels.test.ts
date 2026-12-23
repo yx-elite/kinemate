@@ -1,6 +1,6 @@
 import { type PanelId, PanelPlaces } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { dropAt, frontOf, type Ground, layoutOf, moved, placesFor, sideOf } from "./panels";
+import { dropAt, frontOf, type Ground, layoutOf, moved, placesFor, shareStack, sideOf } from "./panels";
 
 const sides = placesFor("sides");
 const ground: Ground = { width: 1200, height: 600, open: { left: 260, right: 344 }, split: { left: 0.5, right: 0.5 }, strip: { left: 0, right: 32 } };
@@ -48,6 +48,15 @@ describe("the places of the panels", () => {
     const float = placesFor("float");
     const empty = { ...ground, open: { left: 0, right: 0 } };
     expect(dropAt(float, "parts", { x: 40, y: 300 }, empty)).toEqual({ drop: { to: "left", at: "all" }, box: { x: 0, y: 0, width: 260, height: 600 } });
+  });
+
+  it("knows which panels share one place, so one covers the other", () => {
+    expect(shareStack(sides, "chat", "details")).toBe(true);
+    // One over the other, on two sides, or floating, both show.
+    expect(shareStack(moved(sides, "chat", { to: "right", at: "below" }), "chat", "details")).toBe(false);
+    expect(shareStack(moved(sides, "chat", { to: "left", at: "below" }), "chat", "details")).toBe(false);
+    expect(shareStack(moved(sides, "chat", { to: "float" }), "chat", "details")).toBe(false);
+    expect(shareStack(placesFor("float"), "chat", "details")).toBe(false);
   });
 
   it("brings the panel you opened last to the front, of those there are", () => {

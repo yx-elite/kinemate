@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { menuOpen, typing } from "@/components/model/stage-tools";
 import { useFullScreen } from "@/hooks/use-full-screen";
+import { EASE_FLUID } from "@/lib/glide";
 import type { TourFrame, TourPlayer } from "./use-tour";
 
 /** Whether a tour plays: it takes Escape, Space and the arrows for itself. */
@@ -152,13 +153,13 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
   const nowWords = live && shot.step ? stepWords(shot.step) : undefined;
   const kicker = shot.step ? stepWords(shot.step) : shot.parts || partsOf(shot).length ? undefined : "The whole machine";
   /** Words that come in as a shot starts: they rise a little and fade in, or only fade for someone who asked for less motion. */
-  const arrive = { initial: { opacity: 0, y: reduced ? 0 : 10 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: reduced ? 0 : -6 }, transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] as const } };
+  const arrive = { initial: { opacity: 0, y: reduced ? 0 : 10 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: reduced ? 0 : -6 }, transition: { duration: 0.45, ease: EASE_FLUID } };
   const bars = (height: string, children: ReactNode, bottom: ReactNode) => (
     <>
-      <motion.div initial={{ y: "-100%" }} animate={{ y: 0 }} exit={{ y: "-100%" }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} className={cn("absolute inset-x-0 top-0 flex items-center gap-4 bg-carbon px-[max(20px,4cqw)] text-paper", height)}>
+      <motion.div initial={{ y: "-100%" }} animate={{ y: 0 }} exit={{ y: "-100%" }} transition={{ duration: 0.5, ease: EASE_FLUID }} className={cn("absolute inset-x-0 top-0 flex items-center gap-4 bg-carbon px-[max(20px,4cqw)] text-paper", height)}>
         {children}
       </motion.div>
-      <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} className="absolute inset-x-0 bottom-0 bg-carbon text-paper">
+      <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ duration: 0.5, ease: EASE_FLUID }} className="absolute inset-x-0 bottom-0 bg-carbon text-paper">
         {bottom}
       </motion.div>
     </>

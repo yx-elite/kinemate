@@ -57,7 +57,7 @@
 }
 
 /* A module as a tile, which opens with a click. The one whose details show beside it wears a ring round its picture, a small gap
-   away, which grows out of the picture's edge. */
+   away, which grows out of the picture's edge, and so does the one you reached with the keyboard. */
 @utility module-tile {
   position: relative;
   display: flex;
@@ -76,6 +76,10 @@
   }
   &[data-chosen] .studio {
     outline-color: var(--km-primary);
+    outline-offset: 2px;
+  }
+  &:has(> a:focus-visible) .studio {
+    outline-color: var(--ring);
     outline-offset: 2px;
   }
   @media (prefers-reduced-motion: reduce) {

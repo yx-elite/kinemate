@@ -6,6 +6,7 @@ import { Check } from "lucide-react";
 import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useSavedChoices } from "@/components/saved-choices";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { lessMotion } from "@/lib/glide";
 import { KIND_ICONS } from "../proposal-view";
 import { SIZES } from "./lane";
 import { kindOf } from "./step-facts";
@@ -49,7 +50,7 @@ export function StepList({ motion, order, timing, phase, playing, words, selecte
     if (along && !follows.current) return;
     const top = Math.max(0, place - box.clientHeight * 0.3);
     // Too far to follow by eye, such as when the list opens: it is there at once.
-    const far = Math.abs(top - box.scrollTop) > 3 * box.clientHeight || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const far = Math.abs(top - box.scrollTop) > 3 * box.clientHeight || lessMotion();
     box.scrollTo({ top, behavior: far ? "instant" : "smooth" });
   });
   const chosenAt = selected === null ? -1 : order.findIndex((step) => step.id === selected);

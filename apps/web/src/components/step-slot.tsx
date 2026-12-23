@@ -5,7 +5,7 @@ import { type DragEvent, useRef, useState } from "react";
 import { cn } from "cn";
 
 /** What a place needs to take a file dropped on it, and whether one hangs over it now. */
-export function useFileDrop(onFile: (file: File) => void) {
+function useFileDrop(onFile: (file: File) => void) {
   const [over, setOver] = useState(false);
   const drop = {
     onDragOver(event: DragEvent) {

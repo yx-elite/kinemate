@@ -26,7 +26,6 @@ export function HoverCard({ store, wordsOf }: { store: PointedStore; wordsOf: (s
   return createPortal(
     <div
       aria-hidden
-      data-bar-card=""
       data-hue={said.hue}
       key={pointed.step}
       className="bar-card on-stage pointer-events-none fixed z-50 w-max py-2 pr-3 pl-[21px]"

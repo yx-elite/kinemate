@@ -53,8 +53,8 @@ export function useDoneKeys<T extends HTMLElement>(onDone: () => void, onCancel:
 
 /**
  * The bar at the bottom right of the stage: undo and redo, the two views that frame the model, the
- * switch that lets you turn below the floor, and `children`, such as the display menu. It never
- * moves: cards on the right end above it. What the stage measures shows by the view cube instead
+ * switch that lets you turn below the floor, and `children`, such as the display menu. It keeps to the
+ * stage's free part, beside the panels and above the timeline. What the stage measures shows by the view cube instead
  * (`Readouts`), so the bar stays short.
  *
  * The keys work anywhere on the page but in a text field: ⌘Z and ⇧⌘Z (Ctrl+Z and Ctrl+Y) undo and

@@ -1,6 +1,6 @@
 "use client";
 
-import type { BrokenModule, CardBuilder } from "@kinemate/schema";
+import type { BrokenModule } from "@kinemate/schema";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { cn } from "cn";
@@ -21,7 +21,7 @@ const COLUMNS =
 const FROM = { md: "hidden @md:block", "2xl": "hidden @2xl:block", "3xl": "hidden @3xl:block" } as const;
 
 /** The modules as a list, to compare them: how many parts, how long each cycle is beside the others, its newest version and STEP file, and when it changed. */
-export function ModuleTable({ things, builders, broken }: { things: BoardModule[]; builders: CardBuilder[]; broken: BrokenModule[] }) {
+export function ModuleTable({ things, broken }: { things: BoardModule[]; broken: BrokenModule[] }) {
   const longest = Math.max(0, ...things.map(({ module }) => module.cycle ?? 0));
   return (
     <div className="tray @container">
@@ -37,7 +37,7 @@ export function ModuleTable({ things, builders, broken }: { things: BoardModule[
       <ul className="sheet divide-y divide-border/50 overflow-hidden">
         {things.map((thing) => (
           <motion.li key={thing.module.id} layout="position" transition={FLUID}>
-            <Row thing={thing} longest={longest} builder={builders.find((builder) => builder.moduleId === thing.module.id)} />
+            <Row thing={thing} longest={longest} />
           </motion.li>
         ))}
         {broken.map(({ folder, problem }) => (
@@ -54,7 +54,7 @@ export function ModuleTable({ things, builders, broken }: { things: BoardModule[
   );
 }
 
-function Row({ thing, longest, builder }: { thing: BoardModule; longest: number; builder: CardBuilder | undefined }) {
+function Row({ thing, longest }: { thing: BoardModule; longest: number }) {
   const { workspace, module } = thing;
   const { isShown } = useBoard();
   const shown = isShown(thing);
@@ -62,15 +62,11 @@ function Row({ thing, longest, builder }: { thing: BoardModule; longest: number;
     <ModuleMenu workspace={workspace} module={module} className={dotsOnHover}>
       {(dots) => (
         <article data-turns="" className={cn(COLUMNS, "group relative h-12 text-[13px] tabular-nums transition-colors hover:bg-muted/60", shown && "bg-muted hover:bg-muted")}>
-          <Link href={moduleHref(workspace.id, module.id)} draggable={false} aria-label={module.name} className="absolute inset-0 z-[1] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring" />
+          <Link href={moduleHref(workspace.id, module.id)} draggable={false} aria-label={module.name} title={module.name} className="covers" />
           <span className="flex min-w-0 items-center gap-3">
             <MachinePicture workspaceId={workspace.id} module={module} className="h-8 w-12 [--studio-corner:6px]" />
-            <span title={module.name} className="min-w-0 truncate font-medium">
-              {module.name}
-            </span>
-            <span className="relative z-[2] flex shrink-0 items-center gap-1.5">
-              <ModuleMarks thing={thing} builder={builder} />
-            </span>
+            <span className="min-w-0 truncate font-medium">{module.name}</span>
+            <ModuleMarks thing={thing} />
           </span>
           <span className={cn(FROM.md, "text-right")}>{module.parts === null ? "–" : count(module.parts)}</span>
           <span className={cn("hidden items-center gap-2.5 @md:flex", module.cycle === null && "text-muted-foreground")}>

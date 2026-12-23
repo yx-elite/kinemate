@@ -1,6 +1,6 @@
 "use client";
 
-import { AppSettings, type ProviderKind, type RunModel } from "@kinemate/schema";
+import { AppSettings, type ProviderKind, type RunModel, type SettingsChange } from "@kinemate/schema";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { useSavedSetting } from "@/hooks/use-saved-setting";
 import { api } from "@/lib/api";
@@ -13,7 +13,7 @@ import { api } from "@/lib/api";
 export type Choices = Pick<AppSettings, "seeThrough" | "floorGrid" | "counters" | "motionArrows" | "arrowSize" | "motionLabels" | "panels" | "textSize" | "share" | "video" | "models" | "pinned">;
 
 /** `provider` is the AI you use now, or null before one is set up. Settings changes it, not a choice here. */
-type Saved = { choices: Choices; choose: (change: Partial<Choices>) => Promise<void>; chooseModel: (kind: ProviderKind, model: RunModel) => void; error?: string; provider: ProviderKind | null };
+type Saved = { choices: Choices; choose: (change: Partial<Choices>, sent?: SettingsChange) => Promise<void>; chooseModel: (kind: ProviderKind, model: RunModel) => void; error?: string; provider: ProviderKind | null };
 
 const SavedContext = createContext<Saved | null>(null);
 
@@ -30,7 +30,7 @@ function showSolid(solid: boolean) {
  */
 export function SavedChoices({ saved, provider, children }: { saved: Choices; provider: ProviderKind | null; children: ReactNode }) {
   const [choices, setChoices] = useState(saved);
-  const { change: choose, error } = useSavedSetting(choices, setChoices, (change) => api.post("settings", AppSettings, change), ["models"]);
+  const { change: choose, error } = useSavedSetting<Choices, SettingsChange>(choices, setChoices, (change) => api.post("settings", AppSettings, change), ["models"]);
   // Surfaces turn solid with the choice, and back when a failed save puts it back.
   useEffect(() => showSolid(!choices.seeThrough), [choices.seeThrough]);
 

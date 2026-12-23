@@ -4,16 +4,17 @@ import type { TreeNode } from "@kinemate/schema";
 import { ChevronRight, Ellipsis, Eye, EyeOff, X } from "lucide-react";
 import { cn } from "cn";
 import { useReducedMotion } from "motion/react";
-import { type CSSProperties, type RefObject, useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type CSSProperties, type RefObject, useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { KIND_ICONS } from "@/components/motion/proposal-view";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/search-field";
 import { Segmented } from "@/components/segmented";
 import { useLongPress } from "@/hooks/use-long-press";
-import { GLIDE as GLIDE_CLASS } from "@/lib/glide";
+import { useMedia } from "@/hooks/use-media";
+import { EASING_FLUID, GLIDE as GLIDE_CLASS } from "@/lib/glide";
 import type { MenuAnchor } from "./part-menu";
-import { findRows, indexTree, type MoverKind, rowEnds, rowsAbove, rowsBelow, startOpen, stuckRows, type TreeRow, visibleRows } from "./tree-rows";
+import { findRows, indexTree, type MoverKind, rowEnds, rowsAbove, rowsBelow, startOpen, stuckRows, type TreeIndex, type TreeRow, visibleRows } from "./tree-rows";
 
 /** Every row has the same height, so the list can draw only the rows in view: slim for a pointer, taller for a finger. */
 const ROW = { fine: 22, coarse: 32 };
@@ -27,7 +28,7 @@ const ARROW = 2;
 const ARROW_WIDE = 18;
 const NAME = ARROW + ARROW_WIDE;
 /** How rows glide when a row above them opens or closes, in ms, and how fast the rows that go fade out. */
-const GLIDE = { duration: 320, easing: "cubic-bezier(0.23, 1, 0.32, 1)" };
+const GLIDE = { duration: 320, easing: EASING_FLUID };
 const GONE = 140;
 
 /** No fasteners known: one list, so the default never looks like a change. */
@@ -61,16 +62,21 @@ type FindFilter = "all" | "visible" | "hidden";
  *
  * The rows above the selected part open as it is selected, so a part chosen in the 3D view is found
  * here. Closing one of them later stays closed. Nothing else ever closes by itself. The `fasteners`,
- * by their paths, share one row in each parent.
+ * by their paths, share one row in each parent: when they come after the tree, or an answer moves the
+ * selected part there, that row opens too.
  */
 export function usePartsTree(nodes: TreeNode[], selected: string | null, isHidden: (path: string) => boolean, fasteners: readonly string[] = NO_PATHS) {
   const index = useMemo(() => indexTree(nodes, new Set(fasteners)), [nodes, fasteners]);
   const first = useMemo(() => startOpen(index), [index]);
   const [open, setOpen] = useState(first);
-  const [shownFor, setShownFor] = useState<string | null>(null);
-  if (selected !== shownFor) {
-    setShownFor(selected);
-    if (selected !== null) setOpen((current) => new Set([...current, ...rowsAbove(index, selected)]));
+  /** The part whose rows were opened last, and the rows it stood under. */
+  const [shownFor, setShownFor] = useState<{ part: string | null; index: TreeIndex; above: readonly string[] }>({ part: null, index, above: NO_PATHS });
+  if (selected !== shownFor.part || index !== shownFor.index) {
+    const above = selected === null ? NO_PATHS : rowsAbove(index, selected);
+    const before = selected === shownFor.part ? shownFor.above : NO_PATHS;
+    setShownFor({ part: selected, index, above });
+    const more = above.filter((key) => !before.includes(key));
+    if (more.length > 0) setOpen((current) => new Set([...current, ...more]));
   }
   const [finding, setFinding] = useState(false);
   const [asked, setAsked] = useState(0);
@@ -90,10 +96,10 @@ export function usePartsTree(nodes: TreeNode[], selected: string | null, isHidde
   const [gone, setGone] = useState<readonly { row: TreeRow; at: number }[]>([]);
   const forget = useCallback(() => setGone([]), []);
   return {
-    index,
     rows,
     ends,
-    open,
+    /** The rows the selected part stands under: another list when it moved to another place. */
+    above: shownFor.above.join(),
     glides,
     gone,
     forget,
@@ -201,7 +207,8 @@ export function PartsTree({
   kindOf?: (path: string) => MoverKind | undefined;
 }) {
   const { rows, ends, gone, forget, find } = tree;
-  const high = useCoarse() ? ROW.coarse : ROW.fine;
+  // The first HTML guesses a pointer. A finger needs taller rows.
+  const high = useMedia("(pointer: coarse)", false) ? ROW.coarse : ROW.fine;
   const still = useReducedMotion() === true;
   const { ref, list, setList, top, first, last } = useRowsInView(rows.length, high);
   const lines = useRef<HTMLDivElement>(null);
@@ -223,8 +230,8 @@ export function PartsTree({
     // A row close by is scrolled to; one far away shows at once.
     box.scrollTo({ top: to, behavior: still || Math.abs(to - box.scrollTop) > 2 * box.clientHeight ? "auto" : "smooth" });
   });
-  // Only when another part is selected: opening and closing rows never moves the list.
-  useEffect(() => showSelected(), [list, selected]);
+  // Only when another part is selected, or it moved into another row: opening and closing rows never moves the list.
+  useEffect(() => showSelected(), [list, selected, tree.above]);
   // New words start the list from its top. With the words gone, the list goes back to the selected row.
   const startAgain = useEffectEvent(() => {
     if (ref.current) ref.current.scrollTop = 0;
@@ -570,15 +577,6 @@ function useRowGlide(box: RefObject<HTMLElement | null>, rows: readonly TreeRow[
     }
   }, [box, rows, glides, high, still]);
 }
-
-const COARSE = "(pointer: coarse)";
-function watchCoarse(onChange: () => void) {
-  const query = window.matchMedia(COARSE);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-}
-/** Whether the main pointer is a finger, which needs taller rows. The first HTML guesses not. */
-const useCoarse = () => useSyncExternalStore(watchCoarse, () => window.matchMedia(COARSE).matches, () => false);
 
 /**
  * Which rows are in view of the scrolling list, with a few extra on each side. The scroll box hands

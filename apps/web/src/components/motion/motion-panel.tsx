@@ -44,6 +44,7 @@ import { FOLLOW_EVERY_MS, showLook, useFollow } from "./use-follow";
 import { useChats, usePastChat, useProposals, useRun } from "./use-run";
 import { useProviderStatus } from "@/components/provider/ai-status";
 import { AGENT, ENGINES } from "@/lib/agent";
+import { EASE_FLUID } from "@/lib/glide";
 
 /** The chat card on a desk: how wide it may be. */
 export const MOTION_WIDTH = { least: 296, start: 360, most: 560 };
@@ -403,7 +404,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   );
   const asking = followed !== undefined && canEdit;
   /** Whether the dock shows the bar now, not news of Kinora's run. */
-  const docksBar = asking && followed !== undefined && !going && !(fresh && chat?.end);
+  const docksBar = canEdit && !going && !(fresh && chat?.end);
 
   return (
     <RefsProvider value={refsShown}>
@@ -551,7 +552,7 @@ function ChatScroll({ stick, children }: { stick?: boolean; children: ReactNode 
             initial={{ opacity: 0, y: 6, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.9 }}
-            transition={still ? { duration: 0 } : { duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+            transition={still ? { duration: 0 } : { duration: 0.2, ease: EASE_FLUID }}
             className="absolute bottom-2 left-1/2 z-10 -translate-x-1/2"
           >
             <Button variant="raised" size="icon-sm" aria-label="Scroll to the newest" title="Scroll to the newest" onClick={() => box.current?.scrollTo({ top: box.current.scrollHeight, behavior: still ? "auto" : "smooth" })}>

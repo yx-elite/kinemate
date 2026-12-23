@@ -58,17 +58,15 @@ export function WorkspaceFolder({ card, builders }: { card: WorkspaceCard; build
     <WorkspaceMenu workspace={card} withOpen className="pointer-events-auto -mr-1 opacity-0 group-hover/folder:opacity-100 focus-visible:opacity-100 data-open:opacity-100 pointer-coarse:opacity-100">
       {(dots, open) => (
         <article aria-label={card.name} data-open={open ? "" : undefined} className="folder group/folder">
-          <Link href={workspaceHref(card.id)} aria-label={`Open ${card.name}`} className="absolute inset-0 outline-none" />
+          <Link href={workspaceHref(card.id)} aria-label={`Open ${card.name}`} title={card.problem ?? card.name} className="absolute inset-0 outline-none" />
           <FolderBack />
           {machines.map((module, i) => <Paper key={module.id} workspaceId={card.id} module={module} i={i} place={FLOATS[machines.length - 1][i]} />).reverse()}
           <div className="folder-front">
             <div className="min-w-0 flex-1">
-              <h2 title={card.name} className="truncate text-sm leading-5 font-semibold tracking-tight">
-                {card.name}
-              </h2>
+              <h2 className="truncate text-sm leading-5 font-semibold tracking-tight">{card.name}</h2>
               {card.problem ? (
                 <StatusDot state="bad" className="max-w-full text-xs text-bad">
-                  <span title={card.problem}>Can&apos;t read workspace.json</span>
+                  Can&apos;t read workspace.json
                 </StatusDot>
               ) : (
                 <p className="text-xs text-muted-foreground tabular-nums">{card.count === 0 ? "Empty" : countOf(card.count, "module")}</p>
@@ -77,7 +75,7 @@ export function WorkspaceFolder({ card, builders }: { card: WorkspaceCard; build
             <span className="flex h-7 shrink-0 items-center gap-1 text-muted-foreground">
               {dots}
               {isPinned(pinOf(card.id)) && <Pin role="img" aria-label="Pinned" className={cn("size-3 fill-current", !builder && "mr-1")} />}
-              {builder && <BuilderFace builder={builder} className="mr-1" />}
+              {builder && <BuilderFace builder={builder} className="pointer-events-auto mr-1" />}
             </span>
           </div>
         </article>

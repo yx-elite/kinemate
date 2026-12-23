@@ -27,7 +27,7 @@ export const TOUR_LABEL = "Showcase tour";
 export const TourIcon = Clapperboard;
 
 /** Each camera move by its name on screen. */
-export const MOVE_NAMES: Record<TourMove, string> = { push: "Push in", orbit: "Orbit", crane: "Crane up", slide: "Slide", pull: "Pull back" };
+const MOVE_NAMES: Record<TourMove, string> = { push: "Push in", orbit: "Orbit", crane: "Crane up", slide: "Slide", pull: "Pull back" };
 const MOVES = (Object.keys(MOVE_NAMES) as TourMove[]).map((value) => ({ value, label: MOVE_NAMES[value] }));
 /** How the tour goes into a shot: the camera glides there, cuts to it, or the picture fades through dark. */
 const TRANSITIONS: readonly { value: TourTransition; label: string }[] = [

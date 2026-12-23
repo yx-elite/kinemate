@@ -11,7 +11,7 @@ import { loadSettings } from "./settings-store.ts";
 import { listRecent } from "./recent.ts";
 
 async function readWorkspaceOverview({ id, path: root }: RecentWorkspace) {
-  const base = { id, path: root, folder: displayPath(path.dirname(root)), network: await isNetworkPath(root) };
+  const base = { id, path: root };
   const fallbackName = path.basename(root, WORKSPACE_SUFFIX);
   const read = await catchKinemateError(Promise.all([readJson(workspacePaths(root).file, WorkspaceFile), listModules(root)]));
   if (read instanceof KinemateError) return { ...base, name: fallbackName, modules: [], problem: read.message };
@@ -58,10 +58,10 @@ export async function loadHome(): Promise<{ workspaces: WorkspaceCard[]; lately:
   const pins = new Set(settings.pinned);
   const workspaces = read
     .map(async ({ modules, ...rest }) => ({ ...rest, count: modules.length, modules: await moduleCards(rest, modules, { most: SHOWN, settings }) }));
-  const lately = settings.recentModules.flatMap(({ workspaceId, moduleId, lastOpenedAt }) => {
+  const lately = settings.recentModules.flatMap(({ workspaceId, moduleId }) => {
     const workspace = read.find(({ id }) => id === workspaceId);
     const module = workspace?.modules.find(({ id }) => id === moduleId);
-    return workspace && module ? [{ workspace: { id: workspace.id, name: workspace.name }, module, openedAt: lastOpenedAt }] : [];
+    return workspace && module ? [{ workspace: { id: workspace.id, name: workspace.name }, module }] : [];
   });
   return {
     workspaces: (await Promise.all(workspaces)).sort((a, b) => usualOrder({ ...a, pinned: pins.has(pinOf(a.id)) }, { ...b, pinned: pins.has(pinOf(b.id)) })),
@@ -93,5 +93,5 @@ export async function listSearchWorkspaces(): Promise<SearchWorkspace[]> {
   // Every workspace on the list, also one whose share is away: it comes with its problem, so the
   // desktop app's tabs keep it instead of closing them.
   const items = await Promise.all((await loadSettings()).recentWorkspaces.toSorted((a, b) => b.lastOpenedAt.localeCompare(a.lastOpenedAt)).map(readWorkspaceOverview));
-  return items.map(({ id, name, folder, network, modules, problem }) => ({ id, name, folder, network, modules, problem }));
+  return Promise.all(items.map(async ({ path: root, ...item }) => ({ ...item, folder: displayPath(path.dirname(root)), network: await isNetworkPath(root) })));
 }

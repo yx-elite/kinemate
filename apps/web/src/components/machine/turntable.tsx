@@ -11,16 +11,16 @@ const FOLLOW = 9;
 /**
  * A machine on its card, which turns as you move the pointer across the card (`data-turns`). It
  * follows softly, and swings back to its usual side when you leave. The pictures are opened when you point
- * at it and let go once it is back, so a page full of machines costs no more than their stills.
+ * at it and let go once it is back, so a page full of machines costs no more than their stills. Where it never `turns`, only its still shows.
  */
-export function Turntable({ shots: { still, frames }, className, style }: { shots: MachineShots; className?: string; style?: CSSProperties }) {
+export function Turntable({ shots: { still, frames }, turns = true, className, style }: { shots: MachineShots; turns?: boolean; className?: string; style?: CSSProperties }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const less = useReducedMotion();
   useEffect(() => {
     const board = canvas.current;
     const card = board?.closest<HTMLElement>("[data-turns]");
     const pen = board?.getContext("2d");
-    if (less || !board || !card || !pen || frames.length < 2) return;
+    if (less || !turns || !board || !card || !pen || frames.length < 2) return;
     let pictures: ImageBitmap[] = [];
     let inside = false;
     let frame = 0;
@@ -87,7 +87,7 @@ export function Turntable({ shots: { still, frames }, className, style }: { shot
       card.removeEventListener("pointerleave", leave);
       close();
     };
-  }, [less, frames]);
+  }, [less, turns, frames]);
   return (
     <span aria-hidden className={cn("turntable", className)} style={style}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a picture made in this browser, not a file of the app */}

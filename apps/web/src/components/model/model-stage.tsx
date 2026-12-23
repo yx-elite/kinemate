@@ -58,6 +58,7 @@ import { OtherFileNote, ViewingBanner } from "./viewing-banner";
 import { CARD_TITLE, STAGE_NOTE, STAGE_TOP } from "./stage-card";
 import { PanelEmpty, PanelHead, PanelProvider, usePanel } from "./panel";
 import { DockPlace, EDGE, PanelFrame, type PanelNames, PanelSide, usePanelGrips } from "./panel-frame";
+import { shareStack } from "./panels";
 import { usePanels } from "./use-panels";
 import { StageNav } from "./stage-nav";
 import type { StepFile } from "./version-switch";
@@ -92,12 +93,12 @@ const NO_ARROWS: ArrowChoices = {};
  * loads the model again. `view` says which: "model" has the parts tree on the left, "look" has the
  * light and quality settings on the right, and "motion" the chat that finds what moves.
  *
- * The 3D stage fills the whole shell, and the controls float on it. A bar floats
- * along the top, and the parts tree floats under it on the left, or opens as a drawer on a phone.
- * The model is framed in the free part beside the open tree. The side panel and menus lie over the
- * stage and never move it. The processing card floats at the bottom while a job runs. The 3D
- * preview fills the stage once processing has made its file. `revision` is the one on the stage,
- * or null before the first import.
+ * The 3D stage fills the whole shell, and everything else lies over it: the bar along the top, the
+ * tools and the cube at the foot, and the panels with the parts, the details and the chat, each on a
+ * side or floating (`usePanels`), or as drawers on a phone. The timeline runs along the foot on Motion.
+ * The model is framed in the part they leave free. The app's side panel and menus never move it. The
+ * processing card floats at the bottom while a job runs. The 3D preview fills the stage once
+ * processing has made its file. `revision` is the one on the stage, or null before the first import.
  */
 export function ModelStage({
   workspace,
@@ -163,8 +164,6 @@ export function ModelStage({
   const [preview, setPreview] = useState<PreviewState>("loading");
   const dark = useDark();
   const phone = usePhone();
-  // The parts card and the part's menu show on Model, Motion and Look.
-  const treeHere = page === "model" || page === "motion" || page === "look";
   const [look, changeLook] = useTreeLook(page === "model" ? undefined : page);
   const lookApi = moduleApi(workspaceId, moduleId, "look");
   const placement = usePlacement(moduleApi(workspaceId, moduleId, "placement"), savedPlacement, canEdit);
@@ -292,7 +291,7 @@ export function ModelStage({
     const chatting = canEdit && shown;
     const onPage: MenuEntry[] = [
       ...(page === "model" ? [{ label: "Open material in Look", icon: Palette, href: lookHref(workspaceId, moduleId, asked) }] : []),
-      ...(page === "look" ? [{ label: "Change its material", icon: Palette, onClick: () => select(path) }] : []),
+      ...(page === "look" ? [{ label: "Change its material", icon: Palette, onClick: () => { select(path); showDetails(); } }] : []),
       ...(facts && page === "model" ? [{ label: facts.fastener ? "Not a fastener" : "Mark as fastener", icon: Bolt, onClick: () => void fasteners.mark(path, !facts.fastener) }] : []),
       ...(mover ? [{ label: `Show ${mover.name}`, icon: Boxes, onClick: () => setStepMarked(mover.parts) }] : []),
       ...(!mover && canMake && !makeMove.draft ? [{ label: "Make this move", icon: Move, onClick: () => startMove(path) }] : []),
@@ -351,17 +350,19 @@ export function ModelStage({
   }
   /** Which step of the timeline is chosen, whose card the details panel shows. */
   const [chosenStep, setChosenStep] = useState<string | null>(null);
-  /** Shows what you chose in the details panel. While you chat, a part you click stays in the chat's company. */
+  /** Shows what you chose in the details panel. */
   const showDetails = () => {
     if (panels.docks && !panels.floats("details")) panels.show("details");
   };
+  /** Whether the details would cover the chat you have open. */
+  const chatInTheWay = chatOpen && shareStack(panels.places, "chat", "details");
   const usual = (id: "parts" | "details" | "chat") => !phone && panels.floats(id) && !panels.at[id];
   /** How far a floating card at the right steps aside for the open chat, when both stand in that corner. */
   const chatRoom = chatOpen && usual("chat") ? EDGE + motionWidth : 0;
   /** How much of the stage's right side is covered: the panels docked there, or the floating chat and look settings in their corner. */
-  const besideRight = phone ? 0 : panels.right + (chatRoom || 0) + (page === "look" && usual("details") ? EDGE + lookWidth : 0);
+  const besideRight = phone ? 0 : panels.right + chatRoom + (page === "look" && usual("details") ? EDGE + lookWidth : 0);
   /** The same on the left: the docked panels, or the floating parts card. */
-  const besideLeft = phone ? 0 : panels.left + (treeHere && tree && usual("parts") && !look.shut ? EDGE + look.width : 0);
+  const besideLeft = phone ? 0 : panels.left + (tree && usual("parts") && !look.shut ? EDGE + look.width : 0);
   /** The dock at the bottom of the stage, where the chat's bar waits while the card is shut. */
   const [dock, setDock] = useState<HTMLElement | null>(null);
   /** Parts the chat marks, such as one moving group or what Claude looks at. */
@@ -370,22 +371,22 @@ export function ModelStage({
   const [pointed, setPointed] = useState<readonly string[]>(NO_PATHS);
   /** Counts the clicks beside the machine: each one clears everything chosen or marked, in the chat and on the timeline too. */
   const [clears, setClears] = useState(0);
+  /** Chooses a part, by a click on it or on its row, and on the Model page shows its card. While you chat, the chat stays in front. */
+  const choosePart = (path: string) => {
+    select(path);
+    if (page === "model" && !chatInTheWay) showDetails();
+  };
   /** A click on the model chooses its part. Beside the machine it clears everything: no part, no marked group, no chosen step, nothing see-through. */
   const pick = (path: string | null) => {
     // While you make a move, a click on a part adds it to the move or takes it away.
     if (makeMove.draft) return void (path && makeMove.toggle(path));
-    select(path);
-    if (path !== null) return void (page === "model" && !chatOpen && showDetails());
+    if (path !== null) return choosePart(path);
+    select(null);
     setMarked(NO_PATHS);
     setStepMarked(NO_PATHS);
     setStepArrow(null);
     view.current?.seeThrough(null);
     setClears((count) => count + 1);
-  };
-  /** A row of the parts tree chooses its part, and its card shows on the Model page. */
-  const chooseRow = (path: string) => {
-    select(path);
-    if (page === "model" && !chatOpen) showDetails();
   };
   /** The card of the move you make, on the stage's right, or under the bar on a phone. Away while you pick a face for it, so the hint shows. */
   const moveCard = makeMove.draft && !facePick.picking && (
@@ -457,7 +458,7 @@ export function ModelStage({
   const nameDocked = panels.docks && panels.sides.left.open && !aside;
   const tools = useRef<HTMLDivElement>(null);
   const toolsWide = useBox(tools, Boolean(shown))?.width ?? 280;
-  const ask = askPlace({ wide: free, left, right, tools: toolsWide });
+  const ask = askPlace({ wide: free, left, tools: toolsWide });
   useTourKey(page === "motion" && Boolean(shown) && showcase.shots.length > 0 && !touring, () => {
     showcase.setPath(false);
     showcase.play();
@@ -536,10 +537,10 @@ export function ModelStage({
       onClear={() => select(null)}
     />
   );
-  const partsTree = treeHere && tree && revision && (
-    <TreePlace nodes={tree.nodes} revision={revision} phone={phone} away={aside} look={look} change={changeLook} selected={selected} onSelect={makeMove.draft ? makeMove.toggle : chooseRow} hiding={hiding} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} nameOf={nameOf} kindOf={kindOf} />
+  const partsTree = tree && revision && (
+    <TreePlace nodes={tree.nodes} revision={revision} phone={phone} away={aside} look={look} change={changeLook} selected={selected} onSelect={makeMove.draft ? makeMove.toggle : choosePart} onShow={() => panels.show("parts")} hiding={hiding} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} nameOf={nameOf} kindOf={kindOf} />
   );
-  const readingTree = treeHere && !phone && revision && !tree && (tree === undefined || (job && isLive(job)));
+  const readingTree = !phone && revision && !tree && (tree === undefined || (job && isLive(job)));
 
   return (
     <div ref={stageBox} style={{ ...backdrop.style, "--dock": `${dockRoom}px`, "--left": `${left}px`, "--right": `${right}px` } as CSSProperties} className="stage-floor @container/stage absolute inset-0 overflow-clip max-md:top-band">
@@ -596,10 +597,10 @@ export function ModelStage({
             onMiddles={measuredGroups}
             onSizes={measured}
             onPick={pick}
-            onMenu={treeHere ? (path, at) => {
+            onMenu={(path, at) => {
               if (path !== null) select(path);
               setStageMenu({ path, at });
-            } : undefined}
+            }}
             onSquare={setSquare}
             onState={setPreview}
             onCost={counting ? setCost : undefined}
@@ -610,7 +611,7 @@ export function ModelStage({
       {!shown && <Waiting tone={backdrop.style ? (backdrop.dark ? "dark" : "light") : undefined}>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId), ofVersion: Boolean(version) })}</Waiting>}
       <Away away={touring}>
       {/* A saved version has nothing to undo, no chat and no version to save: those all act on the module as it is now. */}
-      <StageNav workspace={workspace} module={module} shown={{ version, revision, on: module.revision, revisions, versions, onRead: readVersions }} current={page} left={left} right={right} docked={nameDocked ? panels.sides.left.width + (panels.sides.left.strip ? panels.sides.left.strip : 0) : null} free={free} edit={!phone && !viewingWhy && <UndoRedo history={history} />}>
+      <StageNav workspace={workspace} module={module} shown={{ version, revision, on: module.revision, revisions, versions, onRead: readVersions }} current={page} left={left} right={right} docked={nameDocked ? panels.sides.left.covers : null} free={free} edit={!phone && !viewingWhy && <UndoRedo history={history} />}>
         <div style={phone ? undefined : { maxWidth: free - 2 * EDGE }} className={cn("on-stage flex items-center gap-2", !phone && "min-w-0")}>
           {phone && !viewingWhy && <ChatButton open={phoneChat} onToggle={() => setPhoneChat(!phoneChat)} />}
           {revision && !otherFile && <ShareButton small={free < 940} workspaceId={workspaceId} moduleId={moduleId} name={module.name} versions={versions} onRead={readVersions} shown={version?.id ?? null} />}
@@ -758,7 +759,7 @@ export function ModelStage({
           {(["left", "right"] as const).map((side) => (
             <PanelSide key={side} side={side} panels={panels} names={names} grips={grips} here={(id) => id !== "chat" || chatHere} shown={!aside} />
           ))}
-          {treeHere && (partsTree || readingTree || !panels.floats("parts")) && (
+          {(partsTree || readingTree || !panels.floats("parts")) && (
             <PanelFrame
               id="parts"
               label="Parts tree"
@@ -767,7 +768,7 @@ export function ModelStage({
               shown={!aside}
               float={{ corner: { top: 60, left: EDGE }, width: look.width, range: TREE_WIDTH, onWidth: (width) => changeLook({ width }), resize: "Resize the parts tree" }}
             >
-              {partsTree || (readingTree ? <TreeSkeleton /> : <PanelEmpty title="No parts yet">They show once the STEP file is read.</PanelEmpty>)}
+              {partsTree || (readingTree ? <TreeSkeleton /> : <EmptyPanel title="No parts yet">They show once the STEP file is read.</EmptyPanel>)}
             </PanelFrame>
           )}
           <PanelFrame
@@ -779,11 +780,11 @@ export function ModelStage({
             float={page === "look" ? { corner: { top: 60, right: EDGE }, aside: chatRoom, width: lookWidth, range: LOOK_WIDTH, onWidth: setLookWidth, resize: "Resize the look settings" } : { corner: { top: 60, right: EDGE }, aside: chatRoom, bare: true }}
           >
             {page === "look" && shown && lookSettings(true)}
-            {page === "model" && (selectedPart || (!panels.floats("details") && <NoDetails title="No part chosen">Click a part of the machine, or a row of the parts.</NoDetails>))}
+            {page === "model" && (selectedPart || (!panels.floats("details") && <EmptyPanel title="No part chosen">Click a part of the machine, or a row of the parts.</EmptyPanel>))}
             {page === "motion" && (
               <>
-                {!panels.floats("details") && !chosenStep && !moveCard && (
-                  <NoDetails title="No step chosen">{motionFile.motion ? "Click a step on the timeline to see and change it." : `Ask ${AGENT} to find what moves. Its steps show on the timeline.`}</NoDetails>
+                {!panels.floats("details") && !(motionFile.motion && chosenStep) && !moveCard && (
+                  <EmptyPanel title="No step chosen">{motionFile.motion ? "Click a step on the timeline to see and change it." : `Ask ${AGENT} to find what moves. Its steps show on the timeline.`}</EmptyPanel>
                 )}
                 <div ref={setCardPlace} className={cn("flex min-h-0 flex-col", panels.floats("details") ? "items-end" : "absolute inset-0")}>
                   <PanelProvider value={grips.place("details")}>
@@ -825,7 +826,7 @@ export function ModelStage({
             onChosen={setChosenStep}
             onOpenCard={showDetails}
             flush={flush}
-            names={panels.sides.left.used ? Math.min(420, panels.sides.left.width + (panels.sides.left.strip && panels.sides.left.open ? panels.sides.left.strip : 0)) : undefined}
+            names={panels.sides.left.used ? Math.min(420, panels.sides.left.open ? panels.sides.left.covers : panels.sides.left.width) : undefined}
             middles={middles}
             boxes={boxes}
             onAsk={(steps) => chat.current?.ask(steps)}
@@ -899,8 +900,8 @@ const PANEL_NAMES: Record<"model" | "look" | "motion", PanelNames> = {
   motion: { parts: PARTS_NAME, details: { label: "Step", icon: still(ChartNoAxesGantt) }, chat: CHAT_NAME },
 };
 
-/** The title row and words of a docked details panel while nothing is chosen. */
-function NoDetails({ title, children }: { title: string; children: ReactNode }) {
+/** The title row and words of a docked panel while it has nothing to show, such as before you choose a part. */
+function EmptyPanel({ title, children }: { title: string; children: ReactNode }) {
   return (
     <>
       <PanelHead>
@@ -924,7 +925,7 @@ const FOOT_BAR = 44;
  * lifted over the tools (`lift`), and the cube with its readouts over both (`cubeLift`). `room` is how wide it may open.
  * Open, it then covers the tools (`overTools`) or the cube (`overCube`), which step aside.
  */
-function askPlace({ wide, left, right, tools }: { wide: number; left: number; right: number; tools: number }) {
+function askPlace({ wide, left, tools }: { wide: number; left: number; tools: number }) {
   const middle = left + wide / 2;
   const end = left + wide - EDGE - tools - EDGE;
   const start = left + EDGE + READOUTS;
@@ -932,7 +933,7 @@ function askPlace({ wide, left, right, tools }: { wide: number; left: number; ri
   const x = Math.round(fits ? Math.min(middle, end - ASK_WIDE / 2) : middle);
   const room = Math.round(2 * Math.min(x - left - EDGE, left + wide - EDGE - x));
   const half = Math.min(ASK_OPEN, room) / 2;
-  return { x, lift: fits ? 0 : FOOT_BAR, cubeLift: fits ? 0 : 2 * FOOT_BAR, room, overTools: x + half > end || !fits || right < 0, overCube: x - half < left + CUBE };
+  return { x, lift: fits ? 0 : FOOT_BAR, cubeLift: fits ? 0 : 2 * FOOT_BAR, room, overTools: x + half > end || !fits, overCube: x - half < left + CUBE };
 }
 
 /** One file of the current revision: undefined until read, then the file, or null while it is missing. */
@@ -1123,8 +1124,7 @@ const LEAVE_MS = 400;
 
 /**
  * The parts tree in its panel, or in a drawer on a phone. Floating, its card folds down to its title,
- * and the browser remembers it. Its foot
- * says what is hidden, also while folded (`HiddenFoot`). A right-click on a row, or its "...",
+ * and the browser remembers it. Its foot says what is hidden, also while folded (`HiddenFoot`). A right-click on a row, or its "...",
  * opens the row's menu: `menuOf` a part or sub-assembly, or for a row of copies, open and hide.
  */
 function TreePlace({
@@ -1136,6 +1136,7 @@ function TreePlace({
   change,
   selected,
   onSelect,
+  onShow,
   hiding,
   fasteners,
   canEdit,
@@ -1146,12 +1147,14 @@ function TreePlace({
   nodes: TreeFile["nodes"];
   revision: string;
   phone: boolean;
-  /** True while the card steps aside, such as while the chat is open: then ⌘F is the browser's own search again. */
+  /** True while the parts step aside, such as during a tour: then ⌘F is the browser's own search again. */
   away: boolean;
   look: TreeLook;
   change: (next: Partial<TreeLook>) => void;
   selected: string | null;
   onSelect: (path: string) => void;
+  /** Brings the parts to the front of the side they are docked on, and unfolds that side. */
+  onShow: () => void;
   hiding: HiddenParts;
   fasteners: Fasteners;
   canEdit: boolean;
@@ -1174,6 +1177,8 @@ function TreePlace({
   const { find } = state;
   const openFind = (shown: boolean) => {
     if (shown && shut) change({ shut: false });
+    // Docked, the parts may be folded away or stand behind another panel.
+    if (shown && side) onShow();
     find.show(shown);
   };
   const tools = (
@@ -1227,9 +1232,9 @@ function TreePlace({
             )}
           </div>
         </PanelHead>
-        {/* One grid row that goes from all the room to none, so the card folds smoothly at any height. Folded, the rows are gone for readers too, once the fold ends. */}
+        {/* One grid row that goes from all the room to none, so the card folds smoothly at any height. Folded, the rows are gone for readers too, once the fold ends. Open, they are there at once, so the search can take focus. */}
         <div inert={shut} className={cn("grid min-h-0 flex-auto transition-[grid-template-rows]", GLIDE, shut ? "grid-rows-[0fr]" : "grid-rows-[1fr]")}>
-          <div className={cn("flex min-h-0 flex-col overflow-hidden transition-[visibility] duration-300", shut && "invisible")}>{tree}</div>
+          <div className={cn("flex min-h-0 flex-col overflow-hidden", shut && "invisible transition-[visibility] duration-300")}>{tree}</div>
         </div>
         {foot}
         {rowMenuShown}

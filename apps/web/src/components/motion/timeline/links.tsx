@@ -1,13 +1,12 @@
 "use client";
 
-import type { MotionStep, StepTime } from "@kinemate/schema";
+import { type MotionStep, type StepTime, waitsFor } from "@kinemate/schema";
 import { type CSSProperties, memo } from "react";
-import { FOLDED_BAR, barOf, type Scale, type Sizes } from "./lane";
+import { FOLDED_BAR, barOf, placeOf, type Scale, type Sizes } from "./lane";
 import { type LinkShape, linkShape } from "./link-shape";
 import { type PointedStore, usePointed } from "./pointed";
 import type { Hue } from "./rows";
 import type { Phase } from "./use-player";
-import { PAD } from "./use-window";
 
 /** How fast the small light goes along a line, in pixels a second, and the least and most time it takes. */
 const LIGHT = { speed: 105, least: 1.5, most: 2.8 };
@@ -26,18 +25,15 @@ export type LinkMap = {
   sizes: Sizes;
 };
 
-/** The step a step waits for, when it starts after or with one. */
-export const beforeOf = ({ start }: MotionStep) => ("after" in start ? start.after : "with" in start ? start.with : undefined);
-
 /** The line that starts step `id`, or null for one on the same row, off the chart, or out of what is drawn. */
 function linkTo(map: LinkMap, id: string): (LinkShape & { hue: Hue }) | null {
   const step = map.steps.get(id);
-  const before = step && beforeOf(step);
+  const before = step && waitsFor(step.start);
   const [from, to] = [before === undefined ? undefined : map.places.get(before), map.places.get(id)];
   const [first, second] = [before === undefined ? undefined : map.times.get(before), map.times.get(id)];
   if (!step || !from || !to || !first || !second || Math.abs(from.y - to.y) < 1) return null;
   const { perSecond, from: left, to: right } = map.scale;
-  const xOf = (seconds: number) => Math.round(PAD + seconds * perSecond);
+  const xOf = (seconds: number) => placeOf(seconds, perSecond);
   if (xOf(Math.max(first.end, second.end)) < left || xOf(Math.min(first.start, second.start)) > right) return null;
   const half = (from.folded ? FOLDED_BAR : barOf(map.sizes).height) / 2;
   return { ...linkShape({ a0: xOf(first.start), a1: xOf(first.end) - 1, b0: xOf(second.start), ya: from.y, yb: to.y, half, together: "with" in step.start }), hue: to.hue };
@@ -52,7 +48,7 @@ function Link({ map, id, kind, lit }: { map: LinkMap; id: string; kind: Kind; li
   const takes = Math.max(LIGHT.least, Math.min(LIGHT.most, link.long / LIGHT.speed));
   const light = (tail: number, shows: number) => <path d={link.d} className="tl-light" style={{ "--tail": `${tail}px`, "--shows": shows, "--takes": `${takes.toFixed(2)}s` } as CSSProperties} />;
   return (
-    <g data-hue={link.hue} data-kind={kind} data-link={id} className="tl-link" style={{ "--long": `${Math.ceil(link.long) + 1}px` } as CSSProperties}>
+    <g data-hue={link.hue} data-kind={kind} className="tl-link" style={{ "--long": `${Math.ceil(link.long) + 1}px` } as CSSProperties}>
       <path data-line="" d={link.d} data-waits={link.waits || undefined} />
       <path data-head="" d={link.head} />
       {kind !== "all" && <circle cx={link.x} cy={link.y} r={2.5} />}

@@ -1,6 +1,5 @@
 "use client";
 
-import { Mark } from "@kinemate/design";
 import { Folder } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -8,7 +7,7 @@ import type { CSSProperties, ReactElement, ReactNode, Ref } from "react";
 import { cn } from "cn";
 import { dotsOnHover } from "@/components/action-menu";
 import { useIconHover } from "@/components/animated-icon";
-import { BrandName } from "@/components/brand-name";
+import { BrandMark, BrandName } from "@/components/brand-name";
 import { HomeIcon } from "@/components/icons/home";
 import { PanelLeftCloseIcon } from "@/components/icons/panel-left-close";
 import { PanelLeftOpenIcon } from "@/components/icons/panel-left-open";
@@ -95,8 +94,7 @@ export function Sidebar({ ref, current, you, panel, over, within }: { ref: Ref<H
         {/* The logo stands in the same 56 px band as a page's top bar. */}
         <div className="relative flex h-band shrink-0 items-center max-md:mr-2 max-md:h-auto max-md:w-auto">
           <Link href="/" aria-label="Kinemate home" className="side-logo focus-ring grid size-9 shrink-0 place-items-center">
-            <Mark theme="light" size={26} decorative className="dark:hidden" />
-            <Mark theme="dark" size={26} decorative className="hidden dark:block" />
+            <BrandMark size={26} />
           </Link>
           <span aria-hidden className="side-words pl-1 text-[15px]">
             <BrandName />

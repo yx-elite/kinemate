@@ -3,6 +3,7 @@
 import { cn } from "cn";
 import { motion } from "motion/react";
 import { AGENT } from "@/lib/agent";
+import { EASE_FLUID } from "@/lib/glide";
 
 /** How long the cursor takes to glide to the next bar. */
 export const CURSOR_GLIDE_S = 0.35;
@@ -21,7 +22,9 @@ export function setKinoraActing(on: boolean) {
  * Kinora makes. It glides to a bar, then holds it and follows each frame while it drags. It never
  * takes the pointer, and it moves by transform only. Not drawn when the computer asks for less motion.
  */
-export function KinoraCursor({ x, y, held, flip = false }: { x: number; y: number; held: boolean; flip?: boolean }) {
+export function KinoraCursor({ x, y, held, flip }: { x: number; y: number; held: boolean; flip: boolean }) {
+  // While it holds a bar it follows each frame; between bars it glides.
+  const glide = held ? { duration: 0 } : { duration: CURSOR_GLIDE_S, ease: EASE_FLUID };
   return (
     <motion.div
       aria-hidden
@@ -30,8 +33,7 @@ export function KinoraCursor({ x, y, held, flip = false }: { x: number; y: numbe
       initial={{ x, y, opacity: 0, scale: 0.8 }}
       animate={{ x, y, opacity: 1, scale: held ? 0.9 : 1 }}
       exit={{ opacity: 0, scale: 0.8, transition: { duration: 0.15 } }}
-      // While it holds a bar it follows each frame; between bars it glides.
-      transition={{ x: held ? { duration: 0 } : { duration: CURSOR_GLIDE_S, ease: [0.22, 1, 0.36, 1] }, y: held ? { duration: 0 } : { duration: CURSOR_GLIDE_S, ease: [0.22, 1, 0.36, 1] }, default: { duration: 0.15 } }}
+      transition={{ x: glide, y: glide, default: { duration: 0.15 } }}
     >
       <svg width="16" height="18" viewBox="0 0 16 18" className="-mt-px -ml-px shrink-0 overflow-visible">
         <path d="M1.5 1.5 L14 9.2 L8.2 10.4 L5.2 16 Z" strokeWidth={1.5} strokeLinejoin="round" className="fill-lime stroke-carbon" />

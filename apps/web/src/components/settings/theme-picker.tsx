@@ -10,6 +10,7 @@ import { type Choice, Segmented } from "@/components/segmented";
 import { still } from "@/components/still-icon";
 import { resolvedAppearance } from "@/hooks/use-dark";
 import { api } from "@/lib/api";
+import { lessMotion } from "@/lib/glide";
 
 const THEMES: Choice<Theme>[] = [
   { value: "light", label: "Light", icon: SunIcon },
@@ -31,7 +32,7 @@ function applyTheme(next: Theme) {
   const current = (root.dataset.theme as Theme | undefined) ?? "system";
   const canAnimate =
     typeof document.startViewTransition === "function" &&
-    !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+    !lessMotion() &&
     resolvedAppearance(current) !== resolvedAppearance(next);
 
   if (!canAnimate) {

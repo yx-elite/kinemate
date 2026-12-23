@@ -1,6 +1,6 @@
 import { applyChanges, type MotionFile, motionProblems, timing } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { newStep, nextEnd, nudged, phaseAt, removal, sectionsOf, startAt, startAtTime, rulerMarks, scrollAfterZoom, stepBeside, stepOrder, tickEvery, zoomMost } from "./layout";
+import { armsOf, newStep, nextEnd, nudged, phaseAt, removal, rulerMarks, scrollAfterZoom, sectionsOf, startAt, startAtTime, stepBeside, stepOrder, stepsNear, tickEvery, zoomMost } from "./layout";
 
 const finding = { evidence: "seen", sure: "high" } as const;
 const motion: MotionFile = {
@@ -26,6 +26,9 @@ const motion: MotionFile = {
 };
 const { times } = timing(motion.steps);
 
+/** A pulley that turns with `belt`. */
+const pulley = (id: string, name: string, belt: string) => ({ id, name, kind: "turn" as const, parts: [id], axis: [0, 1, 0] as [number, number, number], origin: [0, 0, 0] as [number, number, number], travel: 360, modelledAt: 0, drivenBy: { belt, diameter: 60 }, ...finding });
+
 describe("the timeline's rows", () => {
   it("puts the belts first, then each group under its nearest station, and what the machine carries last", () => {
     const middles = new Map([
@@ -44,7 +47,6 @@ describe("the timeline's rows", () => {
   });
 
   it("puts the pulleys that only turn with their belt under one heading before what is carried, each its own row, by their belts", () => {
-    const pulley = (id: string, name: string, belt: string) => ({ id, name, kind: "turn" as const, parts: [id], axis: [0, 1, 0] as [number, number, number], origin: [0, 0, 0] as [number, number, number], travel: 360, modelledAt: 0, drivenBy: { belt, diameter: 60 }, ...finding });
     const belts = [...motion.belts, { ...motion.belts[0], id: "return", name: "Return belt" }];
     const withPulleys = { ...motion, belts, groups: [pulley("r-end", "Return end pulley", "return"), pulley("t-end", "Top end pulley", "top"), ...motion.groups, pulley("t-drive", "Top drive pulley", "top")] };
     const sections = sectionsOf(withPulleys, times);
@@ -60,12 +62,48 @@ describe("the timeline's rows", () => {
     expect(sectionsOf(stepped, timing(stepped.steps).times).at(-2)!.rows.map((row) => row.id)).toEqual(["t-drive", "r-end"]);
   });
 
+  it("takes no pulley that only turns with its belt for a joint of an arm", () => {
+    const [stopper, lift, arm] = motion.groups;
+    // A turn on a slide, with a pulley on the turn: three deep, but only two of them move.
+    const mounted = { ...motion, groups: [stopper, lift, { ...arm, on: "lift" }, { ...pulley("drum", "Drum", "top"), on: "arm" }] } as MotionFile;
+    expect(armsOf(mounted)).toEqual([]);
+    expect(sectionsOf(mounted, times).at(-1)).toMatchObject({ name: "Coupled pulleys", rows: [{ id: "drum", follows: "top" }] });
+  });
+
+  it("gives a heading whose name is taken a number", () => {
+    const middles = new Map([
+      ["stop1", [0, 0, 900] as const],
+      ["lift", [1000, 0, 900] as const],
+      ["arm", [2000, 0, 900] as const],
+    ]);
+    const stations = [0, 1000, 2000].map((x, at) => ({ name: at === 1 ? "Lift 2" : "Lift", at: [x, 0, 900] as [number, number, number] }));
+    expect(sectionsOf({ ...motion, stations }, times, middles).map((section) => section.name)).toEqual(["Belts", "Lift", "Lift 2", "Lift 3", "Carried"]);
+  });
+
   it("keeps the groups the 3D view hasn't placed under one heading until it has", () => {
     expect(sectionsOf(motion, times).map((section) => [section.name, section.rows.map((row) => row.id)])).toEqual([
       ["Belts", ["top"]],
       ["Not at a station", ["stop1", "lift", "arm"]],
       ["Carried", ["pallet"]],
     ]);
+  });
+});
+
+describe("the steps of a row to draw", () => {
+  // The lift goes up from 2 s to 3 s, waits, and goes down from 3.5 s to 4.5 s.
+  const row = motion.steps.filter((step) => step.do === "move" && step.group === "lift");
+  const near = (from: number, to: number) => stepsNear(row, times, from, to).map(({ step, at }) => `${at} ${step.id}`);
+
+  it("are those in sight, and the one before a wait that goes on in sight", () => {
+    expect(near(0, 10)).toEqual(["0 lift-up", "1 lift-down"]);
+    expect(near(0, 1)).toEqual([]);
+    expect(near(2.5, 2.8)).toEqual(["0 lift-up"]);
+    expect(near(3.2, 3.4)).toEqual(["0 lift-up"]);
+    expect(near(4, 10)).toEqual(["1 lift-down"]);
+  });
+
+  it("leave out a step that is gone, which a row on its way out still holds", () => {
+    expect(stepsNear([{ ...row[0], id: "gone" }, row[1]], times, 0, 10).map(({ step }) => step.id)).toEqual(["lift-down"]);
   });
 });
 

@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS, DEFAULT_VOICE, SettingsChange, USUAL_SHARE } from "@k
 import { beforeEach, describe, expect, it } from "vitest";
 import { InvalidFileError } from "./errors.ts";
 import { addRecent } from "./recent.ts";
-import { deleteSkill, dropProvider, loadSettings, saveProvider, saveSettings, saveSkill, settingsPath, skipWelcome, tryLoadSettings, updateSettings } from "./settings-store.ts";
+import { deleteSkill, dropProvider, forgetPins, loadSettings, saveProvider, saveSettings, saveSkill, settingsPath, skipWelcome, tryLoadSettings, updateSettings } from "./settings-store.ts";
 
 beforeEach(async () => {
   process.env.KINEMATE_HOME = await mkdtemp(path.join(os.tmpdir(), "km-home-"));
@@ -132,6 +132,23 @@ describe("settings store", () => {
     expect(first.status).toBe("rejected");
     expect(second.status).toBe("fulfilled");
     expect((await loadSettings()).theme).toBe("dark");
+  });
+
+  it("keeps each pin when two windows each pin another module, and takes off only the one you name", async () => {
+    const pin = (id: string, on: boolean) => saveSettings(SettingsChange.parse({ pin: { id, on } }));
+    await Promise.all([pin("line/infeed", true), pin("line/gripper", true)]);
+    await pin("line/infeed", true);
+    expect((await loadSettings()).pinned.toSorted()).toEqual(["line/gripper", "line/infeed"]);
+    await pin("line/infeed", false);
+    expect((await loadSettings()).pinned).toEqual(["line/gripper"]);
+  });
+
+  it("forgets the pins of what was deleted, a workspace's with those of its modules, and no others", async () => {
+    for (const id of ["line", "line/infeed", "line/infeed-2", "line-2"]) await saveSettings({ pin: { id, on: true } });
+    await forgetPins("line/infeed");
+    expect((await loadSettings()).pinned).toEqual(["line", "line/infeed-2", "line-2"]);
+    await forgetPins("line");
+    expect((await loadSettings()).pinned).toEqual(["line-2"]);
   });
 
   it("keeps each AI's model when two windows each save another AI's", async () => {

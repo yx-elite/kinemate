@@ -8,7 +8,7 @@ export type KeptShots = { stamp: string; updatedAt: string; frames: Blob[]; whol
 
 const [NAME, STORE] = ["kinemate-machines", "shots"];
 /** The most machines kept. Past it, the one not looked at for longest goes. */
-const MOST = 60;
+const MOST = 150;
 
 let opened: Promise<IDBDatabase> | undefined;
 const open = () =>

@@ -247,7 +247,7 @@ It holds:
 - `recentWorkspaces`: the workspaces on your home page, up to 20, with where each folder is and
   when you last opened it.
 - `recentModules`: the modules you opened, newest first, so the one you opened last stands first in its workspace.
-- `pinned`: the workspaces and modules you pinned to the top of their lists.
+- `pinned`: the workspaces and modules you pinned to the top of their lists. A pin goes when you delete what it is on.
 - `welcomed`: true once you have finished the welcome page.
 - `profile`: the display name and picture you chose. Left out until you choose one.
 - `skills`: the hints you kept to ask Kinora again, each with its name (such as `belts-run-right`),

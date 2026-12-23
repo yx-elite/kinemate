@@ -174,6 +174,8 @@ test("Settings has no tab, the tabs stay as they were, and their shortcuts are l
   // From a page with no tab, Ctrl+Tab goes to the first one.
   await page.keyboard.press("Control+Tab");
   await shows(page, "Infeed, Line");
+  // The tab is chosen before its page is there, and a menu opened meanwhile goes with the old page.
+  await expect(page).toHaveURL(/\/modules\/infeed/);
 
   // The tabs' shortcuts are in the list of shortcuts, only in the desktop app.
   await page.getByRole("button", { name: "Your profile and settings" }).click();

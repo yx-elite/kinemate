@@ -25,11 +25,6 @@ export type TreeRow = {
   open: boolean;
   /** The row this one sits inside, or null at the top. */
   parent: string | null;
-  /**
-   * The branch lines to draw left of the row, one for each level above it: whether the line of
-   * that level goes on below this row. The last one is the row's own: false on a last child.
-   */
-  lines: boolean[];
 };
 
 /** One node, or several copies of one design. */
@@ -37,7 +32,7 @@ type Single = { kind: "node"; node: TreeNode } | { kind: "copies"; key: string; 
 /** A node's children, with copies of one design gathered, in the order the file lists them, and its fasteners in one entry at the end. */
 type Entry = Single | { kind: "fasteners"; key: string; entries: Single[]; paths: string[] };
 
-type TreeIndex = {
+export type TreeIndex = {
   tops: Entry[];
   children: Map<string, Entry[]>;
   nodes: Map<string, TreeNode>;
@@ -103,29 +98,26 @@ export function visibleRows(index: TreeIndex, open: ReadonlySet<string>, keep?: 
           const nodes = entry.nodes.filter((node) => keep.has(node.path));
           return nodes.length ? [{ ...entry, nodes }] : [];
         });
-  const add = (all: Entry[], depth: number, parent: string | null, above: boolean[]) => {
-    const entries = kept(all);
-    for (const [at, entry] of entries.entries()) {
-      // The top rows hang from nothing, so they have no line.
-      const lines = depth === 0 ? [] : [...above, at < entries.length - 1];
+  const add = (all: Entry[], depth: number, parent: string | null) => {
+    for (const entry of kept(all)) {
       if (entry.kind === "fasteners") {
         const isOpen = open.has(entry.key);
-        rows.push({ key: entry.key, path: null, paths: entry.paths, depth, label: "Fasteners", kind: "part", copies: entry.paths.length, fasteners: true, inside: 0, canOpen: true, open: isOpen, parent, lines });
-        if (isOpen) add(entry.entries, depth + 1, entry.key, lines);
+        rows.push({ key: entry.key, path: null, paths: entry.paths, depth, label: "Fasteners", kind: "part", copies: entry.paths.length, fasteners: true, inside: 0, canOpen: true, open: isOpen, parent });
+        if (isOpen) add(entry.entries, depth + 1, entry.key);
       } else if (entry.kind === "copies") {
         const [first] = entry.nodes;
         const isOpen = open.has(entry.key);
-        rows.push({ key: entry.key, path: null, paths: entry.nodes.map((node) => node.path), depth, label: designName(first.name), kind: first.kind, copies: entry.nodes.length, fasteners: false, inside: 0, canOpen: true, open: isOpen, parent, lines });
-        if (isOpen) add(entry.nodes.map((node) => ({ kind: "node", node })), depth + 1, entry.key, lines);
+        rows.push({ key: entry.key, path: null, paths: entry.nodes.map((node) => node.path), depth, label: designName(first.name), kind: first.kind, copies: entry.nodes.length, fasteners: false, inside: 0, canOpen: true, open: isOpen, parent });
+        if (isOpen) add(entry.nodes.map((node) => ({ kind: "node", node })), depth + 1, entry.key);
       } else {
         const inside = index.children.get(entry.node.path) ?? [];
         const isOpen = keep === undefined ? open.has(entry.node.path) : kept(inside).length > 0;
-        rows.push({ key: entry.node.path, path: entry.node.path, paths: [entry.node.path], depth, label: entry.node.name, kind: entry.node.kind, copies: 1, fasteners: false, inside: depth === 0 && alone ? 0 : (index.inside.get(entry.node.path) ?? 0), canOpen: inside.length > 0, open: isOpen, parent, lines });
-        if (isOpen) add(inside, depth + 1, entry.node.path, lines);
+        rows.push({ key: entry.node.path, path: entry.node.path, paths: [entry.node.path], depth, label: entry.node.name, kind: entry.node.kind, copies: 1, fasteners: false, inside: depth === 0 && alone ? 0 : (index.inside.get(entry.node.path) ?? 0), canOpen: inside.length > 0, open: isOpen, parent });
+        if (isOpen) add(inside, depth + 1, entry.node.path);
       }
     }
   };
-  add(index.tops, 0, null, []);
+  add(index.tops, 0, null);
   return rows;
 }
 

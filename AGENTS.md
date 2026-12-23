@@ -376,8 +376,8 @@ truth files say what moves and where each pin is; the score can't score them yet
       it, such as the builder's chip, joins with `on-stage`. In a menu with icons every row has one, 14 px,
       so the words of all rows start on one line. The version switch beside the module's
       name (`VersionSwitch` in `components/model/version-switch.tsx`) says what the stage shows (Current,
-      a saved version or another STEP file), and its menu leads to the others. A card's title
-      row is `CARD_TITLE_ROW` in `components/model/stage-card.ts`: 48 px, with the name as its title
+      a saved version or another STEP file), and its menu leads to the others. A panel's title
+      row is `PanelHead` in `components/model/panel.tsx`: 40 px, with the name as its title
       (`CARD_TITLE`). Everything in the card ends 12 px in, also the icon of the title's button, whose own
       box is 6 px from the side. No line stands under a card's title, and none splits its parts: they
       stand apart by space. Only a foot that stays while the card scrolls (`CARD_FOOT`), such as Reset or
@@ -450,9 +450,7 @@ truth files say what moves and where each pin is; the score can't score them yet
       scrolls uses it, never `overflow-auto`, so every bar looks the same: a 3 px line, 4 px in from
       the edge, that takes no room. Hidden at rest, shown while you scroll or point inside, a little
       darker while you point at it. Only its thumb takes the pointer, so an edge you drag to resize
-      still works beside it. The motion timeline's sideways bar, at its foot while you zoom in, wears
-      the same recipe on a thumb of its own, because its ruler and bars scroll together without a
-      `<ScrollArea>`.
+      still works beside it. The motion timeline has none: the strip over its ruler moves it sideways.
     - `window-drag`, `window-hold`, `tab`, `tab-group`, `tab-ground` and `window-close`
       (`apps/web/src/app/desktop.css`): the desktop app's top row (`DesktopRow` in `components/desktop/`), 40 px,
       only where the app's bridge is (`desktop:` variant, `data-desktop` on `<html>`). It holds one tab for each

@@ -30,7 +30,7 @@ export function createPace() {
 }
 
 /** A moving picture under this many pictures a second looks rough beside the page's own 60. */
-export const ROUGH_BELOW = 50;
+const ROUGH_BELOW = 50;
 /** How many moving pictures say how fast it goes: about a third of a second on a computer that needs help. */
 export const EASE_FRAMES = 10;
 /** How many pictures after a change don't count: making room for a picture of another size takes a moment itself. */

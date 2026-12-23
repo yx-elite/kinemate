@@ -6,7 +6,7 @@ import type { TextSize } from "@kinemate/schema";
 import { cn } from "cn";
 import { Check } from "lucide-react";
 import { ErrorNote } from "@/components/error-note";
-import { LAYOUT_CHOICES, layoutOf, type PanelLayout, placesFor } from "@/components/model/panels";
+import { CORNERS_KEY, LAYOUT_CHOICES, layoutOf, type PanelLayout, placesFor } from "@/components/model/panels";
 import { useSavedChoices } from "@/components/saved-choices";
 import { Segmented } from "@/components/segmented";
 import { keep } from "@/hooks/use-kept";
@@ -23,7 +23,7 @@ export function usePanelLayout() {
     layout: layoutOf(choices.panels),
     error,
     choose(layout: PanelLayout) {
-      keep("km-panels-at", "{}");
+      keep(CORNERS_KEY, "{}");
       choose({ panels: placesFor(layout) });
     },
   };

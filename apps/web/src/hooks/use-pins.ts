@@ -1,3 +1,4 @@
+import { withPin } from "@kinemate/schema";
 import { useRouter } from "next/navigation";
 import { useSavedChoices } from "@/components/saved-choices";
 
@@ -5,10 +6,12 @@ import { useSavedChoices } from "@/components/saved-choices";
 export function usePins() {
   const { choices, choose } = useSavedChoices();
   const router = useRouter();
-  const { pinned } = choices;
+  const isPinned = (pin: string) => choices.pinned.includes(pin);
   return {
-    pinned,
-    isPinned: (pin: string) => pinned.includes(pin),
-    toggle: (pin: string) => void choose({ pinned: pinned.includes(pin) ? pinned.filter((other) => other !== pin) : [...pinned, pin] }).then(() => router.refresh()),
+    isPinned,
+    toggle: (id: string) => {
+      const pin = { id, on: !isPinned(id) };
+      void choose({ pinned: withPin(choices.pinned, pin) }, { pin }).then(() => router.refresh());
+    },
   };
 }

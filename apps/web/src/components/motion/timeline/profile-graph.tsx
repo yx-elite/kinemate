@@ -6,6 +6,7 @@ import { animate, useReducedMotion } from "motion/react";
 import { type KeyboardEvent, type PointerEvent, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Slider } from "@/components/ui/slider";
 import { useBox } from "@/hooks/use-box";
+import { EASE_FLUID } from "@/lib/glide";
 import { Field } from "./field";
 import { gridTimes } from "./step-facts";
 import { round } from "./words";
@@ -90,7 +91,7 @@ export function ProfileGraph({ profile, time, distance, unit, disabled, onChange
     const between = (key: keyof Shape, share: number) => from[key] + (to[key] - from[key]) * share;
     const glide = animate(0, 1, {
       duration: still ? 0 : 0.3,
-      ease: [0.23, 1, 0.32, 1],
+      ease: EASE_FLUID,
       onUpdate(share) {
         at.current = share === 1 ? to : { speedUp: between("speedUp", share), slowDown: between("slowDown", share), soft: between("soft", share) };
         setShown(at.current);

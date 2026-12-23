@@ -1,10 +1,10 @@
 "use client";
 
-import { Mark } from "@kinemate/design";
 import { type FolderEntry, FolderListing, type Place } from "@kinemate/schema";
 import { ArrowUp, Folder, HardDrive, House } from "lucide-react";
 import { type Dispatch, type RefObject, useEffect, useReducer, useRef } from "react";
 import { cn } from "cn";
+import { BrandMark } from "@/components/brand-name";
 import { CODE_FIELD } from "@/components/code-field";
 import { FootNote, SplitSheet } from "@/components/app-dialog";
 import { ErrorNote } from "@/components/error-note";
@@ -15,6 +15,7 @@ import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAction } from "@/hooks/use-action";
 import { api } from "@/lib/api";
+import { folderName } from "@/lib/module-facts";
 
 type Props = {
   title: string;
@@ -152,7 +153,7 @@ export function FolderBrowser({ title, description, mode, start, cancelLabel = "
           <FootNote>
             <Folder aria-hidden className="size-3.5 shrink-0" />
             <span title={target} className="truncate">
-              {nameOf(target)}
+              {folderName(target)}
             </span>
           </FootNote>
         )}
@@ -166,9 +167,6 @@ export function FolderBrowser({ title, description, mode, start, cancelLabel = "
     </>
   );
 }
-
-/** A folder's own name, the last of its path. A drive has only its path. */
-const nameOf = (folder: string) => folder.split(/[\\/]/).filter(Boolean).at(-1) ?? folder;
 
 const PLACE_ICONS = { home: House, folder: Folder, drive: HardDrive } as const;
 
@@ -216,8 +214,7 @@ function EntryRow({ entry, mode, selected, go, select, confirm }: {
       onClick={() => select(entry.path)}
       onDoubleClick={() => confirm(entry.path)}
     >
-      <Mark theme="light" size={16} decorative className="shrink-0 dark:hidden" />
-      <Mark theme="dark" size={16} decorative className="hidden shrink-0 dark:block" />
+      <BrandMark size={16} />
       <span className="truncate">{entry.name.replace(/\.kinemate$/i, "")}</span>
       <Tag className="ml-auto">Workspace</Tag>
     </button>

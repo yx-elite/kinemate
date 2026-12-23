@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { api } from "@/lib/api";
 import { useModuleChanges } from "@/hooks/use-module-changes";
+import { CardTop } from "./bar-card";
 import type { History } from "./use-history";
 import { windowId } from "@/lib/window-id";
 import { Segmented } from "@/components/segmented";
@@ -160,10 +161,7 @@ export function CheckList({
         Check
       </PopoverTrigger>
       <PopoverContent aria-label="Check fasteners" anchor={note} side="right" align="end" sideOffset={8} collisionPadding={12} className="flex w-86 max-w-[calc(100vw-1.5rem)] flex-col p-0">
-        <div className="flex h-11 shrink-0 items-center gap-1.5 px-3">
-          <h2 className="text-(length:--fs-name) font-semibold">Check fasteners</h2>
-          <Tag>{parts.length}</Tag>
-        </div>
+        <CardTop title="Check fasteners" tag={<Tag>{parts.length}</Tag>} />
         <p className="-mt-1 px-3 pb-2 text-(length:--fs-row) leading-4.5 text-muted-foreground">Kinemate thinks these may be fasteners. One answer covers all copies of a part.</p>
         <ScrollArea className="max-h-72">
           <ul aria-label="Parts to check" className="flex flex-col px-1.5 pb-1.5">

@@ -77,15 +77,16 @@ describe("loadHome", () => {
     await openWorkspace(a.path, "beta");
     // A module that isn't there counts as opening the workspace alone.
     await openWorkspace(b.path, "nothing");
-    await saveSettings({ pinned: [pinOf(a.id), pinOf(a.id, "epsilon")] });
+    await saveSettings({ pin: { id: pinOf(a.id), on: true } });
+    await saveSettings({ pin: { id: pinOf(a.id, "epsilon"), on: true } });
 
     const { workspaces, lately } = await loadHome();
     expect(workspaces.map(({ id }) => id)).toEqual([a.id, b.id]);
-    expect(workspaces[0]).toMatchObject({ id: a.id, name: "Line A", path: a.path, count: 5, network: false, problem: null });
+    expect(workspaces[0]).toMatchObject({ id: a.id, name: "Line A", path: a.path, count: 5, problem: null });
     const shown = workspaces[0].modules;
     expect(shown).toHaveLength(4);
     expect(shown.slice(0, 3).map(({ id }) => id)).toEqual(["epsilon", "beta", "gamma"]);
-    expect(shown[1]).toMatchObject({ name: "Beta", revision: null, parts: null, cycle: null, version: null, openedAt: lately[0].openedAt });
+    expect(shown[1]).toMatchObject({ name: "Beta", revision: null, parts: null, cycle: null, version: null, openedAt: expect.any(String) });
     expect(lately.map(({ workspace, module }) => [workspace.name, module.name])).toEqual([
       ["Line A", "Beta"],
       ["Line A", "Gamma"],

@@ -341,21 +341,27 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
 
   scene.add(ring, ringMarks, body, outline, farTiles, farSeams, cube, seams, edge, axes);
 
+  /** How much of its colour a face keeps now, near and far: all of it in front while the cube is solid. */
+  const strengths = () => {
+    const { near, far } = GLASS[colours === viewCube.dark ? "dark" : "light"];
+    return { near: clear ? near : 1, far };
+  };
+
   /** Puts the colours of the light or dark stage on everything. */
   function paint() {
     // Tone mapping keeps the light cube's lit faces from turning flat white, but it takes a fixed
     // amount off very dark colours: the dark cube came out darker than the stage, and blue. Dark
     // colours never run over, so the dark cube shows its colours as they are.
     renderer.toneMapping = colours === viewCube.dark ? NoToneMapping : NeutralToneMapping;
-    const strength = GLASS[colours === viewCube.dark ? "dark" : "light"];
+    const strength = strengths();
     for (const { context, face, texture } of faces) {
-      drawFace(context, face, colours, clear ? strength.near : 1, same(picked, face.side));
+      drawFace(context, face, colours, strength.near, same(picked, face.side));
       texture.needsUpdate = true;
     }
     farTiles.visible = farSeams.visible = clear;
     farLook.color.set(colours.bevel);
     farLook.opacity = strength.far;
-    bevelLook.opacity = clear ? strength.near : 1;
+    bevelLook.opacity = strength.near;
     farSeamLook.uniforms.colour.value.set(colours.outline);
     farSeamLook.uniforms.behind.value.set(colours.outline);
     outlineLook.uniforms.colour.value.set(colours.outline);
@@ -431,7 +437,7 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
     picked = side;
     for (const { context, face, texture } of faces) {
       if (!same(before, face.side) && !same(side, face.side)) continue;
-      drawFace(context, face, colours, clear ? GLASS[colours === viewCube.dark ? "dark" : "light"].near : 1, same(side, face.side));
+      drawFace(context, face, colours, strengths().near, same(side, face.side));
       texture.needsUpdate = true;
     }
     const onEdge = side !== null && side.filter((value) => value !== 0).length > 1;

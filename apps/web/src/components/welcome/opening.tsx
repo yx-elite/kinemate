@@ -1,8 +1,9 @@
 "use client";
 
-import { BrandMoment, Mark } from "@kinemate/design";
+import { BrandMoment } from "@kinemate/design";
 import { motion, useAnimate } from "motion/react";
 import { type RefObject, useEffect, useState, useSyncExternalStore } from "react";
+import { lessMotion } from "@/lib/glide";
 
 /** The mark's size in the big brand moment. It starts at 1.5 times this. */
 const INTRO_SIZE = 96;
@@ -16,7 +17,7 @@ const WORD_OUT = { duration: 0.35, ease: [0.37, 0, 0.63, 1] } as const;
 /** Once per page load, set when the opening lands. */
 let played = false;
 const subscribeNever = () => () => {};
-const skips = () => played || matchMedia("(prefers-reduced-motion: reduce)").matches;
+const skips = () => played || lessMotion();
 
 /** The opening, shown until it lands. Skipped when the computer asks for less motion, and after the first time. */
 export function useOpening() {
@@ -28,16 +29,6 @@ export function useOpening() {
     setLanded(true);
   };
   return { shown: skipped || landed, land };
-}
-
-/** The mark in the theme's colours. */
-export function BrandMark({ size }: { size: number }) {
-  return (
-    <>
-      <Mark theme="light" size={size} decorative className="dark:hidden" />
-      <Mark theme="dark" size={size} decorative className="hidden dark:block" />
-    </>
-  );
 }
 
 const centre = (box: DOMRect) => ({ x: box.left + box.width / 2, y: box.top + box.height / 2 });

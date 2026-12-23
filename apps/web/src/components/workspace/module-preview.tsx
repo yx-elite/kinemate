@@ -11,7 +11,7 @@ import { BoxIcon } from "@/components/icons/box";
 import { SparklesIcon } from "@/components/icons/sparkles";
 import { LiveMachine, type Shown } from "@/components/machine/live-machine";
 import { BlankCycle, type ClockHandle, MiniCycle } from "@/components/machine/mini-cycle";
-import { isProcessed, type Processed } from "@/components/machine/processed";
+import { type Processed, shownOf } from "@/components/machine/processed";
 import { PersonAvatar } from "@/components/person-avatar";
 import { StepSlot } from "@/components/step-slot";
 import { Tag } from "@/components/tag";
@@ -23,7 +23,7 @@ import { madeBy } from "./record-row";
 import type { StepImporter } from "./source-files";
 
 /**
- * The top of the Overview: the newest processed revision on a wide stage, running its cycle, with its file, its numbers and
+ * The top of the Overview: the revision the module is on (`shownOf`) on a wide stage, running its cycle, with its file, its numbers and
  * its cycle on a frosted card at its right. The whole stage is one link that opens that revision on the Model page. The link always
  * names the revision: this page's list can be a moment old, such as right after an import, and the Model
  * page would then open a newer revision than the one shown here. Before any revision is
@@ -48,7 +48,7 @@ export function ModulePreview({
   /** How many shots its tour has, when someone made one. */
   shots: number;
 }) {
-  const shown = revisions?.find(isProcessed);
+  const shown = revisions && shownOf(revisions);
   if (!shown) {
     const newest = revisions?.[0];
     if (revisions && !newest) return <ImportSlot importer={importer} />;

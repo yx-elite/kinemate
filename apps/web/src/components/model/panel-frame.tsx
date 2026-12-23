@@ -6,22 +6,22 @@ import { AppWindow, PanelLeft, PanelRight, Rows2, SquareStack } from "lucide-rea
 import { type CSSProperties, type HTMLAttributes, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { useThumb } from "@/hooks/use-thumb";
+import { EASING_FLUID, lessMotion } from "@/lib/glide";
 import type { AnimatedIcon } from "@/components/still-icon";
 import { useIconHover } from "@/components/animated-icon";
 import { type PanelPlace, PanelProvider } from "./panel";
 import { type MenuAnchor, type MenuEntry, PartMenu } from "./part-menu";
-import { type Box, type Drop, dropAt, type Side, SIDE_WIDTH, sideOf } from "./panels";
+import { type Box, type Drop, dropAt, type Side, SIDE_WIDTH, sideOf, STRIP } from "./panels";
 import { type Panels, type Point, pointOn } from "./use-panels";
 
 /** How far the floating cards stand from the stage's edge, in pixels. */
 export const EDGE = 12;
 /** How much of the left side's top the module's name bar takes, once it stands there. */
-export const NAME_ROOM = 44;
+const NAME_ROOM = 44;
 /** How far you pull a title before its panel lifts, so a click stays a click. */
 const LIFT = 5;
 /** How a panel glides from its old place to a new one. */
 const GLIDE_MS = 480;
-const FLUID = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 /** What a panel is called on this page, and its icon. */
 export type PanelName = { label: string; icon: AnimatedIcon };
@@ -221,12 +221,12 @@ function useGlideOver(ref: RefObject<HTMLElement | null>, key: string) {
     const now = { key, x: element.offsetLeft, y: element.offsetTop };
     const from = was.current;
     was.current = now;
-    if (!from || from.key === key || element.offsetWidth === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!from || from.key === key || element.offsetWidth === 0 || lessMotion()) return;
     const [dx, dy] = [from.x - now.x, from.y - now.y];
     if (Math.abs(dx) + Math.abs(dy) < 3) return void element.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 260, easing: "ease-out" });
     // On its way it is a card of its own, so its words never cross the bare machine.
     element.dataset.gliding = "";
-    const glide = element.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }], { duration: GLIDE_MS, easing: FLUID, composite: "add" });
+    const glide = element.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }], { duration: GLIDE_MS, easing: EASING_FLUID, composite: "add" });
     glide.onfinish = () => delete element.dataset.gliding;
   });
 }
@@ -273,11 +273,9 @@ export function PanelFrame({
     onReset: () => float.range && float.onWidth?.(float.range.start),
   });
   if (side) {
-    const { open, stacks, width } = panels.sides[side];
+    const { open, stacks, width, beside } = panels.sides[side];
     const front = panels.fronts.has(id);
-    const tabs = stacks.some((shared) => shared.length > 1);
     const cut = panels.split[side] * 100;
-    const strip = tabs ? 32 : 0;
     // The module's name stands on top of the left side, so what is at its top starts under it.
     const top = stack === 0 ? (side === "left" ? NAME_ROOM : 0) : `calc((100% - var(--dock, 0px)) * ${cut / 100})`;
     const high = stacks.length === 1 ? `calc(100% - var(--dock, 0px) - ${typeof top === "number" ? top : 0}px)` : stack === 0 ? `calc((100% - var(--dock, 0px)) * ${cut / 100} - ${typeof top === "number" ? top : 0}px)` : `calc((100% - var(--dock, 0px)) * ${1 - cut / 100})`;
@@ -287,7 +285,7 @@ export function PanelFrame({
         data-panel={side}
         aria-label={label}
         inert={!front || !shown}
-        style={{ [side]: strip, top, height: high, width, transform: slid(open && shown, side, width + strip, panels.nav) }}
+        style={{ [side]: beside, top, height: high, width, transform: slid(open && shown, side, width + beside, panels.nav) }}
         // Folded, the one in front stays drawn until it has slid out: `flow` holds it back.
         className={cn("panel-dock on-stage flow absolute flex flex-col overflow-hidden", (!front || !shown) && (open && shown ? "panel-behind" : "invisible"))}
       >
@@ -298,8 +296,8 @@ export function PanelFrame({
   const spot: CSSProperties = moved ? { left: `min(${moved.x}px, calc(100% - ${(float.width ?? 312) + EDGE}px))`, top: `min(${moved.y}px, calc(100% - var(--dock, 0px) - 160px))` } : float.corner;
   const top = moved ? `min(${moved.y}px, calc(100% - var(--dock, 0px) - 160px))` : `${float.corner.top ?? 60}px`;
   const shut = float.open === false || !shown;
-  /** How far it steps out from under the app's side panel, which lies over the stage, or to the left of the open chat. */
-  const step = moved ? Math.max(0, panels.nav + EDGE - moved.x) : edge === "right" ? panels.nav : -(float.aside ?? 0);
+  /** How far it steps out from under the app's side panel, which lies over the stage. In its usual corner it also keeps beside the panels docked there, and to the left of the open chat. */
+  const step = moved ? Math.max(0, panels.nav + EDGE - moved.x) : edge === "right" ? panels.nav + panels.left : -(panels.right + (float.aside ?? 0));
   return (
     <section
       ref={ref}
@@ -334,24 +332,22 @@ const slid = (shown: boolean, side: Side, out: number, nav: number) => {
  * line between its halves, and the strip of upright names, which opens a panel of a folded side and
  * brings one of those that share a place to the front. You drag a panel by its name there too.
  */
-export function PanelSide({ side, panels, names, grips, here, busy, shown }: { side: Side; panels: Panels; names: PanelNames; grips: Pick<PanelGrips, "name" | "dragged">; here: (id: PanelId) => boolean; busy?: PanelId | null; shown: boolean }) {
-  const { stacks, used, open, width, strip } = panels.sides[side];
+export function PanelSide({ side, panels, names, grips, here, shown }: { side: Side; panels: Panels; names: PanelNames; grips: Pick<PanelGrips, "name" | "dragged">; here: (id: PanelId) => boolean; shown: boolean }) {
+  const { stacks, used, open, width, strip, beside } = panels.sides[side];
   const range = SIDE_WIDTH[side];
-  const tabs = stacks.some((stack) => stack.length > 1);
   const { edge } = useResizeEdge({ label: `Resize the ${side} side`, side: side === "left" ? "right" : "left", width, least: range.least, most: range.most, onWidth: (next) => panels.setWidth(side, next), onReset: () => panels.setWidth(side, range.start) });
   if (!used) return null;
-  const beside = tabs ? 32 : 0;
   return (
     <>
       <div style={{ [side]: beside, width, transform: slid(open && shown, side, width + beside, panels.nav) }} data-side={side} className={cn("panel-ground on-stage flow absolute top-0 bottom-(--dock)", !(open && shown) && "invisible")} />
       {open && shown && <div {...edge} style={{ [side]: beside + width - 4, transform: slid(true, side, 0, panels.nav) }} className={cn("pull-edge on-stage flow focus-ring absolute top-0 bottom-(--dock) z-20 w-2", side === "right" && "[--line:50%]")} />}
       {stacks.length > 1 && open && shown && <SplitEdge side={side} panels={panels} beside={beside} />}
-      <nav aria-label={`${side === "left" ? "Left" : "Right"} panels`} data-side={side} inert={!strip || !shown} data-under-name={side === "left" && open ? "" : undefined} style={{ transform: slid(strip > 0 && shown, side, 32, panels.nav), [side]: 0, "--name-room": `${NAME_ROOM}px` } as CSSProperties} className={cn("panel-ground on-stage flow absolute top-0 bottom-(--dock) flex w-8 flex-col", !strip && "invisible")}>
+      <nav aria-label={`${side === "left" ? "Left" : "Right"} panels`} data-side={side} inert={!strip || !shown} data-under-name={side === "left" && open ? "" : undefined} style={{ transform: slid(strip > 0 && shown, side, STRIP, panels.nav), [side]: 0, "--name-room": `${NAME_ROOM}px` } as CSSProperties} className={cn("panel-ground on-stage flow absolute top-0 bottom-(--dock) flex w-8 flex-col", !strip && "invisible")}>
         {stacks.map((stack, at) => (
           <StripGroup key={stack.join()} under={at === 0 && side === "left" && open} grow={stacks.length > 1 && open ? (at === 0 ? panels.split[side] : 1 - panels.split[side]) : undefined}>
             {({ flat }) =>
               stack.map((id) => (
-                <StripName key={id} name={names[id]} on={panels.fronts.has(id)} flat={flat} side={side} busy={busy === id} disabled={!here(id)} grip={grips.name(id)} dragged={grips.dragged} id={id} onClick={() => (panels.fronts.has(id) ? panels.hide(id) : panels.show(id))} />
+                <StripName key={id} name={names[id]} on={panels.fronts.has(id)} flat={flat} side={side} disabled={!here(id)} grip={grips.name(id)} dragged={grips.dragged} id={id} onClick={() => (panels.fronts.has(id) ? panels.hide(id) : panels.show(id))} />
               ))
             }
           </StripGroup>
@@ -373,7 +369,7 @@ function StripGroup({ grow, under, children }: { grow?: number; /** Whether it s
 }
 
 /** One upright name: a click opens or folds its panel, and a pull drags the panel elsewhere. Its icon plays while you point at it. */
-function StripName({ id, name: { label, icon: Icon }, on, flat, side, busy, disabled, grip, dragged, onClick }: { id: PanelId; name: PanelName; on: boolean; flat: boolean; side: Side; busy: boolean; disabled: boolean; grip: HTMLAttributes<HTMLElement>; dragged: DragStore; onClick: () => void }) {
+function StripName({ id, name: { label, icon: Icon }, on, flat, side, disabled, grip, dragged, onClick }: { id: PanelId; name: PanelName; on: boolean; flat: boolean; side: Side; disabled: boolean; grip: HTMLAttributes<HTMLElement>; dragged: DragStore; onClick: () => void }) {
   const { ref, hover } = useIconHover();
   const lifted = useSyncExternalStore(dragged.watch, () => dragged.get()?.id === id, () => false);
   return (
@@ -389,7 +385,6 @@ function StripName({ id, name: { label, icon: Icon }, on, flat, side, busy, disa
     >
       <Icon ref={ref} size={14} />
       <span className={cn("leading-4 [writing-mode:vertical-rl]", side === "left" && "rotate-180")}>{label}</span>
-      {busy && <span aria-hidden className="panel-busy absolute top-1 right-1" />}
     </button>
   );
 }
@@ -414,8 +409,8 @@ export function DockPlace({ nav, flush, away, children }: { nav: number; flush: 
   useLayoutEffect(() => {
     const from = was.current;
     was.current = nav;
-    if (!flush || from === nav || from * nav !== 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    ref.current?.animate([{ transform: `translateX(${from - nav}px)` }, { transform: "translateX(0)" }], { duration: 420, easing: FLUID });
+    if (!flush || from === nav || from * nav !== 0 || lessMotion()) return;
+    ref.current?.animate([{ transform: `translateX(${from - nav}px)` }, { transform: "translateX(0)" }], { duration: 420, easing: EASING_FLUID });
   }, [nav, flush]);
   return (
     <div ref={ref} style={flush ? { left: nav } : undefined} className={cn("pointer-events-none absolute flex flex-col", flush ? "right-0 bottom-0 left-0" : "inset-x-3 bottom-3", away && "invisible")}>

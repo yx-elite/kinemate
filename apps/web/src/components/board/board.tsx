@@ -14,7 +14,7 @@ import { TAKES_ROOM } from "@/hooks/use-reflow";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { useWindowFrom } from "@/hooks/use-roomy";
 import { useWindowKeys } from "@/hooks/use-window-keys";
-import { GLIDE } from "@/lib/glide";
+import { GLIDE, lessMotion } from "@/lib/glide";
 import { ModuleDetails } from "./module-details";
 
 /** The workspace of a module on a board. `folder` is the folder it is in, written for people, such as "~/Documents". */
@@ -66,17 +66,22 @@ export function Board({ modules, showroom = false, children }: Props) {
   const chosen = modules.find((thing) => keyOf(thing) === key) ?? modules[0] ?? null;
   const isShown = (thing: BoardModule) => open && chosen !== null && keyOf(thing) === keyOf(chosen);
   const choose = (thing: BoardModule) => setKey(keyOf(thing));
+  const close = () => {
+    setOpen(false);
+    // Nothing glides away then, so nothing says when it is out of sight.
+    if (lessMotion() || !hasRoom) setPresent(false);
+  };
   const toggleDetails = (thing: BoardModule) => {
-    const show = !isShown(thing);
+    if (isShown(thing)) return close();
     choose(thing);
-    setOpen(show);
-    if (show) setPresent(true);
+    setOpen(true);
+    setPresent(true);
   };
   useWindowKeys((event) => {
-    if (event.key === "Escape" && !event.defaultPrevented && hasRoom && open && !(event.target as HTMLElement).closest?.("[role=menu], [role=dialog]")) setOpen(false);
+    if (event.key === "Escape" && !event.defaultPrevented && hasRoom && open && !(event.target as HTMLElement).closest?.("[role=menu], [role=dialog]")) close();
   });
   const state: BoardState = { chosen, choose, isShown, toggleDetails };
-  const details = chosen && <ModuleDetails key={keyOf(chosen)} {...chosen} bare={showroom} onClose={() => setOpen(false)} />;
+  const details = chosen && <ModuleDetails key={keyOf(chosen)} {...chosen} bare={showroom} onClose={close} />;
   return (
     <BoardContext value={state}>
       <div className="flex min-h-0 max-md:min-h-[calc(100%-var(--spacing-band))] md:h-full">
@@ -102,7 +107,7 @@ export function Board({ modules, showroom = false, children }: Props) {
           </aside>
         )}
       </div>
-      <Dialog open={open && !hasRoom && chosen !== null} onOpenChange={setOpen}>
+      <Dialog open={open && !hasRoom && chosen !== null} onOpenChange={close}>
         <DialogPortal>
           <DialogOverlay />
           <DialogPrimitive.Popup

@@ -29,7 +29,7 @@ function Card({ version, arrived, restarting }: { version: string; arrived: bool
   return (
     <section
       aria-label="Update ready"
-      className={cn("panel-card mb-2 flex shrink-0 items-center gap-2.5 p-3", rises && cn("transition-[translate,opacity] starting:translate-y-2 starting:opacity-0", GLIDE))}
+      className={cn("panel-card mb-2 flex shrink-0 items-center gap-2 p-2.5", rises && cn("transition-[translate,opacity] starting:translate-y-2 starting:opacity-0", GLIDE))}
     >
       <span className="tile-lg">
         <ArrowDownToLine aria-hidden size={18} />

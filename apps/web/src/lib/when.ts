@@ -7,20 +7,17 @@ export function whenText(iso: string, now = Date.now()): string {
   const ago = now - at.getTime();
   if (ago < MINUTE) return "Just now";
   if (ago < HOUR) return `${Math.floor(ago / MINUTE)} min ago`;
-  const today = new Date(now);
-  if (at.toDateString() === today.toDateString()) return `${Math.floor(ago / HOUR)} h ago`;
-  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  if (at.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return at.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(at.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) });
+  return isDay(at, new Date(now)) ? `${Math.floor(ago / HOUR)} h ago` : dayText(iso, now);
 }
 
+const isDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+
 /** The day of a time on this computer's clock: "Today", "Yesterday", then the date, such as "12 Dec" or "12 Dec 2025". */
-export function dayText(iso: string): string {
+function dayText(iso: string, now = Date.now()): string {
   const at = new Date(iso);
-  const today = new Date();
-  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  if (at.toDateString() === today.toDateString()) return "Today";
-  if (at.toDateString() === yesterday.toDateString()) return "Yesterday";
+  const today = new Date(now);
+  if (isDay(at, today)) return "Today";
+  if (isDay(at, new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1))) return "Yesterday";
   return at.toLocaleDateString(undefined, { day: "numeric", month: "short", year: at.getFullYear() === today.getFullYear() ? undefined : "numeric" });
 }
 

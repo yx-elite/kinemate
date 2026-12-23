@@ -100,7 +100,7 @@ export function autoTour(motion: Pick<PlayedMotion, "belts" | "groups" | "steps"
     firsts.push({
       id: fit(`shot-${owner}`, 40),
       title: fit(mover.name, TOUR_TITLE_MAX),
-      words: fit(words.does(step, from).words, TOUR_WORDS_MAX),
+      words: fit(words.does(step, from), TOUR_WORDS_MAX),
       from: kind === "belt" && "direction" in mover ? squareTo(mover.direction, [corners[7]!, corners[3]!, corners[5]!], sky) : firsts.length % 2 === 0 ? frontRight : frontLeft,
       move: lifts ? "crane" : MOVE_OF[kind],
       step: step.id,

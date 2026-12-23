@@ -13,6 +13,7 @@ import { Popover, PopoverContent } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useVoice } from "@/components/voice/use-voice";
 import { AGENT } from "@/lib/agent";
+import { EASE_FLUID, EASING_FLUID } from "@/lib/glide";
 import { Keys } from "@/components/keys";
 import { shortcutText, useMac } from "@/lib/shortcuts";
 import { type AgentChoice, AskMenu, ChoiceMenu } from "./agent-choice";
@@ -20,10 +21,6 @@ import { RefBadge } from "./ref-mark";
 import type { Thing } from "./refs";
 import { skillsFor } from "./skill-words";
 
-/** A quick start and a long soft stop. */
-const EASE = [0.23, 1, 0.32, 1] as const;
-/** The slower curve the bar flows on between the dock and the chat card. */
-const FLUID = [0.22, 1, 0.36, 1] as const;
 /** How long the bar takes to flow between the dock and the chat card. */
 const FLOW_S = 0.8;
 /** The flow's middle stop: how far it is at that moment, and when that moment comes. */
@@ -32,7 +29,7 @@ const MID_AT = 0.45;
 /** How many times the flowing copy's corner is set on its way. */
 const CORNER_STEPS = 12;
 /** How the dock opens wide and closes again, and how the ask card rises from it. */
-export const OPEN = { duration: 0.42, ease: EASE };
+export const OPEN = { duration: 0.42, ease: EASE_FLUID };
 
 /** The dock's width while it waits, and while you use it. */
 const DOCK_SMALL = 340;
@@ -105,7 +102,7 @@ function flow(bar: HTMLElement, { frame: from, corner: fromCorner }: { frame: DO
     transform: `translate(${dx * (1 - part)}px, ${dy * (1 - part) - lifted}px) scale(${wide + (1 - wide) * part}, ${tall + (1 - tall) * part})`,
   });
   const ms = FLOW_S * 1000;
-  const timing = { duration: ms, easing: `cubic-bezier(${FLUID.join(",")})`, fill: "forwards" } as const;
+  const timing = { duration: ms, easing: EASING_FLUID, fill: "forwards" } as const;
   ghost.animate([at(0, 0), { ...at(MID, lift), offset: MID_AT }, at(1, 0)], timing);
   // A scaled box has squashed corners. Its corner is scaled back at each moment, so it stays round all the way,
   // from the corner it left with to the one it lands with.
@@ -335,26 +332,26 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
           aria-controls={listing ? listId : undefined}
           aria-activedescendant={listing && found[at] ? `${listId}-${at}` : undefined}
           placeholder={voice.writing || live ? "" : hint}
-          className={cn("block w-full resize-none overflow-hidden bg-transparent leading-5 outline-none placeholder:text-muted-foreground", live && "text-transparent caret-transparent", "text-[13px]")}
+          className={cn("block w-full resize-none overflow-hidden bg-transparent text-(length:--fs-name) leading-5 outline-none placeholder:text-muted-foreground", live && "text-transparent caret-transparent")}
         />
         {live && (
-          <div aria-hidden className={cn("pointer-events-none absolute inset-0 leading-5 break-words whitespace-pre-wrap", "text-[13px]")}>
+          <div aria-hidden className="pointer-events-none absolute inset-0 text-(length:--fs-name) leading-5 break-words whitespace-pre-wrap">
             {live.before}
             {live.committed}
             <span className="text-muted-foreground">{live.tentative}</span>
           </div>
         )}
         {/* In place of the hint while the box is empty; under your words when you wrote some, where what you said will go. */}
-        {voice.writing && <span className={cn("shimmer-text pointer-events-none leading-5", (live?.shown ?? text) ? "block" : "absolute top-0 left-0", "text-[13px]")}>Writing down what you said…</span>}
+        {voice.writing && <span className={cn("shimmer-text pointer-events-none text-(length:--fs-name) leading-5", (live?.shown ?? text) ? "block" : "absolute top-0 left-0")}>Writing down what you said…</span>}
       </div>
     </ScrollArea>
   );
   const send = (
     <Button type="submit" size="icon-sm" aria-label={busy ? "Stop" : "Send"} title={busy ? `Stop ${AGENT}` : "Send"} disabled={busy ? stopping : empty} className="relative">
-      <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={busy ? { opacity: 0, scale: 0.5, rotate: 45 } : { opacity: 1, scale: 1, rotate: 0 }} transition={{ duration: 0.22, ease: EASE }}>
+      <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={busy ? { opacity: 0, scale: 0.5, rotate: 45 } : { opacity: 1, scale: 1, rotate: 0 }} transition={{ duration: 0.22, ease: EASE_FLUID }}>
         <ArrowUp />
       </motion.span>
-      <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={busy ? { opacity: 1, scale: 1, rotate: 0 } : { opacity: 0, scale: 0.5, rotate: -45 }} transition={{ duration: 0.22, ease: EASE }}>
+      <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={busy ? { opacity: 1, scale: 1, rotate: 0 } : { opacity: 0, scale: 0.5, rotate: -45 }} transition={{ duration: 0.22, ease: EASE_FLUID }}>
         <Square fill="currentColor" strokeWidth={0} />
       </motion.span>
     </Button>
@@ -393,7 +390,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
             initial={{ y: "100%", opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: "100%", opacity: 0 }}
-            transition={still ? { duration: 0 } : { duration: 0.36, ease: EASE }}
+            transition={still ? { duration: 0 } : { duration: 0.36, ease: EASE_FLUID }}
             className={cn("absolute inset-x-3 bottom-full -mb-3 px-3 pt-2.5 pb-[22px]", dock ? "menu" : "pane")}
           >
             {note}
@@ -532,7 +529,7 @@ export function DockNews({ mark, words, meta, onOpen }: { mark: ReactNode; words
       animate={{ opacity: 1, y: 0 }}
       transition={OPEN}
       style={{ width: DOCK_SMALL }}
-      className="menu group pointer-events-auto flex h-9 max-w-full items-center gap-2.5 pr-2.5 pl-3.5 text-left text-[13px]"
+      className="menu group pointer-events-auto flex h-9 max-w-full items-center gap-2.5 pr-2.5 pl-3.5 text-left text-(length:--fs-name)"
     >
       <span aria-hidden className="grid shrink-0 place-items-center">
         {mark}
@@ -584,7 +581,7 @@ function VoiceStrip({ started, level, onCancel, onDone, className }: { started: 
       className={cn("absolute flex items-center gap-2", className)}
       initial={{ opacity: 0, x: 8 }}
       animate={{ opacity: 1, x: 0 }}
-      transition={still ? { duration: 0 } : { duration: 0.28, ease: EASE }}
+      transition={still ? { duration: 0 } : { duration: 0.28, ease: EASE_FLUID }}
     >
       <Button type="button" variant="quiet" size="icon-sm" aria-label="Throw away" title="Throw away" onClick={onCancel}>
         <X size={16} />

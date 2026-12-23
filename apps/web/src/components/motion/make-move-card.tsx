@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Group, Info } from "@/components/look/parts";
 import { DetailsCard } from "@/components/model/details-card";
 import { PanelHead } from "@/components/model/panel";
-import { CARD_FOOT } from "@/components/model/stage-card";
+import { CARD_FOOT, CARD_TITLE } from "@/components/model/stage-card";
 import { Tool, useDoneKeys } from "@/components/model/stage-tools";
 import { NumberField } from "@/components/number-field";
 import { Segmented } from "@/components/segmented";
@@ -136,7 +136,7 @@ export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick
     <DetailsCard {...keys} aria-label="New move">
       <PanelHead close="Cancel the new move" onClose={onCancel}>
         <Icon aria-hidden size={14} className="shrink-0" />
-        <h2 className="text-(length:--fs-name) font-semibold">New move</h2>
+        <h2 className={CARD_TITLE}>New move</h2>
         <span className="-ml-1 flex-1">
           <Info label="a new move">Click parts in 3D or in the list to add them or take them away. Then give it steps on the timeline.</Info>
         </span>

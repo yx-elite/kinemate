@@ -7,7 +7,7 @@ import { type CSSProperties, Fragment, memo } from "react";
 import { Tool } from "@/components/model/stage-tools";
 import { Button } from "@/components/ui/button";
 import { AGENT } from "@/lib/agent";
-import type { Row } from "./layout";
+import { type Row, stepsNear } from "./layout";
 import type { Hue, Round } from "./rows";
 import { textWidth } from "./text-width";
 import { PAD } from "./use-window";
@@ -69,12 +69,8 @@ type BarsProps = {
   grabs: boolean;
 };
 
-/** The steps of one row that are near the view, with their places in the row. Its steps go by start, and few overlap. */
-const nearSteps = (steps: readonly MotionStep[], { times, scale }: Pick<BarsProps, "times" | "scale">) =>
-  steps.flatMap((step, at) => {
-    const { start, end } = times.get(step.id)!;
-    return PAD + end * scale.perSecond >= scale.from && PAD + start * scale.perSecond <= scale.to ? [{ step, at, start, end }] : [];
-  });
+/** The steps of one row that are near the view, with their places in the row. */
+const nearSteps = (steps: readonly MotionStep[], { times, scale: { perSecond, from, to } }: Pick<BarsProps, "times" | "scale">) => stepsNear(steps, times, (from - PAD) / perSecond, (to - PAD) / perSecond);
 
 /**
  * One step's bar, with the words that fit it, or beside it when it is too short for any. A folded section's bars
@@ -158,11 +154,12 @@ export const Lane = memo(function Lane({ row, hue, signs, top, out, near, over, 
   const carried = row.kind === "carried";
   /** Each step near the view with what its bar says, where that ends, and where the next step on the row starts. A carried thing's row has its holders beside the bars instead. */
   const steps = (near ? nearSteps(row.steps, line) : []).map((found) => {
-    const after = row.steps[found.at + 1];
-    const next = after ? place(times.get(after.id)!.start) : wide;
+    const after = row.steps[found.at + 1]?.id;
+    const then = after === undefined ? undefined : times.get(after);
+    const next = then ? place(then.start) : wide;
     const ends = place(found.end) - SEAM;
     const said = saidOn(line.labels.get(found.step.id) ?? [], sizes.letters, longOf(found.start, found.end, perSecond), carried ? 0 : next - ends);
-    return { ...found, said, after: after?.id, next, ends };
+    return { ...found, said, after: then && after, next, ends };
   });
   /** The step the row waits for now: the first still to come, while none runs. */
   const waitsFor = busy ? -1 : signs.indexOf("0");

@@ -6,6 +6,7 @@ import { PanelLeftClose, PanelRightClose } from "lucide-react";
 import { createContext, type HTMLAttributes, type ReactNode, useContext } from "react";
 import { XIcon } from "@/components/icons/x";
 import { Button } from "@/components/ui/button";
+import { CARD_TITLE } from "./stage-card";
 import { Tool } from "./stage-tools";
 
 /** What a panel's own content needs to know about where the panel stands. */
@@ -56,7 +57,7 @@ export function PanelHead({ fold = "Fold the panel", close, onClose, className, 
 export function PanelEmpty({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="m-auto flex max-w-56 flex-col gap-0.5 p-4 text-center text-(length:--fs-row) leading-4.5 text-muted-foreground">
-      <p className="text-(length:--fs-name) font-semibold text-foreground">{title}</p>
+      <p className={cn(CARD_TITLE, "text-foreground")}>{title}</p>
       <p>{children}</p>
     </div>
   );

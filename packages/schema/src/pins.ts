@@ -1,6 +1,9 @@
 /** What a pin points at, as settings.json keeps it: a workspace's id, or a module's as "<workspace>/<module>". */
 export const pinOf = (workspaceId: string, moduleId?: string) => (moduleId === undefined ? workspaceId : `${workspaceId}/${moduleId}`);
 
+/** What is pinned once `id` is pinned or, with `on` false, no longer is. */
+export const withPin = (pinned: readonly string[], { id, on }: { id: string; on: boolean }) => [...pinned.filter((pin) => pin !== id), ...(on ? [id] : [])];
+
 /** Where a workspace or a module stands among its likes. `openedAt` is null for one you never opened on this computer. */
 type Placed = { pinned: boolean; openedAt: string | null; updatedAt?: string; name: string };
 

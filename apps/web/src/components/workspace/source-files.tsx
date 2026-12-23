@@ -1,7 +1,7 @@
 "use client";
 
 import { type ModuleJob, RevisionRow } from "@kinemate/schema";
-import { type Ref, useImperativeHandle, useRef, useState } from "react";
+import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ActionButton } from "@/components/action-button";
@@ -14,6 +14,7 @@ import { api, ApiError } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { fileSize } from "@/lib/file-size";
 import { importStep, isStepFile, NOT_STEP } from "@/lib/import-step";
+import { onVersionsChanged } from "@/lib/module-signals";
 import { useBuilder } from "@/components/builder-state";
 import { ProcessingCard } from "./processing-card";
 import { madeBy, RecordList, RecordRow } from "./record-row";
@@ -53,6 +54,9 @@ export function SourceFiles({
   const read = () => api.get(path, z.array(RevisionRow)).then(onRevisions, () => undefined);
   // Someone on another computer may import too, so read again whenever this tab comes back.
   useReadWhileShown(read);
+  // Bringing back a version can put the module on another revision.
+  const again = useEffectEvent(() => void read());
+  useEffect(() => onVersionsChanged(again), []);
   // A job that leaves the list has finished, so its revision has new results to show.
   const seen = useRef("");
   const { jobs, busy, start, cancel, read: readJobs } = useModuleJobs(workspaceId, moduleId, (list: ModuleJob[]) => {

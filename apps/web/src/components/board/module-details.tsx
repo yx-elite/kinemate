@@ -3,7 +3,7 @@
 import { pinOf, type ModuleCard } from "@kinemate/schema";
 import { ChevronRight, Copy, Pin, X } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef } from "react";
 import { cn } from "cn";
 import { ActionButton, ActionLink } from "@/components/action-button";
 import { BoxIcon } from "@/components/icons/box";
@@ -22,8 +22,9 @@ import { ModuleMenu } from "@/components/workspace/module-menu";
 import { copyPath } from "@/components/workspace-menu";
 import { useDark } from "@/hooks/use-dark";
 import { usePins } from "@/hooks/use-pins";
+import { useSettled } from "@/hooks/use-settled";
 import { modelHref, moduleHref, motionHref, versionsHref } from "@/lib/hrefs";
-import { count, countOf, moduleFolder, moversOf, seconds, sizeText } from "@/lib/module-facts";
+import { count, countOf, missingText, moduleFolder, moversOf, seconds, sizeText } from "@/lib/module-facts";
 import { whenText } from "@/lib/when";
 import type { BoardWorkspace } from "./board";
 
@@ -121,12 +122,8 @@ export function ModuleDetails({ workspace, module, bare = false, onClose }: { wo
 function Live({ workspace, module, machine, onTime }: { workspace: BoardWorkspace; module: ModuleCard; machine: MachineNow | null | undefined; onTime: (seconds: number) => void }) {
   const shots = useMachineShots(workspace.id, module);
   const dark = useDark();
-  const [settled, setSettled] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(true), SETTLE_MS);
-    return () => clearTimeout(timer);
-  }, []);
-  const words = module.revision ? (machine && !machine.shown ? `${module.revision} isn't processed yet` : null) : "No STEP file yet";
+  const settled = useSettled(SETTLE_MS);
+  const words = !module.revision || (machine && !machine.shown) ? missingText(module.revision) : null;
   return (
     <Link href={moduleHref(workspace.id, module.id)} aria-label={`Open ${module.name}`} data-turns="" data-empty={words ? "" : undefined} className="studio focus-ring aspect-[16/9.6] [--studio-corner:12px]">
       {words && <span className="absolute inset-0 grid place-items-center text-[13px] text-muted-foreground">{words}</span>}

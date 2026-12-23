@@ -1,6 +1,6 @@
 "use client";
 
-import { type Held, type MotionFile, type MotionStep, ownerOf, startOfCycle, type Timing } from "@kinemate/schema";
+import { type Held, type MotionFile, type MotionStep, ownerOf, startOfCycle, type Timing, waitsFor } from "@kinemate/schema";
 import { Minus, Plus, Scan } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { type MouseEvent as ReactMouseEvent, type PointerEvent, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -10,13 +10,15 @@ import { useSavedChoices } from "@/components/saved-choices";
 import { SearchField } from "@/components/search-field";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useBox } from "@/hooks/use-box";
+import { lessMotion } from "@/lib/glide";
 import { countOf } from "@/lib/run-text";
 import { approvedOf } from "./approve-check";
 import { HoverCard } from "./hover-card";
 import { KinoraCursor } from "./kinora-cursor";
 import { barOf, foldedBar, HeadLane, Lane, longOf, placeOf, type Scale, SIZES } from "./lane";
 import { NUDGE, type Row, type Section, startAt } from "./layout";
-import { beforeOf, type LinkMap, Links, LiveLinks, PointedLinks } from "./links";
+import { type LinkMap, Links, LiveLinks, PointedLinks } from "./links";
 import { RowName, SectionName } from "./names";
 import { LEAST_WINDOW, Overview, WHOLE } from "./overview";
 import { pointedStore } from "./pointed";
@@ -134,13 +136,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
   const { times } = timing;
   const root = useRef<HTMLDivElement>(null);
   const ruler = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    const box = ruler.current!;
-    const watch = new ResizeObserver(() => setWidth(box.clientWidth));
-    watch.observe(box);
-    return () => watch.disconnect();
-  }, []);
+  const width = useBox(ruler)?.width ?? 0;
   // The scale holds while you drag: a shorter cycle never zooms the bars out from under the pointer.
   const span = Math.max(timing.cycle, base.cycle, motion.target ?? 0, least) || 1;
 
@@ -265,8 +261,9 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
   }, [playing]);
   /** You moved the view yourself: it goes along with the playhead only while that is in sight. */
   const moved = () => {
-    const x = px(seconds.current) - scroll.current;
-    follows.current = x >= 0 && x <= width * FOLLOW;
+    // Asked of the view, which knows a zoom before it is drawn.
+    const [from, to] = view.sight();
+    follows.current = seconds.current >= from && seconds.current <= from + (to - from) * FOLLOW;
   };
 
   // The wheel: a pinch, or Ctrl or ⌘ with the wheel, zooms round the pointer; sideways, or with Shift, it scrolls the ruler. Up and down scrolls the rows, as ever.
@@ -349,7 +346,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
     }
     const after = new Map<string, string[]>();
     for (const step of motion.steps) {
-      const before = beforeOf(step);
+      const before = waitsFor(step.start);
       if (before !== undefined) after.set(before, [...(after.get(before) ?? []), step.id]);
     }
     return { steps: stepById, times, places, after, scale, sizes };
@@ -362,15 +359,19 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
   };
   const lineOfRow = (row: string) => lines.find((line) => (line.kind === "row" ? line.row.id === row : line.folded && line.section.rows.some((found) => found.id === row)));
 
+  /** Brings a step's start into sight sideways. */
+  const bringIn = (id: string) => {
+    const start = times.get(id)?.start;
+    const [from, to] = view.sight();
+    if (zoomed && start !== undefined && (start < from || start > to)) lead(start);
+  };
   // A step chosen elsewhere, such as in the Steps list or the step card, and the bar Kinora's cursor goes to, come into sight.
   const reveal = useEffectEvent((id: string) => {
     const line = lineOf(id);
-    const time = times.get(id);
     const box = rowsBox;
-    if (!line || !time || !box || !width) return;
-    if (line.top < box.scrollTop || line.top + line.tall > box.scrollTop + box.clientHeight) box.scrollTo({ top: Math.max(0, line.top - box.clientHeight / 2), behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-    const [from, to] = view.sight();
-    if (zoomed && (time.start < from || time.start > to)) lead(time.start);
+    if (!line || !box || !width) return;
+    if (line.top < box.scrollTop || line.top + line.tall > box.scrollTop + box.clientHeight) box.scrollTo({ top: Math.max(0, line.top - box.clientHeight / 2), behavior: lessMotion() ? "instant" : "smooth" });
+    bringIn(id);
   });
   // And the chosen step comes back into sight when a search that showed fewer rows is over.
   const searching = find.trim() !== "";
@@ -503,19 +504,20 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
     const step = stepById.get(id);
     const time = times.get(id);
     if (!step || !time) return undefined;
-    const { words: does } = words.does(step, froms.get(id) ?? 0);
+    const does = words.does(step, froms.get(id) ?? 0);
     return { name: words.nameOf(ownerOf(step)), does: step.why && step.why.length < 40 ? `${plain(step.why)} · ${does}` : does, time, hue: hues.get(ownerOf(step)) ?? "grey" };
   };
 
   /** What each line of the chart needs of the playhead: a row's signs, and for a section whether anything on it moves and which round is on. */
   const signs = new Map(sections.flatMap((section) => section.rows.map((row) => [row.id, signsOf(row.steps, phase)] as const)));
-  /** Whether something on a row moves now. A row that just went, as you look for others, has no signs any more. */
-  const isOn = (row: Row): boolean => signs.get(row.id)?.includes("1") || (row.follows !== undefined && motion.steps.some((step) => step.do === "run" && step.belt === row.follows && phase.running.has(step.id)));
+  /** The runs of each belt, first to last as the file lists them. */
   const runsOf = useMemo(() => {
     const runs = new Map<string, MotionStep[]>();
     for (const step of motion.steps) if (step.do === "run") runs.set(step.belt, [...(runs.get(step.belt) ?? []), step]);
     return runs;
   }, [motion.steps]);
+  /** Whether something on a row moves now. A row that just went, as you look for others, has no signs any more. */
+  const isOn = (row: Row) => Boolean(signs.get(row.id)?.includes("1") || (row.follows !== undefined && runsOf.get(row.follows)?.some((step) => phase.running.has(step.id))));
   const roundAt = (section: Section) => {
     const all = rounds.get(section.name)!;
     const now = all.findLastIndex((each) => each.steps.some((id) => phase.running.has(id) || phase.done.has(id)));
@@ -546,10 +548,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
             times={times}
             span={span}
             width={width}
-            sight={() => {
-              const [from, to] = view.sight();
-              return [Math.max(0, from), Math.min(span, to)];
-            }}
+            sight={view.sight}
             onSight={(from, to) => (view.showFrom(from, to), moved())}
             least={view.most ? width / view.most : span}
           />
@@ -605,7 +604,12 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
             role="group"
             aria-label="Steps on the timeline"
             data-chain-on={chainOn || undefined}
-            className="tl-lanes relative overflow-hidden"
+            // Clipped, not hidden: a hidden box still scrolls by itself to a bar that gets the focus, and the ruler would not.
+            className="tl-lanes relative overflow-clip"
+            onFocus={(event) => {
+              const id = event.target.matches(":focus-visible") ? idFrom(event, "step") : undefined;
+              if (id !== undefined) bringIn(id);
+            }}
             onPointerOver={point}
             onPointerLeave={leave}
             onPointerDown={grab}
@@ -718,8 +722,9 @@ function useLeaving(lines: readonly Line[]): readonly (Line & { out: boolean })[
   }, [lines, gone]);
 }
 
-/** What the chart moves outside React: found once after each drawing, so no frame looks for anything. */
+/** A number on the ruler, where it stands and how wide it is. */
 type Label = { element: HTMLElement; x: number; wide: number };
+/** What the chart moves outside React: found once after each drawing, so no frame looks for anything. */
 type Parts = {
   head: HTMLElement | null;
   clock: HTMLElement | null;

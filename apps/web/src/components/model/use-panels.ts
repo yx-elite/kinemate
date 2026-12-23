@@ -1,7 +1,7 @@
 "use client";
 
 import { type PanelId, type PanelPlaces } from "@kinemate/schema";
-import { type RefObject, useCallback, useMemo, useState } from "react";
+import { type RefObject, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { useFold } from "@/components/app-shell/app-shell";
 import { useSavedChoices } from "@/components/saved-choices";
@@ -9,7 +9,7 @@ import { useBox } from "@/hooks/use-box";
 import { useKept } from "@/hooks/use-kept";
 import { useKeptWidth } from "@/hooks/use-kept-width";
 import { useRoomy } from "@/hooks/use-roomy";
-import { type Drop, frontOf, type Ground, moved, placesFor, type Side, SIDE_WIDTH, sideOf, stackOf, STRIP } from "./panels";
+import { CORNERS_KEY, type Drop, frontOf, type Ground, moved, placesFor, shareStack, type Side, SIDE_WIDTH, sideOf, stackOf, STRIP } from "./panels";
 
 export type StagePage = "model" | "look" | "motion";
 export type Point = { x: number; y: number };
@@ -56,7 +56,7 @@ export function usePanels({ page, linked, phone, stage, bottom, here, onFloat }:
   const [rightWidth, setRightWidth] = useKeptWidth("km-panels-right", SIDE_WIDTH.right);
   const [splitKept, keepSplit] = useKept("km-panels-split");
   const split = useMemo(() => parsed<Record<Side, number>>(splitKept, { left: 0.5, right: 0.5 }), [splitKept]);
-  const [atKept, keepAt] = useKept("km-panels-at");
+  const [atKept, keepAt] = useKept(CORNERS_KEY);
   const at = useMemo(() => parsed<Partial<Record<PanelId, Point>>>(atKept, {}), [atKept]);
   const box = useBox(stage);
 
@@ -68,11 +68,12 @@ export function usePanels({ page, linked, phone, stage, bottom, here, onFloat }:
       const stacks = places[side];
       const used = stacks.length > 0;
       const open = used && !foldedOf(side);
-      // The strip names the panels of a folded side, and of one whose panels share a place.
-      const strip = used && (!open || stacks.some((stack) => stack.length > 1)) ? STRIP : 0;
-      return [side, { stacks, used, open, strip, width: width[side], covers: strip + (open ? width[side] : 0) }];
+      // The strip names the panels of a folded side, and of one whose panels share a place: there it stands beside the open panels too.
+      const beside = stacks.some((stack) => stack.length > 1) ? STRIP : 0;
+      const strip = used && !open ? STRIP : beside;
+      return [side, { stacks, used, open, strip, beside, width: width[side], covers: strip + (open ? width[side] : 0) }];
     }),
-  ) as Record<Side, { stacks: PanelPlaces["left"]; used: boolean; open: boolean; strip: number; width: number; covers: number }>;
+  ) as Record<Side, { stacks: PanelPlaces["left"]; used: boolean; open: boolean; strip: number; beside: number; width: number; covers: number }>;
 
   /** The panels in front now, one for each stack of an open side. */
   const fronts = new Set(SIDES.flatMap((side) => (sides[side].open ? sides[side].stacks.flatMap((stack) => frontOf(stack, recent, here) ?? []) : [])));
@@ -88,7 +89,7 @@ export function usePanels({ page, linked, phone, stage, bottom, here, onFloat }:
   /** Puts a panel away: its side folds. A floating chat shuts. On the Look page a chat that stood over the look settings gives them their place back. */
   const hide = (id: PanelId) => {
     const side = sideOf(places, id);
-    if (page === "look" && id === "chat" && side && stackOf(places, side, id) === stackOf(places, side, "details")) show("details");
+    if (page === "look" && id === "chat" && shareStack(places, "chat", "details")) show("details");
     else if (side) fold(side, true);
     else if (id === "chat") setChatFloats(false);
   };
@@ -120,9 +121,6 @@ export function usePanels({ page, linked, phone, stage, bottom, here, onFloat }:
       if (JSON.stringify(next) !== JSON.stringify(places)) choose({ panels: next });
     });
   };
-  /** Sends every floating panel back to its own corner. */
-  const tidy = useCallback(() => keepAt("{}"), [keepAt]);
-
   return {
     docks,
     places,
@@ -132,10 +130,8 @@ export function usePanels({ page, linked, phone, stage, bottom, here, onFloat }:
     floats,
     show,
     hide,
-    fold,
     ground,
     land,
-    tidy,
     at,
     box,
     split,

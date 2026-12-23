@@ -17,6 +17,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useAction } from "@/hooks/use-action";
 import { AGENT } from "@/lib/agent";
 import { api } from "@/lib/api";
+import { lessMotion } from "@/lib/glide";
 import { machineView, useFirstMachine } from "./first-machine";
 import { Opening, useOpening } from "./opening";
 import { NameForm, OtherWay, StepFields, StepFoot, type StepView } from "./step-page";
@@ -55,7 +56,7 @@ export function Welcome({ user, profile }: { user: string; profile?: Profile }) 
   const [leaving, setLeaving] = useState<string>();
   const leave = (href: string) => {
     if (leaving) return;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (lessMotion()) {
       router.push(href);
       return;
     }

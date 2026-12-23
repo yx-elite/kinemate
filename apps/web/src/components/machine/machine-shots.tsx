@@ -9,8 +9,8 @@ import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { sharedMap } from "@/lib/shared-map";
 import type { Job } from "./photographer";
-import { isProcessed } from "./processed";
-import { type KeptShots, keepShots, keptShots } from "./shot-store";
+import { farModelSrc, shownOf } from "./processed";
+import { keepShots, keptShots } from "./shot-store";
 
 /** A machine's pictures as a card shows them: `still` is the address of the middle one, and `frames` all of them, from one side round to the other. */
 export type MachineShots = { still: string; frames: readonly Blob[] };
@@ -20,18 +20,18 @@ type Known = { updatedAt: string; shots: MachineShots | null; whole: boolean };
 const known = sharedMap<Known>();
 const keyOf = ({ key, updatedAt, turns }: Pick<Job, "key" | "updatedAt" | "turns">) => `${key}@${updatedAt}${turns ? " turns" : ""}`;
 
-/** The machines that show on the page now, in the order they came, each with how many places show it. */
-type Wanted = { key: string; workspaceId: string; module: ModuleSummary; places: number };
+/** The machines that show on the page now, in the order they came, each with how many places show it, and in how many of them it turns. */
+type Wanted = { key: string; workspaceId: string; module: ModuleSummary; places: number; turning: number };
 const wanted = new Map<string, Wanted>();
 
 const shownAs = (frames: Blob[]): MachineShots => ({ still: URL.createObjectURL(frames[Math.floor(frames.length / 2)]), frames });
 
 /** Whether the still of a machine is there, of how it is now. */
 const hasStill = ({ key, module }: Wanted) => known.get(key)?.updatedAt === module.updatedAt;
-/** The next machine to take pictures of. First the still of each one that shows, so the page is full soon, then the pictures they turn with. */
+/** The next machine to take pictures of. First the still of each one that shows, so the page is full soon, then the pictures they turn with, of those that turn. */
 const nextWanted = () => {
   const shown = [...wanted.values()];
-  return shown.find((machine) => !hasStill(machine)) ?? shown.find((machine) => !known.get(machine.key)!.whole) ?? null;
+  return shown.find((machine) => !hasStill(machine)) ?? shown.find((machine) => machine.turning > 0 && !known.get(machine.key)!.whole) ?? null;
 };
 /** Whether the next one has its still already. */
 const nextTurns = () => {
@@ -41,23 +41,25 @@ const nextTurns = () => {
 
 /**
  * The pictures of a module's machine: undefined while it waits its turn, and null for one with nothing to show, such as
- * a module with no STEP file. They are taken once by `ShotMaker` and kept in this browser. The still comes first, with no `frames` beside it. After a change to the
- * module the old ones show until the new ones are there.
+ * a module with no STEP file. They are taken once by `ShotMaker` and kept in this browser. The still comes first, with no `frames` beside it,
+ * and is all there is where the machine never `turns`. After a change to the module the old ones show until the new ones are there.
  */
-export function useMachineShots(workspaceId: string, module: ModuleSummary): MachineShots | null | undefined {
+export function useMachineShots(workspaceId: string, module: ModuleSummary, turns = true): MachineShots | null | undefined {
   const key = `${workspaceId}/${module.id}`;
   const ask = useEffectEvent(() => {
     if (!module.revision) return;
-    wanted.set(key, { key, workspaceId, module, places: (wanted.get(key)?.places ?? 0) + 1 });
+    const before = wanted.get(key);
+    wanted.set(key, { key, workspaceId, module, places: (before?.places ?? 0) + 1, turning: (before?.turning ?? 0) + Number(turns) });
     known.tell();
     return () => {
       const machine = wanted.get(key)!;
-      if (--machine.places > 0) return;
-      wanted.delete(key);
+      machine.places -= 1;
+      machine.turning -= Number(turns);
+      if (machine.places === 0) wanted.delete(key);
       known.tell();
     };
   });
-  useEffect(() => ask(), [key, module.revision, module.updatedAt]);
+  useEffect(() => ask(), [key, module.revision, module.updatedAt, turns]);
   const found = known.useValue(key);
   return module.revision ? found?.shots : null;
 }
@@ -86,20 +88,24 @@ export function ShotMaker() {
     if (gone()) return;
     if (kept) {
       const shots = known.get(key)?.shots ?? shownAs(kept.frames);
-      if (kept.updatedAt === updatedAt && (kept.whole || !turns)) return known.set(key, { updatedAt, shots, whole: kept.whole });
+      if (kept.updatedAt === updatedAt && (kept.whole || !turns)) {
+        // Kept again, so the store knows it was looked at just now.
+        void keepShots(key, kept);
+        return known.set(key, { updatedAt, shots, whole: kept.whole });
+      }
       if (!known.get(key)) known.set(key, { updatedAt: kept.updatedAt, shots, whole: kept.whole });
     }
     try {
       const [revisions, chosen] = await Promise.all([api.get(moduleApi(workspaceId, module.id, "revisions"), z.array(RevisionRow)), api.get(moduleApi(workspaceId, module.id, "look"), LookFile)]);
       if (gone()) return;
-      const revision = revisions.find(isProcessed);
+      const revision = shownOf(revisions);
       if (!revision) return known.set(key, { updatedAt, shots: null, whole: true });
       const stamp = JSON.stringify([revision.id, revision.model.madeAt, revision.placement, chosen.light, chosen.materials]);
       if (kept?.stamp === stamp && (kept.whole || !turns)) {
         void keepShots(key, { ...kept, updatedAt });
         return known.set(key, { updatedAt, shots: known.get(key)!.shots, whole: kept.whole });
       }
-      return { key, updatedAt, stamp, turns, revision, look: chosen, src: `/api/${moduleApi(workspaceId, module.id, `revisions/${revision.id}/model/model-far.glb`)}?made=${encodeURIComponent(revision.model.madeAt)}` };
+      return { key, updatedAt, stamp, turns, revision, look: chosen, src: farModelSrc(workspaceId, module.id, revision) };
     } catch {
       if (!gone()) known.set(key, { updatedAt, shots: known.get(key)?.shots ?? null, whole: true });
     }
@@ -120,10 +126,11 @@ export function ShotMaker() {
       job={job}
       onShots={(frames, whole) => {
         const { key, updatedAt, stamp } = job;
-        if (frames.length === 0) return known.set(key, { updatedAt, shots: null, whole });
-        const kept: KeptShots = { stamp, updatedAt, frames, whole };
-        void keepShots(key, kept);
-        known.set(key, { updatedAt, shots: shownAs(frames), whole });
+        const before = known.get(key)?.shots;
+        known.set(key, { updatedAt, shots: frames.length > 0 ? shownAs(frames) : null, whole });
+        // The page shows the new still now, so the browser can let the old one go.
+        if (before) URL.revokeObjectURL(before.still);
+        if (frames.length > 0) void keepShots(key, { stamp, updatedAt, frames, whole });
       }}
     />
   );

@@ -5,7 +5,7 @@ import { type MoveArrow, type PreviewHandle, useGlass } from "@kinemate/viewer";
 import { cn } from "cn";
 import { Boxes, Check, ChevronDown, CirclePause, MessageSquare, MoveRight, Pause, Play, Plus, Repeat, SkipBack, Spline, SquarePen, StepForward, TrendingUp, Undo2 } from "lucide-react";
 import { animate, AnimatePresence, useReducedMotion } from "motion/react";
-import { type ReactNode, type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AGENT } from "@/lib/agent";
 import { type MenuEntry, PartMenu } from "@/components/model/part-menu";
@@ -19,6 +19,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useKept } from "@/hooks/use-kept";
 import { useKeptWidth } from "@/hooks/use-kept-width";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
+import { useWindowKeys } from "@/hooks/use-window-keys";
 import { countOf } from "@/lib/run-text";
 import { without } from "@/lib/without";
 import { type Cursor, type Ghost, TimelineChart } from "./chart";
@@ -55,7 +56,7 @@ type Props = {
   /** Where the chosen step's card goes: the details panel. */
   cardPlace: HTMLElement | null;
   /** Where that panel stands, so the card knows whether it fills a side or floats. */
-  cardPanel?: PanelPlace;
+  cardPanel: PanelPlace;
   /** Hears which step you chose, or null once none is, so the stage opens the details panel. */
   onChosen?: (step: string | null) => void;
   /** Called when you choose or add a step yourself, so its card comes to the front. Never when Kinora shows one: that must not cover its chat. */
@@ -156,7 +157,8 @@ function between(from: MotionStep, to: MotionStep, t: number, starts: readonly [
  * Next step and Pause after each step, the cycle time, and the cycle as a timeline or a numbered
  * list. Drag its top edge to make it taller, or fold it to its bar: it glides shut, and what stands
  * above it hears the new height at once, so everything moves together. Space plays and pauses, and
- * the arrow keys go to the step before or after, anywhere on the page but in a text field.
+ * the arrow keys go to the step before or after, anywhere on the page but in a text field. Escape
+ * closes the chosen step.
  */
 export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, cardPanel, onChosen, onOpenCard, flush = false, names, middles, boxes, onAsk, clears, onMark, onArrow, arrows, onArrows, onTrying, phone, onHeight, kinora }: Props) {
   /** The motion as it plays: Kinora's change as a preview while its card waits, or the motion itself. */
@@ -418,22 +420,19 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
   // Home goes to the start of the cycle, as in a video editor.
   useShortcut("cycleStart", () => player.seek(0));
   useShortcut("play", player.toggle);
-  const press = useEffectEvent((event: KeyboardEvent) => {
+  useWindowKeys((event) => {
     // A control that took the key itself, such as a choice on the step's card, keeps it.
     if (event.defaultPrevented || typing(event.target) || menuOpen() || event.metaKey || event.ctrlKey || event.altKey) return;
     const way = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
     if (event.shiftKey && way && chosen && canChange) changeStep({ ...chosen, start: nudged(chosen.start, way * NUDGE), by: "you" });
     else if (event.shiftKey) return;
+    else if (event.key === "Escape" && chosen) close();
     else if ((event.key === "Delete" || event.key === "Backspace") && chosen && canChange) remove(chosen);
     else if (event.key === "ArrowRight") player.goBeside(1);
     else if (event.key === "ArrowLeft") player.goBeside(-1);
     else return;
     event.preventDefault();
   });
-  useEffect(() => {
-    window.addEventListener("keydown", press);
-    return () => window.removeEventListener("keydown", press);
-  }, []);
 
   const root = useRef<HTMLElement>(null);
   // The height it glides to is told at once, not each frame of the glide. A phone's dock is as tall as its list.
@@ -512,7 +511,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
               <span className="tabular-nums">{timeWords(chosenAt)}</span>
             </>
           ) : (
-            "Click a step to open it. Pinch, or Ctrl and scroll, to zoom."
+            !shut && `Click a step to open it.${list ? "" : " Pinch, or Ctrl and scroll, to zoom."}`
           )}
         </p>
         <div className="flex shrink-0 items-center gap-0.5">
@@ -610,7 +609,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
       <PartMenu anchor={menu?.at ?? null} title={menu ? ("step" in menu.on ? words.what(menu.on.step) : menu.on.row.name) : undefined} entries={menu ? menuOf(menu.on) : []} onClose={() => setMenu(null)} />
       {cardPlace &&
         createPortal(
-          <CardPanel place={cardPanel}>
+          <PanelProvider value={cardPanel}>
             <AnimatePresence>
               {chosen && !phone && (
                 <StepCard
@@ -632,7 +631,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
                 />
               )}
             </AnimatePresence>
-          </CardPanel>,
+          </PanelProvider>,
           cardPlace,
         )}
     </section>
@@ -642,9 +641,4 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
 /** The thin line between two groups of the bar's buttons. */
 function Split() {
   return <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />;
-}
-
-/** Tells the step's card where its panel stands. */
-function CardPanel({ place, children }: { place?: PanelPlace; children: ReactNode }) {
-  return place ? <PanelProvider value={place}>{children}</PanelProvider> : children;
 }

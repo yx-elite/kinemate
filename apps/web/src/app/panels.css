@@ -68,17 +68,22 @@
 
 /* How everything on the stage moves when a panel opens, folds or goes elsewhere: one curve and one time, so the panel, the
    bars and the cube glide as one. Only moved and faded, by the graphics chip, so a 3D view beside it never stutters. While
-   you drag an edge (`data-resizing` on <html>) it all follows at once. Only when you set an edge back, or step it with the arrow
+   you drag an edge (`data-resizing` on <html>) it all follows at once. What comes back is there at once and what goes stays until
+   it is out of sight, so a panel that opens can take the focus. Only when you set an edge back, or step it with the arrow
    keys (`data-settling`), do sizes glide too: a rare move, and it lands with all that keeps to it. */
 @utility flow {
   transition-property: transform, opacity, visibility;
-  transition-duration: 420ms;
+  transition-duration: 420ms, 420ms, 0s;
   transition-timing-function: var(--ease-fluid);
+  &:is(.invisible, .panel-behind) {
+    transition-duration: 420ms;
+  }
   [data-resizing] & {
     transition-duration: 0s;
   }
   [data-settling] & {
     transition-property: transform, opacity, visibility, width, height, top, right, bottom, left, flex-basis;
+    transition-duration: 420ms;
   }
   @media (prefers-reduced-motion: reduce) {
     transition: none;
@@ -154,28 +159,10 @@
     opacity: 0;
   }
 }
-/* A panel behind the one in front of it: it gives way at once, and the other fades in over it. */
+/* A panel behind the one in front of it: with `flow` the two fade over each other. */
 @utility panel-behind {
   opacity: 0;
   visibility: hidden;
-  transition: opacity 120ms ease-out, visibility 0s 120ms, transform 420ms var(--ease-fluid);
-}
-
-/* A small live dot on a name while its panel works, such as the chat while Kinora does. */
-@utility panel-busy {
-  width: 5px;
-  height: 5px;
-  border-radius: 9999px;
-  background-color: var(--km-live);
-  animation: panel-busy 1.4s ease-in-out infinite alternate;
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
-}
-@keyframes panel-busy {
-  to {
-    opacity: 0.35;
-  }
 }
 
 /* The line between a side's two halves, under the light of its edge. */

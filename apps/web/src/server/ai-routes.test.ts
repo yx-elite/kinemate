@@ -1,8 +1,5 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import { addModule, createWorkspace } from "@kinemate/workspace";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it } from "vitest";
 import { GET as chat } from "@/app/api/workspaces/[id]/modules/[module]/ai/chats/[run]/route";
 import { GET as chats } from "@/app/api/workspaces/[id]/modules/[module]/ai/chats/route";
 import { POST as answer } from "@/app/api/workspaces/[id]/modules/[module]/ai/runs/[run]/answer/route";
@@ -11,25 +8,18 @@ import { GET as current } from "@/app/api/workspaces/[id]/modules/[module]/ai/ru
 import { POST as startRun } from "@/app/api/workspaces/[id]/modules/[module]/ai/runs/route";
 import { GET as proposals } from "@/app/api/workspaces/[id]/modules/[module]/proposals/route";
 import { GET as usage } from "@/app/api/usage/route";
+import { tempHome } from "./temp-home";
 
 // What the routes add to the run manager (see ai-runs.test.ts): the window that builds, the shapes
 // of their inputs, and answers a screen can read. No run starts here.
 
-let home: string;
+const home = tempHome();
 let workspace: string;
 
 beforeEach(async () => {
-  home = await mkdtemp(path.join(os.tmpdir(), "km-ai-routes-"));
-  vi.stubEnv("KINEMATE_HOME", home);
-  vi.stubEnv("PORT", "3000");
-  const made = await createWorkspace(home, "Line A");
+  const made = await createWorkspace(home(), "Line A");
   workspace = made.id;
   await addModule(made.path, "Infeed");
-});
-
-afterEach(async () => {
-  vi.unstubAllEnvs();
-  await rm(home, { recursive: true, force: true });
 });
 
 const ADDRESS = "http://127.0.0.1:3000";

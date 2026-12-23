@@ -12,7 +12,7 @@ const WINDOWS: Record<string, string> = {
 };
 
 /** A limit's name: "Weekly, Fable" for one model, and "Weekly, all models" beside one. In the side panel, shorter. */
-export function limitName(window: string, { small = false, scoped = false } = {}): string {
+function limitName(window: string, { small = false, scoped = false } = {}): string {
   const model = /^seven_day:(.+)$/.exec(window)?.[1];
   if (model) return small ? `Weekly ${model}` : `Weekly, ${model}`;
   if (window === "seven_day" && scoped && !small) return "Weekly, all models";

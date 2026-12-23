@@ -73,18 +73,19 @@ function write<T extends object>(settings: T, entries: Entry[]): T {
  * `error`, unless a newer change of the same setting came after it: that one stays. `value` and
  * `setValue` are the settings as the page shows them. `maps` names the settings that are maps, such
  * as the model of each AI: a change to one names only the entries it changes, is saved as is, and a
- * failed one puts back only those entries. `change` ends once the save did, also when it failed.
+ * failed one puts back only those entries. `change` ends once the save did, also when it failed. It sends `sent` in place of
+ * the change where the helper takes it in other words, such as one pin instead of the whole list.
  */
-export function useSavedSetting<T extends object>(value: T, setValue: (update: (now: T) => T) => void, save: (change: Partial<T>) => Promise<unknown>, maps: readonly (keyof T & string)[] = []) {
+export function useSavedSetting<T extends object, Sent extends object = never>(value: T, setValue: (update: (now: T) => T) => void, save: (change: Partial<T> | Sent) => Promise<unknown>, maps: readonly (keyof T & string)[] = []) {
   const [error, setError] = useState<string>();
   const sending = useRef<Promise<unknown>>(Promise.resolve());
   const [edits] = useState(savedEdits);
-  const change = (change: Partial<T>) => {
+  const change = (change: Partial<T>, sent?: Sent) => {
     const entries = entriesOf(change, maps);
     const number = edits.start(entries, (entry) => read(value, entry));
     setValue((now) => write(now, entries));
     setError(undefined);
-    const saved = sending.current.then(() => save(change));
+    const saved = sending.current.then(() => save(sent ?? change));
     sending.current = saved.catch(() => undefined);
     return saved.then(
       () => edits.saved(number),

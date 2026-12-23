@@ -1,7 +1,8 @@
 "use client";
 
 import { ModuleSummary } from "@kinemate/schema";
-import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { importStep } from "@/lib/import-step";
 import { windowId } from "@/lib/window-id";
@@ -9,7 +10,7 @@ import { windowId } from "@/lib/window-id";
 /**
  * Makes a module and sends its STEP file there, in one go. A module that was made stays made (`made`), so trying again after
  * a failed upload sends the file to the same one. `sent` is how much of the file has gone, from 0 to 1. The upload stops with
- * `stop`, and when what asked for it leaves the page.
+ * `stop`, and when what asked for it leaves the page: then a module that was made but not opened joins the page's lists.
  */
 export function useNewModule() {
   const id = useRef<string>(null);
@@ -17,11 +18,18 @@ export function useNewModule() {
   const [sent, setSent] = useState<number>();
   const sending = useRef<AbortController>(null);
   const stop = () => sending.current?.abort();
-  useEffect(() => stop, []);
+  const router = useRouter();
+  const opened = useRef(false);
+  const leave = useEffectEvent(() => {
+    stop();
+    if (id.current && !opened.current) router.refresh();
+  });
+  useEffect(() => () => leave(), []);
 
   /** Answers with the module's id, or nothing when it was stopped. */
   async function make(workspace: string, name: string, file: File | undefined): Promise<string | undefined> {
     id.current ??= (await api.post(`workspaces/${workspace}/modules`, ModuleSummary, { name, window: windowId() })).id;
+    opened.current = !file;
     if (!file) return id.current;
     const cancel = (sending.current = new AbortController());
     setMade(true);
@@ -34,6 +42,7 @@ export function useNewModule() {
     } finally {
       setSent(undefined);
     }
+    opened.current = true;
     return id.current;
   }
 

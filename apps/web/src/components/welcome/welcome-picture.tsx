@@ -3,11 +3,10 @@
 import { motion, useReducedMotion } from "motion/react";
 import { type RefObject, useState } from "react";
 import { cn } from "cn";
-import { BrandName } from "@/components/brand-name";
+import { BrandMark, BrandName } from "@/components/brand-name";
 import { FLUID, Turn } from "@/components/reveal";
 import { useDark } from "@/hooks/use-dark";
 import { AGENT } from "@/lib/agent";
-import { BrandMark } from "./opening";
 import type { StepName } from "./welcome";
 
 /** What the picture says beside each step: one line, and no more. */

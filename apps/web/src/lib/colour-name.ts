@@ -15,7 +15,7 @@ const HUES: [number, string][] = [
 const GREY_BELOW = 0.08;
 
 /** A colour given as #rrggbb, as red, green and blue from 0 to 1. */
-export const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
+const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
 
 /**
  * An everyday name for a colour given as #rrggbb, such as "Light grey" or "Dark blue": a STEP file

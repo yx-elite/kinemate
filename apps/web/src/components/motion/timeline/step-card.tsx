@@ -369,12 +369,12 @@ export function StepCard({
               className="flex-1"
               onClick={() => onApprove(!step.approved)}
             >
-              <ApprovedMark state={step.approved ? "all" : "none"} small />
+              <ApprovedMark state={step.approved ? "all" : "none"} />
               {step.approved ? "Approved" : "Approve step"}
             </Button>
           )}
           {onAsk && (
-            <ActionButton icon={SparklesIcon} variant="raised" size="sm" className="flex-1" onClick={() => onAsk([{ id: step.id, words: `${name}: ${words.does(step, from).words}` }])}>
+            <ActionButton icon={SparklesIcon} variant="raised" size="sm" className="flex-1" onClick={() => onAsk([{ id: step.id, words: `${name}: ${words.does(step, from)}` }])}>
               Chat with {AGENT}
             </ActionButton>
           )}
@@ -411,7 +411,7 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 function StartedStep({ motion, timing, words, step, onChoose }: { motion: MotionFile; timing: Timing; words: Words; step: MotionStep; onChoose?: (step: MotionStep) => void }) {
   const Icon = KIND_ICONS[kindOf(motion, step)];
   const name = words.nameOf(ownerOf(step));
-  const does = words.does(step, moveFrom(motion, timing.times, step.id)).words;
+  const does = words.does(step, moveFrom(motion, timing.times, step.id));
   return (
     <li>
       <button type="button" title={`${name}: ${does}`} disabled={!onChoose} onClick={() => onChoose?.(step)} className="card-row flex h-6.5 w-full items-center gap-2 px-1.5 text-left">

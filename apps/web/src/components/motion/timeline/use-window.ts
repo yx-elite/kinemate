@@ -1,6 +1,7 @@
 "use client";
 
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lessMotion } from "@/lib/glide";
 import { scrollAfterZoom, zoomMost } from "./layout";
 
 /** Room left of 0 s and right of the cycle's end, in pixels. */
@@ -16,7 +17,6 @@ const AHEAD = 1.5;
 /** The scale as asked, in pixels a second, the whole cycle, or how the timeline opens; and where the view was when its bars were last drawn. */
 type Look = { scale: number | "fit" | "open"; at: number };
 
-const lessMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** On a whole pixel of the screen, so lines and words stay sharp. */
 const sharp = (pixels: number) => Math.round(pixels * window.devicePixelRatio) / window.devicePixelRatio;
 
@@ -37,6 +37,8 @@ export function useWindow({ span, width, letters, onMoved }: { span: number; wid
   /** How wide everything that scrolls sideways is: the view's own width at the fit. */
   const wideAt = (scale: number) => (width ? 2 * PAD + span * scale : 0);
   const wide = wideAt(perSecond);
+  /** Where the view was when its bars were last drawn, or the end of a cycle that got shorter since. */
+  const drawnAt = Math.max(0, Math.min(wide - width, look.at));
 
   const scroll = useRef(0);
   /** The next look, from when it is asked until React draws it: what is asked meanwhile builds on it. */
@@ -53,15 +55,15 @@ export function useWindow({ span, width, letters, onMoved }: { span: number; wid
     if (next.current) return;
     const to = sharp(Math.max(0, Math.min(wide - width, pixels)));
     // Past what is drawn: the bars there and the jump come in one drawing.
-    if (to < look.at - AHEAD * width || to > look.at + AHEAD * width) return show(perSecond, to);
+    if (to < drawnAt - AHEAD * width || to > drawnAt + AHEAD * width) return show(perSecond, to);
     if (to === scroll.current) return;
     scroll.current = to;
     onMoved.current();
-    if (Math.abs(to - look.at) > width / 2) setLook((before) => ({ ...before, at: to }));
+    if (Math.abs(to - drawnAt) > width / 2) setLook((before) => ({ ...before, at: to }));
   };
   useLayoutEffect(() => {
     if (next.current?.look === look) {
-      scroll.current = look.at;
+      scroll.current = drawnAt;
       next.current = undefined;
     } else if (!next.current) scroll.current = Math.max(0, Math.min(wide - width, scroll.current));
   });
@@ -114,13 +116,12 @@ export function useWindow({ span, width, letters, onMoved }: { span: number; wid
 
   return {
     perSecond,
-    fit,
     most,
     zoomed,
     wide,
     /** Where the bars are drawn, in pixels from the chart's left: more than is in sight, and all of it at the fit. */
-    from: zoomed ? look.at - AHEAD * width : 0,
-    to: zoomed ? look.at + (1 + AHEAD) * width : wide,
+    from: zoomed ? drawnAt - AHEAD * width : 0,
+    to: zoomed ? drawnAt + (1 + AHEAD) * width : wide,
     scroll,
     /** Scrolls sideways at once, such as with the wheel. A glide under way gives in. */
     scrollTo: (pixels: number) => (stop(), scrollTo(pixels)),

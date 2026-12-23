@@ -67,9 +67,6 @@ export const WorkspaceCard = z.object({
   id: z.uuid(),
   name: z.string(),
   path: z.string(),
-  /** The folder that holds the workspace, written for people, such as "~/Documents". */
-  folder: z.string(),
-  network: z.boolean(),
   openedAt: z.iso.datetime(),
   /** How many modules it has in all. */
   count: z.number().int(),
@@ -81,7 +78,7 @@ export const WorkspaceCard = z.object({
 export type WorkspaceCard = z.infer<typeof WorkspaceCard>;
 
 /** A module you opened lately, to go back to. */
-export const OpenedModule = z.object({ workspace: z.object({ id: z.uuid(), name: z.string() }), module: ModuleSummary, openedAt: z.iso.datetime() });
+export const OpenedModule = z.object({ workspace: z.object({ id: z.uuid(), name: z.string() }), module: ModuleSummary });
 export type OpenedModule = z.infer<typeof OpenedModule>;
 
 /** A starting place in the folder browser, such as Documents or a drive. */
@@ -174,20 +171,18 @@ export const ModuleJob = z.object({
 });
 export type ModuleJob = z.infer<typeof ModuleJob>;
 
-/** What a revision row says about its results: the part list's counts and the 3D file's size, once each is made. */
+/** What a revision row says about its results: the part list's counts and the 3D model's facts, once each is made. */
 export const RevisionRow = Revision.extend({
+  /** Whether the module is on this one: the newest, unless a restore chose another. */
+  current: z.boolean(),
   /** How the machine stands: the builder's choices, and for the rest a guess from its design program. */
   placement: Placement,
   /** `size` is how long, wide and high the machine is along X, Y and Z, in mm. Null when no part is placed. */
   parts: z.object({ placed: z.int().nonnegative(), skipped: z.int().nonnegative(), size: z.tuple([z.number(), z.number(), z.number()]).nullable() }).nullable(),
-  /** `bytes` and `farBytes` are the sizes of model.glb and model-far.glb. `shapes` is how many different parts there are: copies of one count once. */
+  /** `shapes` is how many different parts there are: copies of one count once. */
   model: z
     .object({
       shapes: z.int().nonnegative(),
-      bytes: z.int().nonnegative(),
-      farBytes: z.int().nonnegative(),
-      triangles: z.int().nonnegative(),
-      farTriangles: z.int().nonnegative(),
       madeAt: z.iso.datetime({ offset: true }),
       madeBy: Person,
     })

@@ -30,18 +30,6 @@ test("gathers copies of one design into one row that opens to each copy", () => 
   expect(shown(new Set([...open, copies.key]))).toEqual(["Line", "  Frame:1", "    Leg 870 ×2", "      Leg 870:1", "      Leg 870:2", "    Rail:1", "  Motor:1"]);
 });
 
-test("each row knows which branch lines go on below it", () => {
-  const open = new Set([...startOpen(index), "Line/Frame:1"]);
-  const lines = Object.fromEntries(visibleRows(index, open).map((row) => [row.label, row.lines]));
-  // The top row hangs from nothing. Frame has Motor below it, and Motor is the last child.
-  expect(lines["Line"]).toEqual([]);
-  expect(lines["Frame:1"]).toEqual([true]);
-  expect(lines["Motor:1"]).toEqual([false]);
-  // Inside Frame, the line of the level above still runs down to Motor.
-  expect(lines["Leg 870"]).toEqual([true, true]);
-  expect(lines["Rail:1"]).toEqual([true, false]);
-});
-
 test("says which rows to open to show a part: every level above, and the row of its copies", () => {
   const keys = rowsAbove(index, "Line/Frame:1/Leg 870:2");
   expect(shown(new Set(keys))).toContain("      Leg 870:2");
@@ -109,6 +97,12 @@ test("opens the fasteners row to show a fastener, and a whole branch with it", (
   expect(rowsBelow(few, "Line/Frame:1")).toEqual(["Line/Frame:1", fasteners.key, copies.key]);
   expect(rowsBelow(few, fasteners.key)).toEqual([fasteners.key, copies.key]);
   expect(rowsBelow(few, copies.key)).toEqual([copies.key]);
+});
+
+test("a part stands under more rows once it is known to be a fastener", () => {
+  const before = rowsAbove(indexTree(bolted), "Line/Frame:1/M8:2");
+  const more = rowsAbove(few, "Line/Frame:1/M8:2").filter((key) => !before.includes(key));
+  expect(more).toEqual([rowsOf(["Line", "Line/Frame:1"]).find((row) => row.fasteners)!.key]);
 });
 
 test("a search shows a fastener among the rows, with no row to open first", () => {

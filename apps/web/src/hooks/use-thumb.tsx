@@ -1,6 +1,7 @@
 "use client";
 
 import { type DependencyList, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { EASING_FLUID, lessMotion } from "@/lib/glide";
 
 /** Where the chosen part sits in its track, in pixels, and whether the thumb glides there: not the first time. */
 type Place = { left: number; top: number; width: number; height: number; glides: boolean };
@@ -56,9 +57,9 @@ export function useThumb<T extends HTMLElement>(chosen: string, deps: Dependency
     lastPlaces.set(from, place);
     if (slid.current) return;
     slid.current = true;
-    if (!before || (before.left === place.left && before.top === place.top) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!before || (before.left === place.left && before.top === place.top) || lessMotion()) return;
     const at = ({ left, top, width, height }: Place) => ({ transform: `translate(${left}px, ${top}px)`, width: `${width}px`, height: `${height}px` });
-    layer.current?.animate([at(before), at(place)], { duration: 380, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    layer.current?.animate([at(before), at(place)], { duration: 380, easing: EASING_FLUID });
   }, [from, place]);
   const thumb = place && (
     <span

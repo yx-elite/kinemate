@@ -8,6 +8,7 @@ import { retryWhileBusy } from "./fs/retry-while-busy.ts";
 import { assertStillMine, type HeldLock } from "./lock/lock.ts";
 import { isWorkspaceFolder, modulePaths, workspacePaths } from "./paths.ts";
 import { removeRecent } from "./recent.ts";
+import { forgetPins } from "./settings-store.ts";
 
 /**
  * Deletes the module whose lock you hold, with its STEP files, cache, versions and lock, for
@@ -20,7 +21,7 @@ export async function deleteModule(held: HeldLock): Promise<void> {
 }
 
 /**
- * Deletes the workspace folder at `root`, for everyone, and takes it off the recent list. The path
+ * Deletes the workspace folder at `root`, for everyone, and takes it off the recent list and its pins off. The path
  * comes from the recent list, so it deletes only a .kinemate folder whose workspace.json still has
  * this `id`, and fails with `NotDeletableError` otherwise.
  */
@@ -29,6 +30,7 @@ export async function deleteWorkspace(root: string, id: string): Promise<void> {
   if (file?.id !== id) throw new NotDeletableError(root);
   await removeFolder(root);
   await removeRecent(id);
+  await forgetPins(id);
 }
 
 /**

@@ -1,7 +1,9 @@
 import { mkdir, utimes } from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { EMPTY_MOTION } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
+import { publishModel } from "./cache.ts";
 import { recordEvent } from "./history.ts";
 import { moduleChangedAt } from "./list-modules.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
@@ -10,7 +12,8 @@ import { saveMotion } from "./motion.ts";
 import { saveProposal } from "./proposals.ts";
 import { modulePaths } from "./paths.ts";
 import { savePlacement } from "./placement.ts";
-import { tempFolder, tree } from "./test-helpers.ts";
+import { importStep } from "./revisions.ts";
+import { finishedModel, stepText, tempFolder, tree } from "./test-helpers.ts";
 
 let root: string;
 beforeEach(async () => {
@@ -48,6 +51,16 @@ describe("moduleChangedAt", () => {
       await write();
       expect(await moduleChangedAt(root, "infeed")).not.toBe(before);
     }
+  });
+
+  it("moves once processing made the 3D model, so a page that read the module before that reads it again", async () => {
+    await mkdir(modulePaths(root, "infeed").source, { recursive: true });
+    const held = await takeLock(root, "infeed");
+    const { revision } = await importStep(held, { name: "a.step", body: Readable.from([stepText("a")]) });
+    await backdate();
+    const before = await moduleChangedAt(root, "infeed");
+    await publishModel(held, "rev01", await finishedModel(revision.sha256));
+    expect(await moduleChangedAt(root, "infeed")).not.toBe(before);
   });
 
   it("stays put while nothing changes, also when the lock changes hands", async () => {

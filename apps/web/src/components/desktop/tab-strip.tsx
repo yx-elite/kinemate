@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type RefObject, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useState } from "react";
 import { useFold } from "@/components/app-shell/app-shell";
 import { type MenuAnchor, PartMenu } from "@/components/model/part-menu";
+import { FLUID } from "@/components/reveal";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
@@ -17,7 +18,7 @@ import { modulePageOf } from "@/lib/hrefs";
 import { onNamesChanged } from "@/lib/module-signals";
 import { useShortcut } from "@/lib/shortcuts";
 import { afterClose, changeGroup, closeTabs, followDisk, type ModuleTab, moveItem, openTab, type StripItem, stripOf, tabKey, tabOf } from "@/lib/tabs";
-import { GroupItem, PAGE_ICONS, SOFT, TabItem } from "./tab-item";
+import { GroupItem, PAGE_ICONS, TabItem } from "./tab-item";
 import { groupMenu, type TabActions, tabMenu } from "./tab-menu";
 import { changeTabs, useTabs, visitPage } from "./use-tabs";
 
@@ -261,7 +262,7 @@ export function TabStrip() {
         </Reorder.Group>
       </motion.div>
       <Tooltip>
-        <TooltipTrigger render={<motion.button layout="position" transition={SOFT} type="button" aria-label="New tab" onClick={() => newTab(null)} className={iconButton} />}>
+        <TooltipTrigger render={<motion.button layout="position" transition={FLUID} type="button" aria-label="New tab" onClick={() => newTab(null)} className={iconButton} />}>
           <Plus className="size-[15px]" />
         </TooltipTrigger>
         <TooltipContent side="bottom">New tab</TooltipContent>

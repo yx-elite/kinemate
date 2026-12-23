@@ -1,6 +1,7 @@
 "use client";
 
 import type { TreeNode } from "@kinemate/schema";
+import { cn } from "cn";
 import { Box, Boxes, ChevronRight, Focus, Fullscreen } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
@@ -12,7 +13,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { DetailsCard } from "./details-card";
 import { type FastenerFacts, YesNo } from "./fasteners";
 import { PanelHead } from "./panel";
-import { CARD_FOOT } from "./stage-card";
+import { CARD_FOOT, CARD_TITLE } from "./stage-card";
 import { Tool } from "./stage-tools";
 
 /**
@@ -72,7 +73,7 @@ export function SelectedPart({
     <DetailsCard aria-label="Selected part">
       <PanelHead close="Clear the selection" onClose={onClear}>
         <Icon aria-hidden className="size-3.5 shrink-0" />
-        <h2 title={found?.node.name} className="min-w-0 flex-1 truncate text-(length:--fs-name) font-semibold">
+        <h2 title={found?.node.name} className={cn(CARD_TITLE, "min-w-0 flex-1 truncate")}>
           {found ? found.node.name : "Not in this revision"}
         </h2>
       </PanelHead>

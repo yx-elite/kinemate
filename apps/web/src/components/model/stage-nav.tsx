@@ -12,7 +12,7 @@ import { ArrowLeftIcon } from "@/components/icons/arrow-left";
 import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useThumb } from "@/hooks/use-thumb";
-import { GLIDE } from "@/lib/glide";
+import { EASING_FLUID, GLIDE, lessMotion } from "@/lib/glide";
 import { usePhone } from "@/hooks/use-phone";
 import { modulePageHref, STAGE_PAGES, type Viewing, viewingOf, workspaceHref } from "@/lib/hrefs";
 import { Tool } from "./stage-tools";
@@ -35,10 +35,10 @@ export function StageNav({
   shown,
   current,
   edit,
-  left = 0,
-  right = 0,
-  docked = null,
-  free = Infinity,
+  left,
+  right,
+  docked,
+  free,
   children,
 }: {
   workspace: Pick<OpenedWorkspace, "id" | "name">;
@@ -49,12 +49,13 @@ export function StageNav({
   /** What changes the module, such as undo and redo, after its name. */
   edit?: ReactNode;
   /** How much of the left is taken: the panels there, and the app's side panel while it is open. */
-  left?: number;
+  left: number;
   /** How much of the right the panels there take. */
-  right?: number;
-  docked?: number | null;
+  right: number;
+  /** How wide the open parts under the bar are, or null while it is a card of its own. */
+  docked: number | null;
   /** How wide the free part is. In a narrow one the pages show only their icons. */
-  free?: number;
+  free: number;
   children: ReactNode;
 }) {
   const { folded, covers } = useFold();
@@ -127,10 +128,10 @@ function useRowGlide(row: RefObject<HTMLElement | null>, key: string) {
     const before = was.current;
     const now = note();
     window.addEventListener("resize", note);
-    if (before && before.key !== key && !("resizing" in document.documentElement.dataset) && !window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+    if (before && before.key !== key && !("resizing" in document.documentElement.dataset) && !lessMotion())
       parts.forEach((part, index) => {
         const by = (before.from[index] ?? now.from[index]) - now.from[index];
-        if (Math.abs(by) > 1) part.animate([{ transform: `translateX(${by}px)` }, { transform: "translateX(0)" }], { duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)", composite: "add" });
+        if (Math.abs(by) > 1) part.animate([{ transform: `translateX(${by}px)` }, { transform: "translateX(0)" }], { duration: 420, easing: EASING_FLUID, composite: "add" });
       });
     return () => window.removeEventListener("resize", note);
   }, [row, key]);

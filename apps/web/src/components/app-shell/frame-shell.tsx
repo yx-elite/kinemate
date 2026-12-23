@@ -1,10 +1,11 @@
 "use client";
 
+import { cn } from "cn";
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from "motion/react";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { IssueUrl } from "@/components/error-details";
-import { consumeWelcomeHandoff } from "@/components/reveal";
+import { consumeWelcomeHandoff, FLUID } from "@/components/reveal";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { workspaceHref } from "@/lib/hrefs";
@@ -80,7 +81,7 @@ export function FrameShell({ panel, title, current, you, stage, menu = false, ch
     if (handoff.current === null) handoff.current = consumeWelcomeHandoff();
     if (!handoff.current) return;
     const element = frameScope.current;
-    const controls = animateFrame(element, { opacity: [0, 1], scale: [0.985, 1] }, { duration: 0.36, ease: [0.22, 1, 0.36, 1] });
+    const controls = animateFrame(element, { opacity: [0, 1], scale: [0.985, 1] }, { ...FLUID, duration: 0.36 });
     return () => {
       controls.stop();
       element.style.opacity = "";
@@ -89,7 +90,6 @@ export function FrameShell({ panel, title, current, you, stage, menu = false, ch
   }, [animateFrame, frameScope, reduceMotion]);
 
   const side = useRef<HTMLElement>(null);
-  const main = useRef<HTMLElement>(null);
   // The page before had the sidebar open and this one has it shut, or the other way round, or this page just became a stage
   // or stopped being one. The sidebar then stands for a moment as it stood before, and glides from there like any other time.
   const glideThere = useEffectEvent(() => {
@@ -110,43 +110,41 @@ export function FrameShell({ panel, title, current, you, stage, menu = false, ch
 
   return (
     <IssueUrl value={you.issueUrl}>
-    <FoldContext value={state}>
-      {/* In the desktop app the window's top row stands above the frame, and the frame starts right under it. */}
-      <div ref={frameScope} data-frame="" className={`grid h-[calc(100dvh-var(--desktop-row,0px))] grid-cols-[auto_minmax(0,1fr)] py-2.5 pr-2.5 desktop:pt-0 max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] max-md:p-0 ${dragging ? "select-none" : ""}`}>
-        <Sidebar ref={side} current={current} you={you} panel={panel} over={onStage} within={pathname !== "/" && pathname !== (current && workspaceHref(current.id))} />
-        <div className="shell-frame relative z-10 flex min-h-0 min-w-0">
-          {!folded && !onStage && <div {...edge} className="pull-edge focus-ring absolute inset-y-4 -left-1.5 z-20 w-3 max-md:hidden" />}
-        <div data-shell="" className="shell relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
-          <ScrollArea viewportRef={main} viewport={<main data-arrives={before !== null ? "" : undefined} />} className="min-w-0 flex-1" viewportClassName="relative">
-            <TopBar title={title} onMenu={() => setDrawerPage(pathname)} />
-            {children}
-          </ScrollArea>
+      <FoldContext value={state}>
+        {/* In the desktop app the window's top row stands above the frame, and the frame starts right under it. */}
+        <div ref={frameScope} data-frame="" className={cn("grid h-[calc(100dvh-var(--desktop-row,0px))] grid-cols-[auto_minmax(0,1fr)] py-2.5 pr-2.5 desktop:pt-0 max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] max-md:p-0", dragging && "select-none")}>
+          <Sidebar ref={side} current={current} you={you} panel={panel} over={onStage} within={pathname !== "/" && pathname !== (current && workspaceHref(current.id))} />
+          <div className="shell-frame relative z-10 flex min-h-0 min-w-0">
+            {!folded && !onStage && <div {...edge} className="pull-edge focus-ring absolute inset-y-4 -left-1.5 z-20 w-3 max-md:hidden" />}
+            <div data-shell="" className="shell relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+              <ScrollArea viewport={<main data-arrives={before !== null ? "" : undefined} />} className="min-w-0 flex-1" viewportClassName="relative">
+                <TopBar title={title} onMenu={() => setDrawerPage(pathname)} />
+                {children}
+              </ScrollArea>
+            </div>
+          </div>
         </div>
-        </div>
-      </div>
 
-      <AnimatePresence>
-        {drawerOpen && (
-          <motion.div className="fixed inset-0 z-30 desktop:top-(--desktop-row) md:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <button type="button" aria-label="Close panel" className="absolute inset-0 bg-carbon/40" onClick={() => setDrawerPage(null)} />
-            <motion.aside
-              aria-label="Side panel"
-              initial={{ x: -PANEL_DEFAULT - 16 }}
-              animate={{ x: 0 }}
-              exit={{ x: -PANEL_DEFAULT - 16 }}
-              className="float absolute inset-y-2 left-2 w-[288px] overflow-hidden bg-app"
-            >
-              <div className="flex h-full w-full min-w-[200px] flex-col">
+        <AnimatePresence>
+          {drawerOpen && (
+            <motion.div className="fixed inset-0 z-30 desktop:top-(--desktop-row) md:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+              <button type="button" aria-label="Close panel" className="absolute inset-0 bg-carbon/40" onClick={() => setDrawerPage(null)} />
+              <motion.aside
+                aria-label="Side panel"
+                initial={{ x: -PANEL_DEFAULT - 16 }}
+                animate={{ x: 0 }}
+                exit={{ x: -PANEL_DEFAULT - 16 }}
+                className="float absolute inset-y-2 left-2 flex w-[288px] flex-col overflow-hidden bg-app"
+              >
                 <div className="min-h-0 flex-1 pt-1">{panel}</div>
                 <div className="px-2">
                   <UpdateCard />
                 </div>
-              </div>
-            </motion.aside>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </FoldContext>
+              </motion.aside>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </FoldContext>
     </IssueUrl>
   );
 }

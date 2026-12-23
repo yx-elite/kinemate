@@ -15,6 +15,7 @@ import { api } from "@/lib/api";
 import { fileSize } from "@/lib/file-size";
 import { moduleHref } from "@/lib/hrefs";
 import { isStepFile, nameFromFile, NOT_STEP } from "@/lib/import-step";
+import { folderName } from "@/lib/module-facts";
 import { NameForm, OtherWay, type StepView } from "./step-page";
 
 /**
@@ -121,7 +122,7 @@ function Folder({ machine: { parent, setParent, busy } }: { machine: FirstMachin
   return (
     <p className="mt-3 flex h-7 items-center justify-center text-[13px] text-muted-foreground">
       <span className="truncate" title={parent}>
-        {parent ? `Saved in ${parent.split(/[\\/]/).filter(Boolean).at(-1) ?? parent}` : "No folder yet"}
+        {parent ? `Saved in ${folderName(parent)}` : "No folder yet"}
       </span>
       <AppDialog
         wide

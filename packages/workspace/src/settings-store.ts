@@ -1,6 +1,6 @@
 import os from "node:os";
 import path from "node:path";
-import { AppSettings, DEFAULT_SETTINGS, type Provider, type ProviderKind, type SettingsChange, type Skill, type VoiceChange } from "@kinemate/schema";
+import { AppSettings, DEFAULT_SETTINGS, type Provider, type ProviderKind, type SettingsChange, type Skill, type VoiceChange, withPin } from "@kinemate/schema";
 import { catchKinemateError, type KinemateError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
@@ -47,9 +47,19 @@ export function updateSettings(change: (settings: AppSettings) => AppSettings): 
   return saved;
 }
 
-/** Changes the fields sent and keeps the rest. `models` is kept per AI, so a window that picks one AI's model never drops another's. */
-export function saveSettings(change: SettingsChange): Promise<AppSettings> {
-  return updateSettings((settings) => ({ ...settings, ...change, ...(change.models && { models: { ...settings.models, ...change.models } }) }));
+/** Changes the fields sent and keeps the rest. `models` is kept per AI and `pin` changes one pin, so a window never drops what another one chose. */
+export function saveSettings({ pin, ...change }: SettingsChange): Promise<AppSettings> {
+  return updateSettings((settings) => ({
+    ...settings,
+    ...change,
+    ...(change.models && { models: { ...settings.models, ...change.models } }),
+    ...(pin && { pinned: withPin(settings.pinned, pin) }),
+  }));
+}
+
+/** Takes the pins of a deleted workspace or module (`pinOf`) off, so one made later with the same name doesn't stand first by itself. */
+export function forgetPins(id: string): Promise<AppSettings> {
+  return updateSettings((settings) => ({ ...settings, pinned: settings.pinned.filter((pin) => pin !== id && !pin.startsWith(`${id}/`)) }));
 }
 
 /** Changes some voice settings and keeps the rest, such as the model chosen once a download ends. */

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { EASING_FLUID, lessMotion } from "@/lib/glide";
 
 /** Put it on the sidebar, or a panel, that stands beside the page and glides open and shut by its width. Its `style.width` is the width it glides to. */
 export const TAKES_ROOM = { "data-takes-room": "" } as const;
@@ -16,8 +17,6 @@ export function useReflow<T extends HTMLElement>() {
     const room = root?.parentElement;
     const frame = room?.closest<HTMLElement>("[data-frame]");
     if (!root || !room || !frame) return;
-    const less = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const easing = getComputedStyle(document.documentElement).getPropertyValue("--ease-fluid");
     const row = () => getComputedStyle(root.firstElementChild!).getPropertyValue("--row");
     const places = () => new Map([...root.querySelectorAll<HTMLElement>("[data-reflow]")].map((element) => [element, { x: element.offsetLeft, y: element.offsetTop }]));
     /** The width the page ends with, once every panel beside it has glided to its own. */
@@ -38,14 +37,14 @@ export function useReflow<T extends HTMLElement>() {
       const moves = now.row !== before.row || Math.abs(now.width - before.width) > 40;
       const from = before.places;
       before = now;
-      if (!moves || less.matches) return;
+      if (!moves || lessMotion()) return;
       for (const [element, to] of now.places) {
         const old = from.get(element);
         if (!old) continue;
         // One that still glides goes on from where it is now.
         const [x = 0, y = 0] = gliding.has(element) ? getComputedStyle(element).translate.split(" ").map((part) => Number.parseFloat(part) || 0) : [];
         gliding.get(element)?.cancel();
-        const glide = element.animate({ translate: [`${old.x - to.x + x}px ${old.y - to.y + y}px`, "0px 0px"] }, { duration: 420, easing });
+        const glide = element.animate({ translate: [`${old.x - to.x + x}px ${old.y - to.y + y}px`, "0px 0px"] }, { duration: 420, easing: EASING_FLUID });
         gliding.set(element, glide);
         glide.onfinish = () => gliding.delete(element);
       }

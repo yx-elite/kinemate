@@ -10,10 +10,12 @@ export const countOf = (value: number, one: string) => `${count(value)} ${one}${
 /** A cycle time, such as "70.7 s". */
 export const seconds = (value: number) => `${value.toFixed(1)} s`;
 
+/** Why a module has no machine to show: it has no STEP file, or its newest one, `revision`, isn't processed. */
+export const missingText = (revision: string | null) => (revision ? `${revision} isn't processed yet` : "No STEP file yet");
+
 /** What a machine is, in one short line, such as "748 parts · 70.7 s". */
 export function factsLine({ revision, parts, cycle }: Pick<ModuleCard, "revision" | "parts" | "cycle">): string {
-  if (!revision) return "No STEP file yet";
-  if (parts === null) return `${revision} isn't processed yet`;
+  if (!revision || parts === null) return missingText(revision);
   return `${countOf(parts, "part")} · ${cycle === null ? "No motion yet" : seconds(cycle)}`;
 }
 
@@ -22,6 +24,9 @@ export const sizeText = (size: readonly number[]) => `${size.map(count).join(" �
 
 /** How many things of a machine move by themselves. What it carries only rides along. */
 export const moversOf = ({ belts, groups }: Pick<MotionFile, "belts" | "groups">) => belts.length + groups.filter((group) => group.kind !== "carried").length;
+
+/** A folder's own name, the last of its path on any system. A drive has only its path. */
+export const folderName = (folder: string) => folder.split(/[\\/]/).filter(Boolean).at(-1) ?? folder;
 
 /**
  * A module's folder: its whole `path`, and the two halves to show, written the way its workspace's path is. `end` is the

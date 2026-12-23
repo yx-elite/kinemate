@@ -7,13 +7,11 @@ import { cn } from "cn";
 import { useIconHover } from "@/components/animated-icon";
 import { MODULE_PAGES } from "@/components/app-shell/nav";
 import type { MenuAnchor } from "@/components/model/part-menu";
+import { FLUID } from "@/components/reveal";
 import type { AnimatedIcon } from "@/components/still-icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { modulePageOf } from "@/lib/hrefs";
 import type { ModuleTab, TabGroup } from "@/lib/tabs";
-
-/** How the tabs glide to a new place, come and go. */
-export const SOFT = { duration: 0.3, ease: [0.23, 1, 0.32, 1] as const };
 
 /** The icon of each page of a module: a tab wears the one of the page it shows, or comes back to. */
 export const PAGE_ICONS: Record<string, AnimatedIcon> = Object.fromEntries(MODULE_PAGES.map(({ page, icon }) => [page, icon]));
@@ -67,7 +65,7 @@ function Item({ ref, value, last, held, onHold, onPress, onMenu, raised, still, 
       initial={{ opacity: 0, scale: 0.92 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.92, transition: { duration: 0.15 } }}
-      transition={SOFT}
+      transition={FLUID}
       // Let go, it glides home as fast as the others make room.
       dragTransition={{ bounceStiffness: 500, bounceDamping: 45 }}
       {...rest}

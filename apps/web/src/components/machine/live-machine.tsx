@@ -5,12 +5,11 @@ import { type backdropOf, type CameraPose, ModelPreview, type PreviewHandle } fr
 import { useReducedMotion } from "motion/react";
 import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { cn } from "cn";
-import { moduleApi } from "@/lib/hrefs";
 import { busiest } from "./busiest";
 import { around } from "./orbit";
 import { Turntable } from "./turntable";
 import type { MachineShots } from "./machine-shots";
-import type { Processed } from "./processed";
+import { farModelSrc, type Processed } from "./processed";
 
 /** What a live machine takes from the module's look. */
 export type Shown = Pick<LookFile, "light" | "background" | "materials">;
@@ -56,9 +55,12 @@ type Props = {
 /**
  * A machine that runs its cycle on a page, for a look: nobody handles it. It sways slowly, and turns as you move
  * the pointer across the card around it (`data-turns`). It rests while it is out of sight, and stands still for a person who
- * asked for less motion and on a computer without a graphics chip. `data-live` says whether it moves.
+ * asked for less motion and on a computer without a graphics chip. `data-live` says whether it moves. Another STEP file, or one
+ * processed again, is another machine: it starts anew, with its own front.
  */
-export function LiveMachine({ workspaceId, moduleId, revision, look, motion, shots, dark, around: scene, covered, paused = false, onTime, onLive, onState, label, className }: Props) {
+export const LiveMachine = (props: Props) => <Machine key={`${props.revision.id} ${props.revision.model.madeAt}`} {...props} />;
+
+function Machine({ workspaceId, moduleId, revision, look, motion, shots, dark, around: scene, covered, paused = false, onTime, onLive, onState, label, className }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<PreviewHandle>(null);
   const plain = useRef(false);
@@ -145,10 +147,10 @@ export function LiveMachine({ workspaceId, moduleId, revision, look, motion, sho
   return (
     <div ref={box} data-live={live} aria-hidden={label === undefined || undefined} className={cn("pointer-events-none", className)}>
       {/* Its picture goes once the live one is all there, so the machine never dims in between. */}
-      {shots && <Turntable shots={{ ...shots, frames: [] }} style={{ left, right, bottom }} className={cn(state !== "loading" && "opacity-0 delay-300")} />}
+      {shots && <Turntable shots={shots} turns={false} style={{ left, right, bottom }} className={cn(state !== "loading" && "opacity-0 delay-300")} />}
       <ModelPreview
         ref={view}
-        src={`/api/${moduleApi(workspaceId, moduleId, `revisions/${revision.id}/model/model-far.glb`)}?made=${encodeURIComponent(revision.model.madeAt)}`}
+        src={farModelSrc(workspaceId, moduleId, revision)}
         label={label ?? "The machine, running"}
         dark={dark}
         backdrop={scene?.scene}

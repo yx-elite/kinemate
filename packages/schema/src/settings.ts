@@ -217,7 +217,8 @@ export const SettingsChange = z
     theme: AppSettings.shape.theme,
     defaultFolder: AppSettings.shape.defaultFolder,
     profile: AppSettings.shape.profile,
-    pinned: AppSettings.shape.pinned.unwrap(),
+    /** Pins a workspace or a module (`pinOf`), or takes the pin off. One at a time, so two windows never undo each other's. */
+    pin: z.object({ id: z.string().max(300), on: z.boolean() }),
     spendingLimitUsd: AppSettings.shape.spendingLimitUsd.unwrap(),
     spendingLimitOn: AppSettings.shape.spendingLimitOn.unwrap(),
     models: AppSettings.shape.models.unwrap(),

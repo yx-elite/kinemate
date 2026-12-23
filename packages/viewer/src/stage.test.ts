@@ -615,6 +615,30 @@ describe("a carried thing that leaves the machine", () => {
   };
   const named = (path: string) => drawnMeshes().find((mesh) => mesh.userData.part === path);
 
+  it("is as sharp as at rest while a tour waits: the camera is held still and the same moment is asked for", async () => {
+    pretend.extras.push({ path: "Machine/Pallet", side: 0.2, at: [0.3, 0, 1.1] });
+    const stage = await staged();
+    stage.setQuality({ preset: "ultra" });
+    stage.setMotion(leaving);
+    play(2);
+    const { pictures } = pretend.renderer;
+    const wait = (count: number) => {
+      for (let frame = 0; frame < count; frame++) {
+        stage.setPlayhead(0.5);
+        stage.steer({ position: [4, -4, 3], target: [0, 0, 0] });
+        play(1);
+      }
+    };
+    wait(3);
+    expect(pretend.renderer.getPixelRatio()).toBe(1);
+    wait(30);
+    expect(pretend.renderer.getPixelRatio()).toBe(1.5);
+    // Nothing changes any more, so nothing is drawn.
+    const before = pictures.length;
+    wait(10);
+    expect(pictures.length).toBe(before);
+  });
+
   it("fades at full size where it stands, alone, and is gone at the end: not drawn, no shadow", async () => {
     pretend.extras.push({ path: "Machine/Pallet", side: 0.2, at: [0.3, 0, 1.1] }, { path: "Machine/Crate", side: 0.2, at: [-0.3, 0, 1.1] });
     const stage = await staged();

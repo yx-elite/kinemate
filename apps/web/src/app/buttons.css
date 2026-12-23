@@ -98,7 +98,7 @@
   padding: 8px var(--btn-padding-x);
   border: 0;
   border-radius: var(--btn-radius);
-  font: 500 14px/1 "Geist", ui-sans-serif, system-ui, sans-serif;
+  font: 500 14px/1 var(--font-sans);
   letter-spacing: -0.28px;
   font-feature-settings: "salt" 1;
   white-space: nowrap;

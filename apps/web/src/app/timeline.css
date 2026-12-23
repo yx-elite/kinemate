@@ -63,7 +63,6 @@
     --tl-chosen: 28%;
     --tl-edge-next: 32%;
     --tl-edge-past: 50%;
-    --tl-line: 74%;
     --tl-halo: 38%;
     --tl-shine: color-mix(in srgb, var(--km-paper) 16%, transparent);
   }
