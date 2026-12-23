@@ -43,6 +43,6 @@ describe("the camera's row", () => {
 
 describe("a shot's bar", () => {
   it("shows as much as fits", () => {
-    expect([300, 200, 80, 30, 10].map((width) => roomFor(width, "Layer 2"))).toEqual(["both", "words", "title", "icon", "picture"]);
+    expect([300, 124, 80, 10].map(roomFor)).toEqual(["words", "words", "icon", "picture"]);
   });
 });

@@ -4,7 +4,7 @@ import type { DrawnCamera, PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { Maximize2, Video } from "lucide-react";
 import { motion } from "motion/react";
-import { type RefObject, useEffect, useEffectEvent, useRef } from "react";
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Tool } from "@/components/model/stage-tools";
 import { Button } from "@/components/ui/button";
 import type { CameraNow, ChosenCamera } from "./camera-stage";
@@ -28,17 +28,18 @@ const apart = (a: ScreenPoint, b: ScreenPoint) => Math.hypot(a.x - b.x, a.y - b.
 /**
  * The tour's camera in Free view, drawn on the machine as the view turns: the way the chosen shot's camera
  * goes, a small camera with the frame of what it sees where it starts, where it ends and where it is now,
- * and a dotted line to what it looks at. At `picture` stands a small picture of what it sees: a click on
- * it goes back to Camera view. The labels stay in the `open` part of the stage, between the cards. A walk has
+ * and a dotted line to what it looks at. A small picture shows what it sees, at the side of the `open` part
+ * where it covers less of the camera's `way`: a click on it goes back to Camera view. The labels stay in the `open` part of the stage, between the cards. A walk has
  * no `chosen` way here: it is drawn on the floor, and the post under its camera says enough without a label.
  * Everything is drawn in step with the 3D view, and only what moved.
  */
-export function CameraOnMachine({ view, now, chosen, walks, open, gap, picture, onBack }: { view: RefObject<PreviewHandle | null>; now: () => CameraNow | null; chosen: ChosenCamera | null; walks: boolean; open: { left: number; right: number }; gap: boolean; picture: { left: number; top: number } | null; onBack: () => void }) {
+export function CameraOnMachine({ view, now, chosen, way, shot, fit, walks, open, gap, picture, onBack }: { view: RefObject<PreviewHandle | null>; now: () => CameraNow | null; chosen: ChosenCamera | null; way?: ChosenCamera["path"]; shot?: string; /** Steps back until the cameras at these places show, unless you moved the view yourself. */ fit?: (poses: ChosenCamera["path"]) => boolean; walks: boolean; open: { left: number; right: number }; gap: boolean; picture: { top: number; width: number } | null; onBack: () => void }) {
   const svg = useRef<SVGSVGElement>(null);
   const labels = useRef<Partial<Record<CameraId, HTMLSpanElement | null>>>({});
   const sides = useRef<Partial<Record<CameraId, LabelSide>>>({});
   const small = useRef<HTMLCanvasElement>(null);
   const dim = useRef<HTMLDivElement>(null);
+  const [side, setSide] = useState<"left" | "right" | null>(null);
 
   const draw = useEffectEvent(() => {
     const [stage, root] = [view.current, svg.current];
@@ -87,6 +88,27 @@ export function CameraOnMachine({ view, now, chosen, walks, open, gap, picture, 
     };
   }, [view]);
 
+  /** The side stays while you turn the view: it is picked for each shot, once the view has come to rest. */
+  const poses = () => {
+    const at = now();
+    return [...(at ? [at.pose] : []), ...(way ?? [])];
+  };
+  const showCameras = useEffectEvent(() => fit?.(poses()) ?? false);
+  const pickSide = useEffectEvent(() => {
+    const stage = view.current;
+    if (!stage || !picture) return;
+    const points = poses().flatMap((pose) => stage.cameraOnScreen(pose)?.at ?? []);
+    const under = (from: number) => points.filter(({ x, y }) => x > from - BADGE && x < from + picture.width + BADGE && y < picture.top + picture.width * 0.75).length;
+    setSide(under(open.left) > under(open.right - picture.width) ? "right" : "left");
+  });
+  const hasPicture = picture !== null;
+  useEffect(() => {
+    let wait = setTimeout(() => {
+      wait = setTimeout(() => pickSide(), showCameras() ? 900 : 0);
+    }, 400);
+    return () => clearTimeout(wait);
+  }, [shot, hasPicture]);
+
   return (
     <motion.div {...FADES} className="absolute inset-0">
       {/* Dark lines with a light edge, whatever the theme: they read on floor, steel and cartons alike. */}
@@ -122,8 +144,8 @@ export function CameraOnMachine({ view, now, chosen, walks, open, gap, picture, 
           </span>
         </span>
       ))}
-      {picture && (
-        <div style={{ transform: `translate(${picture.left}px, ${picture.top}px)` }} className="flow absolute top-0 left-0 w-60">
+      {picture && side && (
+        <div style={{ width: picture.width, transform: `translate(${side === "left" ? open.left : open.right - picture.width}px, ${picture.top}px)` }} className="flow absolute top-0 left-0">
           <SmallPicture ref={small} dim={dim} gap={gap} onBack={onBack} />
         </div>
       )}
@@ -140,7 +162,7 @@ function SmallPicture({ ref, dim, gap, onBack }: { ref: RefObject<HTMLCanvasElem
         <div ref={dim} aria-hidden style={{ opacity: 0 }} className="absolute inset-0 bg-carbon" />
         <span className={cn("absolute inset-0 grid place-items-center bg-carbon/75 text-xs font-medium text-paper transition-opacity duration-200", !gap && "opacity-0")}>No shot here</span>
       </button>
-      <div className="flex h-8 items-center gap-2 pt-1 pl-2 text-(length:--fs-row) font-medium">
+      <div className="flex h-8 items-center gap-2 pt-1 pl-1.5 text-(length:--fs-row) font-medium">
         <Video size={14} />
         Camera
         <span className="ml-auto">

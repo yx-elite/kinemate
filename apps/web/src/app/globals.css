@@ -826,6 +826,13 @@
   box-shadow: inset 0 0 0 1px var(--edge);
 }
 
+/* A small live picture 4 px inside a menu's corner, such as the camera's in Free view: cut in one go, with its hairline over it. */
+@utility pane-cut {
+  @apply edge-over;
+  border-radius: var(--radius-lg);
+  clip-path: inset(0 round var(--radius-lg));
+}
+
 /* A point of a walk, by its number, on the machine and on the shot's card: dark with a light
    edge in both themes, so it reads on floor and steel alike. */
 @utility point-mark {

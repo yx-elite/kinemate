@@ -479,12 +479,12 @@ export function ModelStage({
   const toolsWide = useBox(tools, Boolean(shown))?.width ?? 280;
   const ask = askPlace({ wide: free, left, tools: toolsWide });
   /** How much the floating cards take of the free part's sides: the parts, and the chosen shot or step beside the open chat. */
-  const floatLeft = tree && usual("parts") && !look.shut && !filming ? EDGE + look.width : 0;
+  const floatLeft = tree && usual("parts") && !filming ? EDGE + look.width : 0;
   const floatRight = chatRoom + (usual("details") && (cameraLine.chosenShot ?? chosenStep) ? EDGE + DETAILS_WIDTH : 0);
   /** What lies round the film's picture: the panels, the bars along the top and the foot, and a gap. */
   const filmArea = { left: left + floatLeft + EDGE, right: right + floatRight + EDGE, top: TOP_ROOM + (version || otherFile ? NOTE_ROOM : 0), bottom: dockRoom + FOOT_ROOM + ask.lift };
-  /** Where the small picture of what the tour's camera sees stands in Free view: at the top left of the free part, under the bar there. */
-  const picture = free - floatLeft - floatRight < LEAST_FOR_PICTURE ? null : { left: left + floatLeft + EDGE, top: nameDocked ? EDGE : TOP_ROOM };
+  /** How the small picture of what the tour's camera sees stands in Free view: under the bars at the top, smaller in a narrow free part. */
+  const picture = free - floatLeft - floatRight < LEAST_FOR_PICTURE ? null : { top: filmArea.top, width: free - floatLeft - floatRight < 900 ? 208 : 240 };
 
   /** The look settings: with their own title row in a panel, or without in a phone's drawer. */
   const lookSettings = (titled: boolean) => (
@@ -686,7 +686,7 @@ export function ModelStage({
         </div>
       )}
       {shown && (
-        <Away away={(!phone && engaged && ask.overTools) || touring}>
+        <Away away={(!phone && engaged && ask.overTools) || touring || filming}>
           <StageTools
             box={tools}
             style={keepRight}
@@ -936,7 +936,8 @@ const FOOT_BAR = 44;
 /**
  * Where the middle of the chat's bar stands, from the stage's left: in the middle of the free part,
  * or, where that would touch the tools, between them and the readouts. In a narrower stage it is
- * lifted over the tools (`lift`), and the cube with its readouts over both (`cubeLift`). `room` is how wide it may open.
+ * lifted over the tools (`lift`), and the cube with its readouts over both (`cubeLift`), or over the bar alone where the two
+ * would touch. `room` is how wide it may open.
  * Open, it then covers the tools (`overTools`) or the cube (`overCube`), which step aside.
  */
 function askPlace({ wide, left, tools }: { wide: number; left: number; tools: number }) {
@@ -947,7 +948,8 @@ function askPlace({ wide, left, tools }: { wide: number; left: number; tools: nu
   const x = Math.round(fits ? Math.min(middle, end - ASK_WIDE / 2) : middle);
   const room = Math.round(2 * Math.min(x - left - EDGE, left + wide - EDGE - x));
   const half = Math.min(ASK_OPEN, room) / 2;
-  return { x, lift: fits ? 0 : FOOT_BAR, cubeLift: fits ? 0 : 2 * FOOT_BAR, room, overTools: x + half > end || !fits, overCube: x - half < left + CUBE };
+  const meetsCube = x - ASK_WIDE / 2 < left + CUBE;
+  return { x, lift: fits ? 0 : FOOT_BAR, cubeLift: fits ? (meetsCube ? FOOT_BAR : 0) : 2 * FOOT_BAR, room, overTools: x + half > end || !fits, overCube: x - half < left + CUBE };
 }
 
 /** One file of the current revision: undefined until read, then the file, or null while it is missing. */

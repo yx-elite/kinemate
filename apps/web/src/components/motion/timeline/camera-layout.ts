@@ -56,11 +56,9 @@ export function laneOf(shots: readonly TourShot[], timing: Cycle, cycle: number)
   return { bars, ways, gaps };
 }
 
-/** How much of a shot its bar has the room to show, by its width in pixels: its picture, move and words beside it; its start and end too; its icon on the picture; or the picture alone. */
-export type Room = "both" | "words" | "title" | "icon" | "picture";
-export function roomFor(width: number, title: string): Room {
-  if (width >= 260) return "both";
-  if (width >= 170) return "words";
-  if (width - 26 >= title.length * 5.9) return "title";
+/** How much of a shot its bar has the room to show, by its width in pixels: its picture with its name and move beside it, its move's icon on the picture, or the picture alone. */
+export type Room = "words" | "icon" | "picture";
+export function roomFor(width: number): Room {
+  if (width >= 124) return "words";
   return width >= 22 ? "icon" : "picture";
 }

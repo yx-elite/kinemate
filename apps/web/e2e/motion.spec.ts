@@ -1240,13 +1240,12 @@ test("the camera's row shows a tour made from the motion: a change on a shot's c
   // A click on a shot opens its card and looks through its camera. A new title makes the tour the builder's own.
   await shots.first().click();
   await expect(view("Camera view")).toBeChecked();
-  await expect(shot).toContainText("Shot 1 of 4");
+  await expect(shot).toContainText("1 of 4, cycle 1");
   await shot.getByRole("textbox", { name: "Title of the shot" }).fill("Opening");
   await shot.getByRole("textbox", { name: "Title of the shot" }).press("Enter");
   await expect.poll(async () => (await firstShot()).title).toBe("Opening");
   await expect(shots.first()).toHaveAccessibleName(/^Shot 1: Opening, Orbit, 0\.0 to 6\.0 s$/);
-  await expect(dock).toContainText("4 shots");
-  // The card shows its first and last pictures.
+  // The panel shows its first and last pictures.
   await expect.poll(async () => (await coloursOf(shot)).filter((colours) => colours > 50).length).toBe(2);
 
   await shot.getByRole("group", { name: "Camera move" }).getByRole("button", { name: "Push in" }).click();
@@ -1303,7 +1302,7 @@ test("on the camera's row you add a shot where the film has none, drag it, pull 
   const { dock, line, shots, shot, film, view, seek } = await onCameraRow(page);
   // Shot 2 goes with the Delete key, and leaves a part that no shot shows.
   await shots.nth(1).click();
-  await expect(shot).toContainText("Shot 2 of 4");
+  await expect(shot).toContainText("2 of 4, cycle 1");
   await page.keyboard.press("Delete");
   await expect(shots).toHaveCount(2);
   await expect(shot).toHaveCount(0);
@@ -1457,7 +1456,7 @@ test("a part's menu and a group's row film it in a new shot: the camera follows 
   await expect(shots).toHaveCount(5);
   await expect.poll(async () => (await savedTour()).shots?.map(({ camera }) => camera?.follow)).toContain("stop1");
 
-  // One that holds still. In Camera view the parts card is only a chip.
+  // One that holds still.
   await seek(0.9);
   await view("Free view").click();
   await part.click({ button: "right" });
@@ -1468,7 +1467,7 @@ test("a part's menu and a group's row film it in a new shot: the camera follows 
   await expect.poll(async () => (await savedTour()).shots?.find(({ title, camera }) => title === "Stopper Roller" && !camera?.follow)).toMatchObject({ parts: [roller], seeThrough: "auto" });
 });
 
-test("Camera view shows the film on the stage: the parts card is a chip, your hand on the view goes to Free view with a small picture and a way back, a shot plays alone, and S plays the whole tour", { tag: ["@motion"] }, async ({ page }) => {
+test("Camera view shows the film on the stage beside the parts: your hand on the view goes to Free view with a small picture and a way back, a shot plays alone, and S plays the whole tour", { tag: ["@motion"] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const { shots, shot, film, view, dock } = await onCameraRow(page);
   const tree = page.getByRole("region", { name: "Parts tree" });
@@ -1478,10 +1477,10 @@ test("Camera view shows the film on the stage: the parts card is a chip, your ha
   await shots.nth(1).click();
   await expect(film.getByRole("heading", { name: "Top belt" })).toBeVisible();
   await expect(cube).toBeHidden();
-  await expect(tree.getByRole("list")).toHaveCount(0);
-  // The film's picture is 16:9, and no card lies over it.
-  const [picture, beside, below] = await Promise.all([stillBox(film), stillBox(shot), stillBox(dock)]);
+  // The film's picture is 16:9, and no panel lies over it.
+  const [picture, parts, beside, below] = await Promise.all([stillBox(film), stillBox(tree), stillBox(shot), stillBox(dock)]);
   expect(picture.width / picture.height).toBeCloseTo(16 / 9, 1);
+  expect(picture.x).toBeGreaterThan(parts.x + parts.width);
   expect(picture.x + picture.width).toBeLessThan(beside.x);
   expect(picture.y + picture.height).toBeLessThan(below.y);
 
@@ -1503,7 +1502,8 @@ test("Camera view shows the film on the stage: the parts card is a chip, your ha
 
   // The shot plays alone, from its start to its end, and stops there.
   const [start, end] = (await shots.nth(1).getAttribute("aria-label"))!.match(/([\d.]+) to ([\d.]+) s$/)!.slice(1).map(Number);
-  await dock.getByRole("radio", { name: "2×" }).click();
+  await dock.getByRole("button", { name: /^Speed: / }).click();
+  await page.getByRole("menuitemradio", { name: "2×" }).click();
   await shot.getByRole("button", { name: "Play shot" }).click();
   await expect(dock.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   await expect(dock.getByRole("button", { name: "Play", exact: true })).toBeVisible({ timeout: (end - start) * 1000 + 5000 });

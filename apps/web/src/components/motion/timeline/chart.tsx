@@ -367,12 +367,14 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
     const [from, to] = view.sight();
     if (zoomed && start !== undefined && (start < from || start > to)) lead(start);
   };
+  /** How far down the rows are when `line` stands in their middle, with a whole row at the top. */
+  const middleOf = (line: Line, box: HTMLElement) => lines.findLast(({ top }) => top <= line.top - box.clientHeight / 2)?.top ?? 0;
   // A step chosen elsewhere, such as in the Steps list or the step card, and the bar Kinora's cursor goes to, come into sight.
   const reveal = useEffectEvent((id: string) => {
     const line = lineOf(id);
     const box = rowsBox;
     if (!line || !box || !width) return;
-    if (line.top < box.scrollTop || line.top + line.tall > box.scrollTop + box.clientHeight) box.scrollTo({ top: Math.max(0, line.top - box.clientHeight / 2), behavior: lessMotion() ? "instant" : "smooth" });
+    if (line.top < box.scrollTop || line.top + line.tall > box.scrollTop + box.clientHeight) box.scrollTo({ top: middleOf(line, box), behavior: lessMotion() ? "instant" : "smooth" });
     bringIn(id);
   });
   // And the chosen step comes back into sight when a search that showed fewer rows is over.
@@ -400,7 +402,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
     if (!opened.current && width && rowsBox) {
       opened.current = true;
       const line = selected === null ? undefined : lineOf(selected);
-      if (line) rowsBox.scrollTo({ top: line.top - rowsBox.clientHeight / 2, behavior: "instant" });
+      if (line) rowsBox.scrollTo({ top: middleOf(line, rowsBox), behavior: "instant" });
       if (zoomed && px(seconds.current) > width * FOLLOW) view.scrollTo(px(seconds.current) - width * LEAD);
     }
     slide();

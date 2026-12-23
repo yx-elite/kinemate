@@ -2,7 +2,7 @@
 
 import { dollyOf, SHOT_SECONDS, TOUR_TITLE_MAX, TOUR_WORDS_MAX, type TourShot, VIEW_PARTS_MAX } from "@kinemate/schema";
 import { cn } from "cn";
-import { ChevronDown, Clapperboard, Minus, Play, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Box, ChevronDown, Clapperboard, Minus, Play, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { type ChangeEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { EVEN } from "@/components/look/parts";
 import { DetailsCard, ReadOnlyWhy } from "@/components/model/details-card";
@@ -87,7 +87,7 @@ export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onPlay
   const { walk } = camera;
   const own = dollyOf(shot);
   const follows = own?.follow;
-  const choices = showcase.followChoices(follows, selected);
+  const choices = showcase.followChoices(follows, selected).map((choice) => ({ ...choice, icon: Box }));
   const { label, Icon } = MOVES[move];
   const [more, setMore] = useState(false);
   return (
@@ -131,14 +131,14 @@ export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onPlay
           )}
           {walk && !off && <WalkFields camera={camera} walk={walk} showcase={showcase} selected={selected} />}
           {!walk && (
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-3">
               {(["start", "end"] as const).map((end) => (
                 <div key={end} className="flex min-w-0 flex-col gap-0.5">
                   <CardPicture camera={camera} shot={shot} end={end} />
                   <span className="flex h-6 items-center justify-between text-muted-foreground">
                     {end === "start" ? "Start" : "End"}
                     {!off && (
-                      <Tool label={`Set the ${end} to the view now`} render={<Button variant="link" size="sm" className="h-6 px-0 text-(length:--fs-row)" onClick={end === "start" ? camera.setStart : camera.setEnd} />}>
+                      <Tool label={`Set the ${end} to the view now`} render={<Button variant="link" size="sm" className="h-6 px-0 text-(length:--fs-row) text-foreground/80 hover:text-foreground" onClick={end === "start" ? camera.setStart : camera.setEnd} />}>
                         Set
                       </Tool>
                     )}
@@ -219,7 +219,7 @@ function MoreFields({ camera, showcase, shot, selected, onChange }: FieldsProps)
         <Field label="View">
           <Button variant="raised" size="sm" onClick={() => onChange({ camera: undefined })}>
             <RotateCcw />
-            Frame it for me
+            Kinemate&rsquo;s framing
           </Button>
         </Field>
       ) : (

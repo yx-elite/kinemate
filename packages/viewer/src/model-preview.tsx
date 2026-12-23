@@ -31,7 +31,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshot" | "snapshots" | "fitView" | "viewFrom" | "watchView" | "pose" | "viewNow" | "goTo" | "viewOf" | "viewsOfAll" | "shotOf" | "shotsOf" | "steer" | "watchTaken" | "eachFrame" | "monitor" | "cameraOnScreen" | "onScreen" | "floorAt" | "floorUnder" | "showPoints" | "middleOf" | "shotPicture" | "film" | "inTheWayOf" | "fliesPast" | "walksInto" | "clearWay" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & {
+export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshot" | "snapshots" | "fitView" | "viewFrom" | "watchView" | "pose" | "viewNow" | "goTo" | "viewOf" | "viewsOfAll" | "shotOf" | "shotsOf" | "steer" | "watchTaken" | "eachFrame" | "monitor" | "cameraOnScreen" | "onScreen" | "floorAt" | "floorUnder" | "showPoints" | "middleOf" | "shotPicture" | "film" | "inTheWayOf" | "fliesPast" | "walksInto" | "clearWay" | "fitPart" | "fitParts" | "fitBox" | "fitCameras" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & {
   frontInView(): Side | null;
   /** Where the cycle stands now, in seconds. */
   playhead(): number;
@@ -247,6 +247,7 @@ export function ModelPreview({
     pose: () => stage.current?.pose() ?? null,
     viewNow: () => stage.current?.viewNow() ?? null,
     goTo: (pose) => stage.current?.goTo(pose),
+    fitCameras: (poses, area) => stage.current?.fitCameras(poses, area) ?? false,
     viewOf: (paths, from, cuts) => stage.current?.viewOf(paths, from, cuts) ?? null,
     viewsOfAll: (sides) => stage.current?.viewsOfAll(sides) ?? null,
     shotOf: (paths, from, seconds, picture) => stage.current?.shotOf(paths, from, seconds, picture) ?? null,

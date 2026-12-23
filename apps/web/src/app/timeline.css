@@ -627,9 +627,25 @@
   box-shadow: inset 0 0 0 1px var(--edge);
 }
 @utility shot-gap {
-  border-radius: var(--radius-bar);
   color: var(--km-muted);
-  background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--km-ink) 8%, transparent) 0 1px, transparent 1px 6px);
+  /* The same thin dashes as while a row waits, open in the middle for its sign. */
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0 calc(50% + 14px) 0 0;
+    margin-block: auto;
+    height: 1.5px;
+    background-color: color-mix(in srgb, var(--km-muted) 55%, transparent);
+    mask-image: repeating-linear-gradient(90deg, black 0 3px, transparent 3px 7px);
+  }
+  &::after {
+    inset-inline: calc(50% + 14px) 0;
+  }
+}
+/* A shot's picture beside its words: the hairline a `still` has, on its open side. The bar's own edge draws the other three. */
+@utility shot-picture {
+  box-shadow: inset -1px 0 0 var(--edge);
 }
 /* The dark at the foot of a shot's picture, so its words and icon read on any machine. */
 @utility shot-shade {

@@ -27,13 +27,15 @@ import { useLongPress } from "@/hooks/use-long-press";
 import { AGENT } from "@/lib/agent";
 import { countOf } from "@/lib/run-text";
 import { laneOf, roomFor, type ShotBar, type WayIn } from "./camera-layout";
+import { SIZES, stays } from "./lane";
 import { NUDGE } from "./layout";
 import { type RowScale, SLIDES, SNAP } from "./scale";
+import { textWidth } from "./text-width";
 import { PAD } from "./use-window";
 
-/** How tall the row is, with its shots' pictures, and folded. */
+/** How tall the row is, with its shots' pictures, and folded: then with the room for the choice of a cycle beside its name, 24 px. */
 const TALL = 44;
-const FOLDED = 24;
+const FOLDED = 32;
 /** How wide a picture stands beside a shot's words, in pixels: a wide one, 36 px high. */
 const PICTURE = 64;
 /** The room between two shots, so two that follow each other read as one film with a seam. */
@@ -195,7 +197,7 @@ export function useCameraRow({ camera, showcase, canEdit, selected, onOpen, onPl
       {camera.walk && <span className="tabular-nums"> {camera.walk.way.length.toFixed(1)} m</span>}
       {" · "}
       <span className="tabular-nums">
-        {chosen.from.toFixed(2)} s → {chosen.to.toFixed(2)} s ({(chosen.to - chosen.from).toFixed(2)} s)
+        {chosen.from.toFixed(1)} → {chosen.to.toFixed(1)} s
       </span>
     </>
   ) : showcase.made && camera.shots.length > 0 ? (
@@ -265,24 +267,33 @@ function CameraRow({ scale, camera, showcase, canEdit, folded, onFold, adding, o
   );
 
   const tall = folded ? FOLDED : TALL;
-  const chips = zoomed && canEdit && !folded ? lane.ways.filter(({ from, to }, at, all) => at === 0 || px((from + to) / 2) - px((all[at - 1]!.from + all[at - 1]!.to) / 2) > 26) : [];
+  /** A way in has a button where the gap has the room, or on a cut's seam once the shots beside it are wide. Else it is in the shot's menu and its panel. */
+  const roomy = ({ way, from, to }: WayIn) => (way === "cut" ? perSecond > 24 : px(to) - px(from) > 26);
+  const chips = zoomed && canEdit && !folded ? lane.ways.filter(roomy).filter(({ from, to }, at, all) => at === 0 || px((from + to) / 2) - px((all[at - 1]!.from + all[at - 1]!.to) / 2) > 26) : [];
   return (
     <div className="grid shrink-0 border-b" style={{ gridTemplateColumns: `${names}px 1fr`, height: tall + 1 }}>
-      <div className="flex min-w-0 items-center gap-1 border-r pr-1 pl-3">
+      <div className={cn("flex min-w-0 items-center gap-1 border-r pl-3", canEdit && !folded ? "pr-1" : "pr-1.5")}>
         <button type="button" aria-expanded={!folded} aria-label={folded ? "Unfold the camera's row" : "Fold the camera's row"} onClick={() => onFold(!folded)} className="group/fold focus-ring flex min-w-0 flex-1 items-center self-stretch text-left">
           {/* What the row is, and while you point at it, that it folds. */}
           <span aria-hidden className="tl-mark mr-2 shrink-0">
             <Clapperboard size={12} className="group-hover/fold:opacity-0 group-focus-visible/fold:opacity-0" />
             <ChevronRight size={12} className={cn("text-muted-foreground opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100", !folded && "rotate-90")} />
           </span>
-          <span className="flex min-w-0 flex-col">
-            <span className="truncate leading-4 font-semibold">Camera</span>
-            {!folded && <span className="truncate text-(length:--fs-note) leading-[14px] text-muted-foreground tabular-nums">{showcase.made ? "Automatic" : countOf(camera.shots.length, "shot")}</span>}
-          </span>
+          {/* Named and counted as the headings of the rows under it. */}
+          <span className="shrink-0 text-(length:--fs-note) font-semibold">Camera</span>
+          {cycles === 1 && (
+            <span title={showcase.made ? "Kinemate made these shots" : countOf(camera.shots.length, "shot")} className="ml-1.5 truncate text-(length:--fs-note) text-muted-foreground tabular-nums">
+              {showcase.made ? "Automatic" : camera.shots.length}
+            </span>
+          )}
         </button>
         {cycles > 1 &&
           (cycles <= MOST_CYCLES ? (
-            <Segmented size="sm" label="Cycle of the tour" value={String(cycle)} onChange={(next) => camera.clock.pickCycle(Number(next))} choices={Array.from({ length: cycles }, (_, at) => ({ value: String(at + 1), label: String(at + 1) }))} />
+            // What the numbers are stands before them. Slim, so it fits the folded row too and nothing moves as the row folds.
+            <span className="flex shrink-0 items-center gap-1.5 text-(length:--fs-note) text-muted-foreground" title="The film goes on over more than one cycle of the machine. Pick which one you see here.">
+              Cycle
+              <Segmented size="sm" label="Cycle of the tour" value={String(cycle)} onChange={(next) => camera.clock.pickCycle(Number(next))} choices={Array.from({ length: cycles }, (_, at) => ({ value: String(at + 1), label: String(at + 1) }))} className="[&>*]:h-[18px] [&>*]:px-2 [&>*]:text-(length:--fs-note)" />
+            </span>
           ) : (
             <Tool label="Next cycle of the tour" render={<Button variant="raised" size="sm" onClick={() => camera.clock.pickCycle((cycle % cycles) + 1)} />}>
               <span className="tabular-nums">
@@ -318,7 +329,7 @@ function CameraRow({ scale, camera, showcase, canEdit, folded, onFold, adding, o
         >
           {lane.gaps.map(({ from, to }) => (
             <span key={`gap:${from}`} title="No shot here: the film skips this part" className="shot-gap absolute inset-y-1 grid place-items-center overflow-hidden" style={{ left: px(from), width: Math.max(0, px(to) - px(from) - SEAM) }}>
-              {px(to) - px(from) > 40 && !folded && <ChevronsRight aria-hidden size={14} />}
+              {px(to) - px(from) > 28 && <ChevronsRight aria-hidden size={14} />}
             </span>
           ))}
           {was && <span aria-hidden className="bar-was pointer-events-none absolute inset-y-1" style={{ left: px(was.from), width: Math.max(4, px(was.to) - px(was.from)) }} />}
@@ -400,8 +411,13 @@ function ShotBlock({ bar: { shot, n, from, to, starts, ends, covered }, left, wi
   const { touching, ...touch } = long;
   const { label, Icon } = MOVES[moveOf(shot)];
   const running = useSeen(camera, (seen) => seen.id === shot.id && !seen.gap);
-  const room = covered || folded ? "picture" : roomFor(width, shot.title);
-  const beside = room === "both" || room === "words";
+  const room = covered || folded ? "picture" : roomFor(width);
+  const beside = room === "words";
+  /** Folded, a shot is one line: its move, and its name where there is room for it. */
+  const named = folded && !covered && width >= 64;
+  // What stays in sight is moved outside React, so what fills its bar instead is a new element (`key`), with no move left on it.
+  const { letters } = SIZES.small;
+  const [wide, slim] = [Math.min(width, PICTURE + 16 + textWidth(shot.title, letters)), Math.min(width, 36 + textWidth(shot.title, letters))];
   const said = `Shot ${n}: ${shot.title}, ${label}, ${from.toFixed(1)} to ${to.toFixed(1)} s${covered ? ", covered by a later shot" : ""}`;
   return (
     <button
@@ -422,12 +438,21 @@ function ShotBlock({ bar: { shot, n, from, to, starts, ends, covered }, left, wi
         if (canEdit && event.button === 0) onGrab(event, edge ?? null);
       }}
       style={{ left, width }}
-      className={cn("bar absolute overflow-hidden text-left", covered ? "z-[2] h-2 opacity-60" : "z-[1]", covered ? "bottom-1" : folded ? "inset-y-[5px]" : "inset-y-1", canEdit && "cursor-grab touch-none active:cursor-grabbing")}
+      className={cn("bar absolute overflow-hidden text-left", covered ? "z-[2] h-2 opacity-60" : "z-[1]", covered ? "bottom-1" : "inset-y-1", canEdit && "cursor-grab touch-none active:cursor-grabbing")}
     >
-      {!covered && !folded && <Picture camera={camera} shot={shot} end="start" className={cn("left-0", beside ? undefined : "right-0")} style={beside ? { width: PICTURE } : undefined} />}
-      {room === "both" && <Picture camera={camera} shot={shot} end="end" className="right-0" style={{ width: PICTURE }} />}
+      {!covered && !folded && <Picture key={beside ? "stays" : "still"} camera={camera} shot={shot} stays={beside ? stays(left, width, PICTURE, "start") : undefined} className={cn("left-0", beside ? "shot-picture" : "right-0")} style={beside ? { width: PICTURE } : undefined} />}
+      {folded && !covered && width >= 16 && (
+        <span key={named ? "stays" : "still"} {...(named && stays(left, width, 28, "start"))} className={cn("absolute inset-y-0 left-0 flex items-center justify-center", named ? "w-7" : "w-full")}>
+          <Icon size={12} className="shrink-0" />
+        </span>
+      )}
+      {named && (
+        <span {...stays(left, width, slim, "start")} className="absolute inset-y-0 left-7 flex w-max items-center text-(length:--fs-note) font-medium" style={{ maxWidth: width - 36 }}>
+          <span className="truncate">{shot.title}</span>
+        </span>
+      )}
       {beside && (
-        <span className="absolute inset-y-0 flex flex-col justify-center" style={{ left: PICTURE + 8, right: room === "both" ? PICTURE + 6 : 6 }}>
+        <span {...stays(left, width, wide, "start")} className="absolute inset-y-0 flex w-max flex-col justify-center" style={{ left: PICTURE + 8, maxWidth: width - PICTURE - 16 }}>
           <span className="truncate leading-4 font-medium text-foreground">{shot.title}</span>
           <span className="flex items-center gap-1 text-(length:--fs-note) leading-[14px] text-muted-foreground">
             <Icon size={12} className="shrink-0" />
@@ -435,10 +460,9 @@ function ShotBlock({ bar: { shot, n, from, to, starts, ends, covered }, left, wi
           </span>
         </span>
       )}
-      {(room === "title" || room === "icon") && (
-        <span className="shot-shade absolute inset-0 flex items-end gap-1 pb-1 pl-1.5 text-(length:--fs-note) leading-none font-medium text-paper peer-data-loading:bg-none peer-data-loading:text-muted-foreground">
+      {room === "icon" && (
+        <span className="shot-shade absolute inset-0 flex items-end pb-1 pl-1.5 text-paper peer-data-loading:bg-none peer-data-loading:text-muted-foreground">
           <Icon size={12} strokeWidth={2.4} className="shrink-0" />
-          {room === "title" && <span className="truncate pb-px">{shot.title}</span>}
         </span>
       )}
       {canEdit && !covered && starts && <span data-edge="start" aria-hidden className="bar-grip absolute inset-y-0 left-0 z-[2] w-2 -scale-x-100" />}
@@ -447,11 +471,11 @@ function ShotBlock({ bar: { shot, n, from, to, starts, ends, covered }, left, wi
   );
 }
 
-/** A shot's first or last picture on its bar, full height, with the light of something loading until it is there. */
-function Picture({ camera, shot, end, className, style }: { camera: CameraLine; shot: TourShot; end: "start" | "end"; className?: string; style?: { width: number } }) {
-  const picture = usePicture(camera, shot, end);
+/** What a shot starts with, on its bar: full height and never stretched, with the light of something loading until it is there. */
+function Picture({ camera, shot, stays, className, style }: { camera: CameraLine; shot: TourShot; /** Keeps it in sight while the view's edge cuts its bar. */ stays?: object; className?: string; style?: { width: number } }) {
+  const picture = usePicture(camera, shot, "start");
   return (
-    <span aria-hidden data-loading={!picture || undefined} className={cn("peer pointer-events-none absolute inset-y-0 bg-cover bg-center", className)} style={{ ...style, ...(picture && { backgroundImage: `url("${picture}")` }) }}>
+    <span aria-hidden {...stays} data-loading={!picture || undefined} className={cn("peer pointer-events-none absolute inset-y-0 bg-cover bg-center", className)} style={{ ...style, ...(picture && { backgroundImage: `url("${picture}")` }) }}>
       {!picture && <span className="skel block size-full [--skel-corner:0px]" />}
     </span>
   );

@@ -512,7 +512,7 @@ that a new STEP file no longer has, the camera follows the group's middle.
   shot shows.
 - **What it goes through.** The 3D view looks for what a person as tall as the eye height and 10 cm would walk
   into, 45 cm wide, with the machine as it stands when the walk is there (`walksInto`, `bumpsOf`). A cable duct
-  you step over doesn't count. A red dot on the way and a line on the shot's card say "Goes through Gate", and
+  you step over doesn't count. A red dot on the way and a line in the Shot panel say "Goes through Gate", and
   **See through** there has the shot look through it. With **See through** on Auto the shot looks through all of it
   by itself, but never through what it looks at.
 
@@ -533,7 +533,7 @@ stands as it arrives, halfway and at its end to what the shot looks at (what it 
 looks at, else its parts or its step's parts), with the cycle where it will be then, and turns the parts they meet to
 glass while the shot shows (`inTheWayOf` on the 3D view, `glassOf` in
 `apps/web/src/components/tour/tour-set.ts`). A list of paths turns those parts to glass instead.
-**See through** on the shot's card picks Off, Auto or the part selected on the stage;
+**See through** in the Shot panel picks Off, Auto or the part selected on the stage;
 while some are chosen, **+** adds the selected part to them. The glass fades in as the shot starts
 and out as it ends, or once the camera has glided away from it (`glassAt`), and is gone when the tour stops. It stays where the parts were found: a moving
 part's glass doesn't move with it (see below).
@@ -619,10 +619,11 @@ in `docs/viewer.md`).
 
 **The camera's row.** The first row of the timeline, pinned under the ruler, holds the tour's shots
 (`timeline/camera-row.tsx`). Each stands over the time it shows, as pictures of what its camera sees, with its
-move and as much of its title as fits. Between two shots a line is a glide, a dark block a fade, and a bare
-seam a cut; zoomed in, a small button there picks another way. A quiet hatch is a part that no shot shows,
-which the film skips. A shot that a later one covers is a slim, faint bar. A tour that runs on through more
-cycles shows one of them at a time, picked beside the row's name.
+move and as much of its title as fits, which stay in sight while you move along the time. Between two shots a line is
+a glide, a dark block a fade, and a bare seam a cut; zoomed in, a small button there picks another way. Thin dashes are
+a part that no shot shows, which the film skips. A shot that a later one covers is a slim, faint bar. A tour that runs on
+through more cycles shows one of them at a time, picked with **Cycle 1 | 2** beside the row's name. The row is 44 px high.
+Folded it is 32 px, room enough for that choice, and each shot keeps the icon of its move and its title.
 
 - **Drag** a shot to move it, or either end to stretch it. It snaps to its step, to the shots beside it and
   to the playhead, and lasts at least a second.
@@ -638,7 +639,7 @@ cycles shows one of them at a time, picked beside the row's name.
 - The row's "..." plays the tour, sets how its words look, adds a cycle, asks Kinora for a tour, and makes the
   tour from the motion again.
 
-A tour made from the motion says **Automatic**. The first change makes it yours: it is then never made
+A tour made from the motion says so on the timeline's bar, and **Automatic** beside the row's name when it has one cycle. The first change makes it yours: it is then never made
 again by itself. One that changes nothing, such as a shot dropped where it was, leaves
 it automatic. Every change is one change of `look.json` (`tour`), so the stage's Undo takes it back. Quick
 changes to one thing, such as a slider you pull, are one step of Undo together. A shot or a point of a walk
@@ -659,12 +660,13 @@ to Camera view.
 
 - **Camera view** shows the film at the playhead: the largest 16:9 picture that fits between the cards, with
   the shot's words as the tour shows them, and the scene going on round it, dimmed (`tour/film-frame.tsx`). Play
-  plays the film there, skips included. The parts card is a chip, and a cut or the view cube don't show. Where
+  plays the film there, skips included. A floating Parts card steps aside, and a cut, the tools or the view cube don't show. Where
   no shot is, it says so and offers **Add shot**. Take the view by hand and you are in Free view, from where the
   camera stood; the shot stays as it was. A note then offers **Set start**, **Set end** and **Back to camera**.
 - **Free view** is the stage as ever. While a shot is chosen, its camera stands on the machine: where it starts,
-  where it ends, the way between and where it looks now (`tour/camera-on-machine.tsx`). A small picture under the
-  parts card shows what it sees, and a click on it goes back to Camera view.
+  where it ends, the way between and where it looks now (`tour/camera-on-machine.tsx`). A small live picture at the
+  top of the free part of the stage shows what it sees, and a click on it goes back to Camera view. The view steps back
+  first when a camera would stand out of sight or under a card (`fitCameras` in `stage.ts`).
 - **A walk in Free view** is drawn on the floor (`tour/walk-on-machine.tsx`): its way, its points by their
   numbers, and a post under the camera that says how high it is. Drag a point to move it, or the small
   round between two points to add one there. The arrow keys move the point you are at by 10 cm as you look at the
@@ -673,7 +675,7 @@ to Camera view.
 
 Neither redraws the page as the film plays: what follows it asks the line itself (`useSeen`).
 
-**The shot's card.** On the right, in the place of the step's card (`tour/shot-card.tsx`): the title, which you
+**The Shot panel.** The panel a chosen step opens in, called Shot while a shot is chosen (`tour/shot-card.tsx`): the title, which you
 type over, what the camera does (**Hold**, **Push in**, **Pull back**, **Orbit**, **Slide**, **Crane up**,
 **Follow** or **Walk**), its first and last pictures, the step it **starts with**, and its **way in** (**Glide**, **Cut** or
 **Fade**). **Set** under a picture keeps where the 3D view's camera stands now as that end of the shot's own

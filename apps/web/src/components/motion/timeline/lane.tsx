@@ -41,7 +41,7 @@ export const placeOf = (seconds: number, perSecond: number) => Math.round(PAD + 
 export const longOf = (start: number, end: number, perSecond: number) => Math.max(2, placeOf(end, perSecond) - placeOf(start, perSecond) - SEAM);
 
 /** Words that stay in sight while what they stand on runs out of the view: the chart moves them inside their box (see `keepWords` in the chart). */
-const stays = (x: number, long: number, words: number, how: "middle" | "start") => ({ "data-stays": how, "data-x": x, "data-long": long, "data-words": words });
+export const stays = (x: number, long: number, words: number, how: "middle" | "start") => ({ "data-stays": how, "data-x": x, "data-long": long, "data-words": words });
 
 /** What a bar says: the longest of `labels` that fits in a bar `long` px wide, or else beside it in the `room` up to the next step. */
 type Said = { inside?: string; beside?: string; width: number };

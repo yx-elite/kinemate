@@ -310,7 +310,8 @@ export function PanelFrame({
         transform: step ? `translateX(${step}px)` : undefined,
         width: float.width,
         maxWidth: `calc(100% - ${2 * EDGE + Math.abs(step)}px)`,
-        maxHeight: `calc(${above} - ${top} - ${EDGE}px)`,
+        // A card in its usual corner keeps off the stage's tools under it.
+        maxHeight: `calc(${above} - ${top} - ${float.bare && !moved ? "3.5rem" : `${EDGE}px`})`,
         ...(float.tall && { height: moved ? `min(560px, calc(${above} - ${top} - ${EDGE}px))` : `calc(${above} - ${top} - 3.5rem)` }),
       }}
       className={cn("absolute flex flex-col", float.bare ? "pointer-events-none" : "menu overflow-hidden p-0", float.open !== undefined ? "panel-unfold" : cn("flow", shut && "invisible opacity-0"), dragging && "select-none")}

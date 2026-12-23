@@ -604,7 +604,7 @@ ring, `cameraOnScreen(pose)` how to draw a camera that stands on the machine, an
 middle of some parts stands now. `measure(paths)` gives the box round some parts as they are drawn, the same
 wherever the cycle has them now, and hidden or not: a camera that follows a part goes by its middle.
 `shotPicture(shot, width)` draws a small picture of a shot's pose, in the film's shape, with the cycle at its
-time, its own see-through parts and no section cut, as a PNG data address, for the camera's row and the shot's card; the
+time, its own see-through parts and no section cut, as a PNG data address, for the camera's row and the Shot panel; the
 view on screen stays as it was. `monitor(canvas, pose)` keeps in a canvas what a camera sees now, drawn at most four times
 a second, and not at all where the view is slow.
 `fliesPast(poses, seconds)` says whether a camera that goes through `poses` flies past a part so close

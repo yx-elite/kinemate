@@ -17,6 +17,11 @@ export type CameraNow = { pose: CameraPose; dark: number };
 /** The camera of the chosen shot: where it starts and ends, and the way between them. */
 export type ChosenCamera = { start: CameraPose; end: CameraPose; path: readonly CameraPose[] };
 
+/** How much the note about a view you moved takes over the small picture. */
+const NOTE_ROOM = 48;
+/** How far under the bar at the top a camera's sign stands, so its label stays clear of it. */
+const CAMERA_ROOM = 12;
+
 type Props = {
   view: RefObject<PreviewHandle | null>;
   camera: CameraLine;
@@ -27,8 +32,8 @@ type Props = {
   /** How many pixels of each side of the stage lie under panels, cards and bars. */
   area: { left: number; right: number; top: number; bottom: number };
   canEdit: boolean;
-  /** Where the small picture in Free view stands, from the stage's top left. None while null. */
-  picture: { left: number; top: number } | null;
+  /** How far down the small picture in Free view stands, and how wide it is. None while null. */
+  picture: { top: number; width: number } | null;
 };
 
 /**
@@ -59,7 +64,7 @@ export function CameraStage({ view, camera, look, sky, area: { left, right, top,
     <div ref={box} className="pointer-events-none absolute inset-0 overflow-clip">
       <AnimatePresence>{mode === "camera" && frame && <FilmFrame ref={film} words={shot ? { id: shot.id, n: at + 1, title: shot.title, words: shot.words, look } : null} gap={gap} onAddShot={canEdit ? () => camera.add("hold") : undefined} />}</AnimatePresence>
       <AnimatePresence>{mode === "free" && walk && <WalkOnMachine key="walk" view={view} line={camera} walk={walk} sky={sky} beside={{ left, right, top, bottom }} canEdit={canEdit} />}</AnimatePresence>
-      <AnimatePresence>{mode === "free" && (chosen || moved) && <CameraOnMachine key="machine" view={view} now={now} chosen={walk ? null : chosen} walks={walk !== null} open={{ left, right: (size?.width ?? 0) - right }} gap={gap} picture={picture} onBack={onBack} />}</AnimatePresence>
+      <AnimatePresence>{mode === "free" && (chosen || moved) && <CameraOnMachine key="machine" view={view} now={now} chosen={walk ? null : chosen} way={chosen?.path} shot={camera.chosenShot?.id} fit={moved ? undefined : (poses) => view.current?.fitCameras(poses, { left, right, top: top + CAMERA_ROOM, bottom }) ?? false} walks={walk !== null} open={{ left, right: (size?.width ?? 0) - right }} gap={gap} picture={picture && { ...picture, top: picture.top + (moved ? NOTE_ROOM : 0) }} onBack={onBack} />}</AnimatePresence>
       <AnimatePresence>{mode === "free" && moved && <MovedNote left={left} right={right} top={top} onSet={canEdit && chosen && !walk ? { start: camera.setStart, end: camera.setEnd } : undefined} onBack={onBack} />}</AnimatePresence>
     </div>
   );

@@ -465,15 +465,15 @@ truth files say what moves and where each pin is; the score can't score them yet
       while you point at it. See "The top row and its tabs" in `docs/desktop.md`.
     - `glass`: the sticky top bar only. Over a still or dimmed page, glass just looks grey.
     - `shell`: the frame around the panel and the page.
-    - `still`: a small picture of a shot of the showcase tour, on the shot's card.
+    - `still`: a small picture of a shot of the showcase tour, in the Shot panel.
     - `shot-glide`, `shot-fade`, `shot-gap`, `shot-new`, `shot-shade`, `shot-tie` and `seam-chip`: the camera's
-      row on the timeline. A line, a dark block or a bare seam is how the film goes from one shot to the next,
-      a quiet hatch a part no shot shows, a dashed shape the shot you are about to add, a dark foot under the
-      words on a picture, a line from the chosen shot to its step, and a small button on a seam.
-    - `point-mark`: a point of a camera's walk, by its number, on the floor of the machine and on the shot's card: a
+      row on the timeline, 44 px high and 32 px folded. A line, a dark block or a bare seam is how the film goes from
+      one shot to the next, thin dashes a part no shot shows, a dashed shape the shot you are about to add, a dark foot
+      under the words on a picture, a line from the chosen shot to its step, and a small button on a seam. `shot-picture`
+      is the hairline beside a shot's picture, and `pane-cut` the small live picture of what the camera sees.
+    - `point-mark`: a point of a camera's walk, by its number, on the floor of the machine and in the Shot panel: a
       dark 22 px square with a light edge, the same in both themes, so it reads on floor and steel alike.
-    - `tile`: the small square behind a panel row's icon. Every row gets the same tile; the
-      current page is shown by its raised row, not by colour.
+    - `tile`: the small square behind an icon of a list, such as in Search.
     - `tag`: small chips such as "Soon", through `<Tag>`, in the main font, 11 px. Never for keys.
     - `stage`: the grid behind a 3D preview. `stage-floor` is the same fill with no lines, for
       a 3D view that draws its own floor grid.

@@ -115,6 +115,8 @@ const PART_ROOM = 1.8;
  * and the shot's own move adds room. A shot of the whole machine fills the view as the model does.
  */
 const SHOT_PART_ROOM = 1.1;
+/** How much less of the view the machine and a tour's cameras round it fill together, so the bars over the view hide none. */
+const CAMERAS_ROOM = 1.3;
 /** The least a tour's shot shows, as a share of the machine's size: a small part, such as a stopper, keeps the machine round it in the picture. */
 const SHOT_LEAST = 0.22;
 /**
@@ -564,6 +566,11 @@ export type Stage = {
    * camera: it glides twice as long, easing in and out, so you can follow where it goes.
    */
   fitParts(paths: readonly string[], gentle?: boolean): void;
+  /**
+   * Steps back until the whole machine and the cameras at `poses` show in the free part of the box, with
+   * `area` of each side under bars and cards. Moves nothing, and says false, when they show already.
+   */
+  fitCameras(poses: readonly CameraPose[], area: { left: number; right: number; top: number; bottom: number }): boolean;
   /**
    * Frames a space of the machine from the side the camera looks from now, as `fitPart` frames a
    * part: the box from corner `low` to corner `high`, in metres, in the machine's own frame (the
@@ -2679,6 +2686,21 @@ async function show(src: string, sameMachine: boolean) {
       if (!model || !shape) return;
       upright.updateMatrixWorld();
       fitCorners(spaceCorners(low, high), gentle, from ? leaning(new Vector3(...from).transformDirection(upright.matrixWorld)) : lookingFrom());
+    },
+    fitCameras(poses, { left, right, top, bottom }) {
+      if (!model || !shape || !boxSize.width) return false;
+      const places = inScene(poses.map(({ position }) => position));
+      camera.updateMatrixWorld();
+      const inside = places.every((place) => {
+        const at = inBox(place);
+        return at !== null && at.x >= left && at.x <= boxSize.width - right && at.y >= top && at.y <= boxSize.height - bottom;
+      });
+      if (inside) return false;
+      const from = lookingFrom();
+      ready(from);
+      const { target, distance } = framing([...cornersOf([]), ...places], from, undefined, CAMERAS_ROOM);
+      closeIn(target, from, distance);
+      return true;
     },
     watchView(listener) {
       tellView = listener;
