@@ -8,9 +8,9 @@ import { restartToUpdate, useUpdateReady } from "@/lib/desktop";
 import { GLIDE } from "@/lib/glide";
 
 /**
- * At the foot of the side panel, above the AI usage: a new version is downloaded, and Restart
+ * At the foot of the open sidebar, above the AI: a new version is downloaded, and Restart
  * installs it. Only the desktop app shows it. A version that comes while you work rises in once.
- * Where the panel is hidden, the dot on your face in the rail says the same.
+ * While the sidebar is shut, the dot on your face says the same.
  */
 export function UpdateCard() {
   const { version, arrived, restarting } = useUpdateReady();
@@ -29,7 +29,7 @@ function Card({ version, arrived, restarting }: { version: string; arrived: bool
   return (
     <section
       aria-label="Update ready"
-      className={cn("panel-card mx-2 mb-2 flex shrink-0 items-center gap-2.5 p-3", rises && cn("transition-[translate,opacity] starting:translate-y-2 starting:opacity-0", GLIDE))}
+      className={cn("panel-card mb-2 flex shrink-0 items-center gap-2.5 p-3", rises && cn("transition-[translate,opacity] starting:translate-y-2 starting:opacity-0", GLIDE))}
     >
       <span className="tile-lg">
         <ArrowDownToLine aria-hidden size={18} />

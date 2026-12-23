@@ -9,8 +9,7 @@ import type { AnimatedIcon } from "@/components/still-icon";
 import { useFold } from "@/components/app-shell/app-shell";
 import { MODULE_PAGES, type ModulePage } from "@/components/app-shell/nav";
 import { ArrowLeftIcon } from "@/components/icons/arrow-left";
-import { PanelLeftOpenIcon } from "@/components/icons/panel-left-open";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useThumb } from "@/hooks/use-thumb";
 import { GLIDE } from "@/lib/glide";
@@ -20,7 +19,7 @@ import { Tool } from "./stage-tools";
 import { type SwitchProps, VersionSwitch } from "./version-switch";
 
 /**
- * The bar along the top of a 3D stage, in three parts. Left: the button that opens the side panel,
+ * The bar along the top of a 3D stage, in three parts. Left: the way
  * back to the workspace, the module's name and the switch that says which version or STEP file the
  * stage shows (`shown`). It is a card of its own, or, while the parts are open at the left
  * (`docked`, how wide they are), it stands on top of them as their first row. Middle: the module's
@@ -58,8 +57,7 @@ export function StageNav({
   free?: number;
   children: ReactNode;
 }) {
-  const { folded, toggle, width: panelWidth } = useFold();
-  const { ref: panelIcon, hover: panelHover } = useIconHover();
+  const { folded, covers } = useFold();
   const { ref: backIcon, hover: backHover } = useIconHover();
   const phone = usePhone();
   const viewing = viewingOf(shown.version?.id, shown.revision, shown.on);
@@ -74,9 +72,6 @@ export function StageNav({
         {/* The name's bar: first in the row, or on top of the parts, 6 px in from their edges and no wider than they are. */}
         <div style={docked === null ? undefined : { width: docked - 8, marginLeft: -left - 6, marginTop: -6 }} className={cn("min-w-0 justify-self-start max-md:hidden", docked !== null && "self-start")}>
           <WithPanelShut shown={folded} className={cn("menu flex max-w-full min-w-0 items-center p-1", docked === null ? "gap-0.5" : "name-docked")}>
-            <Tool label="Show side panel" side="bottom" render={<Button variant="quiet" size="icon-sm" onClick={toggle} {...panelHover} />}>
-              <PanelLeftOpenIcon ref={panelIcon} size={16} />
-            </Tool>
             <Tool label={`Back to ${workspace.name}`} side="bottom" render={<Link href={workspaceHref(workspace.id)} className={buttonVariants({ variant: "quiet", size: "icon-sm" })} {...backHover} />}>
               <ArrowLeftIcon ref={backIcon} size={16} />
             </Tool>
@@ -106,7 +101,7 @@ export function StageNav({
       <div
         inert={folded}
         aria-hidden={folded}
-        style={{ transform: docked !== null ? `translate(${panelWidth + 6}px, 6px)` : `translate(${left + 12}px, 12px)` }}
+        style={{ transform: docked !== null ? `translate(${covers + 6}px, 6px)` : `translate(${left + 12}px, 12px)` }}
         className={cn("menu flow pointer-events-auto absolute top-0 left-0 flex items-center gap-0.5 p-1 max-md:hidden", docked !== null && "name-docked", folded && "invisible opacity-0")}
       >
         {choose()}

@@ -20,7 +20,7 @@ export default async function WorkspacePage({ params }: PageProps<"/workspaces/[
   const [modules, kept] = await Promise.all([moduleCards({ id, path: root }, workspace.modules), cookies()]);
   const view = moduleViewOf(kept.get(PAGE_COOKIES.modules)?.value);
   return (
-    <Frame panel={<WorkspacePanel workspace={{ id, name, path: root }} modules={modules} />} title={name} stage={view === "showroom" && modules.length > 0} current={{ id, name }}>
+    <Frame panel={<WorkspacePanel workspace={{ id, name, path: root }} modules={modules} />} title={name} stage={view === "showroom" && modules.length > 0} current={{ id, name, path: root }}>
       {modules.length + broken.length > 0 ? (
         <ModuleBoard key={id} workspace={{ id, name, path: root, folder: displayPath(path.dirname(root)) }} modules={modules} broken={broken} view={view} />
       ) : (

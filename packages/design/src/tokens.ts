@@ -34,8 +34,8 @@ export type UiMode = "light" | "dark";
 
 /**
  * Colours for the app's surfaces and text. Cool greys only, and lime is the one bright colour.
- * `bg` is the rail, `panel` the side panel, `shell` the main page. In dark mode the main page is
- * darkest and the rail lightest, so the work (and later the 3D model) stands out most.
+ * `bg` is the sidebar and the frame round the page, `panel` a flat ground on a page, `shell` the main page. In dark mode
+ * the main page is darkest and the sidebar lightest, so the work (and later the 3D model) stands out most.
  */
 export type UiColors = {
   bg: string;

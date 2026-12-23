@@ -1294,7 +1294,7 @@ test("the Model page is a stage: the side panel is shut, opens over the model, a
 
   await page.reload();
   await expect(panel.getByRole("link", { name: "Overview" })).toBeVisible();
-  await panel.getByRole("button", { name: "Hide side panel" }).click();
+  await page.getByRole("button", { name: "Hide side panel" }).click();
   await expect(panel).toBeHidden();
   await expect(pages).toBeVisible();
   await page.reload();
@@ -1885,10 +1885,16 @@ test("you hide a part from the tree, its card or with H, a reload keeps it hidde
   await expect.poll(async () => (await drawnModel(other)) !== null).toBe(true);
   await expect(parts(other).getByRole("button", { name: /^Show all/ })).toBeHidden();
 
-  // Show all brings it back here too.
+  // Show all brings it back here too, and so does the menu of the empty stage, only while something is hidden.
   await showAll.click();
   await expect(preview(page)).not.toHaveAttribute("data-hidden");
   await expect.poll(drawn).toBe(true);
+  await page.keyboard.press("Escape");
+  await eye.click();
+  await expect(preview(page)).toHaveAttribute("data-hidden", "1");
+  await page.mouse.click(x, y, { button: "right" });
+  await page.getByRole("menuitem", { name: "Show all parts" }).click();
+  await expect(preview(page)).not.toHaveAttribute("data-hidden");
 });
 
 test("the simpler model shows first, and the full one takes its place with the camera where you left it", { tag: ["@model"] }, async ({ browser }) => {

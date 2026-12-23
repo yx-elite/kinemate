@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "cn";
 
-/** The fill for each dot state. The AI rail and menu reuse it for their own dots. */
+/** The fill for each dot state. The sidebar's AI row and the AI menu reuse it for their own dots. */
 export const DOTS = {
   ok: "bg-ok-dot",
   busy: "bg-busy-dot",

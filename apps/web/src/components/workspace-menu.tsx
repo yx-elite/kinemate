@@ -1,11 +1,13 @@
 "use client";
 
 import { pinOf, type WorkspaceCard } from "@kinemate/schema";
-import { ArrowUpRight, Copy, FolderOpen, Pin, PinOff, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Copy, FolderOpen, Pin, PinOff, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { z } from "zod";
 import { type Action, RowMenu } from "@/components/action-menu";
+import { AddModuleForm } from "@/components/add-module-dialog";
 import { AppDialog } from "@/components/app-dialog";
 import { DeleteForm } from "@/components/delete-form";
 import { usePins } from "@/hooks/use-pins";
@@ -28,6 +30,7 @@ type Props = {
 export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, children }: Props) {
   const router = useRouter();
   const [deleting, setDeleting] = useState(false);
+  const [adding, setAdding] = useState(false);
   const pin = usePinAction(pinOf(workspace.id));
   const leave = () => {
     namesChanged();
@@ -52,7 +55,8 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, c
         label={`More actions for ${workspace.name}`}
         className={className}
         groups={[
-          [...open, pin, { label: revealLabel(), icon: FolderOpen, soon: "Soon" }, { label: "Copy path", icon: Copy, onSelect: () => copyPath(workspace.path) }],
+          [...open, { label: "Add module…", icon: Plus, onSelect: () => setAdding(true) }, pin],
+          [showAction(`workspaces/${workspace.id}/show`), { label: "Copy path", icon: Copy, onSelect: () => copyPath(workspace.path) }],
           [
             { label: "Remove from list", icon: X, onSelect: remove },
             { label: "Delete workspace", icon: Trash2, danger: true, onSelect: () => setDeleting(true) },
@@ -61,6 +65,9 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, c
       >
         {children}
       </RowMenu>
+      <AppDialog open={adding} onOpenChange={setAdding} split>
+        {(_, goTo) => <AddModuleForm workspaceId={workspace.id} goTo={goTo} />}
+      </AppDialog>
       <AppDialog open={deleting} onOpenChange={setDeleting}>
         {(close) => (
           <DeleteForm
@@ -101,6 +108,13 @@ export async function copyPath(path: string) {
     toast.error("Kinemate couldn't copy the path.");
   }
 }
+
+/** The menu row that shows a folder in Finder or Explorer. The helper opens it (`path`), as a page can't. */
+export const showAction = (path: string): Action => ({
+  label: revealLabel(),
+  icon: FolderOpen,
+  onSelect: () => void api.post(path, z.null(), {}).catch((failure: Error) => toast.error(failure.message)),
+});
 
 // The items only show in the browser, after a click, so the server's guess is never seen.
 export function revealLabel(): string {

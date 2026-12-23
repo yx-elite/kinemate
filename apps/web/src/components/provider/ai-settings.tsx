@@ -42,7 +42,7 @@ export function AiSettings({ provider, account }: { provider: Provider | null; a
   const router = useRouter();
   const status = useProviderStatus();
   const checks = useProviderChecks();
-  // After anything that may change which AI is used or how: the tabs, the rail's button and the page's own settings.
+  // After anything that may change which AI is used or how: the tabs, the sidebar's row and the page's own settings.
   // The tabs read on by themselves: a slow AI on another tab never holds up the page of the one you use.
   const settle = async () => {
     void refresh();

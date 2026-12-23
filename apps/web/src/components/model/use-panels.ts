@@ -35,7 +35,7 @@ const parsed = <T,>(text: string | null, or: T): T => {
  */
 export function usePanels({ page, linked, phone, stage, bottom, here, onFloat }: { page: StagePage; linked: boolean; phone: boolean; stage: RefObject<HTMLElement | null>; bottom: number; here: (id: PanelId) => boolean; /** Hears that you let a panel float. */ onFloat?: (id: PanelId) => void }) {
   const { choices, choose } = useSavedChoices();
-  const { folded, width: panelWidth } = useFold();
+  const { covers } = useFold();
   const roomy = useRoomy();
   const docks = roomy && !phone;
   const saved = choices.panels;
@@ -144,7 +144,7 @@ export function usePanels({ page, linked, phone, stage, bottom, here, onFloat }:
     /** Which stack of its side a panel stands in. */
     stack: (side: Side, id: PanelId) => stackOf(places, side, id),
     /** How far the app's side panel lies over the stage: what stands at the left steps out from under it. */
-    nav: folded || phone ? 0 : panelWidth,
+    nav: phone ? 0 : covers,
     /** How the stage's own things move aside: as wide as the panels at each side, 0 while they float. */
     left: sides.left.covers,
     right: sides.right.covers,

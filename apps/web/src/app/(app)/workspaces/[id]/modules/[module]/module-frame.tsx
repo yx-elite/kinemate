@@ -49,7 +49,7 @@ export async function ModuleFrame({
       panel={<ModulePanel workspace={{ id: workspace.id, name: workspace.name, path: workspace.path }} module={{ id: found.id, name: found.name }} others={others} current={current} viewing={shown} />}
       title={title(loaded)}
       stage={stage}
-      current={{ id: workspace.id, name: workspace.name }}
+      current={{ id: workspace.id, name: workspace.name, path: workspace.path }}
     >
       <OpenTab workspace={workspace.id} module={found.id} name={found.name} workspaceName={workspace.name} />
       <BuilderProvider key={`${workspace.id}/${found.id}`} workspaceId={workspace.id} moduleId={found.id}>

@@ -10,5 +10,5 @@ function subscribePhone(onChange: () => void) {
 
 const isPhone = () => window.matchMedia(PHONE_QUERY).matches;
 
-/** Whether the window is phone width, where the rail is a row along the top. The first HTML guesses not. */
+/** Whether the window is phone width, where the sidebar is a row along the top. The first HTML guesses not. */
 export const usePhone = () => useSyncExternalStore(subscribePhone, isPhone, () => false);

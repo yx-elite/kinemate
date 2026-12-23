@@ -76,10 +76,13 @@ test("a module is added from its dialog, and the same name twice is refused", { 
   expect(await onDisk(path.join(workspace.path, "modules", "infeed", "module.json"))).toBe(true);
   expect(await onDisk(path.join(workspace.path, "modules", "infeed", "lock.json"))).toBe(true);
 
-  await page.getByRole("complementary", { name: "Side panel" }).getByRole("link", { name: "Packer" }).click();
+  // The workspace's own row in the sidebar leads back to it, and its menu adds a module too.
+  const row = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Current workspace: Packer" });
+  await row.click();
   await expect(tile(page, "Infeed")).toBeVisible();
 
-  await page.getByRole("button", { name: "Add module" }).first().click();
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Add module…" }).click();
   await dialog(page).getByLabel("Name").fill("INFEED");
   await dialog(page).getByRole("button", { name: "Add module" }).click();
   await expect(dialog(page).getByRole("alert")).toContainText("already has a module");
@@ -130,7 +133,7 @@ test("opening a pasted folder puts that workspace once, at the top of the list",
   await dialog(page).getByRole("button", { name: "Open workspace" }).click();
   await expect(page).toHaveURL(new RegExp(`/workspaces/${line.id}$`));
 
-  await page.getByRole("link", { name: "All workspaces" }).click();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
   const cards = page.getByRole("link", { name: /^Open / });
   await expect(cards).toHaveCount(2);
   await expect(cards.first()).toHaveAccessibleName("Open Test Line");
@@ -180,6 +183,9 @@ test("a module is deleted from its menu on its page, or with a right-click on it
   expect(await onDisk(path.join(workspace.path, "modules", "infeed"))).toBe(false);
 
   await tile(page, "Gripper").click({ button: "right" });
+  // It has no STEP file, so its menu has nothing to open in 3D.
+  await expect(page.getByRole("menuitem", { name: "Open", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Open in 3D" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Delete module…" }).click();
   await dialog(page).getByLabel("Type Gripper to confirm").fill("Gripper");
   await dialog(page).getByRole("button", { name: "Delete module" }).click();
@@ -188,7 +194,7 @@ test("a module is deleted from its menu on its page, or with a right-click on it
   expect(await onDisk(path.join(workspace.path, "modules", "gripper"))).toBe(false);
 });
 
-test("a module is renamed from its row in the side panel, keeps its folder, and never takes another module's name", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
+test("a module is renamed from its row in the sidebar, keeps its folder, and never takes another module's name", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
   const workspace = await makeWorkspace(request, baseURL!, "Labeller");
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Infeed" });
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Gripper" });
@@ -221,7 +227,7 @@ test("the card menu works with the keyboard only", { tag: ["@home"] }, async ({ 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menuitem", { name: "Open" })).toBeFocused();
   const copy = page.getByRole("menuitem", { name: "Copy path" });
-  for (let i = 0; i < 3 && !(await copy.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 6 && !(await copy.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("ArrowDown");
   await expect(copy).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Path copied")).toBeVisible();

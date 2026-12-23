@@ -6,7 +6,7 @@ import { idOf, type ProviderId } from "@/components/provider/providers";
 
 /**
  * An AI's mark on a 24 px square. `path` is the mark in one colour, drawn in the text colour: for an AI
- * whose logo has no colours (Codex uses OpenAI's, and OpenCode), and for the rail, whose icons have no
+ * whose logo has no colours (Codex uses OpenAI's, and OpenCode), and for the sidebar, whose icons have no
  * colour. `Art`, when the logo has colours, draws its own parts in the AI's brand colours
  * (`providerColours` in `@kinemate/design`). `turn` is how far it turns when you point at its button.
  */
@@ -118,8 +118,8 @@ export function MarkArt({ kind, mono = false }: { kind: ProviderKind; mono?: boo
 
 /**
  * The classes a mark's `<svg>` ends with. A logo with no colours takes the full text colour, never a
- * muted one, whether the AI is ready or not. A `mono` mark, on the rail, takes the colour around it,
- * like the rail's other icons.
+ * muted one, whether the AI is ready or not. A `mono` mark, in the sidebar, takes the colour
+ * around it, like the other icons there.
  */
 export const markColour = (mono = false) => (mono ? "fill-current" : "fill-current text-foreground");
 

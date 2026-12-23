@@ -1,12 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
 import { fakeApp, inDesktopApp } from "./desktop-app";
 
-// The "update ready" notice of the desktop app: a dot on your face in the rail, the first row of
-// your menu and a card at the foot of the side panel. The tests stand in for the app's bridge.
+// The "update ready" notice of the desktop app: a dot on your face in the sidebar, the first row of
+// your menu and a card at the foot of the open sidebar. The tests stand in for the app's bridge.
 
 const face = (page: Page) => page.getByRole("button", { name: "Your profile and settings" });
 const dot = (page: Page) => face(page).locator("[data-update-dot]");
-const card = (page: Page) => page.getByRole("complementary", { name: "Side panel" }).getByRole("region", { name: "Update ready" });
+const card = (page: Page) => page.getByRole("navigation", { name: "Main" }).getByRole("region", { name: "Update ready" });
 /** Closes your menu and waits until it is gone, so the next click on your face opens a new one. */
 async function closeMenu(page: Page) {
   await page.keyboard.press("Escape");
@@ -38,7 +38,7 @@ test("in a browser, with no desktop app around it, no update notice shows", { ta
   await showsNothing(page);
 });
 
-test("a downloaded update shows on your face, in your menu and in the side panel, and Restart asks the app once", { tag: ["@home"] }, async ({ page }) => {
+test("a downloaded update shows on your face, in your menu and in the open sidebar, and Restart asks the app once", { tag: ["@home"] }, async ({ page }) => {
   await inDesktopApp(page, { ready: "0.2.0" });
   await page.goto("/");
   await showsVersion(page, "0.2.0");

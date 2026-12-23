@@ -1,7 +1,7 @@
 "use client";
 
 import { moduleNameProblem, pinOf } from "@kinemate/schema";
-import { ArrowUpRight, Copy, FolderOpen, Pencil, Trash2 } from "lucide-react";
+import { ArrowUpRight, Box, Copy, Pencil, Trash2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -13,15 +13,16 @@ import { DialogBody, DialogSheet } from "@/components/ui/dialog";
 import { useAction } from "@/hooks/use-action";
 import { DeleteForm } from "@/components/delete-form";
 import { ApiError, api } from "@/lib/api";
-import { moduleHref, workspaceHref } from "@/lib/hrefs";
+import { moduleHref, modulePageHref, workspaceHref } from "@/lib/hrefs";
 import { moduleFolder } from "@/lib/module-facts";
 import { namesChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
-import { copyPath, revealLabel, usePinAction } from "@/components/workspace-menu";
+import { copyPath, showAction, usePinAction } from "@/components/workspace-menu";
 
 type Props = {
   workspace: { id: string; path: string };
-  module: { id: string; name: string };
+  /** `revision` is null while it has no STEP file, so there is nothing to open in 3D. */
+  module: { id: string; name: string; revision?: string | null };
   /** Classes of the "..." button, such as how it hides until you point at its row. */
   className?: string;
   /** A row or a card that also opens the menu with a right-click: see `RowMenu`. Without it, only "..." shows, as in the module's page header. */
@@ -43,9 +44,12 @@ export function ModuleMenu({ workspace, module, className, children }: Props) {
   const groups: Action[][] = [
     [
       { label: "Open", icon: ArrowUpRight, href: here },
+      ...(module.revision ? [{ label: "Open in 3D", icon: Box, href: modulePageHref("model", workspace.id, module.id) }] : []),
       pin,
       { label: "Rename…", icon: Pencil, onSelect: () => setRenaming(true) },
-      { label: revealLabel(), icon: FolderOpen, soon: "Soon" },
+    ],
+    [
+      showAction(`${here.slice(1)}/show`),
       { label: "Copy folder path", icon: Copy, onSelect: () => copyPath(moduleFolder(workspace, module.id).path) },
     ],
     [{ label: "Delete module…", icon: Trash2, danger: true, onSelect: () => setDeleting(true) }],

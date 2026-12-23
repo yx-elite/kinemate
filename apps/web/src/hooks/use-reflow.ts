@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-/** Put it on a panel that stands beside the page and glides open and shut by its width. Its `style.width` is the width it glides to. */
+/** Put it on the sidebar, or a panel, that stands beside the page and glides open and shut by its width. Its `style.width` is the width it glides to. */
 export const TAKES_ROOM = { "data-takes-room": "" } as const;
 
 /**
@@ -14,16 +14,18 @@ export function useReflow<T extends HTMLElement>() {
   useEffect(() => {
     const root = box.current;
     const room = root?.parentElement;
-    const shell = room?.closest<HTMLElement>("[data-shell]");
-    if (!root || !room || !shell) return;
+    const frame = room?.closest<HTMLElement>("[data-frame]");
+    if (!root || !room || !frame) return;
     const less = window.matchMedia("(prefers-reduced-motion: reduce)");
     const easing = getComputedStyle(document.documentElement).getPropertyValue("--ease-fluid");
     const row = () => getComputedStyle(root.firstElementChild!).getPropertyValue("--row");
     const places = () => new Map([...root.querySelectorAll<HTMLElement>("[data-reflow]")].map((element) => [element, { x: element.offsetLeft, y: element.offsetTop }]));
     /** The width the page ends with, once every panel beside it has glided to its own. */
     const end = () => {
-      const panels = [...shell.querySelectorAll<HTMLElement>("[data-takes-room]")].filter((panel) => panel.offsetParent !== null);
-      return shell.clientWidth - panels.reduce((sum, panel) => sum + Number.parseFloat(panel.style.width), 0);
+      // On a phone the sidebar is a row over the page, as wide as the window, so it takes nothing from its width.
+      const panels = [...frame.querySelectorAll<HTMLElement>("[data-takes-room]")].filter((panel) => panel.offsetParent !== null && panel.offsetWidth < frame.clientWidth);
+      const { paddingLeft, paddingRight } = getComputedStyle(frame);
+      return frame.clientWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight) - panels.reduce((sum, panel) => sum + Number.parseFloat(panel.style.width), 0);
     };
     const gliding = new Map<HTMLElement, Animation>();
     let before = { row: row(), width: end(), places: places() };

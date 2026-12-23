@@ -136,7 +136,7 @@ just as it is now is marked Current and offers no Restore, which would change no
 ## Deleting a module or a workspace
 
 **A module** is deleted from its menu, after you type its name: "..." in its page header, or "..."
-or a right-click on its tile in the workspace or its row in the side panel. It is refused while someone else
+or a right-click on its tile in the workspace or its row in the sidebar. It is refused while someone else
 may be building it (see [builder-lock.md](builder-lock.md#deleting)). Its jobs and heartbeat stop
 first. Then its folder is renamed to a hidden `modules/.deleting-<name>-<id>/` in one step, so
 nobody opens it half deleted, and that folder is deleted. Module lists skip folders whose name
@@ -147,7 +147,7 @@ and open windows keep working. The same lock rule applies. The screen sends the 
 when someone renamed the module first, nothing is saved: the page shows their name, and saving again
 renames it anyway.
 
-**A workspace** is deleted from its "..." menu, on its card or in its side panel, after you type
+**A workspace** is deleted from its "..." menu, on its card or its row in the sidebar, after you type
 its name. It is refused while anyone else may be building one of its modules (see
 [builder-lock.md](builder-lock.md#deleting)). Kinemate deletes only a `.kinemate` folder whose
 `workspace.json` still has the id on your recent list, so a folder that was moved or replaced is

@@ -1,0 +1,256 @@
+/* ---------- The sidebar ----------
+   One sidebar, two widths. Shut it is a slim row of icons; open, the same icons stay where they are and get their names,
+   with the page's own list under them. Everything in it is laid out for its open width (`--side`) from the start and only
+   shown or hidden, so nothing moves inside it while it opens. On a page, the page beside it glides along (`width`). On a 3D
+   stage it lies over the stage on a ground of its own (`side-ground`), so the 3D view never changes size. `data-open` says
+   it is open, `data-over` that the page is a stage, `data-within` that its list shows where you are. */
+@utility side {
+  --row: 36px;
+  /* It stands on the page's own grey, which is as dark as the usual fill of a row under the pointer. */
+  --km-hover: color-mix(in oklab, var(--km-ink) 7%, var(--km-bg));
+  position: relative;
+  flex-shrink: 0;
+  &[data-open] {
+    --row: calc(var(--side) - 16px);
+  }
+  /* On a stage it takes no more room than its icons. */
+  &:not([data-over]) {
+    transition: width 420ms var(--ease-fluid);
+  }
+  &[data-over] {
+    z-index: 30;
+  }
+  [data-resizing] &,
+  &[data-still],
+  &[data-still] *,
+  &[data-still] *::before,
+  &[data-still] *::after {
+    transition: none !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* What is in it, one under the other. Only its rows take clicks, so on a stage the 3D view beside the icons stays yours. */
+@utility side-column {
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+  & > * {
+    pointer-events: auto;
+  }
+  @media (width >= 48rem) {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--side);
+    padding: 0 8px;
+    & > * {
+      width: var(--row);
+      flex-shrink: 0;
+    }
+    /* On a stage nothing of it shows past the ground's edge while that slides. */
+    [data-over] > & {
+      clip-path: inset(-10px calc(var(--side) - 52px) -10px 0);
+      transition: clip-path 420ms var(--ease-fluid);
+    }
+    [data-over][data-open] > & {
+      clip-path: inset(-10px 0 -10px 0);
+    }
+  }
+  @media (width < 48rem) {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+  }
+}
+
+/* On a 3D stage: the grey it stands on, which slides out over the stage. The stage's round corners come along at its edge,
+   so it looks as if the stage gives way. Moved by the graphics chip alone, as a stage that just starts keeps the page busy. */
+@utility side-ground {
+  position: absolute;
+  inset: -10px auto -10px 0;
+  width: var(--side);
+  background-color: var(--km-bg);
+  transform: translateX(calc(52px - var(--side)));
+  transition: transform 420ms var(--ease-fluid);
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 10px auto 10px 100%;
+    width: 24px;
+    border-radius: var(--radius-2xl) 0 0 var(--radius-2xl);
+    box-shadow:
+      0 0 0 1px var(--edge),
+      0 0 0 8px var(--km-bg);
+    clip-path: inset(-10px 0 -10px -1px);
+    pointer-events: none;
+  }
+  .side[data-open] > & {
+    transform: none;
+  }
+  @media (width < 48rem) {
+    display: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* A row: an icon that never moves, and what stands beside it once the sidebar is open (`side-words`). */
+@utility side-row {
+  @apply item;
+  position: relative;
+  display: grid;
+  grid-template-columns: 36px;
+  place-items: center;
+  width: var(--row);
+  height: 34px;
+  flex-shrink: 0;
+  color: var(--km-muted);
+  font-size: 13px;
+  text-align: left;
+  &:hover,
+  &[aria-current="page"] {
+    color: var(--km-ink);
+  }
+  @media (width < 48rem) {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* The words of a row, and what ends it. They fade in as the sidebar opens, and are gone for everyone once it is shut. */
+@utility side-words {
+  position: absolute;
+  inset: 0 auto 0 36px;
+  width: calc(var(--side) - 52px);
+  padding-right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  color: var(--km-ink);
+  @apply side-shows;
+}
+@utility side-shows {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 140ms ease-out,
+    visibility 140ms;
+  .side[data-open] & {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 260ms ease-out 80ms,
+      visibility 0s;
+  }
+  @media (width < 48rem) {
+    display: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* Search: an icon like the others while shut, a field you click while open. The field grows out of the icon. */
+@utility side-search {
+  @apply side-row;
+  margin-bottom: 8px;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: -1;
+    width: var(--row);
+    border-radius: var(--radius-lg);
+    background-color: var(--fill-field);
+    box-shadow: var(--shadow-field);
+    opacity: 0;
+    transition:
+      width 420ms var(--ease-fluid),
+      opacity 200ms ease-out;
+  }
+  isolation: isolate;
+  .side[data-open] & {
+    cursor: text;
+    &:hover {
+      background-color: transparent;
+    }
+    &::before {
+      opacity: 1;
+    }
+  }
+  @media (width < 48rem) {
+    margin: 0;
+    &::before {
+      display: none;
+    }
+  }
+}
+
+/* The logo, and in its place, while the sidebar is shut and you point at it, the button that opens it. */
+@utility side-logo {
+  transition: opacity 160ms ease-out;
+  @media (width >= 48rem) and (hover: hover) {
+    .side:not([data-open]):hover & {
+      opacity: 0;
+    }
+  }
+  .side:not([data-open]):has([data-fold]:focus-visible) & {
+    opacity: 0;
+  }
+}
+@utility side-fold {
+  @apply item;
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  translate: 0 -50%;
+  color: var(--km-muted);
+  &:hover {
+    color: var(--km-ink);
+  }
+  left: 0;
+  width: 36px;
+  height: 36px;
+  opacity: 0;
+  .side:hover &,
+  &:focus-visible {
+    opacity: 1;
+    transition: opacity 160ms ease-out;
+  }
+  .side[data-open] & {
+    left: auto;
+    right: 0;
+    width: 28px;
+    height: 28px;
+    opacity: 1;
+  }
+  @media (width < 48rem) {
+    display: none;
+  }
+}
+
+/* Where the list says where you are, the row above it that leads there is not raised as well. */
+.side [data-thumb] {
+  transition:
+    transform 300ms var(--ease-out-soft),
+    width 420ms var(--ease-fluid),
+    opacity 160ms ease-out;
+}
+.side[data-open][data-within] :is(.side-links, .side-foot) {
+  & [data-thumb] {
+    opacity: 0;
+  }
+  & [aria-current="page"][aria-current="page"] {
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+    &:hover {
+      background-color: var(--km-hover);
+    }
+  }
+}

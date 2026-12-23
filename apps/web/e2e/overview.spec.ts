@@ -5,7 +5,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
 import { secondHelper, testMachines } from "../playwright.config";
-import { ask, choose, freshLine, openAndBuild, preview, ready, reportGraphics } from "./helpers";
+import { ask, choose, freshLine, openAndBuild, preview, ready, reportGraphics, tile } from "./helpers";
 
 const line = freshLine("overview");
 const conveyor = path.join(testMachines, "test-conveyor.step");
@@ -69,6 +69,12 @@ test("the Overview shows the processed machine, its numbers, and opens it in 3D"
 
   await page.getByRole("link", { name: "Open rev01 in 3D" }).click();
   await expect(page).toHaveURL(/\/modules\/infeed\/model\?revision=rev01$/);
+
+  // Its menu on the workspace's page goes straight to the 3D view too.
+  await page.goto(`/workspaces/${line.workspace.id}`);
+  await tile(page, "Infeed").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open in 3D" }).click();
+  await expect(page).toHaveURL(/\/modules\/infeed\/model$/);
 });
 
 test("where the browser has a graphics chip, the Overview's model turns by itself", { tag: ["@model"] }, async ({ browser }) => {

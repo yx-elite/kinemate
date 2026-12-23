@@ -10,7 +10,7 @@ import type { IconHandle } from "@/components/still-icon";
 /**
  * An AI's mark as an animated icon, for a button of its own: it turns a little on hover, as far as its
  * shape likes. It shows in the AI's own colours, as `ProviderMark` does; `mono` draws it in the colour
- * around it instead, for the rail, whose icons have no colour.
+ * around it instead, for the sidebar, whose icons have no colour.
  */
 const ProviderIcon = forwardRef<IconHandle, HTMLAttributes<HTMLDivElement> & { kind: ProviderKind; size?: number; mono?: boolean }>(({ kind, className, size = 16, mono = false, ...props }, ref) => {
   const controls = useAnimation();

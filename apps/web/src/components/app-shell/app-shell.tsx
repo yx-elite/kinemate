@@ -15,7 +15,9 @@ import { useShortcut } from "@/lib/shortcuts";
 
 const ease = [0.37, 0, 0.63, 1] as const;
 
-export const PANEL_DEFAULT = 288;
+/** How wide the sidebar is while it is shut: one icon and the air round it. */
+export const SIDE_SHUT = 52;
+export const PANEL_DEFAULT = 240;
 export const PANEL_MIN = 200;
 export const PANEL_MAX = 420;
 
@@ -23,6 +25,8 @@ type PanelState = {
   folded: boolean;
   toggle: () => void;
   width: number;
+  /** How much of a 3D stage the open sidebar covers, in pixels. Zero while it is shut, and beside a page that gives way. */
+  covers: number;
   setWidth: (width: number) => void;
   resetWidth: () => void;
   openSearch: () => void;
@@ -36,6 +40,7 @@ export const FoldContext = createContext<PanelState>({
   folded: false,
   toggle: () => {},
   width: PANEL_DEFAULT,
+  covers: 0,
   setWidth: () => {},
   resetWidth: () => {},
   openSearch: () => {},
@@ -70,6 +75,7 @@ export function AppShell({ panelOpen, children }: { panelOpen: boolean; children
           setFolded(!folded);
         },
         width,
+        covers: 0,
         setWidth: (next) => setRawWidth(clampWidth(next)),
         resetWidth: () => setRawWidth(PANEL_DEFAULT),
         openSearch: () => setSearchOpen(true),

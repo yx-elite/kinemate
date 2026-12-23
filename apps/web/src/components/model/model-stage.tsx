@@ -411,17 +411,19 @@ export function ModelStage({
   /** Whether you may turn the camera below the floor, on this browser. Off until you turn it on. */
   const [belowKept, keepBelow] = useKept("km-below-floor");
   const belowFloor = belowKept === "on";
-  /** The menu of the empty stage: the camera only, nothing that touches a part. */
-  const cameraMenu = useMemo(
-    (): MenuEntry[] => [
-      { label: "Fit to screen", icon: Fullscreen, shortcut: "fit" as const, onClick: () => view.current?.fitView() },
-      { label: "Reset view", icon: Scan, shortcut: "resetView" as const, onClick: () => view.current?.resetView() },
-      { label: "Look from", icon: Axis3d, sub: LOOK_FROM, onSub: (key) => view.current?.viewFrom(VIEW_KEYS[key]) },
-      "line",
-      { label: "Turn below the floor", icon: ArrowDownFromLine, on: belowFloor, onClick: () => keepBelow(belowFloor ? "off" : "on") },
-    ],
-    [belowFloor, keepBelow],
-  );
+  /** The menu of the empty stage: the camera, and the way to bring back what you hid. */
+  const cameraMenu: MenuEntry[] = [
+    { label: "Fit to screen", icon: Fullscreen, shortcut: "fit" as const, onClick: () => view.current?.fitView() },
+    { label: "Reset view", icon: Scan, shortcut: "resetView" as const, onClick: () => view.current?.resetView() },
+    ...(hiding.only !== null
+      ? [{ label: "Show the rest", icon: Eye, onClick: () => hiding.showOnly(null) }]
+      : hiding.count > hiding.fasteners
+        ? [{ label: "Show all parts", icon: Eye, shortcut: "showAll" as const, onClick: hiding.showAll }]
+        : []),
+    { label: "Look from", icon: Axis3d, sub: LOOK_FROM, onSub: (key) => view.current?.viewFrom(VIEW_KEYS[key]) },
+    "line",
+    { label: "Turn below the floor", icon: ArrowDownFromLine, on: belowFloor, onClick: () => keepBelow(belowFloor ? "off" : "on") },
+  ];
   const showGrid = (on: boolean) => choose({ floorGrid: on });
   /** How wide the grid's smallest squares are that you can see, in metres. */
   const [square, setSquare] = useState<number | null>(null);

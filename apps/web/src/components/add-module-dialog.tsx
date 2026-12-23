@@ -22,7 +22,7 @@ export function AddModuleDialog({ workspaceId, trigger }: { workspaceId: string;
 }
 
 /** A module is a name, and its STEP file when you have it: a file you drop also gives the name. Without one, the module's own page asks for it. */
-function AddModuleForm({ workspaceId, goTo }: { workspaceId: string; goTo: GoTo }) {
+export function AddModuleForm({ workspaceId, goTo }: { workspaceId: string; goTo: GoTo }) {
   const [file, setFile] = useState<File>();
   const [name, setName] = useState("");
   const [refused, setRefused] = useState<string>();

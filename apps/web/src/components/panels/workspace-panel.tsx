@@ -3,45 +3,39 @@
 import { type ModuleSummary, type OpenedWorkspace, pinOf } from "@kinemate/schema";
 import { Box, Pin, Plus } from "lucide-react";
 import { AddModuleDialog } from "@/components/add-module-dialog";
-import { PanelBack, PanelLabel, PanelLink, PanelSearch, PanelSplit, PanelTitle } from "@/components/app-shell/panel";
+import { PanelLabel, PanelLink, PanelSplit } from "@/components/app-shell/panel";
 import { BuilderFace, useBuildersNow } from "@/components/machine/builders-now";
 import { Button } from "@/components/ui/button";
 import { dotsOnHover } from "@/components/action-menu";
 import { still } from "@/components/still-icon";
 import { ModuleMenu } from "@/components/workspace/module-menu";
-import { WorkspaceMenu } from "@/components/workspace-menu";
 import { usePins } from "@/hooks/use-pins";
 import { moduleHref } from "@/lib/hrefs";
 
 type Workspace = Pick<OpenedWorkspace, "id" | "name" | "path">;
 
 /**
- * The panel inside a workspace: search, then its modules in their usual order. The top stays put and the modules
- * scroll under it, so "+" is always in reach however many there are.
+ * The sidebar's list inside a workspace: its modules in their usual order. "+" stays put and the modules scroll under
+ * it, so it is always in reach however many there are.
  */
 export function WorkspacePanel({ workspace, modules }: { workspace: Workspace; modules: ModuleSummary[] }) {
   return (
     <PanelSplit
       top={
-        <>
-          <PanelBack href="/">All workspaces</PanelBack>
-          <PanelTitle action={<WorkspaceMenu workspace={workspace} leaveOnRemove className="-mr-1.5 shrink-0" />}>{workspace.name}</PanelTitle>
-          <PanelSearch />
-          <PanelLabel
-            action={
-              <AddModuleDialog
-                workspaceId={workspace.id}
-                trigger={
-                  <Button variant="quiet" size="icon-sm" aria-label="Add module" className="mr-1">
-                    <Plus />
-                  </Button>
-                }
-              />
-            }
-          >
-            Modules
-          </PanelLabel>
-        </>
+        <PanelLabel
+          action={
+            <AddModuleDialog
+              workspaceId={workspace.id}
+              trigger={
+                <Button variant="quiet" size="icon-sm" aria-label="Add module" className="mr-1">
+                  <Plus />
+                </Button>
+              }
+            />
+          }
+        >
+          Modules
+        </PanelLabel>
       }
     >
       <ModuleRows workspace={workspace} modules={modules} />
@@ -69,7 +63,7 @@ export function ModuleRows({ workspace, modules }: { workspace: Workspace; modul
             end={
               <>
                 {isPinned(pinOf(workspace.id, module.id)) && <Pin role="img" aria-label="Pinned" className="size-3 fill-current text-muted-foreground" />}
-                {builder && <BuilderFace builder={builder} className="[--face-edge:var(--km-panel)]" />}
+                {builder && <BuilderFace builder={builder} className="[--face-edge:var(--km-bg)]" />}
               </>
             }
           />

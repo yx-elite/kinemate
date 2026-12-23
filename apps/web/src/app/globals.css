@@ -9,6 +9,7 @@
 @import "./motion.css";
 @import "./machines.css";
 @import "./folders.css";
+@import "./sidebar.css";
 @import "./dialogs.css";
 @import "./welcome.css";
 
@@ -291,7 +292,7 @@
   }
 }
 
-/* A quiet item with no fill until you point at it: rows, rail buttons, menu items, icon buttons.
+/* A quiet item with no fill until you point at it: rows, menu items, icon buttons.
    The current or chosen item rises to the raised look. */
 @utility item {
   border-radius: var(--item-corner, var(--radius-lg));
@@ -352,27 +353,6 @@
     box-shadow:
       0 0 0 1px var(--km-bad),
       0 0 0 3px color-mix(in oklab, var(--km-bad) 16%, transparent);
-  }
-}
-
-/* A field that is a button, such as the search box of the side panel: it opens the place where you type. Its edge and its words
-   darken while you point at it, as the field you are about to write in. */
-@utility field-link {
-  @apply field;
-  cursor: text;
-  transition:
-    box-shadow 160ms ease-out,
-    color 160ms ease-out;
-  &:hover {
-    color: var(--foreground);
-    box-shadow:
-      0 0 0 1px color-mix(in oklab, var(--foreground) 26%, transparent),
-      0 1px 2px -1px color-mix(in oklab, var(--km-carbon) 10%, transparent);
-  }
-  &:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 1px;
-    box-shadow: var(--shadow-field);
   }
 }
 
@@ -948,7 +928,7 @@ html[data-desktop] {
   color: var(--km-primary);
 }
 
-/* The box at the foot of the side panel, the AI usage: a pane with the shell's 16 px corner, so it reads as its own card. */
+/* The note at the foot of the sidebar that a new version is ready: a pane with the shell's 16 px corner, so it reads as its own card. */
 @utility panel-card {
   @apply pane;
   border-radius: var(--radius-2xl);

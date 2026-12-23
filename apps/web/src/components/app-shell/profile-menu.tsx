@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_SETTINGS, type Person, shownName, Theme } from "@kinemate/schema";
-import { BookOpen, Bug, CircleUser, Info, Keyboard, RefreshCw, Settings, Sun } from "lucide-react";
+import { BookOpen, Bug, ChevronsUpDown, CircleUser, Info, Keyboard, RefreshCw, Settings, Sun } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { cn } from "cn";
 import { ActionItem } from "@/components/action-menu";
@@ -22,36 +22,45 @@ import { usePhone } from "@/hooks/use-phone";
 import { restartToUpdate, useUpdateReady } from "@/lib/desktop";
 import { DOCS_URL } from "@/lib/links";
 import { showShortcuts } from "@/lib/shortcuts";
-import { RailTip, railButton } from "./rail";
+import { SideTip } from "./sidebar";
+import { useFold } from "./app-shell";
 
-/** You as the rail shows you, with this copy's version and its new-issue link. The helper fills it in. */
+/** You as the sidebar shows you, with this copy's version and its new-issue link. The helper fills it in. */
 export type You = { person: Person; version: string; issueUrl: string };
 
 const LABEL = "Your profile and settings";
 
 /**
- * Your face at the bottom of the rail. It opens your menu: your profile, Settings, the theme, help and About.
+ * Your face at the foot of the sidebar, and your name while it is open. It opens your menu: your profile, Settings, the theme, help and About.
  * While the desktop app has a new version waiting, a dot stands on your face and the menu starts with Restart to update.
  */
 export function ProfileMenu({ you: { person, version, issueUrl } }: { you: You }) {
   const pathname = usePathname();
   const phone = usePhone();
+  const { folded } = useFold();
+  const beside = !phone && folded;
   const { version: update } = useUpdateReady();
   const label = update ? `${LABEL}: update ready` : LABEL;
   return (
     <>
       <DropdownMenu>
-        <RailTip label={label}>
+        <SideTip label={label}>
           <DropdownMenuTrigger
             render={
-              <button type="button" aria-label={label} aria-current={pathname.startsWith("/settings") ? "page" : undefined} className={cn(railButton, "relative")}>
-                <PersonAvatar person={person} className="size-7" />
-                {update && <span aria-hidden data-update-dot className="absolute top-0.5 right-0.5 box-content size-[7px] rounded-full border-2 border-app bg-primary" />}
+              <button type="button" aria-label={label} aria-current={pathname.startsWith("/settings") ? "page" : undefined} className="side-row h-11! max-md:h-9!">
+                <span className="relative grid size-9 place-items-center">
+                  <PersonAvatar person={person} className="size-7" />
+                  {update && <span aria-hidden data-update-dot className="absolute top-0.5 right-0.5 box-content size-[7px] rounded-full border-2 border-app bg-primary" />}
+                </span>
+                <span className="side-words">
+                  <span className="min-w-0 flex-1 truncate">{shownName(person)}</span>
+                  <ChevronsUpDown aria-hidden size={14} className="shrink-0 text-muted-foreground" />
+                </span>
               </button>
             }
           />
-        </RailTip>
-        <DropdownMenuContent side={phone ? "bottom" : "right"} align="end" sideOffset={8} className="w-64">
+        </SideTip>
+        <DropdownMenuContent side={phone ? "bottom" : beside ? "right" : "top"} align={phone || beside ? "end" : "start"} sideOffset={8} className="w-64">
           <div className="flex items-center gap-2.5 p-2">
             <PersonAvatar person={person} className="size-9" />
             <div className="flex min-w-0 flex-col">

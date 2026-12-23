@@ -228,14 +228,14 @@ truth files say what moves and where each pin is; the score can't score them yet
 - Every shortcut is in `apps/web/src/lib/shortcuts.ts` (`SHORTCUTS`): its words, its keys written
   once for both systems ("mod+shift+z"; `windows` only where they differ), and its area. Never write
   a key into a screen. `useShortcut(id, run)` hears one. `<Keys id>` in `components/keys.tsx` shows
-  its keys, and so do a tooltip (`Tool`'s and `RailTip`'s `shortcut`) and a menu row (`shortcut` on
+  its keys, and so do a tooltip (`Tool`'s and `SideTip`'s `shortcut`) and a menu row (`shortcut` on
   an `ActionItem` or a part menu's entry). The shortcuts panel (`ShortcutsPanel`, "?" on any page,
   your menu and Search) lists them all by itself, the groups of the page you are on first. A new
   shortcut must be a standard one that other common programs use, and must not take a key a browser
   keeps (⌘W, ⌘T, ⌘N).
 - The display font is Unbounded, in the `--font-display` slot (set in `layout.tsx`). It is the logo's
   font. Only the logo, `/brand` and the name Kinemate where it stands as a title (`<BrandName>`, such as
-  over Home's side panel and on the welcome page's picture) use it. Every other title is in the main font,
+  in the open sidebar and on the welcome page's picture) use it. Every other title is in the main font,
   weight 600, through `--font-heading`.
 - Brand colours come from the `@kinemate/design` tokens, such as `bg-lime` or
   `var(--km-carbon)`. Never write a brand colour as a hex literal: a lint rule fails on
@@ -271,8 +271,8 @@ truth files say what moves and where each pin is; the score can't score them yet
   - The AI providers' logos keep their own brand colours, in light and dark, ready or not
     (`ProviderMark` in `components/provider-mark.tsx`, colours in `providerColours`). It is the one
     place other brands' colours show. Lime stays the only bright colour of Kinemate's own screens. A
-    logo with no colours (Codex, OpenCode) is in the full text colour, never grey. Only the rail keeps
-    its icons colourless: its AI button shows the mark in one colour (`mono`).
+    logo with no colours (Codex, OpenCode) is in the full text colour, never grey. Only the
+    sidebar keeps its icons colourless: its AI row shows the mark in one colour (`mono`).
   - A workspace's own soft pastels show only as a small chip, on its modules' tabs in the desktop app (`CoverChip`
     in `components/home/cover-chip.tsx`), from one of the `coverFamilies` in `@kinemate/design`. The family and
     where its colours sit come from the workspace id. Never behind a machine, and never for buttons, text or status.
@@ -282,9 +282,12 @@ truth files say what moves and where each pin is; the score can't score them yet
       the same everywhere (`usualOrder`): the pinned ones, then the one you opened last.
     - One click always opens. The details of a module come from the small "i" on its tile, beside the list, and Escape
       puts them away. A button that can't work yet, such as Motion of a module with no motion, is off and says why.
-    - The side panel is a plain list: a small icon and a name to a row, never a picture of a machine. It is away on a
-      new computer, and stays as you leave it. The page makes room for it: fewer folders to a row, never less room
-      between them.
+    - There is one sidebar (`Sidebar` in `components/app-shell/sidebar.tsx`), never two side by side. Shut, it is a slim
+      row of icons: Search, Home, the workspace you are in, the AI and you. Open, the same icons stay where they are and
+      get their names, and the page's own list stands under them (`panel` of `Frame`, the part called "side panel"). It is
+      shut on a new computer, and stays as you leave it. The page makes room for it: fewer folders to a row, never less
+      room between them.
+    - The page's list is plain: a small icon and a name to a row, never a picture of a machine.
     - A machine stands in its own small `studio`, plain and neutral, everywhere but on its Overview, where a background
       its builder chose shows too.
   - The look is set once, as recipes (Tailwind `@utility`) in `globals.css`. Screens use
@@ -316,8 +319,8 @@ truth files say what moves and where each pin is; the score can't score them yet
       first this way, never at once: `<DeleteButton>` in `components/delete-button.tsx` (a
       trash icon, or words in a settings row), or a `danger` item in a "..." menu that opens
       `<DeleteForm>`.
-    - `item`: things with no fill until you point at them: panel and folder rows, rail
-      buttons, menu items, segments and quiet icon buttons (`<Button variant="quiet">`).
+    - `item`: things with no fill until you point at them: the rows of the sidebar and of
+      folders, menu items, segments and quiet icon buttons (`<Button variant="quiet">`).
       The current or chosen one (`aria-current`, `aria-pressed`, `data-checked`) rises to
       the raised look: the 3D look of `btn-secondary`, with light from the top, a crisp ring and a short
       shadow, from the `--chosen-*` colours in `buttons.css`. In dark mode it is a step brighter than that
@@ -422,10 +425,13 @@ truth files say what moves and where each pin is; the score can't score them yet
     - `meter`: a meter's track and fill, round at both ends. A plan limit's fill says how much is
       left: `ok` while under half is used, `busy` from half, `bad` from 80%. Any other meter is
       in the text colour.
-    - `panel-card` and `tile-lg`: the note about a new version at the foot of the side panel, and the 36 px tile of its
-      icon, as tall as the two lines beside it. The AI usage there is one quiet row (`UsageTracker`): point at it and
-      every limit rises from behind it.
-    - `field-link`: a field you click, which opens something with room for what you type, such as Search in the side panel.
+    - `side` and its parts (`apps/web/src/app/sidebar.css`): the sidebar, 52 px shut and 240 px open. Everything in it is
+      laid out for its open width and only shown or hidden (`side-words`, `side-shows`), so nothing moves inside it while
+      it opens. `side-row` is a row, `side-search` the search field that grows out of its icon, and `side-ground` the
+      ground it stands on over a 3D stage, which slides out over the stage, so the 3D view never changes size.
+    - `panel-card` and `tile-lg`: the note about a new version at the foot of the open sidebar, and the 36 px tile of its
+      icon, as tall as the two lines beside it. The AI under it is one quiet row (`AiRow`): a click opens the AI menu, and
+      while the sidebar is open every limit rises from behind it as you point at it.
     - `page-wide`, `shelf` and `shelf-row` (`apps/web/src/app/folders.css`): the column of a page that uses the room it
       has. Home, a workspace and the pages of a module share it (`WidePage`), so the title stays where it is as you go
       from one to the next. `Shelf` is the same with things side by side: 2 to 5 to a row, 40 px apart.
@@ -551,7 +557,7 @@ truth files say what moves and where each pin is; the score can't score them yet
     (menus, popovers, tooltips), `rises` and `dims` for a dialog and the page behind it, `arrive` for new
     content in a place that stays, such as another tab, and `flow` (`panels.css`) for the 3D stage.
   - Going to another page swaps it at once, with no wait: the new page's title and blocks come up 10 px, one just
-    after the other (`page-body`), and the raised row of the rail and the side panel slides from the old page's
+    after the other (`page-body`), and the raised row of the sidebar slides from the old page's
     row to the new one's (`useThumb` with a name). A reload plays none of it.
   - In tabs and `<Segmented>` choices the active indicator or
     button state transitions: the raised thumb slides to the new choice (`segment-thumb`), and
@@ -579,7 +585,7 @@ truth files say what moves and where each pin is; the score can't score them yet
     "Recommended". The dock's card has the card corner, 16 px, and opens the chat with the icon at
     its top right.
   - Context and popover menus (`ActionMenu`, `ProfileMenu`, AI menu) use static icons.
-    Keep animated icons (`lucide-animated` + `useIconHover`) on outer chrome (rail,
+    Keep animated icons (`lucide-animated` + `useIconHover`) on outer chrome (the
     sidebar, standalone buttons, card actions).
   - One-time milestone transitions (such as finishing `/welcome` onboarding into the main
     app shell) get a brief, cohesive handoff (`markWelcomeHandoff` /
@@ -605,9 +611,9 @@ truth files say what moves and where each pin is; the score can't score them yet
   - Panels and cards glide with `GLIDE` in `src/lib/glide.ts`, next to a `transition-*`
     class. On a page that starts a 3D view, move them with `transform` and opacity only: a
     busy page makes anything else stutter. A page that changes what the one before showed,
-    such as the side panel, slides it from where it was. A reload never plays a slide.
+    such as the sidebar, slides it from where it was. A reload never plays a slide.
   - A width or height you drag is `useResizeEdge` in `src/hooks/use-resize-edge.ts`, on a thin strip that wears
-    `pull-edge` (`panels.css`): a soft light on its line follows the pointer, the same on the side panel, the sides
+    `pull-edge` (`panels.css`): a soft light on its line follows the pointer, the same on the sidebar, the sides
     of the 3D view, their halves and the timeline. The light stands on the panel's own ground, never on the 3D
     view. The drag itself has no easing; a double-click or an arrow key glides to the new size.
 - `@kinemate/design` generates its SVG files, its `theme.css`,

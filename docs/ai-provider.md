@@ -98,9 +98,9 @@ thing to do: a link, or a command you can copy. **Try again** runs the ticks aga
 all three passed, they fold a moment later into one line, such as "3 checks passed · Answered in 2.2 s ·
 US $0.0003"; a click on it opens them again (`FoldingChecks`). Ticks with a failed one never fold.
 
-**The AI button.** A button in the rail, above your picture, shows the AI's status with a small dot.
-The dot is green when the AI is ready, red when there is a problem, and missing when no AI is
-chosen. The button shows the mark of the AI you chose, and sparkles while none is set up.
+**The AI row.** A row at the foot of the sidebar, above your picture (`ai-row.tsx`), shows the AI's
+status with a small dot. The dot is green when the AI is ready, red when there is a problem, and missing
+when no AI is chosen. The row shows the mark of the AI you chose, and sparkles while none is set up.
 Clicking it opens the AI menu. At the top is who the AI is: the account you signed in to the AI
 with, such as your email, and the status. Below are **Test again** (runs the three ticks) and **AI settings**. When
 there is a problem, the menu shows its fix at once, such as **Sign in**. The status is the quiet
@@ -109,9 +109,9 @@ comes from one table (`provider-mark.tsx`), in the AI's own brand colours, in li
 alike: Claude Code's orange spark, and the colour marks of Gemini CLI and Antigravity. Codex (the
 OpenAI mark) and OpenCode have no colour logo, so theirs take the full text colour. The colours live
 in `providerColours` in `@kinemate/design`. The tabs in Settings, the first
-start, the **Signed in as** row, the usage tracker and the chat's model menu show the same marks,
-the same whether the AI is ready or not. Only the rail's AI button shows the mark in one colour
-(`mono`), like the rail's other icons. Gemini CLI's and Antigravity's colour marks come from Lobe
+start, the **Signed in as** row and the chat's model menu show the same marks,
+the same whether the AI is ready or not. Only the sidebar's AI row shows the mark in one colour
+(`mono`), like the sidebar's other icons. Gemini CLI's and Antigravity's colour marks come from Lobe
 Icons (MIT, named in `NOTICE`); the others come from Simple Icons (CC0).
 
 **Settings → AI settings.** One card, **AI provider** (`ai-settings.tsx`). At its top the five AIs
@@ -191,13 +191,13 @@ days and 12 months (runs, cost or tokens); and a table of runs, 15 to a page, wi
 the tokens and the cost. The provider list comes from the runs, so a new way to the AI shows up on
 its own.
 
-**The usage tracker** is one quiet row at the foot of the side panel (`usage-tracker.tsx`). On a
-plan it shows the AI's mark, the plan name and the limit you are nearest to; with an API key, what
+**The usage in the sidebar.** While the sidebar is open, the AI row also says who pays and how much is
+used. On a plan it shows the plan name and the limit you are nearest to; with an API key, what
 today cost. Point at it, or reach it with the keyboard, and the rest rises from behind it: the email
-and every limit, or what this month cost. Clicking it opens Settings → AI. It reads `GET /api/usage` and
+and every limit, or what this month cost. It reads `GET /api/usage` and
 `GET /api/usage/account` when a page opens, when the window comes to the front, once a minute, and
-as soon as you choose another AI. It keeps the old AI's usage until the new one answers. It stays
-away until the AI is set up.
+as soon as you choose another AI. It keeps the old AI's usage until the new one answers. Until the
+AI is set up, the row only says **Set up AI**.
 
 **How the screens talk to the helper.** Screens never use `@kinemate/ai` (a lint rule checks
 this). They call these helper routes:

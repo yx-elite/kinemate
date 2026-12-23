@@ -22,7 +22,7 @@ export default async function HomePage() {
     <Frame
       panel={<HomePanel workspaces={workspaces.map(({ id, name }) => ({ id, name }))} lately={lately} />}
       title="Home"
-      current={last ? { id: last.id, name: last.name } : null}
+      current={last ? { id: last.id, name: last.name, path: last.path } : null}
     >
       {workspaces.length > 0 ? (
         <HomeBoard cards={workspaces} />

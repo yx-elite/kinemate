@@ -40,7 +40,7 @@ function cardBuilder(module: { id: string; name: string }, lock: LockState, prof
   if (lock.kind === "free") return [];
   const mine = lock.kind.startsWith("mine");
   const builder = "builder" in lock.lock ? lock.lock.builder : null;
-  // Your own lock keeps the profile you had when you started building. Show the one you have now, like the rail does.
+  // Your own lock keeps the profile you had when you started building. Show the one you have now, like the sidebar does.
   const person = mine && builder ? { user: builder.user, computer: builder.computer, ...profile } : builder;
   return [{ moduleId: module.id, module: module.name, person, mine, state: CARD_STATE[lock.kind] }];
 }

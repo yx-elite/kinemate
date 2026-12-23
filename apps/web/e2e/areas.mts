@@ -101,6 +101,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${moduleApi}versions/`]: ["@versions"],
 
   // Components.
+  [`${parts}app-shell/ai-row.tsx`]: ["@home", "@settings"],
   [`${parts}board/`]: ["@home"],
   [`${parts}desktop/`]: ["@desktop"],
   [`${parts}home/`]: ["@home"],
@@ -154,7 +155,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${src}server/jobs.ts`]: ["@model"],
   [`${src}server/share.ts`]: ["@sharing"],
   [`${src}server/share-question.ts`]: ["@sharing"],
-  [`${src}server/show-in-folder.ts`]: ["@sharing"],
+  [`${src}server/show-in-folder.ts`]: ["@sharing", "@home"],
   [`${src}server/speech-live.ts`]: ["@settings", "@chat"],
   [`${src}server/speech.ts`]: ["@settings", "@chat"],
   [`${src}server/usage-account.ts`]: ["@settings", "@home"],
