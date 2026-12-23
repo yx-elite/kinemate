@@ -2,7 +2,7 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { checkText } from "@kinemate/ai";
-import { carriedThings, type Group, type MotionFile, type MotionStep, ownerOf, timing, type TourShot } from "@kinemate/schema";
+import { carriedThings, dollyOf, type Group, type MotionFile, type MotionStep, ownerOf, timing, type TourShot } from "@kinemate/schema";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { firstHelperEnv, firstPort, realClaude, testHome, testWorkspaces } from "../playwright.config";
 import { closeWindows, makeLine, preview } from "./helpers";
@@ -541,10 +541,10 @@ test("@local Kinora takes the test conveyor from finding what moves to an approv
       const pallets = new Set(carriedThings(after.groups).map((thing) => thing.id));
       const placed = shots.filter((shot) => shot.camera);
       note(placed.length >= 2, `${placed.length} shots place their own camera`);
-      note(placed.some((shot) => shot.camera?.follow && pallets.has(shot.camera.follow)), "no camera follows a pallet");
+      note(placed.some((shot) => pallets.has(dollyOf(shot)?.follow ?? "")), "no camera follows a pallet");
       // It plays from the Tour's chat card, and Escape ends it.
       await playTourOnce(page, offer.getByRole("listitem").first().getByRole("button"));
-      result.info.push(`${shots.length} shots: ${shots.map((shot) => `${shot.title} (${shot.move}, ${shot.seconds} s${shot.step ? `, ${shot.step}` : ""}${shot.parts ? "" : ", whole"}${shot.camera ? `, camera${shot.camera.follow ? ` following ${shot.camera.follow}` : ""}` : ""})`).join(" / ")}; shown at work: ${[...shown].join(", ")}`);
+      result.info.push(`${shots.length} shots: ${shots.map((shot) => `${shot.title} (${shot.move}, ${shot.seconds} s${shot.step ? `, ${shot.step}` : ""}${shot.parts ? "" : ", whole"}${shot.camera ? `, camera${dollyOf(shot)?.follow ? ` following ${dollyOf(shot)!.follow}` : ""}` : ""})`).join(" / ")}; shown at work: ${[...shown].join(", ")}`);
     });
   } finally {
     await writeFile(path.join(folder, "results.json"), JSON.stringify({ sent, results }, null, 2));

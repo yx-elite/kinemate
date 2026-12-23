@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { labelSpots } from "./label-spots";
+import { type LabelSide, labelSpots } from "./label-spots";
 
 describe("labelSpots", () => {
   it("stands a label behind its camera", () => {
@@ -24,6 +24,15 @@ describe("labelSpots", () => {
       { at: { x: 104, y: 80 }, looks: "left", width: 20 },
     ]);
     expect(new Set(spots.map(({ side }) => side)).size).toBeGreaterThan(1);
+  });
+
+  it("never goes under a card beside the stage", () => {
+    const spot = (x: number, was?: LabelSide) => labelSpots([{ at: { x, y: 50 }, looks: "left", width: 80, was }], { left: 0, right: 200 })[0]!.side;
+    expect(spot(98)).toBe("right");
+    expect(spot(99)).toBe("under");
+    // Back only once there is room to spare there too.
+    expect(spot(98, "under")).toBe("under");
+    expect(spot(88, "under")).toBe("right");
   });
 
   it("goes back behind its camera only once there is room to spare", () => {

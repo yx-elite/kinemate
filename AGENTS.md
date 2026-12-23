@@ -401,6 +401,8 @@ truth files say what moves and where each pin is; the score can't score them yet
       row on the timeline. A line, a dark block or a bare seam is how the film goes from one shot to the next,
       a quiet hatch a part no shot shows, a dashed shape the shot you are about to add, a dark foot under the
       words on a picture, a line from the chosen shot to its step, and a small button on a seam.
+    - `point-mark`: a point of a camera's walk, by its number, on the floor of the machine and on the shot's card: a
+      dark 22 px square with a light edge, the same in both themes, so it reads on floor and steel alike.
     - `tile`: the small square behind a panel row's icon. Every row gets the same tile; the
       current page is shown by its raised row, not by colour.
     - `tag`: small chips such as "Soon", through `<Tag>`, in the main font, 11 px. Never for keys.

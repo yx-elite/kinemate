@@ -1,5 +1,5 @@
 import { stageLights } from "@kinemate/design/tokens";
-import { type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, type Graded, gradedBy, type PlayedGroup as MovingGroup, type Level, type Lit, type Materials, type PlayedMotion, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up } from "@kinemate/schema";
+import { type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, type Graded, gradedBy, inside, type PlayedGroup as MovingGroup, type Level, type Lit, type Materials, type PlayedMotion, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up } from "@kinemate/schema";
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
@@ -48,6 +48,7 @@ import { createFading } from "./fading.ts";
 import { boxOf, createMoving, middleOfBox } from "./moving.ts";
 import { clearestWay, inTheWayOf } from "./cover.ts";
 import { fliesPast } from "./fly-past.ts";
+import { walkedInto } from "./walked-into.ts";
 import { createSeeThrough, inTheWay, MOST_SEE_THROUGH } from "./see-through.ts";
 import { directionOf, easeInOut, leaning, turnToward, type ViewSide } from "./views.ts";
 import { createPace } from "./pace.ts";
@@ -249,6 +250,11 @@ type Vec3 = [number, number, number];
 /** What hears a face being picked: the pick itself, whether a face can be picked, and which face the pointer is over. */
 export type FaceWatch = { pick: (face: FaceHit) => void; fits: (face: FaceHit) => boolean; hover?: (fits: boolean | null) => void };
 
+/** How big a sub-assembly may be, in metres, for a walker to walk into it as one thing: a gate, a stand or a cabinet, and not a whole line. */
+const THING = 3;
+/** How far from the machine's middle you can still point at the floor, in radiuses of the machine. */
+const FLOOR_REACH = 12;
+
 /** A handle you hold and drag: `move` follows the pointer, as `raycaster` points through it. */
 type Drag = { move(raycaster: Raycaster): void };
 
@@ -402,7 +408,7 @@ export type Stage = {
   cutAlong(face: FaceHit): SectionCut | null;
   /** `face`, a face you clicked while picking one, in the drawing's own frame. Null while no model shows. */
   faceAsDrawn(face: FaceHit): DrawnFace | null;
-  /** The box around the parts at `paths` as drawn, in mm in the drawing's frame. Null when none of them draws. */
+  /** The box around the parts at `paths` as drawn, in mm in the drawing's frame: the same wherever the cycle has them now, and hidden or not. Null when none of them draws. */
   measure(paths: readonly string[]): DrawnBox | null;
   /** Shows or hides the name tags of the cycle's belts, slides and turns, and its stations. */
   setLabels(on: boolean): void;
@@ -515,6 +521,16 @@ export type Stage = {
   cameraOnScreen(pose: CameraPose): DrawnCamera | null;
   /** Where `points`, in metres in the machine's own frame, fall on the box, in CSS pixels from its top left: null for one behind the camera. */
   onScreen(points: readonly (readonly number[])[]): ({ x: number; y: number } | null)[];
+  /** The point of the floor under `at`, a place on the page in CSS pixels, in metres in the machine's own frame. Null over the horizon, or so far off that a pixel is a long way. */
+  floorAt(at: { x: number; y: number }): [number, number, number] | null;
+  /** The point of the floor right under `point`, or over it, both in metres in the machine's own frame. Null while no model shows. */
+  floorUnder(point: readonly number[]): [number, number, number] | null;
+  /**
+   * Glides back until all of `points`, in metres in the machine's own frame, show in what `beside`, in CSS pixels
+   * off each side of the box, leaves free, from the side the camera looks from now. Stays where it is when
+   * they show there already.
+   */
+  showPoints(points: readonly (readonly number[])[], beside: { left: number; right: number; top: number; bottom: number }): void;
   /** The middle of the pieces of the parts at `paths` that show, where they stand now, in the machine's own frame. Null when none shows. */
   middleOf(paths: readonly string[]): [number, number, number] | null;
   /**
@@ -586,6 +602,14 @@ export type Stage = {
    * changes on screen.
    */
   fliesPast(poses: readonly CameraPose[], at: number): boolean;
+  /**
+   * What a person `tall` metres high walks into who goes through `places` on the floor, in metres in the
+   * machine's own frame, with the cycle at `at` seconds: each with the number of the first place where they
+   * do. A thing is a whole sub-assembly of up to 3 metres, such as a gate, and else the part itself. One
+   * that holds a part of `apart` is no thing: its parts count one by one. What they would step over
+   * never counts, nor does a hidden part. Nothing changes on screen.
+   */
+  walksInto(places: readonly (readonly number[])[], tall: number, at: number, apart?: readonly string[]): { path: string; near: number }[];
   /**
    * The first of `ways`, by its number, whose camera has the parts at `paths` in sight, with the cycle at
    * `at` seconds: hardly anything stands in front of them in any of its poses, and no part sweeps across
@@ -1660,10 +1684,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     return facingSeen;
   }
 
-  /** Puts the floor, its shadow, the grid and the factory under the model, sized to it: at the picked height, or at the model's lowest point. */
+  /** How high the floor lies in the scene: where someone picked it, or at the model's lowest point. */
+  const floorHeight = () => ground ?? shape!.box.min.z;
+  /** Puts the floor, its shadow, the grid and the factory under the model, sized to it. */
   function placeFloor() {
     const { box, centre, radius } = shape!;
-    const z = ground ?? box.min.z;
+    const z = floorHeight();
     floor.scale.setScalar(radius * 8);
     floor.position.set(centre.x, centre.y, z - radius * UNDER.shadow);
     disc.mesh.scale.setScalar(radius * DISC_RADIUSES);
@@ -1907,10 +1933,30 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     closeIn(target, from, distance, gentle);
   }
 
+  /**
+   * What the part at `path` belongs to, as you would name it: the biggest sub-assembly round it of up to `THING`
+   * metres that holds none of `apart`, or the part itself. `known` keeps which are such things.
+   */
+  function thingOf(path: string, apart: readonly string[], known: Map<string, boolean>): string {
+    const names = path.split("/");
+    for (let depth = 2; depth < names.length; depth++) {
+      const whole = names.slice(0, depth).join("/");
+      if (!known.has(whole)) known.set(whole, !apart.some((one) => inside(one, whole)) && Math.max(...new Box3().setFromPoints(pieceCorners(shownPieces([whole]), shownHiding)).getSize(new Vector3())) <= THING);
+      if (known.get(whole)) return whole;
+    }
+    return path;
+  }
+
   /** The matrix that stands the machine in the scene, as it stands now. Only its own: a big machine has thousands of parts below it. */
   function standing(): Matrix4 {
     upright.updateWorldMatrix(true, false);
     return upright.matrixWorld;
+  }
+
+  /** `points`, in metres in the machine's own frame, in the scene. */
+  function inScene(points: readonly (readonly number[])[]): Vector3[] {
+    const machine = standing();
+    return points.map((point) => new Vector3(point[0], point[1], point[2]).applyMatrix4(machine));
   }
 
   /** Where `point` of the scene falls on the box, in CSS pixels from its top left: null behind the camera. The camera's own place must be up to date. */
@@ -1926,12 +1972,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
 
   /**
    * What the camera looks at, and how far back it stands, to frame the points `corners` from `from`,
-   * in the free part of the box as it is now, or in a whole picture of the shape `shape`, its width for
-   * a height of 1. `room` is how much less of the view they fill than they could.
+   * in the free part of the box as it is now, or in `within`: how wide and high that is, for a whole picture
+   * that is 1 high. `room` is how much less of the view they fill than they could.
    */
-  function framing(corners: Vector3[], from: Vector3, shape?: number, room = PART_ROOM): { target: Vector3; distance: number } {
+  function framing(corners: Vector3[], from: Vector3, within?: readonly [number, number], room = PART_ROOM): { target: Vector3; distance: number } {
     const centre = new Box3().setFromPoints(corners).getCenter(new Vector3());
-    const [wide, high] = shape ? [shape, 1] : [open, openHigh];
+    const [wide, high] = within ?? [open, openHigh];
     const { distance, shift } = fit(seenFrom(corners, centre, from), (VIEW_TAN * wide) / room, (VIEW_TAN * high) / room);
     return { target: centre.add(shift), distance };
   }
@@ -1988,7 +2034,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
         const height = (SHOT_HEIGHT * Math.PI) / 180;
         side = new Vector3((side.x / level) * Math.cos(height), (side.y / level) * Math.cos(height), Math.sin(height));
       }
-      const { target, distance } = framing(corners, side, picture, paths.length ? SHOT_PART_ROOM : 1);
+      const { target, distance } = framing(corners, side, [picture, 1], paths.length ? SHOT_PART_ROOM : 1);
       return poseIn(upright.matrixWorld, target.clone().addScaledVector(side, Math.max(distance, CLOSEST)), target);
     });
   }
@@ -2393,9 +2439,40 @@ async function show(src: string, sameMachine: boolean) {
       };
     },
     onScreen(points) {
-      const machine = standing();
       camera.updateMatrixWorld();
-      return points.map((point) => inBox(new Vector3(point[0], point[1], point[2]).applyMatrix4(machine)));
+      return inScene(points).map(inBox);
+    },
+    floorAt(at) {
+      if (!model || !shape) return null;
+      camera.updateMatrixWorld();
+      aimAt({ clientX: at.x, clientY: at.y });
+      const met = raycaster.ray.intersectPlane(floorPlane.set(UP, -floorHeight()), new Vector3());
+      return met && met.distanceTo(shape.centre) < shape.radius * FLOOR_REACH ? met.applyMatrix4(standing().clone().invert()).toArray() : null;
+    },
+    floorUnder(point) {
+      if (!model || !shape) return null;
+      const machine = standing();
+      return new Vector3(point[0], point[1], point[2]).applyMatrix4(machine).setZ(floorHeight()).applyMatrix4(machine.clone().invert()).toArray();
+    },
+    showPoints(points, { left, right, top, bottom }) {
+      if (!model || !shape) return;
+      const { width, height } = boxSize();
+      const [wide, high] = [width - left - right, height - top - bottom];
+      const corners = inScene(points);
+      camera.updateMatrixWorld();
+      const seen = corners.map(inBox);
+      if (wide <= 0 || high <= 0 || seen.every((at) => at && at.x >= left && at.x <= width - right && at.y >= top && at.y <= height - bottom)) return;
+      const from = lookingFrom();
+      ready(from);
+      const picture = pictureNow();
+      const { target, distance } = framing(corners, from, [wide / picture.height, high / picture.height], 1);
+      // The middle of the view is the middle of the picture: it moves aside by as much as the free part's middle lies off that.
+      const metres = (2 * HALF_VIEW_TAN * distance) / picture.height;
+      const [rightward, upward] = [UP.clone().cross(from).normalize(), new Vector3()];
+      upward.crossVectors(from, rightward).normalize();
+      target.addScaledVector(rightward, (picture.left + picture.width / 2 - left - wide / 2) * metres);
+      target.addScaledVector(upward, (top + high / 2 - picture.top - picture.height / 2) * metres);
+      closeIn(target, from, distance);
     },
     middleOf(paths) {
       if (!model || !parts) return null;
@@ -2527,6 +2604,21 @@ async function show(src: string, sameMachine: boolean) {
       return solidAt(at, () => {
         const places = poses.map((pose) => placeOf(upright.matrixWorld, pose));
         return fliesPast(placedIn(model!, hiding.hides), places, camera.up);
+      });
+    },
+    walksInto(places, tall, at, apart = []) {
+      if (!model || !parts) return [];
+      return solidAt(at, () => {
+        const way = inScene(places);
+        const known = new Map<string, boolean>();
+        const met = new Map<string, number>();
+        for (const { piece, near } of walkedInto(placedIn(model!, hiding.hides), way, camera.up, tall)) {
+          const path = parts!.pathOf(piece);
+          if (path === undefined) continue;
+          const thing = thingOf(path, apart, known);
+          met.set(thing, Math.min(near, met.get(thing) ?? near));
+        }
+        return [...met].map(([path, near]) => ({ path, near })).sort((a, b) => a.near - b.near);
       });
     },
     clearWay(ways, at, { paths, open }, moving) {
@@ -2726,7 +2818,9 @@ async function show(src: string, sameMachine: boolean) {
       return { normal: new Vector3(...face.normal).transformDirection(back).toArray(), at: mm(face.at), middle: mm(face.middle?.() ?? face.at) };
     },
     measure(paths) {
-      return model && parts ? (boxOf(model, parts, paths) ?? null) : null;
+      if (!model || !parts) return null;
+      const drawnAt = (piece: Piece) => moving.drawnAt(piece) ?? (piece.copy === undefined ? undefined : hiding.placeOf(piece.mesh as InstancedMesh, piece.copy, new Matrix4()));
+      return boxOf(model, parts, paths, drawnAt) ?? null;
     },
     setArrowChoices(choices) {
       arrowChoices = choices;

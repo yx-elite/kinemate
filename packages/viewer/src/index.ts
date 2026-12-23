@@ -14,4 +14,5 @@ export { ViewCube } from "./view-cube.tsx";
 export type { MoveArrow } from "./move-arrow.ts";
 export type { Pin } from "./pins.ts";
 export { dollyPose, glidePose, SHOT_ROOM, shotPose } from "./tour-camera.ts";
+export { walkCamera, walked, type WalkWay, walkWay } from "./walk.ts";
 export { FILM_SHAPE, filmFrame, type Frame, frameToward, sameFrame } from "./picture-frame.ts";

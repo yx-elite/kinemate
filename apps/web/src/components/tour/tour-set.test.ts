@@ -1,4 +1,4 @@
-import { EMPTY_MOTION, type MotionFile, timing, type TourShot } from "@kinemate/schema";
+import { type DrawnBox, EMPTY_MOTION, type MotionFile, type ShotWalk, timing, type TourShot } from "@kinemate/schema";
 import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
 import { describe, expect, it } from "vitest";
 import { tourSet } from "./tour-set";
@@ -34,6 +34,84 @@ function settled(view: Partial<PreviewHandle> | null) {
     steps.push(next.value);
   }
 }
+
+describe("what a shot that walks goes through", () => {
+  const walk = { points: [{ at: [0, -8000, 0] }, { at: [0, -4000, 0], looks: "carton" }], eye: 1600 } as ShotWalk;
+  const shot: TourShot = { ...shots[0]!, move: "hold", camera: walk, seeThrough: "auto" };
+  const views = [0, 2, 4].map((at) => ({ pose, at, u: at / 4 }));
+
+  /** A 3D view with a gate two metres on, and the parts `before` what it is asked about: a post. */
+  function filmed(before = ["Line/Post"]) {
+    const asked = { walks: [] as number[][], apart: [] as (readonly string[] | undefined)[], looks: [] as (readonly string[])[] };
+    const stage = {
+      floorUnder: (point: readonly number[]) => point,
+      walksInto(places: readonly (readonly number[])[], tall: number, at: number, apart?: readonly string[]) {
+        asked.walks.push([places[0]![1]!, places.at(-1)![1]!, tall, at]);
+        asked.apart.push(apart);
+        return places.flatMap((place, near) => (place[1] === -6 ? [{ path: "Line/Gate", near }, { path: "Line/Carton:1/Label", near }] : []));
+      },
+      inTheWayOf: (views: readonly { paths: readonly string[] }[]) => (asked.looks.push(...views.map(({ paths }) => paths)), before),
+    } as unknown as PreviewHandle;
+    return { asked, ...tourSet({ view: { current: stage }, motion, placement: { up: "z", front: "-y" }, timing: timing(motion.steps) }) };
+  }
+
+  it("is found a head over its eye height, with the machine as it stands when the walk is there", () => {
+    const { walksInto, asked } = filmed();
+    expect(walksInto(shot, views).map(({ path }) => path)).toEqual(["Line/Gate", "Line/Carton:1/Label"]);
+    expect(walksInto(shot, views)[0]!.share).toBeCloseTo(0.5, 1);
+    asked.walks.splice(3);
+    expect(asked.walks).toEqual([[-8, -7, 0], [-7, -5, 2], [-5, -4, 4]].map(([from, to, at]) => [from, to, expect.closeTo(1.7, 6), at]));
+    // One that doesn't walk goes through nothing.
+    expect(walksInto(shots[0]!, views)).toEqual([]);
+  });
+
+  it("turns see-through with Auto, with what stands in front of what it looks at, and not of what lies straight ahead", () => {
+    const { glassOf, asked } = filmed();
+    // It goes through the carton's label too, but that is what it looks at.
+    expect(glassOf(shot, () => views)).toEqual(["Line/Post", "Line/Gate"]);
+    expect(asked.apart).toEqual([["Line/Carton:1"], ["Line/Carton:1"], ["Line/Carton:1"]]);
+    // It looks at the carton only as it gets there.
+    expect(asked.looks).toEqual([["Line/Carton:1"]]);
+    expect(glassOf({ ...shot, seeThrough: ["Line/Gate"] }, () => views)).toEqual(["Line/Gate"]);
+    expect(glassOf({ ...shot, seeThrough: undefined }, () => views)).toBeNull();
+  });
+
+  it("keeps solid what it looks at first, also where that stands in front of what it looks at next", () => {
+    const { glassOf } = filmed(["Line/Pallet:1/Deck", "Line/Post"]);
+    const past = { ...walk, points: [{ ...walk.points[0]!, looks: "pallet" }, ...walk.points.slice(1)] } as ShotWalk;
+    expect(glassOf({ ...shot, camera: past }, () => views)).toEqual(["Line/Post", "Line/Gate"]);
+  });
+
+  it("looks from halfway all the while for someone who asked for less motion", () => {
+    const { glassOf, asked } = filmed();
+    const nearer = { ...walk, points: [walk.points[0]!, { at: [0, -7000, 0], looks: "waiting" }, walk.points[1]!] } as ShotWalk;
+    glassOf({ ...shot, camera: nearer }, () => views.map((view) => ({ ...view, u: 0.2 })));
+    expect(asked.looks).toEqual([["Line/Pallet:2"], ["Line/Pallet:2"], ["Line/Pallet:2"]]);
+  });
+});
+
+describe("a camera that holds still on a thing", () => {
+  const box: DrawnBox = [[0, 0, 0], [1000, 1000, 1000]];
+  const framed: (readonly string[])[] = [];
+  const stage = { playhead: () => 0, shotOf: (paths: readonly string[]) => (framed.push(paths), pose) } as unknown as PreviewHandle;
+  const { holdOn } = tourSet({ view: { current: stage }, motion, placement: { up: "z", front: "-y" }, timing: timing(motion.steps), boxes: new Map([["pallet", box], ["carton", box], ["waiting", box]]) });
+
+  it("frames the parts of a group or a carried thing, and a part by its path", () => {
+    framed.length = 0;
+    const [pallet, post] = [holdOn("pallet", [0, -1, 0]), holdOn("Line/Post", [0, -1, 0])];
+    expect(framed).toEqual([["Line/Pallet:1"], ["Line/Post"]]);
+    expect(pallet).toEqual(post);
+  });
+
+  it("frames a copy as the thing it copies, from where the copy stands", () => {
+    framed.length = 0;
+    const [original, copy] = [holdOn("pallet", [0, -1, 0])!, holdOn("next", [0, -1, 0])!];
+    expect(framed).toEqual([["Line/Pallet:1"], ["Line/Pallet:1"]]);
+    // The copy waits with its middle at the station, at x 0 and y 0: half a metre from the one it copies.
+    expect(copy.target[0] - original.target[0]).toBeCloseTo(-0.5);
+    expect(copy.position[1] - original.position[1]).toBeCloseTo(-0.5);
+  });
+});
 
 describe("the made tour, once the 3D view looked along it", () => {
   it("shows what a belt carries with it, and what stands on that, but nothing that isn't on it", () => {

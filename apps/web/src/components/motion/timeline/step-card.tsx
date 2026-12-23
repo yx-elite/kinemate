@@ -18,7 +18,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { AGENT } from "@/lib/agent";
 import { GLIDE } from "@/lib/glide";
 import { without } from "@/lib/without";
-import { KIND_ICONS } from "../proposal-view";
+import { KIND_ICONS, kindOfStep } from "../proposal-view";
 import { ApprovedMark } from "./approve-check";
 import { NUDGE, waiting } from "./layout";
 import { NumberField } from "@/components/number-field";
@@ -131,7 +131,7 @@ export function StepCard({
   const profile = step.do === "move" ? step.profile : "even";
   const speeds = moveSpeeds(distance, step.time, profile);
   const named: Profile = typeof profile === "string" ? profile : "own";
-  const Icon = KIND_ICONS[kindOf(motion, step)];
+  const Icon = KIND_ICONS[kindOfStep(motion, step)];
   const { start, end } = timing.times.get(step.id)!;
 
   const blocked = waitingOn(motion.steps, step.id);
@@ -417,9 +417,6 @@ function SeeThroughList({ glass, onGlass }: { glass: StepSeeThrough; onGlass?: (
   );
 }
 
-/** What a step moves, for its icon: a belt, a slide, a turn or a carried thing. */
-const kindOf = (motion: MotionFile, step: MotionStep) => (step.do === "run" ? "belt" : step.do === "pass" ? "carried" : (motion.groups.find((group) => group.id === step.group)?.kind ?? "slide"));
-
 export type Option = { value: string; label: string; icon?: LucideIcon; detail?: string };
 
 /** One of a few things picked from a menu, as wide as every control in the card: each with its name, and an icon and a detail when it has them. */
@@ -452,7 +449,7 @@ export function PickMenu({ label, value, options, disabled, onChange, className 
 function StepMenu({ motion, timing, words, steps, value, disabled, onChange }: { motion: MotionFile; timing: Timing; words: Words; steps: readonly MotionStep[]; value: string; disabled: boolean; onChange: (step: string) => void }) {
   const option = (step: MotionStep): Option => {
     const { start, end } = timing.times.get(step.id)!;
-    return { value: step.id, label: words.what(step), icon: KIND_ICONS[kindOf(motion, step)], detail: `${round(start)} to ${round(end)} s` };
+    return { value: step.id, label: words.what(step), icon: KIND_ICONS[kindOfStep(motion, step)], detail: `${round(start)} to ${round(end)} s` };
   };
   const chosen = motion.steps.find((step) => step.id === value);
   // The step it follows shows even when it may no longer be picked.

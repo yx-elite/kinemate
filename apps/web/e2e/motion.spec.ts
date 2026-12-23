@@ -70,7 +70,7 @@ const PAD = 8;
 const motionUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`;
 const onMotion = (page: Page) => openMotion(page, line.workspace.id);
 /** The module's tour as look.json keeps it: empty while the tour is made from the motion. */
-const savedTour = async (): Promise<{ look?: string; shots?: { title: string; move?: string; transition?: string; seeThrough?: string | string[]; camera?: { start: { position: number[] }; follow?: string } }[] }> => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tour ?? {};
+const savedTour = async (): Promise<{ look?: string; shots?: { title: string; move?: string; transition?: string; seeThrough?: string | string[]; camera?: { start?: { position: number[] }; follow?: string; points?: { at: number[]; looks?: string }[]; eye?: number } }[] }> => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tour ?? {};
 
 /** The first shot of that tour. */
 const firstShot = async () => (await savedTour()).shots?.[0] ?? { title: "" };
@@ -455,6 +455,16 @@ async function onCameraRow(page: Page) {
       await page.mouse.click(ruler.x + PAD + at * (ruler.width - 2 * PAD), ruler.y + ruler.height / 2);
     },
   };
+}
+
+/** The roller of Stopper 1 in the parts tree, found by its name. */
+async function stopperRoller(page: Page) {
+  const tree = page.getByRole("region", { name: "Parts tree" });
+  await tree.getByRole("button", { name: "Search parts" }).click();
+  await tree.getByRole("searchbox", { name: "Search parts" }).fill("stopper roller");
+  // The line has more than one stopper unit, and Stopper 1 moves the parts of the first.
+  await tree.getByRole("button", { name: "Stopper Unit (SUB) ×2", exact: true }).click();
+  return tree.getByRole("listitem", { name: "Stopper Roller:1", exact: true }).first().getByRole("button").first();
 }
 
 /** How many different colours each picture in `within` holds. A picture that was never drawn holds one. */
@@ -1247,12 +1257,7 @@ test("a shot's card sets what the shot looks through, a camera of its own from t
   await page.emulateMedia({ reducedMotion: "reduce" });
   const { shots, shot } = await onCameraRow(page);
   // The stopper's roller, chosen on the stage, is one more thing a camera can follow and look through.
-  const tree = page.getByRole("region", { name: "Parts tree" });
-  await tree.getByRole("button", { name: "Search parts" }).click();
-  await tree.getByRole("searchbox", { name: "Search parts" }).fill("stopper roller");
-  // The line has more than one stopper unit, and Stopper 1 moves the parts of the first.
-  await tree.getByRole("button", { name: "Stopper Unit (SUB) ×2", exact: true }).click();
-  await tree.getByRole("listitem", { name: "Stopper Roller:1", exact: true }).first().getByRole("button").first().click();
+  await (await stopperRoller(page)).click();
   const [, roller] = await truthGroup("stop1");
   await shots.first().click();
 
@@ -1269,7 +1274,7 @@ test("a shot's card sets what the shot looks through, a camera of its own from t
   // Set keeps where the camera stands now as the shot's own, in mm. It may follow a thing the cycle
   // moves, or a part inside one, and the shot frames itself again once that camera is taken off.
   await shot.getByRole("button", { name: "Set the start to the view now" }).click();
-  await expect.poll(async () => (await firstShot()).camera?.start.position.length).toBe(3);
+  await expect.poll(async () => (await firstShot()).camera?.start?.position.length).toBe(3);
   await shot.getByRole("group", { name: "Camera move" }).getByRole("button", { name: "Follow" }).click();
   await expect.poll(async () => (await firstShot()).camera?.follow).toBe(roller);
   await shot.getByRole("button", { name: "What the camera follows" }).click();
@@ -1337,6 +1342,117 @@ test("on the camera's row you add a shot where the film has none, drag it, pull 
   await page.getByRole("dialog", { name: "New shot" }).getByRole("button", { name: "Orbit" }).click();
   await expect(shots.nth(1)).toHaveAccessibleName(/^Shot 2: New shot, Orbit, /);
   await expect.poll(async () => (await savedTour()).shots?.map(({ title }) => title)).toEqual(["Infeed", "New shot", "Stopper 1", "One full cycle"]);
+});
+
+test("a shot's camera walks over the floor: you drag its points, add one, say what it looks at and how high it is carried, and look through what it goes through", { tag: ["@motion"] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { shots, shot, film, view } = await onCameraRow(page);
+  const walkNow = async () => (await savedTour()).shots?.[1]?.camera;
+  const pointsNow = async () => (await walkNow())?.points ?? [];
+  await shots.nth(1).click();
+  await shot.getByRole("group", { name: "Camera move" }).getByRole("button", { name: "Walk" }).click();
+  // Its way is on the floor, so the stage goes to Free view.
+  await expect(view("Free view")).toBeChecked();
+  await expect(shots.nth(1)).toHaveAccessibleName(/, Walk, /);
+  const point = (n: number) => page.getByRole("button", { name: `Point ${n} of the walk` });
+  await expect(point(2)).toBeVisible();
+  await expect.poll(async () => (await pointsNow()).length).toBe(2);
+
+  const pull = async (from: Locator, x: number, y: number) => {
+    const box = await stillBox(from);
+    const [left, top] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(left, top);
+    await page.mouse.down();
+    await page.mouse.move(left + x, top + y, { steps: 4 });
+    await page.mouse.up();
+  };
+  const first = await pointsNow();
+  // It looks at the belt the shot is about.
+  const [belt] = await truthGroup("pulleyTop");
+  expect(first.map(({ looks }) => looks)).toEqual([belt, belt]);
+  await pull(point(1), 30, 10);
+  await expect.poll(async () => (await pointsNow())[0]!.at).not.toEqual(first[0]!.at);
+  expect((await pointsNow())[1]).toEqual(first[1]);
+  // The round between two points, pulled out, is one more point.
+  await pull(page.getByRole("button", { name: "Add a point between 1 and 2" }), 25, 15);
+  await expect.poll(async () => (await pointsNow()).length).toBe(3);
+
+  // The keys move and delete the point you are at, and each Undo takes one of them back.
+  const before = await walkNow();
+  await point(2).focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Delete");
+  await expect(point(3)).toHaveCount(0);
+  await expect(shots).toHaveCount(3);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(walkNow).toEqual(before);
+  // With the last point gone the keys go to the one before it. A walk keeps two points, and Delete there never takes the shot.
+  await point(3).focus();
+  await page.keyboard.press("Delete");
+  await expect(point(3)).toHaveCount(0);
+  await expect(point(2)).toBeFocused();
+  await page.keyboard.press("Delete");
+  await expect(point(2)).toBeVisible();
+  await expect(shots).toHaveCount(3);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(walkNow).toEqual(before);
+
+  await shot.getByRole("button", { name: "What the camera looks at from point 2" }).click();
+  await page.getByRole("menuitemradio", { name: "Stopper 1", exact: true }).click();
+  await expect.poll(async () => (await pointsNow())[1]!.looks).toBe("stop1");
+  await shot.getByRole("textbox", { name: "Eye height" }).fill("1.8");
+  await shot.getByRole("textbox", { name: "Eye height" }).press("Enter");
+  await expect.poll(async () => (await walkNow())?.eye).toBe(1800);
+
+  // A walk that ends on the far side of the line goes through it, until the shot looks through what it meets.
+  await shot.getByRole("button", { name: "Remove point 2" }).click();
+  await expect(point(3)).toHaveCount(0);
+  const [from, to] = [await stillBox(point(1)), await stillBox(point(2))];
+  await pull(point(2), to.x - from.x, to.y - from.y);
+  const warning = shot.getByText(/^Goes through /);
+  await expect(warning).toBeVisible({ timeout: 15_000 });
+  await shot.getByRole("button", { name: "See through" }).click();
+  await expect(warning).toHaveCount(0);
+  await expect.poll(async () => (await savedTour()).shots?.[1]?.seeThrough?.length).toBeGreaterThan(0);
+
+  await shot.getByRole("button", { name: "Play shot" }).click();
+  await expect(film).toBeVisible();
+});
+
+test("a part's menu and a group's row film it in a new shot: the camera follows what moves, or holds still on any part", { tag: ["@motion"] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { dock, shots, shot, view, seek } = await onCameraRow(page);
+  const [, roller] = await truthGroup("stop1");
+  const newest = async (title: string) => (await savedTour()).shots?.find((one) => one.title === title);
+
+  // From the parts tree: the shot has the part's name without its copy's number, and lets go of the part, so the film shows it unmarked.
+  const part = await stopperRoller(page);
+  await part.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Follow in a new shot" }).click();
+  await expect(shots).toHaveCount(4);
+  await expect(view("Camera view")).toBeChecked();
+  await expect(shot.getByRole("textbox", { name: "Title of the shot" })).toHaveValue("Stopper Roller");
+  await expect.poll(async () => (await newest("Stopper Roller"))?.camera?.follow).toBe(roller);
+  expect((await newest("Stopper Roller"))!.seeThrough).toBe("auto");
+  await expect(page.getByRole("region", { name: "Selected part" })).toHaveCount(0);
+
+  // From the group's row, later in the cycle.
+  await seek(0.4);
+  await dock.getByText("Stopper 1", { exact: true }).last().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Follow in a new shot" }).click();
+  await expect(shots).toHaveCount(5);
+  await expect.poll(async () => (await savedTour()).shots?.map(({ camera }) => camera?.follow)).toContain("stop1");
+
+  // One that holds still. In Camera view the parts card is only a chip.
+  await seek(0.9);
+  await view("Free view").click();
+  await part.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Show in a new shot" }).click();
+  await expect(shots).toHaveCount(6);
+  await expect(shots.last()).toHaveAccessibleName(/: Stopper Roller, Hold, /);
+  // It keeps what it is about, so that stays solid while the shot looks through what stands in front.
+  await expect.poll(async () => (await savedTour()).shots?.find(({ title, camera }) => title === "Stopper Roller" && !camera?.follow)).toMatchObject({ parts: [roller], seeThrough: "auto" });
 });
 
 test("Camera view shows the film on the stage: the parts card is a chip, your hand on the view goes to Free view with a small picture and a way back, a shot plays alone, and S plays the whole tour", { tag: ["@motion"] }, async ({ page }) => {

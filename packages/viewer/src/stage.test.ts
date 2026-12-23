@@ -689,6 +689,92 @@ describe("the tour's camera", () => {
   });
 });
 
+describe("a walk on the floor", () => {
+  const apartFrom = (one: readonly number[], other: readonly number[]) => Math.hypot(...one.map((at, axis) => at - other[axis]!));
+
+  it("finds the floor under a place on the page, where it draws that place, and none over the horizon", async () => {
+    const stage = await staged();
+    stage.goTo({ position: [0, -6, 2], target: [0, 0, 0.5] });
+    play(40);
+    const place = [1.5, -2, 0] as const;
+    const [at] = stage.onScreen([place]);
+    expect(apartFrom(stage.floorAt(at!)!, place)).toBeLessThan(1e-6);
+    // The middle of the top edge looks up into the sky.
+    stage.goTo({ position: [0, -6, 1], target: [0, 0, 1] });
+    play(40);
+    expect(stage.floorAt({ x: 400, y: 10 })).toBeNull();
+  });
+
+  it("finds the floor right under or over a point, also of a machine drawn with Y up", async () => {
+    const stage = await staged();
+    expect(apartFrom(stage.floorUnder([1, 2, 3])!, [1, 2, 0])).toBeLessThan(1e-9);
+    stage.setPlacement("y", "+z");
+    play(5);
+    // The box is drawn from 0 to 1 along Z, and stands half a metre to each side of 0 along Y.
+    expect(apartFrom(stage.floorUnder([1, 2, 3])!, [1, -0.5, 3])).toBeLessThan(1e-9);
+  });
+
+  it("glides back until a far walk shows between the cards, from the side you look from, and stays where it shows already", async () => {
+    const stage = await staged();
+    const home: CameraPose = { position: [0, -4, 3], target: [0, 0, 0.5] };
+    stage.goTo(home);
+    play(60);
+    const beside = { left: 200, right: 250, top: 60, bottom: 200 };
+    const walk = [[0, -9, 0], [3, -5, 0], [0, -1, 0]];
+    stage.showPoints(walk, beside);
+    play(120);
+    for (const at of stage.onScreen(walk)) {
+      expect(at!.x).toBeGreaterThanOrEqual(beside.left - 1);
+      expect(at!.x).toBeLessThanOrEqual(800 - beside.right + 1);
+      expect(at!.y).toBeGreaterThanOrEqual(beside.top - 1);
+      expect(at!.y).toBeLessThanOrEqual(600 - beside.bottom + 1);
+    }
+    const side = ({ position, target }: CameraPose) => new Vector3(...position).sub(new Vector3(...target)).normalize();
+    expect(side(stage.pose()!).distanceTo(side(home))).toBeLessThan(1e-3);
+    const rest = stage.pose()!;
+    stage.showPoints(walk, beside);
+    play(60);
+    expect(apart(stage.pose()!, rest)).toBeLessThan(1e-6);
+  });
+
+  it("shows points in a free part that lies far to a side", async () => {
+    const stage = await staged();
+    stage.goTo({ position: [0, -4, 0.5], target: [0, 0, 0.5] });
+    play(60);
+    const beside = { left: 500, right: 100, top: 60, bottom: 200 };
+    const across = [[-10, 0, 0], [10, 0, 0]];
+    stage.showPoints(across, beside);
+    play(120);
+    for (const at of stage.onScreen(across)) {
+      expect(at!.x).toBeGreaterThanOrEqual(beside.left - 1);
+      expect(at!.x).toBeLessThanOrEqual(800 - beside.right + 1);
+    }
+  });
+
+  it("walks into a small sub-assembly as one thing, and into a part of a big one as the part, but not into what is hidden", async () => {
+    pretend.size.splice(0, 3, 0.2, 0.2, 1.8);
+    // A gate of two leaves in a fence 8 metres long, and a post of the fence itself. The box stands at the end of the walk.
+    pretend.extras.push(
+      { path: "Machine/Gate/Leaf:1", side: 0.5, at: [-0.2, -3, 1] },
+      { path: "Machine/Gate/Leaf:2", side: 0.5, at: [0.2, -3, 1] },
+      { path: "Machine/Fence/Post:1", side: 0.4, at: [0, -5, 1] },
+      { path: "Machine/Fence/Post:2", side: 0.4, at: [8, -5, 1] },
+      { path: "Machine/Duct", side: 0.2, at: [0, -4, 0.1] },
+    );
+    const stage = await staged();
+    const walk = Array.from({ length: 29 }, (_, n) => [0, -7 + n * 0.25, 0]);
+    const met = stage.walksInto(walk, 1.7, 0);
+    expect(met.map(({ path }) => path)).toEqual(["Machine/Fence/Post:1", "Machine/Gate", "Machine/Box"]);
+    // The first stands 2 metres on, the gate 4 and the box 7: each starts a little before its middle.
+    expect(met.map(({ near }) => near)).toEqual([7, 14, 27]);
+    // The gate that holds what someone looks at is no thing of its own: only the leaf counts.
+    expect(stage.walksInto(walk, 1.7, 0, ["Machine/Gate/Leaf:2"]).map(({ path }) => path)).toEqual(["Machine/Fence/Post:1", "Machine/Gate/Leaf:1", "Machine/Gate/Leaf:2", "Machine/Box"]);
+    stage.setHidden(["Machine/Gate"]);
+    play(5);
+    expect(stage.walksInto(walk, 1.7, 0).map(({ path }) => path)).toEqual(["Machine/Fence/Post:1", "Machine/Box"]);
+  });
+});
+
 describe("a carried thing that leaves the machine", () => {
   const finding = { evidence: "Seen in the drawing", sure: "high" as const };
   /** The pallet leaves in the first second of the cycle. */
@@ -921,6 +1007,23 @@ describe("playing a cycle", () => {
     // Another module's cycle with no proposal either is not the same one.
     stage.setMotion(ownSteps, "m2/r1");
     expect(heard).toHaveBeenLastCalledWith(0, false, 0, 0);
+  });
+
+  it("measures a part as it is drawn, wherever the cycle has it now and hidden or not", async () => {
+    lifted();
+    const stage = await staged();
+    const drawn = stage.measure(["Machine/Lift"])!;
+    expect(drawn[0][2]).toBeCloseTo(1000);
+    stage.setMotion(lifting);
+    stage.setPlayhead(1);
+    play(2);
+    expect(stage.middleOf(["Machine/Lift"])![2]).toBeCloseTo(1.2);
+    expect(stage.measure(["Machine/Lift"])![0][2]).toBeCloseTo(1000);
+    stage.setHidden(["Machine/Lift"]);
+    play(2);
+    expect(stage.middleOf(["Machine/Lift"])).toBeNull();
+    expect(stage.measure(["Machine/Lift"])![0][2]).toBeCloseTo(1000);
+    expect(stage.measure(["Machine/Gone"])).toBeNull();
   });
 
   it("measures the groups again only when their parts change, not on each edit of the steps", async () => {

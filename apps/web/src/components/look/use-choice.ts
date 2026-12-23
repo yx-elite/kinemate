@@ -58,9 +58,10 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
     waiting.current = { timer: setTimeout(send, SAVE_AFTER), send };
   }
 
-  function change(next: T) {
+  /** Changes the choice to `next`. An `alone` change, such as a shot you add, is one undo step of its own, however quick the next one. */
+  function change(next: T, alone = false) {
     // A window that doesn't build only tries a choice, for itself.
-    history.record(name, chosen, next, { personal: !canSave });
+    history.record(name, chosen, next, { alone, personal: !canSave });
     if (!canSave) setTrying(true);
     put(next);
   }

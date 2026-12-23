@@ -279,6 +279,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
     return [
       { label: "Show its parts", onClick: () => onMark(partsOf(row.id)) },
       ...(canChange ? [{ label: "Add a step here", onClick: () => add(row) }] : []),
+      ...(shotsChange && row.kind !== "belt" ? [{ label: "Follow in a new shot", onClick: () => camera.filmThing({ id: row.id, name: row.name }, true) }] : []),
       ...(canEdit && row.steps.length > 0 ? [{ label: `Chat with ${AGENT} about it`, onClick: () => asking(row.steps) }] : []),
       ...(approves && row.steps.length > 0 ? [{ label: approvedOf(row.steps) === "all" ? "Take the approvals away" : "Approve all its steps", onClick: () => approveRow(row) }] : []),
       ...(onArrows && row.kind !== "carried"
@@ -421,8 +422,8 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
 
   /** While the tour plays on the whole stage, the keys are the tour's. */
   const touring = showcase.player.state !== null;
-  /** Whether you change the tour's shots here. */
-  const shotsChange = canEdit && !viewingWhy && !phone && !touring;
+  /** Whether you change the tour's shots here: without a step there is no cycle to film. */
+  const shotsChange = canEdit && !viewingWhy && !phone && !touring && timing.cycle > 0;
   useShortcut("splitShot", camera.split, shotsChange);
   // Home goes to the start of the cycle, as in a video editor.
   useShortcut("cycleStart", () => player.seek(0));

@@ -1,7 +1,7 @@
-import { blocksOf, type DrawnBox, filmOf, mergeProposal, onLine, type ShotCamera, timing, TOUR_FADE, TOUR_GLIDE, type TourShot } from "@kinemate/schema";
+import { blocksOf, type DrawnBox, filmOf, mergeProposal, onLine, type ShotCamera, type ShotWalk, timing, TOUR_FADE, TOUR_GLIDE, type TourShot } from "@kinemate/schema";
 import { type CameraPose, dollyPose, type PreviewHandle, shotPose } from "@kinemate/viewer";
 import { describe, expect, it } from "vitest";
-import { alongWith, cameraFrame, clearShot, followOf, glassAt, momentOf, openingPass, type Pass, passAgain, passFrom, type ShotFrame, shotFrames, shotViews, withCuts } from "./tour-path";
+import { alongWith, cameraFrame, clearShot, followOf, glassAt, momentOf, openingPass, type Pass, passAgain, passFrom, type ShotFrame, shotFrames, shotViews, walkFrame, withCuts } from "./tour-path";
 
 const steps = [
   { id: "up", start: { first: true as const }, time: 2 },
@@ -51,6 +51,41 @@ describe("the frame of a shot", () => {
     const frame = framed({ move: "orbit", camera: { start: view, end } });
     expect(frame(0, 0).position).toEqual([4, 0, 1]);
     expect(frame(1, 0).position).toEqual([2, 0, 1]);
+  });
+});
+
+describe("the frame of a shot that walks", () => {
+  const walk = { points: [{ at: [0, -8000, 0], looks: "robot" }, { at: [0, -4000, 0] }], eye: 1600 } as ShotWalk;
+  /** A robot that drives along X, a metre a second. */
+  const follow = (id: string, seconds: number) => (id === "robot" ? [seconds, 0, 1.6] : null);
+  const close = (one: readonly number[], other: readonly number[]) => one.forEach((at, axis) => expect(at).toBeCloseTo(other[axis]!, 3));
+  /** The frame of a walk of a machine whose floor lies at `height` metres in its own frame. */
+  const framed = (height = 0) => {
+    const stage = { floorUnder: ([x, y]: readonly number[]) => [x!, y!, height] } as unknown as PreviewHandle;
+    return (camera: ShotWalk) => shotFrames(stage, [{ ...shots[0]!, camera }], cycle, () => [], sky, follow)![0]!;
+  };
+
+  it("walks on the floor as the machine stands on it now, also when it stood lower as you made the walk", () => {
+    close(framed(-0.8)(walk)(0, 0).position, [0, -8, 0.8]);
+  });
+
+  it("goes from its first point to its last at its eye height, whatever the shot's move, and turns to what each point looks at", () => {
+    const frame = framed()(walk);
+    close(frame(0, 0).position, [0, -8, 1.6]);
+    close(frame(0, 0).target, [0, 0, 1.6]);
+    // It looks where the robot stands by then.
+    close(frame(0, 3).target, [3, 0, 1.6]);
+    const end = frame(1, 3);
+    close(end.position, [0, -4, 1.6]);
+    // Straight ahead from there.
+    expect(end.target[0]).toBeCloseTo(0, 3);
+    expect(end.target[1]).toBeGreaterThan(-4);
+  });
+
+  it("looks straight ahead for a thing that is gone", () => {
+    const { position, target } = walkFrame({ ...walk, points: walk.points.map(({ at }) => ({ at, looks: "gone" })) }, sky, follow)(0, 0);
+    expect(target[0]).toBeCloseTo(0, 6);
+    expect(target[2]).toBeCloseTo(position[2], 6);
   });
 });
 
@@ -253,8 +288,15 @@ describe("where a shot looks from", () => {
   it("gives the views as it arrives, halfway and at its end, each with the cycle's time, to find what is in the way", () => {
     const views = shotViews(film, 1, frames, cycle, false);
     expect(views).toHaveLength(3);
-    expect(views[0]).toEqual({ pose: shotPose(bases[1]!, "push", 0, sky), at: 1.5 });
+    expect(views[0]).toEqual({ pose: shotPose(bases[1]!, "push", 0, sky), at: 1.5, u: 0 });
     expect(views[2]!.pose.position[0]).toBeCloseTo(shotPose(bases[1]!, "push", 1, sky).position[0]!, 2);
+    expect(views.map(({ u }) => u)).toEqual([0, 0.5, expect.closeTo(1, 2)]);
+  });
+
+  it("gives the view halfway three times for someone who asked for less motion, as the camera stands there all the while", () => {
+    const views = shotViews(film, 1, frames, cycle, true);
+    expect(views.map(({ u }) => u)).toEqual([0.5, 0.5, 0.5]);
+    for (const { pose } of views) expect(pose).toEqual(shotPose(bases[1]!, "push", 0.5, sky));
   });
 });
 
@@ -301,17 +343,27 @@ describe("what a camera follows", () => {
     close(followOf(arm, boxes)("arm", 1), [0, 0.5, 0.01]);
   });
 
-  it("follows a part inside a group from where the 3D view finds it, round with its group", () => {
-    // The view finds the gripper with the arm turned all the way: it is drawn at the arm's far end.
-    const follow = followOf(arm, boxes, () => ({ middle: [0, 1, 0.01], seconds: 1 }));
+  /** The gripper is drawn at the arm's far end. */
+  const gripper: DrawnBox = [[950, -50, 0], [1050, 50, 20]];
+
+  it("follows a part inside a group from where it is drawn, round with its group", () => {
+    const follow = followOf(arm, boxes, () => gripper);
     close(follow("/m/arm/gripper", 0), [1, 0, 0.01]);
     close(follow("/m/arm/gripper", 1), [0, 1, 0.01]);
   });
 
-  it("follows the group's middle while none of the part shows, and nothing for a part no group moves", () => {
+  it("follows the group's middle for a part the machine no longer has, and nothing for one that no group moves", () => {
     const follow = followOf(arm, boxes, () => null);
     close(follow("/m/arm/gripper", 1), [0, 0.5, 0.01]);
     expect(follow("/m/frame", 1)).toBeNull();
+  });
+
+  it("finds a part that no group moves where it is drawn, once, for a walk to look at", () => {
+    const measured: string[] = [];
+    const follow = followOf(arm, boxes, (path) => (measured.push(path), [[1500, -500, 0], [2500, 500, 2000]]));
+    close(follow("/m/frame", 0), [2, 0, 1]);
+    close(follow("/m/frame", 1), [2, 0, 1]);
+    expect(measured).toEqual(["/m/frame"]);
   });
 
   it("takes a camera set for one moment along to where the group stands at another, in whole mm", () => {
@@ -320,13 +372,5 @@ describe("what a camera follows", () => {
     expect(alongWith(at, followOf(arm, boxes), "arm", 0, 1)).toEqual({ position: [500, -1500, 500], target: [0, 500, 10] });
     expect(alongWith(at, followOf(arm, boxes), "/m/frame", 0, 1)).toBe(at);
     expect(alongWith(at, undefined, "arm", 0, 1)).toBe(at);
-  });
-
-  it("keeps following the group's middle once it stood in, so the camera never jumps when the part shows again", () => {
-    let shows = false;
-    const follow = followOf(arm, boxes, () => (shows ? { middle: [0, 1, 0.01], seconds: 1 } : null));
-    const before = follow("/m/arm/gripper", 1);
-    shows = true;
-    expect(follow("/m/arm/gripper", 1)).toEqual(before);
   });
 });
