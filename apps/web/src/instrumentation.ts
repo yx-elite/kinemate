@@ -1,6 +1,8 @@
 /** Runs once when the helper starts, before it answers anything. */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const { keepOnWithoutOutput } = await import("@/server/output");
+  keepOnWithoutOutput();
   const { freeLocksOnQuit } = await import("@/server/builders");
   const { helperRuns } = await import("@/server/ai-runs");
   const { removeLocalJobFolders } = await import("@kinemate/workspace");
