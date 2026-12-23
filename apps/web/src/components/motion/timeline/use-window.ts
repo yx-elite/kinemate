@@ -18,7 +18,7 @@ const AHEAD = 1.5;
 type Look = { scale: number | "fit" | "open"; at: number };
 
 /** On a whole pixel of the screen, so lines and words stay sharp. */
-const sharp = (pixels: number) => Math.round(pixels * window.devicePixelRatio) / window.devicePixelRatio;
+export const sharp = (pixels: number) => Math.round(pixels * window.devicePixelRatio) / window.devicePixelRatio;
 
 /**
  * The part of the cycle in sight: how many pixels a second takes, and how far the view is scrolled,

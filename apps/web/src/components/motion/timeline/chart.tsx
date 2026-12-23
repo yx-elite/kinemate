@@ -25,7 +25,7 @@ import { pointedStore } from "./pointed";
 import { GridLines, LABEL_PAD, marksOf, RulerMarks } from "./ruler";
 import { barWords, type Hue, plain, roundsOf, signsOf, standsNow, startsFrom } from "./rows";
 import type { Phase, Player } from "./use-player";
-import { PAD, useWindow } from "./use-window";
+import { PAD, sharp, useWindow } from "./use-window";
 import type { wordsFor } from "./words";
 
 /** The height of the ruler. */
@@ -193,8 +193,8 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
     if (at.clock) {
       const text = `${now.toFixed(2)} s`;
       if (at.clock.textContent !== text) at.clock.textContent = text;
-      const wide = text.length * CLOCK.letter + CLOCK.sides;
-      const left = Math.max(0, Math.min(width - wide, x + 0.5 - wide / 2));
+      const wide = Math.ceil(text.length * CLOCK.letter + CLOCK.sides);
+      const left = sharp(Math.max(0, Math.min(width - wide, x + 0.5 - wide / 2)));
       at.clock.style.width = `${wide}px`;
       at.clock.style.transform = `translateX(${left}px)`;
       at.clock.style.visibility = seen ? "" : "hidden";
@@ -773,7 +773,7 @@ function keepWords(words: Parts["words"], scroll: number, width: number) {
     const from = Math.max(x, scroll);
     const to = Math.min(x + long, scroll + width);
     const whole = from === x && to === x + long;
-    const by = whole ? 0 : middle ? (from + to) / 2 - (x + long / 2) : from - x;
+    const by = whole ? 0 : sharp(middle ? (from + to) / 2 - (x + long / 2) : from - x);
     const transform = by === 0 ? "" : `translateX(${by}px)`;
     const visibility = whole || to - from >= wide + 4 || to <= from ? "" : "hidden";
     if (element.style.transform !== transform) element.style.transform = transform;
@@ -784,13 +784,13 @@ function keepWords(words: Parts["words"], scroll: number, width: number) {
 /** Puts the window over the strip round the seconds in sight, and dims the rest. */
 function placeWindow({ window: box, shades }: Parts, [from, to]: readonly [number, number], span: number, width: number) {
   if (!box || !width) return;
-  const wide = Math.max(LEAST_WINDOW, (Math.min(1, to / span) - Math.max(0, from / span)) * width);
-  const left = Math.min(width - wide, Math.max(0, from / span) * width);
-  const size = `${wide.toFixed(1)}px`;
+  const wide = sharp(Math.max(LEAST_WINDOW, (Math.min(1, to / span) - Math.max(0, from / span)) * width));
+  const left = sharp(Math.min(width - wide, Math.max(0, from / span) * width));
+  const size = `${wide}px`;
   if (box.style.width !== size) box.style.width = size;
-  box.style.transform = `translateX(${left.toFixed(1)}px)`;
-  if (shades.left) shades.left.style.transform = `translateX(${left.toFixed(1)}px)`;
-  if (shades.right) shades.right.style.transform = `translateX(${(left + wide).toFixed(1)}px)`;
+  box.style.transform = `translateX(${left}px)`;
+  if (shades.left) shades.left.style.transform = `translateX(${left}px)`;
+  if (shades.right) shades.right.style.transform = `translateX(${left + wide}px)`;
   const now = String(Math.round(Math.max(0, from)));
   if (box.getAttribute("aria-valuenow") !== now) box.setAttribute("aria-valuenow", now);
 }

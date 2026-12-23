@@ -250,7 +250,7 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: reduced ? 0 : 6 }}
             transition={{ duration: 0.2 }}
-            className={cn("menu absolute left-1/2 flex -translate-x-1/2 items-center gap-0.5 p-1", look === "caption" ? "bottom-[calc(max(96px,17cqh)+16px)]" : look === "cinema" ? "bottom-[calc(max(44px,7cqh)+16px)] right-[max(20px,4cqw)] left-auto translate-x-0" : "bottom-[calc(max(36px,6.5cqh)+16px)]")}
+            className={cn("menu absolute inset-x-0 mx-auto flex w-fit items-center gap-0.5 p-1", look === "caption" ? "bottom-[calc(max(96px,17cqh)+16px)]" : look === "cinema" ? "bottom-[calc(max(44px,7cqh)+16px)] right-[max(20px,4cqw)] left-auto mx-0" : "bottom-[calc(max(36px,6.5cqh)+16px)]")}
           >
             <Control label="Shot before" keys="←" onClick={() => tour.skip(-1)}>
               <SkipBack size={16} />

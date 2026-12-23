@@ -529,6 +529,9 @@ truth files say what moves and where each pin is; the score can't score them yet
       shines out at the corner. Where glass stands over a bright picture, lay the corners over it instead, in the
       colour of the page round it, as `shell` does.
     - A hairline is a ring (`--edge`), never a light fill peeking out from under something.
+    - Never centre a box of any size with `-translate-x-1/2` or `-translate-y-1/2`: half of an odd size is half a pixel, and
+      all its words go soft. Centre it with its margins (`inset-0 m-auto h-fit`), as a dialog does. Round every other move
+      by code to a whole pixel of the screen (`sharp` in `use-window.ts`).
     - Check every new or changed frame, card and picture in a screenshot with
       `deviceScaleFactor: 1`, in light and dark mode, zoomed into a corner.
   - Focus: a 2 px outline, carbon in light mode and white in dark mode (`--ring`). It is an outline, so it
@@ -608,13 +611,13 @@ truth files say what moves and where each pin is; the score can't score them yet
     the panels and the timeline take (`left`, `right` and `dockRoom`), and `flow` makes it glide. Never put such a number in a
     CSS variable on the stage: each move of an edge would make the browser work out thousands of elements anew.
     The 3D view lies under everything, and Fit keeps the machine in the free part (`covered`).
+  - A long list is drawn a few rows first and the rest just after (`useGrowing` in `src/hooks/use-growing.ts`), so the
+    click that opens it is answered at once. What a shut panel holds is not drawn (`content-visibility` in `panels.css`).
   - While the chat is shut, its bar always stands at the foot of the free part, for a viewer too.
   - Panels and cards glide with `GLIDE` in `src/lib/glide.ts`, next to a `transition-*`
     class. On a page that starts a 3D view, move them with `transform` and opacity only: a
     busy page makes anything else stutter. A page that changes what the one before showed,
     such as the sidebar, slides it from where it was. A reload never plays a slide.
-  - A long list is drawn a few rows first and the rest just after (`useGrowing` in `src/hooks/use-growing.ts`), so the
-    click that opens it is answered at once. What a shut panel holds is not drawn (`content-visibility` in `panels.css`).
   - A width or height you drag is `useResizeEdge` in `src/hooks/use-resize-edge.ts`, on a thin strip that wears
     `pull-edge` (`panels.css`): a soft light on its line follows the pointer, the same on the sidebar, the sides
     of the 3D view, their halves and the timeline. The light stands on the panel's own ground, never on the 3D

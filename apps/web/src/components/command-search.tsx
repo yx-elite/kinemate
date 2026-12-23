@@ -116,7 +116,7 @@ export function CommandSearch({ open, newTab, onOpenChange }: { open: boolean; n
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent showCloseButton={false} className="top-[14vh] translate-y-0 sm:max-w-[640px]">
+      <DialogContent showCloseButton={false} className="top-[14vh] bottom-auto sm:max-w-[640px]">
         <DialogTitle className="sr-only">{newTab ? "New tab" : "Quick search"}</DialogTitle>
         <DialogDescription className="sr-only">{newTab ? "Pick a module to open in a new tab." : "Search workspaces, modules and settings."}</DialogDescription>
         <CommandSearchBody key={session} newTab={newTab} workspaces={workspaces} loading={!loaded} onClose={() => handleOpenChange(false)} />

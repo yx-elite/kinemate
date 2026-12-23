@@ -9,7 +9,7 @@ export const CARD_TITLE = "text-(length:--fs-name) font-semibold";
  * one under another, never on top of each other. On a phone it starts under the row of the Chat and
  * builder chips, so it never covers them. Only what is in it takes the pointer.
  */
-export const STAGE_TOP = "pointer-events-none absolute top-15 left-1/2 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-col items-center gap-2 max-md:top-14 *:pointer-events-auto";
+export const STAGE_TOP = "pointer-events-none absolute inset-x-3 top-15 mx-auto flex w-fit flex-col items-center gap-2 max-md:top-14 *:pointer-events-auto";
 
 /**
  * A `veil` note in that column: one line of words and a button 3 px in from its end, such as
