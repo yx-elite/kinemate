@@ -1,7 +1,7 @@
 export { type FacePicked, ModelPreview, type PickKind, type PreviewHandle, type PreviewState } from "./model-preview.tsx";
 export { backdropOf } from "./backdrop.ts";
 export { flipped } from "./cut.ts";
-export type { Cost, Drawn, DrawnFace, Film, SeeTarget } from "./stage.ts";
+export type { Cost, Drawn, DrawnCamera, DrawnFace, Film, SeeTarget } from "./stage.ts";
 export type { CameraPose, CutPose, ViewPose } from "./camera-pose.ts";
 export type { FaceKind } from "./placement.ts";
 export { lengthText } from "./floor-grid.ts";
@@ -14,3 +14,4 @@ export { ViewCube } from "./view-cube.tsx";
 export type { MoveArrow } from "./move-arrow.ts";
 export type { Pin } from "./pins.ts";
 export { dollyPose, glidePose, SHOT_ROOM, shotPose } from "./tour-camera.ts";
+export { FILM_SHAPE, filmFrame, type Frame, frameToward, sameFrame } from "./picture-frame.ts";

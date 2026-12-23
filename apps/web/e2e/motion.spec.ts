@@ -66,10 +66,14 @@ async function proposal() {
   };
 }
 
+const PAD = 8;
 const motionUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`;
 const onMotion = (page: Page) => openMotion(page, line.workspace.id);
 /** The module's tour as look.json keeps it: empty while the tour is made from the motion. */
-const savedTour = async (): Promise<{ look?: string; shots?: { title: string; transition?: string; seeThrough?: string | string[]; camera?: { start: { position: number[] }; follow?: string } }[] }> => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tour ?? {};
+const savedTour = async (): Promise<{ look?: string; shots?: { title: string; move?: string; transition?: string; seeThrough?: string | string[]; camera?: { start: { position: number[] }; follow?: string } }[] }> => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tour ?? {};
+
+/** The first shot of that tour. */
+const firstShot = async () => (await savedTour()).shots?.[0] ?? { title: "" };
 
 /** Asks Kinora to find what moves with `/find` and the hint, and sends, wherever the bar is. */
 async function startRun(place: Page | Locator, hint: string) {
@@ -404,10 +408,10 @@ async function atSecondStep(page: Page, dock: Locator) {
   return time;
 }
 
-/** Kinora's draft on the Motion page, with its timeline: the belt runs first, then the stopper rises, 0.4 s and 0.5 s, a cycle of 0.9 s. */
-async function draftOnTimeline(page: Page) {
+/** Kinora's draft on the Motion page, with its timeline: the belt runs first, then the stopper rises, 0.4 s and 0.5 s, a cycle of 0.9 s, or as long as `run` and `lift` say. */
+async function draftOnTimeline(page: Page, { run, lift } = { run: 0.4, lift: 0.5 }) {
   const found = await proposal();
-  const cycle = [{ id: "run", do: "run", belt: "top", start: { first: true }, time: 0.4, why: "The pallet comes in." }, { ...found.cycle[0], start: { after: "run" } }];
+  const cycle = [{ id: "run", do: "run", belt: "top", start: { first: true }, time: run, why: "The pallet comes in." }, { ...found.cycle[0], start: { after: "run" }, time: lift }];
   return proposedOnTimeline(page, { ...found, cycle });
 }
 
@@ -419,6 +423,53 @@ async function acceptedOnTimeline(page: Page) {
   await expect(cycleTime).toContainText("Cycle 0.9 s");
   return { dock, cycleTime };
 }
+
+/**
+ * The camera's row on the timeline of a 24 s cycle, long enough for shots to stand in it, with the parts
+ * of the page its tests use.
+ */
+async function onCameraRow(page: Page) {
+  const dock = await draftOnTimeline(page, { run: 16, lift: 8 });
+  await acceptAll(dock);
+  await expect(dock.getByRole("button", { name: "Cycle time" })).toContainText("Cycle 24 s");
+  await card(page).getByRole("button", { name: "Close the chat" }).click();
+  const line = dock.getByRole("group", { name: "Shots on the timeline" });
+  return {
+    dock,
+    line,
+    shots: line.getByRole("button", { name: /^Shot \d/ }),
+    /** The chosen shot's card. */
+    shot: page.getByRole("region", { name: /^Shot: / }),
+    /** The film's picture on the stage. */
+    film: page.getByRole("group", { name: "Camera view" }),
+    view: (name: "Camera view" | "Free view") => dock.getByRole("radio", { name, exact: true }),
+    /** Picks `entry` of the row's own menu, and `then` of the list it opens. */
+    async choose(entry: string, then?: string) {
+      await dock.getByRole("button", { name: "Camera menu" }).click();
+      await page.getByRole("menuitem", { name: entry }).click();
+      if (then) await page.getByRole("menuitem", { name: then }).click();
+    },
+    /** Puts the playhead at `at` of the cycle, from 0 to 1, with a click on the ruler. */
+    async seek(at: number) {
+      const ruler = (await dock.getByRole("group", { name: "Ruler" }).boundingBox())!;
+      await page.mouse.click(ruler.x + PAD + at * (ruler.width - 2 * PAD), ruler.y + ruler.height / 2);
+    },
+  };
+}
+
+/** How many different colours each picture in `within` holds. A picture that was never drawn holds one. */
+const coloursOf = (within: Locator) =>
+  within.locator('[style*="data:image"]').evaluateAll((pictures) =>
+    Promise.all(
+      pictures.map(async (element) => {
+        const address = getComputedStyle(element).backgroundImage.match(/url\("(data:image[^"]+)"\)/)![1];
+        const image = await createImageBitmap(await (await fetch(address)).blob());
+        const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+        context.drawImage(image, 0, 0);
+        return new Set(new Uint32Array(context.getImageData(0, 0, image.width, image.height).data.buffer)).size;
+      }),
+    ),
+  );
 
 test("picking a face keeps the timeline, with the tools between it and the chat", { tag: ["@motion"] }, async ({ page }) => {
   const dock = await draftOnTimeline(page);
@@ -1152,88 +1203,199 @@ test("/views asks Kinora for views: its card previews each one in 3D, a view tha
   expect(cuts).toEqual([undefined, undefined, [-1, 0, 0]]);
 });
 
-test("the Tour card lists a tour made from the motion: a new title, look and camera, which may follow a part, are kept in look.json, Play tour plays it until Escape, and reset makes it from the motion again", { tag: ["@motion", "@look"] }, async ({ page }) => {
+test("the camera's row shows a tour made from the motion: a change on a shot's card makes the tour yours, kept in look.json, and the row's menu sets the words' look and makes it from the motion again", { tag: ["@motion", "@look"] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await acceptedOnTimeline(page);
-  // The stopper's roller, chosen on the stage, is one more thing a camera can follow.
-  await card(page).getByRole("button", { name: "Close the chat" }).click();
+  const { dock, shots, shot, view, choose } = await onCameraRow(page);
+  // The first loop holds three shots, and the full cycle at the end stands in the second.
+  await expect(shots).toHaveCount(3);
+  await expect(dock).toContainText("Kinemate made these shots from the motion.");
+  // Each shot shows its picture, drawn by the 3D view, also when you play the cycle at once.
+  await dock.getByRole("button", { name: "Play", exact: true }).click();
+  for (const at of [0, 1, 2]) await expect.poll(async () => (await coloursOf(shots.nth(at)))[0], { timeout: 15_000 }).toBeGreaterThan(50);
+  await dock.getByRole("button", { name: "Pause", exact: true }).click();
+
+  // A click on a shot opens its card and looks through its camera. A new title makes the tour the builder's own.
+  await shots.first().click();
+  await expect(view("Camera view")).toBeChecked();
+  await expect(shot).toContainText("Shot 1 of 4");
+  await shot.getByRole("textbox", { name: "Title of the shot" }).fill("Opening");
+  await shot.getByRole("textbox", { name: "Title of the shot" }).press("Enter");
+  await expect.poll(async () => (await firstShot()).title).toBe("Opening");
+  await expect(shots.first()).toHaveAccessibleName(/^Shot 1: Opening, Orbit, 0\.0 to 6\.0 s$/);
+  await expect(dock).toContainText("4 shots");
+  // The card shows its first and last pictures.
+  await expect.poll(async () => (await coloursOf(shot)).filter((colours) => colours > 50).length).toBe(2);
+
+  await shot.getByRole("group", { name: "Camera move" }).getByRole("button", { name: "Push in" }).click();
+  await expect.poll(async () => (await firstShot()).move).toBe("push");
+  // The way in: a cut is kept, and a glide, the usual way, is left out again.
+  const wayIn = shot.getByRole("radiogroup", { name: "How the film goes into the shot" });
+  await wayIn.getByRole("radio", { name: "Cut" }).click();
+  await expect.poll(async () => (await firstShot()).transition).toBe("cut");
+  await wayIn.getByRole("radio", { name: "Glide" }).click();
+  await expect.poll(async () => Object.keys(await firstShot())).not.toContain("transition");
+
+  await choose("Words", "Caption");
+  await expect.poll(async () => (await savedTour()).look).toBe("caption");
+  await choose("Make it again from the motion");
+  await page.getByRole("button", { name: "Make again" }).click();
+  await expect.poll(savedTour).toEqual({ look: "caption" });
+  await expect(shots.first()).toHaveAccessibleName(/^Shot 1: Infeed, /);
+});
+
+test("a shot's card sets what the shot looks through, a camera of its own from the view now, and the part that camera follows", { tag: ["@motion", "@look"] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { shots, shot } = await onCameraRow(page);
+  // The stopper's roller, chosen on the stage, is one more thing a camera can follow and look through.
   const tree = page.getByRole("region", { name: "Parts tree" });
   await tree.getByRole("button", { name: "Search parts" }).click();
   await tree.getByRole("searchbox", { name: "Search parts" }).fill("stopper roller");
   // The line has more than one stopper unit, and Stopper 1 moves the parts of the first.
   await tree.getByRole("button", { name: "Stopper Unit (SUB) ×2", exact: true }).click();
   await tree.getByRole("listitem", { name: "Stopper Roller:1", exact: true }).first().getByRole("button").first().click();
-  await page.getByRole("button", { name: "Showcase tour", exact: true }).click();
-  const tourCard = page.getByRole("dialog", { name: "Showcase tour" });
-  const rows = tourCard.getByRole("list", { name: "Shots" }).getByRole("listitem");
-  await expect(rows.last()).toContainText("One full cycle");
-  const made = await rows.count();
-  expect(made).toBeGreaterThan(2);
+  const [, roller] = await truthGroup("stop1");
+  await shots.first().click();
 
-  // A new title makes the tour the builder's own, saved with its look.
-  // The row's own button, the one with its move and length.
-  await rows.first().getByRole("button", { expanded: false }).filter({ hasText: " s" }).click();
-  await tourCard.getByRole("textbox", { name: "Title of the shot" }).fill("Opening");
-  await tourCard.getByRole("textbox", { name: "Title of the shot" }).press("Tab");
-  await expect.poll(async () => (await savedTour()).shots?.[0]?.title).toBe("Opening");
-  await tourCard.getByRole("radio", { name: "Caption" }).click();
-  await expect.poll(async () => (await savedTour()).look).toBe("caption");
-  // The way into a shot: a cut is kept, and a glide, the usual way, is left out again.
-  const wayIn = tourCard.getByRole("radiogroup", { name: "How the tour goes into the shot" });
-  await wayIn.getByRole("radio", { name: "Cut" }).click();
-  await expect.poll(async () => (await savedTour()).shots?.[0]?.transition).toBe("cut");
-  await wayIn.getByRole("radio", { name: "Glide" }).click();
-  await expect.poll(async () => Object.keys((await savedTour()).shots?.[0] ?? {})).not.toContain("transition");
-  // See through: the part selected on the stage, then whatever is in the way, then nothing again.
-  const glass = tourCard.getByRole("radiogroup", { name: "What the shot draws see-through" });
-  await glass.getByRole("radio", { name: "Selected" }).click();
-  await expect.poll(async () => (await savedTour()).shots?.[0]?.seeThrough).toEqual([(await truthGroup("stop1"))[1]]);
-  await expect(glass.getByRole("radio", { name: "Chosen" })).toBeChecked();
+  // Whatever is in the way, then the part selected on the stage, then nothing again.
+  await shot.getByRole("button", { name: /^More/ }).click();
+  const glass = shot.getByRole("radiogroup", { name: "What the shot draws see-through" });
   await glass.getByRole("radio", { name: "Auto" }).click();
-  await expect.poll(async () => (await savedTour()).shots?.[0]?.seeThrough).toBe("auto");
+  await expect.poll(async () => (await firstShot()).seeThrough).toBe("auto");
+  await glass.getByRole("radio", { name: "Selected" }).click();
+  await expect.poll(async () => (await firstShot()).seeThrough).toEqual([roller]);
   await glass.getByRole("radio", { name: "Off" }).click();
-  await expect.poll(async () => Object.keys((await savedTour()).shots?.[0] ?? {})).not.toContain("seeThrough");
+  await expect.poll(async () => Object.keys(await firstShot())).not.toContain("seeThrough");
 
-  // Set start keeps where the camera stands now as the shot's own camera, in mm. It may follow a
-  // thing the cycle moves, and the shot frames itself again once the camera is taken off.
-  const cameraOf = async () => (await savedTour()).shots?.[0]?.camera;
-  await tourCard.getByRole("button", { name: "Set start" }).click();
-  await expect.poll(async () => (await cameraOf())?.start.position.length).toBe(3);
-  await expect(rows.first()).toContainText("Set view");
-  await expect(tourCard.getByRole("button", { name: "Camera move" })).toBeHidden();
-  await tourCard.getByRole("button", { name: "What the camera follows" }).click();
-  await page.getByRole("menuitemradio").nth(1).click();
-  await expect.poll(async () => (await cameraOf())?.follow).toBe("stop1");
-  await expect(rows.first()).toContainText("Follows");
-  // A part inside a moving group shows with that group's name, and is followed by its path.
-  await tourCard.getByRole("button", { name: "What the camera follows" }).click();
-  await page.getByRole("menuitemradio", { name: /Stopper Roller.*Stopper 1/ }).click();
-  await expect.poll(async () => (await cameraOf())?.follow).toBe((await truthGroup("stop1"))[1]);
-  await tourCard.getByRole("button", { name: "Frame the shot by itself again" }).click();
-  await expect.poll(cameraOf).toBeUndefined();
-  await expect(tourCard.getByRole("button", { name: "Camera move" })).toBeVisible();
-
-  await tourCard.getByRole("button", { name: /^Play tour/ }).click();
-  const tour = page.getByRole("region", { name: "Showcase tour" });
-  await expect(tour.getByRole("heading", { name: "Opening" })).toBeVisible();
-  await expect(tourCard).toBeHidden();
-  await page.keyboard.press("Escape");
-  await expect(tour).toBeHidden();
-
-  await page.getByRole("button", { name: "Showcase tour", exact: true }).click();
-  await tourCard.getByRole("button", { name: "Make the tour from the motion again" }).click();
-  await page.getByRole("button", { name: "Make again" }).click();
-  await expect.poll(savedTour).toEqual({ look: "caption" });
-  await expect(rows).toHaveCount(made);
+  // Set keeps where the camera stands now as the shot's own, in mm. It may follow a thing the cycle
+  // moves, or a part inside one, and the shot frames itself again once that camera is taken off.
+  await shot.getByRole("button", { name: "Set the start to the view now" }).click();
+  await expect.poll(async () => (await firstShot()).camera?.start.position.length).toBe(3);
+  await shot.getByRole("group", { name: "Camera move" }).getByRole("button", { name: "Follow" }).click();
+  await expect.poll(async () => (await firstShot()).camera?.follow).toBe(roller);
+  await shot.getByRole("button", { name: "What the camera follows" }).click();
+  await page.getByRole("menuitemradio", { name: "Stopper 1", exact: true }).click();
+  await expect.poll(async () => (await firstShot()).camera?.follow).toBe("stop1");
+  await expect(shots.first()).toHaveAccessibleName(/, Follow, /);
+  await shot.getByRole("button", { name: "Kinemate\u2019s framing" }).click();
+  await expect.poll(async () => (await firstShot()).camera).toBeUndefined();
 });
 
-test("on Model the tour's button leads to Motion with the Tour card open, and the address forgets it asked", { tag: ["@motion", "@model"] }, async ({ page }) => {
+test("on the camera's row you add a shot where the film has none, drag it, pull its end, split it and delete it, and Undo brings it back", { tag: ["@motion"] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { dock, line, shots, shot, film, view, seek } = await onCameraRow(page);
+  // Shot 2 goes with the Delete key, and leaves a part that no shot shows.
+  await shots.nth(1).click();
+  await expect(shot).toContainText("Shot 2 of 4");
+  await page.keyboard.press("Delete");
+  await expect(shots).toHaveCount(2);
+  await expect(shot).toHaveCount(0);
+  await expect(line.getByTitle("No shot here: the film skips this part")).toHaveCount(1);
+  await seek(0.5);
+  await expect(film).toContainText("No shot here");
+  await film.getByRole("button", { name: "Add shot" }).click();
+  await expect(shots).toHaveCount(3);
+  await expect(film).not.toContainText("No shot here");
+  await expect(film.getByRole("heading", { name: "New shot" })).toBeVisible();
+  const name = /^Shot 2: New shot, Hold, /;
+  await expect(shots.nth(1)).toHaveAccessibleName(name);
+  const span = async () => (await shots.nth(1).getAttribute("aria-label"))!.match(/([\d.]+) to ([\d.]+) s$/)!.slice(1).map(Number) as [number, number];
+  const [from, to] = await span();
+  expect(from).toBeCloseTo(12, 0);
+
+  // Dragged two seconds to the left, it lasts as long as before. Its end, pulled back a second, makes it shorter.
+  const second = ((await dock.getByRole("group", { name: "Ruler" }).boundingBox())!.width - 2 * PAD) / 24;
+  const drag = async (at: number, by: number) => {
+    const box = (await shots.nth(1).boundingBox())!;
+    await page.mouse.move(box.x + at * box.width + (at === 1 ? -2 : 0), box.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(box.x + at * box.width + (by * second) / 2, box.y + 10, { steps: 3 });
+    await page.mouse.move(box.x + at * box.width + (at === 1 ? -2 : 0) + by * second, box.y + 10, { steps: 3 });
+    await page.mouse.up();
+  };
+  await drag(0.5, -2);
+  await expect.poll(async () => (await span())[0]).toBeCloseTo(from - 2, 0);
+  const [early, late] = await span();
+  expect(late - early).toBeCloseTo(to - from, 0);
+  await drag(1, -1);
+  await expect.poll(async () => (await span())[1]).toBeCloseTo(late - 1, 0);
+
+  // Split at the playhead, from its menu, and Undo makes it one again.
+  const [start, end] = await span();
+  await seek((start + end) / 2 / 24);
+  await shots.nth(1).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Split at the playhead" }).click();
+  await expect(shots).toHaveCount(4);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(shots).toHaveCount(3);
+
+  // The "+" adds one from the view you see, with the move you pick.
+  await view("Free view").click();
+  await shots.nth(1).click();
+  await page.keyboard.press("Delete");
+  await expect(shots).toHaveCount(2);
+  await dock.getByRole("button", { name: "Add a shot here" }).click();
+  await page.getByRole("dialog", { name: "New shot" }).getByRole("button", { name: "Orbit" }).click();
+  await expect(shots.nth(1)).toHaveAccessibleName(/^Shot 2: New shot, Orbit, /);
+  await expect.poll(async () => (await savedTour()).shots?.map(({ title }) => title)).toEqual(["Infeed", "New shot", "Stopper 1", "One full cycle"]);
+});
+
+test("Camera view shows the film on the stage: the parts card is a chip, your hand on the view goes to Free view with a small picture and a way back, a shot plays alone, and S plays the whole tour", { tag: ["@motion"] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { shots, shot, film, view, dock } = await onCameraRow(page);
+  const tree = page.getByRole("region", { name: "Parts tree" });
+  const cube = page.getByRole("group", { name: "View cube" });
+  await expect(film).toHaveCount(0);
+  await expect(cube).toBeVisible();
+  await shots.nth(1).click();
+  await expect(film.getByRole("heading", { name: "Top belt" })).toBeVisible();
+  await expect(cube).toBeHidden();
+  await expect(tree.getByRole("list")).toHaveCount(0);
+  // The film's picture is 16:9, and no card lies over it.
+  const [picture, beside, below] = await Promise.all([stillBox(film), stillBox(shot), stillBox(dock)]);
+  expect(picture.width / picture.height).toBeCloseTo(16 / 9, 1);
+  expect(picture.x + picture.width).toBeLessThan(beside.x);
+  expect(picture.y + picture.height).toBeLessThan(below.y);
+
+  // Your hand on the view takes it to Free view, from where the camera stood. The shot stays as it was.
+  const middle = { x: picture.x + picture.width / 2, y: picture.y + picture.height / 2 };
+  await page.mouse.move(middle.x, middle.y);
+  await page.mouse.down();
+  await page.mouse.move(middle.x + 80, middle.y + 20, { steps: 5 });
+  await page.mouse.up();
+  await expect(view("Free view")).toBeChecked();
+  const note = page.getByRole("status").filter({ hasText: "You moved the view." });
+  await expect(note).toBeVisible();
+  await expect(film).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Look through the camera" })).toBeVisible();
+  expect((await savedTour()).shots).toBeUndefined();
+  await note.getByRole("button", { name: "Back to camera" }).click();
+  await expect(film).toBeVisible();
+  await expect(note).toHaveCount(0);
+
+  // The shot plays alone, from its start to its end, and stops there.
+  const [start, end] = (await shots.nth(1).getAttribute("aria-label"))!.match(/([\d.]+) to ([\d.]+) s$/)!.slice(1).map(Number);
+  await dock.getByRole("radio", { name: "2×" }).click();
+  await shot.getByRole("button", { name: "Play shot" }).click();
+  await expect(dock.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  await expect(dock.getByRole("button", { name: "Play", exact: true })).toBeVisible({ timeout: (end - start) * 1000 + 5000 });
+  expect(Number.parseFloat(await dock.getByLabel("Time in the cycle").innerText())).toBeCloseTo(end, 1);
+
+  // The tour takes the whole stage, and gives Camera view back.
+  await page.keyboard.press("s");
+  const tour = page.getByRole("region", { name: "Showcase tour" });
+  await expect(tour.getByRole("heading", { name: "Infeed" })).toBeVisible();
+  await expect(film).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(tour).toBeHidden();
+  await expect(film).toBeVisible();
+});
+
+test("on Model the tour's button plays the tour on Motion, and the address forgets it asked", { tag: ["@motion", "@model"] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await acceptedOnTimeline(page);
   await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Model" }).click();
   await page.waitForURL(/\/model(\?|$)/);
-  await page.getByRole("button", { name: "Showcase tour", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Showcase tour" })).toBeVisible();
+  await playTourOnce(page, page.getByRole("button", { name: "Play the tour" }));
   await expect(page).toHaveURL(/\/model\?view=motion(&|$)/);
   await expect(page).not.toHaveURL(/tour=/);
 });

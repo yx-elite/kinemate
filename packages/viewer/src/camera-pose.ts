@@ -25,3 +25,5 @@ export function poseIn(machine: Matrix4, position: Vector3, target: Vector3): Ca
 export function placeOf(machine: Matrix4, { position, target }: CameraPose): { position: Vector3; target: Vector3 } {
   return { position: new Vector3(...position).applyMatrix4(machine), target: new Vector3(...target).applyMatrix4(machine) };
 }
+
+export const samePose = (a: CameraPose, b: CameraPose) => a.position.every((at, axis) => at === b.position[axis]) && a.target.every((at, axis) => at === b.target[axis]);

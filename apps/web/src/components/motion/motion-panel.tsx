@@ -57,7 +57,11 @@ type Tool = Extract<ChatItem, { kind: "tool" }>;
 const chatRefsOf = (chat: ChatState) => refsOf(chat.items.flatMap((item) => (item.kind === "you" ? [item] : [])));
 
 /** What the stage may ask of the chat: open it about steps chosen on the timeline, or parts and groups of the machine, as chips above its box, ready for your words. */
-export type ChatHandle = { ask: (asked: readonly Asked[]) => void };
+export type ChatHandle = {
+  ask: (asked: readonly Asked[]) => void;
+  /** Puts words in the box, for you to change and send, such as one of the commands. */
+  write: (words: string) => void;
+};
 
 /** A part or sub-assembly the @ list offers: its path and its name, as the parts tree shows it. */
 export type Listed = { path: string; name: string; kind: "assembly" | "part" };
@@ -237,6 +241,17 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     barMoves();
     onClose();
   };
+  /** While the card is shut, the bar on the dock takes the words and opens wide; the card opens only when the dock shows news instead of the bar, or there is no dock. */
+  const showBox = () => {
+    if (!open && !(dock && docksBar)) openChat();
+  };
+  /** Once the box is drawn where it now stands, it takes the keys, at the end of the words. */
+  const focusBox = () =>
+    requestAnimationFrame(() => {
+      const box = document.querySelector<HTMLTextAreaElement>("[data-ask]");
+      box?.focus();
+      box?.setSelectionRange(box.value.length, box.value.length);
+    });
   useImperativeHandle(handle, () => ({
     ask(asked) {
       // Chips chosen before stay, so you can ask about several; what you typed stays too.
@@ -246,16 +261,15 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
         return asked.reduce<Chosen[]>((chosen, one) => [...chosen, isThing(one) ? numbered(one, [...chatRefs, ...chosen.filter(isRef)]) : one], kept);
       });
       setPage({ kind: "now" });
-      // While the card is shut, the bar on the dock takes the chips and opens wide; the card opens only
-      // when the dock shows news instead of the bar, or there is no dock.
-      if (!open && !(dock && docksBar)) openChat();
+      showBox();
       for (const one of asked) if (isThing(one)) landChip(numberFor(one, [...chatRefs, ...chips.filter(isRef)]), still === true);
-      // Once the box is drawn where it now stands, it takes the keys, at the end of the words.
-      requestAnimationFrame(() => {
-        const box = document.querySelector<HTMLTextAreaElement>("[data-ask]");
-        box?.focus();
-        box?.setSelectionRange(box.value.length, box.value.length);
-      });
+      focusBox();
+    },
+    write(words) {
+      setDraft(words);
+      setPage({ kind: "now" });
+      showBox();
+      focusBox();
     },
   }));
   // Escape shuts the open card, before the stage hears it, so a chosen part stays chosen. A menu or

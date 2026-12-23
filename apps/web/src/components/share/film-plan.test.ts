@@ -14,8 +14,8 @@ const motion = {
 const times = timing(motion.steps);
 const set = (shots?: TourShot[]): FilmSet => ({ revision: "rev01", shots, playback: { motion, name: "Lifter", placement: { up: "z", front: "-y" } } as FilmSet["playback"] });
 const own: TourShot[] = [
-  { id: "a", title: "All", words: "", from: [0, -1, 1], move: "orbit", seconds: 4 },
-  { id: "b", title: "Lift", words: "", from: [0, -1, 1], move: "push", seconds: 2, step: "up", transition: "cut" },
+  { id: "a", title: "All", from: [0, -1, 1], move: "orbit", seconds: 3.5, at: 0 },
+  { id: "b", title: "Lift", from: [0, -1, 1], move: "push", seconds: 2, step: "up", at: -0.5, cycle: 3, transition: "cut" },
 ];
 
 test("a camera that stands still films whole cycles, and leaves the camera to you", () => {
@@ -28,29 +28,48 @@ test("a camera that stands still films whole cycles, and leaves the camera to yo
 });
 
 test("the speed changes how long the shots are, of your own tour and of the one Kinemate makes", () => {
-  expect(shotsOf(set(own), times, "slow").map(({ seconds }) => seconds)).toEqual([6, 3]);
+  expect(shotsOf(set(own), times, "slow").map(({ seconds }) => seconds)).toEqual([5.25, 3]);
+  expect(shotsOf(set(own), times, "normal")).toEqual(own);
   const [slow, normal, fast] = (["slow", "normal", "fast"] as const).map((speed) => shotsOf(set(), times, speed));
   expect(normal.map(({ step }) => step)).toEqual([undefined, "up", undefined]);
-  expect(tourSeconds(slow, times)).toBeGreaterThan(tourSeconds(normal, times));
-  expect(tourSeconds(normal, times)).toBeGreaterThan(tourSeconds(fast, times));
+  expect(tourSeconds(slow, times, true)).toBeGreaterThan(tourSeconds(normal, times, true));
+  expect(tourSeconds(normal, times, true)).toBeGreaterThan(tourSeconds(fast, times, true));
 });
 
-test("a tour opens on its first shot, plays every shot, and never starts the cycle again on its own", () => {
+test("a tour opens on its first shot and plays every shot, and the cycle plays on through them", () => {
   const frames: ShotFrame[] = [0, 10].map((x) => () => ({ position: [x, -5, 3], target: [x, 0, 0] }) as ReturnType<ShotFrame>);
-  const film = tourFilm({ framesOf: () => frames, glassOf: (shot) => (shot.id === "b" ? ["Line/Guard"] : null) }, motion, own, times)!;
-  expect(film.seconds).toBeCloseTo(tourSeconds(own, times));
+  const film = tourFilm({ framesOf: () => frames, glassOf: (shot) => (shot.id === "b" ? ["Line/Guard"] : null) }, motion, own, times, { skips: true })!;
+  expect(film.seconds).toBeCloseTo(tourSeconds(own, times, true));
   expect(film.at(0).pose!.position[0]).toBeCloseTo(0);
   expect(film.at(0).glass.tour).toBeNull();
   const end = film.at(film.seconds - 0.01);
   expect(end.pose!.position[0]).toBeCloseTo(10);
   expect(end.glass.tour).toEqual(["Line/Guard"]);
+  expect(film.at(0).playhead).toBe(0);
   // Two moments a tenth apart are a tenth apart in the cycle too.
   const [a, b] = [film.at(1).playhead, film.at(1.1).playhead];
   expect((b - a + times.cycle) % times.cycle).toBeCloseTo(0.1);
 });
 
+test("a tour leaves out what no shot shows: the cycle jumps there with the picture", () => {
+  const film = tourFilm({ framesOf: (shots) => shots.map(() => () => ({ position: [0, -5, 3], target: [0, 0, 0] })), glassOf: () => null }, motion, [own[0]!, { ...own[1]!, cycle: 9 }], times, { skips: true })!;
+  expect(film.seconds).toBe(5.5);
+  expect(film.at(3.4).playhead).toBeCloseTo(1.4);
+  expect(film.at(3.5).playhead).toBeCloseTo(1.5);
+  expect(film.at(4).playhead).toBeCloseTo(0);
+});
+
+test("with nothing left out, the whole cycles play and the shot before holds", () => {
+  const frames: ShotFrame[] = [0, 10].map((x) => (u) => ({ position: [x + u, -5, 3], target: [x, 0, 0] }) as ReturnType<ShotFrame>);
+  const late = [own[0]!, { ...own[1]!, cycle: 9 }];
+  const film = tourFilm({ framesOf: () => frames, glassOf: () => null }, motion, late, times, { skips: false })!;
+  expect(film.seconds).toBe(tourSeconds(late, times, false));
+  expect(film.seconds % times.cycle).toBeCloseTo(0);
+  expect(film.at(9.5)).toMatchObject({ playhead: 9.5 % times.cycle, pose: { position: [1, -5, 3] } });
+});
+
 test("a tour of a machine that doesn't show yet is no film", () => {
-  expect(tourFilm({ framesOf: () => null, glassOf: () => null }, motion, own, times)).toBeNull();
+  expect(tourFilm({ framesOf: () => null, glassOf: () => null }, motion, own, times, { skips: true })).toBeNull();
 });
 
 test("parts turn to glass only when that changes, as each telling starts a fade", () => {

@@ -1,13 +1,13 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, type Light, type Materials, ModelFile, moverOf, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Tour, TreeFile, type Version } from "@kinemate/schema";
+import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, KINORA_COMMANDS, type Light, type Materials, ModelFile, moverOf, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Tour, TreeFile, type Version } from "@kinemate/schema";
 import { backdropOf, type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { cn } from "cn";
 import { toast } from "sonner";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { Box, ChevronDown, ChevronsDownUp, FileBox, ListTree, LoaderCircle, type LucideIcon, MonitorX, ScissorsLineDashed, Search, TriangleAlert } from "lucide-react";
+import { Box, ChevronDown, ChevronsDownUp, Clapperboard, FileBox, ListTree, LoaderCircle, type LucideIcon, MonitorX, ScissorsLineDashed, Search, TriangleAlert } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
@@ -66,11 +66,11 @@ import { Readouts } from "./readouts";
 import { menuOpen, StageTools, Tool, typing, UndoRedo, useUndoKeys, VIEW_KEYS } from "./stage-tools";
 import { useHistory } from "./use-history";
 import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
-import { CameraPath } from "@/components/tour/camera-path";
+import { CameraStage } from "@/components/tour/camera-stage";
 import { Showcase } from "@/components/tour/showcase";
 import { TourProvider } from "@/components/tour/suggested-tour";
-import { TOUR_LABEL, TourCard, TourIcon } from "@/components/tour/tour-card";
-import { TOUR_OPEN, useShowcase } from "@/components/tour/use-showcase";
+import { useCameraLine } from "@/components/tour/use-camera-line";
+import { TOUR_PLAY, useShowcase } from "@/components/tour/use-showcase";
 
 /** A tree not read yet. */
 const NO_NODES: TreeFile["nodes"] = [];
@@ -79,11 +79,18 @@ const NO_SIZES: ReadonlyMap<string, number> = new Map();
 const NO_PATHS: readonly string[] = [];
 /** No saved views: a list, so the first save keeps the shape the file has. */
 const NO_VIEWS: SavedViews = [];
+/** What the button that plays the showcase tour says, and what it asks Kinora for one with. */
+const TOUR_LABEL = "Play the tour";
+const TOUR_WORDS = KINORA_COMMANDS.find(({ name }) => name === "tour")!.text;
 /** No arrow choices: every belt and group follows the rule. */
 const NO_ARROWS: ArrowChoices = {};
 
 /** How far the floating cards sit from the stage's edge, in pixels: `left-3` and `top-3`. */
 const EDGE = 12;
+/** What a 36 px chip at the edge of the stage takes with the gaps round it, and so does the bar along the top. */
+const CHIP_ROOM = 60;
+/** How wide the card of a chosen step or shot is, and what a note under the top bar takes. */
+const [CARD_WIDTH, BANNER_ROOM] = [320, 44];
 
 /**
  * The Model, Look and Motion pages: one 3D stage for all three, so going from one to another never
@@ -424,14 +431,34 @@ export function ModelStage({
   const showcase = useShowcase({ view, motion: page === "motion" ? motionFile.motion : null, placement: placement.placed, name: module.name, saved: savedTour, lookApi, canEdit, history, ready: Boolean(shown), boxes });
   /** While the tour plays, the stage is the tour's alone: every card and bar steps aside, and nothing marks the machine. */
   const touring = showcase.player.state !== null;
-  /** The camera path of the tour: it has the stage too, with its board along the bottom. */
-  const pathing = page === "motion" && showcase.path && !touring;
-  const [pathRoom, setPathRoom] = useState(0);
-  /** Every card and bar steps aside while the tour plays or its path shows. */
-  const aside = touring || pathing;
-  useTourKey(page === "motion" && Boolean(shown) && showcase.shots.length > 0 && !touring, () => {
-    showcase.setPath(false);
-    showcase.play();
+  const canTour = page === "motion" && Boolean(shown) && showcase.shots.length > 0;
+  useTourKey(canTour && !touring, () => showcase.play());
+  const chosenPart = selected ? { path: selected, name: nameOf(selected) } : null;
+  /** The tour on the timeline: its shots, and Camera view, which shows on the stage what its camera sees. */
+  const cameraLine = useCameraLine({
+    view,
+    showcase,
+    on: page === "motion" && Boolean(shown) && motionFile.motion !== null && !phone,
+    selected: chosenPart,
+    clears,
+    look: useMemo(() => JSON.stringify([light.chosen, background.chosen, materials.chosen, quality.chosen, placement.placed, hiding.smaller, hiding.hidden]), [light.chosen, background.chosen, materials.chosen, quality.chosen, placement.placed, hiding.smaller, hiding.hidden]),
+  });
+
+  /** Camera view: the film's picture has the stage, and what would stand over it steps aside. */
+  const filming = cameraLine.mode === "camera" && !touring;
+  /** In Camera view the parts card is only a chip, until you open it. */
+  const [partsOut, setPartsOut] = useState(false);
+  if (partsOut && !filming) setPartsOut(false);
+  /** The place under the parts card for the small picture of what the tour's camera sees. */
+  const [picturePlace, setPicturePlace] = useState<HTMLElement | null>(null);
+  const panelRoom = useFold();
+  /** How much of each side of a stage this wide lies under cards in Camera view, with the gap to the film's picture. */
+  const filmArea = (width: number) => ({
+    left: (panelRoom.folded ? 0 : panelRoom.width) + (chatOpen ? EDGE : partsOut ? EDGE + look.width + EDGE : CHIP_ROOM),
+    right: (chatOpen ? EDGE + motionWidth : 0) + (cameraLine.chosenShot ? EDGE + CARD_WIDTH + EDGE : chatOpen ? EDGE : CHIP_ROOM),
+    top: CHIP_ROOM + (version || otherFile ? BANNER_ROOM : 0),
+    // The chat's bar stands over the tools bar where the stage is narrow.
+    bottom: dockRoom + (width <= 1200 && !chatOpen ? 106 : 62),
   });
 
   return (
@@ -460,7 +487,7 @@ export function ModelStage({
             factoryHandles={page === "look" && factoryHandles}
             onFactorySpace={(space) => background.change({ ...background.chosen, factory: { ...background.chosen.factory, space } })}
             placement={placement.placed}
-            cut={aside ? null : section.cut}
+            cut={touring || filming ? null : section.cut}
             onCut={section.onCut}
             cutHandle={section.editing && !facePick.picking}
             pickFace={facePick.picking?.kind}
@@ -471,21 +498,21 @@ export function ModelStage({
             materials={materials.chosen}
             onMaterials={setFound}
             onDrawn={setDrawn}
-            covered={aside ? 0 : besideLeft}
-            coveredRight={aside ? 0 : besideRight}
-            coveredBottom={touring ? 0 : pathing ? pathRoom : dockRoom}
+            covered={touring ? 0 : besideLeft}
+            coveredRight={touring ? 0 : besideRight}
+            coveredBottom={touring ? 0 : dockRoom}
             grid={grid}
             arrows={motionArrows ? arrowSize : null}
             arrowChoices={arrowChoices.chosen}
-            labels={motionLabels && !aside}
+            labels={motionLabels && !touring && !filming}
             belowFloor={belowFloor}
-            selected={aside ? null : selected}
-            marked={aside ? NO_PATHS : makeMove.draft?.parts ?? (pointed.length > 0 ? pointed : phone ? (phoneChat ? marked : stepMarked) : chatOpen ? marked : stepMarked)}
+            selected={touring ? null : selected}
+            marked={touring ? NO_PATHS : makeMove.draft?.parts ?? (pointed.length > 0 ? pointed : phone ? (phoneChat ? marked : stepMarked) : chatOpen ? marked : stepMarked)}
             hidden={hiding.hidden}
             motion={page === "motion" ? (makeMove.preview?.motion ?? trying ?? ghost ?? motionFile.motion) : null}
             motionOf={`${moduleId}/${revision}`}
-            arrow={page === "motion" && !chatOpen && !aside ? (makeMove.preview?.arrow ?? stepArrow) : null}
-            pins={aside ? NO_PINS : pins}
+            arrow={page === "motion" && !chatOpen && !touring ? (makeMove.preview?.arrow ?? stepArrow) : null}
+            pins={touring ? NO_PINS : pins}
             onMiddles={measuredGroups}
             onSizes={measured}
             onPick={pick}
@@ -500,6 +527,9 @@ export function ModelStage({
           />
         </motion.div>
       )}
+      {page === "motion" && shown && !phone && !touring && cameraLine.shots.length > 0 && (
+        <CameraStage view={view} camera={cameraLine} look={showcase.look} area={filmArea} canEdit={canEdit && !viewingWhy} picturePlace={quiet ? null : picturePlace} />
+      )}
       {!shown && <Waiting tone={backdrop.style ? (backdrop.dark ? "dark" : "light") : undefined}>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId), ofVersion: Boolean(version) })}</Waiting>}
       <Away away={touring}>
       {/* A saved version has nothing to undo, no chat and no version to save: those all act on the module as it is now. */}
@@ -512,8 +542,8 @@ export function ModelStage({
       </StageNav>
       </Away>
       {treeHere && tree && revision && (
-        <Away away={quiet || aside}>
-          <TreePlace nodes={tree.nodes} revision={revision} phone={phone} away={quiet || aside} look={look} change={changeLook} selected={selected} onSelect={makeMove.draft ? makeMove.toggle : select} hiding={hiding} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} nameOf={nameOf} />
+        <Away away={quiet || touring}>
+          <TreePlace nodes={tree.nodes} revision={revision} phone={phone} away={quiet || touring} look={look} change={changeLook} selected={selected} onSelect={makeMove.draft ? makeMove.toggle : select} hiding={hiding} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} nameOf={nameOf} chip={filming ? { on: !partsOut, set: (on) => setPartsOut(!on) } : undefined} under={setPicturePlace} />
         </Away>
       )}
       {treeHere && !phone && revision && !tree && (tree === undefined || (job && isLive(job))) && <TreeSkeleton width={look.width} />}
@@ -524,7 +554,7 @@ export function ModelStage({
         onClose={() => setStageMenu(null)}
       />
       {page === "model" && tree && revision && shown && selected !== null && (
-        <Away away={quiet || aside}>
+        <Away away={quiet || touring}>
           <SelectedPart
             nodes={tree.nodes}
             path={selected}
@@ -579,7 +609,7 @@ export function ModelStage({
       )}
       {/* One place for the chat on every page, so it stays the same card when you go between them. */}
       {shown && !viewingWhy && (
-        <Away away={aside}>
+        <Away away={touring}>
         <SidePlace
           label="Chat"
           resize="Resize the chat"
@@ -596,8 +626,7 @@ export function ModelStage({
             <ViewsProvider value={{ views: views.chosen, view, ...(canEdit && { onChange: views.change }) }}>
               <TourProvider
                 value={{
-                  shots: showcase.shots,
-                  made: showcase.made,
+                  own: showcase.own,
                   play: showcase.player.play,
                   ...(canEdit && { use: showcase.changeShots }),
                 }}
@@ -631,12 +660,12 @@ export function ModelStage({
       )}
       {/* The dock: the chat's bar at the bottom middle. Lifted over the tools bar where the stage is narrow. */}
       {shown && !phone && (
-        <div className={cn("pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2 @max-[1200px]/stage:bottom-14", ABOVE_DOCK, GLIDE, ((job && isLive(job)) || aside) && "invisible")}>
+        <div className={cn("pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2 @max-[1200px]/stage:bottom-14", ABOVE_DOCK, GLIDE, ((job && isLive(job)) || touring) && "invisible")}>
           <div ref={setDock} className="flex w-full justify-center" />
         </div>
       )}
       {/* The note of a saved version shows from the start, before the model is drawn, and also when there is none to draw. */}
-      {(shown || version || otherFile) && !aside && (
+      {(shown || version || otherFile) && !touring && (
         <div className={STAGE_TOP}>
           {version && <ViewingBanner version={version} now={modulePageHref(page, workspaceId, moduleId)} same={versions === undefined || versions.live === version.id} />}
           {otherFile && <OtherFileNote revision={otherFile} now={modulePageHref(page, workspaceId, moduleId)} />}
@@ -662,7 +691,7 @@ export function ModelStage({
         </div>
       )}
       {shown && (
-        <Away away={(!phone && engaged) || aside}>
+        <Away away={(!phone && engaged) || touring}>
           <StageTools
             lead={phone && !viewingWhy && <UndoRedo history={history} />}
             view={view}
@@ -671,38 +700,25 @@ export function ModelStage({
             belowFloor={belowFloor}
             onBelowFloor={(on) => keepBelow(on ? "on" : "off")}
           >
-            <Tool label="Section" render={<Button variant="quiet" size="icon-sm" aria-pressed={section.editing || section.cut !== null} onClick={toggleSection} />}>
+            <Tool label="Section" render={<Button variant="quiet" size="icon-sm" aria-pressed={!filming && (section.editing || section.cut !== null)} onClick={() => {
+              // The tour shows the machine whole, so a cut shows in Free view.
+              if (!filming) return toggleSection();
+              cameraLine.setMode("free");
+              if (section.cut === null) toggleSection();
+            }} />}>
               <ScissorsLineDashed size={16} />
             </Tool>
             <ViewsCard views={views.chosen} canEdit={canEdit} onChange={views.change} view={view} />
-            {/* The tour plays the motion, so it lives on Motion. Elsewhere its button takes you there, with its card open. */}
-            {/* Shots are only made on Motion, so here the motion alone says there is a tour. */}
+            {/* The tour plays the motion, so it plays on Motion. Shots are only made there: here the motion alone says there is a tour. */}
             {page !== "motion" && motionFile.motion && (
-              <Tool label={TOUR_LABEL} render={<Button variant="quiet" size="icon-sm" nativeButton={false} render={<Link href={`${modulePageHref("motion", workspaceId, moduleId, viewing)}&${TOUR_OPEN}`} />} />}>
-                <TourIcon size={16} />
+              <Tool label={TOUR_LABEL} render={<Button variant="quiet" size="icon-sm" nativeButton={false} render={<Link href={`${modulePageHref("motion", workspaceId, moduleId, viewing)}&${TOUR_PLAY}`} />} />}>
+                <Clapperboard size={16} />
               </Tool>
             )}
-            {page === "motion" && motionFile.motion && showcase.shots.length > 0 && (
-              <TourCard
-                open={showcase.cardOpen}
-                shots={showcase.shots}
-                made={showcase.made}
-                look={showcase.look}
-                length={showcase.length}
-                canEdit={canEdit}
-                onShots={showcase.changeShots}
-                onLook={showcase.changeLook}
-                onPlay={showcase.play}
-                steps={showcase.steps}
-                sides={showcase.sides}
-                selected={selected ? { path: selected, name: nameOf(selected) } : null}
-                pictures={showcase.pictures}
-                onOpenChange={showcase.setCardOpen}
-                path={showcase.path}
-                onPath={showcase.setPath}
-                viewFor={showcase.viewFor}
-                followChoices={showcase.followChoices}
-              />
+            {canTour && motionFile.motion && (
+              <Tool label={TOUR_LABEL} shortcut="tour" render={<Button variant="quiet" size="icon-sm" onClick={() => showcase.play()} />}>
+                <Clapperboard size={16} />
+              </Tool>
             )}
             <PlacementCard chosen={placement.chosen} placed={placement.placed} onChange={(change) => void placement.change(change)} onPick={facePick.start} view={view} />
             <DisplayMenu
@@ -719,7 +735,7 @@ export function ModelStage({
         </Away>
       )}
       {shown && (
-        <div className={cn("pointer-events-none absolute bottom-3 left-3 flex flex-col items-start gap-2 max-md:bottom-16", ABOVE_DOCK, GLIDE, aside && "invisible")}>
+        <div className={cn("pointer-events-none absolute bottom-3 left-3 flex flex-col items-start gap-2 max-md:bottom-16", ABOVE_DOCK, GLIDE, (touring || filming) && "invisible")}>
           <ViewCube view={view} dark={backdrop.dark} className="pointer-events-auto ml-2" />
           <Readouts square={square} cost={counting ? cost : undefined} counters={counters} />
         </div>
@@ -727,7 +743,7 @@ export function ModelStage({
       {/* The chosen step's card, on the right. It glides aside as the chat opens: the room for the chat is part of
           this row, and the row slides over it while the chat is shut, so resizing the open chat moves the card at once. */}
       {page === "motion" && shown && !phone && (
-        <div style={{ right: EDGE, transform: chatOpen ? undefined : `translateX(${EDGE + motionWidth}px)` }} className={cn("pointer-events-none absolute top-15 bottom-[calc(var(--dock,0px)+3.5rem)] flex transition-transform", GLIDE, aside && "invisible")}>
+        <div style={{ right: EDGE, transform: chatOpen ? undefined : `translateX(${EDGE + motionWidth}px)` }} className={cn("pointer-events-none absolute top-15 bottom-[calc(var(--dock,0px)+3.5rem)] flex transition-transform", GLIDE, touring && "invisible")}>
           <div ref={setCardPlace} className="flex h-full flex-col items-end">
             <AnimatePresence>{moveCard}</AnimatePresence>
           </div>
@@ -735,7 +751,7 @@ export function ModelStage({
         </div>
       )}
       {page === "motion" && shown && motionFile.motion && (
-        <div className={cn("pointer-events-none absolute inset-x-3 bottom-3 flex flex-col", aside && "invisible")}>
+        <div className={cn("pointer-events-none absolute inset-x-3 bottom-3 flex flex-col", touring && "invisible")}>
           <TimelineDock
             view={view}
             state={motionFile}
@@ -745,6 +761,10 @@ export function ModelStage({
             middles={middles}
             boxes={boxes}
             onAsk={(steps) => chat.current?.ask(steps)}
+            onAskTour={() => chat.current?.write(TOUR_WORDS)}
+            showcase={showcase}
+            camera={cameraLine}
+            part={chosenPart}
             kinora={{ ghost, pending: pending?.steps ?? null, acts }}
             clears={clears}
             onMark={setStepMarked}
@@ -756,20 +776,6 @@ export function ModelStage({
             onHeight={setDockHeight}
           />
         </div>
-      )}
-      {pathing && shown && (
-        <CameraPath
-          showcase={showcase}
-          view={view}
-          placement={placement.placed}
-          dark={backdrop.dark}
-          onHeight={setPathRoom}
-          onDone={() => showcase.setPath(false)}
-          onPlay={(from) => {
-            showcase.setPath(false);
-            showcase.play(from);
-          }}
-        />
       )}
       <AnimatePresence>
         {touring && (
@@ -1010,6 +1016,8 @@ function TreePlace({
   canEdit,
   menuOf,
   nameOf,
+  chip,
+  under,
 }: {
   nodes: TreeFile["nodes"];
   revision: string;
@@ -1025,6 +1033,10 @@ function TreePlace({
   canEdit: boolean;
   menuOf: (path: string, more?: MenuEntry[]) => MenuEntry[];
   nameOf: (path: string) => string;
+  /** In Camera view the card folds to a chip in place of its title: whether it is one now, and a way to change that. */
+  chip?: { on: boolean; set: (on: boolean) => void };
+  /** Takes the empty place right under the card. */
+  under: (place: HTMLElement | null) => void;
 }) {
   const { folded, width: panelWidth } = useFold();
   const parts = useMemo(() => partCount(nodes).toLocaleString(), [nodes]);
@@ -1037,8 +1049,10 @@ function TreePlace({
   );
   const state = usePartsTree(nodes, selected, hiding.isHidden);
   const { find } = state;
+  const shut = look.shut && !chip;
   const openFind = (shown: boolean) => {
-    if (shown && look.shut) change({ shut: false });
+    if (shown && chip) chip.set(false);
+    else if (shown && shut) change({ shut: false });
     find.show(shown);
   };
   const tools = (
@@ -1081,25 +1095,37 @@ function TreePlace({
   if (!phone) {
     return (
       // The open side panel lies over the stage, so the tree steps out from under it, and gets no wider than the stage that is left.
+      <div
+        style={{ maxWidth: `calc(100% - ${2 * EDGE + (folded ? 0 : panelWidth)}px)`, transform: folded ? undefined : `translateX(${panelWidth}px)` }}
+        className={cn("pointer-events-none absolute top-15 left-3 flex max-h-[calc(100%-256px-var(--dock,0px))] flex-col gap-3 transition-transform *:pointer-events-auto", GLIDE)}
+      >
+      {chip && (
+        <div inert={!chip.on} className={cn("menu absolute top-0 left-0 p-1 transition-[opacity,visibility]", GLIDE, !chip.on && "invisible opacity-0")}>
+          <Tool label="Parts" side="bottom" render={<Button variant="quiet" size="icon-sm" onClick={() => chip.set(false)} />}>
+            <ListTree size={16} />
+          </Tool>
+        </div>
+      )}
       <section
         aria-label="Parts tree"
+        inert={chip?.on}
         onPointerEnter={stay}
         onPointerLeave={leave}
-        style={{ width: look.width, maxWidth: `calc(100% - ${2 * EDGE + (folded ? 0 : panelWidth)}px)`, transform: folded ? undefined : `translateX(${panelWidth}px)` }}
-        className={cn("menu absolute top-15 left-3 flex max-h-[calc(100%-256px-var(--dock,0px))] flex-col overflow-hidden transition-transform", GLIDE, dragging && "select-none")}
+        style={{ width: look.width }}
+        className={cn("menu relative flex min-h-0 max-w-full flex-col overflow-hidden transition-[opacity,visibility]", GLIDE, dragging && "select-none", chip?.on && "invisible opacity-0")}
       >
         <div className={CARD_TITLE_ROW}>
           {title}
           <div className="ml-auto flex shrink-0 items-center">
             {tools}
-            <Button variant="quiet" size="icon-sm" aria-label={look.shut ? "Show the parts" : "Fold the parts"} aria-expanded={!look.shut} onClick={() => change({ shut: !look.shut })}>
-              <ChevronDown className={cn("transition-transform", GLIDE, look.shut && "-rotate-90")} />
+            <Button variant="quiet" size="icon-sm" aria-label={shut ? "Show the parts" : "Fold the parts"} aria-expanded={!shut} onClick={() => (chip ? chip.set(true) : change({ shut: !look.shut }))}>
+              <ChevronDown className={cn("transition-transform", GLIDE, shut && "-rotate-90")} />
             </Button>
           </div>
         </div>
         {/* One grid row that goes from all the room to none, so the card folds smoothly at any height. Folded, the rows are gone for readers too, once the fold ends. */}
-        <div inert={look.shut} className={cn("grid min-h-0 flex-auto transition-[grid-template-rows]", GLIDE, look.shut ? "grid-rows-[0fr]" : "grid-rows-[1fr]")}>
-          <div className={cn("flex min-h-0 flex-col overflow-hidden transition-[visibility] duration-300", look.shut && "invisible")}>
+        <div inert={shut} className={cn("grid min-h-0 flex-auto transition-[grid-template-rows]", GLIDE, shut ? "grid-rows-[0fr]" : "grid-rows-[1fr]")}>
+          <div className={cn("flex min-h-0 flex-col overflow-hidden transition-[visibility] duration-300", shut && "invisible")}>
             {tree}
           </div>
         </div>
@@ -1107,6 +1133,9 @@ function TreePlace({
         {rowMenuShown}
         <div {...edge} className="focus-ring absolute inset-y-3 right-0 w-2 cursor-col-resize touch-none" />
       </section>
+      {/* On a low window an open tree needs the room itself. */}
+      <div ref={under} className={cn("w-72 max-w-full shrink-0 empty:hidden", !shut && "[@media(max-height:1000px)]:hidden")} />
+      </div>
     );
   }
   return (

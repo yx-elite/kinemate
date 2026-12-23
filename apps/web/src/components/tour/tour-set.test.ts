@@ -27,8 +27,12 @@ function settled(view: Partial<PreviewHandle> | null) {
   const stage = view && ({ shotOf: () => pose, shotsOf: (_, sides) => sides.map(() => pose), clearWay: () => ({ way: 0, glass: [] }), fliesPast: () => false, ...view } satisfies Partial<PreviewHandle>);
   const { settle } = tourSet({ view: { current: stage as PreviewHandle | null }, motion, placement: { up: "z", front: "-y" }, timing: timing(motion.steps) });
   const work = settle(shots);
-  let steps = 0;
-  for (let next = work.next(); ; next = work.next(), steps++) if (next.done) return { shots: next.value, steps };
+  /** What each step gave: the shot it looked along, or nothing. */
+  const steps: (TourShot | undefined)[] = [];
+  for (let next = work.next(); ; next = work.next()) {
+    if (next.done) return { shots: next.value, steps };
+    steps.push(next.value);
+  }
 }
 
 describe("the made tour, once the 3D view looked along it", () => {
@@ -45,8 +49,12 @@ describe("the made tour, once the 3D view looked along it", () => {
     expect(asked[0]).toHaveLength(9);
   });
 
-  it("takes one step for each shot and one for the cuts, so the page can draw in between", () => {
-    expect(settled({ fliesPast: () => true })).toMatchObject({ steps: 3, shots: [{ id: "whole" }, { id: "infeed", transition: "cut" }] });
+  it("gives each shot as soon as it is looked along, then takes a step for each frame and each glide, so the page can draw in between", () => {
+    const { shots: tour, steps } = settled({ fliesPast: () => true });
+    expect(tour).toMatchObject([{ id: "whole" }, { id: "infeed", transition: "cut" }]);
+    expect(steps.map((shot) => shot?.id)).toEqual(["whole", "infeed", undefined, undefined, undefined]);
+    // What it gives early is the shot as it will be, but for the way into it.
+    expect({ ...steps[1], transition: "cut" }).toEqual(tour![1]);
   });
 
   it("is not there without a 3D view", () => {

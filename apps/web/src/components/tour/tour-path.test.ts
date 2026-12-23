@@ -1,31 +1,65 @@
-import { type DrawnBox, mergeProposal, type ShotCamera, timing, TOUR_FADE, TOUR_GLIDE, type TourShot } from "@kinemate/schema";
-import { type CameraPose, dollyPose, shotPose } from "@kinemate/viewer";
+import { blocksOf, type DrawnBox, filmOf, mergeProposal, onLine, type ShotCamera, timing, TOUR_FADE, TOUR_GLIDE, type TourShot } from "@kinemate/schema";
+import { type CameraPose, dollyPose, type PreviewHandle, shotPose } from "@kinemate/viewer";
 import { describe, expect, it } from "vitest";
-import { cameraFrame, clearShot, followOf, glassAt, momentOf, passOf, type ShotFrame, shotViews, withCuts } from "./tour-path";
+import { alongWith, cameraFrame, clearShot, followOf, glassAt, momentOf, openingPass, type Pass, passAgain, passFrom, type ShotFrame, shotFrames, shotViews, withCuts } from "./tour-path";
 
 const steps = [
   { id: "up", start: { first: true as const }, time: 2 },
   { id: "down", start: { after: "up" }, time: 2 },
 ];
 const cycle = timing(steps);
+/** The whole machine from the start of the 4 s cycle, then the lift half a second before the step "down" starts at 2 s of the next one. */
 const shots: TourShot[] = [
-  { id: "a", title: "Whole", from: [1, -1, 1], move: "orbit", seconds: 4 },
-  { id: "b", title: "Lift", from: [-1, -1, 1], move: "push", step: "down", seconds: 3 },
+  { id: "a", title: "Whole", from: [1, -1, 1], move: "orbit", seconds: 4, at: 0 },
+  { id: "b", title: "Lift", from: [-1, -1, 1], move: "push", step: "down", seconds: 3, at: -0.5, cycle: 2 },
 ];
+const film = filmOf(shots, cycle);
 const bases: CameraPose[] = [
   { position: [4, -4, 4], target: [0, 0, 0] },
   { position: [-2, -2, 2], target: [0, 0, 1] },
 ];
 const hold: CameraPose = { position: [10, 0, 0], target: [0, 0, 0] };
 const sky = [0, 0, 1];
-const frames: ShotFrame[] = shots.map((shot, n) => (u) => shotPose(bases[n]!, shot.move, u, sky));
-const at = (pass: ReturnType<typeof passOf>, t: number, still = false) => momentOf(pass, t, frames, cycle, still);
+const frames: ShotFrame[] = [(u) => shotPose(bases[0]!, "orbit", u, sky), (u) => shotPose(bases[1]!, "push", u, sky)];
+const at = (pass: Pass, t: number, still = false) => momentOf(pass, t, frames, cycle, still);
+
+/** The tour `withCuts` gives, once it looked at every glide. */
+function cutsOf(...given: Parameters<typeof withCuts>) {
+  const work = withCuts(...given);
+  for (let next = work.next(); ; next = work.next()) if (next.done) return next.value;
+}
+
+describe("the frame of a shot", () => {
+  const stage = { shotOf: () => bases[0]! } as unknown as PreviewHandle;
+  const framed = (shot: Partial<TourShot>) => shotFrames(stage, [{ ...shots[0]!, ...shot }], cycle, () => [], sky)![0]!;
+  const view = { position: [4000, 0, 1000], target: [0, 0, 1000] } as ShotCamera["start"];
+
+  it("stands still with a move that holds", () => {
+    expect(framed({ move: "hold" })(0, 0)).toEqual(framed({ move: "hold" })(1, 3));
+    expect(framed({ move: "hold", camera: { start: view, end: view } })(0.3, 0)).toEqual({ position: [4, 0, 1], target: [0, 0, 1] });
+  });
+
+  it("moves through its own view, which it shows halfway, when it starts and ends there", () => {
+    const frame = framed({ move: "orbit", camera: { start: view, end: view } });
+    const [start, middle] = [frame(0, 0), frame(0.5, 0)];
+    expect(start.position).not.toEqual(middle.position);
+    middle.position.forEach((at, axis) => expect(at).toBeCloseTo([4, 0, 1][axis]!));
+  });
+
+  it("goes from its start to its end, whatever its move, when they differ", () => {
+    const end = { ...view, position: [2000, 0, 1000] } as ShotCamera["end"];
+    const frame = framed({ move: "orbit", camera: { start: view, end } });
+    expect(frame(0, 0).position).toEqual([4, 0, 1]);
+    expect(frame(1, 0).position).toEqual([2, 0, 1]);
+  });
+});
 
 describe("the cuts of a tour", () => {
   it("cuts where the glide flies past a part, and looks along the whole way there with the cycle halfway", () => {
     const looked: [readonly CameraPose[], number][] = [];
-    const cut = withCuts(shots, frames, cycle, (way, seconds) => looked.push([way, seconds]) > 0);
-    expect(cut.map(({ transition }) => transition)).toEqual([undefined, "cut"]);
+    const cut = cutsOf(shots, frames, cycle, (way, seconds) => looked.push([way, seconds]) > 0);
+    // The shot before stays on for the time the glide took, so the cycle never jumps for the cut.
+    expect(cut).toEqual([{ ...shots[0], seconds: 5.5 }, { ...shots[1], transition: "cut" }]);
     const [[way, seconds]] = looked as [(typeof looked)[0]];
     expect(looked).toHaveLength(1);
     expect(way[0]!.position[0]).toBeCloseTo(shotPose(bases[0]!, "orbit", 1, sky).position[0]);
@@ -34,19 +68,25 @@ describe("the cuts of a tour", () => {
     expect(seconds).toBeCloseTo(1.5 - TOUR_GLIDE / 2);
   });
 
-  it("looks at a glide with the cycle where it stands once the glides before it are cuts", () => {
+  it("never moves a shot for a cut, so each glide is looked at with the cycle where it stands, whatever was cut before it", () => {
     const looked: number[] = [];
-    const [whole, lift] = shots as [TourShot, TourShot];
-    const three = [whole, { ...lift, step: undefined }, { ...whole, id: "c" }];
-    withCuts(three, [...frames, frames[0]!], cycle, (_, seconds) => looked.push(seconds) > 0);
-    // The second shot comes at 4 s and lasts 3 s, with no glide before it: the third glide is halfway 0.75 s later, in the second time round of 4 s.
-    expect(looked).toEqual([4 + TOUR_GLIDE / 2 - 4, 7 + TOUR_GLIDE / 2 - 4]);
+    const three = onLine([shots[0]!, { ...shots[1]!, step: undefined, at: undefined, cycle: undefined }, { ...shots[0]!, id: "c", at: undefined }], cycle);
+    const cut = cutsOf(three, [...frames, frames[0]!], cycle, (_, seconds) => looked.push(seconds) > 0);
+    // The glides end at 5.5 s and 10 s, in the second and third loops of 4 s.
+    expect(looked).toEqual([5.5 - TOUR_GLIDE / 2 - 4, 10 - TOUR_GLIDE / 2 - 8]);
+    expect(blocksOf(cut, cycle).map(({ from }) => from)).toEqual(blocksOf(three, cycle).map(({ from }) => from));
+    expect(filmOf(cut, cycle).length).toBe(filmOf(three, cycle).length);
   });
 
   it("leaves a free glide and a fade as they are", () => {
-    expect(withCuts(shots, frames, cycle, () => false)).toEqual(shots);
+    expect(cutsOf(shots, frames, cycle, () => false)).toEqual(shots);
     const fading = shots.map((shot) => ({ ...shot, transition: "fade" as const }));
-    expect(withCuts(fading, frames, cycle, () => true)).toEqual(fading);
+    expect(cutsOf(fading, frames, cycle, () => true)).toEqual(fading);
+  });
+
+  it("looks at a glide over a part with no shot too, as a video may play it, and moves nothing for it", () => {
+    const apart = [shots[0]!, { ...shots[1]!, cycle: 5 }];
+    expect(cutsOf(apart, frames, cycle, () => true)).toEqual([apart[0], { ...apart[1], transition: "cut" }]);
   });
 });
 
@@ -89,46 +129,76 @@ describe("a shot from a side with a clear view", () => {
 
 describe("a pass of the tour", () => {
   it("plays the shots from the one it starts at, after a still one that holds the camera where it stood", () => {
-    const pass = passOf(shots, 1, cycle, hold);
-    expect(pass.order).toEqual([1]);
-    expect(pass.times.shots[0]).toEqual({ start: 0, arrive: 0, end: 0 });
+    const pass = passFrom(film, 1, hold, cycle);
+    expect(pass.shots.map(({ start, arrive, end }) => [start, arrive, end])).toEqual([[0, 0, 0], [0, TOUR_GLIDE, TOUR_GLIDE + 3]]);
     expect(at(pass, 0)).toMatchObject({ pose: hold, shot: 1, through: 0 });
   });
 
-  it("sets the cycle where the first shot of a step gets there half a second before its step starts", () => {
-    const pass = passOf(shots, 1, cycle, hold);
-    const lift = pass.times.shots[1]!;
-    expect(lift.arrive).toBeCloseTo(TOUR_GLIDE);
+  it("sets the cycle where the camera gets to the shot as it stands on the line", () => {
     // The step "down" starts at 2 s; the camera gets there 0.5 s before.
-    expect(at(pass, lift.arrive).playhead).toBeCloseTo(1.5);
+    expect(at(passFrom(film, 1, hold, cycle), TOUR_GLIDE).playhead).toBeCloseTo(1.5);
+  });
+
+  it("has the machine wait at the start of the cycle while the camera comes from where it stood", () => {
+    const pass = passFrom(film, 0, hold, cycle);
+    expect([0, 1, TOUR_GLIDE, TOUR_GLIDE + 1].map((t) => at(pass, t).playhead)).toEqual([0, 0, 0, 1]);
   });
 
   it("glides from the shot before to the next, then moves as the shot says, and the cycle loops on", () => {
-    const pass = passOf(shots, 0, cycle, hold, 0);
-    const [, whole, lift] = pass.times.shots;
-    expect(at(pass, whole!.arrive).pose).toEqual(shotPose(bases[0]!, "orbit", 0, sky));
+    const pass = openingPass(film);
+    const [, lift] = pass.shots;
+    expect(at(pass, 0).pose).toEqual(shotPose(bases[0]!, "orbit", 0, sky));
     const middle = at(pass, (lift!.start + lift!.arrive) / 2);
-    expect(middle.shot).toBe(1);
+    expect(middle).toMatchObject({ shot: 1, leaves: 0 });
     expect(middle.pose).not.toEqual(shotPose(bases[1]!, "push", 0, sky));
-    expect(at(pass, lift!.end).pose).toEqual(shotPose(bases[1]!, "push", 1, sky));
-    expect(at(pass, lift!.end).through).toBe(1);
-    expect(at(pass, 9).playhead).toBeCloseTo(9 % 4);
+    expect(at(pass, lift!.end)).toMatchObject({ pose: shotPose(bases[1]!, "push", 1, sky), through: 1 });
+    expect(at(pass, 5).playhead).toBeCloseTo(1);
   });
 
   it("cuts from shot to shot and holds still in each with less motion", () => {
-    const pass = passOf(shots, 0, cycle, hold, 0);
-    const lift = pass.times.shots[2]!;
+    const pass = openingPass(film);
+    const lift = pass.shots[1]!;
     expect(at(pass, lift.start + 0.1, true).pose).toEqual(shotPose(bases[1]!, "push", 0.5, sky));
     expect(at(pass, lift.end, true).pose).toEqual(shotPose(bases[1]!, "push", 0.5, sky));
+  });
+
+  it("jumps with the cycle to a shot that stands farther on, at once", () => {
+    const pass = openingPass(filmOf([shots[0]!, { ...shots[1]!, cycle: 5 }], cycle));
+    expect(at(pass, 3.9)).toMatchObject({ shot: 0 });
+    expect(at(pass, 3.9).playhead).toBeCloseTo(3.9);
+    expect(at(pass, 4)).toMatchObject({ shot: 1, playhead: 1.5, pose: shotPose(bases[1]!, "push", 0, sky) });
+  });
+});
+
+describe("a tour that goes round again", () => {
+  it("fades from its last shot to its first: each plays on while it still shows, and the machine waits at the start of the cycle", () => {
+    const pass = passAgain(film, cycle);
+    // The last shot is over at 8.5 s on the line, half a second into the third loop.
+    expect(at(pass, 0)).toMatchObject({ shot: 1, playhead: 0.5, dark: 0, through: 1 });
+    expect(at(pass, TOUR_FADE / 4)).toMatchObject({ shot: 1, playhead: 0.75, dark: 0.5 });
+    expect(at(pass, (3 * TOUR_FADE) / 4)).toMatchObject({ shot: 0, playhead: 0, dark: 0.5 });
+    expect(at(pass, TOUR_FADE + 1)).toMatchObject({ shot: 0, playhead: 1, dark: 0 });
+    expect(pass.length).toBeCloseTo(TOUR_FADE + film.length);
+  });
+
+  it("glides on where the end meets the start of the next loop, from where the last shot looks, and the cycle never jumps", () => {
+    const round = filmOf([shots[0]!, { ...shots[1]!, seconds: 5 }], cycle);
+    const pass = passFrom(round, 0, hold, cycle);
+    // Over at 10.5 s on the line, a glide before the next loop starts at 12 s.
+    expect(pass.length).toBeCloseTo(TOUR_GLIDE + 10.5);
+    expect(at(pass, pass.length - 0.001).playhead).toBeCloseTo(2.499);
+    const again = passAgain(round, cycle);
+    expect(at(again, 0)).toMatchObject({ pose: at(pass, pass.length - 1e-9).pose, shot: 0, leaves: 1 });
+    expect([0, 1, TOUR_GLIDE, TOUR_GLIDE + 1].map((t) => at(again, t).playhead)).toEqual([2.5, 3.5, 0, 1]);
   });
 });
 
 describe("the way into a shot", () => {
-  const into = (transition: TourShot["transition"]) => passOf([shots[0]!, { ...shots[1]!, transition }], 0, cycle, hold, 0);
+  const into = (transition: TourShot["transition"]) => openingPass(filmOf([{ ...shots[0]!, seconds: 5 }, { ...shots[1]!, transition }], cycle));
 
   it("cuts to the next shot at once, with no glide", () => {
     const pass = into("cut");
-    const lift = pass.times.shots[2]!;
+    const lift = pass.shots[1]!;
     expect(lift.arrive).toBe(lift.start);
     expect(at(pass, lift.start - 0.01).shot).toBe(0);
     expect(at(pass, lift.start)).toMatchObject({ shot: 1, pose: shotPose(bases[1]!, "push", 0, sky), dark: 0 });
@@ -136,7 +206,7 @@ describe("the way into a shot", () => {
 
   it("fades to dark on the shot before, jumps while dark, and comes back on the next shot with its words", () => {
     const pass = into("fade");
-    const lift = pass.times.shots[2]!;
+    const lift = pass.shots[1]!;
     expect(lift.arrive - lift.start).toBe(TOUR_FADE);
     const quarter = at(pass, lift.start + TOUR_FADE / 4);
     expect(quarter).toMatchObject({ shot: 0, pose: shotPose(bases[0]!, "orbit", 1, sky), through: 1 });
@@ -149,15 +219,15 @@ describe("the way into a shot", () => {
   });
 
   it("still fades with less motion, as a fade does not move the camera", () => {
-    expect(at(into("fade"), into("fade").times.shots[2]!.start + TOUR_FADE / 2, true).dark).toBeCloseTo(1);
+    expect(at(into("fade"), into("fade").shots[1]!.start + TOUR_FADE / 2, true).dark).toBeCloseTo(1);
   });
 });
 
 describe("the glass of a shot", () => {
   const glass = (shot: number) => [["Panel", "Post"], ["Post", "Guard"]][shot] ?? null;
   const during = (transition: TourShot["transition"], t: (lift: { start: number; arrive: number }) => number, still = false) => {
-    const pass = passOf([shots[0]!, { ...shots[1]!, transition }], 0, cycle, hold, 0);
-    return glassAt(at(pass, t(pass.times.shots[2]!), still), glass);
+    const pass = openingPass(filmOf([{ ...shots[0]!, seconds: 5 }, { ...shots[1]!, transition }], cycle));
+    return glassAt(at(pass, t(pass.shots[1]!), still), glass);
   };
 
   it("stays until the camera has glided away from it, as it sets off from behind it", () => {
@@ -174,20 +244,17 @@ describe("the glass of a shot", () => {
   });
 
   it("is only the shot's own on the way into the first one, and nothing where neither has any", () => {
-    expect(glassAt(at(passOf(shots, 0, cycle, hold, 0), 0.5), glass)).toEqual(["Panel", "Post"]);
+    expect(glassAt(at(passFrom(film, 0, hold, cycle), 0.5), glass)).toEqual(["Panel", "Post"]);
     expect(glassAt({ shot: 1, leaves: 0 }, () => null)).toBeNull();
   });
 });
 
 describe("where a shot looks from", () => {
   it("gives the views as it arrives, halfway and at its end, each with the cycle's time, to find what is in the way", () => {
-    const pass = passOf(shots, 0, cycle, hold, 0);
-    const lift = pass.times.shots[2]!;
-    const views = shotViews(pass, 1, frames, cycle, false);
+    const views = shotViews(film, 1, frames, cycle, false);
     expect(views).toHaveLength(3);
-    expect(views[0]).toEqual({ pose: shotPose(bases[1]!, "push", 0, sky), at: at(pass, lift.arrive).playhead });
+    expect(views[0]).toEqual({ pose: shotPose(bases[1]!, "push", 0, sky), at: 1.5 });
     expect(views[2]!.pose.position[0]).toBeCloseTo(shotPose(bases[1]!, "push", 1, sky).position[0]!, 2);
-    expect(shotViews(pass, 5, frames, cycle, false)).toEqual([]);
   });
 });
 
@@ -245,6 +312,14 @@ describe("what a camera follows", () => {
     const follow = followOf(arm, boxes, () => null);
     close(follow("/m/arm/gripper", 1), [0, 0.5, 0.01]);
     expect(follow("/m/frame", 1)).toBeNull();
+  });
+
+  it("takes a camera set for one moment along to where the group stands at another, in whole mm", () => {
+    const at = { position: [1000, -2000, 500] as [number, number, number], target: [500, 0, 10] as [number, number, number] };
+    // The arm's middle goes from half a metre along X to half a metre along Y.
+    expect(alongWith(at, followOf(arm, boxes), "arm", 0, 1)).toEqual({ position: [500, -1500, 500], target: [0, 500, 10] });
+    expect(alongWith(at, followOf(arm, boxes), "/m/frame", 0, 1)).toBe(at);
+    expect(alongWith(at, undefined, "arm", 0, 1)).toBe(at);
   });
 
   it("keeps following the group's middle once it stood in, so the camera never jumps when the part shows again", () => {

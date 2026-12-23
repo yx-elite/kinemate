@@ -6,17 +6,16 @@ import { createContext, type ReactNode, use, useMemo, useState } from "react";
 import { newId } from "@/components/model/views-card";
 import { Button } from "@/components/ui/button";
 import { AGENT } from "@/lib/agent";
-import { shotMove } from "./tour-card";
+import { shotMove } from "./camera-moves";
 
 /**
- * The module's tour, for the chat: its shots now, whether they are the ones made from the motion, a
- * way to play shots, and `use` to keep shots as the tour (null for the made one), left out in a
- * window that doesn't build.
+ * The module's tour, for the chat: the builder's own shots, if any, as they are kept, a way to play
+ * shots from the one of an id, and `use` to keep shots as the tour (null for the one made from the
+ * motion), left out in a window that doesn't build.
  */
 export type TourHere = {
-  shots: readonly TourShot[];
-  made: boolean;
-  play: (shots: readonly TourShot[], from: number) => void;
+  own?: readonly TourShot[];
+  play: (shots: readonly TourShot[], first: string) => void;
   use?: (shots: readonly TourShot[] | null) => void;
 };
 const TourContext = createContext<TourHere | null>(null);
@@ -40,8 +39,8 @@ const isUsed = (shots: readonly TourShot[], suggested: SuggestedTour) =>
 
 /**
  * The showcase tour Kinora suggests, under its `suggest_tour` row, drawn as the suggested views are:
- * a click on a shot plays the tour from there without keeping it, and "Use tour" puts it in the Tour
- * card in place of the builder's. A tour used here shows Undo, which brings the one before back.
+ * a click on a shot plays the tour from there without keeping it, and "Use tour" puts it on the
+ * timeline in place of the builder's. A tour used here shows Undo, which brings the one before back.
  */
 export function SuggestedTourCard({ suggested }: { suggested: SuggestedTour }) {
   const here = use(TourContext);
@@ -50,9 +49,9 @@ export function SuggestedTourCard({ suggested }: { suggested: SuggestedTour }) {
   const [before, setBefore] = useState<readonly TourShot[] | null>();
   if (!here) return null;
   const { use: keep } = here;
-  const used = isUsed(here.shots, suggested);
+  const used = isUsed(here.own ?? [], suggested);
   const take = () => {
-    setBefore(here.made ? null : here.shots);
+    setBefore(here.own ?? null);
     keep?.(suggested.map((shot) => ({ ...shot, id: newId() })));
   };
   const undo = () => {
@@ -82,7 +81,7 @@ export function SuggestedTourCard({ suggested }: { suggested: SuggestedTour }) {
           ))}
       </p>
       <ol className="flex flex-col p-1">
-        {shots.map((shot, at) => (
+        {shots.map((shot) => (
           <li key={shot.id} className="flex h-9 items-center">
             <Button
               variant="quiet"
@@ -90,7 +89,7 @@ export function SuggestedTourCard({ suggested }: { suggested: SuggestedTour }) {
               title={shot.words ? `${shot.title}: ${shot.words}` : `Play from “${shot.title}”`}
               aria-label={`Play from “${shot.title}”`}
               className="min-w-0 flex-1 justify-start gap-2 pl-1.5"
-              onClick={() => here.play(shots, at)}
+              onClick={() => here.play(shots, shot.id)}
             >
               <Play size={14} className="text-muted-foreground" />
               <span className="truncate text-foreground">{shot.title}</span>

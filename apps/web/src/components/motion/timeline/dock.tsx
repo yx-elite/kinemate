@@ -22,6 +22,11 @@ import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { GLIDE } from "@/lib/glide";
 import { countOf } from "@/lib/run-text";
 import { without } from "@/lib/without";
+import { ShotCard } from "@/components/tour/shot-card";
+import type { CameraLine } from "@/components/tour/use-camera-line";
+import type { Showcase } from "@/components/tour/use-showcase";
+import { SideCard } from "@/components/model/side-card";
+import { pressShot, useCameraRow } from "./camera-row";
 import { type Cursor, type Ghost, TimelineChart } from "./chart";
 import type { KinoraAct } from "../kinora-act";
 import type { MotionState } from "../use-motion";
@@ -31,6 +36,7 @@ import { approvedOf } from "./approve-check";
 import { newStep, NUDGE, nudged, removal, type Row, sectionsOf, stepOrder } from "./layout";
 import { StepCard } from "./step-card";
 import { StepList } from "./step-list";
+import { speedOf, useFilmPlayer } from "./use-film-player";
 import { SPEEDS, usePlayer } from "./use-player";
 import { round, wordsFor } from "./words";
 
@@ -55,6 +61,13 @@ type Props = {
   boxes?: ReadonlyMap<string, DrawnBox>;
   /** Opens the chat with Kinora about these steps, as chips above its box. */
   onAsk: (steps: ChosenStep[]) => void;
+  /** Asks Kinora for a showcase tour: its words go in the chat's box, for you to change and send. */
+  onAskTour: () => void;
+  /** The showcase tour, and its line on the timeline: the camera's row, and what the stage shows of it. */
+  showcase: Showcase;
+  camera: CameraLine;
+  /** The part chosen on the stage, and its name. */
+  part: { path: string; name: string } | null;
   /** Counts the clicks beside the machine: each one leaves no step chosen. */
   clears: number;
   /** Marks the parts of the chosen step's group or belt in 3D. */
@@ -123,6 +136,12 @@ const pause = (ms: number, signal: AbortSignal) => {
   return until(new Promise((resolve) => (timer = setTimeout(resolve, ms))), signal, () => clearTimeout(timer));
 };
 
+/** What the stage shows: what the tour's camera sees at the playhead, or whatever you look at. */
+const VIEWS = [
+  { value: "camera", label: "Camera view" },
+  { value: "free", label: "Free view" },
+] as const;
+
 /** The motion with step `id` as `step`: changed, or added when it isn't there. */
 function withStep(motion: MotionFile, id: string, step: MotionStep): MotionFile {
   return applyChanges(motion, [motion.steps.some((found) => found.id === id) ? { change: "step", step } : { change: "add", step }]);
@@ -143,7 +162,7 @@ function between(from: MotionStep, to: MotionStep, t: number, starts: readonly [
  * above it hears the new height at once, so everything moves together. Space plays and pauses, and
  * the arrow keys go to the step before or after, anywhere on the page but in a text field.
  */
-export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, middles, boxes, onAsk, clears, onMark, onArrow, arrows, onArrows, onTrying, phone, onHeight, kinora }: Props) {
+export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, middles, boxes, onAsk, onAskTour, showcase, camera, part, clears, onMark, onArrow, arrows, onArrows, onTrying, phone, onHeight, kinora }: Props) {
   /** The motion as it plays: Kinora's change as a preview while its card waits, or the motion itself. */
   const saved = kinora?.ghost ?? state.motion!;
   /** You change the motion only while no change of Kinora's waits: Accept or Reject it first. */
@@ -181,7 +200,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
   }, [pending, realTiming]);
   const order = useMemo(() => stepOrder(saved.steps, base.times), [saved, base]);
   const words = useMemo(() => wordsFor(saved, saved.steps), [saved]);
-  const player = usePlayer(view, base, order);
+  const player = useFilmPlayer(usePlayer(view, base, order), camera);
   /** Who holds each carried thing through the cycle, as the 3D view plays it. */
   const places = useMemo(() => placesOf(motion, boxes), [motion, boxes]);
   const changeStep = (step: MotionStep) => state.change([{ change: "step", step }]);
@@ -215,7 +234,10 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
   const [height, setHeight] = useKeptWidth("km-timeline-height", HEIGHT);
   const { dragging, edge } = useResizeEdge({ label: "Resize the timeline", side: "top", width: height, least: HEIGHT.least, most: HEIGHT.most, onWidth: setHeight, onReset: () => setHeight(HEIGHT.start) });
 
+  /** Chooses a step, in place of a shot, and gives the stage back to you. */
   const choose = (step: MotionStep) => {
+    camera.choose(null);
+    camera.setMode("free");
     setSelected(step.id);
     onMark(partsOf(ownerOf(step)));
     player.seek(base.times.get(step.id)!.start);
@@ -224,10 +246,13 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
     setSelected(null);
     onMark([]);
   };
+  const cameraRow = useCameraRow({ camera, showcase, canEdit: canEdit && !viewingWhy, selected: part, onOpen: camera.open, onPlay: () => camera.clock.play(speedOf(player.settings)), onPause: () => player.playing && player.toggle(), onAsk: onAskTour });
   /** Adds a step on `row` at `seconds`, or at the playhead, and opens its card. */
   const add = (row: Row, seconds = player.now()) => {
     const step = newStep(saved, base.times, row, seconds, places.thing(row.id, seconds)?.on);
     if (!state.change([{ change: "add", step }])) return;
+    camera.choose(null);
+    camera.setMode("free");
     setSelected(step.id);
     onMark(partsOf(row.id));
   };
@@ -273,7 +298,18 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
     setClearsSeen(clears);
     setSelected(null);
   }
-  const chosen = saved.steps.find((step) => step.id === selected);
+  const { chosenShot } = camera;
+  // Steps and shots share one choice: a shot you choose, or a new one, leaves no step chosen.
+  const chosenShotId = chosenShot?.id;
+  const [shotWas, setShotWas] = useState(chosenShotId);
+  if (shotWas !== chosenShotId) {
+    setShotWas(chosenShotId);
+    if (chosenShotId) setSelected(null);
+  }
+  useEffect(() => {
+    if (chosenShotId) onMark([]);
+  }, [chosenShotId, onMark]);
+  const chosen = chosenShot ? undefined : saved.steps.find((step) => step.id === selected);
   useEffect(() => () => onMark([]), [onMark]);
   // The chosen move's arrow follows its edits: a new stroke, a new place before it, or a new start.
   const arrow = chosen?.do === "move" ? `${chosen.group}|${moveFrom(saved, base.times, chosen.id)}|${chosen.to}|${base.times.get(chosen.id)!.start}` : null;
@@ -383,12 +419,18 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
     [],
   );
 
+  /** While the tour plays on the whole stage, the keys are the tour's. */
+  const touring = showcase.player.state !== null;
+  /** Whether you change the tour's shots here. */
+  const shotsChange = canEdit && !viewingWhy && !phone && !touring;
+  useShortcut("splitShot", camera.split, shotsChange);
   // Home goes to the start of the cycle, as in a video editor.
   useShortcut("cycleStart", () => player.seek(0));
   useShortcut("play", player.toggle);
   const press = useEffectEvent((event: KeyboardEvent) => {
-    if (typing(event.target) || menuOpen() || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (touring || typing(event.target) || menuOpen() || event.metaKey || event.ctrlKey || event.altKey) return;
     const way = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (shotsChange && pressShot(event, camera)) return event.preventDefault();
     if (event.shiftKey && way && chosen && canChange) changeStep({ ...chosen, start: nudged(chosen.start, way * NUDGE), by: "you" });
     else if (event.shiftKey) return;
     else if ((event.key === "Delete" || event.key === "Backspace") && chosen && canChange) remove(chosen);
@@ -456,14 +498,20 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
             <CirclePause />
           </Tool>
         )}
+        {!phone && camera.shots.length > 0 && (
+          <>
+            <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
+            <Segmented size="sm" label="What the stage shows" value={camera.mode} onChange={camera.setMode} choices={VIEWS} className="shrink-0" />
+          </>
+        )}
         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
           {!phone && !shut && !list && (
             <>
-              <Button variant="quiet" size="sm" aria-pressed={chainOn} title="Show the steps that decide the cycle time" onClick={() => keepChain(chainOn ? "off" : "on")} className="@max-[1100px]/stage:hidden">
+              <Button variant="quiet" size="sm" aria-label="Critical path" aria-pressed={chainOn} title="Show the steps that decide the cycle time" onClick={() => keepChain(chainOn ? "off" : "on")} className="@max-[1160px]/stage:hidden">
                 <TrendingUp />
-                Critical path
+                <span className="@max-[1240px]/stage:hidden">Critical path</span>
               </Button>
-              <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border @max-[1100px]/stage:hidden" />
+              <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border @max-[1160px]/stage:hidden" />
             </>
           )}
           {(state.draft || pending) && (
@@ -477,7 +525,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
               <TooltipContent side="top">Save everything {AGENT} found</TooltipContent>
             </Tooltip>
           )}
-          {!phone && <SearchField label="Find a part" value={find} onChange={setFind} className="w-40 @max-[900px]/stage:hidden" />}
+          {!phone && <SearchField label="Find a part" value={find} onChange={setFind} className="w-40 @max-[1110px]/stage:hidden" />}
           <CycleTime cycle={timing.cycle} target={saved.target} onTarget={canChange ? (target) => state.change([{ change: "target", target }]) : undefined} />
           {!phone && !shut && (
             <Segmented
@@ -530,6 +578,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
             cursor={cursor}
             least={Math.max(held, ghost ? realTiming.cycle : 0)}
             chainOn={chainOn}
+            camera={cameraRow}
           />
         )}
         </div>
@@ -538,22 +587,37 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
       {cardPlace &&
         createPortal(
           <AnimatePresence>
-            {chosen && !phone && (
-              <StepCard
-                key="step"
-                motion={saved}
-                timing={base}
-                step={chosen}
-                words={words}
-                onChange={canChange ? changeStep : undefined}
-                onFound={canChange ? changeFound : undefined}
-                onGlass={canChange ? (glass) => changeGlass(chosen, glass) : undefined}
-                onApprove={state.canApprove && !kinora?.ghost ? (on) => state.approve([chosen.id], on) : undefined}
-                onDelete={canChange ? () => remove(chosen) : undefined}
-                onAsk={canEdit ? onAsk : undefined}
-                onClose={close}
-                readOnlyWhy={canChange ? undefined : kinora?.ghost ? `Accept or reject ${AGENT}\u2019s change in the chat first.` : state.draft ? (canEdit ? "Accept all to change this step." : `Only the builder can accept ${AGENT}\u2019s draft.`) : (viewingWhy ?? "Only the builder can change the motion.")}
-              />
+            {(chosen || chosenShot) && !phone && (
+              <SideCard key="chosen" label={chosenShot ? `Shot: ${chosenShot.title}` : `Step: ${words.what(chosen!)}`}>
+                {chosenShot ? (
+                  <ShotCard
+                    camera={camera}
+                    showcase={showcase}
+                    shot={chosenShot}
+                    selected={part}
+                    readOnlyWhy={canEdit ? viewingWhy : (viewingWhy ?? "Only the builder can change the camera.")}
+                    onPlay={() => camera.playShot(speedOf(player.settings))}
+                    onClose={() => camera.choose(null)}
+                  />
+                ) : (
+                  chosen && (
+                    <StepCard
+                      motion={saved}
+                      timing={base}
+                      step={chosen}
+                      words={words}
+                      onChange={canChange ? changeStep : undefined}
+                      onFound={canChange ? changeFound : undefined}
+                      onGlass={canChange ? (glass) => changeGlass(chosen, glass) : undefined}
+                      onApprove={state.canApprove && !kinora?.ghost ? (on) => state.approve([chosen.id], on) : undefined}
+                      onDelete={canChange ? () => remove(chosen) : undefined}
+                      onAsk={canEdit ? onAsk : undefined}
+                      onClose={close}
+                      readOnlyWhy={canChange ? undefined : kinora?.ghost ? `Accept or reject ${AGENT}\u2019s change in the chat first.` : state.draft ? (canEdit ? "Accept all to change this step." : `Only the builder can accept ${AGENT}\u2019s draft.`) : (viewingWhy ?? "Only the builder can change the motion.")}
+                    />
+                  )
+                )}
+              </SideCard>
             )}
           </AnimatePresence>,
           cardPlace,

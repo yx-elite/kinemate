@@ -39,6 +39,7 @@ part, so each choice shows at once. It takes no clicks there.
 | Shape | 16:9, 9:16 or 1:1 | 16:9 |
 | Camera | The showcase tour, the start view or a saved view | Showcase tour |
 | Tour speed | How long each shot is: 1.5 times as long, usual, or 1.5 times as short. The machine keeps its own speed | Normal |
+| Skip parts with no shot | Leaves out what no shot of the tour shows. Off, the camera stays on the shot before | On |
 | Length | In place of the speed, for a camera that stands still: 1, 2 or 3 cycles | 1 cycle |
 | Fasteners, Watermark | The same choice as for the HTML file | Off, on |
 | Quality | 1080p or 4K: the pixels along the short side | 1080p |
@@ -52,7 +53,7 @@ The last four stand under **Advanced**. The camera belongs to one machine. The r
 The picture in the window plays the video itself, small. With a camera that stands still you frame the
 shot there: drag to turn, right-drag to move, scroll to zoom. **Reset framing** goes back.
 
-**The tour** is the builder's own, in full. It names steps, groups and views by their ids, so what a video
+**The tour** is the builder's own (see "The showcase tour" in [motion.md](motion.md)). It names steps, groups and views by their ids, so what a video
 is filmed from (`filmPlayback` in `packages/share`) keeps them, unlike the HTML file: it never leaves this computer. Without one it is the tour made from the motion, with its
 moving things kept to about 40 s at the normal speed, so the video is short enough to post.
 

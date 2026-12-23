@@ -422,6 +422,7 @@
 }
 @utility segment-flat {
   &[data-checked][data-checked],
+  &[aria-pressed="true"][aria-pressed="true"],
   &[aria-current="page"][aria-current="page"] {
     background-color: transparent;
     box-shadow: none;
@@ -885,7 +886,7 @@ html[data-desktop] {
     0 1px 4px color-mix(in oklab, var(--km-carbon) 30%, transparent);
 }
 
-/* A small picture of a shot of the showcase tour, such as in the Tour card and the storyboard: a tag's
+/* A small picture of a shot of the showcase tour, on the shot's card: a tag's
    corner, a hairline edge drawn inside it, and the hover fill while the picture is still on its way. */
 @utility still {
   flex-shrink: 0;
@@ -1124,6 +1125,54 @@ html[data-desktop] {
     --tl-hatch: color-mix(in oklab, var(--km-ink) 16%, transparent);
   }
   background-image: repeating-linear-gradient(-45deg, var(--tl-hatch) 0 3px, transparent 3px 6px);
+}
+
+/* The camera's row on the timeline, whose shots are `bar`s with their pictures. A line in the middle is a glide from
+   one shot to the next, and a dark block a fade; a part that no shot shows, which the film skips, is a quiet hatch. */
+@utility shot-glide {
+  background-color: var(--km-muted);
+}
+@utility shot-fade {
+  background-color: var(--km-carbon);
+  @variant dark {
+    box-shadow: inset 0 0 0 1px var(--km-line-strong);
+  }
+}
+@utility shot-gap {
+  border-radius: var(--radius-bar);
+  color: var(--km-muted);
+  background-image: repeating-linear-gradient(-45deg, color-mix(in oklab, var(--km-ink) 7%, transparent) 0 1px, transparent 1px 6px);
+}
+/* The dark at the foot of a shot's picture, so its words and icon read on any machine. */
+@utility shot-shade {
+  background-image: linear-gradient(to top, color-mix(in oklab, var(--km-carbon) 78%, transparent), transparent 70%);
+}
+/* Where a new shot goes, with the view it starts from in it. */
+@utility shot-new {
+  border-radius: var(--radius-bar);
+  outline: 1.5px dashed var(--km-primary);
+  outline-offset: -1px;
+  box-shadow: inset 0 0 0 100vmax color-mix(in oklab, var(--km-surface) 45%, transparent);
+}
+/* The line from the chosen shot down to the step it starts with. */
+@utility shot-tie {
+  width: 1.5px;
+  background-color: var(--km-primary);
+  &::after {
+    content: "";
+    position: absolute;
+    bottom: -3px;
+    left: -2.25px;
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background-color: inherit;
+  }
+}
+/* The small button on a seam between two shots, a `raised` button with the corner of a tag. */
+@utility seam-chip {
+  @apply raised;
+  border-radius: var(--radius-md);
 }
 
 /*

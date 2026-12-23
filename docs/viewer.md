@@ -573,11 +573,18 @@ of it across the floor (`SHOT_MOST`): a long part, such as a belt, is framed rou
 shot's move travels along the rest. A shot of parts looks from 18° above them (`SHOT_HEIGHT`), low, as
 a camera beside the machine; one from the top stays above. No `paths` frame the whole machine. `shotsOf(paths,
 sides, seconds)` does the same from several sides, and measures the machine only once. `steer(pose)` holds the camera at a pose until the next call: no glide, no
-turning by hand, and the picture fills the whole box. `steer(null)` gives the camera back.
+turning by hand, and the picture fills the whole box. `steer(pose, frame)` puts the picture in a rectangle
+of the box instead, for Camera view: the frame shows exactly what a box of its shape would, the scene goes
+on round it (`picture-frame.ts`), and your hand can take the camera, which `watchTaken` hears.
+`steer(null)` glides the camera back to the view before. `eachFrame(listener)` calls `listener` in each frame, once the cycle and
+the camera stand where it draws them, so what is laid over the view moves with it.
 `onScreen(points)` says where points of the machine fall on the box, for the Callout look's line and
-ring and the camera path, and `middleOf(paths)` where the middle of some parts stands now.
-`snapshots(shots, width)` draws a small picture of each shot's pose, with the cycle at its time, as
-PNG data addresses, for the Tour card and the storyboard; the view on screen stays as it was.
+ring, `cameraOnScreen(pose)` how to draw a camera that stands on the machine, and `middleOf(paths)` where the
+middle of some parts stands now.
+`shotPicture(shot, width)` draws a small picture of a shot's pose, in the film's shape, with the cycle at its
+time, its own see-through parts and no section cut, as a PNG data address, for the camera's row and the shot's card; the
+view on screen stays as it was. `monitor(canvas, pose)` keeps in a canvas what a camera sees now, drawn at most four times
+a second, and not at all where the view is slow.
 `fliesPast(poses, seconds)` says whether a camera that goes through `poses` flies past a part so close
 that it sweeps across the picture, or through one (`fly-past.ts`): a part that reaches into a box right
 in front of the camera, as deep as 30% of the way to what it looks at and 8% to each side. It takes

@@ -326,6 +326,9 @@ export const TOUR_MOVES = ["push", "orbit", "crane", "slide", "pull"] as const;
  */
 export const TourMove = z.enum(TOUR_MOVES);
 export type TourMove = z.infer<typeof TourMove>;
+/** What a shot's camera does: one of the moves, or `hold`, which keeps it still. */
+export const ShotMove = z.enum(["hold", ...TOUR_MOVES]);
+export type ShotMove = z.infer<typeof ShotMove>;
 
 /**
  * How the tour goes into a shot from the one before: the camera `glide`s there, `cut`s to it at once,
@@ -346,14 +349,18 @@ export type ShotSeeThrough = z.infer<typeof ShotSeeThrough>;
 export const TourLook = z.enum(["cinema", "caption", "callout"]);
 export type TourLook = z.infer<typeof TourLook>;
 
-/** The most shots one tour has. */
+/** The most shots of a tour Kinora suggests or Kinemate makes. */
 export const TOUR_SHOTS_MAX = 20;
+/** The most shots of a tour the builder keeps: one Kinemate made may be full already, and still take more. */
+export const SHOTS_MAX = 100;
 /** The longest title of a shot. */
 export const TOUR_TITLE_MAX = 48;
 /** The most words of a shot, in characters: one or two short sentences. */
 export const TOUR_WORDS_MAX = 200;
-/** How long a shot may last, in seconds, once the camera got there. */
+/** How long a shot Kinora suggests or Kinemate makes lasts, in seconds, once the camera got there. */
 export const TOUR_SECONDS = { least: 3, most: 30 } as const;
+/** How long a shot the builder keeps may last, in seconds: it can stay for minutes, as a long step may take them. */
+export const SHOT_SECONDS = { least: 1, most: 600 } as const;
 
 /** The side a camera looks from, in the drawing's own axes: -1, 0 or 1 along each, as the view cube's faces, edges and corners. */
 const From = z.tuple([Toward, Toward, Toward]).refine((from) => from.some((part) => part !== 0), "A shot looks from some side.");
@@ -365,8 +372,9 @@ const ShotPose = z
 
 /**
  * A camera a shot sets itself, as a film camera on a dolly: it stands at `start` as the shot begins
- * and glides to `end` through the shot, what it looks at moving with it. A shot with one frames
- * nothing by itself: its parts, side and move are kept for when the camera is taken off.
+ * and glides to `end` through the shot, what it looks at moving with it. With both in the same place,
+ * the shot's `move` goes through that view instead, unless the camera follows something. A shot with
+ * one frames nothing by itself: its parts and side are kept for when the camera is taken off.
  *
  * With `follow`, the id of a carried thing or a moving group, or the path of a part or sub-assembly
  * inside one, the poses are where the camera stands with the cycle at the shot's step start (0 s for
@@ -383,7 +391,7 @@ const ShotFields = z.object({
   words: z.string().trim().min(1).max(TOUR_WORDS_MAX).optional(),
   parts: z.array(z.string().min(1)).min(1).max(VIEW_PARTS_MAX).optional(),
   from: From,
-  move: TourMove,
+  move: ShotMove,
   step: z.string().min(1).optional(),
   seconds: z.number().min(TOUR_SECONDS.least).max(TOUR_SECONDS.most),
   camera: ShotCamera.optional(),
@@ -395,12 +403,21 @@ const ShotFields = z.object({
  * One shot of the showcase tour: a title and a few words that say what it shows, the parts it frames
  * (the whole machine without them), the side it looks from, how the camera moves, and how long it
  * lasts once the camera got there. With `camera`, the shot's own camera goes from its start to its
- * end instead. With `step`, the shot is that step's: the camera gets there as
- * the step starts, while the cycle plays on. `transition` is how the tour goes into it from the shot
- * before, or from where the camera stands as the tour starts: it glides there when left out. With
- * `seeThrough`, parts in the way turn see-through while it shows.
+ * end instead. With `step`, the shot is that step's, and shows its parts. `transition` is how the tour
+ * goes into it from the shot before, or from where the camera stands as the tour starts: it glides there
+ * when left out. With `seeThrough`, parts in the way turn see-through while it shows.
+ *
+ * `at` is where it stands on the tour's line: the seconds from its step's start to the moment the camera
+ * is there, below 0 when it is there before, or from the start of the cycle for a shot of no step.
+ * `cycle` is the loop of the cycle it stands in, counted from 1, the first when left out. A shot with no
+ * `at` finds its place after the one before it (`onLine` in `tour.ts`).
  */
-export const TourShot = ShotFields.extend({ id: z.string().min(1).max(40) });
+export const TourShot = ShotFields.extend({
+  id: z.string().min(1).max(40),
+  seconds: z.number().min(SHOT_SECONDS.least).max(SHOT_SECONDS.most),
+  at: z.number().optional(),
+  cycle: z.number().int().min(1).optional(),
+});
 export type TourShot = z.infer<typeof TourShot>;
 
 /**
@@ -409,7 +426,7 @@ export type TourShot = z.infer<typeof TourShot>;
  */
 export const Tour = z.object({
   look: TourLook.optional(),
-  shots: z.array(TourShot).min(1).max(TOUR_SHOTS_MAX).optional(),
+  shots: z.array(TourShot).min(1).max(SHOTS_MAX).optional(),
 });
 export type Tour = z.infer<typeof Tour>;
 

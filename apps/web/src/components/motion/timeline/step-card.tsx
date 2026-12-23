@@ -2,12 +2,12 @@
 
 import { AWAY, type Belt, carriedThings, type ChosenStep, GROUND, type Group, type MotionFile, type MotionStep, moveFrom, moveSpeeds, moveTime, ownerOf, type PROFILES, type Start, startOfCycle, type StepSeeThrough, type Timing, waitingOn } from "@kinemate/schema";
 import { cn } from "cn";
-import { ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, Check, ChevronDown, Lock, LogIn, LogOut, type LucideIcon, Minus, RotateCcw, RotateCw, ScanEye, Sparkles, Trash2 } from "lucide-react";
-import { motion as animated, useReducedMotion } from "motion/react";
+import { ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, Check, ChevronDown, LogIn, LogOut, type LucideIcon, Minus, RotateCcw, RotateCw, ScanEye, Sparkles, Trash2 } from "lucide-react";
 import { ActionButton } from "@/components/action-button";
 import { SparklesIcon } from "@/components/icons/sparkles";
 import { XIcon } from "@/components/icons/x";
 import { EVEN, Info, Row, Setting } from "@/components/look/parts";
+import { CardFoot, ReadOnlyWhy } from "@/components/model/side-card";
 import { CARD_TITLE_ROW } from "@/components/model/stage-card";
 import { Tool } from "@/components/model/stage-tools";
 import { Segmented } from "@/components/segmented";
@@ -57,11 +57,8 @@ function startFor(rule: Rule, other: string | undefined, wait: number): Start {
   return waiting(rule === "first" || !other ? { first: true } : rule === "after" ? { after: other } : { with: other }, wait);
 }
 
-/** How the card comes and goes: it slides a little and fades, as the panels glide. */
-const CARD_GLIDE = { duration: 0.3, ease: [0.23, 1, 0.32, 1] as const };
-
 /** Every control in the card is this wide and ends at the same edge. */
-const CONTROL = "flex w-44 shrink-0 items-center gap-1";
+export const CONTROL = "flex w-44 shrink-0 items-center gap-1";
 
 /**
  * The chosen step's card, on the stage's right. First what it does and when in the cycle, then when
@@ -70,8 +67,7 @@ const CONTROL = "flex w-44 shrink-0 items-center gap-1";
  * Kinora's reason. No lines split the card: its parts stand apart by space, as on the Look card,
  * and only the foot has one. A time Kinora guessed is marked until you confirm or change it. Each edit is one
  * change, saved at once and undone with Undo. Read-only for a draft or in a window that doesn't
- * build: `onChange` is then undefined. The card slides in when a step is chosen and out when none
- * is (inside `AnimatePresence`); from one step to the next it stays and only its numbers change.
+ * build: `onChange` is then undefined. It fills the `SideCard`.
  *
  * **Approve step**, at its foot, approves the step or takes the approval away; on a draft it takes
  * the step into the saved motion first. An edit to its time, travel or profile takes the approval
@@ -152,18 +148,9 @@ export function StepCard({
   /** What the step does, in a few words, and which way: from where its group stood to where it goes. */
   const does = words.does(step, from);
   const Way = WAYS[does.way];
-  const still = useReducedMotion();
-  const away = { opacity: 0, x: still ? 0 : 16 };
 
   return (
-    <animated.section
-      aria-label={`Step: ${words.what(step)}`}
-      initial={away}
-      animate={{ opacity: 1, x: 0 }}
-      exit={away}
-      transition={still ? { duration: 0 } : CARD_GLIDE}
-      className="menu pointer-events-auto flex max-h-full w-80 flex-col overflow-hidden p-0 text-[13px]"
-    >
+    <>
       <div className={CARD_TITLE_ROW}>
         <Icon aria-hidden size={15} className="shrink-0 text-muted-foreground" />
         <h2 title={name} className="min-w-0 truncate text-sm font-semibold">
@@ -181,12 +168,7 @@ export function StepCard({
       </div>
       {/* A new step starts with fresh fields: what you were typing belonged to the step before. No line under the title, as on every card on the stage. */}
       <ScrollArea key={step.id} className="min-h-0 flex-1">
-        {readOnlyWhy && (
-          <p className="flex items-center gap-2 px-3 pb-2 text-xs text-muted-foreground">
-            <Lock aria-hidden size={13} className="shrink-0" />
-            {readOnlyWhy}
-          </p>
-        )}
+        <ReadOnlyWhy>{readOnlyWhy}</ReadOnlyWhy>
         <div className="flex flex-col px-3 pb-1.5">
           {/* What the step does and when, on the rows' own grid: the words left, the time where the values stand. */}
           <p className="flex h-8 items-center justify-between gap-3 text-[13px]">
@@ -365,7 +347,7 @@ export function StepCard({
         )}
       </ScrollArea>
       {(onAsk || onApprove) && (
-        <div className="flex shrink-0 gap-1.5 border-t p-1.5">
+        <CardFoot>
           {onApprove && (
             <Button
               variant="raised"
@@ -385,9 +367,9 @@ export function StepCard({
               Chat with {AGENT}
             </ActionButton>
           )}
-        </div>
+        </CardFoot>
       )}
-    </animated.section>
+    </>
   );
 }
 

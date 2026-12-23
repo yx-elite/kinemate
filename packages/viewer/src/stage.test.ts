@@ -15,6 +15,8 @@ const pretend = vi.hoisted(() => {
     style = {};
     clientWidth = 800;
     clientHeight = 600;
+    width = 800;
+    height = 600;
     ownerDocument = new EventTarget();
     setPointerCapture() {}
     releasePointerCapture() {}
@@ -31,8 +33,9 @@ const pretend = vi.hoisted(() => {
     domElement = new Element();
     shadowMap = { enabled: false, type: 0, autoUpdate: true, needsUpdate: false };
     info = { render: { calls: 0, triangles: 0 } };
-    /** Each picture: what it showed, and whether the shadow was drawn again for it. */
-    pictures: { scene: Object3D; shadow: boolean }[] = [];
+    localClippingEnabled = false;
+    /** Each picture: what it showed, whether the shadow was drawn again for it, and whether a cut showed in it. */
+    pictures: { scene: Object3D; shadow: boolean; cuts: boolean }[] = [];
     /** What had its shaders built. */
     compiled: Object3D[] = [];
     constructor() {
@@ -47,12 +50,15 @@ const pretend = vi.hoisted(() => {
       return this.ratio;
     }
     setSize() {}
+    setViewport() {}
+    setScissor() {}
+    setScissorTest() {}
     render(scene: Object3D, camera: Object3D) {
       scene.updateMatrixWorld();
       camera.updateMatrixWorld();
       // three.js's own rule: the shadow is drawn for every picture, unless told to wait until asked.
       const { enabled, autoUpdate, needsUpdate } = this.shadowMap;
-      this.pictures.push({ scene, shadow: enabled && (autoUpdate || needsUpdate) });
+      this.pictures.push({ scene, shadow: enabled && (autoUpdate || needsUpdate), cuts: this.localClippingEnabled });
       this.shadowMap.needsUpdate = false;
     }
     compileAsync(made: Object3D) {
@@ -581,6 +587,105 @@ describe("camera poses and fitting a part", () => {
 
   it("has no pose before a model shows", () => {
     expect(newStage().pose()).toBeNull();
+  });
+});
+
+describe("the tour's camera", () => {
+  const home: CameraPose = { position: [3, -2, 1.5], target: [0.1, 0, 0.5] };
+  const film: CameraPose = { position: [-2, -4, 1], target: [0, 0, 0.5] };
+  /** Half as high as the box, which is 800 by 600. */
+  const frame = { left: 133, top: 100, width: 533, height: 300 };
+
+  /** A stage with the camera at `home`. */
+  async function atHome() {
+    const stage = await staged();
+    stage.goTo(home);
+    play(40);
+    return stage;
+  }
+
+  /** Holds the camera at `pose` for `frames` frames, as the tour does. */
+  function hold(stage: Stage, frames: number, pose = film, within?: typeof frame) {
+    for (let shown = 0; shown < frames; shown++) {
+      stage.steer(pose, within);
+      play(1);
+    }
+  }
+
+  it("goes back to the view before it, also when the tour played on the whole stage in between", async () => {
+    const stage = await atHome();
+    hold(stage, 40, film, frame);
+    expect(apart(stage.pose()!, film)).toBeLessThan(1e-9);
+    // The tour takes the camera out of the frame, ends, and Camera view holds it again.
+    hold(stage, 5, { ...film, position: [0, -6, 2] });
+    stage.steer(null);
+    play(1);
+    hold(stage, 40, film, frame);
+    expect(apart(stage.pose()!, film)).toBeLessThan(1e-9);
+    stage.steer(null);
+    play(80);
+    expect(apart(stage.pose()!, home)).toBeLessThan(1e-9);
+  });
+
+  it("stays where your hand takes it, on its way or there, and tells it", async () => {
+    for (const frames of [3, 40]) {
+      const stage = await atHome();
+      const taken = vi.fn();
+      stage.watchTaken(taken);
+      hold(stage, frames, film, frame);
+      drag(40, 0);
+      expect(taken).toHaveBeenCalledTimes(1);
+      // The drag runs out, and then nothing moves it on or back.
+      play(120);
+      const rest = stage.pose()!;
+      play(60);
+      expect(apart(stage.pose()!, rest)).toBeLessThan(1e-3);
+      expect(taken).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("keeps a view of it that shows the machine as big once the picture has the whole stage", async () => {
+    const stage = await atHome();
+    const away = ({ position, target }: CameraPose) => Math.hypot(...position.map((at, axis) => at - target[axis]!));
+    expect(stage.viewNow()).toEqual(stage.pose());
+    hold(stage, 40, film, frame);
+    // The picture is half as high as the box: twice as far off shows as much in all of it.
+    expect(away(stage.viewNow()!)).toBeCloseTo(away(film) * 2, 6);
+    expect(away(stage.pose()!)).toBeCloseTo(away(film), 6);
+  });
+
+  it("frames a shot for a picture of the shape asked for, whatever shape the stage has", async () => {
+    const stage = await staged();
+    const away = (picture?: number) => stage.shotOf([], [0, -1, 0], undefined, picture)!.position[1];
+    expect(away(800 / 600)).toBeCloseTo(away(), 9);
+    // A machine as wide as it is high fits a narrow picture only from farther off.
+    expect(away(0.5)).toBeLessThan(away() - 1);
+  });
+
+  it("sees the whole machine while a cut shows on the stage, which then draws its own shadow again", async () => {
+    const stage = await staged();
+    stage.setCut({ normal: [0, -1, 0], at: 0 });
+    play(5);
+    const canvas = { clientWidth: 160, clientHeight: 90, width: 0, height: 0 };
+    const small = { ...canvas, getContext: () => ({ canvas, clearRect() {}, drawImage() {} }) };
+    const { pictures } = pretend.renderer;
+    const before = pictures.length;
+    stage.monitor(small as unknown as HTMLCanvasElement, film);
+    play(60);
+    const [second, view] = pictures.slice(before).filter(({ cuts }, at, all) => !cuts || all[at - 1]?.cuts === false);
+    expect(second).toMatchObject({ cuts: false, shadow: true });
+    expect(view).toMatchObject({ cuts: true, shadow: true });
+  });
+
+  it("tells the page that a view has no cut, also while the cut is put away", async () => {
+    const stage = await staged();
+    const told = vi.fn();
+    stage.watchCut(told);
+    stage.setCut({ normal: [0, -1, 0], at: 0 });
+    // Camera view shows none, though the page still has one.
+    stage.setCut(null);
+    stage.goTo(home);
+    expect(told).toHaveBeenLastCalledWith(null);
   });
 });
 

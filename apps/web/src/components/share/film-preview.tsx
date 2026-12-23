@@ -87,6 +87,7 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, 
   const backdrop = backdropOf(playback.background, dark);
   const ready = state === "ready";
   const tour = camera === TOUR;
+  const { skips } = video;
   const saved = views.find(({ id }) => id === camera);
   const { placement } = playback;
 
@@ -108,7 +109,7 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, 
 
   const from = useTourSet(view, motion, placement, timing, boxes);
   // The groups are measured as the machine opens: until then a camera has nothing to follow.
-  const made = useSettled(shots, from.settle, ready && tour && !own, video.shape);
+  const made = useSettled(shots, from.settle, ready && tour && !own, { shape: video.shape });
   const going = own ? shots : made.shots;
   /** Whether the film is known: a tour Kinemate made is, once the 3D view looked along it. */
   const known = !tour || own || made.done;
@@ -117,9 +118,9 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, 
   useEffect(() => {
     const stage = view.current;
     if (!ready || !known || !stage) return;
-    const film = tour ? tourFilm(from, motion, going, timing, calm) : stillFilm(motion, timing, Number(video.cycles));
+    const film = tour ? tourFilm(from, motion, going, timing, { skips, calm }) : stillFilm(motion, timing, Number(video.cycles));
     // The video never leaves a camera move out: only this preview does, for you.
-    plan.current = tour && calm ? tourFilm(from, motion, going, timing) : film;
+    plan.current = tour && calm ? tourFilm(from, motion, going, timing, { skips }) : film;
     if (tour && film) tellSeconds(film.seconds);
     if (!film || film.seconds === 0) return;
     let glaze = createGlazier(stage);
@@ -145,7 +146,7 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, 
       glaze({ glass: { step: null, tour: null } });
       stage.steer(null);
     };
-  }, [ready, known, tour, from, motion, going, timing, calm, video.cycles, ratio]);
+  }, [ready, known, tour, from, motion, going, timing, calm, skips, video.cycles, ratio]);
 
   const film: Recorder["record"] = async (job) => {
     const [stage, box, film] = [view.current, frame.current, plan.current];
