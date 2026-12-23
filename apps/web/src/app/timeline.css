@@ -615,6 +615,59 @@
   }
 }
 
+/*
+ * The camera's row, pinned under the ruler: its shots are `bar`s with their pictures. A line in the middle is a glide from one shot
+ * to the next, a dark block a fade, and a bare seam a cut. A part that no shot shows, which the film skips, is a quiet hatch.
+ */
+@utility shot-glide {
+  background-color: color-mix(in srgb, var(--km-ink) 55%, transparent);
+}
+@utility shot-fade {
+  background-color: var(--km-carbon);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+@utility shot-gap {
+  border-radius: var(--radius-bar);
+  color: var(--km-muted);
+  background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--km-ink) 8%, transparent) 0 1px, transparent 1px 6px);
+}
+/* The dark at the foot of a shot's picture, so its words and icon read on any machine. */
+@utility shot-shade {
+  background-image: linear-gradient(to top, color-mix(in srgb, var(--km-carbon) 78%, transparent), transparent 70%);
+}
+/* Where a new shot goes, with the view it starts from in it, and the sign that stands at its start. */
+@utility shot-new {
+  border-radius: var(--radius-bar);
+  outline: 1.5px dashed var(--km-live);
+  outline-offset: -1px;
+  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--km-surface) 45%, transparent);
+}
+@utility shot-plus {
+  border-radius: var(--radius-md);
+  background-color: var(--km-live);
+  color: var(--km-on-live);
+}
+/* The line from the chosen shot down to the step it starts with. */
+@utility shot-tie {
+  width: 1px;
+  background-color: var(--km-live);
+  &::after {
+    content: "";
+    position: absolute;
+    bottom: -2px;
+    left: -2px;
+    width: 5px;
+    height: 5px;
+    border-radius: 9999px;
+    background-color: inherit;
+  }
+}
+/* The small button on a seam between two shots, a `raised` button with the corner of a tag. */
+@utility seam-chip {
+  @apply raised;
+  border-radius: var(--radius-md);
+}
+
 /* What a bar is, beside it while you point at it: its row, what it does and when. Only to read; a click on the bar opens the step. */
 @utility bar-card {
   border-radius: 10px;

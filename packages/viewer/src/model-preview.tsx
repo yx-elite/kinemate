@@ -31,7 +31,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshot" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "viewOf" | "viewsOfAll" | "shotOf" | "steer" | "onScreen" | "middleOf" | "snapshots" | "film" | "inTheWayOf" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & {
+export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshot" | "snapshots" | "fitView" | "viewFrom" | "watchView" | "pose" | "viewNow" | "goTo" | "viewOf" | "viewsOfAll" | "shotOf" | "shotsOf" | "steer" | "watchTaken" | "eachFrame" | "monitor" | "cameraOnScreen" | "onScreen" | "floorAt" | "floorUnder" | "showPoints" | "middleOf" | "shotPicture" | "film" | "inTheWayOf" | "fliesPast" | "walksInto" | "clearWay" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & {
   frontInView(): Side | null;
   /** Where the cycle stands now, in seconds. */
   playhead(): number;
@@ -245,14 +245,24 @@ export function ModelPreview({
     viewFrom: (side) => stage.current?.viewFrom(side),
     watchView: (listener) => stage.current?.watchView(listener),
     pose: () => stage.current?.pose() ?? null,
+    viewNow: () => stage.current?.viewNow() ?? null,
     goTo: (pose) => stage.current?.goTo(pose),
     viewOf: (paths, from, cuts) => stage.current?.viewOf(paths, from, cuts) ?? null,
     viewsOfAll: (sides) => stage.current?.viewsOfAll(sides) ?? null,
-    shotOf: (paths, from, seconds) => stage.current?.shotOf(paths, from, seconds) ?? null,
-    steer: (pose, beside) => stage.current?.steer(pose, beside),
+    shotOf: (paths, from, seconds, picture) => stage.current?.shotOf(paths, from, seconds, picture) ?? null,
+    shotsOf: (paths, sides, seconds) => stage.current?.shotsOf(paths, sides, seconds) ?? sides.map(() => null),
+    steer: (pose, frame) => stage.current?.steer(pose, frame),
+    watchTaken: (listener) => stage.current?.watchTaken(listener),
+    eachFrame: (listener) => stage.current?.eachFrame(listener) ?? (() => undefined),
+    monitor: (canvas, pose) => stage.current?.monitor(canvas, pose),
+    cameraOnScreen: (pose) => stage.current?.cameraOnScreen(pose) ?? null,
     onScreen: (points) => stage.current?.onScreen(points) ?? points.map(() => null),
+    showPoints: (points, beside) => stage.current?.showPoints(points, beside),
+    floorAt: (at) => stage.current?.floorAt(at) ?? null,
+    floorUnder: (point) => stage.current?.floorUnder(point) ?? null,
     middleOf: (paths) => stage.current?.middleOf(paths) ?? null,
     snapshots: (shots, width, format) => stage.current?.snapshots(shots, width, format) ?? [],
+    shotPicture: (shot, width) => stage.current?.shotPicture(shot, width),
     film: (width, height) => stage.current?.film(width, height) ?? null,
     fitPart: (path) => stage.current?.fitPart(path),
     fitParts: (paths, gentle) => stage.current?.fitParts(paths, gentle),
@@ -260,6 +270,9 @@ export function ModelPreview({
     seeThrough: (target) => stage.current?.seeThrough(target),
     setGlass: (paths, from) => stage.current?.setGlass(paths, from),
     inTheWayOf: (views) => stage.current?.inTheWayOf(views) ?? [],
+    fliesPast: (poses, at) => stage.current?.fliesPast(poses, at) ?? false,
+    walksInto: (places, tall, at, apart) => stage.current?.walksInto(places, tall, at, apart) ?? [],
+    clearWay: (ways, at, looked, moving) => stage.current?.clearWay(ways, at, looked, moving) ?? { way: 0, glass: [] },
     setPlayhead: (seconds) => stage.current?.setPlayhead(seconds),
     play: (speed, loop, until) => stage.current?.play(speed, loop, until),
     pause: () => stage.current?.pause(),

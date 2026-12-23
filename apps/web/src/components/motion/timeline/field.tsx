@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Info } from "@/components/look/parts";
 
 /**
- * One setting of the step's card on a line: its name, an "i" for what it does when `info` says, and
+ * One setting of the step's or the shot's card on a line: its name, an "i" for what it does when `info` says, and
  * its control over the rest of the width, so every control starts and ends on the same lines,
  * however wide the panel is. `short` gives a short name less room.
  */
@@ -25,6 +25,16 @@ export function Stack({ label, info, mark, children }: { label: string; info?: R
         {mark}
       </span>
       {children}
+    </div>
+  );
+}
+
+/** One fact under the title of a card: its small name, and what it is. A long one wraps, never cut. */
+export function Fact({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col">
+      <dt className="text-(length:--fs-note) leading-4 text-muted-foreground">{name}</dt>
+      <dd className="text-(length:--fs-name) leading-4.5 font-semibold break-words tabular-nums">{children}</dd>
     </div>
   );
 }

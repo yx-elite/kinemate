@@ -2,12 +2,12 @@
 
 import { AWAY, type Belt, carriedThings, type ChosenStep, GROUND, type Group, type MotionFile, type MotionStep, moveFrom, moveSpeeds, moveTime, ownerOf, type PROFILES, type Start, startOfCycle, type StepSeeThrough, type Timing, waitingOn, waitsFor } from "@kinemate/schema";
 import { cn } from "cn";
-import { Check, ChevronDown, Lock, type LucideIcon, ScanEye, Sparkles, Trash2 } from "lucide-react";
+import { Check, ChevronDown, type LucideIcon, ScanEye, Sparkles, Trash2 } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { ActionButton } from "@/components/action-button";
 import { SparklesIcon } from "@/components/icons/sparkles";
 import { EVEN, Info } from "@/components/look/parts";
-import { DetailsCard } from "@/components/model/details-card";
+import { DetailsCard, ReadOnlyWhy } from "@/components/model/details-card";
 import { PanelHead } from "@/components/model/panel";
 import { CARD_FOOT } from "@/components/model/stage-card";
 import { Tool } from "@/components/model/stage-tools";
@@ -22,7 +22,7 @@ import { GLIDE } from "@/lib/glide";
 import { without } from "@/lib/without";
 import { KIND_ICONS } from "../proposal-view";
 import { ApprovedMark } from "./approve-check";
-import { Field, Stack } from "./field";
+import { Fact, Field, Stack } from "./field";
 import { NUDGE, waiting } from "./layout";
 import { ProfileGraph } from "./profile-graph";
 import { factOf, kindOf, shortWhy, startedBy } from "./step-facts";
@@ -189,12 +189,7 @@ export function StepCard({
       {/* A new step starts with fresh fields: what you were typing belonged to the step before. No line under the title, as on every card on the stage. */}
       <ScrollArea key={step.id} fade className="min-h-0 flex-auto" viewportClassName="card-fresh">
         <div className="card-fields flex flex-col gap-3 px-3 pt-1 pb-3.5">
-          {readOnlyWhy && (
-            <p className="-mb-1 flex gap-1.5 leading-4 text-muted-foreground">
-              <Lock aria-hidden size={12} className="mt-0.5 shrink-0" />
-              {readOnlyWhy}
-            </p>
-          )}
+          <ReadOnlyWhy>{readOnlyWhy}</ReadOnlyWhy>
           <dl className="grid grid-cols-2 gap-x-2">
             <Fact name={fact.name}>{fact.value}</Fact>
             <Fact name="When">
@@ -381,16 +376,6 @@ export function StepCard({
         </div>
       )}
     </DetailsCard>
-  );
-}
-
-/** One fact under the title: its small name, and what it is. A long one wraps, never cut. */
-function Fact({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col">
-      <dt className="text-(length:--fs-note) leading-4 text-muted-foreground">{name}</dt>
-      <dd className="text-(length:--fs-name) leading-4.5 font-semibold break-words tabular-nums">{children}</dd>
-    </div>
   );
 }
 

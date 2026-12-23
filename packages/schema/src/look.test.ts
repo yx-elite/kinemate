@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BACKGROUND_DEFAULTS, backedBy, Factory, gradedBy, laidOutBy, LEVELS, LIGHT_DEFAULTS, Light, litBy, LookFile, Quality, SUNS } from "./look.ts";
+import { BACKGROUND_DEFAULTS, backedBy, dollyOf, Factory, gradedBy, laidOutBy, LEVELS, LIGHT_DEFAULTS, Light, litBy, LookFile, Quality, SUNS, walkOf } from "./look.ts";
 
 describe("litBy", () => {
   it("lights a module nobody changed with the defaults and the default sun's place", () => {
@@ -40,6 +40,26 @@ describe("Light", () => {
     expect(LookFile.parse({ format: 1, views: [{ ...view, cut }] }).views?.[0]?.cut).toEqual(cut);
     expect(() => LookFile.parse({ format: 1, views: [{ ...view, cut: { ...cut, normal: [0, 0, 2] } }] })).toThrow();
     expect(() => LookFile.parse({ format: 1, views: [{ ...view, cut: { ...cut, at: Number.NaN } }] })).toThrow();
+  });
+});
+
+describe("the camera of a tour's shot", () => {
+  const shot = { id: "s1", title: "Into the cell", from: [0, -1, 1], move: "hold", seconds: 8 };
+  const read = (camera: unknown) => LookFile.parse({ format: 1, tour: { shots: [{ ...shot, camera }] } }).tour!.shots![0]!;
+  const at = (x: number) => ({ at: [x, 0, 0] });
+  const pose = { position: [0, -4000, 1000], target: [0, 0, 1000] };
+
+  it("goes from one view to another, or walks through points, and says which", () => {
+    const [dolly, walk, none] = [read({ start: pose, end: pose }), read({ points: [at(0), { ...at(4000), looks: "robot" }], eye: 1600 }), read(undefined)];
+    expect([dollyOf(dolly), walkOf(dolly)]).toEqual([{ start: pose, end: pose }, undefined]);
+    expect([dollyOf(walk), walkOf(walk)]).toEqual([undefined, { points: [at(0), { ...at(4000), looks: "robot" }], eye: 1600 }]);
+    expect([dollyOf(none), walkOf(none)]).toEqual([undefined, undefined]);
+  });
+
+  it("walks through two to twelve points, at a height a camera can be carried", () => {
+    const points = (count: number) => Array.from({ length: count }, (_, n) => at(n));
+    expect(walkOf(read({ points: points(12), eye: 300 }))!.points).toHaveLength(12);
+    for (const camera of [{ points: points(1), eye: 1600 }, { points: points(13), eye: 1600 }, { points: points(2), eye: 100 }, { points: points(2) }]) expect(() => read(camera)).toThrow();
   });
 });
 

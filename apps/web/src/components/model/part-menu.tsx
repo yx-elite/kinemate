@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import { Check, ChevronRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -13,10 +14,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkIt
  * One row of a menu on the stage: its icon and words, the key that does the same, and what it does, the page
  * it opens, or the smaller menu it opens beside it (`sub`, one level only). The rows of a smaller
  * menu can share one `onSub`, which hears the chosen row's `id`. A switch shows a tick while it is
- * on (`on`). `"line"` splits two groups.
+ * on (`on`). `detail` is a word or two at its right, such as what is chosen now. `"line"` splits two groups.
  */
 export type MenuEntry =
-  | { label: string; icon?: LucideIcon; shortcut?: ShortcutId; keys?: string; onClick?: () => void; href?: string; sub?: MenuEntry[]; onSub?: (id: string) => void; id?: string; on?: boolean; disabled?: boolean }
+  | { label: string; icon?: LucideIcon; shortcut?: ShortcutId; keys?: string; onClick?: () => void; href?: string; sub?: MenuEntry[]; onSub?: (id: string) => void; id?: string; on?: boolean; detail?: string; disabled?: boolean }
   | "line";
 
 /** Where a menu opens: at the pointer for a right-click, or under its "..." button. */
@@ -55,6 +56,9 @@ export function PartMenu({ anchor, title, entries, onClose }: { anchor: MenuAnch
   );
 }
 
+/** What a row says at its right, in quiet words. */
+const Detail = ({ children }: { children: string }) => <span className="ml-auto pl-4 text-xs text-muted-foreground tabular-nums">{children}</span>;
+
 /** The rows of a menu, and of the smaller menu a row opens. */
 function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id: string) => void }) {
   return entries.map((entry, index) => {
@@ -70,7 +74,8 @@ function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id: string
       <>
         {name}
         {(entry.shortcut || entry.keys) && <Keys id={entry.shortcut} keys={entry.keys} className="ml-auto pl-4 pointer-coarse:hidden" />}
-        {entry.on && <Check className={entry.shortcut || entry.keys ? "pointer-coarse:ml-auto" : "ml-auto"} />}
+        {entry.detail && <Detail>{entry.detail}</Detail>}
+        {entry.on && <Check className={entry.detail ? undefined : entry.shortcut || entry.keys ? "pointer-coarse:ml-auto" : "ml-auto"} />}
       </>
     );
     if (entry.sub)
@@ -78,7 +83,8 @@ function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id: string
         <DropdownMenuSub key={entry.id ?? entry.label}>
           <DropdownMenuSubTrigger>
             {name}
-            <ChevronRight className="ml-auto text-muted-foreground" />
+            {entry.detail && <Detail>{entry.detail}</Detail>}
+            <ChevronRight className={cn("text-muted-foreground", !entry.detail && "ml-auto")} />
           </DropdownMenuSubTrigger>
           <DropdownMenuContent side="right" align="start" sideOffset={0} alignOffset={-4} className="w-auto min-w-36">
             <Entries entries={entry.sub} onSub={entry.onSub} />

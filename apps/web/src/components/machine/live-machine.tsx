@@ -126,7 +126,7 @@ function Machine({ workspaceId, moduleId, revision, look, motion, shots, dark, a
       swayed += seconds;
       now += (aim - now) * (1 - Math.exp(-seconds * FOLLOW));
       frameAgain();
-      shown.steer(around(base, up, now * REACH + Math.sin((swayed / SWAY_SECONDS) * 2 * Math.PI) * SWAY), true);
+      shown.steer(around(base, up, now * REACH + Math.sin((swayed / SWAY_SECONDS) * 2 * Math.PI) * SWAY), "beside");
       frame = requestAnimationFrame(turn);
     };
     card.addEventListener("pointermove", follow);

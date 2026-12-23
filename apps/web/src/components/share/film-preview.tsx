@@ -7,7 +7,8 @@ import { backdropOf, type Drawn, type PreviewHandle, type PreviewState } from "@
 import { cn } from "cn";
 import { useReducedMotion } from "motion/react";
 import { type CSSProperties, type Ref, useCallback, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
-import { tourSet } from "@/components/tour/tour-set";
+import { useSettled } from "@/components/tour/use-settled";
+import { useTourSet } from "@/components/tour/use-tour-set";
 import { Button } from "@/components/ui/button";
 import { useDark } from "@/hooks/use-dark";
 import { moduleApi } from "@/lib/hrefs";
@@ -16,7 +17,7 @@ import { createGlazier, type FilmPlan, stillFilm, tourFilm } from "./film-plan";
 import { PlaybackView } from "./playback-view";
 
 /** Records the film on show: what you see is what you get. */
-export type Recorder = { /** Whether the machine shows, or never will. */ ready: boolean; record: (job: { format: FilmFormat; onMade: (made: number, all: number) => void; signal: AbortSignal }) => Promise<Blob> };
+export type Recorder = { /** Whether the film is ready to record, or never will be. */ ready: boolean; record: (job: { format: FilmFormat; onMade: (made: number, all: number, worked: number) => void; signal: AbortSignal }) => Promise<Blob> };
 
 /** The camera that goes through the showcase tour, and the one that shows the whole machine. Any other is the id of a saved view. */
 export const TOUR = "tour";
@@ -41,6 +42,8 @@ type Props = {
   camera: string;
   shots: readonly TourShot[];
   timing: Timing;
+  /** Says how long the film of the tour is, in seconds, now that the 3D view knows where its camera cuts. */
+  onTourSeconds: (seconds: number) => void;
   /** Nothing can be changed now: it records, or the video is saved. */
   closed: boolean;
   ref: Ref<Recorder>;
@@ -51,8 +54,9 @@ type Props = {
  * that stands still is yours to frame: drag to turn, scroll to zoom. While it records, it shows each
  * picture as it is made.
  */
-export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, timing, closed, ref }: Props) {
+export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, timing, onTourSeconds, closed, ref }: Props) {
   const { playback, revision } = set;
+  const own = set.shots !== undefined;
   const { motion, watermark, views } = playback;
   const view = useRef<PreviewHandle>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -83,8 +87,9 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, 
   const backdrop = backdropOf(playback.background, dark);
   const ready = state === "ready";
   const tour = camera === TOUR;
+  const { skips } = video;
   const saved = views.find(({ id }) => id === camera);
-  const { up } = playback.placement;
+  const { placement } = playback;
 
   useEffect(() => {
     // Heard after the 3D view, which watches its own box, took its new size.
@@ -102,15 +107,22 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, 
     at.current = 0;
   }, [camera]);
 
+  const from = useTourSet(view, motion, placement, timing, boxes);
+  // The groups are measured as the machine opens: until then a camera has nothing to follow.
+  const made = useSettled(shots, from.settle, ready && tour && !own, { shape: video.shape });
+  const going = own ? shots : made.shots;
+  /** Whether the film is known: a tour Kinemate made is, once the 3D view looked along it. */
+  const known = !tour || own || made.done;
+  const tellSeconds = useEffectEvent(onTourSeconds);
   // Plays the film round and round.
   useEffect(() => {
     const stage = view.current;
-    if (!ready || !stage) return;
-    const from = tourSet({ view, motion, up, timing, boxes });
-    const made = tour ? tourFilm(from, motion, shots, timing, calm) : stillFilm(motion, timing, Number(video.cycles));
+    if (!ready || !known || !stage) return;
+    const film = tour ? tourFilm(from, motion, going, timing, { skips, calm }) : stillFilm(motion, timing, Number(video.cycles));
     // The video never leaves a camera move out: only this preview does, for you.
-    plan.current = tour && calm ? tourFilm(from, motion, shots, timing) : made;
-    if (!made || made.seconds === 0) return;
+    plan.current = tour && calm ? tourFilm(from, motion, going, timing, { skips }) : film;
+    if (tour && film) tellSeconds(film.seconds);
+    if (!film || film.seconds === 0) return;
     let glaze = createGlazier(stage);
     let before = performance.now();
     const play = (now: number) => {
@@ -120,12 +132,12 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, 
         glaze = createGlazier(stage);
         return;
       }
-      const moment = made.at(at.current % made.seconds);
+      const moment = film.at(at.current % film.seconds);
       stage.setPlayhead(moment.playhead);
       if (moment.pose) stage.steer(moment.pose);
       glaze(moment);
       dim.current?.style.setProperty("opacity", String(moment.dark));
-      at.current = (at.current % made.seconds) + Math.min((now - before) / 1000, 0.1);
+      at.current = (at.current % film.seconds) + Math.min((now - before) / 1000, 0.1);
       before = now;
     };
     let next = requestAnimationFrame(play);
@@ -134,7 +146,7 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, 
       glaze({ glass: { step: null, tour: null } });
       stage.steer(null);
     };
-  }, [ready, tour, boxes, up, motion, shots, timing, calm, video.cycles, ratio]);
+  }, [ready, known, tour, from, motion, going, timing, calm, skips, video.cycles, ratio]);
 
   const film: Recorder["record"] = async (job) => {
     const [stage, box, film] = [view.current, frame.current, plan.current];
@@ -150,7 +162,7 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, 
     }
   };
   useImperativeHandle(ref, () => ({
-    ready: state !== "loading",
+    ready: state === "failed" || (ready && known),
     record(job) {
       const mine = last.current.then(() => film(job));
       last.current = mine.catch(() => undefined);

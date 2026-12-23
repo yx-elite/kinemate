@@ -40,7 +40,9 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
   const views = set?.playback.views ?? [];
   // Another version may not have the view, and a camera that stands still before a machine that does too makes no film.
   const camera = share.moves && (picked === START || views.some(({ id }) => id === picked)) ? picked : TOUR;
-  const seconds = camera === TOUR ? tourSeconds(shots, times) : times.cycle * Number(kept.cycles);
+  /** How long the tour of `of` is once the preview knows where its camera cuts: a cut takes no time. */
+  const [cut, setCut] = useState({ of: shots, skips: kept.skips, seconds: 0 });
+  const seconds = camera !== TOUR ? times.cycle * Number(kept.cycles) : cut.of === shots && cut.skips === kept.skips && cut.seconds > 0 ? cut.seconds : tourSeconds(shots, times, kept.skips);
   const { shape, quality, frames } = kept;
   const format = useMemo(() => formatOf({ shape, quality, frames }), [shape, quality, frames]);
 
@@ -67,16 +69,12 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
       await new Promise((done) => setTimeout(done, 50));
       signal.throwIfAborted();
     }
-    let began: number | undefined;
     const video = await recorder.current.record({
       format,
       signal,
-      onMade(made, all) {
-        const now = performance.now();
-        began ??= now;
-        const elapsed = (now - began) / 1000;
+      onMade(made, all, worked) {
         // The first pictures build what the rest use again, so they say little of how long it takes.
-        setMade({ made, all, left: elapsed > 1.5 ? timeLeft(((all - made) * elapsed) / made) : undefined });
+        setMade({ made, all, left: worked > 1500 ? timeLeft(((all - made) * worked) / made / 1000) : undefined });
       },
     });
     return api.postBytes(`${moduleApi(workspaceId, moduleId, "share/video")}?${new URLSearchParams({ name: share.fileName })}`, SharedFile, video, signal);
@@ -90,6 +88,7 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
     shots,
     timing: times,
     seconds,
+    tellTourSeconds: (found: number) => setCut({ of: shots, skips: kept.skips, seconds: found }),
     format,
     /** Why a video can't be made with these choices here. */
     cannot,

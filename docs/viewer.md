@@ -585,19 +585,42 @@ not cut short and a small screw can be framed close up.
 ### The tour's camera
 
 The showcase tour (see "The showcase tour" in `docs/motion.md`) moves the camera itself, each frame.
-Five more calls on the preview's handle serve it. `shotOf(paths, from, seconds)` works out where a
+These calls on the preview's handle serve it. `shotOf(paths, from, seconds)` works out where a
 shot's camera stands, as `viewOf` does, but framed in the whole box, because no card covers the
 machine while a tour plays. It frames the parts where they stand at each of the cycle's `seconds`,
 so a part that travels stays in the picture, with room for the camera's move (`SHOT_ROOM`). It shows
 at least a share of the machine's size, so a small part is not filled edge to edge, and at most 40%
 of it across the floor (`SHOT_MOST`): a long part, such as a belt, is framed round its middle, and the
 shot's move travels along the rest. A shot of parts looks from 18° above them (`SHOT_HEIGHT`), low, as
-a camera beside the machine; one from the top stays above. No `paths` frame the whole machine. `steer(pose)` holds the camera at a pose until the next call: no glide, no
-turning by hand, and the picture fills the whole box. `steer(null)` gives the camera back.
+a camera beside the machine; one from the top stays above. No `paths` frame the whole machine. `shotsOf(paths,
+sides, seconds)` does the same from several sides, and measures the machine only once. `steer(pose)` holds the camera at a pose until the next call: no glide, no
+turning by hand, and the picture fills the whole box. `steer(pose, frame)` puts the picture in a rectangle
+of the box instead, for Camera view: the frame shows exactly what a box of its shape would, the scene goes
+on round it (`picture-frame.ts`), and your hand can take the camera, which `watchTaken` hears.
+`steer(null)` glides the camera back to the view before. `eachFrame(listener)` calls `listener` in each frame, once the cycle and
+the camera stand where it draws them, so what is laid over the view moves with it.
 `onScreen(points)` says where points of the machine fall on the box, for the Callout look's line and
-ring and the camera path, and `middleOf(paths)` where the middle of some parts stands now.
-`snapshots(shots, width)` draws a small picture of each shot's pose, with the cycle at its time, as
-PNG data addresses, for the Tour card and the storyboard; the view on screen stays as it was.
+ring, `cameraOnScreen(pose)` how to draw a camera that stands on the machine, and `middleOf(paths)` where the
+middle of some parts stands now. `measure(paths)` gives the box round some parts as they are drawn, the same
+wherever the cycle has them now, and hidden or not: a camera that follows a part goes by its middle.
+`shotPicture(shot, width)` draws a small picture of a shot's pose, in the film's shape, with the cycle at its
+time, its own see-through parts and no section cut, as a PNG data address, for the camera's row and the shot's card; the
+view on screen stays as it was. `monitor(canvas, pose)` keeps in a canvas what a camera sees now, drawn at most four times
+a second, and not at all where the view is slow.
+`fliesPast(poses, seconds)` says whether a camera that goes through `poses` flies past a part so close
+that it sweeps across the picture, or through one (`fly-past.ts`): a part that reaches into a box right
+in front of the camera, as deep as 30% of the way to what it looks at and 8% to each side. It takes
+about 7 ms for a glide on a cell of 10,264 parts.
+
+`clearWay(ways, seconds, looked, moving)` picks the side a shot looks from (`cover.ts`). Each way is the
+camera's places through a shot from one side. 45 rays go from the camera to the part of the picture
+that the parts looked at fill. A way is clear when, from each of those places, other parts meet at most
+20% of the rays before 80% of the way, and none sweeps past the camera. When no way is clear, the one
+where parts meet the fewest is taken. From the chosen side, 480 rays find each thin post that is still
+in the way: those parts become glass. A part that touches what is looked at, such as the housing round
+a rod, becomes glass only when such parts cover more than 70% of it, and a belt's own frame never
+does. See-through parts count as solid here, and the picture is the whole box, as the tour shows it,
+also while a card lies over it.
 
 `film(width, height)` is for making a video (`record-film.ts`, see "The video" in `docs/share.md`). Until
 its `end()`, the 3D view draws only the pictures asked for, `width` by `height` pixels: `draw({ after,
@@ -609,10 +632,20 @@ at once.
 How the camera moves within a shot is `shotPose(base, move, u, up)` in `tour-camera.ts`: a slow,
 even pace with soft ends, as a camera on a dolly, that keeps what the shot shows in the picture and
 stays near its framing. `dollyPose(start, end, u)` moves a shot that sets its own camera straight
-from its start to its end, with the same pace. `glidePose(from, to, t)` goes from one shot to the
+from its start to its end, with the same pace. `walkCamera(way, eye, up)` in `walk.ts` gives where a camera
+that walks stands and looks, along a `walkWay` through points on the floor (see "Walking" in `docs/motion.md`). `glidePose(from, to, t)` goes from one shot to the
 next: what it looks at moves straight across while the camera swings round it. `playhead()` on the
 handle says where the cycle stands, so **Set start** can set a following camera back to its step's
 start.
+
+A walk stands on the floor, so three calls find it. `floorAt(at)` gives the place on the floor under a place on
+the page, to drag a point along it, and null over the horizon or far off the machine. `floorUnder(point)` gives the place on
+the floor right under a point. `showPoints(points, beside)` glides back, from the side you look from, until some
+points show in what the cards leave free. `walksInto(places, tall, seconds, apart)` says what a person walks into on
+the way through some places, each with the first place where they do (`walked-into.ts`): a box 45 cm wide, from the
+knee to the top of the head, goes from each place to the next. A thing is a whole sub-assembly of up to 3 m, such
+as a gate, and else the part. A sub-assembly that holds one of `apart`, such as what the walk looks at, never counts
+as one thing.
 
 **Section** in the stage's bar cuts the machine open, to see inside a guard or a housing. It works
 as a tool with OK and Cancel, as in a CAD program:

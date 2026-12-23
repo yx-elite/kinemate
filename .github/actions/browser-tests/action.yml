@@ -1,0 +1,56 @@
+name: Browser tests
+description: Runs the browser tests of a built app, all of them or one part, and keeps the recordings of those that failed
+
+inputs:
+  part:
+    description: Which part of the tests to run, such as 1/4. Empty runs them all.
+    default: ""
+  weights:
+    description: How big each part is, as shares of the list of tests in its order, such as 65:29:32:84
+    default: ""
+  recordings:
+    description: The name the recordings are kept under
+    required: true
+  network-share:
+    description: Runs the tests tagged @share once more, on a network share (Windows only)
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Install browser for tests
+      shell: bash
+      run: pnpm --filter web exec playwright install chromium
+
+    # `--fully-parallel` lets Playwright split a big file too, such as model.spec.ts: without it one
+    # part got 93 tests and another 21. Each part still runs one test at a time.
+    - name: Browser tests
+      shell: bash
+      env:
+        PART: ${{ inputs.part }}
+        PWTEST_SHARD_WEIGHTS: ${{ inputs.weights }}
+      run: pnpm e2e ${PART:+--fully-parallel --shard=$PART}
+
+    # Processing writes into the workspace, so it is tested once more on a network share: a second
+    # helper must open what the first one made there. Each run empties its recordings folder first, so
+    # this one gets its own, inside the folder that is kept below.
+    - name: Browser tests on a network share
+      if: inputs.network-share == 'true'
+      shell: pwsh
+      env:
+        KINEMATE_E2E_WORKSPACES: '\\localhost\kme2e\e2e-workspaces'
+      run: |
+        New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\kme2e" | Out-Null
+        New-SmbShare -Name kme2e -Path "$env:RUNNER_TEMP\kme2e" -FullAccess Everyone | Out-Null
+        pnpm e2e --grep "@share" --output test-results/share
+
+    # A failed browser test leaves a recording of what the page drew and did. Tests that pass on
+    # the second try leave one too. Open it with `pnpm --filter web exec playwright show-trace`.
+    - name: Keep recordings of failed browser tests
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.recordings }}
+        path: apps/web/test-results/
+        if-no-files-found: ignore
+        retention-days: 7

@@ -3,7 +3,7 @@
 import { type Held, type MotionFile, type MotionStep, ownerOf, startOfCycle, type Timing, waitsFor } from "@kinemate/schema";
 import { Minus, Plus, Scan } from "lucide-react";
 import { AnimatePresence } from "motion/react";
-import { type MouseEvent as ReactMouseEvent, type PointerEvent, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Tool } from "@/components/model/stage-tools";
 import { useSavedChoices } from "@/components/saved-choices";
@@ -24,6 +24,7 @@ import { LEAST_WINDOW, Overview, WHOLE } from "./overview";
 import { pointedStore } from "./pointed";
 import { GridLines, LABEL_PAD, marksOf, RulerMarks } from "./ruler";
 import { barWords, type Hue, plain, roundsOf, signsOf, standsNow, startsFrom } from "./rows";
+import { NAMES, type RowScale, SNAP } from "./scale";
 import type { Phase, Player } from "./use-player";
 import { PAD, sharp, useWindow } from "./use-window";
 import type { wordsFor } from "./words";
@@ -32,8 +33,6 @@ import type { wordsFor } from "./words";
 const RULER = 18;
 /** How much one press of a zoom button zooms. */
 const ZOOM_STEP = 5 / 3;
-/** How wide the names stand left of the bars, in pixels, when nothing over them says so. */
-const NAMES = 236;
 /** How far across the view the playhead gets while the cycle plays, as a share of it: from there on it stands still and the bars go by. */
 const FOLLOW = 0.7;
 /** Where the view puts a time it jumps to, as a share of its width. */
@@ -99,13 +98,13 @@ type Props = {
   linksOn?: boolean;
   /** Whether the timeline is folded, so nothing of it shows: then nothing in it moves along with the playhead. */
   idle?: boolean;
+  /** The camera's row, pinned under the ruler: what draws it at the ruler's scale, and the chosen shot's own step, which a line ties it to. */
+  camera?: { row: (scale: RowScale) => ReactNode; tie: { from: number; step: string } | null };
 };
 
 export type Ghost = { ids: ReadonlySet<string>; was: readonly { id: string; owner: string; start: number; end: number }[] };
 export type Cursor = { step: string; grip: "start" | "end"; held: boolean };
 
-/** How close, in pixels, a dragged bar snaps to the end or start of another step. */
-const SNAP = 8;
 /** How far, in pixels, the pointer goes before a press on a bar becomes a drag. */
 const DRAG_AFTER = 3;
 
@@ -123,6 +122,8 @@ const idFrom = (event: { target: EventTarget }, what: "step" | "row") => (event.
  * step it waits for and to those that wait for it; click it to choose its step. Click the ruler, or
  * drag along it, to move the playhead.
  *
+ * The camera's row (`camera`) stays right under the ruler while the rows scroll.
+ *
  * A long cycle opens zoomed in, and the bars go by while it plays. The strip over the ruler shows the
  * whole cycle and which part is in sight. Zoom with its window's ends, the buttons, a pinch, or Ctrl or ⌘
  * and the wheel, round the pointer. The names stay, and a folded section shows all its steps on its heading.
@@ -131,7 +132,7 @@ const idFrom = (event: { target: EventTarget }, what: "step" | "row") => (event.
  * over the strip are moved by transform, outside React, and React draws only the rows whose steps
  * start or end, and only what is near the view.
  */
-export function TimelineChart({ motion, timing, sections, hues, phase, player, words, selected, onSelect, folded, onFold, find, onFind, count, names = NAMES, tools, onDrag, base, onApprove, onAdd, onMenu, held: holders, ghost, cursor, least = 0, chainOn = false, linksOn = false, idle = false }: Props) {
+export function TimelineChart({ motion, timing, sections, hues, phase, player, words, selected, onSelect, folded, onFold, find, onFind, count, names = NAMES, tools, onDrag, base, onApprove, onAdd, onMenu, held: holders, ghost, cursor, least = 0, chainOn = false, linksOn = false, idle = false, camera }: Props) {
   const sizes = SIZES[useSavedChoices().choices.textSize];
   const { times } = timing;
   const root = useRef<HTMLDivElement>(null);
@@ -172,6 +173,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
     const move = `translateX(${-scroll.current}px)`;
     if (marksLayer.current) marksLayer.current.style.transform = move;
     if (lanesLayer.current) lanesLayer.current.style.transform = move;
+    for (const layer of parts.current.slides) layer.style.transform = move;
     keepWords(parts.current.words, scroll.current, width);
     placeWindow(parts.current, view.sight(), span, width);
     // The bar under the pointer went elsewhere: its card goes. A drawing in the same place leaves it.
@@ -378,6 +380,12 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
   useEffect(() => {
     if (selected !== null && !searching) reveal(selected);
   }, [selected, searching]);
+  // So does the row of the chosen shot's own step.
+  const tie = camera?.tie;
+  const tied = tie?.step;
+  useEffect(() => {
+    if (tied !== undefined) reveal(tied);
+  }, [tied]);
   const cursorOn = cursor?.step;
   useEffect(() => {
     if (cursorOn !== undefined) reveal(cursorOn);
@@ -408,6 +416,8 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
     // Near the right edge its name goes on the left, so it stays in sight.
     return { x, y: line.top + line.tall / 2, flip: x > wide - 80 };
   })();
+
+  const tieLine = tie && lineOf(tie.step);
 
   /** Where the ruler starts, from the window's left, read once as you press: then each move is a sum. */
   const rulerLeft = useRef(0);
@@ -575,6 +585,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
           </div>
         </div>
       </div>
+      {camera?.row({ px, perSecond, wide, zoomed, names })}
       <ScrollArea viewportRef={setRowsBox} className="min-h-0 flex-1">
         <div className="relative grid min-h-full" style={{ ...columns, height: tall }}>
           <ul aria-label="Rows" className="relative overflow-hidden border-r" onPointerOver={(event) => setOver(idFrom(event, "row"))} onPointerLeave={leave} onContextMenu={(event) => menu(event, false)}>
@@ -660,6 +671,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
                 <PointedLinks map={map} store={pointed} selected={selected} />
                 {player.playing && <LiveLinks map={map} phase={phase} selected={selected} />}
               </svg>
+              {tie && tieLine && <span aria-hidden className="shot-tie pointer-events-none absolute top-0 z-[2]" style={{ left: px(tie.from), height: Math.round(tieLine.top + tieLine.tall / 2) }} />}
               <AnimatePresence>{cursorAt && <KinoraCursor key="kinora" x={cursorAt.x} y={cursorAt.y} held={cursor!.held} flip={cursorAt.flip} />}</AnimatePresence>
             </div>
           </div>
@@ -726,6 +738,7 @@ function useLeaving(lines: readonly Line[]): readonly (Line & { out: boolean })[
 type Label = { element: HTMLElement; x: number; wide: number };
 /** What the chart moves outside React: found once after each drawing, so no frame looks for anything. */
 type Parts = {
+  slides: HTMLElement[];
   head: HTMLElement | null;
   clock: HTMLElement | null;
   labels: Label[];
@@ -737,12 +750,13 @@ type Parts = {
   shades: { left: HTMLElement | null; right: HTMLElement | null };
   wholeHead: HTMLElement | null;
 };
-const NO_PARTS: Parts = { head: null, clock: null, labels: [], fills: [], adds: [], stands: [], words: [], window: null, shades: { left: null, right: null }, wholeHead: null };
+const NO_PARTS: Parts = { slides: [], head: null, clock: null, labels: [], fills: [], adds: [], stands: [], words: [], window: null, shades: { left: null, right: null }, wholeHead: null };
 
 function collect(root: HTMLElement, whole: HTMLElement): Parts {
   const all = (what: string) => [...root.querySelectorAll<HTMLElement>(`[data-${what}]`)];
   const pair = (said: string | undefined) => (said ?? "").split("|").map(Number) as [number, number];
   return {
+    slides: all("slides"),
     head: root.querySelector("[data-playhead]"),
     clock: root.querySelector("[data-clock]"),
     labels: all("label").map((element) => {

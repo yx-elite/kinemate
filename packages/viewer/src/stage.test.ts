@@ -15,6 +15,8 @@ const pretend = vi.hoisted(() => {
     style = {};
     clientWidth = 800;
     clientHeight = 600;
+    width = 800;
+    height = 600;
     ownerDocument = new EventTarget();
     setPointerCapture() {}
     releasePointerCapture() {}
@@ -31,8 +33,9 @@ const pretend = vi.hoisted(() => {
     domElement = new Element();
     shadowMap = { enabled: false, type: 0, autoUpdate: true, needsUpdate: false };
     info = { render: { calls: 0, triangles: 0 } };
-    /** Each picture: what it showed, and whether the shadow was drawn again for it. */
-    pictures: { scene: Object3D; shadow: boolean }[] = [];
+    localClippingEnabled = false;
+    /** Each picture: what it showed, whether the shadow was drawn again for it, and whether a cut showed in it. */
+    pictures: { scene: Object3D; shadow: boolean; cuts: boolean }[] = [];
     /** What had its shaders built. */
     compiled: Object3D[] = [];
     constructor() {
@@ -47,12 +50,15 @@ const pretend = vi.hoisted(() => {
       return this.ratio;
     }
     setSize() {}
+    setViewport() {}
+    setScissor() {}
+    setScissorTest() {}
     render(scene: Object3D, camera: Object3D) {
       scene.updateMatrixWorld();
       camera.updateMatrixWorld();
       // three.js's own rule: the shadow is drawn for every picture, unless told to wait until asked.
       const { enabled, autoUpdate, needsUpdate } = this.shadowMap;
-      this.pictures.push({ scene, shadow: enabled && (autoUpdate || needsUpdate) });
+      this.pictures.push({ scene, shadow: enabled && (autoUpdate || needsUpdate), cuts: this.localClippingEnabled });
       this.shadowMap.needsUpdate = false;
     }
     compileAsync(made: Object3D) {
@@ -606,6 +612,191 @@ describe("camera poses and fitting a part", () => {
   });
 });
 
+describe("the tour's camera", () => {
+  const home: CameraPose = { position: [3, -2, 1.5], target: [0.1, 0, 0.5] };
+  const film: CameraPose = { position: [-2, -4, 1], target: [0, 0, 0.5] };
+  /** Half as high as the box, which is 800 by 600. */
+  const frame = { left: 133, top: 100, width: 533, height: 300 };
+
+  /** A stage with the camera at `home`. */
+  async function atHome() {
+    const stage = await staged();
+    stage.goTo(home);
+    play(40);
+    return stage;
+  }
+
+  /** Holds the camera at `pose` for `frames` frames, as the tour does. */
+  function hold(stage: Stage, frames: number, pose = film, within?: typeof frame) {
+    for (let shown = 0; shown < frames; shown++) {
+      stage.steer(pose, within);
+      play(1);
+    }
+  }
+
+  it("goes back to the view before it, also when the tour played on the whole stage in between", async () => {
+    const stage = await atHome();
+    hold(stage, 40, film, frame);
+    expect(apart(stage.pose()!, film)).toBeLessThan(1e-9);
+    // The tour takes the camera out of the frame, ends, and Camera view holds it again.
+    hold(stage, 5, { ...film, position: [0, -6, 2] });
+    stage.steer(null);
+    play(1);
+    hold(stage, 40, film, frame);
+    expect(apart(stage.pose()!, film)).toBeLessThan(1e-9);
+    stage.steer(null);
+    play(80);
+    expect(apart(stage.pose()!, home)).toBeLessThan(1e-9);
+  });
+
+  it("stays where your hand takes it, on its way or there, and tells it", async () => {
+    for (const frames of [3, 40]) {
+      const stage = await atHome();
+      const taken = vi.fn();
+      stage.watchTaken(taken);
+      hold(stage, frames, film, frame);
+      drag(40, 0);
+      expect(taken).toHaveBeenCalledTimes(1);
+      // The drag runs out, and then nothing moves it on or back.
+      play(120);
+      const rest = stage.pose()!;
+      play(60);
+      expect(apart(stage.pose()!, rest)).toBeLessThan(1e-3);
+      expect(taken).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("keeps a view of it that shows the machine as big once the picture has the whole stage", async () => {
+    const stage = await atHome();
+    const away = ({ position, target }: CameraPose) => Math.hypot(...position.map((at, axis) => at - target[axis]!));
+    expect(stage.viewNow()).toEqual(stage.pose());
+    hold(stage, 40, film, frame);
+    // The picture is half as high as the box: twice as far off shows as much in all of it.
+    expect(away(stage.viewNow()!)).toBeCloseTo(away(film) * 2, 6);
+    expect(away(stage.pose()!)).toBeCloseTo(away(film), 6);
+  });
+
+  it("frames a shot for a picture of the shape asked for, whatever shape the stage has", async () => {
+    const stage = await staged();
+    const away = (picture?: number) => stage.shotOf([], [0, -1, 0], undefined, picture)!.position[1];
+    expect(away(800 / 600)).toBeCloseTo(away(), 9);
+    // A machine as wide as it is high fits a narrow picture only from farther off.
+    expect(away(0.5)).toBeLessThan(away() - 1);
+  });
+
+  it("sees the whole machine while a cut shows on the stage, which then draws its own shadow again", async () => {
+    const stage = await staged();
+    stage.setCut({ normal: [0, -1, 0], at: 0 });
+    play(5);
+    const canvas = { clientWidth: 160, clientHeight: 90, width: 0, height: 0 };
+    const small = { ...canvas, getContext: () => ({ canvas, clearRect() {}, drawImage() {} }) };
+    const { pictures } = pretend.renderer;
+    const before = pictures.length;
+    stage.monitor(small as unknown as HTMLCanvasElement, film);
+    play(60);
+    const [second, view] = pictures.slice(before).filter(({ cuts }, at, all) => !cuts || all[at - 1]?.cuts === false);
+    expect(second).toMatchObject({ cuts: false, shadow: true });
+    expect(view).toMatchObject({ cuts: true, shadow: true });
+  });
+
+  it("tells the page that a view has no cut, also while the cut is put away", async () => {
+    const stage = await staged();
+    const told = vi.fn();
+    stage.watchCut(told);
+    stage.setCut({ normal: [0, -1, 0], at: 0 });
+    // Camera view shows none, though the page still has one.
+    stage.setCut(null);
+    stage.goTo(home);
+    expect(told).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe("a walk on the floor", () => {
+  const apartFrom = (one: readonly number[], other: readonly number[]) => Math.hypot(...one.map((at, axis) => at - other[axis]!));
+
+  it("finds the floor under a place on the page, where it draws that place, and none over the horizon", async () => {
+    const stage = await staged();
+    stage.goTo({ position: [0, -6, 2], target: [0, 0, 0.5] });
+    play(40);
+    const place = [1.5, -2, 0] as const;
+    const [at] = stage.onScreen([place]);
+    expect(apartFrom(stage.floorAt(at!)!, place)).toBeLessThan(1e-6);
+    // The middle of the top edge looks up into the sky.
+    stage.goTo({ position: [0, -6, 1], target: [0, 0, 1] });
+    play(40);
+    expect(stage.floorAt({ x: 400, y: 10 })).toBeNull();
+  });
+
+  it("finds the floor right under or over a point, also of a machine drawn with Y up", async () => {
+    const stage = await staged();
+    expect(apartFrom(stage.floorUnder([1, 2, 3])!, [1, 2, 0])).toBeLessThan(1e-9);
+    stage.setPlacement("y", "+z");
+    play(5);
+    // The box is drawn from 0 to 1 along Z, and stands half a metre to each side of 0 along Y.
+    expect(apartFrom(stage.floorUnder([1, 2, 3])!, [1, -0.5, 3])).toBeLessThan(1e-9);
+  });
+
+  it("glides back until a far walk shows between the cards, from the side you look from, and stays where it shows already", async () => {
+    const stage = await staged();
+    const home: CameraPose = { position: [0, -4, 3], target: [0, 0, 0.5] };
+    stage.goTo(home);
+    play(60);
+    const beside = { left: 200, right: 250, top: 60, bottom: 200 };
+    const walk = [[0, -9, 0], [3, -5, 0], [0, -1, 0]];
+    stage.showPoints(walk, beside);
+    play(120);
+    for (const at of stage.onScreen(walk)) {
+      expect(at!.x).toBeGreaterThanOrEqual(beside.left - 1);
+      expect(at!.x).toBeLessThanOrEqual(800 - beside.right + 1);
+      expect(at!.y).toBeGreaterThanOrEqual(beside.top - 1);
+      expect(at!.y).toBeLessThanOrEqual(600 - beside.bottom + 1);
+    }
+    const side = ({ position, target }: CameraPose) => new Vector3(...position).sub(new Vector3(...target)).normalize();
+    expect(side(stage.pose()!).distanceTo(side(home))).toBeLessThan(1e-3);
+    const rest = stage.pose()!;
+    stage.showPoints(walk, beside);
+    play(60);
+    expect(apart(stage.pose()!, rest)).toBeLessThan(1e-6);
+  });
+
+  it("shows points in a free part that lies far to a side", async () => {
+    const stage = await staged();
+    stage.goTo({ position: [0, -4, 0.5], target: [0, 0, 0.5] });
+    play(60);
+    const beside = { left: 500, right: 100, top: 60, bottom: 200 };
+    const across = [[-10, 0, 0], [10, 0, 0]];
+    stage.showPoints(across, beside);
+    play(120);
+    for (const at of stage.onScreen(across)) {
+      expect(at!.x).toBeGreaterThanOrEqual(beside.left - 1);
+      expect(at!.x).toBeLessThanOrEqual(800 - beside.right + 1);
+    }
+  });
+
+  it("walks into a small sub-assembly as one thing, and into a part of a big one as the part, but not into what is hidden", async () => {
+    pretend.size.splice(0, 3, 0.2, 0.2, 1.8);
+    // A gate of two leaves in a fence 8 metres long, and a post of the fence itself. The box stands at the end of the walk.
+    pretend.extras.push(
+      { path: "Machine/Gate/Leaf:1", side: 0.5, at: [-0.2, -3, 1] },
+      { path: "Machine/Gate/Leaf:2", side: 0.5, at: [0.2, -3, 1] },
+      { path: "Machine/Fence/Post:1", side: 0.4, at: [0, -5, 1] },
+      { path: "Machine/Fence/Post:2", side: 0.4, at: [8, -5, 1] },
+      { path: "Machine/Duct", side: 0.2, at: [0, -4, 0.1] },
+    );
+    const stage = await staged();
+    const walk = Array.from({ length: 29 }, (_, n) => [0, -7 + n * 0.25, 0]);
+    const met = stage.walksInto(walk, 1.7, 0);
+    expect(met.map(({ path }) => path)).toEqual(["Machine/Fence/Post:1", "Machine/Gate", "Machine/Box"]);
+    // The first stands 2 metres on, the gate 4 and the box 7: each starts a little before its middle.
+    expect(met.map(({ near }) => near)).toEqual([7, 14, 27]);
+    // The gate that holds what someone looks at is no thing of its own: only the leaf counts.
+    expect(stage.walksInto(walk, 1.7, 0, ["Machine/Gate/Leaf:2"]).map(({ path }) => path)).toEqual(["Machine/Fence/Post:1", "Machine/Gate/Leaf:1", "Machine/Gate/Leaf:2", "Machine/Box"]);
+    stage.setHidden(["Machine/Gate"]);
+    play(5);
+    expect(stage.walksInto(walk, 1.7, 0).map(({ path }) => path)).toEqual(["Machine/Fence/Post:1", "Machine/Box"]);
+  });
+});
+
 describe("a carried thing that leaves the machine", () => {
   const finding = { evidence: "Seen in the drawing", sure: "high" as const };
   /** The pallet leaves in the first second of the cycle. */
@@ -862,6 +1053,23 @@ describe("playing a cycle", () => {
     // Another module's cycle with no proposal either is not the same one.
     stage.setMotion(ownSteps, "m2/r1");
     expect(heard).toHaveBeenLastCalledWith(0, false, 0, 0);
+  });
+
+  it("measures a part as it is drawn, wherever the cycle has it now and hidden or not", async () => {
+    lifted();
+    const stage = await staged();
+    const drawn = stage.measure(["Machine/Lift"])!;
+    expect(drawn[0][2]).toBeCloseTo(1000);
+    stage.setMotion(lifting);
+    stage.setPlayhead(1);
+    play(2);
+    expect(stage.middleOf(["Machine/Lift"])![2]).toBeCloseTo(1.2);
+    expect(stage.measure(["Machine/Lift"])![0][2]).toBeCloseTo(1000);
+    stage.setHidden(["Machine/Lift"]);
+    play(2);
+    expect(stage.middleOf(["Machine/Lift"])).toBeNull();
+    expect(stage.measure(["Machine/Lift"])![0][2]).toBeCloseTo(1000);
+    expect(stage.measure(["Machine/Gone"])).toBeNull();
   });
 
   it("measures the groups again only when their parts change, not on each edit of the steps", async () => {

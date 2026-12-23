@@ -144,7 +144,7 @@ answers with `suggest_views`, and you add the views you want from the card in th
 also cut the machine, to show what a guard hides: its preview shows the cut, and the view keeps it.
 `/tour` is the same: Kinora reads `tour_guide`, how to film any machine and where each product
 stands as each step starts, then answers with `suggest_tour`, and its card in the chat plays the tour
-from any shot. **Use tour** puts it in the Tour card in place of yours, and Undo brings yours back.
+from any shot. **Use tour** puts its shots on the timeline in place of yours, and Undo brings yours back.
 Picking a command only writes its words into the box, so you can add to them or change them before
 you send.
 

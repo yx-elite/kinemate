@@ -35,7 +35,7 @@ libraries that apps import.
   in a job folder and saves its result in the workspace cache. See `docs/geometry.md`
 - `packages/viewer/`: the 3D view in the browser (`@kinemate/viewer`), with three.js.
   `<ModelPreview>` shows the machine, picks, hides and cuts parts, and plays its motion and the
-  showcase tour. It never touches the disk. Its scene is
+  showcase tour, also through the tour's camera. It never touches the disk. Its scene is
   the workspace's frame: Z up, metres. See `docs/viewer.md`, also for how fast it is and how to
   measure that again (`pnpm e2e:local`)
 - `packages/share/`: writes a machine as one offline HTML file (`@kinemate/share`): what goes out,
@@ -124,9 +124,10 @@ and `uv sync --locked` (the AI run tests start the Python tool box). Then, at th
 - **Check**, one job per system, also on Linux: `pnpm lint`, `pnpm build`, `pnpm test`, `pnpm test:race`,
   `ruff check`, `ruff format --check`, `pytest`, then both Python apps. On Windows it also runs the
   lock race on a network share.
-- **Browser tests**, two parts on macOS and four on Windows: `pnpm e2e --fully-parallel --shard=1/4`
-  and so on, each part on its own computer. Part 3 on Windows also runs the `@share` tests on a
-  network share. GitHub often has too few free Macs, so macOS gets fewer parts.
+- **Browser tests** (`.github/actions/browser-tests`), four parts on Windows: `pnpm e2e --fully-parallel
+  --shard=1/4` and so on, each part on its own computer. Part 3 also runs the `@share` tests on a
+  network share. macOS runs them all in its Check job, after the checks: GitHub often has too few free
+  Macs, so a run asks for one Mac only.
 
 GitHub cancels a job that waits 15 minutes for a free computer, most often a Mac. It is not a failed
 test: the job has no steps. `.github/workflows/rerun.yml` re-runs those jobs by itself, up to 20
@@ -464,8 +465,15 @@ truth files say what moves and where each pin is; the score can't score them yet
       while you point at it. See "The top row and its tabs" in `docs/desktop.md`.
     - `glass`: the sticky top bar only. Over a still or dimmed page, glass just looks grey.
     - `shell`: the frame around the panel and the page.
-    - `still`: a small picture of a shot of the showcase tour, in the Tour card and the storyboard.
-    - `tile`: the small square behind an icon of a list, such as in Search.
+    - `still`: a small picture of a shot of the showcase tour, on the shot's card.
+    - `shot-glide`, `shot-fade`, `shot-gap`, `shot-new`, `shot-shade`, `shot-tie` and `seam-chip`: the camera's
+      row on the timeline. A line, a dark block or a bare seam is how the film goes from one shot to the next,
+      a quiet hatch a part no shot shows, a dashed shape the shot you are about to add, a dark foot under the
+      words on a picture, a line from the chosen shot to its step, and a small button on a seam.
+    - `point-mark`: a point of a camera's walk, by its number, on the floor of the machine and on the shot's card: a
+      dark 22 px square with a light edge, the same in both themes, so it reads on floor and steel alike.
+    - `tile`: the small square behind a panel row's icon. Every row gets the same tile; the
+      current page is shown by its raised row, not by colour.
     - `tag`: small chips such as "Soon", through `<Tag>`, in the main font, 11 px. Never for keys.
     - `stage`: the grid behind a 3D preview. `stage-floor` is the same fill with no lines, for
       a 3D view that draws its own floor grid.

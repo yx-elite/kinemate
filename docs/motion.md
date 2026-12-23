@@ -470,29 +470,51 @@ Not yet: see-through glass doesn't follow moving parts.
 ## The showcase tour
 
 The tour shows the machine at work, as a short film to show a customer or a team: the camera goes
-from shot to shot while the cycle plays on, and never stops it. **Showcase tour** in the stage's bar
-on the Motion page opens the Tour card; **Play tour** there, or S on the stage, starts it. On Model
-and Look the same button takes you to Motion with the card open (`&tour=open` in the address).
+from shot to shot while the cycle plays, and skips what no shot shows. **Play the tour** in the stage's bar,
+or S, plays it on the whole stage of the Motion page. On Model and Look the same button takes you to
+Motion and plays it there (`&tour=play` in the address, which then forgets it). Its shots stand on the
+timeline, in the camera's row (below).
 
 **Shots.** A tour is a list of up to 20 shots (`Tour` in `@kinemate/schema`). Each has a title (48
 characters at most), maybe a few words, the parts it frames (the whole machine without them), the
 side it looks from (one of nine, from back left to front right, or the top), how the camera moves
 (`push` in, `orbit`, `crane` up, `slide` or `pull` back), how long it lasts once the camera got
-there (3 to 30 s), and maybe the step it shows. A shot may also set its own camera (`camera`), as a
+there, and maybe the step it shows. A shot may also set its own camera (`camera`), as a
 film crew places one: where it stands and what it looks at as the shot starts and as it ends, in mm
 in the drawing's axes. It goes from one to the other in a straight line with soft ends, and the
 side, move and parts step aside until it is taken off.
 
 **Following the product.** A product is somewhere else at each time of the cycle, so a shot is tied
-to the cycle by its step: it plays while that step runs. A shot's camera may also follow a carried
+to the cycle by its step and its place on the line (below). A shot's camera may also follow a carried
 thing or a moving group, or a part or sub-assembly inside one (`camera.follow`: an id or a path). Its
 poses are then where the camera stands with the cycle at the step's start (0 s for a shot with no
 step), and the whole camera moves with the middle of what it follows as the cycle plays on, so a
 pallet filmed on the belt stays in the picture, and so does a gripper at the end of a turning arm,
 which swings far from the arm's middle (`cameraFrame` and `followOf` in
-`apps/web/src/components/tour/tour-path.ts`). A part goes with the group it is in: the 3D view finds
-where it stands once, and the group's move takes it from there. While none of it shows, such as a
-hidden fastener, the camera follows the group's middle.
+`apps/web/src/components/tour/tour-path.ts`). A part goes with the group it is in: the 3D view measures
+it once as it is drawn (`measure`), hidden or not, and the group's move takes it from there. For a part
+that a new STEP file no longer has, the camera follows the group's middle.
+
+**Walking.** A shot's camera may also walk over the floor, as a person who shows someone round
+(`camera.points`, 2 to 12, and `camera.eye`, `ShotWalk` in `@kinemate/schema`):
+
+- **The way.** One smooth line goes through all the points, at an even pace with a soft start and stop
+  (`walkWay` and `walked` in `packages/viewer/src/walk.ts`). The points are kept in mm in the drawing's axes, and are put
+  on the floor each time the way is worked out (`onFloor`), so a machine you stand higher later is still
+  walked past on its floor. The camera is `eye` mm over it: 1600 at first, 300 to 5000.
+- **The look.** Each point looks at a group, a part or a sub-assembly, wherever it stands by then
+  (`looks`), or **Straight ahead**. Between two points the camera turns from the one look to the other, as a
+  head turns (`walkCamera`). Straight ahead is where the way goes over the next 1.2 m, so the camera turns
+  before a bend, and turns round step by step where the way goes back on itself.
+- **The first walk.** **Walk** starts with two points, from under where the shot's camera stands straight on to
+  what it looks at. It ends 1.5 m before that, or before the first thing in its way, and goes no faster than
+  0.7 m a second (`firstWalk` in `walk-edits.ts`). It looks at what the shot's step moves, or else at what the
+  shot shows.
+- **What it goes through.** The 3D view looks for what a person as tall as the eye height and 10 cm would walk
+  into, 45 cm wide, with the machine as it stands when the walk is there (`walksInto`, `bumpsOf`). A cable duct
+  you step over doesn't count. A red dot on the way and a line on the shot's card say "Goes through Gate", and
+  **See through** there has the shot look through it. With **See through** on Auto the shot looks through all of it
+  by itself, but never through what it looks at.
 
 **The way into a shot.** Each shot says how the tour goes into it from the shot before, or from
 where the camera stands as the tour starts (`transition`). Left out, the camera glides there in
@@ -507,47 +529,163 @@ that moment, so the way in lands on a moving thing without a jump.
 **See through.** A shot may draw parts see-through while it shows, so a gripper inside a guard or a
 pallet behind a frame stays in sight (`seeThrough`). Left out, nothing turns see-through, which suits
 most shots. `auto` finds the parts in the way once, as the tour starts: rays from where the camera
-stands as it arrives, halfway and at its end to what the shot looks at (what it follows, else its
-parts or its step's parts), with the cycle where it will be then, and turns the parts they meet to
+stands as it arrives, halfway and at its end to what the shot looks at (what it follows or a walk
+looks at, else its parts or its step's parts), with the cycle where it will be then, and turns the parts they meet to
 glass while the shot shows (`inTheWayOf` on the 3D view, `glassOf` in
 `apps/web/src/components/tour/tour-set.ts`). A list of paths turns those parts to glass instead.
-**See through** in a shot's row of the Tour card picks Off, Auto or the part selected on the stage;
+**See through** on the shot's card picks Off, Auto or the part selected on the stage;
 while some are chosen, **+** adds the selected part to them. The glass fades in as the shot starts
-and out as it ends, and is gone when the tour stops. It stays where the parts were found: a moving
+and out as it ends, or once the camera has glided away from it (`glassAt`), and is gone when the tour stops. It stays where the parts were found: a moving
 part's glass doesn't move with it (see below).
 
-**Timing.** The way into a shot takes as long as its transition. A shot of a step gets
-there half a second before its step starts (`TOUR_SETTLE`), in the first loop of the cycle that
-leaves it time to come, or joins a long move late while a second of it is still to come. Until the
-camera must set out, the shot before stays on screen and its move goes on more slowly. The tour
-starts with the cycle where its first shot of a step is on time, so nothing waits
-(`tourTimes` and `tourStart`). At the end it starts again from the first shot, with the cycle where
-it is.
+**The line.** The shots stand on one line of time that runs on through the cycles: second `t` of the
+cycle's loop `n` is at `(n - 1) × cycle + t`. Each shot says where it stands (`TourShot`):
+
+- `at`: when the camera is there, in seconds from the start of its step, or from the start of the cycle
+  for a shot with no step. Half a second before the step (`-0.5`, `TOUR_SETTLE`) is the usual place. A
+  shot of a step moves with that step when the cycle changes.
+- `cycle`: which loop it stands in, from 1. Left out, the first.
+- `seconds`: how long it stays there. A shot you keep may last 1 to 600 s, and run on over the end of the
+  cycle.
+
+A shot is a block on the line, from when the camera is there to when it sets off (`blocksOf`). The way
+in lies before the block. Two blocks never overlap: a later shot, with its way in, cuts the one before it
+short. A shot with nothing left is covered, and the film leaves it out.
+
+**The film.** `filmOf` turns the line into what plays, and the live tour, Camera view, the video and
+its length all use it (`packages/schema/src/tour.ts`):
+
+- Shots that follow one another play as one run, and the cycle never stops in it. A gap of up to 1 s
+  beyond the way in (`TOUR_BRIDGE`) is bridged: the shot before stays on.
+- A longer gap is skipped, and the cycle jumps over it. A skip is a cut, or a fade when the next shot
+  fades in. It is never a glide, as the machine jumps. In a fade the shot before plays on until the
+  picture is dark, and the next one plays from there.
+- The live tour first goes from where the camera stands to its first shot. The machine waits at the start
+  of the cycle while it does. A video opens on the first shot at once.
+- At the end the tour fades and starts again (`againOf`). When its end meets the first shot's place in the
+  next loop, nothing jumps: the camera goes there as that shot says.
+
+**Shots with no place.** A tour from before shots had places, and one Kinora suggests, has no `at`.
+`onLine` gives each shot its place, and nothing is written to `look.json` until you change the tour:
+
+- A shot of a step gets there half a second before its step starts, in the first loop that leaves the
+  camera time to come. It joins a long move late while a second of it is still to come (`TOUR_SEEN`).
+- A shot with no step follows the one before it at once. So does every shot of a machine with no cycle,
+  and a shot whose step is gone from the cycle, also when it has a place. It is of no step from then on,
+  so your next change to the tour leaves it there.
+- Shots with no step at the start end as the camera sets off for the first step. With too little time
+  before that step, the first of them gets shorter, but never under 3 s. Else they open the first loop,
+  and the step's shot comes when it can.
 
 **The tour made from the motion.** Until the builder changes it, the tour is made from the cycle
-(`autoTour` in `apps/web/src/components/tour/auto-tour.ts`): the whole machine orbited, then each
-belt and moving group once, then one full cycle pulled back from. After each shot comes the mover whose
-step the camera can reach first, so the tour hardly ever waits for the cycle to come round. Each mover
-is shown in a move out from where it stands, such as a lift going up, never in one that brings it home. A belt is followed with a slide, a lift craned, a slide pushed in on
-and a turn orbited. Each shot lasts as long as its step and a little, at most 8 s. A belt is seen
-square to its way, so the slide follows it; the other shots take turns between the front corners.
+(`autoTour` in `apps/web/src/components/tour/auto-tour.ts`): the whole machine orbited, then the belts
+and moving groups one after the other, then one full cycle pulled back from. Each mover is shown in a
+move out from where it stands, such as a lift going up, never in one that brings it home. Movers that
+always move at the same times, such as the four rods of a clamp, share one shot. A belt is followed
+with a slide, a lift craned, a slide pushed in on and a turn orbited. Each shot lasts as long as its
+step and a little, at most 8 s. A machine with many movers gets shorter shots, at most 6 s or 5 s, so they
+all fit in the 80 s between the first shot and the last.
+
+The tour stands on the line from the start of the cycle, and never just waits for the next step
+(`planOf`):
+
+- Next comes the first step the camera can reach of a mover not seen yet, in this loop or a later one.
+- Of the movers it can reach within 4.5 s of that, the one that moves least often goes first, as it gives
+  the fewest chances. The tour is also planned with less patience, and the plan that shows the most wins,
+  then the one with longer shots, then the one over fewer loops.
+- The shot before holds a wait of up to 4.5 s. The film skips a longer one with a cut.
+
+The 3D view then looks along the tour and settles it (`settle` in `tour-set.ts`):
+
+- **A clear side.** Each shot of a step tries the front corners, the front, the ends, the back and the
+  top, and takes the first side where hardly anything stands in front of what it shows (`clearShot` in
+  `tour-path.ts`, `clearWay` on the 3D view). A belt is first tried square to its way, so the slide
+  follows it. What still stands in the way there, such as a fence, turns to glass for that shot. The
+  mover's own housing stays solid unless it hides it, and a thing that moves is never glass.
+- **The load too.** A shot of a belt also frames what the belt carries, as a pallet is often far bigger
+  than the belt under it.
+- **Cuts.** The camera glides from shot to shot, but cuts where it would fly past a post so close that
+  it sweeps across the picture, or through a guard (`withCuts` in `tour-path.ts`, `fliesPast` on the 3D
+  view). The shot before then stays on for the time the glide took (`goInto`), so the cycle never jumps
+  for the cut.
+
+This happens once, as the Motion page opens or a video of the tour is made, in small steps, one shot or one
+glide each, so the page keeps drawing (`useSettled`). The steps wait while you use the page or the cycle
+plays (`whenQuiet` in `quiet.ts`). Camera view, which shows the shots big, has them go one right after the
+other, and playing the tour or changing a shot finishes what is left at once. A tour the builder or Kinora
+made is never settled: it keeps its own sides, glass and ways in.
 A shot of parts films them close and low, as a camera beside the machine (see "The tour's camera"
 in `docs/viewer.md`).
 
-**The Tour card.** A list of the shots, each with a small picture of where its camera stands
-(`snapshots` in the 3D view), its move and a button that plays from it. A click opens its fields:
-title, words, view, camera, side, the way in (**Glide**, **Cut** or **Fade**), step, what it shows (the machine, the step's parts or the shot's
-own parts) and length. **Set start** and **Set end** keep where the 3D view's camera stands now as
-the shot's own camera: its start or its end, the other end staying where it was (the same place the
-first time). For a camera that follows something, the pose is set back to where that thing stood as
-the step starts. **Follow** picks what it rides along with: a carried thing, a moving group, or the
-part chosen on the stage when a group moves it, with that group's name beside it. The reset button beside them gives
-the shot its own framing back. The row then says "Set view" or "Follows" in place of the move. Rows move by their grip, as saved views do. **Add shot** adds one at the end,
-and the reset button goes back to the tour made from the motion. Every change is one change of
-`look.json` (`tour`), so the stage's Undo takes it back. Only the builder changes the tour; everyone
-plays it.
+**The camera's row.** The first row of the timeline, pinned under the ruler, holds the tour's shots
+(`timeline/camera-row.tsx`). Each stands over the time it shows, as pictures of what its camera sees, with its
+move and as much of its title as fits. Between two shots a line is a glide, a dark block a fade, and a bare
+seam a cut; zoomed in, a small button there picks another way. A quiet hatch is a part that no shot shows,
+which the film skips. A shot that a later one covers is a slim, faint bar. A tour that runs on through more
+cycles shows one of them at a time, picked beside the row's name.
 
-**Looks.** Three ways to show the words, picked in the Tour card or while the tour plays, and saved
+- **Drag** a shot to move it, or either end to stretch it. It snaps to its step, to the shots beside it and
+  to the playhead, and lasts at least a second.
+- **+** at the playhead adds a shot from the view you see now: pick its move. It runs to where the camera
+  sets off for the next shot, 10 s at most. A double click on an empty part of the row does the same there.
+- **From a part or a row.** A right-click on a part in the 3D view or in the parts tree, or its "...", has
+  **Follow in a new shot** when the cycle moves it, and **Show in a new shot**, which holds still on it. The menu
+  of a group's row on the timeline has **Follow in a new shot** too, also for a copy. The shot looks from the side
+  you look from now, and what is in its way turns see-through (`filmThing` in `use-camera-line.ts`). The shot keeps
+  the thing's `parts`, so they stay solid, and **Kinemate's framing** frames them.
+- A right-click on a shot plays from it, splits it at the playhead (⌘B), makes a second one of it, sets its
+  way in and what it looks through, and deletes it (Delete). Shift and an arrow key move the chosen one.
+- The row's "..." plays the tour, sets how its words look, adds a cycle, asks Kinora for a tour, and makes the
+  tour from the motion again.
+
+A tour made from the motion says **Automatic**. The first change makes it yours: it is then never made
+again by itself. One that changes nothing, such as a shot dropped where it was, leaves
+it automatic. Every change is one change of `look.json` (`tour`), so the stage's Undo takes it back. Quick
+changes to one thing, such as a slider you pull, are one step of Undo together. A shot or a point of a walk
+that you add or take away is always a step of its own (`alone` in `use-choice.ts`). A
+shot needs no approving, unlike a step: it only says what the film shows, never how the machine moves. Only the
+builder changes the shots; everyone sees and plays them. The sums are in `tour-edits.ts` and
+`timeline/camera-layout.ts`, and the line itself in `tour/use-camera-line.ts`. A phone has no camera's row.
+
+**The pictures.** The 3D view draws each shot's picture once, one at a time, and keeps it, so Undo draws
+nothing again (`use-shot-pictures.ts`). They are framed for the film's 16:9, not for the window you have, and
+drawn again when the machine's look, or what is hidden, changes. A section cut never shows in one. The chosen shot's go first. Each waits only for its own shot to be
+looked along, so they come one after the other from the left. They come while the cycle plays too, with four
+times as long between two of them as one took, so it hardly stutters. The machine is never looked along
+then, so a shot that was not yet looked along shows as it was made until the machine rests.
+
+**Camera view and Free view.** A choice on the timeline's bar says what the stage shows. A click on a shot goes
+to Camera view.
+
+- **Camera view** shows the film at the playhead: the largest 16:9 picture that fits between the cards, with
+  the shot's words as the tour shows them, and the scene going on round it, dimmed (`tour/film-frame.tsx`). Play
+  plays the film there, skips included. The parts card is a chip, and a cut or the view cube don't show. Where
+  no shot is, it says so and offers **Add shot**. Take the view by hand and you are in Free view, from where the
+  camera stood; the shot stays as it was. A note then offers **Set start**, **Set end** and **Back to camera**.
+- **Free view** is the stage as ever. While a shot is chosen, its camera stands on the machine: where it starts,
+  where it ends, the way between and where it looks now (`tour/camera-on-machine.tsx`). A small picture under the
+  parts card shows what it sees, and a click on it goes back to Camera view.
+- **A walk in Free view** is drawn on the floor (`tour/walk-on-machine.tsx`): its way, its points by their
+  numbers, and a post under the camera that says how high it is. Drag a point to move it, or the small
+  round between two points to add one there. The arrow keys move the point you are at by 10 cm as you look at the
+  floor, or by 50 cm with Shift, and Delete takes it away. Past the first thing it goes through, the way is dashed.
+  A walk you just made opens here, with its whole way in sight.
+
+Neither redraws the page as the film plays: what follows it asks the line itself (`useSeen`).
+
+**The shot's card.** On the right, in the place of the step's card (`tour/shot-card.tsx`): the title, which you
+type over, what the camera does (**Hold**, **Push in**, **Pull back**, **Orbit**, **Slide**, **Crane up**,
+**Follow** or **Walk**), its first and last pictures, the step it **starts with**, and its **way in** (**Glide**, **Cut** or
+**Fade**). **Set** under a picture keeps where the 3D view's camera stands now as that end of the shot's own
+camera; the other end stays where it was. For a camera that follows something, the pose is set back to where
+that thing stood as the step starts. **Follow** rides along with what the shot's step moves, or the part chosen on
+the stage when a group moves it; a list then picks another. The shot starts from where it did, and goes with the
+thing from there. **Walk** shows the points of the walk in place of the two pictures, each with what the camera
+looks at there, **+** for one more a few steps on, and the eye height. Under **More** are its words, its length, what it
+looks through, the side it looks from, and **Kinemate's framing**, which takes its own camera off again.
+**Play shot** plays it alone.
+
+**Looks.** Three ways to show the words, picked in the row's "..." or while the tour plays, and saved
 in `look.json` as `tour.look`:
 
 - **Cinema** (the default): black bars above and below, and the title large at the bottom left.
@@ -562,14 +700,8 @@ Escape or S ends the tour, Space pauses it, and the arrow keys go to the shot be
 takes those keys first, also when it was started from the chat. For someone who asked for less
 motion the camera cuts from shot to shot and holds still in each.
 
-**Camera path.** **Camera path** in the Tour card shows how the camera flows, from above or from
-the side: a numbered pin where each shot starts, a line with an arrow for its move, and dotted lines
-for the glides. Under it, the storyboard, one picture a shot, and a ruler of the shots against the
-steps they wait for. **Run the camera** sends a marker along the path while the machine moves, and
-the view stays yours to turn.
-
 **Kinora.** `/tour` asks Kinora for a tour. It reads `tour_guide` first: how to film any machine,
 as a film crew would, with this machine's numbers and where each product stands as each step starts.
 Then it answers with `suggest_tour`, placing each camera close to what it shows, and its card in the
-chat plays the tour from any shot; **Use tour** puts it in the Tour card, and Undo brings yours back (see
+chat plays the tour from any shot; **Use tour** puts its shots on the timeline, and Undo brings yours back (see
 "Suggested tour" in `docs/ai-runs.md`).
