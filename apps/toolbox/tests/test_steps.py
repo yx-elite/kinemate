@@ -6,6 +6,7 @@ import copy
 import json
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -62,11 +63,15 @@ def _server(
 
 
 def _takes_changes(
-    folder: Path, answer: str | None = "Accept", check: str | None = None
+    folder: Path,
+    answer: str | None = "Accept",
+    check: str | None = None,
+    then: Callable[[], None] = lambda: None,
 ) -> list[dict[str, Any]]:
     """Answers every change handed in to `folder` with `answer`, and the helper's `check` of the
     motion after it, as the helper does once the change is in the motion or the engineer answered.
-    Gives the changes, in the order they came."""
+    `then` is what the helper writes before it answers. Gives the changes, in the order they
+    came."""
     taken: list[dict[str, Any]] = []
 
     def take() -> None:
@@ -79,6 +84,7 @@ def _takes_changes(
                 taken.append(json.loads(found.read_text(encoding="utf-8")))
                 reply = found.with_name(found.name.replace(".change.", ".answer."))
                 said = {"format": 1, "answer": answer}
+                then()
                 write_json(reply, said if check is None else said | {"check": check})
             time.sleep(0.05)
 

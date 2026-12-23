@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useKept } from "@/hooks/use-kept";
 import { useKeptWidth } from "@/hooks/use-kept-width";
+import { afterPaint } from "@/lib/after-paint";
 import { byDay, timeText } from "@/lib/when";
 import { api } from "@/lib/api";
 import { windowId } from "@/lib/window-id";
@@ -36,6 +37,8 @@ import { landChip } from "./land-chip";
 import { useAgentChoice } from "./agent-choice";
 import { barMoves, DockNews, type Mention, PromptBar } from "./prompt-bar";
 import { type Refs, RefsProvider } from "./ref-mark";
+import { useTourHere } from "@/components/tour/suggested-tour";
+import { changesWhat } from "./change-words";
 import { type Asked, type Chosen, chosenKey, isRef, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey } from "./refs";
 import { repeatedAsk, sameWords, skillName } from "./skill-words";
 import { SkillNote, type SkillNoteState, useSkills } from "./skills";
@@ -56,7 +59,7 @@ type Tool = Extract<ChatItem, { kind: "tool" }>;
 /** The things a chat points at so far: those of your turns. */
 const chatRefsOf = (chat: ChatState) => refsOf(chat.items.flatMap((item) => (item.kind === "you" ? [item] : [])));
 
-/** What the stage may ask of the chat: open it about steps chosen on the timeline, or parts and groups of the machine, as chips above its box, ready for your words. */
+/** What the stage may ask of the chat: open it about steps or shots chosen on the timeline, or parts and groups of the machine, as chips above its box, ready for your words. */
 export type ChatHandle = {
   ask: (asked: readonly Asked[]) => void;
   /** Puts words in the box, for you to change and send, such as one of the commands. */
@@ -96,7 +99,7 @@ type Props = {
   motion?: MotionFile | null;
   /** Hears what Kinora does on the timeline as its run goes on: never what it did before the page read the chat. */
   onAct?: (act: KinoraAct) => void;
-  /** Hears the steps of the change that waits for your Accept, for the timeline's preview, or null when none waits. */
+  /** Hears the change that waits for your Accept, for its preview, or null when none waits. */
   onPending?: (change: PendingChange | null) => void;
   /** The machine's parts and sub-assemblies, which the @ list offers after its belts and groups. */
   listed?: readonly Listed[];
@@ -124,6 +127,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const { canEdit } = useBuilder();
   const run = useRun(workspaceId, moduleId);
   const { followed } = run;
+  const tour = useTourHere();
   const [page, setPage] = useState<Page>({ kind: "now" });
   /** The run you put aside with **New chat**, so the bar waits for a new one. */
   const [putAside, setPutAside] = useState<string>();
@@ -134,7 +138,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
    */
   const [sent, setSent] = useState<{ message: string; find: boolean; id?: string; turns: number; cut?: number; chips?: Chosen[] }>();
   const [draft, setDraft] = useState("");
-  /** The steps and the numbered things your next message is about, chosen on the timeline, the part menu or the @ list. */
+  /** The steps, the shots and the numbered things your next message is about, chosen on the timeline, the part menu or the @ list. */
   const [chips, setChips] = useState<Chosen[]>([]);
   /** The number under the pointer in the chat's words, whose pin lights up in 3D. */
   const [lit, setLit] = useState<number | null>(null);
@@ -193,7 +197,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   }, [followed, onAct]);
   /** The change that waits for your Accept, whose preview the timeline shows. */
   const pending = current && chat ? changeWaiting(chat) : undefined;
-  useEffect(() => onPending?.(pending ? { steps: pending.steps, groups: pending.groups } : null), [pending?.id, onPending]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => onPending?.(pending ? { steps: pending.steps, groups: pending.groups, shots: pending.shots } : null), [pending?.id, onPending]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onPending?.(null), [onPending]);
 
   const look = going && open && page.kind === "now" ? newestLook(chat?.items ?? []) : undefined;
@@ -313,7 +317,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     // An edited message is sent again without chips: they belong to the message you write now.
     // The chips get their numbers for the chat they go to, and your words go along.
     const { chips: about, draft: message } = settle(editing ? [] : chips, onward ? chatRefs : [], words);
-    const { steps, refs } = splitChosen(about);
+    const { steps, shots, refs } = splitChosen(about);
     setStartError(undefined);
     setSent({ message, find, id: editing ? undefined : onward, turns: editing ? from : onward ? turns : 0, cut: editing ? from : undefined, ...(about.length > 0 && { chips: about }) });
     if (!editing) setChips([]);
@@ -321,7 +325,13 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     setPage({ kind: "now" });
     if (!editing) setDraft("");
     if (!open) openChat();
-    run.start({ message, find, chat: onward, ...(editing && { from }), ...(steps.length > 0 && { steps }), ...(refs.length > 0 && { refs }) }, choice).then(
+    // The 3D view may still have to look along the tour, which holds the page up: your message shows first.
+    const start = async () => {
+      await afterPaint();
+      const line = tour?.sent();
+      return run.start({ message, find, chat: onward, ...(editing && { from }), ...(steps.length > 0 && { steps }), ...(shots.length > 0 && { shots }), ...(refs.length > 0 && { refs }), ...(line && { line }) }, choice);
+    };
+    start().then(
       ({ id }) => setSent((now) => now && { ...now, id }),
       (failed: unknown) => {
         setSent(undefined);
@@ -519,7 +529,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       return (
         <div className="flex w-full flex-col items-center gap-2">
           <AskStack waiting={waiting} chatStart={Date.parse(current.run.startedAt)} motion={motion ?? null} onAnswer={run.answer} onPermit={run.permit} onDecide={run.decide} onOpen={openChat} />
-          <DockNews mark={<WorkingMark />} words={pending && !canEdit ? `${AGENT} asks to change the motion` : waiting.length > 0 ? `${AGENT} needs your answer` : `${AGENT} is working`} meta={<Ticking from={turnStart} />} onOpen={openChat} />
+          <DockNews mark={<WorkingMark />} words={pending && !canEdit ? `${AGENT} asks to change ${changesWhat(pending)}` : waiting.length > 0 ? `${AGENT} needs your answer` : `${AGENT} is working`} meta={<Ticking from={turnStart} />} onOpen={openChat} />
         </div>
       );
     }

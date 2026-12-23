@@ -37,7 +37,7 @@ def _in(truth: dict[str, Any], path: str) -> str:
     return f"{truth['name']}/{path}"
 
 
-def test_offers_nineteen_tools_and_the_eleven_that_look_only_read(server: MCPServer) -> None:
+def test_offers_its_tools_and_those_that_look_only_read(server: MCPServer) -> None:
     async def tools() -> Any:
         async with Client(server) as client:
             return (await client.list_tools()).tools
@@ -45,7 +45,9 @@ def test_offers_nineteen_tools_and_the_eleven_that_look_only_read(server: MCPSer
     found = {tool.name: tool for tool in anyio.run(tools)}
     speak = {"ask_engineer", "submit_proposal", "change_steps", "add_step", "remove_step"}
     speak |= {"change_group", "ask_to_change_approved", "propose_see_through"}
+    speak |= {"change_shots", "add_shot", "remove_shot"}
     shows = {"cycle", "play", "select_steps", "suggest_views", "tour_guide", "suggest_tour"}
+    shows |= {"camera_line"}
     assert set(found) == LOOK_TOOLS | shows | speak
     assert all(found[name].annotations.read_only_hint for name in LOOK_TOOLS | shows)
     assert not any(found[name].annotations.read_only_hint for name in speak)
@@ -270,6 +272,28 @@ def test_the_tour_guide_gives_the_playbook_and_the_machines_numbers(
     told = answer(known, "tour_guide")
     assert told["cycle"] == "The cycle lasts 4 s."
     assert told["machine"]["front"] == "-X"
+
+
+def test_the_tour_guide_gives_a_long_cycle_in_stretches(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    facts = tmp_path / "tour.txt"
+    steps = [f"- {at} s to {at + 2} s, step s{at}: {'x' * 1000}" for at in range(150)]
+    end = "- End of the cycle, 152 s: the box."
+    facts.write_text("\n".join(["The cycle lasts 152 s.", *steps, end]), encoding="utf-8")
+    server = make_server_for(conveyor[0], tour=str(facts))
+    told = answer(server, "tour_guide")
+    first = told["cycle"].split("\n")
+    assert first[0] == "The cycle lasts 152 s."
+    goes_on = len(first) - 2
+    assert first[-1].endswith(f"call tour_guide with `start` {goes_on} for the rest.")
+    # From there on it gives the cycle alone, with the step that still goes on then.
+    more = answer(server, "tour_guide", start=goes_on)
+    assert list(more) == ["cycle"]
+    assert more["cycle"].startswith(f"- {goes_on - 1} s to {goes_on + 1} s, step s{goes_on - 1}")
+    assert len(more["cycle"]) < 65_000
+    assert "step s149" in answer(server, "tour_guide", start=140)["cycle"]
+    assert answer(server, "tour_guide", start=200)["cycle"] == "No step goes on after 200 s."
 
 
 def test_refuses_a_camera_inside_a_part_or_looking_away(

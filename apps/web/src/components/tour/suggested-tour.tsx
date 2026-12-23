@@ -1,20 +1,24 @@
 "use client";
 
-import type { SuggestedTour, TourShot } from "@kinemate/schema";
+import type { MotionFile, SentLine, SuggestedTour, TourShot } from "@kinemate/schema";
 import { Check, Clapperboard, Play } from "lucide-react";
 import { createContext, type ReactNode, use, useMemo, useState } from "react";
 import { newId } from "@/components/model/views-card";
 import { Button } from "@/components/ui/button";
 import { AGENT } from "@/lib/agent";
 import { shotMove } from "./camera-moves";
+import { numbersOf, type ShotNames } from "./shot-words";
 
 /**
  * The module's tour, for the chat: the builder's own shots, if any, as they are kept, a way to play
  * shots from the one of an id, and `use` to keep shots as the tour (null for the one made from the
- * motion), left out in a window that doesn't build.
+ * motion), left out in a window that doesn't build. `line` is the tour's shots on the timeline, whoever
+ * made them, and `sent` gives it as it goes with a message to Kinora.
  */
 export type TourHere = {
   own?: readonly TourShot[];
+  line: readonly TourShot[];
+  sent: () => SentLine | undefined;
   play: (shots: readonly TourShot[], first: string) => void;
   use?: (shots: readonly TourShot[] | null) => void;
 };
@@ -23,6 +27,16 @@ const TourContext = createContext<TourHere | null>(null);
 /** Gives the chat under it the module's tour, so Kinora's suggested tour can be played and used. */
 export function TourProvider({ value, children }: { value: TourHere; children: ReactNode }) {
   return <TourContext value={value}>{children}</TourContext>;
+}
+
+/** The module's tour, for the chat under a `TourProvider`. Null outside one. */
+export const useTourHere = () => use(TourContext);
+
+const NO_SHOTS: readonly TourShot[] = [];
+/** What names the shots of Kinora's changes: their numbers on the tour's line now, and what moves. */
+export function useShotNames(motion: MotionFile | null): ShotNames {
+  const line = useTourHere()?.line ?? NO_SHOTS;
+  return useMemo(() => ({ numbers: numbersOf(line), motion }), [line, motion]);
 }
 
 /** A shot's fields but its id, in one order, so two shots can be compared. */
@@ -43,7 +57,7 @@ const isUsed = (shots: readonly TourShot[], suggested: SuggestedTour) =>
  * timeline in place of the builder's. A tour used here shows Undo, which brings the one before back.
  */
 export function SuggestedTourCard({ suggested }: { suggested: SuggestedTour }) {
-  const here = use(TourContext);
+  const here = useTourHere();
   const shots = useMemo(() => suggested.map((shot, at) => ({ ...shot, id: `kinora-${at}` })), [suggested]);
   /** The tour before "Use tour", null for the one made from the motion, so Undo can bring it back. */
   const [before, setBefore] = useState<readonly TourShot[] | null>();

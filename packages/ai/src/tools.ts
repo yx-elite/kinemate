@@ -27,6 +27,10 @@ export const TOOLBOX_TOOLS = [
   "suggest_views",
   "tour_guide",
   "suggest_tour",
+  "camera_line",
+  "change_shots",
+  "add_shot",
+  "remove_shot",
 ];
 
 /**
@@ -85,6 +89,12 @@ function suggestedTour(shots: unknown): { tour?: SuggestedTour } {
   return read.success ? { tour: read.data } : {};
 }
 
+/** `doing` and how many of `thing` the list `changes` names: "Changing a step", "Changing 3 steps". */
+function counted(changes: unknown, doing: string, thing: string): string {
+  const count = Array.isArray(changes) ? changes.length : 1;
+  return count === 1 ? `${doing} a ${thing}` : `${doing} ${count} ${thing}s`;
+}
+
 /** A number of seconds as the chat writes it: "1.25", not "1.250". */
 const secondsOf = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? Math.round(value * 100) / 100 : undefined);
 
@@ -115,10 +125,8 @@ export function toolWords(name: string, input: Record<string, unknown>): ToolWor
       return { words: "Handing in what moves", paths: [] };
     case "cycle":
       return { words: "Reading the cycle", paths: [] };
-    case "change_steps": {
-      const count = Array.isArray(input.changes) ? input.changes.length : 1;
-      return { words: count === 1 ? "Changing a step" : `Changing ${count} steps`, paths: [] };
-    }
+    case "change_steps":
+      return { words: counted(input.changes, "Changing", "step"), paths: [] };
     case "add_step":
       return { words: "Adding a step", paths: [] };
     case "remove_step":
@@ -155,6 +163,14 @@ export function toolWords(name: string, input: Record<string, unknown>): ToolWor
       const count = Array.isArray(input.shots) ? input.shots.length : 0;
       return { words: `Suggesting a tour of ${count} shots`, paths: [], ...suggestedTour(input.shots) };
     }
+    case "camera_line":
+      return { words: "Reading the camera line", paths: [] };
+    case "change_shots":
+      return { words: counted(input.changes, "Changing", "shot"), paths: [] };
+    case "add_shot":
+      return { words: "Adding a shot", paths: [] };
+    case "remove_shot":
+      return { words: "Removing a shot", paths: [] };
     case "web_search":
       return { words: typeof input.query === "string" && input.query.trim() ? `Searching the web for ${input.query.trim()}` : "Searching the web", paths: [] };
     case "web_fetch":

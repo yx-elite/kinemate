@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { numberFor, pathsOf, refsOf, settle } from "./refs";
+import { chosenKey, numberFor, pathsOf, refsOf, settle, splitChosen } from "./refs";
 
 const pallet = { path: "/line/Pallet:6", words: "Pallet:6" };
 const stopper = { mover: "stop1", words: "Stopper 1" };
+
+it("sends the steps, the shots and the things of a message apart, each chip once", () => {
+  const step = { id: "up", words: "Stopper 1: up" };
+  const shot = { shot: "up", words: "Shot 6: Stopper 1" };
+  const chips = [step, { ...pallet, n: 1 }, shot];
+  expect(splitChosen(chips)).toEqual({ steps: [step], shots: [shot], refs: [{ ...pallet, n: 1 }] });
+  expect(new Set(chips.map(chosenKey)).size).toBe(3);
+});
 
 describe("numbers of the things a chat points at", () => {
   it("keeps a thing's number for the whole chat, and gives a new thing the next one", () => {

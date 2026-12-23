@@ -70,7 +70,7 @@ import { CameraStage } from "@/components/tour/camera-stage";
 import { Showcase } from "@/components/tour/showcase";
 import { TourProvider } from "@/components/tour/suggested-tour";
 import { useCameraLine } from "@/components/tour/use-camera-line";
-import { TOUR_PLAY, useShowcase } from "@/components/tour/use-showcase";
+import { TOUR_PLAY, type Showcase as ShowcaseState, useShowcase } from "@/components/tour/use-showcase";
 
 /** A tree not read yet. */
 const NO_NODES: TreeFile["nodes"] = [];
@@ -89,6 +89,10 @@ const NO_ARROWS: ArrowChoices = {};
 const EDGE = 12;
 /** What a 36 px chip at the edge of the stage takes with the gaps round it, and so does the bar along the top. */
 const CHIP_ROOM = 60;
+/** What Kinora's card with a change of the tour takes over the dock's bar. */
+const ASK_ROOM = 188;
+/** On a narrow stage the dock's bar steps left of a shot's card: half of the bar, the card and the gaps beside it. The bar is wider while you write in it. */
+const BESIDE_CARD = { bar: "translate-x-[min(0px,calc(50cqw-550px))]", writing: "translate-x-[min(0px,calc(50cqw-620px))]" };
 /** How wide the card of a chosen step or shot is, and what a note under the top bar takes. */
 const [CARD_WIDTH, BANNER_ROOM] = [320, 44];
 
@@ -173,7 +177,11 @@ export function ModelStage({
   const [look, changeLook] = useTreeLook(page === "model" ? undefined : page);
   const lookApi = moduleApi(workspaceId, moduleId, "look");
   const placement = usePlacement(moduleApi(workspaceId, moduleId, "placement"), savedPlacement, canEdit);
-  const history = useHistory(canEdit);
+  /** Kinora's change that waits for your Accept: the timeline and the 3D view play it as a preview meanwhile. */
+  const [pending, setPending] = useState<PendingChange | null>(null);
+  /** What it does to the tour's shots, if it is one to the tour: until you answer, nothing else changes them. */
+  const tourWaits = pending && pending.shots.length > 0 ? pending.shots : null;
+  const history = useHistory(canEdit, tourWaits ? "tour" : undefined);
   /** The module's versions, for the switch beside its name, which says whether one keeps the module just as it is now. */
   const [versions, readVersions] = useVersions(workspaceId, moduleId);
   const versionsAsOf = useRef(history.mark);
@@ -252,16 +260,20 @@ export function ModelStage({
       section.done();
     }
   };
-  /** Kinora's change that waits for your Accept: the timeline and the 3D view play it as a preview meanwhile. */
-  const [pending, setPending] = useState<PendingChange | null>(null);
-  const ghost = useMemo(() => (pending && motionFile.motion && !motionFile.draft ? previewOf(motionFile.motion, pending) : null), [pending, motionFile.motion, motionFile.draft]);
+  const ghost = useMemo(() => (pending && !tourWaits && motionFile.motion && !motionFile.draft ? previewOf(motionFile.motion, pending) : null), [pending, tourWaits, motionFile.motion, motionFile.draft]);
   /** What Kinora did on the timeline since this page opened, in order, for its cursor to act out. */
   const [acts, setActs] = useState<readonly KinoraAct[]>([]);
   const took = useRef(motionFile.took);
   useEffect(() => {
     took.current = motionFile.took;
   });
-  const onAct = useCallback((act: KinoraAct) => (act.kind === "motion" ? void took.current(act) : setActs((before) => [...before, act])), []);
+  /** Makes a change of Kinora's to the tour on the shots here. */
+  const tookShots = useRef<ShowcaseState["took"]>(undefined);
+  const onAct = useCallback((act: KinoraAct) => {
+    if (act.kind === "motion") void took.current(act);
+    else if (act.kind === "tour") tookShots.current?.(act);
+    else setActs((before) => [...before, act]);
+  }, []);
   /** Where the chosen step's card goes, on the stage's right, beside the chat when it is open. */
   const [cardPlace, setCardPlace] = useState<HTMLElement | null>(null);
   /** Where each moving group stands as drawn, in mm, which puts it under its station on the timeline. */
@@ -296,8 +308,8 @@ export function ModelStage({
       ...(facts && page === "model" ? [{ label: facts.fastener ? "Not a fastener" : "Mark as fastener", onClick: () => void fasteners.mark(path, !facts.fastener) }] : []),
       ...(mover ? [{ label: `Show ${mover.name}`, onClick: () => setStepMarked(mover.parts) }] : []),
       ...(!mover && canMake && !makeMove.draft ? [{ label: "Make this move", onClick: () => startMove(path) }] : []),
-      ...(films && films.groups.some(({ id }) => id === mover?.id) ? [{ label: "Follow in a new shot", onClick: () => filmPart(path, true) }] : []),
-      ...(films ? [{ label: "Show in a new shot", onClick: () => filmPart(path, false) }] : []),
+      ...(films && !cameraLine.waiting && films.groups.some(({ id }) => id === mover?.id) ? [{ label: "Follow in a new shot", onClick: () => filmPart(path, true) }] : []),
+      ...(films && !cameraLine.waiting ? [{ label: "Show in a new shot", onClick: () => filmPart(path, false) }] : []),
     ];
     return [
       { label: "Fit to screen", shortcut: "fit" as const, disabled: hidden, onClick: () => view.current?.fitPart(path) },
@@ -433,6 +445,9 @@ export function ModelStage({
   const shown = model && preview === "ready" && fasteners.ready;
   const stageBox = useRef<HTMLDivElement>(null);
   const showcase = useShowcase({ view, motion: page === "motion" ? motionFile.motion : null, placement: placement.placed, name: module.name, saved: savedTour, lookApi, canEdit, history, ready: Boolean(shown), boxes });
+  useEffect(() => {
+    tookShots.current = showcase.took;
+  });
   /** While the tour plays, the stage is the tour's alone: every card and bar steps aside, and nothing marks the machine. */
   const touring = showcase.player.state !== null;
   const canTour = page === "motion" && Boolean(shown) && showcase.shots.length > 0;
@@ -446,6 +461,8 @@ export function ModelStage({
     selected: chosenPart,
     clears,
     nameOf,
+    waiting: tourWaits,
+    leads: canEdit,
     look: useMemo(() => JSON.stringify([light.chosen, background.chosen, materials.chosen, quality.chosen, placement.placed, hiding.smaller, hiding.hidden]), [light.chosen, background.chosen, materials.chosen, quality.chosen, placement.placed, hiding.smaller, hiding.hidden]),
   });
 
@@ -465,7 +482,7 @@ export function ModelStage({
   /** How much of each side of a stage this wide lies under cards, with the gap to the film's picture in Camera view. */
   const filmArea = (width: number) => ({
     left: (panelRoom.folded ? 0 : panelRoom.width) + (chatOpen ? EDGE : (filming ? partsOut : besideLeft > 0) ? EDGE + look.width + EDGE : CHIP_ROOM),
-    right: (chatOpen ? EDGE + motionWidth : 0) + (cameraLine.chosenShot ? EDGE + CARD_WIDTH + EDGE : chatOpen ? EDGE : CHIP_ROOM),
+    right: (chatOpen ? EDGE + motionWidth : 0) + (cameraLine.carded ? EDGE + CARD_WIDTH + EDGE : chatOpen ? EDGE : CHIP_ROOM),
     top: CHIP_ROOM + (version || otherFile ? BANNER_ROOM : 0),
     // The chat's bar stands over the tools bar where the stage is narrow.
     bottom: dockRoom + (width <= 1200 && !chatOpen ? 106 : 62),
@@ -538,7 +555,7 @@ export function ModelStage({
         </motion.div>
       )}
       {page === "motion" && shown && !phone && !touring && cameraLine.shots.length > 0 && (
-        <CameraStage view={view} camera={cameraLine} look={showcase.look} sky={showcase.sky} area={filmArea} canEdit={canEdit && !viewingWhy} picturePlace={quiet ? null : picturePlace} />
+        <CameraStage view={view} camera={cameraLine} look={showcase.look} sky={showcase.sky} area={filmArea} canEdit={canEdit && !viewingWhy} asks={canEdit && cameraLine.waiting && !chatOpen ? ASK_ROOM : 0} writing={engaged && !chatOpen} picturePlace={quiet ? null : picturePlace} />
       )}
       {!shown && <Waiting tone={backdrop.style ? (backdrop.dark ? "dark" : "light") : undefined}>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId), ofVersion: Boolean(version) })}</Waiting>}
       <Away away={touring}>
@@ -637,8 +654,10 @@ export function ModelStage({
               <TourProvider
                 value={{
                   own: showcase.own,
+                  line: showcase.shots,
+                  sent: showcase.sent,
                   play: showcase.player.play,
-                  ...(canEdit && { use: showcase.changeShots }),
+                  ...(canEdit && !tourWaits && { use: showcase.changeShots }),
                 }}
               >
               <MotionPanel
@@ -670,7 +689,7 @@ export function ModelStage({
       )}
       {/* The dock: the chat's bar at the bottom middle. Lifted over the tools bar where the stage is narrow. */}
       {shown && !phone && (
-        <div className={cn("pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2 @max-[1200px]/stage:bottom-14", ABOVE_DOCK, GLIDE, ((job && isLive(job)) || touring) && "invisible")}>
+        <div className={cn("pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2 @max-[1200px]/stage:bottom-14", ABOVE_DOCK, GLIDE, cameraLine.carded && !chatOpen && BESIDE_CARD[engaged ? "writing" : "bar"], ((job && isLive(job)) || touring) && "invisible")}>
           <div ref={setDock} className="flex w-full justify-center" />
         </div>
       )}
@@ -770,7 +789,7 @@ export function ModelStage({
             cardPlace={cardPlace}
             middles={middles}
             boxes={boxes}
-            onAsk={(steps) => chat.current?.ask(steps)}
+            onAsk={(about) => chat.current?.ask(about)}
             onAskTour={() => chat.current?.write(TOUR_WORDS)}
             showcase={showcase}
             camera={cameraLine}

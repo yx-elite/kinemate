@@ -1,6 +1,6 @@
 "use client";
 
-import { applyChanges, type ArrowChoices, type ArrowShow, type Belt, type ChangedStep, type ChosenStep, type DrawnBox, type Group, type MotionFile, type MotionStep, moveFrom, ownerOf, placesOf, type StepSeeThrough, timing as timingOf } from "@kinemate/schema";
+import { applyChanges, type ArrowChoices, type ArrowShow, type Belt, type ChangedStep, type ChosenShot, type ChosenStep, type DrawnBox, type Group, type MotionFile, type MotionStep, moveFrom, ownerOf, placesOf, type StepSeeThrough, timing as timingOf } from "@kinemate/schema";
 import { type MoveArrow, type PreviewHandle, useGlass } from "@kinemate/viewer";
 import { cn } from "cn";
 import { ChevronDown, CirclePause, Pause, Play, Repeat, SkipBack, StepForward, TrendingUp } from "lucide-react";
@@ -59,8 +59,8 @@ type Props = {
   middles?: ReadonlyMap<string, readonly [number, number, number]>;
   /** Each group's box as drawn, in mm, once the 3D view knows: it places what the machine carries, so its rows show who holds it. */
   boxes?: ReadonlyMap<string, DrawnBox>;
-  /** Opens the chat with Kinora about these steps, as chips above its box. */
-  onAsk: (steps: ChosenStep[]) => void;
+  /** Opens the chat with Kinora about these steps or shots, as chips above its box. */
+  onAsk: (about: (ChosenStep | ChosenShot)[]) => void;
   /** Asks Kinora for a showcase tour: its words go in the chat's box, for you to change and send. */
   onAskTour: () => void;
   /** The showcase tour, and its line on the timeline: the camera's row, and what the stage shows of it. */
@@ -198,6 +198,8 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
     });
     return { ids: new Set(pending.flatMap((step) => (step.after ? [step.id] : []))), was };
   }, [pending, realTiming]);
+  /** What Kinora's waiting change touches, in words, such as "1 shot". */
+  const changing = camera.waiting ? countOf(camera.waiting.length, "shot") : pending ? countOf(pending.length, "step") : null;
   const order = useMemo(() => stepOrder(saved.steps, base.times), [saved, base]);
   const words = useMemo(() => wordsFor(saved, saved.steps), [saved]);
   const player = useFilmPlayer(usePlayer(view, base, order), camera);
@@ -310,6 +312,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
   useEffect(() => {
     if (chosenShotId) onMark([]);
   }, [chosenShotId, onMark]);
+  const cardShot = camera.carded ? chosenShot : null;
   const chosen = chosenShot ? undefined : saved.steps.find((step) => step.id === selected);
   useEffect(() => () => onMark([]), [onMark]);
   // The chosen move's arrow follows its edits: a new stroke, a new place before it, or a new start.
@@ -422,8 +425,8 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
 
   /** While the tour plays on the whole stage, the keys are the tour's. */
   const touring = showcase.player.state !== null;
-  /** Whether you change the tour's shots here: without a step there is no cycle to film. */
-  const shotsChange = canEdit && !viewingWhy && !phone && !touring && timing.cycle > 0;
+  /** Whether you change the tour's shots here: without a step there is no cycle to film, and a change of Kinora's that waits is answered first. */
+  const shotsChange = canEdit && !viewingWhy && !phone && !touring && timing.cycle > 0 && !camera.waiting;
   useShortcut("splitShot", camera.split, shotsChange);
   // Home goes to the start of the cycle, as in a video editor.
   useShortcut("cycleStart", () => player.seek(0));
@@ -508,16 +511,16 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
           {!phone && !shut && !list && (
             <>
-              <Button variant="quiet" size="sm" aria-label="Critical path" aria-pressed={chainOn} title="Show the steps that decide the cycle time" onClick={() => keepChain(chainOn ? "off" : "on")} className="@max-[1160px]/stage:hidden">
+              <Button variant="quiet" size="sm" aria-label="Critical path" aria-pressed={chainOn} title="Show the steps that decide the cycle time" onClick={() => keepChain(chainOn ? "off" : "on")} className={changing ? "@max-[1330px]/stage:hidden" : "@max-[1160px]/stage:hidden"}>
                 <TrendingUp />
-                <span className="@max-[1240px]/stage:hidden">Critical path</span>
+                {!changing && <span className="@max-[1240px]/stage:hidden">Critical path</span>}
               </Button>
-              <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border @max-[1160px]/stage:hidden" />
+              <span aria-hidden className={cn("mx-1 h-4 w-px shrink-0 bg-border", changing ? "@max-[1330px]/stage:hidden" : "@max-[1160px]/stage:hidden")} />
             </>
           )}
-          {(state.draft || pending) && (
-            <Tag className="whitespace-nowrap max-md:hidden">
-              {AGENT}&rsquo;s {state.draft ? `draft · ${countOf(saved.steps.length, "step")}` : `change · ${countOf(pending!.length, "step")}`}
+          {(state.draft || changing) && (
+            <Tag className={cn("whitespace-nowrap max-md:hidden", changing && "@max-[1120px]/stage:hidden")}>
+              {AGENT}&rsquo;s {state.draft ? `draft · ${countOf(saved.steps.length, "step")}` : `change · ${changing}`}
             </Tag>
           )}
           {state.draft && canEdit && (
@@ -526,7 +529,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
               <TooltipContent side="top">Save everything {AGENT} found</TooltipContent>
             </Tooltip>
           )}
-          {!phone && <SearchField label="Find a part" value={find} onChange={setFind} className="w-40 @max-[1110px]/stage:hidden" />}
+          {!phone && <SearchField label="Find a part" value={find} onChange={setFind} className={cn("w-40", changing ? "@max-[1285px]/stage:hidden" : "@max-[1110px]/stage:hidden")} />}
           <CycleTime cycle={timing.cycle} target={saved.target} onTarget={canChange ? (target) => state.change([{ change: "target", target }]) : undefined} />
           {!phone && !shut && (
             <Segmented
@@ -588,15 +591,16 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
       {cardPlace &&
         createPortal(
           <AnimatePresence>
-            {(chosen || chosenShot) && !phone && (
-              <SideCard key="chosen" label={chosenShot ? `Shot: ${chosenShot.title}` : `Step: ${words.what(chosen!)}`}>
-                {chosenShot ? (
+            {(chosen || cardShot) && !phone && (
+              <SideCard key="chosen" label={cardShot ? `Shot: ${cardShot.title}` : `Step: ${words.what(chosen!)}`}>
+                {cardShot ? (
                   <ShotCard
                     camera={camera}
                     showcase={showcase}
-                    shot={chosenShot}
+                    shot={cardShot}
                     selected={part}
                     readOnlyWhy={canEdit ? viewingWhy : (viewingWhy ?? "Only the builder can change the camera.")}
+                    onAsk={canEdit && !viewingWhy ? () => onAsk([{ shot: cardShot.id, words: `Shot ${camera.chosenAt + 1}: ${cardShot.title}` }]) : undefined}
                     onPlay={() => camera.playShot(speedOf(player.settings))}
                     onClose={() => camera.choose(null)}
                   />

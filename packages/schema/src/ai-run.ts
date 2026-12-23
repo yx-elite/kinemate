@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { madeFrom, Vector } from "./cache.ts";
 import { pinLoops, turnsRound } from "./linkage.ts";
-import { SuggestedTour, SuggestedViews } from "./look.ts";
+import { CameraLine, ChangedShot, ShotEdit, ShotId, SHOTS_MAX, SuggestedTour, SuggestedViews, TourShot } from "./look.ts";
 import { Person } from "./person.ts";
 import { Side, Up } from "./placement.ts";
 import type { PlayedGroup } from "./playback.ts";
@@ -546,6 +546,10 @@ const Named = z.object({ id: z.string().min(1), name: z.string() });
 export const ChosenStep = z.object({ id: Id, words: z.string().min(1).max(200) });
 export type ChosenStep = z.infer<typeof ChosenStep>;
 
+/** A shot of the showcase tour you chose and sent with your message: its id, and the words its chip shows. */
+export const ChosenShot = z.object({ shot: ShotId, words: z.string().min(1).max(200) });
+export type ChosenShot = z.infer<typeof ChosenShot>;
+
 /**
  * Something of the machine you pointed Kinora at with your message: a part, by its path in the part
  * list, which ends with its copy's number, or a belt or moving group, by its id (`mover`). `n` is
@@ -591,8 +595,8 @@ export type QuestionSet = z.infer<typeof QuestionSet>;
  * shows nothing for it.
  */
 export const RunEvent = z.discriminatedUnion("type", [
-  /** What you sent: your words, and whether you asked to find what moves (then the words are a hint), with the steps it is about and the things you pointed at. */
-  z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), model: z.string().min(1).optional(), steps: z.array(ChosenStep).optional(), refs: z.array(ChosenRef).optional() }),
+  /** What you sent: your words, and whether you asked to find what moves (then the words are a hint), with the steps and the shots it is about and the things you pointed at. */
+  z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), model: z.string().min(1).optional(), steps: z.array(ChosenStep).optional(), shots: z.array(ChosenShot).optional(), refs: z.array(ChosenRef).optional() }),
   z.object({ ...when, type: z.literal("text"), text: z.string() }),
   /**
    * `show` is what `play` or `select_steps` shows on the timeline once the tool ends well. `views`
@@ -625,17 +629,20 @@ export const RunEvent = z.discriminatedUnion("type", [
   /** The chat's Claude Code session: when a run starts a new one, and at its end with what the session cost so far. */
   z.object({ ...when, type: z.literal("session"), id: SessionId, total: SessionTotal.optional() }),
   /**
-   * A change Kinora makes to the saved motion: each step and each group before and after, and why.
-   * With `ask` it waits for the engineer's Accept or Reject; without, it goes in at once. A
-   * `change-end` follows. Chats from before group changes have no `groups`.
+   * A change Kinora makes to the saved motion, or to the showcase tour's shots: each step and each
+   * group, or each shot, before and after, and why. With `ask` it waits for the engineer's Accept or
+   * Reject; without, it goes in at once. A `change-end` follows. Chats from before group changes have no
+   * `groups`, and those from before shot changes no `shots`.
    */
-  z.object({ ...when, type: z.literal("change"), id: z.string().min(1), why: z.string(), steps: z.array(ChangedStep), groups: z.array(ChangedGroup).optional(), ask: z.boolean() }),
+  z.object({ ...when, type: z.literal("change"), id: z.string().min(1), why: z.string(), steps: z.array(ChangedStep), groups: z.array(ChangedGroup).optional(), shots: z.array(ChangedShot).optional(), ask: z.boolean() }),
   /**
-   * How a change ended: in the motion, rejected by the engineer, not made (`why` says why), or no
-   * answer in time. An applied one has its steps as they went in, which Undo puts back: the engineer
-   * may have changed the motion while the card waited.
+   * How a change ended: in the motion or the tour, rejected by the engineer, not made (`why` says why),
+   * or no answer in time. An applied one has its steps or shots as they went in, which Undo puts back: the
+   * engineer may have changed them while the card waited. `made` is the tour made from the motion that a
+   * change of shots wrote down, as an edit by hand does: with that change undone, the tour is made from the
+   * motion again.
    */
-  z.object({ ...when, type: z.literal("change-end"), id: z.string().min(1), result: z.enum(["applied", "rejected", "failed", "no-answer"]), why: z.string().max(2000).optional(), steps: z.array(ChangedStep).optional(), groups: z.array(ChangedGroup).optional() }),
+  z.object({ ...when, type: z.literal("change-end"), id: z.string().min(1), result: z.enum(["applied", "rejected", "failed", "no-answer"]), why: z.string().max(2000).optional(), steps: z.array(ChangedStep).optional(), groups: z.array(ChangedGroup).optional(), shots: z.array(ChangedShot).optional(), made: z.array(TourShot).optional() }),
   /** The engineer took back Kinora's changes `ids`, with Undo or Undo all. */
   z.object({ ...when, type: z.literal("undone"), ids: z.array(z.string().min(1)).min(1) }),
 ]);
@@ -712,6 +719,8 @@ export const ToolboxRequest = z.object({
   check: z.string().min(1).optional(),
   /** Where the tour guide's facts are kept: where each thing that moves stands as each step starts. The helper writes them with the check. */
   tour: z.string().min(1).optional(),
+  /** Where the showcase tour's camera line is kept (`CameraLine`), for the shot tools. The helper writes it at the start and after each change. No file while there is no line to change. */
+  camera: z.string().min(1).optional(),
 });
 export type ToolboxRequest = z.infer<typeof ToolboxRequest>;
 
@@ -730,14 +739,17 @@ export type ToolboxQuestion = z.infer<typeof ToolboxQuestion>;
 /**
  * <id>.answer.json: the engineer's answer, or null to tell Claude to go with its best evidence. A
  * change that went in also has `check`: what holds what in the motion after it, and every line that
- * is wrong, so Kinora sees what the change did without asking.
+ * is wrong, so Kinora sees what the change did without asking. After a change of shots the camera line in
+ * the run's folder says it.
  */
 export const ToolboxAnswer = z.object({ format: z.literal(1), answer: z.string().nullable(), check: z.string().optional() });
 export type ToolboxAnswer = z.infer<typeof ToolboxAnswer>;
 
 /**
  * <id>.change.json: a change Kinora makes to the saved motion while the timeline is the engineer's
- * own, written by a step tool, `change_group` or `propose_see_through`. `steps` names each step it
+ * own, written by a step tool, `change_group` or `propose_see_through`, or to the showcase tour, written by
+ * a shot tool. A change has `shots` alone: each shot it changes, adds (a new id) or takes away (null), with
+ * only the fields it sets. `steps` names each step it
  * changes, adds (a new id) or takes away (null), as a draft has it; `groups` each group whose mount
  * or carrying it changes, with both as they are after (left out for none); `allowed` the approved
  * steps the engineer let it change in this run, which only the tool box writes. The helper shows it, asks the engineer first
@@ -751,6 +763,7 @@ export const ToolboxChange = z.object({
   groups: z.array(GroupHold.extend({ id: Id })).optional(),
   allowed: Allowed.optional(),
   seeThrough: z.object({ step: Id, parts: z.array(PartPath).min(1) }).optional(),
+  shots: z.array(z.object({ id: ShotId, shot: ShotEdit.nullable() })).min(1).max(SHOTS_MAX).optional(),
 });
 export type ToolboxChange = z.infer<typeof ToolboxChange>;
 

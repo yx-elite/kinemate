@@ -39,8 +39,16 @@ describe("the tour guide's facts", () => {
   });
 
   it("says where each product stands as each step starts, and where it gets to by its end", () => {
+    expect(text).toContain("Where each carried thing stands as the cycle starts: Pallet (pallet) at Infeed [0, 0, 810]; Pallet (copy 1) (pallet2) at Infeed [0, 0, 810].");
     expect(text).toContain("- 0 s to 2 s, step in: runs Top belt (top). Pallet (pallet) at Infeed [0, 0, 810] to [400, 0, 810];");
-    expect(text).toContain("- 2 s to 3 s, step up: moves Lift (lift), its middle [400, 0, 740] to [400, 0, 790]. Pallet (pallet) at Station 1 [400, 0, 810];");
+    // The pallets stand still while the lift goes up beside them, so that step doesn't name them again.
+    expect(text).toContain("- 2 s to 3 s, step up: moves Lift (lift), its middle [400, 0, 740] to [400, 0, 790].\n");
+    expect(text).toContain("- End of the cycle, 5 s: Pallet (pallet) at Station 1 [400, 0, 810];");
+  });
+
+  it("says where a product leaves from, and that it is out of sight then", () => {
+    const leaves: Proposal = { ...machine, cycle: [machine.cycle[0]!, { id: "out", do: "pass", thing: "pallet", to: "away", start: { after: "in" }, time: 1, why: "leaves" }] };
+    expect(tourText(mergeProposal(null, "p001", leaves), parts)).toContain("- 2 s to 3 s, step out: passes Pallet (pallet) on, from [400, 0, 810]. Pallet (pallet) at Station 1 [400, 0, 810] to away, out of sight.");
   });
 
   it("says how far a turn has turned and round what, so a camera can follow a part of it", () => {

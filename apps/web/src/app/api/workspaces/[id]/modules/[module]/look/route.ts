@@ -1,5 +1,6 @@
 import { ArrowChoices, Background, Light, Materials, Quality, SavedViews, Tour } from "@kinemate/schema";
 import type { z } from "zod";
+import { helperRuns } from "@/server/ai-runs";
 import { helperBuilders } from "@/server/builders";
 import { builderChangeRoute } from "@/server/module-ref";
 
@@ -9,13 +10,17 @@ const chosen = <T extends z.ZodType>(shape: T) => shape.nullable().optional();
 /**
  * Saves what the builder chose for how the module shows, for the window that builds: the light,
  * the quality, the background, the materials, the saved views, the arrow choices, the tour, or several. Null
- * takes a choice back. What the request leaves out stays as it is.
+ * takes a choice back. What the request leaves out stays as it is. A run of Kinora's going on there gets
+ * the camera line of a changed tour.
  */
 export const POST = builderChangeRoute(
   { light: chosen(Light), quality: chosen(Quality), background: chosen(Background), materials: chosen(Materials), views: chosen(SavedViews), arrows: chosen(ArrowChoices), tour: chosen(Tour) },
-  (module, window, change) =>
-    helperBuilders().changeLook(module, window, (look) => ({
+  async (module, window, change) => {
+    const saved = await helperBuilders().changeLook(module, window, (look) => ({
       ...look,
       ...Object.fromEntries(Object.entries(change).flatMap(([name, value]) => (value === undefined ? [] : [[name, value ?? undefined]]))),
-    })),
+    }));
+    if (change.tour !== undefined) await helperRuns().workChanged(module);
+    return saved;
+  },
 );

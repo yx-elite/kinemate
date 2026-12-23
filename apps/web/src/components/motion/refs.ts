@@ -1,22 +1,23 @@
-import type { ChosenRef, ChosenStep, MotionFile } from "@kinemate/schema";
+import type { ChosenRef, ChosenShot, ChosenStep, MotionFile } from "@kinemate/schema";
 
 /** Something of the machine to point Kinora at, before it has its number: a part by its path, or a belt or moving group by its id. */
 export type Thing = { path: string; words: string } | { mover: string; words: string };
-/** What the stage asks the chat about: a step chosen on the timeline, or a thing of the machine. */
-export type Asked = ChosenStep | Thing;
-/** What a message is about, as its chips show it: steps, and things with their numbers. */
-export type Chosen = ChosenStep | ChosenRef;
+/** What the stage asks the chat about: a step or a shot of the tour chosen on the timeline, or a thing of the machine. */
+export type Asked = ChosenStep | ChosenShot | Thing;
+/** What a message is about, as its chips show it: steps, shots, and things with their numbers. */
+export type Chosen = ChosenStep | ChosenShot | ChosenRef;
 
 export const isRef = (chip: Chosen): chip is ChosenRef => "n" in chip;
+export const isShot = (chip: Asked | Chosen): chip is ChosenShot => "shot" in chip;
 export const isThing = (asked: Asked): asked is Thing => "path" in asked || "mover" in asked;
 
 /** What names a thing, whatever its number or words: the same part or group has the same key. */
 export const thingKey = (thing: { path: string } | { mover: string }) => ("path" in thing ? `part:${thing.path}` : `mover:${thing.mover}`);
 /** A chip's key among the chips of one message. */
-export const chosenKey = (chip: Asked | Chosen) => (isThing(chip) ? thingKey(chip) : `step:${chip.id}`);
+export const chosenKey = (chip: Asked | Chosen) => (isThing(chip) ? thingKey(chip) : isShot(chip) ? `shot:${chip.shot}` : `step:${chip.id}`);
 
-/** The steps and the numbered things among chips, as a message sends them. */
-export const splitChosen = (chips: readonly Chosen[]) => ({ steps: chips.filter((chip): chip is ChosenStep => !isRef(chip)), refs: chips.filter(isRef) });
+/** The steps, the shots and the numbered things among chips, as a message sends them. */
+export const splitChosen = (chips: readonly Chosen[]) => ({ steps: chips.filter((chip): chip is ChosenStep => !isRef(chip) && !isShot(chip)), shots: chips.filter(isShot), refs: chips.filter(isRef) });
 
 /** The things a chat points at so far, each once, by number. */
 export function refsOf(turns: readonly { refs?: readonly ChosenRef[] }[]): ChosenRef[] {

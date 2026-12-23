@@ -1073,6 +1073,10 @@ html[data-desktop] {
   &[data-done] {
     --bar-ring: inset 0 0 0 var(--tl-edge) var(--km-ink);
   }
+  /* A shot of the camera's row as Kinora's change would make it, while its card waits for Accept. */
+  &[data-ghost] {
+    --bar-ring: inset 0 0 0 var(--tl-edge) var(--km-primary);
+  }
   /* The chosen step rises, with a darker edge and a thick stripe on its left in the main colour. */
   &[aria-pressed="true"] {
     --bar-ring: inset 0 0 0 var(--tl-edge) var(--km-primary);
@@ -1163,6 +1167,12 @@ html[data-desktop] {
 /* The dark at the foot of a shot's picture, so its words and icon read on any machine. */
 @utility shot-shade {
   background-image: linear-gradient(to top, color-mix(in oklab, var(--km-carbon) 78%, transparent), transparent 70%);
+}
+/* Over the picture of a shot as Kinora's change would make it: a light wash, lighter at its foot, so its number reads on any machine. */
+@utility shot-ghost {
+  color: var(--km-ink);
+  background-color: color-mix(in oklab, var(--km-surface) 38%, transparent);
+  background-image: linear-gradient(to top, color-mix(in oklab, var(--km-surface) 90%, transparent) 30%, transparent 60%);
 }
 /* Where a new shot goes, with the view it starts from in it. */
 @utility shot-new {

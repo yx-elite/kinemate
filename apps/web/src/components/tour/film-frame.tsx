@@ -4,7 +4,7 @@ import type { TourLook } from "@kinemate/schema";
 import type { Frame } from "@kinemate/viewer";
 import { Plus } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import type { CSSProperties, Ref } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { CalloutWords, CaptionWords, CinemaWords } from "./tour-words";
 
@@ -22,9 +22,9 @@ const PICTURE: CSSProperties = { left: LEFT, top: TOP, width: "var(--film-width)
 /**
  * The film's picture on the stage: a hairline round it, the scene round that dimmed, and the shot's words
  * in it as the tour shows them. Where no shot is, the picture is dark and says so, with a way to add one
- * when `onAddShot` is given. Its place is `frameStyle`, and `--film-dark` how dark a fade makes the picture.
+ * when `onAddShot` is given. The `children` stand at the top of the picture, in its middle. Its place is `frameStyle`, and `--film-dark` how dark a fade makes the picture.
  */
-export function FilmFrame({ words, gap, onAddShot, ref }: { words: FilmWords | null; gap: boolean; onAddShot?: () => void; ref: Ref<HTMLDivElement> }) {
+export function FilmFrame({ words, gap, onAddShot, children, ref }: { words: FilmWords | null; gap: boolean; onAddShot?: () => void; children?: ReactNode; ref: Ref<HTMLDivElement> }) {
   return (
     <motion.div ref={ref} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="absolute inset-0">
       {/* Dark over a dark background too, whatever the theme, as the cards on it are. */}
@@ -45,6 +45,7 @@ export function FilmFrame({ words, gap, onAddShot, ref }: { words: FilmWords | n
             </motion.div>
           )}
         </AnimatePresence>
+        {children && <div className="pointer-events-auto absolute top-3 left-1/2 -translate-x-1/2">{children}</div>}
       </div>
     </motion.div>
   );

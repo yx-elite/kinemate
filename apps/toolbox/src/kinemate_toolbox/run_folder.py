@@ -25,8 +25,9 @@ CHANGE_ACCEPTED, CHANGE_REJECTED = "Accept", "Reject"
 """The answers to a change once it is in the motion, and once the engineer rejected it."""
 LOOK_EVERY = 0.25
 """Seconds between looks for an answer file or a heartbeat."""
-STALE = 5.0
-"""Seconds without a heartbeat after which the helper counts as gone."""
+STALE = 30.0
+"""Seconds of looking without a new heartbeat after which the helper counts as gone. A big machine
+on a busy computer has kept a helper that was fine from its heartbeat for over 7 seconds."""
 
 _numbers = itertools.count(1)
 
@@ -100,11 +101,11 @@ async def _answer(
 async def hand_change(
     folder: Path, change: dict[str, Any], within: float
 ) -> tuple[str | None, str | None]:
-    """Hands a change to the saved motion to the helper as c<N>.change.json (the ToolboxChange
-    shape) and waits for its answer: CHANGE_ACCEPTED once it is in the motion, CHANGE_REJECTED,
+    """Hands a change to the saved motion or the tour to the helper as c<N>.change.json (the
+    ToolboxChange shape) and waits for its answer: CHANGE_ACCEPTED once it is in, CHANGE_REJECTED,
     words that say why it couldn't be made, or None when no answer came in time. With it, what
-    holds what after the change, when it went in. The helper makes the change before it answers,
-    so the next tool call already reads it in motion.json."""
+    holds what in the motion after the change, when it went in. The helper makes the change before
+    it answers, so the next tool call already reads it in motion.json or camera.json."""
     answer = await _hand(folder, f"c{next(_numbers)}", "change", {"format": 1, **change}, within)
     if answer is None:
         return None, None
@@ -131,32 +132,53 @@ async def _hand(
     return None
 
 
-def watch_heartbeat(beat: Path) -> None:
-    """Ends Claude Code and the tool box when the helper stops touching `beat`.
+class Heartbeat:
+    """The file the helper writes Claude Code's process number into every second, looked at every
+    `LOOK_EVERY` seconds. The number is needed on Windows, where the tool box's parent is the
+    `.venv` launcher that started it, not Claude Code."""
+
+    def __init__(self, file: Path) -> None:
+        self.file = file
+        self.claude_code = os.getppid()
+        self._written: int | None = None
+        self._looks = 0
+
+    def stopped(self) -> bool:
+        """Looks once more, and says whether the helper is gone: it took the file away, or didn't
+        write it for `STALE` seconds of looking. Those are counted, not read from the clock, so a
+        computer that wakes up from sleep doesn't end the run."""
+        try:
+            written = self.file.stat().st_mtime_ns
+        except FileNotFoundError:
+            if self._written is not None:
+                return True
+            written = None
+        except OSError:
+            # Such as while another program on Windows holds it: no news, so it counts as a look.
+            written = self._written
+        if written == self._written:
+            self._looks += 1
+            return self._looks * LOOK_EVERY > STALE
+        self._written, self._looks = written, 0
+        # Half written: the number from before still holds.
+        with contextlib.suppress(OSError, ValueError):
+            self.claude_code = int(self.file.read_text(encoding="utf-8"))
+        return False
+
+
+def watch_heartbeat(file: Path) -> None:
+    """Ends Claude Code and the tool box once the helper's heartbeat stopped.
 
     Claude Code keeps running when the program that started it dies, so a closed or crashed app
-    would leave it spending. The helper writes Claude Code's process number into the file every
-    second; once it is `STALE` seconds old, or never came, the tool box ends Claude Code, then
-    itself. The number is needed on Windows, where the tool box's parent is the `.venv` launcher
-    that started it, not Claude Code."""
-    started = time.time()
-
-    def claude_code() -> int:
-        with contextlib.suppress(OSError, ValueError):
-            return int(beat.read_text(encoding="utf-8"))
-        return os.getppid()
+    would leave it spending."""
+    beat = Heartbeat(file)
 
     def watch() -> None:
-        while True:
+        while not beat.stopped():
             time.sleep(LOOK_EVERY)
-            try:
-                last = beat.stat().st_mtime
-            except FileNotFoundError:
-                last = started
-            if time.time() - last > STALE:
-                print("The helper's heartbeat stopped, so the run ends.", file=sys.stderr)
-                with contextlib.suppress(OSError):
-                    os.kill(claude_code(), signal.SIGTERM)
-                os._exit(1)
+        print("The helper's heartbeat stopped, so the run ends.", file=sys.stderr)
+        with contextlib.suppress(OSError):
+            os.kill(beat.claude_code, signal.SIGTERM)
+        os._exit(1)
 
     threading.Thread(target=watch, name="heartbeat", daemon=True).start()

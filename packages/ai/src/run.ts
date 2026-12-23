@@ -189,13 +189,11 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
       const [, id, kind] = /^(.+)\.(question|change)\.json$/.exec(file) ?? [];
       if (!id || asked.has(id)) continue;
       asked.add(id);
-      const content = JSON.parse(await readFile(path.join(request.questions, file), "utf8"));
+      // One that can't be read still gets its answer, so Kinora never waits for nothing.
+      const content: unknown = await readFile(path.join(request.questions, file), "utf8").then(JSON.parse).catch(() => undefined);
       wait(id);
       if (kind === "change") void takeChange(id, content);
-      else {
-        const question = ToolboxQuestion.parse(content);
-        emit({ type: "question", id, question: question.question, options: question.options, several: question.several, recommended: question.recommended, set: question.set });
-      }
+      else takeQuestion(id, content);
     }
   }, LOOK_EVERY_MS);
 
@@ -206,12 +204,19 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
     await writeFile(temp, JSON.stringify({ format: 1, answer, ...(check !== undefined && { check }) }));
     await rename(temp, file);
   };
+  /** Asks the engineer a question of the tool box's. One that doesn't fit its shape gets no answer, and Kinora goes on. */
+  const takeQuestion = (id: string, content: unknown) => {
+    const { data: question } = ToolboxQuestion.safeParse(content);
+    if (question) return emit({ type: "question", id, question: question.question, options: question.options, several: question.several, recommended: question.recommended, set: question.set });
+    answered(id);
+    void writeAnswer(id, null).catch(() => {});
+  };
   /** Hands a change of the tool box's to the helper and writes its answer once it has one. */
   const takeChange = async (id: string, content: unknown) => {
     const parsed = ToolboxChange.safeParse(content);
-    let answer: string | null | { answer: string; check: string };
+    let answer: string | null | { answer: string; check?: string };
     if (!parsed.success) answer = `Kinemate couldn't read the change: ${parsed.error.issues[0]?.message}`;
-    else if (!settings.onChange) answer = "This run can't change the motion.";
+    else if (!settings.onChange) answer = "This run can't change anything.";
     else answer = await settings.onChange(id, parsed.data, abort.signal).catch((error: unknown) => `Kinemate couldn't make the change: ${errorText(error)}`);
     answered(id);
     const [words, check] = answer !== null && typeof answer === "object" ? [answer.answer, answer.check] : [answer, undefined];

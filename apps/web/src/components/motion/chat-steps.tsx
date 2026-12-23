@@ -2,7 +2,7 @@
 
 import { allowOrDeny, type MotionFile, type ProposalListed } from "@kinemate/schema";
 import { cn } from "cn";
-import { Box, Check, Eye, Globe, HandHelping, Hand, Pencil, Search, ScanSearch, Sparkle, SlidersHorizontal, Undo2, X } from "lucide-react";
+import { Box, Check, Eye, Globe, HandHelping, Hand, Pencil, Search, ScanSearch, Sparkle, SlidersHorizontal, Undo2, Video, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -12,14 +12,14 @@ import { timeText } from "@/components/settings/plan-limits";
 import { Button } from "@/components/ui/button";
 import { secondsText } from "@/lib/run-text";
 import { Answers, QuestionSet, sayWhyNotSent, setOf } from "./answers";
-import { becauseText, changeLines } from "./change-words";
+import { askText, changesWhat, linesOf, whyText } from "./change-words";
 import { askedText, type ChatItem, changesMade } from "./chat-items";
 import { ProposalView, type Shown } from "./proposal-view";
 import { RefBadge, WithRefs } from "./ref-mark";
-import { type Chosen, chosenKey, isRef } from "./refs";
+import { type Chosen, chosenKey, isRef, isShot } from "./refs";
 import { RichText } from "./rich-text";
 import { SuggestedViewsCard } from "./suggested-views";
-import { SuggestedTourCard } from "@/components/tour/suggested-tour";
+import { SuggestedTourCard, useShotNames } from "@/components/tour/suggested-tour";
 import { AGENT } from "@/lib/agent";
 
 type Tool = Extract<ChatItem, { kind: "tool" }>;
@@ -64,7 +64,7 @@ function useNow() {
 
 /**
  * What you asked Kinora: one bubble on the right of the chat, and inside it everything starts at
- * the left, as you read it. The steps and the numbered things it is about come first, then your words.
+ * the left, as you read it. The steps, the shots and the numbered things it is about come first, then your words.
  */
 export function YouSaid({ message, find, chips }: { message: string; find: boolean; chips?: readonly Chosen[] }) {
   return (
@@ -78,8 +78,8 @@ export function YouSaid({ message, find, chips }: { message: string; find: boole
 }
 
 /**
- * What a message is about, as chips: a step says what it does, a thing of the machine its number and
- * name. They wrap, and long words end in "…", so they never run out of their box. With `onRemove`,
+ * What a message is about, as chips: a step says what it does, a shot its number and title, a thing of
+ * the machine its number and name. They wrap, and long words end in "…", so they never run out of their box. With `onRemove`,
  * each has a cross that takes it off, as above the box before you send.
  */
 export function ChosenChips({ chips, onRemove, inBubble, className }: { chips: readonly Chosen[]; onRemove?: (key: string) => void; /** Inside your message's bubble, whose fill is a chip's own: there a chip is raised a little, so it still reads as a chip. */ inBubble?: boolean; className?: string }) {
@@ -87,9 +87,10 @@ export function ChosenChips({ chips, onRemove, inBubble, className }: { chips: r
     <ul aria-label="Chosen for the message" className={cn("flex max-w-full min-w-0 flex-wrap gap-1", className)}>
       {chips.map((chip) => {
         const key = chosenKey(chip);
+        const Icon = !isRef(chip) && isShot(chip) ? Video : SlidersHorizontal;
         return (
           <li key={key} data-chip-ref={onRemove && isRef(chip) ? chip.n : undefined} className={cn("tag h-6 max-w-full min-w-0 shrink gap-1 pr-0.5 font-sans text-xs text-foreground", inBubble && "bg-card!")}>
-            {isRef(chip) ? <RefBadge n={chip.n} className="-ml-0.5" /> : <SlidersHorizontal aria-hidden size={12} className="shrink-0 text-muted-foreground" />}
+            {isRef(chip) ? <RefBadge n={chip.n} className="-ml-0.5" /> : <Icon aria-hidden size={12} className="shrink-0 text-muted-foreground" />}
             <span className="truncate">{chip.words}</span>
             {onRemove ? (
               <Button variant="quiet" size="icon-sm" aria-label={`Take off ${chip.words}`} className="size-5 shrink-0 [&_svg]:size-3!" onClick={() => onRemove(key)}>
@@ -173,7 +174,7 @@ function YourMessage({ item, at, onEdit }: { item: Extract<ChatItem, { kind: "yo
   }
   return (
     <div className="group/message flex flex-col items-end py-1">
-      <YouSaid message={item.message} find={item.find} chips={[...(item.steps ?? []), ...(item.refs ?? [])]} />
+      <YouSaid message={item.message} find={item.find} chips={[...(item.steps ?? []), ...(item.shots ?? []), ...(item.refs ?? [])]} />
       <MessageActions end at={at}>
         {onEdit && (
           <Tip label="Edit" render={<Button variant="quiet" size="icon-sm" className={ACTION} onClick={() => setEditing(item.message)} />}>
@@ -201,6 +202,7 @@ export function Thinking({ words }: { words: string }) {
 /** The icon for a tool use, from its words. */
 function ToolIcon({ words }: { words: string }) {
   const props = { size: 14, className: "relative shrink-0 text-muted-foreground" };
+  if (/camera line$| tour\b| shots?$/.test(words)) return <Video {...props} />;
   // The web: a search, or a page read from a site, such as "Reading example.com".
   if (words.startsWith("Searching the web") || words.startsWith("Reading ")) return <Globe {...props} />;
   if (words.startsWith("Searching")) return <Search {...props} />;
@@ -420,12 +422,13 @@ function changeEnd(change: Change): string | undefined {
 }
 
 /**
- * A change Kinora makes to the motion: each step it touches in one line, and why. While it waits for
- * you (Ask before is on in Settings › AI), Accept and Reject; the timeline shows the change as a
- * see-through preview meanwhile. Once it is in the motion, Undo takes it back.
+ * A change Kinora makes to the motion or to the tour: each step or shot it touches in one line, and why.
+ * While it waits for you (Ask before is on in Settings › AI), Accept and Reject; the timeline shows the
+ * change as a see-through preview meanwhile. Once it is in, Undo takes it back.
  */
 function ChangeRow({ change, motion, live, onDecide, onUndo }: { change: Change; motion: MotionFile | null; live: boolean; onDecide?: Props["onDecide"]; onUndo?: Props["onUndo"] }) {
   const [sending, setSending] = useState(false);
+  const names = useShotNames(motion);
   const waits = change.ask && change.result === undefined;
   const decide = (accept: boolean) => {
     if (!onDecide) return;
@@ -434,18 +437,19 @@ function ChangeRow({ change, motion, live, onDecide, onUndo }: { change: Change;
   };
   if (waits)
     return (
-      <section aria-label={`${AGENT} asks to change the motion`} data-change={change.id} className="pane-inset flex flex-col gap-2 p-3 text-[13px]">
-        <p className="font-medium leading-snug">{AGENT} wants to change the motion</p>
+      <section aria-label={`${AGENT} asks to change ${changesWhat(change)}`} data-change={change.id} className="pane-inset flex flex-col gap-2 p-3 text-[13px]">
+        <p className="font-medium leading-snug">{askText(change, names).headline}</p>
         <ChangeAsk change={change} motion={motion} disabled={sending} onDecide={live && onDecide ? decide : undefined} />
       </section>
     );
   const ended = changeEnd(change);
+  const Icon = change.shots.length > 0 ? Video : SlidersHorizontal;
   return (
     <section aria-label={`${AGENT}’s change`} data-change={change.id} className="flex flex-col gap-2 px-1.5 text-[13px]">
       <div className="flex items-start gap-2">
-        <SlidersHorizontal aria-hidden size={14} className="mt-[3px] shrink-0 text-muted-foreground" />
+        <Icon aria-hidden size={14} className="mt-[3px] shrink-0 text-muted-foreground" />
         <ul className={cn("flex min-w-0 flex-1 flex-col gap-0.5 leading-snug", ended && "text-muted-foreground")}>
-          {changeLines(motion, change.steps, change.groups).map((line, at) => (
+          {linesOf(change, names).map((line, at) => (
             <li key={at}>{line}</li>
           ))}
         </ul>
@@ -455,26 +459,44 @@ function ChangeRow({ change, motion, live, onDecide, onUndo }: { change: Change;
           </UndoButton>
         )}
       </div>
-      {change.why && <p className="ml-[22px] text-xs leading-5 text-muted-foreground">{becauseText(change.why)}</p>}
+      {change.why && <p className="ml-[22px] text-xs leading-5 text-muted-foreground">{whyText(change)}</p>}
       {ended && <p className="ml-[22px] text-xs text-muted-foreground">{ended}</p>}
     </section>
   );
 }
 
 /**
- * A change of Kinora's that waits for you, in the chat and on the card that rises from the dock: each
- * step it touches in one line, why, then Accept and Reject. Without `onDecide` it waits for the
+ * A change of Kinora's that waits for you, in the chat and on the card that rises from the dock, under its
+ * headline: each step or shot it touches in one line, why, then Accept and Reject. Without `onDecide` it waits for the
  * builder. `onCard` sets the lines and buttons a little closer to the card's title and foot.
  */
 export function ChangeAsk({ change, motion, disabled, onDecide, onCard }: { change: Change; motion: MotionFile | null; disabled: boolean; onDecide?: (accept: boolean) => void; onCard?: boolean }) {
+  const { facts, lines, rows } = askText(change, useShotNames(motion));
   return (
     <>
-      <ul className={cn("flex flex-col gap-0.5 leading-snug", onCard && "-mt-1.5")}>
-        {changeLines(motion, change.steps, change.groups).map((line, at) => (
-          <li key={at}>{line}</li>
-        ))}
-      </ul>
-      {change.why && <p className="text-xs leading-5 text-muted-foreground">{becauseText(change.why)}</p>}
+      {facts && <p className={cn("text-muted-foreground tabular-nums", onCard && "-mt-2.5")}>{facts}</p>}
+      {rows.length > 0 && (
+        <ul className={cn("flex flex-col", onCard && "-mt-1.5")}>
+          {rows.map(({ id, name, title, says, detail }) => (
+            <li key={id} className="flex gap-2.5 py-1 leading-5 tabular-nums">
+              <span className="min-w-13 shrink-0 text-muted-foreground">{name}</span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate">{title}</span>
+                {says && <span className="text-muted-foreground">{says}</span>}
+              </span>
+              {!says && detail}
+            </li>
+          ))}
+        </ul>
+      )}
+      {lines.length > 0 && (
+        <ul className={cn("flex flex-col gap-0.5 leading-snug", onCard && "-mt-1.5")}>
+          {lines.map((line, at) => (
+            <li key={at}>{line}</li>
+          ))}
+        </ul>
+      )}
+      {change.why && <p className="text-xs leading-5 text-muted-foreground">{whyText(change)}</p>}
       {onDecide ? <AllowOrDeny yes="Accept" no="Reject" disabled={disabled} onAnswer={onDecide} className={cn(onCard && "pt-1")} /> : <p className="text-muted-foreground">Waiting for the builder.</p>}
     </>
   );

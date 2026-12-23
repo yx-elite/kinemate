@@ -3,7 +3,9 @@ machine's own numbers, and the checks on a camera that Kinora places itself."""
 
 from __future__ import annotations
 
+import itertools
 import math
+import re
 from typing import Any
 
 from .machine import Machine
@@ -12,6 +14,18 @@ FIELD_OF_VIEW = 35
 """The 3D view's lens, in degrees from the top of the picture to its bottom."""
 CLOSE_LEAST = 250
 """The closest a camera stands to what it looks at in a close-up, in mm."""
+EYES = 1600
+"""How high over the floor a grown person's eyes are, in mm."""
+OVER_EYES = 100
+"""How far a walker's head goes on over their eyes, in mm."""
+SHOULDERS = 225
+"""The room a walker takes to each side, in mm."""
+KNEE = 350
+"""What lies lower than this over the floor, such as a cable duct, a walker steps over, in mm."""
+SAID_AT_ONCE = 60_000
+"""How much of the cycle one answer holds, in characters: AI programs refuse a much longer one."""
+STEP_SAID = re.compile(r"- ([\d.]+) s to ([\d.]+) s, step ")
+"""How the helper's facts say a step (`tourText`): from when to when it goes, then what it does."""
 
 PLAYBOOK = [
     "Tell one story: open wide on the whole machine, follow the product through it in cycle "
@@ -37,6 +51,11 @@ PLAYBOOK = [
     "other way. Slide: move both along the belt or the travel, a third to half its length. Crane: "
     "raise the end 20 to 30 degrees. Round a thing: end 30 to 50 degrees round it at the same "
     "distance (a straight line cuts inside the circle, so keep it short).",
+    "Walk in once, as a visitor would: a `camera` with two to six `points` on the floor and "
+    f"`eye`, how high the camera is over it ({EYES} is a person's eyes). The camera goes through "
+    "them in one smooth way and at each `looks` at what you name, or straight ahead. Give it "
+    "about a second for each 700 mm. Keep to clear floor: round the guards, not through them. To "
+    "walk through one on purpose, set `seeThrough` to `auto`.",
     "Choose the way into each shot with `transition`. Leave it out to glide, for a shot near the "
     "one before. `cut` for one far off or seen from another side, as films cut: cut to a station "
     "as its step starts. `fade` through dark for a new chapter, once or twice a tour at most, "
@@ -51,6 +70,8 @@ PLAYBOOK = [
     "Give `parts`, `from` and `move` too, as for a shot without a camera: the engineer can take "
     "the camera off, and the shot frames itself from them.",
 ]
+
+NO_CYCLE = "No cycle to film yet: shots of the whole machine and its parts only, with no step."
 
 RECIPES = {
     "conveyor or line": "Wide; the product comes in (follow it, low along the belt); each stop, "
@@ -94,6 +115,23 @@ def _side_name(way: list[float]) -> str:
     return f"{'+' if way[axis] > 0 else '-'}{'XYZ'[axis]}"
 
 
+def cycle_from(facts: str, start: float) -> str:
+    """The helper's facts of the cycle from `start` seconds on: as many steps as one answer holds,
+    then where the next answer goes on. From 0 it says what moves first."""
+    told: list[str] = []
+    room = SAID_AT_ONCE
+    for line in facts.split("\n"):
+        step = STEP_SAID.match(line)
+        if start > 0 and (step is None or float(step[2]) <= start):
+            continue
+        room -= len(line)
+        if step is not None and room < 0:
+            told.append(f"The cycle goes on: call tour_guide with `start` {step[1]} for the rest.")
+            break
+        told.append(line)
+    return "\n".join(told) or f"No step goes on after {start:g} s."
+
+
 def guide(machine: Machine, front: str | None, facts: str | None) -> dict[str, Any]:
     """The playbook, the recipes by kind of machine, and the machine's numbers to place cameras
     with: its box, up, front and right, the distances for each kind of shot, and a wide shot from
@@ -132,8 +170,7 @@ def guide(machine: Machine, front: str | None, facts: str | None) -> dict[str, A
         },
         "playbook": PLAYBOOK,
         "recipes": RECIPES,
-        "cycle": facts
-        or "No cycle to film yet: shots of the whole machine and its parts only, with no step.",
+        "cycle": cycle_from(facts, 0) if facts else NO_CYCLE,
     }
 
 
@@ -153,51 +190,163 @@ def _followable(follow: str, machine: Machine, groups: list[dict[str, Any]]) -> 
     )
 
 
-def camera_problems(
-    shots: list[dict[str, Any]], machine: Machine, groups: list[dict[str, Any]]
+def _goes_into(start: list[float], end: list[float], box: list[list[float]]) -> bool:
+    """Whether the straight way from `start` to `end` goes into `box`."""
+    enters, leaves = 0.0, 1.0
+    for at, to, low, high in zip(start, end, *box, strict=True):
+        way = to - at
+        if way == 0:
+            if not low < at < high:
+                return False
+            continue
+        near, far = sorted(((low - at) / way, (high - at) / way))
+        enters, leaves = max(enters, near), min(leaves, far)
+    return enters < leaves
+
+
+def _walk_problems(
+    name: str, shot: dict[str, Any], machine: Machine, groups: list[dict[str, Any]]
 ) -> list[str]:
-    """What is wrong with the cameras of `shots`: one inside a part, one that looks away from the
+    """What is wrong with the walk of `shot`: it starts, turns or ends far off, it looks at
+    something the machine hasn't, or it goes through a part and the shot doesn't look through it."""
+    walk = shot["camera"]
+    box = machine.box()
+    size, middle = box.facts()["size"], box.facts()["at"]
+    up = "xyz".index(machine.up)
+    floor = box.low[up]
+    problems: list[str] = []
+
+    def stood(at: list[float]) -> list[float]:
+        """A point on the floor the machine stands on, whatever height it was given."""
+        return [floor if axis == up else part for axis, part in enumerate(at)]
+
+    points = [stood(point["at"]) for point in walk["points"]]
+    for n, point in enumerate(points, start=1):
+        if math.dist(point, stood(middle)) > 3 * math.hypot(*size):
+            problems.append(f"Point {n} of the walk in {name} is too far off the machine.")
+        looks = walk["points"][n - 1].get("looks")
+        known = looks is None or looks in machine.nodes or _followable(looks, machine, groups)
+        if not known:
+            problems.append(
+                f'Point {n} of the walk in {name} looks at "{looks}", which is no path in the '
+                "part list and nothing the cycle moves."
+            )
+    if shot.get("seeThrough"):
+        return problems
+    # A walker is a point once each part is grown by the room they take, from their knees up.
+    low, high = floor + KNEE, floor + walk["eye"] + OVER_EYES
+    rooms = [
+        (
+            path,
+            [[at - SHOULDERS for at in part["box"][0]], [at + SHOULDERS for at in part["box"][1]]],
+        )
+        for path, part in machine.parts.items()
+        if part["box"][0][up] < high and part["box"][1][up] > low
+    ]
+    for _, (least, most) in rooms:
+        least[up], most[up] = floor - 1, floor + 1
+    for n, (start, end) in enumerate(itertools.pairwise(points), start=1):
+        met = [path for path, room in rooms if _goes_into(start, end, room)]
+        if met:
+            more = f" and {len(met) - 1} more" if len(met) > 1 else ""
+            problems.append(
+                f'The walk in {name} goes through "{met[0]}"{more} between points {n} and '
+                f"{n + 1}: go round it, or set `seeThrough` to `auto` to walk through on purpose."
+            )
+    return problems
+
+
+def _camera_problems(
+    name: str, shot: dict[str, Any], machine: Machine, groups: list[dict[str, Any]]
+) -> list[str]:
+    """What is wrong with the camera of `shot`: one inside a part, one that looks away from the
     machine or stands far off it, and a `follow` that nothing in `groups` moves."""
+    camera = shot["camera"]
     box = machine.box()
     size, middle = box.facts()["size"], box.facts()["at"]
     reach = 3 * math.hypot(*size)
     margin = [0.2 * part for part in size]
     problems: list[str] = []
-    for at, shot in enumerate(shots, start=1):
-        camera = shot.get("camera")
-        if camera is None:
-            continue
-        for end in ("start", "end"):
-            position, target = camera[end]["position"], camera[end]["target"]
-            inside = next(
-                (path for path, part in machine.parts.items() if _inside(position, part["box"])),
-                None,
-            )
-            if inside is not None:
-                problems.append(
-                    f'The camera of shot {at} {end}s inside "{inside}": move it into clear air.'
-                )
-            if not all(
-                low - pad <= point <= high + pad
-                for low, point, high, pad in zip(box.low, target, box.high, margin, strict=True)
-            ):
-                problems.append(
-                    f"The camera of shot {at} looks at {_rounded(target)} at its "
-                    f"{end}, away from the machine: aim at what the shot shows."
-                )
-            if math.dist(position, middle) > reach:
-                problems.append(
-                    f"The camera of shot {at} stands too far off at its {end}: the machine "
-                    "would be a dot. Use the distances of tour_guide."
-                )
-        follow = camera.get("follow")
-        if follow is not None and not _followable(follow, machine, groups):
-            ids = sorted(
-                {group["id"] for group in groups}
-                | {copy["id"] for group in groups for copy in group.get("copies", [])}
-            )
+    for end in ("start", "end"):
+        position, target = camera[end]["position"], camera[end]["target"]
+        inside = next(
+            (path for path, part in machine.parts.items() if _inside(position, part["box"])),
+            None,
+        )
+        if inside is not None:
             problems.append(
-                f'Shot {at} follows "{follow}", which the cycle doesn\'t move. It can follow '
-                f"{', '.join(ids) or 'nothing'}, or the path of a part inside one of them."
+                f'The camera of {name} {end}s inside "{inside}": move it into clear air.'
+            )
+        if not all(
+            low - pad <= point <= high + pad
+            for low, point, high, pad in zip(box.low, target, box.high, margin, strict=True)
+        ):
+            problems.append(
+                f"The camera of {name} looks at {_rounded(target)} at its "
+                f"{end}, away from the machine: aim at what the shot shows."
+            )
+        if math.dist(position, middle) > reach:
+            problems.append(
+                f"The camera of {name} stands too far off at its {end}: the machine "
+                "would be a dot. Use the distances of tour_guide."
+            )
+    follow = camera.get("follow")
+    if follow is not None and not _followable(follow, machine, groups):
+        ids = sorted(
+            {group["id"] for group in groups}
+            | {copy["id"] for group in groups for copy in group.get("copies", [])}
+        )
+        problems.append(
+            f'{_start(name)} follows "{follow}", which the cycle doesn\'t move. It can follow '
+            f"{', '.join(ids) or 'nothing'}, or the path of a part inside one of them."
+        )
+    return problems
+
+
+def _start(name: str) -> str:
+    """`name` as a sentence starts with it: "Shot 3"."""
+    return name[0].upper() + name[1:]
+
+
+def needs_cycle(shot: dict[str, Any]) -> bool:
+    """Whether `shot` names something only the cycle knows: a step, or what moves."""
+    camera = shot.get("camera") or {}
+    looks = any("looks" in point for point in camera.get("points", []))
+    return "step" in shot or "follow" in camera or looks
+
+
+def shot_problems(
+    shots: list[tuple[str, dict[str, Any]]],
+    machine: Machine,
+    steps: set[str],
+    groups: list[dict[str, Any]],
+    title_max: int,
+) -> list[str]:
+    """What is wrong with `shots`, each with its name in words, such as "shot 3": its camera or
+    its walk, its title, a path the part list hasn't, and a step the cycle hasn't. A shot may be
+    only the fields a change sets."""
+    problems: list[str] = []
+    for name, shot in shots:
+        camera = shot.get("camera")
+        if camera is not None:
+            check = _walk_problems if "points" in camera else _camera_problems
+            problems += check(name, shot, machine, groups)
+        title = shot.get("title", "-").strip()
+        if not title:
+            problems.append(f"{_start(name)} has no title: give each a short one.")
+        elif len(title.encode("utf-16-le")) // 2 > title_max:
+            problems.append(f'"{title}" is too long: keep a title to {title_max} characters.')
+        glass = shot.get("seeThrough")
+        listed = shot.get("parts", []) + (glass if isinstance(glass, list) else [])
+        unknown = next((path for path in listed if path not in machine.nodes), None)
+        if unknown is not None:
+            problems.append(
+                f'"{unknown}" in {name} is no path in the part list. Copy paths from the tools.'
+            )
+        step = shot.get("step")
+        if step is not None and step not in steps:
+            problems.append(
+                f'{_start(name)} waits for step "{step}", which the cycle hasn\'t. '
+                f"The steps are: {', '.join(sorted(steps)) or 'none'}."
             )
     return problems

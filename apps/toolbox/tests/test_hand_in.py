@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -248,6 +249,43 @@ def test_a_table_that_spins_turns_past_its_travel_and_a_belt_with_a_speed_drives
     assert proposal_problems(driven) == []
 
 
+class Unreadable(type(Path())):
+    def stat(self, **_: Any) -> os.stat_result:
+        raise PermissionError
+
+
+def test_the_heartbeat_stops_after_many_looks_with_no_new_one_or_once_its_file_is_gone(
+    tmp_path: Path,
+) -> None:
+    file = tmp_path / "beat"
+    looks = int(run_folder.STALE / run_folder.LOOK_EVERY)
+
+    never = run_folder.Heartbeat(file)
+    assert [never.stopped() for _ in range(looks + 1)] == [False] * looks + [True]
+
+    beat = run_folder.Heartbeat(file)
+    # Written long ago by the clock, as after a sleep: the looks count.
+    for written in (1_000, 2_000):
+        file.write_text("4321", encoding="utf-8")
+        os.utime(file, (written, written))
+        assert not any(beat.stopped() for _ in range(looks + 1)), (
+            "each new one starts the count again"
+        )
+    assert beat.claude_code == 4321
+    assert beat.stopped()
+
+    # A file that can't be looked at, such as while another program on Windows holds it, is no news.
+    held = run_folder.Heartbeat(file)
+    held.file = Unreadable()
+    assert [held.stopped() for _ in range(looks + 1)] == [False] * looks + [True]
+
+    gone = run_folder.Heartbeat(file)
+    assert not gone.stopped()
+    file.unlink()
+    assert gone.stopped()
+    assert gone.claude_code == 4321
+
+
 def test_ends_claude_code_and_itself_once_the_heartbeat_stops(
     conveyor: tuple[Path, dict[str, Any]],
 ) -> None:
@@ -262,14 +300,16 @@ def test_ends_claude_code_and_itself_once_the_heartbeat_stops(
         stderr=subprocess.PIPE,
         text=True,
     )
-    beating_until = time.monotonic() + run_folder.STALE + 2
+    beating_until = time.monotonic() + 4
     while time.monotonic() < beating_until:
         beat.write_text(str(claude.pid), encoding="utf-8")
         time.sleep(0.5)
     assert toolbox.poll() is None, "a fresh heartbeat keeps the run going"
+    # As the next start of the app does with a run that was left.
+    beat.unlink()
     # Waits with its input open, as Claude Code keeps it: at the end of its input it would stop.
     try:
-        toolbox.wait(timeout=run_folder.STALE + 5)
+        toolbox.wait(timeout=10)
     except subprocess.TimeoutExpired:
         toolbox.kill()
         pytest.fail(f"The tool box kept running; it said: {toolbox.communicate()[1]!r}")

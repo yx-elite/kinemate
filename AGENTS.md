@@ -400,7 +400,8 @@ truth files say what moves and where each pin is; the score can't score them yet
     - `shot-glide`, `shot-fade`, `shot-gap`, `shot-new`, `shot-shade`, `shot-tie` and `seam-chip`: the camera's
       row on the timeline. A line, a dark block or a bare seam is how the film goes from one shot to the next,
       a quiet hatch a part no shot shows, a dashed shape the shot you are about to add, a dark foot under the
-      words on a picture, a line from the chosen shot to its step, and a small button on a seam.
+      words on a picture, a line from the chosen shot to its step, and a small button on a seam. `shot-ghost` is
+      the light wash over a shot Kinora wants to change, with its number, while the change waits.
     - `point-mark`: a point of a camera's walk, by its number, on the floor of the machine and on the shot's card: a
       dark 22 px square with a light edge, the same in both themes, so it reads on floor and steel alike.
     - `tile`: the small square behind a panel row's icon. Every row gets the same tile; the
@@ -433,7 +434,8 @@ truth files say what moves and where each pin is; the score can't score them yet
     - `band`: 56 px, the height of the top bar, panel title and card header (`h-band`).
   - Control heights: 28 px (`size="sm"` and `size="icon-sm"`), 32 px (default) and 36 px
     (`size="lg"`, and a `<Segmented>` choice). In a form, beside 32 px menus and inputs, a choice is
-    `<Segmented size="field">`, 32 px too.
+    `<Segmented size="field">`, 32 px too. A choice that floats on the 3D stage by itself, such as
+    "Now / Kinora's" on the film, is `<Segmented floats>`: a frosted `menu` bar of 36 px.
     Everything on the 3D stage (its cards, notes, bars and the Look panel) and in menus uses
     28 px: buttons `size="sm"` or `size="icon-sm"`, inputs the class `h-7`, and a
     `<Segmented size="sm">` (`SEGMENT_SM` inside a menu). A lint rule fails on a button, choice

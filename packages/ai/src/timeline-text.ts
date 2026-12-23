@@ -1,4 +1,4 @@
-import { AWAY, type Belt, boxAround, boxesOf, boxMiddle, carriedThings, type ChosenRef, type CycleStep, type DrawnBox, GROUND, type Group, type MotionFile, type MotionStep, type MoveProfile, draftOf, movedPoint, moveFrom, ownerOf, placesOf, type Proposal, timing, turnsRound } from "@kinemate/schema";
+import { AWAY, type Belt, boxAround, boxesOf, boxMiddle, type CameraLine, carriedThings, type ChosenRef, type CycleStep, type DrawnBox, GROUND, type Group, type MotionFile, type MotionStep, type MoveProfile, draftOf, movedPoint, moveFrom, ownerOf, placesOf, type Proposal, timing, turnsRound } from "@kinemate/schema";
 
 /** A step of the timeline or of a proposal's draft cycle: what both have, and what only the timeline's steps have. */
 type AnyStep = CycleStep | (MotionStep & { approved?: unknown });
@@ -215,6 +215,17 @@ export function chosenText(motion: Pick<MotionFile, "belts" | "groups" | "steps"
   if (chosen.length === 0) return undefined;
   const which = chosen.length === 1 ? "this step" : `these ${chosen.length} steps`;
   return `The engineer chose ${which} on the timeline, and the message is about ${chosen.length === 1 ? "it" : "them"}. Change only ${chosen.length === 1 ? "it" : "them"}, with the step tools:\n\`\`\`json\n${JSON.stringify(chosen, null, 1)}\n\`\`\``;
+}
+
+/**
+ * The shots of the showcase tour the engineer chose and sent with their message, as the camera `line` has
+ * them. Shots that aren't on it any more are left out. Undefined when none is left.
+ */
+export function chosenShotsText({ shots }: CameraLine, ids: readonly string[]): string | undefined {
+  const chosen = shots.filter((shot) => ids.includes(shot.id));
+  if (chosen.length === 0) return undefined;
+  const [which, them] = chosen.length === 1 ? ["this shot", "it"] : [`these ${chosen.length} shots`, "them"];
+  return `The engineer chose ${which} of the showcase tour on the camera's row, and the message is about ${them}. Change only ${them}, with the shot tools:\n\`\`\`json\n${JSON.stringify(chosen, null, 1)}\n\`\`\``;
 }
 
 /**

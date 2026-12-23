@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
-import { CACHE_RECIPE, costOf, guessUp, ModuleFile, placedBy, RunNote, type Side, ToolboxRequest, type Up, WorkspaceFile } from "@kinemate/schema";
+import { CACHE_RECIPE, CameraLine, costOf, guessUp, ModuleFile, placedBy, RunNote, type Side, ToolboxRequest, type Up, WorkspaceFile } from "@kinemate/schema";
 import { continueChat } from "./chats.ts";
 import { ModuleNotFoundError, NoSourceRevisionError, NotAWorkspaceError, PartListMissingError } from "./errors.ts";
 import { readRevision } from "./cache.ts";
@@ -80,6 +80,7 @@ export async function makeRunFolder({ tree, parts, up, front, answerWithin, moti
     beat: path.join(folder, "beat"),
     check: path.join(folder, CHECK_FILE),
     tour: path.join(folder, TOUR_FILE),
+    camera: path.join(folder, CAMERA_FILE),
     answerWithin,
     ...(motion && { motion }),
     ...(proposals && { proposals }),
@@ -92,15 +93,18 @@ export async function makeRunFolder({ tree, parts, up, front, answerWithin, moti
 const CHECK_FILE = "check.txt";
 /** The file in a run's folder that says where each thing that moves stands as each step starts, for the tour guide. */
 const TOUR_FILE = "tour.txt";
+/** The file in a run's folder that holds the showcase tour's camera line, for the shot tools. */
+const CAMERA_FILE = "camera.json";
 
 /**
  * Writes what the tool box knows of the cycle as it plays now into the run's folder, each file in one
- * step: what holds what, for its `cycle` tool, and where things stand as each step starts, for its
- * `tour_guide` tool.
+ * step: what holds what, for its `cycle` tool, where things stand as each step starts, for its
+ * `tour_guide` tool, and the tour's camera line, when there is one, for its shot tools.
  */
-export async function writeRunCheck(folder: string, { check, tour }: { check: string; tour: string }): Promise<void> {
+export async function writeRunCheck(folder: string, { check, tour, camera }: { check: string; tour: string; camera?: CameraLine }): Promise<void> {
   await writeTextSafely(path.join(folder, CHECK_FILE), check, { makeFolder: false });
   await writeTextSafely(path.join(folder, TOUR_FILE), tour, { makeFolder: false });
+  if (camera) await writeJsonSafely(path.join(folder, CAMERA_FILE), CameraLine, camera, { makeFolder: false });
 }
 
 /** Writes what the run cost so far, and which chat is its, into its folder: what the next start needs if the app closes now. */
@@ -117,7 +121,7 @@ export function removeRunFolder(folder: string): Promise<void> {
  * Ends the runs an earlier start of the helper left behind, such as after a crash or a hard quit:
  * each one's usage line goes into the usage file, ended "app-closed", its chat gets that end too,
  * and its folder goes. Deleting the folder also deletes the heartbeat, so a Claude Code that still
- * runs is ended by its tool box within seconds. Only call it when the helper starts, before any run.
+ * runs is ended by its tool box at once. Only call it when the helper starts, before any run.
  */
 export async function closeLeftoverRuns(now = new Date()): Promise<void> {
   const folders = (await readFolder(localRunsFolder())).filter((entry) => entry.isDirectory()).map((entry) => path.join(localRunsFolder(), entry.name));

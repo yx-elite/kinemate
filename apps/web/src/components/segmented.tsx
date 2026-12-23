@@ -22,6 +22,8 @@ type Props<V extends string> = {
   size?: "default" | "sm" | "field";
   /** Fills the width it is given, each part as wide as its words and a share of the room left. */
   wide?: boolean;
+  /** Floats on the 3D stage by itself, in a frosted bar as the stage's pages stand in: 36 px, with parts of 28 px and every word in the full text colour. */
+  floats?: boolean;
   /** On a phone, the parts that aren't chosen show only their icon, and the chosen one takes the room left. */
   narrow?: boolean;
 };
@@ -42,13 +44,13 @@ export const segment =
  * the parts are measured: until then, as in the page the helper sends, the chosen part is raised
  * itself, so nothing flashes. It is put in place at once the first time, and glides after that.
  */
-export function Segmented<V extends string>({ label, value, onChange, choices, className, disabled, size = "default", wide, narrow }: Props<V>) {
+export function Segmented<V extends string>({ label, value, onChange, choices, className, disabled, size = "default", wide, floats, narrow }: Props<V>) {
   const { track, thumb, placed } = useThumb<HTMLDivElement>("[data-checked]", [value, choices.length]);
   return (
-    <RadioGroup ref={track} aria-label={label} value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)} className={cn("track relative isolate inline-flex max-w-full gap-0.5", wide && "flex w-full", narrow && "max-sm:flex max-sm:w-full", className)}>
+    <RadioGroup ref={track} aria-label={label} value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)} className={cn(floats ? "menu p-1" : "track", "relative isolate inline-flex max-w-full gap-0.5", wide && "flex w-full", narrow && "max-sm:flex max-sm:w-full", className)}>
       {thumb}
       {choices.map((choice) => (
-        <Segment key={choice.value} {...choice} sizing={cn(size === "sm" && SEGMENT_SM, size === "field" && "h-[26px]", wide && "flex-auto", narrow && NARROW)} flat={placed} narrow={narrow} />
+        <Segment key={choice.value} {...choice} sizing={cn(size === "sm" && SEGMENT_SM, size === "field" && "h-[26px]", floats && "h-7 text-foreground", wide && "flex-auto", narrow && NARROW)} flat={placed} narrow={narrow} />
       ))}
     </RadioGroup>
   );

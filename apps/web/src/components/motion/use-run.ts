@@ -1,6 +1,6 @@
 "use client";
 
-import { Chat, ChatListed, type ChosenRef, type ChosenStep, MotionFile, ProposalListed, type RunEvent, RunNews } from "@kinemate/schema";
+import { Chat, ChatListed, type ChosenRef, type ChosenShot, type ChosenStep, MotionFile, ProposalListed, type RunEvent, RunNews, type SentLine } from "@kinemate/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { useModuleChanges } from "@/hooks/use-module-changes";
@@ -53,10 +53,11 @@ export function useRun(workspaceId: string, moduleId: string) {
     followed,
     /**
      * Sends your message: a new chat, or the next turn of `chat`. With `find`, it asks to find what
-     * moves, and the message is a hint. `steps` are the steps you chose on the timeline and `refs`
-     * the parts and groups you pointed at: the message is about them.
+     * moves, and the message is a hint. `steps` and `shots` are those you chose on the timeline and
+     * `refs` the parts and groups you pointed at: the message is about them. `line` is the tour as the
+     * page shows it.
      */
-    start: (turn: { message: string; find: boolean; chat?: string; from?: number; steps?: ChosenStep[]; refs?: ChosenRef[] }, choice: { model?: string; effort: string; ask: boolean }) =>
+    start: (turn: { message: string; find: boolean; chat?: string; from?: number; steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[]; line?: SentLine }, choice: { model?: string; effort: string; ask: boolean }) =>
       api.post(moduleApi(workspaceId, moduleId, "ai/runs"), z.object({ id: z.string() }), { window: windowId(), ...turn, ...choice }),
     /** Stops the run at once. */
     stop: () => api.delete(runRoute(), { window: windowId() }),
@@ -64,9 +65,9 @@ export function useRun(workspaceId: string, moduleId: string) {
     answer: (id: string, answer: string | null) => api.post(runRoute("/answer"), z.unknown(), { window: windowId(), id, answer }),
     /** Allows or denies what Kinora asked to do. */
     permit: (id: string, allow: boolean) => api.post(runRoute("/answer"), z.unknown(), { window: windowId(), id, allow }),
-    /** Accepts or rejects a change Kinora waits to make to the motion. */
+    /** Accepts or rejects a change Kinora waits to make to the motion or the tour. */
     decide: (id: string, accept: boolean) => api.post(runRoute("/answer"), z.unknown(), { window: windowId(), id, accept }),
-    /** Takes back Kinora's change `change` in the chat, or every one it made: gives the saved motion. Refused in words when a step changed since. */
+    /** Takes back Kinora's change `change` in the chat, or every one it made: gives the saved motion. Refused in words when a step or a shot changed since. */
     undo: (change?: string) => api.post(moduleApi(workspaceId, moduleId, `ai/chats/${runId}/undo`), MotionFile, { window: windowId(), ...(change && { change }) }),
   };
 }
