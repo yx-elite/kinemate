@@ -1,10 +1,13 @@
 const { app, BrowserWindow, dialog, shell } = require("electron");
 const { spawn, spawnSync } = require("node:child_process");
 const { createWriteStream, mkdirSync } = require("node:fs");
-const { createServer } = require("node:net");
+const { once } = require("node:events");
+const { connect, createServer } = require("node:net");
 const path = require("node:path");
+const { setTimeout: sleep } = require("node:timers/promises");
+const { openStart } = require("./start.cjs");
 const { startUpdates } = require("./updates.cjs");
-const { chromeOptions, connectWindow, firstSize, followWelcome, handleWindowButtons } = require("./window.cjs");
+const { chromeOptions, connectWindow, firstSize, followWelcome, ground, handleWindowButtons, middleOf, screenInUse } = require("./window.cjs");
 
 // Everything the app runs, built by pnpm build:web and pnpm build:python into .cache/bundle. The
 // installed app carries the same folder in its resources.
@@ -19,23 +22,7 @@ const START_WITHIN = 3 * 60 * 1000;
 // with every program it started.
 const QUIT_WITHIN = 8_000;
 let helper;
-let window;
-
-// Shown at once, so a slow first start never looks like nothing happened.
-// On Windows the window has no frame of its own, so this page brings a minimise and a close button
-// until the app's own top row takes over.
-const STARTING_BUTTONS =
-  process.platform === "darwin"
-    ? ""
-    : `<div style="position:fixed;top:0;right:0;display:flex;-webkit-app-region:no-drag">${[
-        ["minimise", "&#x2013;"],
-        ["close", "&#x2715;"],
-      ]
-        .map(([act, sign]) => `<button onclick="kinemateDesktop.window.${act}()" style="width:46px;height:40px;border:0;background:none;color:inherit;font:14px system-ui">${sign}</button>`)
-        .join("")}</div>`;
-const STARTING = `data:text/html;charset=utf-8,${encodeURIComponent(
-  `<title>Kinemate</title><body style="margin:0;height:100vh;display:grid;place-items:center;font:15px system-ui;background:#101214;color:#c9ced6;-webkit-app-region:drag">${STARTING_BUTTONS}Starting Kinemate...</body>`,
-)}`;
+let quitting = false;
 
 // The first free port from PORTS, else any free one.
 async function freePort() {
@@ -105,16 +92,19 @@ function programsUnder(pid) {
   return children.flatMap((child) => [child, ...programsUnder(child)]);
 }
 
-// Ask the helper every half second until it answers. Fails when it stops or takes too long.
-async function waitFor(address, child) {
+// Knocks at the helper's port until it opens. Fails when the helper stops or takes too long.
+async function waitFor(port, child) {
   const until = Date.now() + START_WITHIN;
   while (Date.now() < until) {
     if (child.exitCode !== null) throw new Error(`The helper stopped (exit code ${child.exitCode}).`);
-    try {
-      await fetch(address);
-      return;
-    } catch {}
-    await new Promise((r) => setTimeout(r, 500));
+    const knock = connect(port, "127.0.0.1");
+    const open = await once(knock, "connect").then(
+      () => true,
+      () => false,
+    );
+    knock.destroy();
+    if (open) return;
+    await sleep(50);
   }
   throw new Error("The helper did not answer within 3 minutes.");
 }
@@ -123,24 +113,31 @@ async function waitFor(address, child) {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on("second-instance", () => {
-    if (window?.isMinimized()) window.restore();
-    window?.focus();
+    // While Kinemate starts, that is the start screen.
+    const front = BrowserWindow.getAllWindows().find((one) => one.isVisible() || one.isMinimized());
+    if (front?.isMinimized()) front.restore();
+    front?.focus();
   });
   handleWindowButtons((event) => BrowserWindow.fromWebContents(event.sender));
   app.whenReady().then(open);
 }
 
 async function open() {
-  window = new BrowserWindow({
-    ...firstSize(),
-    backgroundColor: "#101214",
+  // You see the start screen at once, so a slow first start never looks like nothing happened.
+  const display = screenInUse();
+  const start = openStart({ display, onClosed: () => app.quit() });
+  start.step("engine");
+  const window = new BrowserWindow({
+    ...middleOf(display, firstSize()),
+    show: false,
+    backgroundColor: ground(),
     ...chromeOptions(),
     webPreferences: { preload: path.join(__dirname, "preload.cjs") },
   });
   connectWindow(window);
   followWelcome(window);
-  window.loadURL(STARTING);
-  const url = `http://127.0.0.1:${await freePort()}`;
+  const port = await freePort();
+  const url = `http://127.0.0.1:${port}`;
   // A link that leaves Kinemate, such as "Report on GitHub", opens in the person's own browser,
   // where they are signed in, never in a Kinemate window.
   window.webContents.setWindowOpenHandler(({ url: link }) => {
@@ -148,14 +145,21 @@ async function open() {
     if (/^https?:\/\//.test(link)) shell.openExternal(link);
     return { action: "deny" };
   });
-  const { child, logFile } = startHelper(new URL(url).port);
+  const { child, logFile } = startHelper(port);
   helper = child;
   // The helper stops first, so the installer finds none of the app's programs running.
   startUpdates({ window, ours: (page) => page.startsWith(url), beforeInstall: () => stopHelper(child) });
   try {
-    await waitFor(url, child);
-    window.loadURL(url);
+    await waitFor(port, child);
+    start.step("workspaces");
+    window.webContents.once("did-navigate", () => start.step("page"));
+    const drawn = once(window, "ready-to-show");
+    // A page that loaded shows, even when the system never says it was drawn.
+    await Promise.race([drawn, window.loadURL(url).then(() => sleep(1000))]);
+    start.handOver(window);
   } catch (error) {
+    // You closed the start screen, or quit, while Kinemate started.
+    if (quitting) return;
     dialog.showErrorBox("Kinemate could not start", `${error.message}\n\nWhat it said is in:\n${logFile}`);
     app.quit();
   }
@@ -166,6 +170,7 @@ async function open() {
 app.on("window-all-closed", () => app.quit());
 let stopped = false;
 app.on("before-quit", (event) => {
+  quitting = true;
   if (stopped) return;
   event.preventDefault();
   stopHelper(helper).finally(() => {

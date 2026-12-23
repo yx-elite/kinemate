@@ -1,0 +1,174 @@
+/* The start screen of the desktop app: a machine at work, the version and its news beside it, and one bar across the foot.
+   It is bigger on a big screen (`sizeOn` in start.cjs), and all in it grows with it: every size is a part of its width. */
+@font-face {
+  font-family: Geist;
+  src: url("../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+}
+@property --done {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+:root {
+  --inset: round(4.67vw, 1px);
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+body {
+  height: 100vh;
+  overflow: hidden;
+  /* The film's own ground, so nothing flashes before its first picture. */
+  background: radial-gradient(75% 95% at 67% 42%, var(--km-film-lit), var(--km-film-far));
+  color: var(--km-ink);
+  font: 1.95vw / 1.5 Geist, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  /* The window has no title bar, so you move it by any part of it. */
+  -webkit-app-region: drag;
+}
+#film {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+main > * {
+  position: absolute;
+  left: var(--inset);
+}
+#name {
+  top: 3.9vw;
+  /* The mark starts a little inside its picture, so it is pulled out onto the edge of the words. */
+  margin-left: -0.25vw;
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+}
+#logo {
+  width: 24.7vw;
+  aspect-ratio: 489 / 100;
+  background: url("logo-light.svg") no-repeat left / contain;
+}
+:root[data-theme="dark"] #logo {
+  background-image: url("logo-dark.svg");
+}
+#version {
+  padding: 0.18em 0.62em;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--km-ink) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--km-ink) 11%, transparent);
+  font-size: 0.84em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+#licence {
+  top: 10.6vw;
+  color: var(--km-muted);
+  font-size: 0.92em;
+}
+#news {
+  top: round(22.9vw, 1px);
+}
+#news h1 {
+  margin-bottom: round(0.6em, 1px);
+  font-size: 1.36em;
+  line-height: round(1.5em, 1px);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+#lines {
+  /* Whole pixels, and an odd number of them, so the point has a middle pixel for its line to stand on. */
+  --point: calc(round(0.52em - 1px, 2px) + 1px);
+  --row: round(1.95em, 1px);
+  padding: 0;
+  list-style: none;
+}
+/* The lines come up one after the other. */
+#lines li {
+  position: relative;
+  padding-left: 1.6em;
+  color: var(--km-muted);
+  line-height: var(--row);
+  animation: rise 500ms calc(sibling-index() * 80ms) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+#lines b {
+  color: var(--km-ink);
+  font-weight: 600;
+}
+/* Its point is the diamond at the ends of the mark, and a thin line joins the points, as on a motion path. */
+#lines li::before {
+  content: "";
+  position: absolute;
+  top: calc((var(--row) - var(--point)) / 2);
+  left: 2px;
+  width: var(--point);
+  height: var(--point);
+  border-radius: 1.5px;
+  background: var(--km-live);
+  transform: rotate(45deg);
+}
+/* It runs from the middle of this point into the tip of the next one, so they touch at every size. */
+#lines li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--row) / 2);
+  left: calc(2px + (var(--point) - 1px) / 2);
+  width: 1px;
+  height: calc(var(--row) - var(--point) * 0.7071 + 1.5px);
+  background: color-mix(in oklab, var(--km-live) 60%, transparent);
+}
+/* The rest that is new has an open point. */
+#lines .more::before {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--km-live) 70%, transparent);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #lines li {
+    animation: none;
+  }
+}
+#load {
+  right: var(--inset);
+  bottom: 4.3vw;
+  /* The number and the bar both follow this one value, so they never disagree. */
+  transition: --done var(--takes, 0s) cubic-bezier(0.2, 0.6, 0.3, 1);
+}
+#load p {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 0.6em;
+  color: var(--km-muted);
+  font-size: 0.92em;
+}
+#percent {
+  counter-reset: percent calc(var(--done) * 100);
+  color: var(--km-ink);
+  font-variant-numeric: tabular-nums;
+}
+#percent::after {
+  content: counter(percent) "%";
+}
+#bar {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: color-mix(in oklab, var(--km-ink) 12%, transparent);
+}
+#bar::before {
+  content: "";
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--km-live);
+  transform: translateX(calc((var(--done) - 1) * 100%));
+}

@@ -3,6 +3,7 @@ import path from "node:path";
 import { appIconSvg } from "../src/app-icon.ts";
 import { bannerSvg } from "../src/banner.ts";
 import { backgroundTiles } from "../src/tiles.ts";
+import { lockupSvg } from "../src/lockup.ts";
 import { kebabCase, markNodes, toSvg, VIEWBOX } from "../src/geometry.ts";
 import { displayFont, markColors, palette, uiColors, type UiColors } from "../src/tokens.ts";
 
@@ -74,6 +75,10 @@ const outputs: Record<string, string> = {
   "assets/banner-dark.svg": bannerSvg("dark"),
   "assets/banner-light.svg": bannerSvg("light"),
   "../../apps/web/src/app/icon.svg": icon,
+  // The desktop app's start screen is drawn before the web app is there, so it has its own.
+  "../../apps/desktop/start/theme.css": themeCss(),
+  "../../apps/desktop/start/logo-dark.svg": lockupSvg("dark"),
+  "../../apps/desktop/start/logo-light.svg": lockupSvg("light"),
   ...Object.fromEntries(Object.entries(backgroundTiles).map(([file, content]) => [`../../apps/web/public/tiles/${file}`, content])),
 };
 

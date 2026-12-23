@@ -68,13 +68,18 @@ jobs:
       - name: Build the private Python
         run: pnpm --filter @kinemate/desktop build:python
 
-      - name: Check the tag matches the app's version
+      - name: Check the tag and the news match the app's version
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
           version=$(node -p "require('./apps/desktop/package.json').version")
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "The tag is $GITHUB_REF_NAME, but apps/desktop/package.json says $version."
+            exit 1
+          fi
+          # The start screen shows the news of the version, such as "0.2" for 0.2.0 and 0.2.1.
+          if ! node -e "process.exit(require('./apps/desktop/whats-new.json')['${version%.*}']?.length > 0 ? 0 : 1)"; then
+            echo "apps/desktop/whats-new.json has no news for ${version%.*}."
             exit 1
           fi
 

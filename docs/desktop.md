@@ -6,17 +6,19 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
 
 ## How it works
 
-1. `main.cjs` opens the window at once, with "Starting Kinemate...", so a slow first start never
-   looks like nothing happened. Only one Kinemate runs at a time: a second start brings the open
-   window to the front. On a new computer the window is small, 1120 × 740, in the middle of the
-   screen, because the welcome page comes first. It grows to 1400 × 900 once you go into the app
-   (`followWelcome` in `window.cjs`). A window you made fill the screen stays as it is.
+1. `main.cjs` shows the start screen at once, so a slow first start never looks like nothing
+   happened. See [The start screen](#the-start-screen). Only one Kinemate runs at a time: a second
+   start brings the open window to the front. On a new computer the app's window is small,
+   1120 × 740, in the middle of the screen, because the welcome page comes first. It grows to
+   1400 × 900 once you go into the app (`followWelcome` in `window.cjs`). A window you made fill the
+   screen stays as it is. Both windows open on the screen the pointer is on.
 2. It starts the helper, the Next.js server of `apps/web`, with Electron's own Node
    (`ELECTRON_RUN_AS_NODE`), through `helper.cjs`, on `127.0.0.1`. The port is 3210, or the next
    free one up to 3229 when another program has it, else any free one. The page remembers its layout
    per address, so the app keeps one port while it can. What the helper says goes to `helper.log` in
    the app's log folder (`~/Library/Logs/Kinemate` on macOS, `%APPDATA%\Kinemate\logs` on Windows).
-3. When the helper answers, the window opens Kinemate. When it stops or takes more than 3 minutes,
+3. When the helper answers, the app's window draws the first page out of sight, and then takes over
+   from the start screen. When it stops or takes more than 3 minutes,
    a box says why and where the log is.
 4. Two settings point the helper at the app's own programs: `KINEMATE_PYTHON` at the private
    Python, which runs the worker and the tool box, and `KINEMATE_PACKER` at the packer.
@@ -29,6 +31,22 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
    and `helper.cjs` makes the helper quit the same way. No helper is left holding the port or locks.
 8. The app looks for a new version when it starts and every 4 hours (`updates.cjs`). See
    [Updates](#updates).
+
+## The start screen
+
+`start.cjs` opens it and `start/` holds its page: a machine at work on a floor grid, the version, the
+licence, what is new, and one bar.
+
+- Its width is 40% of the screen's, from 680 to 960 px, and everything in it grows with it.
+- The bar follows the three real steps: the engine, the workspaces and the first page. How long each
+  took is kept in `start-times.json`, so the next bar runs evenly. After 8 seconds in a step it says
+  that this start takes a little longer.
+- The news comes from `whats-new.json`, with one list for each minor version, such as `"0.2"` for
+  0.2.0 and 0.2.1. Write a line as what a person can now do. It shows four and counts the rest.
+- The machine is a film for each theme, drawn from Kinemate's own 3D view, with its ground in it. With
+  less motion asked for, only its first picture shows.
+- `pnpm --filter @kinemate/design assets` writes its colours (`theme.css`) and the logo. Never edit
+  them by hand.
 
 ## The top row and its tabs
 
@@ -182,10 +200,11 @@ update check uses it.
 
 ## Releases
 
-1. Raise `version` in `apps/desktop/package.json`, and merge it.
+1. Raise `version` in `apps/desktop/package.json`. When its first or second number changes, add its news to
+   `apps/desktop/whats-new.json`. Merge it.
 2. Tag that commit `v<version>`, such as `v0.2.0`, and push the tag.
-3. The workflow checks that the tag matches the version, builds both installers, and puts them with
-   their update files (`latest.yml`, `latest-mac.yml`) in a draft release.
+3. The workflow checks that the tag matches the version and that the version has news, builds both
+   installers, and puts them with their update files (`latest.yml`, `latest-mac.yml`) in a draft release.
 4. Write what changed, and publish the draft. Apps already installed find it within 4 hours.
 
 An app updates only from a published release, never from a draft.
