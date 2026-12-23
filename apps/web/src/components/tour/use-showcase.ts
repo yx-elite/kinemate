@@ -10,8 +10,9 @@ import type { History } from "@/components/model/use-history";
 import { round, wordsFor } from "@/components/motion/timeline/words";
 import { autoTour, compass } from "./auto-tour";
 import type { ShotFrame } from "./tour-path";
-import { tourSet } from "./tour-set";
+import { useSettled } from "./use-settled";
 import { useTour } from "./use-tour";
+import { useTourSet } from "./use-tour-set";
 
 /** How long after the last change to the shots their pictures are taken again, in ms. */
 const PICTURES_AFTER = 300;
@@ -75,12 +76,16 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
   const times = useMemo(() => timing(steps ?? []), [steps]);
   const { up, front } = placement;
   const auto = useMemo(() => (motion ? autoTour(motion, { up, front }, times, name) : NO_SHOTS), [motion, up, front, times, name]);
-  const shots = choice.chosen.shots ?? auto;
   const look: TourLook = choice.chosen.look ?? "cinema";
   const still = useReducedMotion() ?? false;
-  // Worked out once for each cycle, never on each render: the page renders on every frame while
-  // the cycle plays or the camera turns, and a long line takes a while to work out.
-  const { shotParts, framesOf, glassOf, follow } = useMemo(() => tourSet({ view, motion, up, timing: times, boxes }), [view, motion, up, times, boxes]);
+  const { shotParts, framesOf, settle, glassOf, follow } = useTourSet(view, motion, placement, times, boxes);
+  const own = choice.chosen.shots;
+  const [cardOpen, setCardOpen] = useCardOpen();
+  const [path, setPath] = useState(false);
+  /** Whether the shots are listed now, with their pictures. */
+  const listed = ready && (cardOpen || path);
+  const made = useSettled(auto, settle, listed && own === undefined);
+  const shots = own ?? made.shots;
   const player = useTour({ view, timing: times, still, framesOf, glassOf });
   const length = useMemo(() => tourTimes(shots, times, tourStart(shots, times)).length, [shots, times]);
   const words = useMemo(() => (motion ? wordsFor(motion, motion.steps) : null), [motion]);
@@ -103,16 +108,14 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
     [motion],
   );
 
-  const [cardOpen, setCardOpen] = useCardOpen();
-  const [path, setPath] = useState(false);
-  const pictures = usePictures(view, shots, times, framesOf, ready && (cardOpen || path) && player.state === null);
+  const pictures = usePictures(view, shots, times, framesOf, listed && player.state === null && (own !== undefined || made.done));
 
   return {
     player,
     shots,
     look,
     /** Whether the shots are those made from the motion. */
-    made: choice.chosen.shots === undefined,
+    made: own === undefined,
     length,
     timing: times,
     steps: stepList,
@@ -156,7 +159,7 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
     cardOpen,
     setCardOpen,
     /** Plays the tour from shot `from`. */
-    play: (from = 0) => player.play(shots, from),
+    play: (from = 0) => player.play(own ?? made.now(), from),
     /** Keeps `next` as the tour's shots, or the ones made from the motion again for null. */
     changeShots: (next: readonly TourShot[] | null) => choice.change(next ? { ...choice.chosen, shots: [...next] } : choice.chosen.look ? { look: choice.chosen.look } : {}),
     changeLook: (next: TourLook) => choice.change({ ...choice.chosen, look: next }),

@@ -497,7 +497,7 @@ glass while the shot shows (`inTheWayOf` on the 3D view, `glassOf` in
 `apps/web/src/components/tour/tour-set.ts`). A list of paths turns those parts to glass instead.
 **See through** in a shot's row of the Tour card picks Off, Auto or the part selected on the stage;
 while some are chosen, **+** adds the selected part to them. The glass fades in as the shot starts
-and out as it ends, and is gone when the tour stops. It stays where the parts were found: a moving
+and out as it ends, or once the camera has glided away from it (`glassAt`), and is gone when the tour stops. It stays where the parts were found: a moving
 part's glass doesn't move with it (see below).
 
 **Timing.** The way into a shot takes as long as its transition. A shot of a step gets
@@ -509,12 +509,37 @@ starts with the cycle where its first shot of a step is on time, so nothing wait
 it is.
 
 **The tour made from the motion.** Until the builder changes it, the tour is made from the cycle
-(`autoTour` in `apps/web/src/components/tour/auto-tour.ts`): the whole machine orbited, then each
-belt and moving group once, then one full cycle pulled back from. After each shot comes the mover whose
-step the camera can reach first, so the tour hardly ever waits for the cycle to come round. Each mover
-is shown in a move out from where it stands, such as a lift going up, never in one that brings it home. A belt is followed with a slide, a lift craned, a slide pushed in on
-and a turn orbited. Each shot lasts as long as its step and a little, at most 8 s. A belt is seen
-square to its way, so the slide follows it; the other shots take turns between the front corners.
+(`autoTour` in `apps/web/src/components/tour/auto-tour.ts`): the whole machine orbited, then the belts
+and moving groups one after the other, then one full cycle pulled back from. Each mover is shown in a
+move out from where it stands, such as a lift going up, never in one that brings it home. Movers that
+always move at the same times, such as the four rods of a clamp, share one shot. A belt is followed
+with a slide, a lift craned, a slide pushed in on and a turn orbited. Each shot lasts as long as its
+step and a little, at most 8 s.
+
+A cycle can take minutes, so the tour never just waits for the next step (`planFrom`):
+
+- Next comes a mover whose step the camera can reach within 4.5 s. Of those, the one that moves least
+  often goes first, as it gives the fewest chances.
+- A longer wait is filled with a shot of a mover seen before, or of the whole machine.
+- A wait of more than 25 s ends the tour. What it would show after that is left out.
+- The tour starts where it can show the most movers, so a quiet start of the cycle is skipped.
+
+The 3D view then looks along the tour and settles it (`settle` in `tour-set.ts`):
+
+- **A clear side.** Each shot of a step tries the front corners, the front, the ends, the back and the
+  top, and takes the first side where hardly anything stands in front of what it shows (`clearShot` in
+  `tour-path.ts`, `clearWay` on the 3D view). A belt is first tried square to its way, so the slide
+  follows it. What still stands in the way there, such as a fence, turns to glass for that shot. The
+  mover's own housing stays solid unless it hides it, and a thing that moves is never glass.
+- **The load too.** A shot of a belt also frames what the belt carries, as a pallet is often far bigger
+  than the belt under it.
+- **Cuts.** The camera glides from shot to shot, but cuts where it would fly past a post so close that
+  it sweeps across the picture, or through a guard (`withCuts` in `tour-path.ts`, `fliesPast` on the 3D
+  view). The card says **Cut** there.
+
+This happens once, when the Tour card opens or a video of the tour is made, one shot at a time, so the
+page keeps drawing (`useSettled`). Play finishes what is left at once. A tour the builder or Kinora made
+is never settled: it keeps its own sides, glass and ways in.
 A shot of parts films them close and low, as a camera beside the machine (see "The tour's camera"
 in `docs/viewer.md`).
 

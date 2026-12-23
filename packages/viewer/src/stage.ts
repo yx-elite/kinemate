@@ -46,9 +46,12 @@ import { createLabels, createPins, type Label, type Pin } from "./pins.ts";
 import { createMarks } from "./marks.ts";
 import { createFading } from "./fading.ts";
 import { boxOf, createMoving, middleOfBox } from "./moving.ts";
+import { clearestWay, inTheWayOf } from "./cover.ts";
+import { fliesPast } from "./fly-past.ts";
 import { createSeeThrough, inTheWay, MOST_SEE_THROUGH } from "./see-through.ts";
 import { directionOf, easeInOut, leaning, turnToward, type ViewSide } from "./views.ts";
 import { createPace } from "./pace.ts";
+import { placedIn } from "./placed.ts";
 import { type Cycle, cycleOf, movingParts, type Pose, posesAt, type ShownMotion } from "./poses.ts";
 import { indexParts, type PartIndex, type Piece } from "./part-index.ts";
 import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
@@ -465,6 +468,8 @@ export type Stage = {
    * shows, or when none of the parts shows.
    */
   shotOf(paths: readonly string[], from: readonly [number, number, number], seconds?: readonly number[]): CameraPose | null;
+  /** As `shotOf`, from each of `sides`: the machine is measured once for all of them. */
+  shotsOf(paths: readonly string[], sides: readonly (readonly [number, number, number])[], seconds?: readonly number[]): (CameraPose | null)[];
   /**
    * Holds the camera at `pose` until the next call, for a tour that moves it each frame: no glide and
    * no turning by hand, and the picture fills the whole box. Null gives the camera back where it
@@ -538,6 +543,21 @@ export type Stage = {
    * hidden one. Nothing changes on screen.
    */
   inTheWayOf(views: readonly { pose: CameraPose; at: number; paths: readonly string[] }[]): string[];
+  /**
+   * Whether a camera that goes through `poses`, with the cycle at `at` seconds, flies past a part so
+   * close that it sweeps across the picture, or goes through one. Hidden parts never count. Nothing
+   * changes on screen.
+   */
+  fliesPast(poses: readonly CameraPose[], at: number): boolean;
+  /**
+   * The first of `ways`, by its number, whose camera has the parts at `paths` in sight, with the cycle at
+   * `at` seconds: hardly anything stands in front of them in any of its poses, and no part sweeps across
+   * the picture. Else the one where the least does. `glass` are the parts that still stand in front of
+   * them there, such as a fence, at most 40, and those that touch them too when they close them in, as a
+   * housing does, unless `open`: a belt's own frame always does. Never a part at `moving`, or inside one.
+   * Hidden parts are never in the way. Nothing changes on screen.
+   */
+  clearWay(ways: readonly (readonly CameraPose[])[], at: number, looked: { paths: readonly string[]; open: boolean }, moving: readonly string[]): { way: number; glass: string[] };
   /** Tells `listener` the paths of the parts drawn see-through, each time they change. Until it is called with nothing. */
   watchSeeThrough(listener?: (paths: readonly string[]) => void): void;
   /**
@@ -780,8 +800,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let faded: readonly string[] = [];
   /** The paths of the parts of the things in `faded`. */
   let fadedPaths: readonly string[] = [];
-  /** Hides the hidden parts, those see-through or on their way, whose glass stands in, and the things that fade. */
-  const hideAll = () => hiding.apply(parts!, [...hidden, ...glass.held(), ...fadedPaths]);
+  /** Whether see-through parts stand solid for now: see `solidAt`. */
+  let allSolid = false;
+  /** The parts hidden because their glass stands in: those see-through or on their way. */
+  const inGlass = () => (allSolid ? [] : glass.held());
+  /** Hides the hidden parts, those whose glass stands in, and the things that fade. */
+  const hideAll = () => hiding.apply(parts!, [...hidden, ...inGlass(), ...fadedPaths]);
   /** Stands the pins and the labels on their parts as the parts stand and show now. */
   const placePins = () => {
     if ((!pins.shown && !labels.shown) || !model || !parts) return;
@@ -870,7 +894,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       // now, and those that fade are drawn by `fading` from there, and hidden.
       faded = out;
       fadedPaths = out.flatMap((id) => cycle!.paths.get(id) ?? []);
-      hiding.apply(parts, [...hidden, ...glass.held()]);
+      hiding.apply(parts, [...hidden, ...inGlass()]);
       moving.apply(model, parts, moves, hiding.hides);
       fading.show(
         model,
@@ -1774,6 +1798,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     closeIn(target, from, distance, gentle);
   }
 
+  /** How much wider than high the whole box is, cards and all. */
+  const wholeAspect = () => container.clientWidth / (container.clientHeight || 1);
+
   /**
    * What the camera looks at, and how far back it stands, to frame the points `corners` from `from`,
    * in the free part of the box as it is now, or in the whole box when `whole`. `room` is how much
@@ -1781,7 +1808,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
    */
   function framing(corners: Vector3[], from: Vector3, whole = false, room = PART_ROOM): { target: Vector3; distance: number } {
     const centre = new Box3().setFromPoints(corners).getCenter(new Vector3());
-    const [wide, high] = whole ? [container.clientWidth / (container.clientHeight || 1), 1] : [open, openHigh];
+    const [wide, high] = whole ? [wholeAspect(), 1] : [open, openHigh];
     const { distance, shift } = fit(seenFrom(corners, centre, from), (VIEW_TAN * wide) / room, (VIEW_TAN * high) / room);
     return { target: centre.add(shift), distance };
   }
@@ -1792,16 +1819,73 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     return paths.length ? pieceCorners(shownPieces(paths), shownHiding) : shownCorners();
   }
 
-  /** Runs `run` with the cycle at `seconds`, then puts it back where it was. */
-  function posedAt<T>(seconds: number, run: () => T): T {
+  /** Runs `run` with the cycle at each of `seconds`, then puts it back where it was, once: on a big machine, that takes the most time. */
+  function posedAtEach<T>(seconds: readonly number[], run: () => T): T[] {
     const now = playhead;
-    playhead = seconds;
-    pose();
     try {
-      return run();
+      return seconds.map((second) => {
+        playhead = second;
+        pose();
+        return run();
+      });
     } finally {
       playhead = now;
       pose();
+    }
+  }
+  /** Runs `run` with the cycle at `seconds`, then puts it back where it was. */
+  const posedAt = <T>(seconds: number, run: () => T): T => posedAtEach([seconds], run)[0]!;
+
+  /** Where a tour's camera stands to show the parts at `paths` from each of `sides`: see `shotOf`. */
+  function shotsOf(paths: readonly string[], sides: readonly (readonly [number, number, number])[], seconds: readonly number[] = []): (CameraPose | null)[] {
+    const none = () => sides.map(() => null);
+    if (!model || !parts || !shape) return none();
+    upright.updateMatrixWorld();
+    const corners = seconds.length > 0 ? posedAtEach(seconds, () => cornersOf(paths)).flat() : cornersOf(paths);
+    if (corners.length === 0) return none();
+    // Too small a space grows round its middle to the least a shot shows.
+    const space = new Box3().setFromPoints(corners);
+    const least = shape.radius * 2 * SHOT_LEAST;
+    if (space.getSize(new Vector3()).length() < least) {
+      const [middle, half] = [space.getCenter(new Vector3()), least / Math.sqrt(3) / 2];
+      for (const x of [-half, half]) for (const y of [-half, half]) for (const z of [-half, half]) corners.push(middle.clone().add(new Vector3(x, y, z)));
+    }
+    if (paths.length > 0) {
+      // Too long a space is cut to the most a shot shows across the floor, round its middle.
+      space.setFromPoints(corners);
+      const [middle, size] = [space.getCenter(new Vector3()), space.getSize(new Vector3())];
+      const half = new Vector3(Math.min(size.x, shape.radius * 2 * SHOT_MOST), Math.min(size.y, shape.radius * 2 * SHOT_MOST), size.z).multiplyScalar(0.5);
+      corners.splice(0, corners.length, ...[0, 1, 2, 3, 4, 5, 6, 7].map((at) => middle.clone().add(new Vector3(at & 1 ? half.x : -half.x, at & 2 ? half.y : -half.y, at & 4 ? half.z : -half.z))));
+    }
+    return sides.map((from) => {
+      let side = leaning(new Vector3(...from).transformDirection(upright.matrixWorld));
+      // A camera on a side stands low, as one beside the machine; one above stays above.
+      const level = Math.hypot(side.x, side.y);
+      if (paths.length > 0 && level > 1e-6 && side.z > 0) {
+        const height = (SHOT_HEIGHT * Math.PI) / 180;
+        side = new Vector3((side.x / level) * Math.cos(height), (side.y / level) * Math.cos(height), Math.sin(height));
+      }
+      const { target, distance } = framing(corners, side, true, paths.length ? SHOT_PART_ROOM : 1);
+      return poseIn(upright.matrixWorld, target.clone().addScaledVector(side, Math.max(distance, CLOSEST)), target);
+    });
+  }
+
+  /** As `posedAt`, with every part solid but the hidden ones, for rays and the like that look for what is in the way. See-through parts turn see-through again after. */
+  function solidAt<T>(seconds: number, run: () => T): T {
+    try {
+      // Solid before the cycle is posed: a hidden part stays where it hid, and one of those may move.
+      allSolid = true;
+      hideAll();
+      return posedAt(seconds, () => {
+        // The things that fade are drawn apart: here they stand as the others do.
+        hiding.apply(parts!, hidden);
+        upright.updateMatrixWorld();
+        model!.updateWorldMatrix(true, true);
+        return run();
+      });
+    } finally {
+      allSolid = false;
+      applyHidden();
     }
   }
 
@@ -1980,35 +2064,8 @@ async function show(src: string, sameMachine: boolean) {
       const middle = new Box3().setFromPoints(corners).getCenter(new Vector3()).applyMatrix4(upright.matrixWorld.clone().invert());
       return { ...pose, cut: cutFacing(middle, from) };
     },
-    shotOf(paths, from, seconds = []) {
-      if (!model || !parts || !shape) return null;
-      upright.updateMatrixWorld();
-      const corners = [cornersOf(paths), ...seconds.map((second) => posedAt(second, () => cornersOf(paths)))].flat();
-      if (corners.length === 0) return null;
-      // Too small a space grows round its middle to the least a shot shows.
-      const space = new Box3().setFromPoints(corners);
-      const least = shape.radius * 2 * SHOT_LEAST;
-      if (space.getSize(new Vector3()).length() < least) {
-        const [middle, half] = [space.getCenter(new Vector3()), least / Math.sqrt(3) / 2];
-        for (const x of [-half, half]) for (const y of [-half, half]) for (const z of [-half, half]) corners.push(middle.clone().add(new Vector3(x, y, z)));
-      }
-      let side = leaning(new Vector3(...from).transformDirection(upright.matrixWorld));
-      if (paths.length > 0) {
-        // Too long a space is cut to the most a shot shows across the floor, round its middle.
-        space.setFromPoints(corners);
-        const [middle, size] = [space.getCenter(new Vector3()), space.getSize(new Vector3())];
-        const half = new Vector3(Math.min(size.x, shape.radius * 2 * SHOT_MOST), Math.min(size.y, shape.radius * 2 * SHOT_MOST), size.z).multiplyScalar(0.5);
-        corners.splice(0, corners.length, ...[0, 1, 2, 3, 4, 5, 6, 7].map((at) => middle.clone().add(new Vector3(at & 1 ? half.x : -half.x, at & 2 ? half.y : -half.y, at & 4 ? half.z : -half.z))));
-        // A camera on a side stands low, as one beside the machine; one above stays above.
-        const level = Math.hypot(side.x, side.y);
-        if (level > 1e-6 && side.z > 0) {
-          const height = (SHOT_HEIGHT * Math.PI) / 180;
-          side = new Vector3((side.x / level) * Math.cos(height), (side.y / level) * Math.cos(height), Math.sin(height));
-        }
-      }
-      const { target, distance } = framing(corners, side, true, paths.length ? SHOT_PART_ROOM : 1);
-      return poseIn(upright.matrixWorld, target.clone().addScaledVector(side, Math.max(distance, CLOSEST)), target);
-    },
+    shotOf: (paths, from, seconds) => shotsOf(paths, [from], seconds)[0]!,
+    shotsOf,
     steer,
     film(width, height) {
       if (!model || !shape || filming) return null;
@@ -2085,6 +2142,7 @@ async function show(src: string, sameMachine: boolean) {
           camera.lookAt(placed.target);
           allow(Math.max(placed.position.distanceTo(placed.target), CLOSEST));
           camera.updateMatrixWorld();
+          if (laidOut) factory.facing(camera.position);
           renderer.shadowMap.needsUpdate = true;
           renderer.render(scene, camera);
           // Read at once, in the same task as the render: the canvas keeps no picture after it.
@@ -2094,6 +2152,7 @@ async function show(src: string, sameMachine: boolean) {
       );
       camera.position.copy(position);
       camera.quaternion.copy(quaternion);
+      if (laidOut) factory.facing(camera.position);
       shown = before;
       look();
       return taken;
@@ -2194,23 +2253,51 @@ async function show(src: string, sameMachine: boolean) {
     inTheWayOf(views) {
       if (!model || !parts) return [];
       buildTrees();
-      // Every part solid while the rays look, and see-through again after. Posing can hide glass
-      // again, so each pose makes them solid once more.
-      upright.updateMatrixWorld();
       const found = new Set<string>();
-      try {
-        for (const view of views) {
-          posedAt(view.at, () => {
-            hiding.apply(parts!, hidden);
-            model!.updateWorldMatrix(true, true);
-            const { position, target } = placeOf(upright.matrixWorld, view.pose);
-            for (const path of blocking(position, view.paths, new Box3().setFromCenterAndSize(target, new Vector3().setScalar(LOOKED_AT)))) found.add(path);
-          });
-        }
-      } finally {
-        applyHidden();
+      for (const view of views) {
+        solidAt(view.at, () => {
+          const { position, target } = placeOf(upright.matrixWorld, view.pose);
+          for (const path of blocking(position, view.paths, new Box3().setFromCenterAndSize(target, new Vector3().setScalar(LOOKED_AT)))) found.add(path);
+        });
       }
       return [...found].slice(0, MOST_SEE_THROUGH);
+    },
+    fliesPast(poses, at) {
+      if (!model || !parts) return false;
+      return solidAt(at, () => {
+        const places = poses.map((pose) => placeOf(upright.matrixWorld, pose));
+        return fliesPast(placedIn(model!, hiding.hides), places, camera.up);
+      });
+    },
+    clearWay(ways, at, { paths, open }, moving) {
+      if (!model || !parts) return { way: 0, glass: [] };
+      const keysOf = (list: readonly string[]) => new Set(list.flatMap((path) => parts!.piecesOf(path)).map(pieceKey));
+      const [own, goes] = [keysOf(paths), keysOf(moving)];
+      return solidAt(at, () => {
+        const pieces = placedIn(model!, hiding.hides);
+        const lenses = ways.map((poses) =>
+          poses.map((pose) => {
+            const { position, target } = placeOf(upright.matrixWorld, pose);
+            const lens = camera.clone();
+            // The tour fills the whole box, also while a card lies over a part of it now.
+            lens.aspect = wholeAspect();
+            lens.clearViewOffset();
+            lens.position.copy(position);
+            lens.lookAt(target);
+            lens.updateMatrixWorld();
+            return { camera: lens, target };
+          }),
+        );
+        const seen = {
+          looked: pieces.filter((piece) => own.has(pieceKey(piece))),
+          others: pieces.filter((piece) => !own.has(pieceKey(piece))),
+          moves: (piece: Piece) => goes.has(pieceKey(piece)),
+          open,
+        };
+        const way = clearestWay(lenses, seen);
+        const glass = new Set(inTheWayOf(lenses[way] ?? [], seen).flatMap((piece) => parts!.pathOf(piece) ?? []));
+        return { way, glass: [...glass].slice(0, MOST_SEE_THROUGH) };
+      });
     },
     watchSeeThrough(listener) {
       tellSeeThrough = listener;

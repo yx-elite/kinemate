@@ -31,7 +31,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshot" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "viewOf" | "shotOf" | "steer" | "onScreen" | "middleOf" | "snapshots" | "film" | "inTheWayOf" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & {
+export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshot" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "viewOf" | "shotOf" | "shotsOf" | "steer" | "onScreen" | "middleOf" | "snapshots" | "film" | "inTheWayOf" | "fliesPast" | "clearWay" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & {
   frontInView(): Side | null;
   /** Where the cycle stands now, in seconds. */
   playhead(): number;
@@ -248,6 +248,7 @@ export function ModelPreview({
     goTo: (pose) => stage.current?.goTo(pose),
     viewOf: (paths, from, cuts) => stage.current?.viewOf(paths, from, cuts) ?? null,
     shotOf: (paths, from, seconds) => stage.current?.shotOf(paths, from, seconds) ?? null,
+    shotsOf: (paths, sides, seconds) => stage.current?.shotsOf(paths, sides, seconds) ?? sides.map(() => null),
     steer: (pose) => stage.current?.steer(pose),
     onScreen: (points) => stage.current?.onScreen(points) ?? points.map(() => null),
     middleOf: (paths) => stage.current?.middleOf(paths) ?? null,
@@ -259,6 +260,8 @@ export function ModelPreview({
     seeThrough: (target) => stage.current?.seeThrough(target),
     setGlass: (paths, from) => stage.current?.setGlass(paths, from),
     inTheWayOf: (views) => stage.current?.inTheWayOf(views) ?? [],
+    fliesPast: (poses, at) => stage.current?.fliesPast(poses, at) ?? false,
+    clearWay: (ways, at, looked, moving) => stage.current?.clearWay(ways, at, looked, moving) ?? { way: 0, glass: [] },
     setPlayhead: (seconds) => stage.current?.setPlayhead(seconds),
     play: (speed, loop, until) => stage.current?.play(speed, loop, until),
     pause: () => stage.current?.pause(),

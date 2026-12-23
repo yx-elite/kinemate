@@ -3,7 +3,7 @@
 import type { Timing, TourShot } from "@kinemate/schema";
 import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { momentOf, type Pass, passOf, type ShotFrame, shotViews } from "./tour-path";
+import { glassAt, momentOf, type Pass, passOf, type ShotFrame, shotViews } from "./tour-path";
 
 /** What the screen needs each frame of a tour: which shot shows, how far through it and the whole tour it is, and where the cycle stands. */
 export type TourFrame = {
@@ -37,14 +37,15 @@ type Input = {
  * end it starts again from the first shot, as the cycle never stops. `framesOf` gives the frame of
  * each shot, as the 3D view frames it when the tour starts. `still` is for someone who asked for less
  * motion: the camera cuts from shot to shot and holds still, though a fade still fades. While a shot
- * shows, the parts `glassOf` gives for it are see-through, found once for each shot.
+ * shows, and until the camera is gone from it, the parts `glassOf` gives for it are see-through, found
+ * once for each shot.
  */
 export function useTour({ view, timing, still, framesOf, glassOf }: Input) {
   const [state, setState] = useState<TourState | null>(null);
   const [shots, setShots] = useState<readonly TourShot[]>([]);
   const listeners = useRef(new Set<(frame: TourFrame) => void>());
   /** What a tour needs between frames: the shots, each one's frame, the pass under way and how far into it, and where the camera stood before. */
-  const live = useRef<{ shots: readonly TourShot[]; frames: ShotFrame[]; pass: Pass; t: number; paused: boolean; home: CameraPose | null; shown: number; frame: number; before: number; glass: Map<number, readonly string[] | null> } | null>(null);
+  const live = useRef<{ shots: readonly TourShot[]; frames: ShotFrame[]; pass: Pass; t: number; paused: boolean; home: CameraPose | null; shown: number; leaves?: number; frame: number; before: number; glass: Map<number, readonly string[] | null> } | null>(null);
   const setup = useRef({ timing, still, framesOf, glassOf });
   useEffect(() => {
     setup.current = { timing, still, framesOf, glassOf };
@@ -79,10 +80,11 @@ export function useTour({ view, timing, still, framesOf, glassOf }: Input) {
     const moment = momentOf(tour.pass, tour.t, tour.frames, now, calm);
     if (now.cycle > 0) stage.setPlayhead(moment.playhead);
     stage.steer(moment.pose);
-    if (moment.shot !== tour.shown) {
+    if (moment.shot !== tour.shown || moment.leaves !== tour.leaves) {
+      if (moment.shot !== tour.shown) setState({ shot: moment.shot, paused: tour.paused });
       tour.shown = moment.shot;
-      stage.setGlass(tour.glass.get(moment.shot) ?? null, "tour");
-      setState({ shot: moment.shot, paused: tour.paused });
+      tour.leaves = moment.leaves;
+      stage.setGlass(glassAt(moment, (shot) => tour.glass.get(shot) ?? null), "tour");
     }
     for (const listener of listeners.current) listener({ shot: moment.shot, through: moment.through, at: tour.t, length: tour.pass.times.length, playhead: moment.playhead, dark: moment.dark });
   };

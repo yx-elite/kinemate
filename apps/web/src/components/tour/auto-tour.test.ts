@@ -29,6 +29,13 @@ describe("the tour made from the motion", () => {
     for (const shot of made) expect(TourShot.safeParse(shot).success).toBe(true);
   });
 
+  it("names every shot apart, whatever the movers are called", () => {
+    const [lift, pusher, arm] = motion.groups as [MotionFile["groups"][number], MotionFile["groups"][number], MotionFile["groups"][number]];
+    const named = { ...motion, groups: [{ ...lift, id: "whole" }, { ...pusher, id: "cycle" }, arm], steps: motion.steps.map((step) => (step.do === "move" ? { ...step, group: { lift: "whole", pusher: "cycle" }[step.group] ?? step.group } : step)) };
+    const ids = autoTour(named, { up: "z", front: "-y" }, timing(motion.steps), "Infeed").map(({ id }) => id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
   it("films each kind of move its own way: a belt followed, a lift craned, a slide pushed in on, a turn circled", () => {
     expect(made.map((shot) => shot.move)).toEqual(["orbit", "slide", "crane", "push", "orbit", "pull"]);
   });
@@ -67,6 +74,40 @@ describe("the tour made from the motion", () => {
     expect(shots.slice(1, -1).map((shot) => shot.title)).toEqual(["a", "d", "b", "c"]);
     const inOrder = [0, 1, 3, 4, 2, 5].map((at) => shots[at]!);
     expect(tourTimes(shots, times, tourStart(shots, times)).length).toBeLessThan(tourTimes(inOrder, times, tourStart(inOrder, times)).length);
+  });
+
+  /** A cycle of `length` seconds in which each lift goes up at its times, in seconds, and comes down two seconds later. */
+  function lifting(ups: Record<string, number[]>, length: number) {
+    const groups = Object.keys(ups).map((id) => ({ ...motion.groups[0]!, id, name: id }) as (typeof motion.groups)[number]);
+    const move = (group: string, to: number, at: number) => ({ id: `${group}-${at}`, do: "move" as const, group, to, profile: "smooth" as const, start: { first: true as const, wait: at }, time: 1, by: "you" as const });
+    const steps = Object.entries(ups).flatMap(([id, times]) => times.flatMap((at) => [move(id, 40, at), move(id, 0, at + 2)]));
+    const times = { ...timing(steps), cycle: length };
+    const shots = autoTour({ belts: [], groups, steps }, { up: "z", front: "-y" }, times, "Lifts");
+    return { times, shots, shown: shots.slice(1, -1).map(({ title }) => title) };
+  }
+  /** How long each shot stays past its own length, in seconds. */
+  const waits = ({ shots, times }: ReturnType<typeof lifting>) => tourTimes(shots, times, tourStart(shots, times)).shots.map(({ arrive, end }, at) => end - arrive - shots[at]!.seconds);
+
+  it("shows movers that always move together once", () => {
+    expect(lifting({ left: [2, 20], right: [2, 20], other: [10] }, 30).shown).toEqual(["left", "other"]);
+  });
+
+  it("shows the one that moves least often first, as the others come round again", () => {
+    expect(lifting({ first: [1], often: [7, 17, 27], once: [9] }, 30).shown).toEqual(["first", "once", "often"]);
+  });
+
+  it("fills a wait with the whole machine or a mover seen before, so no shot stays much longer than it is meant to", () => {
+    const tour = lifting({ first: [2], second: [24] }, 60);
+    expect(tour.shown).toEqual(["first", "Lifts", "second"]);
+    expect(Math.max(...waits(tour))).toBeLessThan(4.6);
+    expect(tour.shots[2]).toMatchObject({ move: "orbit" });
+    expect(tour.shots[2]!.step).toBeUndefined();
+  });
+
+  it("starts where it can show the most, and leaves out what comes only after minutes", () => {
+    const tour = lifting({ alone: [2], a: [200], b: [206], c: [212] }, 400);
+    expect(tour.shown).toEqual(["a", "b", "c"]);
+    expect(Math.max(...waits(tour))).toBeLessThan(4.6);
   });
 
   it("leaves movers out that don't fit in the time it is given, but always shows one", () => {
