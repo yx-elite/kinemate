@@ -35,7 +35,7 @@ libraries that apps import.
   in a job folder and saves its result in the workspace cache. See `docs/geometry.md`
 - `packages/viewer/`: the 3D view in the browser (`@kinemate/viewer`), with three.js.
   `<ModelPreview>` shows the machine, picks, hides and cuts parts, and plays its motion and the
-  showcase tour. It never touches the disk. Its scene is
+  showcase tour, also through the tour's camera. It never touches the disk. Its scene is
   the workspace's frame: Z up, metres. See `docs/viewer.md`, also for how fast it is and how to
   measure that again (`pnpm e2e:local`)
 - `packages/share/`: writes a machine as one offline HTML file (`@kinemate/share`): what goes out,
@@ -395,7 +395,11 @@ truth files say what moves and where each pin is; the score can't score them yet
       while you point at it. See "The top row and its tabs" in `docs/desktop.md`.
     - `glass`: the sticky top bar only. Over a still or dimmed page, glass just looks grey.
     - `shell`: the frame around the panel and the page.
-    - `still`: a small picture of a shot of the showcase tour, in the Tour card and the storyboard.
+    - `still`: a small picture of a shot of the showcase tour, on the shot's card.
+    - `shot-glide`, `shot-fade`, `shot-gap`, `shot-new`, `shot-shade`, `shot-tie` and `seam-chip`: the camera's
+      row on the timeline. A line, a dark block or a bare seam is how the film goes from one shot to the next,
+      a quiet hatch a part no shot shows, a dashed shape the shot you are about to add, a dark foot under the
+      words on a picture, a line from the chosen shot to its step, and a small button on a seam.
     - `tile`: the small square behind a panel row's icon. Every row gets the same tile; the
       current page is shown by its raised row, not by colour.
     - `tag`: small chips such as "Soon", through `<Tag>`, in the main font, 11 px. Never for keys.

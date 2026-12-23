@@ -1,4 +1,4 @@
-import { arriveFor, ownerOf, type PlayedMotion, type PlayedStep, SIDES, type Side, startOfCycle, type StepTime, type Timing, TOUR_GLIDE, TOUR_SECONDS, TOUR_SETTLE, TOUR_SHOTS_MAX, TOUR_TITLE_MAX, TOUR_WORDS_MAX, type TourMove, type TourShot, type Up } from "@kinemate/schema";
+import { arriveFor, onLine, ownerOf, type PlayedMotion, type PlayedStep, SIDES, type Side, startOfCycle, type StepTime, type Timing, TOUR_GLIDE, TOUR_SECONDS, TOUR_SHOTS_MAX, TOUR_TITLE_MAX, TOUR_WORDS_MAX, type TourMove, type TourShot, type Up } from "@kinemate/schema";
 import { round, wordsFor } from "../motion/timeline/words";
 
 /** A direction in the drawing's axes, each part -1, 0 or 1, as a shot looks from it. */
@@ -36,12 +36,14 @@ const MOVE_OF: Record<"slide" | "turn" | "belt", TourMove> = { slide: "push", tu
 /** A shot's title or words cut to what the file allows. */
 const fit = (text: string, most: number) => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
 const seconds = (value: number) => Math.min(TOUR_SECONDS.most, Math.max(TOUR_SECONDS.least, Math.round(value)));
-/** The longest a shot of one step lasts: a belt that runs all cycle is shown for a while, and the tour goes on. */
-const LONGEST_SHOT = 8;
-/** The longest a shot stays on past its own length to wait for the next step, in seconds. A longer wait is long enough for a shot in between, with its glide. */
+/** The longest a shot of one step lasts, in seconds: a belt that runs all cycle is shown for a while, and the tour goes on. A machine with many movers gets shorter ones, so they all fit. */
+const LONGEST_SHOTS = [8, 6, 5];
+/** How long the shots between the first and the last take at most, in seconds: longer than this, nobody watches. */
+const WITHIN = 80;
+/** The longest a shot stays on past its own length to wait for the next step, in seconds. The cycle skips a longer wait. */
 const LINGER = TOUR_SECONDS.least + TOUR_GLIDE;
-/** The longest wait for the next step that shots in between fill, in seconds. A longer one ends the tour. */
-const FILL = 25;
+/** How long a mover that moves often may wait for one that moves less, in seconds, as each plan of the tour tries it. */
+const WAITS = [LINGER, LINGER / 2, 0];
 
 /** Of `sides`, the first that looks most square to `way` across the floor, `upAxis` being up, so a slide along the camera's right follows a belt. */
 function squareTo(way: readonly number[], sides: readonly From[], upAxis: number): From {
@@ -85,7 +87,9 @@ function subjectsOf(motion: Movers, movers: ReadonlyMap<string, Showable[]>): Su
   const rank = new Map([...motion.belts.map(({ id }) => id), ...motion.groups.filter(({ kind }) => kind === "slide").map(({ id }) => id)].map((id, at) => [id, at]));
   const rankOf = (owner: string) => rank.get(owner) ?? rank.size;
   const together = new Map<string, string>();
+  const known = new Set([...motion.belts, ...motion.groups].map(({ id }) => id));
   for (const [owner, steps] of movers) {
+    if (!known.has(owner)) continue;
     const when = steps.map(({ time }) => `${time.start.toFixed(3)}-${time.end.toFixed(3)}`).join();
     const first = together.get(when);
     if (first === undefined || rankOf(owner) < rankOf(first)) together.set(when, owner);
@@ -96,94 +100,74 @@ function subjectsOf(motion: Movers, movers: ReadonlyMap<string, Showable[]>): Su
   });
 }
 
-/** One shot as planned: the mover and step it shows, or the whole machine without them. `again` fills a wait with something already seen. */
-type Planned = { owner?: string; shown?: Showable; seconds: number; again: boolean };
-type Pacing = { cycle: number; pace: number; within: number };
-
-const lengthOf = ({ time }: Showable) => seconds(Math.min(time.end - time.start + 2.5, LONGEST_SHOT));
+/** One shot as planned: the mover and the step it shows. */
+type Planned = { owner: string; shown: Showable; seconds: number };
+type Pacing = { cycle: number; pace: number; within: number; longest: number; soon: number };
 
 /**
- * The shots between the first and the last, starting with `first`, whose step sets when the tour
- * starts, so it never waits. Then comes what the camera can film next: of the movers whose step it can
- * reach soon, the one that moves least often, as it gives the fewest chances. When the next step is
- * farther off, a mover seen before fills the wait, the one not seen for longest, or else the whole
- * machine. When it is so far off that nothing should fill the wait, the tour ends.
+ * The shots between the first, which lasts `opening` seconds from the start of the cycle, and the last.
+ * Next always comes the first step the camera can reach of a mover not seen yet. Of the ones it can
+ * reach within `soon` seconds of that, the mover that moves least often goes first, as it gives the fewest
+ * chances. A short wait is held by the shot before, and the cycle skips a longer one.
  */
-function planFrom(first: Subject, subjects: readonly Subject[], { cycle, pace, within }: Pacing): Planned[] {
+function planOf(subjects: readonly Subject[], opening: number, { cycle, pace, within, longest, soon }: Pacing) {
   const left = new Set(subjects);
-  /** The movers seen, the one not seen for longest first, and the steps they were seen in. */
-  const seen = new Set<Subject>();
-  const used = new Set<string>();
-  const plan: Planned[] = [];
-  const began = first.steps[0]!.time.start - TOUR_SETTLE;
-  /** When the camera can be at the next shot, in the cycle's seconds, counted on from loop to loop. */
-  let ready = began;
-  /** For each of `of`, the step not shown yet that the camera can reach first, and when it gets there. */
-  const reach = (of: readonly Subject[]) =>
-    of.flatMap((subject) => {
-      const steps = subject.steps.filter(({ step }) => !used.has(step.id)).map((shown) => ({ subject, shown, arrive: arriveFor(shown.time, ready, cycle), lasts: lengthOf(shown) * pace }));
-      return steps.length > 0 ? [steps.reduce((soonest, next) => (next.arrive < soonest.arrive ? next : soonest))] : [];
-    });
-
-  while (left.size > 0 && plan.length < TOUR_SHOTS_MAX - 2) {
-    const ahead = reach(plan.length === 0 ? [first] : [...left]).sort((a, b) => a.arrive - b.arrive);
-    const soon = ahead.filter(({ arrive }) => arrive - ready <= LINGER).sort((a, b) => a.subject.steps.length - b.subject.steps.length);
-    let next = soon.at(0);
-    if (!next) {
-      const wait = ahead[0]!.arrive - ready;
-      if (wait > FILL) break;
-      const inTime = (end: number) => arriveFor(ahead[0]!.shown.time, end + TOUR_GLIDE, cycle) <= ahead[0]!.arrive + LINGER;
-      next = reach([...seen].slice(0, -1)).find(({ arrive, lasts }) => arrive - ready <= LINGER && inTime(arrive + lasts));
-      if (!next) {
-        const lasts = Math.floor(wait - TOUR_GLIDE);
-        if (ready + lasts - began > within) break;
-        plan.push({ seconds: lasts, again: true });
-        ready += lasts + TOUR_GLIDE;
-        continue;
-      }
-    }
-    const { subject, shown, arrive, lasts } = next;
-    if (plan.length > 0 && arrive + lasts - began > within) break;
-    plan.push({ owner: subject.owner, shown, seconds: lasts, again: !left.delete(subject) });
-    seen.delete(subject);
-    seen.add(subject);
-    used.add(shown.step.id);
+  const shots: Planned[] = [];
+  /** How long the first shot lasts, and how long those after it take on screen. */
+  let [first, film] = [opening, 0];
+  /** When the camera can be at the next shot, in seconds counted on from loop to loop. */
+  let ready = opening + TOUR_GLIDE;
+  while (left.size > 0 && shots.length < TOUR_SHOTS_MAX - 2) {
+    const ahead = [...left]
+      .flatMap((subject) => subject.steps.map((shown) => ({ subject, shown, arrive: arriveFor(shown.time, ready, cycle) })))
+      .sort((a, b) => a.arrive - b.arrive);
+    const held = ahead[0]!.arrive - ready <= LINGER;
+    const from = held ? ready : ahead[0]!.arrive;
+    const { subject, shown, arrive } = ahead.filter(({ arrive }) => arrive - from <= soon || arrive === ahead[0]!.arrive).sort((a, b) => a.subject.steps.length - b.subject.steps.length)[0]!;
+    const lasts = Math.round(seconds(Math.min(shown.time.end - shown.time.start + 2.5, longest)) * pace * 1000) / 1000;
+    // To the thousandth, as the line keeps places.
+    const wait = held ? Math.round((arrive - ready) * 1000) / 1000 : 0;
+    film += wait + (held ? TOUR_GLIDE : 0) + lasts;
+    if (shots.length > 0 && film > within) break;
+    const before = shots.at(-1);
+    if (before) before.seconds += wait;
+    else first += wait;
+    shots.push({ owner: subject.owner, shown, seconds: lasts });
+    left.delete(subject);
     ready = arrive + lasts + TOUR_GLIDE;
   }
-  // What fills a wait leads to nothing at the end.
-  return plan.slice(0, plan.findLastIndex(({ again }) => !again) + 1);
+  return { first, shots, film, longest, cycles: Math.floor((ready - TOUR_GLIDE) / (cycle || 1)) };
 }
 
 /**
  * The tour Kinemate makes from the motion, until the builder makes their own: the whole machine
  * first, then the belts and moving groups at work, then the whole cycle once more from farther back.
- * No shot stays much longer than it is meant to: see `planFrom`. A tour of a long cycle starts where it
- * can show the most, and leaves out what it would have to wait too long for. Each shot is named
+ * It stands on the tour's line, and the cycle skips what no shot shows: see `planOf`. Each shot is named
  * after what it shows and says what its step does, and frames its step's parts. The camera looks from
  * the front corners in turn, a little above, and square to a belt, so its slide follows the belt. Each
  * shot lasts `pace` times its usual length, and the shots between the first and the last take `within`
  * seconds at most.
  */
-export function autoTour(motion: Movers, { up, front }: { up: Up; front: Side }, { times, cycle }: Pick<Timing, "times" | "cycle">, name: string, { pace = 1, within = Number.POSITIVE_INFINITY }: { pace?: number; within?: number } = {}): TourShot[] {
+export function autoTour(motion: Movers, { up, front }: { up: Up; front: Side }, timing: Pick<Timing, "times" | "cycle">, name: string, { pace = 1, within = WITHIN }: { pace?: number; within?: number } = {}): TourShot[] {
+  const { times, cycle } = timing;
   const corners = compass(up, front);
   const [frontLeft, frontRight, whole] = [corners[6]!, corners[8]!, corners[7]!];
   const sky = up === "z" ? 2 : 1;
   const words = wordsFor(motion, motion.steps);
   const movers = stepsOfMovers(motion, times);
   const subjects = subjectsOf(motion, movers);
-  const newIn = (plan: readonly Planned[]) => plan.filter(({ again }) => !again).length;
-  // The first that shows the most: from the start of the cycle, unless starting later shows more.
-  const plan = subjects.map((first) => planFrom(first, subjects, { cycle, pace, within })).reduce((best, next) => (newIn(next) > newIn(best) ? next : best), []);
-  // Only a mover's own shot is named `shot-…`, so no mover's name makes two shots the same.
-  const shots = plan.map(({ owner, shown, seconds, again }, at): TourShot => {
+  // The one that shows the most, then with the longer shots, over fewer loops of the cycle, and then the shortest.
+  const plan = LONGEST_SHOTS.flatMap((longest) => WAITS.map((soon) => planOf(subjects, 6 * pace, { cycle, pace, within, longest, soon }))).reduce((best, next) =>
+    (next.shots.length - best.shots.length || next.longest - best.longest || best.cycles - next.cycles || best.film - next.film) > 0 ? next : best,
+  );
+  const shots = plan.shots.map(({ owner, shown, seconds }, at): TourShot => {
     const corner = at % 2 === 0 ? frontRight : frontLeft;
-    const mover = shown && (shown.step.do === "move" ? motion.groups : motion.belts).find(({ id }) => id === owner);
-    if (!shown || !mover) return { id: `between-${at}`, title: fit(name, TOUR_TITLE_MAX), from: corner, move: "orbit", seconds };
+    const mover = (shown.step.do === "move" ? motion.groups : motion.belts).find(({ id }) => id === owner)!;
     const kind = shown.step.do === "run" ? "belt" : "kind" in mover && mover.kind === "turn" ? "turn" : "slide";
     // A slide along the machine's up lifts: the camera cranes up with it.
     const lifts = kind === "slide" && "axis" in mover && Math.abs(mover.axis[sky]!) > Math.max(Math.abs(mover.axis[(sky + 1) % 3]!), Math.abs(mover.axis[(sky + 2) % 3]!));
     return {
-      id: again ? `again-${at}` : fit(`shot-${owner}`, 40),
+      id: fit(`shot-${owner}`, 40),
       title: fit(mover.name, TOUR_TITLE_MAX),
       words: fit(words.does(shown.step, shown.from).words, TOUR_WORDS_MAX),
       from: kind === "belt" && "direction" in mover ? squareTo(mover.direction, [corners[7]!, corners[3]!, corners[5]!], sky) : corner,
@@ -192,9 +176,7 @@ export function autoTour(motion: Movers, { up, front }: { up: Up; front: Side },
       seconds,
     };
   });
-  return [
-    { id: "whole", title: fit(name, TOUR_TITLE_MAX), words: shots.length ? `${movers.size} ${movers.size === 1 ? "thing moves" : "things move"} in one cycle of ${round(cycle)} s.` : "The whole machine.", from: frontLeft, move: "orbit", seconds: 6 * pace },
-    ...shots,
-    ...(shots.length ? [{ id: "cycle", title: "One full cycle", words: `It all comes round again every ${round(cycle)} s.`, from: whole, move: "pull" as const, seconds: seconds(Math.min(cycle, 10)) * pace }] : []),
-  ];
+  const opening: TourShot = { id: "whole", title: fit(name, TOUR_TITLE_MAX), words: shots.length ? `${movers.size} ${movers.size === 1 ? "thing moves" : "things move"} in one cycle of ${round(cycle)} s.` : "The whole machine.", from: frontLeft, move: "orbit", seconds: plan.first, at: 0 };
+  const closing: TourShot = { id: "cycle", title: "One full cycle", words: `It all comes round again every ${round(cycle)} s.`, from: whole, move: "pull", seconds: seconds(Math.min(cycle, 10)) * pace };
+  return onLine([opening, ...shots, ...(shots.length ? [closing] : [])], timing);
 }

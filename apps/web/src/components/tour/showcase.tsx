@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { menuOpen, typing } from "@/components/model/stage-tools";
 import { useFullScreen } from "@/hooks/use-full-screen";
+import { CalloutWords, CaptionWords, CinemaWords, useArrive } from "./tour-words";
 import type { TourFrame, TourPlayer } from "./use-tour";
 
 /** Whether a tour plays: it takes Escape, Space and the arrows for itself. */
@@ -59,6 +60,7 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
   if (tour.state && (tour.state !== kept.state || tour.shots !== kept.shots)) setKept({ state: tour.state, shots: tour.shots });
   const { state, shots } = tour.state ? tour : kept;
   const reduced = useReducedMotion() ?? false;
+  const arrive = useArrive();
   const box = useRef<HTMLDivElement>(null);
   /** The dark over the picture, which a fade between two shots darkens. */
   const dim = useRef<HTMLDivElement>(null);
@@ -151,8 +153,6 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
   const shown = awake || state.paused;
   const nowWords = live && shot.step ? stepWords(shot.step) : undefined;
   const kicker = shot.step ? stepWords(shot.step) : shot.parts || partsOf(shot).length ? undefined : "The whole machine";
-  /** Words that come in as a shot starts: they rise a little and fade in, or only fade for someone who asked for less motion. */
-  const arrive = { initial: { opacity: 0, y: reduced ? 0 : 10 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: reduced ? 0 : -6 }, transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] as const } };
   const bars = (height: string, children: ReactNode, bottom: ReactNode) => (
     <>
       <motion.div initial={{ y: "-100%" }} animate={{ y: 0 }} exit={{ y: "-100%" }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} className={cn("absolute inset-x-0 top-0 flex items-center gap-4 bg-carbon px-[max(20px,4cqw)] text-paper", height)}>
@@ -187,34 +187,18 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
             {time}
           </div>,
         )}
-      {look === "cinema" && (
-        <>
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-[max(44px,7cqh)] h-[45%] bg-linear-to-t from-carbon/70 to-transparent" />
-          <AnimatePresence mode="wait">
-            <motion.div key={shot.id} {...arrive} className="pointer-events-none absolute bottom-[calc(max(44px,7cqh)+max(28px,5cqh))] left-[max(20px,4cqw)] flex max-w-[min(720px,80cqw)] flex-col gap-3 text-paper">
-              {kicker && <Kicker live={live}>{kicker}</Kicker>}
-              <h2 className="font-heading text-[clamp(24px,3.4cqw,44px)] leading-[1.05] font-semibold tracking-tight text-balance">{shot.title}</h2>
-              {shot.words && <p className="max-w-[60ch] text-[clamp(14px,1.35cqw,18px)] leading-relaxed text-pretty text-paper/80">{shot.words}</p>}
-            </motion.div>
-          </AnimatePresence>
-        </>
-      )}
+      {look === "cinema" && <CinemaWords id={shot.id} title={shot.title} words={shot.words} kicker={kicker && <Kicker live={live}>{kicker}</Kicker>} foot="max(44px, 7cqh)" />}
       {look === "caption" &&
         bars(
           "h-[max(44px,7cqh)] items-end pb-2.5",
           <Chapters shots={shots} index={index} />,
-          <div className="flex min-h-[max(96px,17cqh)] items-center gap-[max(16px,2.5cqw)] px-[max(20px,4cqw)] py-4">
-            <AnimatePresence mode="wait">
-              <motion.div key={shot.id} {...arrive} className="flex min-w-0 flex-1 items-center gap-[max(16px,2.5cqw)]">
-                <span aria-hidden className="font-heading text-[clamp(36px,4.6cqw,60px)] leading-none font-semibold text-paper/25 tabular-nums">{String(index + 1).padStart(2, "0")}</span>
-                <div className="flex min-w-0 flex-col gap-1">
-                  <h2 className="truncate font-heading text-[clamp(20px,2.2cqw,28px)] leading-tight font-semibold tracking-tight">{shot.title}</h2>
-                  {shot.words && <p className="line-clamp-2 max-w-[70ch] text-sm leading-relaxed text-paper/70">{shot.words}</p>}
-                </div>
-              </motion.div>
-            </AnimatePresence>
-            <AnimatePresence>{nowWords && <motion.div key={nowWords} {...arrive} className="shrink-0 max-md:hidden"><Kicker live>{`Now · ${nowWords}`}</Kicker></motion.div>}</AnimatePresence>
-          </div>,
+          <CaptionWords
+            id={shot.id}
+            n={index + 1}
+            title={shot.title}
+            words={shot.words}
+            now={<AnimatePresence>{nowWords && <motion.div key={nowWords} {...arrive} className="shrink-0 max-md:hidden"><Kicker live>{`Now · ${nowWords}`}</Kicker></motion.div>}</AnimatePresence>}
+          />,
         )}
       {look === "callout" && (
         <>
@@ -233,13 +217,13 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
             <line data-lead className="stroke-paper transition-opacity duration-300" strokeWidth={1.25} style={{ opacity: 0 }} />
             <circle data-ring r={7} className="fill-none stroke-paper transition-opacity duration-300" strokeWidth={2} style={{ opacity: 0, filter: "drop-shadow(0 0 1px var(--km-carbon))" }} />
           </svg>
-          <AnimatePresence mode="wait">
-            <motion.div key={shot.id} data-callout {...arrive} className="menu absolute top-[calc(max(32px,5.5cqh)+max(20px,4cqh))] right-[max(20px,4cqw)] flex w-[min(340px,calc(100cqw-40px))] flex-col gap-1.5 p-4">
-              <AnimatePresence initial={false}>{nowWords && <motion.div key={nowWords} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}><Kicker live onPage>{`Now · ${nowWords}`}</Kicker></motion.div>}</AnimatePresence>
-              <h2 className="font-heading text-xl leading-tight font-semibold tracking-tight">{shot.title}</h2>
-              {shot.words && <p className="text-[13px] leading-relaxed text-muted-foreground">{shot.words}</p>}
-            </motion.div>
-          </AnimatePresence>
+          <CalloutWords
+            id={shot.id}
+            title={shot.title}
+            words={shot.words}
+            top="max(32px, 5.5cqh)"
+            now={<AnimatePresence initial={false}>{nowWords && <motion.div key={nowWords} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}><Kicker live onPage>{`Now · ${nowWords}`}</Kicker></motion.div>}</AnimatePresence>}
+          />
         </>
       )}
       <AnimatePresence>

@@ -43,8 +43,9 @@ export const SHORTCUTS = {
   play: { label: "Play or pause", keys: "space", area: "timeline" },
   cycleStart: { label: "Go to the start", keys: "home", area: "timeline" },
   stepBeside: { label: "Step before or after", keys: "left right", area: "timeline" },
-  nudgeStep: { label: "Move the step in time", keys: "shift+left shift+right", area: "timeline" },
-  deleteStep: { label: "Delete the step", keys: "del", area: "timeline" },
+  nudgeStep: { label: "Move the step or shot in time", keys: "shift+left shift+right", area: "timeline" },
+  deleteStep: { label: "Delete the step or shot", keys: "del", area: "timeline" },
+  splitShot: { label: "Split the shot at the playhead", keys: "mod+b", area: "timeline" },
 
   ask: { label: `Write to ${AGENT}`, keys: "/", area: "chat" },
   addToChat: { label: "Add the part to the chat", keys: "a", area: "chat" },

@@ -18,9 +18,16 @@ const CLOSED_IN = 0.7;
 /** How far from what is looked at a part still touches it, in metres. */
 const TOUCH = 0.02;
 
-/** Those of `pieces` that may be in the picture of `camera`. */
-function inPicture(camera: PerspectiveCamera, pieces: readonly Placed[]): Placed[] {
-  const picture = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+/** A part of a camera's picture, from -1 to 1 across and up. */
+type Part = { low: Vector2; high: Vector2 };
+const WHOLE: Part = { low: new Vector2(-1, -1), high: new Vector2(1, 1) };
+
+/** Those of `pieces` that may be in the picture of `camera`, or in `part` of it. */
+function inPicture(camera: PerspectiveCamera, pieces: readonly Placed[], { low, high }: Part = WHOLE): Placed[] {
+  // Stretched, so that the part fills the whole picture. One that is a line has a little width.
+  const [wide, tall] = [Math.max(high.x - low.x, 1e-6), Math.max(high.y - low.y, 1e-6)];
+  const stretch = new Matrix4().makeScale(2 / wide, 2 / tall, 1).multiply(new Matrix4().makeTranslation(-(low.x + high.x) / 2, -(low.y + high.y) / 2, 0));
+  const picture = new Frustum().setFromProjectionMatrix(stretch.multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse));
   return pieces.filter(({ ball }) => picture.intersectsSphere(ball));
 }
 
@@ -37,7 +44,7 @@ function metAt({ mesh, toMesh, ball }: Placed, ray: Ray, far: number): number | 
 }
 
 /** The part of the picture `pieces` fill, from -1 to 1 across and up, no farther out than `EDGE`. */
-function placeInPicture(pieces: readonly Placed[], camera: PerspectiveCamera): { low: Vector2; high: Vector2 } {
+function placeInPicture(pieces: readonly Placed[], camera: PerspectiveCamera): Part {
   const [low, high] = [new Vector2(EDGE, EDGE), new Vector2(-EDGE, -EDGE)];
   const corner = new Vector3();
   for (const { mesh, toScene } of pieces) {
@@ -60,10 +67,14 @@ type Sight = { ray: Ray; far: number };
 /** Whether `sight` meets `piece` before `share` of its way. */
 const before = ({ ray, far }: Sight, piece: Placed, share: number) => metAt(piece, ray, far * share) !== undefined;
 
-/** The rays from `camera` that meet one of `looked`, spread over the part of the picture those fill. The camera's places must be up to date. */
-function sightsOf(camera: PerspectiveCamera, looked: readonly Placed[], rays: typeof FEW): Sight[] {
+/**
+ * The rays from `camera` that meet one of `looked`, spread over the part of the picture those fill, and
+ * those of `others` that may stand in their way: the ones in that part. The camera's places must be up to date.
+ */
+function sightsOf(camera: PerspectiveCamera, { looked, others }: Pick<LookedAt, "looked" | "others">, rays: typeof FEW): { sights: Sight[]; near: Placed[] } {
   const own = inPicture(camera, looked);
-  const { low, high } = placeInPicture(own, camera);
+  const part = placeInPicture(own, camera);
+  const { low, high } = part;
   const sights: Sight[] = [];
   const eyes = new Raycaster();
   for (let across = 0; across < rays.across; across++) {
@@ -74,7 +85,7 @@ function sightsOf(camera: PerspectiveCamera, looked: readonly Placed[], rays: ty
       if (far < camera.far) sights.push({ ray, far });
     }
   }
-  return sights;
+  return { sights, near: sights.length > 0 ? inPicture(camera, others, part) : [] };
 }
 
 /** The share of `sights` that meet one of `pieces` before `share` of their way, from 0 to 1. */
@@ -102,7 +113,10 @@ export function clearestWay(ways: readonly (readonly Lens[])[], { looked, others
   for (const [way, lenses] of ways.entries()) {
     const places = lenses.map(({ camera, target }) => ({ position: camera.position, target }));
     const sweeps = lenses[0] !== undefined && fliesPast(others, places, lenses[0].camera.up);
-    const shares = lenses.map(({ camera }) => covered(sightsOf(camera, looked, FEW), inPicture(camera, others), IN_FRONT));
+    const shares = lenses.map(({ camera }) => {
+      const { sights, near } = sightsOf(camera, { looked, others }, FEW);
+      return covered(sights, near, IN_FRONT);
+    });
     if (!sweeps && shares.every((share) => share <= COVERED_MOST)) return way;
     // A part that sweeps across the picture is worse than one that covers some of it.
     const share = mean(shares) + (sweeps ? 1 : 0);
@@ -117,7 +131,8 @@ export function clearestWay(ways: readonly (readonly Lens[])[], { looked, others
  * those close it in. Nothing that moves is ever one.
  */
 export function inTheWayOf(lenses: readonly Lens[], { looked, others, moves, open }: LookedAt): Placed[] {
-  const seen = lenses.map(({ camera }) => ({ sights: sightsOf(camera, looked, MANY), near: inPicture(camera, others).filter((piece) => !moves(piece)) }));
+  const still = others.filter((piece) => !moves(piece));
+  const seen = lenses.map(({ camera }) => sightsOf(camera, { looked, others: still }, MANY));
   /** How many sights each piece is in the way of, and whether it is well in front in one. */
   const found = new Map<Placed, { meets: number; front: boolean }>();
   for (const { sights, near } of seen) {

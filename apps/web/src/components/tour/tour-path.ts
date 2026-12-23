@@ -1,5 +1,5 @@
-import { boxMiddle, carriedThings, type DrawnBox, movedPoint, moverOf, placesOf, type PlayedMotion, STILL, undo, type ShotCamera, shotAt, type StepTime, type Timing, type TourShot, type TourTimes, type TourTransition, tourStart, tourTimes } from "@kinemate/schema";
-import { type CameraPose, dollyPose, glidePose, type PreviewHandle, shotPose } from "@kinemate/viewer";
+import { type Again, againOf, boxMiddle, carriedThings, type DrawnBox, type Film, type FilmShot, filmOf, goInto, lineAt, movedPoint, moverOf, placesOf, playheadAt, type PlayedMotion, STILL, undo, type ShotCamera, shotAt, type StepTime, type Timing, type TourShot, transitionTime } from "@kinemate/schema";
+import { type CameraPose, dollyPose, glidePose, type PreviewHandle, SHOT_ROOM, shotPose } from "@kinemate/viewer";
 
 /**
  * Where a shot's camera stands a share `u` (0 to 1) through its move, with the cycle at `playhead`
@@ -10,6 +10,8 @@ export type ShotFrame = (u: number, playhead: number) => CameraPose;
 type Point = CameraPose["position"];
 const moved = (point: readonly number[], by: (at: number, axis: number) => number): Point => [by(point[0]!, 0), by(point[1]!, 1), by(point[2]!, 2)];
 const metres = ({ position, target }: ShotCamera["start"]): CameraPose => ({ position: moved(position, (at) => at / 1000), target: moved(target, (at) => at / 1000) });
+/** A pose of the 3D view, in metres, as a shot's own camera keeps it: in whole mm. */
+export const inMm = ({ position, target }: CameraPose): ShotCamera["start"] => ({ position: moved(position, (at) => Math.round(at * 1000)), target: moved(target, (at) => Math.round(at * 1000)) });
 
 /** What a camera follows, as the cycle moves it: the group that moves it, and its middle as drawn, in mm. */
 type Anchor = { group: string; middle: readonly [number, number, number] };
@@ -81,36 +83,90 @@ export function cameraFrame(camera: ShotCamera, anchor: number, follow?: Follow)
   };
 }
 
+/** The pose `at` of a camera, set for `was` seconds into the cycle, moved along to where what it follows (`id`) stands at `now`. It stays where it is while that is not known. */
+export function alongWith(at: ShotCamera["start"], follow: Follow | undefined, id: string, was: number, now: number): ShotCamera["start"] {
+  const [from, to] = [follow?.(id, was), follow?.(id, now)];
+  if (!from || !to) return at;
+  const by = (value: number, axis: number) => Math.round(value + (to[axis]! - from[axis]!) * 1000);
+  return { position: moved(at.position, by), target: moved(at.target, by) };
+}
+
+/** Whether a shot's own camera stands in one place, so the shot's move goes through that view. */
+export const oneView = ({ start, end, follow }: ShotCamera) => follow === undefined && [...start.position, ...start.target].join() === [...end.position, ...end.target].join();
+
+/** Where a camera at `base` stands a share `u` through `move`. One that holds stands where an orbit is halfway round, as far away as the moves are. */
+const movePose = (base: CameraPose, move: TourShot["move"], u: number, sky: readonly number[]) => (move === "hold" ? shotPose(base, "orbit", 0.5, sky) : shotPose(base, move, u, sky));
+
+/** The frame of a shot that sets its own camera: from its start to its end, or in one place with its `move` through that view, which it shows halfway. */
+function ownFrame(camera: ShotCamera, move: TourShot["move"], anchor: number, sky: readonly number[], follow?: Follow): ShotFrame {
+  if (move === "hold" || !oneView(camera)) return cameraFrame(camera, anchor, follow);
+  const { position, target } = metres(camera.start);
+  const base: CameraPose = { position: moved(target, (at, axis) => at + (position[axis]! - at) / SHOT_ROOM), target };
+  return (u) => movePose(base, move, u, sky);
+}
+
 /** The seconds of the cycle a shot frames its step's parts at, so they stay in the picture all the way. */
 const momentsOf = ({ start, end }: StepTime) => [start, (start + end) / 2, end];
 
 /**
  * The frame of each of `shots`: its own camera, or the 3D view's framing of what it shows, its parts
  * or its step's wherever they go during the step, or the whole machine, moved as its move says. `sky`
- * is the machine's up. Null while no model shows.
+ * is the machine's up, and `picture` the shape the 3D view frames for: its own box's unless given. Null
+ * while no model shows.
  */
-export function shotFrames(stage: PreviewHandle, shots: readonly TourShot[], { times }: Pick<Timing, "times">, partsOf: (step: string) => readonly string[], sky: readonly number[], follow?: Follow): ShotFrame[] | null {
+export function shotFrames(stage: PreviewHandle, shots: readonly TourShot[], { times }: Pick<Timing, "times">, partsOf: (step: string) => readonly string[], sky: readonly number[], follow?: Follow, picture?: number): ShotFrame[] | null {
   const frames = shots.map((shot): ShotFrame | null => {
     const time = times.get(shot.step ?? "");
-    if (shot.camera) return cameraFrame(shot.camera, time?.start ?? 0, follow);
+    if (shot.camera) return ownFrame(shot.camera, shot.move, time?.start ?? 0, sky, follow);
     const paths = shot.parts ?? (shot.step ? partsOf(shot.step) : []);
-    const base = stage.shotOf(paths, shot.from, time && momentsOf(time)) ?? stage.shotOf([], shot.from);
-    return base && ((u) => shotPose(base, shot.move, u, sky));
+    const base = stage.shotOf(paths, shot.from, time && momentsOf(time), picture) ?? stage.shotOf([], shot.from, undefined, picture);
+    return base && ((u) => movePose(base, shot.move, u, sky));
   });
   return frames.every((frame) => frame !== null) ? (frames as ShotFrame[]) : null;
 }
 
-/**
- * One pass of a tour: the shots it plays, by their place in the tour, after a still first one that
- * holds the camera where it stood, and the times of all of them.
- */
-export type Pass = { order: number[]; times: TourTimes; hold: CameraPose; transitions: TourTransition[] };
+/** A shot of a pass, in the pass's own seconds, with its place in the film, by which its frame is known. */
+type PassShot = FilmShot<unknown> & { index: number };
 
-/** A pass from shot `first` on, setting off from `hold`, with the cycle at `from` seconds, or where it should be for the first shot to be on time. */
-export function passOf(shots: readonly TourShot[], first: number, timing: Pick<Timing, "times" | "cycle">, hold: CameraPose, from?: number): Pass {
-  const order = shots.map((_, index) => index).slice(first);
-  const timed = [{ seconds: 0 }, ...order.map((index) => shots[index]!)];
-  return { order, times: tourTimes(timed, timing, from ?? tourStart(timed, timing)), hold, transitions: order.map((index) => shots[index]!.transition ?? "glide") };
+/**
+ * One pass through a film, as it plays. Its first shot is what the camera comes from: where it stood as
+ * the tour started, at `hold`, or the film's last shot as it goes round again. A pass that opens on the
+ * film's first shot comes from nowhere.
+ */
+export type Pass = { shots: PassShot[]; length: number; hold: CameraPose | null };
+
+/** The pass that opens on the first shot of `film`, with no way there, as a video does. */
+export const openingPass = ({ shots, length }: Film<unknown>): Pass => ({ shots: shots.map((shot, index) => ({ ...shot, index })), length, hold: null });
+
+/** The same, for a film that goes round again after it: it ends as the camera sets off for the first shot again. */
+export function openingRound(film: Film<TourShot>, { cycle }: Pick<Timing, "cycle">): Pass {
+  const pass = openingPass(film);
+  const { leaves } = againOf(film, cycle);
+  Object.assign(pass.shots.at(-1)!, { end: leaves, done: leaves });
+  return { ...pass, length: leaves };
+}
+
+/** The pass from the shot at `first` on, gone into as `way` says from what shows before it. It ends as the camera sets off for the first shot again. */
+function passAfter(before: PassShot, film: Film<TourShot>, first: number, way: Omit<Again, "leaves">, cycle: number, hold: CameraPose | null): Pass {
+  const [from, arrive] = [film.shots[first]!, transitionTime(way.transition)];
+  const [later, on] = [arrive - from.arrive, way.line - from.line];
+  const shots = film.shots.map((shot, index) => ({ ...shot, index, start: shot.start + later, arrive: shot.arrive + later, end: shot.end + later, done: shot.done + later, line: shot.line + on })).slice(first);
+  const length = againOf(film, cycle).leaves + later;
+  Object.assign(shots[0]!, { ...way, start: 0 });
+  Object.assign(shots.at(-1)!, { end: length, done: length });
+  return { shots: [before, ...shots], length, hold };
+}
+
+/** The pass from the shot at `first` on, setting off from `hold` as that shot says. The cycle is where it should be for the camera to be there on time. */
+export function passFrom(film: Film<TourShot>, first: number, hold: CameraPose, { cycle }: Pick<Timing, "cycle">): Pass {
+  const from = film.shots[first]!;
+  return passAfter({ ...from, index: first, start: 0, arrive: 0, end: 0, done: 0 }, film, first, { transition: from.shot.transition ?? "glide", skips: false, line: from.line }, cycle, hold);
+}
+
+/** The pass once the one before it is over: from the film's last shot round to its first again. */
+export function passAgain(film: Film<TourShot>, { cycle }: Pick<Timing, "cycle">): Pass {
+  const [last, { leaves, ...way }] = [film.shots.at(-1)!, againOf(film, cycle)];
+  return passAfter({ ...last, index: film.shots.length - 1, start: last.start - leaves, arrive: last.arrive - leaves, end: 0, done: 0 }, film, 0, way, cycle, null);
 }
 
 /** What `clearShot` needs to know of the machine: the parts a shot shows and when their step runs, every part that moves or is carried, and its up. */
@@ -122,7 +178,7 @@ type Shown = { paths: readonly string[]; time: StepTime; moving: readonly string
  * right at it. A belt's own frame never does.
  */
 export function clearShot(stage: Pick<PreviewHandle, "shotsOf" | "clearWay">, shot: TourShot, sides: readonly TourShot["from"][], { paths, time, moving, sky }: Shown): TourShot {
-  const ways = stage.shotsOf(paths, sides, momentsOf(time)).flatMap((base, at) => (base ? [{ from: sides[at]!, poses: [0, 0.5, 1].map((u) => shotPose(base, shot.move, u, sky)) }] : []));
+  const ways = stage.shotsOf(paths, sides, momentsOf(time)).flatMap((base, at) => (base ? [{ from: sides[at]!, poses: [0, 0.5, 1].map((u) => movePose(base, shot.move, u, sky)) }] : []));
   if (ways.length === 0) return shot;
   const { way, glass } = stage.clearWay(
     ways.map(({ poses }) => poses),
@@ -137,32 +193,33 @@ export function clearShot(stage: Pick<PreviewHandle, "shotsOf" | "clearWay">, sh
 const PLACES = 24;
 
 /**
- * `shots` with a cut in place of each glide on which the camera would fly past a part or through one,
- * as `fliesPast` on the 3D view says: a post that sweeps across the picture tells nothing. The way into
- * the first shot stays, as it comes from wherever the camera stands.
+ * `shots`, a made tour on its line, with a cut in place of each glide on which the camera would fly past
+ * a part or through one, as `fliesPast` on the 3D view says: a post that sweeps across the picture tells
+ * nothing. The way into the first shot stays, as it comes from wherever the camera stands. A glide over a
+ * part no shot shows is looked at too: a video may play it. One glide a step.
  */
-export function withCuts(shots: readonly TourShot[], frames: readonly ShotFrame[], timing: Pick<Timing, "times" | "cycle">, fliesPast: PreviewHandle["fliesPast"]): TourShot[] {
-  const settled = [...shots];
-  for (const [at, shot] of shots.entries()) {
-    if (at === 0 || (shot.transition ?? "glide") !== "glide") continue;
-    // A cut takes no time, so the shots after it may come sooner.
-    const { shots: times, from } = tourTimes(settled, timing, tourStart(settled, timing));
+export function* withCuts(shots: readonly TourShot[], frames: readonly ShotFrame[], timing: Pick<Timing, "times" | "cycle">, fliesPast: PreviewHandle["fliesPast"]): Generator<undefined, TourShot[]> {
+  const film = filmOf(shots, timing, { skips: false }).shots;
+  const cut: number[] = [];
+  for (const [at, { transition, start, arrive }] of film.entries()) {
+    if (at === 0 || transition !== "glide") continue;
     // The machine stands as it does halfway: it hardly moves in the time of a glide.
-    const halfway = timing.cycle > 0 ? (from + (times[at]!.start + times[at]!.arrive) / 2) % timing.cycle : 0;
+    const halfway = playheadAt(lineAt(film, (start + arrive) / 2), timing.cycle);
     const [leaves, comes] = [frames[at - 1]!(1, halfway), frames[at]!(0, halfway)];
     const way = Array.from({ length: PLACES + 1 }, (_, n) => glidePose(leaves, comes, n / PLACES));
-    if (fliesPast(way, halfway)) settled[at] = { ...shot, transition: "cut" };
+    if (fliesPast(way, halfway)) cut.push(at);
+    yield;
   }
-  return settled;
+  return cut.reduce((all, at) => goInto(all, at, "cut", timing), [...shots]);
 }
 
 /** What a tour shows at one moment of a pass. */
 export type Moment = {
   /** Where the camera stands. */
   pose: CameraPose;
-  /** The shot on screen, by its place in the tour: the still first one belongs to the shot it glides to. */
+  /** The shot on screen, by its place in the film: where the camera stood as the tour started belongs to the shot it goes to. */
   shot: number;
-  /** The shot the camera still glides away from, by its place in the tour. Left out once it is there, and for a cut or a fade. */
+  /** The shot the camera still glides away from, by its place in the film. Left out once it is there, and for a cut or a fade. */
   leaves?: number;
   /** How far through that shot the camera is, from 0 to 1, its glide in included. */
   through: number;
@@ -179,25 +236,28 @@ export type Moment = {
  * shot, whose words show from then. With `still`, a glide cuts too, and the camera holds still in
  * each shot.
  */
-export function momentOf(pass: Pass, t: number, frames: readonly ShotFrame[], { cycle }: Pick<Timing, "cycle">, still: boolean): Moment {
-  const { times, order, hold } = pass;
-  const playhead = cycle > 0 ? (times.from + t) % cycle : 0;
-  const poseOf = (at: number, u: number): CameraPose => (at === 0 ? hold : frames[order[at - 1]!]!(still ? 0.5 : u, playhead));
-  const at = Math.max(0, shotAt(times, t));
-  const time = times.shots[at]!;
-  const u = time.end > time.arrive ? Math.min(1, Math.max(0, (t - time.arrive) / (time.end - time.arrive))) : 1;
+export function momentOf({ shots, hold }: Pass, t: number, frames: readonly ShotFrame[], { cycle }: Pick<Timing, "cycle">, still: boolean): Moment {
+  const playhead = playheadAt(lineAt(shots, t), cycle);
+  const at = Math.max(0, shotAt(shots, t));
+  const [before, shot] = [shots[at - 1], shots[at]!];
+  /** Where the camera stood before the tour, while that still shows. */
+  const held = at === 1 ? hold : null;
+  // A camera that is done and holds still leaves what it followed too.
+  const poseOf = (one: PassShot, u: number): CameraPose => frames[one.index]!(still ? 0.5 : u, one.done < one.end && t > one.done ? playheadAt(one.line + one.done - one.arrive, cycle) : playhead);
+  const leaving = () => held ?? poseOf(before!, 1);
+  const u = shot.done > shot.arrive ? Math.min(1, Math.max(0, (t - shot.arrive) / (shot.done - shot.arrive))) : 1;
   // How far along the way in it is, from 0 to 1, while it goes into a shot.
-  const way = at > 0 && t < time.arrive ? (t - time.start) / (time.arrive - time.start) : null;
-  const fade = way !== null && pass.transitions[at - 1] === "fade";
+  const way = before && t < shot.arrive ? (t - shot.start) / (shot.arrive - shot.start) : null;
+  const fade = way !== null && shot.transition === "fade";
   // Until a fade is dark, the shot before still shows.
-  const shown = fade && way < 0.5 ? at - 1 : at;
+  const last = fade && way < 0.5;
   const glides = way !== null && !fade && !still;
   return {
-    pose: fade ? poseOf(shown, shown < at ? 1 : 0) : glides ? glidePose(poseOf(at - 1, 1), poseOf(at, 0), way) : poseOf(at, u),
-    shot: order[Math.max(0, shown - 1)] ?? 0,
-    ...(glides && at > 1 && { leaves: order[at - 2]! }),
+    pose: last ? leaving() : fade ? poseOf(shot, 0) : glides ? glidePose(leaving(), poseOf(shot, 0), way) : poseOf(shot, u),
+    shot: last ? before!.index : shot.index,
+    ...(glides && !held && { leaves: before!.index }),
     // The shot before stays done while it still shows through a fade.
-    through: at === 0 ? 0 : shown < at ? 1 : time.end > time.start ? Math.min(1, Math.max(0, (t - time.start) / (time.end - time.start))) : 1,
+    through: last ? (held ? 0 : 1) : shot.end > shot.start ? Math.min(1, Math.max(0, (t - shot.start) / (shot.end - shot.start))) : 1,
     playhead,
     dark: fade ? 1 - Math.abs(1 - 2 * way) : 0,
   };
@@ -206,7 +266,7 @@ export function momentOf(pass: Pass, t: number, frames: readonly ShotFrame[], { 
 /**
  * What is see-through at a moment: the glass of the shot on screen, and on a glide still that of the
  * shot it leaves, as the camera sets off from behind it. `glassOf` gives a shot's, by its place in the
- * tour.
+ * film.
  */
 export function glassAt({ shot, leaves }: Pick<Moment, "shot" | "leaves">, glassOf: (shot: number) => readonly string[] | null): readonly string[] | null {
   const glass = glassOf(shot);
@@ -215,14 +275,14 @@ export function glassAt({ shot, leaves }: Pick<Moment, "shot" | "leaves">, glass
 }
 
 /**
- * Where the camera stands, and the cycle, at three moments of the shot at `k` in `pass`: as the
- * camera gets there, halfway through, and as it ends. What is in the way of the shot is found at
- * these, so it stays see-through for the whole shot.
+ * Where the camera stands, and the cycle, at three moments of the shot at `at` in `film`: as the camera
+ * gets there, halfway through, and as it ends. What is in the way of the shot is found at these, so it
+ * stays see-through for the whole shot.
  */
-export function shotViews(pass: Pass, k: number, frames: readonly ShotFrame[], timing: Pick<Timing, "cycle">, still: boolean): { pose: CameraPose; at: number }[] {
-  const time = pass.times.shots[k + 1];
-  if (!time) return [];
-  return [time.arrive, (time.arrive + time.end) / 2, Math.max(time.arrive, time.end - 1e-3)].map((t) => {
+export function shotViews(film: Film<unknown>, at: number, frames: readonly ShotFrame[], timing: Pick<Timing, "cycle">, still: boolean): { pose: CameraPose; at: number }[] {
+  const { arrive, end } = film.shots[at]!;
+  const pass = openingPass(film);
+  return [arrive, (arrive + end) / 2, Math.max(arrive, end - 1e-3)].map((t) => {
     const { pose, playhead } = momentOf(pass, t, frames, timing, still);
     return { pose, at: playhead };
   });

@@ -4,6 +4,7 @@ import { EVEN } from "@/components/look/parts";
 import { Segmented } from "@/components/segmented";
 import { SelectMenu } from "@/components/select-menu";
 import { still } from "@/components/still-icon";
+import { Switch } from "@/components/ui/switch";
 import { useDark } from "@/hooks/use-dark";
 import { BackgroundField, Extras, Field, VersionField } from "./fields";
 import { START, TOUR } from "./film-preview";
@@ -12,7 +13,7 @@ import type { Video } from "./use-video";
 
 const [WIDE, TALL, EVEN_SIDED] = [RectangleHorizontal, RectangleVertical, Square].map((icon) => still(icon));
 
-/** What the video shows. A tour has a speed, and a camera that stands still films whole cycles. */
+/** What the video shows. A tour has a speed and may skip what no shot shows, and a camera that stands still films whole cycles. */
 export function VideoChoices({ share, video, versions }: { share: Share; video: Video; versions: VersionList | undefined }) {
   const { choices, camera, views, choose, chooseCamera } = video;
   return (
@@ -43,20 +44,26 @@ export function VideoChoices({ share, video, versions }: { share: Share; video: 
         />
       </Field>
       {camera === TOUR ? (
-        <Field label="Tour speed">
-          <Segmented
-            size="field"
-            className={EVEN}
-            label="Tour speed"
-            value={choices.speed}
-            onChange={(speed) => choose({ speed })}
-            choices={[
-              { value: "slow", label: "Slow" },
-              { value: "normal", label: "Normal" },
-              { value: "fast", label: "Fast" },
-            ]}
-          />
-        </Field>
+        <>
+          <Field label="Tour speed">
+            <Segmented
+              size="field"
+              className={EVEN}
+              label="Tour speed"
+              value={choices.speed}
+              onChange={(speed) => choose({ speed })}
+              choices={[
+                { value: "slow", label: "Slow" },
+                { value: "normal", label: "Normal" },
+                { value: "fast", label: "Fast" },
+              ]}
+            />
+          </Field>
+          <Field label="Skip gaps">
+            <Switch label="Skip parts with no shot" checked={choices.skips} onChange={(skips) => choose({ skips })} />
+            <span className="ml-3 truncate text-xs text-muted-foreground">Leaves out parts with no shot</span>
+          </Field>
+        </>
       ) : (
         <Field label="Length">
           <Segmented

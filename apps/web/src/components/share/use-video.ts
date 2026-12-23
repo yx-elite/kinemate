@@ -41,8 +41,8 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
   // Another version may not have the view, and a camera that stands still before a machine that does too makes no film.
   const camera = share.moves && (picked === START || views.some(({ id }) => id === picked)) ? picked : TOUR;
   /** How long the tour of `of` is once the preview knows where its camera cuts: a cut takes no time. */
-  const [cut, setCut] = useState({ of: shots, seconds: 0 });
-  const seconds = camera !== TOUR ? times.cycle * Number(kept.cycles) : cut.of === shots && cut.seconds > 0 ? cut.seconds : tourSeconds(shots, times);
+  const [cut, setCut] = useState({ of: shots, skips: kept.skips, seconds: 0 });
+  const seconds = camera !== TOUR ? times.cycle * Number(kept.cycles) : cut.of === shots && cut.skips === kept.skips && cut.seconds > 0 ? cut.seconds : tourSeconds(shots, times, kept.skips);
   const { shape, quality, frames } = kept;
   const format = useMemo(() => formatOf({ shape, quality, frames }), [shape, quality, frames]);
 
@@ -88,7 +88,7 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
     shots,
     timing: times,
     seconds,
-    tellTourSeconds: (found: number) => setCut({ of: shots, seconds: found }),
+    tellTourSeconds: (found: number) => setCut({ of: shots, skips: kept.skips, seconds: found }),
     format,
     /** Why a video can't be made with these choices here. */
     cannot,

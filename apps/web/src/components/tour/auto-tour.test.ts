@@ -1,4 +1,4 @@
-import { EMPTY_MOTION, type MotionFile, timing, TourShot, tourStart, tourTimes } from "@kinemate/schema";
+import { EMPTY_MOTION, filmOf, type MotionFile, onLine, timing, TourShot } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
 import { autoTour, compass } from "./auto-tour";
 
@@ -46,8 +46,14 @@ describe("the tour made from the motion", () => {
     expect(made[0]?.words).toBe("4 things move in one cycle of 6.5 s.");
   });
 
-  it("lasts as long as each step and a little, within the limits", () => {
-    expect(made.map((shot) => shot.seconds)).toEqual([6, 5, 4, 4, 5, 7]);
+  it("lasts as long as each step and a little, within the limits, and a short wait for the next step more", () => {
+    // The belt's shot is over at 12.5 s, and the camera ready at 14 s. The lift goes up at 15 s, in the third loop: the belt's stays half a second more.
+    expect(made.map((shot) => shot.seconds)).toEqual([6, 5.5, 6, 6.5, 5, 7]);
+  });
+
+  it("stands on the tour's line from the start of the cycle, each step shown as it starts or at once while it still runs", () => {
+    expect(made.map(({ at, cycle = 1 }) => [at, cycle])).toEqual([[0, 1], [1, 2], [-0.5, 3], [-0.5, 4], [-0.5, 5], [4, 6]]);
+    expect(onLine(made, timing(motion.steps))).toEqual(made);
   });
 
   it("looks square to a belt, so its slide follows it, and from the front corners in turn, a little above", () => {
@@ -64,50 +70,50 @@ describe("the tour made from the motion", () => {
     expect(shots.find((shot) => shot.title === "Lift")?.step).toBe("up");
   });
 
-  it("goes on to the mover whose step the camera can reach first, rather than wait for the cycle to come round", () => {
-    // Four lifts, one after another, a second each: the camera is busy with the first while the second goes up.
-    const names = ["a", "b", "c", "d"];
-    const groups = names.map((id) => ({ ...motion.groups[0]!, id, name: id }) as (typeof motion.groups)[number]);
-    const steps = names.map((id, at) => ({ id: `up-${id}`, do: "move" as const, group: id, to: 40, profile: "smooth" as const, start: at === 0 ? { first: true as const } : { after: `up-${names[at - 1]}` }, time: at === 3 ? 5 : 1, by: "you" as const }));
-    const [times, machine] = [timing(steps), { belts: [], groups, steps }];
-    const shots = autoTour(machine, { up: "z", front: "-y" }, times, "Lifts");
-    expect(shots.slice(1, -1).map((shot) => shot.title)).toEqual(["a", "d", "b", "c"]);
-    const inOrder = [0, 1, 3, 4, 2, 5].map((at) => shots[at]!);
-    expect(tourTimes(shots, times, tourStart(shots, times)).length).toBeLessThan(tourTimes(inOrder, times, tourStart(inOrder, times)).length);
+  /** A cycle of `length` seconds in which each lift goes up at its times, in seconds, and comes down two seconds later. */
+  function lifting(ups: Record<string, number[]>, length: number, { time = 1, ...pacing }: { time?: number; within?: number } = {}) {
+    const groups = Object.keys(ups).map((id) => ({ ...motion.groups[0]!, id, name: id }) as (typeof motion.groups)[number]);
+    const move = (group: string, to: number, at: number) => ({ id: `${group}-${at}`, do: "move" as const, group, to, profile: "smooth" as const, start: { first: true as const, wait: at }, time, by: "you" as const });
+    const steps = Object.entries(ups).flatMap(([id, times]) => times.flatMap((at) => [move(id, 40, at), move(id, 0, at + time + 1)]));
+    const times = { ...timing(steps), cycle: length };
+    const shots = autoTour({ belts: [], groups, steps }, { up: "z", front: "-y" }, times, "Lifts", pacing);
+    return { shots, shown: shots.slice(1, -1).map(({ title }) => title), film: filmOf(shots, times) };
+  }
+
+  it("goes on to the mover whose step the camera can reach first, and skips what lies between", () => {
+    const { shown, film } = lifting({ late: [50], soon: [10], next: [15] }, 60);
+    expect(shown).toEqual(["soon", "next", "late"]);
+    expect(film.shots.map(({ skips }) => skips)).toEqual([false, false, false, true, false]);
+    expect(film.shots[3]).toMatchObject({ transition: "cut", line: 49.5 });
+    // The first shot waits 2 s for the first lift. Each lift is shown for 4 s, the last after a cut, and then the whole cycle for 10 s.
+    expect(film.length).toBeCloseTo(8 + 1.5 + 4 + 1.5 + 4 + 4 + 1.5 + 10);
   });
 
-  /** A cycle of `length` seconds in which each lift goes up at its times, in seconds, and comes down two seconds later. */
-  function lifting(ups: Record<string, number[]>, length: number) {
-    const groups = Object.keys(ups).map((id) => ({ ...motion.groups[0]!, id, name: id }) as (typeof motion.groups)[number]);
-    const move = (group: string, to: number, at: number) => ({ id: `${group}-${at}`, do: "move" as const, group, to, profile: "smooth" as const, start: { first: true as const, wait: at }, time: 1, by: "you" as const });
-    const steps = Object.entries(ups).flatMap(([id, times]) => times.flatMap((at) => [move(id, 40, at), move(id, 0, at + 2)]));
-    const times = { ...timing(steps), cycle: length };
-    const shots = autoTour({ belts: [], groups, steps }, { up: "z", front: "-y" }, times, "Lifts");
-    return { times, shots, shown: shots.slice(1, -1).map(({ title }) => title) };
-  }
-  /** How long each shot stays past its own length, in seconds. */
-  const waits = ({ shots, times }: ReturnType<typeof lifting>) => tourTimes(shots, times, tourStart(shots, times)).shots.map(({ arrive, end }, at) => end - arrive - shots[at]!.seconds);
-
   it("shows movers that always move together once", () => {
-    expect(lifting({ left: [2, 20], right: [2, 20], other: [10] }, 30).shown).toEqual(["left", "other"]);
+    expect(lifting({ left: [2, 20], right: [2, 20], other: [10] }, 30).shown).toEqual(["other", "left"]);
   });
 
   it("shows the one that moves least often first, as the others come round again", () => {
-    expect(lifting({ first: [1], often: [7, 17, 27], once: [9] }, 30).shown).toEqual(["first", "once", "often"]);
+    expect(lifting({ once: [11.5], often: [10, 20, 28] }, 30).shown).toEqual(["once", "often"]);
   });
 
-  it("fills a wait with the whole machine or a mover seen before, so no shot stays much longer than it is meant to", () => {
-    const tour = lifting({ first: [2], second: [24] }, 60);
-    expect(tour.shown).toEqual(["first", "Lifts", "second"]);
-    expect(Math.max(...waits(tour))).toBeLessThan(4.6);
-    expect(tour.shots[2]).toMatchObject({ move: "orbit" });
-    expect(tour.shots[2]!.step).toBeUndefined();
+  it("takes them as they come where that shows them all in fewer loops of the cycle", () => {
+    const { shown, film } = lifting({ once: [12], often: [8, 9.5] }, 30, { time: 0.4 });
+    expect(shown).toEqual(["often", "once"]);
+    expect(film.shots.at(-1)!.line).toBeLessThan(30);
   });
 
-  it("starts where it can show the most, and leaves out what comes only after minutes", () => {
-    const tour = lifting({ alone: [2], a: [200], b: [206], c: [212] }, 400);
-    expect(tour.shown).toEqual(["a", "b", "c"]);
-    expect(Math.max(...waits(tour))).toBeLessThan(4.6);
+  it("never waits long, and shows what comes only after minutes", () => {
+    const { shots, shown, film } = lifting({ alone: [2], a: [200], b: [206], c: [212] }, 400);
+    expect(shown).toEqual(["a", "b", "c", "alone"]);
+    expect(film.length).toBeLessThan(45);
+    expect(Math.max(...shots.map(({ seconds }) => seconds))).toBeLessThan(10.1);
+  });
+
+  it("gives a machine with many movers shorter shots, so they all fit", () => {
+    const line = (count: number) => lifting(Object.fromEntries(Array.from({ length: count }, (_, n) => [`lift ${n}`, [10 + n * 20]])), 400, { time: 10 }).shots.slice(1, -1).map(({ seconds }) => seconds);
+    expect(line(3)).toEqual([8, 8, 8]);
+    expect(line(12)).toEqual(Array(12).fill(6));
   });
 
   it("leaves movers out that don't fit in the time it is given, but always shows one", () => {

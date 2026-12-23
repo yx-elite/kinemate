@@ -47,7 +47,7 @@ export function ViewsCard({ views, canEdit, onChange, view }: Props) {
 
   const save = (event: FormEvent) => {
     event.preventDefault();
-    const pose = view.current?.pose();
+    const pose = view.current?.viewNow();
     if (!pose) return void toast("The view can be saved once the model shows.");
     onChange([...views, { id: newId(), name: name.trim() || `View ${views.length + 1}`, ...pose }]);
     setName("");

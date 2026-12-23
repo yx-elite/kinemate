@@ -571,7 +571,7 @@ camera of a step's shot where the product is as that step starts. The helper wri
 `tour.txt` in the run folder with `check.txt`, at the start and after each change
 (`writeRunCheck`), and `request.json` names the file as `tour`, and the machine's `front`. The chat shows the shots under the tool's row as **Suggested tour**, in
 the same card as the suggested views. A click on a shot plays the tour from there without keeping
-it. **Use tour** puts it in the Tour card in place of the builder's, as one change of `look.json`,
+it. **Use tour** puts its shots on the timeline in place of the builder's, as one change of `look.json`,
 and **Undo** brings the one before back. A window that doesn't build only plays it.
 
 **Steps you chose.** **Chat with Kinora** on a step's card puts the step as a chip above the box.

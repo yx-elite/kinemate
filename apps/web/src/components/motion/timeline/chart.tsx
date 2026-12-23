@@ -3,8 +3,8 @@
 import { type Held, type MotionFile, type MotionStep, moveFrom, ownerOf, type Timing } from "@kinemate/schema";
 import { cn } from "cn";
 import { Check, ChevronRight, Minus, Plus, Scan } from "lucide-react";
-import { AnimatePresence } from "motion/react";
-import { Fragment, type MouseEvent as ReactMouseEvent, type PointerEvent, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, useReducedMotion } from "motion/react";
+import { Fragment, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Tool } from "@/components/model/stage-tools";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -15,6 +15,8 @@ import { KIND_ICONS } from "../proposal-view";
 import { ApproveButton, approvedOf } from "./approve-check";
 import { KinoraCursor } from "./kinora-cursor";
 import { NUDGE, type Row, rulerMarks, scrollAfterZoom, type Section, startAt, zoomMost } from "./layout";
+import { AT_PLAYHEAD, COLUMNS, NAMES, PAD, PLAYHEAD_X, type Scale, SEAM, SLIDES, SNAP } from "./scale";
+import { useBarDrag } from "./use-bar-drag";
 import type { Phase, Player } from "./use-player";
 import { round, type wordsFor } from "./words";
 
@@ -26,29 +28,14 @@ const HEAD = 22;
 const BAR = { top: (ROW - 24) / 2, height: 24 };
 const THIN = { top: (HEAD - 10) / 2, height: 10 };
 const FOLLOW = { top: (ROW - 20) / 2, height: 20 };
-/** The room between a bar and the step that follows it on the same row, so two steps in a row read as one line with a seam. */
-const SEAM = 2;
-/** Room left of 0 s and right of the cycle's end, in pixels. */
-const PAD = 8;
 /** How much one press of a zoom button zooms. */
 const ZOOM_STEP = 1.5;
 /** How far from the view's edge, in pixels, the playhead lands when the view pages on to keep it in sight. */
 const LEAD = 24;
-/** How wide the names stand left of the bars, in pixels. */
-const NAMES = 236;
-/** The names beside the ruler and the bars. */
-const COLUMNS = { gridTemplateColumns: `${NAMES}px 1fr` };
 /** About how wide one letter of a bar's label is, in pixels, to tell whether the label fits its bar. */
 const LETTER = 6.5;
 /** How wide a bar must be for `words` inside it, in pixels. */
 const needs = (words: string) => words.length * LETTER + 16;
-/**
- * What stands at the playhead, which moves each frame without React: each of these hears where it is
- * as `--x`, on itself only, so a frame restyles only them. Until it first hears, it stands at 0 s.
- */
-const AT_PLAYHEAD = { "data-playhead": "" };
-const PLAYHEAD_X = `var(--x, ${PAD}px)`;
-
 /** One line of the timeline: a station's heading, or one belt's or group's row under it. */
 type Line = { kind: "section"; section: Section; folded: boolean } | { kind: "row"; row: Row };
 
@@ -89,20 +76,15 @@ type Props = {
   least?: number;
   /** Whether the critical path stands out: the steps that decide the cycle time darken, and the others step back. */
   chainOn?: boolean;
+  /** The camera's row, pinned under the ruler: what draws it at the ruler's scale, what the foot says while one of its shots is chosen, and the chosen shot's own step, which a line ties it to. */
+  camera?: { row: (scale: Scale) => ReactNode; foot?: ReactNode; tie?: { from: number; step: string } | null };
 };
 
 export type Ghost = { ids: ReadonlySet<string>; was: readonly { id: string; owner: string; start: number; end: number }[] };
 export type Cursor = { step: string; grip: "start" | "end"; held: boolean };
 
-/** How close, in pixels, a dragged bar snaps to the end or start of another step. */
-const SNAP = 8;
 /** A row that comes into sight when its station unfolds fades in. */
 const FADE_IN = "transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none";
-/** How far, in pixels, the pointer goes before a press on a bar becomes a drag. */
-const DRAG_AFTER = 3;
-/** What scrolls sideways with the ruler: it moves by `--sx`, which the scroll sets without React. */
-const SLIDES = "[transform:translateX(calc(var(--sx,0px)*-1))]";
-
 /**
  * The cycle as a timing chart: a row for each belt and group, under its station, and for each
  * thing the machine carries, with who holds it written along its row; a grey bar for each step, the
@@ -115,7 +97,7 @@ const SLIDES = "[transform:translateX(calc(var(--sx,0px)*-1))]";
  * A step too short for its words has them beside it; a pulley that turns with its belt shows the
  * belt's runs as dotted stretches; the foot names the chosen step and its times.
  */
-export function TimelineChart({ motion, timing, sections, phase, player, words, selected, onSelect, folded, onFold, onDrag, base, onApprove, onAdd, onMenu, held: holders, ghost, cursor, least = 0, chainOn = false }: Props) {
+export function TimelineChart({ motion, timing, sections, phase, player, words, selected, onSelect, folded, onFold, onDrag, base, onApprove, onAdd, onMenu, held: holders, ghost, cursor, least = 0, chainOn = false, camera }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const lanes = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -286,60 +268,24 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
     return Array.from({ length: Math.max(0, to - from + 1) }, (_, at) => ({ at: (from + at) * minor, labelled: (from + at) % every === 0 }));
   }, [perSecond, major, minor, span, wide, width, marksAt]);
   const labelled = marks.filter((mark) => mark.labelled);
-  /** The cycle's end on the ruler, when it ends between two labels: a label too near before it gives way. */
-  const end = timing.cycle > 0 && Math.abs(timing.cycle / major - Math.round(timing.cycle / major)) > 1e-6 ? timing.cycle : undefined;
+  /** The cycle's end, always the ruler's last label: one too near before it gives way. */
+  const end = timing.cycle > 0 ? timing.cycle : undefined;
   const crowds = (seconds: number) => (end !== undefined && xOf(end) - xOf(seconds) < 56) || (motion.target !== undefined && Math.abs(xOf(motion.target) - xOf(seconds)) < 44 && seconds !== motion.target);
 
-  /** The bar you hold: where the pointer went down, and whether you pull its edge. */
-  const held = useRef<{ step: MotionStep; base: Timing; x: number; perSecond: number; edge: boolean; moved: boolean; last?: MotionStep }>(undefined);
-  const drag = (event: { clientX: number }) => {
-    const grab = held.current;
-    // A drag ends with the motion it began on: a new draft or Kinora's change under it stops it.
-    if (!grab || !onDrag || !grab.perSecond || grab.base !== base) return;
-    const dx = event.clientX - grab.x;
-    if (!grab.moved && Math.abs(dx) < DRAG_AFTER) return;
-    grab.moved = true;
-    const was = base.times.get(grab.step.id)!;
-    const next: MotionStep = grab.edge
-      ? { ...grab.step, time: Number(Math.max(NUDGE, Math.round((was.end - was.start + dx / grab.perSecond) / NUDGE) * NUDGE).toFixed(2)), by: "you", guess: undefined }
-      : { ...grab.step, start: startAt(motion.steps, base.times, grab.step.id, was.start + dx / grab.perSecond, SNAP / grab.perSecond), by: "you" };
-    if (next.guess === undefined) delete next.guess;
-    grab.last = next;
-    onDrag(next, false);
-  };
-  const drop = () => {
-    const grab = held.current;
-    held.current = undefined;
-    if (grab?.moved && grab.last && grab.base === base) onDrag?.(grab.last, true);
-  };
-  // The window hears a drag to its end, wherever you let go: a bar whose row moves loses the pointer on the way.
-  const latest = useRef({ drag, drop });
-  useEffect(() => {
-    latest.current = { drag, drop };
-  });
-  const letGo = useRef<() => void>(undefined);
-  useEffect(() => () => letGo.current?.(), []);
-  const grab = (event: PointerEvent<HTMLElement>, step: MotionStep) => {
-    event.currentTarget.setPointerCapture(event.pointerId);
-    held.current = { step: motion.steps.find((found) => found.id === step.id)!, base, x: event.clientX, perSecond, edge: event.target instanceof HTMLElement && event.target.dataset.edge !== undefined, moved: false };
-    const { pointerId } = event;
-    const move = (moved: globalThis.PointerEvent) => moved.pointerId === pointerId && latest.current.drag(moved);
-    const end = (ended: globalThis.PointerEvent) => {
-      if (ended.pointerId !== pointerId) return;
-      letGo.current?.();
-      latest.current.drop();
-    };
-    letGo.current?.();
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
-    letGo.current = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", end);
-      window.removeEventListener("pointercancel", end);
-      letGo.current = undefined;
-    };
-  };
+  /** Drags a bar, or pulls its edge. A drag ends with the motion it began on: a new draft or Kinora's change under it stops it. */
+  const grab = useBarDrag<{ step: MotionStep; base: Timing; perSecond: number; edge: boolean; last?: MotionStep }>(
+    (held, dx) => {
+      if (!onDrag || !held.perSecond || held.base !== base) return;
+      const was = base.times.get(held.step.id)!;
+      const next: MotionStep = held.edge
+        ? { ...held.step, time: Number(Math.max(NUDGE, Math.round((was.end - was.start + dx / held.perSecond) / NUDGE) * NUDGE).toFixed(2)), by: "you", guess: undefined }
+        : { ...held.step, start: startAt(motion.steps, base.times, held.step.id, was.start + dx / held.perSecond, SNAP / held.perSecond), by: "you" };
+      if (next.guess === undefined) delete next.guess;
+      held.last = next;
+      onDrag(next, false);
+    },
+    (held) => held.last && held.base === base && onDrag?.(held.last, true),
+  );
 
   /** A step's bar. `room` is the free width right of it on its row, in pixels: a step too short for its words has them there. */
   const bar = (step: MotionStep, thin: boolean, room = 0) => {
@@ -368,7 +314,7 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
           data-ghost={seeThrough || undefined}
           onClick={() => onSelect(step)}
           onContextMenu={menuAt({ step })}
-          onPointerDown={grabbable ? (event) => grab(event, step) : undefined}
+          onPointerDown={grabbable ? (event) => grab(event, { step: motion.steps.find((found) => found.id === step.id)!, base, perSecond, edge: event.target instanceof HTMLElement && event.target.dataset.edge !== undefined }) : undefined}
           style={{ left, width: long, ...(thin ? THIN : BAR) }}
           className={cn(seeThrough ? "bar-ghost" : "bar", "absolute z-[1] flex items-center overflow-hidden text-left", grabbable && "cursor-grab touch-none active:cursor-grabbing")}
         >
@@ -414,6 +360,18 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
   const groupCount = sections.reduce((count, section) => count + section.rows.length, 0);
   const chosen = selected === null ? undefined : motion.steps.find((step) => step.id === selected);
   const chosenAt = chosen && timing.times.get(chosen.id);
+  const tie = camera?.tie;
+  const rows = useRef<HTMLElement>(null);
+  const still = useReducedMotion();
+  /** Brings the row of the chosen shot's step in sight, in the middle, when it isn't. */
+  const showTied = useEffectEvent((step: string) => {
+    const [box, at] = [rows.current, lineOf.get(step)];
+    if (!box || at === undefined || (tops[at]! >= box.scrollTop && tops[at]! + tall[at]! <= box.scrollTop + box.clientHeight)) return;
+    box.scrollTo({ top: tops[at]! - (box.clientHeight - tall[at]!) / 2, behavior: still ? "auto" : "smooth" });
+  });
+  useEffect(() => {
+    if (tie?.step) showTied(tie.step);
+  }, [tie?.step]);
   /** Scrolls the ruler by dragging its bar at the foot: the thumb follows the pointer at once. */
   const thumb = useRef<{ x: number; from: number } | null>(null);
   return (
@@ -475,8 +433,9 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
           <span ref={clock} {...AT_PLAYHEAD} className="tag-slim absolute top-[4px] w-14 justify-center whitespace-nowrap tabular-nums" style={{ left: `clamp(0px, calc(${PLAYHEAD_X} + 0.5px - var(--sx, 0px) - 1.75rem), calc(100% - 3.5rem))` }} />
         </div>
       </div>
+      {camera?.row({ px, perSecond, wide, zoomed })}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <ScrollArea className="min-h-0 flex-1">
+        <ScrollArea viewportRef={rows} className="min-h-0 flex-1">
           <div className="relative grid" style={COLUMNS}>
             <ul aria-label="Rows" className="flex flex-col border-r">
               {lines.map((line) =>
@@ -543,6 +502,7 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
                   return <span key={`was:${was.id}`} aria-hidden data-was={was.id} className="bar-was pointer-events-none absolute" style={{ top: tops[line]! + size.top, height: size.height, left: px(was.start), width: widthOf(was.start, was.end) }} />;
                 })}
                 <Links links={links} phase={phase} playing={player.playing} selected={selected} height={height} chain={chainOn ? chain : undefined} />
+                {tie && lineOf.has(tie.step) && <span aria-hidden className="shot-tie pointer-events-none absolute top-0 z-[2]" style={{ left: px(tie.from), height: middles[lineOf.get(tie.step)!] }} />}
                 <AnimatePresence>{cursorAt && <KinoraCursor key="kinora" x={cursorAt.x} y={cursorAt.y} held={cursor!.held} flip={cursorAt.flip} />}</AnimatePresence>
                 <span aria-hidden {...AT_PLAYHEAD} className="pointer-events-none absolute inset-y-0 z-[3] w-px bg-primary" style={{ left: PLAYHEAD_X }} />
               </div>
@@ -573,6 +533,8 @@ export function TimelineChart({ motion, timing, sections, phase, player, words, 
               {chosenAt.start.toFixed(2)} s → {chosenAt.end.toFixed(2)} s ({(chosenAt.end - chosenAt.start).toFixed(2)} s)
             </span>
           </span>
+        ) : camera?.foot ? (
+          <span className="min-w-0 truncate">{camera.foot}</span>
         ) : (
           <span className="min-w-0 truncate">Click a step for its times. Pinch, or Ctrl and scroll, to zoom.</span>
         )}

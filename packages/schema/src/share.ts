@@ -31,6 +31,8 @@ export const VideoChoices = z.object({
   shape: z.enum(["16:9", "9:16", "1:1"]),
   /** How long the shots of a tour are. The machine keeps its own speed. */
   speed: z.enum(["slow", "normal", "fast"]),
+  /** The tour leaves out what no shot shows. Off, the whole cycle plays, and the last shot holds. */
+  skips: z.boolean(),
   /** How many times the cycle plays for a camera that stands still. */
   cycles: z.enum(["1", "2", "3"]),
   /** Pixels along the short side. */
@@ -41,7 +43,7 @@ export const VideoChoices = z.object({
   colours: z.enum(["own", "light", "dark"]),
 });
 export type VideoChoices = z.infer<typeof VideoChoices>;
-export const USUAL_VIDEO: VideoChoices = { shape: "16:9", speed: "normal", cycles: "1", quality: "1080", frames: "60", colours: "own" };
+export const USUAL_VIDEO: VideoChoices = { shape: "16:9", speed: "normal", skips: true, cycles: "1", quality: "1080", frames: "60", colours: "own" };
 
 /** What to share: the module as it is now (`version` null) or a saved version, seen first from the saved view `opens`, and how. */
 export const ShareRequest = z.object({ version: z.string().regex(/^v\d+$/).nullable(), opens: z.string().min(1).max(40).nullable(), choices: ShareChoices });

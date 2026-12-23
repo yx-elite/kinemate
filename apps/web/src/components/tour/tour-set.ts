@@ -9,14 +9,15 @@ type View = RefObject<PreviewHandle | null>;
 export type TourSet = {
   /** The parts a shot frames: its own, or its step's, or none for the whole machine. */
   shotParts: (shot: TourShot) => readonly string[];
-  /** The frame of each of `shots`, as the 3D view frames it now: null while no model shows. */
-  framesOf: (shots: readonly TourShot[]) => ShotFrame[] | null;
+  /** The frame of each of `shots`, as the 3D view frames it now, for its own box or for a picture of the shape `picture`: null while no model shows. */
+  framesOf: (shots: readonly TourShot[], picture?: number) => ShotFrame[] | null;
   /**
-   * Has the 3D view look along the tour `shots` Kinemate made, one shot a step, so the page can draw in
+   * Has the 3D view look along the tour `shots` Kinemate made, in small steps, so the page can draw in
    * between: gives them each from a side with a clear view, and with a cut in place of each glide
-   * that would fly past a part. Null while no model shows.
+   * that would fly past a part. The first steps each give the next shot as it will be, but for the way
+   * into it. Null while no model shows.
    */
-  settle: (shots: readonly TourShot[]) => Generator<undefined, TourShot[] | null>;
+  settle: (shots: readonly TourShot[]) => Generator<TourShot | undefined, TourShot[] | null>;
   /** The parts a shot draws see-through: those it chose, or with `auto` those in the way of what it looks at, from where its camera stands at `views`. */
   glassOf: (shot: TourShot, views: () => { pose: CameraPose; at: number }[]) => readonly string[] | null;
   /** Where what a camera follows stands, once the 3D view measured the groups' `boxes`. */
@@ -57,7 +58,7 @@ export function tourSet({ view, motion, placement: { up, front }, timing, boxes 
     return group ? group.parts : motion && moverOf(motion.groups, id) ? [id] : [];
   };
   const sky = up === "z" ? [0, 0, 1] : [0, 1, 0];
-  const framesOf: TourSet["framesOf"] = (shots) => view.current && shotFrames(view.current, shots, timing, partsOf, sky, follow);
+  const framesOf: TourSet["framesOf"] = (shots, picture) => view.current && shotFrames(view.current, shots, timing, partsOf, sky, follow, picture);
   return {
     shotParts,
     framesOf,
@@ -73,15 +74,21 @@ export function tourSet({ view, motion, placement: { up, front }, timing, boxes 
       };
       const clear: TourShot[] = [];
       for (const shot of shots) {
-        yield;
         const [stage, time] = [view.current, timing.times.get(shot.step ?? "")];
         const sides = [shot.from, ...sidesFromFront(up, front).filter((side) => side.join() !== shot.from.join())];
         const full = time ? loaded(shot, time) : shot;
-        clear.push(stage && time ? clearShot(stage, full, sides, { paths: shotParts(full), time, moving, sky }) : shot);
+        const looked = stage && time ? clearShot(stage, full, sides, { paths: shotParts(full), time, moving, sky }) : shot;
+        clear.push(looked);
+        yield looked;
       }
-      yield;
-      const [stage, frames] = [view.current, framesOf(clear)];
-      return stage && frames && withCuts(clear, frames, timing, stage.fliesPast);
+      const frames: ShotFrame[] = [];
+      for (const shot of clear) {
+        const [frame] = framesOf([shot]) ?? [];
+        if (!frame) return null;
+        frames.push(frame);
+        yield;
+      }
+      return yield* withCuts(clear, frames, timing, (way, seconds) => view.current?.fliesPast(way, seconds) ?? false);
     },
     glassOf(shot, views) {
       const wanted = shot.seeThrough;
