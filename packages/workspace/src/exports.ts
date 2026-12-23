@@ -19,7 +19,7 @@ const ON_ITS_WAY = /^\.[0-9a-f-]{36}\.tmp$/;
  * number, "Conveyor v003 2.html". The file is written under another name first, and nothing stays
  * when the writing fails, or when `signal` stops it. Anyone can export, also someone who only looks.
  */
-export async function saveExport(root: string, { name, ending }: { name: string; ending: string }, pieces: AsyncIterable<string>, signal?: AbortSignal): Promise<SharedFile> {
+export async function saveExport(root: string, { name, ending }: { name: string; ending: string }, pieces: AsyncIterable<string | Uint8Array>, signal?: AbortSignal): Promise<SharedFile> {
   const folder = workspacePaths(root).exports;
   await mkdir(folder, { recursive: true });
   await sweep(folder);

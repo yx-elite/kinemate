@@ -1,4 +1,10 @@
+import type { VersionList } from "@kinemate/schema";
 import type { ReactNode } from "react";
+import { EVEN } from "@/components/look/parts";
+import { Segmented } from "@/components/segmented";
+import { SelectMenu } from "@/components/select-menu";
+import { Switch } from "@/components/ui/switch";
+import type { Share } from "./use-share";
 
 /** One setting: its name, and its control on a line that every row shares. 40 px, with a control of 32 px or less. */
 export function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -9,3 +15,48 @@ export function Field({ label, children }: { label: string; children: ReactNode 
     </div>
   );
 }
+
+/** What the version menu calls the module as it is now. */
+const CURRENT = "current";
+
+/** Which version of the machine goes out. */
+export function VersionField({ share: { asked, chooseVersion }, versions }: { share: Share; versions: VersionList | undefined }) {
+  const live = versions?.live;
+  const listed = [{ value: CURRENT, label: live ? `Current, same as ${live}` : "Current" }, ...(versions?.versions ?? []).map(({ id, note }) => ({ value: id, label: note ? `${id} · ${note}` : id }))];
+  return (
+    <Field label="Version">
+      <SelectMenu size="default" wide label="Version" value={asked.version ?? CURRENT} onChange={(version) => chooseVersion(version === CURRENT ? null : version)} options={listed} />
+    </Field>
+  );
+}
+
+/** The switches every format has, as one choice for all of them. */
+export function Extras({ share: { asked, choose } }: { share: Share }) {
+  const { fasteners, watermark } = asked.choices;
+  return (
+    <>
+      <Field label="Fasteners">
+        <Switch label="Fasteners" checked={fasteners} onChange={(fasteners) => choose({ fasteners })} />
+      </Field>
+      <Field label="Watermark">
+        <Switch label="Watermark" checked={watermark} onChange={(watermark) => choose({ watermark })} />
+      </Field>
+    </>
+  );
+}
+
+/** What stands behind the machine, also one choice for every format. */
+export const BackgroundField = ({ share: { asked, choose } }: { share: Share }) => (
+  <Field label="Background">
+    <Segmented
+      className={EVEN}
+      label="Background"
+      value={asked.choices.background}
+      onChange={(background) => choose({ background })}
+      choices={[
+        { value: "look", label: "As in Look" },
+        { value: "plain", label: "Plain" },
+      ]}
+    />
+  </Field>
+);

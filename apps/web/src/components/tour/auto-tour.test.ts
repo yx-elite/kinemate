@@ -1,4 +1,4 @@
-import { EMPTY_MOTION, type MotionFile, timing, TourShot } from "@kinemate/schema";
+import { EMPTY_MOTION, type MotionFile, timing, TourShot, tourStart, tourTimes } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
 import { autoTour, compass } from "./auto-tour";
 
@@ -55,6 +55,24 @@ describe("the tour made from the motion", () => {
     const steps = [home, ...motion.steps.map((step) => (step.id === "run" ? { ...step, start: { after: "home" } } : step))];
     const shots = autoTour({ ...motion, steps }, { up: "z", front: "-y" }, timing(steps), "Infeed");
     expect(shots.find((shot) => shot.title === "Lift")?.step).toBe("up");
+  });
+
+  it("goes on to the mover whose step the camera can reach first, rather than wait for the cycle to come round", () => {
+    // Four lifts, one after another, a second each: the camera is busy with the first while the second goes up.
+    const names = ["a", "b", "c", "d"];
+    const groups = names.map((id) => ({ ...motion.groups[0]!, id, name: id }) as (typeof motion.groups)[number]);
+    const steps = names.map((id, at) => ({ id: `up-${id}`, do: "move" as const, group: id, to: 40, profile: "smooth" as const, start: at === 0 ? { first: true as const } : { after: `up-${names[at - 1]}` }, time: at === 3 ? 5 : 1, by: "you" as const }));
+    const [times, machine] = [timing(steps), { belts: [], groups, steps }];
+    const shots = autoTour(machine, { up: "z", front: "-y" }, times, "Lifts");
+    expect(shots.slice(1, -1).map((shot) => shot.title)).toEqual(["a", "d", "b", "c"]);
+    const inOrder = [0, 1, 3, 4, 2, 5].map((at) => shots[at]!);
+    expect(tourTimes(shots, times, tourStart(shots, times)).length).toBeLessThan(tourTimes(inOrder, times, tourStart(inOrder, times)).length);
+  });
+
+  it("leaves movers out that don't fit in the time it is given, but always shows one", () => {
+    const within = (seconds: number) => autoTour(motion, { up: "z", front: "-y" }, timing(motion.steps), "Infeed", { within: seconds }).map((shot) => shot.title);
+    expect(within(1)).toEqual(["Infeed", "Infeed belt", "One full cycle"]);
+    expect(within(60)).toHaveLength(6);
   });
 
   it("is only the whole machine when nothing moves", () => {

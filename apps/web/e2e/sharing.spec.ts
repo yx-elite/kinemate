@@ -2,9 +2,10 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { type LookFile, type MotionFile, PartsFile, USUAL_SHARE } from "@kinemate/schema";
+import { type LookFile, type MotionFile, PartsFile, USUAL_SHARE, USUAL_VIDEO } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
 import { type Browser, expect, type Page, test } from "@playwright/test";
+import { ALL_FORMATS, FilePathSource, Input } from "mediabunny";
 import { ask, choose, freshLine, openAndBuild, ready } from "./helpers";
 import { conveyor, makeConveyor } from "./motion-page";
 
@@ -12,10 +13,16 @@ const line = freshLine("sharing");
 test.beforeAll(makeConveyor);
 test.beforeEach(async ({ baseURL }) => {
   // Kept for the next file, so a test must not get the choices of the one before.
-  await ask(baseURL!, "settings", { share: USUAL_SHARE });
+  await ask(baseURL!, "settings", { share: USUAL_SHARE, video: USUAL_VIDEO });
 });
 
-const shareWindow = (page: Page) => page.getByRole("dialog", { name: /^(Share|File saved)$/ });
+const shareWindow = (page: Page) => page.getByRole("dialog", { name: /^(Share|File saved|Video saved)$/ });
+/** Opens the Share window. A click right after the page loads can come before its buttons work, so it clicks until the window shows. */
+const openShare = (page: Page) =>
+  expect(async () => {
+    if (!(await shareWindow(page).isVisible())) await page.getByRole("button", { name: "Share" }).click({ timeout: 5_000 });
+    await expect(shareWindow(page)).toBeVisible({ timeout: 2_000 });
+  }).toPass();
 /** The customer's page in the Share window. */
 const customerPage = (page: Page) => shareWindow(page).frameLocator('iframe[title="What your customer sees"]');
 const exportsFolder = () => path.join(line.workspace.path, "exports");
@@ -61,7 +68,7 @@ test("a machine is saved as one file that a customer opens with no internet, pla
   await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
 
   await test.step("the window shows the customer's own page, and a choice shows in it at once", async () => {
-    await page.getByRole("button", { name: "Share" }).click();
+    await openShare(page);
     await expect(customerPage(page).getByRole("group", { name: "Player" })).toBeVisible({ timeout: 30_000 });
     const mark = customerPage(page).getByText("Made with Kinemate");
     await expect(mark).toBeVisible();
@@ -70,7 +77,7 @@ test("a machine is saved as one file that a customer opens with no internet, pla
     // Closing it keeps the choice for next time, and saves no file.
     await page.keyboard.press("Escape");
     await expect(shareWindow(page)).toHaveCount(0);
-    await page.getByRole("button", { name: "Share" }).click();
+    await openShare(page);
     await expect(shareWindow(page).getByRole("switch", { name: "Watermark" })).not.toBeChecked();
     expect(await readdir(exportsFolder())).toEqual([]);
   });
@@ -81,7 +88,7 @@ test("a machine is saved as one file that a customer opens with no internet, pla
     await expect(shareWindow(page).getByRole("button", { name: "Done" })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(shareWindow(page)).toHaveCount(0);
-    await page.getByRole("button", { name: "Share" }).click();
+    await openShare(page);
     await shareWindow(page).getByRole("button", { name: "Save file" }).click();
     await expect(shareWindow(page).getByText("Infeed 2.html")).toBeVisible();
     expect((await readdir(exportsFolder())).sort()).toEqual(["Infeed 2.html", "Infeed.html"]);
@@ -122,6 +129,49 @@ test("a machine is saved as one file that a customer opens with no internet, pla
   });
 });
 
+test("a video of the cycle is recorded picture by picture, and a stray click doesn't stop it", { tag: ["@sharing"] }, async ({ page }) => {
+  // A computer without a graphics chip takes a while for each picture.
+  test.setTimeout(180_000);
+  await openAndBuild(page, line.workspace.id);
+  await choose(page, conveyor);
+  await expect(ready(page)).toBeVisible({ timeout: 60_000 });
+  await giveMotion();
+  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
+  await openShare(page);
+  const share = shareWindow(page);
+  const pick = (name: string) => share.getByRole("radio", { name, exact: true }).click();
+  await pick("Video");
+  await pick("1:1");
+  await share.getByRole("button", { name: "Camera: Showcase tour" }).click();
+  await page.getByRole("menuitemradio", { name: "Drive end" }).click();
+  // Long enough for a stray click to come while it records.
+  await pick("3 cycles");
+  await share.getByRole("button", { name: "Advanced" }).click();
+  await pick("24");
+  await expect(share.getByText(/^6\.0 s · 1080 × 1080 · up to /)).toBeVisible();
+
+  // Some browsers can't make this kind of video, such as Chromium on Linux: then the window says so.
+  const can = await page.evaluate(async () => (await VideoEncoder.isConfigSupported({ codec: "avc1.640028", width: 1080, height: 1080, framerate: 24 })).supported);
+  const save = share.getByRole("button", { name: "Save video" });
+  if (!can) {
+    await expect(share.getByText("This browser can't make videos.")).toBeVisible();
+    await expect(save).toBeDisabled();
+    return;
+  }
+  await save.click();
+  await expect(share.getByText(/^Frame [\d,]+ of 144$/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.mouse.click(5, 5);
+  await expect(share.getByText("Infeed.mp4")).toBeVisible({ timeout: 120_000 });
+
+  const film = new Input({ source: new FilePathSource(path.join(exportsFolder(), "Infeed.mp4")), formats: ALL_FORMATS });
+  const track = (await film.getPrimaryVideoTrack())!;
+  expect([await track.getCodec(), await track.getDisplayWidth(), await track.getDisplayHeight()]).toEqual(["avc", 1080, 1080]);
+  expect((await track.computePacketStats()).packetCount).toBe(144);
+  expect(await film.computeDuration()).toBeCloseTo(6, 2);
+  film.dispose();
+});
+
 test("the Share window says why a machine can't be shared yet, in place of the picture", { tag: ["@sharing"] }, async ({ page }) => {
   await openAndBuild(page, line.workspace.id);
   const broken = path.join(line.parent, "broken.stp");
@@ -129,7 +179,7 @@ test("the Share window says why a machine can't be shared yet, in place of the p
   await choose(page, broken);
   await expect(page.getByText("Imported as rev01")).toBeVisible();
   await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
-  await page.getByRole("button", { name: "Share" }).click();
+  await openShare(page);
   await expect(shareWindow(page).getByText("No picture yet")).toBeVisible();
   await expect(shareWindow(page).getByRole("status").filter({ hasText: "No picture yet" })).toContainText(/\w+\./);
   await expect(shareWindow(page).getByRole("button", { name: "Try again" })).toBeEnabled();

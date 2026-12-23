@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TourShot } from "./look.ts";
 import { nameProblem } from "./names.ts";
 import { Playback } from "./playback.ts";
 
@@ -25,24 +26,51 @@ export type ShareChoices = z.infer<typeof ShareChoices>;
 /** What you get until you choose something else. */
 export const USUAL_SHARE: ShareChoices = { motion: true, views: true, fasteners: false, watermark: true, plays: true, colours: "own", background: "look", detail: "full" };
 
+/** What you choose for a video alone. The fasteners, the watermark and the background are the same choice for both. Kept for next time, like `ShareChoices`. */
+export const VideoChoices = z.object({
+  shape: z.enum(["16:9", "9:16", "1:1"]),
+  /** How long the shots of a tour are. The machine keeps its own speed. */
+  speed: z.enum(["slow", "normal", "fast"]),
+  /** How many times the cycle plays for a camera that stands still. */
+  cycles: z.enum(["1", "2", "3"]),
+  /** Pixels along the short side. */
+  quality: z.enum(["1080", "2160"]),
+  /** Pictures a second. */
+  frames: z.enum(["24", "30", "60", "120"]),
+  /** "own" is the theme you look at now. */
+  colours: z.enum(["own", "light", "dark"]),
+});
+export type VideoChoices = z.infer<typeof VideoChoices>;
+export const USUAL_VIDEO: VideoChoices = { shape: "16:9", speed: "normal", cycles: "1", quality: "1080", frames: "60", colours: "own" };
+
 /** What to share: the module as it is now (`version` null) or a saved version, seen first from the saved view `opens`, and how. */
 export const ShareRequest = z.object({ version: z.string().regex(/^v\d+$/).nullable(), opens: z.string().min(1).max(40).nullable(), choices: ShareChoices });
 export type ShareRequest = z.infer<typeof ShareRequest>;
 
-/** The last part of every shared file's name. */
+/** The last part of the name of every shared file, and of every video. */
 export const SHARE_ENDING = ".html";
+export const VIDEO_ENDING = ".mp4";
 /** The name of a shared file, without its ending. */
 export const ShareName = z.string().trim().superRefine((name, context) => {
   const problem = nameProblem(name);
   if (problem) context.addIssue({ code: "custom", message: problem });
 });
 
+/**
+ * What a video is filmed from: the STEP file's id, how the machine stands, moves and looks, and the
+ * tour the builder made, if any. It never leaves this computer, so its parts keep their own names.
+ */
+export const FilmSet = z.object({ revision: z.string().min(1), playback: Playback, shots: z.array(TourShot).optional() });
+export type FilmSet = z.infer<typeof FilmSet>;
+
 /** What the Share window shows before anything is saved: what there is to choose from, and what the player would get. */
 export const SharePreview = z.object({
   /** The same for the same machine, its version and its STEP file. Another one means the open preview shows a machine that is gone. */
   machine: z.string().min(1),
   moves: z.boolean(),
-  views: z.array(z.object({ id: z.string(), name: z.string() })), playback: Playback,
+  views: z.array(z.object({ id: z.string(), name: z.string() })),
+  playback: Playback,
+  film: FilmSet,
 });
 export type SharePreview = z.infer<typeof SharePreview>;
 

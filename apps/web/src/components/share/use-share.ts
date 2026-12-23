@@ -1,6 +1,6 @@
 "use client";
 
-import { nameEnding, nameProblem, SHARE_ENDING, type ShareChoices, SharedFile, SharePreview, type ShareRequest, ShareSize, USUAL_SHARE } from "@kinemate/schema";
+import { nameEnding, nameProblem, SHARE_ENDING, type ShareChoices, SharedFile, SharePreview, type ShareRequest, ShareSize, USUAL_SHARE, VIDEO_ENDING } from "@kinemate/schema";
 import { useEffect, useState } from "react";
 import { useSavedChoices } from "@/components/saved-choices";
 import { editsLanded } from "@/hooks/use-lands-before-version";
@@ -13,8 +13,8 @@ const ADVANCED = ["plays", "detail", "background", "colours"] as const satisfies
 /** The size is asked for once you stop choosing for this long: the helper makes the whole file to count it. */
 const SETTLED_MS = 250;
 
-/** What the helper answered last, and for which version. */
-type Found = { version: string | null } & ({ preview: SharePreview } | { why: string });
+/** What the helper answered last, to which question, and for which version. */
+type Found = { key: string; version: string | null } & ({ preview: SharePreview } | { why: string });
 
 /** A question to the helper about a file with these choices. */
 const asking = (route: string, asked: ShareRequest) => `${route}?ask=${encodeURIComponent(JSON.stringify(asked))}`;
@@ -22,9 +22,9 @@ const asking = (route: string, asked: ShareRequest) => `${route}?ask=${encodeURI
 /**
  * Everything behind the Share window. What you choose is kept for next time, but not the version, the
  * first view and the file's name: those belong to one machine. `shown` is the saved version on the
- * stage, and `live` the one the module is just like now.
+ * stage, and `live` the one the module is just like now. `measured` says to count how big the HTML file gets.
  */
-export function useShare({ workspaceId, moduleId, name, shown, live }: { workspaceId: string; moduleId: string; name: string; shown: string | null; live: string | null }) {
+export function useShare({ workspaceId, moduleId, name, shown, live, measured }: { workspaceId: string; moduleId: string; name: string; shown: string | null; live: string | null; measured: boolean }) {
   const saved = useSavedChoices();
   const kept = saved.choices.share;
   const [version, setVersion] = useState(shown);
@@ -40,7 +40,7 @@ export function useShare({ workspaceId, moduleId, name, shown, live }: { workspa
   useEffect(() => {
     const [asked] = JSON.parse(key) as [ShareRequest, number];
     const done = new AbortController();
-    const say = (answer: { preview: SharePreview } | { why: string }) => !done.signal.aborted && setFound({ version: asked.version, ...answer });
+    const say = (answer: { preview: SharePreview } | { why: string }) => !done.signal.aborted && setFound({ key, version: asked.version, ...answer });
     // What you just changed on the page belongs in the preview too.
     editsLanded()
       .then(() => api.get(asking(route, asked), SharePreview, done.signal))
@@ -48,6 +48,12 @@ export function useShare({ workspaceId, moduleId, name, shown, live }: { workspa
         (preview) => say({ preview }),
         (failure: Error) => say({ why: failure.message }),
       );
+    return () => done.abort();
+  }, [route, key]);
+  useEffect(() => {
+    if (!measured) return;
+    const [asked] = JSON.parse(key) as [ShareRequest, number];
+    const done = new AbortController();
     const measure = setTimeout(() => {
       editsLanded()
         .then(() => api.get(asking(`${route}/size`, asked), ShareSize, done.signal))
@@ -60,7 +66,7 @@ export function useShare({ workspaceId, moduleId, name, shown, live }: { workspa
       clearTimeout(measure);
       done.abort();
     };
-  }, [route, key]);
+  }, [route, key, measured]);
 
   const keptBy = version ?? live;
   const fileName = typed ?? (keptBy === null ? name : nameEnding(name, keptBy));
@@ -73,6 +79,8 @@ export function useShare({ workspaceId, moduleId, name, shown, live }: { workspa
     asked,
     route,
     preview,
+    /** Whether the helper answered what you chose last. */
+    answered: found?.key === key,
     /** Whether the machine has a cycle to play. Until the helper answered, it counts as one. */
     moves: preview?.moves ?? true,
     views: preview?.views,
@@ -91,7 +99,10 @@ export function useShare({ workspaceId, moduleId, name, shown, live }: { workspa
       setOpens(null);
     },
     chooseOpens: setOpens,
-    rename: (next: string) => setTyped(next.endsWith(SHARE_ENDING) ? next.slice(0, -SHARE_ENDING.length) : next),
+    rename(next: string) {
+      const ending = [SHARE_ENDING, VIDEO_ENDING].find((one) => next.endsWith(one)) ?? "";
+      setTyped(next.slice(0, next.length - ending.length));
+    },
     /** Puts what stands under Advanced back to the usual. */
     reset: () => saved.choose({ share: { ...kept, ...Object.fromEntries(ADVANCED.map((field) => [field, USUAL_SHARE[field]])) } }),
     saving,

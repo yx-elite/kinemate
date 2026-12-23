@@ -2,7 +2,7 @@ import { z } from "zod";
 import { RunModel } from "./ai-run.ts";
 import { Profile } from "./person.ts";
 import { ProviderKind } from "./provider.ts";
-import { ShareChoices, USUAL_SHARE } from "./share.ts";
+import { ShareChoices, USUAL_SHARE, USUAL_VIDEO, VideoChoices } from "./share.ts";
 
 export const Theme = z.enum(["light", "dark", "system"]);
 export type Theme = z.infer<typeof Theme>;
@@ -166,6 +166,8 @@ export const AppSettings = z.object({
   textSize: TextSize.default("small"),
   /** What you last chose in the Share window. Older files leave it out. */
   share: withDefaults(ShareChoices.shape, USUAL_SHARE).default(USUAL_SHARE),
+  /** What you last chose for a video there. Older files leave it out. */
+  video: withDefaults(VideoChoices.shape, USUAL_VIDEO).default(USUAL_VIDEO),
   /** Voice input. Older files leave it out. */
   voice: VoiceSettings.default(DEFAULT_VOICE),
 });
@@ -192,6 +194,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   panels: USUAL_PANELS,
   textSize: "small",
   share: USUAL_SHARE,
+  video: USUAL_VIDEO,
   voice: DEFAULT_VOICE,
 };
 
@@ -217,6 +220,7 @@ export const SettingsChange = z
     panels: PanelPlaces,
     textSize: TextSize,
     share: ShareChoices,
+    video: VideoChoices,
     voice: AppSettings.shape.voice.unwrap(),
   })
   .partial();

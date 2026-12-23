@@ -208,8 +208,10 @@ Nothing is downloaded, and nothing but the choices is saved.
 - While that page is open, a round handle stands on the aisle line on each side. Drag one to move
   the aisle line and what stands beyond it: it moves at once, and the slider follows.
 - It is a doll's house: from outside, the walls and the roof don't show, and whatever stands on a
-  side the camera is beyond steps aside: racks, doors, signs. So the camera goes
-  anywhere. Each copy knows its side, and stepping aside hides its copies without another draw.
+  side the camera is beyond steps aside: racks, doors, signs, columns and the crane's beam along that
+  wall. Once the camera is as high as the lamps (8.2 m), the lamps and the roof's steel step aside too. So
+  the camera goes anywhere and nothing of the building stands before the machine. Each copy knows its
+  part of the hall, and stepping aside hides its copies without another draw.
 - It costs little (measured on the conveyor sample, Apple M4): about 40 draws and up to 90,000
   triangles more (full racks on three sides, 5 m around), against the machine's 260 draws and 2.5 million triangles, at 60 frames a
   second either way. Each kind of piece is one drawing of many copies, whatever side it stands on,
@@ -586,6 +588,13 @@ turning by hand, and the picture fills the whole box. `steer(null)` gives the ca
 ring and the camera path, and `middleOf(paths)` where the middle of some parts stands now.
 `snapshots(shots, width)` draws a small picture of each shot's pose, with the cycle at its time, as
 PNG data addresses, for the Tour card and the storyboard; the view on screen stays as it was.
+
+`film(width, height)` is for making a video (`record-film.ts`, see "The video" in `docs/share.md`). Until
+its `end()`, the 3D view draws only the pictures asked for, `width` by `height` pixels: `draw({ after,
+playhead, pose })` puts the cycle and the camera where they belong and moves the glass on by `after`
+seconds. Its clock is its own, so a slow computer makes the same film, and the picture is never drawn
+coarser because it is slow. The canvas holds the picture only until the task that drew it ends: copy it
+at once.
 
 How the camera moves within a shot is `shotPose(base, move, u, up)` in `tour-camera.ts`: a slow,
 even pace with soft ends, as a camera on a dolly, that keeps what the shot shows in the picture and

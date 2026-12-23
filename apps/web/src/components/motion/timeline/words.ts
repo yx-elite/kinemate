@@ -1,4 +1,4 @@
-import { AWAY, type Belt, carriedThings, GROUND, type Group, ownerOf, type Start } from "@kinemate/schema";
+import { AWAY, carriedThings, GROUND, ownerOf, type PlayedBelt, type PlayedGroup, type Start } from "@kinemate/schema";
 
 /** A step as the words need it: a draft's step and a motion file's step alike. */
 type Said = { id: string; start: Start } & ({ do: "move"; group: string; to: number } | { do: "run"; belt: string; to?: string } | { do: "pass"; thing: string; to: string; at?: string });
@@ -10,8 +10,8 @@ export type Way = "out" | "back" | "turn" | "turn-back" | "run" | "stay" | "pass
 export const round = (value: number) => (Math.round(value * 10) / 10).toLocaleString("en");
 
 /** What the steps' words need: every belt and group by its id. */
-export function wordsFor(found: { belts: readonly Belt[]; groups: readonly Group[] }, steps: readonly Said[]) {
-  const things = new Map<string, Belt | Group>([...found.belts, ...found.groups].map((thing) => [thing.id, thing]));
+export function wordsFor(found: { belts: readonly PlayedBelt[]; groups: readonly PlayedGroup[] }, steps: readonly Said[]) {
+  const things = new Map<string, PlayedBelt | PlayedGroup>([...found.belts, ...found.groups].map((thing) => [thing.id, thing]));
   /** The copies of carried things, which the drawing doesn't show, by id: their names. */
   const copies = new Map(carriedThings(found.groups).flatMap((thing) => (thing.copyOf === undefined ? [] : [[thing.id, thing.name] as const])));
   const byId = new Map(steps.map((step) => [step.id, step]));

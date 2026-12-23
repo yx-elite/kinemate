@@ -8,6 +8,7 @@ import {
   Group,
   HemisphereLight,
   LatheGeometry,
+  Light,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -15,6 +16,7 @@ import {
   NeutralToneMapping,
   NoToneMapping,
   NotEqualStencilFunc,
+  type Object3D,
   PerspectiveCamera,
   Raycaster,
   ReplaceStencilOp,
@@ -245,7 +247,7 @@ export type CubeWidget = {
 export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => void, dark: boolean, glass: boolean): CubeWidget {
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
-  Object.assign(canvas.style, { width: "100%", height: "100%", display: "block" });
+  Object.assign(canvas.style, { width: "100%", height: "100%", display: "block", opacity: "0" });
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, stencil: true });
   box.append(canvas);
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -370,6 +372,35 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
     ask();
   }
 
+  /**
+   * The pieces not drawn yet. The first picture of a piece builds its shaders, about 0.1 s each
+   * without a graphics chip, and all of them in one frame held the page still. So each is drawn
+   * once by itself before the cube shows.
+   */
+  const unseen: Object3D[] = [ring, ringMarks, body, outline, farTiles, farSeams, cube, seams, axes];
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  /** Tells when the last of them is drawn. */
+  let drawn: WebGLSync | null = null;
+  /**
+   * Whether the last piece is still being drawn. It only asks, once a frame. Waiting for it would
+   * hold the page still, and for longer beside a big 3D view that draws at the same time.
+   */
+  function stillDrawing(): boolean {
+    if (drawn && gl.getSyncParameter(drawn, gl.SYNC_STATUS) === gl.UNSIGNALED) return true;
+    gl.deleteSync(drawn);
+    drawn = null;
+    return false;
+  }
+  /** Draws only `piece`. */
+  function drawFirst(piece: Object3D) {
+    const others = scene.children.filter((child) => child.visible && child !== piece && !(child instanceof Light));
+    for (const other of others) other.visible = false;
+    renderer.render(scene, camera);
+    for (const other of others) other.visible = true;
+    drawn = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+  }
+
   let frame = 0;
   /** Draws on the next frame, once. */
   function ask() {
@@ -381,7 +412,15 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
       if (canvas.width !== Math.round(width * renderer.getPixelRatio())) renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      if (stillDrawing()) return ask();
+      const piece = unseen.shift();
+      if (piece) {
+        drawFirst(piece);
+        ask();
+        return;
+      }
       renderer.render(scene, camera);
+      canvas.style.opacity = "";
     });
   }
 

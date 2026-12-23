@@ -14,7 +14,8 @@ export function freshLine(folder: string) {
   });
   test.afterEach(async ({ browser }) => {
     await closeWindows(browser);
-    await rm(line.parent, { recursive: true, force: true });
+    // The helper may still finish writing a file there, and Windows then refuses for a moment.
+    await rm(line.parent, { recursive: true, force: true, maxRetries: 5 });
   });
   return line;
 }

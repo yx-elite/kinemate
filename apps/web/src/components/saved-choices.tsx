@@ -10,7 +10,7 @@ import { api } from "@/lib/api";
  * card's switches for the 3D view, where its panels stand, what you last chose in the Share window, and the model Kinora runs on
  * with each AI.
  */
-export type Choices = Pick<AppSettings, "seeThrough" | "floorGrid" | "counters" | "motionArrows" | "arrowSize" | "motionLabels" | "panels" | "textSize" | "share" | "models">;
+export type Choices = Pick<AppSettings, "seeThrough" | "floorGrid" | "counters" | "motionArrows" | "arrowSize" | "motionLabels" | "panels" | "textSize" | "share" | "video" | "models">;
 
 /** `provider` is the AI you use now, or null before one is set up. Settings changes it, not a choice here. */
 type Saved = { choices: Choices; choose: (change: Partial<Choices>) => void; chooseModel: (kind: ProviderKind, model: RunModel) => void; error?: string; provider: ProviderKind | null };

@@ -25,33 +25,36 @@ export function bar(copies: Copies, from: Vector3, to: Vector3, thick: number) {
   copies.push(new Matrix4().compose(from.clone().addScaledVector(along, 0.5), new Quaternion().setFromUnitVectors(ALONG_X, along.clone().normalize()), new Vector3(along.length(), thick, thick)));
 }
 
-/** The copies of one drawing: where each stands, the side of the hall it belongs to, and its colour. */
-type Kind = { places: Matrix4[]; sides: (FactorySide | undefined)[]; colours: (Color | undefined)[] };
+/** What steps aside together: what stands on one side of the hall, or what hangs under its roof. */
+export type HallPart = FactorySide | "roof";
+
+/** The copies of one drawing: where each stands, the part of the hall it belongs to, and its colour. */
+type Kind = { places: Matrix4[]; parts: (HallPart | undefined)[]; colours: (Color | undefined)[] };
 const HIDDEN = new Matrix4().makeScale(0, 0, 0);
 const WHITE = new Color(1, 1, 1);
 
 /**
- * Every copy of every drawing in the hall, gathered as it is built. A copy that belongs to a side,
- * such as a pallet in the rack row on the left, steps aside with that side (`hide`).
+ * Every copy of every drawing in the hall, gathered as it is built. A copy that belongs to a part of
+ * the hall, such as a pallet in the rack row on the left, steps aside with that part (`hide`).
  */
 export class Drawings {
   private readonly kinds = new Map<Material, Map<BufferGeometry, Kind>>();
   private readonly made: { mesh: InstancedMesh; kind: Kind }[] = [];
 
-  /** Adds a copy of `shape` in `material` at `place`, on `side` when given, in `colour` when given. */
-  put(material: Material, shape: BufferGeometry, place: Matrix4, side?: FactorySide, colour?: Color) {
+  /** Adds a copy of `shape` in `material` at `place`, in `part` of the hall when given, in `colour` when given. */
+  put(material: Material, shape: BufferGeometry, place: Matrix4, part?: HallPart, colour?: Color) {
     let shapes = this.kinds.get(material);
     if (!shapes) this.kinds.set(material, (shapes = new Map()));
     let kind = shapes.get(shape);
-    if (!kind) shapes.set(shape, (kind = { places: [], sides: [], colours: [] }));
+    if (!kind) shapes.set(shape, (kind = { places: [], parts: [], colours: [] }));
     kind.places.push(place);
-    kind.sides.push(side);
+    kind.parts.push(part);
     kind.colours.push(colour);
   }
 
   /** Adds a box in `material` with its centre at x, y, z and its sides `sx`, `sy`, `sz` long. */
-  box(material: Material, x: number, y: number, z: number, sx: number, sy: number, sz: number, side?: FactorySide) {
-    this.put(material, unit, boxAt(x, y, z, sx, sy, sz), side);
+  box(material: Material, x: number, y: number, z: number, sx: number, sy: number, sz: number, part?: HallPart) {
+    this.put(material, unit, boxAt(x, y, z, sx, sy, sz), part);
   }
 
   /** One drawing for each kind of piece. */
@@ -68,11 +71,11 @@ export class Drawings {
     return this.made.map(({ mesh }) => mesh);
   }
 
-  /** Hides every copy that belongs to a side in `hidden`, and shows the others again. */
-  hide(hidden: ReadonlySet<FactorySide>) {
+  /** Hides every copy that belongs to a part in `hidden`, and shows the others again. */
+  hide(hidden: ReadonlySet<HallPart>) {
     for (const { mesh, kind } of this.made) {
-      if (!kind.sides.some(Boolean)) continue;
-      kind.sides.forEach((side, at) => mesh.setMatrixAt(at, side && hidden.has(side) ? HIDDEN : kind.places[at]));
+      if (!kind.parts.some(Boolean)) continue;
+      kind.parts.forEach((part, at) => mesh.setMatrixAt(at, part && hidden.has(part) ? HIDDEN : kind.places[at]));
       mesh.instanceMatrix.needsUpdate = true;
     }
   }

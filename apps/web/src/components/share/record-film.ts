@@ -1,0 +1,168 @@
+import { palette } from "@kinemate/design/tokens";
+import type { Film, PreviewHandle } from "@kinemate/viewer";
+import { canEncodeVideo, CanvasSource, Mp4OutputFormat, Output, Quality, StreamTarget, type StreamTargetChunk } from "mediabunny";
+import { codecOf, type FilmFormat } from "./film-format";
+import { createGlazier, type FilmPlan } from "./film-plan";
+
+/** Safari has these events, and no other browser. */
+const encoding = (format: FilmFormat) => ({ fullCodecString: codecOf(format, "GestureEvent" in window), quality: new Quality({ bitrate: format.bitrate }) });
+
+/** Whether this browser can make a video of `format` here. */
+export const canRecord = (format: FilmFormat): Promise<boolean> => canEncodeVideo("avc", { ...encoding(format), width: format.width, height: format.height, frameRate: format.fps });
+
+/** How often the page may draw and hear a click while it records, and how often it hears how far the video is, in milliseconds. */
+const BREATHE_MS = 60;
+const TELL_MS = 250;
+/** Lets the page breathe. A timer would wait a whole second in a tab that is out of sight. */
+const breathe = () =>
+  new Promise<void>((done) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => done();
+    port2.postMessage(null);
+  });
+
+/** Keeps the video as it is written: mostly at its end, and its list of pictures at its start once all are there. A browser may keep a blob this big on the disk. */
+function createFile() {
+  let file = new Blob();
+  return {
+    target: new StreamTarget(
+      new WritableStream<StreamTargetChunk>({
+        write({ data, position }) {
+          file = new Blob([file.slice(0, position), data, file.slice(position + data.byteLength)], { type: "video/mp4" });
+        },
+      }),
+      { chunked: true },
+    ),
+    get: () => file,
+  };
+}
+
+/** An empty picture as big as the video's, and what draws on it. */
+function sheet({ width, height }: FilmFormat, settings?: CanvasRenderingContext2DSettings): CanvasRenderingContext2D {
+  const canvas = document.createElement("canvas");
+  Object.assign(canvas, { width, height });
+  return canvas.getContext("2d", settings)!;
+}
+
+/** A picture of `svg`, ready to draw. */
+async function pictureOf(svg: string): Promise<HTMLImageElement> {
+  const image = new Image();
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  await image.decode();
+  return image;
+}
+
+/** What stands behind the machine in `frame`, as the page draws it there. Drawn once, and copied into each picture. */
+async function backdropIn(frame: HTMLElement, format: FilmFormat): Promise<HTMLCanvasElement> {
+  const { width, height } = format;
+  const { backgroundColor, backgroundImage } = getComputedStyle(frame);
+  const style = `width:100%;height:100%;background-color:${backgroundColor};background-image:${backgroundImage}`.replaceAll('"', "'");
+  const to = sheet(format);
+  to.drawImage(await pictureOf(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="${style}"/></foreignObject></svg>`), 0, 0);
+  return to.canvas;
+}
+
+/** The watermark `mark`, a plate with the logo and the words, as it stands in `frame`, as much bigger as the video is. Drawn once, on nothing, and copied into each picture. */
+async function watermarkIn(frame: HTMLElement, mark: HTMLElement, format: FilmFormat): Promise<HTMLCanvasElement> {
+  const box = frame.getBoundingClientRect();
+  const scale = format.width / box.width;
+  const placeOf = (rect: DOMRect) => ({ x: (rect.left - box.left) * scale, y: (rect.top - box.top) * scale, width: rect.width * scale, height: rect.height * scale });
+  const [logo, words] = [mark.querySelector("svg")!, mark.querySelector("span")!];
+  const [at, said] = [placeOf(logo.getBoundingClientRect()), placeOf(words.getBoundingClientRect())];
+  const copy = logo.cloneNode(true) as SVGElement;
+  copy.setAttribute("width", String(at.width));
+  copy.setAttribute("height", String(at.height));
+  const picture = await pictureOf(new XMLSerializer().serializeToString(copy));
+  const [plate, { backgroundColor, borderRadius }] = [placeOf(mark.getBoundingClientRect()), getComputedStyle(mark)];
+  const { color, fontFamily, fontSize, fontWeight } = getComputedStyle(words);
+  const to = sheet(format);
+  to.fillStyle = backgroundColor;
+  to.beginPath();
+  to.roundRect(plate.x, plate.y, plate.width, plate.height, parseFloat(borderRadius) * scale);
+  to.fill();
+  to.drawImage(picture, at.x, at.y, at.width, at.height);
+  to.font = `${fontWeight} ${parseFloat(fontSize) * scale}px ${fontFamily}`;
+  to.fillStyle = color;
+  to.textBaseline = "middle";
+  to.fillText(words.textContent ?? "", said.x, said.y + said.height / 2);
+  return to.canvas;
+}
+
+type Job = {
+  /** The 3D view, which draws each picture. */
+  stage: PreviewHandle;
+  plan: FilmPlan;
+  format: FilmFormat;
+  /** The preview's box, whose background the video gets, and the watermark in it, if any. */
+  frame: HTMLElement;
+  mark: HTMLElement | null;
+  /** Draws the machine twice as big first, so thin lines stay clean. For a computer with a graphics chip. */
+  fine: boolean;
+  /** Hears how many of all the pictures are made. */
+  onMade: (made: number, all: number) => void;
+  signal: AbortSignal;
+};
+
+/**
+ * Makes the video of `plan`, picture by picture. Each one is drawn for its own moment, however long
+ * that takes, so a slow computer makes the same smooth video, only later.
+ */
+export async function recordFilm({ stage, plan, format, frame, mark, fine, onMade, signal }: Job): Promise<Blob> {
+  const { width, height, fps } = format;
+  const picture = sheet(format, { alpha: false });
+  const [backdrop, watermark] = await Promise.all([backdropIn(frame, format), mark && watermarkIn(frame, mark, format), document.fonts.ready]);
+  const count = Math.round(plan.seconds * fps);
+  const file = createFile();
+  // The list of pictures stands first in the file, so a video starts at once where it plays from the internet.
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: "reserve" }), target: file.target });
+  const source = new CanvasSource(picture.canvas, { codec: "avc", ...encoding(format) });
+  output.addVideoTrack(source, { frameRate: fps, maximumPacketCount: count });
+  const still = stage.pose();
+  const glaze = createGlazier(stage);
+  let film: Film | null = null;
+  try {
+    await output.start();
+    signal.throwIfAborted();
+    // A 4K picture drawn twice as big would take a gigabyte on the graphics chip.
+    const drawn = fine && Math.min(width, height) < 2160 ? 2 : 1;
+    film = stage.film(width * drawn, height * drawn);
+    if (!film || !still) throw new Error("The machine can't be shown.");
+    onMade(0, count);
+    let breathed = performance.now();
+    let told = breathed;
+    for (let made = 0; made < count; made++) {
+      const moment = plan.at(made / fps);
+      glaze(moment);
+      // What is see-through in the first picture is so from the start: its fade is over before it.
+      film.draw({ after: made === 0 ? 1 : 1 / fps, playhead: moment.playhead, pose: moment.pose ?? still });
+      picture.drawImage(backdrop, 0, 0);
+      picture.drawImage(film.canvas, 0, 0, width, height);
+      if (moment.dark > 0) {
+        picture.globalAlpha = moment.dark;
+        picture.fillStyle = palette.carbon;
+        picture.fillRect(0, 0, width, height);
+        picture.globalAlpha = 1;
+      }
+      if (watermark) picture.drawImage(watermark, 0, 0);
+      await source.add(made / fps, 1 / fps);
+      if (performance.now() - breathed > BREATHE_MS) {
+        if (performance.now() - told > TELL_MS) {
+          onMade(made + 1, count);
+          told = performance.now();
+        }
+        await breathe();
+        breathed = performance.now();
+      }
+      signal.throwIfAborted();
+    }
+    onMade(count, count);
+    await output.finalize();
+    return file.get();
+  } catch (error) {
+    await output.cancel().catch(() => undefined);
+    throw error;
+  } finally {
+    glaze({ glass: { step: null, tour: null } });
+    film?.end();
+  }
+}

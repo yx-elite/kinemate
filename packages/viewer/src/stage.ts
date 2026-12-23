@@ -245,6 +245,18 @@ type Drag = { move(raycaster: Raycaster): void };
 /** A handle on the stage, such as the factory's or the cut's: the drag it starts when `raycaster` points at it, else undefined. */
 type Handle = (raycaster: Raycaster) => Drag | undefined;
 
+/** One picture of a film: how long after the one before it is, in seconds, where the cycle stands, and where the camera does. */
+export type FilmPicture = { after: number; playhead: number; pose: CameraPose };
+
+/** The stage while it films: it draws only the pictures asked for, on a clock of their own, so a slow computer makes the same film. */
+export type Film = {
+  /** Holds the picture drawn last, see-through beside the machine, until the task that drew it ends. */
+  canvas: HTMLCanvasElement;
+  draw(picture: FilmPicture): void;
+  /** Gives the stage back as it was. The camera stays where the film left it. */
+  end(): void;
+};
+
 export type Stage = {
   /** Reports the cost twice a second to `listener`, until it is called with nothing. */
   watchCost(listener?: (cost: Cost) => void): void;
@@ -470,6 +482,11 @@ export type Stage = {
    * address. The view on screen stays as it was. None while no model shows.
    */
   snapshots(shots: readonly { pose: CameraPose; at: number }[], width: number): string[];
+  /**
+   * Films with pictures of `width` by `height` pixels, in the shape of the box, until the film ends.
+   * Meanwhile the box shows the picture drawn last, and nothing moves by itself. Null while no model shows.
+   */
+  film(width: number, height: number): Film | null;
   /**
    * Frames the parts at `paths` together, as `fitPart` frames one. `gentle` is for Kinora moving the
    * camera: it glides twice as long, easing in and out, so you can follow where it goes.
@@ -1241,6 +1258,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** Goes up with each load, and when the stage goes, so only the newest load ever shows. */
   let loads = 0;
   let dirty = true;
+  /** The size of a film's pictures while it films: the box's own size then counts for nothing. */
+  let filming: { width: number; height: number } | null = null;
   /** The mark's blink moved on: the mark casts no shadow, so a picture for it alone keeps the last shadow. */
   let glowed = false;
   /** Only the camera moved: the sun stands still with the machine, so a picture for it keeps the last shadow. */
@@ -1310,6 +1329,29 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       grade();
     }
   };
+  /** Moves the see-through parts on to the moment `now`, in milliseconds. */
+  const fade = (now: number) => {
+    const { fading, solid } = glass.step(now);
+    if (fading) dirty = true;
+    if (solid) applyHidden();
+  };
+  /** Stands what goes with the machine or the camera where it belongs now. */
+  const placeAround = () => {
+    // The machine stood up again or turned: the cut goes with it.
+    if (cut.cut && !cutPlacedAt.equals(upright.matrixWorld)) {
+      placeCut();
+      dirty = true;
+    }
+    // What stands between the camera and the machine in the factory steps aside, such as a row of racks.
+    if (laidOut && factory.facing(camera.position)) dirty = true;
+  };
+  /** Draws the scene as it stands. Its shadow is drawn again only when something but the camera changed. */
+  const paint = () => {
+    zoomGrid();
+    if (cut.cut) cut.size(camera.position);
+    renderer.shadowMap.needsUpdate = dirty;
+    renderer.render(scene, camera);
+  };
   const draw = (now: number) => {
     frame = requestAnimationFrame(draw);
     // The seconds since the last frame, so the slow turn takes as long on every screen. A tab that
@@ -1317,6 +1359,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     // takes the real time, so it ends on time on a slow computer too.
     const seconds = (now - before) / 1000;
     before = now;
+    if (filming) return;
     // It counts as moving a moment longer than it moves, so a drag of an edge never flickers.
     if (follow(seconds) || glide || steering || playing) wentAt = now;
     if (going !== now - wentAt < REST_MS) {
@@ -1363,20 +1406,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       if (!going) ease.rest();
       sharpen();
     }
-    const faded = glass.step(now);
-    if (faded.fading) dirty = true;
-    if (faded.solid) applyHidden();
+    fade(now);
     if (hovered && model) {
       aimAt(hovered);
       hovered = undefined;
       faceUnder(faceAt(model, raycaster, hiding.hides) ?? null);
     }
     if (faceMarker.shown) marked = faceMarker.step(camera.position, now) || marked;
-    // The machine stood up again or turned: the cut goes with it.
-    if (cut.cut && !cutPlacedAt.equals(upright.matrixWorld)) {
-      placeCut();
-      dirty = true;
-    }
+    placeAround();
     if (model && moveArrow.follow(model.matrixWorld)) dirty = true;
     // The model stood up again or moved: the pins go with it.
     if (model && (pins.shown || labels.shown) && !pinsAt.equals(model.matrixWorld)) placePins();
@@ -1393,16 +1430,11 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       blinked = now;
       glowed = true;
     }
-    // A row of factory racks between the camera and the machine steps aside.
-    if (laidOut && factory.facing(camera.position)) dirty = true;
     counted.offered++;
     // Without a graphics chip the time goes into triangles, never into pixels.
     if (!plain && !loading && (going || turning) && (dirty || viewed) && ease.took(seconds)) sharpen();
     if (dirty || glowed || viewed) {
-      zoomGrid();
-      if (cut.cut) cut.size(camera.position);
-      renderer.shadowMap.needsUpdate = dirty;
-      renderer.render(scene, camera);
+      paint();
       if (pins.shown) pins.draw(camera, container.clientWidth, container.clientHeight);
       if (labels.shown) labels.draw(camera, container.clientWidth, container.clientHeight);
       dirty = glowed = viewed = false;
@@ -1437,7 +1469,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let openHigh = 1;
   const resize = () => {
     const { clientWidth: width, clientHeight: height } = container;
-    if (!width || !height) return;
+    if (!width || !height || filming) return;
     ease.again();
     sharpen();
     renderer.setSize(width, height, false);
@@ -1460,7 +1492,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
    * around that point. A card along the bottom does the same up and down.
    */
   function look() {
-    const { clientWidth: width, clientHeight: height } = container;
+    const { width, height } = filming ?? { width: container.clientWidth, height: container.clientHeight };
     if (!width || !height) return;
     const { left, right, bottom } = shown;
     camera.aspect = (width + left + right) / (height + bottom);
@@ -1811,6 +1843,34 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     moveTo(target, target.clone().addScaledVector(from, away), true, gentle ? GENTLE_SECONDS : GLIDE_SECONDS);
   }
 
+  /** Holds the camera at `next`, or gives it back for null. */
+  function steer(next: CameraPose | null) {
+    if (!model || !shape) return;
+    if (!next) {
+      if (!steering) return;
+      steering = false;
+      controls.enabled = true;
+      shown = { ...besideCards() };
+      look();
+      controls.update();
+      return;
+    }
+    if (!steering) {
+      steering = true;
+      glide = undefined;
+      yours = true;
+      controls.enabled = false;
+      shown = { left: 0, right: 0, bottom: 0 };
+      look();
+    }
+    upright.updateMatrixWorld();
+    const { position, target } = placeOf(upright.matrixWorld, next);
+    controls.target.copy(target);
+    camera.position.copy(position);
+    camera.lookAt(target);
+    allow(Math.max(position.distanceTo(target), CLOSEST));
+  }
+
 /** Puts the model at `src` on the stage. */
 async function show(src: string, sameMachine: boolean) {
     // The model file and the pictures packed inside it load. Anything else it points at, such as
@@ -1977,31 +2037,45 @@ async function show(src: string, sameMachine: boolean) {
       const { target, distance } = framing(corners, side, true, paths.length ? SHOT_PART_ROOM : 1);
       return poseIn(upright.matrixWorld, target.clone().addScaledVector(side, Math.max(distance, CLOSEST)), target);
     },
-    steer(next) {
-      if (!model || !shape) return;
-      if (!next) {
-        if (!steering) return;
-        steering = false;
-        controls.enabled = true;
-        shown = { ...besideCards() };
-        look();
-        controls.update();
-        return;
-      }
-      if (!steering) {
-        steering = true;
-        glide = undefined;
-        yours = true;
-        controls.enabled = false;
-        shown = { left: 0, right: 0, bottom: 0 };
-        look();
-      }
-      upright.updateMatrixWorld();
-      const { position, target } = placeOf(upright.matrixWorld, next);
-      controls.target.copy(target);
-      camera.position.copy(position);
-      camera.lookAt(target);
-      allow(Math.max(position.distanceTo(target), CLOSEST));
+    steer,
+    film(width, height) {
+      if (!model || !shape || filming) return null;
+      // The film's own clock, which the fades go by.
+      let clock = performance.now();
+      const was = { lowered, steering };
+      playing = null;
+      filming = { width, height };
+      // A film takes the time it needs, so it is never drawn coarser because this computer is slow.
+      lowered = false;
+      grade();
+      renderer.setPixelRatio(1);
+      renderer.setSize(width, height, false);
+      look();
+      return {
+        canvas,
+        draw(picture) {
+          if (!live || !filming) return;
+          playhead = picture.playhead;
+          pose();
+          steer(picture.pose);
+          if (seeAgain) lookThrough();
+          // A fade that starts now starts at the picture before.
+          fade(clock);
+          clock += picture.after * 1000;
+          fade(clock);
+          placeAround();
+          paint();
+        },
+        end() {
+          if (!live || !filming) return;
+          filming = null;
+          lowered = was.lowered;
+          grade();
+          resize();
+          if (!was.steering) steer(null);
+          tellPlayhead?.(playhead, false, movedGroups, fadingGroups);
+        },
+      };
     },
     onScreen(points) {
       const { clientWidth: width, clientHeight: height } = container;

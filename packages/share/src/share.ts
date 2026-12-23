@@ -1,3 +1,4 @@
+import { type Playback, playedOf } from "@kinemate/schema";
 import { modelForSharing } from "./model.ts";
 import { writePage } from "./page.ts";
 import { type Asked, leftOut, type MachineToShare, playbackOf } from "./playback.ts";
@@ -21,3 +22,13 @@ export async function shareMachine({ machine, model, asked, player, preview = fa
 
 /** What the page of a preview gets when a choice changes: it holds every part already, under the same stand-ins. */
 export const previewPlayback = (machine: MachineToShare, asked: Asked) => playbackOf(machine, asked, createRenamer());
+
+/**
+ * What a video of the machine is filmed from. It stays on this computer, so everything keeps its name
+ * and its id: the builder's tour names steps and groups by them. The cycle and the views are always
+ * there: the video's own choices say which of them it shows.
+ */
+export function filmPlayback(machine: MachineToShare, { choices }: Asked): Playback {
+  const { motion, look } = machine.machine;
+  return { ...playbackOf(machine, { opens: null, choices }, (path) => path), motion: motion && playedOf(motion), views: look.views ?? [] };
+}
