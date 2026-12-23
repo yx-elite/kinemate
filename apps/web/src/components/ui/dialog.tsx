@@ -59,7 +59,7 @@ function DialogContent({
         )}
         {...props}
       >
-        <ScrollArea className="max-h-[calc(100dvh-2.5rem)]" viewportClassName="grid">
+        <ScrollArea className="max-h-[calc(100dvh-2.5rem)]" viewportClassName="grid grid-cols-[minmax(0,1fr)]">
           {children}
         </ScrollArea>
         {showCloseButton && (

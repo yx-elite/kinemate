@@ -9,6 +9,7 @@
 @import "./motion.css";
 @import "./machines.css";
 @import "./folders.css";
+@import "./dialogs.css";
 @import "./welcome.css";
 
 /* Dark when chosen, or when the system is dark and light was not chosen. Matches theme.css. */
@@ -562,14 +563,6 @@
     box-shadow: inset 0 0 0 1px var(--edge);
     pointer-events: none;
   }
-}
-
-/* A pane that cuts what it holds at its corners, such as the live preview in the Share window: everything in it is cut
-   in one go, and the hairline is drawn over it, so no other colour shows in a corner. */
-@utility pane-cut {
-  @apply edge-over;
-  border-radius: var(--radius-lg);
-  clip-path: inset(0 round var(--radius-lg));
 }
 
 /* A field or a pane 8 px inside a card, such as the chat's bar and Kinora's questions in the chat card: its corner is

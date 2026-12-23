@@ -10,6 +10,8 @@ import { Dialog, DialogContent, DialogDescription, DialogSheet, DialogTitle } fr
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { api } from "@/lib/api";
 import { moduleHref, workspaceHref } from "@/lib/hrefs";
+import { countOf } from "@/lib/module-facts";
+import { shortPath } from "@/lib/short-path";
 import { showShortcuts, useShortcut } from "@/lib/shortcuts";
 
 type SearchGroup = "Workspaces" | "Modules" | "Settings";
@@ -19,6 +21,8 @@ type PaletteItem = {
   group: SearchGroup;
   label: string;
   meta: string;
+  /** The whole path, for a row whose `meta` shows a short one. */
+  title?: string;
   href: string;
   keywords: string;
 };
@@ -54,7 +58,8 @@ function buildItems(all: SearchWorkspace[]): PaletteItem[] {
     id: `ws:${ws.id}`,
     group: "Workspaces",
     label: ws.name,
-    meta: `${ws.folder} · ${ws.modules.length} ${ws.modules.length === 1 ? "module" : "modules"}`,
+    meta: `${shortPath(ws.folder)} · ${countOf(ws.modules.length, "module")}`,
+    title: ws.folder,
     href: workspaceHref(ws.id),
     keywords: `${ws.name} ${ws.folder} ${ws.network ? "network share" : "computer"} workspace`,
   }));
@@ -224,7 +229,9 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
                             <Icon aria-hidden className="size-3.5 text-muted-foreground" />
                           </span>
                           <span className="max-w-1/2 shrink-0 truncate font-medium">{item.label}</span>
-                          <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground" dir="rtl">&lrm;{item.meta}</span>
+                          <span title={item.title} className="ml-auto min-w-0 truncate text-xs text-muted-foreground tabular-nums">
+                            {item.meta}
+                          </span>
                         </button>
                       );
                     })}

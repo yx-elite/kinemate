@@ -4,7 +4,7 @@ import { type ReactNode, useId } from "react";
 import { Input } from "@/components/ui/input";
 
 /** A labelled name box, with the problem (if any) written under it. */
-export function NameField({ label, value, onChange, problem, placeholder, hint, maxLength, type }: {
+export function NameField({ label, value, onChange, problem, placeholder, hint, maxLength, type, disabled }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -14,6 +14,7 @@ export function NameField({ label, value, onChange, problem, placeholder, hint, 
   maxLength?: number;
   /** "password" hides what is typed, such as an API key. */
   type?: "text" | "password" | "url";
+  disabled?: boolean;
 }) {
   const id = useId();
   return (
@@ -28,6 +29,7 @@ export function NameField({ label, value, onChange, problem, placeholder, hint, 
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         maxLength={maxLength}
+        disabled={disabled}
         autoComplete="off"
         spellCheck={false}
         aria-invalid={!!problem}

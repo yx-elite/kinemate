@@ -19,7 +19,7 @@ export const FileSize = ({ bytes, measuring }: { bytes: number; measuring: boole
 /** The file's name, which you can change, with its ending. Beside it `about` says what file it gets, or what is `wrong`. */
 export function FileName({ name, ending, onName, about, wrong }: { name: string; ending: string; onName: (name: string) => void; about: ReactNode; wrong: string | undefined }) {
   return (
-    <div className="flex min-h-10 items-center justify-between gap-x-4 max-sm:flex-col max-sm:items-start max-sm:pt-1">
+    <div className="flex min-h-8 items-center gap-x-3 max-sm:flex-wrap">
       <div className="field flex h-8 w-full shrink-0 items-center has-[input:focus-visible]:[box-shadow:var(--shadow-field-focus)] sm:w-64">
         <input aria-label="File name" value={name} onChange={(event) => onName(event.target.value)} autoComplete="off" spellCheck={false} className="h-full min-w-0 flex-1 bg-transparent pr-1 pl-3 text-base outline-none md:text-[13px]" />
         <span aria-hidden className="flex h-full shrink-0 items-center border-l px-2.5 text-[13px] text-muted-foreground">
@@ -35,7 +35,7 @@ export function FileName({ name, ending, onName, about, wrong }: { name: string;
 
 /** The row while the file is written. */
 export const FileSaving = ({ name }: { name: string }) => (
-  <div role="status" className="flex h-10 items-center gap-3 text-[13px]">
+  <div role="status" className="flex h-8 items-center gap-3 text-[13px]">
     <span className="max-w-64 truncate font-medium">{name}</span>
     <span className="meter min-w-0 flex-1 overflow-hidden">
       <ProgressBar label="Writing the file" />
@@ -45,7 +45,7 @@ export const FileSaving = ({ name }: { name: string }) => (
 
 /** The row while a video is made, picture by picture. */
 export const FilmMaking = ({ made: { made, all, left } }: { made: Made }) => (
-  <div className="flex h-10 items-center gap-3 text-[13px] tabular-nums">
+  <div className="flex h-8 items-center gap-3 text-[13px] tabular-nums">
     <span className="shrink-0 font-medium">{all ? `Frame ${made.toLocaleString("en")} of ${all.toLocaleString("en")}` : "Getting ready"}</span>
     <span className="meter min-w-0 flex-1 overflow-hidden">
       <ProgressBar label="Recording the video" value={all && made / all} />
@@ -59,7 +59,7 @@ const endOf = (folder: string) => folder.split(/[\\/]/).slice(-2).join("/");
 
 /** The saved file: its name, where it is and how big. */
 export const FileSaved = ({ file: { file, folder, bytes } }: { file: SharedFile }) => (
-  <div role="status" className="flex h-10 items-center gap-2 text-[13px]">
+  <div role="status" className="flex h-8 items-center gap-2 text-[13px]">
     <File aria-hidden className="size-4 shrink-0 text-muted-foreground" />
     <span title={file} className="min-w-0 truncate font-medium">
       {file}

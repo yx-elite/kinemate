@@ -1,33 +1,21 @@
 "use client";
 
-import { ModuleSummary, nameProblem, OpenedWorkspace } from "@kinemate/schema";
+import { nameProblem, OpenedWorkspace } from "@kinemate/schema";
 import { useRef, useState } from "react";
 import { AppDialog } from "@/components/app-dialog";
 import { FolderBrowser } from "@/components/folder-browser";
 import { OpenFolderDialog } from "@/components/open-folder-dialog";
-import { StepSlot } from "@/components/step-slot";
+import { StepPicker } from "@/components/step-slot";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAction } from "@/hooks/use-action";
+import { sendingWords, useNewModule } from "@/hooks/use-new-module";
 import { useParentFolder } from "@/hooks/use-parent-folder";
 import { api } from "@/lib/api";
 import { fileSize } from "@/lib/file-size";
 import { moduleHref } from "@/lib/hrefs";
-import { importStep, isStepFile, NOT_STEP } from "@/lib/import-step";
-import { windowId } from "@/lib/window-id";
+import { isStepFile, nameFromFile, NOT_STEP } from "@/lib/import-step";
 import { NameForm, OtherWay, type StepView } from "./step-page";
-
-/** The longest name taken from a file: a folder gets it too. */
-const NAME_MAX = 60;
-
-/** "Line_4 conveyor.step" gives "Line 4 conveyor". Signs a folder can't have become spaces. */
-const nameFrom = (file: string) =>
-  file
-    .replace(/\.(step|stp)$/i, "")
-    .replace(/[_<>:"/\\|?*.]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, NAME_MAX);
 
 /**
  * The first machine: a STEP file, the name of the workspace it gets and the folder that goes in. `open` makes the workspace,
@@ -38,11 +26,10 @@ export function useFirstMachine() {
   const [file, setFile] = useState<File>();
   const [name, setName] = useState("");
   const [parent, setParent] = useParentFolder();
-  const [sent, setSent] = useState<number>();
   const [refused, setRefused] = useState<string>();
   const action = useAction();
-  const made = useRef<{ workspace: string; module?: string; of: string }>(null);
-  const sending = useRef<AbortController>(null);
+  const made = useRef<{ workspace: string; of: string }>(null);
+  const { make, sent, stop, forget } = useNewModule();
 
   function choose(next: File) {
     action.clearError();
@@ -52,11 +39,11 @@ export function useFirstMachine() {
     }
     setRefused(undefined);
     setFile(next);
-    setName(nameFrom(next.name));
+    setName(nameFromFile(next.name));
   }
 
   function drop() {
-    sending.current?.abort();
+    stop();
     action.clearError();
     setFile(undefined);
   }
@@ -65,21 +52,14 @@ export function useFirstMachine() {
     action.run(async () => {
       if (!file || !parent) return;
       const of = `${parent}\n${name.trim()}`;
-      if (made.current?.of !== of) made.current = { workspace: (await api.post("workspaces", OpenedWorkspace, { parent, name })).id, of };
-      const { workspace } = made.current;
-      made.current.module ??= (await api.post(`workspaces/${workspace}/modules`, ModuleSummary, { name: nameFrom(file.name) || name, window: windowId() })).id;
-      const { module } = made.current;
-      const cancel = (sending.current = new AbortController());
-      setSent(0);
-      try {
-        await importStep(workspace, module, file, { onProgress: setSent, signal: cancel.signal });
-      } catch (failure) {
-        if (cancel.signal.aborted) return;
-        throw failure;
-      } finally {
-        setSent(undefined);
+      if (made.current?.of !== of) {
+        made.current = { workspace: (await api.post("workspaces", OpenedWorkspace, { parent, name })).id, of };
+        forget();
       }
-      return () => onOpen(moduleHref(workspace, module));
+      const { workspace } = made.current;
+      const added = await make(workspace, nameFromFile(file.name) || name, file);
+      if (!added) return;
+      return () => onOpen(moduleHref(workspace, added));
     });
 
   const problem = file && name.trim() ? nameProblem(name) : null;
@@ -99,7 +79,7 @@ export function machineView(machine: FirstMachine, onFile: (file: File) => void,
       id: "machine",
       title: "Open your first machine",
       text: "A STEP file from any design program.",
-      fields: <FilePlace onFile={onFile} />,
+      fields: <StepPicker title="Drop your file here" detail="or click to choose it" onFile={onFile} className="slot-in h-52 w-full" />,
       busy,
       error: machine.error,
       others: (
@@ -116,7 +96,7 @@ export function machineView(machine: FirstMachine, onFile: (file: File) => void,
       ),
     };
   }
-  const next = { label: sent === undefined ? "Open machine" : sent < 1 ? `Adding the file, ${Math.floor(sent * 100)} %` : "Opening…", disabled: !machine.ready, onClick: () => machine.open(onOpen) };
+  const next = { label: sendingWords(sent, "Open machine"), disabled: !machine.ready, onClick: () => machine.open(onOpen) };
   return {
     id: "name",
     title: "Name your workspace",
@@ -134,28 +114,6 @@ export function machineView(machine: FirstMachine, onFile: (file: File) => void,
     next,
     others: busy && <OtherWay label="Cancel" onClick={machine.drop} />,
   };
-}
-
-/** The empty place for the file. */
-function FilePlace({ onFile }: { onFile: (file: File) => void }) {
-  const picker = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <input
-        ref={picker}
-        type="file"
-        accept=".step,.stp"
-        aria-label="STEP file"
-        hidden
-        onChange={(event) => {
-          const chosen = event.target.files?.[0];
-          event.target.value = "";
-          if (chosen) onFile(chosen);
-        }}
-      />
-      <StepSlot title="Drop your file here" detail="or click to choose it" onFile={onFile} onPick={() => picker.current?.click()} className="slot-in h-52 w-full" />
-    </>
-  );
 }
 
 /** Where the workspace goes, in one quiet line: the folder's own name, its whole path when you point at it, and Change. */

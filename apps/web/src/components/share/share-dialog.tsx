@@ -6,12 +6,14 @@ import { ChevronDown, FolderOpen } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { SplitSheet } from "@/components/app-dialog";
 import { ErrorNote } from "@/components/error-note";
 import { Info } from "@/components/look/parts";
+import { Reveal } from "@/components/reveal";
 import { type Choice, Segmented } from "@/components/segmented";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
-import { DialogClose, DialogContent, DialogHeader, DialogSheet, DialogTitle } from "@/components/ui/dialog";
+import { DialogClose, DialogContent } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { revealLabel } from "@/components/workspace-menu";
 import { api } from "@/lib/api";
@@ -35,20 +37,14 @@ const FORMATS: Choice<Format | "bucket">[] = [
 type Props = { workspaceId: string; moduleId: string; name: string; versions: VersionList | undefined; shown: string | null; /** Hears when making a video starts and ends. */ onRecording: (recording: boolean) => void };
 
 /**
- * The window stands in the middle while Advanced is folded (481 px high), or as much higher as it
- * needs to open downward (606 px). So its top never moves, and neither does the picture.
- */
-const PLACE = "max-md:top-5 md:top-[round(down,max(1.25rem,min(calc((100dvh-481px)/2),calc(100dvh-1.25rem-606px))),1px)] translate-y-0";
-
-/**
- * The Share window: at the left what your customer gets, small and live, with the file's name under
- * it, and at the right what goes into the file. What most people never change folds open under
- * Advanced. On a phone it is one column. The buttons always stay in sight.
+ * The Share window: at the left what your customer gets, live and as big as the window allows, and at the right what goes into
+ * the file. What most people never change folds open under Advanced, and that side scrolls, so the window keeps its size. The
+ * foot saves: the file's name, or how far it is, and the buttons. On a phone the picture stands under the title.
  */
 export function ShareDialog(props: Props) {
   const main = useRef<HTMLButtonElement>(null);
   return (
-    <DialogContent initialFocus={main} className={cn("sm:max-w-[672px] md:max-w-[min(960px,calc(100%-2rem))]", PLACE)}>
+    <DialogContent initialFocus={main} className="sm:max-w-[min(960px,calc(100%-2rem))]">
       <ShareForm {...props} main={main} />
     </DialogContent>
   );
@@ -79,62 +75,61 @@ function ShareForm({ workspaceId, moduleId, name, versions, shown, onRecording, 
         else void save();
       }}
     >
-      <DialogSheet>
-        <DialogHeader>
-          <DialogTitle>{saving.at === "saved" ? (film ? "Video saved" : "File saved") : "Share"}</DialogTitle>
-        </DialogHeader>
-        <ScrollArea fade className="max-h-[calc(100dvh-150px)]">
-          <div className="grid gap-x-6 px-4 pt-3 md:grid-cols-[minmax(0,560px)_minmax(20.875rem,1fr)]">
-            <div className="grid content-start gap-2 pb-2">
-              {why ? (
-                <NoPicture why={why} />
-              ) : !film ? (
-                <LivePreview share={share} />
-              ) : video.set ? (
-                <FilmPreview ref={recorder} workspaceId={workspaceId} moduleId={moduleId} set={video.set} video={video.choices} camera={video.camera} shots={video.shots} timing={video.timing} closed={closed} />
-              ) : (
-                <div className="pane-cut relative aspect-video" />
-              )}
-              {saving.at === "saved" ? (
-                <FileSaved file={saving.file} />
-              ) : !making ? (
-                <FileName
-                  name={share.fileName}
-                  ending={film ? VIDEO_ENDING : SHARE_ENDING}
-                  onName={share.rename}
-                  about={why ? null : film ? video.set && filmAbout(video.format, video.seconds) : share.size && <FileSize {...share.size} />}
-                  wrong={nameWrong ?? cannot ?? (saving.at === "failed" ? saving.why : undefined)}
-                />
-              ) : film ? (
-                <FilmMaking made={video.made} />
-              ) : (
-                <FileSaving name={`${share.fileName}${SHARE_ENDING}`} />
-              )}
-            </div>
-            <div inert={closed} className={cn("pb-3 transition-opacity", closed && "opacity-50")}>
-              <Segmented label="Share as" value={format} onChange={(next) => next !== "bucket" && setFormat(next)} choices={FORMATS} wide className="mb-2 *:px-2" />
-              {film ? <VideoChoices share={share} video={video} versions={versions} /> : <HtmlChoices share={share} versions={versions} />}
-              <div className="flex h-10 items-center justify-between">
-                <Button type="button" variant="quiet" aria-expanded={advanced} className="-ml-2.5 gap-1.5 px-2.5 text-foreground" onClick={() => setAdvanced(!advanced)}>
-                  Advanced
-                  <ChevronDown className={cn("text-muted-foreground transition-transform", GLIDE, advanced && "rotate-180")} />
-                  {changed > 0 && <Tag>{changed} changed</Tag>}
+      <SplitSheet
+        className="h-[min(500px,100dvh-7rem)] max-sm:h-[calc(100dvh-12rem)] sm:grid-cols-[minmax(0,1fr)_minmax(0,352px)]"
+        title={saving.at === "saved" ? (film ? "Video saved" : "File saved") : "Share"}
+        side={
+          <div className="dialog-side max-sm:aspect-video">
+            {why ? (
+              <NoPicture why={why} />
+            ) : !film ? (
+              <LivePreview share={share} />
+            ) : (
+              video.set && <FilmPreview ref={recorder} workspaceId={workspaceId} moduleId={moduleId} set={video.set} video={video.choices} camera={video.camera} shots={video.shots} timing={video.timing} closed={closed} />
+            )}
+          </div>
+        }
+      >
+        <ScrollArea fade className="flex-1">
+          <div inert={closed} className={cn("px-4 pt-3 pb-3 transition-opacity", closed && "opacity-50")}>
+            <Segmented label="Share as" value={format} onChange={(next) => next !== "bucket" && setFormat(next)} choices={FORMATS} wide className="mb-2 *:px-2" />
+            {film ? <VideoChoices share={share} video={video} versions={versions} /> : <HtmlChoices share={share} versions={versions} />}
+            <div className="flex h-10 items-center justify-between">
+              <Button type="button" variant="quiet" aria-expanded={advanced} className="-ml-2.5 gap-1.5 px-2.5 text-foreground" onClick={() => setAdvanced(!advanced)}>
+                Advanced
+                <ChevronDown className={cn("text-muted-foreground transition-transform", GLIDE, advanced && "rotate-180")} />
+                {changed > 0 && <Tag>{changed} changed</Tag>}
+              </Button>
+              {advanced && changed > 0 && (
+                <Button type="button" variant="link" size="sm" className="px-0" onClick={reset}>
+                  Reset
                 </Button>
-                {advanced && changed > 0 && (
-                  <Button type="button" variant="link" size="sm" className="px-0" onClick={reset}>
-                    Reset
-                  </Button>
-                )}
-              </div>
-              {advanced && (film ? <MoreVideoChoices share={share} video={video} /> : <MoreHtmlChoices share={share} />)}
-              {share.notKept && <ErrorNote className="py-1 text-xs">{share.notKept}</ErrorNote>}
-              <Private film={film} className="pt-2 sm:hidden" />
+              )}
             </div>
+            <Reveal show={advanced}>{film ? <MoreVideoChoices share={share} video={video} /> : <MoreHtmlChoices share={share} />}</Reveal>
+            {share.notKept && <ErrorNote className="py-1 text-xs">{share.notKept}</ErrorNote>}
           </div>
         </ScrollArea>
-      </DialogSheet>
-      <div className="flex items-center gap-2 px-2 pt-2.5 pb-1.5 max-sm:*:flex-1">
-        <Private film={film} className="mr-auto pl-2 max-sm:hidden" />
+        <Private film={film} />
+      </SplitSheet>
+      <div className="flex items-center gap-2 px-2 pt-2.5 pb-1.5 max-sm:grid max-sm:grid-cols-2">
+        <div className="mr-4 min-w-0 flex-1 max-sm:col-span-2 max-sm:mr-0">
+          {saving.at === "saved" ? (
+            <FileSaved file={saving.file} />
+          ) : !making ? (
+            <FileName
+              name={share.fileName}
+              ending={film ? VIDEO_ENDING : SHARE_ENDING}
+              onName={share.rename}
+              about={why ? null : film ? video.set && filmAbout(video.format, video.seconds) : share.size && <FileSize {...share.size} />}
+              wrong={nameWrong ?? cannot ?? (saving.at === "failed" ? saving.why : undefined)}
+            />
+          ) : film ? (
+            <FilmMaking made={video.made} />
+          ) : (
+            <FileSaving name={`${share.fileName}${SHARE_ENDING}`} />
+          )}
+        </div>
         {saving.at === "saved" ? (
           <>
             <ShowInFolder workspaceId={workspaceId} file={saving.file.file} />
@@ -161,15 +156,15 @@ function ShareForm({ workspaceId, moduleId, name, versions, shown, onRecording, 
 
 /** Stands where the picture would, for a machine that can't be shared now, and says why. */
 const NoPicture = ({ why }: { why: string }) => (
-  <div role="status" className="slot-sm grid aspect-video place-content-center gap-1 px-6 text-center text-[13px] text-balance">
+  <div role="status" className="grid size-full place-content-center gap-1 px-6 text-center text-[13px] text-balance">
     <p className="font-medium">No picture yet</p>
     <p className="text-muted-foreground">{why}</p>
   </div>
 );
 
 /** One line about what never leaves this computer. */
-const Private = ({ film, className }: { film: boolean; className: string }) => (
-  <div className={cn("flex items-center gap-1 text-xs whitespace-nowrap text-muted-foreground", className)}>
+const Private = ({ film }: { film: boolean }) => (
+  <div className="flex shrink-0 items-center gap-1 px-4 pt-1.5 pb-2.5 text-xs whitespace-nowrap text-muted-foreground">
     STEP file, {film ? "3D shapes" : "chat"} and part names stay with you
     <Info label="what is in the file">{film ? "A video holds pictures only." : "People who get the file can take out the 3D shapes."}</Info>
   </div>

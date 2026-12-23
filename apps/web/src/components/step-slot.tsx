@@ -1,7 +1,7 @@
 "use client";
 
 import { Boxes } from "lucide-react";
-import { type DragEvent, useState } from "react";
+import { type DragEvent, useRef, useState } from "react";
 import { cn } from "cn";
 
 /** What a place needs to take a file dropped on it, and whether one hangs over it now. */
@@ -42,5 +42,27 @@ export function StepSlot({ title, detail, label, disabled, onFile, onPick, class
         <span className="max-w-64 text-xs text-muted-foreground">{detail}</span>
       </span>
     </button>
+  );
+}
+
+/** The same place with a file chooser of its own, for a page or a dialog that asks for a STEP file. */
+export function StepPicker({ title, detail, disabled, onFile, className }: { title: string; detail: string; disabled?: boolean; onFile: (file: File) => void; className?: string }) {
+  const picker = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <input
+        ref={picker}
+        type="file"
+        accept=".step,.stp"
+        aria-label="STEP file"
+        hidden
+        onChange={(event) => {
+          const chosen = event.target.files?.[0];
+          event.target.value = "";
+          if (chosen) onFile(chosen);
+        }}
+      />
+      <StepSlot title={title} detail={detail} disabled={disabled} onFile={onFile} onPick={() => picker.current?.click()} className={className} />
+    </>
   );
 }

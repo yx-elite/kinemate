@@ -5,6 +5,7 @@ import { Pin } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { cn } from "cn";
+import { FolderBack } from "@/components/home/folder-picture";
 import { BuilderFace } from "@/components/machine/builders-now";
 import { MachinePicture } from "@/components/machine/machine-picture";
 import { StatusDot } from "@/components/status-dot";
@@ -58,9 +59,7 @@ export function WorkspaceFolder({ card, builders }: { card: WorkspaceCard; build
       {(dots, open) => (
         <article aria-label={card.name} data-open={open ? "" : undefined} className="folder group/folder">
           <Link href={workspaceHref(card.id)} aria-label={`Open ${card.name}`} className="absolute inset-0 outline-none" />
-          <svg aria-hidden viewBox="0 0 240 178" preserveAspectRatio="none" className="folder-back">
-            <path d="M0 16A16 16 0 0 1 16 0H74a16 16 0 0 1 11 4.5l7 6.5a16 16 0 0 0 11 4H224a16 16 0 0 1 16 16V178H0Z" />
-          </svg>
+          <FolderBack />
           {machines.map((module, i) => <Paper key={module.id} workspaceId={card.id} module={module} i={i} place={FLOATS[machines.length - 1][i]} />).reverse()}
           <div className="folder-front">
             <div className="min-w-0 flex-1">

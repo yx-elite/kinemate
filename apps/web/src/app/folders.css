@@ -80,6 +80,8 @@
 }
 
 @utility folder {
+  /* How big it is beside a folder on Home. Its corners and paddings shrink with it, so a small one has the same shape. */
+  --folder-corner: calc(var(--radius-xl) * var(--folder-scale, 1));
   position: relative;
   display: block;
   aspect-ratio: 240 / 178;
@@ -90,7 +92,7 @@
     inset: 0;
     width: 100%;
     height: calc(100% - 1px);
-    border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+    border-radius: 0 0 var(--folder-corner) var(--folder-corner);
     fill: var(--folder-back);
     pointer-events: none;
   }
@@ -130,7 +132,7 @@
   transform: translateY(var(--rest-y, 0%)) rotate(var(--rest-turn, 0deg));
   transition: transform 340ms var(--ease-fluid);
   & > .studio {
-    --studio-corner: 12px;
+    --studio-corner: calc(12px * var(--folder-scale, 1));
     box-shadow: var(--shadow-card-hover);
     transition: translate 340ms var(--ease-fluid);
   }
@@ -142,8 +144,8 @@
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  padding: 0 10px 11px 14px;
-  border-radius: var(--radius-xl);
+  padding: 0 calc(10px * var(--folder-scale, 1)) calc(11px * var(--folder-scale, 1)) calc(14px * var(--folder-scale, 1));
+  border-radius: var(--folder-corner);
   background: var(--folder-front);
   /* Frosted, so the papers glow through it. Solid when See-through is off. */
   :root:not([data-solid]) & {

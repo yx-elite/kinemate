@@ -28,8 +28,10 @@ is taken gets a number, such as "Conveyor v003 2.html".
 The last four stand under **Advanced**, which is folded at first. The version, the first view and the
 file's name belong to one machine. The rest is kept for the next file, in `share` of `settings.json`.
 
-The picture in the window is the customer's own page, small. It holds the simpler model with every
-part, so each choice shows at once. It takes no clicks there.
+The picture in the window is the customer's own page, small, in the shape of the window's left side. It
+holds the simpler model with every part, so each choice shows at once. It takes no clicks there. The
+window keeps its size when **Advanced** opens: only the choices scroll. The file's name stands at the
+foot, beside **Save file**, and so does how far a file is and where it went.
 
 ## The video
 

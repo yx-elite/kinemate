@@ -1,37 +1,63 @@
 "use client";
 
-import { moduleIdFor, moduleNameProblem, ModuleSummary } from "@kinemate/schema";
+import { moduleIdFor, moduleNameProblem } from "@kinemate/schema";
 import { type ReactElement, useState } from "react";
-import { AppDialog, DialogHeading, FormFooter, type GoTo } from "@/components/app-dialog";
+import { AppDialog, FormFooter, type GoTo, SplitSheet } from "@/components/app-dialog";
+import { ErrorNote } from "@/components/error-note";
 import { NameField } from "@/components/name-field";
-import { DialogBody, DialogSheet } from "@/components/ui/dialog";
+import { StepPicker } from "@/components/step-slot";
+import { DialogBody } from "@/components/ui/dialog";
 import { useAction } from "@/hooks/use-action";
-import { api } from "@/lib/api";
+import { sendingWords, useNewModule } from "@/hooks/use-new-module";
+import { fileSize } from "@/lib/file-size";
 import { moduleHref } from "@/lib/hrefs";
-import { windowId } from "@/lib/window-id";
+import { isStepFile, nameFromFile, NOT_STEP } from "@/lib/import-step";
 
 export function AddModuleDialog({ workspaceId, trigger }: { workspaceId: string; trigger: ReactElement }) {
-  return <AppDialog trigger={trigger}>{(_, goTo) => <AddModuleForm workspaceId={workspaceId} goTo={goTo} />}</AppDialog>;
+  return (
+    <AppDialog trigger={trigger} split>
+      {(_, goTo) => <AddModuleForm workspaceId={workspaceId} goTo={goTo} />}
+    </AppDialog>
+  );
 }
 
+/** A module is a name, and its STEP file when you have it: a file you drop also gives the name. Without one, the module's own page asks for it. */
 function AddModuleForm({ workspaceId, goTo }: { workspaceId: string; goTo: GoTo }) {
+  const [file, setFile] = useState<File>();
   const [name, setName] = useState("");
+  const [refused, setRefused] = useState<string>();
+  const { make, made, sent } = useNewModule();
   const action = useAction();
   const problem = name.trim() ? moduleNameProblem(name) : null;
   const folder = moduleIdFor(name);
+
+  function choose(next: File) {
+    action.clearError();
+    if (!isStepFile(next.name)) {
+      setRefused(NOT_STEP);
+      return;
+    }
+    setRefused(undefined);
+    // A name you typed stays. One that came from the file before goes with it.
+    if (!name.trim() || (file && name === nameFromFile(file.name))) setName(nameFromFile(next.name));
+    setFile(next);
+  }
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
         action.run(async () => {
-          const added = await api.post(`workspaces/${workspaceId}/modules`, ModuleSummary, { name, window: windowId() });
-          return goTo(moduleHref(workspaceId, added.id));
+          const added = await make(workspaceId, name, file);
+          if (added) return goTo(moduleHref(workspaceId, added));
         });
       }}
     >
-      <DialogSheet>
-        <DialogHeading title="Add module" description="A module is one machine section, such as Infeed or Gripper. You build it at once, and import its STEP file on its own page." />
+      <SplitSheet
+        side={<StepPicker title={file?.name ?? "Drop its STEP file"} detail={file ? `${fileSize(file.size)} · click to change` : "or click to choose it"} disabled={action.pending} onFile={choose} className="dialog-drop min-h-[212px]" />}
+        title="Add module"
+        description="One section of the machine. Its STEP file can also come later."
+      >
         <DialogBody>
           <NameField
             label="Name"
@@ -42,17 +68,22 @@ function AddModuleForm({ workspaceId, goTo }: { workspaceId: string; goTo: GoTo 
             }}
             problem={problem ?? action.error}
             placeholder="For example: Infeed"
-            hint={
-              folder && (
-                <>
-                  Its folder: <code className="font-mono">modules/{folder}</code>
-                </>
-              )
-            }
+            disabled={action.pending || made}
           />
+          <ErrorNote>{refused}</ErrorNote>
         </DialogBody>
-      </DialogSheet>
-      <FormFooter submitLabel="Add module" disabled={!name.trim() || !!problem || action.pending} />
+      </SplitSheet>
+      <FormFooter
+        submitLabel={sendingWords(sent, "Add module")}
+        disabled={!name.trim() || !!problem || action.pending}
+        note={
+          folder && (
+            <span className="truncate">
+              Its folder: <code className="font-mono">modules/{folder}</code>
+            </span>
+          )
+        }
+      />
     </form>
   );
 }

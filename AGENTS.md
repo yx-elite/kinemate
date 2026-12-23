@@ -341,13 +341,19 @@ truth files say what moves and where each pin is; the score can't score them yet
       workspace's modules as a list. The tray is the outer frame, 5 px around the sheet
       (`--tray-inset`). The sheet is the raised surface inside it, its corner 5 px tighter so
       the two corners stay parallel.
-    - `pane`: a flat framed box inside a sheet, such as the folder browser or a file path. `pane-cut` also
-      cuts what it holds at its corners, such as the live preview in the Share window.
+    - `pane`: a flat framed box inside a sheet, such as a file path.
     - `slot`: an empty place waiting for something, drawn with a dashed edge. `slot-sm` is the
       same at a control's size, with its 8 px corner, such as an empty side on the factory's plan.
     - `float`: toasts, the phone drawers and the job card on a 3D stage. Solid, with a long
       soft shadow.
-    - `float-tray`: dialogs. The `tray` frame with the `float` shadow, holding a `sheet`.
+    - `float-tray`: dialogs. The `tray` frame with the `float` shadow, holding a `sheet`: the title at the left, an X, and
+      Cancel with the main button at the foot. Always solid, never frosted: a dialog asks you to stop and answer.
+    - `dialog-split` with `dialog-side` (`apps/web/src/app/dialogs.css`): a dialog with a side (`SplitSheet` in
+      `components/app-dialog.tsx`). At the left something to look at or to pick from: the new workspace's folder, a place for a
+      file (`dialog-drop`), the places of this computer or the picture in the Share window. At the right the title and what you
+      fill in. The foot says where it goes (`FootNote`), beside the buttons. The side sits 5 px inside the sheet, as the sheet does
+      in its tray, so the three corners are 16, 11 and 6 px. 500 px wide with a field or two, 640 px with a list. A quick question
+      (rename, note, delete, restore) has no side: 440 px. `film-frame` is the video in the Share window, a print in its side.
     - `welcome` and its parts (`apps/web/src/app/welcome.css`): the first start. One panel in the middle of the
       window, 1120 × 700 px, half a film of a machine that runs and half the steps, and nothing in a box: one question
       to a step, in the middle, with much air round it. The film stands on its own ground (`--km-film-lit` and
@@ -425,7 +431,8 @@ truth files say what moves and where each pin is; the score can't score them yet
       from one to the next. `Shelf` is the same with things side by side: 2 to 5 to a row, 40 px apart.
     - `folder` and its parts, in the same file: a workspace on Home (`WorkspaceFolder`), with its first machines as
       papers in it and a frosted flap with its name. Point at it and the flap leans, and the papers spring out and float
-      over it. It is drawn from shapes, by us.
+      over it. It is drawn from shapes, by us. A smaller one sets `--folder-scale`, its width beside a folder on Home, so its
+      corners shrink with it, such as the one in New workspace (`FolderPicture`).
     - `studio`, `turntable`, `module-tile`, `mini-cycle`, `cycle-bar` and `live-note`, in `apps/web/src/app/machines.css`:
       the light a machine stands in, its picture that turns with the pointer (drawn once on this computer, `machine-shots.tsx`),
       its tile, its cycle as a small timeline, how long a cycle is beside the others, and the frosted card that floats

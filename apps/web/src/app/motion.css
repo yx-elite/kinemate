@@ -52,7 +52,8 @@
 @utility rises {
   transition:
     opacity 320ms var(--ease-fluid),
-    transform 420ms var(--ease-fluid);
+    transform 420ms var(--ease-fluid),
+    max-width 420ms var(--ease-fluid);
   &[data-starting-style] {
     opacity: 0;
     transform: translateY(14px) scale(0.97);

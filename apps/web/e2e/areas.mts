@@ -131,14 +131,20 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${parts}workspace/versions-list.tsx`]: ["@versions"],
 
   // Only what these pages use.
+  [`${src}app/dialogs.css`]: ["@home", "@model", "@settings", "@welcome", "@sharing"],
   [`${src}app/folders.css`]: ["@home", "@model", "@versions"],
   [`${src}app/machines.css`]: ["@home", "@model"],
   [`${src}app/welcome.css`]: ["@welcome"],
-  [`${parts}step-slot.tsx`]: ["@welcome", "@model"],
+  [`${parts}add-module-dialog.tsx`]: ["@home", "@model"],
+  [`${parts}new-workspace-dialog.tsx`]: ["@home"],
+  [`${parts}folder-browser.tsx`]: ["@home", "@settings", "@welcome"],
+  [`${parts}step-slot.tsx`]: ["@welcome", "@home", "@model"],
+  [`${src}hooks/use-new-module.ts`]: ["@welcome", "@home", "@model"],
   [`${src}hooks/use-pins.ts`]: ["@home"],
   [`${src}hooks/use-reflow.ts`]: ["@home"],
-  [`${src}lib/import-step.ts`]: ["@welcome", "@model"],
+  [`${src}lib/import-step.ts`]: ["@welcome", "@home", "@model"],
   [`${src}lib/module-facts.ts`]: ["@home", "@model"],
+  [`${src}lib/short-path.ts`]: ["@home"],
 
   // The helper's own code.
   [`${src}server/ai-models.ts`]: ["@chat"],
