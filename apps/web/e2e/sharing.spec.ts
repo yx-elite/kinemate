@@ -162,6 +162,24 @@ test("a video of the cycle is recorded picture by picture, and a stray click doe
   await expect(share.getByText(/^Frame [\d,]+ of 144$/)).toBeVisible();
   await page.keyboard.press("Escape");
   await page.mouse.click(5, 5);
+
+  // In Safari, which freezes a page out of sight, it rests until the page is back.
+  const sight = (hidden: boolean) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  await page.evaluate(() => Object.assign(window, { GestureEvent: Event }));
+  await sight(true);
+  const frame = share.getByText(/^Frame [\d,]+ of 144$/);
+  let stood = "";
+  await expect(async () => {
+    const before = stood;
+    stood = (await frame.textContent())!;
+    expect(stood).toBe(before);
+  }).toPass({ intervals: [1_500] });
+  expect(stood).not.toBe("Frame 144 of 144");
+  await sight(false);
   await expect(share.getByText("Infeed.mp4")).toBeVisible({ timeout: 120_000 });
 
   const film = new Input({ source: new FilePathSource(path.join(exportsFolder(), "Infeed.mp4")), formats: ALL_FORMATS });

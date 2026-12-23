@@ -3,9 +3,9 @@ import type { Film, PreviewHandle } from "@kinemate/viewer";
 import { canEncodeVideo, CanvasSource, Mp4OutputFormat, Output, Quality, StreamTarget, type StreamTargetChunk } from "mediabunny";
 import { codecOf, type FilmFormat } from "./film-format";
 import { createGlazier, type FilmPlan } from "./film-plan";
+import { isSafari } from "./is-safari";
 
-/** Safari has these events, and no other browser. */
-const encoding = (format: FilmFormat) => ({ fullCodecString: codecOf(format, "GestureEvent" in window), quality: new Quality({ bitrate: format.bitrate }) });
+const encoding = (format: FilmFormat) => ({ fullCodecString: codecOf(format, isSafari()), quality: new Quality({ bitrate: format.bitrate }) });
 
 /** Whether this browser can make a video of `format` here. */
 export const canRecord = (format: FilmFormat): Promise<boolean> => canEncodeVideo("avc", { ...encoding(format), width: format.width, height: format.height, frameRate: format.fps });
@@ -20,6 +20,16 @@ const breathe = () =>
     port1.onmessage = () => done();
     port2.postMessage(null);
   });
+
+/** Waits until the page is in sight again, or `signal` stops it. */
+async function inSight(signal: AbortSignal) {
+  while (document.hidden && !signal.aborted) {
+    await new Promise<unknown>((done) => {
+      document.addEventListener("visibilitychange", done, { once: true });
+      signal.addEventListener("abort", done, { once: true });
+    });
+  }
+}
 
 /** Keeps the video as it is written: mostly at its end, and its list of pictures at its start once all are there. A browser may keep a blob this big on the disk. */
 function createFile() {
@@ -98,14 +108,16 @@ type Job = {
   mark: HTMLElement | null;
   /** Draws the machine twice as big first, so thin lines stay clean. For a computer with a graphics chip. */
   fine: boolean;
-  /** Hears how many of all the pictures are made. */
-  onMade: (made: number, all: number) => void;
+  /** Hears how many of all the pictures are made, and how long that took, in milliseconds, without the time it rested. */
+  onMade: (made: number, all: number, worked: number) => void;
   signal: AbortSignal;
 };
 
 /**
  * Makes the video of `plan`, picture by picture. Each one is drawn for its own moment, however long
- * that takes, so a slow computer makes the same smooth video, only later.
+ * that takes, so a slow computer makes the same smooth video, only later. Safari freezes a page that
+ * is out of sight, and ends the graphics it finds half done when the page wakes. So there the
+ * recording rests until you are back.
  */
 export async function recordFilm({ stage, plan, format, frame, mark, fine, onMade, signal }: Job): Promise<Blob> {
   const { width, height, fps } = format;
@@ -127,14 +139,24 @@ export async function recordFilm({ stage, plan, format, frame, mark, fine, onMad
     const drawn = fine && Math.min(width, height) < 2160 ? 2 : 1;
     film = stage.film(width * drawn, height * drawn);
     if (!film || !still) throw new Error("The machine can't be shown.");
-    onMade(0, count);
-    let breathed = performance.now();
-    let told = breathed;
+    onMade(0, count, 0);
+    const drawing = film.canvas.getContext("webgl2");
+    let began = performance.now();
+    let breathed = began;
+    let told = began;
     for (let made = 0; made < count; made++) {
+      if (document.hidden && isSafari()) {
+        const left = performance.now();
+        await inSight(signal);
+        signal.throwIfAborted();
+        began += performance.now() - left;
+      }
       const moment = plan.at(made / fps);
       glaze(moment);
       // What is see-through in the first picture is so from the start: its fade is over before it.
       film.draw({ after: made === 0 ? 1 : 1 / fps, playhead: moment.playhead, pose: moment.pose ?? still });
+      // Without this the video would go on with no machine in it.
+      if (drawing?.isContextLost()) throw new Error("The 3D view was lost.");
       picture.drawImage(backdrop, 0, 0);
       picture.drawImage(film.canvas, 0, 0, width, height);
       if (moment.dark > 0) {
@@ -147,7 +169,7 @@ export async function recordFilm({ stage, plan, format, frame, mark, fine, onMad
       await source.add(made / fps, 1 / fps);
       if (performance.now() - breathed > BREATHE_MS) {
         if (performance.now() - told > TELL_MS) {
-          onMade(made + 1, count);
+          onMade(made + 1, count, performance.now() - began);
           told = performance.now();
         }
         await breathe();
@@ -155,12 +177,13 @@ export async function recordFilm({ stage, plan, format, frame, mark, fine, onMad
       }
       signal.throwIfAborted();
     }
-    onMade(count, count);
+    onMade(count, count, performance.now() - began);
     await output.finalize();
     return file.get();
   } catch (error) {
     await output.cancel().catch(() => undefined);
-    throw error;
+    // A browser says it in words of its own, such as "Encoding task did not complete".
+    throw signal.aborted || !film ? error : new Error("The recording broke off. Try again", { cause: error });
   } finally {
     glaze({ glass: { step: null, tour: null } });
     film?.end();

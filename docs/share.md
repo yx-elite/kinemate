@@ -71,6 +71,12 @@ other shared file.
 
 While it records, a click beside the window and Escape do nothing. **Cancel** stops it and leaves no file.
 
+Safari freezes a page that is out of sight, ten seconds after you leave it. When the page wakes, Safari finds
+a drawing half done, takes its graphics program for stuck and ends it, and the video with it ("Encoding task
+did not complete"). So in Safari the recording rests while the page is out of sight, with nothing half done,
+and goes on when you are back. The window says so while it records. Other browsers record in the background.
+When a recording does break off, such as after the 3D view is lost, the window says so in plain words.
+
 Measured on a Mac with an Apple M4 in Chromium, 1080p unless it says 4K:
 
 | Machine | Video | Time to make | Size |

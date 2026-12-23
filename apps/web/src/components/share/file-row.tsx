@@ -6,6 +6,7 @@ import { ErrorNote } from "@/components/error-note";
 import { ProgressBar } from "@/components/progress-bar";
 import { StatusDot } from "@/components/status-dot";
 import { fileSize } from "@/lib/file-size";
+import { isSafari } from "./is-safari";
 import type { Made } from "./use-video";
 
 /** Many mail programs refuse a bigger file: with the letter's own packing it gets a third bigger on its way. */
@@ -45,12 +46,15 @@ export const FileSaving = ({ name }: { name: string }) => (
 
 /** The row while a video is made, picture by picture. */
 export const FilmMaking = ({ made: { made, all, left } }: { made: Made }) => (
-  <div className="flex h-10 items-center gap-3 text-[13px] tabular-nums">
-    <span className="shrink-0 font-medium">{all ? `Frame ${made.toLocaleString("en")} of ${all.toLocaleString("en")}` : "Getting ready"}</span>
-    <span className="meter min-w-0 flex-1 overflow-hidden">
-      <ProgressBar label="Recording the video" value={all && made / all} />
-    </span>
-    <span className="shrink-0 text-xs text-muted-foreground">{left}</span>
+  <div>
+    <div className="flex h-10 items-center gap-3 text-[13px] tabular-nums">
+      <span className="shrink-0 font-medium">{all ? `Frame ${made.toLocaleString("en")} of ${all.toLocaleString("en")}` : "Getting ready"}</span>
+      <span className="meter min-w-0 flex-1 overflow-hidden">
+        <ProgressBar label="Recording the video" value={all && made / all} />
+      </span>
+      <span className="shrink-0 text-xs text-muted-foreground">{left}</span>
+    </div>
+    {isSafari() && <p className="text-xs text-muted-foreground">Safari records only while this page is in sight.</p>}
   </div>
 );
 

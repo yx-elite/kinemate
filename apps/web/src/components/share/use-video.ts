@@ -67,16 +67,12 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
       await new Promise((done) => setTimeout(done, 50));
       signal.throwIfAborted();
     }
-    let began: number | undefined;
     const video = await recorder.current.record({
       format,
       signal,
-      onMade(made, all) {
-        const now = performance.now();
-        began ??= now;
-        const elapsed = (now - began) / 1000;
+      onMade(made, all, worked) {
         // The first pictures build what the rest use again, so they say little of how long it takes.
-        setMade({ made, all, left: elapsed > 1.5 ? timeLeft(((all - made) * elapsed) / made) : undefined });
+        setMade({ made, all, left: worked > 1500 ? timeLeft(((all - made) * worked) / made / 1000) : undefined });
       },
     });
     return api.postBytes(`${moduleApi(workspaceId, moduleId, "share/video")}?${new URLSearchParams({ name: share.fileName })}`, SharedFile, video, signal);

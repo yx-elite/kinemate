@@ -16,7 +16,7 @@ import { createGlazier, type FilmPlan, stillFilm, tourFilm } from "./film-plan";
 import { PlaybackView } from "./playback-view";
 
 /** Records the film on show: what you see is what you get. */
-export type Recorder = { /** Whether the machine shows, or never will. */ ready: boolean; record: (job: { format: FilmFormat; onMade: (made: number, all: number) => void; signal: AbortSignal }) => Promise<Blob> };
+export type Recorder = { /** Whether the machine shows, or never will. */ ready: boolean; record: (job: { format: FilmFormat; onMade: (made: number, all: number, worked: number) => void; signal: AbortSignal }) => Promise<Blob> };
 
 /** The camera that goes through the showcase tour, and the one that shows the whole machine. Any other is the id of a saved view. */
 export const TOUR = "tour";
