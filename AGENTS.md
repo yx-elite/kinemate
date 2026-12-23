@@ -235,7 +235,7 @@ truth files say what moves and where each pin is; the score can't score them yet
   keeps (⌘W, ⌘T, ⌘N).
 - The display font is Unbounded, in the `--font-display` slot (set in `layout.tsx`). It is the logo's
   font. Only the logo, `/brand` and the name Kinemate where it stands as a title (`<BrandName>`, such as
-  over Home's side panel and in "Welcome to Kinemate") use it. Every other title is in the main font,
+  over Home's side panel and on the welcome page's picture) use it. Every other title is in the main font,
   weight 600, through `--font-heading`.
 - Brand colours come from the `@kinemate/design` tokens, such as `bg-lime` or
   `var(--km-carbon)`. Never write a brand colour as a hex literal: a lint rule fails on
@@ -347,8 +347,12 @@ truth files say what moves and where each pin is; the score can't score them yet
       same at a control's size, with its 8 px corner, such as an empty side on the factory's plan.
     - `float`: toasts, the phone drawers and the job card on a 3D stage. Solid, with a long
       soft shadow.
-    - `float-tray`: dialogs and the welcome card. The `tray` frame with the `float` shadow,
-      holding a `sheet`.
+    - `float-tray`: dialogs. The `tray` frame with the `float` shadow, holding a `sheet`.
+    - `welcome` and its parts (`apps/web/src/app/welcome.css`): the first start. One panel in the middle of the
+      window, 1120 × 700 px, half a film of a machine that runs and half the steps, and nothing in a box: one question
+      to a step, in the middle, with much air round it. The film stands on its own ground (`--km-film-lit` and
+      `--km-film-far`). In a window under 1180 px the panel is the window itself, and under 960 px the film is a band
+      over the steps. Its corners, its name field and its button are rounder and bigger than the app's, here only.
     - `menu`: menus and popovers, such as "..." and the AI menu. The `float` look with a
       tighter corner and compact 28 px rows. Bars and cards that float on a 3D stage use it
       too: their 36 px rows keep the 12 px corner from turning into a pill. Every `menu` is
@@ -485,7 +489,7 @@ truth files say what moves and where each pin is; the score can't score them yet
   - Control heights: a solid button, a field and a `<Segmented>` choice share one height, `--control`:
     30 px plus a 1 px ring, and 36 px in a window under 1024 px wide, for a finger. Small ones are 28 px
     (`size="sm"` and `size="icon-sm"`). A quiet button is 32 px. `size="lg"`, 36 px, is for a page with
-    one thing to do, such as the welcome card.
+    one thing to do, such as the welcome page.
     Everything on the 3D stage (its cards, notes, bars and the Look panel) and in menus uses
     28 px: buttons `size="sm"` or `size="icon-sm"`, inputs the class `h-7`, and a
     `<Segmented size="sm">` (`SEGMENT_SM` inside a menu). A lint rule fails on a button, choice

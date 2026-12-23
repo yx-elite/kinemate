@@ -62,28 +62,41 @@ for one of the tool box's.
 
 ## The screens
 
-**The welcome page** (`/welcome`). On first start, Home sends you here. The brand moment, the mark
-and the word "kinemate", plays large in the middle. The word then fades and the mark moves up
-above the heading; with less motion turned on, the page opens without it.
-Step 1 of 2 asks how teammates see you. Step 2, the AI step, has **Back** and shows the five AIs
-as tabs (`ProviderTabs`): Claude Code, Codex, Antigravity, Gemini CLI and OpenCode, each with its
-mark in its own colours. Each AI shows as soon as it answered: the first on the list that works is
-picked and its three ticks start at once, with its own sign-in, without waiting for slower AIs
-further down. Nothing is saved yet, so you can still pick another or use a key. An AI that isn't ready shows its next step instead: why, then
-**Sign in** or the command for a terminal, or for one that isn't installed **How to install**,
-which shows the command. **Check again** then starts its ticks. An AI
-that takes a key also shows **Use an API key instead**, which opens a field for the key. The screen
-checks that an Anthropic key starts with `sk-ant-` before it sends anything. Then **Check key**
-starts the ticks. A key that passes them is kept in the keychain, but its AI is chosen only with
-**Continue**, like any other.
+**The welcome page** (`/welcome`, `apps/web/src/components/welcome/`). On first start, Home sends you
+here. It is one panel in the middle of the window: a film of a machine that runs on the left, and on
+the right three short steps, each with one question. The mark and the word "kinemate" play large in
+the middle first, then land on the film. A click or a key skips that, and with less motion turned on
+the page opens without it. Three small bars at the foot say how far you are, and the arrow at the top
+left goes back.
 
-The ticks run one by one. A tick that fails says what went wrong and the one thing to do: a link,
-or a command you can copy. **Try again** runs the ticks again from that one. Once all three passed,
-they fold a moment later into one line, such as "3 checks passed · Answered in 2.2 s · US $0.0003";
-a click on it opens them again (`FoldingChecks`). Ticks with a failed one never fold. Settings folds
-its ticks the same way. **Continue** turns on only when all three passed, and saves the AI you picked.
-**Set up later** goes home without the AI. Either way, the welcome page
-doesn't come back.
+1. **What should we call you?** Your picture and your name, as your team sees them. A click on the
+   picture draws another. **Skip** keeps your user name.
+2. **Which AI runs Kinora?** The five AIs as logos in a row, in their own colours, with a green dot on
+   each that is ready on this computer.
+3. **Open your first machine.** Drop a STEP file, and it asks for one more thing: the name of the
+   workspace. **Open machine** then makes the workspace, adds the file as its first module and opens
+   it. You can also open a shared folder, or look around first.
+
+The AI step looks at every AI at once. The first on the list that works is picked and its three ticks
+start, with its own sign-in, without waiting for slower AIs further down. Under the logos stand the
+picked AI's name and one line: "Checking…", then "Ready". The ticks themselves show only in Settings
+and the AI menu. Nothing is saved yet, so you can still pick another.
+
+An AI that isn't ready shows its next step in place of that line: why, then **Sign in** or the command
+for a terminal, or for one that isn't installed **How to install**, which shows the command. **Check
+again** then starts its ticks. When a tick fails, the line says what went wrong and the one thing to do,
+and **Try again** runs the ticks again from that one. An AI that needs something and takes a key also
+shows **Use an API key instead**, which opens a field for the key. The screen checks that an Anthropic
+key starts with `sk-ant-` before it sends anything. Then **Check key** starts the ticks. A key that
+passes them is kept in the keychain, but its AI is chosen only with **Continue**, like any other.
+
+**Continue** turns on only when all three ticks passed, and saves the AI you picked. **Set up later**
+goes on without one. Either way, the welcome page doesn't come back.
+
+**The ticks in Settings.** They run one by one. A tick that fails says what went wrong and the one
+thing to do: a link, or a command you can copy. **Try again** runs the ticks again from that one. Once
+all three passed, they fold a moment later into one line, such as "3 checks passed · Answered in 2.2 s ·
+US $0.0003"; a click on it opens them again (`FoldingChecks`). Ticks with a failed one never fold.
 
 **The AI button.** A button in the rail, above your picture, shows the AI's status with a small dot.
 The dot is green when the AI is ready, red when there is a problem, and missing when no AI is

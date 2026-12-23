@@ -74,6 +74,9 @@ export type UiColors = {
   okDot: string;
   busyDot: string;
   badDot: string;
+  /** The ground of the welcome page's film, near its light and far from it. The film is painted on it, so it can't change alone. */
+  filmLit: string;
+  filmFar: string;
 };
 
 export const uiColors = {
@@ -105,6 +108,8 @@ export const uiColors = {
     okDot: "#30A46C",
     busyDot: "#F5A524",
     badDot: "#E5484D",
+    filmLit: "#FAFAFB",
+    filmFar: "#DEE1E7",
   },
   dark: {
     bg: "#222428",
@@ -134,6 +139,8 @@ export const uiColors = {
     okDot: "#30A46C",
     busyDot: "#F5A524",
     badDot: "#E5484D",
+    filmLit: "#34363C",
+    filmFar: "#131417",
   },
 } as const satisfies Record<UiMode, UiColors>;
 

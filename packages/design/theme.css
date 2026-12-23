@@ -31,6 +31,8 @@
   --km-ok-dot: #30A46C;
   --km-busy-dot: #F5A524;
   --km-bad-dot: #E5484D;
+  --km-film-lit: #FAFAFB;
+  --km-film-far: #DEE1E7;
   color-scheme: light;
 }
 
@@ -64,6 +66,8 @@
   --km-ok-dot: #30A46C;
   --km-busy-dot: #F5A524;
   --km-bad-dot: #E5484D;
+  --km-film-lit: #34363C;
+  --km-film-far: #131417;
   color-scheme: dark;
 }
 
@@ -96,6 +100,8 @@
     --km-ok-dot: #30A46C;
     --km-busy-dot: #F5A524;
     --km-bad-dot: #E5484D;
+    --km-film-lit: #34363C;
+    --km-film-far: #131417;
     color-scheme: dark;
   }
 }

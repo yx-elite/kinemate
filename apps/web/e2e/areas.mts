@@ -9,7 +9,7 @@
 /** Every area, with what its tests cover. */
 export const AREAS = {
   "@home": "Home, workspaces and their modules, the side panel, the profile menu",
-  "@welcome": "The first start: your profile and setting up the AI",
+  "@welcome": "The first start: your name, the AI and your first machine",
   "@settings": "Every Settings page: theme, AI, usage, voice, workspaces, local copies",
   "@model": "Import, processing and the Model page: the 3D view, parts, views, placement",
   "@look": "The Look page: light, background, materials, quality",
@@ -123,6 +123,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${parts}tour/`]: ["@motion", "@look", "@model", "@sharing"],
   [`${parts}usage/`]: ["@settings"],
   [`${parts}voice/`]: ["@settings", "@chat"],
+  [`${parts}welcome/`]: ["@welcome"],
   [`${parts}workspace/`]: ["@home", "@model", "@versions"],
   [`${parts}workspace/history-list.tsx`]: ["@versions"],
   [`${parts}workspace/sessions.ts`]: ["@versions"],
@@ -132,8 +133,11 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   // Only what these pages use.
   [`${src}app/folders.css`]: ["@home", "@model", "@versions"],
   [`${src}app/machines.css`]: ["@home", "@model"],
+  [`${src}app/welcome.css`]: ["@welcome"],
+  [`${parts}step-slot.tsx`]: ["@welcome", "@model"],
   [`${src}hooks/use-pins.ts`]: ["@home"],
   [`${src}hooks/use-reflow.ts`]: ["@home"],
+  [`${src}lib/import-step.ts`]: ["@welcome", "@model"],
   [`${src}lib/module-facts.ts`]: ["@home", "@model"],
 
   // The helper's own code.
@@ -154,6 +158,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   // This map only picks tests; it changes none.
   [`${web}e2e/areas.mts`]: NONE,
   [`${web}public/tiles/`]: ["@look"],
+  [`${web}public/welcome/`]: ["@welcome"],
 
   // Packages.
   "packages/ai/": ["@chat", "@settings", "@welcome"],

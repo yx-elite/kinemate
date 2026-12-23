@@ -92,7 +92,7 @@ uv sync
 pnpm dev
 ```
 
-Then open <http://127.0.0.1:3000>. A welcome page asks which AI you want to use.
+Then open <http://127.0.0.1:3000>. A welcome page takes you to your first machine in three short steps.
 
 No STEP file at hand? Build a test machine:
 

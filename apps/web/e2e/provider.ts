@@ -10,7 +10,7 @@ process.env.KINEMATE_KEYCHAIN_SERVICE = testKeychain;
 
 export const settingsFile = path.join(testHome, "settings.json");
 
-/** The one line the ticks fold into once every one has passed, in Settings and on the welcome page. A click opens them again. */
+/** The one line the ticks fold into once every one has passed, in Settings. A click opens them again. */
 export const ticksPassed = (page: Page) => page.getByRole("button", { name: /^3 checks passed/ });
 
 /** What the fake Claude Code says from now on: ok, signed-out, key-rejected, and so on. Signs it out too. */

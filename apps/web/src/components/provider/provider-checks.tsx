@@ -151,14 +151,20 @@ function passedText(ticks: readonly Tick[]): string {
   return [`${ticks.length} checks passed`, words].filter(Boolean).join(" · ");
 }
 
+/** What stopped the ticks, or nothing while they run or once they passed. */
+export function stoppedBy(ticks: readonly Tick[] | undefined): CheckProblem | undefined {
+  const last = ticks?.findLast((tick) => tick.state === "done");
+  return last?.result.ok === false ? last.result : undefined;
+}
+
 const allPassed = (ticks: readonly Tick[]) => ticks.every((tick) => tick.state === "done" && tick.result.ok);
 
 /**
  * The ticks of one AI, opening while they run. Once every tick passed they fold away a moment later
  * into one line that says so, which opens them again. Ticks with a failed one never fold: it stays
- * open with its fix. `className` goes on the box around the open ticks, `lineClassName` on the one around the line.
+ * open with its fix. `className` goes on the box around the open ticks.
  */
-export function FoldingChecks({ list, onTryAgain, className, lineClassName }: { list: { ticks: Tick[]; info: ProviderInfo } | null; onTryAgain: (step: CheckStep) => void; className?: string; lineClassName?: string }) {
+export function FoldingChecks({ list, onTryAgain, className }: { list: { ticks: Tick[]; info: ProviderInfo } | null; onTryAgain: (step: CheckStep) => void; className?: string }) {
   const ticks = list?.ticks ?? null;
   const passed = !!ticks && allPassed(ticks);
   // The passed ticks whose moment is over, and those you opened again. A new run brings new ticks, which start open.
@@ -181,12 +187,10 @@ export function FoldingChecks({ list, onTryAgain, className, lineClassName }: { 
       </Reveal>
       <Reveal show={folded}>
         {ticks && (
-          <div className={lineClassName}>
-            <Button variant="link" size="sm" className="-ml-1.5 h-auto min-h-7 max-w-full justify-start py-1 text-left whitespace-normal" onClick={() => setReopened(ticks)}>
-              <Check aria-hidden className="size-4 text-ok" strokeWidth={2.5} />
-              <span>{passedText(ticks)}</span>
-            </Button>
-          </div>
+          <Button variant="link" size="sm" className="-ml-1.5 h-auto min-h-7 max-w-full justify-start py-1 text-left whitespace-normal" onClick={() => setReopened(ticks)}>
+            <Check aria-hidden className="size-4 text-ok" strokeWidth={2.5} />
+            <span>{passedText(ticks)}</span>
+          </Button>
         )}
       </Reveal>
     </>

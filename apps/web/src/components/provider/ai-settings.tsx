@@ -177,7 +177,7 @@ function KeyRow({ keyOf, checks, after }: { keyOf: NonNullable<ProviderInfo["key
   const field = useKeyField(keyOf, checks, { after });
   return (
     <SettingsRow label={keyOf.name} description="Saved in your keychain once it answers a test question.">
-      <ApiKeyField {...field} bare />
+      <ApiKeyField {...field} />
     </SettingsRow>
   );
 }

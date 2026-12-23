@@ -8,7 +8,9 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
 
 1. `main.cjs` opens the window at once, with "Starting Kinemate...", so a slow first start never
    looks like nothing happened. Only one Kinemate runs at a time: a second start brings the open
-   window to the front.
+   window to the front. On a new computer the window is small, 1120 × 740, in the middle of the
+   screen, because the welcome page comes first. It grows to 1400 × 900 once you go into the app
+   (`followWelcome` in `window.cjs`). A window you made fill the screen stays as it is.
 2. It starts the helper, the Next.js server of `apps/web`, with Electron's own Node
    (`ELECTRON_RUN_AS_NODE`), through `helper.cjs`, on `127.0.0.1`. The port is 3210, or the next
    free one up to 3229 when another program has it, else any free one. The page remembers its layout

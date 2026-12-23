@@ -1,8 +1,8 @@
 "use client";
 
 import { CODE_FIELD } from "@/components/code-field";
-import { FolderListing, nameProblem, OpenedWorkspace } from "@kinemate/schema";
-import { type ReactElement, useEffect, useId, useState } from "react";
+import { nameProblem, OpenedWorkspace } from "@kinemate/schema";
+import { type ReactElement, useId, useState } from "react";
 import { AppDialog, DialogHeading, FormFooter, type GoTo } from "@/components/app-dialog";
 import { FolderBrowser } from "@/components/folder-browser";
 import { NameField } from "@/components/name-field";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { DialogBody, DialogSheet } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAction } from "@/hooks/use-action";
+import { useParentFolder } from "@/hooks/use-parent-folder";
 import { api } from "@/lib/api";
 import { workspaceHref } from "@/lib/hrefs";
 
@@ -25,16 +26,8 @@ export function NewWorkspaceDialog({ trigger }: { trigger: ReactElement }) {
 function NewWorkspaceForm({ goTo, browsing, setBrowsing }: { goTo: GoTo; browsing: boolean; setBrowsing: (browsing: boolean) => void }) {
   const folderLabel = useId();
   const [name, setName] = useState("");
-  const [parent, setParent] = useState<string>();
+  const [parent, setParent] = useParentFolder();
   const action = useAction();
-
-  useEffect(() => {
-    // Start in the default folder. If the helper can't find it, the person picks one with Change.
-    api.get("folders", FolderListing).then(
-      (listing) => setParent((chosen) => chosen ?? listing.path),
-      () => setParent((chosen) => chosen ?? ""),
-    );
-  }, []);
 
   if (browsing) {
     return (

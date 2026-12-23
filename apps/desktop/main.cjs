@@ -4,7 +4,7 @@ const { createWriteStream, mkdirSync } = require("node:fs");
 const { createServer } = require("node:net");
 const path = require("node:path");
 const { startUpdates } = require("./updates.cjs");
-const { chromeOptions, connectWindow, handleWindowButtons } = require("./window.cjs");
+const { chromeOptions, connectWindow, firstSize, followWelcome, handleWindowButtons } = require("./window.cjs");
 
 // Everything the app runs, built by pnpm build:web and pnpm build:python into .cache/bundle. The
 // installed app carries the same folder in its resources.
@@ -132,13 +132,13 @@ else {
 
 async function open() {
   window = new BrowserWindow({
-    width: 1400,
-    height: 900,
+    ...firstSize(),
     backgroundColor: "#101214",
     ...chromeOptions(),
     webPreferences: { preload: path.join(__dirname, "preload.cjs") },
   });
   connectWindow(window);
+  followWelcome(window);
   window.loadURL(STARTING);
   const url = `http://127.0.0.1:${await freePort()}`;
   // A link that leaves Kinemate, such as "Report on GitHub", opens in the person's own browser,

@@ -2,7 +2,6 @@
 
 import { backedBy, type MotionFile, type RevisionRow, timing } from "@kinemate/schema";
 import { backdropOf, type PreviewState } from "@kinemate/viewer";
-import { Boxes } from "lucide-react";
 import Link from "next/link";
 import { type RefObject, useRef, useState } from "react";
 import { cn } from "cn";
@@ -14,6 +13,7 @@ import { LiveMachine, type Shown } from "@/components/machine/live-machine";
 import { BlankCycle, type ClockHandle, MiniCycle } from "@/components/machine/mini-cycle";
 import { isProcessed, type Processed } from "@/components/machine/processed";
 import { PersonAvatar } from "@/components/person-avatar";
+import { StepSlot } from "@/components/step-slot";
 import { Tag } from "@/components/tag";
 import { useBox } from "@/hooks/use-box";
 import { useDark } from "@/hooks/use-dark";
@@ -70,34 +70,16 @@ const FRAME = "h-80 w-full @3xl:h-[clamp(500px,54vh,600px)]";
  */
 function ImportSlot({ importer }: { importer: RefObject<StepImporter | null> }) {
   const { canEdit } = useBuilder();
-  const [over, setOver] = useState(false);
   const words = canEdit ? { title: "Drop a STEP file here", detail: "or click to choose one. The machine shows here once it is processed." } : { title: "No machine yet", detail: "It shows here once a STEP file is imported and processed." };
   return (
-    <button
-      type="button"
-      aria-label={canEdit ? "Import a STEP file" : undefined}
+    <StepSlot
+      {...words}
+      label={canEdit ? "Import a STEP file" : undefined}
       disabled={!canEdit}
-      onClick={() => importer.current?.pick()}
-      onDragOver={(event) => {
-        // Without this the browser refuses the drop and opens the file instead.
-        event.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(event) => {
-        event.preventDefault();
-        setOver(false);
-        const file = event.dataTransfer.files[0];
-        if (file && canEdit) importer.current?.importFile(file);
-      }}
-      className={cn(FRAME, "slot flex flex-col items-center justify-center gap-3 p-card text-center transition-colors enabled:cursor-pointer enabled:hover:bg-muted/50", over && canEdit && "bg-muted")}
-    >
-      <Boxes aria-hidden size={32} strokeWidth={1.5} className="text-muted-foreground" />
-      <span className="flex flex-col gap-1">
-        <span className="text-sm font-medium">{words.title}</span>
-        <span className="max-w-64 text-xs text-muted-foreground">{words.detail}</span>
-      </span>
-    </button>
+      onFile={(file) => importer.current?.importFile(file)}
+      onPick={() => importer.current?.pick()}
+      className={FRAME}
+    />
   );
 }
 

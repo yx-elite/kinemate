@@ -2,7 +2,7 @@
 
 import { CODE_FONT } from "@/components/code-field";
 import type { ProviderEntry, ProviderKind } from "@kinemate/schema";
-import { type ComponentProps, useId, useState, type Ref } from "react";
+import { type ComponentProps, useState, type Ref } from "react";
 import { ErrorNote } from "@/components/error-note";
 import { ProviderMark } from "@/components/provider-mark";
 import { Segmented } from "@/components/segmented";
@@ -42,9 +42,9 @@ export function firstReady(entries: Entries): ProviderId | null | undefined {
 /**
  * Every AI as a tab, each with its mark. One choice of five, so the arrow keys move it. On a phone only the chosen tab shows its name.
  */
-export function ProviderTabs({ value, onChange, wide, disabled }: { value: ProviderId | null; onChange: (id: ProviderId) => void; wide?: boolean; disabled?: boolean }) {
+export function ProviderTabs({ value, onChange, disabled }: { value: ProviderId | null; onChange: (id: ProviderId) => void; disabled?: boolean }) {
   const choices = PROVIDERS.map(({ id, name }) => ({ value: id, label: name, icon: TAB_ICONS[id] }));
-  return <Segmented label="AI provider" value={value ?? ("" as ProviderId)} onChange={onChange} choices={choices} wide={wide} narrow disabled={disabled} />;
+  return <Segmented label="AI provider" value={value ?? ("" as ProviderId)} onChange={onChange} choices={choices} narrow disabled={disabled} />;
 }
 
 type KeyFieldProps = {
@@ -56,16 +56,14 @@ type KeyFieldProps = {
   error?: string;
   busy: boolean;
   inputRef?: Ref<HTMLInputElement>;
-  /** Leaves out the field's own title and hint, for a settings row that says them already. */
-  bare?: boolean;
 };
 
 /**
- * The API key field. A key that can't be its maker's is caught on the screen before anything is
- * sent. The key is only sent to run the ticks, and saved once it answered the test question.
+ * The API key field, with no title: what stands round it says what it is and where the key is kept. A key that can't be its
+ * maker's is caught on the screen before anything is sent. The key is only sent to run the ticks, and saved once it answered
+ * the test question.
  */
-export function ApiKeyField({ keyOf, value, onChange, onSubmit, error, busy, inputRef, bare }: KeyFieldProps) {
-  const id = useId();
+export function ApiKeyField({ keyOf, value, onChange, onSubmit, error, busy, inputRef }: KeyFieldProps) {
   return (
     <form
       className="flex flex-col gap-2.5"
@@ -74,19 +72,8 @@ export function ApiKeyField({ keyOf, value, onChange, onSubmit, error, busy, inp
         onSubmit();
       }}
     >
-      {!bare && (
-        <div className="flex flex-col gap-0.5">
-          <label htmlFor={id} className="text-sm font-medium text-foreground">
-            Your API key
-          </label>
-          <p id={`${id}-hint`} className="text-[13px] leading-5 text-muted-foreground">
-            Kinemate keeps it in this computer&apos;s keychain, never in a file.
-          </p>
-        </div>
-      )}
       <div className="flex gap-2">
         <Input
-          id={id}
           ref={inputRef}
           type="password"
           autoComplete="off"
@@ -94,9 +81,8 @@ export function ApiKeyField({ keyOf, value, onChange, onSubmit, error, busy, inp
           placeholder={keyOf.starts ? `${keyOf.starts}…` : `Paste your ${keyOf.name}`}
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          aria-label={bare ? "Your API key" : undefined}
+          aria-label="Your API key"
           aria-invalid={error ? true : undefined}
-          aria-describedby={bare ? undefined : `${id}-hint`}
           className={CODE_FONT}
         />
         <Button type="submit" variant="raised" disabled={busy || !value.trim()}>
